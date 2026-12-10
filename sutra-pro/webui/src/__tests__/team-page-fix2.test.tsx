@@ -10,7 +10,7 @@ import { routeFetch, type Harness } from '../test/liveHarness'
 import { TEAM_NEIGHBOURS } from '../test/fixtures/teamNeighbours'
 
 /** The tab strip's two reads (the run's groups and, once it is not running, its summary): an empty answer and a 404 for each. */
-const DOC_READS = Object.fromEntries(Object.entries(TEAM_NEIGHBOURS).filter(([k]) => k.includes('artifacts/groups') || k.includes('summary.json') || k.includes('receipts.jsonl')))
+const DOC_READS = Object.fromEntries(Object.entries(TEAM_NEIGHBOURS).filter(([k]) => k.includes('artifacts/groups') || k.includes('summary.json') || k.includes('receipts.jsonl') || k.includes('graph.json')))
 
 // The chat is replaced IN THIS TEST ONLY: it records what the team page hands it (the box's hint, the children under the thread).
 vi.mock('../components/chat/LiveChat', () => ({

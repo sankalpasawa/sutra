@@ -244,7 +244,7 @@ def shape_problems(w, mode, run, run_q):
             got, gold = rec.shape(*srv.ask("GET", path)), GOLD["get"][mode][name]
             if (got["status"], got["ctype"]) != (gold["status"], gold["ctype"]):
                 problems.append(f"{name}: {got['status']} {got['ctype']} instead of {gold['status']} {gold['ctype']}")
-            missing = set(gold.get("keys", ())) - set(got.get("keys", ()))
+            missing = set(gold.get("keys", ())) - set(got.get("keys", ())) - rec.REMOVED.get(name, set())      # D627: what only the style guide gave
             extra = set(got.get("keys", ())) - set(gold.get("keys", ())) - rec.ADDITIVE.get(name, set())
             if missing or extra:
                 problems.append(f"{name}: missing {sorted(missing)[:6]} extra {sorted(extra)[:6]}")

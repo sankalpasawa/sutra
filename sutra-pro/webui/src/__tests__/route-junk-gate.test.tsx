@@ -100,7 +100,7 @@ const ROUTE_URLS: RouteCase[] = [
     path: '/team/web-design',
     heading: 'Take the decisions for me',
     shows: 'Reading what you asked for',
-    urls: ['/api/departments/web-design', '/api/state?dept=web-design&since=0', '/api/artifacts?dept=web-design', '/api/artifacts/groups?dept=web-design'],
+    urls: ['/api/departments/web-design', '/api/state?dept=web-design&since=0', '/api/artifacts?dept=web-design', '/api/artifacts/groups?dept=web-design', '/api/artifact?name=graph.json&dept=web-design'],
   },
   {
     // a team whose last real run left a 600,000-byte log: its Result tab opens on the log's LAST page, 250,000 bytes of it, in one read (PAG-11)

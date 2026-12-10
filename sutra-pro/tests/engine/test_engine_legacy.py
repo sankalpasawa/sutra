@@ -174,6 +174,20 @@ def test_the_blocks_that_pinned_the_document_chain_are_retired_by_name_and_say_w
         assert name not in text[text.index("D591_RETIRED = {"):text.index("for _name, _why in D591_RETIRED.items()")], (name, "ported, not retired")
 
 
+def test_the_block_that_pinned_the_style_guide_is_retired_by_name_and_says_why(tmp_path):
+    """Sutra D627: no builder writes or follows a style guide, so the J2 block that pinned one prints why and runs nothing."""
+    text = (LEGACY / "j2_flow_test.py").read_text(encoding="utf-8")
+    main = text[text.index('if __name__ == "__main__":'):]
+    assert re.search(r"(?m)^def style_guide\(", text) and re.search(r"(?m)^\s+style_guide\(\)\s*(#.*)?$", main)
+    res = run_python("""
+        import j2_flow_test as F
+        print("RETIRED", sorted(F.D627_RETIRED))
+        F.style_guide()
+        """, tmp_path)
+    assert res.returncode == 0, res.stderr[-1500:]
+    assert "RETIRED ['style_guide']" in res.stdout and "skipped the rest of style_guide: D627: " in res.stdout
+
+
 def test_every_j2_block_of_sync_7_is_defined_called_and_guarded():
     text = (LEGACY / "j2_flow_test.py").read_text(encoding="utf-8")
     wrapped = text[text.index("for _name in ("):text.index("globals()[_name] = skippable")]

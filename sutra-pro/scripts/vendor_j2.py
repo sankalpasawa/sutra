@@ -7085,7 +7085,7 @@ def real_run_problems(rr, source, runner, run_dir, at_fields=None):
             w["status"] = "failed"
 ''', r'''        meta = r if isinstance(r, dict) else {}
         blocked = (str(meta.get("blocked_reason") or "").strip()[:600] or "its builder gave no reason") if meta.get("blocked") is True else ""      # P107 (D594, SUT-57)
-        if stop or (not self.sites and not blocked):
+        if stop or ((not built) if getattr(self, "wave_member", None) else not self.sites) and not blocked:      # P150 (D626): a wave member's own build
             w["status"] = "failed"
 '''),
     Over("P107", "j2.py", r'''            self._event(fn, "limit_fail", f"{fn}: {why}")
@@ -8124,8 +8124,8 @@ def charter_folder_has_file(path):
         fixes, found = {str(f) for f in w.get("fixes") or []}, {}
 ''', r'''        s, w = json.loads(self.state(fn)), self._wf(fn) or {}
         keep = ("requester_brief", "requester_feedback", "requester_decisions") \
-            + (() if self.folder else ("site_sections", "style_guide")) \
-            + (() if self.doc else ("charter",))      # a folder build has no page sections and no style guide
+            + (() if self.folder else ("site_sections",)) \
+            + (() if self.doc else ("charter",))      # a folder build has no page sections
         fixes, found = {str(f) for f in w.get("fixes") or []}, {}
 '''),
     Over("P87", "j2.py", r'''              "purpose": f"The Requester asked for a {d['words']}", "cost": cost, "estimate": cost,
@@ -8265,10 +8265,10 @@ from . import hooks as _hooks                    # P3, P8: NullHooks, TurnInfo, 
                                max_tokens=max_tokens, effort="low" if json_reply else "high", json_mode=json_reply,
                                images=images, schema=schema, timeout=timeout, tools=tools)
                     break
-''', r'''                    raw = _ask(self._ask_tag(fn, "agent_turn", self.calls, self.atom or None), system, user, mock,
-                               max_tokens=max_tokens, effort=(pick or {}).get("effort") or ("low" if json_reply else "high"),
-                               json_mode=json_reply, images=images, schema=schema, timeout=timeout, tools=tools,
-                               **({"provider": pick["provider"], "model": pick["model"]} if pick else {}))
+''', r'''                    raw = yield _Ask(fn, self._ask_tag(fn, "agent_turn", no, self.atom or None), system, user, mock, dict(
+                        max_tokens=max_tokens, effort=(pick or {}).get("effort") or ("low" if json_reply else "high"),
+                        json_mode=json_reply, images=images, schema=schema, timeout=timeout, tools=tools,
+                        **({"provider": pick["provider"], "model": pick["model"]} if pick else {})))      # P150 (D626)
                     break
 '''),
     Over("P89", "j2.py", r'''        return next((w for w in self.workflows if w["id"] == wid), None)
@@ -10286,7 +10286,7 @@ def saved_timing(d):'''),
         self.art_lib = j2_artifact_lib.enabled()
         self.content_decisions, self.content_routes, self.content_sources, self.content_draft = [], {}, {}, {}
         self.style = None                              # the style guide, written by the first workflow that runs''', r'''        self.reused_from = None      # step 6: the run template whose folder files this run started from
-        self.style = None                              # the style guide, written by the first workflow that runs'''),
+        self.style = None      # P151 (D627): a run made before D627 may hold a style guide (style.json, read back by rehydrate); no run writes one now'''),
     Over("P137", "j2.py", r'''        stages = [k for k in t["stages"] if k in j2_types.names() and k not in out and not self._doc_type(k)]      # P56 (D472)
         if gone := [k for k in t["stages"] if k in j2_types.names() and self._doc_type(k)]:
             self.post("system", f"Left out of the run template: {', '.join(gone)} (document stages are planned as files now).")''', r'''        stages = [k for k in t["stages"] if k in j2_types.names() and k not in out and not self._doc_type(k)]      # P56 (D472)
@@ -10864,9 +10864,8 @@ def saved_timing(d):'''),
                 return (json.dumps({"say": f"@Coordination {fn} done: {w['name']}. Section {sid} written.",'''),
     Over("P137", "j2.py", r'''                                    'what you changed; code runs your checks and reports them, so don\'t claim they pass), '
                                     '"human_output": str (1 to 3 plain sentences telling a person what you built; \"done.\" alone is rejected), "atom_human_output": str (1 or 2 plain sentences telling the Requester what this part created, in everyday words: no ids, no selectors, no \"units\"), "blocked_by": [str] (only when a check fails because of another workflow\'s work: the ids of those workflows, e.g. [\"W-2\"]; [] otherwise)' + ITEM_STATUS_FMT + ', "next": "Coordination", ' + (self.SPEC_FMT if self.blueprint else '') + (self.BOARD_FMT if j2_board.enabled() else '') + self.REASON + '}. '
-                                    + ('Then a ```style block with the style guide as JSON: ' + STYLE_FMT + '. ' if first''', r'''                                    'what you changed; code runs your checks and reports them, so don\'t claim they pass), '
-                                    '"human_output": str (1 to 3 plain sentences telling a person what you built; \"done.\" alone is rejected), "atom_human_output": str (1 or 2 plain sentences telling the Requester what this part created, in everyday words: no ids, no selectors, no \"units\"), "blocked_by": [str] (only when a check fails because of another workflow\'s work: the ids of those workflows, e.g. [\"W-2\"]; [] otherwise)' + ITEM_STATUS_FMT + ', "next": "Coordination", ' + (self.BOARD_FMT if j2_board.enabled() else '') + self.REASON + '}. '
-                                    + ('Then a ```style block with the style guide as JSON: ' + STYLE_FMT + '. ' if first'''),
+                                    + ('Then a ```style block with the style guide as JSON: ' + STYLE_FMT + '. ' if first''', r"""                                    'what you changed; code runs your checks and reports them, so don\'t claim they pass), '
+                                    '"human_output": str (1 to 3 plain sentences telling a person what you built; \"done.\" alone is rejected), "atom_human_output": str (1 or 2 plain sentences telling the Requester what this part created, in everyday words: no ids, no selectors, no \"units\"), "blocked_by": [str] (only when a check fails because of another workflow\'s work: the ids of those workflows, e.g. [\"W-2\"]; [] otherwise)' + ITEM_STATUS_FMT + ', "next": "Coordination", ' + (self.BOARD_FMT if j2_board.enabled() else '') + self.REASON + '}. '"""),
     Over("P137", "j2.py", r'''
             if served and served.get("door") == "reuse" and not served_state.get("tried"):      # J2_ARTIFACT_LIBRARY=1: served, no model call
                 served_state["tried"] = True
@@ -10877,7 +10876,7 @@ def saved_timing(d):'''),
             else:
                 got, raw, guide, meta, stop = one_call()
             if got is None:      # code writes the failure report, so the unusable reply isn't route-checked''', r'''
-            got, raw, guide, meta, stop = one_call()
+            got, raw, meta, stop = one_call()
             if got is None:      # code writes the failure report, so the unusable reply isn't route-checked'''),
     Over("P137", "j2.py", r'''            os.makedirs(os.path.join(self.dir, "site"), exist_ok=True)
             for name in ((f"site/{self.site_tag}v{len(self.sites)}.md", self.out.get("file")) if self.doc else
@@ -10900,8 +10899,7 @@ def saved_timing(d):'''),
             if spec_stop:
                 early = f"the builder reports a second conflict with LLD section {spec_stop.get('section')}"
                 break
-            if not failed or attempt >= MAX_CHECK_ATTEMPTS:''', r'''                    self._save_artifact_data("design", len(self.sites))
-            failed = self._run_checks(w, attempt, html_out)
+            if not failed or attempt >= MAX_CHECK_ATTEMPTS:''', r'''            failed = self._run_checks(w, attempt, html_out)
             if art_model is not None:      # J2_ARTIFACT_SCHEMA=1: shape, rules and render, each with its receipt
                 failed = self._artifact_receipts(w, attempt, art_kind, art_sec, art_model) + failed
             if not failed or attempt >= MAX_CHECK_ATTEMPTS:'''),
@@ -11858,7 +11856,7 @@ def saved_timing(d):'''),
             m_id = re.search(r'id="([\w-]+)"', body or "")
             sec = {"id": str(sid), "anchor": f"#{m_id[1]}" if m_id else "",
                    "implements": list(w.get("lld_sections") or []), "html": body or "", "head": head or "",
-                   "selectors_used": [f"#{m_id[1]}"] if m_id else [], "facts_used": []}''', r'''    def _mock_artifact(self, w, kind, section, model, sid, first, board_extra):
+                   "selectors_used": [f"#{m_id[1]}"] if m_id else [], "facts_used": []}''', r'''    def _mock_artifact(self, w, kind, section, model, sid, board_extra):
         """Mock only: the structured reply a scripted builder sends, built from the charter only - the
         same facts the scripted markdown carries, as data. No fact is invented here."""
         sec = {}
@@ -12443,19 +12441,12 @@ P144_EDITS = (      # D624: the template router runs on the tools path too; the 
         if is_page(kind) and self.style is None and not self.doc:
             gd = j2_template_lib.generic("design", "Style guide")
             self.tpl_decisions.append({"run": run_id, "t": rec["t"], "workflow": wid, "atom": aid,
-''',
-         r'''        self.tpl_decisions.append(rec)
-        if is_page(kind) and self.style is None and not self.doc and not tools and j2_types.style_guide():      # P144 (D624): the tools path writes no style guide in a reply
-            gd = j2_template_lib.generic(j2_types.style_guide(), "Style guide")
-            self.tpl_decisions.append({"run": run_id, "t": rec["t"], "workflow": wid, "atom": aid,
-'''),
-    Over("P144", "j2.py", r'''            self.tpl_decisions.append({"run": run_id, "t": rec["t"], "workflow": wid, "atom": aid,
                                        "artifact": "design", "section": "Style guide", "action": "generic",
                                        "template": gd.name, "version": gd.version, "kind": "generic", "score": None,
+                                       "rule": "-", "reason": "the style guide is written inside the first page "
+                                                              "builder's reply, so it keeps the generic template"})
 ''',
-         r'''            self.tpl_decisions.append({"run": run_id, "t": rec["t"], "workflow": wid, "atom": aid,
-                                       "artifact": j2_types.style_guide(), "section": "Style guide", "action": "generic",
-                                       "template": gd.name, "version": gd.version, "kind": "generic", "score": None,
+         r'''        self.tpl_decisions.append(rec)
 '''),
     Over("P144", "j2_types.py", r'''    e = next((t for t in _read_types(path)["types"] if t.get("name") == name), {})
     rel = e.get("template") or f"templates/{name}/generic.json"
@@ -12775,6 +12766,17 @@ def write_files(files):
 ''', r'''        MAX_CHECK_ATTEMPTS attempts, and reports to Coordination like any workflow (or hands the receipts to Adaptation
         after the last failed attempt). A change outside the folder fails the workflow at once. With builder tools off (_plain_docs) each
         attempt is one plain call whose files code writes (P146, D617: _plain_build); the loop around it is the same."""
+        return drive(self._run_tools_steps(w, brief, max_calls))
+
+    def _builder_call(self, *a, **k):
+        """P150 (D626): a builder's call on the general path. One at a time it is `call`, made at once (nothing is yielded); for a member of a
+        wave it is `call`'s steps, so the wave makes the model call together with the other members' calls."""
+        if not getattr(self, "wave_member", None):
+            return self.call(*a, **k)
+        return (yield from self._call_steps(*a, **k))
+
+    def _run_tools_steps(self, w, brief, max_calls):
+        """P150 (D626): `_run_tools` as steps: a wave member's builder calls are yielded, so a wave runs several builders' calls at once."""
         fn, tools = w["id"], self._builder_tools()
 '''),
     Over("P146", "j2.py", r'''        fn, tools = w["id"], self._builder_tools()
@@ -12810,8 +12812,8 @@ def write_files(files):
                     task = task0 + (f"\nATTEMPT {attempt} OF {MAX_CHECK_ATTEMPTS}. THESE CHECKS FAILED ON YOUR LAST ATTEMPT:\n"
                                     f"{evidence}\nFix the files so they pass." if evidence else "")
                     r = (self._plain_build(fn, w, tools, task) if plain else
-                         self.call(fn, self.TOOLS_FMT, task, lambda: self._mock_tools(w, cwd), max_tokens=4000, timeout=builder_timeout(),
-                                   tools=tools))
+                         (yield from self._builder_call(fn, self.TOOLS_FMT, task, lambda: self._mock_tools(w, cwd), max_tokens=4000,
+                                                        timeout=builder_timeout(), tools=tools)))      # P150 (D626)
                 except BuilderToolFault as e:
 '''),
     Over("P146", "j2.py", r'''                        stop, fault = f"it changed files outside its folder ({e})", e      # P28 (D431)
@@ -13169,8 +13171,927 @@ P148_EDITS = (
 )
 # ---- P148 (D625) END
 
+# BEGIN PARALLEL_EDITS
+PARALLEL_EDITS = (      # D626: the workflow graph (P149) and builders that run together in waves (P150)
+    Over("P150", "j2.py", r'''import threading
+import time
+
+from . import j2_artifacts
+''',
+         r'''import threading
+import time
+import concurrent.futures      # P150 (D626): a wave's builder calls run at once, one thread each
+import contextvars      # P150 (D626): each call of a wave runs in a copy of the engine thread's context (its tags)
+
+from . import j2_artifacts
+'''),
+    Over("P149", "j2.py", r'''
+HERE = os.path.dirname(os.path.abspath(__file__))
+''',
+         r'''from . import waves as j2_waves      # P149 (D626): Sutra's own module, the workflow graph of a run and the waves its builders run in
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+'''),
+    Over("P150", "j2.py", r'''def step_id(step):
+    """"J2.f" for step 6''',
+         r'''class _Ask:
+    """P150 (D626): one model call that a builder's steps wait on (`J2Run._call_steps` yields it). `run` makes the call; a wave runs several
+    at once, each in a thread of its own, and hands each reply, or its error, back to its own steps on the engine thread."""
+
+    def __init__(self, fn, tag, system, user, mock, kw):
+        self.fn, self.tag, self.system, self.user, self.mock, self.kw = fn, tag, system, user, mock, kw
+
+    def run(self, mock=None):
+        return _ask(self.tag, self.system, self.user, self.mock if mock is None else mock, **self.kw)
+
+
+def drive(steps):
+    """P150 (D626): run steps (a generator of `_Ask`) to their end, one call at a time and each as soon as it is asked for, as `call` always
+    did; a call's error goes back into the steps at the call, where they handle it. Returns what the steps return."""
+    try:
+        ask = next(steps)
+    except StopIteration as done:
+        return done.value
+    while True:
+        try:
+            got = ask.run()
+        except BaseException as e:  # noqa: BLE001  the steps' own handling, exactly where the call was
+            try:
+                ask = steps.throw(e)
+            except StopIteration as done:
+                return done.value
+            continue
+        try:
+            ask = steps.send(got)
+        except StopIteration as done:
+            return done.value
+
+
+def wave_secs(s):
+    """P150 (D626): seconds in words for a wave's note: "40 s", "3 min"."""
+    return f"{round(s)} s" if s < 90 else f"{round(s / 60)} min"
+
+
+WAVE_TASK_SERIAL = ("Schedule them. Code runs one workflow at a time, in your order: that is the engine's limit, "
+                    "not your scheduling rule. Code hands the first ready workflow to Priority to check its run "
+                    "envelope, then the workflow's own agent runs it and reports back to you; when everything is "
+                    "on HOLD, code hands the turn to Adaptation.")
+# P150 (D626): Coordination's task and role line while waves are on (J2_PARALLEL_BUILDERS 2 to 4); unchanged while they are off
+WAVE_TASK = ("Schedule them. Code starts the first ready workflow in your order together with the other workflows you name in ready_now, "
+             "up to {n} at once, and leaves out one that writes what another of them writes; the rest wait for your next turn. Priority "
+             "checks each one's run envelope, then their own agents build at the same time and each reports back to you; when everything is "
+             "on HOLD, code hands the turn to Adaptation.")
+WAVE_ROLE_SERIAL = "Code runs them one at a time; that is the engine's limit, not your rule."
+WAVE_ROLE = ("Code starts up to {n} of them at the same time, from your order; one that writes what another of them writes waits for the "
+             "next turn.")
+
+
+def step_id(step):
+    """"J2.f" for step 6'''),
+    Over("P150", "j2.py", r'''        BuilderToolFault after the call is logged (_tool_fault); a change outside wins over any other error."""
+        board = j2_board.enabled() and json_reply and fn in FUNCTIONS and not answer_only
+''',
+         r'''        BuilderToolFault after the call is logged (_tool_fault); a change outside wins over any other error."""
+        return drive(self._call_steps(fn, reply_format, task, mock, max_tokens, json_reply, images, defaults, _retry, answer_only,
+                                      schema, timeout, tools))
+
+    def _call_steps(self, fn, reply_format, task, mock, max_tokens=900, json_reply=True, images=None, defaults=None,
+                    _retry=False, answer_only=False, schema=None, timeout=None, tools=None):
+        """P150 (D626): `call` as steps. All of it runs on the engine thread; the model call itself is yielded (`_Ask`), so a wave can make
+        several builders' calls at once. In a wave the call's record is the round's (`wave_view`): its time, and the files that are its."""
+        board = j2_board.enabled() and json_reply and fn in FUNCTIONS and not answer_only
+'''),
+    Over("P150", "j2.py", r'''    parts.append(f"You are {NAMES[fn]}.\n\n## Reply format (required)\n{reply_format}")
+    return "\n\n".join(parts)
+''',
+         r'''    parts.append(f"You are {NAMES[fn]}.\n\n## Reply format (required)\n{reply_format}")
+    if fn == "coordination" and j2_waves.cap() > 1:      # P150 (D626): its role file's line on running one at a time, while waves are on
+        return "\n\n".join(parts).replace(WAVE_ROLE_SERIAL, WAVE_ROLE.format(n=j2_waves.cap()))
+    return "\n\n".join(parts)
+'''),
+    Over("P150", "j2.py", r'''        t0 = time.time()
+        self.art_sent = schema is not None
+''',
+         r'''        t0 = time.time()
+        no = self.calls      # P150 (D626): this call's number, kept: in a wave other calls are numbered before this one is logged
+        self.art_sent = schema is not None
+'''),
+    Over("P150", "j2.py", r'''        self._log_call(fn, task, system, user, raw, reply if json_reply else None, time.time() - t0, tool_rec)
+''',
+         r'''        secs = (getattr(self, "wave_view", None) or {}).get("secs")      # P150 (D626): in a wave, its own call's time, not the round's
+        self._log_call(fn, task, system, user, raw, reply if json_reply else None, time.time() - t0 if secs is None else secs, tool_rec,
+                       call_no=no)
+'''),
+    Over("P150", "j2.py", r'''    def _log_call(self, fn, task, system, user, raw, reply, secs, tools=None):
+''',
+         r'''    def _log_call(self, fn, task, system, user, raw, reply, secs, tools=None, call_no=None):
+'''),
+    Over("P150", "j2.py", r'''        rec = {"id": self.calls, "fn": fn, "step": self.step, "cycle": self.cycle, "t": time.strftime("%H:%M:%S"),
+''',
+         r'''        rec = {"id": call_no or self.calls, "fn": fn, "step": self.step, "cycle": self.cycle, "t": time.strftime("%H:%M:%S"),      # P150 (D626)
+'''),
+    Over("P150", "j2.py", r'''        shutil.rmtree(os.path.join(tools["cwd"], ".claude"), ignore_errors=True)      # P34 (D437): the Claude CLI's own folder (its cwd is the output folder), whatever it holds
+        after = file_states(self.dir)
+        pre = os.path.relpath(tools["cwd"], self.dir) + os.sep
+        mine = lambda k: k.startswith(pre)
+        written = []
+        for k in sorted(after):
+            if mine(k) and before.get(k) != after[k]:
+''',
+         r'''        shutil.rmtree(os.path.join(tools["cwd"], ".claude"), ignore_errors=True)      # P34 (D437): the Claude CLI's own folder (its cwd is the output folder), whatever it holds
+        view = getattr(self, "wave_view", None)      # P150 (D626): a call of a wave: the round's before and after, and this builder's share of it
+        after = view["after"] if view else file_states(self.dir)
+        pre = os.path.relpath(tools["cwd"], self.dir) + os.sep
+        mine = lambda k: k.startswith(pre)
+        ours = lambda k: not view or j2_waves.norm(k) in view["mine"]
+        if view:      # the round's before, without the files of the folder that are another member's: they are not written or removed by it
+            before = {k: v for k, v in view["before"].items() if not mine(k) or ours(k)}
+        written = []
+        for k in sorted(after):
+            if mine(k) and ours(k) and before.get(k) != after[k]:
+'''),
+    Over("P150", "j2.py", r'''        outside = sorted(k for k in set(before) | set(after)
+                         if not mine(k) and before.get(k) != after.get(k) and os.path.normpath(k) not in self.wrote and not host(k))
+''',
+         r'''        outside = list(view["outside"]) if view else sorted(k for k in set(before) | set(after)
+                         if not mine(k) and before.get(k) != after.get(k) and os.path.normpath(k) not in self.wrote and not host(k))
+'''),
+    Over("P150", "j2.py", r'''                "folder_files": len(held), "folder_bytes": size, "over_limits": over}
+''',
+         r'''                "folder_files": len(held), "folder_bytes": size, "over_limits": over,
+                **({"wave": {k: view[k] for k in ("wave", "round", "members", "sibling", "shared")}} if view else {})}      # P150 (D626)
+'''),
+    Over("P150", "j2.py", r'''            raise BuilderToolFault("outside", f"changed outside its folder: {where}", files=rec["outside"])      # P28 (D431)
+        if rec["over_limits"]:
+''',
+         r'''            raise BuilderToolFault("outside", f"changed outside its folder: {where}", files=rec["outside"])      # P28 (D431)
+        if (rec.get("wave") or {}).get("sibling"):      # P150 (D626): it wrote a file another builder of its wave owns
+            files = rec["wave"]["sibling"]
+            where = ", ".join(files[:5]) + (f" and {len(files) - 5} more" if len(files) > 5 else "")
+            self._event(fn, "sibling_write", f"{fn}: wrote another builder's file in wave {rec['wave']['wave']}: {where}")
+            self.post("system", f"{fn} wrote a file another builder of its wave owns ({where}). This attempt fails, and its next "
+                                "attempts run alone.", warning=True)
+            (self._wf(fn) or {})["wave_alone"] = True
+            raise BuilderToolFault("sibling", f"you wrote files another builder of your wave owns ({where}): write only your own "
+                                              "outputs", files=files)
+        if rec["over_limits"]:
+'''),
+    Over("P149", "j2.py", r'''        else:
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=2, ensure_ascii=False)
+        self._hook("record_saved", name, data)      # P8: warnings only; the library's strict mode raises a fatal error
+''',
+         r'''        else:
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=2, ensure_ascii=False)
+        self._hook("record_saved", name, data)      # P8: warnings only; the library's strict mode raises a fatal error
+        if name == "workflows.json":      # P149 (D626): the workflow graph follows every save of the rows
+            self._save_graph(data)
+
+    def _wave_outputs(self, w):
+        """P149 (D626): a workflow's outputs, run-relative: one written relative to the output folder gets the folder in front."""
+        try:
+            rel = j2_waves.norm(self._out_rel()) if self.out and self.out.get("folder") else ""
+        except Exception:  # noqa: BLE001  no output folder yet
+            rel = ""
+        outs = [str(o) for o in w.get("outputs") or [] if str(o).strip()]
+        return [o if not rel or j2_waves.norm(o) == rel or j2_waves.norm(o).startswith(rel + "/") else f"{rel}/{o}" for o in outs]
+
+    def _save_graph(self, rows=None):
+        """P149 (D626): graph.json (graph/1): the run's workflows as nodes, their needs, conflict and revises edges, levels and cycles, the
+        cap the run ran with and every wave it ran. Code only; a failure here never changes the run."""
+        try:
+            rows = [{**w, "outputs": self._wave_outputs(w)} for w in (rows if rows is not None else self._all_wfs())]
+            g = j2_waves.build_graph(rows, alone=[w["id"] for w in rows if w.get("wave_alone") or w.get("real_run")])
+            self.save("graph.json", {**g, "cap": j2_waves.cap(), "waves": list(getattr(self, "wave_log", None) or [])})
+        except Exception as e:  # noqa: BLE001
+            self._event("system", "graph_json", f"graph.json not written: {type(e).__name__}: {e}")
+
+    def _waves_summary(self):
+        """P149 (D626): the run report's line on waves: the waves the run ran, and what waves of 2 would have saved on its built workflows
+        (their builder seconds from calls.jsonl), whether or not waves were on."""
+        try:
+            secs = {}
+            for r in self.call_log:
+                if is_wf_agent(r.get("fn")):
+                    secs[r["fn"]] = secs.get(r["fn"], 0.0) + float(r.get("seconds") or 0)
+            rows = [{**w, "outputs": self._wave_outputs(w)} for w in self._all_wfs()]
+            est = j2_waves.estimate(rows, secs, max(2, j2_waves.cap()))
+            ran = list(getattr(self, "wave_log", None) or [])
+            return {"cap": j2_waves.cap(), "ran": len(ran), "builders_together": sum(len(x["members"]) for x in ran),
+                    "saved_seconds": round(sum(x.get("saved_seconds") or 0 for x in ran), 2), "estimate": est}
+        except Exception as e:  # noqa: BLE001
+            return {"error": f"{type(e).__name__}: {e}"}
+'''),
+    Over("P149", "j2.py", r'''            "ai_calls": self.calls, "cycles": self.cycle,
+''',
+         r'''            "ai_calls": self.calls, "cycles": self.cycle,
+            "waves": self._waves_summary(),      # P149 (D626)
+'''),
+    Over("P150", "j2.py", r'''                "write_lock": self.write_lock, "agents": {w["id"]: NAMES.get(w["id"]) for w in self._all_wfs()},
+''',
+         r'''                "write_lock": self.write_lock, "agents": {w["id"]: NAMES.get(w["id"]) for w in self._all_wfs()},
+                **({"wave": dict(self.wave_live)} if getattr(self, "wave_live", None) else {}),      # P150 (D626): the builders running together now
+'''),
+    Over("P150", "j2.py", r'''        if h.get("kind") == "dispute":
+            return self._turn_dispute("coordination", h)
+        self.step = 6
+        if self.change and self.change["phase"] != "closed":
+            self._change_relay()          # J2_CHANGE: the readers of a planning doc revised and built in this change
+''',
+         r'''        if h.get("kind") == "dispute":
+            return self._turn_dispute("coordination", h)
+        self.step = 6
+        pend = next((w for w in self.workflows if w.get("wave_pending")), None)
+        if pend:      # P150 (D626): a wave member whose checks failed waits here for its turn at Adaptation, one at a time
+            h2 = pend.pop("wave_pending")
+            self.save("workflows.json", self.workflows)
+            self.post("system", f"{pend['id']} built in a wave and its checks failed: code hands its receipts to Adaptation now.")
+            return self._handoff("adaptation", **h2)
+        if self.change and self.change["phase"] != "closed":
+            self._change_relay()          # J2_CHANGE: the readers of a planning doc revised and built in this change
+'''),
+    Over("P150", "j2.py", r'''                          f"{json.dumps([[w['id'], w['status']] for w in self.workflows if w not in todo])}\n"
+                          "Schedule them. Code runs one workflow at a time, in your order: that is the engine's limit, "
+                          "not your scheduling rule. Code hands the first ready workflow to Priority to check its run "
+                          "envelope, then the workflow's own agent runs it and reports back to you; when everything is "
+                          "on HOLD, code hands the turn to Adaptation.", mock)
+''',
+         r'''                          f"{json.dumps([[w['id'], w['status']] for w in self.workflows if w not in todo])}\n"
+                          + (WAVE_TASK.format(n=j2_waves.cap()) if j2_waves.cap() > 1 else WAVE_TASK_SERIAL), mock)      # P150 (D626)
+'''),
+    Over("P150", "j2.py", r'''        if len(named) > 1:      # Coordination may name several; the engine runs one at a time, and says so
+            first = next((i for i in ready if i in named), ready[0] if ready else None)
+            rest = [i for i in named if i != first]
+            self._event("coordination", "ready_now", ", ".join(named))
+            notes.append(f"Coordination named {len(named)} ready: {', '.join(named)}. The engine runs one at a time: "
+                         f"{first} now; {and_list(rest)} {'waits' if len(rest) == 1 else 'wait'} for the next slot.")
+''',
+         r'''        if len(named) > 1:      # Coordination may name several; the engine runs one at a time, and says so
+            first = next((i for i in ready if i in named), ready[0] if ready else None)
+            rest = [i for i in named if i != first]
+            self._event("coordination", "ready_now", ", ".join(named))
+            if j2_waves.cap() < 2:      # P150 (D626): with waves on, the wave says which start together
+                notes.append(f"Coordination named {len(named)} ready: {', '.join(named)}. The engine runs one at a time: "
+                             f"{first} now; {and_list(rest)} {'waits' if len(rest) == 1 else 'wait'} for the next slot.")
+'''),
+    Over("P150", "j2.py", r'''        if ready:
+            self._say("coordination", text, "priority", None, schedule=ready, ready_now=named)
+            for n in notes:
+                self.post("system", n)
+            return self._handoff("priority", kind="envelope", wid=ready[0])
+''',
+         r'''        if ready:
+            wave = self._pick_wave(ready, named)      # P150 (D626): [ready[0]] while waves are off
+            self._say("coordination", text, "priority", None, schedule=ready, ready_now=named)
+            for n in notes:
+                self.post("system", n)
+            return self._handoff("priority", kind="envelope", wid=ready[0], **({"wave": wave} if len(wave) > 1 else {}))
+'''),
+    Over("P150", "j2.py", r'''                                  f"). Budget {self.spent}/{self.budget} used. Runs now.", w["id"], None,
+                      auto=True, envelope="allowed", charged=recharged)
+            return self._handoff(w["id"], kind="build", wid=w["id"])
+''',
+         r'''                                  f"). Budget {self.spent}/{self.budget} used. Runs now.", w["id"], None,
+                      auto=True, envelope="allowed", charged=recharged)
+            wave = [w["id"]] + [i for i in h.get("wave") or [] if i != w["id"] and self._wave_envelope(self._wf(i))]      # P150 (D626)
+            return self._handoff(w["id"], kind="build", wid=w["id"], **({"wave": wave} if len(wave) > 1 else {}))
+'''),
+    Over("P150", "j2.py", r'''        fn, sid = w["id"], w["section"]
+        w["status"] = "running"
+        self.write_lock = fn
+        env = w.get("envelope") or {}
+        max_calls, max_retries = as_int(env.get("model_call_limit"), 1), as_int(env.get("retry_limit"), 0)
+        brief = {k: w.get(k) for k in ("id", "name", "purpose", "outputs", "completion_check", "envelope", "revises",
+                                        "covers", "fixes")}
+        brief["atoms"] = [{k: v for k, v in a.items() if k not in ("results", "status", "attempts")}
+                          for a in w.get("atoms") or []]
+        brief["covers_items"] = [((self.goal or {}).get("done_when") or [])[i - 1] for i in self._wf_items(w)]
+        if "item_checks" in (self.goal or {}):      # P30 (D433): the items it owns, each with its check and its status so far
+            states, checks = self._item_states(), self.goal["item_checks"]
+            brief["items"] = [{"item": self._no(t), "text": t, "check": checks.get(t),
+                               "status": (states.get(t) or {}).get("status", "not_built")} for t in self._owned_items(w)]
+        self.atom = (w.get("atoms") or [{}])[0].get("id")     # its AI calls are tagged with the atom they build
+        if self._file_wf(w):
+''',
+         r'''        fn, sid = w["id"], w["section"]
+        brief, max_calls, max_retries = self._build_start(w)      # P150 (D626): shared with a wave's members
+        if self._file_wf(w):
+'''),
+    Over("P150", "j2.py", r'''    def _turn_workflow_agent(self, h):
+        """P28 (D431): one workflow's build (_build_workflow), then the same build failure twice in a row stops the cycle."""
+        wid = h.get("wid") or self.turn
+        self._build_workflow(h)
+        self._repeat_build_stop(wid)
+''',
+         r'''    def _turn_workflow_agent(self, h):
+        """P28 (D431): one workflow's build (_build_workflow), then the same build failure twice in a row stops the cycle.
+        P150 (D626): a hand-off with a wave of two or more builds them together (_run_wave)."""
+        wid = h.get("wid") or self.turn
+        if len(h.get("wave") or []) > 1:
+            return self._run_wave(list(h["wave"]))
+        self._build_workflow(h)
+        self._repeat_build_stop(wid)
+
+    def _build_start(self, w):
+        """P150 (D626): what `_build_workflow` does before it builds (the row runs, the write lock and the atom are its) and its brief.
+        Returns (brief, model call limit, retry limit)."""
+        fn = w["id"]
+        w["status"] = "running"
+        self.write_lock = fn
+        env = w.get("envelope") or {}
+        max_calls, max_retries = as_int(env.get("model_call_limit"), 1), as_int(env.get("retry_limit"), 0)
+        brief = {k: w.get(k) for k in ("id", "name", "purpose", "outputs", "completion_check", "envelope", "revises",
+                                        "covers", "fixes")}
+        brief["atoms"] = [{k: v for k, v in a.items() if k not in ("results", "status", "attempts")}
+                          for a in w.get("atoms") or []]
+        brief["covers_items"] = [((self.goal or {}).get("done_when") or [])[i - 1] for i in self._wf_items(w)]
+        if "item_checks" in (self.goal or {}):      # P30 (D433): the items it owns, each with its check and its status so far
+            states, checks = self._item_states(), self.goal["item_checks"]
+            brief["items"] = [{"item": self._no(t), "text": t, "check": checks.get(t),
+                               "status": (states.get(t) or {}).get("status", "not_built")} for t in self._owned_items(w)]
+        self.atom = (w.get("atoms") or [{}])[0].get("id")     # its AI calls are tagged with the atom they build
+        return brief, max_calls, max_retries
+
+    # ------------------------------------------------------------------ P150 (D626): a wave of builders
+    WAVE_CTX = ("atom", "write_lock", "thinking", "tools_builder", "call_timeouts", "wrote", "art_sent", "tpl_cur", "wave_member")
+
+    def _pick_wave(self, ready, named):
+        """The workflows that start together: the first ready one in Coordination's order, then each ready one it named in ready_now
+        that does not conflict with one already in (j2_waves.pick_wave), up to the cap. Only builders with tools on the general path join
+        one; a real run, a send, and a builder that wrote another's file run alone. Waves off (J2_PARALLEL_BUILDERS unset or 1): [ready[0]]."""
+        n = j2_waves.cap()
+        try:
+            granted = self._builder_tools() is not None      # tools off (a plain documents build, P146) makes its call while it is prepared
+        except ValueError:
+            granted = False
+        if n < 2 or not ready or not granted:
+            return ready[:1]
+        rows = [{**w, "outputs": self._wave_outputs(w)} for w in self._all_wfs()]
+        nodes = {x["id"]: x for x in j2_waves.build_graph(rows, alone=[w["id"] for w in rows if w.get("wave_alone") or w.get("real_run")])["nodes"]}
+        cand = [i for i in ready[:1] + [i for i in ready[1:] if i in named] if not self._file_wf(self._wf(i) or {})]
+        if not cand or cand[0] != ready[0]:
+            return ready[:1]
+        return j2_waves.pick_wave(cand, nodes, n)
+
+    def _wave_envelope(self, w):
+        """Priority's numeric check of a wave's other member: within its limits it is charged and runs with the wave (Priority's line, as for
+        the first); over a limit it leaves the wave, stays registered and is offered first on Coordination's next turn, where Priority's
+        model is asked as usual. No model call here."""
+        if not w or w.get("status") != "registered":
+            return False
+        if USD_BUDGET and not w.get("charged"):      # P26 (D422)
+            self._top_up(w["cost"])
+        env, remaining = w.get("envelope") or {}, self.budget - self.spent
+        calls = as_int(env.get("model_call_limit"), 1)
+        over = ([f"money: needs {w['cost']}, {remaining} left"] if not w.get("charged") and w["cost"] > remaining else []) \
+            + ([f"model calls: {w['calls_used']} of {calls} used"] if w["calls_used"] >= calls else [])
+        if over:
+            self._event("priority", "wave_left_out", f"{w['id']}: over its envelope ({'; '.join(over)}), so it waits for the next turn")
+            return False
+        recharged = 0
+        if not w.get("charged"):
+            w["charged"], recharged = True, w["cost"]
+            self._recalc_spent()
+        self._say("priority", f"Envelope check for {w['id']}: within limits (money {w['cost']}, model calls "
+                              f"{w['calls_used']}/{calls}, retries {w['retries_used']}/{as_int(env.get('retry_limit'))}"
+                              f"). Budget {self.spent}/{self.budget} used. Runs now.", w["id"], None,
+                  auto=True, envelope="allowed", charged=recharged)
+        return True
+
+    def _wave_in(self, m):
+        for k in self.WAVE_CTX:
+            setattr(self, k, m["ctx"].get(k, set() if k == "wrote" else 0 if k == "call_timeouts" else None))
+
+    def _wave_out(self, m):
+        m["ctx"] = {k: getattr(self, k, None) for k in self.WAVE_CTX}
+
+    def _run_wave(self, ids):
+        """The builders of `ids` (in Coordination's order) build together. Each one's steps (`_run_tools_steps`) run on this thread, one
+        member after another in that order; only their model calls run at the same time, one thread each. A round: every member waiting on a
+        call makes it; when all have ended, code says whose each changed file is (j2_waves.attribute, design section 8); then each member
+        takes its reply, in order, and goes on to its next call or its end. A member that wrote another's file takes its next calls alone.
+        At the end code runs again the checks of members that passed before later rounds wrote, and hands on: a failed member's receipts
+        go to Adaptation one at a time (wave_pending), else back to Coordination. One builder's failure never stops another."""
+        self.wave_log = list(getattr(self, "wave_log", None) or [])
+        no, t_start = len(self.wave_log) + 1, time.time()
+        members = [{"id": i, "w": self._wf(i), "steps": None, "ask": None, "ctx": {}, "end": None, "calls": 0, "round": 0,
+                    "secs": 0.0} for i in ids]
+        self.wave_members = members
+        self.post("system", f"Wave {no}: {and_list(ids)} start together (up to {j2_waves.cap()} builders at once). Each one's calls run "
+                            "at the same time; what each writes is checked after every round.")
+        self._event("coordination", "wave", f"wave {no}: {', '.join(ids)}", members=ids)
+        rows = {"owned": 0, "helper": 0, "sibling": 0, "shared": 0, "unowned": 0, "outside": 0}
+        stop, rnd = None, 0
+        try:
+            for m in members:      # each member up to its first call
+                m["steps"] = self._build_steps(m["w"])
+                self._wave_step(m, first=True)
+            while not stop:
+                live = [m for m in members if m["ask"] is not None]
+                if not live:
+                    break
+                together = [m for m in live if not m["w"].get("wave_alone")] or live[:1]
+                rnd += 1
+                self.wave_live = {"wave": no, "round": rnd, "members": ids, "running": [m["id"] for m in together]}
+                self.thinking = together[0]["id"]
+                before = file_states(self.dir)
+                results = self._wave_calls(together)
+                shutil.rmtree(os.path.join(self._out_dir(), ".claude"), ignore_errors=True)      # P34 (D437), once, with no call running
+                after = file_states(self.dir)
+                views = self._wave_views(no, rnd, ids, together, before, after, results, rows)
+                for m in together:      # Coordination's order
+                    res = results[m["id"]]
+                    m["secs"] += res["secs"]
+                    llm.LAST_META.clear()
+                    llm.LAST_META.update(res["meta"])
+                    try:
+                        self._wave_step(m, res=res, view=views[m["id"]])
+                    except llm.BudgetReached as e:      # no new call starts; the others take what they already have
+                        stop = stop or e
+                        if not e.started and m["w"]:
+                            m["w"]["calls_used"] = max(0, as_int(m["w"].get("calls_used")) - 1)      # its call never started
+                    m["round"] = rnd
+                    llm.LAST_META.clear()
+        except BaseException:
+            for m in members:
+                if m["steps"] is not None:
+                    m["steps"].close()
+            self.wave_live = self.wave_member = self.wave_members = None
+            self.thinking = self.write_lock = self.atom = None
+            raise
+        self.wave_live = self.wave_member = None
+        self.thinking = self.write_lock = self.atom = None
+        wall = time.time() - t_start
+        summed = sum(m["secs"] for m in members)
+        self.wave_log.append({"wave": no, "members": ids, "rounds": rnd, "seconds": round(wall, 2),
+                              "builder_seconds": round(summed, 2), "saved_seconds": round(max(0.0, summed - wall), 2), "files": rows,
+                              "ended": {m["id"]: (m["w"] or {}).get("status") for m in members}})
+        if stop:
+            for m in members:
+                if m["steps"] is not None and m["ask"] is not None:
+                    m["steps"].close()
+                    if m["w"]:
+                        m["w"]["calls_used"] = max(0, as_int(m["w"].get("calls_used")) - 1)      # its next call was prepared, never made
+                if (m["w"] or {}).get("status") == "running":
+                    m["w"]["status"] = "registered"      # it is offered again after the Requester's answer
+            self._wave_join([m for m in members if m["end"]], rnd)
+            for m in members:      # a finished member's failed checks still reach Adaptation, after the Requester's answer
+                to, h = m["end"] or (None, None)
+                if to == "adaptation" and m["w"] is not None:
+                    m["w"]["wave_pending"] = dict(h)
+            self.wave_members = None
+            self.save("workflows.json", self.workflows)
+            self._handoff("coordination", kind="schedule")
+            raise stop
+        self._wave_join(members, rnd)
+        self.wave_members = None
+        ends = and_list([str(m["id"]) + " " + str((m["w"] or {}).get("status")) for m in members])
+        self.post("system", f"Wave {no} done in {wave_secs(wall)}: {ends}. One after another they would have taken about "
+                            f"{wave_secs(summed)}.")
+        self._wave_hand_on(members)
+
+    def _build_steps(self, w):
+        """One member of a wave: `_build_workflow`'s start, then the general path as steps."""
+        self.step = 6
+        self.wave_member = True      # its builder calls are yielded (_builder_call)
+        brief, max_calls, _ = self._build_start(w)
+        return (yield from self._run_tools_steps(w, brief, max_calls))
+
+    def _wave_step(self, m, first=False, res=None, view=None):
+        """Run member m's steps on this thread up to its next call (or its end), with its own state swapped in."""
+        self._wave_in(m)
+        self.wave_view = view
+        try:
+            if first:
+                m["ask"] = next(m["steps"])
+            elif res["error"] is not None:
+                m["ask"] = m["steps"].throw(res["error"])
+            else:
+                m["ask"] = m["steps"].send(res["value"])
+            m["calls"] += 0 if first else 1
+        except StopIteration:
+            m["ask"], m["end"] = None, (self.turn, dict(self.handoff))
+            m["calls"] += 0 if first else 1
+        except llm.BudgetReached:
+            m["ask"] = None
+            raise
+        finally:
+            self.wave_view = None
+            self._wave_out(m)
+
+    def _wave_calls(self, together):
+        """The round's calls, at the same time: one thread each, each in a copy of this thread's context. In mock mode the scripted reply
+        (which writes the mock builder's files) is made here first, one member after another, and the threads return it."""
+        mocks = {}
+        if llm.MOCK:
+            for m in together:
+                self._wave_in(m)
+                try:
+                    mocks[m["id"]] = (m["ask"].mock(), None)
+                except BaseException as e:  # noqa: BLE001  handed back to its steps
+                    mocks[m["id"]] = (None, e)
+                finally:
+                    self._wave_out(m)
+
+        def one(m, ctx):
+            t0 = time.time()
+            out = {"value": None, "error": None, "meta": {}}
+            try:
+                if m["id"] in mocks:
+                    value, err = mocks[m["id"]]
+                    if err is not None:
+                        raise err
+                    out["value"] = ctx.run(m["ask"].run, lambda: value)
+                else:
+                    out["value"] = ctx.run(m["ask"].run)
+            except BaseException as e:  # noqa: BLE001  handed back to its steps, at its call
+                out["error"] = e
+            out["meta"] = dict(llm.LAST_META)      # this thread's record of its call (D604)
+            out["secs"] = time.time() - t0
+            return out
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=len(together), thread_name_prefix="j2-wave") as pool:
+            futures = {}
+            for m in together:
+                self._wave_in(m)
+                futures[m["id"]] = pool.submit(one, m, contextvars.copy_context())
+                self._wave_out(m)
+            return {i: f.result() for i, f in futures.items()}
+
+    def _wave_views(self, no, rnd, ids, together, before, after, results, rows):
+        """Whose each file the round changed is (j2_waves.attribute), as each member's call record will read it (`wave_view`)."""
+        from sutra_app.oslayer import temp_target
+        from .rehydrate import HOST_FILES
+        cwd = self._out_dir()
+        folder = os.path.relpath(cwd, self.dir)
+        said = json.dumps([c.get("input") for r in results.values() for c in r["meta"].get("tool_calls") or [] if isinstance(c, dict)],
+                          ensure_ascii=False)
+        host = lambda k: (lambda t: t in HOST_FILES and t not in said and os.path.join(self.dir, t) not in said)(temp_target(k) or k)
+        changed = sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k) and not host(k))
+        mem = [{"id": m["id"], "writes": self._wave_outputs(m["w"]),      # every member's outputs stay claimed until the wave ends
+                "wrote": j2_waves.tool_paths(results[m["id"]]["meta"].get("tool_calls"), root=self.dir, cwd=cwd) if m["id"] in results else set()}
+               for m in self.wave_members]
+        a = j2_waves.attribute(changed, folder=folder, members=mem)
+        for r in a["rows"]:
+            rows[r["row"]] = rows.get(r["row"], 0) + 1
+        for p in a["shared"]:
+            who = next(r["members"] for r in a["rows"] if r["path"] == p)
+            self._event("system", "shared_write", f"wave {no}: {p} written by {', '.join(who)}")
+            for i in who:
+                (self._wf(i) or {})["wave_alone"] = True
+        if a["shared"]:
+            self.post("system", f"Wave {no}: {len(a['shared'])} file(s) were written by more than one builder ({', '.join(a['shared'][:5])}). "
+                                "Their checks decide; those builders run alone from now on.", warning=True)
+        if a["unowned"]:
+            self._event("system", "unowned_write", f"wave {no}: changed by no builder's own tool call: {', '.join(a['unowned'][:10])}")
+        views = {}
+        for m in together:
+            outside = sorted(set(a["outside"][m["id"]]) | set(m.get("carry_outside") or ()))      # a timed-out call's changes stay its own
+            m["carry_outside"] = outside if isinstance(results[m["id"]]["error"], llm.CallTimeout) else []
+            views[m["id"]] = {"before": before, "after": after, "mine": {j2_waves.norm(p) for p in a["files"][m["id"]]},
+                              "outside": outside, "sibling": a["sibling"][m["id"]], "shared": a["shared"],
+                              "wave": no, "round": rnd, "members": ids, "secs": results[m["id"]]["secs"]}
+        return views
+
+    def _wave_join(self, members, rounds):
+        """A member whose checks passed before a later round of its wave wrote gets them run again on the folder as it is now; one that no
+        longer passes goes to Adaptation like a failed check (design section 9, step 9)."""
+        if rounds < 2:
+            return
+        cwd = self._out_dir()
+        for m in members:
+            w = m["w"] or {}
+            to = (m["end"] or (None,))[0]
+            if m["round"] >= rounds or w.get("status") != "done" or to != "coordination" or w.get("checks_failed"):
+                continue
+            text = self._out_text()
+            self.atom = (w.get("atoms") or [{}])[0].get("id")
+            failed = self._run_checks(w, max(1, m["calls"]), text, folder=cwd)
+            self.atom = None
+            if not failed:
+                continue
+            bad = sorted({x["atom"] for x in failed})
+            for a in w.get("atoms") or []:
+                if a["id"] in bad:
+                    a["status"] = "failed"
+            self._event(w["id"], "wave_regression", f"{w['id']}: its checks passed, then failed after later builders of its wave wrote")
+            self.post("system", f"{w['id']}'s checks passed, but no longer pass after the later builders of its wave wrote ({', '.join(bad)}). "
+                                "Code sends the receipts to Adaptation.", warning=True)
+            m["end"] = ("adaptation", {"kind": "atom_failed", "wid": w["id"], "atoms": bad, "attempt": max(1, m["calls"]), "owner_note": ""})
+
+    def _wave_hand_on(self, members):
+        """Each member's own end, in Coordination's order: a failed check's hand-off to Adaptation waits on its row (wave_pending) and the
+        first is taken now; the same build failure twice in a row (P28) stops the cycle as after one build; else back to Coordination."""
+        for m in members:
+            to, h = m["end"] or ("coordination", {"kind": "schedule"})
+            if to == "adaptation" and m["w"] is not None:
+                m["w"]["wave_pending"] = dict(h)
+        for m in members:
+            to, h = m["end"] or ("coordination", {"kind": "schedule"})
+            self._handoff(to, **h)
+            if self._repeat_build_stop(m["id"]):
+                if to == "adaptation" and m["w"] is not None:
+                    m["w"].pop("wave_pending", None)      # the stop resumes at this hand-off: it is not queued twice
+                self.save("workflows.json", self.workflows)
+                return
+        pend = next((w for w in self.workflows if w.get("wave_pending")), None)
+        self.save("workflows.json", self.workflows)
+        if pend:
+            return self._handoff("adaptation", **pend.pop("wave_pending"))
+        self._handoff("coordination", kind="schedule")
+'''),
+    Over("P150", "j2.py", r'''        attempt, evidence, r, failed, stop = 0, "", {}, [], None      # D452: no real-path leak check
+''',
+         r'''        attempt, evidence, r, failed, stop = 0, "", {}, [], None      # D452: no real-path leak check
+        built = False      # P150 (D626): this workflow published a build (a wave member's siblings publish too)
+'''),
+    Over("P150", "j2.py", r'''            text = self._out_text()
+            self._publish_out(text)
+            failed = self._run_checks(w, attempt, text, folder=cwd)
+            r = {"say": f"@Coordination {fn} reused''',
+         r'''            text = self._out_text()
+            self._publish_out(text)
+            built = True      # P150 (D626)
+            failed = self._run_checks(w, attempt, text, folder=cwd)
+            r = {"say": f"@Coordination {fn} reused'''),
+    Over("P150", "j2.py", r'''                text = self._out_text()
+                self._publish_out(text)
+                failed = self._run_checks(w, attempt, text, folder=cwd)
+                if not failed:
+                    break''',
+         r'''                text = self._out_text()
+                self._publish_out(text)
+                built = True      # P150 (D626)
+                failed = self._run_checks(w, attempt, text, folder=cwd)
+                if not failed:
+                    break'''),
+    Over("P150", "j2.py", r'''        over = ([f"{len(held)} files, over J2_AGENT_MAX_FILES ({tools['max_files']})"] if len(held) > tools["max_files"]''',
+         r'''        over = [] if view and not written else ([f"{len(held)} files, over J2_AGENT_MAX_FILES ({tools['max_files']})"] if len(held) > tools["max_files"]'''),
+)
+# END PARALLEL_EDITS
+# BEGIN STYLE_EDITS
+STYLE_EDITS = (      # D627: the style guide is gone (P151)
+    Over("P151", "j2.py", r'''def style_model():
+    """The model of the style guide a page's first builder writes (the template the page form names in types.json)."""
+    return j2_artifact_models.model_for(j2_types.style_guide(), None)
+
+
+# P69 (D488): a real run that can send outward. Pulse_slack_2's W-5 ran Pulse for real with send_digest: true; only the sandbox
+''',
+         r'''# P69 (D488): a real run that can send outward. Pulse_slack_2's W-5 ran Pulse for real with send_digest: true; only the sandbox
+'''),
+    Over("P151", "j2.py", r'''# ---- the style guide: written by the first workflow that runs, followed by every workflow agent
+STYLE_FMT = ('{"palette": {"primary": hex, "secondary": hex, "accent": hex, "background": hex, "surface": hex, "text": hex, '
+             '"muted": hex}, "fonts": {"heading": css font-family, "body": css font-family, "google_fonts_url": '
+             'https://fonts.googleapis.com/... or null}, "spacing": {"unit": "8px", "section": "64px"}, "radius": "12px", '
+             '"buttons": {"primary": css declarations, "secondary": css declarations}, "card": css declarations, '
+             '"notes": str (one line: why this suits the business)}')
+HEX = re.compile(r"#(?:[0-9a-fA-F]{3}){1,2}")
+CSS_SAFE = re.compile(r'^[^<>{}"\\]*$')   # values only: nothing that can close a rule, a tag or an attribute
+CSS_VALUE = re.compile(r'^[^<>{}\\]*$')     # a style value inside <style>: quotes allowed in pairs (a font name)
+
+
+def css_value_ok(v):
+    """A style guide value that can't close the rule or the style element: no <, >, {, } or \\, quotes in pairs."""
+    return bool(CSS_VALUE.match(v)) and v.count('"') % 2 == 0
+
+
+def parse_style(raw):
+    """The style guide from a ```style block; ValueError with the reason when it can't be used."""
+    m = re.search(r"```style\s*(\{.*?\})\s*```", raw, re.S)
+    if not m:
+        raise ValueError("the reply has no ```style block with the style guide (you run first, so you write it)")
+    try:
+        g = json.loads(m.group(1))
+    except ValueError:
+        raise ValueError("the ```style block isn't valid JSON") from None
+    pal, fonts = g.get("palette") or {}, g.get("fonts") or {}
+    missing = [k for k in ("primary", "background", "text") if not HEX.fullmatch(str(pal.get(k) or ""))]
+    if missing:
+        raise ValueError(f"the style guide's palette needs hex colours for {', '.join(missing)}")
+    flat = [str(v) for v in list(pal.values()) + [fonts.get("heading"), fonts.get("body"), g.get("radius"),
+                                                  g.get("card")] + list((g.get("spacing") or {}).values())
+            + list((g.get("buttons") or {}).values()) if v]
+    if not fonts.get("heading") or not fonts.get("body") or not all(css_value_ok(v) for v in flat):
+        raise ValueError('the style guide needs heading and body fonts, and plain CSS values (no <, >, {, } or \\; '
+                         'quotes in pairs)')
+    url = str(fonts.get("google_fonts_url") or "")
+    fonts["google_fonts_url"] = url if url.startswith("https://fonts.googleapis.com/") and CSS_SAFE.match(url) else None
+    return g
+
+
+def style_css(g):
+    """Head tags for the style guide: CSS variables (--j2-primary, --j2-font-body, ...) and the .j2-btn,
+    .j2-btn-secondary and .j2-card classes every workflow agent uses."""
+    pal, fonts, sp = g["palette"], g["fonts"], g.get("spacing") or {}
+    var = "".join(f"--j2-{k}:{v};" for k, v in pal.items() if HEX.fullmatch(str(v)))
+    var += (f"--j2-font-heading:{fonts['heading']};--j2-font-body:{fonts['body']};--j2-space:{sp.get('unit', '8px')};"
+            f"--j2-section:{sp.get('section', '64px')};--j2-radius:{g.get('radius', '8px')};")
+    btn = g.get("buttons") or {}
+    link = f'<link rel="stylesheet" href="{html.escape(fonts["google_fonts_url"])}">' if fonts.get("google_fonts_url") else ""
+    return (link + "<style>:root{" + var + "}body{margin:0;font-family:var(--j2-font-body);color:var(--j2-text);"
+            "background:var(--j2-background)}h1,h2,h3,h4{font-family:var(--j2-font-heading)}"
+            f".j2-btn{{display:inline-block;{btn.get('primary', '')}}}.j2-btn-secondary{{display:inline-block;"
+            f"{btn.get('secondary', '')}}}.j2-card{{{g.get('card', '')}}}</style>")
+
+
+MOCK_STYLE = {"palette": {"primary": "#1f5f8b", "secondary": "#e8eef3", "accent": "#b4531a", "background": "#ffffff",
+                          "surface": "#f5f7f9", "text": "#1f2933", "muted": "#52606d"},
+              "fonts": {"heading": "Georgia, serif", "body": "system-ui, sans-serif", "google_fonts_url": None},
+              "spacing": {"unit": "8px", "section": "56px"}, "radius": "10px",
+              "buttons": {"primary": "background:#1f5f8b;color:#fff;padding:12px 20px;border-radius:10px;min-height:44px",
+                          "secondary": "background:#e8eef3;color:#1f2933;padding:12px 20px;border-radius:10px"},
+              "card": "background:#f5f7f9;border-radius:10px;padding:16px", "notes": "Calm, readable defaults (mock)"}
+
+
+# ---- the site file: one marked section per workflow agent, assembled by code
+''',
+         r'''# ---- the site file: one marked section per workflow agent, assembled by code
+'''),
+    Over("P151", "j2.py", r'''            mine = self.sections.get(sid)
+            # Before any section is built, the first workflow that runs writes the style guide; every later agent
+            # follows it.
+            first = self.style is None and not self.doc      # a document has no style guide
+''',
+         r'''            mine = self.sections.get(sid)
+'''),
+    Over("P151", "j2.py", r'''self._mock_artifact(w, art_kind, art_sec, art_model, sid, first, board_extra)''',
+         r'''self._mock_artifact(w, art_kind, art_sec, art_model, sid, board_extra)'''),
+    Over("P151", "j2.py", r'''                        + (f"\n```style\n{json.dumps(MOCK_STYLE)}\n```" if first else "")
+                        + (f"\n```head\n{head}\n```" if head else "") + (f"\n```section\n{body}\n```" if body else ""))
+''',
+         r'''                        + (f"\n```head\n{head}\n```" if head else "") + (f"\n```section\n{body}\n```" if body else ""))
+'''),
+    Over("P151", "j2.py", r'''            style_task = ("\nYOU RUN FIRST, SO YOU ALSO WRITE THE STYLE GUIDE for this brief, before your section: "
+                          "palette, fonts, spacing, button and card styles that suit this business and its visitors, with "
+                          "readable contrast (WCAG AA) and buttons at least 44px tall. Code turns it into CSS variables "
+                          "(--j2-primary, --j2-font-body, --j2-radius, ...) and the classes j2-btn, j2-btn-secondary and "
+                          "j2-card; use them in your section." if first else
+                          f"\nSTYLE GUIDE (follow it exactly): {json.dumps(self.style, ensure_ascii=False)}\nUse its CSS "
+                          "variables (var(--j2-primary), var(--j2-font-heading), ...) and the classes j2-btn, "
+                          "j2-btn-secondary and j2-card. Don't add other colours or fonts.")
+            # A failed check buys one more call than the envelope's model_call_limit, so all attempts can run.
+''',
+         r'''            # A failed check buys one more call than the envelope's model_call_limit, so all attempts can run.
+'''),
+    Over("P151", "j2.py", r'''                if first:      # the first page builder also writes the style guide, so its reply carries the design
+                    extra["design"] = {k: v for k, v in
+                                       j2_artifact_models.transport_schema(style_model()).items()
+                                       if k != "$schema"}
+                extra["item_status"] = ITEM_STATUS_SCHEMA      # P30 (D433): the closed reply schema takes the builder's status
+''',
+         r'''                extra["item_status"] = ITEM_STATUS_SCHEMA      # P30 (D433): the closed reply schema takes the builder's status
+'''),
+    Over("P151", "j2.py", r'''
+                                       else '')
+                                    + 'Then, '
+''',
+         r'''
+                                    + 'Then, '
+'''),
+    Over("P151", "j2.py", r'''verification on the whole page ({MAX_CHECK_ATTEMPTS} attempts)." + style_task
+''',
+         r'''verification on the whole page ({MAX_CHECK_ATTEMPTS} attempts)."
+'''),
+    Over("P151", "j2.py", r'''                        fmt_task = (self._artifact_reply_format(art_model, first),
+                                    fmt_task[1] + self._artifact_task(art_kind, art_sec, art_model, first))''',
+         r'''                        fmt_task = (self._artifact_reply_format(art_model),
+                                    fmt_task[1] + self._artifact_task(art_kind, art_sec, art_model))'''),
+    Over("P151", "j2.py", r'''                            parts, guide = self._read_artifact(w, raw, art_kind, art_sec, art_model, sid, first,
+                                                               attempt)
+                        else:
+                            parts = parse_doc(raw) if self.doc else parse_section(raw)
+                            guide = parse_style(raw) if first else None
+                        got = parts      # only once both parse: a missing style guide must be retried, not accepted
+                        w["last_check"] = ("style guide, " if first else "") + "usable section" + (" and head tags"
+                                                                                                   if got[0] else "")''',
+         r'''                            parts = self._read_artifact(w, raw, art_kind, art_sec, art_model, sid, attempt)
+                        else:
+                            parts = parse_doc(raw) if self.doc else parse_section(raw)
+                        got = parts
+                        w["last_check"] = "usable section" + (" and head tags" if got[0] else "")'''),
+    Over("P151", "j2.py", r'''                return got, raw, guide, meta, stop
+''',
+         r'''                return got, raw, meta, stop
+'''),
+    Over("P151", "j2.py", r'''                    got2, raw2, guide2, meta2, stop2 = one_call()
+                    if got2 is not None:      # keep the original reply if the resume reply can't be used
+                        got, raw, guide, meta, stop = got2, raw2, guide2, meta2, stop2''',
+         r'''                    got2, raw2, meta2, stop2 = one_call()
+                    if got2 is not None:      # keep the original reply if the resume reply can't be used
+                        got, raw, meta, stop = got2, raw2, meta2, stop2'''),
+    Over("P151", "j2.py", r'''            if first:     # the style guide goes first in the head, so every section can use its variables and classes
+                self.style = guide
+                self.sections = {"style": {"owner": fn, "head": style_css(guide), "body": "", "workflow": "Style guide"},
+                                 **self.sections}
+                self.save("style.json", guide)
+                w["style_guide"] = True
+            self.sections[sid] = {"owner": fn, "head": got[0], "body": got[1], "workflow": w["name"]}
+''',
+         r'''            self.sections[sid] = {"owner": fn, "head": got[0], "body": got[1], "workflow": w["name"]}
+'''),
+    Over("P151", "j2.py", r'''    def _artifact_reply_format(self, model, first):
+''',
+         r'''    def _artifact_reply_format(self, model):
+'''),
+    Over("P151", "j2.py", r'''        if first:
+            fields.append(f'"design": the {style_model().template()} object (you run first, so you write '
+                          'the style guide)')
+        return ("Answer with one JSON object only, following the schema you were given exactly: {" + ", ".join(fields)
+''',
+         r'''        return ("Answer with one JSON object only, following the schema you were given exactly: {" + ", ".join(fields)
+'''),
+    Over("P151", "j2.py", r'''    def _artifact_task(self, kind, section, model, first):
+''',
+         r'''    def _artifact_task(self, kind, section, model):
+'''),
+    Over("P151", "j2.py", r'''                + (f". Code checks it against {', '.join(conds)} as before." if conds else ".")
+                + (f"\nYou also send the style guide as \"design\" ({style_model().template()}): "
+                   "palette hex colours, heading and body fonts, spacing, radius, button and card CSS." if first
+                   else ""))
+''',
+         r'''                + (f". Code checks it against {', '.join(conds)} as before." if conds else "."))
+'''),
+    Over("P151", "j2.py", r'''    def _read_artifact(self, w, raw, kind, section, model, sid, first, attempt):
+        """((head, body), style guide) from''',
+         r'''    def _read_artifact(self, w, raw, kind, section, model, sid, attempt):
+        """(head, body) from'''),
+    Over("P151", "j2.py", r'''        guide = None
+        if first:      # the first page builder also writes the style guide, as the design template
+            d, derrs = j2_artifact_models.validate(style_model(), reply.get("design"))
+            if derrs:
+                state["schema_errors"] = derrs
+                state["schema_ok"] = False
+                self._artifact_layer_fail(w, attempt, style_model().template(), derrs)
+                raise ValueError(f"the style guide doesn't follow {style_model().template()}: "
+                                 + "; ".join(derrs))
+            dd = d.model_dump(by_alias=True)
+            dbad = j2_rules.failures(j2_rules.run_rules("design", "Style guide", dd, {}))
+            if dbad:
+                state["schema_errors"], state["schema_ok"] = dbad, False
+                self._artifact_layer_fail(w, attempt, style_model().template(), dbad)
+                raise ValueError(f"the style guide doesn't follow {style_model().template()}: "
+                                 + "; ".join(dbad))
+            guide = j2_artifact_models.style_from_design(dd)
+            self.art_data.setdefault("design", {})["Style guide"] = dd
+        if is_page(kind):
+''',
+         r'''        if is_page(kind):
+'''),
+    Over("P151", "j2.py", r'''            return (got.get("head") or "", got.get("html") or ""), guide
+        body = j2_artifact_models.render_section(kind, section, got)''',
+         r'''            return (got.get("head") or "", got.get("html") or "")
+        body = j2_artifact_models.render_section(kind, section, got)'''),
+    Over("P151", "j2.py", r'''        state["rendered"] = True
+        return ("", body), guide
+''',
+         r'''        state["rendered"] = True
+        return ("", body)
+'''),
+    Over("P151", "j2.py", r'''               "section": sec, **board_extra}
+        if first:
+            out["design"] = {"palette": dict(MOCK_STYLE["palette"]), "fonts": dict(MOCK_STYLE["fonts"]),
+                             "spacing": dict(MOCK_STYLE["spacing"]), "radius": MOCK_STYLE["radius"],
+                             "buttons": dict(MOCK_STYLE["buttons"]), "card": MOCK_STYLE["card"],
+                             "notes": MOCK_STYLE["notes"]}
+''',
+         r'''               "section": sec, **board_extra}
+'''),
+    Over("P151", "j2.py", r'''                           "style_guide": self.style,
+                           "rate_card": ({"prices": RATES, "rule": "a workflow costs the sum of its parts' prices; "
+''',
+         r'''                           "rate_card": ({"prices": RATES, "rule": "a workflow costs the sum of its parts' prices; "
+'''),
+    Over("P151", "j2.py", r'''{json.dumps(dict(self.out['rubric']), ensure_ascii=False)}\nSTYLE GUIDE: {json.dumps(self.style, ensure_ascii=False)}"''',
+         r'''{json.dumps(dict(self.out['rubric']), ensure_ascii=False)}"'''),
+    Over("P151", "j2.py", r'''"element-count of the classes the style guide gives buttons and cards (j2-btn, j2-card) when the "
+                  "section uses them (R-1); links-resolve for navigation (R-5). Never add a rubric check''',
+         r'''"links-resolve for navigation (R-5). Never add a rubric check'''),
+    Over("P151", "j2.py", r'''parts, edges, seen = [], [], {w.get("section"), "style"}''',
+         r'''parts, edges, seen = [], [], {w.get("section")}'''),
+    Over("P151", "j2.py", r'''if k not in (sid, "style") and name and re.search(''',
+         r'''if k != sid and name and re.search('''),
+    Over("P151", "artifacts/types.json", r'''"text": "Consistent styling: the whole page follows the style guide (same fonts, colours, button and card styles)"''',
+         r'''"text": "Consistent styling: the whole page uses the same fonts, colours, button and card styles throughout"'''),
+    Over("P151", "j2.py", r'''                got, raw, stop, guide, last_err = None, "", None, None, None
+''',
+         r'''                got, raw, stop, last_err = None, "", None, None
+'''),
+    Over("P151", "j2.py", r'''                self._save_artifact_data(art_kind, len(self.sites))
+                if first:
+''',
+         r'''                self._save_artifact_data(art_kind, len(self.sites))
+'''),
+    Over("P151", "j2.py", r'''"advice": "Build the scaffold and style guide first, then the main sections."''',
+         r'''"advice": "Build the scaffold first, then the main sections."'''),
+    Over("P151", "j2.py", r'''RUBRIC = (("R-1", "Consistent styling: the whole page follows the style guide (same fonts, colours, button and card "''',
+         r'''RUBRIC = (("R-1", "Consistent styling: the whole page uses the same fonts, colours, button and card "'''),
+)
+# END STYLE_EDITS
+
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS)      # P146 (D617), then P147 (D616): over all of them; P148 (D625) last
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627): over all of them
 
 PATCH_NOTES = {
     "P1": P1_NOTE,
@@ -13279,6 +14200,9 @@ PATCH_NOTES = {
     "P146": "(D617, SUT-68; prompt-changing per D249 only with builder tools off, where a new builder prompt, `PLAIN_FMT` and the output folder's files, is reached: with tools on every prompt and golden is as before) a writing-only brief is built when builder tools are off (the Claude CLI missing or signed out, a Codex-only router, J2_AGENT_TOOLS=0): `_deliverables` plans the documents product instead of stopping with \"Writing documents needs builder tools\", `_general` is true for it (`_plain_docs`), and `_run_tools` makes each attempt ONE plain call (`_plain_build`, no `run_tools` grant, so any provider) whose reply is the tools path's JSON and then each file between a line `<<<FILE <path>` and a line `FILE>>>`. Code reads it (`plain_files`, `plain_path`: relative only, no `..`, no absolute, drive, UNC or `~` path, no link anywhere from the output folder down, inside the folder once resolved, the folder within J2_AGENT_MAX_FILES and J2_AGENT_MAX_BYTES) and writes the files all or none (`write_files`: temp files, then each moved; a failure puts back what was moved); a reply that breaks a rule writes nothing and is tried once more with the error (BuilderToolFault kind `reply`), then the workflow fails in plain words. The run folder's before/after check stays as a backstop. The prompt carries the folder's files as they are (`_plain_folder`: never through a link, each cut at INPUT_LIMIT). `_real_note` reads the documents type from `j2_types.info` when `type_list` (which offers no folder type with tools off) does not list it. `_mock_tools(blocks=True)` is the scripted plain reply.",
     "P147": "(D616, SUT-70; prompt-changing per D249: the deliverables planner's format, DELIVERABLES_FMT, asks for one new top-level field, `needs_real_data`) the deliverables planner states once per brief whether what it asks for reads the Requester's own accounts or services (`needs_real_data`; a file given to the run is not such data). Code reads only that field and each form's `test_runner` (`j2_types.runs(form)`): with builder tools on, `deliverable_faults` adds one fault when it is true and no deliverable of the plan (a type of TYPES or a `new` type) has a form that runs, naming the runnable types (or none) and forms; the planner fixes it on its one retry. The D503 question lists the types whose form runs first when it is true (stable, the planner's order within each group). A type the Requester chose on the start page is never faulted (`picked`, threaded through `plan_goal`, `Session.plan` and `plan_faults`): when it is true, tools are on and the chosen type's form does not run, Identity asks once through the D503 question (kind `deliverable`, which pauses like it): keep the choice (first option, Decide for me's answer; a reply that says keep) or build a type whose form runs, saying that if they keep it nothing in the run reads their accounts and the parts that need their real data stay open (D603 still applies). The answer is the run's `deliverable_pick`, so a resumed run does not ask again. No type that runs to offer: nothing is asked",
     "P148": "(D625; prompt-changing per D249: Identity's intake and, for a run with no type chosen before the first message, the order of the first calls; the build results of every golden scenario are unchanged) nothing is planned before the charter: `_plan_stages` no longer calls the deliverables planner (`_deliverables` and its `j2_realization.plan_goal(types=...)` with its judge and revisions are gone); it keeps a start-page type (not a document type) and a run template's stages (`tpl_begun`: once), and a template no longer asks a planner for more. With no type chosen, Identity's charter is type-neutral (`_open_charter`: `OPEN_INTAKE`, `OPEN_CHARTER_FMT`, `OPEN_MIN`, no `item_kinds` and no `item_checks`), and it stays so for the run once Adaptation chose the type; every charter records the written documents and the sends (`WANTS_FMT`, `_charter_wants`; `_intake_documents` shows the sends recorded so far, and a send not listed again is dropped). After the charter, Adaptation's turn first runs `_before_plan`: `_choose_output` (once) has Adaptation choose the deliverable in one call with no plan and no judge (`_type_choice`, `j2_realization.TYPE_FMT`, `choose_text`, `deliverable_faults(workflows=False)`), makes a new type, asks P81's question through Identity (its answer goes back to Adaptation, not to Identity's intake), wires the product and its send stages (`_wire_product`) and writes deliverables.json (`after_charter: true`); `_adaptation_checks` then gives each done-when item without one its check (sent back once; still missing, the Requester is asked and Identity records the charter again). `_builder_for`, `_stamp_check` (`_min_done_when`) and `context` read no output before there is one. P147's (D616) check moves with the choice: `TYPE_FMT` keeps `needs_real_data`, `deliverable_faults(picked=, workflows=False)` faults a real-data charter with no type that runs, and a start-page type whose form runs nothing is asked about through `_type_choice(picked=True)` and P81's question, after the charter (`mock_real_data` offline). P7's tagged planner call of `_plan_stages` and P137's, P146's (D617) and P147's code of `_deliverables` go with the call (the documents product with tools off now stands in `_choose_output` and `_offline_types`) (`Over(..., supersedes=(...))`, a rule of this script since D625: an overlay may remove only the text of a patch it names). Offline, `_offline_types` and `_mock_out` give the mock the same choice as before.",
+    "P150": "(D626; prompt-changing per D249 only while `J2_PARALLEL_BUILDERS` is 2 to 4, which no golden scenario sets: Coordination's role line and task line on running one at a time say instead that code starts up to N together) builders of one Coordination turn build together. `call` is `drive(_call_steps(...))`: everything but the model call runs on the engine thread and the call is yielded as an `_Ask`, so a call made one at a time is the call it was (its number is kept, `_log_call(call_no=)`); `_run_tools` is `drive(_run_tools_steps(...))`; `_build_workflow`'s start is `_build_start`. With waves on, `_turn_coordination` picks the wave (`_pick_wave`: the first ready workflow in Coordination's order, then each ready one it named in ready_now that does not conflict, up to the cap; general path only; a real run and a builder that wrote another's file run alone) and hands it to Priority, whose numeric check runs for each member (`_wave_envelope`: within limits charged and joined, over a limit left out and offered first on the next turn); `_turn_workflow_agent` runs a wave (`_run_wave`): each member's steps run in Coordination's order on the engine thread with its own state swapped in (`WAVE_CTX`), the round's calls run at once (one thread each, in a copy of the context; in mock mode the scripted reply is made first, one after another), the round's changed files are attributed (`waves.attribute`: owned, helper, sibling, shared, unowned, outside) and each member's call record reads its share (`wave_view` in `_tool_record`); a builder that wrote another's file fails that attempt (`BuilderToolFault` kind `sibling`) and builds alone after it; a budget stop starts no new call, settles the others and sends the unfinished members back to registered; checks that passed before a later round wrote are run again (`_wave_join`); failed members' hand-offs to Adaptation wait on their rows (`wave_pending`) and are taken one at a time, first by the wave and then at Coordination's turn; P28's repeat check runs for each member. The snapshot gains `wave` while one runs. Waves off (unset or 1): no wave, and every prompt is as before. P89's overlay of the model call is amended in place (the call is yielded), and so are P146's two overlays of `_run_tools` (its docstring is followed by `drive`, `_builder_call` and `_run_tools_steps`; the tools path's call is `_builder_call`). Review fixes (10 Dec 2026): only builders with a tools grant join a wave; every member's outputs stay claimed until the wave ends; a timed-out call's outside changes stay its own; a folder over a limit is the fault of the members that wrote in it; a wave member is done only on a build of its own (`built`; P107's guard is amended in place for that, one at a time it reads `self.sites` as before); a budget stop refunds the calls that never started and keeps the finished members' hand-offs; P28's stop takes its member's hand-off off the queue.",
+    "P151": "(D627; prompt-changing per D249 for every page run on the reply path, that is every golden scenario: no builder is told to write or follow a style guide, the state no longer carries `style_guide`, and Audit's prompt no longer carries `STYLE GUIDE`) the style guide is gone. A page run's first builder no longer writes one (the `first` rule of `_build_workflow`: its task text, the ```style block of its reply format, the `design` object of the artifact schema, `parse_style`, `style_css`, `STYLE_FMT`, `MOCK_STYLE` and `style_model` are deleted), so no section named `style` is put first in the page and no `style.json` is written; no later builder is told to follow one; `_dep_sections` and `_owner_note` no longer skip a section by the name `style`; the template router records no style-guide row; the atom rules no longer ask for element-count checks of the style guide's classes. `artifacts/types.json`: the website rubric item R-1 says the page uses the same fonts, colours, button and card styles throughout, not that it follows the style guide. A shared look is now an ordinary workflow Adaptation plans and the others name in their dependencies (an edge of graph.json, P149). Kept for runs made before: `self.style` (rehydrate reads style.json back), the snapshot's `style` and the summary's `style_guide` flag. The overlays of P87 (the builder's state keys), P137 (the reply path's text and the run's state) and P144 (the style-guide row of the template router, whose second overlay is removed) are amended in place where they wrote style-guide text. The engine's own copy of the website rubric (`RUBRIC`, R-1) and the mock playbook's advice no longer name a style guide.",
+    "P149": "(D626; no model prompt changes) the workflow graph of a run: Sutra's own module `waves.py` (imported as `j2_waves`) builds `graph.json` (graph/1: one node per workflow with its run-relative outputs, `needs` edges from its dependencies by id, name or proposal id, `conflict` edges between workflows still to build whose outputs overlap or one of which runs alone, `revises` edges, each node's level and every cycle) after every save of workflows.json (`_save_graph`; a failure is an event, never a stop), with the cap the run runs with and every wave it ran; `_wave_outputs` puts the output folder in front of an output written relative to it. summary.json gains `waves` (`_waves_summary`): the cap, the waves the run ran, the builders that ran together, the seconds saved, and `waves.estimate` of its built workflows (builder seconds from calls.jsonl) for waves of 2 or its cap, whether waves were on or not.",
 }
 
 

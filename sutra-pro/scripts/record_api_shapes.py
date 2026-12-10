@@ -97,6 +97,19 @@ _CODE_FLAGS = {"workflows[].awaiting_real_run", "workflows[].checks_failed", "st
 _SETTLED = {"studio.parts[].settled", "studio.stream[].settled"}
 # D598 (review fix): a build whose last checks failed posts one more chat line for the Requester, marked humans_only (no agent reads it); a run with no such build has no such key
 _REQUESTER_LINE = {"chat[].humans_only"}
+# D627 (P151): no run writes a style guide, so the snapshot's `style` is null where J2's held the guide's fields; the key itself stays
+_STYLE_GUIDE = {"style." + k for k in ("buttons", "buttons.primary", "buttons.secondary", "card", "fonts", "fonts.body", "fonts.google_fonts_url",
+                                     "fonts.heading", "notes", "palette", "palette.accent", "palette.background", "palette.muted", "palette.primary",
+                                     "palette.secondary", "palette.surface", "palette.text", "radius", "spacing", "spacing.section", "spacing.unit")}
+# and in the recorded page run the style guide was the one file a builder read, so the map's inputs and readers and the tree's read_by have
+# no entry to show now (a run whose builders read another workflow's file still shows them)
+_STYLE_GUIDE_ROW = {"workflows[].style_guide"}
+REMOVED = {"state": _STYLE_GUIDE | _STYLE_GUIDE_ROW, "state_since": _STYLE_GUIDE | _STYLE_GUIDE_ROW,      # keys of J2's answer the engine no longer gives
+           "map": {"constellations.*.inputs[].file", "constellations.*.inputs[].id", "constellations.*.inputs[].label",
+                   "constellations.*.inputs[].section", "constellations.*.inputs[].team", "edges[].readers", "edges[].sources",
+                   "edges[].sources[].field", "edges[].sources[].file", "edges[].sources[].value", "edges[].sources[].workflow",
+                   "nodes[].team_reads", "nodes[].team_reads.made_by", "nodes[].team_reads.read_by", "nodes[].team_reads.sources", "nodes[].team_reads.sources[].field", "nodes[].team_reads.sources[].file", "nodes[].team_reads.sources[].value", "nodes[].team_reads.sources[].workflow"},
+           "artifacts_tree": {"groups[].*[].read_by"}, "artifacts_groups": {"groups[].*[].made_in", "groups[].*[].read_by"}}
 ADDITIVE = {"state": _CALL_LOG | _LIVE_STATE | _DONE_BUILT | _HOW | _CODE_FLAGS | _SETTLED | _REQUESTER_LINE,
             "state_since": _CALL_LOG | _LIVE_STATE | _DONE_BUILT | _HOW | _CODE_FLAGS | _SETTLED | _REQUESTER_LINE,
             "call": {"provider", "usd"},

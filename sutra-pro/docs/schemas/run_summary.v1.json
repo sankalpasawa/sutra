@@ -1098,6 +1098,141 @@
       ],
       "title": "SummaryVerification",
       "type": "object"
+    },
+    "SummaryWaveEstimate": {
+      "additionalProperties": false,
+      "description": "What waves would have done with the run's built workflows (waves.estimate, P149/D626).",
+      "properties": {
+        "cap": {
+          "minimum": 0,
+          "title": "Cap",
+          "type": "integer"
+        },
+        "chain_seconds": {
+          "minimum": 0,
+          "title": "Chain Seconds",
+          "type": "number"
+        },
+        "saved_seconds": {
+          "title": "Saved Seconds",
+          "type": "number"
+        },
+        "serial_seconds": {
+          "minimum": 0,
+          "title": "Serial Seconds",
+          "type": "number"
+        },
+        "wave_seconds": {
+          "minimum": 0,
+          "title": "Wave Seconds",
+          "type": "number"
+        },
+        "waves": {
+          "minimum": 0,
+          "title": "Waves",
+          "type": "integer"
+        },
+        "workflows": {
+          "minimum": 0,
+          "title": "Workflows",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "cap",
+        "workflows",
+        "waves",
+        "serial_seconds",
+        "wave_seconds",
+        "saved_seconds",
+        "chain_seconds"
+      ],
+      "title": "SummaryWaveEstimate",
+      "type": "object"
+    },
+    "SummaryWaves": {
+      "additionalProperties": false,
+      "description": "The run report's line on waves (P149/D626): the cap it ran with, the waves it ran, and the estimate for waves of 2 or its cap.",
+      "properties": {
+        "builders_together": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Builders Together"
+        },
+        "cap": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cap"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "maxLength": 100000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error"
+        },
+        "estimate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SummaryWaveEstimate"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ran": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ran"
+        },
+        "saved_seconds": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Saved Seconds"
+        }
+      },
+      "title": "SummaryWaves",
+      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -1461,6 +1596,17 @@
     },
     "verification": {
       "$ref": "#/$defs/SummaryVerification"
+    },
+    "waves": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SummaryWaves"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "workable": {
       "anyOf": [

@@ -174,7 +174,7 @@ def test_the_files_are_copied_and_the_hosts_own_are_not(j2, finished, new_run):
     for gone in ("snapshot.json", "live.json", ".hidden.json", "upstream/x.json", "report.md"):
         assert gone not in new, gone
     for name in ("chat.jsonl", "calls.jsonl", "receipts.jsonl", "goal.json", "workflows.json", "summary.json", "sections.json",
-                 "audits.json", "style.json", "site/v1.html", "site/index.html"):
+                 "audits.json", "site/v1.html", "site/index.html"):      # D627: no run writes style.json now
         assert new[name] == old[name], f"{name} is copied byte for byte"
     assert any(n.startswith("site/") for n in new) and not any(n.startswith("upstream/") for n in new)
 
@@ -230,7 +230,7 @@ def test_a_board_recheck_in_audits_json_is_not_an_audit(j2, source, new_run):
 
 def test_files_that_a_run_may_lack_are_optional(j2, source, new_run):
     for name in ("sections.json", "style.json", "conflicts.json", "audits.json", "receipts.jsonl", "calls.jsonl"):
-        (source / name).unlink()
+        (source / name).unlink(missing_ok=True)      # D627: a run made since writes no style.json; one made before may
     follow = new_run()
     follow.rehydrate(source)
     assert follow.sections == {} and follow.style is None and follow.conflicts == [] and follow.audits == [] and follow.receipts == []
