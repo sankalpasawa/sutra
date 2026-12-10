@@ -180,7 +180,7 @@ describe('the multi-team plans are their own group', () => {
     expect(h.unmatched()).toEqual([])
   })
 
-  it('is closed, links /project/<prj>, and has no rename/move/delete menu (a plan is not a team)', async () => {
+  it('is closed, links /project/<prj>, and its menu has Open and Delete only: no rename or move (a plan is not a team)', async () => {
     await mount({ plans: [PLAN] })
     const plans = await screen.findByRole('button', { name: 'Multi-team plans' })
     expect(plans).toHaveAttribute('aria-expanded', 'false')
@@ -188,7 +188,9 @@ describe('the multi-team plans are their own group', () => {
     fireEvent.click(plans)
     expect(await screen.findByText('Landing')).toBeInTheDocument()
     expect(rowLink('Landing').getAttribute('href')).toBe('/project/prj_0123456789ab')
-    expect(screen.queryByRole('button', { name: /^More for / })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'More for plan Landing' }))
+    const menu = screen.getByRole('menu', { name: 'Landing plan options' })
+    expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Open', expect.stringMatching(/^Delete/)])
     // the plan is never listed with the teams
     expect(screen.getByRole('button', { name: 'All projects' })).toHaveAttribute('aria-expanded', 'false')
   })

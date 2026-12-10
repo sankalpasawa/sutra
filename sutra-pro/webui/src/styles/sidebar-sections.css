@@ -122,11 +122,11 @@
     opacity: 1;
   }
 }
+/* fixed to the window, placed by components/shell/RowMenu.tsx: inside its row it would be cut off by the fold and the list */
 .sb-menu {
-  position: absolute;
-  top: calc(100% + 4px);
-  right: 0;
+  position: fixed;
   z-index: 30;
+  overflow-y: auto;
   min-width: 200px;
   width: max-content;
   max-width: min(320px, calc(100vw - 32px));
@@ -140,6 +140,8 @@
   box-shadow: var(--shadow-lg);
 }
 .sb-mi {
+  flex: none;
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -190,6 +192,7 @@
 
 /* a refused or failed change, and a read that failed */
 .sb-err {
+  scroll-margin-top: 56px; /* clear of the Find box, which stays at the top of the list */
   display: flex;
   align-items: flex-start;
   gap: 6px;

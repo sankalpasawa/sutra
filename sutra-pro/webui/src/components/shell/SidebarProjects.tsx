@@ -1,11 +1,13 @@
 import '../../styles/sidebar-sections.css'
 import '../../styles/sidebar-projects.css'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import type { DragEvent, KeyboardEvent, ReactElement } from 'react'
+import type { DragEvent, ReactElement } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { Icon } from '../ui/Icon'
 import { Fold } from '../ui/Fold'
 import { StatusDot } from './StatusDot'
+import { RowMenu } from './RowMenu'
+import { deletePlanErrorWords, deletePlanQuestion, hidePlan } from '../../api/plans'
 import type { Project } from '../../api/types'
 import {
   MAX_SECTIONS,
@@ -78,7 +80,8 @@ function groupsOfRoute(pathname: string, doc: SectionsDoc, teams: TeamRow[], pla
  *      > Clients (2)  ...         every group starts CLOSED; ... renames or deletes the section
  *          * a project  ...       each project's own ... menu: Open, Rename, Move to section, Delete
  *      > All projects (3)         every project in no section
- *      > Multi-team plans (1)     the orchestrator's plans (only when there is one): a plan is not a team, so no menu
+ *      > Multi-team plans (1)     the orchestrator's plans (only when there is one)
+ *          * a plan  ...          each plan's own ... menu: Open, Delete (D630: hidden, as a project is; nothing is erased)
  *
  *  A group opens only on the owner's click, on a search that matches it, or to show the page that is open (a reveal: kept in
  *  this visit only, never written to the sections document). A section the owner left open on purpose stays open. */
@@ -87,11 +90,13 @@ export function SidebarProjects({
   teamsStatus,
   reload,
   plans,
+  reloadPlans,
 }: {
   teams: TeamRow[]
   teamsStatus: TeamListStatus
   reload?: () => void
   plans: Project[]
+  reloadPlans?: () => void
 }): ReactElement {
   const snap = useSectionsStore()
   const find = useFind()
@@ -103,11 +108,17 @@ export function SidebarProjects({
   const [fresh, setFresh] = useState('')
   // a new section the owner is making FOR a project: the project moves into it once it is made (project_rail.js addfor)
   const [pendingTeam, setPendingTeam] = useState('')
-  // the project being renamed inline, and the last project error (rename/delete), shown in the sidebar
+  // the project being renamed inline, and the last project or plan error (rename/delete), shown in the sidebar
   const [renamingTeam, setRenamingTeam] = useState('')
   const [projectError, setProjectError] = useState('')
   const heads = useRef(new Map<string, HTMLElement>())
   const addButton = useRef<HTMLButtonElement>(null)
+  const errorBox = useRef<HTMLDivElement>(null)
+
+  // a refused rename or delete is written at the top of the pane, which may be scrolled far from the row that was clicked
+  useEffect(() => {
+    if (projectError) errorBox.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [projectError])
 
   // the groups opened in this visit (a reveal or a click); a section's own saved fold is `collapsed`
   const routeGroups = groupsOfRoute(location.pathname, snap.doc, teams, plans, snap.status === 'ready' && teamsStatus === 'ready')
@@ -272,6 +283,23 @@ export function SidebarProjects({
         if (location.pathname === teamRoute(team.id)) navigate('/')
       },
       (err: unknown) => setProjectError(deleteErrorWords(err)),
+    )
+  }
+
+  function deletePlan(plan: Project): void {
+    setProjectError('')
+    const ask = typeof window !== 'undefined' ? window.confirm : null
+    if (ask && !ask(deletePlanQuestion(plan.name))) return
+    void hidePlan(plan.id).then(
+      (hidden) => {
+        if (!hidden) {
+          setProjectError('That plan could not be deleted.')
+          return
+        }
+        reloadPlans?.()
+        if (location.pathname === projectRoute(plan.id)) navigate('/')
+      },
+      (err: unknown) => setProjectError(deletePlanErrorWords(err)),
     )
   }
 
@@ -485,7 +513,7 @@ export function SidebarProjects({
       </div>
 
       {(snap.error || projectError) && (
-        <div className="sb-err" role="alert">
+        <div ref={errorBox} className="sb-err" role="alert">
           <span>{projectError || snap.error}</span>
           <button
             type="button"
@@ -556,10 +584,13 @@ export function SidebarProjects({
           <Fold open={finding || opened.has(PLANS)}>
             <div className="sidebar-projects">
               {shownPlans.slice(0, ROW_CAP).map((p) => (
-                <NavLink key={p.id} to={projectRoute(p.id)} className={({ isActive }) => `projrow${isActive ? ' sel' : ''}`}>
-                  <StatusDot status={p.status} />
-                  <span className="label">{p.name}</span>
-                </NavLink>
+                <div className="projrow-wrap" key={p.id}>
+                  <NavLink to={projectRoute(p.id)} className={({ isActive }) => `projrow${isActive ? ' sel' : ''}`}>
+                    <StatusDot status={p.status} />
+                    <span className="label">{p.name}</span>
+                  </NavLink>
+                  <PlanMenu plan={p} onOpen={() => navigate(projectRoute(p.id))} onDelete={() => deletePlan(p)} />
+                </div>
               ))}
               <MoreInWork total={shownPlans.length} />
             </div>
@@ -781,7 +812,7 @@ function Rows({ teams, ...row }: { teams: TeamRow[] } & RowProps): ReactElement 
 }
 
 /** A project's own "..." menu: Open, Rename, Move to section (the sections, then No section and New section…), Delete
- *  (project_rail.js projectMenuHtml). Arrow keys move, Escape closes and returns to the button. */
+ *  (project_rail.js projectMenuHtml). */
 function ProjectMenu({
   project,
   sections,
@@ -795,73 +826,20 @@ function ProjectMenu({
   onNewSectionFor,
   onDelete,
 }: { project: TeamRow } & Omit<RowProps, 'renamingTeam' | 'onFinishRename' | 'onDragStart' | 'onDragEnd'>): ReactElement {
-  const [open, setOpen] = useState(false)
-  const button = useRef<HTMLButtonElement>(null)
-  const menu = useRef<HTMLDivElement>(null)
-  const menuId = useId()
   const archived = archivedOf(project.id)
   const inSection = archived ? null : sectionOf(project.id)
   const working = project.tone === 'making'
 
-  useEffect(() => {
-    if (!open) return
-    menu.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus()
-    const away = (e: MouseEvent): void => {
-      const target = e.target as Node
-      if (!menu.current?.contains(target) && !button.current?.contains(target)) setOpen(false)
-    }
-    document.addEventListener('mousedown', away)
-    return () => document.removeEventListener('mousedown', away)
-  }, [open])
-
-  function onKeyDown(e: KeyboardEvent<HTMLDivElement>): void {
-    const items = Array.from(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])') ?? [])
-    const at = items.indexOf(document.activeElement as HTMLElement)
-    if (e.key === 'Escape') {
-      e.preventDefault()
-      e.stopPropagation()
-      setOpen(false)
-      button.current?.focus()
-    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault()
-      const step = e.key === 'ArrowDown' ? 1 : -1
-      items[(at + step + items.length) % items.length]?.focus()
-    } else if (e.key === 'Home' || e.key === 'End') {
-      e.preventDefault()
-      items[e.key === 'Home' ? 0 : items.length - 1]?.focus()
-    } else if (e.key === 'Tab') {
-      setOpen(false)
-    }
-  }
-
-  const choose =
-    (act: () => void) =>
-    (): void => {
-      setOpen(false)
-      act()
-    }
-
   return (
-    <div className="sb-menuwrap projrow-menu">
-      <button
-        ref={button}
-        type="button"
-        className="iconbtn sb-more projrow-more"
-        aria-label={`More for ${project.name}`}
-        title="More"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-controls={open ? menuId : undefined}
-        onClick={(e) => {
-          e.preventDefault()
-          e.stopPropagation()
-          setOpen((o) => !o)
-        }}
-      >
-        <Icon name="more" size={16} />
-      </button>
-      {open && (
-        <div ref={menu} id={menuId} className="sb-menu projrow-popup" role="menu" aria-label={`${project.name} options`} onKeyDown={onKeyDown}>
+    <RowMenu
+      buttonLabel={`More for ${project.name}`}
+      menuLabel={`${project.name} options`}
+      wrapClass="projrow-menu"
+      buttonClass="projrow-more"
+      menuClass="projrow-popup"
+    >
+      {(choose) => (
+        <>
           <button type="button" role="menuitem" tabIndex={-1} className="sb-mi" onClick={choose(() => onOpen(project))}>
             Open
           </button>
@@ -911,9 +889,34 @@ function ProjectMenu({
             Delete
             {working && <span className="sb-mi-note">Working. Stop it first.</span>}
           </button>
-        </div>
+        </>
       )}
-    </div>
+    </RowMenu>
+  )
+}
+
+/** A multi-team plan's own "..." menu: Open, Delete. A plan that runs is not deleted under its agents: the server refuses it too. */
+function PlanMenu({ plan, onOpen, onDelete }: { plan: Project; onOpen: () => void; onDelete: () => void }): ReactElement {
+  const working = plan.status === 'running'
+  return (
+    <RowMenu
+      buttonLabel={`More for plan ${plan.name}`}
+      menuLabel={`${plan.name} plan options`}
+      wrapClass="projrow-menu"
+      buttonClass="projrow-more"
+    >
+      {(choose) => (
+        <>
+          <button type="button" role="menuitem" tabIndex={-1} className="sb-mi" onClick={choose(onOpen)}>
+            Open
+          </button>
+          <button type="button" role="menuitem" tabIndex={-1} className="sb-mi sb-mi-bad" disabled={working} onClick={choose(onDelete)}>
+            Delete
+            {working && <span className="sb-mi-note">Working. Stop it first.</span>}
+          </button>
+        </>
+      )}
+    </RowMenu>
   )
 }
 
@@ -982,7 +985,7 @@ function NameBox({
   )
 }
 
-/** A section's "..." menu: Rename, Archive section (Unarchive section), Delete section. Arrow keys move, Escape closes and returns to the button. */
+/** A section's "..." menu: Rename, Archive section (Unarchive section), Delete section. */
 function SectionMenu({
   name,
   archived,
@@ -999,66 +1002,10 @@ function SectionMenu({
   onArchive: () => void
   onDelete: () => void
 }): ReactElement {
-  const [open, setOpen] = useState(false)
-  const button = useRef<HTMLButtonElement>(null)
-  const menu = useRef<HTMLDivElement>(null)
-  const menuId = useId()
-
-  useEffect(() => {
-    if (!open) return
-    menu.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus()
-    const away = (e: MouseEvent): void => {
-      const target = e.target as Node
-      if (!menu.current?.contains(target) && !button.current?.contains(target)) setOpen(false)
-    }
-    document.addEventListener('mousedown', away)
-    return () => document.removeEventListener('mousedown', away)
-  }, [open])
-
-  function onKeyDown(e: KeyboardEvent<HTMLDivElement>): void {
-    const items = Array.from(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])
-    const at = items.indexOf(document.activeElement as HTMLElement)
-    if (e.key === 'Escape') {
-      e.preventDefault()
-      e.stopPropagation()
-      setOpen(false)
-      button.current?.focus()
-    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault()
-      const step = e.key === 'ArrowDown' ? 1 : -1
-      items[(at + step + items.length) % items.length]?.focus()
-    } else if (e.key === 'Home' || e.key === 'End') {
-      e.preventDefault()
-      items[e.key === 'Home' ? 0 : items.length - 1]?.focus()
-    } else if (e.key === 'Tab') {
-      setOpen(false)
-    }
-  }
-
-  const choose =
-    (act: () => void) =>
-    (): void => {
-      setOpen(false)
-      act()
-    }
-
   return (
-    <div className="sb-menuwrap">
-      <button
-        ref={button}
-        type="button"
-        className="iconbtn sb-more"
-        aria-label={`More for section ${name}`}
-        title="More"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-controls={open ? menuId : undefined}
-        onClick={() => setOpen((o) => !o)}
-      >
-        <Icon name="more" size={16} />
-      </button>
-      {open && (
-        <div ref={menu} id={menuId} className="sb-menu" role="menu" aria-label={`${name} options`} onKeyDown={onKeyDown}>
+    <RowMenu buttonLabel={`More for section ${name}`} menuLabel={`${name} options`}>
+      {(choose) => (
+        <>
           {!archived && (
             <button type="button" role="menuitem" tabIndex={-1} className="sb-mi" onClick={choose(onRename)}>
               Rename
@@ -1078,8 +1025,8 @@ function SectionMenu({
             Delete section
             <span className="sb-mi-note">Its projects go back to All projects.</span>
           </button>
-        </div>
+        </>
       )}
-    </div>
+    </RowMenu>
   )
 }

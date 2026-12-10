@@ -31,7 +31,7 @@ export function Sidebar({ compact = false }: { compact?: boolean }): ReactElemen
   const collapsed = userCollapsed ?? compact
   const [peeking, setPeeking] = useState(false)
   const teams = useTeamList()
-  const { projects: plans } = useProjects()
+  const { projects: plans, reload: reloadPlans } = useProjects()
   const counts = { attention: useNeedsYouCount() }
   const location = useLocation()
   const rail = useRef<HTMLElement>(null)
@@ -106,7 +106,7 @@ export function Sidebar({ compact = false }: { compact?: boolean }): ReactElemen
           </NavLink>
         ))}
 
-        <SidebarProjects teams={teams.teams} teamsStatus={teams.status} reload={teams.reload} plans={plans} />
+        <SidebarProjects teams={teams.teams} teamsStatus={teams.status} reload={teams.reload} plans={plans} reloadPlans={reloadPlans} />
       </div>
 
       <div className="sidebar-foot">
