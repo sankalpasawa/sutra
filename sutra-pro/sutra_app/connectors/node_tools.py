@@ -55,7 +55,8 @@ def _stays_inside(rule: str) -> bool:
 
 def narrow(grant: ToolGrant, rights: NodeRights) -> ToolGrant:
     """`grant` taken down to `rights`: only the tools that rights allow, the allow rules of the ones kept (a rule whose path is not spelled relative to the call's folder is dropped, D604:
-    the tool then keeps its plain rule, bounded by `blockReadsOutsideWorkingDirectories`), and the file-writing tools allowed only inside the call's own folder."""
+    the tool then keeps its plain rule, bounded by `blockReadsOutsideWorkingDirectories`), and the file-writing tools allowed only inside the call's own folder. The result is `confined` (D619): it holds only
+    what the rights table names, tools the program runs in its own process under its permission rules, and the grant says so, so the settings builder never has to tell one tool from another by its name."""
     allowed = set(allowed_tools(rights))
     tools = tuple(name for name in grant.tools if name in allowed) or READ_TOOLS
     writes = any(name in WRITE_TOOLS for name in tools)
@@ -71,4 +72,4 @@ def narrow(grant: ToolGrant, rights: NodeRights) -> ToolGrant:
             rules.append(name)
     if writes:
         rules.extend(confined_rules(grant.cwd))
-    return grant.model_copy(update={"tools": tools, "allow": tuple(rules)})
+    return grant.model_copy(update={"tools": tools, "allow": tuple(rules), "confined": True})

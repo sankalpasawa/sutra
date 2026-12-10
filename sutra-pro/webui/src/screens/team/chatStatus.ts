@@ -2,16 +2,17 @@
  *  (a face, what they did, the time). Pure: the run's state in, words out; nothing is invented, a line is a line of the team's stream. */
 import type { ChatRow, PersonKey, TeamState } from '../../api/teamRun'
 import { STEP_PERSON, STEP_WORDS } from './crew'
-import { isAsking, isFailed, isReady, isRunning, talk } from './phase'
+import { WAITING_WORD, isAsking, isFailed, isReady, isRunning, talk } from './phase'
 import type { TeamAsks } from './phase'
 
 /** Under Asha's name: "Waiting for you" while a question is open, the step she is on while she works it ("Pricing the plan"),
- *  "Working with the team" while the others work, "Done", "Stopped", else her role. */
+ *  "Working with the team" while the others work, "Waiting" when nothing is active, "Done", "Stopped", else her role. */
 export function ashaStatus(s: TeamState, chat: ChatRow[], asks: TeamAsks = []): string {
   if (isAsking(s, chat, asks)) return 'Waiting for you'
   if (isFailed(s)) return 'Stopped'
   if (isReady(s)) return 'Done'
   if (!isRunning(s)) return 'Your Client Lead'
+  if (s.quietS !== null) return WAITING_WORD // D611: the run is live but nothing is active: never "Working"
   return STEP_PERSON[s.step] === 'asha' && STEP_WORDS[s.step] ? STEP_WORDS[s.step] : 'Working with the team'
 }
 

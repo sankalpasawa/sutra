@@ -208,7 +208,7 @@ function Menu({
       onClick={() => onChoose(t.id)}
     >
       <span className="pp-dot" aria-hidden="true">
-        <StatusDot tone={t.tone} word={t.word} />
+        <StatusDot tone={t.tone} word={t.word} still={t.quietS !== undefined} />
       </span>
       <span className="pp-label">{t.name || t.id}</span>
     </button>

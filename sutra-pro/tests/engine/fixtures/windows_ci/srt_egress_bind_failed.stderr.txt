@@ -1,0 +1,1 @@
+Error: verifyWindowsWfpEgress: could not bind a loopback listener outside the WFP permit range [60080,60089] in 5 attempts

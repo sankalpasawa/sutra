@@ -2,7 +2,7 @@ import type { ReactElement } from 'react'
 import type { TeamState } from '../../api/teamRun'
 import { TeamAvatar } from './TeamAvatar'
 import { PERSONAS } from './persona'
-import { partNote, planGroups } from './phase'
+import { partNote, partsBuilt, planGroups, settledCount } from './phase'
 import { doneFlag } from './settled'
 import type { DoneFlag } from './settled'
 import { partPhases } from './partPhases'
@@ -20,7 +20,11 @@ export function PlanRail({ state, phoneOpen, onOpenPart }: { state: TeamState; p
     <section id="team-plan" className={`team-plan${phoneOpen ? ' phone-open' : ''}`} aria-labelledby="team-plan-h">
       <h2 id="team-plan-h" className="team-kicker">
         The plan
-        {state.partsTotal > 0 && <span className="team-count">{`${state.partsDone}/${state.partsTotal}`}</span>}
+        {state.partsTotal > 0 && (
+          <span className="team-count" title={partsBuilt(state)} aria-label={partsBuilt(state)}>
+            {`${settledCount(state)}/${state.partsTotal}`}
+          </span>
+        )}
       </h2>
       {groups.length === 0 ? (
         <p className="team-none">{state.status === 'running' ? 'The plan appears here as the team writes it.' : 'No parts yet.'}</p>

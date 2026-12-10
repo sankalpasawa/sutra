@@ -28,7 +28,6 @@ from typing import Any, Mapping, Optional
 
 from sutra_app import oslayer
 from sutra_app.config import DB_FILENAME, default_env_file
-from sutra_app.orchestrator.builder_rights import FILE_TOOLS  # the tools the CLI runs in its own process: named once, with the builder's read and write tools (D604)
 
 from . import model_catalog
 from .base import LineParser, ModelConnector, TurnPlan, write_private_file
@@ -504,8 +503,8 @@ def run_tools_settings(grant: Any, withheld: Any = ()) -> dict:
         return perms
     fence = {"enabled": True, "autoAllowBashIfSandboxed": True, "allowUnsandboxedCommands": False,
              "filesystem": {"denyRead": ["~/", *[str(x) for x in withheld]], "allowRead": folders, "allowWrite": folders}}
-    if any(name not in FILE_TOOLS for name in grant.tools):
-        fence["failIfUnavailable"] = True      # D604, as D587: a call offered anything beyond the file tools is not started when the CLI cannot start its sandbox, instead of running that tool unconfined
+    if not grant.confined:
+        fence["failIfUnavailable"] = True      # D604, as D587: a call that is not confined to the file tools (D619: the router says so, no name is read) is not started when the CLI cannot start its sandbox, instead of running a shell or the web unconfined
         from sutra_app.engine.j2 import SANDBOX_DENY_WRITE      # SUT-73: the runtime's own temp folder, writable by default, closed both ways (the list a real run uses); lazy: j2 is the engine
         fence["filesystem"]["denyRead"] += list(SANDBOX_DENY_WRITE)
         fence["filesystem"]["denyWrite"] = list(SANDBOX_DENY_WRITE)
