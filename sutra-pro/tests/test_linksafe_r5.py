@@ -1160,3 +1160,14 @@ def test_a_reused_file_that_grows_after_the_check_is_still_refused_at_the_copy(a
         return got
     monkeypatch.setattr(linksafe, "exists_regular", then_grow)
     assert me._reuse_folder({"id": "W-1"}, str(out)) is None and not (out / "a.txt").exists()
+
+
+def test_a_name_at_the_longest_the_file_system_takes_is_written_and_replaced(tmp_path):
+    """Round 6: the temp file's name held the target's name, so a name that is legal alone (252 characters and `.md`) failed to export. The temp name does not depend on the target's."""
+    folder = tmp_path / "out"
+    folder.mkdir()
+    longest = "d" * 252 + ".md"
+    assert len(longest) == 255
+    linksafe.write_bytes(str(folder), str(folder / longest), b"first")
+    linksafe.write_bytes(str(folder), str(folder / longest), b"second")
+    assert (folder / longest).read_bytes() == b"second" and os.listdir(folder) == [longest], "the temp file is gone"

@@ -359,3 +359,24 @@ def test_copy_tree_leaves_out_claude_folders(tmp_path):
         (src / rel).write_text(text, encoding="utf-8")
     assert sorted(exporter._copy_tree(src, dest)) == ["index.html", "pages/about.html"]
     assert not any(p.name == ".claude" for p in dest.rglob("*"))
+
+
+def test_a_file_swapped_for_a_link_while_the_tree_is_copied_is_not_copied(tmp_path, monkeypatch):
+    """Round 6 (D612): the copy used to test `is_symlink()` and `is_file()` and then `shutil.copyfile` the name, a second resolution a link planted between the two followed. It is opened with no link in any part of its path."""
+    secret = tmp_path / "secret.txt"
+    secret.write_text("made-up private text", encoding="utf-8")
+    src, dest = tmp_path / "site", tmp_path / "copy"
+    src.mkdir()
+    (src / "index.html").write_text("<p>hi</p>", encoding="utf-8")
+    (src / "other.html").write_text("<p>other</p>", encoding="utf-8")
+    real_is_file = exporter.Path.is_file
+
+    def swapping(self, *a, **k):
+        answer = real_is_file(self, *a, **k)
+        if self.name == "index.html" and not self.is_symlink():      # the name is a plain file when it is checked, a link when it is copied
+            self.unlink()
+            self.symlink_to(secret)
+        return answer
+    monkeypatch.setattr(exporter.Path, "is_file", swapping)
+    assert sorted(exporter._copy_tree(src, dest)) == ["other.html"]
+    assert not (dest / "index.html").exists() or (dest / "index.html").read_text(encoding="utf-8") != "made-up private text"

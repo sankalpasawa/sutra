@@ -32,7 +32,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from sutra_app import __version__
+from sutra_app import __version__, linksafe
 from sutra_app.config import Settings
 from sutra_app.engine.spec import is_dept_id, is_run_id
 from sutra_app.library.org_chart import ChartChange, OrgChart
@@ -167,7 +167,10 @@ def _copy_tree(src: Path, dest: Path, skip: tuple[str, ...] = ()) -> list[str]:
                 continue
             target = dest / path.relative_to(src)
             target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(path, target)
+            try:
+                linksafe.copy_file(str(src), str(path), str(target))      # D612 (round 6): opened with no link in any part of its path, so a name a builder's shell swapped for a link after the check above is refused, not copied
+            except OSError:
+                continue
             copied.append(target.relative_to(dest).as_posix())
     return copied
 

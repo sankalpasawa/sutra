@@ -496,17 +496,20 @@ def target(run_dir, rid, action, platform=None):
     return file_command(path, "open", platform)
 
 
-def file_command(path, action, platform=None):
+def file_command(path, action, platform=None, root=None):
     """The command that opens the file at `path` with the computer's own program ("open") or shows it in its folder
     ("folder"). `path` is a real path the CALLER already found to be inside the folder it may show (a real run's result:
     `target`; a file of a run's artifact: views.served_inside, D500); this is the one place that decides what may be
     opened. Refused, with plain words: not a Mac, the file is gone, and for "open" a folder, a file that may be executed
-    or a kind of file not in open_extensions."""
+    or a kind of file not in open_extensions. `root` (round 6, D612): the folder a builder's shell may have written in, which `path` must lie below as a plain file: it is checked once more here, with no link in any
+    part of the path (`linksafe.exists_regular`), right before the command is made, so a name swapped for a link after the caller's own check is not handed to the computer's program."""
     if (platform or sys.platform) != "darwin":
         raise Refused("This button works on a Mac only, for now.")
     if action not in ("open", "folder"):
         raise Refused("Not a known action.")
     if not (isinstance(path, str) and os.path.isabs(path) and os.path.exists(path)):
+        raise Refused("The file is not there any more.")
+    if root is not None and not linksafe.exists_regular(root, path):
         raise Refused("The file is not there any more.")
     if action == "folder":
         return ["open", "-R", path]

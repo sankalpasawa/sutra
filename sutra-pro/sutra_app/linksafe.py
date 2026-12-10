@@ -237,7 +237,9 @@ def copy_function(root: str, max_bytes: Optional[int] = None, left_out: Optional
 
 
 def _temp_name(name: str) -> str:
-    return f".{name}.{uuid.uuid4().hex[:8]}.tmp"
+    """A name for the temp file beside `name`. It does not hold `name`: a name of 252 characters plus `.md` is a legal file name, and the same name with a prefix and a suffix is not (the file system's limit is
+    on the whole name), so an export of such a document used to fail where a shorter one did not (round 6)."""
+    return f".sutra-{uuid.uuid4().hex}.tmp"
 
 
 def _write_into(root: str, path: str, fill: Callable, *, mode: int = 0o644, times: Optional[tuple[int, int]] = None, parents: bool = False) -> None:

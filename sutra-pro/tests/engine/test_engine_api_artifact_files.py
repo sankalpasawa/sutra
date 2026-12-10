@@ -89,6 +89,23 @@ def test_a_link_inside_the_run_folder_that_points_outside_it_is_refused(api, tmp
     assert launched == [["open", real] if action == "open" else ["open", "-R", real]], "and it is the real file that is handed over"
 
 
+@pytest.mark.parametrize("action", ["open", "folder"])
+def test_a_name_that_becomes_a_link_after_the_check_is_refused_right_before_the_command(api, monkeypatch, tmp_path, action):
+    """Round 6: `served_inside` and the launch were two resolutions of one name. The file is checked once more, with no link in any part of its path, where the command is made: a link that took the
+    name after the first check (a process a builder's shell left running can) is not handed to the computer's program, whether it leaves the run folder or stays in it."""
+    svc, client, launched, ref, folder = api
+    outside = tmp_path / "outside.md"
+    outside.write_text("made-up text that is not the run's", encoding="utf-8")
+    for target in (outside, folder / "prog" / "notes.md"):
+        link = folder / "prog" / "swapped.md"
+        link.unlink() if link.is_symlink() else None
+        link.symlink_to(target)
+        monkeypatch.setattr(views, "served_inside", lambda d, name, link=link: str(link))      # the check had passed, the name was a plain file then
+        got = post(client, svc, action, name="prog/swapped.md", run=ref.run_id)
+        assert (got.status_code, got.json()) == (409, {"ok": False, "error": "The file is not there any more."}), target
+    assert launched == []
+
+
 def test_open_keeps_the_allow_list_and_show_in_folder_still_works(api):
     svc, client, launched, ref, folder = api
     real = os.path.realpath(folder)

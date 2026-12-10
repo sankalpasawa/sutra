@@ -12,7 +12,7 @@ Like every engine GET: `?dept=` names the team, no token, text redacted by `to_r
 
 The two POST routes need the token. `name` only picks a file out of the run's OWN list of files: the path comes from that
 list (`views.served_inside`, the check the file viewer's `/api/artifact` uses), never from the request, and a file whose
-real place (links followed) is outside the run folder is refused. `runout.file_command` then decides, as it does for a real
+real place (links followed) is outside the run folder, or that is a link or has one in its path, is refused (checked again by `runout.file_command(root=)` right before the command is made). `runout.file_command` then decides, as it does for a real
 run's result: Open file only for a kind of file on the list in `run_output.json`, never a folder or a file that may be
 executed; Show in folder for any file of the run. A refusal is 409 `{"ok": false, "error": "<plain words>"}`.
 """
@@ -64,7 +64,8 @@ def add_routes(router: APIRouter, services, dept_dep) -> None:
                 try:
                     if not listed:
                         raise runout.Refused(NOT_A_FILE)
-                    run_output.launch(runout.file_command(os.path.realpath(listed), action))      # the one launcher: a test stubs it there
+                    base = os.path.realpath(folder)      # the folder only: the file's own name is not resolved here (a link there would be followed twice, once by the check above and once by whatever opens it)
+                    run_output.launch(runout.file_command(os.path.join(base, os.path.relpath(listed, folder)), action, root=base))      # the one launcher: a test stubs it there; `root=`: refused once more, right before, if the name has become a link
                 except runout.Refused as e:
                     return to_response(json_reply({"ok": False, "error": str(e)}, 409), services.redact)
                 except (OSError, subprocess.SubprocessError):
