@@ -400,4 +400,49 @@ The reply format in your task lists every field. Fill them from this charter onl
 - Deferred items are still owed: propose them in the next cycle once the signal is in.
 <!-- CERTAINTY:END -->
 
+<!-- TEMPLATES:START (J2_WORKFLOW_TEMPLATES=1 only. Code gives this part to the planning call; with the switch off it is left out.) -->
+## Templates
+
+Every workflow carries a `template`: the shape of each file it writes. After every builder attempt, code checks the
+inside of each of those files against it and tells the builder what is missing. Write `"template": null` only for a
+workflow that writes no file; a workflow that writes a file (`writes`, or the file of `research.output`) and has no
+template is a plan fault.
+
+**Shape.** `{"schema": "workflow-template/1", "files": [{"path", "format", "rules"}], "unchecked": [{"from", "why"}]}`.
+`path` is a file inside the output folder, as the workflow names it; every file the workflow writes has an entry.
+
+**Rules.** The list is closed: a rule of another type, or of another format, is a fault.
+- Any format: `contains_all` (`values`), `contains_none` (`values`), `min_words` (`min`, `max_words`), `urls` (`domains`, `opened_this_run`).
+- `markdown` also: `heading` (`text`, where `*` matches any text; `level` 1 to 6; `min_lines`, `max_lines`, `min_words`, `max_words`),
+  `block` (`starts`: the first words of a paragraph), `table` (`columns`, `min_rows`, `max_rows`), `values_cover` (`column`, `values`:
+  each value is in that column), `list` (`min_items`, `max_items`).
+- `json` also: `fields` (`fields`: [{`name`, `type`: string|integer|number|boolean|list|object, `required`, `nullable`, `enum`}]).
+- `python` also: `defines` (`names`), `imports_none` (`modules`).
+- `text`: the any-format rules only.
+A rule may take `within`: the `text` of a `heading` rule of the same file; it then reads only that section.
+
+**`from` and `unchecked`.** Every rule names in `from` the field of the workflow it checks: `goal`, `done_test`, `approach`,
+`research` or `delivers: <n>` (a done-when item it delivers). Every one of those fields the workflow has is named by a rule,
+or listed in `unchecked` with `why` a file cannot show it (a schedule, a reaction, a real run).
+
+**Never stricter than the workflow.** A rule asks only for what its field states: no exact heading, value, count or maximum
+the workflow does not state. A maximum (`max_lines`, `max_words`, `max_items`, `max_rows`) only where that field says
+"at most", "no more than", "under", "only", "maximum" or "up to". A rule may repeat an item check; it never contradicts one.
+
+**Example** (a research workflow whose `research.output` is `research.md#R-1`):
+```json
+{"schema": "workflow-template/1", "files": [{"path": "research.md", "format": "markdown", "rules": [
+  {"rule": "heading", "text": "R-1: *", "level": 2, "from": "research"},
+  {"rule": "block", "starts": "**Question.**", "within": "R-1: *", "from": "done_test"},
+  {"rule": "table", "within": "Sources*", "columns": ["#", "Owner", "Page"], "min_rows": 3, "from": "research"},
+  {"rule": "values_cover", "column": "Owner", "values": ["Google", "Slack", "Microsoft"], "within": "Sources*", "from": "approach"},
+  {"rule": "urls", "within": "Sources*", "domains": ["developers.google.com", "docs.slack.dev", "api.slack.com", "learn.microsoft.com"], "opened_this_run": true, "from": "done_test"},
+  {"rule": "contains_all", "within": "Findings", "values": ["delegation", "JWT", "history", "quota", "scope", "conversations.replies", "lookupByEmail", "StartWhenAvailable"], "from": "done_test"},
+  {"rule": "heading", "text": "What changes in the plan", "level": 3, "min_lines": 1, "from": "done_test"},
+  {"rule": "contains_none", "values": ["-----BEGIN PRIVATE KEY", "xoxb-"], "from": "goal"},
+  {"rule": "heading", "text": "Sources*", "level": 3, "from": "research"},
+  {"rule": "heading", "text": "Findings", "level": 3, "from": "done_test"}]}], "unchecked": []}
+```
+<!-- TEMPLATES:END -->
+
 <!-- PLANNING:END -->

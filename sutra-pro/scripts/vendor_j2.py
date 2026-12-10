@@ -13536,8 +13536,197 @@ MOCK_STYLE = {"palette": {"primary": "#1f5f8b", "secondary": "#e8eef3", "accent"
 )
 # END STYLE_EDITS
 
+TEMPLATE_EDITS = (      # D628: Adaptation writes a template for every workflow; code lints it and the judge asks TP1 and TP2 (P152)
+    Over("P152", "j2_realization.py", r'''from . import j2_types
+from . import llm
+''', r'''from . import j2_types
+from . import llm
+from . import wf_template      # P152 (D628): Sutra's own module, the workflow template, its lint and its file-shape checks
+'''),
+    Over("P152", "j2_realization.py", r'''ITEM_WEIGHT, FACTOR_WEIGHT = 0.10, 0.08
+''', r'''# P152 (D628): asked only while J2_WORKFLOW_TEMPLATES is on, of each workflow whose row holds a template. The judge can cost
+# a template, never a workflow: one still failing either after the last round is dropped (drop_templates).
+TEMPLATE_QUESTIONS = (
+    ("TP1", "template", 0.25, "A file that meets this workflow's template also meets its done_test: nothing the done_test "
+                              "needs is left to the template's unchecked list without a reason."),
+    ("TP2", "template", 0.15, "No rule of its template asks for more than the workflow asks: no exact heading, value, count "
+                              "or maximum that its goal, done_test, approach, research or delivered items do not state."),
+)
+ITEM_WEIGHT, FACTOR_WEIGHT = 0.10, 0.08
+'''),
+    Over("P152", "j2_realization.py", r'''    if c := _cycle(wfs):
+        out.append(f"workflow {c} is on an inputs_from cycle")
+''', r'''    if c := _cycle(wfs):
+        out.append(f"workflow {c} is on an inputs_from cycle")
+    if wf_template.on():      # P152 (D628): each workflow's template, linted by code
+        out += template_faults(p, goal)
+'''),
+    Over("P152", "j2_realization.py", r'''            spec[n].update({k["id"]: ("done_test", ITEM_WEIGHT, k["question"]) for k in checklist if k["item"] in its and k["item"] not in skip})
+    return spec
+''', r'''            spec[n].update({k["id"]: ("done_test", ITEM_WEIGHT, k["question"]) for k in checklist if k["item"] in its and k["item"] not in skip})
+    if wf_template.on():      # P152 (D628): TP1 and TP2 for each workflow whose row holds a template
+        for w in lst(p.get("workflows")):
+            if isinstance(w, dict) and isinstance(w.get("template"), dict) and w.get("name") in spec:
+                spec[w["name"]].update({i: (c, wt, t) for i, c, wt, t in TEMPLATE_QUESTIONS})
+    return spec
+'''),
+    Over("P152", "j2_realization.py", r'''                held[w["name"]] = "waiting_on_dependency"
+                changed = True
+    return held
+''', r'''                held[w["name"]] = "waiting_on_dependency"
+                changed = True
+    return held
+
+
+# ---- P152 (D628): the workflow templates (wf_template.py), while J2_WORKFLOW_TEMPLATES is on
+
+def template_faults(p, goal):
+    """P152 (D628): what the plan's templates break, one fault per line: a row with no template key, a null template for
+    a workflow that writes a file, and wf_template.lint's faults (L1 to L8)."""
+    texts = dict(numbered(goal or {}))      # `delivers` holds charter numbers: done-when text by number
+    done_when = [texts.get(i, "") for i in range(1, max(texts, default=0) + 1)]
+    out = []
+    for w in lst(p.get("workflows")):
+        if not isinstance(w, dict):
+            continue
+        n = w.get("name") or "?"
+        if "template" not in w:
+            out.append(f"workflow {n}: template is missing (write null only when it writes no file)")
+        elif w["template"] is None:
+            if need := wf_template.required_files(w):
+                out.append(f"workflow {n}: it writes {', '.join(need)}, so template cannot be null")
+        else:
+            out += wf_template.lint(w["template"], w, done_when)
+    return out
+
+
+def drop_templates(plan, scores, spec, goal=None):
+    """P152 (D628), after the last round: each workflow whose template still fails the lint, TP1 or TP2 loses it (template
+    null). One that failed TP1 or TP2 is scored again from the same answers without them, so the judge can cost a template,
+    never a workflow. plan and scores are changed in place. Rows {"workflow", "reasons"}."""
+    tp = {i for i, _, _, _ in TEMPLATE_QUESTIONS}
+    out = []
+    for w in lst(plan.get("workflows")):
+        if not isinstance(w, dict) or not isinstance(w.get("template"), dict):
+            continue
+        n = w.get("name")
+        old = scores.get(n) or {}
+        failed = lst(old.get("failed"))
+        notes = dict(zip(failed, lst(old.get("missing"))))
+        lost = [i for i in failed if i in tp]
+        reasons = template_faults({"workflows": [w]}, goal) + [
+            notes[i] if str(notes.get(i, "")).startswith(i + ":") else f"{i}: {notes.get(i, '')}" for i in lost]
+        if not reasons:
+            continue
+        w["template"] = None
+        out.append({"workflow": n, "reasons": reasons})
+        if lost and n in spec:
+            q = {i: v for i, v in spec[n].items() if i not in tp}
+            scores[n] = settle({"a": {i: {"answer": "no", "note": notes.get(i, "")} if i in failed else {"answer": "yes"}
+                                      for i in q}, "compare": old.get("compare")}, q)
+    return out
+'''),
+    Over("P152", "j2_realization.py", r'''    brief names documents, so each workflow lists the ones it writes (with types, always)."""
+    f = PLAN_FMT
+''', r'''    brief names documents, so each workflow lists the ones it writes (with types, always)."""
+    f = PLAN_FMT
+    if wf_template.on():      # P152 (D628): each workflow's template, after its research
+        f = f.replace('"output": "research.md#R-n"}|null}', '"output": "research.md#R-n"}|null, ' + wf_template.TEMPLATE_FMT + '}')
+'''),
+    Over("P152", "j2_realization.py", r'''PLANNING_PART = re.compile(r"\s*" + PART.format("PLANNING"), re.S)      # stripped from Adaptation's role (j2.py)
+''', r'''PLANNING_PART = re.compile(r"\s*" + PART.format("PLANNING"), re.S)      # stripped from Adaptation's role (j2.py)
+TEMPLATES_PART = re.compile(r"\s*" + PART.format("TEMPLATES"), re.S)      # P152 (D628): stripped from the planner's part while off
+TEMPLATES_MARK = re.compile(r"^[ \t]*<!-- TEMPLATES:(?:START|END)[^>]*-->[ \t]*\n?", re.M)      # P152 (D628): its marker lines, while on
+'''),
+    Over("P152", "j2_realization.py", r'''def planner_system():
+    part = adaptation_part("PLANNING")
+''', r'''def planner_system():
+    part = adaptation_part("PLANNING")
+    # P152 (D628): the TEMPLATES part goes to the planner only while J2_WORKFLOW_TEMPLATES is on, and its marker lines never
+    # do; with the switch off the prompt is byte for byte what it was
+    part = TEMPLATES_MARK.sub("", part) if wf_template.on() else TEMPLATES_PART.sub("", part)
+'''),
+    Over("P152", "j2_realization.py", r'''                       "scores": scores, "judge_faults": jf})
+
+    waiting = blocked(plan)
+''', r'''                       "scores": scores, "judge_faults": jf})
+
+    dropped = None
+    if wf_template.on():      # P152 (D628): a template still failing its lint, TP1 or TP2 is dropped, never the workflow
+        spec = judge_spec(plan, checklist, types=types, skip=set(real_run_items(goal)))
+        plan = {**plan, "workflows": [dict(w) if isinstance(w, dict) else w for w in plan["workflows"]]} \
+            if isinstance(plan.get("workflows"), list) else plan      # a copy: the rounds keep what the judge saw
+        scores = dict(scores)
+        dropped = drop_templates(plan, scores, spec, goal)
+    waiting = blocked(plan)
+'''),
+    Over("P152", "j2_realization.py", r'''        **({"trail": s.trail} if trail else {}),      # P46 (D452): every call, only when asked
+''', r'''        **({"trail": s.trail} if trail else {}),      # P46 (D452): every call, only when asked
+        **({"templates_dropped": dropped} if dropped is not None else {}),      # P152 (D628): only while the switch is on
+'''),
+    Over("P152", "j2_realization.py", r'''            for i in range(1, n + 1)]
+    return {"certainty_assessment": {"zone": "analyze", "signals": sig, "rationale": "Mock reading."},
+''', r'''            for i in range(1, n + 1)]
+    if wf_template.on():      # P152 (D628): no mock workflow writes a file, so each has a null template
+        for w in wfs:
+            w["template"] = None
+    return {"certainty_assessment": {"zone": "analyze", "signals": sig, "rationale": "Mock reading."},
+'''),
+    Over("P152", "agents/j2/adaptation.md", r'''<!-- CERTAINTY:END -->
+
+<!-- PLANNING:END -->''', r'''<!-- CERTAINTY:END -->
+
+<!-- TEMPLATES:START (J2_WORKFLOW_TEMPLATES=1 only. Code gives this part to the planning call; with the switch off it is left out.) -->
+## Templates
+
+Every workflow carries a `template`: the shape of each file it writes. After every builder attempt, code checks the
+inside of each of those files against it and tells the builder what is missing. Write `"template": null` only for a
+workflow that writes no file; a workflow that writes a file (`writes`, or the file of `research.output`) and has no
+template is a plan fault.
+
+**Shape.** `{"schema": "workflow-template/1", "files": [{"path", "format", "rules"}], "unchecked": [{"from", "why"}]}`.
+`path` is a file inside the output folder, as the workflow names it; every file the workflow writes has an entry.
+
+**Rules.** The list is closed: a rule of another type, or of another format, is a fault.
+- Any format: `contains_all` (`values`), `contains_none` (`values`), `min_words` (`min`, `max_words`), `urls` (`domains`, `opened_this_run`).
+- `markdown` also: `heading` (`text`, where `*` matches any text; `level` 1 to 6; `min_lines`, `max_lines`, `min_words`, `max_words`),
+  `block` (`starts`: the first words of a paragraph), `table` (`columns`, `min_rows`, `max_rows`), `values_cover` (`column`, `values`:
+  each value is in that column), `list` (`min_items`, `max_items`).
+- `json` also: `fields` (`fields`: [{`name`, `type`: string|integer|number|boolean|list|object, `required`, `nullable`, `enum`}]).
+- `python` also: `defines` (`names`), `imports_none` (`modules`).
+- `text`: the any-format rules only.
+A rule may take `within`: the `text` of a `heading` rule of the same file; it then reads only that section.
+
+**`from` and `unchecked`.** Every rule names in `from` the field of the workflow it checks: `goal`, `done_test`, `approach`,
+`research` or `delivers: <n>` (a done-when item it delivers). Every one of those fields the workflow has is named by a rule,
+or listed in `unchecked` with `why` a file cannot show it (a schedule, a reaction, a real run).
+
+**Never stricter than the workflow.** A rule asks only for what its field states: no exact heading, value, count or maximum
+the workflow does not state. A maximum (`max_lines`, `max_words`, `max_items`, `max_rows`) only where that field says
+"at most", "no more than", "under", "only", "maximum" or "up to". A rule may repeat an item check; it never contradicts one.
+
+**Example** (a research workflow whose `research.output` is `research.md#R-1`):
+```json
+{"schema": "workflow-template/1", "files": [{"path": "research.md", "format": "markdown", "rules": [
+  {"rule": "heading", "text": "R-1: *", "level": 2, "from": "research"},
+  {"rule": "block", "starts": "**Question.**", "within": "R-1: *", "from": "done_test"},
+  {"rule": "table", "within": "Sources*", "columns": ["#", "Owner", "Page"], "min_rows": 3, "from": "research"},
+  {"rule": "values_cover", "column": "Owner", "values": ["Google", "Slack", "Microsoft"], "within": "Sources*", "from": "approach"},
+  {"rule": "urls", "within": "Sources*", "domains": ["developers.google.com", "docs.slack.dev", "api.slack.com", "learn.microsoft.com"], "opened_this_run": true, "from": "done_test"},
+  {"rule": "contains_all", "within": "Findings", "values": ["delegation", "JWT", "history", "quota", "scope", "conversations.replies", "lookupByEmail", "StartWhenAvailable"], "from": "done_test"},
+  {"rule": "heading", "text": "What changes in the plan", "level": 3, "min_lines": 1, "from": "done_test"},
+  {"rule": "contains_none", "values": ["-----BEGIN PRIVATE KEY", "xoxb-"], "from": "goal"},
+  {"rule": "heading", "text": "Sources*", "level": 3, "from": "research"},
+  {"rule": "heading", "text": "Findings", "level": 3, "from": "done_test"}]}], "unchecked": []}
+```
+<!-- TEMPLATES:END -->
+
+<!-- PLANNING:END -->'''),
+)
+# END TEMPLATE_EDITS
+
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
     "P1": P1_NOTE,
@@ -13644,6 +13833,7 @@ PATCH_NOTES = {
     "P150": "(D626; prompt-changing per D249 only while `J2_PARALLEL_BUILDERS` is 2 to 4, which no golden scenario sets: Coordination's role line and task line on running one at a time say instead that code starts up to N together) builders of one Coordination turn build together. `call` is `drive(_call_steps(...))`: everything but the model call runs on the engine thread and the call is yielded as an `_Ask`, so a call made one at a time is the call it was (its number is kept, `_log_call(call_no=)`); `_run_tools` is `drive(_run_tools_steps(...))`; `_build_workflow`'s start is `_build_start`. With waves on, `_turn_coordination` picks the wave (`_pick_wave`: the first ready workflow in Coordination's order, then each ready one it named in ready_now that does not conflict, up to the cap; general path only; a real run and a builder that wrote another's file run alone) and hands it to Priority, whose numeric check runs for each member (`_wave_envelope`: within limits charged and joined, over a limit left out and offered first on the next turn); `_turn_workflow_agent` runs a wave (`_run_wave`): each member's steps run in Coordination's order on the engine thread with its own state swapped in (`WAVE_CTX`), the round's calls run at once (one thread each, in a copy of the context; in mock mode the scripted reply is made first, one after another), the round's changed files are attributed (`waves.attribute`: owned, helper, sibling, shared, unowned, outside) and each member's call record reads its share (`wave_view` in `_tool_record`); a builder that wrote another's file fails that attempt (`BuilderToolFault` kind `sibling`) and builds alone after it; a budget stop starts no new call, settles the others and sends the unfinished members back to registered; checks that passed before a later round wrote are run again (`_wave_join`); failed members' hand-offs to Adaptation wait on their rows (`wave_pending`) and are taken one at a time, first by the wave and then at Coordination's turn; P28's repeat check runs for each member. The snapshot gains `wave` while one runs. Waves off (unset or 1): no wave, and every prompt is as before. P89's overlay of the model call is amended in place (the call is yielded), and so are P146's two overlays of `_run_tools` (its docstring is followed by `drive`, `_builder_call` and `_run_tools_steps`; the tools path's call is `_builder_call`). Review fixes (10 Dec 2026): only builders with a tools grant join a wave; every member's outputs stay claimed until the wave ends; a timed-out call's outside changes stay its own; a folder over a limit is the fault of the members that wrote in it; a wave member is done only on a build of its own (`built`; P107's guard is amended in place for that, one at a time it reads `self.sites` as before); a budget stop refunds the calls that never started and keeps the finished members' hand-offs; P28's stop takes its member's hand-off off the queue.",
     "P151": "(D627; prompt-changing per D249 for every page run on the reply path, that is every golden scenario: no builder is told to write or follow a style guide, the state no longer carries `style_guide`, and Audit's prompt no longer carries `STYLE GUIDE`) the style guide is gone. A page run's first builder no longer writes one (the `first` rule of `_build_workflow`: its task text, the ```style block of its reply format, the `design` object of the artifact schema, `parse_style`, `style_css`, `STYLE_FMT`, `MOCK_STYLE` and `style_model` are deleted), so no section named `style` is put first in the page and no `style.json` is written; no later builder is told to follow one; `_dep_sections` and `_owner_note` no longer skip a section by the name `style`; the template router records no style-guide row; the atom rules no longer ask for element-count checks of the style guide's classes. `artifacts/types.json`: the website rubric item R-1 says the page uses the same fonts, colours, button and card styles throughout, not that it follows the style guide. A shared look is now an ordinary workflow Adaptation plans and the others name in their dependencies (an edge of graph.json, P149). Kept for runs made before: `self.style` (rehydrate reads style.json back), the snapshot's `style` and the summary's `style_guide` flag. The overlays of P87 (the builder's state keys), P137 (the reply path's text and the run's state) and P144 (the style-guide row of the template router, whose second overlay is removed) are amended in place where they wrote style-guide text. The engine's own copy of the website rubric (`RUBRIC`, R-1) and the mock playbook's advice no longer name a style guide.",
     "P149": "(D626; no model prompt changes) the workflow graph of a run: Sutra's own module `waves.py` (imported as `j2_waves`) builds `graph.json` (graph/1: one node per workflow with its run-relative outputs, `needs` edges from its dependencies by id, name or proposal id, `conflict` edges between workflows still to build whose outputs overlap or one of which runs alone, `revises` edges, each node's level and every cycle) after every save of workflows.json (`_save_graph`; a failure is an event, never a stop), with the cap the run runs with and every wave it ran; `_wave_outputs` puts the output folder in front of an output written relative to it. summary.json gains `waves` (`_waves_summary`): the cap, the waves the run ran, the builders that ran together, the seconds saved, and `waves.estimate` of its built workflows (builder seconds from calls.jsonl) for waves of 2 or its cap, whether waves were on or not.",
+    "P152": "(D628) Adaptation writes a template for every workflow; provisional, Task 6 writes the full row",
 }
 
 

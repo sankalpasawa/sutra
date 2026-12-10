@@ -1,0 +1,158 @@
+"""P152 (D628): the planning pass writes a template per workflow; code lints it (plan_faults), the judge asks TP1 and TP2,
+and a template that still fails either after the last round is dropped, never the workflow. With J2_WORKFLOW_TEMPLATES
+off nothing changes. Offline only: llm mock mode, made-up charter, no network, no model."""
+import copy
+import json
+from pathlib import Path
+
+import pytest
+
+from sutra_app.engine import j2_realization, wf_template
+
+T1 = json.loads((Path(__file__).parent / "fixtures" / "wf_template" / "template_w1.json").read_text(encoding="utf-8"))
+W1_RESEARCH = {"question": "How do the mail and chat services let an agent read a team's messages?",
+               "feeds": "the build stage", "min_sources": 3, "output": "research.md#R-1"}
+GOAL = {"statement": "A daily digest of the team's mail and chat", "done_when": ["The digest lists every unread thread",
+                                                                                 "The digest runs every morning"]}
+
+
+class ANY_STR_CONTAINING:
+    def __init__(self, part):
+        self.part = part
+
+    def __eq__(self, other):
+        return isinstance(other, str) and self.part in other
+
+    def __repr__(self):
+        return f"ANY_STR_CONTAINING({self.part!r})"
+
+
+@pytest.fixture(autouse=True)
+def offline(clean_env, llm_reset):
+    llm_reset.configure(mock=True)
+    return clean_env
+
+
+@pytest.fixture
+def on(offline):
+    offline.setenv("J2_WORKFLOW_TEMPLATES", "1")
+    return offline
+
+
+@pytest.fixture
+def goal():
+    return copy.deepcopy(GOAL)
+
+
+def mock_plan_rows(goal):
+    """The offline plan, its workflow rows without a "template" key."""
+    p = json.loads(j2_realization.default_mocks(goal)["plan"](0))
+    for w in p["workflows"]:
+        w.pop("template", None)
+    return p
+
+
+def plan_with(t, goal=GOAL):
+    """The offline plan whose first workflow is W-1's research workflow carrying template t; the others carry null."""
+    p = mock_plan_rows(goal)
+    for w in p["workflows"]:
+        w["template"] = None
+    p["workflows"][0].update(research=copy.deepcopy(W1_RESEARCH), template=copy.deepcopy(t))
+    return p
+
+
+def mocks_with_template(goal, t, fail=None):
+    """default_mocks, with every plan (first and revised) from plan_with(t) and a judge that answers no only to `fail`."""
+    m = j2_realization.default_mocks(goal)
+    m["plan"] = m["revise"] = lambda rnd: json.dumps(plan_with(t, goal))
+    m["judge"] = lambda rnd, p, spec: j2_realization.mock_judge(spec, fail=fail, note="the template asks for less")
+    return m
+
+
+def mocks_failing_tp1(goal, t):
+    return mocks_with_template(goal, t, fail={plan_with(t, goal)["workflows"][0]["name"]: ["TP1"]})
+
+
+def test_the_fixture_plan_is_clean_with_the_switch_on(on, goal):
+    assert j2_realization.plan_faults(plan_with(T1, goal), goal) == []
+
+
+def test_off_changes_nothing_in_realization(monkeypatch, goal):
+    monkeypatch.delenv("J2_WORKFLOW_TEMPLATES", raising=False)
+    assert '"template"' not in j2_realization.plan_fmt()
+    assert j2_realization.plan_fmt() == j2_realization.PLAN_FMT
+    assert "TEMPLATES:START" not in j2_realization.planner_system() and "workflow-template/1" not in j2_realization.planner_system()
+    assert j2_realization.planner_system().endswith("<!-- CERTAINTY:END -->")
+    assert all("template" not in w for w in j2_realization.mock_plan(goal)["workflows"])
+    assert j2_realization.plan_faults(mock_plan_rows(goal), goal) == []
+    r = j2_realization.plan_goal(goal, web=False, log=lambda m: None)
+    assert "templates_dropped" not in r
+    assert all("TP1" not in q for q in j2_realization.judge_spec(r["plan"], r["checklist"]).values())
+    assert all("TP1" not in q for q in j2_realization.judge_spec(plan_with(T1, goal), []).values())
+
+
+def test_on_the_format_and_the_prompt_carry_the_template(on):
+    assert wf_template.TEMPLATE_FMT in j2_realization.plan_fmt()
+    assert wf_template.TEMPLATE_FMT in j2_realization.plan_fmt(types=[], revise=True)
+    assert wf_template.TEMPLATE_FMT in j2_realization.plan_fmt(writes=True)
+    system = j2_realization.planner_system()
+    assert "workflow-template/1" in system and "TEMPLATES:START" not in system and "TEMPLATES:END" not in system
+
+
+def test_on_the_offline_plan_has_null_templates_and_no_fault(on, goal):
+    assert all(w["template"] is None for w in j2_realization.mock_plan(goal)["workflows"])
+    r = j2_realization.plan_goal(goal, web=False, log=lambda m: None)
+    assert r["plan_faults"] == [] and r["templates_dropped"] == []
+
+
+def test_on_a_missing_or_bad_template_is_a_plan_fault(on, goal):
+    p = mock_plan_rows(goal)                       # rows without a "template" key
+    assert any("template is missing" in f for f in j2_realization.plan_faults(p, goal))
+    p["workflows"][0]["research"] = copy.deepcopy(W1_RESEARCH)
+    p["workflows"][0]["template"] = None
+    assert any("it writes research.md, so template cannot be null" in f for f in j2_realization.plan_faults(p, goal))
+    p["workflows"][0]["template"] = {"schema": "workflow-template/1", "files": [], "unchecked": []}
+    assert any("L1" in f for f in j2_realization.plan_faults(p, goal))
+    p["workflows"][0]["template"] = {**T1, "files": [{**T1["files"][0], "path": "notes.md"}]}       # research.md not covered
+    assert any("L2" in f and "research.md" in f for f in j2_realization.plan_faults(p, goal))
+    p["workflows"][0]["template"] = "a template"
+    assert any("L1" in f for f in j2_realization.plan_faults(p, goal))
+
+
+def test_on_the_judge_asks_tp1_and_tp2_only_where_a_template_is(on, goal):
+    p = plan_with(T1, goal)
+    spec = j2_realization.judge_spec(p, [])
+    first, rest = p["workflows"][0]["name"], [w["name"] for w in p["workflows"][1:]]
+    assert {"TP1", "TP2"} <= set(spec[first]) and spec[first]["TP1"][:2] == ("template", 0.25)
+    assert spec[first]["TP2"][:2] == ("template", 0.15)
+    assert all("TP1" not in spec[n] and "TP2" not in spec[n] for n in rest)
+
+
+def test_a_workflow_low_only_on_its_template_loses_it_and_is_not_held(on, goal):
+    # mocks: the judge answers "no" to TP1 for the first workflow in every round and "yes" to everything else
+    r = j2_realization.plan_goal(goal, web=False, log=lambda m: None, mocks=mocks_failing_tp1(goal, T1))
+    first = r["plan"]["workflows"][0]["name"]
+    assert len(r["rounds"]) == j2_realization.MAX_ROUNDS + 1      # revised every round, low every round
+    assert r["plan"]["workflows"][0]["template"] is None
+    assert r["templates_dropped"] == [{"workflow": first, "reasons": [ANY_STR_CONTAINING("TP1")]}]
+    assert first not in [x["workflow"] for x in r["not_ready"]] and r["scores"][first]["score"] >= j2_realization.THRESHOLD
+    assert first not in r["held"] and r["plan_confidence"] >= j2_realization.THRESHOLD
+    assert "TP1" not in r["scores"][first]["failed"] and "template" not in r["scores"][first]["checks"]
+    assert r["rounds"][-1]["plan"]["workflows"][0]["template"] == T1      # the judged round keeps what the judge saw
+    assert r["rounds"][-1]["scores"][first]["failed"] == ["TP1"]
+
+
+def test_a_template_still_failing_the_lint_after_the_last_round_is_dropped(on, goal):
+    bad = {**T1, "files": [{"path": "research.md", "format": "markdown", "rules": []}]}      # L3 every round
+    r = j2_realization.plan_goal(goal, web=False, log=lambda m: None, mocks=mocks_with_template(goal, bad))
+    assert r["plan"]["workflows"][0]["template"] is None and "L3" in r["templates_dropped"][0]["reasons"][0]
+    assert r["templates_dropped"][0]["workflow"] == r["plan"]["workflows"][0]["name"]
+    assert any("L3" in f for f in r["plan_faults"])      # the last plan check named it
+
+
+def test_drop_templates_keeps_a_clean_template(on, goal):
+    p = plan_with(T1, goal)
+    spec = j2_realization.judge_spec(p, [])
+    scores = {n: j2_realization.settle(json.loads(j2_realization.mock_judge({n: q}))["answers"][0], q) for n, q in spec.items()}
+    assert j2_realization.drop_templates(p, scores, spec, goal) == []
+    assert p["workflows"][0]["template"] == T1
