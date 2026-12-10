@@ -157,3 +157,27 @@ def test_a_registered_workflows_purpose_fits_the_record_that_reads_it_as_its_goa
     other = {**sort_proposals(real)[1], "purpose": "A short purpose.", "dependencies": []}
     reg2, _, _ = run._register([other])
     assert run.workflows[-1]["purpose"] == "A short purpose."
+
+
+# ---------------------------------------------------------------------------------------------------------- what Audit found built against the plan
+def test_the_audit_row_declares_assumption_differences_and_cuts_what_audit_wrote_about_them(j2ft, sort_run, monkeypatch):
+    """P61 (D479) puts `assumption_differences` on the audit row of a document or folder whose plan listed assumptions; the library's row did not declare it, so
+    audits.json warned at every audit of such a run (found by listing every key the engine writes on the row, not by the net: no engine test saved such an audit)."""
+    from test_audit_input_cut import folder, small
+    from test_plan_assumptions_audit import ASSUMED, FACT, PLAN
+    run = sort_run[0]()
+    folder(run, small(), monkeypatch)
+    run.real = {"plan": PLAN}
+    run.cycle = 1
+    reply = {"say": "@Identity Checked.", "read": "what was received", "next": "Identity", "findings": [
+        {"id": "F-1", "item": i, "criterion": c, "verdict": "PASS", "severity": "low", "confidence": "high", "evidence": "it is there"}
+        for i, c in enumerate(run.goal["done_when"], 1)],
+        "rubric": [{"id": rid, "verdict": "PASS", "evidence": "e"} for rid, _ in run.out["rubric"]],
+        "assumption_differences": [{"fact": FACT, "built": words(900)}]}
+    monkeypatch.setattr(run, "call", lambda fn, fmt, task, *a, **k: json.loads(json.dumps(reply)))
+    run._turn_audit({})
+    last = run.audits[-1]
+    (difference,) = last["assumption_differences"]
+    assert difference["fact"] == FACT and difference["assumed"] == ASSUMED and len(difference["built"]) <= 2000 and difference["built"].endswith("…")
+    assert [e["detail"] for e in run.events if e["type"] == "item_capped"] == ["text cut to the library's limit: assumption 1 built"]
+    check_record("audits.json", saved(run, "audits.json"))      # without the declaration: "0.result.assumption_differences: Extra inputs are not permitted"

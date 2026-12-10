@@ -23,6 +23,35 @@
       "title": "AgentReview",
       "type": "object"
     },
+    "AssumptionDifference": {
+      "additionalProperties": false,
+      "description": "A fact the plan listed as open and assumed, that Audit found built differently (P61, D479): the fact, the plan's own words for what it assumed, and what was built.",
+      "properties": {
+        "assumed": {
+          "maxLength": 2000,
+          "title": "Assumed",
+          "type": "string"
+        },
+        "built": {
+          "maxLength": 2000,
+          "title": "Built",
+          "type": "string"
+        },
+        "fact": {
+          "maxLength": 600,
+          "minLength": 1,
+          "title": "Fact",
+          "type": "string"
+        }
+      },
+      "required": [
+        "fact",
+        "assumed",
+        "built"
+      ],
+      "title": "AssumptionDifference",
+      "type": "object"
+    },
     "ConditionResult": {
       "additionalProperties": false,
       "description": "A necessary condition checked by code (conditions/*.json, J2:1296 `check_conditions`). A \"warn\" condition is shown\nand never blocks. `check` names the code check, or several of them.",
@@ -584,6 +613,22 @@
         "all_pass": {
           "title": "All Pass",
           "type": "boolean"
+        },
+        "assumption_differences": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/AssumptionDifference"
+              },
+              "maxItems": 100,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Assumption Differences"
         },
         "conditions": {
           "default": [],

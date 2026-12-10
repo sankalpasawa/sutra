@@ -322,7 +322,7 @@ ENVELOPE_DEFAULTS = {"model_call_limit": 2, "retry_limit": 1}   # used only when
 
 from sutra_app.library.goal import MAX_ITEM_CHARS as ITEM_MAX      # P119 (D599): the library's one limit for a done-when item and every copy of it, read here, not repeated
 from sutra_app.library.goal import GoalDraft      # P119 (D599, D622): the models whose bounds a text the model writes into a record is cut to (text_limit reads them)
-from sutra_app.library.evaluation import Finding, RubricResult
+from sutra_app.library.evaluation import AssumptionDifference, Finding, RubricResult
 from sutra_app.library.workflow import RegisteredWorkflow
 from sutra_app.library.types import text_limit
 
@@ -14606,7 +14606,9 @@ class J2Run:
         self._flag_unpaid(results)
         rubric = self._audit_rubric(r.get("rubric") or [], measured, self.out["rubric"])
         cut_text = [f"{x.get('id')} {n}" for x in results + extras for n in fit_text(x, Finding, "criterion", "note", "needs_requester_fact")] \
-            + [f"{x.get('id')} {n}" for x in rubric for n in fit_text(x, RubricResult, "criterion", "note")]      # P119 (D599, D622)
+            + [f"{x.get('id')} {n}" for x in rubric for n in fit_text(x, RubricResult, "criterion", "note")] \
+            + [f"assumption {k} {n}" for k, d in enumerate(extra.get("assumption_differences") or [], 1) if isinstance(d, dict)
+               for n in fit_text(d, AssumptionDifference, "fact", "assumed", "built")]      # P119 (D599, D622)
         if cut_text:
             self._event("audit", "item_capped", f"text cut to the library's limit: {', '.join(cut_text)}")
         audit = {"cycle": self.cycle, "version": len(self.sites), "results": results, "extra_issues": extras,

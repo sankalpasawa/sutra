@@ -158,6 +158,14 @@ class LldComparison(Value):
     dropped: Annotated[list[LldMismatch], Field(max_length=100)] = []
 
 
+class AssumptionDifference(Value):
+    """A fact the plan listed as open and assumed, that Audit found built differently (P61, D479): the fact, the plan's own words for what it assumed, and what was built."""
+
+    fact: Annotated[str, StringConstraints(min_length=1, max_length=600)]
+    assumed: Evidence
+    built: Evidence
+
+
 # ---- the four kinds -----------------------------------------------------------------------------------------------
 
 @record
@@ -183,6 +191,7 @@ class ResultEvaluation(Evaluation):
     output: ArtifactName | None = None                                         # set for a document's audit (a name by shape)
     read: Evidence | None = None                                               # what Audit says it read (a document)
     lld: LldComparison | None = None
+    assumption_differences: Annotated[list[AssumptionDifference], Field(max_length=100)] | None = None      # a document's audit, when the plan listed assumptions (P61, D479)
 
     @model_validator(mode="after")
     def _audit_rules(self) -> Self:
