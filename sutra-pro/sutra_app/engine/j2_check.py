@@ -127,6 +127,18 @@ def serving(folder=None):
     return page_origin.serving(folder, read_cap())
 
 
+def clear_target(path):
+    """Removes whatever is at `path` before Chrome writes the screenshot there (P143, D612, round 9): the builder's own `shots/v<n>.png` is copied into `site/` before the shot, so a Chrome that ends without
+    writing would have left the builder's picture for Audit to look at as the check's. A link is removed, not followed. False when something there cannot be removed."""
+    try:
+        os.remove(path)
+    except FileNotFoundError:
+        pass
+    except OSError:
+        return False
+    return True
+
+
 def run_chrome(cmd, timeout, text=True):
     """subprocess.run for headless Chrome, in its own process group. On a timeout the whole group is killed: subprocess.run
     kills only the main process, and the helpers it leaves hold the output pipes open, so a 90s timeout ran for 10+ minutes
@@ -137,6 +149,8 @@ def run_chrome(cmd, timeout, text=True):
     loaded in seconds on its own then hangs. A caller that passes --user-data-dir keeps it."""
     with tempfile.TemporaryDirectory(prefix="j2-chrome-") as profile:
         if not any(str(a).startswith("--user-data-dir") for a in cmd):
+            from . import page_origin
+            page_origin.keep_downloads_out(profile)      # P143 (D612, round 9): a page saves nothing, and nothing it tries to save can leave this throwaway profile
             cmd = list(cmd[:1]) + [f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check"] + list(cmd[1:])
         return _chrome(cmd, timeout, text)
 
@@ -332,6 +346,8 @@ def screenshot(html, path, folder=None):
         frames = "".join(f'<iframe src="site.html" style="width:{w}px;height:900px;border:0;margin-right:20px;'
                          f'background:#fff"></iframe>' for w in WIDTHS.values())
         origin.put("shot.html", f'<!doctype html><body style="margin:0;background:#888;display:flex">{frames}</body>')
+        if not clear_target(path):      # P143 (D612, round 9): what is already at the name is not this page's picture
+            return None
         try:
             run_chrome([chrome, "--headless=new", "--disable-gpu", "--hide-scrollbars", *origin.flags,
                             f"--window-size={sum(WIDTHS.values()) + 40},900", "--virtual-time-budget=4000",

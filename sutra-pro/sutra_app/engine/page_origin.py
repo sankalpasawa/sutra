@@ -12,6 +12,8 @@
     `file:` subresources        Chrome itself refuses a `file:` URL from a page on a web origin, for every kind of subresource (script, stylesheet, image, frame, `@import`, `url()` in CSS, font, module): nothing
                                 here lists a tag. The page's own `<base href="file://<folder>/">` (the folder of a built site, `with_base`) is rewritten to the served folder.
 
+A page can also ask Chrome to SAVE a file (`<a download>` on a Blob): the profile of each check is told to block every download (`keep_downloads_out`, review round 9).
+
 What this does not do: a page can still reach its own origin (its own files and the folder above), and a hostile page can use the CPU of the machine for the time the check allows. A page that names an `https://`
 script or font (a CDN) no longer gets it, so the check reports it as the error it would be for a visitor with no network: the owner's page should not depend on one (`external_resources` lists them).
 """
@@ -19,6 +21,7 @@ from __future__ import annotations
 
 import contextlib
 import http.server
+import json
 import mimetypes
 import os
 import re
@@ -30,7 +33,7 @@ from typing import Optional
 
 from sutra_app import linksafe
 
-__all__ = ["HOST", "Origin", "serving"]
+__all__ = ["HOST", "Origin", "keep_downloads_out", "serving"]
 
 HOST = "j2page.localhost"      # the page's own name: Chrome maps it to the loopback server and resolves no other name. A name under `.localhost` (reserved, never a real address) is a SECURE CONTEXT over http, as the `file:` page was and the visitor's https page is: on any other name `crypto.randomUUID`, `crypto.subtle` and the clipboard are missing and a correct page fails its check
 _BLOCK = 1 << 16
@@ -139,6 +142,21 @@ class Origin:
 def _kind(name: str) -> str:
     kind = mimetypes.guess_type(name)[0] or "application/octet-stream"
     return kind + "; charset=utf-8" if kind.startswith("text/") or kind in ("application/javascript", "application/json") else kind
+
+
+# Chrome's `download_restrictions` value for "block every download" (its DownloadRestrictions setting).
+_BLOCK_ALL_DOWNLOADS = 3
+
+
+def keep_downloads_out(profile: str) -> None:
+    """Writes the preferences of the throwaway `profile` of a check before Chrome starts (D612, review round 9): every download is blocked, and the folders Chrome would save a download or a page to are inside
+    the profile, which is removed after the run. Without them a page that clicked `<a download=NAME>` on a Blob wrote a file it named and filled into the owner's own `~/Downloads`. An iframe `sandbox`
+    attribute would not stop it: the page shares an origin with its wrapper."""
+    inside = os.path.join(profile, "page-downloads")
+    prefs = {"download_restrictions": _BLOCK_ALL_DOWNLOADS, "download": {"default_directory": inside, "prompt_for_download": False}, "savefile": {"default_directory": inside}}
+    os.makedirs(os.path.join(profile, "Default"), exist_ok=True)
+    with open(os.path.join(profile, "Default", "Preferences"), "w", encoding="utf-8") as handle:
+        json.dump(prefs, handle)
 
 
 @contextlib.contextmanager

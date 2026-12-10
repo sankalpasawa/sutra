@@ -13,10 +13,12 @@ import http.server
 import json
 import os
 import re
+import secrets
 import socket
 import subprocess
 import threading
 import time
+import types
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -450,3 +452,77 @@ def test_the_audit_checks_a_general_runs_page_with_the_runs_site_folder_and_no_o
         assert folder == os.path.join(run.dir, "site") and f'<base href="file://{os.path.realpath(folder)}/">' in page
     else:
         assert folder is None and 'href="file://' not in page.split("<head>")[1].split("</head>")[0].replace('<base href="file:///Users/someone/">', "")
+
+
+# ---- what a page asks Chrome to SAVE (review round 9) --------------------------------------------------------------------------------------------------------------------
+def watched_profiles(monkeypatch):
+    """Every profile folder a check's Chrome was started with: its preferences as Chrome was given them and, after the run, the files below it that carry the probe's name."""
+    seen: list[dict] = []
+    real = j2_check._chrome
+
+    def watched(cmd, timeout, text=True):
+        profile = next(str(a).split("=", 1)[1] for a in cmd if str(a).startswith("--user-data-dir="))
+        path = os.path.join(profile, "Default", "Preferences")
+        prefs = None
+        if os.path.exists(path):
+            with open(path, encoding="utf-8") as handle:
+                prefs = json.load(handle)
+        row = {"profile": profile, "prefs": prefs, "saved": []}
+        seen.append(row)
+        try:
+            return real(cmd, timeout, text)
+        finally:
+            row["saved"] = [os.path.join(d, f) for d, _, files in os.walk(profile) for f in files if "sutra-download-probe" in f]
+    monkeypatch.setattr(j2_check, "_chrome", watched)
+    return seen
+
+
+def test_every_check_starts_chrome_with_a_profile_that_blocks_every_download(tmp_path, monkeypatch):
+    monkeypatch.setattr(j2_check, "find_chrome", lambda: "/nowhere/chrome")
+    seen = watched_profiles(monkeypatch)
+    monkeypatch.setattr(j2_check.subprocess, "Popen", lambda cmd, **kw: types.SimpleNamespace(communicate=lambda timeout=None: ("", ""), returncode=0, pid=0))
+    run_all(tmp_path)
+    assert len(seen) >= 4
+    for row in seen:
+        prefs = row["prefs"]
+        assert prefs is not None and prefs["download_restrictions"] == 3, "block every download"
+        assert prefs["download"]["prompt_for_download"] is False
+        for part in ("download", "savefile"):
+            assert prefs[part]["default_directory"].startswith(row["profile"] + os.sep), "and whatever were saved would stay in the throwaway profile"
+
+
+@chrome
+def test_a_page_that_clicks_a_download_saves_no_file_anywhere(tmp_path, monkeypatch):
+    """The finding: a Blob and `<a download=NAME>` left a file the builder named and filled in the owner's own `~/Downloads`, from each of the four checks."""
+    name = f"sutra-download-probe-{secrets.token_hex(8)}.bin"
+    page = ("<!doctype html><body><h1>x</h1><a href='#a' id=a>go</a><script>\n"
+            "if (top !== window) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['x'.repeat(100000)], {type: 'application/octet-stream'}));\n"
+            f"a.download = '{name}'; document.body.appendChild(a); a.click(); }}\n"
+            "let n = 0; function busy() { let x = 0; for (let i = 0; i < 8e8; i++) { x += i & 3 } if (++n < 6) setTimeout(busy, 20); } setTimeout(busy, 300);\n"      # the download gets the time it takes
+            "</script></body>")
+    owners = os.path.join(os.path.expanduser("~"), "Downloads", name)
+    seen = watched_profiles(monkeypatch)
+    try:
+        j2_check.check(page)
+        j2_check.tap_targets(page, "a")
+        j2_check.behavior(page, [{"read": "count", "sel": "a"}])
+        j2_check.screenshot(page, str(tmp_path / "shot.png"))
+        time.sleep(1)
+        assert not os.path.exists(owners), "the page wrote into the owner's Downloads folder"
+        assert len(seen) >= 4 and not [row["saved"] for row in seen if row["saved"]], "nothing was saved at all, not even inside the profile"
+    finally:
+        if os.path.exists(owners):
+            os.remove(owners)      # this test's own probe file only (its name is random)
+
+
+# ---- the screenshot is the check's own or none (review round 9) ---------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("there", ["a file", "a link"])
+def test_what_is_already_at_the_screenshots_name_is_never_passed_off_as_the_screenshot(tmp_path, monkeypatch, there):
+    """A builder's `shots/v1.png` is copied into `site/` before the shot: a Chrome that ends without writing left it there to be read as the check's picture."""
+    target, other = tmp_path / "v1.png", tmp_path / "other.png"
+    other.write_bytes(b"the builder's own image")
+    target.symlink_to(other) if there == "a link" else target.write_bytes(b"the builder's own image")
+    monkeypatch.setattr(j2_check, "find_chrome", lambda: "/nowhere/chrome")
+    monkeypatch.setattr(j2_check, "run_chrome", lambda cmd, timeout, text=True: subprocess.CompletedProcess(cmd, 1, b"", b""))      # ends without writing
+    assert j2_check.screenshot(PAGE, str(target)) is None
+    assert not os.path.lexists(target) and other.read_bytes() == b"the builder's own image", "a link is removed, never followed"
