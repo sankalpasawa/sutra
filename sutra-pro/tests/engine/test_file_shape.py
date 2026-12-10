@@ -84,3 +84,8 @@ def test_run_refuses_a_path_outside_the_root(tmp_path):
     for bad in ("../out.md", str(tmp_path.parent / "out.md")):
         r = fs.run({**c, "target": bad}, str(tmp_path))
         assert r["pass"] is False and "outside" in r["evidence"]
+
+
+def test_min_words_maximum_key_is_max_words():
+    assert fs.check({"rule": "min_words", "min": 1, "max_words": 2}, "text", "one two three")["pass"] is False
+    assert fs.check({"rule": "min_words", "min": 1, "max_words": 3}, "text", "one two three")["pass"] is True

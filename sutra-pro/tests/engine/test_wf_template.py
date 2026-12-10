@@ -1,0 +1,71 @@
+import json
+from pathlib import Path
+from sutra_app.engine import wf_template as wt
+
+T1 = json.loads((Path(__file__).parent / "fixtures" / "wf_template" / "template_w1.json").read_text(encoding="utf-8"))
+W1 = {"name": "research-service-interfaces", "goal": "R-1 states how the services support Pulse",
+      "done_test": "R-1 has the question, the sources and one line on what changes in the plan",
+      "approach": "Read the official docs of Google, Slack and Microsoft", "delivers": [],
+      "research": {"question": "q", "feeds": "f", "min_sources": 3, "output": "research.md#R-1"}}
+
+def test_the_w1_template_is_clean():
+    assert wt.lint(T1, W1) == []
+
+def test_l1_shapes():
+    for bad in ("text", [], {"schema": "x", "files": []}, {**T1, "files": [{"path": "a.md", "format": "yaml", "rules": []}]}):
+        assert any("L1" in f for f in wt.lint(bad, W1)), bad
+    no_from = {**T1, "files": [{**T1["files"][0], "rules": [{"rule": "min_words", "min": 1}]}]}
+    assert any("from" in f for f in wt.lint(no_from, W1))
+    unknown = {**T1, "files": [{**T1["files"][0], "rules": [{"rule": "defines", "names": ["x"], "from": "goal"}]}]}
+    assert any("defines" in f and "markdown" in f for f in wt.lint(unknown, W1))
+
+def test_l2_refuses_escaping_paths_and_needs_every_written_file():
+    for p in ("../x.md", "/etc/x", "C:/x"):
+        t = {**T1, "files": [{**T1["files"][0], "path": p}]}
+        assert any("L2" in f for f in wt.lint(t, W1)), p
+    assert any("L2" in f and "notes.md" in f for f in wt.lint(T1, {**W1, "writes": ["notes.md"]}))
+
+def test_l3_an_existence_only_template_is_refused():
+    t = {**T1, "files": [{"path": "research.md", "format": "markdown", "rules": []}]}
+    assert any("L3" in f for f in wt.lint(t, W1))
+
+def test_l4_every_field_is_named_or_unchecked():
+    w = {**W1, "delivers": [33], "research": None}
+    faults = wt.lint(T1, w, done_when=[""] * 32 + ["Pulse runs daily"])
+    assert any("L4" in f and "delivers: 33" in f for f in faults)
+    ok = {**T1, "unchecked": [{"from": "delivers: 33", "why": "a file cannot show it runs daily"}]}
+    assert not any("L4" in f for f in wt.lint(ok, w, done_when=[""] * 32 + ["Pulse runs daily"]))
+
+def test_l5_from_names_a_real_field():
+    t = {**T1, "files": [{**T1["files"][0], "rules": T1["files"][0]["rules"] + [{"rule": "min_words", "min": 1, "from": "delivers: 9"}]}]}
+    assert any("L5" in f for f in wt.lint(t, W1))
+
+def test_l6_a_maximum_needs_words_that_allow_it():
+    rule = {"rule": "heading", "text": "What changes in the plan", "level": 3, "max_lines": 1, "from": "done_test"}
+    t = {**T1, "files": [{**T1["files"][0], "rules": T1["files"][0]["rules"] + [rule]}]}
+    assert any("L6" in f for f in wt.lint(t, W1))
+    assert not any("L6" in f for f in wt.lint(t, {**W1, "done_test": "at most one line on what changes"}))
+
+def test_l7_within_needs_its_heading_rule():
+    rules = [r for r in T1["files"][0]["rules"] if r.get("text") != "R-1: *"]
+    assert any("L7" in f for f in wt.lint({**T1, "files": [{**T1["files"][0], "rules": rules}]}, W1))
+
+def test_l8_numbers_and_lists():
+    for rule in ({"rule": "min_words", "min": -1, "from": "goal"}, {"rule": "contains_all", "values": [], "from": "goal"},
+                 {"rule": "heading", "text": "[", "level": 9, "from": "goal"}):
+        assert wt.rule_faults(rule, "markdown"), rule
+
+def test_compile_gives_one_check_per_rule():
+    cs = wt.compile_checks(T1, "W-1 template v1")
+    assert len(cs) == 10 and {c["type"] for c in cs} == {"file-shape"}
+    assert all(c["target"] == "research.md" and c["template"] == "W-1 template v1" and c["text"] for c in cs)
+
+def test_norm_path():
+    assert wt.norm_path("./a/b.md") == "a/b.md" and wt.norm_path("pulse_agent/r.md", "pulse_agent") == "r.md"
+    assert wt.norm_path("../a") is None and wt.norm_path("") is None and wt.norm_path("C:\\x") is None
+
+def test_on_reads_the_environment(monkeypatch):
+    monkeypatch.delenv("J2_WORKFLOW_TEMPLATES", raising=False)
+    assert wt.on() is False
+    monkeypatch.setenv("J2_WORKFLOW_TEMPLATES", "1")
+    assert wt.on() is True

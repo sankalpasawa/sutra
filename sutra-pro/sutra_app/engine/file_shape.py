@@ -217,7 +217,7 @@ def _r_contains_none(rule: dict, text: str) -> Res:
 
 def _r_min_words(rule: dict, text: str) -> Res:
     n = _words(text)
-    bad = _bounds(n, rule, "min", "max")
+    bad = _bounds(n, rule, "min", "max_words")
     return n, not bad, (f"{n} words" if not bad else "words: " + ", ".join(bad))
 
 
