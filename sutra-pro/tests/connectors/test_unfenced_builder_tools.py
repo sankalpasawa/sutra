@@ -180,7 +180,25 @@ def test_the_whole_list_of_a_ready_sandbox_goes_out_with_that_setting(fake, tmp_
     assert json.loads(value(argv, "--settings"))["sandbox"]["failIfUnavailable"] is True
 
 
-# ---- the record says what was granted (F5) ------------------------------------------------------------------------------------------
+def test_a_ready_call_that_is_not_a_step_can_neither_write_nor_read_the_sandbox_runtimes_own_temp_folder(fake, tmp_path, folders):
+    """SUT-73: the sandbox runtime leaves /tmp/claude writable by default; a non-step call that keeps the shell is fenced off it both ways,
+    with the very list a real run uses (`j2.SANDBOX_DENY_WRITE`), not a second one."""
+    from sutra_app.engine.j2 import SANDBOX_DENY_WRITE
+    argv, _ = started(fake, tmp_path, grant(folders, sandbox=True), PLAIN_TAG)
+    fs = json.loads(value(argv, "--settings"))["sandbox"]["filesystem"]
+    assert SANDBOX_DENY_WRITE == ("/tmp/claude", "/private/tmp/claude")
+    assert set(SANDBOX_DENY_WRITE) <= set(fs["denyWrite"])
+    assert set(SANDBOX_DENY_WRITE) <= set(fs["denyRead"])
+
+
+def test_a_step_with_the_file_tools_only_gets_no_new_denials(folders):
+    """SUT-73 changes only a call offered more than the file tools; a step's settings stay as they were (D612 owns that path)."""
+    file_only = grant(folders, sandbox=True).model_copy(update={"tools": ("Read", "Edit", "Grep"), "allow": ("Read", "Grep", "Edit(./**)")})
+    fs = run_tools_settings(file_only)["sandbox"]["filesystem"]
+    assert "denyWrite" not in fs and "/tmp/claude" not in fs["denyRead"]
+
+
+# ---- the record says what was granted (F5)------------------------------------------------------------------------------------------
 
 def test_the_record_says_the_tools_offered_and_whether_the_sandbox_was_asked_for(fake, tmp_path, folders):
     _, whole = started(fake, tmp_path, grant(folders, sandbox=True), PLAIN_TAG)

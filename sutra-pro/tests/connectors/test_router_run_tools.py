@@ -115,7 +115,7 @@ def test_with_the_sandbox_the_cli_fences_reads_and_writes_to_the_folder(tmp_path
     assert settings["sandbox"]["enabled"] and settings["sandbox"]["allowUnsandboxedCommands"] is False
     assert fs["allowRead"] == fs["allowWrite"] == [real(folders[0])]
     assert fs["denyRead"][0] == "~/", "the home folder first, as before"
-    assert run_tools_settings(grant(*folders, sandbox=True), fs["denyRead"][1:]) == settings
+    assert run_tools_settings(grant(*folders, sandbox=True), fs["denyRead"][1:-2]) == settings      # the last two: the runtime's temp folder (SUT-73), added by the function
 
 
 def test_a_builder_shell_cannot_read_the_data_folder_the_env_file_the_credential_stores_or_the_work_folder(tmp_path, folders):
@@ -125,7 +125,7 @@ def test_a_builder_shell_cannot_read_the_data_folder_the_env_file_the_credential
     from sutra_app.connectors.claude import deny_read_paths
     settings = json.loads(value(list(command(tmp_path, grant(*folders, sandbox=True)).argv), "--settings"))
     deny = settings["sandbox"]["filesystem"]["denyRead"]
-    assert deny == ["~/", *deny_read_paths(tmp_path / "data", default_env_file()), real(tmp_path / "work")]
+    assert deny == ["~/", *deny_read_paths(tmp_path / "data", default_env_file()), real(tmp_path / "work"), "/tmp/claude", "/private/tmp/claude"]      # SUT-73: the runtime's temp folder
     assert real(tmp_path / "data") in deny and "~/.ssh" in deny and "~/.netrc" in deny and str(tmp_path) not in deny
     assert "denyRead" not in json.dumps(json.loads(value(list(command(tmp_path, grant(*folders)).argv), "--settings"))), "no sandbox asked, no fence"
 
