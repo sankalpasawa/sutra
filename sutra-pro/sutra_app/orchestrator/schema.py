@@ -12,7 +12,7 @@ end for the next version; never edit an old one.
 from collections.abc import Callable, Sequence
 from sqlite3 import Connection
 
-__all__ = ["DDL_V1", "DDL_V3_RECURRING", "DDL_V4_AGENT_SESSIONS", "DDL_V5_TURN_CHECKPOINT", "DDL_V6_NODES", "DDL_V7_WORK", "DDL_V8_RECIPES", "DDL_V9_HIDDEN_TEAMS", "MIGRATIONS", "SCHEMA_VERSION", "TABLES", "Migration"]
+__all__ = ["DDL_V1", "DDL_V3_RECURRING", "DDL_V4_AGENT_SESSIONS", "DDL_V5_TURN_CHECKPOINT", "DDL_V6_NODES", "DDL_V7_WORK", "DDL_V8_RECIPES", "DDL_V9_HIDDEN_TEAMS", "DDL_V12_MESSAGES_BY_TASK", "MIGRATIONS", "SCHEMA_VERSION", "TABLES", "Migration"]
 
 DDL_V1: tuple[str, ...] = (
     # schema version = PRAGMA user_version; 'graph_version' and 'bootstrapped_at' live here
@@ -364,9 +364,15 @@ DDL_V11_SESSION_PARITY: tuple[str, ...] = (
     "CREATE INDEX chat_sessions_claude_uuid ON chat_sessions(claude_uuid) WHERE claude_uuid IS NOT NULL",
 )
 
+# The messages of a step (D615; migration v12): the project wall reads the questions and the owner's lines of every step of a project in one query, by `task_id`, and no index led there (a scan of
+# the whole chat on every tick). One partial index, DDL only: no table, column or row is touched, an older build ignores it, and a rollback that keeps the DDL is harmless.
+DDL_V12_MESSAGES_BY_TASK: tuple[str, ...] = (
+    "CREATE INDEX chat_messages_task ON chat_messages(task_id, id) WHERE task_id IS NOT NULL",
+)
+
 Migration = Sequence[str] | Callable[[Connection], None]
 MIGRATIONS: tuple[Migration, ...] = (DDL_V1, _v2, DDL_V3_RECURRING, DDL_V4_AGENT_SESSIONS, DDL_V5_TURN_CHECKPOINT, DDL_V6_NODES, DDL_V7_WORK, DDL_V8_RECIPES,
-                                     DDL_V9_HIDDEN_TEAMS, DDL_V10_PROJECT_FILES, DDL_V11_SESSION_PARITY)
+                                     DDL_V9_HIDDEN_TEAMS, DDL_V10_PROJECT_FILES, DDL_V11_SESSION_PARITY, DDL_V12_MESSAGES_BY_TASK)
 SCHEMA_VERSION = len(MIGRATIONS)
 TABLES = (
     "meta", "org_charts", "chart_changes", "org_nodes", "org_edges", "departments", "tasks", "graph_nodes", "graph_edges",

@@ -6,7 +6,8 @@ import type { TeamState } from '../api/teamRun'
 import { ActivityLog } from '../screens/team/ActivityLog'
 import { PartDrawer } from '../screens/team/PartDrawer'
 import { PlanRail } from '../screens/team/PlanRail'
-import { partNote, partStateWords } from '../screens/team/phase'
+import { ashaProgress, builtWords, partNote, partStateWords, partsBuilt, settledCount } from '../screens/team/phase'
+import { progressOf } from '../screens/team/journey'
 import { routeFetch, type Harness } from '../test/liveHarness'
 
 /* The review of 0.17.4 (lens ui, blocking): a part the card calls "Checks failed" or "Built, waiting for its real run" was still ticked in THE PLAN rail, called
@@ -119,5 +120,31 @@ describe('the activity list', () => {
     expect(quiet.container.querySelector('.team-talk li.now')).toBeNull()
     expect(within(quiet.container).getByText('Waiting')).toBeInTheDocument()
     expect([...quiet.container.querySelectorAll('.team-talk li')].map((li) => li.querySelector('.team-log-ic')?.textContent)).toEqual(['!', '!', '✓'])
+  })
+})
+
+describe('one count of the parts that are built, worded one way (the nit of the second review of 0.17.4)', () => {
+  // an older server's `done` still counts the two flagged parts: the page counts by the one rule, so it never says 4 of 5
+  const stale = (): TeamState => ({ ...stateOf(), partsDone: 4 })
+
+  it('counts the parts `isSettled` says are, whatever the server\'s own number says; with no parts listed it falls back to that number', () => {
+    expect(settledCount(stale())).toBe(1)
+    expect(settledCount({ parts: [], partsDone: 3 })).toBe(3)
+    expect(settledCount(stateOf([part('a', 'A'), part('b', 'B', { settled: false })]))).toBe(1)
+  })
+
+  it('says it in one sentence: "N of M parts built", and nothing while the plan has no parts', () => {
+    expect(partsBuilt(stale())).toBe('1 of 5 parts built')
+    expect(builtWords(3, 11)).toBe('3 of 11 parts built')
+    expect(builtWords(0, 0)).toBe('')
+  })
+
+  it('the header bar, Asha\'s progress line and the plan rail all say that count, in those words', () => {
+    expect(progressOf(stale())).toEqual({ pct: 20, label: '1 of 5 parts built' })
+    expect(ashaProgress(stale(), []).built).toBe('1 of 5 parts built')
+    render(<PlanRail state={stale()} phoneOpen={false} onOpenPart={() => {}} />)
+    const count = screen.getByText('1/5')
+    expect(count).toHaveAttribute('title', '1 of 5 parts built')
+    expect(count).toHaveAttribute('aria-label', '1 of 5 parts built')
   })
 })

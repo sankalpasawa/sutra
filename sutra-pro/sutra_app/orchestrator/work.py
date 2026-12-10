@@ -197,7 +197,7 @@ class WorkService:
         """What a project cost and where it got stuck, by code: `{status, status_word, calls, usd, minutes, steps: [...], questions, scope_notices, retries, stop_reason, lines}`. `lines` are
         plain sentences, in the order the owner wants them: how it ended, what it used, what was tried again, what it asked, what could not be checked, why it stopped. Credits are model calls
         (D324: one call, one credit) and dollars are what the providers reported (none when they reported none). Minutes run from the FIRST start (the first attempt of any step) to the end, or to now while the project has not ended
-        (D611: the last audit row of a project that waits for hours is not "the end"), and include any time the computer was asleep or Sutra was closed. A step is named by its task's title; "tried again" counts real retries only (the audit's `node.retry`), a step started again
+        (D611: the last audit row of a project that waits for hours is not "the end"), and include any time the computer was asleep, Sutra was closed or a step waited for the owner's answer (D615: the project's time limit leaves the last of these out, this figure is the clock on the wall). A step is named by its task's title; "tried again" counts real retries only (the audit's `node.retry`), a step started again
         because Sutra was closed or sent back by the reviewer is said apart."""
         if not self.projects:
             raise NotFound("that project")
@@ -240,7 +240,7 @@ class WorkService:
         used = f"It used {calls} credit{'s' if calls != 1 else ''}" + (f" and about ${usd:.2f}" if usd else "")
         if minutes is not None:
             used += (f", over about {minutes} minute{'s' if minutes != 1 else ''} " + ("so far" if going else "from the first start to the end")
-                     + " (any time the computer slept or Sutra was closed is in that)")
+                     + " (that includes any time the computer slept, Sutra was closed, or a step waited for your answer)")
         lines.append(used + ".")
         if retries:
             tried_steps = [s["name"] for s in steps if s["tries"] > 1]
@@ -259,7 +259,7 @@ class WorkService:
         stuck = [s for s in steps if s["state"] in ("failed", "cancelled", "expired") and s["why"]]
         for s in stuck[:3]:
             lines.append(f"{s['name']} got stuck: {s['why']}")
-        if project["stop_reason"] and status in ("stopped", "failed", "done_with_open_items", "done"):
+        if project["stop_reason"] and status in PROJECT_FINAL:
             lines.append(f"Why: {project['stop_reason']}")
         return {"project_id": project_id, "title": project["title"], "status": status, "status_word": STATUS_WORDS.get(status, status), "calls": calls, "usd": round(usd, 6) if calls and usd else None,
                 "minutes": minutes, "steps": steps, "questions": int(asked["n"] or 0), "answered_by_sutra": int(asked["by_rule"] or 0), "scope_notices": int(sum(scope.values())), "retries": retries,

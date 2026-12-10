@@ -167,6 +167,7 @@ def test_a_verified_step_gets_the_shell_marked_confined_and_still_no_web(folders
     sandbox opens only for a WebFetch domain rule: no such rule survives. D612: the grant is marked `confined_shell`, the one fact the connector keys its shell settings on."""
     narrowed = node_tools.narrow(sandboxed_grant(folders), rights, shell_ok=True)
     assert narrowed.tools == ("Read", "Write", "Edit", "Glob", "Grep", "Bash") and narrowed.confined_shell is True
+    assert narrowed.confined is False, "D619 x D612: a call that kept a shell is not the file-tools-only call `confined` means (its shell is fenced by the sandbox)"
     assert "Bash" in narrowed.allow and narrowed.sandbox is True
     for name in ("WebSearch", "WebFetch"):
         assert name not in narrowed.tools and not any(a.split("(", 1)[0] == name for a in narrowed.allow)
@@ -178,13 +179,13 @@ def test_a_sandboxed_grant_alone_never_gets_the_shell(folders, sandbox, ready):
     grant = builder_grant(folders).model_copy(update={"sandbox": sandbox, "sandbox_ready": ready})
     for rights in (NARROWEST, NodeRights((0, 1, 2, 3, 4), "shell")):
         narrowed = node_tools.narrow(grant, rights)
-        assert "Bash" not in narrowed.tools and "Bash" not in narrowed.allow and narrowed.confined_shell is False
+        assert "Bash" not in narrowed.tools and "Bash" not in narrowed.allow and narrowed.confined_shell is False and narrowed.confined is True      # D619: no shell kept, so only the rights table's tools
 
 
 def test_a_grant_whose_engine_list_never_had_the_shell_does_not_gain_one(folders):
     odd = ToolGrant(tools=("Read", "Write"), allow=("Read", "Write"), cwd=folders[0], root=folders[1], usd=0.5, log_chars=10, sandbox=True, sandbox_ready=True)
     narrowed = node_tools.narrow(odd, NARROWEST, shell_ok=True)
-    assert "Bash" not in narrowed.tools and narrowed.confined_shell is False
+    assert "Bash" not in narrowed.tools and narrowed.confined_shell is False and narrowed.confined is True
 
 
 def test_a_step_with_a_verified_shell_is_started_with_confined_settings(fake, tmp_path, folders, monkeypatch):

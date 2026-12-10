@@ -4,12 +4,11 @@
 import type { ReactElement } from 'react'
 import { Link } from 'react-router-dom'
 import { StatusDot } from '../shell/StatusDot'
-import { useQuietTeams, useTeamList } from '../../hooks/useTeamList'
+import { useTeamList } from '../../hooks/useTeamList'
 import { teamRoute } from '../../lib/routes'
 
 export function TeamCards(): ReactElement | null {
-  const { status, teams: listed } = useTeamList()
-  const teams = useQuietTeams(listed)
+  const { status, teams } = useTeamList()
   if (status === 'loading') return <p className="orgcards-note">Loading your teams…</p>
   if (status === 'error') return <p className="orgcards-note">Could not load your teams right now.</p>
   if (teams.length === 0) return <p className="orgcards-note">No teams yet. Start a project and its team shows here.</p>
@@ -20,7 +19,7 @@ export function TeamCards(): ReactElement | null {
           <span className="orgcardhead">
             <b className="orgname" title={t.name}>{t.name}</b>
             <span className="orgstate">
-              <StatusDot tone={t.tone} decorative />
+              <StatusDot tone={t.tone} still={t.quietS !== undefined} decorative />
               {t.word}
             </span>
           </span>
@@ -29,7 +28,7 @@ export function TeamCards(): ReactElement | null {
             <span className="orgagents">
               {t.functions.map((f) => (
                 <span key={f.fn} className="orgagent">
-                  <StatusDot tone={f.tone} small decorative />
+                  <StatusDot tone={f.tone} still={f.still} small decorative />
                   {f.who}
                   <small>{f.word}</small>
                 </span>

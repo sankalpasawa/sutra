@@ -27,9 +27,9 @@ describe('progressOf(): what the header bar says', () => {
     expect(progressOf(st())).toEqual({ pct: 20, label: '20% of the way' })
   })
 
-  it('counts parts once there are some: "3 of 11 done"', () => {
+  it('counts parts once there are some: "3 of 11 parts built"', () => {
     const s = st({ studio: { parts: [], stream: [], done: 3, total: 11 } })
-    expect(progressOf(s)).toEqual({ pct: 27, label: '3 of 11 done' })
+    expect(progressOf(s)).toEqual({ pct: 27, label: '3 of 11 parts built' })
   })
 
   it('has no bar for a run that is not running and has no parts', () => {

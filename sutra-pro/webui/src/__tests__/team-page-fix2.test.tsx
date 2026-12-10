@@ -86,6 +86,7 @@ async function mount(s: Setup = {}): Promise<void> {
     'GET /api/sections': s.sections ?? NO_SECTIONS,
     'GET /api/projects': [],
     [STATE]: { ...fixture, ...s.state },
+    'GET /api/state?dept=web-design&since=1000000000': { ...fixture, ...s.state }, // a team being made: its quiet verdict (D621), the one read the dots, cards and graph share
     'GET /api/artifacts?dept=web-design': EMPTY_ARTS,
     ...DOC_READS,
   })

@@ -57,7 +57,9 @@ def narrow(grant: ToolGrant, rights: NodeRights, *, shell_ok: bool = False) -> T
     """`grant` taken down to `rights`: only the tools that rights allow, the allow rules of the ones kept (a rule whose path is not spelled relative to the call's folder is dropped, D604:
     the tool then keeps its plain rule, bounded by `blockReadsOutsideWorkingDirectories`), and the file-writing tools allowed only inside the call's own folder. The shell is kept only
     when `shell_ok` (D612: the host's verdict for this call, `shell_gate.decide`); the grant is then marked `confined_shell`, which the connector reads to give the call the shell's settings and to
-    refuse it if they would not confine the shell. A grant whose engine list never had `Bash` stays without it: narrowing only removes."""
+    refuse it if they would not confine the shell. A grant whose engine list never had `Bash` stays without it: narrowing only removes. A grant that kept no shell is `confined` (D619): it holds only
+    what the rights table names, tools the program runs in its own process under its permission rules, and the grant says so, so the settings builder never has to tell one tool from another by its name;
+    a grant that kept the shell is not `confined` (its shell is fenced by the sandbox, and the shell's settings say so)."""
     allowed = set(allowed_tools(rights, shell_ok))
     tools = tuple(name for name in grant.tools if name in allowed) or READ_TOOLS
     writes = any(name in WRITE_TOOLS for name in tools)
@@ -73,4 +75,5 @@ def narrow(grant: ToolGrant, rights: NodeRights, *, shell_ok: bool = False) -> T
             rules.append(name)
     if writes:
         rules.extend(confined_rules(grant.cwd))
-    return grant.model_copy(update={"tools": tools, "allow": tuple(rules), "confined_shell": bool(shell_ok and "Bash" in tools)})
+    shell = bool(shell_ok and any(name in SHELL_TOOLS for name in tools))
+    return grant.model_copy(update={"tools": tools, "allow": tuple(rules), "confined_shell": shell, "confined": not shell})

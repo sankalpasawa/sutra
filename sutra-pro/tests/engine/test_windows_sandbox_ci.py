@@ -471,6 +471,33 @@ def test_a_launch_whose_network_fence_could_not_be_checked_is_the_sandbox_failin
     assert "NTSTATUS 0xC0000022" in said and "broker lacks WRITE_DAC on the session BNO (not the interactive user?)" in said and len(said) < 360, "the end of a long line is kept: it is the reason"
 
 
+# mutation: drop the "Error: verifyWindowsWfpEgress: " prefix -> this goes red
+def test_a_launch_whose_fence_check_found_no_loopback_port_is_the_sandbox_failing_to_start_too():
+    said = winsandbox.launch_failure(1, stderr_of("srt_egress_bind_failed.stderr.txt"))
+    assert said.startswith("the sandbox could not start: the sandbox could not prepare the check of its network fence on this PC (verifyWindowsWfpEgress: could not bind")
+    assert "outside the WFP permit range [60080,60089]" in said
+
+
+# mutation: put the old two-row `_other_launch_rows` back (exit and nothing about why) -> the stderr assertions go red
+def test_the_third_launch_of_the_ci_run_that_failed_says_why_in_one_row_and_lists_no_field_of_a_program_that_never_ran():
+    report = recorded("check_report_unelevated_arm64_fence_bind_failed.json")
+    del report["problems"]
+    problems = check.verify(report)
+    assert [x.split(":")[0] for x in problems] == ["launch_without_home_deny.exit", "launch_without_home_deny.program"], problems
+    exit_line = problems[0]
+    assert "could not bind a loopback listener outside the WFP permit range [60080,60089] in 5 attempts" in exit_line and '"exit": 1' in exit_line and "\n" not in exit_line
+    assert "launch_without_home_deny.program: was" in problems[1] and "the launch printed none" in problems[1]
+
+
+# mutation: list the program fields of a launch that printed none again -> argv and user are named too
+def test_the_second_launch_that_printed_no_report_is_one_row_about_the_program_with_the_end_of_its_stderr():
+    report = recorded("check_report_unelevated_arm64.json")
+    report["launch_with_home_denied_again"] = {"exit": 1, "seconds": 2.0, "could_not_start": "", "stdout_end": "", "stderr_end": "line one\nthe reason it ended\n"}
+    problems = check.verify(report)
+    assert [x.split(":")[0] for x in problems] == ["launch_with_home_denied_again.exit", "launch_with_home_denied_again.program"], problems
+    assert "the reason it ended" in problems[0]
+
+
 # mutation: take any exit status for srt's -> the exit 0 and 2 rows go red
 @pytest.mark.parametrize("code,text", [
     (0, "srt-win: error: 5 of 8 path(s) could not be granted"), (2, "srt-win: error: 5 of 8 path(s) could not be granted"),

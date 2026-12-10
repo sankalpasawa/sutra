@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
 import { subscribeEvents } from '../api/events'
-import { fetchTeamRows, withQuiet } from '../api/orgTeams'
+import { applyQuiet, fetchTeamRows } from '../api/orgTeams'
 import type { TeamRow } from '../api/orgTeams'
-import { WAITING_WORD } from '../api/teamRun'
+import { useTeamQuiet } from './useTeamQuiet'
 
 export type TeamListStatus = 'loading' | 'ready' | 'error'
 
@@ -92,38 +92,13 @@ const teamListStore = createTeamListStore({
 })
 
 /** Every team (the owner's "projects"), shared by the sidebar, the Agent Org cards, the Start picker, the Map and the team
- *  page: one read for all of them, one tone per team (api/orgTeams.ts teamTone). */
+ *  page: one read for all of them, one tone per team (api/orgTeams.ts teamTone). A team that is being made whose live run has had nothing
+ *  active says Waiting, not "Being made", and its dot stands still (D611, D621): the verdict is the engine's, read once for every surface
+ *  (`useTeamQuiet`: one `GET /api/state?dept=` per team being made, never one per surface or per row). A team that cannot be read keeps the word it has. */
 export function useTeamList(): TeamListState {
-  return useSyncExternalStore(teamListStore.subscribe, teamListStore.getSnapshot, teamListStore.getSnapshot)
-}
-
-/** Quiet is a matter of time, not of events: while the page is on screen the verdict is read again this often. */
-export const QUIET_TEAMS_REFRESH_MS = 15_000
-
-/** The Agent Org's view of the team list (D611, SUT-64 b): a team that is being made whose live run has had nothing active says Waiting, the word the team page says,
- *  not "Being made" (`withQuiet`: one `GET /api/state` for each team being made, at once and every 15 s). The sidebar, the Start picker and the team page keep the list's
- *  own words. A team that cannot be read keeps the word it has; the list is never read for a team that is not being made. */
-export function useQuietTeams(teams: TeamRow[]): TeamRow[] {
-  const [quiet, setQuiet] = useState<Readonly<Record<string, number>>>({})
-  useEffect(() => {
-    if (!teams.some((t) => t.tone === 'making')) {
-      setQuiet((prev) => (Object.keys(prev).length === 0 ? prev : {}))
-      return
-    }
-    let alive = true
-    const read = (): void => {
-      void withQuiet(teams).then((rows) => {
-        if (alive) setQuiet(Object.fromEntries(rows.filter((r) => r.quietS !== undefined).map((r) => [r.id, r.quietS as number])))
-      })
-    }
-    read()
-    const timer = window.setInterval(() => {
-      if (!document.hidden) read()
-    }, QUIET_TEAMS_REFRESH_MS)
-    return () => {
-      alive = false
-      window.clearInterval(timer)
-    }
-  }, [teams])
-  return useMemo(() => teams.map((t) => (t.tone === 'making' && t.id in quiet ? { ...t, word: WAITING_WORD, quietS: quiet[t.id] } : t)), [teams, quiet])
+  const list = useSyncExternalStore(teamListStore.subscribe, teamListStore.getSnapshot, teamListStore.getSnapshot)
+  const making = useMemo(() => list.teams.filter((t) => t.tone === 'making').map((t) => t.id), [list.teams])
+  const quiet = useTeamQuiet(making)
+  const teams = useMemo(() => applyQuiet(list.teams, quiet), [list.teams, quiet])
+  return useMemo(() => (teams === list.teams ? list : { ...list, teams }), [list, teams])
 }

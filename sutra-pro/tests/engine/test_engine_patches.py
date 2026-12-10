@@ -4816,17 +4816,56 @@ P42_D571 = [
      '        if got.returncode != 0:\n            return failed("installing the packages", got)\n'),
     ('        for x in sidecars:      # D571\n            if os.path.exists(x):\n                os.unlink(x)\n', ""),
 ]
-# D591's difference from J2's j2_runenv.py: the one test of what a python is (what ours has, what J2 has)
+# D591's and D620's difference from J2's j2_runenv.py: the one test of what a python is, and the files of the interpreters the engine resolved (what ours has, what J2 has)
 P42_D591 = [(
-    "# A program's file name is the one thing a plan check can read about it: telling whether a program is a python means running it, and nothing is run\n"
-    "# before the Requester has approved it. So the engine has ONE test, here (D591; the plan check P106, the dry-run guard P80 and the swap below use it):\n"
-    "# the file name CPython gives its interpreter: python, then a version of dotted numbers and the letters of its build (python3.13t), pythonw, and .exe.\n"
+    "# A program's file name is the one thing a plan check can read about a program it has not seen: telling whether a program is a python means running it, and nothing is run\n"
+    '# before the Requester has approved it. So the engine has ONE test, here (D591; the plan check P106, the dry-run guard P80 and the swap below use it): the file name CPython\n'
+    '# gives its interpreter (python, then a version of dotted numbers and the letters of its build (python3.13t), pythonw, and .exe), OR (D620) the very file of an interpreter the\n'
+    '# engine itself resolved, whatever it is called: a name is no longer the only way in, and a file that is called python and is no such interpreter is judged by the plan check\n'
+    '# (`j2.program_problem`) by what it is.\n'
     'PYTHON_NAME = re.compile(r"python(?:[0-9]+(?:\\.[0-9]+)*[a-z]*)?w?(?:\\.exe)?")\n'
-    "\n\n"
-    "def is_python(program):\n"
-    '    """True when a runner\'s program is a python (python, python3, python3.12, python3.11.4, python3.13t, a path to one): only then is it swapped\n'
-    "    for the environment's python, and only then does the dry-run guard cover it. The one test of the engine (see PYTHON_NAME).\"\"\"\n"
-    '    return bool(PYTHON_NAME.fullmatch(os.path.basename(str(program or "")).lower()))\n',
+    '\n'
+    '\n'
+    'def is_python(program):\n'
+    '    """True when a runner\'s program is a python (python, python3, python3.12, python3.11.4, python3.13t, a path to one, or the file of an interpreter the engine resolved under any\n'
+    '    name): only then is it swapped for the environment\'s python, and only then does the dry-run guard cover it. The one test of the engine (see PYTHON_NAME)."""\n'
+    '    return bool(PYTHON_NAME.fullmatch(os.path.basename(str(program or "")).lower())) or is_interpreter(program)\n'
+    '\n'
+    '\n'
+    'def program_file(program):\n'
+    '    """D620: the real path (links followed) of a program given as an absolute path or as a bare name found on PATH, or None when it is neither or is not a file. A relative path with a\n'
+    '    folder in it is never looked up: it would mean one folder now and another when it runs."""\n'
+    '    word = str(program or "").strip()\n'
+    '    found = word if os.path.isabs(word) else shutil.which(word) if word and os.path.basename(word) == word else None\n'
+    '    return os.path.realpath(found) if found and os.path.isfile(found) else None\n'
+    '\n'
+    '\n'
+    'def interpreters(also=()):\n'
+    '    """D620: the files (real paths) of the interpreters the engine itself resolved: the one J2_RUN_PYTHON declares, each of VERSIONS found on PATH (what `interpreter()` looks for), the\n'
+    '    interpreter this engine runs on, and the programs in `also` (a form\'s own runner). Found by looking, nothing is run."""\n'
+    '    words = [os.path.expanduser(os.getenv("J2_RUN_PYTHON") or ""), *("python" + v for v in VERSIONS), sys.executable or "", *also]\n'
+    '    return {real for word in words if (real := program_file(word))}\n'
+    '\n'
+    '\n'
+    'def is_interpreter(program, also=()):\n'
+    '    """D620: `program` is the very file of an interpreter the engine resolved (see `interpreters`), under whatever name it is given."""\n'
+    '    real = program_file(program)\n'
+    '    return bool(real) and real in interpreters(also)\n'
+    '\n'
+    '\n'
+    'def same_program(one, other):\n'
+    '    """D620: both words name the same file (links followed): `py` that leads to the form\'s `python3` is the form\'s runner."""\n'
+    '    real = program_file(one)\n'
+    '    return bool(real) and real == program_file(other)\n'
+    '\n'
+    '\n'
+    'def is_script(path):\n'
+    '    """D620: the file starts with `#!`: a program for another program (a wrapper, a shim), not an interpreter itself, whatever its name."""\n'
+    '    try:\n'
+    '        with open(path, "rb") as f:\n'
+    '            return f.read(2) == b"#!"\n'
+    '    except OSError:\n'
+    '        return False\n',
     "def is_python(program):\n"
     '    """True when a runner\'s program is a python (python, python3, python3.12, a path to one): only then is it swapped\n'
     '    for the environment\'s python."""\n'

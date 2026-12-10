@@ -284,6 +284,23 @@ def _the_test_process_is_not_elevated(request, monkeypatch):
         monkeypatch.setattr(oslayer, "is_elevated", lambda: False)
 
 
+@pytest.fixture(autouse=True)
+def _a_test_leaves_the_apps_model_registry_as_it_found_it():
+    """`sutra_app.main.run` closes the process-wide model registry (`library.freeze()`, as the server does once it is composed), and a test that
+    runs it in process (`tests/orchestrator/test_startup.py`) left it frozen for every test after it: `tests/library/test_lib_records.py`
+    failed when it ran after `tests/connectors` and `tests/orchestrator` and passed alone. A test may freeze it; the next one finds it as it
+    was before. Read the module from `sys.modules`, so a test that never imports the library pays nothing."""
+    def registry():
+        module = sys.modules.get("sutra_app.library.registry")
+        return module.REGISTRY if module is not None else None
+    before = registry()
+    was_frozen = before.frozen if before is not None else False
+    yield
+    after = registry()
+    if after is not None and after.frozen != was_frozen:
+        after._frozen = was_frozen      # the registry's own flag: freeze() has no inverse, on purpose, in the app
+
+
 def pytest_collection_modifyitems(config, items):
     if sys.platform == "win32":
         for item in items:

@@ -112,6 +112,9 @@ class ToolGrant(BaseModel):
     # D604: `sandbox` is the engine's decision (on, and not native Windows); `sandbox_ready` is stricter, the sandbox is READY (`llm.grant_sandbox_flags`), because a sandbox that is on but broken or not set up
     # fails J2's own launches closed and says nothing about the program's own shell. Only a grant with both is trusted with a shell by the router.
     sandbox_ready: bool = False
+    # D619: a fact the router sets, never a reading of the tools' names: every tool of this grant is one the Claude program runs in its own process under its permission rules (the router took the
+    # grant down to the rights table, `connectors/node_tools.narrow`). A grant that says nothing about it is not confined: whatever else it holds is fenced by the sandbox or by nothing.
+    confined: bool = False
     # D612: three more facts for a builder shell, all defaulted so every other grant is what it was. `private_paths`: places a shell must never read (the sign-in folders and the app's own data,
     # `llm.login_homes`), filled only when ready. `confined_shell`: set ONLY by `connectors/node_tools.narrow` when it offers `Bash` to a node's builder call; the connector keys the shell's settings on it, never on
     # the word `Bash` (an ordinary run's grant holds `Bash` too, and its settings do not change).

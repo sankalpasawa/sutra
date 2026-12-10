@@ -2,13 +2,13 @@
 """Vendor srt (`@anthropic-ai/sandbox-runtime`) and its runtime dependencies into `sutra_app/vendor/srt/` (D462).
 
     scripts/py scripts/vendor_srt.py            # download the pinned tarballs (registry.npmjs.org), verify, patch, write
-    scripts/py scripts/vendor_srt.py --check    # offline: the tree is exactly upstream plus S1 and S2 (exit 1 otherwise)
+    scripts/py scripts/vendor_srt.py --check    # offline: the tree is exactly upstream plus S1, S2 and S3 (exit 1 otherwise)
 
 Write mode downloads the five pinned tarballs, refuses one whose sha512 differs from its pin, extracts regular files only
-(no links, no absolute or `..` paths; paths with a `.`-component are dropped and listed), applies the numbered patches S1 and
-S2 as anchored exact-text edits (vendor_j2's `Edit` and `apply_edits`: an anchor that is not there the required number of
+(no links, no absolute or `..` paths; paths with a `.`-component are dropped and listed), applies the numbered patches S1, S2
+and S3 as anchored exact-text edits (vendor_j2's `Edit` and `apply_edits`: an anchor that is not there the required number of
 times stops the run), and writes the tree, `srt.mjs`, `NOTICE` and `VENDORED.md` (pins, patches, the sha256 of every file
-upstream and vendored). `--check` re-hashes every file, undoes S1 and S2 on the patched files and compares with the recorded
+upstream and vendored). `--check` re-hashes every file, undoes S1, S2 and S3 on the patched files and compares with the recorded
 upstream sha256, and reports missing and extra files. Standard library only.
 """
 import argparse
@@ -46,18 +46,83 @@ PINS = (
 
 HTTP_PROXY = f"node_modules/{SRT}/dist/sandbox/http-proxy.js"
 SOCKS_PROXY = f"node_modules/{SRT}/dist/sandbox/socks-proxy.js"
+WFP_UTILS = f"node_modules/{SRT}/dist/sandbox/windows-sandbox-utils.js"
 CLI = f"node_modules/{SRT}/dist/cli.js"
 _NOTE = ("            // Modified by Sutra (patch {id}, D462): destroy only when the upstream did not end cleanly; after a clean end pipe() has already\n"
          "            // called socket.end(), which flushes the queued bytes (anthropics/sandbox-runtime#606).\n")
+# S3 (D462, amended): srt's egress-fence check binds a loopback port outside the WFP permit range, five times at most, closing each port it was given at
+# once. Windows hands out ephemeral ports one after the other (measured on the windows-11-arm runner: twelve binds that each closed their port got
+# 50875 to 50886), so a run of binds that starts at the range gets five ports inside it (seen on a GitHub windows-11-arm runner, 2026-12-10: "could not
+# bind a loopback listener outside the WFP permit range [60080,60089] in 5 attempts", exit 1, no program run). The patch tries as many times as the range has
+# ports plus one (never fewer than upstream's five), keeps a port that is in the range bound until one outside it is found, and names the ports it was given.
+S3_OLD = """        const [lo, hi] = opts.proxyPortRange ?? DEFAULT_WINDOWS_PROXY_PORT_RANGE;
+        for (let i = 0; i < 5; i++) {
+            // A connect that gets through is accepted while `srt-win` runs:
+            // drop it, and keep its errors from being uncaught.
+            const s = net.createServer(c => c.on('error', () => { }).destroy());
+            s.listen(0, '127.0.0.1');
+            await once(s, 'listening');
+            const p = s.address().port;
+            if (p < lo || p > hi) {
+                server = s;
+                target = `127.0.0.1:${p}`;
+                break;
+            }
+            s.close();
+        }
+        if (!target) {
+            throw new WindowsSandboxError('wfp_verify_bind_failed', `verifyWindowsWfpEgress: could not bind a loopback ` +
+                `listener outside the WFP permit range [${lo},${hi}] in ` +
+                `5 attempts`);
+        }
+"""
+S3_NEW = """        const [lo, hi] = opts.proxyPortRange ?? DEFAULT_WINDOWS_PROXY_PORT_RANGE;
+        // Modified by Sutra (patch S3, D462): Windows hands out ephemeral ports one after the other, so a bind that starts at the permit range
+        // (or just below it) is given five ports inside it, and the launch fails with no program run. The range has `hi - lo + 1` ports, so
+        // `hi - lo + 2` binds (never fewer than upstream's five) must leave it. A port that is inside the range stays bound until one
+        // outside it is found, so the next bind cannot be given the same one again by an allocator that gives a closed port out at once.
+        // A failure names the ports it was given.
+        const attempts = Math.max(5, hi - lo + 2);
+        const inRange = [];
+        const given = [];
+        try {
+            for (let i = 0; i < attempts; i++) {
+                // A connect that gets through is accepted while `srt-win` runs:
+                // drop it, and keep its errors from being uncaught.
+                const s = net.createServer(c => c.on('error', () => { }).destroy());
+                s.listen(0, '127.0.0.1');
+                await once(s, 'listening');
+                const p = s.address().port;
+                given.push(p);
+                if (p < lo || p > hi) {
+                    server = s;
+                    target = `127.0.0.1:${p}`;
+                    break;
+                }
+                inRange.push(s);
+            }
+        }
+        finally {
+            for (const s of inRange)
+                s.close();
+        }
+        if (!target) {
+            throw new WindowsSandboxError('wfp_verify_bind_failed', `verifyWindowsWfpEgress: could not bind a loopback ` +
+                `listener outside the WFP permit range [${lo},${hi}] in ` +
+                `${attempts} attempts (given ports ${given.join(',')})`);
+        }
+"""
 EDITS = (
     Edit("S1", HTTP_PROXY, "            upstream.on('close', () => socket.destroy());\n",
          _NOTE.format(id="S1") + "            upstream.on('close', () => { if (!upstream.readableEnded) socket.destroy(); });\n"),
     Edit("S2", SOCKS_PROXY, "            upstream.on('close', () => conn.socket.destroy());\n",
          _NOTE.format(id="S2") + "            upstream.on('close', () => { if (!upstream.readableEnded) conn.socket.destroy(); });\n"),
+    Edit("S3", WFP_UTILS, S3_OLD, S3_NEW),
 )
 PATCH_NOTES = {
     "S1": "the CONNECT tunnel's upstream `close` handler destroys the client socket only when the upstream did not end cleanly, so the bytes still queued after a clean end are flushed",
     "S2": "the same for the SOCKS relay's `conn.socket`",
+    "S3": "the egress-fence check tries as many times as the WFP permit range has ports plus one (never fewer than five) to bind a loopback port outside it, keeps a port that is inside the range bound until it finds one, and names the ports it was given, so a Windows machine whose ephemeral ports run through the range no longer fails a launch with `could not bind a loopback listener outside the WFP permit range`",
 }
 
 GUARD = "if (process.versions.electron && !process.defaultApp) process.defaultApp = true;"      # D589: srt.mjs must keep this line (tests/test_vendor_srt.py)
@@ -70,7 +135,7 @@ LAUNCHER = ("// Sutra's launcher for the bundled srt (D462). The desktop app run
             f"{GUARD}\n"
             f"await import('./{CLI}');\n")
 NOTICE = (f"This folder is {SRT} {PINS[0][1]} (Apache-2.0, node_modules/{SRT}/LICENSE) as modified by Sutra:\n"
-          f"{HTTP_PROXY} (S1), {SOCKS_PROXY} (S2); see VENDORED.md.\n"
+          f"{HTTP_PROXY} (S1), {SOCKS_PROXY} (S2), {WFP_UTILS} (S3); see VENDORED.md.\n"
           "The dependencies in node_modules/ ship unchanged, each with its own license.\n")
 SUTRA_FILES = {"srt.mjs": LAUNCHER, "NOTICE": NOTICE}       # written by this script, checked byte for byte
 VENDORED_MD = "VENDORED.md"
@@ -147,7 +212,7 @@ def render_vendored_md(rows, dropped, size) -> str:
     return f"""# Vendored srt (D462)
 
 Written by `scripts/vendor_srt.py`; never edit a file here by hand. `scripts/py scripts/vendor_srt.py --check` proves offline that every file below
-is the upstream bytes plus the patches S1 and S2.
+is the upstream bytes plus the patches S1, S2 and S3.
 
 Size: {size} bytes in {len(rows) + len(SUTRA_FILES) + 1} files.
 
@@ -183,7 +248,7 @@ today (tests/test_ownership.py and scripts/ownership-audit.sh match names only);
 
 1. Edit `PINS` in `scripts/vendor_srt.py`: the new srt version and, for each dependency, the newest version inside srt's range, each with its
    `dist.integrity` (`npm view <name>@<version> dist.integrity`).
-2. `scripts/py scripts/vendor_srt.py`. It stops if S1's or S2's anchor moved or changed; when upstream ships the fix (#606), drop S1 and S2.
+2. `scripts/py scripts/vendor_srt.py`. It stops if an anchor of S1, S2 or S3 moved or changed; when upstream ships the fix (#606), drop S1 and S2; drop S3 when upstream's fence check no longer gives up after five binds.
 3. Review the diff, then `scripts/py scripts/vendor_srt.py --check` and the real-srt tests (`tests/engine/test_sandbox_runtime.py`).
 
 ## Files

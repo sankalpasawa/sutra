@@ -7,7 +7,7 @@ import type { TeamTone } from '../../api/orgTeams'
  *  concept deck's dots, screens 02 to 09). api/orgTeams.ts `teamTone` is the one source of the tone; this file only draws it:
  *
  *    needs     amber, solid          waiting for your answer
- *    making    a ring that spins     being made now (a still ring when the person asks for reduced motion)
+ *    making    a ring that spins     being made now (a still ring when the person asks for reduced motion, and when the team has nothing active: `still`)
  *    done      green, solid          finished
  *    idle      a hollow ring         not started yet
  *    problem   red, solid            something broke (not in the deck: a team the deck never shows broken)
@@ -50,13 +50,15 @@ export type StatusDotProps = (
 ) & {
   /** The smaller dot of a function agent on a card (the card's own text says the state, so it is hidden from a screen reader). */
   small?: boolean
+  /** A team being made whose run has nothing active (D611, D621: its words say Waiting): the ring stands still, it does not spin. */
+  still?: boolean
   /** The words beside the dot already say the state: no label, no tooltip, hidden from a screen reader. */
   decorative?: boolean
 }
 
 export function StatusDot(props: StatusDotProps): ReactElement {
   const [tone, word] = 'tone' in props ? [props.tone, props.word ?? TEAM_WORDS[props.tone]] : [STATUS_TONE[props.status], STATUS_LABEL[props.status]]
-  const cls = `dot ${TONE_CLASS[tone]}${props.small ? ' small' : ''}`
+  const cls = `dot ${TONE_CLASS[tone]}${props.small ? ' small' : ''}${props.still ? ' still' : ''}`
   if (props.decorative) return <span className={cls} aria-hidden="true" />
   return <span className={cls} role="img" aria-label={word} title={`${word}. ${DOT_LEGEND}`} />
 }
