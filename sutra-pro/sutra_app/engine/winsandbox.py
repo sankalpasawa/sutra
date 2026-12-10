@@ -319,10 +319,12 @@ LAUNCH_FAILURES: dict[str, tuple[tuple[int, ...], str]] = {
 
 # srt-win's and srt's plain-text refusals, seen on GitHub's Windows runners (D573): they carry no code, and the exit status is the generic 1. A line that starts
 # with one of these prefixes, at exit status 1, is the sandbox refusing to start (a standard user whose launch needs a change of access rights to a folder it does
-# not own: "5 of 8 path(s) could not be granted"; a user who is not the interactive one: "WFP egress fence could not be verified"). A program's own exit 1 stays its own.
+# not own: "5 of 8 path(s) could not be granted"; a user who is not the interactive one: "WFP egress fence could not be verified"; no loopback port to check the fence
+# with: "verifyWindowsWfpEgress: could not bind a loopback listener", seen once on a windows-11-arm runner, 2026-12-10). A program's own exit 1 stays its own.
 REFUSAL_PREFIXES: tuple[tuple[str, str], ...] = (
     ("srt-win: error: ", "Windows would not let the sandbox change who may read folders this run needs"),
     ("Error: WFP egress fence could not be verified", "the sandbox could not check its network fence on this PC"),
+    ("Error: verifyWindowsWfpEgress: ", "the sandbox could not prepare the check of its network fence on this PC"),      # srt's own check found no free port outside the proxy's range (D462 S3)
 )
 
 

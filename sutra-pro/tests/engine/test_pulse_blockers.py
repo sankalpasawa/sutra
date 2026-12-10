@@ -44,12 +44,16 @@ def test_a_program_that_is_not_a_python_is_still_refused(program, tmp_path, monk
 
 # P106 review fixes (D593): a path is judged by what it is, not by its name alone ------------------------------------------------
 
-def a_program(path, *, mode=0o755, link_to=None):
+NATIVE = b"\x7fELF\x02\x01\x01\x00"      # what starts a program that is its own interpreter (not a `#!` script)
+SCRIPT = b"#!/bin/sh\nexec /bin/sh \"$@\"\n"      # a wrapper: it starts another program
+
+
+def a_program(path, *, mode=0o755, link_to=None, body=NATIVE):
     path.parent.mkdir(parents=True, exist_ok=True)
     if link_to:
         path.symlink_to(link_to)
     else:
-        path.write_text("#!/bin/sh\n")
+        path.write_bytes(body)
         path.chmod(mode)
     return str(path)
 
@@ -108,6 +112,99 @@ def test_a_python_inside_the_runs_own_folder_is_no_python_the_computer_has(tmp_p
         f"real_run command starts with {inside}, which is a file of the run's own folder, not a python the computer has: start it with python3"]
     linked = a_program(tmp_path / "bin" / "python3", link_to=a_program(tmp_path / "run" / "real" / "python3.11"))
     assert len(runner_problems([linked, "pulse.py"], tmp_path, monkeypatch, found=False)) == 1, "a link that leads into the folder counts too"
+
+
+# D620: a python is the file of an interpreter the engine resolved, or a program that is not a script and is named like one ------------------------------
+
+def real_problems(cmd, tmp_path, runner=None, path=None, monkeypatch=None):
+    """The program problems of `real_run_problems` with the real `shutil.which` (PATH set to `path`), so a name is looked up as it is on a computer."""
+    if monkeypatch is not None and path is not None:
+        monkeypatch.setenv("PATH", str(path))
+    folder = tmp_path / "out"
+    folder.mkdir(exist_ok=True)
+    rr = {"command": cmd, "folder": str(folder), "reads": [], "why": "w"}
+    return [p for p in j2.real_run_problems(rr, str(folder), runner or RUNNER, str(tmp_path / "run")) if "real_run command" in p]
+
+
+def test_a_script_named_python_outside_the_runs_folder_is_refused(tmp_path, monkeypatch):
+    """The review's P3: an executable `#!` file called python is no interpreter; it starts another program (and the approval question would show `python`)."""
+    monkeypatch.delenv("J2_RUN_PYTHON", raising=False)
+    for name in ("python", "python3", "python3.11", "python3.13t", "pythonw"):
+        wrapper = a_program(tmp_path / "bin" / name, body=SCRIPT)
+        got = real_problems([wrapper, "pulse.py"], tmp_path, monkeypatch=monkeypatch, path=tmp_path / "empty")
+        assert got == [f"real_run command starts with {wrapper}, which is a script (it starts with #!), not a python itself: {name} runs another program: start it with python3"], name
+
+
+def test_a_link_named_python_that_leads_to_a_script_is_refused_too(tmp_path, monkeypatch):
+    monkeypatch.delenv("J2_RUN_PYTHON", raising=False)
+    wrapper = a_program(tmp_path / "real" / "python3.11", body=SCRIPT)
+    linked = a_program(tmp_path / "bin" / "python", link_to=wrapper)
+    assert "which is a script" in real_problems([linked, "pulse.py"], tmp_path, monkeypatch=monkeypatch, path=tmp_path / "empty")[0]
+
+
+def test_the_same_program_under_other_names_gets_one_verdict(tmp_path, monkeypatch):
+    """No name decides it: the file the engine itself resolved (J2_RUN_PYTHON) is a python called python3.9, interp, py or anything; a file that is not it is not, under the same names."""
+    for name in ("python3.9", "interp", "py", "weird name", "PYTHON-X"):
+        declared = a_program(tmp_path / name / name, body=SCRIPT)             # even a script: the owner named it for the engine, so it is the engine's interpreter
+        other = a_program(tmp_path / "other" / name, body=NATIVE)
+        monkeypatch.setenv("J2_RUN_PYTHON", declared)
+        assert real_problems([declared, "pulse.py"], tmp_path, monkeypatch=monkeypatch, path=tmp_path / "empty") == [], name
+        alias = a_program(tmp_path / "alias" / f"a-{name}", link_to=declared)
+        assert real_problems([alias, "pulse.py"], tmp_path, monkeypatch=monkeypatch, path=tmp_path / "empty") == [], name
+        got = real_problems([other, "pulse.py"], tmp_path, monkeypatch=monkeypatch, path=tmp_path / "empty")      # an undeclared native file: only a name like CPython's lets it in
+        assert got == ([] if name == "python3.9" else [f"real_run command must start with python3 (the form's runner), not {other!r}"]), name
+
+
+def test_the_interpreters_the_engine_looks_for_are_found_on_the_path_and_nothing_is_run(tmp_path, monkeypatch):
+    monkeypatch.delenv("J2_RUN_PYTHON", raising=False)
+    bin_dir = tmp_path / "bin"
+    shim = a_program(bin_dir / "python3.11", body=SCRIPT)                       # a version manager's shim: the engine itself runs this file to make environments
+    monkeypatch.setenv("PATH", str(bin_dir))
+    runenv = j2.j2_runenv
+    assert os.path.realpath(shim) in runenv.interpreters() and runenv.is_interpreter("python3.11") and runenv.is_interpreter(shim)
+    assert real_problems([shim, "pulse.py"], tmp_path) == [] and real_problems(["python3.11", "pulse.py"], tmp_path) == []
+    stray = a_program(tmp_path / "stray" / "python3.12", body=SCRIPT)           # the same kind of file, not one the engine resolved: refused
+    assert real_problems([stray, "pulse.py"], tmp_path)[0].endswith("not a python itself: python3.12 runs another program: start it with python3")
+
+
+def test_the_runners_own_file_is_the_runner_under_any_name(tmp_path, monkeypatch):
+    """The form's runner is declared data: a link to the very file of its program is it, a different file is not, and neither name matters."""
+    monkeypatch.delenv("J2_RUN_PYTHON", raising=False)
+    bin_dir = tmp_path / "bin"
+    tool = a_program(bin_dir / "mytool")
+    alias = a_program(bin_dir / "alias", link_to=tool)
+    other = a_program(bin_dir / "othertool")
+    runner = ["mytool", "{target}"]
+    assert real_problems([alias, "x"], tmp_path, runner, bin_dir, monkeypatch) == []
+    assert real_problems(["alias", "x"], tmp_path, runner, bin_dir, monkeypatch) == []
+    assert real_problems([tool, "x"], tmp_path, runner, bin_dir, monkeypatch) == []
+    assert real_problems([other, "x"], tmp_path, runner, bin_dir, monkeypatch) == [f"real_run command must start with mytool (the form's runner), not {other!r}"]
+    assert real_problems(["othertool", "x"], tmp_path, runner, bin_dir, monkeypatch) == ["real_run command must start with mytool (the form's runner), not 'othertool'"]
+
+
+def test_a_runner_that_is_not_a_python_does_not_let_a_python_in(tmp_path, monkeypatch):
+    monkeypatch.delenv("J2_RUN_PYTHON", raising=False)
+    bin_dir = tmp_path / "bin"
+    a_program(bin_dir / "mytool")
+    py = a_program(bin_dir / "python3.11")
+    assert real_problems([py, "x"], tmp_path, ["mytool", "{target}"], bin_dir, monkeypatch) == [f"real_run command must start with mytool (the form's runner), not {py!r}"]
+
+
+def test_one_test_still_says_what_a_python_is_for_the_swap_and_the_guard(tmp_path, monkeypatch):
+    """A file the engine resolved is a python for the swap for the environment's python and for the dry-run guard too, so the plan check cannot accept what they refuse."""
+    monkeypatch.setenv("J2_RUN_PYTHON", a_program(tmp_path / "interp"))
+    alias = a_program(tmp_path / "alias", link_to=str(tmp_path / "interp"))
+    assert j2.is_python([alias]) is True and j2.j2_runenv.is_python(alias) is True
+    assert j2.run_command([alias, "s.py"], {"python": "/env/bin/python"}) == ["/env/bin/python", "s.py"]
+    assert j2.is_python([a_program(tmp_path / "interp2")]) is False
+
+
+def test_a_script_is_told_by_its_first_two_bytes_and_nothing_else(tmp_path):
+    runenv = j2.j2_runenv
+    assert runenv.is_script(a_program(tmp_path / "s", body=SCRIPT)) is True
+    assert runenv.is_script(a_program(tmp_path / "n", body=NATIVE)) is False
+    assert runenv.is_script(a_program(tmp_path / "py", body=b"# #!\n")) is False, "`#!` must be the first two bytes"
+    assert runenv.is_script(str(tmp_path / "missing")) is False and runenv.is_script(str(tmp_path)) is False
 
 
 @pytest.mark.parametrize("program", ["python..", "python3.", "pythonx", "python3.11-config", "pypy3", "python3.11.sh"])

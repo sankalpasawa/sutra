@@ -61,16 +61,54 @@ def data_dir():
     return os.path.realpath(os.path.expanduser(os.getenv("J2_DATA_DIR") or os.path.join("~", ".j2")))
 
 
-# A program's file name is the one thing a plan check can read about it: telling whether a program is a python means running it, and nothing is run
-# before the Requester has approved it. So the engine has ONE test, here (D591; the plan check P106, the dry-run guard P80 and the swap below use it):
-# the file name CPython gives its interpreter: python, then a version of dotted numbers and the letters of its build (python3.13t), pythonw, and .exe.
+# A program's file name is the one thing a plan check can read about a program it has not seen: telling whether a program is a python means running it, and nothing is run
+# before the Requester has approved it. So the engine has ONE test, here (D591; the plan check P106, the dry-run guard P80 and the swap below use it): the file name CPython
+# gives its interpreter (python, then a version of dotted numbers and the letters of its build (python3.13t), pythonw, and .exe), OR (D620) the very file of an interpreter the
+# engine itself resolved, whatever it is called: a name is no longer the only way in, and a file that is called python and is no such interpreter is judged by the plan check
+# (`j2.program_problem`) by what it is.
 PYTHON_NAME = re.compile(r"python(?:[0-9]+(?:\.[0-9]+)*[a-z]*)?w?(?:\.exe)?")
 
 
 def is_python(program):
-    """True when a runner's program is a python (python, python3, python3.12, python3.11.4, python3.13t, a path to one): only then is it swapped
-    for the environment's python, and only then does the dry-run guard cover it. The one test of the engine (see PYTHON_NAME)."""
-    return bool(PYTHON_NAME.fullmatch(os.path.basename(str(program or "")).lower()))
+    """True when a runner's program is a python (python, python3, python3.12, python3.11.4, python3.13t, a path to one, or the file of an interpreter the engine resolved under any
+    name): only then is it swapped for the environment's python, and only then does the dry-run guard cover it. The one test of the engine (see PYTHON_NAME)."""
+    return bool(PYTHON_NAME.fullmatch(os.path.basename(str(program or "")).lower())) or is_interpreter(program)
+
+
+def program_file(program):
+    """D620: the real path (links followed) of a program given as an absolute path or as a bare name found on PATH, or None when it is neither or is not a file. A relative path with a
+    folder in it is never looked up: it would mean one folder now and another when it runs."""
+    word = str(program or "").strip()
+    found = word if os.path.isabs(word) else shutil.which(word) if word and os.path.basename(word) == word else None
+    return os.path.realpath(found) if found and os.path.isfile(found) else None
+
+
+def interpreters(also=()):
+    """D620: the files (real paths) of the interpreters the engine itself resolved: the one J2_RUN_PYTHON declares, each of VERSIONS found on PATH (what `interpreter()` looks for), the
+    interpreter this engine runs on, and the programs in `also` (a form's own runner). Found by looking, nothing is run."""
+    words = [os.path.expanduser(os.getenv("J2_RUN_PYTHON") or ""), *("python" + v for v in VERSIONS), sys.executable or "", *also]
+    return {real for word in words if (real := program_file(word))}
+
+
+def is_interpreter(program, also=()):
+    """D620: `program` is the very file of an interpreter the engine resolved (see `interpreters`), under whatever name it is given."""
+    real = program_file(program)
+    return bool(real) and real in interpreters(also)
+
+
+def same_program(one, other):
+    """D620: both words name the same file (links followed): `py` that leads to the form's `python3` is the form's runner."""
+    real = program_file(one)
+    return bool(real) and real == program_file(other)
+
+
+def is_script(path):
+    """D620: the file starts with `#!`: a program for another program (a wrapper, a shim), not an interpreter itself, whatever its name."""
+    try:
+        with open(path, "rb") as f:
+            return f.read(2) == b"#!"
+    except OSError:
+        return False
 
 
 _seen = {}

@@ -54,7 +54,7 @@ it saw. Three launches: the first with the home-folder deny (the sandbox account
 | `program.reach_not_allowed_host` | blocked by the sandbox's proxy: `403 host is not on the allow list` |
 | `program.reach_allowed_host` | only with `--online` (CI never asks the public internet): reached through the proxy; the site's own error is fine, the proxy's refusal is not |
 | `launch_with_home_denied_again.exit`, `launch_with_home_denied_again.program.argv`, `launch_with_home_denied_again.program.user`, `launch_with_home_denied_again.program.read_canary` | 0, the same argv, `srt-sandbox`, refused: the second launch is fenced like the first |
-| `launch_without_home_deny.exit`, `launch_without_home_deny.program.argv`, `launch_without_home_deny.program.user` | 0, the same argv, `srt-sandbox` |
+| `launch_without_home_deny.exit`, `launch_without_home_deny.program.argv`, `launch_without_home_deny.program.user` | 0, the same argv, `srt-sandbox`; a launch that did not work names its exit status, whether srt refused it and the end of its stderr in the `.exit` line, and one `.program` line stands for the fields of a program that printed no report |
 | `launch_with_home_denied.seconds`, `launch_with_home_denied_again.seconds`, `launch_without_home_deny.seconds` | a number below 150 (the launch did not hang) |
 | `caller.is_admin` | false when the check is run with `--expect-unelevated` (4c and 5a) |
 

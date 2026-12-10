@@ -60,33 +60,46 @@ def pytest_collection_modifyitems(config, items):
             item.add_marker(skip)
 
 
-# ---- the records ratchet: a key the engine writes on an audit row is a key the library declares (SUT-63, D603) -----------------------------------------
+# ---- the records ratchet: a key the engine writes in a catalogued record is a key the library declares (SUT-63, D603, D622) --------------------------
 # The records gate runs in log mode (a warning at every save), so a key the library's closed models do not declare is not seen by a test that never
 # runs the gate: D603 added `real_data_open` to the audit row, the model refused it, and the warning came back at every save of audits.json. This
-# fixture runs the gate over the audits.json of every run folder a test made and fails on the one kind of violation that is a missing declaration
-# (`extra_forbidden`). Only that file is read, because the engine wrote it in a test's own folder: a value a test built by hand (a missing field, a wrong
-# type) is no declaration and is not looked at, and a folder a test copied from a fixture or an extraction (J2's own run folders hold keys of the
-# prototype) is not the engine's writing. Other files: add the pattern here when a release adds a key to one of them and the test runs the engine.
-GATED_FILES = ("audits.json",)
+# fixture runs the gate over every catalogued file of every run folder a test made and fails on the one kind of violation that is a missing declaration
+# (`extra_forbidden`). A value a test built by hand (a missing field, a wrong type) is no declaration and is not looked at, and a folder a test copied
+# from a fixture or an extraction (J2's own run folders hold keys of the prototype) is not the engine's writing: `upstream/` is skipped. A list file
+# is checked as a whole, a `.jsonl` file row by row, the way the engine appends it. D622: the net first read audits.json only; it now reads every
+# file the catalogue (`records.ROUTES`) names, which found `usd_estimated` on the call log and the `settings`/`bounded` keys declared below.
+
+def _gated_files(folder: Path) -> list[str]:
+    """The relative names of the files of a run folder the catalogue checks: the folder's own files, `site/` and `memory/` (not `upstream/` or `templates/`)."""
+    names: list[str] = []
+    for sub in ("", "site", "memory"):
+        try:
+            listing = os.listdir(folder / sub) if sub else os.listdir(folder)
+        except OSError:
+            continue
+        names += [f"{sub}/{n}" if sub else n for n in sorted(listing) if os.path.isfile(folder / sub / n)]
+    return names
 
 
 def undeclared_keys(folder: Path) -> list[str]:
     """`<file>: <path>` for every key of a record in the run folder `folder` that the library's model of that file does not declare."""
     from sutra_app.library import records
     found: list[str] = []
-    for name in GATED_FILES:
-        path = folder / name
-        if records.route_for(name) is None or not os.path.isfile(path):
+    for name in _gated_files(folder):
+        route = records.route_for(name)
+        if route is None:
             continue
         try:
-            text = path.read_text(encoding="utf-8")
-            data = [json.loads(line) for line in text.splitlines() if line.strip()] if name.endswith(".jsonl") else json.loads(text)
+            text = (folder / name).read_text(encoding="utf-8")
+            items = [json.loads(line) for line in text.splitlines() if line.strip()] if name.endswith(".jsonl") else [json.loads(text)]
         except (OSError, ValueError):
             continue                  # half written when the test ended, or not a record: nothing was declared wrong
-        try:
-            records.check_record(name, data)
-        except records.RecordRejected as refused:
-            found += [f"{name}: {v.path}" for v in refused.violations if v.code == "extra_forbidden"]
+        for index, data in enumerate(items):
+            try:
+                records.check_record(name, data)
+            except records.RecordRejected as refused:
+                where = f"{index}." if name.endswith(".jsonl") else ""
+                found += [f"{name}: {where}{v.path}" for v in refused.violations if v.code == "extra_forbidden"]
     return found
 
 
@@ -109,6 +122,12 @@ def _run_folders(root: Path):
 def run_folder_undeclared_keys():
     """The checker itself, for the test that proves it can fail."""
     return undeclared_keys
+
+
+@pytest.fixture
+def run_folder_gated_files():
+    """The listing of the files of a run folder the net reads, for the test that runs the whole gate over a mock run."""
+    return _gated_files
 
 
 @pytest.fixture(autouse=True)

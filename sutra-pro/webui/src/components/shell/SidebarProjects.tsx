@@ -757,7 +757,7 @@ function Rows({ teams, ...row }: { teams: TeamRow[] } & RowProps): ReactElement 
       {teams.slice(0, ROW_CAP).map((t) =>
         row.renamingTeam === t.id ? (
           <div className="projrow projrow-renaming" key={t.id}>
-            <StatusDot tone={t.tone} word={t.word} />
+            <StatusDot tone={t.tone} word={t.word} still={t.quietS !== undefined} />
             <NameBox
               initial={t.name}
               label={`New name for ${t.name}`}
@@ -768,7 +768,7 @@ function Rows({ teams, ...row }: { teams: TeamRow[] } & RowProps): ReactElement 
         ) : (
           <div className="projrow-wrap" key={t.id} draggable onDragStart={(e) => row.onDragStart(t, e)} onDragEnd={row.onDragEnd}>
             <NavLink to={teamRoute(t.id)} draggable={false} className={({ isActive }) => `projrow${isActive ? ' sel' : ''}`}>
-              <StatusDot tone={t.tone} word={t.word} />
+              <StatusDot tone={t.tone} word={t.word} still={t.quietS !== undefined} />
               <span className="label">{t.name}</span>
             </NavLink>
             <ProjectMenu project={t} {...row} />
