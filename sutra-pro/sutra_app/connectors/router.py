@@ -914,11 +914,12 @@ class Router:
         the host verified, for this call, that the OS sandbox confines it (D612, `shell_gate.decide`).
         D604: any other call keeps J2's whole list only when the engine says its sandbox is on AND ready (`grant.sandbox` and `grant.sandbox_ready`: a sandbox that is on but
         broken or not set up fences nothing, and the engine's own flag is a decision, not a probe). Otherwise it gets the list a step gets, the file tools in its own folder:
-        with nothing to fence a command, no shell and no web. A grant that says nothing about readiness is not ready."""
+        with nothing to fence a command, no shell and no web. A grant that says nothing about readiness is not ready. Nor does a call that is not a step keep a `confined_shell` mark it
+        arrived with (D612: only this router's step path gives one, after the builder-role and host checks): it gets the file tools."""
         if grant is None:
             return grant
         if not (getattr(tag, "node_id", "") or self.node_rights is not None):    # a router made for a step's process (`node_rights` set from its task file) narrows even a call whose tag lost the node
-            return grant if (grant.sandbox and grant.sandbox_ready) else narrow_tools(grant, NARROWEST)
+            return grant if (grant.sandbox and grant.sandbox_ready and not getattr(grant, "confined_shell", False)) else narrow_tools(grant, NARROWEST)
         rights = self.node_rights or NARROWEST
         verdict = shell_gate.decide(grant, tag, self.shell_facts()) if set(SHELL_TOOLS) & set(getattr(grant, "tools", ())) else shell_gate.ShellVerdict(False, "no_shell_asked")
         narrowed = narrow_tools(grant, rights, shell_ok=verdict.offered)

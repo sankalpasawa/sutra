@@ -2,7 +2,8 @@
 
 A shell can make things the file tools cannot: a symbolic link to a place outside the builder's folder, a named pipe, a socket. Inside the sandbox a link to a secret cannot be read, but the host reads the
 folder afterwards (`os.stat`, hashing changed files, reading the main file) and follows links, so a link called `index.html` would put a secret into the next model prompt, and a named pipe would block the
-host's `open` for ever. `sweep` removes both, after the call and before the engine looks at the folder. It removes with `os.unlink` only (never `rmtree`, never through a link), never raises, and returns
+host's `open` for ever. `sweep` removes both, after the call and before the engine looks at the folder. It judges every link of the whole tree before it removes any (a link to a link that leaves must not become
+"a name inside the folder" because its target went first, which made the result depend on the order of the listing). It removes with `os.unlink` only (never `rmtree`, never through a link), never raises, and returns
 the relative names it dealt with. It never acts on a PATH below the folder: another builder of the same wave can still be writing there, and can swap a subfolder for a link to the owner's folder between the
 listing and the removal (shown with the real sandbox: the host then removed the owner's own links). So every folder is held by a handle reached from the builder's folder one part at a time with `O_NOFOLLOW`,
 and every look and every removal names an entry of that handle (`dir_fd`); where the system cannot do that (Windows, where no shell is offered) nothing is removed. A sweep is one moment, though: a process the shell left running (it can leave the call's process group with `setsid`, and the call's `killpg` then does not reach it) can make
@@ -15,6 +16,7 @@ import signal
 import stat
 import subprocess
 import sys
+from collections.abc import Callable
 
 __all__ = ["TOKEN_ENV", "reap", "sweep"]
 
@@ -23,6 +25,7 @@ _NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
 # Looked up once: the sets hold the functions of `os` as they were when it was loaded.
 _FD_SAFE = bool(_DIRECTORY and _NOFOLLOW) and {os.open, os.stat, os.unlink, os.readlink} <= os.supports_dir_fd and os.listdir in os.supports_fd
 _FOLDER = os.O_RDONLY | _DIRECTORY | _NOFOLLOW      # a folder, opened only if the name itself is one: a link is refused
+Doomed = dict[tuple[int, int], dict[str, str]]      # {a folder (device, inode): {name to remove: its path as it is said}}
 
 TOKEN_ENV = "SUTRA_SHELL_CALL"      # the environment variable that carries a call's token (D612, round 6): what a process the shell leaves running keeps whatever folder it moves to
 
@@ -52,9 +55,14 @@ def _folder_id(fd: int) -> tuple[int, int]:
     return st.st_dev, st.st_ino
 
 
-def _clear(fd: int, parts: list[str], base: str, done: list[str]) -> list[str]:
-    """Remove from the ONE folder held by `fd` (`parts` below `base`) what a host read must not follow or block on; returns the names of the real folders in it. Every look and removal is an entry of `fd`, so
-    nothing outside that folder can be removed, whatever its path has come to mean. The path is used for one thing only: to say where a relative link points."""
+def _no_host_read(mode: int) -> bool:
+    return stat.S_ISLNK(mode) or stat.S_ISFIFO(mode) or stat.S_ISSOCK(mode)
+
+
+def _judge(fd: int, parts: list[str], base: str, doomed: Doomed, done: list[str]) -> list[str]:
+    """Note, in the ONE folder held by `fd` (`parts` below `base`), what a host read must not follow or block on, and remove NOTHING: a link is judged by where it leads while every other link of the tree is still
+    there (`chain -> a -> outside` leaves; judged after `a` was removed it would look like a name inside the folder). Returns the names of the real folders in it. Every look is an entry of `fd`; the path is used
+    for one thing only: to say where a relative link points."""
     try:
         names = os.listdir(fd)
     except OSError:
@@ -66,15 +74,36 @@ def _clear(fd: int, parts: list[str], base: str, done: list[str]) -> list[str]:
             if stat.S_ISDIR(mode):
                 below.append(name)
                 continue
-            if stat.S_ISLNK(mode):
-                if _inside(os.path.realpath(os.path.join(base, *parts, os.readlink(name, dir_fd=fd))), base):
-                    continue
-            elif not (stat.S_ISFIFO(mode) or stat.S_ISSOCK(mode)):
+            if not _no_host_read(mode):
                 continue
-            os.unlink(name, dir_fd=fd)
-            done.append(os.path.join(*parts, name))          # the path is built only to be said: building it for every folder of a very deep tree costs the square of the depth
+            if stat.S_ISLNK(mode) and _inside(os.path.realpath(os.path.join(base, *parts, os.readlink(name, dir_fd=fd))), base):
+                continue
+            doomed.setdefault(_folder_id(fd), {})[name] = os.path.join(*parts, name)          # the path is built only to be said: building it for every folder of a very deep tree costs the square of the depth
         except OSError as exc:
             done.append(f"{os.path.join(*parts, name)} (kept: {exc.errno})")
+    return below
+
+
+def _remove(fd: int, parts: list[str], doomed: Doomed, done: list[str]) -> list[str]:
+    """Remove from the ONE folder held by `fd` what `_judge` noted for it (the folder is known by its device and inode, so a folder a live shell renamed meanwhile is still cleared), only while the name is still a
+    link, a pipe or a socket; returns the names of the real folders in it. Every look and removal is an entry of `fd`, so nothing outside that folder can be removed, whatever its path has come to mean."""
+    try:
+        names = os.listdir(fd)
+    except OSError:
+        return []
+    mine = doomed.get(_folder_id(fd), {})
+    below: list[str] = []
+    for name in names:
+        try:
+            mode = os.stat(name, dir_fd=fd, follow_symlinks=False).st_mode
+            if stat.S_ISDIR(mode):
+                below.append(name)
+            elif name in mine and _no_host_read(mode):
+                os.unlink(name, dir_fd=fd)
+                done.append(mine[name])
+        except OSError as exc:
+            if name in mine:
+                done.append(f"{mine[name]} (kept: {exc.errno})")
     return below
 
 
@@ -94,14 +123,14 @@ def _again(root: int, parts: list[str], ids: list[tuple[int, int]]) -> tuple[int
     return fd, depth
 
 
-def _walk(root: int, base: str, done: list[str]) -> None:
-    """`_clear` on the folder `root` and every real folder below it. Two handles at a time and no recursion, however deep a builder nests. The way down opens one name with `O_NOFOLLOW`; the way up opens `..` and
+def _walk(root: int, visit: Callable[[int, list[str]], list[str]]) -> None:
+    """`visit(handle, parts)` (which returns the names of the real folders in it) on the folder `root` and every real folder below it. Two handles at a time and no recursion, however deep a builder nests. The way down opens one name with `O_NOFOLLOW`; the way up opens `..` and
     checks that it is the folder the walk came from (a live shell can move the folder the walk stands in, and its `..` then names another place)."""
     fd = os.dup(root)
     try:
         parts: list[str] = []
         ids = [_folder_id(fd)]
-        todo = [_clear(fd, parts, base, done)]
+        todo = [visit(fd, parts)]
         while True:
             if todo[-1]:
                 name = todo[-1].pop()
@@ -113,7 +142,7 @@ def _walk(root: int, base: str, done: list[str]) -> None:
                 fd = nxt
                 parts.append(name)
                 ids.append(_folder_id(fd))
-                todo.append(_clear(fd, parts, base, done))
+                todo.append(visit(fd, parts))
                 continue
             todo.pop()
             ids.pop()
@@ -150,7 +179,10 @@ def sweep(folder: str, *, itself: bool = False) -> list[str]:
             return done
         root = os.open(base, _FOLDER)
         try:
-            _walk(root, base, done)
+            doomed: Doomed = {}
+            _walk(root, lambda fd, parts: _judge(fd, parts, base, doomed, done))          # first the whole tree is judged, then anything is removed: what is removed does not depend on the order of a listing
+            if doomed:
+                _walk(root, lambda fd, parts: _remove(fd, parts, doomed, done))
         finally:
             os.close(root)
     except OSError:

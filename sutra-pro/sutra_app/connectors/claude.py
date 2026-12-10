@@ -70,6 +70,9 @@ PROBED_FLAGS = (
 # what the owner's own Claude Code sessions wrote down) is on by default and is NOT tied to a setting source: only this variable closes it. Both are set for every child of this connector, so no call of any
 # team can be told what the owner once wrote to Claude Code about another project: not by a CLAUDE.md in the project's folder or in a folder above it, not by a memory file.
 ISOLATION_ENV = {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1"}
+# D612: a builder can leave, in its own folder, the files that make git take that folder for a repository without a `.git` (HEAD, objects/, refs/, a config naming a program git runs). The program runs git there
+# outside every sandbox, so for a call with builder tools git is told to use only a repository it is pointed at or finds as `.git` (git reads this from the environment as command-line configuration).
+GIT_NO_IMPLICIT_BARE = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "safe.bareRepository", "GIT_CONFIG_VALUE_0": "explicit"}
 _MCP_SERVER = "sutra"
 _ALLOWED_TOOLS = f"mcp__{_MCP_SERVER}__*"
 # with an owner's working folder (GAP3-workdir): the only tools are the four read-only ones (with "edit": and the three that change files, and
@@ -590,9 +593,11 @@ class ClaudeConnector(ModelConnector):
         return child_env(self.name, {**self.cfg.extra_env, **ISOLATION_ENV})
 
     def _call_env(self, grant: Any, call_tmp: str = "") -> dict:
-        """`_env()` plus, for a call that was given a shell, the call's own token (`shell_sweep.TOKEN_ENV`): a process the shell leaves running keeps it in its environment, so the sweep after the call finds it
+        """`_env()` plus, for a call with builder tools, `GIT_NO_IMPLICIT_BARE`, and, for one that was given a shell, the call's own token (`shell_sweep.TOKEN_ENV`): a process the shell leaves running keeps it in its environment, so the sweep after the call finds it
         even when it moved to another folder. Nothing else about the environment changes."""
         env = dict(self._env())
+        if grant is not None:
+            env.update(GIT_NO_IMPLICIT_BARE)
         if grant is not None and getattr(grant, "confined_shell", False):
             env[SUBPROCESS_SCRUB] = "1"      # the program's own switch: it strips the Anthropic and cloud-provider credentials it was started with from the environment of the commands it runs (the shell). Proxy and gateway values the owner set are still in it (D612, row on what is not closed)
             if getattr(grant, "shell_token", ""):

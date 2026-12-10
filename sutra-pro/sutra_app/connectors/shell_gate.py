@@ -1,7 +1,7 @@
 """Whether a project step's builder call is given a shell, decided in one place and failing closed (D612).
 
 `decide(grant, tag, facts)` is pure: it reads what it is handed and nothing else, so the whole condition matrix is a table test. The host facts are gathered by `facts_from_host`; it looks at the machine
-(files, the PATH, the program's own bytes) and starts at most the two tiny programs that prove the sandbox backend can start. The first condition that fails names the reason; all must hold for `offered`. Any
+(files, the PATH, the program's own bytes) and starts only small probes: the sandbox backend's, the read of a planted process (`peers_hidden`) and the program's sign-in status (the router then asks the program for its sandbox status). The first condition that fails names the reason; all must hold for `offered`. Any
 failure means the builder keeps the file tools exactly as before (D380). Nothing here reads a word a model wrote: the facts are the engine's own sandbox state on the grant, the engine's own role on the tag,
 the machine, and the settings keys the app itself sends.
 
@@ -170,7 +170,7 @@ def sign_in_takes_no_server_policy(exe: str, env: Optional[Mapping[str, str]] = 
     and the same `--setting-sources ""` as the call. True only for a signed-in personal claude.ai plan (`PERSONAL_PLANS`) with no API key beside it; anything else, and no answer, is False. Not remembered: the
     owner can sign in to another account between two calls."""
     try:
-        path = os.path.realpath(shutil.which(exe) or exe)
+        path = _program_file(exe)
         if not os.path.isfile(path):
             return False
         report = json.loads((run or _capture)([path, "--setting-sources", "", "auth", "status", "--json"], env))
@@ -216,12 +216,18 @@ _KNOWS_KEPT = 16
 _CHUNK = 8 * 1024 * 1024
 
 
+def _program_file(exe: str) -> str:
+    """The file a call would start for the program named `exe`, "" when the name does not say which: only an absolute path does. A bare or relative name is looked up by the spawn on the CHILD's PATH and against
+    the call's folder (the builder's own), by the checks here on the host's, so they could vouch for one file and start another. Discovery stores an absolute path."""
+    return os.path.realpath(exe) if os.path.isabs(exe) else ""
+
+
 def program_knows(exe: str, keys: tuple[str, ...]) -> bool:
     """Do the bytes of the program `exe` contain every name in `keys`? The settings the shell gets name keys that a program drops without a word when it does not know them, so a program that lacks one is
-    not trusted with them. Read in chunks (a program of this kind is 100 to 300 MB), remembered per file (path, size, time) and per set of names asked for. A program that cannot be found or read, or an empty `keys`, is False. This is
+    not trusted with them. Read in chunks (a program of this kind is 100 to 300 MB), remembered per file (path, size, time) and per set of names asked for. A program that cannot be found or read, is not named by an absolute path (`_program_file`), or an empty `keys`, is False. This is
     evidence that the key exists in the program, not that the program enforces it: D612 says so."""
     try:
-        path = os.path.realpath(shutil.which(exe) or exe)
+        path = _program_file(exe)
         info = os.stat(path)
         if not keys or not os.path.isfile(path):
             return False
@@ -313,7 +319,7 @@ def program_accepts(exe: str, settings: Mapping[str, Any], env: Optional[Mapping
     types of their values, not the folder names) and per configuration folder and server policy (`_policy_mark`), so the probe does not run for every call. An answer stands for a while only (`_STANDS_S`): a probe that failed once (it timed out, the machine was busy) is asked again
     after half a minute, and a yes after five, so neither a transient failure keeps the shell off until the app restarts nor an old yes outlives a policy that locked the sandbox since."""
     try:
-        path = os.path.realpath(shutil.which(exe) or exe)
+        path = _program_file(exe)
         info = os.stat(path)
         box = settings.get("sandbox") if isinstance(settings, Mapping) else None
         if not os.path.isfile(path) or not isinstance(box, Mapping) or box.get("enabled") is not True or box.get("allowUnsandboxedCommands") is not False or not isinstance(box.get("autoAllowBashIfSandboxed"), bool):

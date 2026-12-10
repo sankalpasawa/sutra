@@ -105,3 +105,14 @@ def test_the_readers_see_an_empty_red_list_and_every_kind_of_bad_xfail():
 def test_the_array_reader_sees_every_path_of_a_multi_line_array():
     text = '# ARGS=(tests/commented_out.py)\nARGS=("${TOP_LEVEL[@]}" tests/a tests/b.py\n      tests/c.py)\nfor f in x; do :; done\n'
     assert args_of(text) == ["tests/a", "tests/b.py", "tests/c.py"]
+
+
+# mutation: name the shell's test files one by one again and leave one out -> this test goes red
+def test_every_test_file_of_the_builders_shell_runs_in_ci():
+    args = args_of(SCRIPT.read_text(encoding="utf-8"))
+    ran = set()
+    for arg in args:
+        ran.update(p.relative_to(ROOT).as_posix() for p in ROOT.glob(arg)) if "*" in arg else ran.add(arg)
+    shell = {p.relative_to(ROOT).as_posix() for pattern in ("test_shell_*.py", "test_builder_shell_*.py") for p in (ROOT / "tests" / "connectors").glob(pattern)}
+    assert shell and shell <= ran, sorted(shell - ran)
+    assert all(any(ROOT.glob(arg)) for arg in args if "*" in arg), "a pattern that matches no file would run nothing"

@@ -472,3 +472,10 @@ def test_settings_that_allow_a_temp_folder_nobody_named_are_refused(places, gran
         assert problems_with(places, grant, "", smuggled) != []
     finally:
         os.rmdir(folder)
+
+
+def test_the_shells_scratch_list_is_the_one_every_other_builder_call_is_denied():
+    """SUT-73 denies `j2.SANDBOX_DENY_WRITE` to a builder call that is not a step; the shell keeps its own copy (importing the engine here would load it early). One list in effect: they may not drift apart."""
+    from sutra_app.engine import j2
+
+    assert tuple(SCRATCH_DENY_WRITE) == tuple(j2.SANDBOX_DENY_WRITE)

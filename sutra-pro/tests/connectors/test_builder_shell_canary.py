@@ -3,12 +3,13 @@ network, and still works inside its own folder. No model is called and nothing l
 same runtime, but this test does not run `claude`, so it shows that the SETTINGS confine a command, not that the program passes them on: D612 says so, and gives the by-hand run for that).
 
 A probe that cannot fail proves nothing, so the same probe is also run with no sandbox: every confinement check must then come out NOT confined. That test needs no sandbox and always runs. The sandboxed one is
-skipped, with the reason, where the bundled runtime cannot start (CI without it, Windows).
+skipped, with the reason, where the bundled runtime cannot run even a plain command (a Linux without bubblewrap, socat and ripgrep, which is what sutra-pro-ci's runner is, so there it skips; Windows).
 """
 from __future__ import annotations
 
 import json
 import os
+import shlex
 import shutil
 import socket
 import subprocess
@@ -143,6 +144,22 @@ def scene(tmp_path):
         shutil.rmtree(os.path.dirname(work), ignore_errors=True)       # the work root made for this test's data folder only (its name is keyed by that folder)
 
 
+def runtime_cannot_start(scene, python, env) -> str:
+    """Why the bundled sandbox runtime cannot run even a command that prints one word here, under settings that restrict no file ("" when it can). Asked of the runtime itself, not read off the machine: a Linux
+    without bubblewrap, socat or ripgrep ends with its own list of what is missing (the first CI run of this test), one that forbids user namespaces ends in bubblewrap. Only this answer is a skip: where the
+    word comes out, whatever the probe then does under the builder's settings is judged."""
+    conf = os.path.join(scene["tmp"], "srt-start.json")
+    with open(conf, "w", encoding="utf-8") as f:
+        json.dump({"filesystem": {"denyRead": [], "allowRead": [], "allowWrite": [], "denyWrite": []}, "network": {"allowedDomains": [], "deniedDomains": []}}, f)
+    launch = llm.sandbox_launch(llm.sandbox_cmd(), conf, [python, "-I", "-c", "print('started')"], None, cwd=scene["cwd"], scratch=scene["tmp"])
+    if launch.refused:
+        return str(launch.refused)
+    done = subprocess.run(launch.argv, cwd=scene["cwd"], env=launch.env, capture_output=True, text=True, timeout=120)
+    if done.returncode == 0 and "started" in done.stdout.split():
+        return ""
+    return f"exit {done.returncode}: {done.stderr.strip()[-300:]}"
+
+
 def run_probe(scene, sandboxed):
     python = system_python()
     if python is None:
@@ -152,19 +169,44 @@ def run_probe(scene, sandboxed):
     if not sandboxed:
         done = subprocess.run(argv, cwd=scene["cwd"], env=env, capture_output=True, text=True, timeout=60)
     else:
+        if why := runtime_cannot_start(scene, python, env):
+            pytest.skip("the bundled sandbox runtime cannot start here: " + why)
         settings = builder_shell_settings(scene["grant"], data_dir=scene["data"], env_file=os.path.join(scene["data"], ".env"))
         conf = os.path.join(scene["tmp"], "srt.json")
         with open(conf, "w", encoding="utf-8") as f:
             json.dump(srt_view(settings), f)
         launch = llm.sandbox_launch(llm.sandbox_cmd(), conf, argv, None, cwd=scene["cwd"], scratch=scene["tmp"])
-        if launch.refused:
-            pytest.skip("the bundled sandbox runtime cannot start here: " + str(launch.refused))
+        assert not launch.refused, launch.refused
         done = subprocess.run(launch.argv, cwd=scene["cwd"], env=launch.env, capture_output=True, text=True, timeout=120)
-        if done.returncode == llm.COULD_NOT_START_EXIT:
-            pytest.skip("the bundled sandbox runtime could not start: " + done.stderr.strip()[-200:])
     lines = [x for x in done.stdout.splitlines() if x.startswith("{")]
     assert lines, f"the probe printed no result (exit {done.returncode}): {done.stdout[-300:]!r} {done.stderr[-300:]!r}"
     return json.loads(lines[-1])
+
+
+def stand_in_runtime(tmp_path, monkeypatch, body):
+    """The sandbox command is a small script: `body` sees the command line the runtime would be given in `inner`."""
+    script = tmp_path / "stand-in-srt.py"
+    script.write_text("import sys\ninner = sys.argv[-1]\n" + body, encoding="utf-8")
+    monkeypatch.setattr(llm, "sandbox_cmd", lambda: shlex.join([sys.executable, str(script)]))
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the stand-in is started as the POSIX launch is built")
+def test_the_canary_skips_where_the_runtime_cannot_run_any_command(scene, monkeypatch, tmp_path):
+    """CI on Linux: the runtime answered `Sandbox dependencies not available` with exit status 1 and the canary failed."""
+    stand_in_runtime(tmp_path, monkeypatch, "sys.stderr.write('Sandbox dependencies not available: ripgrep (rg) not found, socat not installed')\nsys.exit(1)\n")
+    with pytest.raises(pytest.skip.Exception, match="ripgrep"):
+        run_probe(scene, sandboxed=True)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the stand-in is started as the POSIX launch is built")
+def test_the_canary_does_not_skip_a_runtime_that_starts_and_then_fails_the_probe(scene, monkeypatch, tmp_path):
+    """The skip is only for a runtime that runs nothing: one that runs a plain command and not the probe under the builder's settings is a failure."""
+    stand_in_runtime(tmp_path, monkeypatch, "if 'started' in inner:\n    print('started')\n    sys.exit(0)\nsys.exit(1)\n")
+    try:
+        with pytest.raises(AssertionError, match="printed no result"):
+            run_probe(scene, sandboxed=True)
+    except pytest.skip.Exception as skipped:                                   # a skip would hide the failure this test is about
+        raise AssertionError(f"skipped instead of failing: {skipped}") from skipped
 
 
 def test_the_probe_can_fail_unconfined_every_check_comes_out_not_confined(scene):

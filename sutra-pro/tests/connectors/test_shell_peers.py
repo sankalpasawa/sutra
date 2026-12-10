@@ -120,23 +120,37 @@ def grant(tmp_path):
     return ToolGrant(tools=("Read", "Bash"), allow=("Read", "Bash"), cwd=os.path.realpath(root / "out"), root=os.path.realpath(root), usd=1, log_chars=5, sandbox=True, sandbox_ready=True)
 
 
-def test_the_gate_and_the_connectors_second_look_both_ask(tmp_path):
+@pytest.fixture
+def mac_backend(monkeypatch):
+    """The gate's look for macOS's `sandbox-exec` says it is there, whatever machine the test runs on (the program run is a stand-in): without it `backend_starts("darwin")` is False on Linux and nothing is asked."""
+    real = os.path.exists
+    monkeypatch.setattr(shell_gate.os.path, "exists", lambda path: True if path == "/usr/bin/sandbox-exec" else real(path))
+
+
+BACKENDS = {"darwin": lambda name: None, "linux": lambda name: "/usr/bin/" + name}      # what `which` finds: Linux's backend is bubblewrap and socat
+
+
+@pytest.mark.parametrize("platform", ["darwin", "linux"])
+def test_the_gate_and_the_connectors_second_look_both_ask(tmp_path, mac_backend, platform):
     here = grant(tmp_path)
-    assert closed_by_host(here, {}, "darwin", peers=lambda platform: False) == "process_env_readable"
-    assert closed_by_host(here, {}, "darwin", peers=lambda platform: True) in ("", "managed_policy")
+    assert closed_by_host(here, {}, platform, peers=lambda p: False) == "process_env_readable"
+    assert closed_by_host(here, {}, platform, peers=lambda p: True) in ("", "managed_policy")
     asked = []
-    facts = facts_from_host(exe="", keys=CLI_KEYS, environ={}, platform="darwin", run=lambda argv: 0, peers=lambda platform: asked.append(platform) or True)
-    assert facts.peers_hidden is True and asked == ["darwin"]
-    assert facts_from_host(exe="", keys=CLI_KEYS, environ={}, platform="darwin", run=lambda argv: 0, peers=lambda platform: False).peers_hidden is False
+    look = {"exe": "", "keys": CLI_KEYS, "environ": {}, "platform": platform, "run": lambda argv: 0, "which": BACKENDS[platform]}
+    facts = facts_from_host(**look, peers=lambda p: asked.append(p) or True)
+    assert facts.peers_hidden is True and asked == [platform]
+    assert facts_from_host(**look, peers=lambda p: False).peers_hidden is False
 
 
-def test_without_a_stand_in_they_use_the_real_probe(tmp_path, monkeypatch):
-    monkeypatch.setattr(shell_gate, "peers_hidden", lambda platform: False)
+def test_without_a_stand_in_they_use_the_real_probe(tmp_path, monkeypatch, mac_backend):
+    asked = []
+    monkeypatch.setattr(shell_gate, "peers_hidden", lambda platform: asked.append(platform) or False)
     assert closed_by_host(grant(tmp_path), {}, "darwin") == "process_env_readable"
     assert facts_from_host(exe="", keys=CLI_KEYS, environ={}, platform="darwin", run=lambda argv: 0).peers_hidden is False
+    assert asked == ["darwin", "darwin"]
 
 
-def test_nothing_is_started_for_a_shell_that_is_closed_anyway(tmp_path):
+def test_nothing_is_started_for_a_shell_that_is_closed_anyway(tmp_path, mac_backend):
     def never(platform):
         raise AssertionError("asked for a shell that is off")
     assert closed_by_host(grant(tmp_path), {shell_gate.ENV_SWITCH: "0"}, "darwin", peers=never) == "kill_switch"

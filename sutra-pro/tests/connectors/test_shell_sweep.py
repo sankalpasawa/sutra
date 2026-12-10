@@ -297,3 +297,78 @@ def test_a_very_deep_tree_is_swept_without_running_out_of_handles_or_stack(area)
         assert got == [os.path.join(*["d"] * deep, "leak")]
     finally:
         subprocess.run(["rm", "-rf", str(folder / "d")], check=True)      # `shutil.rmtree`, which clears the test's folder, recurses and cannot
+
+
+# ---- fix round 5: what is removed does not depend on the order of a listing ------------------------------------------------------------------
+
+def listed(monkeypatch, order):
+    """Every listing of the sweep comes back in the order `order` says (a function of the name), as a file system is free to give it."""
+    real = os.listdir
+    monkeypatch.setattr(os, "listdir", lambda path=".": sorted(real(path), key=order))
+    return real
+
+
+@pytest.mark.parametrize("first", ["abs.html", "chain"])
+def test_a_link_to_a_link_that_leaves_is_removed_whichever_of_the_two_is_listed_first(area, monkeypatch, first):
+    """The red CI run: judged one by one, `abs.html` went first and `chain` then named a missing file inside the folder and stayed."""
+    tmp, folder = area
+    (folder / "abs.html").symlink_to(tmp / "secret.txt")
+    (folder / "chain").symlink_to(folder / "abs.html")
+    real = listed(monkeypatch, lambda name: name != first)
+    got = sweep(str(folder))
+    assert sorted(got) == ["abs.html", "chain"] and real(folder) == [] and (tmp / "secret.txt").exists()
+
+
+@pytest.mark.parametrize("backwards", [False, True])
+def test_a_chain_of_links_across_folders_is_judged_while_every_link_of_it_is_still_there(area, monkeypatch, backwards):
+    """`sub/via` leads through `a` (in the folder above, which is cleared first) and `three` through `two` through `one`; a link that stays inside through a link that stays inside is kept."""
+    tmp, folder = area
+    (folder / "sub" / "deeper").mkdir(parents=True)
+    (folder / "a").symlink_to(tmp / "secret.txt")
+    (folder / "sub" / "via").symlink_to("../a")
+    (folder / "sub" / "deeper" / "far").symlink_to("../via")
+    (folder / "one").symlink_to(tmp / "secret.txt")
+    (folder / "two").symlink_to("one")
+    (folder / "three").symlink_to("two")
+    (folder / "honest.txt").write_text("h", encoding="utf-8")
+    (folder / "sub" / "to-honest").symlink_to("../honest.txt")
+    (folder / "sub" / "to-to-honest").symlink_to("to-honest")
+    real = os.listdir
+    monkeypatch.setattr(os, "listdir", lambda path=".": sorted(real(path), reverse=backwards))
+    got = sweep(str(folder))
+    assert sorted(got) == sorted(["a", "one", "three", "two", os.path.join("sub", "via"), os.path.join("sub", "deeper", "far")])
+    assert sorted(real(folder)) == ["honest.txt", "sub"] and sorted(real(folder / "sub")) == ["deeper", "to-honest", "to-to-honest"] and real(folder / "sub" / "deeper") == []
+
+
+def test_a_name_that_became_a_file_after_it_was_judged_is_not_removed(area, monkeypatch):
+    """The sweep removes a link, a pipe or a socket, never a regular file: a live shell can write one over a name between the look and the removal."""
+    tmp, folder = area
+    (folder / "l").symlink_to(tmp / "secret.txt")
+    (folder / "m").symlink_to(tmp / "secret.txt")
+    done_once = []
+    real_unlink, real_walk = os.unlink, shell_sweep._walk
+
+    def walk(root, visit):
+        real_walk(root, visit)
+        if not done_once:                                     # after the first walk (the judging), before the second
+            done_once.append(True)
+            real_unlink(folder / "l")
+            (folder / "l").write_text("honest work", encoding="utf-8")
+    monkeypatch.setattr(shell_sweep, "_walk", walk)
+    assert sweep(str(folder)) == ["m"] and (folder / "l").read_text(encoding="utf-8") == "honest work"
+
+
+def test_a_subfolder_swapped_for_a_link_at_the_moment_of_the_removal_costs_the_owner_nothing(area, monkeypatch):
+    """The removal is a later walk than the judging: it too names entries of a folder handle, not paths."""
+    tmp, folder = area
+    owner = owners_folder(tmp, ".zshrc")
+    sub = folder / "sub"
+    sub.mkdir()
+    (sub / ".zshrc").symlink_to(tmp / "secret.txt")
+
+    def swap():
+        os.rename(sub, folder / "hold")
+        os.symlink(owner, sub)
+    fired = once(monkeypatch, ("unlink",), lambda path, kw: os.path.basename(os.fspath(path)) == ".zshrc", swap)
+    got = sweep(str(folder))
+    assert fired and os.listdir(owner) == [".zshrc"] and os.listdir(folder / "hold") == [] and got == [os.path.join("sub", ".zshrc")]
