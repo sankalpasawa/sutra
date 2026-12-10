@@ -19,6 +19,10 @@
 #                                                  macOS and Linux keep J2's 20,000 threshold, and the longest line the app builds stays under 7,500
 #   tests/connectors/test_worker_sandbox.py        the D587 pin: with SUTRA_WORKER_SANDBOX off the whole command of every kind of Claude call is what it was before the
 #                                                  flag, and on Windows the flag changes nothing even when set
+#   tests/connectors/test_shell_*.py, test_builder_shell_*.py, test_node_builder_tools.py   the D612 pins of a project step's builder shell: the gate, its settings (failIfUnavailable, no
+#                                                  network, the read fence), the probe of the program, the sweep and reap after a call, the router's verdict and the real-sandbox canary
+#                                                  (which skips where the bundled runtime is not usable). A later change that flips a setting to a weaker one fails sutra-pro-ci
+#   tests/ops/test_backup.py                       the backup and restore code that now copies a run's folders through `linksafe` (D612)
 #   tests/e2e/test_scenario_followup.py            the follow-up scenarios against a live app with a scripted connector (about 13 s)
 #   tests/live/test_live_app_smoke.py              the live smoke's OFFLINE tests: the dry run against the fake CLIs and J2's mock engine, no model call
 #                                                  (about 14 s); its real-CLI test runs only with SUTRA_LIVE=1 and skips here
@@ -68,6 +72,9 @@ fi
 
 ARGS=("${TOP_LEVEL[@]}" tests/contracts tests/library tests/orchestrator tests/ui/test_legacy_ui_frozen.py tests/webhost
       tests/connectors/test_claude_argv_persist.py tests/connectors/test_claude_windows_cmd.py tests/connectors/test_worker_sandbox.py
+      tests/connectors/test_shell_gate.py tests/connectors/test_shell_settings.py tests/connectors/test_shell_accepts.py tests/connectors/test_shell_sweep.py
+      tests/connectors/test_shell_reap.py tests/connectors/test_shell_round6.py tests/connectors/test_builder_shell_router.py tests/connectors/test_builder_shell_canary.py
+      tests/connectors/test_node_builder_tools.py tests/ops/test_backup.py
       tests/e2e/test_scenario_followup.py tests/live/test_live_app_smoke.py)
 for f in ${RED_FILES[@]+"${RED_FILES[@]}"}; do ARGS+=(--ignore="$f"); done
 
