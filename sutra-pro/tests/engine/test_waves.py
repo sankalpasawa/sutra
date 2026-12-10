@@ -199,3 +199,25 @@ def test_a_cycle_in_a_replay_still_places_every_workflow():
     rows = [wf("W-1", deps=["W-2"], status="done"), wf("W-2", deps=["W-1"], status="done"), wf("W-3", status="done")]
     e = waves.estimate(rows, {"W-1": 1, "W-2": 2, "W-3": 3}, 2)
     assert (e["workflows"], e["waves"], e["wave_seconds"], e["serial_seconds"]) == (3, 3, 6.0, 6.0)
+
+
+def test_two_spellings_of_one_file_conflict():
+    """Review fix: `src/app.py` and `src/./app.py` (or `src/x/../app.py`) are one file, so the two workflows never share a wave."""
+    n = nodes_of(wf("W-1", outputs=["src/app.py"]), wf("W-2", outputs=["src/./app.py"]), wf("W-3", outputs=["src/x/../APP.py"]))
+    assert waves.pick_wave(["W-1", "W-2", "W-3"], n, 4) == ["W-1"]
+    assert waves.norm("src//x/../app.py") == "src/app.py" and waves.norm("./") == ""
+
+
+def test_an_output_outside_the_run_folder_runs_alone():
+    n = nodes_of(wf("W-1"), wf("W-2", outputs=["../elsewhere.txt"]), wf("W-3", outputs=["C:\\\\x.txt"]))
+    assert n["W-2"]["alone"] and n["W-3"]["alone"] and not n["W-1"]["alone"]
+
+
+def test_a_tool_path_on_another_drive_is_outside_and_raises_nothing(tmp_path, monkeypatch):
+    """Review fix: on Windows relpath raises for another drive; the path is then kept as written, so it is an outside write."""
+    def no_relpath(*a, **k):
+        raise ValueError("path is on mount 'D:', start on mount 'C:'")
+    monkeypatch.setattr(waves.os.path, "relpath", no_relpath)
+    got = waves.tool_paths([{"name": "Write", "input": {"file_path": "D:\\\\notes.txt"}}], root=str(tmp_path), cwd=str(tmp_path / "out"))
+    r = waves.attribute(got, folder="out", members=[{"id": "W-1", "writes": ["out/a.py"], "wrote": got}])
+    assert r["rows"][0]["row"] == "outside" and r["outside"]["W-1"]

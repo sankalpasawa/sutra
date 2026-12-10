@@ -139,7 +139,7 @@ PLAYBOOK_FILE = os.getenv("J2_PLAYBOOK_FILE") or os.path.join(HERE, "memory", "p
 MAX_PLAYBOOKS = 2          # playbooks Adaptation reads at its first J2.b of a brief
 # Audit's design and usability rubric, checked on the screenshot (360px and 1280px) and code's design measurements.
 # A failing item is a normal finding: the site isn't workable until every item passes.
-RUBRIC = (("R-1", "Consistent styling: the whole page follows the style guide (same fonts, colours, button and card "
+RUBRIC = (("R-1", "Consistent styling: the whole page uses the same fonts, colours, button and card "
                   "styles)"),
           ("R-2", "Readable contrast: text is easy to read against its background (WCAG AA)"),
           ("R-3", "Clear hierarchy: one main heading, headings in order, the most important things stand out"),
@@ -5603,7 +5603,7 @@ class J2Run:
                          if not mine(k) and before.get(k) != after.get(k) and os.path.normpath(k) not in self.wrote and not host(k))
         held = [k for k in after if mine(k)]
         size = sum(after[k][0] for k in held)
-        over = ([f"{len(held)} files, over J2_AGENT_MAX_FILES ({tools['max_files']})"] if len(held) > tools["max_files"]
+        over = [] if view and not written else ([f"{len(held)} files, over J2_AGENT_MAX_FILES ({tools['max_files']})"] if len(held) > tools["max_files"]
                 else []) + ([f"{size} bytes, over J2_AGENT_MAX_BYTES ({tools['max_bytes']})"]
                             if size > tools["max_bytes"] else [])
         return {"allowed": granted_rules(m), "offered": m.get("offered"), "sandboxed": m.get("sandboxed"),      # P127 (D604): what the program was started with
@@ -12479,7 +12479,11 @@ class J2Run:
         that does not conflict with one already in (j2_waves.pick_wave), up to the cap. Only builders with tools on the general path join
         one; a real run, a send, and a builder that wrote another's file run alone. Waves off (J2_PARALLEL_BUILDERS unset or 1): [ready[0]]."""
         n = j2_waves.cap()
-        if n < 2 or not ready or not self._general():
+        try:
+            granted = self._builder_tools() is not None      # tools off (a plain documents build, P146) makes its call while it is prepared
+        except ValueError:
+            granted = False
+        if n < 2 or not ready or not granted:
             return ready[:1]
         rows = [{**w, "outputs": self._wave_outputs(w)} for w in self._all_wfs()]
         nodes = {x["id"]: x for x in j2_waves.build_graph(rows, alone=[w["id"] for w in rows if w.get("wave_alone") or w.get("real_run")])["nodes"]}
@@ -12531,6 +12535,7 @@ class J2Run:
         no, t_start = len(self.wave_log) + 1, time.time()
         members = [{"id": i, "w": self._wf(i), "steps": None, "ask": None, "ctx": {}, "end": None, "calls": 0, "round": 0,
                     "secs": 0.0} for i in ids]
+        self.wave_members = members
         self.post("system", f"Wave {no}: {and_list(ids)} start together (up to {j2_waves.cap()} builders at once). Each one's calls run "
                             "at the same time; what each writes is checked after every round.")
         self._event("coordination", "wave", f"wave {no}: {', '.join(ids)}", members=ids)
@@ -12562,13 +12567,15 @@ class J2Run:
                         self._wave_step(m, res=res, view=views[m["id"]])
                     except llm.BudgetReached as e:      # no new call starts; the others take what they already have
                         stop = stop or e
+                        if not e.started and m["w"]:
+                            m["w"]["calls_used"] = max(0, as_int(m["w"].get("calls_used")) - 1)      # its call never started
                     m["round"] = rnd
                     llm.LAST_META.clear()
         except BaseException:
             for m in members:
                 if m["steps"] is not None:
                     m["steps"].close()
-            self.wave_live = self.wave_member = None
+            self.wave_live = self.wave_member = self.wave_members = None
             self.thinking = self.write_lock = self.atom = None
             raise
         self.wave_live = self.wave_member = None
@@ -12582,12 +12589,21 @@ class J2Run:
             for m in members:
                 if m["steps"] is not None and m["ask"] is not None:
                     m["steps"].close()
+                    if m["w"]:
+                        m["w"]["calls_used"] = max(0, as_int(m["w"].get("calls_used")) - 1)      # its next call was prepared, never made
                 if (m["w"] or {}).get("status") == "running":
                     m["w"]["status"] = "registered"      # it is offered again after the Requester's answer
+            self._wave_join([m for m in members if m["end"]], rnd)
+            for m in members:      # a finished member's failed checks still reach Adaptation, after the Requester's answer
+                to, h = m["end"] or (None, None)
+                if to == "adaptation" and m["w"] is not None:
+                    m["w"]["wave_pending"] = dict(h)
+            self.wave_members = None
             self.save("workflows.json", self.workflows)
             self._handoff("coordination", kind="schedule")
             raise stop
         self._wave_join(members, rnd)
+        self.wave_members = None
         ends = and_list([str(m["id"]) + " " + str((m["w"] or {}).get("status")) for m in members])
         self.post("system", f"Wave {no} done in {wave_secs(wall)}: {ends}. One after another they would have taken about "
                             f"{wave_secs(summed)}.")
@@ -12671,8 +12687,9 @@ class J2Run:
                           ensure_ascii=False)
         host = lambda k: (lambda t: t in HOST_FILES and t not in said and os.path.join(self.dir, t) not in said)(temp_target(k) or k)
         changed = sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k) and not host(k))
-        mem = [{"id": m["id"], "writes": self._wave_outputs(m["w"]),
-                "wrote": j2_waves.tool_paths(results[m["id"]]["meta"].get("tool_calls"), root=self.dir, cwd=cwd)} for m in together]
+        mem = [{"id": m["id"], "writes": self._wave_outputs(m["w"]),      # every member's outputs stay claimed until the wave ends
+                "wrote": j2_waves.tool_paths(results[m["id"]]["meta"].get("tool_calls"), root=self.dir, cwd=cwd) if m["id"] in results else set()}
+               for m in self.wave_members]
         a = j2_waves.attribute(changed, folder=folder, members=mem)
         for r in a["rows"]:
             rows[r["row"]] = rows.get(r["row"], 0) + 1
@@ -12686,9 +12703,14 @@ class J2Run:
                                 "Their checks decide; those builders run alone from now on.", warning=True)
         if a["unowned"]:
             self._event("system", "unowned_write", f"wave {no}: changed by no builder's own tool call: {', '.join(a['unowned'][:10])}")
-        return {m["id"]: {"before": before, "after": after, "mine": {j2_waves.norm(p) for p in a["files"][m["id"]]},
-                          "outside": sorted(a["outside"][m["id"]]), "sibling": a["sibling"][m["id"]], "shared": a["shared"],
-                          "wave": no, "round": rnd, "members": ids, "secs": results[m["id"]]["secs"]} for m in together}
+        views = {}
+        for m in together:
+            outside = sorted(set(a["outside"][m["id"]]) | set(m.get("carry_outside") or ()))      # a timed-out call's changes stay its own
+            m["carry_outside"] = outside if isinstance(results[m["id"]]["error"], llm.CallTimeout) else []
+            views[m["id"]] = {"before": before, "after": after, "mine": {j2_waves.norm(p) for p in a["files"][m["id"]]},
+                              "outside": outside, "sibling": a["sibling"][m["id"]], "shared": a["shared"],
+                              "wave": no, "round": rnd, "members": ids, "secs": results[m["id"]]["secs"]}
+        return views
 
     def _wave_join(self, members, rounds):
         """A member whose checks passed before a later round of its wave wrote gets them run again on the folder as it is now; one that no
@@ -12727,6 +12749,8 @@ class J2Run:
             to, h = m["end"] or ("coordination", {"kind": "schedule"})
             self._handoff(to, **h)
             if self._repeat_build_stop(m["id"]):
+                if to == "adaptation" and m["w"] is not None:
+                    m["w"].pop("wave_pending", None)      # the stop resumes at this hand-off: it is not queued twice
                 self.save("workflows.json", self.workflows)
                 return
         pend = next((w for w in self.workflows if w.get("wave_pending")), None)
@@ -13522,6 +13546,7 @@ class J2Run:
                  + (self._tools_template(w) if self.tpl_lib else "")      # P144 (D624): the router runs on the tools path too
                  + self._artifact_context(w))
         attempt, evidence, r, failed, stop = 0, "", {}, [], None      # D452: no real-path leak check
+        built = False      # P149 (D626): this workflow published a build (a wave member's siblings publish too)
         fault = None      # P28 (D431): the outside-write fault, for the failure's signature
         unmet = ""      # P42 (D447): a requirements.txt code will not install as written (j2_runenv.bad_lines)
         unread = 0      # P146 (D617): plain replies that could not be written as files
@@ -13532,6 +13557,7 @@ class J2Run:
             attempt = 1
             text = self._out_text()
             self._publish_out(text)
+            built = True      # P149 (D626)
             failed = self._run_checks(w, attempt, text, folder=cwd)
             r = {"say": f"@Coordination {fn} reused {reused}'s files; code ran its checks.",
                  "human_output": f"I reused the files of {reused} instead of building them again.",
@@ -13572,6 +13598,7 @@ class J2Run:
                     continue
                 text = self._out_text()
                 self._publish_out(text)
+                built = True      # P149 (D626)
                 failed = self._run_checks(w, attempt, text, folder=cwd)
                 if not failed:
                     break
@@ -13584,7 +13611,7 @@ class J2Run:
         self.write_lock = self.atom = None
         meta = r if isinstance(r, dict) else {}
         blocked = (str(meta.get("blocked_reason") or "").strip()[:600] or "its builder gave no reason") if meta.get("blocked") is True else ""      # P107 (D594, SUT-57)
-        if stop or (not self.sites and not blocked):
+        if stop or ((not built) if getattr(self, "wave_member", None) else not self.sites) and not blocked:      # P149 (D626): a wave member's own build
             w["status"] = "failed"
             why = stop or f"no usable build after {attempt} attempt(s)"
             # P28 (D431): code's own failure: every outside file, else the last evidence (a failed check always published a
@@ -15580,7 +15607,7 @@ class J2Run:
         def mock():
             return json.dumps({"say": f"Playbook saved for a {g.get('business_type') or 'business'} site.",
                                "sections": [w["name"] for w in built], "watch_out": [x["problem"] for x in fixed][:5],
-                               "advice": "Build the scaffold and style guide first, then the main sections."})
+                               "advice": "Build the scaffold first, then the main sections."})
         r = self.call("adaptation", '{"say": str (one line for the chat), "sections": [str] (the sections a site for this '
                       'kind of business needs, in build order, named generally), "watch_out": [str] (what failed and '
                       'what fixed it, one line each, reusable on another site), "advice": str (one or two sentences for '

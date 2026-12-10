@@ -29,6 +29,8 @@ def _child(work, mode):
     env = {**rec.COMMON_ENV, "J2_FIXES": "0", "J2_AGENT_TOOLS": "1", "J2_RUNS_DIR": os.path.join(work, "runs"),
            "J2_LIBRARY_DIR": os.path.join(work, "library"), "J2_MEMORY_FILE": os.path.join(work, "lessons.jsonl"),
            "J2_PLAYBOOK_FILE": os.path.join(work, "playbooks.jsonl"), **rec.PINNED_ENV}
+    fail = mode.endswith("-fail")      # every call of the second builder fails: its sibling still builds (review fix)
+    mode = mode.removesuffix("-fail")
     if mode != "off":
         env["J2_PARALLEL_BUILDERS"] = mode
     os.environ.update(env)
@@ -41,6 +43,10 @@ def _child(work, mode):
         t0 = time.time()
         if str(tag.get("function") or "").startswith("W-"):
             time.sleep(HOLD_S)
+        if fail and tag.get("function") == "W-2":
+            with lock:
+                spans.append({"fn": "W-2", "t0": t0, "t1": time.time(), "thread": threading.current_thread().name})
+            raise RuntimeError("scripted failure of every W-2 call")
         try:
             return real(tag, *a, **k)
         finally:
@@ -60,7 +66,7 @@ def _child(work, mode):
         if not run.paused:
             break
         say("Option 2" if run.paused["kind"] == "conflict" else "1")
-    print(json.dumps({"dir": run.dir, "general": run._general(), "outcome": run.outcome, "spans": spans,
+    print(json.dumps({"statuses": {w["id"]: w["status"] for w in run._all_wfs()}, "dir": run.dir, "general": run._general(), "outcome": run.outcome, "spans": spans,
                       "waves": getattr(run, "wave_log", []), "error": run.error,
                       "chat": [[m["who"], m["text"][:160]] for m in run.chat]}))
 
@@ -88,6 +94,11 @@ def off(tmp_path_factory):
 @pytest.fixture(scope="module")
 def two(tmp_path_factory):
     return _run(tmp_path_factory.mktemp("two"), "2")
+
+
+@pytest.fixture(scope="module")
+def two_fail(tmp_path_factory):
+    return _run(tmp_path_factory.mktemp("two_fail"), "2-fail")
 
 
 def _overlaps(spans):
@@ -146,6 +157,15 @@ def test_waves_end_as_the_run_one_at_a_time_ends(off, two):
     assert two["outcome"].split(":")[0] == off["outcome"].split(":")[0], (off["outcome"], two["outcome"])
     built = lambda r: sorted(n["id"] for n in r["graph"]["nodes"] if n["status"] == "done")
     assert built(two) == built(off)
+
+
+def test_a_member_whose_every_call_fails_does_not_stop_its_sibling(two_fail):
+    """Review fix: W-2's calls all fail while W-1 builds in the same wave. W-2 ends failed on its own (no build of its own, whatever its
+    sibling published) and W-1 ends done."""
+    first = next(x for x in two_fail["waves"] if "W-2" in x["members"])
+    assert first["members"][0] == "W-1" and first["ended"] == {"W-1": "done", "W-2": "failed"}, first
+    assert two_fail["statuses"]["W-1"] == "done" and two_fail["statuses"]["W-2"] == "failed"
+    assert any(t.startswith("W-2 failed: no usable build") for who, t in two_fail["chat"] if who == "system"), "W-2 says why"
 
 
 if __name__ == "__main__":

@@ -7083,7 +7083,7 @@ def real_run_problems(rr, source, runner, run_dir, at_fields=None):
             w["status"] = "failed"
 ''', r'''        meta = r if isinstance(r, dict) else {}
         blocked = (str(meta.get("blocked_reason") or "").strip()[:600] or "its builder gave no reason") if meta.get("blocked") is True else ""      # P107 (D594, SUT-57)
-        if stop or (not self.sites and not blocked):
+        if stop or ((not built) if getattr(self, "wave_member", None) else not self.sites) and not blocked:      # P149 (D626): a wave member's own build
             w["status"] = "failed"
 '''),
     Over("P107", "j2.py", r'''            self._event(fn, "limit_fail", f"{fn}: {why}")
@@ -12791,7 +12791,11 @@ def step_id(step):
         that does not conflict with one already in (j2_waves.pick_wave), up to the cap. Only builders with tools on the general path join
         one; a real run, a send, and a builder that wrote another's file run alone. Waves off (J2_PARALLEL_BUILDERS unset or 1): [ready[0]]."""
         n = j2_waves.cap()
-        if n < 2 or not ready or not self._general():
+        try:
+            granted = self._builder_tools() is not None      # tools off (a plain documents build, P146) makes its call while it is prepared
+        except ValueError:
+            granted = False
+        if n < 2 or not ready or not granted:
             return ready[:1]
         rows = [{**w, "outputs": self._wave_outputs(w)} for w in self._all_wfs()]
         nodes = {x["id"]: x for x in j2_waves.build_graph(rows, alone=[w["id"] for w in rows if w.get("wave_alone") or w.get("real_run")])["nodes"]}
@@ -12843,6 +12847,7 @@ def step_id(step):
         no, t_start = len(self.wave_log) + 1, time.time()
         members = [{"id": i, "w": self._wf(i), "steps": None, "ask": None, "ctx": {}, "end": None, "calls": 0, "round": 0,
                     "secs": 0.0} for i in ids]
+        self.wave_members = members
         self.post("system", f"Wave {no}: {and_list(ids)} start together (up to {j2_waves.cap()} builders at once). Each one's calls run "
                             "at the same time; what each writes is checked after every round.")
         self._event("coordination", "wave", f"wave {no}: {', '.join(ids)}", members=ids)
@@ -12874,13 +12879,15 @@ def step_id(step):
                         self._wave_step(m, res=res, view=views[m["id"]])
                     except llm.BudgetReached as e:      # no new call starts; the others take what they already have
                         stop = stop or e
+                        if not e.started and m["w"]:
+                            m["w"]["calls_used"] = max(0, as_int(m["w"].get("calls_used")) - 1)      # its call never started
                     m["round"] = rnd
                     llm.LAST_META.clear()
         except BaseException:
             for m in members:
                 if m["steps"] is not None:
                     m["steps"].close()
-            self.wave_live = self.wave_member = None
+            self.wave_live = self.wave_member = self.wave_members = None
             self.thinking = self.write_lock = self.atom = None
             raise
         self.wave_live = self.wave_member = None
@@ -12894,12 +12901,21 @@ def step_id(step):
             for m in members:
                 if m["steps"] is not None and m["ask"] is not None:
                     m["steps"].close()
+                    if m["w"]:
+                        m["w"]["calls_used"] = max(0, as_int(m["w"].get("calls_used")) - 1)      # its next call was prepared, never made
                 if (m["w"] or {}).get("status") == "running":
                     m["w"]["status"] = "registered"      # it is offered again after the Requester's answer
+            self._wave_join([m for m in members if m["end"]], rnd)
+            for m in members:      # a finished member's failed checks still reach Adaptation, after the Requester's answer
+                to, h = m["end"] or (None, None)
+                if to == "adaptation" and m["w"] is not None:
+                    m["w"]["wave_pending"] = dict(h)
+            self.wave_members = None
             self.save("workflows.json", self.workflows)
             self._handoff("coordination", kind="schedule")
             raise stop
         self._wave_join(members, rnd)
+        self.wave_members = None
         ends = and_list([str(m["id"]) + " " + str((m["w"] or {}).get("status")) for m in members])
         self.post("system", f"Wave {no} done in {wave_secs(wall)}: {ends}. One after another they would have taken about "
                             f"{wave_secs(summed)}.")
@@ -12983,8 +12999,9 @@ def step_id(step):
                           ensure_ascii=False)
         host = lambda k: (lambda t: t in HOST_FILES and t not in said and os.path.join(self.dir, t) not in said)(temp_target(k) or k)
         changed = sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k) and not host(k))
-        mem = [{"id": m["id"], "writes": self._wave_outputs(m["w"]),
-                "wrote": j2_waves.tool_paths(results[m["id"]]["meta"].get("tool_calls"), root=self.dir, cwd=cwd)} for m in together]
+        mem = [{"id": m["id"], "writes": self._wave_outputs(m["w"]),      # every member's outputs stay claimed until the wave ends
+                "wrote": j2_waves.tool_paths(results[m["id"]]["meta"].get("tool_calls"), root=self.dir, cwd=cwd) if m["id"] in results else set()}
+               for m in self.wave_members]
         a = j2_waves.attribute(changed, folder=folder, members=mem)
         for r in a["rows"]:
             rows[r["row"]] = rows.get(r["row"], 0) + 1
@@ -12998,9 +13015,14 @@ def step_id(step):
                                 "Their checks decide; those builders run alone from now on.", warning=True)
         if a["unowned"]:
             self._event("system", "unowned_write", f"wave {no}: changed by no builder's own tool call: {', '.join(a['unowned'][:10])}")
-        return {m["id"]: {"before": before, "after": after, "mine": {j2_waves.norm(p) for p in a["files"][m["id"]]},
-                          "outside": sorted(a["outside"][m["id"]]), "sibling": a["sibling"][m["id"]], "shared": a["shared"],
-                          "wave": no, "round": rnd, "members": ids, "secs": results[m["id"]]["secs"]} for m in together}
+        views = {}
+        for m in together:
+            outside = sorted(set(a["outside"][m["id"]]) | set(m.get("carry_outside") or ()))      # a timed-out call's changes stay its own
+            m["carry_outside"] = outside if isinstance(results[m["id"]]["error"], llm.CallTimeout) else []
+            views[m["id"]] = {"before": before, "after": after, "mine": {j2_waves.norm(p) for p in a["files"][m["id"]]},
+                              "outside": outside, "sibling": a["sibling"][m["id"]], "shared": a["shared"],
+                              "wave": no, "round": rnd, "members": ids, "secs": results[m["id"]]["secs"]}
+        return views
 
     def _wave_join(self, members, rounds):
         """A member whose checks passed before a later round of its wave wrote gets them run again on the folder as it is now; one that no
@@ -13039,6 +13061,8 @@ def step_id(step):
             to, h = m["end"] or ("coordination", {"kind": "schedule"})
             self._handoff(to, **h)
             if self._repeat_build_stop(m["id"]):
+                if to == "adaptation" and m["w"] is not None:
+                    m["w"].pop("wave_pending", None)      # the stop resumes at this hand-off: it is not queued twice
                 self.save("workflows.json", self.workflows)
                 return
         pend = next((w for w in self.workflows if w.get("wave_pending")), None)
@@ -13047,6 +13071,33 @@ def step_id(step):
             return self._handoff("adaptation", **pend.pop("wave_pending"))
         self._handoff("coordination", kind="schedule")
 '''),
+    Over("P149", "j2.py", r'''        attempt, evidence, r, failed, stop = 0, "", {}, [], None      # D452: no real-path leak check
+''',
+         r'''        attempt, evidence, r, failed, stop = 0, "", {}, [], None      # D452: no real-path leak check
+        built = False      # P149 (D626): this workflow published a build (a wave member's siblings publish too)
+'''),
+    Over("P149", "j2.py", r'''            text = self._out_text()
+            self._publish_out(text)
+            failed = self._run_checks(w, attempt, text, folder=cwd)
+            r = {"say": f"@Coordination {fn} reused''',
+         r'''            text = self._out_text()
+            self._publish_out(text)
+            built = True      # P149 (D626)
+            failed = self._run_checks(w, attempt, text, folder=cwd)
+            r = {"say": f"@Coordination {fn} reused'''),
+    Over("P149", "j2.py", r'''                text = self._out_text()
+                self._publish_out(text)
+                failed = self._run_checks(w, attempt, text, folder=cwd)
+                if not failed:
+                    break''',
+         r'''                text = self._out_text()
+                self._publish_out(text)
+                built = True      # P149 (D626)
+                failed = self._run_checks(w, attempt, text, folder=cwd)
+                if not failed:
+                    break'''),
+    Over("P149", "j2.py", r'''        over = ([f"{len(held)} files, over J2_AGENT_MAX_FILES ({tools['max_files']})"] if len(held) > tools["max_files"]''',
+         r'''        over = [] if view and not written else ([f"{len(held)} files, over J2_AGENT_MAX_FILES ({tools['max_files']})"] if len(held) > tools["max_files"]'''),
 )
 # END PARALLEL_EDITS
 # BEGIN STYLE_EDITS
@@ -13302,6 +13353,10 @@ MOCK_STYLE = {"palette": {"primary": "#1f5f8b", "secondary": "#e8eef3", "accent"
 ''',
          r'''                self._save_artifact_data(art_kind, len(self.sites))
 '''),
+    Over("P150", "j2.py", r'''"advice": "Build the scaffold and style guide first, then the main sections."''',
+         r'''"advice": "Build the scaffold first, then the main sections."'''),
+    Over("P150", "j2.py", r'''RUBRIC = (("R-1", "Consistent styling: the whole page follows the style guide (same fonts, colours, button and card "''',
+         r'''RUBRIC = (("R-1", "Consistent styling: the whole page uses the same fonts, colours, button and card "'''),
 )
 # END STYLE_EDITS
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
@@ -13408,8 +13463,8 @@ PATCH_NOTES = {
     "P145": '(D624; prompt-changing per D249 only for a page type without a template of its own, with the template library on, which no golden scenario has) `artifacts/types.json`: the page form names its section template, `"section_template": "templates/website/generic.json"`, so a page type without a template of its own (a run\'s `web_app`) fills the website section template through the registry (`j2_types.template_artifact`, P144). A new key, not the form\'s `template`: that one makes a form a templated form (D472, `templated_form`), which the planner, the start page and a new type never offer.',
     "P146": "(D617, SUT-68; prompt-changing per D249 only with builder tools off, where a new builder prompt, `PLAIN_FMT` and the output folder's files, is reached: with tools on every prompt and golden is as before) a writing-only brief is built when builder tools are off (the Claude CLI missing or signed out, a Codex-only router, J2_AGENT_TOOLS=0): `_deliverables` plans the documents product instead of stopping with \"Writing documents needs builder tools\", `_general` is true for it (`_plain_docs`), and `_run_tools` makes each attempt ONE plain call (`_plain_build`, no `run_tools` grant, so any provider) whose reply is the tools path's JSON and then each file between a line `<<<FILE <path>` and a line `FILE>>>`. Code reads it (`plain_files`, `plain_path`: relative only, no `..`, no absolute, drive, UNC or `~` path, no link anywhere from the output folder down, inside the folder once resolved, the folder within J2_AGENT_MAX_FILES and J2_AGENT_MAX_BYTES) and writes the files all or none (`write_files`: temp files, then each moved; a failure puts back what was moved); a reply that breaks a rule writes nothing and is tried once more with the error (BuilderToolFault kind `reply`), then the workflow fails in plain words. The run folder's before/after check stays as a backstop. The prompt carries the folder's files as they are (`_plain_folder`: never through a link, each cut at INPUT_LIMIT). `_real_note` reads the documents type from `j2_types.info` when `type_list` (which offers no folder type with tools off) does not list it. `_mock_tools(blocks=True)` is the scripted plain reply.",
     "P147": "(D616, SUT-70; prompt-changing per D249: the deliverables planner's format, DELIVERABLES_FMT, asks for one new top-level field, `needs_real_data`) the deliverables planner states once per brief whether what it asks for reads the Requester's own accounts or services (`needs_real_data`; a file given to the run is not such data). Code reads only that field and each form's `test_runner` (`j2_types.runs(form)`): with builder tools on, `deliverable_faults` adds one fault when it is true and no deliverable of the plan (a type of TYPES or a `new` type) has a form that runs, naming the runnable types (or none) and forms; the planner fixes it on its one retry. The D503 question lists the types whose form runs first when it is true (stable, the planner's order within each group). A type the Requester chose on the start page is never faulted (`picked`, threaded through `plan_goal`, `Session.plan` and `plan_faults`): when it is true, tools are on and the chosen type's form does not run, Identity asks once through the D503 question (kind `deliverable`, which pauses like it): keep the choice (first option, Decide for me's answer; a reply that says keep) or build a type whose form runs, saying that if they keep it nothing in the run reads their accounts and the parts that need their real data stay open (D603 still applies). The answer is the run's `deliverable_pick`, so a resumed run does not ask again. No type that runs to offer: nothing is asked",
-    "P149": "(D626; prompt-changing per D249 only while `J2_PARALLEL_BUILDERS` is 2 to 4, which no golden scenario sets: Coordination's role line and task line on running one at a time say instead that code starts up to N together) builders of one Coordination turn build together. `call` is `drive(_call_steps(...))`: everything but the model call runs on the engine thread and the call is yielded as an `_Ask`, so a call made one at a time is the call it was (its number is kept, `_log_call(call_no=)`); `_run_tools` is `drive(_run_tools_steps(...))`; `_build_workflow`'s start is `_build_start`. With waves on, `_turn_coordination` picks the wave (`_pick_wave`: the first ready workflow in Coordination's order, then each ready one it named in ready_now that does not conflict, up to the cap; general path only; a real run and a builder that wrote another's file run alone) and hands it to Priority, whose numeric check runs for each member (`_wave_envelope`: within limits charged and joined, over a limit left out and offered first on the next turn); `_turn_workflow_agent` runs a wave (`_run_wave`): each member's steps run in Coordination's order on the engine thread with its own state swapped in (`WAVE_CTX`), the round's calls run at once (one thread each, in a copy of the context; in mock mode the scripted reply is made first, one after another), the round's changed files are attributed (`waves.attribute`: owned, helper, sibling, shared, unowned, outside) and each member's call record reads its share (`wave_view` in `_tool_record`); a builder that wrote another's file fails that attempt (`BuilderToolFault` kind `sibling`) and builds alone after it; a budget stop starts no new call, settles the others and sends the unfinished members back to registered; checks that passed before a later round wrote are run again (`_wave_join`); failed members' hand-offs to Adaptation wait on their rows (`wave_pending`) and are taken one at a time, first by the wave and then at Coordination's turn; P28's repeat check runs for each member. The snapshot gains `wave` while one runs. Waves off (unset or 1): no wave, and every prompt is as before. P89's overlay of the model call is amended in place (the call is yielded), and so are P146's two overlays of `_run_tools` (its docstring is followed by `drive`, `_builder_call` and `_run_tools_steps`; the tools path's call is `_builder_call`).",
-    "P150": "(D627; prompt-changing per D249 for every page run on the reply path, that is every golden scenario: no builder is told to write or follow a style guide, the state no longer carries `style_guide`, and Audit's prompt no longer carries `STYLE GUIDE`) the style guide is gone. A page run's first builder no longer writes one (the `first` rule of `_build_workflow`: its task text, the ```style block of its reply format, the `design` object of the artifact schema, `parse_style`, `style_css`, `STYLE_FMT`, `MOCK_STYLE` and `style_model` are deleted), so no section named `style` is put first in the page and no `style.json` is written; no later builder is told to follow one; `_dep_sections` and `_owner_note` no longer skip a section by the name `style`; the template router records no style-guide row; the atom rules no longer ask for element-count checks of the style guide's classes. `artifacts/types.json`: the website rubric item R-1 says the page uses the same fonts, colours, button and card styles throughout, not that it follows the style guide. A shared look is now an ordinary workflow Adaptation plans and the others name in their dependencies (an edge of graph.json, P148). Kept for runs made before: `self.style` (rehydrate reads style.json back), the snapshot's `style` and the summary's `style_guide` flag. The overlays of P87 (the builder's state keys), P137 (the reply path's text and the run's state) and P144 (the style-guide row of the template router, whose second overlay is removed) are amended in place where they wrote style-guide text.",
+    "P149": "(D626; prompt-changing per D249 only while `J2_PARALLEL_BUILDERS` is 2 to 4, which no golden scenario sets: Coordination's role line and task line on running one at a time say instead that code starts up to N together) builders of one Coordination turn build together. `call` is `drive(_call_steps(...))`: everything but the model call runs on the engine thread and the call is yielded as an `_Ask`, so a call made one at a time is the call it was (its number is kept, `_log_call(call_no=)`); `_run_tools` is `drive(_run_tools_steps(...))`; `_build_workflow`'s start is `_build_start`. With waves on, `_turn_coordination` picks the wave (`_pick_wave`: the first ready workflow in Coordination's order, then each ready one it named in ready_now that does not conflict, up to the cap; general path only; a real run and a builder that wrote another's file run alone) and hands it to Priority, whose numeric check runs for each member (`_wave_envelope`: within limits charged and joined, over a limit left out and offered first on the next turn); `_turn_workflow_agent` runs a wave (`_run_wave`): each member's steps run in Coordination's order on the engine thread with its own state swapped in (`WAVE_CTX`), the round's calls run at once (one thread each, in a copy of the context; in mock mode the scripted reply is made first, one after another), the round's changed files are attributed (`waves.attribute`: owned, helper, sibling, shared, unowned, outside) and each member's call record reads its share (`wave_view` in `_tool_record`); a builder that wrote another's file fails that attempt (`BuilderToolFault` kind `sibling`) and builds alone after it; a budget stop starts no new call, settles the others and sends the unfinished members back to registered; checks that passed before a later round wrote are run again (`_wave_join`); failed members' hand-offs to Adaptation wait on their rows (`wave_pending`) and are taken one at a time, first by the wave and then at Coordination's turn; P28's repeat check runs for each member. The snapshot gains `wave` while one runs. Waves off (unset or 1): no wave, and every prompt is as before. P89's overlay of the model call is amended in place (the call is yielded), and so are P146's two overlays of `_run_tools` (its docstring is followed by `drive`, `_builder_call` and `_run_tools_steps`; the tools path's call is `_builder_call`). Review fixes (10 Dec 2026): only builders with a tools grant join a wave; every member's outputs stay claimed until the wave ends; a timed-out call's outside changes stay its own; a folder over a limit is the fault of the members that wrote in it; a wave member is done only on a build of its own (`built`; P107's guard is amended in place for that, one at a time it reads `self.sites` as before); a budget stop refunds the calls that never started and keeps the finished members' hand-offs; P28's stop takes its member's hand-off off the queue.",
+    "P150": "(D627; prompt-changing per D249 for every page run on the reply path, that is every golden scenario: no builder is told to write or follow a style guide, the state no longer carries `style_guide`, and Audit's prompt no longer carries `STYLE GUIDE`) the style guide is gone. A page run's first builder no longer writes one (the `first` rule of `_build_workflow`: its task text, the ```style block of its reply format, the `design` object of the artifact schema, `parse_style`, `style_css`, `STYLE_FMT`, `MOCK_STYLE` and `style_model` are deleted), so no section named `style` is put first in the page and no `style.json` is written; no later builder is told to follow one; `_dep_sections` and `_owner_note` no longer skip a section by the name `style`; the template router records no style-guide row; the atom rules no longer ask for element-count checks of the style guide's classes. `artifacts/types.json`: the website rubric item R-1 says the page uses the same fonts, colours, button and card styles throughout, not that it follows the style guide. A shared look is now an ordinary workflow Adaptation plans and the others name in their dependencies (an edge of graph.json, P148). Kept for runs made before: `self.style` (rehydrate reads style.json back), the snapshot's `style` and the summary's `style_guide` flag. The overlays of P87 (the builder's state keys), P137 (the reply path's text and the run's state) and P144 (the style-guide row of the template router, whose second overlay is removed) are amended in place where they wrote style-guide text. The engine's own copy of the website rubric (`RUBRIC`, R-1) and the mock playbook's advice no longer name a style guide.",
     "P148": "(D626; no model prompt changes) the workflow graph of a run: Sutra's own module `waves.py` (imported as `j2_waves`) builds `graph.json` (graph/1: one node per workflow with its run-relative outputs, `needs` edges from its dependencies by id, name or proposal id, `conflict` edges between workflows still to build whose outputs overlap or one of which runs alone, `revises` edges, each node's level and every cycle) after every save of workflows.json (`_save_graph`; a failure is an event, never a stop), with the cap the run runs with and every wave it ran; `_wave_outputs` puts the output folder in front of an output written relative to it. summary.json gains `waves` (`_waves_summary`): the cap, the waves the run ran, the builders that ran together, the seconds saved, and `waves.estimate` of its built workflows (builder seconds from calls.jsonl) for waves of 2 or its cap, whether waves were on or not.",
 }
 

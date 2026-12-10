@@ -13,6 +13,7 @@ A path is compared by `norm`: lower case and `/` for `\\` (D328: Windows and the
 from __future__ import annotations
 
 import os
+import posixpath
 import re
 from typing import Iterable, Mapping, Optional, Sequence
 
@@ -40,11 +41,18 @@ def cap() -> int:
 
 
 def norm(path) -> str:
-    """A path as it is compared: `/` for `\\`, no leading `./`, no trailing `/`, lower case."""
-    p = str(path or "").replace("\\", "/").strip()
-    while p.startswith("./"):
-        p = p[2:]
-    return p.rstrip("/").lower()
+    """A path as it is compared: `/` for `\\`, lower case, and collapsed (`a/./b`, `a//b` and `a/x/../b` are `a/b`; no trailing `/`), so two
+    spellings of one file are one path."""
+    p = str(path or "").replace("\\", "/").strip().lower()
+    if not p:
+        return ""
+    p = posixpath.normpath(p)
+    return "" if p == "." else p
+
+
+def escapes(path: str) -> bool:
+    """A normalised path that does not stay inside the run folder: absolute, a drive, or climbing out with `..`."""
+    return path.startswith(("/", "../")) or path == ".." or bool(re.match(r"^[a-z]:", path))
 
 
 def overlaps(a: str, b: str) -> bool:
@@ -83,7 +91,7 @@ def build_graph(workflows: Sequence[Mapping], *, alone: Iterable[str] = ()) -> d
         writes = sorted({norm(o) for o in w.get("outputs") or [] if norm(o)})
         nodes.append({"id": w["id"], "name": w.get("name"), "status": w.get("status"), "stage": w.get("stage"),
                       "kind": w.get("kind"), "cost": w.get("cost"), "writes": writes,
-                      "alone": w["id"] in alone or not writes,
+                      "alone": w["id"] in alone or not writes or any(escapes(x) for x in writes),
                       **({"unknown_dependencies": unknown} if unknown else {})})
         edges += [{"type": "needs", "from": d, "to": w["id"]} for d in deps]
         t = by_key.get(str(w["revises"])) if w.get("revises") else None
@@ -182,7 +190,10 @@ def tool_paths(calls, *, root: str, cwd: str) -> set:
             found = [m.encode().decode("unicode_escape") for m in _QUOTED_PATH.findall(inp)]
         for p in found[:1]:
             full = p if os.path.isabs(p) else os.path.join(cwd, p)
-            rel = os.path.relpath(os.path.normpath(full), os.path.normpath(root))
+            try:
+                rel = os.path.relpath(os.path.normpath(full), os.path.normpath(root))
+            except ValueError:      # another drive (Windows): outside the run folder, kept as written
+                rel = full
             out.add(norm(rel))
     return out
 
