@@ -41,6 +41,8 @@ ENVIRONMENT (no name contains KEY, TOKEN, SECRET or PASSWORD, so a connector's e
   FAKE_CLAUDE_MCP        present (default) | local | empty : what `claude mcp list` prints
   FAKE_DEVICE_AUTH_SECONDS   `codex login --device-auth` completes by itself after this many seconds; otherwise it waits for
                          the file <state>/device_auth_approve (or for a signal)
+  FAKE_CODEX_FEATURES    what `codex features list` says: by default each shell feature is on unless `--disable`d | ignores (on whatever is disabled) | removed (the
+                         stage of shell_tool is "removed") | empty (no rows) | fails (exit 1)
   FAKE_CODEX_ROLLOUT     on (default) | off | bad : write, skip or corrupt the rollout file with the token_count events (it goes
                          to $CODEX_HOME, else to <state>/codex_home, and never into your real ~/.codex)
   FAKE_GH_REPOS          comma list of owner/repo that exist (default octo-org/hello-world)
@@ -1055,6 +1057,17 @@ class Run:
         if pos[:2] == ["debug", "models"]:
             self._probe("models")
             self.out(fixture_text("codex/models_excerpt.json"))
+            return 0
+        if pos[:2] == ["features", "list"]:
+            self._probe("features")
+            how = self.getenv("FAKE_CODEX_FEATURES") or ""
+            if how == "fails":
+                self.err("fake codex: features failed\n")
+                return 1
+            off = set() if how == "ignores" else set(opts.get("--disable", []))
+            for name in () if how == "empty" else ("shell_tool", "unified_exec"):
+                stage = "removed" if how == "removed" and name == "shell_tool" else "stable"
+                self.out("%-36s %-18s %s\n" % (name, stage, "false" if name in off else "true"))
             return 0
         if pos[:2] == ["mcp", "list"]:
             self._probe("mcp_list")

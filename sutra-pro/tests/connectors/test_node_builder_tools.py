@@ -21,6 +21,8 @@ from sutra_app.connectors.policy import parse_policy
 from sutra_app.connectors.router import Router
 from sutra_app.engine.port import CallTag, CompletionRequest, ToolGrant
 
+pytestmark = pytest.mark.usefixtures("builder_shell_open")      # D628: these are about the grant where the probe allows a shell
+
 FULL_TOOLS = ("Read", "Write", "Edit", "Glob", "Grep", "Bash", "WebSearch", "WebFetch")
 FULL_ALLOW = ("Read", "Write", "Edit", "Glob", "Grep", "Bash", "WebSearch", "WebFetch", "WebFetch(domain:*)")
 NODE_TAG = CallTag(function="W-1", role="builder", node_id="nd_0123456789ab", node_role="worker")

@@ -214,6 +214,7 @@ class Capabilities(M):
     mcp: bool
     run_tools: bool = False               # can run J2's builder tools call in a run folder (D245): only the Claude CLI
     keeps_session: bool = False           # can keep a one-shot call's session file in a folder of the run (D565): only the Claude CLI
+    reads_without_shell: bool = False     # its program opens and searches files with tools of its own, so a call with no shell (D628) still reads: the Claude CLI; Codex reads through its shell only
 
 
 class SessionSpec(M):

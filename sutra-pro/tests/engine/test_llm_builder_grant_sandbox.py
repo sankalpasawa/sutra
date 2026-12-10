@@ -107,7 +107,7 @@ def test_a_sandbox_that_is_on_but_broken_gets_the_same_list_as_no_sandbox(captur
     assert "Bash" not in routed(grant).tools and "WebFetch" not in routed(grant).tools
 
 
-def test_a_ready_sandbox_off_windows_keeps_the_whole_list_untouched(capture, monkeypatch):
+def test_a_ready_sandbox_off_windows_keeps_the_whole_list_untouched(capture, monkeypatch, builder_shell_open):
     seen, tools = capture
     set_world(monkeypatch, "ready", True, windows=False)
     llm.ask("s", "u", None, tools=tools)

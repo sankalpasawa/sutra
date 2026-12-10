@@ -26,6 +26,8 @@ from sutra_app.engine.port import CallTag, ToolGrant
 
 from sutra_app.connectors.policy import parse_policy
 
+pytestmark = pytest.mark.usefixtures("builder_shell_open")      # D628: these are about the grant where the probe allows a shell
+
 
 def policy():
     return parse_policy({"version": 1, "providers": {"claude": {"model": "sonnet", "max_concurrency": 4},
@@ -97,7 +99,7 @@ def command(tmp_path, g):
 
 
 def test_a_grant_is_j2s_command_line_in_its_own_folder(tmp_path, folders):
-    cmd = command(tmp_path, grant(*folders))
+    cmd = command(tmp_path, grant(*folders, confined=True))      # a list the router took down: without a ready sandbox the plan takes any other down itself (D628)
     argv = list(cmd.argv)
     assert cmd.cwd == str(folders[0])
     assert value(argv, "--tools") == "ToolA,ToolB" and value(argv, "--allowedTools") == "ToolA ToolB(run *)"
@@ -110,12 +112,12 @@ def test_a_grant_is_j2s_command_line_in_its_own_folder(tmp_path, folders):
 
 
 def test_with_the_sandbox_the_cli_fences_reads_and_writes_to_the_folder(tmp_path, folders):
-    settings = json.loads(value(list(command(tmp_path, grant(*folders, sandbox=True)).argv), "--settings"))
+    settings = json.loads(value(list(command(tmp_path, grant(*folders, sandbox=True, sandbox_ready=True)).argv), "--settings"))
     fs = settings["sandbox"]["filesystem"]
     assert settings["sandbox"]["enabled"] and settings["sandbox"]["allowUnsandboxedCommands"] is False
     assert fs["allowRead"] == fs["allowWrite"] == [real(folders[0])]
     assert fs["denyRead"][0] == "~/", "the home folder first, as before"
-    assert run_tools_settings(grant(*folders, sandbox=True), fs["denyRead"][1:-2]) == settings      # the last two: the runtime's temp folder (SUT-73), added by the function
+    assert run_tools_settings(grant(*folders, sandbox=True, sandbox_ready=True), fs["denyRead"][1:-2]) == settings      # the last two: the runtime's temp folder (SUT-73), added by the function
 
 
 def test_a_builder_shell_cannot_read_the_data_folder_the_env_file_the_credential_stores_or_the_work_folder(tmp_path, folders):
@@ -123,7 +125,7 @@ def test_a_builder_shell_cannot_read_the_data_folder_the_env_file_the_credential
     the deny list is the one of D587 (`deny_read_paths`), plus this app's work folder; nothing wider (the work folder's parent may be anywhere)."""
     from sutra_app.config import default_env_file
     from sutra_app.connectors.claude import deny_read_paths
-    settings = json.loads(value(list(command(tmp_path, grant(*folders, sandbox=True)).argv), "--settings"))
+    settings = json.loads(value(list(command(tmp_path, grant(*folders, sandbox=True, sandbox_ready=True)).argv), "--settings"))
     deny = settings["sandbox"]["filesystem"]["denyRead"]
     assert deny == ["~/", *deny_read_paths(tmp_path / "data", default_env_file()), real(tmp_path / "work"), "/tmp/claude", "/private/tmp/claude"]      # SUT-73: the runtime's temp folder
     assert real(tmp_path / "data") in deny and "~/.ssh" in deny and "~/.netrc" in deny and str(tmp_path) not in deny
