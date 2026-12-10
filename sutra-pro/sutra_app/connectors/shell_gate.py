@@ -8,7 +8,7 @@ the machine, and the settings keys the app itself sends.
     1 switch     `SUTRA_BUILDER_SHELL`: unset or an explicit on word is on, any other value is off (and says so in the log)
     2 builder    the call is a builder's (the engine's own tag: `role` builder, never a judge, an auditor or a planner) and the call is a step of a project (this runs only for those)
     3 platform   macOS or Linux (the program has no OS sandbox on native Windows here, D571)
-    4 bypass     the owner's "run without the sandbox" switch (D574) is not in force: the engine then runs with `J2_SANDBOX=0`
+    4 bypass     the owner's "run without the sandbox" switch (D574) is not in force: `J2_SANDBOX` is unset, empty or `1` (the engine reads every other value as a sandbox that is off, `llm.sandbox_state`)
     5 on         the engine's sandbox is on for this grant
     6 ready      the engine's sandbox is READY, not merely on (a broken or half-set-up one is "on" and fails J2's launches closed, which does not stop the program's shell)
     7 backend    the program's sandbox backend is there and starts: macOS `sandbox-exec` runs; Linux `bwrap` runs with the namespaces the program asks for, and `socat` is on the PATH
@@ -31,13 +31,14 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Optional
 
 log = logging.getLogger("sutra_app.connectors.shell_gate")
 
-__all__ = ["ShellFacts", "ShellVerdict", "REASONS", "OFFERED", "ENV_SWITCH", "decide", "folder_is_plain", "facts_from_host", "switch_is_off", "program_knows", "program_accepts", "backend_starts",
+__all__ = ["ShellFacts", "ShellVerdict", "REASONS", "OFFERED", "ENV_SWITCH", "decide", "decide_host", "closed_by_host", "folder_is_plain", "facts_from_host", "switch_is_off", "program_knows", "program_accepts", "backend_starts",
            "MANAGED_DIRS", "MANAGED_PROFILES", "ON_WORDS"]
 
 ENV_SWITCH = "SUTRA_BUILDER_SHELL"
@@ -81,18 +82,26 @@ def folder_is_plain(cwd: str, root: str) -> bool:
 
 def decide(grant: Any, tag: Any, facts: ShellFacts) -> ShellVerdict:
     """The conditions, in order. Pure: it reads its three arguments only."""
+    if facts.killed:
+        return ShellVerdict(False, "kill_switch")
+    if getattr(tag, "role", None) != "builder" or getattr(tag, "node_role", "") not in ("", "worker"):
+        return ShellVerdict(False, "not_a_builder")
+    return decide_host(grant, facts)
+
+
+def decide_host(grant: Any, facts: ShellFacts) -> ShellVerdict:
+    """The conditions of `decide` that do not need the call's tag (all but `not_a_builder`), in the same order: what the host and the grant say. The connector that starts the program asks this too
+    (`closed_by_host`), so a grant handed to it without the router is held to the same switch, platform, bypass, policy and folder conditions."""
     def no(reason: str) -> ShellVerdict:
         return ShellVerdict(False, reason)
 
     if facts.killed:
         return no("kill_switch")
-    if getattr(tag, "role", None) != "builder" or getattr(tag, "node_role", "") not in ("", "worker"):
-        return no("not_a_builder")
     if facts.platform == "win32":
         return no("windows")
     if facts.platform not in ("darwin", "linux"):
         return no("platform")
-    if facts.j2_sandbox == "0":
+    if facts.j2_sandbox not in (None, "", "1"):      # as the engine reads it (`llm.sandbox_state`): any value but unset, empty or "1" is a sandbox that is off, not only "0"
         return no("sandbox_bypassed")
     if not getattr(grant, "sandbox", False):
         return no("sandbox_off")
@@ -107,6 +116,29 @@ def decide(grant: Any, tag: Any, facts: ShellFacts) -> ShellVerdict:
     if not folder_is_plain(getattr(grant, "cwd", ""), getattr(grant, "root", "")):
         return no("folder_not_plain")
     return ShellVerdict(True, OFFERED)
+
+
+def _managed_policy(plat: str) -> bool:
+    """A managed Claude policy file or profile exists (or the platform has no shell at all: an unknown one must not be taken for "no policy")."""
+    folder = MANAGED_DIRS.get(plat)
+    policy = bool(folder) and (os.path.exists(os.path.join(folder, "managed-settings.json")) or os.path.isdir(os.path.join(folder, "managed-settings.d")))
+    if plat == "darwin" and not policy:
+        policy = any(glob.glob(pattern) for pattern in MANAGED_PROFILES)
+    return policy or plat not in ("darwin", "linux")
+
+
+def closed_by_host(grant: Any, environ: Optional[Mapping[str, str]] = None, platform: Optional[str] = None) -> str:
+    """Why a grant marked `confined_shell` must not be started with its shell, from what can be read without starting anything ("" when nothing here says no): the kill switch, the platform, the owner's bypass, the
+    engine's own sandbox flags on the grant, a managed policy and the folder. The backend and the program are not asked here (the router asked them, the connector looks at the program itself). Never raises:
+    whatever cannot be read closes it."""
+    try:
+        env = os.environ if environ is None else environ
+        plat = "linux" if (platform or sys.platform).startswith("linux") else (platform or sys.platform)
+        facts = ShellFacts(platform=plat, killed=switch_is_off(env.get(ENV_SWITCH)), j2_sandbox=env.get("J2_SANDBOX"), backend=True, program=True, managed_policy=_managed_policy(plat))
+        verdict = decide_host(grant, facts)
+    except Exception:                                   # noqa: BLE001  (any doubt is the closed value)
+        return "host_unreadable"
+    return "" if verdict.offered else verdict.reason
 
 
 def switch_is_off(raw: Optional[str]) -> bool:
@@ -191,7 +223,12 @@ def _shape(value: Any) -> Any:
     return type(value).__name__
 
 
-_ACCEPTS: dict[tuple, bool] = {}
+_ACCEPTS: dict[tuple, tuple[bool, float]] = {}      # (the answer, when it was asked): an answer stands for a while only (round 6: a probe that failed once must not keep the shell off until restart, and one that passed must not outlive a policy that was locked since)
+_STANDS_S = {True: 300.0, False: 30.0}      # seconds an answer of the probe stands: a yes is looked at again every five minutes, a no after half a minute (it costs a process of up to `_PROBE_SECONDS`, so it is not asked on every call)
+
+
+def _now() -> float:
+    return time.monotonic()
 _WARNED: set = set()          # the values of the kill switch that were already reported in the log
 
 
@@ -200,7 +237,8 @@ def program_accepts(exe: str, settings: Mapping[str, Any], env: Optional[Mapping
     as one JSON line (no model is called). A program that does not accept a value drops the whole object without a word, and then its posture says the sandbox is OFF; so the answer must show what the
     settings ask for: `enabled` and `strictMode` (no unsandboxed commands) true, `autoAllowBashIfSandboxed` equal to the settings' own value, and no policy lock (a policy the machine cannot read may relax the
     sandbox). Anything else, a program that cannot be run, an answer that is not one JSON line, is False. Remembered per program file (path, size, time) and per SHAPE of the settings (their structure and the
-    types of their values, not the folder names), so the probe runs once, not for every call."""
+    types of their values, not the folder names), so the probe does not run for every call. An answer stands for a while only (`_STANDS_S`): a probe that failed once (it timed out, the machine was busy) is asked again
+    after half a minute, and a yes after five, so neither a transient failure keeps the shell off until the app restarts nor an old yes outlives a policy that locked the sandbox since."""
     try:
         path = os.path.realpath(shutil.which(exe) or exe)
         info = os.stat(path)
@@ -210,7 +248,8 @@ def program_accepts(exe: str, settings: Mapping[str, Any], env: Optional[Mapping
         want = {"enabled": True, "strictMode": True, "autoAllowBashIfSandboxed": box.get("autoAllowBashIfSandboxed")}
         mark = (path, info.st_size, info.st_mtime_ns, _shape(settings), tuple(sorted(want.items(), key=lambda kv: kv[0])))
         with _KNOWS_LOCK:
-            known = _ACCEPTS.get(mark)
+            kept = _ACCEPTS.get(mark)
+        known = kept[0] if kept is not None and _now() - kept[1] < _STANDS_S[kept[0]] else None
         if known is None:
             out = run([path, "--setting-sources", "", "--settings", json.dumps(settings, ensure_ascii=False), "sandbox", "status"], env)
             line = next((x for x in reversed(out.splitlines()) if x.strip()), "")
@@ -220,7 +259,8 @@ def program_accepts(exe: str, settings: Mapping[str, Any], env: Optional[Mapping
                 status = None
             known = isinstance(status, dict) and all(status.get(k) is v for k, v in want.items()) and status.get("policyLocked") is not True
             with _KNOWS_LOCK:
-                _ACCEPTS[mark] = known
+                _ACCEPTS.pop(mark, None)
+                _ACCEPTS[mark] = (known, _now())
                 while len(_ACCEPTS) > _KNOWS_KEPT:
                     _ACCEPTS.pop(next(iter(_ACCEPTS)), None)
         return bool(known)
@@ -257,12 +297,7 @@ def facts_from_host(*, exe: str = "", keys: tuple[str, ...] = (), environ: Optio
     policy = True
     backend = program = False
     try:
-        folder = MANAGED_DIRS.get(plat)
-        policy = bool(folder) and (os.path.exists(os.path.join(folder, "managed-settings.json")) or os.path.isdir(os.path.join(folder, "managed-settings.d")))
-        if plat == "darwin" and not policy:
-            policy = any(glob.glob(pattern) for pattern in MANAGED_PROFILES)
-        if plat not in ("darwin", "linux"):            # a platform with no shell: an unknown one must not be taken for "no policy"
-            policy = True
+        policy = _managed_policy(plat)
         if not killed:                                  # nothing is started or read for a shell that is off anyway
             backend = backend_starts(plat, run, which)
             program = program_knows(exe, keys)

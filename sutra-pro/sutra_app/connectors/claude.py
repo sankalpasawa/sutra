@@ -42,9 +42,12 @@ from .errors import (
 from .models import AuthStatus, Capabilities, ConnectorEvent, ModelInfo, Quota, SessionState, TurnResult, Usage
 from .process import Command, ExitInfo
 from .quota_windows import windows_from_claude
-from .shell_gate import program_accepts, program_knows
+from .shell_gate import closed_by_host, program_accepts, program_knows
+from .shell_sweep import TOKEN_ENV
 from .shell_settings import CLI_KEYS, SECRET_DIRS as _SECRET_DIRS, SECRET_FILES as _SECRET_FILES, builder_shell_settings, confinement_problems
 from .workdir import DOT_GIT_DENY, EDIT_TOOLS, GIT_DENY, GIT_READ, READ_TOOLS
+
+SUBPROCESS_SCRUB = "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB"      # D612: read by the program itself (its own bytes hold the name)
 
 __all__ = ["ClaudeConnector", "ClaudeParser", "CLAUDE_ERROR_MAP", "SYSTEM_FILE_THRESHOLD", "WINDOWS_INLINE_SYSTEM_MAX", "PROBED_FLAGS", "MODEL_ENV_NAMES", "ISOLATION_ENV"]
 
@@ -583,6 +586,16 @@ class ClaudeConnector(ModelConnector):
         """The child's environment: the allowlist (`env.child_env`) plus `ISOLATION_ENV`, which nothing the owner sets can switch off."""
         return child_env(self.name, {**self.cfg.extra_env, **ISOLATION_ENV})
 
+    def _call_env(self, grant: Any) -> dict:
+        """`_env()` plus, for a call that was given a shell, the call's own token (`shell_sweep.TOKEN_ENV`): a process the shell leaves running keeps it in its environment, so the sweep after the call finds it
+        even when it moved to another folder. Nothing else about the environment changes."""
+        env = dict(self._env())
+        if grant is not None and getattr(grant, "confined_shell", False):
+            env[SUBPROCESS_SCRUB] = "1"      # the program's own switch: it strips the Anthropic and cloud-provider credentials it was started with from the environment of the commands it runs (the shell). Proxy and gateway values the owner set are still in it (D612, row on what is not closed)
+            if getattr(grant, "shell_token", ""):
+                env[TOKEN_ENV] = grant.shell_token
+        return env
+
     def shell_settings_accepted(self, grant: Any) -> bool:
         """Does the program take the settings a builder's shell of `grant` would be started with? (`shell_gate.program_accepts`, which asks the program for its sandbox status, no model call). False when the
         settings would not confine the shell (the call would be refused) or the program shows the sandbox off; the router asks this before it offers the shell, so a program that drops the settings means no
@@ -674,6 +687,8 @@ class ClaudeConnector(ModelConnector):
                 write_private_file(config, json.dumps({"mcpServers": self.mcp_servers(plan.tools)}, ensure_ascii=False))
                 argv += ["--mcp-config", str(config)]
             if grant is not None:
+                if grant.confined_shell and (held := closed_by_host(grant)):      # D612: a second look, in the connector that starts the program, at what the router decided (round 6): a grant handed to it without the router is held to the kill switch, the bypass, the policy and the folder as well
+                    raise InvalidRequestError(f"a builder's shell is closed on this machine ({held}), so the call was not started", provider="claude")
                 if grant.confined_shell and not program_knows(self.cfg.claude_exe, CLI_KEYS):      # D612: a second look at the program, in the connector that starts it
                     raise InvalidRequestError("a builder's shell needs a claude program that knows the sandbox settings it relies on, so the call was not started", provider="claude")
                 settings = run_tools_settings(grant, self._withheld(), data_dir=self.cfg.data_dir, env_file=default_env_file(), work_root=self.cfg.resolved_work_root())
@@ -699,7 +714,7 @@ class ClaudeConnector(ModelConnector):
                     argv += ["--settings", str(settings_file)]
             if plan.max_budget_usd is not None and grant is None:
                 argv += ["--max-budget-usd", format(plan.max_budget_usd, ".6f").rstrip("0").rstrip(".") or "0"]
-            return Command(argv=tuple(argv), cwd=(grant.cwd if grant is not None else "") or plan.folder or plan.workdir, env=self._env(), stdin_text=stdin, cleanup=tuple(cleanup),
+            return Command(argv=tuple(argv), cwd=(grant.cwd if grant is not None else "") or plan.folder or plan.workdir, env=self._call_env(grant), stdin_text=stdin, cleanup=tuple(cleanup),
                            provider="claude")
         except BaseException:
             for path in cleanup:

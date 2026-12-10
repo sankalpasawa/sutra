@@ -25,6 +25,7 @@ import logging
 import os
 import random
 import re
+import secrets
 import shutil
 import threading
 import time
@@ -912,7 +913,7 @@ class Router:
             narrowed = narrow_tools(grant, rights, shell_ok=False)
         if verdict.reason != "no_shell_asked":
             log.info("builder shell: %s", "offered" if verdict.offered else f"not offered ({verdict.reason})")      # logged once, after every look at the program
-            narrowed = narrowed.model_copy(update={"shell_verdict": verdict.reason})          # the call's tool record says which it was (the grant line only says "if verified")
+            narrowed = narrowed.model_copy(update={"shell_verdict": verdict.reason, **({"shell_token": secrets.token_hex(16)} if narrowed.confined_shell else {})})          # the call's tool record says which it was (the grant line only says "if verified"); a call with a shell gets a token of its own
         left = getattr(allowance, "max_usd", None)
         live = None
         if self.live_cap is not None:
@@ -979,11 +980,12 @@ class Router:
         if run_tools is None or not getattr(run_tools, "confined_shell", False):
             return []
         try:
-            reaped = shell_sweep.reap(run_tools.cwd)
+            token = str(getattr(run_tools, "shell_token", "") or "")
+            reaped = shell_sweep.reap(run_tools.cwd, token=token)
             swept = shell_sweep.sweep(run_tools.cwd)
             if reaped:
                 log.warning("builder shell: ended %d process(es) it left running in its folder", len(reaped))
-                shell_sweep.reap(run_tools.cwd)
+                shell_sweep.reap(run_tools.cwd, token=token)
                 swept = [*swept, *shell_sweep.sweep(run_tools.cwd)]
         except Exception:                                      # noqa: BLE001  (a sweep that fails must not hide the call's own result)
             log.warning("the builder folder could not be swept", exc_info=True)

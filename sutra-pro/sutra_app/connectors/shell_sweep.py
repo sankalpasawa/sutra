@@ -14,7 +14,9 @@ import stat
 import subprocess
 import sys
 
-__all__ = ["reap", "sweep"]
+__all__ = ["TOKEN_ENV", "reap", "sweep"]
+
+TOKEN_ENV = "SUTRA_SHELL_CALL"      # the environment variable that carries a call's token (D612, round 6): what a process the shell leaves running keeps whatever folder it moves to
 
 
 def _inside(real: str, folder: str) -> bool:
@@ -80,6 +82,38 @@ def _cwd_of_processes() -> dict[int, str]:
     return found
 
 
+def _with_token(token: str) -> set[int]:
+    """The processes of this user whose environment holds `TOKEN_ENV=<token>`: what a shell's process keeps when it moves to another folder (`chdir('/')`), which the folder test of `reap` cannot see. Linux: the
+    `environ` file of each process. macOS: `ps -E` (the environment is printed after the command, for the user's own processes). A token that is not a long enough run of hex digits (it would match
+    everything) or a table that cannot be read gives the empty set."""
+    found: set[int] = set()
+    if not (len(token) >= 16 and all(ch in "0123456789abcdef" for ch in token)):
+        return found
+    needle = f"{TOKEN_ENV}={token}"
+    if sys.platform.startswith("linux"):
+        try:
+            pids = [int(x) for x in os.listdir("/proc") if x.isdigit()]
+        except OSError:
+            return found
+        for pid in pids:
+            try:
+                with open(f"/proc/{pid}/environ", "rb") as handle:
+                    if needle.encode() in handle.read(1 << 20).split(b"\0"):
+                        found.add(pid)
+            except OSError:
+                continue
+        return found
+    try:
+        out = subprocess.run(["ps", "-Eww", "-u", str(os.getuid()), "-o", "pid=,command="], capture_output=True, text=True, timeout=15, check=False).stdout
+    except (OSError, subprocess.SubprocessError, AttributeError):
+        return found
+    for line in out.splitlines():
+        head, _, rest = line.strip().partition(" ")
+        if head.isdigit() and f" {needle}" in f" {rest}":
+            found.add(int(head))
+    return found
+
+
 def _ancestors() -> set[int]:
     mine = {os.getpid()}
     try:
@@ -113,10 +147,10 @@ def _descendants() -> set[int]:
     return seen
 
 
-def reap(folder: str, *, rounds: int = 3) -> list[int]:
-    """End every process of this user whose current folder is `folder` or below it (what a builder's shell left running: a command that called `setsid` and forked is not in the call's process group, and on
-    macOS no PID namespace ends it). SIGKILL, repeated up to `rounds` times because a process may fork before it dies; the host's own process and its parents are never touched. Returns the pids signalled.
-    Best effort and never raises: a process that changed folder is not found, which is why the host's reads refuse links as well (P139)."""
+def reap(folder: str, *, rounds: int = 3, token: str = "") -> list[int]:
+    """End every process of this user whose current folder is `folder` or below it, or whose environment carries the call's `token` (what a builder's shell left running: a command that called `setsid` and forked is not
+    in the call's process group, and on macOS no PID namespace ends it; one that moved to `/` is still found by the token, round 6). SIGKILL, repeated up to `rounds` times because a process may fork before it dies; the host's own process and its parents are never touched. Returns the pids signalled.
+    Best effort and never raises: a process that changed folder is found only by the token (when the program passed its environment on to the shell, which the real program has been shown to do only by test, not in a real call), which is why the host's reads refuse links as well (P139)."""
     done: list[int] = []
     try:
         if not folder or not os.path.isabs(str(folder)):            # "" would be the host's own current folder, and a relative name depends on it
@@ -126,7 +160,8 @@ def reap(folder: str, *, rounds: int = 3) -> list[int]:
             return done
         skip = _ancestors() | _descendants() | {0, 1}          # never the host, its parents or its own live children; a failure to read the table ends the whole attempt below
         for _ in range(max(1, rounds)):
-            hit = [pid for pid, cwd in _cwd_of_processes().items() if pid not in skip and _inside(cwd, base)]
+            marked = _with_token(token) if token else set()
+            hit = sorted({pid for pid, cwd in _cwd_of_processes().items() if pid not in skip and _inside(cwd, base)} | (marked - skip))
             if not hit:
                 break
             for pid in hit:

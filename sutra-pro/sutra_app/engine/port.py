@@ -117,6 +117,7 @@ class ToolGrant(BaseModel):
     # the word `Bash` (an ordinary run's grant holds `Bash` too, and its settings do not change).
     private_paths: tuple[str, ...] = ()
     confined_shell: bool = False
+    shell_token: str = ""      # D612 (round 6): set by the router for a call it gave a shell: a random token that the connector puts in the program's environment (`shell_sweep.TOKEN_ENV`), which a process the shell leaves running keeps, so `shell_sweep.reap` finds it by it even after it changed its folder
     shell_verdict: str = ""      # D612: set by the router when the gate was asked for a call: `offered` or the reason the shell was not (`shell_gate.REASONS`); the call's tool record carries it
     max_bytes: int = 0      # D612: the step's own byte limit for its folder (J2_AGENT_MAX_BYTES; 0 = not known): read by nothing today; the sweep does not remove a file for its size, the engine measures the folder after the call (a folder over the limit is a `limits` fault)
 
