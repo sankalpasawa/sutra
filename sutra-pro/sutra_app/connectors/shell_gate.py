@@ -45,8 +45,8 @@ def _now() -> float:
     return time.monotonic()
 
 
-# What the planted process is read with. It prints `seen` or `hidden` only after it really tried the read: any other failure ends it with no answer, which closes the gate. macOS: `sysctl` KERN_PROCARGS2 gives a
-# process's arguments and environment; Linux: `/proc/<pid>/environ`. A refusal (EPERM, EACCES) or an answer without the planted value is `hidden`.
+# What the planted process is read with. It prints `seen` or `hidden` only after it really tried the read: any other failure ends it with no answer, which closes the gate. A refusal (EPERM, EACCES)
+# or an answer without the planted value is `hidden`.
 _PEER_READER = r"""
 import errno, sys
 pid, mark = int(sys.argv[1]), sys.argv[2].encode()
@@ -55,7 +55,7 @@ got = b""
 if sys.platform == "darwin":
     import ctypes
     libc = ctypes.CDLL(None, use_errno=True)
-    mib, size = (ctypes.c_int * 3)(1, 49, pid), ctypes.c_size_t(0)      # CTL_KERN, KERN_PROCARGS2
+    mib, size = (ctypes.c_int * 3)(1, 49, pid), ctypes.c_size_t(0)
     if libc.sysctl(mib, 3, None, ctypes.byref(size), None, 0) == 0:
         room = ctypes.create_string_buffer(size.value)
         if libc.sysctl(mib, 3, room, ctypes.byref(size), None, 0) == 0:
