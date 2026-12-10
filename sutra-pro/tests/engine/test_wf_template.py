@@ -58,7 +58,7 @@ def test_l8_numbers_and_lists():
 def test_compile_gives_one_check_per_rule():
     cs = wt.compile_checks(T1, "W-1 template v1")
     assert len(cs) == 10 and {c["type"] for c in cs} == {"file-shape"}
-    assert all(c["target"] == "research.md" and c["template"] == "W-1 template v1" and c["text"] for c in cs)
+    assert all(c["target"] == "research.md" and c["tpl"] == "W-1 template v1" and c["text"] for c in cs)
 
 def test_norm_path():
     assert wt.norm_path("./a/b.md") == "a/b.md" and wt.norm_path("pulse_agent/r.md", "pulse_agent") == "r.md"
@@ -97,3 +97,42 @@ def test_a_from_that_is_a_list_or_dict_is_a_fault_not_a_crash():
 def test_a_string_writes_is_not_iterated_per_character():
     assert wt.required_files({"writes": "notes.md", "research": None}) == []
     assert wt.lint(T1, {**W1, "writes": "notes.md", "delivers": "12"}) == []
+
+
+# ---- final review fixes: L8 refuses a rule that could never run (I4), L2 paths (M1), L4 as the spec says (M3)
+def test_i4_l8_refuses_rules_that_could_never_run():
+    bad_rules = (
+        {"rule": "fields", "fields": [{"name": "id", "type": "uuid"}], "from": "goal"},
+        {"rule": "fields", "fields": [{"name": "id", "type": ["string"]}], "from": "goal"},
+        {"rule": "fields", "fields": [{"name": "mode", "type": "string", "enum": []}], "from": "goal"},
+        {"rule": "fields", "fields": [{"name": "mode", "type": "string", "enum": "a"}], "from": "goal"},
+        {"rule": "fields", "fields": [{"name": "mode", "type": "string", "enum": [["a"]]}], "from": "goal"},
+        {"rule": "block", "starts": 3, "from": "goal"},
+        {"rule": "values_cover", "column": ["Owner"], "values": ["x"], "from": "goal"},
+        {"rule": "heading", "text": 7, "level": 2, "from": "goal"},
+        {"rule": "min_words", "min": 1, "within": 2, "from": "goal"},
+    )
+    for rule in bad_rules:
+        fmt = "json" if rule["rule"] == "fields" else "markdown"
+        assert any(f.startswith("L8") for f in wt.rule_faults(rule, fmt)), rule
+    ok = {"rule": "fields", "fields": [{"name": "id", "type": "string"}, {"name": "n", "type": "integer", "enum": [1, 2]},
+                                       {"name": "x"}], "from": "goal"}
+    assert wt.rule_faults(ok, "json") == []
+
+
+def test_m1_l2_ignores_case_and_an_output_folder_prefix():
+    research = {**T1, "files": [{**T1["files"][0], "path": "Research.md"}]}
+    assert not any("L2" in f for f in wt.lint(research, W1))                                  # Research.md covers research.md
+    assert not any("L2" in f for f in wt.lint(research, {**W1, "writes": ["pulse_agent/research.md"]}))
+    prefixed = {**T1, "files": [{**T1["files"][0], "path": "pulse_agent/research.md"}]}
+    assert not any("L2" in f for f in wt.lint(prefixed, W1))
+    assert any("L2" in f and "notes.md" in f for f in wt.lint(research, {**W1, "writes": ["notes.md"]}))
+    assert wt.same_file("research.md", "RESEARCH.md") and not wt.same_file("research.md", "other/notes.md")
+
+
+def test_m3_l4_does_not_require_goal_or_approach():
+    rules = [r for r in T1["files"][0]["rules"] if r["from"] not in ("goal", "approach")]
+    t = {**T1, "files": [{**T1["files"][0], "rules": rules}]}
+    assert wt.lint(t, W1) == []                                       # goal and approach named by no rule: no fault
+    no_done = {**T1, "files": [{**T1["files"][0], "rules": [r for r in rules if r["from"] != "done_test"]}]}
+    assert any("L4" in f and "'done_test'" in f for f in wt.lint(no_done, W1))

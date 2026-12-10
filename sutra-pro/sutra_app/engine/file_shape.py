@@ -2,7 +2,7 @@
 
 Pure: reads text, returns {"actual", "pass", "evidence"}. It imports nothing from j2.py (the markdown heading rules
 are copies of j2.MD_HEADING, strip_md and md_sections). `pass` is True, False, or None when the check could not run
-(opened_this_run with no record of fetched pages). Python 3.9 syntax throughout.
+(opened_this_run with no record of fetched pages, or a malformed rule that raised). Python 3.9 syntax throughout.
 """
 import ast
 import fnmatch
@@ -57,7 +57,7 @@ def scope(text: str, within: Optional[str]) -> Optional[str]:
 
 
 # ---- urls
-_URL = re.compile(r"https?://[^\s>]+")
+_URL = re.compile(r"https?://[^\s>|\]\"']+")      # a table cell's `|`, a link's `]` and a quote end a URL
 
 
 def norm_url(u: str) -> str:
@@ -68,11 +68,11 @@ def norm_url(u: str) -> str:
 
 
 def urls_in(text: str) -> List[str]:
-    """Each http(s) URL, with trailing `.,;:)` and backticks stripped. A URL with an empty host or a `<` or `{` in it
-    is a placeholder and is skipped."""
+    """Each http(s) URL, ended by a space, `>`, `|`, `]` or a quote, with trailing `.,;:)`, backticks and markdown
+    emphasis (`*`, `_`) stripped. A URL with an empty host or a `<` or `{` in it is a placeholder and is skipped."""
     out = []
     for m in _URL.finditer(str(text)):
-        u = m.group(0).rstrip(".,;:)`")
+        u = m.group(0).rstrip(".,;:)`*_")
         if "<" in u or "{" in u:
             continue
         try:
@@ -244,33 +244,45 @@ def _r_urls(rule: dict, text: str, fetched: Optional[Set[str]]) -> Res:
     return len(urls), True, f"{len(urls)} URLs, all allowed" + (" and fetched" if rule.get("opened_this_run") else "")
 
 
+FIELD_TYPES = {"string": lambda v: isinstance(v, str),
+               "integer": lambda v: isinstance(v, int) and not isinstance(v, bool),
+               "number": lambda v: isinstance(v, (int, float)) and not isinstance(v, bool),
+               "boolean": lambda v: isinstance(v, bool),
+               "list": lambda v: isinstance(v, list),
+               "object": lambda v: isinstance(v, dict)}
+
+
+def _field_error(f: dict, data: dict) -> Optional[str]:
+    """What is wrong with one field `f` ({name, type, required, nullable, enum}) of the JSON object `data`, or None. Checked
+    by hand over the plain dict, so any name (`_id`, `model_config`, `schema`) is a field like another. An unknown `type`
+    raises KeyError (the rule is malformed: the check could not run)."""
+    name = f["name"]
+    ok = FIELD_TYPES[f.get("type", "string")]
+    if name not in data:
+        return f"{name}: field required" if f.get("required") else None
+    v = data[name]
+    if v is None:
+        return None if f.get("nullable") else f"{name}: null is not allowed"
+    enum = f.get("enum")
+    if enum:
+        if not any(v == e and type(v) is type(e) for e in enum):
+            return f"{name}: {v!r} is not one of {', '.join(repr(e) for e in enum)}"
+        return None
+    return None if ok(v) else f"{name}: {type(v).__name__} is not of type {f.get('type', 'string')}"
+
+
 def _r_fields(rule: dict, text: str) -> Res:
-    from typing import Literal, Optional as Opt, Union
-    from pydantic import StrictBool, StrictFloat, StrictInt, StrictStr, ValidationError, create_model
-    strict = {"string": StrictStr, "integer": StrictInt, "number": Union[StrictInt, StrictFloat],
-              "boolean": StrictBool, "list": list, "object": dict}
     try:
         data = json.loads(text)
     except ValueError as e:
         return None, False, f"not valid JSON: {e}"
     if not isinstance(data, dict):
         return None, False, "the JSON is not an object"
-    spec, defs = {}, {}
-    for f in _need(rule, "fields"):
-        t = strict[f.get("type", "string")]
-        if f.get("enum"):
-            t = Literal[tuple(f["enum"])]  # type: ignore
-        if f.get("nullable"):
-            t = Opt[t]  # type: ignore
-        spec[f["name"]] = (t, ... if f.get("required") else None)
-        defs[f["name"]] = f
-    model = create_model("FileShape", **spec)
-    try:
-        model.model_validate(data)
-    except ValidationError as e:
-        errs = [f"{'.'.join(str(p) for p in x['loc'])}: {x['msg']}" for x in e.errors()]
+    fields = _need(rule, "fields")
+    errs = [x for x in (_field_error(f, data) for f in fields) if x]
+    if errs:
         return len(errs), False, "; ".join(errs)
-    return 0, True, f"{len(defs)} fields checked"
+    return 0, True, f"{len(fields)} fields checked"
 
 
 def _r_defines(rule: dict, tree: ast.AST) -> Res:
@@ -333,8 +345,8 @@ def check(rule: dict, fmt: str, text: Optional[str], fetched: Optional[Set[str]]
                 actual, ok, ev = _r_urls(rule, body, fetched)
             else:
                 actual, ok, ev = (MARKDOWN_RULES.get(kind) or ANY_RULES[kind])(rule, body)
-    except Exception as e:  # a malformed rule fails with evidence, it never raises
-        return _fail(f"rule {kind} could not run: {type(e).__name__}: {e}")
+    except Exception as e:  # a malformed rule could not run: pass None with evidence, never a failure and never a raise
+        return {"actual": None, "pass": None, "evidence": f"rule {kind} could not run: {type(e).__name__}: {e}"}
     return {"actual": actual, "pass": ok, "evidence": ev}
 
 
@@ -363,4 +375,4 @@ def run(c: dict, root: str, fetched: Optional[Set[str]] = None) -> dict:
     text = raw.decode("utf-8", errors="replace")
     if "\ufffd" in text:
         return _fail(f"{target} is not UTF-8")
-    return check(c["rule"], c.get("format", "text"), text, fetched)
+    return check(c.get("rule"), c.get("format", "text"), text, fetched)

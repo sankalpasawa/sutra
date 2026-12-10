@@ -13580,7 +13580,7 @@ ITEM_WEIGHT, FACTOR_WEIGHT = 0.10, 0.08
         out.append(f"workflow {c} is on an inputs_from cycle")
 ''', r'''    if c := _cycle(wfs):
         out.append(f"workflow {c} is on an inputs_from cycle")
-    if wf_template.on():      # P152 (D628): each workflow's template, linted by code
+    if templates and wf_template.on():      # P152 (D628): each workflow's template, linted by code; only plan_goal's planning calls ask
         out += template_faults(p, goal)
 '''),
     Over("P152", "j2_realization.py", r'''            spec[n].update({k["id"]: ("done_test", ITEM_WEIGHT, k["question"]) for k in checklist if k["item"] in its and k["item"] not in skip})
@@ -13625,13 +13625,20 @@ def template_faults(p, goal):
 def drop_templates(plan, scores, spec, goal=None):
     """P152 (D628), after the last round: each workflow whose template still fails the lint, TP1 or TP2 loses it (template
     null). One that failed TP1 or TP2 is scored again from the same answers without them, so the judge can cost a template,
-    never a workflow. plan and scores are changed in place. Rows {"workflow", "reasons"}."""
+    never a workflow. A row still without one (no key, a value that is not an object, or null on a workflow that writes a
+    file) gets template null and the reason "template missing". plan and scores are changed in place. Rows {"workflow",
+    "reasons"}."""
     tp = {i for i, _, _, _ in TEMPLATE_QUESTIONS}
     out = []
     for w in lst(plan.get("workflows")):
-        if not isinstance(w, dict) or not isinstance(w.get("template"), dict):
+        if not isinstance(w, dict):
             continue
         n = w.get("name")
+        if not isinstance(w.get("template"), dict):      # no key, not an object, or null on a workflow that writes a file
+            if "template" not in w or w["template"] is not None or wf_template.required_files(w):
+                w["template"] = None
+                out.append({"workflow": n, "reasons": ["template missing"]})
+            continue
         old = scores.get(n) or {}
         failed = lst(old.get("failed"))
         notes = dict(zip(failed, lst(old.get("missing"))))
@@ -13939,6 +13946,8 @@ from . import wf_template, file_shape      # P152 (D628): Sutra's own modules, t
             self._save_tpl(wid, 1, {**t, "files": own}, src.get("name"), {})
             if isinstance(wf.get("how"), dict):
                 wf["how"]["template"] = label
+        elif checks and isinstance(wf.get("how"), dict):      # checked only against another workflow's template (a fix, a revision)
+            wf["how"]["template"] = checks[0]["tpl"]
 
     def _brief_template(self, w):
         """P152 (D628): what a builder's brief carries of its templates, rebuilt from its own file-shape checks so the brief and
@@ -13951,7 +13960,7 @@ from . import wf_template, file_shape      # P152 (D628): Sutra's own modules, t
         for a in w.get("atoms") or []:
             for c in (a.get("verification") or []) if isinstance(a, dict) else []:
                 if isinstance(c, dict) and c.get("type") == "file-shape":
-                    g = groups.setdefault(str(c.get("template") or ""), {})
+                    g = groups.setdefault(str(c.get("tpl") or ""), {})
                     g.setdefault(c.get("target"), {"path": c.get("target"), "format": c.get("format"), "rules": []})["rules"].append(c.get("rule"))
         if not groups:
             return None
@@ -13965,7 +13974,16 @@ from . import wf_template, file_shape      # P152 (D628): Sutra's own modules, t
 
     def _fetched_urls(self):
         """P152 (D628): the pages this run fetched, as file_shape.norm_url gives them: every WebFetch input url with ok true in the
-        tool calls of the call log. A URL reached only through a redirect, or logged cut to its length and hash, is not among them."""
+        tool calls of the call log. A URL reached only through a redirect, or logged cut to its length and hash, is not among them.
+        None when the builders have no fetch tool (builder tools off, plain documents, or a form whose tools or allowed tools hold no
+        WebFetch): then nothing is known of fetched pages, and opened_this_run could not run (pass None)."""
+        try:
+            bt = self._builder_tools()
+        except ValueError:      # a provider that can't give tools
+            bt = None
+        if bt is None or "WebFetch" not in (bt.get("tools") or []) \
+                or not any(str(x).split("(", 1)[0] == "WebFetch" for x in bt.get("allow") or []):
+            return None
         out = set()
         for row in self.call_log or []:
             tools = row.get("tools") if isinstance(row, dict) else None
@@ -14003,13 +14021,15 @@ from . import wf_template, file_shape      # P152 (D628): Sutra's own modules, t
         again until the file passes. A call that names no folder (a re-run after a corrected check) re-checks only the paths blamed
         on it. Then every templated path whose file-shape checks all passed in this call, owned or shared, gets the file's sha256
         stored in the record of the template version that passed, with its blame cleared, which keeps its place in the write order.
-        Returns the failed shared receipts."""
+        No shared-path pass runs in a wave (a member's build or _wave_join's re-checks): another member may be writing the file, so
+        the failure could be blamed on the wrong one. Returns the failed shared receipts."""
         if not wf_template.on():
             return []
         root, failed, done = self._tpl_root(w, folder), [], {}      # done: (label, path) -> every check passed
         ats = [a for a in w.get("atoms") or [] if isinstance(a, dict)]
         got = self._tpl_outputs(w)
-        if ats and got is not None and not got[0] and (atoms is None or any(x is ats[0] for x in atoms)):
+        wave = getattr(self, "wave_member", None) or getattr(self, "wave_members", None)      # a wave member, or _wave_join's re-checks
+        if ats and got is not None and not got[0] and not wave and (atoms is None or any(x is ats[0] for x in atoms)):
             fetched, a0 = self._fetched_urls(), ats[0]
             for p, r in self._tpl_records().items():
                 bl = r.get("blamed") or {}
@@ -14033,8 +14053,8 @@ from . import wf_template, file_shape      # P152 (D628): Sutra's own modules, t
         for a in atoms or ats:
             ver = [c for c in a.get("verification") or [] if isinstance(c, dict)]
             for c, r in zip(ver, a.get("results") or []):
-                if c.get("type") == "file-shape" and c.get("template") and (p := wf_template.norm_path(c.get("target"))):
-                    done[(str(c["template"]), p)] = done.get((str(c["template"]), p), True) and r.get("pass") is True
+                if c.get("type") == "file-shape" and c.get("tpl") and (p := wf_template.norm_path(c.get("target"))):
+                    done[(str(c["tpl"]), p)] = done.get((str(c["tpl"]), p), True) and r.get("pass") is True
         for (label, p), ok in done.items():
             m = re.fullmatch(r"(.+) template v(\d+)", label)
             rec = self._tpl_read(f"{m[1]}.json") if ok and m else None
@@ -14067,19 +14087,19 @@ from . import wf_template, file_shape      # P152 (D628): Sutra's own modules, t
             return a["verification"]
         olds = shape(old)
         for c in shape(a["verification"]):      # a corrected check that lost its label keeps the label of its file
-            if not c.get("template"):
-                c["template"] = next((o["template"] for o in olds if o.get("template") and o.get("target") == c.get("target")),
-                                     next((o["template"] for o in olds if o.get("template")), None))
+            if not c.get("tpl"):
+                c["tpl"] = next((o["tpl"] for o in olds if o.get("tpl") and o.get("target") == c.get("target")),
+                                     next((o["tpl"] for o in olds if o.get("tpl")), None))
         got = self._tpl_outputs(w)
         fw = bool(got and got[0])
         plan = {x.get("name"): x for x in j2_change._wfs((self.real or {}).get("plan") or {})}
         texts = dict(j2_realization.numbered(self.goal or {}))
         done_when = [texts.get(i, "") for i in range(1, max(texts, default=0) + 1)]
         ats = [x for x in w.get("atoms") or [] if isinstance(x, dict)]
-        labels = list(dict.fromkeys(str(c["template"]) for c in olds + shape(a["verification"]) if c.get("template")))
+        labels = list(dict.fromkeys(str(c["tpl"]) for c in olds + shape(a["verification"]) if c.get("tpl")))
         made, faults = [], []
         for label in labels:
-            mine = lambda xs: [c for c in shape(xs) if c.get("template") == label]      # noqa: E731
+            mine = lambda xs: [c for c in shape(xs) if c.get("tpl") == label]      # noqa: E731
             if mine(old) == mine(a["verification"]):
                 continue
             m = re.fullmatch(r"(.+) template v(\d+)", label)
@@ -14123,8 +14143,8 @@ from . import wf_template, file_shape      # P152 (D628): Sutra's own modules, t
         for label, now, wid, v, t, plan_name, shas in made:
             for x in ats:
                 for c in shape(a["verification"] if x is a else x.get("verification")):
-                    if c.get("template") == label:
-                        c["template"] = now
+                    if c.get("tpl") == label:
+                        c["tpl"] = now
             if isinstance(w.get("how"), dict) and w["how"].get("template") == label:
                 w["how"]["template"] = now
             self._save_tpl(wid, v, t, plan_name, shas)
@@ -14158,7 +14178,8 @@ from . import wf_template, file_shape      # P152 (D628): Sutra's own modules, t
 '''),
     Over("P152", "j2.py", r'''        elif t == "facts-present":
             facts = target if isinstance(target, list) else [target]
-''', r'''        elif t == "file-shape" and (bad := wf_template.rule_faults(c.get("rule"), c.get("format"))):      # P152 (D628)
+''', r'''        elif t == "file-shape" and (bad := ([] if isinstance(target, str) and target.strip() else ["its target must be a file path"])
+                                    + wf_template.rule_faults(c.get("rule"), c.get("format"))):      # P152 (D628)
             out.append(f"{lab} file-shape {bad[0]}")
         elif t == "facts-present":
             facts = target if isinstance(target, list) else [target]
@@ -14185,6 +14206,54 @@ from . import wf_template, file_shape      # P152 (D628): Sutra's own modules, t
 ''', r'''            else:
                 new["verification"] = self._template_v2(w, a, a.get("verification"), new["verification"])      # P152 (D628)
                 a["verification"] = new["verification"]
+'''),
+    # ---- review fixes: the template lint is opt-in (C1); proposal rows carry the template's files (I7)
+    Over("P152", "j2_realization.py", r'''def plan_faults(p, goal, items=None, types=None, documents=None, picked=False):      # picked: P147 (D616)
+''', r'''def plan_faults(p, goal, items=None, types=None, documents=None, picked=False, templates=False):      # picked: P147 (D616); templates: P152 (D628)
+''', supersedes=("P147",)),
+    Over("P152", "j2_realization.py", r'''    charter): the type list the deliverables are checked against."""
+    out = host_faults(p, goal)      # P82 (D504): a scheduler or tool the computer does not have
+''', r'''    charter): the type list the deliverables are checked against. templates (P152, D628): lint each workflow's template while
+    J2_WORKFLOW_TEMPLATES is on; only plan_goal's planning calls ask, so a change plan never faults on a template (its templates
+    are linted at registration)."""
+    out = host_faults(p, goal)      # P82 (D504): a scheduler or tool the computer does not have
+'''),
+    Over("P152", "j2_realization.py", r'''    def plan(self, goal, task, mock, types=None, documents=None, picked=False):      # picked: P147 (D616)
+        """A plan, sent back once with its faults named. Returns (plan, faults still open)."""
+        p = self.ask("adaptation", planner_system(), task, mock) or {}
+        faults = plan_faults(p, goal, types=types, documents=documents, picked=picked)
+''', r'''    def plan(self, goal, task, mock, types=None, documents=None, picked=False, templates=False):      # picked: P147 (D616); templates: P152 (D628)
+        """A plan, sent back once with its faults named. Returns (plan, faults still open)."""
+        p = self.ask("adaptation", planner_system(), task, mock) or {}
+        faults = plan_faults(p, goal, types=types, documents=documents, picked=picked, templates=templates)
+''', supersedes=("P147",)),
+    Over("P152", "j2_realization.py", r'''            f2 = plan_faults(p2, goal, types=types, documents=documents, picked=picked)
+''', r'''            f2 = plan_faults(p2, goal, types=types, documents=documents, picked=picked, templates=templates)
+''', supersedes=("P147",)),
+    Over("P152", "j2_realization.py", r'''    plan, faults = s.plan(goal, plan_task(goal, web, extra, types, writes), lambda: mocks["plan"](0), types, documents, picked)
+''', r'''    plan, faults = s.plan(goal, plan_task(goal, web, extra, types, writes), lambda: mocks["plan"](0), types, documents, picked,
+                          templates=True)      # P152 (D628): the first plan's templates are linted
+''', supersedes=("P147",)),
+    Over("P152", "j2_realization.py", r'''                             lambda: mocks["revise"](rnd), types, documents, picked)
+''', r'''                             lambda: mocks["revise"](rnd), types, documents, picked, templates=True)      # P152 (D628)
+''', supersedes=("P147",)),
+    Over("P152", "j2_realization.py", r'''             **({"writes": lst(w.get("writes"))} if lst(w.get("writes")) else {})} for w in go]      # writes: P56 (D472)
+    return rows, left
+''', r'''             **({"writes": lst(w.get("writes"))} if lst(w.get("writes")) else {})} for w in go]      # writes: P56 (D472)
+    if wf_template.on():      # P152 (D628): a row whose workflow holds a template writes its files, so the outputs match its paths
+        for row, w in zip(rows, go):
+            t = w.get("template")
+            if isinstance(t, dict):
+                paths = [e.get("path") for e in lst(t.get("files")) if isinstance(e, dict)]
+                files = [wf_template.norm_path(x) or x for x in lst(w.get("writes")) + paths + wf_template.required_files(
+                    {"research": w.get("research")}) if isinstance(x, str) and x.strip()]
+                if files:
+                    row["writes"] = list(dict.fromkeys(files))
+    return rows, left
+'''),
+    Over("P152", "j2.py", r'''                + ("A row's writes are among its outputs, by that file name. " if self.run_documents else "")
+''', r'''                + ("A row's writes are among its outputs, by that file name. "
+                   if self.run_documents or wf_template.on() else "")      # P152 (D628): a templated row carries writes
 '''),
 )
 # END TEMPLATE_EDITS
@@ -14297,7 +14366,7 @@ PATCH_NOTES = {
     "P150": "(D626; prompt-changing per D249 only while `J2_PARALLEL_BUILDERS` is 2 to 4, which no golden scenario sets: Coordination's role line and task line on running one at a time say instead that code starts up to N together) builders of one Coordination turn build together. `call` is `drive(_call_steps(...))`: everything but the model call runs on the engine thread and the call is yielded as an `_Ask`, so a call made one at a time is the call it was (its number is kept, `_log_call(call_no=)`); `_run_tools` is `drive(_run_tools_steps(...))`; `_build_workflow`'s start is `_build_start`. With waves on, `_turn_coordination` picks the wave (`_pick_wave`: the first ready workflow in Coordination's order, then each ready one it named in ready_now that does not conflict, up to the cap; general path only; a real run and a builder that wrote another's file run alone) and hands it to Priority, whose numeric check runs for each member (`_wave_envelope`: within limits charged and joined, over a limit left out and offered first on the next turn); `_turn_workflow_agent` runs a wave (`_run_wave`): each member's steps run in Coordination's order on the engine thread with its own state swapped in (`WAVE_CTX`), the round's calls run at once (one thread each, in a copy of the context; in mock mode the scripted reply is made first, one after another), the round's changed files are attributed (`waves.attribute`: owned, helper, sibling, shared, unowned, outside) and each member's call record reads its share (`wave_view` in `_tool_record`); a builder that wrote another's file fails that attempt (`BuilderToolFault` kind `sibling`) and builds alone after it; a budget stop starts no new call, settles the others and sends the unfinished members back to registered; checks that passed before a later round wrote are run again (`_wave_join`); failed members' hand-offs to Adaptation wait on their rows (`wave_pending`) and are taken one at a time, first by the wave and then at Coordination's turn; P28's repeat check runs for each member. The snapshot gains `wave` while one runs. Waves off (unset or 1): no wave, and every prompt is as before. P89's overlay of the model call is amended in place (the call is yielded), and so are P146's two overlays of `_run_tools` (its docstring is followed by `drive`, `_builder_call` and `_run_tools_steps`; the tools path's call is `_builder_call`). Review fixes (10 Dec 2026): only builders with a tools grant join a wave; every member's outputs stay claimed until the wave ends; a timed-out call's outside changes stay its own; a folder over a limit is the fault of the members that wrote in it; a wave member is done only on a build of its own (`built`; P107's guard is amended in place for that, one at a time it reads `self.sites` as before); a budget stop refunds the calls that never started and keeps the finished members' hand-offs; P28's stop takes its member's hand-off off the queue. Round-2 review fixes: with the cap below 2, or when Coordination did not name the first ready workflow, the wave is that one alone and no tools grant is prepared; an output written as an absolute path or a drive stays outside and runs alone; a wave member's task says what the other members write and that it writes only its own (`_wave_note`, empty one at a time; P144's overlay of the task's last line is amended in place for it); graph.json carries the wave building now (`live`), saved when its members start. Known limits, with the setting on: a budget stop or a write fault in one round can misread a sibling's state, a timed-out call's tool record is lost, a load refusal does not send a member alone, whole-folder limits and requirements errors can reach a member that did not cause them, and P28 counts only the members whose hand-off it sees.",
     "P151": "(D627; prompt-changing per D249 for every page run on the reply path, that is every golden scenario: no builder is told to write or follow a style guide, the state no longer carries `style_guide`, and Audit's prompt no longer carries `STYLE GUIDE`) the style guide is gone. A page run's first builder no longer writes one (the `first` rule of `_build_workflow`: its task text, the ```style block of its reply format, the `design` object of the artifact schema, `parse_style`, `style_css`, `STYLE_FMT`, `MOCK_STYLE` and `style_model` are deleted), so no section named `style` is put first in the page and no `style.json` is written; no later builder is told to follow one; `_dep_sections` and `_owner_note` no longer skip a section by the name `style`; the template router records no style-guide row; the atom rules no longer ask for element-count checks of the style guide's classes. `artifacts/types.json`: the website rubric item R-1 says the page uses the same fonts, colours, button and card styles throughout, not that it follows the style guide. A shared look is now an ordinary workflow Adaptation plans and the others name in their dependencies (an edge of graph.json, P149). Kept for runs made before: `self.style` (rehydrate reads style.json back), the snapshot's `style` and the summary's `style_guide` flag. The overlays of P87 (the builder's state keys), P137 (the reply path's text and the run's state) and P144 (the style-guide row of the template router, whose second overlay is removed) are amended in place where they wrote style-guide text. The engine's own copy of the website rubric (`RUBRIC`, R-1) and the mock playbook's advice no longer name a style guide.",
     "P149": "(D626; no model prompt changes) the workflow graph of a run: Sutra's own module `waves.py` (imported as `j2_waves`) builds `graph.json` (graph/1: one node per workflow with its run-relative outputs, `needs` edges from its dependencies by id, name or proposal id, `conflict` edges between workflows still to build whose outputs overlap or one of which runs alone, `revises` edges, each node's level and every cycle) after every save of workflows.json (`_save_graph`; a failure is an event, never a stop), with the cap the run runs with and every wave it ran; `_wave_outputs` puts the output folder in front of an output written relative to it. summary.json gains `waves` (`_waves_summary`): the cap, the waves the run ran, the builders that ran together, the seconds saved, and `waves.estimate` of its built workflows (builder seconds from calls.jsonl) for waves of 2 or its cap, whether waves were on or not.",
-    "P152": "(D628; prompt-changing per D249 only while J2_WORKFLOW_TEMPLATES=1, which no golden scenario sets: Adaptation's plan format gains a template per workflow, adaptation.md's TEMPLATES part, the judge's TP1 and TP2, and the builder's brief gains template) Adaptation writes a template for every workflow that writes files; code lints it, the judge asks whether it is enough, and code runs it against the real files after each builder attempt. Every change is behind `wf_template.on()` and is an `Over` entry in `TEMPLATE_EDITS`; the logic lives in Sutra's own `wf_template.py` and `file_shape.py` (imported, not vendored). `j2_realization.py`: `import wf_template`; `TEMPLATE_QUESTIONS` (TP1, weight 0.25, and TP2, 0.15, placed before `ITEM_WEIGHT`); `plan_faults` adds `template_faults` (new: a missing key, a null template on a workflow that writes a file, the lint L1 to L8); `drop_templates` (new: after the last round a template that still fails the lint, TP1 or TP2 is nulled with its reasons and the plan is scored again without those two questions, so the judge costs a template, never a workflow); `judge_spec` and `Session.judge` take `templates=False` and ask TP1 and TP2 for each row holding a template, only from `plan_goal`'s calls, never from the charter-change judge; `plan_fmt` gains the `template` key after `research`; `TEMPLATES_PART`, `TEMPLATES_MARK` and `planner_system` strip the TEMPLATES part of `adaptation.md` (between `<!-- TEMPLATES:START -->` and `<!-- TEMPLATES:END -->`) while the switch is off and only its marker lines while on; `plan_goal` runs `drop_templates` on a copy of the rows and scores and returns `templates_dropped` (only while on); `mock_plan` gives each mock row `template: None`; `mock_template` (new), called in `deliverable_mocks` and `default_mocks`, gives an offline row that writes a file the smallest template the lint passes. `agents/j2/adaptation.md`: the TEMPLATES part, before `<!-- PLANNING:END -->`. `j2.py`: `import wf_template, file_shape`; `_register` calls `_attach_template` once the workflow's atoms and how are final; new methods and constants `TPL_DIR`, `TPL_RULE`, `_tpl_key`, `_tpl_outputs`, `_tpl_read`, `_tpl_all`, `_tpl_records`, `_save_tpl`, `_attach_template` (lints the row's template, matches each entry to an output by its normalised path, saves `workflow_templates/<wid>.json` as v1, adds the checks to the first atom that expects the file), `_brief_template` (the brief's `template` line, built from the workflow's own attached `file-shape` checks), `_fetched_urls` (the ok `WebFetch` urls of the call log), `_tpl_root`, `_tpl_sha`, `_tpl_after_checks` (the shared-path pass by content hash, stored hashes, blame) and `_template_v2` (a corrected `file-shape` check makes the template v2 when it passes the lint, else v1 is kept with a warning; it returns the new checks untouched while off); module `run_check` runs `file-shape` through `file_shape.run`; `check_problems` and `_edit_rejected` accept `file-shape` only while on (`CHECK_TYPES` and the prompts are unchanged); `_run_checks.one_check` runs it with the run's fetched pages and `_run_checks` adds `_tpl_after_checks` before the count line; `_adaptation_atom_failed` calls `_template_v2` on a CHECK_WRONG correction; `_build_start` inserts `brief['template']`. One overlay of P152, the `_build_start` one, sits inside P150's text and is marked `supersedes=('P150',)`, though it removes nothing: it only splits P150's text to insert the brief's `template` line. Receipts gain the keys `shared` and `recheck` (`sutra_app/library/records.py`, `docs/schemas/receipt.v1.json`). The run keeps `workflow_templates/<wid>.json` and `how.template` reads `<wid> template v<n>`; with the switch off no key, folder or prompt byte changes (`record_engine_golden.py --check` passes without re-recording).",
+    "P152": "(D628; prompt-changing per D249 only while J2_WORKFLOW_TEMPLATES=1, which no golden scenario sets: Adaptation's plan format gains a template per workflow, adaptation.md's TEMPLATES part, the judge's TP1 and TP2, and the builder's brief gains template) Adaptation writes a template for every workflow that writes files; code lints it, the judge asks whether it is enough, and code runs it against the real files after each builder attempt. Every change is behind `wf_template.on()` and is an `Over` entry in `TEMPLATE_EDITS`; the logic lives in Sutra's own `wf_template.py` and `file_shape.py` (imported, not vendored). `j2_realization.py`: `import wf_template`; `TEMPLATE_QUESTIONS` (TP1, weight 0.25, and TP2, 0.15, placed before `ITEM_WEIGHT`); `plan_faults` adds `template_faults` (new: a missing key, a null template on a workflow that writes a file, the lint L1 to L8); `drop_templates` (new: after the last round a template that still fails the lint, TP1 or TP2 is nulled with its reasons and the plan is scored again without those two questions, so the judge costs a template, never a workflow); `judge_spec` and `Session.judge` take `templates=False` and ask TP1 and TP2 for each row holding a template, only from `plan_goal`'s calls, never from the charter-change judge; `plan_fmt` gains the `template` key after `research`; `TEMPLATES_PART`, `TEMPLATES_MARK` and `planner_system` strip the TEMPLATES part of `adaptation.md` (between `<!-- TEMPLATES:START -->` and `<!-- TEMPLATES:END -->`) while the switch is off and only its marker lines while on; `plan_goal` runs `drop_templates` on a copy of the rows and scores and returns `templates_dropped` (only while on); `mock_plan` gives each mock row `template: None`; `mock_template` (new), called in `deliverable_mocks` and `default_mocks`, gives an offline row that writes a file the smallest template the lint passes. `agents/j2/adaptation.md`: the TEMPLATES part, before `<!-- PLANNING:END -->`. `j2.py`: `import wf_template, file_shape`; `_register` calls `_attach_template` once the workflow's atoms and how are final; new methods and constants `TPL_DIR`, `TPL_RULE`, `_tpl_key`, `_tpl_outputs`, `_tpl_read`, `_tpl_all`, `_tpl_records`, `_save_tpl`, `_attach_template` (lints the row's template, matches each entry to an output by its normalised path, saves `workflow_templates/<wid>.json` as v1, adds the checks to the first atom that expects the file), `_brief_template` (the brief's `template` line, built from the workflow's own attached `file-shape` checks), `_fetched_urls` (the ok `WebFetch` urls of the call log), `_tpl_root`, `_tpl_sha`, `_tpl_after_checks` (the shared-path pass by content hash, stored hashes, blame) and `_template_v2` (a corrected `file-shape` check makes the template v2 when it passes the lint, else v1 is kept with a warning; it returns the new checks untouched while off); module `run_check` runs `file-shape` through `file_shape.run`; `check_problems` and `_edit_rejected` accept `file-shape` only while on (`CHECK_TYPES` and the prompts are unchanged); `_run_checks.one_check` runs it with the run's fetched pages and `_run_checks` adds `_tpl_after_checks` before the count line; `_adaptation_atom_failed` calls `_template_v2` on a CHECK_WRONG correction; `_build_start` inserts `brief['template']`. Final-review fixes: `plan_faults(..., templates=False)` and `Session.plan(..., templates=False)` lint the templates only when `plan_goal` passes `templates=True` (its first plan and each revise round), so `j2_change`'s calls never fault on a template; those overlays rewrite P147's lines and are marked `supersedes=('P147',)`; `drop_templates` also nulls a row still without a template object and names it with the reason `template missing`; `proposal_brief` gives a templated row `writes` (its writes, the template's paths, the file of `research.output`) and `_realization_plan`'s sentence on writes is shown while on; a `file-shape` check's label key is `tpl` (`wf_template.compile_checks`, read by `_brief_template`, `_tpl_after_checks` and `_template_v2`); `_fetched_urls` is None when the builders have no fetch tool (`_builder_tools()` None or raising, or no `WebFetch` in its tools or allow list), so `opened_this_run` could not run; `_tpl_after_checks` runs no shared pass in a wave (`wave_member` or `wave_members` set); `_attach_template` names the record's label in `how.template` for a fix checked only against another workflow's template; `check_problems` refuses a `file-shape` check whose target is not a non-empty string. Sutra's own files: `wf_template.same_file`, `FIELD_TYPES`, `OPTIONAL` and `TEXT_MAX`, `file_shape._field_error` and `FIELD_TYPES` (JSON fields by hand, no pydantic), `rehydrate.RUN_TREES` gains `workflow_templates`, and the library's `CheckTemplate` gains `file-shape` and `records.ROUTES` a `workflow_templates/<wid>.json` route (`run_file.object`). One overlay of P152, the `_build_start` one, sits inside P150's text and is marked `supersedes=('P150',)`, though it removes nothing: it only splits P150's text to insert the brief's `template` line. Receipts gain the keys `shared` and `recheck` (`sutra_app/library/records.py`, `docs/schemas/receipt.v1.json`). The run keeps `workflow_templates/<wid>.json` and `how.template` reads `<wid> template v<n>`; with the switch off no key, folder or prompt byte changes (`record_engine_golden.py --check` passes without re-recording).",
 }
 
 

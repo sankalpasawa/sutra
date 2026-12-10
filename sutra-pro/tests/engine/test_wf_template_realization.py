@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from sutra_app.engine import j2_realization, wf_template
+from sutra_app.engine import j2_change, j2_realization, wf_template
 
 T1 = json.loads((Path(__file__).parent / "fixtures" / "wf_template" / "template_w1.json").read_text(encoding="utf-8"))
 W1_RESEARCH = {"question": "How do the mail and chat services let an agent read a team's messages?",
@@ -74,7 +74,7 @@ def mocks_failing_tp1(goal, t):
 
 
 def test_the_fixture_plan_is_clean_with_the_switch_on(on, goal):
-    assert j2_realization.plan_faults(plan_with(T1, goal), goal) == []
+    assert j2_realization.plan_faults(plan_with(T1, goal), goal, templates=True) == []
 
 
 def test_off_changes_nothing_in_realization(monkeypatch, goal):
@@ -106,17 +106,78 @@ def test_on_the_offline_plan_has_null_templates_and_no_fault(on, goal):
 
 
 def test_on_a_missing_or_bad_template_is_a_plan_fault(on, goal):
+    faults = lambda p: j2_realization.plan_faults(p, goal, templates=True)      # noqa: E731  (plan_goal's planning calls)
     p = mock_plan_rows(goal)                       # rows without a "template" key
-    assert any("template is missing" in f for f in j2_realization.plan_faults(p, goal))
+    assert any("template is missing" in f for f in faults(p))
     p["workflows"][0]["research"] = copy.deepcopy(W1_RESEARCH)
     p["workflows"][0]["template"] = None
-    assert any("it writes research.md, so template cannot be null" in f for f in j2_realization.plan_faults(p, goal))
+    assert any("it writes research.md, so template cannot be null" in f for f in faults(p))
     p["workflows"][0]["template"] = {"schema": "workflow-template/1", "files": [], "unchecked": []}
-    assert any("L1" in f for f in j2_realization.plan_faults(p, goal))
+    assert any("L1" in f for f in faults(p))
     p["workflows"][0]["template"] = {**T1, "files": [{**T1["files"][0], "path": "notes.md"}]}       # research.md not covered
-    assert any("L2" in f and "research.md" in f for f in j2_realization.plan_faults(p, goal))
+    assert any("L2" in f and "research.md" in f for f in faults(p))
     p["workflows"][0]["template"] = "a template"
-    assert any("L1" in f for f in j2_realization.plan_faults(p, goal))
+    assert any("L1" in f for f in faults(p))
+
+
+def plan_after_drop(goal):
+    """The offline plan as a change finds it: the research workflow's template was dropped (null) and a placed row has no
+    template key."""
+    p = mock_plan_rows(goal)
+    for w in p["workflows"]:
+        w["template"] = None
+    p["workflows"][0]["research"] = copy.deepcopy(W1_RESEARCH)      # it writes research.md, its template null
+    p["workflows"][1].pop("template")
+    return p
+
+
+def test_c1_the_template_lint_is_opt_in(on, goal):
+    p = plan_after_drop(goal)
+    assert not any("template" in f for f in j2_realization.plan_faults(p, goal))
+    assert not any("template" in f for f in j2_realization.plan_faults(p, goal, items=[1]))      # the change path's call
+    assert any("template" in f for f in j2_realization.plan_faults(p, goal, templates=True))
+
+
+def test_c1_a_charter_change_does_not_replan_for_a_dropped_or_missing_template(on, goal):
+    p = plan_after_drop(goal)
+    new = {**goal, "done_when": goal["done_when"][:1]}      # item 2 removed: taken off its owner (A), no model call
+    rec = j2_change.plan_change(goal, new, p, [], log=lambda m: None)
+    assert not any("template" in f for f in rec["faults"]) and rec["replan"] is False
+
+
+def test_m6_a_row_still_without_a_template_after_the_last_round_is_named(on, goal):
+    p = plan_with(T1, goal)
+    p["workflows"][1].pop("template")                       # no key
+    p["workflows"][2]["template"] = "a template"            # not an object
+    rows = j2_realization.drop_templates(p, {}, {}, goal)
+    assert rows == [{"workflow": p["workflows"][1]["name"], "reasons": ["template missing"]},
+                    {"workflow": p["workflows"][2]["name"], "reasons": ["template missing"]}]
+    assert p["workflows"][1]["template"] is None and p["workflows"][2]["template"] is None
+    writer = plan_with(None, goal)                          # null on a workflow that writes research.md
+    assert j2_realization.drop_templates(writer, {}, {}, goal) == [{"workflow": writer["workflows"][0]["name"],
+                                                                     "reasons": ["template missing"]}]
+    assert j2_realization.drop_templates(plan_with(T1, goal), {}, {}, goal) == []      # T1 kept; the others null and write nothing
+
+
+def realization_result(p):
+    return {"plan": p, "held": {}, "scores": {}, "waiting_on_identity": [], "plan_confidence": 0.9}
+
+
+def test_i7_proposal_rows_carry_the_templates_paths_while_on(on, goal):
+    t = copy.deepcopy(T1)
+    t["files"].append({"path": "./Notes.md", "format": "text", "rules": [{"rule": "min_words", "min": 1, "from": "goal"}]})
+    p = plan_with(t, goal)
+    p["workflows"][0]["writes"] = ["summary.md"]
+    rows, _ = j2_realization.proposal_brief(realization_result(p))
+    first = next(r for r in rows if r["name"] == p["workflows"][0]["name"])
+    assert first["writes"] == ["summary.md", "research.md", "Notes.md"]      # existing writes, the template's paths, research.output
+    assert all("writes" not in r for r in rows if r is not first)            # a null template carries nothing
+
+
+def test_i7_off_proposal_rows_are_unchanged(monkeypatch, goal):
+    monkeypatch.delenv("J2_WORKFLOW_TEMPLATES", raising=False)
+    rows, _ = j2_realization.proposal_brief(realization_result(plan_with(T1, goal)))
+    assert all("writes" not in r for r in rows)
 
 
 def test_on_the_judge_asks_tp1_and_tp2_only_where_a_template_is(on, goal):

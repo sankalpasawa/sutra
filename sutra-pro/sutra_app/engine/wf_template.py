@@ -29,7 +29,11 @@ _LISTS = ("values", "columns", "names", "modules", "domains", "fields")
 _REQUIRED = {"heading": ("text", "level"), "block": ("starts",), "table": ("columns",),
              "values_cover": ("column", "values"), "contains_all": ("values",), "contains_none": ("values",),
              "fields": ("fields",), "defines": ("names",), "imports_none": ("modules",)}
+_STRINGS = ("starts", "column", "text", "within")
+FIELD_TYPES = ("string", "integer", "number", "boolean", "list", "object")
 _DELIVERS = re.compile(r"^delivers\s*:\s*(\d+)$", re.IGNORECASE)
+OPTIONAL = frozenset({"goal", "approach"})      # L4 does not require these two to be named (the spec's L4); a rule may still name them
+TEXT_MAX = 300      # a check's text, as the library's Check keeps it
 _DRIVE = re.compile(r"^[A-Za-z]:")
 
 TEMPLATE_FMT = ('"template": {"schema": "workflow-template/1", "files": [{"path": str, "format": '
@@ -91,6 +95,26 @@ def required_files(w: dict) -> List[str]:
     return list(dict.fromkeys(out))
 
 
+def same_file(a: str, b: str) -> bool:
+    """Two normalised paths name the same file: equal without regard to case, or equal once a leading folder (the output
+    folder) is stripped from the one that is named with it."""
+    x, y = a.lower(), b.lower()
+    return x == y or ("/" in x and x.split("/", 1)[1] == y) or ("/" in y and y.split("/", 1)[1] == x)
+
+
+def _field_fault(kind: str, f: object) -> Optional[str]:
+    """L8 for one field of a `fields` rule: an object with a `name`, a known `type`, and an `enum` of scalars when present."""
+    if not isinstance(f, dict) or not isinstance(f.get("name"), str) or not f["name"]:
+        return f"L8: rule {kind} 'fields' must be objects with a 'name'"
+    if f.get("type", "string") not in FIELD_TYPES:
+        return f"L8: rule {kind} field '{f['name']}' has type {f.get('type')!r}, not one of {', '.join(FIELD_TYPES)}"
+    enum = f.get("enum")
+    if enum is not None and (not isinstance(enum, list) or not enum
+                             or not all(isinstance(x, (str, int, float, bool)) for x in enum)):
+        return f"L8: rule {kind} field '{f['name']}' 'enum' must be a non-empty list of strings, numbers or booleans"
+    return None
+
+
 def _pattern_fault(label: str, pat: object) -> Optional[str]:
     if not isinstance(pat, str) or not re.sub(r"[\s*_`]+", "", pat):
         return f"L8: {label} must be a non-empty pattern"
@@ -102,7 +126,8 @@ def _pattern_fault(label: str, pat: object) -> Optional[str]:
 
 
 def rule_faults(rule: object, fmt: str) -> List[str]:
-    """L1 for one rule (a dict, a known type for its format, `from` a string) and L8 (numbers, lists, patterns)."""
+    """L1 for one rule (a dict, a known type for its format, `from` a string) and L8 (numbers, lists, patterns, the strings
+    `starts`, `column`, `text` and `within`, and each field of a `fields` rule), so a rule that passes can always run."""
     if not isinstance(rule, dict):
         return ["L1: a rule must be an object"]
     kind = rule.get("rule")
@@ -132,15 +157,17 @@ def rule_faults(rule: object, fmt: str) -> List[str]:
         if not isinstance(v, list) or not v:
             out.append(f"L8: rule {kind} '{key}' must be a non-empty list")
         elif key == "fields":
-            if not all(isinstance(f, dict) and isinstance(f.get("name"), str) and f["name"] for f in v):
-                out.append(f"L8: rule {kind} 'fields' must be objects with a 'name'")
+            out += list(dict.fromkeys(x for x in (_field_fault(kind, f) for f in v) if x))[:1]
         elif not all(isinstance(x, str) and x for x in v):
             out.append(f"L8: rule {kind} '{key}' must hold non-empty strings")
-    if kind == "heading" and rule.get("text") is not None:
+    for key in _STRINGS:
+        if rule.get(key) is not None and not isinstance(rule[key], str):
+            out.append(f"L8: rule {kind} '{key}' must be a string, not {type(rule[key]).__name__}")
+    if kind == "heading" and isinstance(rule.get("text"), str):
         f = _pattern_fault("heading text", rule["text"])
         if f:
             out.append(f)
-    if rule.get("within") is not None:
+    if isinstance(rule.get("within"), str):
         f = _pattern_fault("within", rule["within"])
         if f:
             out.append(f)
@@ -210,10 +237,10 @@ def lint(t: object, w: dict, done_when: Sequence[str] = ()) -> List[str]:
             faults.append(pre + f"L5: unchecked names '{u['from']}', which is not a field of the workflow")
     for need in required_files(w):
         n = norm_path(need)
-        if n is not None and n not in paths:
+        if n is not None and not any(same_file(n, q) for q in paths):      # case and an output-folder prefix ignored
             faults.append(pre + f"L2: the workflow writes {n}, which the template does not cover")
     for key in fields:
-        if key not in named:
+        if key not in named and key not in OPTIONAL:
             faults.append(pre + f"L4: field '{key}' is checked by no rule and is not listed under 'unchecked'")
     return faults
 
@@ -269,11 +296,13 @@ def describe(rule: dict) -> str:
 
 
 def compile_checks(t: dict, label: str) -> List[dict]:
-    """One file-shape check per rule of a clean template."""
+    """One file-shape check per rule of a template that passed the lint. Its label is under `tpl` (a check holding
+    `template` is the library's own shape), and its text is at most TEXT_MAX characters."""
     out = []
     for f in t.get("files") or []:
         path = norm_path(f.get("path")) or str(f.get("path"))
         for r in f.get("rules") or []:
+            text = path + ": " + describe(r)
             out.append({"type": "file-shape", "target": path, "format": f.get("format"), "rule": r,
-                        "text": path + ": " + describe(r), "template": label})
+                        "text": text if len(text) <= TEXT_MAX else text[:TEXT_MAX - 3] + "...", "tpl": label})
     return out

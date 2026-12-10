@@ -89,3 +89,56 @@ def test_run_refuses_a_path_outside_the_root(tmp_path):
 def test_min_words_maximum_key_is_max_words():
     assert fs.check({"rule": "min_words", "min": 1, "max_words": 2}, "text", "one two three")["pass"] is False
     assert fs.check({"rule": "min_words", "min": 1, "max_words": 3}, "text", "one two three")["pass"] is True
+
+
+# ---- final review fixes: a malformed rule could not run (I4), URL ends (M2), JSON fields by hand (M4), the deferred tests
+def test_i4_a_malformed_rule_could_not_run_and_never_fails():
+    r = fs.check({"rule": "fields", "fields": [{"name": "id", "type": "uuid"}]}, "json", '{"id": "x"}')
+    assert r["pass"] is None and r["evidence"].startswith("rule fields could not run: ")
+    r = fs.check({"rule": "heading", "level": 2}, "markdown", "## A\n")             # no text
+    assert r["pass"] is None and r["evidence"].startswith("rule heading could not run: ")
+    r = fs.run({"type": "file-shape", "target": "a.md", "format": "text"}, ".")      # no rule at all: no KeyError
+    assert r["pass"] is False
+
+
+def test_an_unknown_rule_fails_with_evidence():
+    r = fs.check({"rule": "yaml_keys"}, "text", "x")
+    assert r["pass"] is False and r["evidence"] == "unknown rule yaml_keys"
+
+
+def test_a_within_that_no_heading_matches_fails():
+    r = fs.check({"rule": "min_words", "min": 1, "within": "Findings"}, "markdown", "## Other\nwords here\n")
+    assert r["pass"] is False and r["evidence"] == "no heading matching 'Findings'"
+
+
+def test_a_rule_of_another_format_fails():
+    r = fs.check({"rule": "defines", "names": ["f"]}, "markdown", "def f(): pass\n")
+    assert r["pass"] is False and r["evidence"] == "rule defines does not apply to format markdown"
+
+
+def test_parse_errors_name_what_did_not_parse():
+    r = fs.check({"rule": "defines", "names": ["f"]}, "python", "def (:\n")
+    assert r["pass"] is False and r["evidence"].startswith("python does not parse: ")
+    r = fs.check({"rule": "fields", "fields": [{"name": "id"}]}, "json", "{not json")
+    assert r["pass"] is False and r["evidence"].startswith("not valid JSON: ")
+
+
+def test_m2_a_url_ends_at_a_cell_a_bracket_or_a_quote_and_loses_emphasis():
+    assert fs.urls_in("**https://docs.slack.dev/a**") == ["https://docs.slack.dev/a"]
+    assert fs.urls_in("| https://docs.slack.dev/a|x |") == ["https://docs.slack.dev/a"]
+    assert fs.urls_in("[x](https://docs.slack.dev/a] 'https://b.dev/c' \"https://c.dev/d\" _https://d.dev/e_") == \
+        ["https://docs.slack.dev/a", "https://b.dev/c", "https://c.dev/d", "https://d.dev/e"]
+
+
+def test_m4_json_fields_any_name_and_strict_types():
+    rule = {"rule": "fields", "fields": [{"name": "_id", "type": "string", "required": True},
+                                         {"name": "model_config", "type": "object", "required": True},
+                                         {"name": "schema", "type": "integer"}, {"name": "n", "type": "number"},
+                                         {"name": "on", "type": "boolean", "nullable": True}]}
+    assert fs.check(rule, "json", '{"_id": "x", "model_config": {}, "schema": 1, "n": 1.5, "on": null}')["pass"] is True
+    r = fs.check(rule, "json", '{"model_config": {}}')
+    assert r["pass"] is False and "_id: field required" in r["evidence"]
+    r = fs.check(rule, "json", '{"_id": "x", "model_config": [], "schema": true, "n": "1", "on": 1}')
+    assert r["pass"] is False and all(k in r["evidence"] for k in ("model_config", "schema", "n:", "on:")) and r["actual"] == 4
+    r = fs.check({"rule": "fields", "fields": [{"name": "k", "enum": [1, 2]}]}, "json", '{"k": true}')
+    assert r["pass"] is False and "k:" in r["evidence"]

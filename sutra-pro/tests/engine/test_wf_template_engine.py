@@ -48,9 +48,15 @@ def plain_atom(aid):
             "verification": [{"type": "file-exists", "target": "research.md", "text": "research.md exists"}]}
 
 
-def general_run_with_w1(j2, dir, *, atoms=1, file_atom=0, path="research.md", template=T1, dropped=(), general=True, file_wf=False):
-    """A run on the general path (output folder `pulse_agent`) whose realization plan holds W-1's row, and W-1 as registered."""
+FETCH_TOOLS = {"tools": ["Read", "Write", "WebFetch"], "allow": ["Read", "Write", "WebFetch(domain:*)"]}
+
+
+def general_run_with_w1(j2, dir, *, atoms=1, file_atom=0, path="research.md", template=T1, dropped=(), general=True, file_wf=False,
+                        tools=FETCH_TOOLS):
+    """A run on the general path (output folder `pulse_agent`) whose realization plan holds W-1's row, and W-1 as registered. Its
+    builders have `tools` (a fetch tool by default; None: builder tools off)."""
     run = j2.J2Run(run_dir=dir)
+    run._builder_tools = lambda: tools
     run._out_rel = lambda: "pulse_agent"
     run._general = lambda: general
     run._file_wf = lambda w: file_wf
@@ -84,8 +90,8 @@ def other_general_wf(run, wid, outputs):
 
 
 def looser_with_label(checks, label):
-    """`checks`, with each file-shape check's template set to `label`."""
-    return [{**c, "template": label} if c.get("type") == "file-shape" else c for c in checks]
+    """`checks`, with each file-shape check's template label (`tpl`) set to `label`."""
+    return [{**c, "tpl": label} if c.get("type") == "file-shape" else c for c in checks]
 
 
 def shape_checks(wf):
@@ -106,7 +112,7 @@ def test_on_w1_gets_its_ten_checks_label_and_file(j2, tmp_path, on):
     run, wf, row = general_run_with_w1(j2, tmp_path)            # wf["id"] == "W-1", outputs ["pulse_agent/research.md"]
     run._attach_template(wf, row)
     shape = shape_checks(wf)
-    assert len(shape) == 10 and {c["template"] for c in shape} == {"W-1 template v1"}
+    assert len(shape) == 10 and {c["tpl"] for c in shape} == {"W-1 template v1"}
     assert wf["how"]["template"] == "W-1 template v1"
     rec = json.loads((Path(run.dir) / "workflow_templates" / "W-1.json").read_text(encoding="utf-8"))
     assert rec["version"] == 1 and rec["plan"] == row["name"] and rec["template"]["files"][0]["path"] == "research.md"
@@ -171,7 +177,7 @@ def test_a_fix_of_a_templated_path_is_checked_against_that_template(j2, tmp_path
     fix = {**copy.deepcopy(wf), "id": "W-20", "name": "fix-research", "atoms": [plain_atom("W-20.a1")]}
     run._attach_template(fix, {})                                 # no plan row, same output path
     assert sum(c["type"] == "file-shape" for c in fix["atoms"][0]["verification"]) == 10
-    assert {c["template"] for c in fix["atoms"][0]["verification"] if c["type"] == "file-shape"} == {"W-1 template v1"}
+    assert {c["tpl"] for c in fix["atoms"][0]["verification"] if c["type"] == "file-shape"} == {"W-1 template v1"}
     assert not (Path(run.dir) / "workflow_templates" / "W-20.json").exists()
 
 
@@ -184,7 +190,7 @@ def test_a_fix_named_after_the_planned_workflow_keeps_the_newest_version(j2, tmp
     fix = {**copy.deepcopy(wf), "id": "W-20", "name": "Fix " + row["name"], "atoms": [plain_atom("W-20.a1")]}
     run._attach_template(fix, {})                                 # found in the plan through _plan_name, but W-1 v2 is newer
     shape = shape_checks(fix)
-    assert len(shape) == 9 and {c["template"] for c in shape} == {"W-1 template v2"}
+    assert len(shape) == 9 and {c["tpl"] for c in shape} == {"W-1 template v2"}
 
 
 def test_the_records_keep_the_highest_version_of_each_path(j2, tmp_path, on):
@@ -219,8 +225,8 @@ def test_the_helpers_for_the_check_run():
     urls = [c["input"]["url"] for c in rows["tools"]["calls"]]
     assert "https://docs.slack.dev/reference/methods/conversations.replies" in urls and all(c["ok"] for c in rows["tools"]["calls"])
     assert not any(u.endswith(("`", ".", "|")) for u in urls)
-    checks = [{"type": "file-shape", "template": "W-1 template v1"}, {"type": "file-exists"}]
-    assert looser_with_label(checks, "W-1 template v2") == [{"type": "file-shape", "template": "W-1 template v2"}, {"type": "file-exists"}]
+    checks = [{"type": "file-shape", "tpl": "W-1 template v1"}, {"type": "file-exists"}]
+    assert looser_with_label(checks, "W-1 template v2") == [{"type": "file-shape", "tpl": "W-1 template v2"}, {"type": "file-exists"}]
 
 
 def test_a_change_row_with_its_own_template_wins_over_the_record(j2, tmp_path, on):
@@ -231,14 +237,14 @@ def test_a_change_row_with_its_own_template_wins_over_the_record(j2, tmp_path, o
     w21 = {**copy.deepcopy(wf), "id": "W-21", "name": "rewrite-research", "atoms": [plain_atom("W-21.a1")]}
     run._attach_template(w21, change_row)
     shape = shape_checks(w21)
-    assert len(shape) == 11 and {c["template"] for c in shape} == {"W-21 template v1"}
+    assert len(shape) == 11 and {c["tpl"] for c in shape} == {"W-21 template v1"}
     assert w21["how"]["template"] == "W-21 template v1"
     assert (Path(run.dir) / "workflow_templates" / "W-21.json").exists()
     recs = run._tpl_records()
     assert recs["research.md"]["wid"] == "W-21" and recs["research.md"]["seq"] == 2
     fix = {**copy.deepcopy(wf), "id": "W-22", "name": "Fix " + row["name"], "atoms": [plain_atom("W-22.a1")]}
     run._attach_template(fix, {})                                 # a _plan_name fix takes the newest record (W-21's)
-    assert {c["template"] for c in shape_checks(fix)} == {"W-21 template v1"} and len(shape_checks(fix)) == 11
+    assert {c["tpl"] for c in shape_checks(fix)} == {"W-21 template v1"} and len(shape_checks(fix)) == 11
     assert not (Path(run.dir) / "workflow_templates" / "W-22.json").exists()
 
 
@@ -377,7 +383,7 @@ def test_a_corrected_template_check_makes_v2_and_a_bad_one_keeps_v1(j2, tmp_path
     old = copy.deepcopy(a["verification"])
     looser = [dict(c, rule={**c["rule"], "min_rows": 2}) if c.get("rule", {}).get("rule") == "table" else c for c in old]
     run._template_v2(wf, a, old, looser)
-    assert {c["template"] for c in a["verification"] if c["type"] == "file-shape"} == {"W-1 template v2"}
+    assert {c["tpl"] for c in a["verification"] if c["type"] == "file-shape"} == {"W-1 template v2"}
     assert wf["how"]["template"] == "W-1 template v2"
     assert json.loads((Path(run.dir) / "workflow_templates" / "W-1.json").read_text(encoding="utf-8"))["version"] == 2
     broken = [dict(c, rule={**c["rule"], "min_rows": -1}) if c.get("rule", {}).get("rule") == "table" else c for c in a["verification"]]
@@ -516,7 +522,7 @@ def test_adaptation_check_wrong_on_a_template_check_makes_v2(j2, tmp_path, on):
                                 "verification": looser}
     run._adaptation_atom_failed({"wid": "W-1", "atoms": [a["id"]], "attempt": 3})
     assert wf["how"]["template"] == "W-1 template v2"
-    assert {c["template"] for c in a["verification"] if c["type"] == "file-shape"} == {"W-1 template v2"}
+    assert {c["tpl"] for c in a["verification"] if c["type"] == "file-shape"} == {"W-1 template v2"}
     assert [r["min_rows"] for c in a["verification"] if c["type"] == "file-shape" and (r := c["rule"])["rule"] == "table"] == [2]
 
 
@@ -625,3 +631,122 @@ def test_a_refused_v2_puts_the_old_checks_back_where_they_were(j2, tmp_path, on)
               else dict(c, text="research.md is there") if c["type"] == "file-exists" else c for c in old]
     run._template_v2(wf, a, old, broken)
     assert a["verification"] == old[:5] + [dict(exists, text="research.md is there")] + old[6:]
+
+
+# ---- final review fixes: the record gate (I2), no fetch tool (I5), waves (I6), proposal writes (I7), M5, M7
+RECORDS = Path(__file__).resolve().parents[1] / "library" / "fixtures" / "records"
+
+
+def _gate_both_modes(name, data):
+    """The record gate passes the file: log mode gives no record_warning, strict mode does not raise (RecordRejected on a violation
+    or on a file not in the catalogue)."""
+    from sutra_app.library import records
+    got = records.gate_record(name, data, mode="log")
+    assert not isinstance(got, list), got
+    records.gate_record(name, data, mode="strict")
+
+
+def test_i2_workflows_json_with_file_shape_checks_and_the_record_pass_the_gate(j2, tmp_path, on, monkeypatch):
+    monkeypatch.setenv("SUTRA_RECORDS", "strict")
+    run, wf, row = general_run_with_w1(j2, tmp_path)
+    run._attach_template(wf, row)                                   # writes workflow_templates/W-1.json through save()
+    rows = json.loads((RECORDS / "20261118-110800-0c75.workflows.json").read_text(encoding="utf-8"))
+    rows[0]["atoms"][0]["verification"] += shape_checks(wf)        # a registered row as J2 writes it, with its template's checks
+    run.save("workflows.json", rows)
+    saved = json.loads((Path(run.dir) / "workflows.json").read_text(encoding="utf-8"))
+    assert all("tpl" in c and "template" not in c for c in shape_checks(wf))
+    _gate_both_modes("workflows.json", saved)
+    _gate_both_modes("workflow_templates/W-1.json", _record(run))
+
+
+def test_i2_the_library_maps_a_file_shape_check():
+    from sutra_app.library.workflow import check_fields_from_j2
+    from sutra_app.library.atom import Check
+    from sutra_app.engine import wf_template
+    for c in wf_template.compile_checks(T1, "W-1 template v1"):
+        made = Check(**check_fields_from_j2(c))
+        assert made.template == "file-shape" and made.args == ["research.md"] and made.text == c["text"]
+    long_rule = {"rule": "contains_all", "values": ["a fairly long value"] * 40, "from": "goal"}
+    (c,) = wf_template.compile_checks({"files": [{"path": "r.md", "format": "text", "rules": [long_rule]}]}, "W-1 template v1")
+    assert len(c["text"]) == 300 and Check(**check_fields_from_j2(c)).text == c["text"]
+
+
+def test_i5_no_fetch_tool_means_opened_this_run_could_not_run(j2, tmp_path, on):
+    url_rule = next(r for r in T1["files"][0]["rules"] if r["rule"] == "urls")
+    for tools in (None, {"tools": ["Read", "Write"], "allow": ["Read", "Write"]}, {"tools": ["WebFetch"], "allow": ["Read"]}):
+        run, wf, row = general_run_with_w1(j2, tmp_path / str(len(str(tools))), tools=tools)
+        run._attach_template(wf, row)
+        folder = Path(run.dir) / "pulse_agent"; folder.mkdir(parents=True, exist_ok=True)
+        (folder / "research.md").write_text(W1_TEXT, encoding="utf-8")
+        run.call_log.append(fetch_rows(W1_TEXT))
+        assert run._fetched_urls() is None, tools
+        one = [c for c in shape_checks(wf) if c["rule"] == url_rule]
+        run._run_checks(wf, 1, "", atoms=[{**wf["atoms"][0], "verification": one}], folder=str(folder))
+        assert [r["pass"] for r in run.receipts if r["type"] == "file-shape"] == [None], tools
+    run, wf, row = general_run_with_w1(j2, tmp_path / "fetch")
+    run.call_log.append(fetch_rows(W1_TEXT))
+    assert run._fetched_urls()                                      # a fetch tool: the run's own fetches
+
+
+def test_i5_a_provider_that_cannot_give_tools_is_no_fetch_tool(j2, tmp_path, on):
+    run, wf, row = general_run_with_w1(j2, tmp_path)
+
+    def refuse():
+        raise ValueError("no tools here")
+    run._builder_tools = refuse
+    assert run._fetched_urls() is None
+
+
+def test_i6_a_wave_has_no_shared_pass(j2, tmp_path, on):
+    for flag in ("wave_member", "wave_members"):
+        run, w1, row = general_run_with_w1(j2, tmp_path / flag)
+        run._attach_template(w1, row)
+        folder = Path(run.dir) / "pulse_agent"; folder.mkdir(parents=True, exist_ok=True)
+        (folder / "research.md").write_text(W1_TEXT, encoding="utf-8")
+        run.call_log.append(fetch_rows(W1_TEXT))
+        assert not run._run_checks(w1, 1, "", folder=str(folder))           # passes; its sha is stored
+        w2 = other_general_wf(run, "W-2", outputs=["pulse_agent/notes.md"])
+        (folder / "research.md").write_text("TODO\n", encoding="utf-8")     # another member broke W-1's file
+        setattr(run, flag, True if flag == "wave_member" else [{"id": "W-1"}, {"id": "W-2"}])
+        run._run_checks(w2, 1, "", folder=str(folder))
+        assert not [r for r in run.receipts if r.get("shared")], flag
+        assert "blamed" not in _record(run)
+        setattr(run, flag, None)                                         # one at a time again: the shared pass runs
+        assert [r for r in run._run_checks(w2, 2, "", folder=str(folder)) if r.get("shared")]
+
+
+def test_i7_the_proposal_says_writes_are_outputs_while_on(j2, tmp_path, monkeypatch):
+    from test_wf_template_realization import GOAL, plan_with
+    sentence = "A row's writes are among its outputs, by that file name. "
+
+    def proposal():
+        run = j2.J2Run(run_dir=tmp_path / str(os.environ.get("J2_WORKFLOW_TEMPLATES")))
+        run.real = {"plan": plan_with(T1, GOAL), "held": {}, "scores": {}, "waiting_on_identity": [], "plan_confidence": 0.9}
+        run.real_summary = {}
+        assert run.run_documents == []                               # a run without documents
+        return run._realization_plan({"why": ""})
+    monkeypatch.delenv("J2_WORKFLOW_TEMPLATES", raising=False)
+    off = proposal()
+    assert sentence not in off and '"writes"' not in off
+    monkeypatch.setenv("J2_WORKFLOW_TEMPLATES", "1")
+    on_text = proposal()
+    assert sentence in on_text and '"writes": ["research.md"]' in on_text
+
+
+def test_m5_a_file_shape_check_needs_a_file_path_as_its_target(j2, on):
+    rule = {"rule": "min_words", "min": 1, "from": "goal"}
+    for target in (None, "", "  ", ["r.md"], 3):
+        atom = {"verification": [{"type": "file-shape", "target": target, "format": "text", "text": "words", "rule": rule}]}
+        assert any("file-shape its target must be a file path" in p for p in j2.check_problems(atom, "", types=("file-exists",))), target
+    ok = {"verification": [{"type": "file-shape", "target": "r.md", "format": "text", "text": "words", "rule": rule}]}
+    assert not any("file-shape" in p for p in j2.check_problems(ok, "", types=("file-exists",)))
+
+
+def test_m7_a_fix_checked_only_against_another_template_names_its_label(j2, tmp_path, on):
+    run, wf, row = general_run_with_w1(j2, tmp_path)
+    run._attach_template(wf, row)
+    fix = {**copy.deepcopy(wf), "id": "W-20", "name": "fix-research", "atoms": [plain_atom("W-20.a1")],
+           "how": model_choice.how("analyze", "judge", "r", [], True)}
+    assert fix["how"]["template"] == "none"
+    run._attach_template(fix, {})                                   # no plan row: W-1's template checks its file
+    assert fix["how"]["template"] == "W-1 template v1"

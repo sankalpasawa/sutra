@@ -34,10 +34,10 @@ def said(vs, code, *words):
 
 # ---- the 28 names --------------------------------------------------------------------------------------------------------
 
-def test_there_are_28_check_names_fourteen_old_and_fourteen_from_the_registry():
-    assert len(CHECK_NAMES) == 28 and len(set(CHECK_NAMES)) == 28
-    assert CHECK_NAMES[:14] == (*PLUGIN_CHECKS, *J2_CHECKS) and CHECK_NAMES[14:] == REGISTRY_CHECKS
-    assert len(PLUGIN_CHECKS) == 3 and len(J2_CHECKS) == 11 and len(REGISTRY_CHECKS) == 14     # the agent form's two (D430)
+def test_there_are_29_check_names_fifteen_old_and_fourteen_from_the_registry():
+    assert len(CHECK_NAMES) == 29 and len(set(CHECK_NAMES)) == 29
+    assert CHECK_NAMES[:15] == (*PLUGIN_CHECKS, *J2_CHECKS) and CHECK_NAMES[15:] == REGISTRY_CHECKS
+    assert len(PLUGIN_CHECKS) == 3 and len(J2_CHECKS) == 12 and len(REGISTRY_CHECKS) == 14     # the agent form's two (D430), file-shape (D628)
     assert get_args(CheckTemplate) == CHECK_NAMES
 
 
