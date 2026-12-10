@@ -12268,8 +12268,179 @@ def write_files(files):
 '''),
 # END GENERATED P146 j2.py
 )
+
+
+# P147 (D616, SUT-70): a brief that reads the Requester's own accounts lands on a deliverable whose form runs a program, or the
+# Requester is asked. Overlays, laid over the finished text of everything above (the code they change is P81's and P56's).
+REAL_DATA_FORM_EDITS = (
+    Over("P147", "j2_types.py", r'''
+def templated_form(form, path=None):
+''', r'''
+def runs(form, path=None):
+    """P147 (D616): True when the form has a test runner (types.json `test_runner`): a run of it can run a program, so it can read
+    the Requester's own accounts."""
+    return isinstance(form, str) and bool((forms(path).get(form) or {}).get("test_runner"))
+
+
+def templated_form(form, path=None):
+'''),
+    Over("P147", "j2_realization.py", r'''
+def plan_faults(p, goal, items=None, types=None, documents=None):
+    """What a plan breaks: [] when it follows the Realization and Certainty sections. Each fault names what to fix.
+''', r'''
+def plan_faults(p, goal, items=None, types=None, documents=None, picked=False):      # picked: P147 (D616)
+    """What a plan breaks: [] when it follows the Realization and Certainty sections. Each fault names what to fix.
+'''),
+    Over("P147", "j2_realization.py", r'''    if not wfs:
+        return out + ["workflows is empty"] + (deliverable_faults(p, types) if types is not None else [])
+
+''', r'''    if not wfs:
+        return out + ["workflows is empty"] + (deliverable_faults(p, types, picked) if types is not None else [])
+
+'''),
+    Over("P147", "j2_realization.py", r'''                       "handling")
+    return (out + certainty_faults(p) + (deliverable_faults(p, types) if types is not None else [])
+            + document_faults(p, documents or []))      # P56 (D472)
+''', r'''                       "handling")
+    return (out + certainty_faults(p) + (deliverable_faults(p, types, picked) if types is not None else [])
+            + document_faults(p, documents or []))      # P56 (D472)
+'''),
+    Over("P147", "j2_realization.py", r'''
+def deliverable_faults(p, types):
+    """What the choice breaks: no deliverable, a name not in the type list, a needed type left out or put after the
+    type that needs it, a workflow serving no deliverable, a deliverable no workflow serves (R4)."""
+    by = {t["name"]: t for t in types}
+''', r'''
+def deliverable_faults(p, types, picked=False):
+    """What the choice breaks: no deliverable, a name not in the type list, a needed type left out or put after the
+    type that needs it, a workflow serving no deliverable, a deliverable no workflow serves (R4), a brief that needs the
+    Requester's real data with no deliverable whose form runs (P147, D616; not when the Requester picked the type: picked)."""
+    by = {t["name"]: t for t in types}
+'''),
+    Over("P147", "j2_realization.py", r'''    out += [f"R4: deliverable {n} has no workflow that serves it" for n in names if (n in by or n in new) and n not in serves]
+    return out
+''', r'''    out += [f"R4: deliverable {n} has no workflow that serves it" for n in names if (n in by or n in new) and n not in serves]
+    # P147 (D616): a brief that reads the Requester's own accounts needs a deliverable whose form runs a program. Code reads only the
+    # plan's needs_real_data and each form's test_runner. A start-page pick (picked) is not faulted: the Requester is asked (j2.py).
+    if p.get("needs_real_data") is True and llm.tools_on() and not picked:
+        form = {**{n: spec.get("form") for n, spec in new.items()}, **{n: t["form"] for n, t in by.items()}}
+        if not any(j2_types.runs(form.get(n)) for n in names):
+            out.append("needs_real_data is true and no deliverable's form runs a program, so nothing in this run can read the "
+                       "Requester's accounts or services: include a type whose form runs (in TYPES: "
+                       f"{', '.join(n for n, t in by.items() if j2_types.runs(t['form'])) or 'none'}; or a new type of the form "
+                       f"{' or '.join(f for f in j2_types.forms() if j2_types.runs(f))})")
+    return out
+'''),
+    Over("P147", "j2_realization.py", r'''                    '"why": str (one clause)}] (each written document the brief asks for; [] when none),\n '
+                    '"sends": ["send_email"|"send_slack_message"] ([] when none),\n "named": bool (false when the brief does not say clearly what is delivered and the first deliverable is your best reading),\n "alternatives": [str] (when named is false: the other types from TYPES it could be, likeliest first; [] otherwise)\n}')      # sends: P54 (D470); documents: P56 (D472); named, alternatives: P81 (D503)
+
+''', r'''                    '"why": str (one clause)}] (each written document the brief asks for; [] when none),\n '
+                    '"sends": ["send_email"|"send_slack_message"] ([] when none),\n "needs_real_data": bool (true when what this '
+                    'brief asks for reads the Requester\'s own accounts or services, e.g. their Slack, Gmail or calendar; a file the '
+                    'Requester gave to this run is not such data),\n "named": bool (false when the brief does not say clearly what is delivered and the first deliverable is your best reading),\n "alternatives": [str] (when named is false: the other types from TYPES it could be, likeliest first; [] otherwise)\n}')      # sends: P54 (D470); documents: P56 (D472); named, alternatives: P81 (D503); needs_real_data: P147 (D616)
+
+'''),
+    Over("P147", "j2_realization.py", r'''
+    def plan(self, goal, task, mock, types=None, documents=None):
+        """A plan, sent back once with its faults named. Returns (plan, faults still open)."""
+        p = self.ask("adaptation", planner_system(), task, mock) or {}
+        faults = plan_faults(p, goal, types=types, documents=documents)
+        if faults:
+''', r'''
+    def plan(self, goal, task, mock, types=None, documents=None, picked=False):      # picked: P147 (D616)
+        """A plan, sent back once with its faults named. Returns (plan, faults still open)."""
+        p = self.ask("adaptation", planner_system(), task, mock) or {}
+        faults = plan_faults(p, goal, types=types, documents=documents, picked=picked)
+        if faults:
+'''),
+    Over("P147", "j2_realization.py", r'''                          + "\nFix exactly these and send the whole plan again.", mock) or {}
+            f2 = plan_faults(p2, goal, types=types, documents=documents)
+            if len(f2) <= len(faults) and p2.get("workflows"):
+''', r'''                          + "\nFix exactly these and send the whole plan again.", mock) or {}
+            f2 = plan_faults(p2, goal, types=types, documents=documents, picked=picked)
+            if len(f2) <= len(faults) and p2.get("workflows"):
+'''),
+    Over("P147", "j2_realization.py", r'''def plan_goal(goal, web=True, out_dir=None, log=print, mocks=None, extra="", types=None, trail=False,      # P46 (D452): trail
+              documents=None):      # P56 (D472): the documents the brief asks for, each written by one workflow
+    """The planning half of realization for one charter. mocks: {"checklist", "plan", "revise", "judge"} callables for
+''', r'''def plan_goal(goal, web=True, out_dir=None, log=print, mocks=None, extra="", types=None, trail=False,      # P46 (D452): trail
+              documents=None, picked=False):      # P56 (D472): the documents the brief asks for, each written by one workflow; picked: P147 (D616), the Requester chose the type on the start page
+    """The planning half of realization for one charter. mocks: {"checklist", "plan", "revise", "judge"} callables for
+'''),
+    Over("P147", "j2_realization.py", r'''    writes = bool(documents)
+    plan, faults = s.plan(goal, plan_task(goal, web, extra, types, writes), lambda: mocks["plan"](0), types, documents)
+    rounds = [{"round": 0, "plan": plan, "plan_faults": faults, "changes": []}]
+''', r'''    writes = bool(documents)
+    plan, faults = s.plan(goal, plan_task(goal, web, extra, types, writes), lambda: mocks["plan"](0), types, documents, picked)
+    rounds = [{"round": 0, "plan": plan, "plan_faults": faults, "changes": []}]
+'''),
+    Over("P147", "j2_realization.py", r'''        new, faults = s.plan(goal, revise_task(goal, web, plan, low, extra, types=types, writes=writes),
+                             lambda: mocks["revise"](rnd), types, documents)
+        if not new.get("workflows"):
+''', r'''        new, faults = s.plan(goal, revise_task(goal, web, plan, low, extra, types=types, writes=writes),
+                             lambda: mocks["revise"](rnd), types, documents, picked)
+        if not new.get("workflows"):
+'''),
+    Over("P147", "j2.py", r'''        could be: Identity asks the Requester, one question with the likely choice first. True when it asked. After the answer the
+        pick is the plan's one deliverable. A start-page choice, a plan that named it, or no other type it could be asks nothing."""
+        pick = self.__dict__.get("deliverable_pick")
+''', r'''        could be: Identity asks the Requester, one question with the likely choice first. True when it asked. After the answer the
+        pick is the plan's one deliverable. A start-page choice, a plan that named it, or no other type it could be asks nothing.
+        P147 (D616): when the plan says needs_real_data, the types whose form runs are listed first; a start-page choice whose form
+        runs nothing is asked about once (with builder tools on and a type that runs to offer): keep it, or build a type that runs."""
+        pick = self.__dict__.get("deliverable_pick")
+'''),
+    Over("P147", "j2.py", r'''        plan = r.get("plan") if isinstance(r.get("plan"), dict) else {}
+        if self.output or plan.get("named") is not False:
+            return False
+        known = [k for k in j2_types.names() if not self._doc_type(k)]
+        likely = next((k for k in r.get("deliverables") or [] if k in known), None)
+''', r'''        plan = r.get("plan") if isinstance(r.get("plan"), dict) else {}
+        real = plan.get("needs_real_data") is True      # P147 (D616)
+        runs = lambda k: j2_types.runs(j2_types.info(k).get("form"))      # noqa: E731
+        known = [k for k in j2_types.names() if not self._doc_type(k)]
+        if self.output and real and llm.tools_on() and not runs(self.output):      # P147 (D616): the start-page pick cannot read their accounts
+            alts = [k for k in dict.fromkeys(list(r.get("deliverables") or []) + known) if k in known and runs(k)][:3]
+            if not alts:
+                return False
+            self.deliverable_r = copy.deepcopy(r)
+            label = j2_types.info(self.output)["label"]
+            self._ask_user(f"You chose the {label} on the start page. This brief reads your own accounts or services, and a {label} "
+                           "runs no program that can read them. If you keep it, nothing in this run will read your accounts or "
+                           "services, and the parts that need your real data stay open.",
+                           [{"question": f"Keep the {label}, or build one of these instead?",
+                             "options": [f"Keep the {label} ({self.output})"] + [f"{j2_types.info(k)['label']} ({k})" for k in alts]}],
+                           "deliverable", handoff={"deliverable": [self.output] + alts, "keep": True})
+            return True
+        if self.output or plan.get("named") is not False:
+            return False
+        likely = next((k for k in r.get("deliverables") or [] if k in known), None)
+'''),
+    Over("P147", "j2.py", r'''        choices = [likely] + alts
+        why = next((str(d.get("why") or "").strip() for d in j2_realization.lst(plan.get("deliverables"))
+''', r'''        choices = [likely] + alts
+        if real:      # P147 (D616): the types whose form runs first, the planner's order kept within each group
+            choices.sort(key=lambda k: not runs(k))
+        why = next((str(d.get("why") or "").strip() for d in j2_realization.lst(plan.get("deliverables"))
+'''),
+    Over("P147", "j2.py", r'''            i = next((n for n, k in enumerate(choices) if k.lower() in low or j2_types.info(k)["label"].lower() in low), None)
+        if i is None or not 0 <= i < len(choices):
+''', r'''            i = next((n for n, k in enumerate(choices) if k.lower() in low or j2_types.info(k)["label"].lower() in low), None)
+            if i is None and h.get("keep") and "keep" in low:      # P147 (D616): "keep" keeps the start-page pick
+                i = 0
+        if i is None or not 0 <= i < len(choices):
+'''),
+    Over("P147", "j2.py", r'''                                         j2_send.detect_deeds(*said) if self.mock_sends is None else self.mock_sends),
+                                         documents=offline_docs), trail=True)      # P46 (D452); documents: P56 (D472)
+        bad = [{"who": t["who"], "seconds": t["seconds"], "chars": len(t["raw"]), "raw": t["raw"][:20000]}
+''', r'''                                         j2_send.detect_deeds(*said) if self.mock_sends is None else self.mock_sends),
+                                         documents=offline_docs), trail=True,      # P46 (D452); documents: P56 (D472)
+                                     picked=bool(self.output))      # P147 (D616): a start-page pick is asked about, never faulted
+        bad = [{"who": t["who"], "seconds": t["seconds"], "chars": len(t["raw"]), "raw": t["raw"][:20000]}
+'''),
+)
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS)      # P146 (D617): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS)      # P146 (D617), then P147 (D616): over all of them
 
 PATCH_NOTES = {
     "P1": P1_NOTE,
@@ -12371,6 +12542,7 @@ PATCH_NOTES = {
     "P144": '(D624; prompt-changing per D249 only with the template library on and builder tools on, which no golden scenario has: the reply path asks the model what it asked before) the template router runs on the tools path too, and a workflow\'s template comes from the type registry only. `_pick_template(w, tools)` holds what `_build_workflow` did inline: the artifact is `j2_types.template_artifact(self.output)` (the type\'s own template file; else the template its form names in types.json, the form\'s `template` with `{name}` as the type\'s name, then its `section_template` (P145), when that file is the template of an artifact the library knows; else none, with the reason), never the hard-coded website of a page run; the section is the workflow\'s heading (a document), or for a page its template\'s own section name as before (an artifact with one section template takes the workflow whatever it is called, so a website run routes the same `Section` and the reply path asks the model exactly what it asked). `_run_tools` calls it before its first builder call when the library is on (`_tools_template`): the router reuses, extends, creates or keeps the generic, records the decision in templates.json as on the reply path, and the builder\'s task gets a YOUR TEMPLATE block (the template\'s name, version and action and its section; "Build the section the html field describes; the other fields say what it must contain. You write files, not a JSON reply."; its fields, objects and rules, the generic\'s rules first for a specialised one) after the type\'s guidance; the tools path records no style-guide row (it writes no style guide in a reply), and that row\'s artifact is `j2_types.style_guide()`, not a literal. A workflow whose type has no template gets none: no block, and one row in templates.json\'s new `no_template` list (`{run, t, workflow, atom, output, section, action: "none", reason}`, `_record_no_template`, written through `_run_tpl_record` so every later save keeps it). `j2_types.template_path` resolves its file through `_template_file_of`, which `template_artifact` shares.',
     "P145": '(D624; prompt-changing per D249 only for a page type without a template of its own, with the template library on, which no golden scenario has) `artifacts/types.json`: the page form names its section template, `"section_template": "templates/website/generic.json"`, so a page type without a template of its own (a run\'s `web_app`) fills the website section template through the registry (`j2_types.template_artifact`, P144). A new key, not the form\'s `template`: that one makes a form a templated form (D472, `templated_form`), which the planner, the start page and a new type never offer.',
     "P146": "(D617, SUT-68; prompt-changing per D249 only with builder tools off, where a new builder prompt, `PLAIN_FMT` and the output folder's files, is reached: with tools on every prompt and golden is as before) a writing-only brief is built when builder tools are off (the Claude CLI missing or signed out, a Codex-only router, J2_AGENT_TOOLS=0): `_deliverables` plans the documents product instead of stopping with \"Writing documents needs builder tools\", `_general` is true for it (`_plain_docs`), and `_run_tools` makes each attempt ONE plain call (`_plain_build`, no `run_tools` grant, so any provider) whose reply is the tools path's JSON and then each file between a line `<<<FILE <path>` and a line `FILE>>>`. Code reads it (`plain_files`, `plain_path`: relative only, no `..`, no absolute, drive, UNC or `~` path, no link anywhere from the output folder down, inside the folder once resolved, the folder within J2_AGENT_MAX_FILES and J2_AGENT_MAX_BYTES) and writes the files all or none (`write_files`: temp files, then each moved; a failure puts back what was moved); a reply that breaks a rule writes nothing and is tried once more with the error (BuilderToolFault kind `reply`), then the workflow fails in plain words. The run folder's before/after check stays as a backstop. The prompt carries the folder's files as they are (`_plain_folder`: never through a link, each cut at INPUT_LIMIT). `_real_note` reads the documents type from `j2_types.info` when `type_list` (which offers no folder type with tools off) does not list it. `_mock_tools(blocks=True)` is the scripted plain reply.",
+    "P147": "(D616, SUT-70; prompt-changing per D249: the deliverables planner's format, DELIVERABLES_FMT, asks for one new top-level field, `needs_real_data`) the deliverables planner states once per brief whether what it asks for reads the Requester's own accounts or services (`needs_real_data`; a file given to the run is not such data). Code reads only that field and each form's `test_runner` (`j2_types.runs(form)`): with builder tools on, `deliverable_faults` adds one fault when it is true and no deliverable of the plan (a type of TYPES or a `new` type) has a form that runs, naming the runnable types (or none) and forms; the planner fixes it on its one retry. The D503 question lists the types whose form runs first when it is true (stable, the planner's order within each group). A type the Requester chose on the start page is never faulted (`picked`, threaded through `plan_goal`, `Session.plan` and `plan_faults`): when it is true, tools are on and the chosen type's form does not run, Identity asks once through the D503 question (kind `deliverable`, which pauses like it): keep the choice (first option, Decide for me's answer; a reply that says keep) or build a type whose form runs, saying that if they keep it nothing in the run reads their accounts and the parts that need their real data stay open (D603 still applies). The answer is the run's `deliverable_pick`, so a resumed run does not ask again. No type that runs to offer: nothing is asked",
 }
 
 

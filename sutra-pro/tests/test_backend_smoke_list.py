@@ -27,8 +27,8 @@ NAMED = {
 # its ticket, never a file left out of the gate
 ONCE_RED = ("tests/library/test_lib_records.py", "tests/library/test_lib_wire.py", "tests/library/test_lib_reuse_runs.py",
             "tests/e2e/test_scenario_followup.py", "tests/live/test_live_app_smoke.py")
-# a ticket key: SUT-<number>, or SUT-TBD-<n> until the key is filed
-TICKET = re.compile(r'reason\s*=\s*"SUT-(\d+|TBD-\d+):')
+# a ticket key: SUT-<number>, a filed key only (SUT-66: no SUT-TBD-<n> placeholder any more)
+TICKET = re.compile(r'reason\s*=\s*"SUT-\d+:')
 
 
 def args_of(text: str) -> list[str]:
@@ -94,9 +94,10 @@ def test_every_xfail_in_the_once_red_files_is_strict_and_names_a_ticket():
 def test_the_readers_see_an_empty_red_list_and_every_kind_of_bad_xfail():
     assert red_files_of("# RED_FILES=(tests/x.py)\nRED_FILES=()\n") == []
     assert red_files_of("RED_FILES=(\n  tests/a.py\n)\n") == ["tests/a.py"]
-    good = '@pytest.mark.xfail(strict=True, reason="SUT-61: x")\nM = pytest.mark.xfail(strict=True, reason="SUT-TBD-1: y (z)")\n'
+    good = '@pytest.mark.xfail(strict=True, reason="SUT-61: x")\nM = pytest.mark.xfail(strict=True, reason="SUT-7: y (z)")\n'
     assert bad_xfails(good) == []
     for bad in ('@pytest.mark.xfail\n', '@pytest.mark.xfail(reason="SUT-61: x")\n', '@pytest.mark.xfail(strict=True, reason="flaky")\n',
+                '@pytest.mark.xfail(strict=True, reason="SUT-TBD-1: y")\n', '@pytest.mark.xfail(strict=True, reason="SUT-: y")\n',
                 '@pytest.mark.xfail(strict=True)\n', 'pytest.param(1, marks=pytest.mark.xfail(strict=True, reason="see SUT-61"))\n'):
         assert len(bad_xfails(bad)) == 1, bad
 
