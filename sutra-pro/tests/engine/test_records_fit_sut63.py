@@ -80,13 +80,12 @@ def test_a_charter_within_its_bounds_is_stored_as_it_came_and_says_nothing(j2, s
 
 
 # ---------------------------------------------------------------------------------------------------------- the audit row
-def audit_with(run, monkeypatch, findings):
+def audit_with(run, monkeypatch, findings, rubric_note=None):
     from test_engine_patches import intake
     intake(run, monkeypatch, ["The page lists new files.", "The page shows the date."], [FE, FE])
     run.cycle = 1      # an audit row is of a cycle (the library's `cycle` is at least 1)
     monkeypatch.setattr(run, "_audit_site", lambda site, crit: (
-        {"say": "", "findings": findings, "rubric": [{"id": n, "verdict": "PASS", "evidence": "e", "criterion": "c" * 700, "note": "n" * 2500}
-                                                     for n, _ in run.out["rubric"]]}, {}, None, {}, []))
+        {"say": "", "findings": findings, "rubric": [{"id": n, "verdict": "PASS", "evidence": rubric_note or words(900)} for n, _ in run.out["rubric"]]}, {}, None, {}, []))
     run._turn_audit({})
     return run.audits[-1]
 
@@ -104,14 +103,15 @@ def test_an_audit_row_keeps_every_text_inside_the_librarys_bounds_and_says_what_
     assert len(last["results"][1]["needs_requester_fact"]) <= 600
     extra = last["extra_issues"][0]
     assert len(extra["criterion"]) <= 600 and extra["criterion"].endswith("…"), "an extra issue's own criterion was the one never capped"
-    assert all(len(r["criterion"]) <= 600 and len(r["note"]) <= 2000 for r in last["rubric"])
+    assert last["rubric"] and all(len(r["note"]) <= 2000 and r["note"].endswith("…") for r in last["rubric"]), "a rubric row's note is cut too"
     detail = [e["detail"] for e in site_run.events if e["type"] == "item_capped" and e["agent"] == "audit"]
-    assert len(detail) == 1 and "F-1 note" in detail[0] and "F-2 needs_requester_fact" in detail[0] and "F-9 criterion" in detail[0]
+    first_rubric = last["rubric"][0]["id"]
+    assert len(detail) == 1 and "F-1 note" in detail[0] and "F-2 needs_requester_fact" in detail[0] and "F-9 criterion" in detail[0] and f"{first_rubric} note" in detail[0]
     check_record("audits.json", saved(site_run, "audits.json"))      # without the cut: "0.extra_issues.0.criterion: String should have at most 600 characters"
 
 
 def test_an_audit_row_within_its_bounds_is_not_touched_and_makes_no_event(j2, site_run, monkeypatch):
-    last = audit_with(site_run, monkeypatch, [finding(1, evidence="It is there, said in " + "e" * 50), finding(2)])
+    last = audit_with(site_run, monkeypatch, [finding(1, evidence="It is there, said in " + "e" * 50), finding(2)], rubric_note="Fine.")
     assert "It is there, said in " + "e" * 50 in last["results"][0]["note"] and "…" not in last["results"][0]["note"]
     assert not [e for e in site_run.events if e["type"] == "item_capped"]
 

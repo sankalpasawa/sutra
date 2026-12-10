@@ -3,6 +3,7 @@
 Made-up data only."""
 from typing import Annotated
 
+from annotated_types import MaxLen
 from pydantic import Field, StringConstraints
 
 from sutra_app.library.base import Value
@@ -20,6 +21,7 @@ class Probe(Value):
     many: Annotated[list[int], Field(max_length=4)] = []
     loose_texts: Annotated[list[str], Field(max_length=5)] = []
     short_plain: Annotated[str, Field(max_length=14)] = ""
+    maybe_many: Annotated[list[int], MaxLen(6)] | None = None
 
 
 def test_a_text_is_bounded_by_its_own_constraint_and_a_list_of_texts_by_its_items():
@@ -32,6 +34,7 @@ def test_a_text_is_bounded_by_its_own_constraint_and_a_list_of_texts_by_its_item
 def test_a_field_that_holds_no_bounded_text_has_no_limit():
     assert text_limit(Probe, "plain") is None
     assert text_limit(Probe, "many") is None, "a list of numbers: its length (4) is not a text's"
+    assert text_limit(Probe, "maybe_many") is None, "nor inside an optional (6)"
     assert text_limit(Probe, "loose_texts") is None, "a list of unbounded texts: the 5 is the list's length"
 
 
