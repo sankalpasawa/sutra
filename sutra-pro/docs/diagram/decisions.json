@@ -2880,5 +2880,10 @@
   "id": "D627",
   "label": "no style guide: a shared look is a workflow (P151)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D631",
+  "label": "blocked is a failed attempt; machine facts for builders; no fix on Haiku (P155)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

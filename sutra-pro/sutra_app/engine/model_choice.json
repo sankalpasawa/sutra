@@ -11,5 +11,6 @@
              "judge": {"model": "opus", "effort": "high", "backup": "fable"}}
   },
   "tools_min_effort": {"haiku": "medium"},
-  "backup_after_fails": 2
+  "backup_after_fails": 2,
+  "never_fix_on": ["haiku"]
 }
