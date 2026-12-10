@@ -2865,5 +2865,10 @@
   "id": "D617",
   "label": "tools off: a writing-only brief is still built, one plain reply per attempt whose files code writes after strict path checks (P146)",
   "anchor": null
+ },
+ {
+  "id": "D628",
+  "label": "no builder shell where a sandboxed command can read other programs' keys: a probe decides, fails closed (D628)",
+  "anchor": "Connector router"
  }
 ]
