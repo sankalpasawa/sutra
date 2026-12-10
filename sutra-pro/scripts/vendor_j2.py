@@ -12608,14 +12608,14 @@ OWN_PATCH_OF = {f"sutra_app/engine/templates/{name}": "P152" for name in ("agent
 OWN_NOTE = ("Files of the engine's data folders that J2 does not have (P87): Sutra added them by hand, so no J2 path and no J2 sha256. "
             "`tests/engine/test_engine_vendor.py` holds each to its hash and to this list, as it does the table above.")
 OWN_FILES = {
-    "sutra_app/engine/templates/agent/builder_no_shell.md": "b30cf74bacb14ec284751fac5ef4c59657e1a35742ff45cf587138c5e9cf52d5",      # P152 (D628)
-    "sutra_app/engine/templates/atom_rules_no_shell.md": "7529210919c16bebbe156ccd04e4828dd48b94a1ec59667a52102d71a78a222c",      # P152 (D628)
-    "sutra_app/engine/templates/builder_no_shell.md": "71c8a879c0b41d8fc3174dfb8e713436f290b0cd45fb68617ddd6fe15e4dd60f",      # P152 (D628)
     "sutra_app/engine/conditions/notes.json": "cf03aac6be5ba3e1ba99aa3b62a3f10d5927bdd8da3ef7beeaab678768f1d9ee",
     "sutra_app/engine/templates/notes/atom_rules.md": "fde9c60594fa9a7618813d44221ea96bdec6055f831ee96db2d1b7aabe3a4d40",
     "sutra_app/engine/templates/notes/builder.md": "800759c15cf4822227ef5268ba0a4f56cb69a7890c6ec70fe679a4ce1f928bf6",
     "sutra_app/engine/templates/notes/charter.txt": "cb72ae39620b7ed7b9468a73b30328a447d6041ab1b2df1f91a6a0a6c1b6c3b9",
     "sutra_app/engine/templates/notes/intake.md": "5c0176d9b58afc72def9aff26b0cfc008c7e7e9147c3f5a7290bd9d1e4e242b3",
+    "sutra_app/engine/templates/agent/builder_no_shell.md": "b30cf74bacb14ec284751fac5ef4c59657e1a35742ff45cf587138c5e9cf52d5",      # P152 (D628)
+    "sutra_app/engine/templates/atom_rules_no_shell.md": "7529210919c16bebbe156ccd04e4828dd48b94a1ec59667a52102d71a78a222c",      # P152 (D628)
+    "sutra_app/engine/templates/builder_no_shell.md": "71c8a879c0b41d8fc3174dfb8e713436f290b0cd45fb68617ddd6fe15e4dd60f",      # P152 (D628)
 }
 
 

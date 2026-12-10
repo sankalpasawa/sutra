@@ -1,7 +1,7 @@
 """The project output's text is data (J2 sync 5, D164): flat files of the capability, each ending in exactly one newline (J2 strips one), and
 the prompts of a project run are byte-identical to sync 4 for the charter format, intake, builder, atom rules and check types. The digests
 are those of the strings `capabilities/project.py` held before the move (sha256 of the text without the closing newline); a change of a file
-changes its digest, so the test says so."""
+changes its digest, so the test says so. The builder's was changed once since, by D628."""
 import hashlib
 import json
 
@@ -12,7 +12,7 @@ from sutra_app.engine.capabilities.base import OutputSpec
 from sutra_app.engine.capabilities.project import CHECK_TYPES, DATA, PROJECT_BUILDER, PROJECT_INTAKE, PROJECT_PLAN, PROJECT_SECTIONS
 
 SYNC4 = {
-    "project.builder.md": "ae906809342adbcbe4189814c2a652d41e0d696ed7e06ad52aa500dec6d6c40a",
+    "project.builder.md": "3dad47ce85bed7079d3fc98aba6f1197db7f6a8a9fa3c1a65ee6860d950e60b2",      # D628: asks for `git diff` only when the builder's tools can run it; the rest is sync 4's
     "project.intake.md": "3596e441e7491518c7ab81038784c0088e69297a0d2477f1b07adc5e7a997d36",
     "project.charter.txt": "eedccdf82d84cdf6681af89257eae49fdfbf8306f37fc31b4a06b75ca56f449d",
     "project.atom_rules.md": "92d0669511de4fadb81f887b6745f2c9e171ba201b6f9bfcc0955104ec1c03ab",
