@@ -172,19 +172,30 @@ class SseRecorder:
 
 FAKE_CHROME = r'''#!__PYTHON__
 """A stand-in for headless Chrome for J2's render checks (j2_check.find_chrome reads J2_CHROME). It answers the two wrappers J2
-writes (`--dump-dom file://.../wrap.html`) the way a clean page would: both widths without overflow or script errors, every form
+writes (`--dump-dom <page address>/wrap.html`: a file, or a page served over HTTP on the loopback address) the way a clean page would: both widths without overflow or script errors, every form
 submittable, no small tap target. A behaviour wrapper or a screenshot gets no answer, which J2 reads as 'Chrome ran but never
 reported', exactly what the recorded engine runs of E7 saw."""
 import json, re, sys, html
 args = sys.argv[1:]
-url = next((a for a in args if a.startswith("file://")), "")
-wrap = open(url[len("file://"):], encoding="utf-8").read() if url else ""
+url = next((a for a in args if a.startswith(("file://", "http://"))), "")
+
+
+def fetch(address):
+    """The page text at `address`: a file, or (since D612 round 7) a page served over HTTP on the loopback address, which Chrome reaches through --host-resolver-rules=MAP <name> 127.0.0.1:<port>."""
+    if address.startswith("file://"):
+        return open(address[len("file://"):], encoding="utf-8").read()
+    import urllib.request
+    port = re.search(r"MAP \S+ 127\.0\.0\.1:(\d+)", " ".join(args)).group(1)
+    return urllib.request.urlopen("http://127.0.0.1:" + port + re.sub(r"^http://[^/]+", "", address), timeout=10).read().decode("utf-8")
+
+
+wrap = fetch(url) if url else ""
 if "--dump-dom" not in args or "data-name=" not in wrap and "const f = document.querySelector('iframe')" not in wrap:
     sys.exit(0)
 site = ""
 try:
-    site = open(url[len("file://"):].rsplit("/", 1)[0] + "/site.html", encoding="utf-8").read()
-except OSError:
+    site = fetch(url.rsplit("/", 1)[0] + "/site.html")
+except (OSError, AttributeError):
     pass
 if "data-name=" in wrap:
     forms = [{"index": i + 1, "has_submit": True, "submitted": True, "invalid": [], "errors_during": []}

@@ -20,7 +20,6 @@ import shutil
 import signal
 import subprocess
 import tempfile
-from html import escape as _escape      # P143 (D612)
 
 WIDTHS = {"phone": 360, "desktop": 1280}
 TAP_MIN = int(os.getenv("J2_TAP_MIN", "44"))   # px; WCAG 2.5.5 (AAA) and the common phone guideline
@@ -119,16 +118,13 @@ frames.forEach(f => f.addEventListener('load', () => setTimeout(() => {
 </script></body></html>"""
 
 
-def srcdoc(page):
-    """The attribute that puts `page` in a frame, `srcdoc="..."` (P143, D612). The wrapper page reads the framed page's document, which needs both to be one origin. They used to be two files and Chrome was started with
-    --allow-file-access-from-files, which lets a page the builder wrote read any file the owner can read and send it anywhere (a script's fetch of file:///<home>/<secret>, then of a loopback listener, delivered it).
-    A srcdoc frame takes its parent's origin, so no flag is needed and a page can read no file. The page gets a <base href="about:srcdoc"> when it has none: a link to #section then stays in the page (a srcdoc frame
-    resolves it against its parent's address and would leave the page). A page that names its own <base> (the folder of a built site) keeps it, and so finds its relative files."""
-    if not re.search(r"<base\b", page, re.I):
-        tag = '<base href="about:srcdoc">'
-        m = re.search(r"<head\b[^>]*>", page, re.I)
-        page = page[:m.end()] + tag + page[m.end():] if m else tag + page
-    return 'srcdoc="' + _escape(page, quote=True) + '"'
+def serving(folder=None):
+    """The origin a page is checked from (P143, D612, review rounds 6 and 7): `engine/page_origin.py`, which serves the page, its wrapper and `folder` (the folder of a built site, or None) over HTTP on the loopback address and
+    gives the Chrome flags that keep the page in it: no `file:` subresource (Chrome refuses one from a web origin, for every kind), no other name, no proxy, no UDP. A file of the folder over the step's byte limit
+    (`j2.read_cap`, looked up when called: j2 imports this module) is not served."""
+    from . import page_origin
+    from .j2 import read_cap
+    return page_origin.serving(folder, read_cap())
 
 
 def run_chrome(cmd, timeout, text=True):
@@ -182,7 +178,7 @@ def static_checks(html):
             "forms": len(re.findall(r"<form\b", html, re.I)), "scripts": len(re.findall(r"<script\b", html, re.I))}
 
 
-def check(html):
+def check(html, folder=None):
     out = {"available": False, **static_checks(html)}
     chrome = find_chrome()
     if not chrome:
@@ -191,18 +187,17 @@ def check(html):
     page = re.sub(r"(<head[^>]*>)", r"\1" + CAPTURE, html, count=1, flags=re.I)
     if page == html:
         page = CAPTURE + html
-    with tempfile.TemporaryDirectory() as tmp:
-        doc = srcdoc(page)      # P143 (D612): the page is in the frame itself, not a file the wrapper reads across origins
-        frames = "".join(f'<iframe data-name="{n}"{" data-forms=1" if n == "phone" else ""} {doc} '
+    with serving(folder) as origin:      # P143 (D612): the page and its wrapper are served, not files Chrome reads; `folder` is where a page with a file: <base> finds its own files
+        origin.put("site.html", origin.localize(page))
+        frames = "".join(f'<iframe data-name="{n}"{" data-forms=1" if n == "phone" else ""} src="site.html" '
                          f'style="width:{w}px;height:900px;border:0"></iframe>' for n, w in WIDTHS.items())
-        with open(os.path.join(tmp, "wrap.html"), "w", encoding="utf-8") as f:
-            f.write(WRAPPER % (frames, TAP_MIN, DENSE_JS))
+        origin.put("wrap.html", WRAPPER % (frames, TAP_MIN, DENSE_JS))
         m = None
         for attempt in range(2):       # one retry: a rare Chrome hang mustn't count as "the site failed the check"
             try:
-                p = run_chrome([chrome, "--headless=new", "--disable-gpu",
+                p = run_chrome([chrome, "--headless=new", "--disable-gpu", *origin.flags,
                                     "--window-size=1400,1000", "--virtual-time-budget=4000", "--dump-dom",
-                                    "file://" + os.path.join(tmp, "wrap.html")],
+                                    origin.url("wrap.html")],
                                    timeout=90)
             except subprocess.TimeoutExpired:
                 out["note"] = "Chrome timed out after 90s (twice)."
@@ -266,21 +261,21 @@ f.addEventListener('load', () => setTimeout(() => { let out;
 </script></body></html>"""
 
 
-def tap_targets(html, selector, min_px=TAP_MIN):
+def tap_targets(html, selector, min_px=TAP_MIN, folder=None):
     """Tap targets inside the elements matching selector, measured in headless Chrome at 360px (phone width):
     {available, roots, checked, dense, small_count, small}. Links inside running text are exempt, as in the R-6 check;
     a dense control (DENSE_JS: a grid's cell, a keypad's key) needs min(min_px, TAP_DENSE)."""
     chrome = find_chrome()
     if not chrome:
         return {"available": False, "note": "Chrome not found (set J2_CHROME)"}
-    with tempfile.TemporaryDirectory() as tmp:
-        with open(os.path.join(tmp, "wrap.html"), "w", encoding="utf-8") as f:
-            f.write((TAP_WRAPPER % (DENSE_JS, json.dumps(selector), int(min_px))).replace('src="site.html"', srcdoc(html), 1))      # P143 (D612)
+    with serving(folder) as origin:      # P143 (D612)
+        origin.put("site.html", origin.localize(html))
+        origin.put("wrap.html", TAP_WRAPPER % (DENSE_JS, json.dumps(selector), int(min_px)))
         for _ in range(2):             # one retry, as in check(): a Chrome hang isn't a failed check
             try:
-                p = run_chrome([chrome, "--headless=new", "--disable-gpu",
+                p = run_chrome([chrome, "--headless=new", "--disable-gpu", *origin.flags,
                                     "--window-size=400,1000", "--virtual-time-budget=3000", "--dump-dom",
-                                    "file://" + os.path.join(tmp, "wrap.html")], timeout=60)
+                                    origin.url("wrap.html")], timeout=60)
             except subprocess.TimeoutExpired:
                 continue
             m = re.search(r'data-j2="([^"]*)"', p.stdout)
@@ -327,22 +322,20 @@ def design_problems(c):
     return out
 
 
-def screenshot(html, path):
+def screenshot(html, path, folder=None):
     """Phone (360px) and desktop (1280px) first screens side by side in one PNG, for Audit. Returns path or None."""
     chrome = find_chrome()
     if not chrome:
         return None
-    with tempfile.TemporaryDirectory() as tmp:
-        with open(os.path.join(tmp, "site.html"), "w", encoding="utf-8") as f:
-            f.write(html)
+    with serving(folder) as origin:      # P143 (D612)
+        origin.put("site.html", origin.localize(html))
         frames = "".join(f'<iframe src="site.html" style="width:{w}px;height:900px;border:0;margin-right:20px;'
                          f'background:#fff"></iframe>' for w in WIDTHS.values())
-        with open(os.path.join(tmp, "shot.html"), "w", encoding="utf-8") as f:
-            f.write(f'<!doctype html><body style="margin:0;background:#888;display:flex">{frames}</body>')
+        origin.put("shot.html", f'<!doctype html><body style="margin:0;background:#888;display:flex">{frames}</body>')
         try:
-            run_chrome([chrome, "--headless=new", "--disable-gpu", "--hide-scrollbars",
+            run_chrome([chrome, "--headless=new", "--disable-gpu", "--hide-scrollbars", *origin.flags,
                             f"--window-size={sum(WIDTHS.values()) + 40},900", "--virtual-time-budget=4000",
-                            f"--screenshot={os.path.abspath(path)}", "file://" + os.path.join(tmp, "shot.html")], timeout=90, text=False)
+                            f"--screenshot={os.path.abspath(path)}", origin.url("shot.html")], timeout=90, text=False)
         except subprocess.TimeoutExpired:
             return None
     return path if os.path.exists(path) and os.path.getsize(path) > 0 else None
@@ -571,21 +564,21 @@ f.addEventListener('load', () => setTimeout(async () => { const out = [];
 </script></body></html>"""
 
 
-def behavior(html, ops):
+def behavior(html, ops, folder=None):
     """Driver for behaviour steps: runs the ops in headless Chrome (1280px frame, virtual time, so waits are fast and
     timers still fire) and returns {available, results}."""
     chrome = find_chrome()
     if not chrome:
         return {"available": False, "note": "Chrome not found (set J2_CHROME)"}
     budget = 3000 + sum(o.get("ms", 0) + SETTLE_MS for o in ops)
-    with tempfile.TemporaryDirectory() as tmp:
-        with open(os.path.join(tmp, "wrap.html"), "w", encoding="utf-8") as f:
-            f.write((BEHAVIOR_WRAPPER % (json.dumps(ops), SETTLE_MS)).replace('src="site.html"', srcdoc(html), 1))      # P143 (D612)
+    with serving(folder) as origin:      # P143 (D612)
+        origin.put("site.html", origin.localize(html))
+        origin.put("wrap.html", BEHAVIOR_WRAPPER % (json.dumps(ops), SETTLE_MS))
         for _ in range(2):             # one retry, as in check(): a Chrome hang isn't a failed check
             try:
-                p = run_chrome([chrome, "--headless=new", "--disable-gpu",
+                p = run_chrome([chrome, "--headless=new", "--disable-gpu", *origin.flags,
                                     "--window-size=1300,1000", f"--virtual-time-budget={budget}", "--dump-dom",
-                                    "file://" + os.path.join(tmp, "wrap.html")], timeout=90)
+                                    origin.url("wrap.html")], timeout=90)
             except subprocess.TimeoutExpired:
                 continue
             m = re.search(r'data-j2="([^"]*)"', p.stdout)

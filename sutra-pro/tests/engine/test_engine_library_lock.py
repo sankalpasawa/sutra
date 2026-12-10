@@ -331,7 +331,7 @@ def fresh_j2(base: Path):
             mod.j2_check.find_chrome = lambda: None
             mod.j2_check.tap_targets = lambda html, selector, min_px=44: {"available": True, "roots": 1, "checked": 0,
                                                                           "small_count": 0, "small": []}
-            mod.j2_check.check = lambda html: fake_check(mod.j2_check, html)
+            mod.j2_check.check = lambda html, folder=None: fake_check(mod.j2_check, html)
             yield mod
         finally:
             for name, (old, attr) in saved.items():

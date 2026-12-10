@@ -9,7 +9,7 @@
   "graph_map",
   "warm_ui"
  ],
- "legacy_flow_test_sha256": "0ab0b2b6f1adbd1e103deb1d543159f2bf624395a871801fe720ee4720e8cad9",
+ "legacy_flow_test_sha256": "98084fcdd5a63626bf49dc273e02604514f9f332327ef5ee618356c784127be6",
  "realization_checks": 98,
  "skip_lines_with_extraction": [
   "replay test skipped: runs/j2-20261015-114723 not found",

@@ -14736,9 +14736,10 @@ class J2Run:
     def _audit_site(self, site, crit):
         """J2.g for a website: the render check and screenshot in headless Chrome, then Audit's call.
         Returns (reply, render check, screenshot path, measured design problems, necessary conditions)."""
-        if site and self._general():      # files beside the page (styles, scripts, images) resolve from site/
-            site = with_base(site, os.path.join(self.dir, "site"))
-        mech = j2_check.check(site) if site else {"available": False, "note": "no site built yet"}
+        folder = os.path.join(self.dir, "site") if site and self._general() else None      # P143 (D612, round 7): the page is checked from a web origin that serves this folder, and only this one
+        if folder:      # files beside the page (styles, scripts, images) resolve from site/
+            site = with_base(site, folder)
+        mech = j2_check.check(site, folder) if site else {"available": False, "note": "no site built yet"}
         if site:
             self.post("system", j2_check.summary(mech) + f" (site v{len(self.sites)})", mechanical=True)
             for p in j2_check.problems(mech):
@@ -14750,7 +14751,7 @@ class J2Run:
         shot = None   # live runs: Audit looks at both widths; mock replies don't read images, so no Chrome run for them
         if site and not llm.MOCK:
             os.makedirs(os.path.join(self.dir, "site", "shots"), exist_ok=True)
-            shot = j2_check.screenshot(site, os.path.join(self.dir, "site", "shots", f"v{len(self.sites)}.png"))
+            shot = j2_check.screenshot(site, os.path.join(self.dir, "site", "shots", f"v{len(self.sites)}.png"), folder)      # P143 (D612, round 7)
         measured = j2_check.design_problems(mech)
         conds = self._conditions(site, mech)
 

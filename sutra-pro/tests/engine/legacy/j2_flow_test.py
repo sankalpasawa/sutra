@@ -227,7 +227,7 @@ def fake_tap_targets(html, selector, min_px=j2.j2_check.TAP_MIN):
     return {"available": True, "roots": roots, "checked": checked, "small_count": len(small), "small": small[:6]}
 
 
-def fake_check(html):
+def fake_check(html, folder=None):
     """--fast: the render check without a browser: static checks, no overflow, no JS errors, forms submit."""
     st = j2.j2_check.static_checks(html)
     return {"available": True, **st, "phone": {"width": 360, "overflow_px": 0},

@@ -8746,73 +8746,124 @@ from . import j2_rules
 """, r"""SCHEMA = "template-library/1"
 LISTING_HASH_MAX = 64 * 1024 * 1024      # (D612): the most the listing of a run's folder output hashes of one file
 """),
-    # ---- P143 (D612, round 6 of the review): the page check starts Chrome without --allow-file-access-from-files. A page a builder wrote could `fetch('file:///<home>/<secret>')` and send it out (a loopback listener received it); the wrapper needed the flag only to read
-    # the framed page's document across two files, so the page is now framed with `srcdoc` (same origin as the wrapper, no flag), and `screenshot`, which reads nothing across frames, drops it.
-    Edit("P143", "j2_check.py", r'''import subprocess
-import tempfile
-
-WIDTHS''',
-         r'''import subprocess
-import tempfile
-from html import escape as _escape      # P143 (D612)
-
-WIDTHS'''),
+    # ---- P143 (D612, rounds 6 and 7 of the review): the page check starts Chrome without --allow-file-access-from-files AND loads the page from a web origin of its own (engine/page_origin.py). Round 6 closed `fetch('file:///<secret>')`; a
+    # page on a file: origin could still load any file of the owner's as a SCRIPT (`<script src="file:///<home>/.x/config.js">`), read its globals and send them to any address with an image request (a loopback listener received a
+    # quoted .env and a config.js). The page, its wrapper and the builder's folder are now served over HTTP on the loopback address, which Chrome refuses to load a file: subresource from (script, stylesheet, image, frame, CSS url(), font:
+    # no tag is listed), and Chrome resolves no other name, uses no proxy and no UDP. The folder is the caller's (`folder=`), never a path the page names, and the server opens its files with `linksafe`.
     Edit("P143", "j2_check.py", r'''def run_chrome(cmd, timeout, text=True):
 ''',
-         r'''def srcdoc(page):
-    """The attribute that puts `page` in a frame, `srcdoc="..."` (P143, D612). The wrapper page reads the framed page's document, which needs both to be one origin. They used to be two files and Chrome was started with
-    --allow-file-access-from-files, which lets a page the builder wrote read any file the owner can read and send it anywhere (a script's fetch of file:///<home>/<secret>, then of a loopback listener, delivered it).
-    A srcdoc frame takes its parent's origin, so no flag is needed and a page can read no file. The page gets a <base href="about:srcdoc"> when it has none: a link to #section then stays in the page (a srcdoc frame
-    resolves it against its parent's address and would leave the page). A page that names its own <base> (the folder of a built site) keeps it, and so finds its relative files."""
-    if not re.search(r"<base\b", page, re.I):
-        tag = '<base href="about:srcdoc">'
-        m = re.search(r"<head\b[^>]*>", page, re.I)
-        page = page[:m.end()] + tag + page[m.end():] if m else tag + page
-    return 'srcdoc="' + _escape(page, quote=True) + '"'
+         r'''def serving(folder=None):
+    """The origin a page is checked from (P143, D612, review rounds 6 and 7): `engine/page_origin.py`, which serves the page, its wrapper and `folder` (the folder of a built site, or None) over HTTP on the loopback address and
+    gives the Chrome flags that keep the page in it: no `file:` subresource (Chrome refuses one from a web origin, for every kind), no other name, no proxy, no UDP. A file of the folder over the step's byte limit
+    (`j2.read_cap`, looked up when called: j2 imports this module) is not served."""
+    from . import page_origin
+    from .j2 import read_cap
+    return page_origin.serving(folder, read_cap())
 
 
 def run_chrome(cmd, timeout, text=True):
+'''),
+    Edit("P143", "j2_check.py", r'''def check(html):
+''',
+         r'''def check(html, folder=None):
 '''),
     Edit("P143", "j2_check.py", r'''    with tempfile.TemporaryDirectory() as tmp:
         with open(os.path.join(tmp, "site.html"), "w", encoding="utf-8") as f:
             f.write(page)
         frames = "".join(f'<iframe data-name="{n}"{" data-forms=1" if n == "phone" else ""} src="site.html" '
 ''',
-         r'''    with tempfile.TemporaryDirectory() as tmp:
-        doc = srcdoc(page)      # P143 (D612): the page is in the frame itself, not a file the wrapper reads across origins
-        frames = "".join(f'<iframe data-name="{n}"{" data-forms=1" if n == "phone" else ""} {doc} '
+         r'''    with serving(folder) as origin:      # P143 (D612): the page and its wrapper are served, not files Chrome reads; `folder` is where a page with a file: <base> finds its own files
+        origin.put("site.html", origin.localize(page))
+        frames = "".join(f'<iframe data-name="{n}"{" data-forms=1" if n == "phone" else ""} src="site.html" '
+'''),
+    Edit("P143", "j2_check.py", r'''        with open(os.path.join(tmp, "wrap.html"), "w", encoding="utf-8") as f:
+            f.write(WRAPPER % (frames, TAP_MIN, DENSE_JS))
+''',
+         r'''        origin.put("wrap.html", WRAPPER % (frames, TAP_MIN, DENSE_JS))
 '''),
     Edit("P143", "j2_check.py", r'''"--headless=new", "--disable-gpu", "--allow-file-access-from-files",
-                                    "--window-size=1400,1000"''',
-         r'''"--headless=new", "--disable-gpu",
-                                    "--window-size=1400,1000"'''),
-    Edit("P143", "j2_check.py", r'''        with open(os.path.join(tmp, "site.html"), "w", encoding="utf-8") as f:
+                                    "--window-size=1400,1000", "--virtual-time-budget=4000", "--dump-dom",
+                                    "file://" + os.path.join(tmp, "wrap.html")],''',
+         r'''"--headless=new", "--disable-gpu", *origin.flags,
+                                    "--window-size=1400,1000", "--virtual-time-budget=4000", "--dump-dom",
+                                    origin.url("wrap.html")],'''),
+    Edit("P143", "j2_check.py", r'''def tap_targets(html, selector, min_px=TAP_MIN):
+''',
+         r'''def tap_targets(html, selector, min_px=TAP_MIN, folder=None):
+'''),
+    Edit("P143", "j2_check.py", r'''    with tempfile.TemporaryDirectory() as tmp:
+        with open(os.path.join(tmp, "site.html"), "w", encoding="utf-8") as f:
             f.write(html)
         with open(os.path.join(tmp, "wrap.html"), "w", encoding="utf-8") as f:
             f.write(TAP_WRAPPER % (DENSE_JS, json.dumps(selector), int(min_px)))
 ''',
-         r'''        with open(os.path.join(tmp, "wrap.html"), "w", encoding="utf-8") as f:
-            f.write((TAP_WRAPPER % (DENSE_JS, json.dumps(selector), int(min_px))).replace('src="site.html"', srcdoc(html), 1))      # P143 (D612)
+         r'''    with serving(folder) as origin:      # P143 (D612)
+        origin.put("site.html", origin.localize(html))
+        origin.put("wrap.html", TAP_WRAPPER % (DENSE_JS, json.dumps(selector), int(min_px)))
 '''),
     Edit("P143", "j2_check.py", r'''"--headless=new", "--disable-gpu", "--allow-file-access-from-files",
-                                    "--window-size=400,1000"''',
-         r'''"--headless=new", "--disable-gpu",
-                                    "--window-size=400,1000"'''),
-    Edit("P143", "j2_check.py", r'''        with open(os.path.join(tmp, "site.html"), "w", encoding="utf-8") as f:
+                                    "--window-size=400,1000", "--virtual-time-budget=3000", "--dump-dom",
+                                    "file://" + os.path.join(tmp, "wrap.html")], timeout=60)''',
+         r'''"--headless=new", "--disable-gpu", *origin.flags,
+                                    "--window-size=400,1000", "--virtual-time-budget=3000", "--dump-dom",
+                                    origin.url("wrap.html")], timeout=60)'''),
+    Edit("P143", "j2_check.py", r'''def screenshot(html, path):
+''',
+         r'''def screenshot(html, path, folder=None):
+'''),
+    Edit("P143", "j2_check.py", r'''    with tempfile.TemporaryDirectory() as tmp:
+        with open(os.path.join(tmp, "site.html"), "w", encoding="utf-8") as f:
+            f.write(html)
+        frames = "".join(f'<iframe src="site.html" style="width:{w}px;height:900px;border:0;margin-right:20px;'
+                         f'background:#fff"></iframe>' for w in WIDTHS.values())
+        with open(os.path.join(tmp, "shot.html"), "w", encoding="utf-8") as f:
+            f.write(f'<!doctype html><body style="margin:0;background:#888;display:flex">{frames}</body>')
+        try:
+            run_chrome([chrome, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--allow-file-access-from-files",
+                            f"--window-size={sum(WIDTHS.values()) + 40},900", "--virtual-time-budget=4000",
+                            f"--screenshot={os.path.abspath(path)}", "file://" + os.path.join(tmp, "shot.html")], timeout=90, text=False)''',
+         r'''    with serving(folder) as origin:      # P143 (D612)
+        origin.put("site.html", origin.localize(html))
+        frames = "".join(f'<iframe src="site.html" style="width:{w}px;height:900px;border:0;margin-right:20px;'
+                         f'background:#fff"></iframe>' for w in WIDTHS.values())
+        origin.put("shot.html", f'<!doctype html><body style="margin:0;background:#888;display:flex">{frames}</body>')
+        try:
+            run_chrome([chrome, "--headless=new", "--disable-gpu", "--hide-scrollbars", *origin.flags,
+                            f"--window-size={sum(WIDTHS.values()) + 40},900", "--virtual-time-budget=4000",
+                            f"--screenshot={os.path.abspath(path)}", origin.url("shot.html")], timeout=90, text=False)'''),
+    Edit("P143", "j2_check.py", r'''def behavior(html, ops):
+''',
+         r'''def behavior(html, ops, folder=None):
+'''),
+    Edit("P143", "j2_check.py", r'''    with tempfile.TemporaryDirectory() as tmp:
+        with open(os.path.join(tmp, "site.html"), "w", encoding="utf-8") as f:
             f.write(html)
         with open(os.path.join(tmp, "wrap.html"), "w", encoding="utf-8") as f:
             f.write(BEHAVIOR_WRAPPER % (json.dumps(ops), SETTLE_MS))
 ''',
-         r'''        with open(os.path.join(tmp, "wrap.html"), "w", encoding="utf-8") as f:
-            f.write((BEHAVIOR_WRAPPER % (json.dumps(ops), SETTLE_MS)).replace('src="site.html"', srcdoc(html), 1))      # P143 (D612)
+         r'''    with serving(folder) as origin:      # P143 (D612)
+        origin.put("site.html", origin.localize(html))
+        origin.put("wrap.html", BEHAVIOR_WRAPPER % (json.dumps(ops), SETTLE_MS))
 '''),
     Edit("P143", "j2_check.py", r'''"--headless=new", "--disable-gpu", "--allow-file-access-from-files",
-                                    "--window-size=1300,1000"''',
-         r'''"--headless=new", "--disable-gpu",
-                                    "--window-size=1300,1000"'''),
-    Edit("P143", "j2_check.py", r'''"--hide-scrollbars", "--allow-file-access-from-files",
+                                    "--window-size=1300,1000", f"--virtual-time-budget={budget}", "--dump-dom",
+                                    "file://" + os.path.join(tmp, "wrap.html")], timeout=90)''',
+         r'''"--headless=new", "--disable-gpu", *origin.flags,
+                                    "--window-size=1300,1000", f"--virtual-time-budget={budget}", "--dump-dom",
+                                    origin.url("wrap.html")], timeout=90)'''),
+    # P143 (D612, round 7): the site's folder reaches the check (the page's own `<base href="file://<folder>/">` is only the name of it): a general run's page is checked with the run's site folder, a page the builder gave a <base> of its own is not
+    Edit("P143", "j2.py", r'''        if site and self._general():      # files beside the page (styles, scripts, images) resolve from site/
+            site = with_base(site, os.path.join(self.dir, "site"))
+        mech = j2_check.check(site) if site else {"available": False, "note": "no site built yet"}
 ''',
-         r'''"--hide-scrollbars",
+         r'''        folder = os.path.join(self.dir, "site") if site and self._general() else None      # P143 (D612, round 7): the page is checked from a web origin that serves this folder, and only this one
+        if folder:      # files beside the page (styles, scripts, images) resolve from site/
+            site = with_base(site, folder)
+        mech = j2_check.check(site, folder) if site else {"available": False, "note": "no site built yet"}
+'''),
+    Edit("P143", "j2.py", r'''            shot = j2_check.screenshot(site, os.path.join(self.dir, "site", "shots", f"v{len(self.sites)}.png"))
+''',
+         r'''            shot = j2_check.screenshot(site, os.path.join(self.dir, "site", "shots", f"v{len(self.sites)}.png"), folder)      # P143 (D612, round 7)
 '''),
     # ---- P123 (D601, SUT-60): a proposal that depends on one the same call refuses is refused with it (it never registers with a dead dependency)
     Over("P123", "j2.py", r'''def norm(wfs):
@@ -12288,7 +12339,7 @@ PATCH_NOTES = {
     "P140": "(D612, SUT-55; not prompt-changing: it changes what a folder read does only for a link that leaves the folder, a pipe, a socket or a device, which no scenario has) the other two reads of a builder's folder that P139 left on `open` never block on a pipe and never follow a link out of the folder. A named pipe made by a builder's shell blocked `_tree` (which `build_digest` calls) for ever, so the step hung until its time limit, and `_texts_under` followed a link (whether a marker string is in the target is a one-bit answer). Now both go through `sutra_app/linksafe.py` with `inside_links`: a link is followed only when its real path stays inside the folder (a plan-named folder may hold honest links to its own files) and is then opened with `O_NOFOLLOW` on every part; a link that leaves the folder, a pipe, a socket or a device is `unreadable` in `_tree` and skipped in `_texts_under`. Both read in blocks (a file over 256 KiB is still refused by `_texts_under`). `engine/runout.py`, Sutra's own file, does the same in `snapshot`",
     "P141": "(D612, SUT-55, review round 3; not prompt-changing: it changes what a folder read does only for a link that leaves the folder, a pipe, a socket or a device, which no scenario has) the host readers of a builder's folder that P139 and P140 left on `open`, `os.path.getsize` and `shutil.copytree`. `_built_names` opened every file of the build (a link to /dev/zero made it read for ever and grew the host past 5 GB, a pipe blocked it); `_output_passed` read a file by a path whose real path was only tested to be inside the run folder (a link to another file of the run folder, such as its log, passed) and handed the path to the shared library, which read it again; `copy_for_dry_run` raised on a named pipe, so no dry run was made; `real_run` and `sandbox_rerun` hashed with `open`. Now each goes through `sutra_app/linksafe.py`: `_built_names` reads with the same 256 KiB refusal as before; `_output_passed` reads the bytes once (never a link, a pipe or a device, not over `J2_AGENT_MAX_BYTES`) and the library stores those bytes (`_store_artifact(..., data)`, `artifact_store.store(..., data=)`); the dry run's copy leaves out pipes, sockets and devices (links are still copied as links) and counts only regular files; `real_run` hashes in blocks and does not treat a link that leaves the folder as a built file, and its same-name check refuses a link out of the plan's folder; `sandbox_rerun` hashes in blocks and says the test could not be read when it is no regular file",
     "P142": "(D612, SUT-55, review round 4; not prompt-changing: it changes what a folder read or copy does only for a link, a pipe or a file over the step's byte limit, which no scenario has) the last host readers of a builder's folder that still opened by name. `_env_skip` read requirements.txt with `open` (as `runenv.plan` did, which is Sutra's own module and now reads through `linksafe.read_bytes` with the step's byte limit; `top_imports` too, below the built folder, which `missing_imports(root=)` and `_env_stops_real_run`'s call pass): a process a shell left running re-planted a link to a private file after the router's sweep and its lines came back to the builder as `Fix: ...` text, a pipe there hung the host; the `grep-count` check (its `site_dir` is the builder's folder in a folder run) and the mock document's `have` read the same way; `_reuse_folder` copied the files of a saved run's builder folder with `shutil.copy2`. `copy_for_dry_run` checked each name with `lstat` and then `shutil.copytree` opened it by name, so a name swapped for a link or a pipe after the check was copied (a link to a private file) or waited on (a pipe): the copy now takes `linksafe.copy_file` as its `copy_function`, which opens every part of the path with `O_NOFOLLOW` from a directory handle, so a swap is refused at the open and the file is left out. Each read or copy that fails reads as no file (as the sweep left it), never as the content of what a link pointed to",
-    "P143": "(D612, SUT-55, review round 5; not prompt-changing: it changes what a folder read, copy or write does only for a link, a pipe or a file over the step's byte limit, which no scenario has) the other host reads and one host WRITE of a builder's folder (or of a folder the dry run's program writes in) that P139-P142 left on `open`, `shutil` and python-docx's `save(path)`. `J2Run._export_documents` read `<builder folder>/<doc>.md` by name and wrote `<doc>.docx` beside it with `docx.Document.save(path)`: a process a shell left running kept the `.docx` name as a link and the host truncated whatever it pointed to (any file the app can write); and a `.md` that was a link became a regular `.docx` the builder then read. `export_docx(doc, path, root=)` now writes through `linksafe.write_bytes` (a temp file beside the name and an atomic rename, which replaces a link or a pipe instead of following it), the document is read with `linksafe.read_text` and the step's byte limit, and a name that is no regular file is no document (`_send_source` and the send's read the same way). `sandbox_rerun` copied the folder with `shutil.copytree`'s `copy2` (a name swapped after the listing was copied, or waited on, and its text came back in the test's evidence): it and the dry run's copy now share ONE helper, `copy_builder_folder` (every file through `linksafe.copy_function`, a file over `DRY_RUN_COPY_MAX` left out, an entry that vanishes or turns into something else while the folder is copied left out too instead of failing the whole copy, what was left out named in the evidence or the event: `left_note`). `send_preview` and `blocked_calls` read files the dry run's program wrote (the sandbox lets it write both folders) with `open`: a pipe there hung the host. `j2_artifacts` hashed and listed a folder output's files with `isfile` and `open(...).read()` (a link was read, a sparse file read whole on every listing): `_stat` hashes through `linksafe.digest` with a byte limit (`MAX_HASH_BYTES`, sha256 None over it), `rows` lists only regular files, `served` serves none that is a link; `j2_template_lib.run_artifacts` hashes the same way (`_folder_listing`). `_reuse_folder` checks every file of the template first (all or none) and copies into the builder's folder with `copy_file(dst_root=)`, which makes the folders above the file one part at a time with `O_NOFOLLOW`. The page check of `j2_check` (`check`, `tap_targets`, `behavior`, `screenshot`) no longer starts Chrome with `--allow-file-access-from-files`: a page a builder wrote could `fetch('file:///<home>/<secret>')` and send it to a loopback listener (reproduced with the real check and the real Chrome); the wrapper page needed the flag only to read the framed page's document across two files, so the page is now framed with `srcdoc` (`j2_check.srcdoc`: one origin with the wrapper, no flag; a `<base href=\"about:srcdoc\">` is added when the page has none so a link to `#section` stays in the page; a page with its own `<base>`, the folder of a built site, keeps it), and `screenshot` reads nothing across frames and drops the flag. What this does not close: the network is open for the page (a page that loads a script or a font from the web must still be checkable), and a page can still show a local file in a frame (a screenshot) without reading it. A page that reads a sibling file of its folder with `fetch` or loads a module script from it fails the check now, as it does when opened from disk",
+    "P143": "(D612, SUT-55, review round 5; not prompt-changing: it changes what a folder read, copy or write does only for a link, a pipe or a file over the step's byte limit, which no scenario has) the other host reads and one host WRITE of a builder's folder (or of a folder the dry run's program writes in) that P139-P142 left on `open`, `shutil` and python-docx's `save(path)`. `J2Run._export_documents` read `<builder folder>/<doc>.md` by name and wrote `<doc>.docx` beside it with `docx.Document.save(path)`: a process a shell left running kept the `.docx` name as a link and the host truncated whatever it pointed to (any file the app can write); and a `.md` that was a link became a regular `.docx` the builder then read. `export_docx(doc, path, root=)` now writes through `linksafe.write_bytes` (a temp file beside the name and an atomic rename, which replaces a link or a pipe instead of following it), the document is read with `linksafe.read_text` and the step's byte limit, and a name that is no regular file is no document (`_send_source` and the send's read the same way). `sandbox_rerun` copied the folder with `shutil.copytree`'s `copy2` (a name swapped after the listing was copied, or waited on, and its text came back in the test's evidence): it and the dry run's copy now share ONE helper, `copy_builder_folder` (every file through `linksafe.copy_function`, a file over `DRY_RUN_COPY_MAX` left out, an entry that vanishes or turns into something else while the folder is copied left out too instead of failing the whole copy, what was left out named in the evidence or the event: `left_note`). `send_preview` and `blocked_calls` read files the dry run's program wrote (the sandbox lets it write both folders) with `open`: a pipe there hung the host. `j2_artifacts` hashed and listed a folder output's files with `isfile` and `open(...).read()` (a link was read, a sparse file read whole on every listing): `_stat` hashes through `linksafe.digest` with a byte limit (`MAX_HASH_BYTES`, sha256 None over it), `rows` lists only regular files, `served` serves none that is a link; `j2_template_lib.run_artifacts` hashes the same way (`_folder_listing`). `_reuse_folder` checks every file of the template first (all or none) and copies into the builder's folder with `copy_file(dst_root=)`, which makes the folders above the file one part at a time with `O_NOFOLLOW`. The page check of `j2_check` (`check`, `tap_targets`, `behavior`, `screenshot`) no longer starts Chrome with `--allow-file-access-from-files` and no longer loads the page from a `file:` origin (review rounds 6 and 7): a page a builder wrote could `fetch('file:///<home>/<secret>')` (round 6) and, once that was closed, load any file of the owner's as a script, a stylesheet, an image or a frame, read its globals and send them to a loopback listener (round 7; a quoted `.env` and a `config.js` both arrived; reproduced with the real check and Chrome by three reviewers). The page, its wrapper (`site.html`, `wrap.html`, `shot.html`) and the builder's folder are now served over HTTP on the loopback address by `engine/page_origin.py` (`j2_check.serving`, one server per check, under `/<token>/`), and Chrome loads the page from that web origin, which refuses a `file:` URL of every kind (no tag is listed). Chrome is started with `--host-resolver-rules=MAP <name> 127.0.0.1:<port>, MAP * ~NOTFOUND` (no other name and no IP literal resolves), `--no-proxy-server` and `--webrtc-ip-handling-policy=disable_non_proxied_udp`. The four entry points take `folder=` (the folder of a built site, which `_audit_site` gives as the run's own `site/`); a `<base href=\"file:...\">` in the page is rewritten to the served folder when there is one and dropped when there is none, so a page cannot choose which folder is served. The server opens a file of the folder with `linksafe` and never serves one over the step's byte limit (`j2.read_cap`, looked up when called). `srcdoc` (round 6) is gone: the wrapper and the page are two files of one web origin, as in J2. What this does not close: Chrome still runs outside the OS sandbox; a page can reach its own origin (the page, its wrapper, its folder); a page that loads a script or a font from the web no longer gets it, because the check has no network. The hashes of `real_run`, `sandbox_rerun`, `_tree` (and Sutra's `runout.snapshot`) have no byte limit: they read in blocks to the end of a file, so a sparse file of 200 GiB stalls a pass for minutes (time, not memory), and the copies of a folder (`backup`, the team export, the continued run) take the step's byte limit since round 7",
     "P113": "(D596, SUT-59; prompt-changing per D249 only for a charter with a real-run item, which no golden scenario has) a real-run item is code's: `real_run_items(goal)` (j2_realization.py) names the active done-when items whose `item_checks` type is `real-run`, by charter number, and gives `{}` for a charter without item checks. `plan_faults` counts them like deferred items (no R1, no R2: the plan needs no workflow for them); `judge_spec` and `question_spec` take `skip` and ask no K question for them (`Session.judge` passes them); `judge_task` adds one paragraph, REAL-RUN ITEMS, that says code runs them and that they count toward no workflow's S1, S2 or delivery, and is byte-identical to before when the charter has none. `j2.py`: `_real_run_positions` (the charter's real-run items and those a registered workflow's real run checks, as current positions) and `_late_judge` drops them from the row's `delivers`",
     "P114": "(D596, SUT-59; prompt-changing per D249 for every run: Adaptation's system prompt is `adaptation.md`, so the seven prompt goldens hold its new digest) the prompts say the same as P113: `confidence-judge.md` gets one bullet, \"Real-run items are code's\" (REAL-RUN ITEMS count toward no S1, S2, K question or delivery), and the size row of `adaptation.md` ends its remedy with \"Never split a real-run item off from the builder: code runs it, no workflow does.\"",
     "P115": "(D597, SUT-57; prompt-changing per D249 only for the post-run reviewer, whose input is the run summary: one new key, `built_waiting_real_run`, in the summary of the golden run (what moved in the golden event file is told under D614); the flag itself is hidden from every agent's state by `_wfs_state`) a workflow with a planned real run stays `done` in the engine (`_real_run_next` and `_ask_read` look for that), but code stamps `awaiting_real_run` on every row of this stage that has a `real_run`: true while the row is `done` and `_real_run_passed` is false (its last receipt row ran, exited 0, was judged, every Audit verdict in it is PASS, and `real_run_why` holds nothing for it; `_ran_real_run` is only \"a row exists\", which a refused or failed run writes too). `save(\"workflows.json\")` stamps it, the run-end net in `_run` saves a cleared flag, `_metrics` counts the workflow as `built_waiting_real_run` and no longer in `done`, `j2_studio.parts` carries `awaiting_real_run` (true only on a `done` last workflow).",

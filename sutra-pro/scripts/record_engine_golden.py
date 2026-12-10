@@ -141,7 +141,7 @@ def child(kind: str, folder: str, name: str, work: str) -> int:
     if spec.get("ask"):
         freeze_time_of_day()
 
-    def fake_check(html):          # J2's --fast stub: the render check without a browser
+    def fake_check(html, folder=None):          # J2's --fast stub: the render check without a browser
         st = j2_check.static_checks(html)
         return {"available": True, **st, "phone": {"width": 360, "overflow_px": 0}, "desktop": {"width": 1280, "overflow_px": 0},
                 "js_errors": [], "design": {}, "form_results": [{"index": i + 1, "has_submit": True, "submitted": True, "invalid": [],

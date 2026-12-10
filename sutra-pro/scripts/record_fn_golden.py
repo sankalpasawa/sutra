@@ -89,7 +89,7 @@ def _fake_chrome(j2_check) -> None:
     j2_check.find_chrome = lambda: None
     j2_check.tap_targets = lambda html, selector, min_px=44: {"available": True, "roots": 1, "checked": 0, "small_count": 0,
                                                               "small": []}
-    j2_check.check = lambda html: _fake_check(j2_check, html)
+    j2_check.check = lambda html, folder=None: _fake_check(j2_check, html)
 
 
 def _jsonl(path: Path) -> list:

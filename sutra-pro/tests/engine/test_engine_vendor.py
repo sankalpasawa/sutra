@@ -260,7 +260,7 @@ def test_a_patch_listed_for_a_file_leaves_its_mark_in_it():
              "P136": ("j2_studio.py", "def flagged"), "P136 ": ("j2.py", "built_checks_failed"),      # D614
              "P137": ("j2.py", "mock_documents = None"),      # D591
              "P139": ("j2.py", "linksafe.copy_tree("), "P140": ("j2.py", "linksafe.digest(root, p, inside_links=True)"), "P141": ("j2.py", "self._store_artifact(line, path, w, data)"), "P142": ("j2.py", "linksafe.read_bytes(cwd, os.path.join(cwd, j2_runenv.REQUIREMENTS), max_bytes=read_cap())"), "P143": ("j2.py", "def copy_builder_folder("),      # D612
-             "P143 ": ("j2_check.py", "def srcdoc("),      # D612 (round 6): the page check starts Chrome without file access between files
+             "P143 ": ("j2_check.py", "def serving("), "P143  ": ("j2.py", "j2_check.check(site, folder)"),      # D612 (rounds 6 and 7): the page check loads the page from a web origin of its own (engine/page_origin.py), with no file access, name, proxy or UDP
              "P2 ": ("j2_types.py", "J2_AGENTS_DIR"),
              "P16": ("j2.py", '{**(_read(self.dir, "settings.json", {}) or {}), "decide_for_me": True}'),
              "P2": ("j2_realization.py", "J2_AGENTS_DIR")}
