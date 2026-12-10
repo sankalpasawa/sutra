@@ -75,8 +75,8 @@ def fields_of(w: dict, done_when: Sequence[str] = ()) -> Dict[str, str]:
         if w.get(k):
             out[k] = str(w[k])
     if w.get("research"):
-        out["research"] = json.dumps(w["research"], ensure_ascii=False, sort_keys=True)
-    for n in w.get("delivers") or []:
+        out["research"] = json.dumps(w["research"], ensure_ascii=False, sort_keys=True, default=str)
+    for n in (w.get("delivers") if isinstance(w.get("delivers"), list) else []):
         if isinstance(n, int) and not isinstance(n, bool) and n >= 1:
             out[f"delivers: {n}"] = str(done_when[n - 1]) if n <= len(done_when) else ""
     return out
@@ -84,7 +84,7 @@ def fields_of(w: dict, done_when: Sequence[str] = ()) -> Dict[str, str]:
 
 def required_files(w: dict) -> List[str]:
     """The files the workflow must write: `writes`, plus the file part of `research.output`."""
-    out = [x for x in (w.get("writes") or []) if isinstance(x, str) and x and not x.endswith("/")]
+    out = [x for x in (w.get("writes") if isinstance(w.get("writes"), list) else []) if isinstance(x, str) and x and not x.endswith("/")]
     r = w.get("research")
     if isinstance(r, dict) and isinstance(r.get("output"), str) and r["output"].strip():
         out.append(r["output"].split("#", 1)[0].strip())
@@ -106,8 +106,8 @@ def rule_faults(rule: object, fmt: str) -> List[str]:
     if not isinstance(rule, dict):
         return ["L1: a rule must be an object"]
     kind = rule.get("rule")
-    allowed = RULES.get(fmt, frozenset())
-    if kind not in allowed:
+    allowed = RULES.get(fmt, frozenset()) if isinstance(fmt, str) else frozenset()
+    if not isinstance(kind, str) or kind not in allowed:
         return [f"L1: rule {kind} is not a rule of format {fmt} (allowed: {', '.join(sorted(allowed)) or 'none'})"]
     out = []
     if not isinstance(rule.get("from"), str) or not rule["from"].strip():
@@ -136,7 +136,7 @@ def rule_faults(rule: object, fmt: str) -> List[str]:
                 out.append(f"L8: rule {kind} 'fields' must be objects with a 'name'")
         elif not all(isinstance(x, str) and x for x in v):
             out.append(f"L8: rule {kind} '{key}' must hold non-empty strings")
-    if kind == "heading" and isinstance(rule.get("text"), str):
+    if kind == "heading" and rule.get("text") is not None:
         f = _pattern_fault("heading text", rule["text"])
         if f:
             out.append(f)
@@ -186,11 +186,11 @@ def lint(t: object, w: dict, done_when: Sequence[str] = ()) -> List[str]:
         for r in f["rules"]:
             rf = rule_faults(r, fmt)
             faults += [pre + f"{p}: {x}" for x in rf]
-            if isinstance(r, dict) and not any(x.startswith("L1") for x in rf):
+            if isinstance(r, dict) and not rf:
                 good.append(r)
         if not f["rules"]:
             faults.append(pre + f"L3: file {p} has no rule, so the template checks only that it exists")
-        heads = {r.get("text") for r in good if r.get("rule") == "heading"}
+        heads = {r["text"] for r in good if r.get("rule") == "heading" and isinstance(r.get("text"), str)}
         for r in good:
             key = _from_key(r["from"])
             named.add(key)
@@ -200,7 +200,7 @@ def lint(t: object, w: dict, done_when: Sequence[str] = ()) -> List[str]:
                 keys = ", ".join(sorted(k for k in MAXIMA if r.get(k) is not None))
                 faults.append(pre + f"L6: file {p} rule {r['rule']} sets {keys}, but '{key}' has no word that allows a "
                               "maximum (at most, no more than, under, only, maximum, up to)")
-            if r.get("within") is not None and r["within"] not in heads:
+            if isinstance(r.get("within"), str) and r["within"] not in heads:
                 faults.append(pre + f"L7: file {p} rule {r['rule']} is within '{r['within']}', which no heading rule of "
                               "that file has as its text")
     for u in unchecked:

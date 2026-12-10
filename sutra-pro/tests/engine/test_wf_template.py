@@ -69,3 +69,31 @@ def test_on_reads_the_environment(monkeypatch):
     assert wt.on() is False
     monkeypatch.setenv("J2_WORKFLOW_TEMPLATES", "1")
     assert wt.on() is True
+
+
+def _with_rule(rule):
+    return {**T1, "files": [{**T1["files"][0], "rules": T1["files"][0]["rules"] + [rule]}]}
+
+def _faults_naming_w1(t, w=W1):
+    faults = wt.lint(t, w)
+    assert faults and all(f.startswith("workflow research-service-interfaces: template ") for f in faults)
+    return faults
+
+def test_a_rule_type_that_is_a_list_or_dict_is_a_fault_not_a_crash():
+    for kind in (["x"], {"a": 1}):
+        assert any("L1" in f for f in _faults_naming_w1(_with_rule({"rule": kind, "from": "goal"})))
+
+def test_a_heading_text_that_is_a_list_is_a_fault_not_a_crash():
+    assert any("L8" in f or "L1" in f for f in _faults_naming_w1(
+        _with_rule({"rule": "heading", "text": ["a"], "level": 2, "from": "goal"})))
+
+def test_a_within_that_is_a_list_is_a_fault_not_a_crash():
+    assert any("L8" in f for f in _faults_naming_w1(_with_rule({"rule": "min_words", "min": 1, "within": ["a"], "from": "goal"})))
+
+def test_a_from_that_is_a_list_or_dict_is_a_fault_not_a_crash():
+    for frm in (["goal"], {"a": 1}):
+        assert any("L1" in f for f in _faults_naming_w1(_with_rule({"rule": "min_words", "min": 1, "from": frm})))
+
+def test_a_string_writes_is_not_iterated_per_character():
+    assert wt.required_files({"writes": "notes.md", "research": None}) == []
+    assert wt.lint(T1, {**W1, "writes": "notes.md", "delivers": "12"}) == []
