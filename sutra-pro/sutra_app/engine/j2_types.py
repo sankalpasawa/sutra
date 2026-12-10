@@ -479,7 +479,8 @@ def templated_form(form, path=None):
 def template_artifact(name, path=None):
     """P144 (D624): the template-library artifact an output type's builders fill, and why, from types.json only (no type is
     named in code): the type's own template file; else the template its form names (the form's "template", "{name}" being the
-    type's name), when that file is the template of an artifact the library knows; else none. (artifact or None, reason)."""
+    type's name, then P145 its "section_template", the template its types without one of their own fill), when that file is
+    the template of an artifact the library knows; else none. (artifact or None, reason)."""
     name = str(name or "")
     if os.path.isfile(template_path(name, path)):
         return name, f"{name} has its own template"
@@ -487,14 +488,17 @@ def template_artifact(name, path=None):
     if e is None:
         return None, f"{name or 'the output'} is not a type of the registry"
     form = e.get("form")
-    rel = (forms(path).get(form) or {}).get("template")
-    if not rel:
+    f = forms(path).get(form) or {}
+    named = [str(f[k]) for k in ("template", "section_template") if f.get(k)]      # P145 (D624): "section_template"
+    if not named:
         return None, f"{name} has no template file and its form {form!r} names no template"
-    want = os.path.normpath(_template_file_of(str(rel).replace("{name}", name)))
-    for art in templated(path):
-        if os.path.normpath(template_path(art, path)) == want:
-            return art, f"{name} has no template file; its form {form!r} names the template of {art}"
-    return None, f"{name} has no template file and its form {form!r} names {rel}, which is no template file"
+    arts = templated(path)
+    for rel in named:
+        want = os.path.normpath(_template_file_of(rel.replace("{name}", name)))
+        for art in arts:
+            if os.path.normpath(template_path(art, path)) == want:
+                return art, f"{name} has no template file; its form {form!r} names the template of {art}"
+    return None, f"{name} has no template file and its form {form!r} names {', '.join(named)}, which is no template file"
 
 
 def builder_tools(path=None):

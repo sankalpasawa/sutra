@@ -26,18 +26,21 @@ NO_TEMPLATE_WHY = "test: the registry names no template for this type"
 
 
 # ---- 1. the registry decides ------------------------------------------------------------------------------------------------
-def _registry(tmp_path, form_template=None, keep_own=False):
-    """A copy of types.json with one more page type, `shop`, that has no template file of its own (unless `keep_own`: then it
-    points at website's file); `form_template` is what the page form names as its template (None: nothing)."""
+def _registry(tmp_path, form_template=None, keep_own=False, name="shop", shipped_form=False):
+    """A copy of types.json with one more page type, `name`, that has no template file of its own (unless `keep_own`: then it
+    points at website's file). The page form keeps what the shipped file gives it when `shipped_form`; else it names no template
+    (P145's "section_template" removed) but `form_template` as its "template" (None: nothing)."""
     from sutra_app.engine import j2_types
     d = json.loads(Path(j2_types.TYPES_PATH).read_text(encoding="utf-8"))
     site = next(t for t in d["types"] if t.get("kind") == "type" and t.get("form") == "page")
     shop = copy.deepcopy(site)
-    shop["name"] = "shop"
+    shop["name"] = name
     shop.pop("template", None)
     if keep_own:
         shop["template"] = f"templates/{site['name']}/generic.json"
     d["types"].insert(d["types"].index(site) + 1, shop)
+    if not shipped_form:
+        d["forms"]["page"].pop("section_template", None)
     if form_template is not None:
         d["forms"]["page"]["template"] = form_template
     p = tmp_path / "types.json"
@@ -59,6 +62,27 @@ def test_a_type_without_a_template_uses_the_one_its_form_names(tmp_path):
     art, why = j2_types.template_artifact("shop", path)
     assert art == site, why
     assert "form 'page' names the template of" in why
+
+
+def test_web_app_gets_the_template_the_shipped_page_form_names(tmp_path):
+    """P145 (D624): the shipped page form names its section template ("section_template"), so a page type without a template of
+    its own, like a run's web_app, fills that one, through the registry; the page form stays a form the planner offers."""
+    from sutra_app.engine import j2_types
+    path, site = _registry(tmp_path, name="web_app", shipped_form=True)
+    art, why = j2_types.template_artifact("web_app", path)
+    assert art == site, why
+    assert why == f"web_app has no template file; its form 'page' names the template of {site}"
+    assert not j2_types.templated_form("page", path)
+
+
+def test_a_form_section_template_that_is_no_template_file_gives_none(tmp_path):
+    from sutra_app.engine import j2_types
+    path, _ = _registry(tmp_path, shipped_form=True)
+    d = json.loads(Path(path).read_text(encoding="utf-8"))
+    d["forms"]["page"]["section_template"] = "templates/no_such_artifact_p145/generic.json"
+    Path(path).write_text(json.dumps(d), encoding="utf-8")
+    art, why = j2_types.template_artifact("shop", path)
+    assert art is None and "which is no template file" in why
 
 
 def test_a_form_template_pattern_resolves_with_the_type_name(tmp_path):
@@ -83,15 +107,17 @@ def test_an_unknown_output_gets_none():
 
 
 def test_the_shipped_registry_today():
-    """What the shipped types.json resolves to: the one page type has its own template; a notes type has none (its form names none)."""
+    """What the shipped types.json resolves to: a type with its own template uses it; one without uses what its form names
+    (P145: the page form's "section_template"); a type whose form names nothing (a notes type) has none."""
     from sutra_app.engine import j2_types
-    got = {n: j2_types.template_artifact(n)[0] for n in j2_types.names()}
-    forms = {n: j2_types.info(n)["form"] for n in j2_types.names()}
-    for n, art in got.items():
-        own = os.path.isfile(j2_types.template_path(n))
-        assert (art == n) == own, (n, art)
-        if not own and not j2_types.templated_form(forms[n]):
+    for n in j2_types.names():
+        art = j2_types.template_artifact(n)[0]
+        f = j2_types.forms().get(j2_types.info(n)["form"]) or {}
+        if os.path.isfile(j2_types.template_path(n)):
+            assert art == n, (n, art)
+        elif not (f.get("template") or f.get("section_template")):
             assert art is None, (n, art)
+    assert j2_types.forms()["page"].get("section_template"), "the shipped page form names its section template"
 
 
 # ---- 2 and 3. runs ------------------------------------------------------------------------------------------------------------
