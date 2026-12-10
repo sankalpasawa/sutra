@@ -192,3 +192,10 @@ def test_a_chain_gives_waves_of_one():
     rows = [wf("W-1", status="done"), wf("W-2", deps=["W-1"], status="done"), wf("W-3", deps=["W-2"], status="done")]
     e = waves.estimate(rows, {"W-1": 10, "W-2": 20, "W-3": 30}, 4)
     assert e["waves"] == 3 and e["saved_seconds"] == 0 and e["chain_seconds"] == 60
+
+
+def test_a_cycle_in_a_replay_still_places_every_workflow():
+    """Liveness: a cycle never ends the replay early; what is left runs one at a time."""
+    rows = [wf("W-1", deps=["W-2"], status="done"), wf("W-2", deps=["W-1"], status="done"), wf("W-3", status="done")]
+    e = waves.estimate(rows, {"W-1": 1, "W-2": 2, "W-3": 3}, 2)
+    assert (e["workflows"], e["waves"], e["wave_seconds"], e["serial_seconds"]) == (3, 3, 6.0, 6.0)
