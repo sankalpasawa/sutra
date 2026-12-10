@@ -13558,6 +13558,11 @@ MOCK_STYLE = {"palette": {"primary": "#1f5f8b", "secondary": "#e8eef3", "accent"
 # END STYLE_EDITS
 
 P152_EDITS = (      # D628: where builders have no shell, J2's prompts say so and ask them to run nothing
+    Over("P152", "j2.py", r'''        self.out = output_def(self.output) if self.output else None
+''', r'''        self.out = output_def(self.output) if self.output else None
+        if self.out and not llm.builder_shell():      # P152 (D628): its guide, atom rules and rubric (builder, planner and Audit read them) for a builder with no shell
+            self.out = {**self.out, **(self.out.get("no_shell") or {})}
+'''),
     Over("P152", "j2.py", r'''            self.ATOM_RULES += "\n" + (j2_types.builder_tools().get("atom_rules") or "")
 ''', r'''            self.ATOM_RULES += "\n" + (j2_types.builder_texts(llm.builder_shell()).get("atom_rules") or "")      # P152 (D628): no shell, no word of one
 '''),
@@ -13567,7 +13572,7 @@ P152_EDITS = (      # D628: where builders have no shell, J2's prompts say so an
     Over("P152", "j2.py", r'''plan_goal(self.goal, web=llm.tools_on(), log=lambda m: None, extra=self._real_note(),''', r'''plan_goal(self.goal, web=llm.tools_on() and llm.builder_shell(), log=lambda m: None, extra=self._real_note(),'''),
     Over("P152", "j2.py", r'''        guide = self.out["builder"]
         task0 = (''', r'''        shell = llm.builder_shell()      # P152 (D628): a builder with no shell is never told to run anything
-        guide = self.out["builder"] if shell else self.out.get("builder_no_shell") or self.out["builder"]
+        guide = self.out["builder"] if shell else (self.out.get("no_shell") or {}).get("builder") or self.out["builder"]
         code_runs = (f" Code runs your test after your call, with: {runner} ({{target}} = the test file). You cannot run it or "
                      "anything else: where a line below says to test, write that test so that it passes when code runs it.")
         task0 = ('''),
@@ -13581,6 +13586,13 @@ P152_EDITS = (      # D628: where builders have no shell, J2's prompts say so an
             found = j2_types.builder_texts(False).get("builder")
         return found or (self.out or {}).get("builder") or "builder.md"
 ''', supersedes=("P148",)),
+    Over("P152", "j2.py", r'''                "files no one else names; never create, change or delete another builder's file, never run a command that rewrites files "
+                "across the folder, and run only your own tests. A file another builder owns that you write fails your attempt.")
+''', r'''                "files no one else names; never create, change or delete another builder's file"
+                + (", never run a command that rewrites files across the folder, and run only your own tests"      # P152 (D628): a wave member with no shell is asked to run nothing
+                   if llm.builder_shell() else "")
+                + ". A file another builder owns that you write fails your attempt.")
+''', supersedes=("P146",)),
     Over("P152", "j2_types.py", r'''def practice_rule(entry, form):
 ''', r'''def no_shell_twin(name):
     """P152 (D628): the file beside the prompt file `name` that says the same for a builder with no command line
@@ -13599,12 +13611,40 @@ def builder_texts(shell=True, path=None):
     return d
 
 
+def about(form_data, shell=True):
+    """P152 (D628): what a form is, as the planner is told; its "about_no_shell" when builders have no shell and the form gives one."""
+    return (None if shell else form_data.get("about_no_shell")) or form_data.get("about")
+
+
 def practice_rule(entry, form):
 '''),
-    Over("P152", "j2_types.py", r'''           "builder": fill(_text(entry["builder"])) if own else entry["builder"],
-''', r'''           "builder": fill(_text(entry["builder"])) if own else entry["builder"],
-           **({"builder_no_shell": fill(_text(twin))} if own and (twin := no_shell_twin(entry["builder"])) else {}),      # P152 (D628)
+    Over("P152", "j2_types.py", r'''    out.update({key: fill(_text(entry[k])) for k, key in TEXTS.items() if entry.get(k)})
+''', r'''    out.update({key: fill(_text(entry[k])) for k, key in TEXTS.items() if entry.get(k)})
+    quiet = {key: fill(_text(twin)) for k, key in TEXTS.items() if (twin := no_shell_twin(entry.get(k)))}      # P152 (D628): what reads differently with no shell
+    if own and (twin := no_shell_twin(entry["builder"])):
+        quiet["builder"] = fill(_text(twin))
+    if any(r.get("text_no_shell") for r in entry["rubric"]):
+        quiet["rubric"] = tuple((r["id"], (r.get("text_no_shell") or r["text"]).replace("{practice}", fill("{practice}"))) for r in entry["rubric"])
+    out["no_shell"] = quiet
 '''),
+)
+P152_EDITS += (      # D628: what the planner and Audit are told of a run's builders
+    Over("P152", "j2_realization.py", r'''            "built):\n" + "\n".join(f"{k}: {v.get('about')}" for k, v in j2_types.forms().items()
+                                    if not j2_types.templated_form(k)))
+''', r'''            "built):\n" + "\n".join(f"{k}: {j2_types.about(v, llm.builder_shell())}" for k, v in j2_types.forms().items()
+                                    if not j2_types.templated_form(k)))
+''', supersedes=("P148",)),
+    Over("P152", "j2_realization.py", r'''            + "\n".join(f"{k}: {v.get('about')}" for k, v in j2_types.forms().items()
+                        if not j2_types.templated_form(k)))      # P56 (D472): a document is a file, never a form to choose
+''', r'''            + "\n".join(f"{k}: {j2_types.about(v, llm.builder_shell())}" for k, v in j2_types.forms().items()
+                        if not j2_types.templated_form(k)))      # P56 (D472): a document is a file, never a form to choose
+'''),
+    Over("P152", "artifacts/types.json", r'''      "about": "a folder of files a builder writes and runs with its tools (code, scripts, configs), with a test it runs",
+''', r'''      "about": "a folder of files a builder writes and runs with its tools (code, scripts, configs), with a test it runs",
+      "about_no_shell": "a folder of files a builder writes with its file tools (code, scripts, configs), with a test that code runs",
+'''),
+    Over("P152", "artifacts/types.json", r'''{"id": "A-4", "text": "Its test exercises the main job, and it passed when the builder ran it"}''',
+         r'''{"id": "A-4", "text": "Its test exercises the main job, and it passed when the builder ran it", "text_no_shell": "Its test exercises the main job, and it passed when code reran it"}'''),
 )
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
          + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + P152_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
@@ -13714,7 +13754,7 @@ PATCH_NOTES = {
     "P150": "(D626; prompt-changing per D249 only while `J2_PARALLEL_BUILDERS` is 2 to 4, which no golden scenario sets: Coordination's role line and task line on running one at a time say instead that code starts up to N together) builders of one Coordination turn build together. `call` is `drive(_call_steps(...))`: everything but the model call runs on the engine thread and the call is yielded as an `_Ask`, so a call made one at a time is the call it was (its number is kept, `_log_call(call_no=)`); `_run_tools` is `drive(_run_tools_steps(...))`; `_build_workflow`'s start is `_build_start`. With waves on, `_turn_coordination` picks the wave (`_pick_wave`: the first ready workflow in Coordination's order, then each ready one it named in ready_now that does not conflict, up to the cap; general path only; a real run and a builder that wrote another's file run alone) and hands it to Priority, whose numeric check runs for each member (`_wave_envelope`: within limits charged and joined, over a limit left out and offered first on the next turn); `_turn_workflow_agent` runs a wave (`_run_wave`): each member's steps run in Coordination's order on the engine thread with its own state swapped in (`WAVE_CTX`), the round's calls run at once (one thread each, in a copy of the context; in mock mode the scripted reply is made first, one after another), the round's changed files are attributed (`waves.attribute`: owned, helper, sibling, shared, unowned, outside) and each member's call record reads its share (`wave_view` in `_tool_record`); a builder that wrote another's file fails that attempt (`BuilderToolFault` kind `sibling`) and builds alone after it; a budget stop starts no new call, settles the others and sends the unfinished members back to registered; checks that passed before a later round wrote are run again (`_wave_join`); failed members' hand-offs to Adaptation wait on their rows (`wave_pending`) and are taken one at a time, first by the wave and then at Coordination's turn; P28's repeat check runs for each member. The snapshot gains `wave` while one runs. Waves off (unset or 1): no wave, and every prompt is as before. P89's overlay of the model call is amended in place (the call is yielded), and so are P146's two overlays of `_run_tools` (its docstring is followed by `drive`, `_builder_call` and `_run_tools_steps`; the tools path's call is `_builder_call`). Review fixes (10 Dec 2026): only builders with a tools grant join a wave; every member's outputs stay claimed until the wave ends; a timed-out call's outside changes stay its own; a folder over a limit is the fault of the members that wrote in it; a wave member is done only on a build of its own (`built`; P107's guard is amended in place for that, one at a time it reads `self.sites` as before); a budget stop refunds the calls that never started and keeps the finished members' hand-offs; P28's stop takes its member's hand-off off the queue. Round-2 review fixes: with the cap below 2, or when Coordination did not name the first ready workflow, the wave is that one alone and no tools grant is prepared; an output written as an absolute path or a drive stays outside and runs alone; a wave member's task says what the other members write and that it writes only its own (`_wave_note`, empty one at a time; P144's overlay of the task's last line is amended in place for it); graph.json carries the wave building now (`live`), saved when its members start. Known limits, with the setting on: a budget stop or a write fault in one round can misread a sibling's state, a timed-out call's tool record is lost, a load refusal does not send a member alone, whole-folder limits and requirements errors can reach a member that did not cause them, and P28 counts only the members whose hand-off it sees.",
     "P151": "(D627; prompt-changing per D249 for every page run on the reply path, that is every golden scenario: no builder is told to write or follow a style guide, the state no longer carries `style_guide`, and Audit's prompt no longer carries `STYLE GUIDE`) the style guide is gone. A page run's first builder no longer writes one (the `first` rule of `_build_workflow`: its task text, the ```style block of its reply format, the `design` object of the artifact schema, `parse_style`, `style_css`, `STYLE_FMT`, `MOCK_STYLE` and `style_model` are deleted), so no section named `style` is put first in the page and no `style.json` is written; no later builder is told to follow one; `_dep_sections` and `_owner_note` no longer skip a section by the name `style`; the template router records no style-guide row; the atom rules no longer ask for element-count checks of the style guide's classes. `artifacts/types.json`: the website rubric item R-1 says the page uses the same fonts, colours, button and card styles throughout, not that it follows the style guide. A shared look is now an ordinary workflow Adaptation plans and the others name in their dependencies (an edge of graph.json, P149). Kept for runs made before: `self.style` (rehydrate reads style.json back), the snapshot's `style` and the summary's `style_guide` flag. The overlays of P87 (the builder's state keys), P137 (the reply path's text and the run's state) and P144 (the style-guide row of the template router, whose second overlay is removed) are amended in place where they wrote style-guide text. The engine's own copy of the website rubric (`RUBRIC`, R-1) and the mock playbook's advice no longer name a style guide.",
     "P149": "(D626; no model prompt changes) the workflow graph of a run: Sutra's own module `waves.py` (imported as `j2_waves`) builds `graph.json` (graph/1: one node per workflow with its run-relative outputs, `needs` edges from its dependencies by id, name or proposal id, `conflict` edges between workflows still to build whose outputs overlap or one of which runs alone, `revises` edges, each node's level and every cycle) after every save of workflows.json (`_save_graph`; a failure is an event, never a stop), with the cap the run runs with and every wave it ran; `_wave_outputs` puts the output folder in front of an output written relative to it. summary.json gains `waves` (`_waves_summary`): the cap, the waves the run ran, the builders that ran together, the seconds saved, and `waves.estimate` of its built workflows (builder seconds from calls.jsonl) for waves of 2 or its cap, whether waves were on or not.",
-    "P152": "(D628; prompt-changing per D249 only for a live run whose builders have no shell, which no golden scenario is) where the host says builders have no shell (`llm.builder_shell`), J2 writes its prompts for file tools only: the atom rules and the tools builder's role file are the `_no_shell` twins that lie beside them (`j2_types.no_shell_twin`, `builder_texts`), a form's builder guide is its twin when it has one, the builder's task says code runs the test and that a line asking to test means writing the test, instead of asking it to run it, and the deliverables planner is told there is no web access. The twins are Sutra's own files (OWN_FILES).",
+    "P152": "(D628; prompt-changing per D249 only for a live run whose builders have no shell, which no golden scenario is) where the host says builders have no shell (`llm.builder_shell`), J2 writes its prompts for file tools only: the atom rules and the tools builder's role file are the `_no_shell` twins that lie beside them (`j2_types.no_shell_twin`, `builder_texts`), a form's builder guide and atom rules are their twins when they have one, its rubric items and its description for the planner are the `text_no_shell` and `about_no_shell` that `artifacts/types.json` gives beside them (the test passed when code reran it, not when the builder ran it: builder, planner and Audit read these), the builder's task says code runs the test and that a line asking to test means writing the test, instead of asking it to run it, a builder in a wave is not asked to run its tests, and the realization planner is told there is no web access. The twins are Sutra's own files (OWN_FILES).",
 }
 
 
@@ -13725,7 +13765,7 @@ PATCH_NOTES = {
 # script writes from this table.
 OWN_PATCH = "P87"
 # a file of Sutra's own that a later patch added names that patch in the second table
-OWN_PATCH_OF = {f"sutra_app/engine/templates/{name}": "P152" for name in ("agent/builder_no_shell.md", "atom_rules_no_shell.md", "builder_no_shell.md")}
+OWN_PATCH_OF = {f"sutra_app/engine/templates/{name}": "P152" for name in ("agent/atom_rules_no_shell.md", "agent/builder_no_shell.md", "atom_rules_no_shell.md", "builder_no_shell.md")}
 OWN_NOTE = ("Files of the engine's data folders that J2 does not have (P87): Sutra added them by hand, so no J2 path and no J2 sha256. "
             "`tests/engine/test_engine_vendor.py` holds each to its hash and to this list, as it does the table above.")
 OWN_FILES = {
@@ -13734,6 +13774,7 @@ OWN_FILES = {
     "sutra_app/engine/templates/notes/builder.md": "800759c15cf4822227ef5268ba0a4f56cb69a7890c6ec70fe679a4ce1f928bf6",
     "sutra_app/engine/templates/notes/charter.txt": "cb72ae39620b7ed7b9468a73b30328a447d6041ab1b2df1f91a6a0a6c1b6c3b9",
     "sutra_app/engine/templates/notes/intake.md": "5c0176d9b58afc72def9aff26b0cfc008c7e7e9147c3f5a7290bd9d1e4e242b3",
+    "sutra_app/engine/templates/agent/atom_rules_no_shell.md": "6f8f755ef5bb343a505124c384fc23023f402445b2f519e5b6cf6c070eb31df8",      # P152 (D628)
     "sutra_app/engine/templates/agent/builder_no_shell.md": "b30cf74bacb14ec284751fac5ef4c59657e1a35742ff45cf587138c5e9cf52d5",      # P152 (D628)
     "sutra_app/engine/templates/atom_rules_no_shell.md": "7529210919c16bebbe156ccd04e4828dd48b94a1ec59667a52102d71a78a222c",      # P152 (D628)
     "sutra_app/engine/templates/builder_no_shell.md": "71c8a879c0b41d8fc3174dfb8e713436f290b0cd45fb68617ddd6fe15e4dd60f",      # P152 (D628)

@@ -4653,6 +4653,8 @@ class J2Run:
         self.output = output_type(out)
         # from artifacts/types.json (j2_types); None until a type is chosen (no agent is called before that)
         self.out = output_def(self.output) if self.output else None
+        if self.out and not llm.builder_shell():      # P152 (D628): its guide, atom rules and rubric (builder, planner and Audit read them) for a builder with no shell
+            self.out = {**self.out, **(self.out.get("no_shell") or {})}
         # how it is built and checked follows its form (page or document), not its name
         self.doc = bool(self.output) and bool(j2_types.forms().get(j2_types.info(self.output)["form"], {}).get("template"))
         # a form whose output is a folder (types.json "output"): its conditions are checked on the folder (_folder_condition)
@@ -13860,8 +13862,10 @@ class J2Run:
         mine = ", ".join(self._wave_outputs(w)) or "the outputs your workflow names"
         theirs = "; ".join(f"{m['id']} writes {', '.join(self._wave_outputs(m['w'] or {})) or 'its own outputs'}" for m in others)
         return (f"\nOTHER BUILDERS ARE WORKING IN THIS FOLDER RIGHT NOW: {theirs}. Write only your own outputs ({mine}) and helper "
-                "files no one else names; never create, change or delete another builder's file, never run a command that rewrites files "
-                "across the folder, and run only your own tests. A file another builder owns that you write fails your attempt.")
+                "files no one else names; never create, change or delete another builder's file"
+                + (", never run a command that rewrites files across the folder, and run only your own tests"      # P152 (D628): a wave member with no shell is asked to run nothing
+                   if llm.builder_shell() else "")
+                + ". A file another builder owns that you write fails your attempt.")
 
     def _builder_call(self, *a, **k):
         """P150 (D626): a builder's call on the general path. One at a time it is `call`, made at once (nothing is yielded); for a member of a
@@ -13883,7 +13887,7 @@ class J2Run:
         brief = {**brief, "outputs": [o[len(rel):] if str(o).startswith(rel) else o for o in brief.get("outputs") or []]}
         runner = " ".join(self.out.get("test_runner") or ())
         shell = llm.builder_shell()      # P152 (D628): a builder with no shell is never told to run anything
-        guide = self.out["builder"] if shell else self.out.get("builder_no_shell") or self.out["builder"]
+        guide = self.out["builder"] if shell else (self.out.get("no_shell") or {}).get("builder") or self.out["builder"]
         code_runs = (f" Code runs your test after your call, with: {runner} ({{target}} = the test file). You cannot run it or "
                      "anything else: where a line below says to test, write that test so that it passes when code runs it.")
         task0 = (f"YOU ARE {NAMES[fn]}, the agent for one registered workflow.\nYOUR WORKFLOW: "

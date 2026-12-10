@@ -779,7 +779,7 @@ def choose_text(types):
             "when the type is guidance people follow (it may give labelled good practice), else false; J2 makes it in that "
             "form and keeps it for later runs. A written document the charter asks for is a file inside the product, never "
             "a type. Set named to false only when the charter does not say clearly what is delivered.\nFORMS (how a type is "
-            "built):\n" + "\n".join(f"{k}: {v.get('about')}" for k, v in j2_types.forms().items()
+            "built):\n" + "\n".join(f"{k}: {j2_types.about(v, llm.builder_shell())}" for k, v in j2_types.forms().items()
                                     if not j2_types.templated_form(k)))
 
 
@@ -798,7 +798,7 @@ def types_text(types):
             "type.\nsends: list a send only when the Requester asks that a finished file of this "
             "run be sent to them by email or Slack. What the built product will do is not a send of this run, and a sentence "
             "that forbids sending is not one.\nFORMS (how a type is built):\n"
-            + "\n".join(f"{k}: {v.get('about')}" for k, v in j2_types.forms().items()
+            + "\n".join(f"{k}: {j2_types.about(v, llm.builder_shell())}" for k, v in j2_types.forms().items()
                         if not j2_types.templated_form(k)))      # P56 (D472): a document is a file, never a form to choose
 
 

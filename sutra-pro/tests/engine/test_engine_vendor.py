@@ -102,8 +102,8 @@ def test_the_data_files_are_all_there():
     assert sorted(p.parent.name for p in (ENGINE / "templates").glob("*/generic.json")) == ["design", "website"]      # D591: the document types are gone
     # D161: the whole tree is vendored (18 type text files in sync 5, plus library-settings.json in sync 6, plus the agent form's four
     # files and the two shared builder texts in sync 7), but for templates/README.md and the 16 files of prd, hld, lld and business_report (D591);
-    # plus Sutra's own files: the notes form (P87, D472, 4 files) and the three no-shell twins of the builder texts (P152, D628)
-    assert sum(1 for p in (ENGINE / "templates").rglob("*") if p.is_file()) == 31 - 16 + 4 + 3 and not (ENGINE / "templates" / "README.md").exists()
+    # plus Sutra's own files: the notes form (P87, D472, 4 files) and the four no-shell twins of the builder texts (P152, D628)
+    assert sum(1 for p in (ENGINE / "templates").rglob("*") if p.is_file()) == 31 - 16 + 4 + 4 and not (ENGINE / "templates" / "README.md").exists()
     assert sorted(p.name for p in (ENGINE / "artifacts").iterdir()) == ["real_run.md", "types.json"]      # sync 7: the artifacts tree
     assert sorted(p.name for p in (ENGINE / "templates" / "document").iterdir()) == \
         ["atom_rules.md", "builder.md", "charter.txt", "intake.md"]
@@ -166,7 +166,7 @@ def test_sutras_own_data_files_are_a_patch_and_never_a_row_of_the_j2_table():
     """P87: a file J2 does not have is in the second table, so `j2_diff_of_record.py` and test_j2_scope.py, which read the first one as
     J2's files, never look for it in J2."""
     own = own_rows()
-    assert sorted(patch for _, patch, _ in own) == ["P152"] * 3 + ["P87"] * 5      # D591: the 18 files of the agent documents are gone; D628: the no-shell twins
+    assert sorted(patch for _, patch, _ in own) == ["P152"] * 4 + ["P87"] * 5      # D591: the 18 files of the agent documents are gone; D628: the no-shell twins
     assert not {v for v, *_ in rows()} & {o for o, *_ in own}
 
 
