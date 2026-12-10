@@ -99,3 +99,62 @@ describe('RowMenu', () => {
     expect(screen.getByRole('button', { name: 'More for Cafe' })).toHaveFocus()
   })
 })
+
+/** The window and the list can move under an open menu (a resize, the owner scrolling the pane). */
+describe('RowMenu while it is open', () => {
+  const rect = (top: number, height: number): DOMRect => ({ top, bottom: top + height, left: 0, right: 250, width: 250, height, x: 0, y: top, toJSON: () => ({}) }) as DOMRect
+
+  function InAList() {
+    return (
+      <nav aria-label="pane">
+        <div className="nav-scroll" data-testid="list">
+          <RowMenu buttonLabel="More for Cafe" menuLabel="Cafe options">
+            {() => (
+              <button type="button" role="menuitem">
+                Open
+              </button>
+            )}
+          </RowMenu>
+        </div>
+      </nav>
+    )
+  }
+
+  /** The button's top, in a list that runs from 100 to 500. */
+  function mount(): { moveTo: (top: number) => void } {
+    render(<InAList />)
+    let top = 200
+    vi.spyOn(screen.getByTestId('list'), 'getBoundingClientRect').mockImplementation(() => rect(100, 400))
+    vi.spyOn(screen.getByRole('button', { name: 'More for Cafe' }), 'getBoundingClientRect').mockImplementation(() => rect(top, 26))
+    return { moveTo: (next) => (top = next) }
+  }
+
+  afterEach(() => vi.restoreAllMocks())
+
+  it('follows its button when the window is resized', () => {
+    const errors: unknown[] = []
+    const caught = (e: ErrorEvent): void => {
+      errors.push(e.error)
+      e.preventDefault()
+    }
+    window.addEventListener('error', caught)
+    const { moveTo } = mount()
+    expect(open().style.top).toBe('230px')
+    moveTo(300)
+    fireEvent(window, new Event('resize'))
+    window.removeEventListener('error', caught)
+    expect(errors).toEqual([])
+    expect(screen.getByRole('menu').style.top).toBe('330px')
+  })
+
+  it('follows its button when the list is scrolled, and closes once the button is scrolled out of it', () => {
+    const { moveTo } = mount()
+    open()
+    moveTo(150)
+    fireEvent.scroll(screen.getByTestId('list'))
+    expect(screen.getByRole('menu').style.top).toBe('180px')
+    moveTo(40)
+    fireEvent.scroll(screen.getByTestId('list'))
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+  })
+})

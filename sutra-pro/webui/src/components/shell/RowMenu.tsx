@@ -89,8 +89,8 @@ export function RowMenu({
       if (!menu.current?.contains(target) && !button.current?.contains(target)) setOpen(false)
     }
     // the window or the list moved under the menu: it follows its button, and closes once the button is scrolled out of the list
-    const follow = (e?: Event): void => {
-      if (e && menu.current?.contains(e.target as Node)) return
+    const follow = (e: Event): void => {
+      if (e.target instanceof Node && menu.current?.contains(e.target)) return // the menu's own scroll; a resize's target is the window
       const b = button.current
       const list = b?.closest('.nav-scroll')?.getBoundingClientRect()
       const at = b?.getBoundingClientRect()
