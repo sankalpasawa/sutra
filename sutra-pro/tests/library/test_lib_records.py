@@ -164,7 +164,7 @@ def test_every_json_file_of_a_mock_run_is_accepted_in_strict_mode(golden):
             checked += 1
     assert checked > 400
     assert {"goal.json, goal.v<N>.json", "workflows.json", "atoms.json", "audits.json", "conflicts.json", "conditions*.json",
-            "style.json", "receipts.jsonl", "chat.jsonl", "calls.jsonl", "templates.json", "map.json", "board.json",
+            "graph.json", "receipts.jsonl",      # D627: no run writes style.json now (an older run's is still checked: test_style_json_...); D626: graph.json "chat.jsonl", "calls.jsonl", "templates.json", "map.json", "board.json",
             "artifacts.json", "summary.json", "chain.json", "documents.json", "sections.json", "stage-<kind>.json",
             "report.json", "settings.json", "realization.json", "<kind>.json, site/<kind>-v<N>.json",
             "templates/<artifact>/<section>/<slug>@v<N>/spec.json", "templates/<artifact>/<section>/<slug>@v<N>/meta.json",
