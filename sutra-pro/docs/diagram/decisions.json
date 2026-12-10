@@ -2857,6 +2857,16 @@
   "anchor": "band:DEPARTMENT RUNTIME"
  },
  {
+  "id": "D616",
+  "label": "a real-data brief lands on a form that runs, or a start-page pick is asked (P147)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D617",
+  "label": "tools off: a writing-only brief is still built, one plain reply per attempt whose files code writes after strict path checks (P146)",
+  "anchor": null
+ },
+ {
   "id": "D626",
   "label": "builders of one turn build together in waves; graph.json per run (P148, P149)",
   "anchor": "band:DEPARTMENT RUNTIME"

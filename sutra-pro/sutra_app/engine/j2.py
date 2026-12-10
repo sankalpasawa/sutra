@@ -1435,7 +1435,8 @@ def folder_text(folder, limit=2_000_000):
 class BuilderToolFault(RuntimeError):
     """A builder call with tools whose result can't be used. kind "outside": it changed a file outside its folder;
     nothing from it is used and its workflow is not tried again. kind "limits": its folder is over a limit set in the
-    settings; the attempt fails like a failed check."""
+    settings; the attempt fails like a failed check. kind "reply" (P146, D617): a plain builder's reply (tools off) could not be
+    written as files; nothing from it is written, it is tried once more with the error, then the workflow stops."""
 
     def __init__(self, kind, detail, files=()):
         super().__init__(detail)
@@ -1455,6 +1456,101 @@ def file_states(root):
                 continue
             out[os.path.relpath(p, root)] = (st.st_size, st.st_mtime_ns)
     return out
+
+
+# P146 (D617): with builder tools off a documents builder replies with its files, each between a line <<<FILE <path> and a line FILE>>>
+PLAIN_FILE = re.compile(r"^<<<FILE[ \t]+([^\n]*?)[ \t]*\n(.*?)^FILE>>>[ \t]*$", re.S | re.M)
+
+
+def plain_path(cwd, name):
+    """P146 (D617): the absolute path a plain reply's file name stands for inside cwd, or ValueError. Relative only: no absolute, drive,
+    UNC or "~" path and no ".." part (either slash separates); no symbolic link anywhere from cwd down to the file (an existing link is
+    never written through); and inside cwd once resolved. A rule of this module, not a word of the reply."""
+    p = str(name or "").strip()
+    parts = [x for x in re.split(r"[\\/]+", p) if x not in ("", ".")]
+    if (not parts or "\0" in p or p.startswith(("/", "\\", "~")) or re.match(r"[A-Za-z]:", p) or os.path.isabs(p)
+            or ".." in parts):
+        raise ValueError(f"{name!r} is not a relative path inside the output folder")
+    full = cwd
+    for x in ["", *parts]:
+        full = os.path.join(full, x) if x else full
+        if os.path.islink(full):
+            raise ValueError(f"{name!r} goes through a link ({os.path.relpath(full, cwd)}); a link is never written through")
+    real = os.path.realpath(cwd)
+    if not os.path.realpath(full).startswith(real + os.sep):
+        raise ValueError(f"{name!r} is not a relative path inside the output folder")
+    if os.path.isdir(full):
+        raise ValueError(f"{name!r} is a folder, not a file")
+    return full
+
+
+def plain_files(raw, cwd, max_files, max_bytes):
+    """P146 (D617): a plain builder's reply read as (its JSON, {absolute path inside cwd: text}). Nothing is written. ValueError, in words the
+    builder is given back, when the JSON is not first, a <<<FILE line has no FILE>>> line after it, there is no file (unless the JSON says
+    blocked), a name breaks a rule of plain_path or comes twice, or the folder would be over J2_AGENT_MAX_FILES or J2_AGENT_MAX_BYTES."""
+    raw = str(raw or "")
+    try:
+        meta = llm.extract_json(raw.split("<<<FILE")[0].strip())
+    except ValueError:
+        meta = None
+    if not isinstance(meta, dict):
+        raise ValueError("the reply did not start with the JSON object")
+    blocks = PLAIN_FILE.findall(raw)
+    if len(blocks) != len(re.findall(r"^<<<FILE", raw, re.M)):
+        raise ValueError("every file goes between a line <<<FILE <path> and a line FILE>>>; a <<<FILE line had no path or no FILE>>> after it")
+    if not blocks and meta.get("blocked") is not True:
+        raise ValueError("the reply had no file between a line <<<FILE <path> and a line FILE>>>")
+    files = {}
+    for name, body in blocks:
+        p = plain_path(cwd, name)
+        if p in files:
+            raise ValueError(f"{name!r} comes twice in the reply")
+        files[p] = body
+    sizes = {os.path.join(cwd, k): v[0] for k, v in file_states(cwd).items()}
+    sizes.update({p: len(t.encode("utf-8")) for p, t in files.items()})
+    if len(sizes) > max_files:
+        raise ValueError(f"the folder would hold {len(sizes)} files, over J2_AGENT_MAX_FILES ({max_files})")
+    if sum(sizes.values()) > max_bytes:
+        raise ValueError(f"the folder would hold {sum(sizes.values())} bytes, over J2_AGENT_MAX_BYTES ({max_bytes})")
+    return meta, files
+
+
+def write_files(files):
+    """P146 (D617): {absolute path: text} written all or none: each to a temp file beside it (oslayer.temp_path, a new name), then each moved
+    over its name. When a step fails, the names already moved get their old bytes back (or go, when they were new), every temp file goes, and
+    the error is raised. A folder made on the way stays (empty)."""
+    from sutra_app import oslayer
+    old, temps, moved = {}, {}, []
+    try:
+        for p, text in files.items():
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            if os.path.isfile(p):
+                with open(p, "rb") as f:
+                    old[p] = f.read()
+            temps[p] = str(oslayer.temp_path(p))
+            with open(temps[p], "x", encoding="utf-8", newline="") as f:
+                f.write(text)
+        for p, t in temps.items():
+            oslayer.replace(t, p)
+            moved.append(p)
+    except BaseException:
+        for p in moved:
+            try:
+                if p not in old:
+                    os.remove(p)
+                    continue
+                t = str(oslayer.temp_path(p))
+                with open(t, "xb") as f:
+                    f.write(old[p])
+                oslayer.replace(t, p)
+            except OSError:
+                pass
+        for t in temps.values():
+            try:
+                os.remove(t)
+            except OSError:
+                pass
+        raise
 
 
 class _Ask:
@@ -6108,21 +6204,40 @@ class J2Run:
     def _deliverable_ask(self, r):
         """P81 (D503): the planner said the brief does not clearly name what is delivered ("named": false) and named other types it
         could be: Identity asks the Requester, one question with the likely choice first. True when it asked. After the answer the
-        pick is the plan's one deliverable. A start-page choice, a plan that named it, or no other type it could be asks nothing."""
+        pick is the plan's one deliverable. A start-page choice, a plan that named it, or no other type it could be asks nothing.
+        P147 (D616): when the plan says needs_real_data, the types whose form runs are listed first; a start-page choice whose form
+        runs nothing is asked about once (with builder tools on and a type that runs to offer): keep it, or build a type that runs."""
         pick = self.__dict__.get("deliverable_pick")
         if pick:
             r["deliverables"] = [pick]
             return False
         plan = r.get("plan") if isinstance(r.get("plan"), dict) else {}
+        real = plan.get("needs_real_data") is True      # P147 (D616)
+        runs = lambda k: j2_types.runs(j2_types.info(k).get("form"))      # noqa: E731
+        known = [k for k in j2_types.names() if not self._doc_type(k)]
+        if self.output and real and llm.tools_on() and not runs(self.output):      # P147 (D616): the start-page pick cannot read their accounts
+            alts = [k for k in dict.fromkeys(list(r.get("deliverables") or []) + known) if k in known and runs(k)][:3]
+            if not alts:
+                return False
+            self.deliverable_r = copy.deepcopy(r)
+            label = j2_types.info(self.output)["label"]
+            self._ask_user(f"You chose the {label} on the start page. This brief reads your own accounts or services, and a {label} "
+                           "runs no program that can read them. If you keep it, nothing in this run will read your accounts or "
+                           "services, and the parts that need your real data stay open.",
+                           [{"question": f"Keep the {label}, or build one of these instead?",
+                             "options": [f"Keep the {label} ({self.output})"] + [f"{j2_types.info(k)['label']} ({k})" for k in alts]}],
+                           "deliverable", handoff={"deliverable": [self.output] + alts, "keep": True})
+            return True
         if self.output or plan.get("named") is not False:
             return False
-        known = [k for k in j2_types.names() if not self._doc_type(k)]
         likely = next((k for k in r.get("deliverables") or [] if k in known), None)
         alts = [k for k in dict.fromkeys(str(a) for a in j2_realization.lst(plan.get("alternatives"))) if k in known and k != likely][:3]
         if likely is None or not alts:
             return False
         self.deliverable_r = copy.deepcopy(r)
         choices = [likely] + alts
+        if real:      # P147 (D616): the types whose form runs first, the planner's order kept within each group
+            choices.sort(key=lambda k: not runs(k))
         why = next((str(d.get("why") or "").strip() for d in j2_realization.lst(plan.get("deliverables"))
                     if isinstance(d, dict) and d.get("type") == likely), "")
         self._ask_user(f"The brief doesn't say clearly what this run should deliver. My best reading is the "
@@ -6140,6 +6255,8 @@ class J2Run:
         if i is None:
             low = answer.lower()
             i = next((n for n, k in enumerate(choices) if k.lower() in low or j2_types.info(k)["label"].lower() in low), None)
+            if i is None and h.get("keep") and "keep" in low:      # P147 (D616): "keep" keeps the start-page pick
+                i = 0
         if i is None or not 0 <= i < len(choices):
             self._ask_user("I couldn't tell which you chose.", [q], "deliverable", handoff=h)
             return False
@@ -6188,8 +6305,8 @@ class J2Run:
                 return [k for k in j2_types.named(text) if not self._doc_type(k)] or [self.output]
             # ponytail: a brief that names no type gets the first page type, the mock planner's guess
             named = [k for k in j2_types.named(text, alone=True) if not self._doc_type(k)]
-            if not named and offline_docs():      # P56 (D472): only writing is asked: the documents product, with tools
-                return ["documents"] if llm.tools_on() else []
+            if not named and offline_docs():      # P56 (D472): only writing is asked: the documents product (P146, D617: with tools or without)
+                return ["documents"]
             return named or [j2_types.page_type()]
 
         def offline_docs():      # P56 (D472): offline, the documents a test says the plan names (D591: the mock planner reads none from the brief)
@@ -6199,7 +6316,8 @@ class J2Run:
         r = self._deliverable_kept() or j2_realization.plan_goal(goal, web=llm.tools_on(), log=lambda m: None, extra=note, types=types,
                                      mocks=j2_realization.deliverable_mocks(goal, offline, sends=lambda: (      # P54 (D470): offline only
                                          j2_send.detect_deeds(*said) if self.mock_sends is None else self.mock_sends),
-                                         documents=offline_docs), trail=True)      # P46 (D452); documents: P56 (D472)
+                                         documents=offline_docs), trail=True,      # P46 (D452); documents: P56 (D472)
+                                     picked=bool(self.output))      # P147 (D616): a start-page pick is asked about, never faulted
         bad = [{"who": t["who"], "seconds": t["seconds"], "chars": len(t["raw"]), "raw": t["raw"][:20000]}
                for t in r.pop("trail", []) if not t["parsed"]]      # P46 (D452): a reply that was not JSON is kept, the rest of the trail is not
         if bad:
@@ -6233,14 +6351,10 @@ class J2Run:
         have = {d["file"] for d in self.run_documents}      # a document type named anyway is the file the plan writes
         self.run_documents += [{"file": f"{k}.md", "why": f"the plan named the {j2_types.info(k)['label']}"}
                                for k in left if f"{k}.md" not in have]
-        if not chosen and self.run_documents and llm.tools_on() and "documents" in known:
-            chosen = ["documents"]      # only writing is asked: the stock product of a writing-only brief
+        if not chosen and self.run_documents and "documents" in known:
+            chosen = ["documents"]      # only writing is asked: the stock product of a writing-only brief (P146, D617: tools off too, _plain_docs)
         if r["plan_faults"]:
             self._event("adaptation", "deliverables", "; ".join(r["plan_faults"]))
-        if not chosen and self.run_documents and not llm.tools_on():
-            self.post("system", "Writing documents needs builder tools; none are available for this run.", warning=True)
-            self.outcome = "Stopped: writing documents needs builder tools."
-            return None
         if not chosen:
             self.post("system", "Adaptation's plan named no type J2 can build (" + ", ".join(known) + "), even after "
                       "one revision, so nothing is built.", warning=True)
@@ -9361,7 +9475,7 @@ class J2Run:
 
     def _real_note(self):
         """The rules of the J2 system for the realization planner, for the chosen type (artifacts/types.json)."""
-        t = next(x for x in j2_realization.type_list() if x["name"] == self.output)
+        t = next((x for x in j2_realization.type_list() if x["name"] == self.output), None) or j2_types.info(self.output)      # P146 (D617): the documents product with tools off is built but not offered
         return (f"\nTHIS PLAN RUNS IN J2. Every workflow becomes one funded J2 workflow with one output, run in "
                 f"dependency order. The run builds the {t['label']} ({t['file']}, a {t['form']}). A workflow's output is "
                 f"either one part of it, checked by code (check types: {', '.join(self.out['check_types'])}), or one "
@@ -13061,11 +13175,61 @@ class J2Run:
                  + ITEM_STATUS_FMT + ', "next": "Coordination"}')      # P30 (D433)
 
     def _general(self):
-        """True when builders work with tools (the general path); a provider that can't give tools keeps the old one."""
+        """True when builders work with tools (the general path); a provider that can't give tools keeps the old one, but for the documents
+        product, whose builders then write through plain replies (P146, D617: _plain_docs)."""
         try:
-            return self._builder_tools() is not None
+            return self._builder_tools() is not None or self._plain_docs()
         except ValueError:
             return False
+
+    def _plain_docs(self):
+        """P146 (D617): builder tools are off and the run writes the documents product. Its builders get no tools: each attempt is one plain
+        call whose reply carries the files, and code writes them (_plain_build). With tools on, never."""
+        return self.output == "documents" and not llm.tools_on()
+
+    PLAIN_FMT = ("First line: a JSON object " + TOOLS_FMT + ". Then every file you write or change, whole, each between a line <<<FILE "
+                 "<its path inside the output folder, such as notes/plan.md> and a line FILE>>>. You have no tools in this run: you cannot "
+                 "read, run or look anything up, and having none is no block: code writes the files you send into the output folder, and a "
+                 "file you do not send stays as it is.")      # P146 (D617)
+
+    def _plain_build(self, fn, w, tools, task):
+        """P146 (D617): one attempt of a workflow with builder tools off: ONE plain model call (no tools grant, so any provider, Codex too) whose
+        reply is the tools path's JSON and then each file between <<<FILE <path> and FILE>>>. Code reads it (plain_files: every path checked
+        before anything is written), writes the files all or none (write_files) and keeps the run folder's before/after check (_tool_record,
+        _tool_fault) as a backstop. Returns the reply's JSON; BuilderToolFault "reply" (nothing written) with what was wrong."""
+        cwd = tools["cwd"]
+        raw = self.call(fn, self.PLAIN_FMT, task + self._plain_folder(w, cwd, tools["max_bytes"]),
+                        lambda: self._mock_tools(w, cwd, blocks=True), max_tokens=16000, json_reply=False, timeout=builder_timeout())
+        before = self._tool_start()
+        try:
+            meta, files = plain_files(raw, cwd, tools["max_files"], tools["max_bytes"])
+            write_files(files)
+        except (ValueError, OSError) as e:
+            self._event(fn, "plain_reply", f"{fn}: nothing written: {e}")
+            raise BuilderToolFault("reply", str(e)) from None
+        self._tool_fault(fn, self._tool_record(tools, before))
+        self._event(fn, "plain_files", f"{fn}: code wrote " + (", ".join(os.path.relpath(p, cwd) for p in files) or "no file"))
+        return meta
+
+    def _plain_folder(self, w, cwd, cap):
+        """P146 (D617): the output folder's files as they are now, for a plain builder's prompt (a retry, a follow-up, a workflow after another
+        one): it cannot read them itself. Never through a link (plain_path); each cut at INPUT_LIMIT (_capped says so), and no more than cap
+        bytes in all."""
+        # ponytail: every file of the folder goes into every plain prompt; the caps bound it. Send only what a workflow reads if folders grow.
+        parts, n = [], 0
+        for k in sorted(file_states(cwd)):
+            try:
+                p = plain_path(cwd, k)
+                with open(p, encoding="utf-8") as f:
+                    text = self._capped(w, f.read(), k, p)
+            except (ValueError, OSError, UnicodeDecodeError):
+                continue
+            n += len(text.encode("utf-8"))
+            if n > cap:
+                break
+            parts.append(f"<<<FILE {k.replace(os.sep, '/')}\n{text.rstrip(chr(10))}\nFILE>>>")
+        return ("\nTHE OUTPUT FOLDER HOLDS THESE FILES NOW (send a file shown cut only when you rewrite it whole):\n" + "\n".join(parts)
+                if parts else "")
 
     def _out_dir(self):
         """The run's output folder: the form's folder, else builder_tools' (types.json)."""
@@ -13272,9 +13436,9 @@ class J2Run:
             with open(os.path.join(self.dir, name), "w", encoding="utf-8") as f:
                 f.write(text)
 
-    def _mock_tools(self, w, cwd):
+    def _mock_tools(self, w, cwd, blocks=False):
         """Mock only: what a scripted builder's tools would write (the form's mock files, a document's sections, or a
-        page naming every done-when item), then its reply."""
+        page naming every done-when item), then its reply. blocks (P146, D617): nothing is written; the reply carries the files."""
         g, m = self.goal or {}, self._main_file()
         crit = g.get("done_when") or []
         if self.out.get("mock_files"):
@@ -13300,20 +13464,24 @@ class J2Run:
             f = f[len(pre):] if pre != "/" and f.startswith(pre) else f      # outputs are written from the run folder
             if f in named and f not in files:
                 files[f] = f"# {os.path.splitext(os.path.basename(f))[0]}\n\n" + "".join(f"- {c}\n" for c in crit if f in str(c))
+        reply = json.dumps({"say": f"@Coordination {w['id']} wrote its files.", "human_output": f"I wrote {w['name']}.",
+                            "atom_human_output": "This adds a working part of the result.",
+                            "item_status": self._built_status(w), "next": "Coordination"})      # P30 (D433)
+        if blocks:      # P146 (D617): the plain builder's reply (tools off): the same files, as blocks code writes
+            return reply + "".join(f"\n<<<FILE {name}\n{text.rstrip(chr(10))}\nFILE>>>" for name, text in files.items())
         for name, text in files.items():
             p = os.path.join(cwd, name)
             os.makedirs(os.path.dirname(p), exist_ok=True)
             with open(p, "w", encoding="utf-8") as f:
                 f.write(text)
-        return json.dumps({"say": f"@Coordination {w['id']} wrote its files.", "human_output": f"I wrote {w['name']}.",
-                           "atom_human_output": "This adds a working part of the result.",
-                           "item_status": self._built_status(w), "next": "Coordination"})      # P30 (D433)
+        return reply
 
     def _run_tools(self, w, brief, max_calls):
         """One workflow on the general path: its builder writes and edits files in the output folder with its tools,
         then code runs its work atoms' checks on the folder (advisory checks warn, never fail), up to
         MAX_CHECK_ATTEMPTS attempts, and reports to Coordination like any workflow (or hands the receipts to Adaptation
-        after the last failed attempt). A change outside the folder fails the workflow at once."""
+        after the last failed attempt). A change outside the folder fails the workflow at once. With builder tools off (_plain_docs) each
+        attempt is one plain call whose files code writes (P146, D617: _plain_build); the loop around it is the same."""
         return drive(self._run_tools_steps(w, brief, max_calls))
 
     def _builder_call(self, *a, **k):
@@ -13326,6 +13494,11 @@ class J2Run:
     def _run_tools_steps(self, w, brief, max_calls):
         """P149 (D626): `_run_tools` as steps: a wave member's builder calls are yielded, so a wave runs several builders' calls at once."""
         fn, tools = w["id"], self._builder_tools()
+        plain = tools is None      # P146 (D617)
+        if plain:
+            tools = {"cwd": self._out_dir(), "max_files": int(agent_setting("J2_AGENT_MAX_FILES")),
+                     "max_bytes": int(agent_setting("J2_AGENT_MAX_BYTES"))}
+            os.makedirs(tools["cwd"], exist_ok=True)
         cwd, main, label = tools["cwd"], self._main_file(), self.out["label"]
         rel = self._out_rel() + "/"      # the builder works inside the folder: its outputs, relative to it
         brief = {**brief, "outputs": [o[len(rel):] if str(o).startswith(rel) else o for o in brief.get("outputs") or []]}
@@ -13351,6 +13524,7 @@ class J2Run:
         attempt, evidence, r, failed, stop = 0, "", {}, [], None      # D452: no real-path leak check
         fault = None      # P28 (D431): the outside-write fault, for the failure's signature
         unmet = ""      # P42 (D447): a requirements.txt code will not install as written (j2_runenv.bad_lines)
+        unread = 0      # P146 (D617): plain replies that could not be written as files
         reused = self._reuse_folder(w, cwd)
         if reused and (bad := self._env_install(w, cwd)):      # P42 (D447): the reused files' packages, before their checks
             reused, evidence = None, bad      # a failed install: the builder fixes requirements.txt
@@ -13363,19 +13537,24 @@ class J2Run:
                  "human_output": f"I reused the files of {reused} instead of building them again.",
                  "atom_human_output": "This part comes from an earlier run that made the same thing."}
             evidence = "\n".join(f"- {x['check']} ({x['type']} {x['target']}, expect {x['expect']}): {x['evidence']}" for x in failed)
-        self.tools_builder = j2_types.builder_tools().get("builder")
+        self.tools_builder = None if plain else j2_types.builder_tools().get("builder")
         try:
             while (not reused or failed) and attempt < MAX_CHECK_ATTEMPTS and w["calls_used"] < max_calls + attempt:
                 attempt += 1
                 w["calls_used"] += 1
                 try:
-                    r = yield from self._builder_call(fn, self.TOOLS_FMT, task0 + (      # P149 (D626)
-                        f"\nATTEMPT {attempt} OF {MAX_CHECK_ATTEMPTS}. THESE CHECKS FAILED ON YOUR LAST ATTEMPT:\n"
-                        f"{evidence}\nFix the files so they pass." if evidence else ""),
-                        lambda: self._mock_tools(w, cwd), max_tokens=4000, timeout=builder_timeout(), tools=tools)
+                    task = task0 + (f"\nATTEMPT {attempt} OF {MAX_CHECK_ATTEMPTS}. THESE CHECKS FAILED ON YOUR LAST ATTEMPT:\n"
+                                    f"{evidence}\nFix the files so they pass." if evidence else "")
+                    r = (self._plain_build(fn, w, tools, task) if plain else
+                         (yield from self._builder_call(fn, self.TOOLS_FMT, task, lambda: self._mock_tools(w, cwd), max_tokens=4000,
+                                                        timeout=builder_timeout(), tools=tools)))      # P149 (D626)
                 except BuilderToolFault as e:
                     if e.kind == "outside":
                         stop, fault = f"it changed files outside its folder ({e})", e      # P28 (D431)
+                        break
+                    unread += e.kind == "reply"
+                    if unread > 1:      # P146 (D617): one retry with the error, then the workflow stops in plain words
+                        stop = f"its reply could not be written as files, twice ({e})"
                         break
                     evidence = f"- {e}"
                     continue

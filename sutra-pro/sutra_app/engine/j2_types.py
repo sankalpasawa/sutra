@@ -470,6 +470,12 @@ def forms(path=None):
     return {k: v for k, v in (_read_types(path).get("forms") or {}).items() if not k.startswith("_") and isinstance(v, dict)}
 
 
+def runs(form, path=None):
+    """P147 (D616): True when the form has a test runner (types.json `test_runner`): a run of it can run a program, so it can read
+    the Requester's own accounts."""
+    return isinstance(form, str) and bool((forms(path).get(form) or {}).get("test_runner"))
+
+
 def templated_form(form, path=None):
     """P56 (D472): True for a form built from a section template (the document form). Such a form is never offered to
     the planner, the start page or a new type: a written document is a file a workflow writes inside the product."""

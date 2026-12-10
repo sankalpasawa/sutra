@@ -163,9 +163,13 @@ def test_p56_plan_second_product_noted(j2ft, make_run_ft, monkeypatch):
 
 
 def test_p56_plan_documents_only_tools_off(j2, make_run, monkeypatch):
+    """P146 (D617, SUT-68): with builder tools off a writing-only brief is still planned as the documents product (its builders write through one
+    plain reply each, test_docs_without_tools.py); before, the run stopped here."""
     run = planned_docs(j2, make_run, monkeypatch, ["prd"], documents=["prd.md"])
-    assert run._plan_stages() is False
-    assert "Writing documents needs builder tools; none are available for this run." in texts(run)
+    assert not j2.llm.tools_on()
+    assert run._plan_stages() is not False
+    assert run.output == "documents" and [d["file"] for d in run.run_documents] == ["prd.md"]
+    assert not any("needs builder tools" in t for t in texts(run))
     assert not run.doc and run.stages == []
 
 
