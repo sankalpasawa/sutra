@@ -393,3 +393,21 @@ def test_one_hand_edit_to_the_real_engine_is_named_by_file_line_and_patch_and_it
     own.write_text(own.read_text(encoding="utf-8") + " ", encoding="utf-8")
     found = module.compare(built, copy, ranges)
     assert len(found) == 1 and found[0].startswith(f"differs: {next(iter(module.OWN_FILES))} (Sutra's own file, P87: pinned sha256 ")
+
+
+# ---- D625: an overlay may remove an earlier overlay's text only when it names that patch, and takes over the lines it replaced
+# mutation: excuse every vanished overlay (or none), or leave the replaced line credited to the superseded patch -> this test goes red
+def test_an_overlay_supersedes_only_the_patch_it_names_and_owns_the_lines_it_replaced():
+    module = vendor_module()
+    base = module_edit("P46", "line 5\n", "line 5\nadded a\nadded b\nadded c\n")
+    earlier = over("P100", "added a\nadded b\nadded c\n", "over a\nover b\nover c\n")
+    undeclared = over("P146", "over b\n", "new b\n")
+    with pytest.raises(module.VendorError, match="after all edits overlay P100 appears 0 time"):
+        module.apply_edits(MINI, (base, earlier, undeclared), name="j2.py")
+    declared = module.Over("P146", "j2.py", "over b\n", "new b\n", supersedes=("P100",))
+    text, ranges = module.apply_edits(MINI, (base, earlier, declared), name="j2.py")
+    assert text.splitlines()[4:9] == ["line 5", "over a", "new b", "over c", "line 6"]
+    assert ranges["P146"] == [(7, 7)] and ranges["P100"] == [(6, 6), (8, 8)], ranges      # the middle line is P146's alone
+    other = module.Over("P146", "j2.py", "over b\n", "new b\n", supersedes=("P99",))      # naming another patch excuses nothing
+    with pytest.raises(module.VendorError, match="after all edits overlay P100 appears 0 time"):
+        module.apply_edits(MINI, (base, earlier, other), name="j2.py")

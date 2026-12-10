@@ -6101,6 +6101,26 @@ class J2Run:
                 self._event("identity", "sends", f"dropped: {', '.join(gone)}")
             self.plan_sends = [k for k in can if k in sends]
 
+    def _sync_wants(self):
+        """P146 (D625): once the output is chosen, a charter Identity records again (an answer, a change) changes what is sent
+        and written: a send stage not yet started that is no longer listed goes, a newly listed one is added after the
+        product, and deliverables.json says the same. A send already made stays in its receipts."""
+        if not self.__dict__.get("output_chosen") or not self.output:
+            return
+        done = self.stages[:self.stage_i + 1] if self.stages else [self.output]
+        later = [k for k in self.plan_sends if k not in done] if self.run_documents else []
+        stages = (done + later) if (later or len(done) > 1) else []
+        if stages != self.stages:
+            self._event("identity", "sends", f"stages now: {', '.join(stages) or self.output}")
+            self.stages = stages
+        try:
+            with open(os.path.join(self.dir, "deliverables.json"), encoding="utf-8") as f:
+                d = json.load(f)
+        except (OSError, ValueError):
+            return
+        d["plan"] = {**(d.get("plan") or {}), "documents": list(self.run_documents), "sends": list(self.plan_sends)}
+        self.save("deliverables.json", d)
+
     # ---- P81 (D503): when the charter does not say clearly what is delivered, Identity asks the Requester once
     def _deliverable_kept(self):
         """P81 (D503): after the Requester's pick, the choice the question was about (no second call); else None."""
@@ -6302,9 +6322,12 @@ class J2Run:
                 if k != main:
                     self.post("system", f"Only one product is built per run: {k} is left out.")
             self.type_by_adaptation = True
-            if self.__dict__.get("deliverable_pick"):      # P81 (D503): the Requester's pick is a charter fact
+            if pick := self.__dict__.get("deliverable_pick"):      # P81 (D503): the Requester's pick is a charter fact
                 self._code_facts(self.goal)
                 self.save("goal.json", self.goal)
+                r["suggested"] = r["plan"].get("deliverables")      # what Adaptation suggested, kept apart
+                r["plan"] = {**r["plan"], "deliverables": [{"type": pick, "why": "the Requester chose it", "new": None}],
+                             "named": True, "alternatives": []}
             why = [f"{d['type']}: {d['why']}" for d in r["plan"].get("deliverables") or []
                    if isinstance(d, dict) and d.get("type") == main and str(d.get("why") or "").strip()]
             self.post("adaptation", "What I build: " + ("; ".join(why) if why else j2_types.info(main)["label"]) + ".")
@@ -6312,63 +6335,91 @@ class J2Run:
         self.save("deliverables.json", {**r, "after_charter": True})      # read by the Artifacts tree, rehydrate, j2_types
         self._wire_product(main)
         self.output_chosen = True
+        if self.__dict__.get("type_by_adaptation"):
+            self._auto_reuse_pick()      # J2_AUTO_REUSE=1: the templates are matched against the type just chosen
         return True
 
+    def _open_check_types(self):
+        """P146 (D625): the check types Adaptation may give an item: the form's (P30), and "real-run" only for a form whose
+        builds can be run (a test runner): a page has no real run to give a receipt."""
+        return [t for t in self._item_check_types() if t != "real-run" or (self.out or {}).get("test_runner")]
+
+    def _check_ok(self, c, k):
+        """P146 (D625): a stored check this output can run: its type is one the form offers and its target can be met (the
+        no-errors gate is code's own render check)."""
+        if c == GATE_TEXT and k == {"type": "render-check"}:
+            return True
+        return isinstance(k, dict) and k.get("type") in self._open_check_types() and target_ok(k)
+
     def _checks_missing(self):
-        """P146 (D625): the done-when items that have no runnable check yet."""
+        """P146 (D625): the done-when items with no check this output can run yet (none, or one that does not fit it)."""
         g = self.goal or {}
         have = g.get("item_checks") or {}
-        return [c for c in g.get("done_when") or [] if c not in have]
+        return [c for c in g.get("done_when") or [] if not self._check_ok(c, have.get(c))]
 
     def _adaptation_checks(self):
-        """P146 (D625): Adaptation gives each done-when item that has none the check code runs to show it is built (P30,
-        D433: Identity wrote these before the type was chosen after the charter). Sent back once with what is wrong; still
-        missing, the Requester is asked how each can be checked, and Identity records the charter again. True when every
-        item has a check."""
+        """P146 (D625): Adaptation gives each done-when item that has no check it can run the check code runs to show it is
+        built (P30, D433: Identity wrote these before the type was chosen after the charter). The items still wrong are sent
+        back once, by their charter numbers, and the checks it got right are kept; still missing, the Requester is asked how
+        each can be checked, and Identity records the charter again. True when every item has a check."""
         g = self.goal
-        miss = self._checks_missing()
+        types = self._open_check_types()
         kinds = list(self.out.get("item_kinds") or [])
-        fmt = ('{"say": str, "item_checks": [{"type": one of ' + json.dumps(self._item_check_types())
-               + ', "target": str|[str]|null, "expect": any|null}] (one per item listed, same order: the check code runs to '
-               'show the item is built; "real-run" for an item only running it on the Requester\'s own files can show'
-               + self._target_rules() + ')'
-               + (', "item_kinds": [str] (one per item listed, same order: the kind of work each item is, one of '
+        fmt = ('{"say": str, "item_checks": [{"item": int (its number below), "type": one of ' + json.dumps(types)
+               + ', "target": str|[str]|null, "expect": any|null}] (one per item listed: the check code runs to show the item '
+               'is built' + ('; "real-run" for an item only running it on the Requester\'s own files can show' if "real-run" in types
+                              else "") + self._target_rules() + ')'
+               + (', "item_kinds": [{"item": int, "kind": str}] (one per item listed: the kind of work it is, one of '
                   + json.dumps(dict(kinds), ensure_ascii=False) + ')' if len(kinds) > 1 else "") + "}")
-        task = (f"{j2_realization.charter_block(g)}\n\nTHE RUN BUILDS: {self.out['label']} ({self.output}).\nGive each of "
-                "these done-when items the check code runs to show it is built, by its text:\n"
-                + "\n".join(f"{self._no(c)}. {c}" for c in miss))
-
-        def mock():
-            return json.dumps({"say": "Checks for each item.", "item_checks": [mock_item_check(self.out)] * len(miss),
-                               **({"item_kinds": [mock_item_kind(c) for c in miss]} if len(kinds) > 1 else {})})
-        why, got, r = "", {}, {}
+        allowed, known = set(types), {k for k, _ in kinds}
+        got, tags, why = {}, {}, ""
         for attempt in (1, 2):
-            r = self.call("adaptation", fmt, task + (f"\n\nYOUR CHECKS WERE REFUSED: {why}. Fix only that." if why else ""), mock)
-            got = self._item_checks_from(r.get("item_checks") if isinstance(r.get("item_checks"), list) else [], miss)
-            bad = [c for c in miss if c not in got] + [c for c, k in got.items() if not target_ok(k)]
-            why = "; ".join([f"item {self._no(c)} has no runnable check (one of {self._item_check_types()})" for c in miss
-                             if c not in got]
-                            + [f"item {self._no(c)}'s check can't be run: {k['type']} with target {k.get('target')!r} and "
-                               f"expect {k.get('expect')!r}; {TARGET_NEEDS[k['type']]}" for c, k in got.items() if not target_ok(k)])
-            if not bad:
+            miss = [c for c in self._checks_missing() if c not in got]
+            if not miss:
                 break
-            self._event("validator", "refused", f"item checks, attempt {attempt}: {why}")
-        tags = r.get("item_kinds") if isinstance(r.get("item_kinds"), list) else []
-        known = {k for k, _ in kinds}
-        if len(tags) == len(miss) and all(t in known for t in tags):
-            g["item_kinds"] = {**(g.get("item_kinds") or {}), **dict(zip(miss, tags))}
-        g["item_checks"] = {**(g.get("item_checks") or {}), **{c: k for c, k in got.items() if target_ok(k)},
+            task = (f"{j2_realization.charter_block(g)}\n\nTHE RUN BUILDS: {self.out['label']} ({self.output}).\nGive each of "
+                    "these done-when items the check code runs to show it is built:\n"
+                    + "\n".join(f"{self._no(c)}. {c}" for c in miss)
+                    + (f"\n\nYOUR CHECKS FOR THESE ITEMS WERE REFUSED: {why}. Give only these items again." if why else ""))
+
+            def mock(miss=miss):
+                return json.dumps({"say": "Checks for each item.",
+                                   "item_checks": [{"item": self._no(c), **mock_item_check(self.out)} for c in miss],
+                                   **({"item_kinds": [{"item": self._no(c), "kind": mock_item_kind(c)} for c in miss]}
+                                      if len(kinds) > 1 else {})})
+            r = self.call("adaptation", fmt, task, mock)
+            by_no = {self._no(c): c for c in miss}
+            for x in r.get("item_checks") if isinstance(r.get("item_checks"), list) else []:
+                c = by_no.get(as_int(x.get("item"))) if isinstance(x, dict) else None
+                if c and x.get("type") in allowed:
+                    k = {key: x[key] for key in ("type", "target", "expect") if key in x}
+                    fix = repaired_checks(k, self.output)      # P54 (D470): a target with one certain reading
+                    k = fix[0] if len(fix) == 1 else k
+                    if target_ok(k):
+                        got[c] = k
+            for x in r.get("item_kinds") if isinstance(r.get("item_kinds"), list) else []:
+                c = by_no.get(as_int(x.get("item"))) if isinstance(x, dict) else None
+                if c and x.get("kind") in known:
+                    tags[c] = x["kind"]
+            left = [c for c in miss if c not in got]
+            why = "; ".join(f"item {self._no(c)} has no runnable check (one of {types}; " + ", ".join(
+                f"{t}: {TARGET_NEEDS[t]}" for t in types if t in TARGET_NEEDS) + ")" for c in left)
+            if left:
+                self._event("validator", "refused", f"item checks, attempt {attempt}: items {[self._no(c) for c in left]}")
+        if tags:
+            g["item_kinds"] = {**(g.get("item_kinds") or {}), **tags}
+        g["item_checks"] = {**{c: k for c, k in (g.get("item_checks") or {}).items() if self._check_ok(c, k)}, **got,
                             **({GATE_TEXT: {"type": "render-check"}} if GATE_TEXT in g["done_when"] else {})}
         self.save("goal.json", g)
         if left := self._checks_missing():
-            self.post("system", f"Adaptation's checks were refused twice: {why}. Code stops: no work starts, Identity asks "
-                                "the Requester.")
+            self.post("system", f"Adaptation's checks were refused twice for item(s) {', '.join(str(self._no(c)) for c in left)}. "
+                                "Code stops: no work starts, Identity asks the Requester.")
             self._ask_user("I could not give a runnable check for these done-when items: "
                            + "; ".join(f"{self._no(c)}. {c}" for c in left) + ". Work starts after your answer.",
                            [{"question": "How can each of these be checked, or should it be reworded or dropped?",
                              "options": []}], "info", handoff={"kind": "intake", "mark": len(self.intake)})
             return None
-        self._event("adaptation", "item_checks", f"{len(miss)} item(s) given a check")
+        self._event("adaptation", "item_checks", f"{len(got)} item(s) given a check")
         return True
 
     @staticmethod
@@ -7653,12 +7704,12 @@ class J2Run:
                       'true), "enough": bool, "questions": [{"question": str, "options": [str] '
                       '(0-4)' + (", " + ABOUT_FMT if self.auto else "") + '}] (when enough is false), "email_updates": bool (true only when the Requester asked to get '
                       'progress updates by email), ' + drop_fmt + kinds_fmt + '"goal": '
-                      + (self.OPEN_CHARTER_FMT if self.out is None else self.out.get("charter_fmt", self.CHARTER_FMT))
+                      + (self.OPEN_CHARTER_FMT if open_ else self.out.get("charter_fmt", self.CHARTER_FMT))
                       + f'|null (when enough is true; done_when has at least {self._min_done_when()} item(s)), '
                       + next_field(("user", "adaptation"), "Requester when you ask; Adaptation once the charter is "
                                    "recorded") + "}",
                       f"REQUESTER'S BRIEF: {self.request}\nEARLIER QUESTIONS AND ANSWERS: {json.dumps(self.intake)}\n"
-                      f"{feedback}\n" + self._run_tpl_intake() + self._intake_documents() + (OPEN_INTAKE if self.out is None else self.out["intake"] if self.doc else
+                      f"{feedback}\n" + self._run_tpl_intake() + self._intake_documents() + (OPEN_INTAKE if open_ else self.out["intake"] if self.doc else
                       self.out.get("intake") or "J2.a: is there enough information to work? You need enough to write the charter: "
                       "goal, audience, standards, rules and a checkable done-when list. Never invent a missing fact.\n"
                       "- Work out what kind of business this is and what its visitors usually need (for example a "
@@ -7736,6 +7787,7 @@ class J2Run:
             t for t in (self.goal or {}).get("to_be_confirmed") or [] if t["criterion"] in goal["done_when"]]
             if change and "to_be_confirmed" not in goal else ())      # review R5-5: an absent key is no answer
         self._charter_wants(r)      # P146 (D625): the documents and sends Identity recorded
+        self._sync_wants()      # and, once the output is chosen, the send stages and deliverables.json follow them
         self._path_facts(goal)      # P66 (D485)
         self._code_facts(goal)      # P81 (D503), P82 (D504): the Requester's choice of deliverable, this computer
         goal.pop("open_inputs", None)
@@ -7771,7 +7823,9 @@ class J2Run:
         # P30 (D433): each item's runnable check, stored by text like its kind; a change request keeps the checks of items that
         # stay; the no-errors gate is code's own render check. An item left without one is refused at the stamp.
         kept = {c: k for c, k in ((self.goal or {}).get("item_checks") or {}).items() if c in crit}
-        if open_:      # P146 (D625): Adaptation gives the checks once it has chosen the type (_adaptation_checks)
+        if open_:      # P146 (D625): Adaptation gives the checks once it has chosen the type (_adaptation_checks); a check or a
+            goal.pop("item_checks", None)      # kind Identity wrote into the charter anyway is not kept
+            goal.pop("item_kinds", None)
             if kept:
                 goal["item_checks"] = kept
         else:
@@ -7848,8 +7902,8 @@ class J2Run:
         return out
 
     def _min_done_when(self):
-        """The form's minimum number of done-when items (types.json min_done_when); P146 (D625): OPEN_MIN with no type yet."""
-        return self.out["min_done_when"] if self.out else OPEN_MIN
+        """The form's minimum number of done-when items (types.json min_done_when); P146 (D625): OPEN_MIN for an open charter."""
+        return OPEN_MIN if self._open_charter() else self.out["min_done_when"]
 
     def _stamp_check(self):
         g = self.goal or {}
@@ -7860,7 +7914,7 @@ class J2Run:
         need = self._min_done_when()
         if len(g.get("done_when") or []) < need:
             return False, (f"fewer than {need} 'done when' criteria (the "
-                           + (f"{j2_types.info(self.output)['label'].lower()} " if self.output else "charter ")
+                           + ("charter " if self._open_charter() else f"{j2_types.info(self.output)['label'].lower()} ")
                            + f"needs at least {need})")
         if "item_checks" in g and not self._open_charter():      # P30 (D433): structural only, by set membership at normalise; P146 (D625): Adaptation's
             miss = [n for n, c in enumerate(g.get("done_when") or [], 1) if c not in g["item_checks"]]
@@ -9614,7 +9668,7 @@ class J2Run:
     def _start_work(self, change, start):
         """After the charter is stamped: Adaptation proposes. A J2_CHANGE change goes to _turn_change, unless no item,
         rule or standard changed (no plan change: the run ends as it is) or the goal itself changed (a full re-plan)."""
-        if not change:
+        if not change and self.output:      # P146 (D625): with no type yet, after Adaptation chooses it (_choose_output)
             self._auto_reuse_pick()      # J2_AUTO_REUSE=1: once, after the first charter
         if not (change and self._change_applies(change)):
             return self._handoff("adaptation", **start)

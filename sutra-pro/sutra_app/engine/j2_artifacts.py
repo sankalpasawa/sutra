@@ -377,7 +377,8 @@ def tree(d, m=None):
         plan.append(item("Realization plan", "realization.json", {"function": RECORD_MAKER["realization.json"]}, note=" · ".join(x for x in note if x), children=kids))
     dv = _read(d, "deliverables.json")
     if isinstance(dv, dict):
-        plan.append(item("Deliverables", "deliverables.json", {"function": RECORD_MAKER["deliverables.json"]},
+        plan.append(item("Deliverables", "deliverables.json", {"function": "Adaptation" if dv.get("after_charter")      # P146 (D625): no judge
+                                                               else RECORD_MAKER["deliverables.json"]},
                          note=", ".join(x["type"] for x in deliverable_items(dv))))
     wfs = _read(d, "workflows.json", []) or []
     if os.path.isfile(os.path.join(d, "workflows.json")):

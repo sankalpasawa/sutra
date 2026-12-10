@@ -2505,7 +2505,8 @@ def test_p30_intake_prompt_asks_one_item_per_required_behaviour(j2, make_run, mo
     fmt, task = next((f, t) for fn, f, t in seen if fn == "identity" and '"goal":' in f)
     assert j2.BEHAVIOUR_RULE in task and '"item_checks"' not in fmt      # P146 (D625): no type yet, so no check in the charter
     checks = next(f for fn, f, _ in seen if fn == "adaptation" and '"item_checks"' in f)
-    assert '"real-run"' in checks      # Adaptation gives each item its check once it has chosen the type
+    assert '"file-exists"' in checks and '"real-run"' not in checks      # Adaptation gives each item its check once it has chosen
+    # the type; a page has no runner, so it is never offered a real run (D625)
 
 
 def test_p30_a_charter_with_an_item_without_an_allowed_check_is_refused(site_run, monkeypatch):

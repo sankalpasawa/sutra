@@ -2,6 +2,7 @@
 and the sends); Adaptation, after it, chooses the type in one call with no judge, and gives every done-when item its check."""
 import json
 import os
+from pathlib import Path
 
 from test_engine_patches import FT, j2ft  # noqa: F401
 
@@ -137,3 +138,100 @@ def test_checks_refused_twice_ask_the_requester(j2ft, tmp_path, monkeypatch):
     assert run.paused and run.paused["kind"] == "info", run.outcome
     assert any("could not give a runnable check" in m["text"] for m in run.chat), [(m["who"], m["text"][:90]) for m in run.chat[-4:]]
     assert not run.workflows
+
+
+# ---- review round 1 (D625): the charter that is recorded again, the checks Adaptation gives, the P81 record
+def scripted_checks(run, monkeypatch, replies, identity=None):
+    """Adaptation's check replies in order (then the mock's); identity(fmt, task, reply) may edit Identity's charter replies."""
+    call, n, seen = run.call, [0], []
+
+    def scripted(fn, fmt, task, mock, *a, **k):
+        seen.append((fn, fmt, task))
+        if fn == "adaptation" and '"item_checks"' in fmt and '"goal":' not in fmt and n[0] < len(replies):
+            n[0] += 1
+            return replies[n[0] - 1]
+        r = call(fn, fmt, task, mock, *a, **k)
+        if fn == "identity" and '"goal":' in fmt and identity:
+            identity(fmt, task, r)
+        return r
+    monkeypatch.setattr(run, "call", scripted)
+    return seen
+
+
+def test_a_send_taken_back_after_the_choice_is_no_stage_and_the_record_says_so(j2ft, tmp_path, monkeypatch):
+    """F2: the checks are refused twice, the Requester answers, Identity records the charter again without the email."""
+    run = fresh(j2ft, tmp_path, "", 6)
+    run.mock_documents, run.mock_sends = [{"file": "summary.md", "why": "the brief asks for it"}], ["send_email"]
+    bad = {"say": "x", "item_checks": [{"item": 1, "type": "no-such-check"}]}
+    charters = []
+
+    def identity(fmt, task, r):
+        charters.append(task)
+        if len(charters) > 1:
+            r["sends"] = []
+    scripted_checks(run, monkeypatch, [bad, bad], identity)
+    go(run, BRIEF + " Write summary.md and email it to me.")
+    assert run.paused and run.paused["kind"] == "info" and run.stages == [run.output, "send_email"], (run.outcome, run.stages)
+    go(run, "Checks: look for the menu, the hours and the form. And don't email me after all.")
+    assert run.plan_sends == [] and "send_email" not in run.stages, run.stages
+    d = json.loads((tmp_path / "runs" / "j2-20261210-120000-0006" / "deliverables.json").read_text())
+    assert d["plan"]["sends"] == [] and d["plan"]["documents"] == run.run_documents
+    assert j2ft.OPEN_INTAKE in charters[-1] and "visitor_needs" not in charters[-1]      # F7: still the open charter
+
+
+def test_checks_identity_writes_into_an_open_charter_are_not_kept(j2ft, tmp_path, monkeypatch):
+    """F3: Identity's charter carries item checks anyway: they are dropped, and Adaptation gives the checks."""
+    run = fresh(j2ft, tmp_path, "", 7)
+
+    def identity(fmt, task, r):
+        if isinstance(r.get("goal"), dict):
+            r["goal"]["item_checks"] = {c: {"type": "no-such-check"} for c in r["goal"].get("done_when") or []}
+    seen = scripted_checks(run, monkeypatch, [], identity)
+    go(run, BRIEF)
+    assert any(fn == "adaptation" and '"item_checks"' in f and '"goal":' not in f for fn, f, _ in seen)
+    assert all(run._check_ok(c, run.goal["item_checks"].get(c)) for c in run.goal["done_when"])
+
+
+def test_a_page_is_never_offered_a_real_run_check(j2ft, tmp_path, monkeypatch):
+    """F4: real-run only for a form whose builds can be run."""
+    run = fresh(j2ft, tmp_path, "", 8)
+    seen = scripted_checks(run, monkeypatch, [{"say": "x", "item_checks": [{"item": i, "type": "real-run"} for i in (1, 2, 3, 4, 5, 6)]}])
+    go(run, BRIEF)
+    fmt = next(f for fn, f, _ in seen if fn == "adaptation" and '"item_checks"' in f)
+    assert '"real-run"' not in fmt and "real-run" not in run._open_check_types()
+    assert not [k for k in run.goal["item_checks"].values() if k.get("type") == "real-run"]
+
+
+def test_the_retry_asks_only_for_the_refused_items_and_keeps_the_rest(j2ft, tmp_path, monkeypatch):
+    """F6: the first reply is right but for item 2; the second gives item 2 alone; every item ends with its check."""
+    run = fresh(j2ft, tmp_path, "", 10)
+    ok = run_ok = {"type": "file-exists", "target": "index.html", "expect": True}
+    first = {"say": "x", "item_checks": [{"item": 1, **ok}, {"item": 2, "type": "facts-present", "target": ""}]
+             + [{"item": i, **run_ok} for i in range(3, 12)]}
+    second = {"say": "x", "item_checks": [{"item": 2, **ok}]}
+    seen = scripted_checks(run, monkeypatch, [first, second])
+    go(run, BRIEF)
+    asks = [t for fn, f, t in seen if fn == "adaptation" and '"item_checks"' in f and '"goal":' not in f]
+    assert len(asks) == 2 and "\n2. " in asks[1] and "\n1. " not in asks[1] and "REFUSED" in asks[1]
+    assert not run._checks_missing() and run.a_pos, run.outcome
+
+
+def test_the_p81_pick_is_what_the_record_names(j2ft, tmp_path, monkeypatch):
+    """F9: deliverables.json's rows name the Requester's pick; Adaptation's suggestion is kept apart; Adaptation made it."""
+    page = j2ft.j2_types.page_type()
+    run = fresh(j2ft, tmp_path, "", 11)
+    call = run.call
+
+    def scripted(fn, fmt, task, mock, *a, **k):
+        if fn == "adaptation" and '"deliverables"' in fmt:
+            return {"say": "x", "deliverables": [{"type": page, "why": "a page", "new": None}], "named": False, "alternatives": [FT]}
+        return call(fn, fmt, task, mock, *a, **k)
+    monkeypatch.setattr(run, "call", scripted)
+    go(run, "Something for Rosa's clinic waiting line in Pune: show the waiting time, the opening hours 9am to 5pm and the "
+            "phone number 020 1234 5678.")
+    go(run, "Option 2")
+    d = json.loads((Path(run.dir) / "deliverables.json").read_text())
+    assert d["deliverables"] == [FT] and [x["type"] for x in d["plan"]["deliverables"]] == [FT]
+    assert [x["type"] for x in d["suggested"]] == [page]
+    tree = j2ft.j2_artifacts.deliverable_items(d)
+    assert [x["type"] for x in tree] == [FT]
