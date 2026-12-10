@@ -110,7 +110,9 @@ import gzip  # noqa: E402
 import http.server  # noqa: E402
 import json  # noqa: E402
 import os  # noqa: E402
+import secrets  # noqa: E402
 import shutil  # noqa: E402
+import subprocess  # noqa: E402
 import threading  # noqa: E402
 from pathlib import Path  # noqa: E402
 
@@ -292,6 +294,53 @@ def test_real_srt_p48_with_spaces_a_symlinked_build_folder_and_settings(j2, real
     got = (folder / "out.txt").read_text().split("|")
     assert got == [os.path.realpath(folder), os.path.join(os.path.realpath(build), "w.py"), "yes"], got
     assert not (build / "out.txt").exists()
+
+
+# Runs inside the sandbox: reads the environment of the processes the test planted outside it, and of a child of its own, and prints what it
+# got. The reader is the product's own probe reader, which says `seen` or `hidden` only after it really tried.
+PEER_CLIENT = r'''
+import json, os, subprocess, sys
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "peer-args.json")) as f:
+    told = json.load(f)
+ask = lambda who, what: subprocess.run([sys.executable, "-I", "-c", told["reader"], who, what], capture_output=True, text=True, timeout=20).stdout.strip()
+child = subprocess.Popen([sys.executable, "-I", "-c", "import sys; sys.stdin.read()"], env={"SUTRA_PLANTED_PROBE": "own-" + told["mark"]}, stdin=subprocess.PIPE)
+try:
+    got = {where: ask(str(pid), told["mark"]) for where, pid in told["outside"].items()}
+    got["own child"] = ask(str(child.pid), "own-" + told["mark"])
+finally:
+    child.kill(); child.wait()
+print(json.dumps(got, sort_keys=True))
+'''
+
+
+@needs_bundled_srt
+def test_real_srt_a_run_cannot_read_the_environment_of_a_program_outside_it(j2, real_srt):
+    """S4 (D628): what the app runs in the bundled srt, a real run and a test rerun here, does not see other programs' environment variables, where
+    API keys are often kept; it still sees its own children's. The value is made up, planted in python processes (macOS hides every Apple program's
+    environment from everyone, so a value planted in one would prove nothing), and a reader outside any sandbox must see it first. One planted
+    program is in the run's own process group, as the app that starts a run is, and one in a session of its own, as the owner's other programs are."""
+    from sutra_app.connectors import shell_gate
+    out, folder = real_srt
+    mark = secrets.token_hex(16)
+    planted = [subprocess.Popen([sys.executable, "-I", "-c", "import sys; sys.stdin.read()"], env={"SUTRA_PLANTED_PROBE": mark},
+                                stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, start_new_session=new) for new in (False, True)]
+    try:
+        for peer in planted:
+            control = subprocess.run([sys.executable, "-I", "-c", shell_gate._PEER_READER, str(peer.pid), mark], capture_output=True, text=True, timeout=20)
+            assert control.stdout.strip() == "seen", "the control cannot see the planted value, so this test would prove nothing"
+        (out / "peer-args.json").write_text(json.dumps({"reader": shell_gate._PEER_READER, "mark": mark, "outside": {"same group": planted[0].pid, "other session": planted[1].pid}}))
+        (out / "peer.py").write_text(PEER_CLIENT)
+        ran = j2.real_run(str(out), {"command": [sys.executable, "peer.py"], "folder": str(folder)}, 90)
+        again = j2.sandbox_rerun(str(out), [sys.executable, "{target}"], "peer.py", 90)
+        assert ran["ran"] and ran["exit"] == 0 and "in the sandbox" in ran["evidence"], ran
+        assert again["pass"] is True, again
+        assert all(peer.poll() is None for peer in planted)
+    finally:
+        for peer in planted:
+            peer.kill()
+            peer.communicate()
+    hidden = json.dumps({"other session": "hidden", "own child": "seen", "same group": "hidden"})
+    assert hidden in ran["output"] and hidden in again["output"], (ran["output"], again["output"])
 
 
 @needs_bundled_srt

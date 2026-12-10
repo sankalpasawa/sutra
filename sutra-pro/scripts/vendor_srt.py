@@ -2,13 +2,13 @@
 """Vendor srt (`@anthropic-ai/sandbox-runtime`) and its runtime dependencies into `sutra_app/vendor/srt/` (D462).
 
     scripts/py scripts/vendor_srt.py            # download the pinned tarballs (registry.npmjs.org), verify, patch, write
-    scripts/py scripts/vendor_srt.py --check    # offline: the tree is exactly upstream plus S1, S2 and S3 (exit 1 otherwise)
+    scripts/py scripts/vendor_srt.py --check    # offline: the tree is exactly upstream plus S1 to S4 (exit 1 otherwise)
 
 Write mode downloads the five pinned tarballs, refuses one whose sha512 differs from its pin, extracts regular files only
-(no links, no absolute or `..` paths; paths with a `.`-component are dropped and listed), applies the numbered patches S1, S2
-and S3 as anchored exact-text edits (vendor_j2's `Edit` and `apply_edits`: an anchor that is not there the required number of
+(no links, no absolute or `..` paths; paths with a `.`-component are dropped and listed), applies the numbered patches S1 to S4
+as anchored exact-text edits (vendor_j2's `Edit` and `apply_edits`: an anchor that is not there the required number of
 times stops the run), and writes the tree, `srt.mjs`, `NOTICE` and `VENDORED.md` (pins, patches, the sha256 of every file
-upstream and vendored). `--check` re-hashes every file, undoes S1, S2 and S3 on the patched files and compares with the recorded
+upstream and vendored). `--check` re-hashes every file, undoes S1 to S4 on the patched files and compares with the recorded
 upstream sha256, and reports missing and extra files. Standard library only.
 """
 import argparse
@@ -48,6 +48,7 @@ HTTP_PROXY = f"node_modules/{SRT}/dist/sandbox/http-proxy.js"
 SOCKS_PROXY = f"node_modules/{SRT}/dist/sandbox/socks-proxy.js"
 WFP_UTILS = f"node_modules/{SRT}/dist/sandbox/windows-sandbox-utils.js"
 CLI = f"node_modules/{SRT}/dist/cli.js"
+MAC_UTILS = f"node_modules/{SRT}/dist/sandbox/macos-sandbox-utils.js"
 _NOTE = ("            // Modified by Sutra (patch {id}, D462): destroy only when the upstream did not end cleanly; after a clean end pipe() has already\n"
          "            // called socket.end(), which flushes the queued bytes (anthropics/sandbox-runtime#606).\n")
 # S3 (D462, amended): srt's egress-fence check binds a loopback port outside the WFP permit range, five times at most, closing each port it was given at
@@ -112,18 +113,30 @@ S3_NEW = """        const [lo, hi] = opts.proxyPortRange ?? DEFAULT_WINDOWS_PROX
                 `${attempts} attempts (given ports ${given.join(',')})`);
         }
 """
+# S4 (D628): srt's macOS profile starts with `(deny default ...)` and allows `process-info*` only for processes of the same sandbox, but on macOS the default deny does
+# not cover that operation, so what ran in the sandbox could still ask the system about programs outside it. The patch denies it by name and the line after it allows it again
+# inside the sandbox, where the later rule wins. Denying it only for `(target others)` is not enough: that leaves the programs of the run's own process group, the app that
+# started the run among them. tests/engine/test_sandbox_runtime.py holds both with a made-up value in processes of its own.
+S4_OLD = "        '(allow process-info* (target same-sandbox))',\n"
+S4_NEW = ("        // Modified by Sutra (patch S4, D628): (deny default) does not cover process-info, so it is denied by name; the next rule\n"
+          "        // allows it again inside the sandbox (the later rule wins).\n"
+          "        '(deny process-info*)',\n"
+          "        '(allow process-info* (target same-sandbox))',\n")
 EDITS = (
     Edit("S1", HTTP_PROXY, "            upstream.on('close', () => socket.destroy());\n",
          _NOTE.format(id="S1") + "            upstream.on('close', () => { if (!upstream.readableEnded) socket.destroy(); });\n"),
     Edit("S2", SOCKS_PROXY, "            upstream.on('close', () => conn.socket.destroy());\n",
          _NOTE.format(id="S2") + "            upstream.on('close', () => { if (!upstream.readableEnded) conn.socket.destroy(); });\n"),
     Edit("S3", WFP_UTILS, S3_OLD, S3_NEW),
+    Edit("S4", MAC_UTILS, S4_OLD, S4_NEW),
 )
 PATCH_NOTES = {
     "S1": "the CONNECT tunnel's upstream `close` handler destroys the client socket only when the upstream did not end cleanly, so the bytes still queued after a clean end are flushed",
     "S2": "the same for the SOCKS relay's `conn.socket`",
     "S3": "the egress-fence check tries as many times as the WFP permit range has ports plus one (never fewer than five) to bind a loopback port outside it, keeps a port that is inside the range bound until it finds one, and names the ports it was given, so a Windows machine whose ephemeral ports run through the range no longer fails a launch with `could not bind a loopback listener outside the WFP permit range`",
+    "S4": "the macOS profile denies `process-info*` by name (its `(deny default)` does not cover that operation) and allows it again inside the sandbox, so what runs in the sandbox cannot read the environment variables of programs outside it, where API keys are often kept, the app that started it included; processes of the same sandbox can still be inspected",
 }
+PATCH_DECISIONS = {"S4": "D628"}      # a patch with another decision than D462
 
 GUARD = "if (process.versions.electron && !process.defaultApp) process.defaultApp = true;"      # D589: srt.mjs must keep this line (tests/test_vendor_srt.py)
 LAUNCHER = ("// Sutra's launcher for the bundled srt (D462). The desktop app runs it on Electron's own node with ELECTRON_RUN_AS_NODE=1;\n"
@@ -135,7 +148,7 @@ LAUNCHER = ("// Sutra's launcher for the bundled srt (D462). The desktop app run
             f"{GUARD}\n"
             f"await import('./{CLI}');\n")
 NOTICE = (f"This folder is {SRT} {PINS[0][1]} (Apache-2.0, node_modules/{SRT}/LICENSE) as modified by Sutra:\n"
-          f"{HTTP_PROXY} (S1), {SOCKS_PROXY} (S2), {WFP_UTILS} (S3); see VENDORED.md.\n"
+          f"{HTTP_PROXY} (S1), {SOCKS_PROXY} (S2), {WFP_UTILS} (S3), {MAC_UTILS} (S4); see VENDORED.md.\n"
           "The dependencies in node_modules/ ship unchanged, each with its own license.\n")
 SUTRA_FILES = {"srt.mjs": LAUNCHER, "NOTICE": NOTICE}       # written by this script, checked byte for byte
 VENDORED_MD = "VENDORED.md"
@@ -205,14 +218,14 @@ def build(pins=None):
 
 def render_vendored_md(rows, dropped, size) -> str:
     pins = "\n".join(f"| `{n}` | {v} | {u} | `{i}` |" for n, v, u, i in PINS)
-    patches = "\n".join(f"| {e.patch} | `{e.file}` | {PATCH_NOTES[e.patch]} | D462 |" for e in EDITS)
+    patches = "\n".join(f"| {e.patch} | `{e.file}` | {PATCH_NOTES[e.patch]} | {PATCH_DECISIONS.get(e.patch, 'D462')} |" for e in EDITS)
     table = "\n".join(f"| `{p}` | {u} | {v} | {pt} |" for p, u, v, pt in rows)
     sutra = "\n".join(f"| `{n}` | {sha256(t.encode())} |" for n, t in SUTRA_FILES.items())
     gone = "\n".join(f"- `{p}`" for p in dropped) or "- none"
     return f"""# Vendored srt (D462)
 
 Written by `scripts/vendor_srt.py`; never edit a file here by hand. `scripts/py scripts/vendor_srt.py --check` proves offline that every file below
-is the upstream bytes plus the patches S1, S2 and S3.
+is the upstream bytes plus the patches S1 to S4.
 
 Size: {size} bytes in {len(rows) + len(SUTRA_FILES) + 1} files.
 
@@ -248,7 +261,7 @@ today (tests/test_ownership.py and scripts/ownership-audit.sh match names only);
 
 1. Edit `PINS` in `scripts/vendor_srt.py`: the new srt version and, for each dependency, the newest version inside srt's range, each with its
    `dist.integrity` (`npm view <name>@<version> dist.integrity`).
-2. `scripts/py scripts/vendor_srt.py`. It stops if an anchor of S1, S2 or S3 moved or changed; when upstream ships the fix (#606), drop S1 and S2; drop S3 when upstream's fence check no longer gives up after five binds.
+2. `scripts/py scripts/vendor_srt.py`. It stops if an anchor of S1 to S4 moved or changed; when upstream ships the fix (#606), drop S1 and S2; drop S3 when upstream's fence check no longer gives up after five binds; drop S4 only when upstream's profile itself denies `process-info*` outside the sandbox.
 3. Review the diff, then `scripts/py scripts/vendor_srt.py --check` and the real-srt tests (`tests/engine/test_sandbox_runtime.py`).
 
 ## Files

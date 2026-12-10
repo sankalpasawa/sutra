@@ -188,7 +188,8 @@ Run end codes in `run.ended`: `start_failed` (F6), `process_gone` (F7) and `inte
 - **You see:** "Builders have no shell on this computer: ..." at startup, in Settings, Engine, under Sandbox, or in a run.
 - **What it is:** a command a builder runs in a sandbox could read the environment variables of your other programs, where API keys are often kept, and a builder with a command line could send them out. The app tries this with a made-up value of its own, and unless it can show that the read is refused, builders read, write and edit files only: no commands, no web. The app still runs the tests.
 - **Do:** nothing. There is no switch. A builder that needs something only a command or the web gives will say so.
-- **Not covered:** test reruns, real runs and package installs of what the team builds still run, and may be able to read those variables. So may Codex calls that are not a builder's, and chat calls with `SUTRA_WORKER_SANDBOX` on. On Linux, installing `bwrap` gives the app something to try the check in.
+- **Test reruns and real runs, on a Mac:** the app's own sandbox keeps them from those variables too. A built program that reads details of other running programs is refused there.
+- **Not covered:** Codex calls that are not a builder's, chat calls with `SUTRA_WORKER_SANDBOX` on, and anything run with the sandbox turned off may be able to read those variables; work that installs extra packages is not fully covered yet. On Linux, installing `bwrap` gives the app something to try the check in.
 
 ## 4. Other symptoms
 

@@ -1,9 +1,9 @@
 # Vendored srt (D462)
 
 Written by `scripts/vendor_srt.py`; never edit a file here by hand. `scripts/py scripts/vendor_srt.py --check` proves offline that every file below
-is the upstream bytes plus the patches S1, S2 and S3.
+is the upstream bytes plus the patches S1 to S4.
 
-Size: 17288761 bytes in 890 files.
+Size: 17289077 bytes in 890 files.
 
 ## Pins
 
@@ -22,13 +22,14 @@ Size: 17288761 bytes in 890 files.
 | S1 | `node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/http-proxy.js` | the CONNECT tunnel's upstream `close` handler destroys the client socket only when the upstream did not end cleanly, so the bytes still queued after a clean end are flushed | D462 |
 | S2 | `node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/socks-proxy.js` | the same for the SOCKS relay's `conn.socket` | D462 |
 | S3 | `node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/windows-sandbox-utils.js` | the egress-fence check tries as many times as the WFP permit range has ports plus one (never fewer than five) to bind a loopback port outside it, keeps a port that is inside the range bound until it finds one, and names the ports it was given, so a Windows machine whose ephemeral ports run through the range no longer fails a launch with `could not bind a loopback listener outside the WFP permit range` | D462 |
+| S4 | `node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/macos-sandbox-utils.js` | the macOS profile denies `process-info*` by name (its `(deny default)` does not cover that operation) and allows it again inside the sandbox, so what runs in the sandbox cannot read the environment variables of programs outside it, where API keys are often kept, the app that started it included; processes of the same sandbox can still be inspected | D628 |
 
 ## Sutra's own files
 
 | file | sha256 |
 |---|---|
 | `srt.mjs` | 38fbc23adbe44322abc9be942bcf85644e0e34ded02f0d00776e95e39f8f5bee |
-| `NOTICE` | 70e3430c3e195a45318ea2645f67ea3c76380bd5c98798b39b6da703312b3d05 |
+| `NOTICE` | e19d82b6a00ec3a9940dd2e36815db4f3fdef36f4e1fb421b7394f99ff818f4b |
 
 ## Dropped (a path component starts with `.`: not a runtime file, and setuptools globs skip it)
 
@@ -44,7 +45,7 @@ today (tests/test_ownership.py and scripts/ownership-audit.sh match names only);
 
 1. Edit `PINS` in `scripts/vendor_srt.py`: the new srt version and, for each dependency, the newest version inside srt's range, each with its
    `dist.integrity` (`npm view <name>@<version> dist.integrity`).
-2. `scripts/py scripts/vendor_srt.py`. It stops if an anchor of S1, S2 or S3 moved or changed; when upstream ships the fix (#606), drop S1 and S2; drop S3 when upstream's fence check no longer gives up after five binds.
+2. `scripts/py scripts/vendor_srt.py`. It stops if an anchor of S1 to S4 moved or changed; when upstream ships the fix (#606), drop S1 and S2; drop S3 when upstream's fence check no longer gives up after five binds; drop S4 only when upstream's profile itself denies `process-info*` outside the sandbox.
 3. Review the diff, then `scripts/py scripts/vendor_srt.py --check` and the real-srt tests (`tests/engine/test_sandbox_runtime.py`).
 
 ## Files
@@ -147,7 +148,7 @@ today (tests/test_ownership.py and scripts/ownership-audit.sh match names only);
 | `node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/listen-in-range.js.map` | 7c968d9d9e3ba0f017871c8399b9f3a14f821325b9ebce065be4bf196763acf8 | 7c968d9d9e3ba0f017871c8399b9f3a14f821325b9ebce065be4bf196763acf8 |  |
 | `node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/macos-sandbox-utils.d.ts` | 042a9977c104ba47c17fcfc8bd5afdab9b6f6656c78fd38054c4d89ec85360ef | 042a9977c104ba47c17fcfc8bd5afdab9b6f6656c78fd38054c4d89ec85360ef |  |
 | `node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/macos-sandbox-utils.d.ts.map` | 453d2e5da170a1f10f5e016e5b2a6edfea56089e60022cb15c204361404ccc7a | 453d2e5da170a1f10f5e016e5b2a6edfea56089e60022cb15c204361404ccc7a |  |
-| `node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/macos-sandbox-utils.js` | 7f297d6acb08a44adc9198876a38ce49ffa59e3a7aa09692933b3e008b446a32 | 7f297d6acb08a44adc9198876a38ce49ffa59e3a7aa09692933b3e008b446a32 |  |
+| `node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/macos-sandbox-utils.js` | 7f297d6acb08a44adc9198876a38ce49ffa59e3a7aa09692933b3e008b446a32 | 2ce72a70a675064d874beaabd2c324bb592610b090249dc1a803aaf2b5cc16d8 | S4 |
 | `node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/macos-sandbox-utils.js.map` | a7a067adac704614e18b3ae3f2432503ea251cd9d1defcb26d8ff8de703bd4d9 | a7a067adac704614e18b3ae3f2432503ea251cd9d1defcb26d8ff8de703bd4d9 |  |
 | `node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/mitm-ca.d.ts` | e9212a1a2a31d53861d65639526982ee3861713da4dbf69bda828a58dd19379c | e9212a1a2a31d53861d65639526982ee3861713da4dbf69bda828a58dd19379c |  |
 | `node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/mitm-ca.d.ts.map` | 5d15b8246005db8fc2f85bcf44d9dfda4d32dd14f1abee8d0aa88d425d745c83 | 5d15b8246005db8fc2f85bcf44d9dfda4d32dd14f1abee8d0aa88d425d745c83 |  |

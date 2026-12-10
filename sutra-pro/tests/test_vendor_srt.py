@@ -1,4 +1,4 @@
-"""The vendored srt (D462): scripts/vendor_srt.py extracts safely, patches by anchor (S1, S2, S3) and checks offline."""
+"""The vendored srt (D462): scripts/vendor_srt.py extracts safely, patches by anchor (S1 to S4) and checks offline."""
 import io
 import sys
 import tarfile
@@ -30,12 +30,14 @@ def tgz(members):
 HTTP = b"a\n            upstream.on('close', () => socket.destroy());\nb\n"
 SOCKS = b"c\n            upstream.on('close', () => conn.socket.destroy());\nd\n"
 WFP = b"e\n" + vendor_srt.S3_OLD.encode() + b"f\n"
+MAC = b"g\n" + vendor_srt.S4_OLD.encode() + b"h\n"
 
 
 def fake_registry(monkeypatch, http=HTTP):
     srt = tgz([("package/LICENSE", b"Apache-2.0\n"), ("package/dist/cli.js", b"main()\n", 0o755),
                ("package/dist/sandbox/http-proxy.js", http), ("package/dist/sandbox/socks-proxy.js", SOCKS),
-               ("package/dist/sandbox/windows-sandbox-utils.js", WFP)])
+               ("package/dist/sandbox/windows-sandbox-utils.js", WFP),
+               ("package/dist/sandbox/macos-sandbox-utils.js", MAC)])
     dep = tgz([("package/index.js", b"x\n"), ("package/.github/ci.yml", b"y\n")])
     blobs = {"u:srt": srt, "u:dep": dep}
     monkeypatch.setattr(vendor_srt, "PINS", ((vendor_srt.SRT, "0.0.83", "u:srt", vendor_srt.integrity(srt)),
@@ -63,6 +65,9 @@ def test_write_then_check_is_clean_and_names_what_changes(tmp_path, monkeypatch)
     assert "`node_modules/dep/.github/ci.yml`" in md and "Home paths in upstream bytes" in md
     assert "if (!upstream.readableEnded) socket.destroy()" in (dest / vendor_srt.HTTP_PROXY).read_text()
     assert "const attempts = Math.max(5, hi - lo + 2);" in (dest / vendor_srt.WFP_UTILS).read_text()
+    mac = (dest / vendor_srt.MAC_UTILS).read_text()
+    assert mac.index("'(deny process-info*)',") < mac.index("'(allow process-info* (target same-sandbox))',")      # the allow comes after, so it wins inside
+    assert "| S4 | `" + vendor_srt.MAC_UTILS + "` |" in md and md.count("| D628 |") == 1
     # a changed byte, an extra file, a missing one
     (dest / "node_modules/dep/index.js").write_bytes(b"z\n")
     (dest / "node_modules/dep/extra.js").write_bytes(b"")

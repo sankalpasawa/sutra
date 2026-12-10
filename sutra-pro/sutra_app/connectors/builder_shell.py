@@ -21,7 +21,7 @@ from .node_tools import NARROWEST, narrow
 __all__ = ["closed", "is_builder", "hold_grant", "hold", "line", "OFF_LINE"]
 
 OFF_LINE = ("Builders have no shell on this computer: the app could not show that a command run in a sandbox here is kept away from your other programs' environment variables, where API keys are often kept. "
-            "Builders keep their file tools. This does not cover running what the team builds: test reruns, real runs and package installs still run, and may be able to read those variables.")
+            "Builders keep their file tools, with no commands and no web. This does not cover every call: some others, such as Codex calls that are not a builder's, may still be able to read those variables.")
 
 
 def closed() -> bool:
