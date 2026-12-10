@@ -76,7 +76,11 @@ def template_path(name, path=None):
     """Where a type's template file is: its entry points to it (templates/<name>/generic.json when it doesn't); a type a
     run made (library/types/...) has it in the local library."""
     e = next((t for t in _read_types(path)["types"] if t.get("name") == name), {})
-    rel = e.get("template") or f"templates/{name}/generic.json"
+    return _template_file_of(e.get("template") or f"templates/{name}/generic.json")
+
+
+def _template_file_of(rel):
+    """P144 (D624): a template file named in types.json (a type's or a form's "template"), as a path."""
     if os.path.isabs(rel):      # P18: a host type's template is a file of the host
         return rel
     if rel.startswith(LOCAL_LIBRARY_REL + "/"):
@@ -470,6 +474,27 @@ def templated_form(form, path=None):
     """P56 (D472): True for a form built from a section template (the document form). Such a form is never offered to
     the planner, the start page or a new type: a written document is a file a workflow writes inside the product."""
     return bool((forms(path).get(form) or {}).get("template"))
+
+
+def template_artifact(name, path=None):
+    """P144 (D624): the template-library artifact an output type's builders fill, and why, from types.json only (no type is
+    named in code): the type's own template file; else the template its form names (the form's "template", "{name}" being the
+    type's name), when that file is the template of an artifact the library knows; else none. (artifact or None, reason)."""
+    name = str(name or "")
+    if os.path.isfile(template_path(name, path)):
+        return name, f"{name} has its own template"
+    e = next((t for t in _read_types(path)["types"] if t.get("name") == name), None)
+    if e is None:
+        return None, f"{name or 'the output'} is not a type of the registry"
+    form = e.get("form")
+    rel = (forms(path).get(form) or {}).get("template")
+    if not rel:
+        return None, f"{name} has no template file and its form {form!r} names no template"
+    want = os.path.normpath(_template_file_of(str(rel).replace("{name}", name)))
+    for art in templated(path):
+        if os.path.normpath(template_path(art, path)) == want:
+            return art, f"{name} has no template file; its form {form!r} names the template of {art}"
+    return None, f"{name} has no template file and its form {form!r} names {rel}, which is no template file"
 
 
 def builder_tools(path=None):
