@@ -24,6 +24,7 @@ from sutra_app.engine.port import (
     CallTag, CompletionRequest, CompletionResult, ModelPort, PortInfo, PortSpec, PreflightResult, ToolGrant,
 )
 
+from . import builder_shell
 from .base import ModelConnector
 from .claude import ClaudeConnector
 from .codex import CodexConnector
@@ -68,6 +69,7 @@ def builder_tools_line(router: Optional[Router], *, offline: bool, agent_tools: 
         on, why = llm.sandbox_status(mock=offline, environ={})
     if not windows:
         sandbox_text = f"Sandbox: {'on' if on else 'off'} ({why})."
+    shell = "" if offline else builder_shell.line()
     if agent_tools is False:
         tools = "off (J2_AGENT_TOOLS=0): J2 builds through its section path"
     elif offline:
@@ -77,7 +79,7 @@ def builder_tools_line(router: Optional[Router], *, offline: bool, agent_tools: 
         tools = (f"on ({'the Claude CLI' if provider == 'claude' else provider})" if provider else
                  "off (no connector can run them: they need the Claude CLI, installed and signed in; Codex has no J2 tools path): "
                  "J2 builds through its section path")
-    return f"Builder tools: {tools}. {sandbox_text}"
+    return f"Builder tools: {tools}. {sandbox_text}" + (f" {shell}" if shell else "")
 
 
 def build_connectors(cfg: ConnectorConfig, policy: RoutingPolicy, *, only: Optional[str] = None) -> dict[str, ModelConnector]:
@@ -173,6 +175,15 @@ class RouterPort:
         if self.mock:
             return None
         return tools_provider_of(self.router, self._tag)
+
+    def builder_shell(self, tag: CallTag) -> bool:
+        """Whether a builder call tagged `tag` would be given a shell now (D628): never in a step of a project (D380), and only where `builder_shell.closed()` says no. The engine writes its prompts by it;
+        the call itself is held by the same gate, whatever the prompt says."""
+        return not (getattr(tag, "node_id", "") or self.router.node_rights is not None or builder_shell.closed())
+
+    def builder_shell_note(self) -> str:
+        """The line a run's feed gets while the builder shell is off on this computer (D628), else "" (offline: no program is started)."""
+        return "" if self.mock else builder_shell.line()
 
     def describe(self) -> PortInfo:
         """The provider and model of the first plan; both None when nothing is usable (preflight says why)."""

@@ -76,16 +76,19 @@ def _folder_tools(folder: str) -> tuple[list[str], list[str], list[str]]:
     """`(the tools the CLI offers, the allow rules, the names denied)` of a turn in the owner's folder. A folder the owner let the team change adds
     Edit, MultiEdit, Write and Bash restricted to the git reads; the deny list drops exactly what is offered, and adds the two ways the allowed ones
     could do more than they say: a write into the repository's own `.git` (its config can name a program that git status and git diff then run) and a
-    git option that writes a file or reads one outside the repository (`--output`, `--no-index`, `--ext-diff`, `--textconv`)."""
+    git option that writes a file or reads one outside the repository (`--output`, `--no-index`, `--ext-diff`, `--textconv`). A folder that says the call runs no command (`commands` False: a builder
+    where the builder shell is off, D628) gets no shell at all, so no git reads either."""
     edit = bool(getattr(folder, "edit", False))
+    commands = bool(getattr(folder, "commands", True))
     git = bool(getattr(folder, "git", False)) and not edit          # a call that checks what changed (Audit, D135): the git reads, and no tool that writes
-    offered = [*READ_TOOLS] + ([*EDIT_TOOLS, "Bash"] if edit else ["Bash"] if git else [])
+    offered = [*READ_TOOLS] + (list(EDIT_TOOLS) if edit else []) + (["Bash"] if commands and (edit or git) else [])
+    reads_git = GIT_READ if commands else ()
     scope = tuple(getattr(folder, "scope", ()) or ())
     if edit and scope:                                           # a step with a write scope: the edit tools only inside its paths (rules `Edit(path/**)` bind Write and MultiEdit too); the rest is not allowed
         inside = [rule for entry in scope for rule in (f"Edit({entry.rstrip('/')})", f"Edit({entry.rstrip('/')}/**)")]
-        allowed = [*READ_TOOLS, *inside, *GIT_READ]
+        allowed = [*READ_TOOLS, *inside, *reads_git]
     else:
-        allowed = [*READ_TOOLS] + ([*EDIT_TOOLS, *GIT_READ] if edit else [*GIT_READ] if git else [])
+        allowed = [*READ_TOOLS] + ([*EDIT_TOOLS, *reads_git] if edit else [*GIT_READ] if git else [])
     denied = [name for name in _DENIED_TOOLS if name not in offered]
     return offered, allowed, denied + ([*GIT_DENY, *DOT_GIT_DENY] if edit else [*GIT_DENY] if git else [])
 _IMAGE_MAGIC = ((b"\x89PNG\r\n\x1a\n", "image/png"), (b"\xff\xd8\xff", "image/jpeg"), (b"GIF87a", "image/gif"), (b"GIF89a", "image/gif"),
@@ -568,7 +571,7 @@ def _exit_label(exit: ExitInfo) -> Any:
 class ClaudeConnector(ModelConnector):
     name = "claude"
     default_model = "sonnet"
-    capabilities = Capabilities(native_schema=True, resume=True, images=True, partials=True, mcp=True, run_tools=True, keeps_session=True)
+    capabilities = Capabilities(native_schema=True, resume=True, images=True, partials=True, mcp=True, run_tools=True, keeps_session=True, reads_without_shell=True)
 
     def _env(self) -> dict[str, str]:
         """The child's environment: the allowlist (`env.child_env`) plus `ISOLATION_ENV`, which nothing the owner sets can switch off."""

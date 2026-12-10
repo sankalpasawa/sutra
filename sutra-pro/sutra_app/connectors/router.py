@@ -59,9 +59,9 @@ from .discover import explain_missing
 from .transcript import render_carry_over, same_turn
 from .independence import NOT_INDEPENDENT, Independence
 from .usage import Attempt, UsageIn, UsageSink, build_usage_row, load_session_state, new_request_id, save_session_state
-from . import tool_audit
+from . import builder_shell, tool_audit
 from .egress import scan
-from .workdir import Folder, grounding_text
+from .workdir import Folder, grounding_text, without_commands
 
 __all__ = [
     "Router", "Plan", "RouterStatus", "ProviderStatus", "PolicyInfo", "ModelBrief", "TodayCounts", "TranscriptSource",
@@ -421,7 +421,16 @@ class Router:
             return ""
         allowed = bool(getattr(grant, "edit", False))
         crew = ("edit" if allowed else "read") if getattr(tag, "team_workspace", "none") == "edit" else ""
-        return Folder(str(grant), edit=want == "edit" and allowed, team=crew, git=want == "inspect" and allowed, scope=tuple(getattr(self, "node_scope", ()) or ()) if getattr(tag, "node_id", "") else ())
+        off = builder_shell.closed() if (crew == "edit" or builder_shell.is_builder(tag)) else False      # D628: asked only where it changes what is said or given
+        return Folder(str(grant), edit=want == "edit" and allowed, team=crew, git=want == "inspect" and allowed, scope=tuple(getattr(self, "node_scope", ()) or ()) if getattr(tag, "node_id", "") else (),
+                      commands=not (off and builder_shell.is_builder(tag)), team_commands=not off)
+
+    @staticmethod
+    def _for_provider(folder: "Folder | str", connector: ModelConnector) -> "Folder | str":
+        """The folder as the provider that will answer can use it: a call that runs no command (D628) on a provider that reads files through its shell only cannot read them, and is told so."""
+        if folder and not getattr(folder, "commands", True) and not connector.capabilities.reads_without_shell:
+            return without_commands(folder, reads=False)
+        return folder
 
     @staticmethod
     def _grounded(system: str, folder: "Folder | str") -> str:
@@ -774,6 +783,7 @@ class Router:
         # the owner's folder when the call's tag asks for it (D127); "" leaves the call as it was. A builder tools call (D245) works in its run folder only
         folder = "" if req.run_tools is not None else self.folder_for(req.ctx.tag)
         on_event = self._watched(req.ctx.tag, provider, _progress(on_progress, req.run_tools.root if req.run_tools is not None else folder, provider))
+        folder = self._for_provider(folder, connector)
         system = self._grounded(req.system, folder)
         if req.schema is None:
             kw: dict[str, Any] = {"scripted": scripted} if scripted is not None else {}
@@ -860,7 +870,7 @@ class Router:
         schema = req.schema if req.schema is not None else {"type": "object"}
         force = req.schema is None or self._is_blocked(provider, connector, to_json_schema(schema))
         kw: dict[str, Any] = {"scripted": req.scripted} if provider == "stub" and req.scripted is not None else {}
-        folder = self.folder_for(req.ctx.tag)              # the call's tag decides (the org chat agent tags itself `edit`); the owner's access caps it
+        folder = self._for_provider(self.folder_for(req.ctx.tag), connector)      # the call's tag decides (the org chat agent tags itself `edit`); the owner's access caps it
         system = self._grounded(req.system, folder)
         if state.cancel is not None:                          # a planner call's stop token reaches the spawned process (D301); a request with none passes nothing new
             kw["cancel"] = state.cancel
@@ -895,11 +905,12 @@ class Router:
         names a node, or this router was made for a step) is taken down to what that step's frozen grant allows; with no rights known it is the narrowest list.
         D604: any other call keeps J2's whole list only when the engine says its sandbox is on AND ready (`grant.sandbox` and `grant.sandbox_ready`: a sandbox that is on but
         broken or not set up fences nothing, and the engine's own flag is a decision, not a probe). Otherwise it gets the list a step gets, the file tools in its own folder:
-        with nothing to fence a command, no shell and no web. A grant that says nothing about readiness is not ready."""
+        with nothing to fence a command, no shell and no web. A grant that says nothing about readiness is not ready.
+        D628: and only where the app has shown that a sandboxed command is kept away from the owner's other programs' environment (`builder_shell.hold_grant`)."""
         if grant is None:
             return grant
         if not (getattr(tag, "node_id", "") or self.node_rights is not None):    # a router made for a step's process (`node_rights` set from its task file) narrows even a call whose tag lost the node
-            return grant if (grant.sandbox and grant.sandbox_ready) else narrow_tools(grant, NARROWEST)
+            return builder_shell.hold_grant(grant)
         narrowed = narrow_tools(grant, self.node_rights or NARROWEST)
         left = getattr(allowance, "max_usd", None)
         live = None

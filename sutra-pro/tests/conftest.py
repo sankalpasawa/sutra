@@ -359,3 +359,11 @@ def _select_shard(config, items):
     if dropped:
         config.hook.pytest_deselected(items=dropped)
     items[:] = keep                                                    # the collection order, unchanged
+
+
+@pytest.fixture
+def builder_shell_open(monkeypatch):
+    """D628: a computer where the probe shows that a sandboxed command is kept away from other processes' environment, so a builder may have a shell. For the tests that are about a builder WITH a shell;
+    without it the answer is this computer's own (no shell on a Mac)."""
+    from sutra_app.connectors import shell_gate
+    monkeypatch.setattr(shell_gate, "peers_hidden", lambda platform, *args, **kwargs: True)

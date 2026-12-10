@@ -40,7 +40,7 @@ from .models import M
 
 __all__ = ["WorkFolder", "WorkdirFile", "Folder", "WORKDIR_FILE", "MAX_PATH", "PREVIEW_MAX", "check_folder", "preview_of", "grounding_text",
            "instructions_of", "READ_TOOLS", "EDIT_TOOLS", "GIT_READ", "GIT_DENY", "DOT_GIT_DENY", "NO_FOLDER_TEXT", "TEAM_EDIT_TEXT", "TEAM_READ_TEXT",
-           "ACCESS", "INSTRUCTION_FILES", "INSTRUCTIONS_MAX"]
+           "ACCESS", "INSTRUCTION_FILES", "INSTRUCTIONS_MAX", "without_commands", "TEAM_EDIT_NO_COMMANDS_TEXT"]
 
 log = logging.getLogger("sutra_app.connectors.workdir")
 
@@ -68,6 +68,10 @@ TEAM_EDIT_TEXT = ("The owner allowed changes to this folder (Settings, under Wor
                   "files there and look at git status, diff, log and show; nobody commits or runs anything else. Plan and judge as a team that CAN change "
                   "the folder: when the request is to update, implement, fix, change or add something, the change is made in the folder (the plan names "
                   "the files to change), not only described. Never write that the folder is read-only: for this run it is not.")
+TEAM_EDIT_NO_COMMANDS_TEXT = ("The owner allowed changes to this folder (Settings, under Working folder). In this run the team's builders can create and change "
+                              "files there with their file tools; no builder can run a command here, git included, and nobody commits. Plan and judge as a team that CAN change "
+                              "the folder: when the request is to update, implement, fix, change or add something, the change is made in the folder (the plan names "
+                              "the files to change), not only described. Never write that the folder is read-only: for this run it is not.")
 TEAM_READ_TEXT = ("The owner chose read only for this folder (Settings, under Working folder), so nobody on this team can create, change or delete a "
                   "file in it. When the request asks for a change, say so plainly: the report gives the exact edits (file by file, what to change) and "
                   "tells the owner to allow changes in Settings, under Working folder, and ask again.")
@@ -90,20 +94,36 @@ class Folder(str):
     `scope` (a step of a multi-agent project, MAN-10) narrows what an editing call may change to those paths: the claude connector allows the edit tools only inside them.
 
     `git` says the call may run the four git reads (status, diff, log, show) without being able to change a file (Audit of a run whose builders change
-    files, D135); a call that may edit has them anyway. The claude connector adds Bash restricted to those reads and the same deny list as for an edit."""
+    files, D135); a call that may edit has them anyway. The claude connector adds Bash restricted to those reads and the same deny list as for an edit.
+
+    `commands` False says THIS call runs no command at all, the git reads included (a builder where the builder shell is off, D628); `reads` False says it also cannot open the files (the provider reads them
+    through a shell only); `team_commands` False says the builders of the team this call belongs to run no command."""
 
     edit: bool = False
     team: str = ""
     git: bool = False
     scope: tuple[str, ...] = ()
+    commands: bool = True
+    team_commands: bool = True
+    reads: bool = True
 
-    def __new__(cls, path: str, edit: bool = False, team: str = "", git: bool = False, scope: tuple[str, ...] = ()) -> "Folder":
+    def __new__(cls, path: str, edit: bool = False, team: str = "", git: bool = False, scope: tuple[str, ...] = (), commands: bool = True, team_commands: bool = True,
+                reads: bool = True) -> "Folder":
         found = super().__new__(cls, path)
         found.edit = bool(edit)
         found.team = team if team in ("edit", "read") else ""
-        found.git = bool(git)
+        found.git = bool(git) and bool(commands)
         found.scope = tuple(scope)                      # a step of a project: the paths it may change (MAN-10); empty for every other call, which changes what it always could
+        found.commands = bool(commands)
+        found.team_commands = bool(team_commands)
+        found.reads = bool(reads)
         return found
+
+
+def without_commands(folder: str, *, reads: bool = True) -> Folder:
+    """The same folder for a call that runs no command (D628), with what it could change unchanged; `reads` False for a call that then cannot open the files either."""
+    return Folder(str(folder), edit=getattr(folder, "edit", False), team=getattr(folder, "team", ""), scope=getattr(folder, "scope", ()), commands=False, team_commands=False,
+                  reads=reads and getattr(folder, "reads", True))
 
 
 def _inside(path: str, parent: str) -> bool:
@@ -221,14 +241,22 @@ def grounding_text(folder: Optional[str], edit: Optional[bool] = None, team: Opt
     git = bool(getattr(folder, "git", False)) and not allowed
     shown = folder if len(folder) <= 300 else folder[:299] + "…"
     look = "You can look at the owner's files there with your file tools (read, list and search)"
-    if allowed:
+    team_edit = TEAM_EDIT_TEXT if getattr(folder, "team_commands", True) else TEAM_EDIT_NO_COMMANDS_TEXT      # D628: what the builders can do, not what they once could
+    if not getattr(folder, "reads", True):
+        tools = ("You can run no command in this call, and without one you cannot open, list or search the files there"
+                 + (": you can only patch a file whose exact text you were given. " if allowed else ". ")
+                 + "Do not report what a file holds unless its text was given to you; when your work needs a file you have not seen, say that you are blocked and which file it is. Paths are relative to that folder.")
+    elif allowed and not getattr(folder, "commands", True):
+        tools = ("You work in the owner's project like a developer at their desk. You can read, list and search the files there, and you can create and change "
+                 "files with your file tools. You cannot run any command, git included, and you cannot commit: the owner does that. Paths are relative to that folder.")
+    elif allowed:
         tools = ("You work in the owner's project like a developer at their desk. You can read, list and search the files there, and you can create and change "
                  "files with your file tools. You can look at the project's git state (status, diff, log, show) but you cannot run anything else and you cannot "
                  "commit: the owner does that. Paths are relative to that folder.")
     elif crew == "edit":
         tools = (look + (" and at the project's git state (status, diff, log, show), so you can check what was changed" if git else "") +
                  ". Your own tools do not change files, because you plan and check the work and the builders do the changing: that is not a limit of this "
-                 "run. " + TEAM_EDIT_TEXT + " Paths are relative to that folder.")
+                 "run. " + team_edit + " Paths are relative to that folder.")
     elif git:
         tools = (look + " and at the project's git state (status, diff, log, show). They are read-only: you cannot create, change or delete a file, and you "
                  "can run only those git reads." + (" " + TEAM_READ_TEXT if crew == "read" else "") + " Paths are relative to that folder.")
@@ -237,6 +265,8 @@ def grounding_text(folder: Optional[str], edit: Optional[bool] = None, team: Opt
                  "delete a file, and you cannot run a command." + (" " + TEAM_READ_TEXT if crew == "read" else "") + " Paths are relative to that folder.")
     text = (f"Working folder: {shown}\n{tools} When the owner mentions their files, a project, an app or a folder, look there first, starting with "
             "a listing of the folder itself, and say which files you read" + (" and which you changed." if allowed else "."))
+    if not getattr(folder, "reads", True):
+        text = f"Working folder: {shown}\n{tools}"
     name, body = instructions_of(folder)
     if body:
         text += (f"\n\nThe project's own instructions ({name}); follow them as you would in any session in this folder:\n"

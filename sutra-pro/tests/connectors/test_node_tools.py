@@ -9,6 +9,8 @@ from sutra_app.connectors.errors import NoProviderError
 from sutra_app.connectors.models import ConnectorConfig
 from sutra_app.engine.port import CallTag, CompletionRequest, PortSpec, ToolGrant
 
+pytestmark = pytest.mark.usefixtures("builder_shell_open")      # D628: these are about the grant where the probe allows a shell
+
 TAG = CallTag(run_id="j2-20261104-000000-ab12", dept_id="web", task_id="tsk_aaaaaaaaaaaa", function="audit", purpose="review")
 
 

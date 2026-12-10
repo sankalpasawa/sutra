@@ -40,6 +40,7 @@ from typing import Any, Callable, ClassVar, Iterator, Optional, Sequence
 
 from pydantic import BaseModel
 
+from . import builder_shell
 from .env import child_env
 from .errors import (
     CallCancelledError, ConnectorError, CliMissingError, EnvelopeExceededError, InvalidJsonError, InvalidRequestError,
@@ -105,6 +106,11 @@ class TurnPlan:
     inline_system: bool = False                  # Claude: the system text goes on argv even when it is long
     attempt: int = 1                             # 1 for the first spawn of a request, 2 for a recovery retry
     cancel: Any = None                           # a `cancel.CancelToken` of a chat turn (D215): checked before the spawn, bound to the process right after it is tracked
+    shell: bool = True                           # False: a builder call that may have no shell (D628): a provider whose program brings one of its own turns it off
+
+    def __post_init__(self) -> None:
+        for name, value in builder_shell.hold(self).items():      # D628: every spawn is made from a TurnPlan, so a builder's shell is held back here and no caller can forget it
+            object.__setattr__(self, name, value)
 
 
 @dataclass(frozen=True)

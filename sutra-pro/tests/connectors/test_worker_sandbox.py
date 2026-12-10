@@ -43,6 +43,8 @@ from sutra_app.connectors.models import ConnectorConfig, RouteContext
 from sutra_app.connectors.workdir import Folder
 from sutra_app.engine.port import SessionKeep, ToolGrant
 
+pytestmark = pytest.mark.usefixtures("builder_shell_open")      # D628: these are about the grant where the probe allows a shell
+
 PID = "11111111-1111-4111-8111-111111111111"
 FLAG = ENV_NAMES["worker_sandbox"]
 PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 16
@@ -69,7 +71,8 @@ def _owner(tmp, **kw) -> Folder:
 
 
 def _grant(tmp, sandbox: bool) -> ToolGrant:
-    return ToolGrant(tools=("ToolA",), allow=("ToolA",), cwd=str(tmp / "run" / "out"), root=str(tmp / "run"), usd=0.5, log_chars=10, sandbox=sandbox)
+    # as the router sends it: with a ready sandbox the whole list; without one, a list it took down (`confined`, D604, D628: the plan would take down any other)
+    return ToolGrant(tools=("ToolA",), allow=("ToolA",), cwd=str(tmp / "run" / "out"), root=str(tmp / "run"), usd=0.5, log_chars=10, sandbox=sandbox, sandbox_ready=sandbox, confined=not sandbox)
 
 
 # name -> (the plan, whether the call is offered a built-in tool: only then does the flag add anything)

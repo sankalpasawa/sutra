@@ -32,7 +32,7 @@ from typing import Any, Callable, Iterator, Mapping, Optional
 
 from sutra_app.config import DB_FILENAME
 
-from .base import AUTH_TTL_S, EFFORTS, Hooks, LineParser, ModelConnector, TurnPlan, write_private_file
+from .base import AUTH_TTL_S, EFFORTS, PROBE_TIMEOUT_S, Hooks, LineParser, ModelConnector, TurnPlan, write_private_file
 from .errors import (
     CallCancelledError, CallTimeoutError, ConnectorError, CliMissingError, CrashedError, EmptyReplyError, FlagUnsupportedError,
     InvalidRequestError, ModelNotFoundError, NotSignedInError, ProtocolError, ProviderError, QuotaError, RateLimitedError,
@@ -54,6 +54,9 @@ __all__ = [
 
 API_KEY_REFUSED = "API-key login is refused: sign in with your subscription"
 SANDBOXES = ("read-only", "workspace-write")          # `danger-full-access` is never offered
+# D628: what starts a call with no shell. A builder where the builder shell is off gets these: the program's two shell features off (asked back from the program before the call, `_no_shell_flags`) and its web search off.
+NO_SHELL_FEATURES = ("shell_tool", "unified_exec")
+NO_SHELL_FLAGS = (*(arg for name in NO_SHELL_FEATURES for arg in ("--disable", name)), "-c", 'web_search="disabled"')
 CATALOG_TTL_S = 3600.0                                # `codex debug models` is cached an hour
 CATALOG_RETRY_S = 60.0                                # a failed read is not retried at once
 SIGN_IN_EXPIRES_S = 900                               # the device code lives 15 minutes
@@ -588,12 +591,36 @@ class CodexConnector(ModelConnector):
         if status.signed_in is False:
             raise NotSignedInError(provider="codex", detail={"cli": "codex", "reason": "login_status"})
 
+    def _no_shell_flags(self) -> list[str]:
+        """The flags of a call with no shell (D628), given only after the program itself, asked with them, lists each shell feature as off and not as a removed one (a removed flag is accepted and ignored).
+        Anything else, a program that does not answer included, and the call is not started. Asked for every such call: a program updated in place is asked again."""
+        listed: dict[str, list[str]] = {}
+        home = self._private_dir("files")                  # an empty configuration folder: the answer is about the flags, not about anyone's settings
+        lines: list[str] = []
+        try:
+            cmd = Command(argv=(self.cfg.codex_exe, "features", "list", *NO_SHELL_FLAGS), cwd=self.probe_dir(), env={**self._env(), "CODEX_HOME": str(home)}, provider="codex")
+            info = self.runner.run(cmd, on_line=lines.append, timeout_s=PROBE_TIMEOUT_S)
+            if info.returncode == 0:
+                listed = {words[0]: words[1:] for words in (line.split() for line in lines) if len(words) >= 3}
+        except ConnectorError:
+            pass
+        finally:
+            shutil.rmtree(home, ignore_errors=True)
+        for name in NO_SHELL_FEATURES:
+            row = listed.get(name)
+            if row is None or row[-1] != "false" or "removed" in row[:-1]:
+                raise FlagUnsupportedError(f"codex does not confirm that its shell is off ({name}), so a builder call is not started with it", provider="codex",
+                                           detail={"cli": "codex", "flag": f"--disable {name}", "version": self._version})
+        return list(NO_SHELL_FLAGS)
+
     def build_command(self, plan: TurnPlan) -> Command:
         self._precheck()
         argv = [self.cfg.codex_exe, "exec"]
         if plan.resume:
             argv.append("resume")
         argv += ["--json", "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules"]
+        if not plan.shell:
+            argv += self._no_shell_flags()
         # the owner's working folder (GAP3-workdir) is read, or changed inside the folder only when the owner chose "edit", whatever the policy says
         sandbox = ("workspace-write" if getattr(plan.folder, "edit", False) else "read-only") if plan.folder else ("read-only" if plan.read_only else self.sandbox)
         if not plan.folder and getattr(getattr(plan.ctx, "tag", None), "node_id", ""):
