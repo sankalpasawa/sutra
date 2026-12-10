@@ -174,6 +174,34 @@ def test_p147_a_start_page_pick_is_not_asked_when_it_runs_needs_no_real_data_or_
         assert run._plan_stages() is None and not run.paused and run.output == pick, (pick, real, tools)
 
 
+def test_p147_on_a_fresh_install_a_real_data_brief_makes_a_new_agent_type_and_its_build_is_reworked_not_refused(tmp_path, monkeypatch):
+    """A fresh install ships no type whose form runs (website, documents). The fault points the planner to a new type in a form that
+    runs; that type is made (j2_types.create), the run builds it, and D603 asks its real-data workflow for a real run (the runner
+    reason) instead of the dead end of a form with no runner."""
+    from test_engine_patches import fresh_j2
+    with fresh_j2(tmp_path / "j2", J2_TYPES_DIR=tmp_path / "types") as j2:
+        monkeypatch.setenv("J2_AGENT_TOOLS", "1")
+        t = j2.j2_types
+        assert j2.llm.tools_on() and not [k for k in t.names() if t.runs(t.info(k)["form"])]      # nothing that runs yet
+        types = j2.j2_realization.type_list()
+        stock = {"deliverables": [{"type": "website", "why": "a page"}], "named": True, "needs_real_data": True, "alternatives": [], "sends": []}
+        assert [f for f in j2.j2_realization.deliverable_faults(stock, types)
+                if "(in TYPES: none; or a new type of the form agent)" in f]      # where it points: no type runs, a new one in the agent form
+        plan = {**stock, "deliverables": [{"type": "morning_digest", "why": "a program reads the accounts",
+                                           "new": {"label": "Morning digest", "form": "agent"}}]}
+        assert not [f for f in j2.j2_realization.deliverable_faults(plan, types) if "needs_real_data" in f]      # the new agent type clears it
+        monkeypatch.setattr(j2.j2_realization, "plan_goal", lambda goal, **kw: {
+            "plan": json.loads(json.dumps(plan)), "deliverables": ["morning_digest"], "plan_faults": [], "calls": 1, "trail": []})
+        monkeypatch.setattr(j2.j2_realization, "documents", lambda p, first: ([], []))
+        run = fresh(j2, tmp_path, "Every morning, read my Slack and Gmail and send me a short digest.")
+        assert run._plan_stages() is None and not run.paused and run.output == "morning_digest"
+        assert "morning_digest" in t.names() and t.runs(t.info("morning_digest")["form"]) and run.out.get("test_runner")
+        assert any(m["text"].startswith("New type morning_digest (Morning digest): made in the agent form") for m in run.chat)
+        w = {"id": "W-1", "kind": "build", "needs_real_data": True}
+        assert run._real_data_problem(w) == [j2.REAL_DATA_BUILD_RUNNER]      # rework: read the data with a real run
+        assert run._real_data_problem({**w, "real_run": {"command": ["python3", "digest.py"]}}) == []      # and with one, it is built
+
+
 # ---- D504 (P82): this computer's facts, and a plan that uses a scheduler it does not have
 def test_p82_host_facts_name_the_system_python_and_schedulers(j2ft, tmp_path, monkeypatch):
     facts = j2ft.host_facts()
