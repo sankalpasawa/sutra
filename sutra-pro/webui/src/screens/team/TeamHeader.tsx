@@ -134,7 +134,7 @@ export function TeamHeader({
           {title}
         </h1>
         <div className="team-status">
-          {row && <StatusDot tone={row.tone} word={row.word} />}
+          {row && <StatusDot tone={row.tone} word={row.word} still={row.quietS !== undefined} />}
           <LiveLineButton line={line} feed={decisions.feed} onOpen={decisions.load} />
         </div>
       </div>

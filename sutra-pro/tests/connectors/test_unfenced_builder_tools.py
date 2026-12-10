@@ -145,28 +145,62 @@ def test_a_call_offered_a_shell_is_not_started_when_the_cli_cannot_start_its_san
 
 
 def test_a_call_with_the_file_tools_only_is_not_failed_for_a_sandbox_it_does_not_use(folders):
-    """A step (file tools only) with the sandbox on is started exactly as before: no new key."""
-    file_only = grant(folders, sandbox=True).model_copy(update={"tools": ("Read", "Edit", "Grep"), "allow": ("Read", "Grep", "Edit(./**)")})
+    """A step (taken down to the file tools by the router) with the sandbox on is started exactly as before: no new key."""
+    file_only = grant(folders, sandbox=True).model_copy(update={"tools": ("Read", "Edit", "Grep"), "allow": ("Read", "Grep", "Edit(./**)"), "confined": True})
     assert "failIfUnavailable" not in run_tools_settings(file_only)["sandbox"]
     assert "sandbox" not in run_tools_settings(grant(folders, sandbox=False))
 
 
-# ---- the file tools are named once (D604) ---------------------------------------------------------------------------------------------
+# ---- what a call holds is a fact the router sets, not a reading of tool names (D619) --------------------------------------------------
 
 def test_the_file_tools_are_named_in_one_place():
-    from sutra_app.connectors import claude, workdir
+    from sutra_app.connectors import workdir
     from sutra_app.orchestrator import builder_rights
-    assert claude.FILE_TOOLS is builder_rights.FILE_TOOLS                                      # the set that decides `failIfUnavailable` is the one the builder's rights are made of
     assert workdir.EDIT_TOOLS is builder_rights.WRITE_TOOLS
-    assert set(workdir.READ_TOOLS) | set(workdir.EDIT_TOOLS) == builder_rights.FILE_TOOLS      # what a chat is given: no tool outside it, none of it left out
-    assert set(builder_rights.READ_TOOLS) | set(builder_rights.WRITE_TOOLS) <= builder_rights.FILE_TOOLS
-    assert "LS" in builder_rights.FILE_TOOLS and "LS" not in builder_rights.READ_TOOLS         # a step is not offered it (as before), but it is a tool the program runs itself
+    assert set(workdir.READ_TOOLS) | set(workdir.EDIT_TOOLS) == {*builder_rights.READ_TOOLS, *builder_rights.LISTING_TOOLS, *builder_rights.WRITE_TOOLS}      # what a chat is given: none left out
+    assert "LS" in builder_rights.LISTING_TOOLS and "LS" not in builder_rights.READ_TOOLS         # a step is not offered it (as before), but it is a tool the program runs itself
+    assert not hasattr(builder_rights, "FILE_TOOLS"), "no list that sorts a grant's tools by name (D619)"
 
 
-@pytest.mark.parametrize("name", ["Read", "Glob", "Grep", "LS", "Edit", "MultiEdit", "Write"])
-def test_no_file_tool_alone_makes_the_program_fail_without_a_sandbox_backend(folders, name):
-    only = grant(folders, sandbox=True).model_copy(update={"tools": (name,), "allow": (name,)})
-    assert "failIfUnavailable" not in run_tools_settings(only)["sandbox"]
+def test_the_settings_builder_reads_no_tool_name():
+    """D619, a guard that the sort cannot come back as a list: `run_tools_settings` holds no quoted name of a tool and no list of them."""
+    import inspect
+    body = inspect.getsource(run_tools_settings)
+    assert "FILE_TOOLS" not in body
+    for name in ("Read", "Glob", "Grep", "LS", "Edit", "MultiEdit", "Write", "Bash", "WebFetch", "WebSearch"):
+        assert f'"{name}"' not in body and f"'{name}'" not in body, name
+
+
+@pytest.mark.parametrize("names", [("Read",), ("ReadFile", "WriteFile"), ("Bash",), ("Anything", "At", "All")])
+def test_a_confined_call_is_never_failed_whatever_its_tools_are_called(folders, names):
+    """The fact decides, not the word: a differently named tool of a call the router confined gets the settings a file tool gets."""
+    given = grant(folders, sandbox=True).model_copy(update={"tools": names, "allow": names, "confined": True})
+    assert "failIfUnavailable" not in run_tools_settings(given)["sandbox"]
+
+
+@pytest.mark.parametrize("names", [("Read",), ("Read", "Edit", "Write"), ("Glob",), ("Bash",), ("Read", "WebFetch"), ("Task",)])
+def test_a_call_that_is_not_confined_is_failed_without_a_sandbox_backend_even_when_it_holds_file_tools_only(folders, names):
+    """A grant that says nothing about it is not confined (fail closed): a form's own file-only list, that the router did not narrow, gets the key too."""
+    given = grant(folders, sandbox=True).model_copy(update={"tools": names, "allow": names})
+    assert given.confined is False
+    assert run_tools_settings(given)["sandbox"]["failIfUnavailable"] is True
+
+
+@pytest.mark.parametrize("tools", [FULL_TOOLS, ("Read", "Bash", "WebFetch"), ("Bash",)])
+def test_the_router_confines_every_grant_it_narrows_and_only_those(folders, tools):
+    router = Router({}, policy(), sleep=lambda s: None)
+    given = ToolGrant(tools=tools, allow=tools, cwd=folders[0], root=folders[1], usd=0.5, log_chars=10, sandbox=True, sandbox_ready=True)
+    assert router.tools_for(PLAIN_TAG, given) is given and given.confined is False               # a ready sandbox keeps the whole list: not confined
+    narrowed = router.tools_for(NODE_TAG, given)
+    assert narrowed.confined is True and "Bash" not in narrowed.tools
+    assert "failIfUnavailable" not in run_tools_settings(narrowed)["sandbox"]
+    unready = router.tools_for(PLAIN_TAG, given.model_copy(update={"sandbox_ready": False}))
+    assert unready.confined is True and "failIfUnavailable" not in run_tools_settings(unready)["sandbox"]
+
+
+def test_a_step_through_the_connector_carries_no_failure_key_and_a_ready_call_does(fake, tmp_path, folders):
+    step, _ = started(fake, tmp_path, grant(folders, sandbox=True), NODE_TAG, NodeRights((0, 1), "none"))
+    assert "failIfUnavailable" not in json.loads(value(step, "--settings"))["sandbox"]
 
 
 @pytest.mark.parametrize("name", ["Bash", "PowerShell", "WebFetch", "WebSearch", "NotebookEdit", "Task"])

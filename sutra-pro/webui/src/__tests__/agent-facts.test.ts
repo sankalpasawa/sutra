@@ -7,7 +7,7 @@ import { fnRow } from '../test/stripKit'
 
 /* What the five function cards say, worked out from rows only: the agent rows, the run's story and the project's audit rows. */
 
-const story = (over: Partial<Story> = {}): Story => ({ rows: [], live: [], status: 'idle', outcome: '', paused: false, run: 'run_1', ...over })
+const story = (over: Partial<Story> = {}): Story => ({ rows: [], live: [], status: 'idle', outcome: '', paused: false, run: 'run_1', quietS: null, ...over })
 const snap = (state = 'running', attempt = 2): ProjectSnapshot =>
   ({
     project: { id: 'p', title: 't', status: 'running', paused: false },

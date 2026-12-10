@@ -60,6 +60,7 @@ class Question(Value):
     question: Annotated[str, StringConstraints(min_length=1, max_length=400)]
     options: Annotated[list[Annotated[str, StringConstraints(min_length=1, max_length=300)]], Field(max_length=4)] = []
     plan_option: Annotated[int, Field(ge=1)] | None = None      # J2 dee83d5c (J2.d): the option that stays with the plan already agreed
+    budget: Annotated[list[Annotated[int, Field(ge=0)]], Field(max_length=4)] | None = None      # the credits each option adds, in the option's order (dollar mode: the ruling and limit questions)
 
 
 class TbcAnswer(Value):

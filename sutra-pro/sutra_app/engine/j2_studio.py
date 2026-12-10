@@ -33,19 +33,43 @@ FLAG_WORDS = {"checks_failed": "but its checks failed", "awaiting_real_run": "wa
 OF_ITS_ATOMS = ("checks_failed",)      # P135 (D613, amended): the flags that are about the workflow's own atoms; a done revision's atoms replace them (`taken_over`)
 
 
+def revisions(w, wfs):
+    """P135 (D613, amended twice): the rows of wfs that replace w, in the order of wfs: a row whose `revises`, or `fix_of` (which the engine writes for a
+    revision also when it takes no section over: every folder run), names w, and in turn the rows that revise those, whatever their status (a fix that
+    failed was itself fixed by the next one). The one walk behind the part's flag, the activity line, the run summary and the real-run hold. Each row is
+    visited once, so a loop in the links ends the walk, and w itself is never in it. Empty for a row with no id."""
+    seen, found, grew = {w.get("id")} - {None, ""}, [], True
+    while seen and grew:
+        grew = False
+        for x in wfs:
+            xid = x.get("id")
+            if x is w or not isinstance(xid, str) or not xid or xid in seen:
+                continue
+            if any(isinstance(k, str) and k in seen for k in (x.get("fix_of"), x.get("revises"))):
+                seen.add(xid)
+                found.append(x)
+                grew = True
+    return [x for x in wfs if any(x is y for y in found)]
+
+
 def taken_over(w, wfs):
-    """P135 (D613, amended): the latest `done` workflow of wfs that revises w: its `revises`, or `fix_of`, which the engine writes for a revision
-    also when it takes no section over (every folder run). None when there is none. A revision replaces what it revises, so what w's atoms said
-    is history and the revision's atoms are w's checks now."""
-    return next((x for x in reversed(wfs) if x is not w and x.get("status") == "done" and w.get("id") and w["id"] in (x.get("fix_of"), x.get("revises"))), None)
+    """P135 (D613, amended twice): the latest `done` row among `revisions(w, wfs)`, or None when there is none. A revision replaces what it revises, so
+    what w's atoms said is history and the atoms of that revision are w's checks now; a revision that failed on the way takes nothing over by itself, but
+    a later `done` one of the same chain does."""
+    return next((x for x in reversed(revisions(w, wfs)) if x.get("status") == "done"), None)
+
+
+def has_flag(k, x, wfs=None):
+    """P136 (D614), P135: whether the row or part x wears flag k. A flag about the workflow's own atoms (OF_ITS_ATOMS) is read on the workflow that
+    stands for x (`taken_over`: the same walk the real-run hold takes to find the atoms that count), not on x when a done revision replaced it."""
+    y = (k in OF_ITS_ATOMS and wfs is not None and taken_over(x, wfs)) or x
+    return bool(y.get(k))
 
 
 def flagged(x, wfs=None):
     """P136 (D614): a workflow row or a part that wears one of the UNSETTLED flags. "Settled" is done and not flagged: one rule for the run summary, the
-    part counters and the page's counters. With wfs (the rows of the run) a flag about the workflow's own atoms does not count once a done revision
-    took it over (P135, D613)."""
-    over = wfs is not None and taken_over(x, wfs)
-    return any(x.get(k) and not (over and k in OF_ITS_ATOMS) for k in UNSETTLED)
+    part counters and the page's counters. With wfs (the rows of the run) a flag about the workflow's own atoms is read where `has_flag` reads it."""
+    return any(has_flag(k, x, wfs) for k in UNSETTLED)
 
 
 STREAM_MAX = 40       # the newest lines the state carries; the page shows fewer
@@ -133,7 +157,7 @@ def parts(snap, docs=None):
         out.append({"sec": sec, "id": base.get("id"), "name": part_name(base.get("name")), "doc": doc, "kind": kind,
                     "person": KIND_PERSON[kind], "st": "ask" if sec == qsec else st, "fixing": bool(run and run.get("revises")),
                     "fixes": sum(1 for w in ws if w.get("revises")), "workflows": [w.get("id") for w in ws],
-                    **{k: bool(last.get(k)) and last.get("status") == "done" and not (k in OF_ITS_ATOMS and taken_over(last, wfs)) for k in UNSETTLED}})      # P115 (D597): awaiting_real_run, P117 (D598): checks_failed, P136 (D614): one tuple, P135: not the checks a done revision took over
+                    **{k: last.get("status") == "done" and has_flag(k, last, wfs) for k in UNSETTLED}})      # P115 (D597): awaiting_real_run, P117 (D598): checks_failed, P136 (D614): one tuple, P135: read where has_flag reads it (the revision's atoms, live)
     for p in out:
         p["settled"] = p["st"] == "done" and not flagged(p)      # P136 (D614): the page counts and marks a part finished by this one boolean
     return out
@@ -178,7 +202,7 @@ def stream(snap, ps=None):
         elif re.fullmatch(r"W-\d+", str(who or "")):
             w = next((x for x in wfs if x.get("id") == who), None)
             if w:
-                flag = next((k for k in UNSETTLED if w.get(k) and not (k in OF_ITS_ATOMS and taken_over(w, wfs))), None) if w.get("status") == "done" else None      # P117 (D598), P136 (D614): the part's own rule, each flag its own words
+                flag = next((k for k in UNSETTLED if has_flag(k, w, wfs)), None) if w.get("status") == "done" else None      # P117 (D598), P136 (D614): the part's own rule, each flag its own words
                 line = {"who": person.get(who, "mira"), "text": f"{'rebuilt' if w.get('revises') else 'built'} {W(who)}, {FLAG_WORDS.get(flag, 'but it is not settled')}." if flag
                         else f"{'fixed' if w.get('revises') else 'finished'} {W(who)}.", **({"settled": False} if flag else {})}      # P136 (D614): the page puts no tick beside a build that is not a clean finish
         if line:

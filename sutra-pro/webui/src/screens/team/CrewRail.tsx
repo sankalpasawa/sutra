@@ -4,6 +4,7 @@ import { TeamAvatar } from './TeamAvatar'
 import { CREW, PERSONAS } from './persona'
 import type { CrewLine } from './crew'
 import { HowTeamWorks } from './HowTeamWorks'
+import { builtWords } from './settled'
 
 export interface DockPlan {
   done: number
@@ -76,7 +77,7 @@ export function CrewRail({
         })}
       </ul>
       <div className="team-dock-btns">
-        <button type="button" className={`btn ctl${plan.open ? ' on' : ''}`} aria-expanded={plan.open} aria-controls="team-plan" onClick={plan.onToggle}>
+        <button type="button" className={`btn ctl${plan.open ? ' on' : ''}`} aria-expanded={plan.open} aria-controls="team-plan" title={builtWords(plan.done, plan.total) || undefined} onClick={plan.onToggle}>
           <span className="lbl">{plan.total > 0 ? `Plan ${plan.done}/${plan.total}` : 'Plan'}</span>
         </button>
         <button

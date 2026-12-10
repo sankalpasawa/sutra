@@ -130,6 +130,66 @@ def test_a_row_with_no_id_is_taken_over_by_nothing():
     assert j2_studio.taken_over({}, [{"id": "W-2", "status": "done", "fix_of": None, "revises": None}]) is None
 
 
+def chain(*links):
+    """Rows W-1.. in order: (status, link name or None, flags); each revises the one before it by its link."""
+    out = []
+    for n, (status, link, flags) in enumerate(links, 1):
+        out.append({**row(f"W-{n}", status, f"s{n}", **flags), **({link: f"W-{n - 1}"} if link else {})})
+    return out
+
+
+@pytest.mark.parametrize("link", ["fix_of", "revises"])
+def test_a_chain_through_a_failed_revision_is_taken_over_by_its_latest_done_row(link):
+    wfs = chain(("done", None, {"checks_failed": ["W-1.a1"]}), ("failed", link, {}), ("done", link, {}))
+    assert j2_studio.revisions(wfs[0], wfs) == wfs[1:] and j2_studio.taken_over(wfs[0], wfs) is wfs[2]
+    assert not j2_studio.flagged(wfs[0], wfs)
+    snap = {"workflows": wfs, "chat": chat("W-1")}
+    assert j2_studio.parts(snap)[0]["checks_failed"] is False
+    assert [x["text"] for x in j2_studio.stream(snap)][0].startswith("finished ")
+
+
+def test_a_chain_with_no_done_row_takes_nothing_over_and_the_flag_stays():
+    wfs = chain(("done", None, {"checks_failed": ["W-1.a1"]}), ("failed", "fix_of", {}), ("registered", "fix_of", {}))
+    assert j2_studio.taken_over(wfs[0], wfs) is None and j2_studio.flagged(wfs[0], wfs)
+
+
+def test_the_walk_follows_a_revision_listed_before_the_row_it_revises():
+    wfs = chain(("done", None, {"checks_failed": ["W-1.a1"]}), ("done", "fix_of", {}), ("done", "fix_of", {}))
+    wfs = [wfs[0], wfs[2], wfs[1]]      # W-3 (revises W-2) is listed before W-2: the order of the rows is not the order of the chain
+    assert j2_studio.revisions(wfs[0], wfs) == wfs[1:] and j2_studio.taken_over(wfs[0], wfs) is wfs[2]      # the later one of the list
+
+
+def test_a_loop_in_the_links_ends_and_a_row_never_takes_itself_over():
+    a, b = row("W-1", "done", "a", checks_failed=["W-1.a1"]), row("W-2", "done", "b")
+    a["fix_of"], b["fix_of"] = "W-2", "W-1"
+    assert j2_studio.revisions(a, [a, b]) == [b] and j2_studio.revisions(b, [a, b]) == [a]
+    me = {**row("W-3", "done", "c", checks_failed=["W-3.a1"]), "revises": "W-3"}
+    assert j2_studio.revisions(me, [me]) == [] and j2_studio.taken_over(me, [me]) is None and j2_studio.flagged(me, [me])
+    assert j2_studio.revisions({}, [a, b]) == [] and j2_studio.revisions({"id": ""}, [{"id": "", "fix_of": ""}]) == []
+
+
+def test_a_link_that_is_not_a_string_is_ignored():
+    a = row("W-1", "done", "a")
+    odd = {**row("W-2", "done", "b"), "fix_of": ["W-1"], "revises": {"id": "W-1"}}
+    assert j2_studio.revisions(a, [a, odd]) == []
+
+
+def test_the_flag_is_read_on_the_row_that_stands_for_the_original():
+    """The revision's own list decides, not the original's: one row, found by the walk the real-run hold takes (the list itself is kept live by the engine)."""
+    wfs = chain(("done", None, {"checks_failed": ["W-1.a1"]}), ("done", "fix_of", {"checks_failed": []}))
+    assert not j2_studio.flagged(wfs[0], wfs) and not j2_studio.flagged(wfs[1], wfs)
+    wfs[1]["checks_failed"] = ["W-2.a1"]      # the revision's checks failed
+    assert j2_studio.flagged(wfs[0], wfs) and j2_studio.flagged(wfs[1], wfs)
+    snap = {"workflows": wfs, "chat": chat("W-1", "W-2")}
+    assert [p["checks_failed"] for p in j2_studio.parts(snap)] == [True, True]
+    assert [x["text"] for x in j2_studio.stream(snap)][1].endswith("but its checks failed.")      # the activity line of W-2 (a fix_of row is "built")
+
+
+def test_a_flag_that_is_not_about_the_atoms_is_read_from_the_row_alone():
+    wfs = chain(("done", None, {"awaiting_real_run": True}), ("done", "fix_of", {}))
+    assert j2_studio.flagged(wfs[0], wfs) and not j2_studio.flagged(wfs[1], wfs)
+
+
 def test_the_run_template_record_counts_done_by_the_same_rule(tmp_path):
     """`run_artifacts` (the record a saved run template keeps for a stage): a done row that wears a flag, or whose checks failed, is not a done one."""
     import json

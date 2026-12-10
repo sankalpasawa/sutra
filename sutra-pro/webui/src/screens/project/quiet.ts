@@ -3,10 +3,10 @@
  *  model call is in flight. Pure: the snapshot and the per-team verdicts in, words out; no list of words of its own (the words are the team page's: `WAITING_WORD`, `quietFor`). */
 import type { ProjectNode, ProjectSnapshot } from '../../api/project'
 import { WAITING_WORD, quietFor } from '../team/phase'
+import type { QuietByTeam } from '../../hooks/useTeamQuiet'
 import { ACTIVE, FINAL, clean } from './projectText'
 
-/** team id -> seconds that team's live run has been quiet; a team with no entry, or null, is not known to be quiet. */
-export type QuietByTeam = Readonly<Record<string, number | null>>
+export type { QuietByTeam } from '../../hooks/useTeamQuiet'
 
 /** The team a step runs in, from the plan the project holds (`caps.plan`: ref -> dept); '' when the plan does not name one. */
 export function stepTeam(snapshot: Pick<ProjectSnapshot, 'caps'>, node: Pick<ProjectNode, 'plan_ref'>): string {

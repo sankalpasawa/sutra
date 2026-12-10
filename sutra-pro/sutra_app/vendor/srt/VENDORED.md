@@ -1,9 +1,9 @@
 # Vendored srt (D462)
 
 Written by `scripts/vendor_srt.py`; never edit a file here by hand. `scripts/py scripts/vendor_srt.py --check` proves offline that every file below
-is the upstream bytes plus the patches S1 and S2.
+is the upstream bytes plus the patches S1, S2 and S3.
 
-Size: 17287701 bytes in 890 files.
+Size: 17288761 bytes in 890 files.
 
 ## Pins
 
@@ -21,13 +21,14 @@ Size: 17287701 bytes in 890 files.
 |---|---|---|---|
 | S1 | `node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/http-proxy.js` | the CONNECT tunnel's upstream `close` handler destroys the client socket only when the upstream did not end cleanly, so the bytes still queued after a clean end are flushed | D462 |
 | S2 | `node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/socks-proxy.js` | the same for the SOCKS relay's `conn.socket` | D462 |
+| S3 | `node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/windows-sandbox-utils.js` | the egress-fence check tries as many times as the WFP permit range has ports plus one (never fewer than five) to bind a loopback port outside it, keeps a port that is inside the range bound until it finds one, and names the ports it was given, so a Windows machine whose ephemeral ports run through the range no longer fails a launch with `could not bind a loopback listener outside the WFP permit range` | D462 |
 
 ## Sutra's own files
 
 | file | sha256 |
 |---|---|
 | `srt.mjs` | 38fbc23adbe44322abc9be942bcf85644e0e34ded02f0d00776e95e39f8f5bee |
-| `NOTICE` | cc684ea9cf1d992cf5220911f5d8cb2c3a186d2cec84561da4241e5105297702 |
+| `NOTICE` | 70e3430c3e195a45318ea2645f67ea3c76380bd5c98798b39b6da703312b3d05 |
 
 ## Dropped (a path component starts with `.`: not a runtime file, and setuptools globs skip it)
 
@@ -43,7 +44,7 @@ today (tests/test_ownership.py and scripts/ownership-audit.sh match names only);
 
 1. Edit `PINS` in `scripts/vendor_srt.py`: the new srt version and, for each dependency, the newest version inside srt's range, each with its
    `dist.integrity` (`npm view <name>@<version> dist.integrity`).
-2. `scripts/py scripts/vendor_srt.py`. It stops if S1's or S2's anchor moved or changed; when upstream ships the fix (#606), drop S1 and S2.
+2. `scripts/py scripts/vendor_srt.py`. It stops if an anchor of S1, S2 or S3 moved or changed; when upstream ships the fix (#606), drop S1 and S2; drop S3 when upstream's fence check no longer gives up after five binds.
 3. Review the diff, then `scripts/py scripts/vendor_srt.py --check` and the real-srt tests (`tests/engine/test_sandbox_runtime.py`).
 
 ## Files
@@ -222,7 +223,7 @@ today (tests/test_ownership.py and scripts/ownership-audit.sh match names only);
 | `node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/tls-terminate-proxy.js.map` | 1dd26e32e241f55b4c0ee9a490ee99f95f904da3c62b1cc3afd55ed54efa28cc | 1dd26e32e241f55b4c0ee9a490ee99f95f904da3c62b1cc3afd55ed54efa28cc |  |
 | `node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/windows-sandbox-utils.d.ts` | 699b585939de4dc0231bb57004b6f3d535fbe8ad2af38ee144a61d6539f24815 | 699b585939de4dc0231bb57004b6f3d535fbe8ad2af38ee144a61d6539f24815 |  |
 | `node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/windows-sandbox-utils.d.ts.map` | 5eebeb1f0a467f413fde8381400bf66c3fb2a8f8b5510327bd06dc441f21ed07 | 5eebeb1f0a467f413fde8381400bf66c3fb2a8f8b5510327bd06dc441f21ed07 |  |
-| `node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/windows-sandbox-utils.js` | 1efd80858113d163a949564968d9c93f978bc9044929723245bc41acb0e48814 | 1efd80858113d163a949564968d9c93f978bc9044929723245bc41acb0e48814 |  |
+| `node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/windows-sandbox-utils.js` | 1efd80858113d163a949564968d9c93f978bc9044929723245bc41acb0e48814 | e62a673afaf20b2ed9ff7897753b5996aa1368174b0fa0cae822af91d00ec600 | S3 |
 | `node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/windows-sandbox-utils.js.map` | 07fee4be4f9c621aadb4bfbbc8ec5e7e9a9c2e318b9f72cd80287d8a9f7e043e | 07fee4be4f9c621aadb4bfbbc8ec5e7e9a9c2e318b9f72cd80287d8a9f7e043e |  |
 | `node_modules/@anthropic-ai/sandbox-runtime/dist/utils/config-loader.d.ts` | 53999d6fc96c0825cd478144b28f137b109783df1e8af729fb499fb789efbb50 | 53999d6fc96c0825cd478144b28f137b109783df1e8af729fb499fb789efbb50 |  |
 | `node_modules/@anthropic-ai/sandbox-runtime/dist/utils/config-loader.d.ts.map` | ee4ca2fed6e2f1b5df7ee0608c349baaddbc2bb13e1a020a38c82c7772b63853 | ee4ca2fed6e2f1b5df7ee0608c349baaddbc2bb13e1a020a38c82c7772b63853 |  |

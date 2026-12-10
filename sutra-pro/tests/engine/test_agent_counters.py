@@ -68,7 +68,7 @@ def full_files() -> dict:
     fifth the owner dropped: `charter_items` has 5), 2 questions, 3 conflicts of which Identity decided 2, 5 workflows of which 2 are fixes, 2 assumptions
     (and a third open fact with no handling), 3 done-when rows sent back over two rounds."""
     return {
-        "goal.json": {"statement": "x", "done_when": ["a", "b", "c", "d"], "charter_items": ["a", "b", "c", "d", "e"], "to_be_confirmed": [{"item": 1, "fact": "f"}]},
+        "goal.json": {"statement": "x", "done_when": ["a", "b", "c", "d"], "charter_items": ["a", "b", "c", "d", "e"], "to_be_confirmed": [{"criterion": "a", "fact": "f"}]},
         "chat.jsonl": jsonl(META, msg(1, "user"), ask(2, "info"), msg(3, "adaptation"), ask(4, "conflict"), msg(5, "audit")),
         "conflicts.json": [conflict(1, "agents"), conflict(2, "identity"), conflict(3, "identity_after_user")],
         "workflows.json": [wf("W-1", "Plan"), wf("W-2", "Build one"), wf("W-3", "Build two"),
@@ -120,6 +120,7 @@ def test_a_blank_charter_item_is_not_an_item(api):
 
 
 # ---- Identity's questions ------------------------------------------------------------------------------------------------------------------------------
+@pytest.mark.writes_undeclared_keys      # D622: a hand-made chat meta line (a `who` and a `pause` key on the meta line, to show the counter ignores it)
 def test_a_question_is_an_identity_message_that_carries_a_pause(api):
     """Counted: Identity's two asks. Not counted: the user's own message with a pause key, another agent's, Identity's message without one (a wait posts none),
     Identity's with an empty one, and the meta line."""

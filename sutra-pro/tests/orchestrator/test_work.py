@@ -368,6 +368,13 @@ def test_a_project_that_has_not_ended_is_measured_to_now_and_says_so_far(rig):
     assert "over about 120 minutes so far" in used_line(summary) and "to the end" not in used_line(summary)
 
 
+def test_the_minutes_say_that_the_time_a_step_waited_for_the_owner_is_in_them(rig):                                     # D615 (3): the figure is the clock on the wall; the project's limit leaves the wait out, this does not
+    pid, start = timed(rig, audit_span=120)
+    line = used_line(WorkService(rig.t.db, projects=True, clock=At(start + 7200)).summary(pid))
+    assert "(that includes any time the computer slept, Sutra was closed, or a step waited for your answer)" in line
+    assert "is in that" not in line
+
+
 def test_an_ended_project_keeps_its_end_and_its_old_words(rig):
     pid, start = timed(rig, audit_span=120)
     rig.sql("UPDATE projects SET status = 'done', ended_at = ? WHERE id = ?", start + 600, pid)

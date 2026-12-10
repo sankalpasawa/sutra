@@ -321,6 +321,10 @@ ENVELOPE_DEFAULTS = {"model_call_limit": 2, "retry_limit": 1}   # used only when
 
 
 from sutra_app.library.goal import MAX_ITEM_CHARS as ITEM_MAX      # P119 (D599): the library's one limit for a done-when item and every copy of it, read here, not repeated
+from sutra_app.library.goal import GoalDraft      # P119 (D599, D622): the models whose bounds a text the model writes into a record is cut to (text_limit reads them)
+from sutra_app.library.evaluation import AssumptionDifference, Finding, RubricResult
+from sutra_app.library.workflow import RegisteredWorkflow
+from sutra_app.library.types import text_limit
 
 
 def cap_item(text, limit=ITEM_MAX):
@@ -354,6 +358,28 @@ def cap_items(items, limit=ITEM_MAX):
         new[i] = t
         seen.add(t)
     return new, cut
+
+
+def fit_text(row, model, *fields):
+    """P119 (D599, D622): the texts of `row` (a dict) that a library `model` bounds, cut to that bound with `cap_item` (a field may hold one text or a list of
+    texts; the bound is `text_limit`, read from the model, never a number here). Returns the names of the fields it cut. A text within its bound, a field the
+    row lacks and a field the model does not bound are left alone."""
+    cut = []
+    for name in fields:
+        limit, value = text_limit(model, name), row.get(name)
+        if limit is None:
+            continue
+        if isinstance(value, str) and len(value) > limit:
+            row[name] = cap_item(value, limit)
+            cut.append(name)
+        elif isinstance(value, list) and any(isinstance(t, str) and len(t) > limit for t in value):
+            row[name] = [cap_item(t, limit) for t in value]
+            cut.append(name)
+    return cut
+
+
+# A registered workflow's purpose is also its goal_gap in the library's record (registered_from_j2), which is the shorter bound.
+PURPOSE_MAX = min(text_limit(RegisteredWorkflow, "purpose"), text_limit(RegisteredWorkflow, "goal_gap"))      # P119 (D599, D622)
 
 
 def as_int(x, default=0):
@@ -968,11 +994,14 @@ def expect_mismatch(expect, diff):
     return "; ".join(out)
 
 
-def program_problem(word, run_dir):
-    """P106 (D593; review fixes, D591): why `word` is no python this computer has, as the end of a sentence about the word, or "" when it is
+def program_problem(word, run_dir, runner=None):
+    """P106 (D593; review fixes, D591, D620): why `word` is no python this computer has, as the end of a sentence about the word, or "" when it is
     one. A bare name found on PATH, or an absolute path to an executable file; a link is followed and what it leads to is still a python
     (is_python: the engine's one test); and it is not a file of the run's own folder, where a build writes (that is no python the computer
-    has). A relative path with a folder in it is none of these: it would mean the engine's folder now and the run's folder later."""
+    has). A relative path with a folder in it is none of these: it would mean the engine's folder now and the run's folder later. D620: a file
+    that is the very file of an interpreter the engine resolved (the runner's own program, J2_RUN_PYTHON, the interpreters it looks for, the one it
+    runs on) is a python whatever it is called; any other file is a python only when its name is CPython's AND it is not a script (it does not start
+    with `#!`: a wrapper or a shim of another program is no interpreter, whatever it is called)."""
     if not os.path.isabs(word) and os.path.basename(word) != word:
         return "which is a relative path (it would mean one folder now and another when it runs): name the python by its bare name or its absolute path"
     if os.path.isabs(word):      # PATH search finds executables only; a path is looked at itself
@@ -984,11 +1013,14 @@ def program_problem(word, run_dir):
     if not found:
         return "which is not on this computer"
     real = os.path.realpath(found)
-    if not is_python([real]):
+    known = j2_runenv.is_interpreter(real, runner[:1] if runner else ())      # P106 (D620): the file of an interpreter the engine resolved, under any name
+    if not (known or is_python([real])):
         return f"which leads to {os.path.basename(real)}, and that is not a python"
     rd = os.path.realpath(run_dir)
     if real == rd or llm.inside(real, rd):
         return "which is a file of the run's own folder, not a python the computer has"
+    if not known and j2_runenv.is_script(real):      # P106 (D620): named like a python, but a script: it starts another program
+        return f"which is a script (it starts with #!), not a python itself: {os.path.basename(real)} runs another program"
     return ""
 
 
@@ -1007,9 +1039,9 @@ def real_run_problems(rr, source, runner, run_dir, at_fields=None):
     if not (isinstance(cmd, list) and cmd and all(isinstance(x, str) and x.strip() for x in cmd)):
         out.append("real_run command must be a list of strings (the program, then its arguments)")
         cmd = []
-    elif cmd[0] != runner[0] and not (is_python([runner[0]]) and is_python(cmd)):      # P106 (D593): any python (P80's own test)
+    elif cmd[0] != runner[0] and not ((is_python([runner[0]]) and is_python(cmd)) or j2_runenv.same_program(cmd[0], runner[0])):      # P106 (D593): any python (P80's own test); D620: or the runner's own file
         out.append(f"real_run command must start with {runner[0]} (the form's runner), not {cmd[0]!r}")
-    elif cmd[0] != runner[0] and (why := program_problem(cmd[0], run_dir)):      # P106 (D593)
+    elif cmd[0] != runner[0] and (why := program_problem(cmd[0], run_dir, runner)):      # P106 (D593, D620)
         out.append(f"real_run command starts with {cmd[0]}, {why}: start it with {runner[0]}")
     if not isinstance(reads, list) or not all(isinstance(x, str) for x in reads):
         out.append("real_run reads must be a list of folders")
@@ -6724,7 +6756,7 @@ class J2Run:
         for w in getattr(self, "workflows", None) or []:
             if isinstance(w, dict) and w.get("real_run") and w.get("awaiting_real_run") is not (now := self._awaiting_real_run(w)):
                 w["awaiting_real_run"], changed = now, True
-        return changed
+        return self._stamp_checks_failed() or changed      # P136 (D614), P135: the same hook (every write of workflows.json, the end of a run, the summary) keeps D598's list as live as the atoms
 
     def _real_run_positions(self):
         """P113 (D596): the current done-when positions of the items only a real run decides: those the charter marks "real-run" in
@@ -6853,21 +6885,29 @@ class J2Run:
         parent's row counts), or None."""
         return next((x for x in reversed(self._real_rows()) if x.get("workflow") == wid), None)      # P54 (D470)
 
-    def _taken_over(self, w):
-        """P135 (D613, amended): the latest `done` workflow of this stage that revises w (its `revises`, or `fix_of`, which _register writes
-        also when the revision does not take over w's section: every folder run), or None. A revision is written to replace what it revises
-        (D603: it needs no real run of its own, w's run reads the data), so w's checks are no longer w's: they are the revision's."""
-        return j2_studio.taken_over(w, self.workflows)
-
-    def _checks_open(self, w, seen=()):
-        """P135 (D613): the ids of w's atoms whose checks did not pass, by the engine's own rule for an atom (`j2_schema.atom_status`, the word
+    def _atoms_open(self, w):
+        """P135 (D613): the ids of w's own atoms whose checks did not pass, by the engine's own rule for an atom (`j2_schema.atom_status`, the word
         `verify_failed`: failed after its workflow stopped trying, or escalated; for a done workflow, failed or escalated), not a copy of its
-        statuses here. An atom with no status or whose check could not run is not here: P59's _unchecked stops every real run for those.
-        D598's `checks_failed` is a snapshot written at the end of a build; the atoms are live. Once a `done` revision of w exists, w's own
-        atoms are history and the revision's (and its own revision's) are the ones that count: its escalated atom is what a fix replaced."""
-        if (x := self._taken_over(w)) and x["id"] not in (*seen, w["id"]):
-            return self._checks_open(x, (*seen, w["id"]))
-        return [a["id"] for a in w.get("atoms") or [] if isinstance(a, dict) and j2_schema.atom_status(a, w) == "verify_failed"]
+        statuses here. An atom with no status or whose check could not run is not here: P59's _unchecked stops every real run for those."""
+        return [a["id"] for a in w.get("atoms") or [] if isinstance(a, dict) and a.get("id") and j2_schema.atom_status(a, w) == "verify_failed"]
+
+    def _checks_open(self, w):
+        """P135 (D613): the ids of the atoms of the workflow that stands for w now whose checks did not pass: read live from the atoms, not from
+        D598's `checks_failed` list, a snapshot written when a build ended. The workflow that stands for w is the latest `done` one of the chain
+        of its revisions (`j2_studio.taken_over`, any status in between: a fix that failed was fixed in turn), else w: what a fix replaced is
+        history. The part's flag, the run summary and the activity line find the row through the same function."""
+        return self._atoms_open(j2_studio.taken_over(w, self.workflows) or w)
+
+    def _stamp_checks_failed(self):
+        """P136 (D614), P135: D598's `checks_failed` on a done row is the list written when its build ended; an atom that fails or escalates after
+        that (Adaptation escalates it) is added here from the atoms, by the same rule the real-run hold reads them (`_atoms_open`), so the summary,
+        the part's flag and the activity line say what the hold says. It only adds: a check that passes later leaves the list where it is removed
+        (D598). True when a row changed."""
+        changed = False
+        for w in getattr(self, "workflows", None) or []:
+            if isinstance(w, dict) and w.get("status") == "done" and (new := [i for i in self._atoms_open(w) if i not in (w.get("checks_failed") or [])]):
+                w["checks_failed"], changed = [*(w.get("checks_failed") or []), *new], True
+        return changed
 
     def _ran_real_run(self, wid):
         """P46 (D452): wid's real run has a row, so it never runs again (each workflow id at most once)."""
@@ -7523,6 +7563,8 @@ class J2Run:
         goal["done_when"], cut = cap_items(goal["done_when"])      # P119 (D599): one text per item, whatever copies it later
         if cut:
             self._event("identity", "item_capped", f"done-when item(s) {', '.join(str(i + 1) for i in cut)} cut to {ITEM_MAX} characters")
+        if cut_text := fit_text(goal, GoalDraft, "statement", "audience", "standards", "rules"):      # P119 (D599, D622): the charter's other texts, to the library's bound for each
+            self._event("identity", "item_capped", f"charter text cut to the library's limit: {', '.join(cut_text)}")
         bad = self._fact_problems(goal, change)
         if bad:
             why = (f"charter facts not found in the brief or the Requester's answers: {bad}; each fact must be copied "
@@ -11242,7 +11284,7 @@ class J2Run:
             wf = {"id": self._next_wf_id(name, plan_ix), "proposal_id": w.get("id"), "name": w.get("name", "workflow"),
                   "covers": [self._no_at(i) for i in self._covers(w)], "fixes": [str(f) for f in w.get("fixes") or []],
                   "covers_text": [((self.goal or {}).get("done_when") or [])[i - 1] for i in self._covers(w)],
-                  "purpose": w.get("purpose") or w.get("goal_gap", ""), "cost": c, "estimate": w.get("estimate", wf_cost(w)),
+                  "purpose": cap_item(w.get("purpose") or w.get("goal_gap", ""), PURPOSE_MAX), "cost": c, "estimate": w.get("estimate", wf_cost(w)),
                   "envelope": env, "charged": True, "calls_used": 0, "retries_used": 0, "outputs": w.get("outputs"),
                   "completion_check": w.get("completion_check", ""), "dependencies": w.get("dependencies") or [],
                   "status": "registered", "cycle": self.cycle, "kind": w.get("kind")}
@@ -11432,6 +11474,8 @@ class J2Run:
         """P54 (D470): the finding's criterion becomes a done-when item that only wf's real run decides; saved and said in one
         line. Its number."""
         g, t = self.goal, cap_item(str(f["criterion"]).strip())      # P119 (D599)
+        if t != str(f["criterion"]).strip():      # P119 (D599, D622): cut once, where it becomes an item, and said once
+            self._event("validator", "item_capped", f"item from {f['id']} cut to {ITEM_MAX} characters")
         g["done_when"] = list(g.get("done_when") or []) + [t]
         n = self._no(t)
         if "item_checks" in g:      # a charter without item_checks has none to add to
@@ -14597,6 +14641,12 @@ class J2Run:
             mech.setdefault("not_run", {}).update(waiting)
         self._flag_unpaid(results)
         rubric = self._audit_rubric(r.get("rubric") or [], measured, self.out["rubric"])
+        cut_text = [f"{x.get('id')} {n}" for x in results + extras for n in fit_text(x, Finding, "criterion", "note", "needs_requester_fact")] \
+            + [f"{x.get('id')} {n}" for x in rubric for n in fit_text(x, RubricResult, "criterion", "note")] \
+            + [f"assumption {k} {n}" for k, d in enumerate(extra.get("assumption_differences") or [], 1) if isinstance(d, dict)
+               for n in fit_text(d, AssumptionDifference, "fact", "assumed", "built")]      # P119 (D599, D622)
+        if cut_text:
+            self._event("audit", "item_capped", f"text cut to the library's limit: {', '.join(cut_text)}")
         audit = {"cycle": self.cycle, "version": len(self.sites), "results": results, "extra_issues": extras,
                  "rubric": rubric, "mechanical": mech, "screenshot": os.path.relpath(shot, self.dir) if shot else None,
                  "all_pass": bool(results) and all(x.get("pass") for x in results + rubric)
@@ -15158,7 +15208,7 @@ class J2Run:
                 "workflows": {"registered": len(self._all_wfs()),
                               "done": sum(w["status"] == "done" and not j2_studio.flagged(w, self._all_wfs()) for w in self._all_wfs()),      # P115 (D597), P136 (D614): built, waiting for its real run, or with failed checks, is counted apart
                               "built_waiting_real_run": sum(bool(w.get("awaiting_real_run")) for w in self._all_wfs()),
-                              "built_checks_failed": sum(bool(w.get("checks_failed")) and not j2_studio.taken_over(w, self._all_wfs()) for w in self._all_wfs()),      # P136 (D614); P135: not one a done revision took over
+                              "built_checks_failed": sum(w["status"] == "done" and j2_studio.has_flag("checks_failed", w, self._all_wfs()) for w in self._all_wfs()),      # P136 (D614); P135: the same reading as the part's flag and the real-run hold
                               "failed": sum(w["status"] == "failed" for w in self._all_wfs()),
                               "held_ever": len({e["detail"].split(":")[0] for e in ev("hold")}),
                               "estimate_vs_charged": est_vs_price},

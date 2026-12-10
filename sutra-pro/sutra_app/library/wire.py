@@ -1138,6 +1138,7 @@ class SummaryRaise(Value):
     to: int
     why: Optional[Text] = None
     code: Optional[bool] = None       # a raise code made (a top-up from dollars left), not the Requester (D430)
+    override: Optional[bool] = None   # the owner's `budget +N` command (J2 `_override`): the cap did not apply
 
 
 class SummaryUsd(Value):

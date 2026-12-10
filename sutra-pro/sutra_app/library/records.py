@@ -99,7 +99,7 @@ class Receipt(Value):
     of: Annotated[int, Field(ge=1, le=99)]
     t: Annotated[str, StringConstraints(min_length=1, max_length=40)]
     by: Literal["code"]
-    target: Optional[Line] = None
+    target: Optional[Line | Annotated[list[Optional[Line]], Field(max_length=500)]] = None      # a facts check's target is its list of facts (type `facts`, `facts-present`)
     # check receipt
     check: Optional[Line] = None
     type: Optional[Annotated[str, StringConstraints(min_length=1, max_length=40)]] = None
@@ -136,7 +136,7 @@ class Receipt(Value):
 
 class CallLog(Value):
     """One line of calls.jsonl: J2's `rec` of `_log_call` plus the three texts of the call (`system`, `prompt`, `raw`).
-    `usd`, `model` and `provider` are None in mock mode; `atom` and `artifact_schema` appear on some calls only."""
+    `usd`, `model` and `provider` are None in mock mode; `usd_counted` and `usd_estimated` are there in dollar mode only; `atom` and `artifact_schema` appear on some calls only."""
 
     id: Annotated[int, Field(ge=0)]
     fn: Annotated[str, StringConstraints(min_length=1, max_length=40)]
@@ -147,6 +147,9 @@ class CallLog(Value):
     model: Optional[Short] = None
     provider: Optional[Short] = None
     usd: Optional[Annotated[float, Field(ge=0)]] = None
+    usd_counted: Optional[Annotated[float, Field(ge=0)]] = None       # dollar mode (P26, D421; P51, D467): what the call was counted at, reported or estimated
+    usd_estimated: Optional[bool] = None                              # set (true) only when `usd_counted` is an estimate at the run's own rate
+    timeouts: Optional[Annotated[int, Field(ge=1, le=99)]] = None      # a builder call that timed out and was tried again (P7): how many times, on that call only
     tokens: Optional[JsonObject] = None
     chars: JsonObject
     inputs: Annotated[list[JsonValue], Field(max_length=200)] = []
@@ -175,6 +178,12 @@ class ArtifactData(Value):
     artifact: ArtifactName
     version: Annotated[int, Field(ge=1, le=999_999)]
     sections: Annotated[dict[Annotated[str, StringConstraints(min_length=1, max_length=80)], JsonObject], Field(max_length=40)]
+    # what the `agent_views` step at the end of a run stamps on the data file (D143, `j2_agent_views._stamp`, through no `J2Run.save`): the whole document's model, whether
+    # every section is valid, each section's check, and the schema of the agent-readable view
+    model: Optional[Annotated[str, StringConstraints(min_length=1, max_length=200)]] = None
+    valid: Optional[bool] = None
+    validation: Optional[Annotated[dict[Annotated[str, StringConstraints(min_length=1, max_length=80)], JsonObject], Field(max_length=40)]] = None
+    agent_views: Optional[Annotated[str, StringConstraints(min_length=1, max_length=80)]] = None
 
     @model_validator(mode="before")
     @classmethod
@@ -186,7 +195,8 @@ class ArtifactData(Value):
         return data
 
     def to_json(self) -> dict[str, Any]:
-        return {"schema": ARTIFACT_SCHEMA, **self.model_dump(by_alias=True, mode="json")}
+        stamped = ("model", "valid", "validation", "agent_views")
+        return {"schema": ARTIFACT_SCHEMA, **{k: v for k, v in self.model_dump(by_alias=True, mode="json").items() if k not in stamped or v is not None}}
 
 
 class ReuseSource(Value):
@@ -348,9 +358,11 @@ def _p_lines(family: str, **extra: Any) -> Callable[[str, Any], Prepared]:
 
 def _p_receipt(name: str, data: Any) -> Prepared:
     d = _object(data)
-    # J2's send record and, with builder tools on (D245), its real run receipt (`_real_run_next`, D452): bounded open JSON
-    # and, since P42 (D447), the receipt of installing a built script's packages (`_env_install`), and a stop at the dollar budget (P51, D467)
-    return _p_run_object(name, d) if d.get("type") in ("deed-send-record", "real_run", "env_install", "budget_stop") else [("receipt", d)]
+    # A check receipt and an output receipt are the record of one attempt at one atom (`atom`, `attempt`, `of`). Every other line of the file is a typed record of a
+    # step of the run: J2's send record, the real run's receipt (D452) and its dry run (D502), the Requester's answer to the read question (D502), the install of a
+    # built script's packages (D447), a stop at the dollar budget (D467), whatever a later decision adds. Those are bounded open JSON. Decided by what the line
+    # carries, not by a list of the types a release knew (D622: the list lacked the dry run and the read answer, and a new type would have been the next gap).
+    return [("receipt", d)] if "attempt" in d else _p_run_object(name, d)
 
 
 def _p_chat(name: str, data: Any) -> Prepared:
