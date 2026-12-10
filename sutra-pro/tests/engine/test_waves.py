@@ -206,6 +206,7 @@ def test_two_spellings_of_one_file_conflict():
     n = nodes_of(wf("W-1", outputs=["src/app.py"]), wf("W-2", outputs=["src/./app.py"]), wf("W-3", outputs=["src/x/../APP.py"]))
     assert waves.pick_wave(["W-1", "W-2", "W-3"], n, 4) == ["W-1"]
     assert waves.norm("src//x/../app.py") == "src/app.py" and waves.norm("./") == ""
+    assert waves.norm("src/app.py.") == "src/app.py" and waves.norm("src/app.py ") == "src/app.py" and waves.norm("../x") == "../x"
 
 
 def test_an_output_outside_the_run_folder_runs_alone():
@@ -221,3 +222,58 @@ def test_a_tool_path_on_another_drive_is_outside_and_raises_nothing(tmp_path, mo
     got = waves.tool_paths([{"name": "Write", "input": {"file_path": "D:\\\\notes.txt"}}], root=str(tmp_path), cwd=str(tmp_path / "out"))
     r = waves.attribute(got, folder="out", members=[{"id": "W-1", "writes": ["out/a.py"], "wrote": got}])
     assert r["rows"][0]["row"] == "outside" and r["outside"]["W-1"]
+
+
+# ---- the engine's pick (J2Run._pick_wave), on a stand-in for the run -----------------------------------------------------
+class _Run:
+    """What _pick_wave reads of a run: its rows, the tools grant (counted) and the output folder."""
+
+    def __init__(self, rows, granted=True):
+        self.rows, self.granted, self.asked = rows, granted, 0
+        self.out = {"folder": "out"}
+
+    def _builder_tools(self):
+        self.asked += 1
+        return {"cwd": "out"} if self.granted else None
+
+    def _all_wfs(self):
+        return self.rows
+
+    def _wf(self, i):
+        return next((w for w in self.rows if w["id"] == i), None)
+
+    def _file_wf(self, w):
+        return False
+
+    def _out_rel(self):
+        return "out"
+
+
+def _pick(run, ready, named):
+    from sutra_app.engine import j2
+    run._wave_outputs = lambda w: j2.J2Run._wave_outputs(run, w)
+    return j2.J2Run._pick_wave(run, ready, named)
+
+
+def test_waves_off_prepare_no_tools_grant(monkeypatch):
+    """Round-2 review F12: with the cap at 1 the pick is today's first ready workflow, and no tools grant is prepared."""
+    monkeypatch.delenv(waves.ENV, raising=False)
+    run = _Run([wf("W-1"), wf("W-2")])
+    assert _pick(run, ["W-1", "W-2"], ["W-1", "W-2"]) == ["W-1"] and run.asked == 0
+
+
+def test_a_first_ready_workflow_coordination_did_not_name_builds_alone(monkeypatch):
+    """Round-2 review F3: the wave is the ordered intersection; when Coordination did not name the first ready one, no wave starts."""
+    monkeypatch.setenv(waves.ENV, "3")
+    run = _Run([wf("W-1"), wf("W-2"), wf("W-3")])
+    assert _pick(run, ["W-1", "W-2", "W-3"], ["W-2", "W-3"]) == ["W-1"]
+    assert _pick(run, ["W-1", "W-2", "W-3"], ["W-1", "W-3"]) == ["W-1", "W-3"] and run.asked == 1
+    assert _pick(_Run([wf("W-1"), wf("W-2")], granted=False), ["W-1", "W-2"], ["W-1", "W-2"]) == ["W-1"]
+
+
+def test_an_absolute_output_runs_alone(monkeypatch):
+    """Round-2 review F2: an output declared as an absolute path or a drive is not put under the output folder, so it runs alone."""
+    monkeypatch.setenv(waves.ENV, "2")
+    run = _Run([wf("W-1", outputs=["D:\\notes.txt"]), wf("W-2"), wf("W-3", outputs=["src/app.py"]), wf("W-4", outputs=["src/app.py."])])
+    assert _pick(run, ["W-1", "W-2"], ["W-1", "W-2"]) == ["W-1"]
+    assert _pick(run, ["W-3", "W-4"], ["W-3", "W-4"]) == ["W-3"]

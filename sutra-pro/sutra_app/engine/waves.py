@@ -47,6 +47,8 @@ def norm(path) -> str:
     if not p:
         return ""
     p = posixpath.normpath(p)
+    # Windows drops trailing dots and spaces of a name (`app.py.` and `app.py ` are `app.py`)
+    p = "/".join(seg if seg in (".", "..") else (seg.rstrip(". ") or seg) for seg in p.split("/"))
     return "" if p == "." else p
 
 
