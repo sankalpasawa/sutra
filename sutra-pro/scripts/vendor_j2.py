@@ -11940,8 +11940,8 @@ def write_files(files):
         except (ValueError, OSError) as e:
             self._event(fn, "plain_reply", f"{fn}: nothing written: {e}")
             raise BuilderToolFault("reply", str(e)) from None
-        self._event(fn, "plain_files", f"{fn}: code wrote " + (", ".join(os.path.relpath(p, cwd) for p in files) or "no file"))
         self._tool_fault(fn, self._tool_record(tools, before))
+        self._event(fn, "plain_files", f"{fn}: code wrote " + (", ".join(os.path.relpath(p, cwd) for p in files) or "no file"))
         return meta
 
     def _plain_folder(self, w, cwd, cap):
