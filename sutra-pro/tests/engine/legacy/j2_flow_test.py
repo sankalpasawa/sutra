@@ -1553,7 +1553,11 @@ def simple_redesign():
             assert 'data-where="work"' in out["inline"] and re.search(r'data-msg="([^"]*)"', out["inline"]).group(1) in cards, (label, "the open question is also on the work")
         parts = out["parts"]
         assert all(p["person"] in PEOPLE5 for p in parts) and len({p["sec"] for p in parts}) == len(parts), (label, "one line per part, each with one of the five people")
-        n, m_ = sum(p["st"] == "done" for p in parts), len(parts)
+        from sutra_app.engine import j2_studio
+        rows = {w.get("id"): w for w in s.get("workflows") or []}
+        # D614 (P136): "N of M parts built" counts a part as built when it is done and not flagged (it waits for its real run, or its last checks failed): the page's own
+        # `st` still says done for such a part, so the count here reads the flag from the workflow row the part stands for
+        n, m_ = sum(p["st"] == "done" and not j2_studio.flagged(rows.get(p["sec"]) or {}) for p in parts), len(parts)
         got = re.search(r"(\d+) of (\d+) parts built", out["sprog"])
         assert (got and (int(got[1]), int(got[2])) == (n, m_)) if m_ else not got, (label, out["sprog"], n, m_)
         assert out["plan"].count("data-go=") == m_, (label, "the plan lists every part once")
@@ -2434,24 +2438,25 @@ def run_blockers_batch2():
     and a page or a document still needs 3."""
     fx = page_file(os.path.join("fixtures", "run-blockers"))      # engine port: J2's harness files, from the checkout
     charters = json.load(open(os.path.join(fx, "charters.json"), encoding="utf-8"))
-    for run_id, kind in (("j2-20261112-165902", "prd"), ("j2-20261111-011528", "prd"), ("j2-20261111-155605", "prd"),
-                         ("j2-20261111-095315", "prd"), ("j2-20261111-013315", "prd"), ("j2-20261111-124718", "prd"),
+    # D591: the six charters were written for a PRD; the form that holds them now is the page (the same three items at least, no word list)
+    for run_id, kind in (("j2-20261112-165902", "website"), ("j2-20261111-011528", "website"), ("j2-20261111-155605", "website"),
+                         ("j2-20261111-095315", "website"), ("j2-20261111-013315", "website"), ("j2-20261111-124718", "website"),
                          ("j2-20261112-150327", FT)):
         r = j2.J2Run()
         r.set_output(kind)
         r.goal = charters[run_id]
         assert r._stamp_check() == (True, "passes code checks"), (run_id, r._stamp_check())
     mins = {n: j2.j2_types.load(n)["min_done_when"] for n in j2.j2_types.names()}
-    assert mins["website"] == mins["prd"] == 3 and mins[FT] == 1, mins
-    for kind in ("website", "prd"):
+    assert mins["website"] == 3 and mins[FT] == 1, mins
+    for kind in ("website",):
         r = j2.J2Run()
         r.set_output(kind)
         r.goal = {"statement": "x", "done_when": charters["j2-20261112-150327"]["done_when"]}
         assert not r._stamp_check()[0], kind
-    run = docs_run("Write a PRD for Campus Notes." + CAMPUS, 200)
+    run = docs_run(BREW_LAB, 200)
     assert any("done_when has at least 3 item(s)" in c["system"] + c["prompt"] for c in calls_of(run) if c["fn"] == "identity")
     print("run blockers batch 2: A4 no word list on done-when items (6 runs' charters pass), A5 minimum from the form "
-          "(agent 1, page and document 3) and shown to Identity ok")
+          "(agent 1, page 3) and shown to Identity ok")
 
 
 def run_blockers_batch3():
@@ -3528,9 +3533,10 @@ def n6_sources():
     # 2. a number in no source still fails
     r = n6(page=site.replace("</body>", "<p>Call 98765 43210 or win 42 coins</p></body>"))
     assert not r["met"] and "42" in r["evidence"], r
-    # 3. a number only an approved document states is sourced; the same page without that document fails
+    # 3. D591 (the document chain is deleted): a document of the run is no source any more (`_approved_docs_text` went with the chain), so a number only a document
+    # states fails, with or without that document in the run folder
     page = site.replace("</body>", "<p>A game takes about 45 minutes</p></body>")
-    assert n6((("prd.md", prd + "\nA game takes about 45 minutes.\n"),), page)["met"]
+    assert not n6((("prd.md", prd + "\nA game takes about 45 minutes.\n"),), page)["met"]
     assert not n6((("prd.md", prd),), page)["met"]
     # the PRD's ids (R14) and list numbering source nothing
     assert "**R14**" in prd and not n6(page=site.replace("</body>", "<p>14 levels</p></body>"))["met"]
@@ -3551,8 +3557,8 @@ def n6_sources():
         assert want in j2.source_numbers(text)[0], text
     for text in ["4 to 2", "3 to 3", "2 and 4", "1.5 to 3.5", "R1 to 3"]:
         assert not ({"2", "3"} - set(text.replace("-", " ").split())) & j2.source_numbers(text)[0], text
-    print("N6: the Sudoku replay passes (board digits from the charter's '1 to 9'), a number in no source fails, an "
-          "approved document sources its numbers, a range over 100 isn't expanded, '1 to 9' doesn't source 10 ok")
+    print("N6: the Sudoku replay passes (board digits from the charter's '1 to 9'), a number in no source fails, a "
+          "document of the run sources nothing (D591), a range over 100 isn't expanded, '1 to 9' doesn't source 10 ok")
 
 
 def website_conditions():
@@ -6831,7 +6837,9 @@ def types_constants():
         p = subprocess.run([sys.executable, "-c", code, path], cwd=here, capture_output=True, text=True, timeout=120)
         assert p.returncode == 0, p.stderr[-2000:]
         got = json.loads(p.stdout.strip().splitlines()[-1])
-    assert got["ct"][-1] == "pixel-diff" and got["doc"] == list(j2.DOC_CHECK_TYPES), got["ct"]
+    # D591: the engine's own document form lost `ids-unique` with the document chain, while J2's file (the one this block loads) still has it: the document list is what
+    # that same file gives with no edit (a page edit never moves it), not the engine's constant
+    assert got["ct"][-1] == "pixel-diff" and got["doc"] == list(j2.j2_types.form_check_types("document", page_file(os.path.join("artifacts", "types.json")))), got["ct"]
     assert got["ek"]["shot"] == "pixel-diff" and '"pixel-diff"' in got["wf"] and '"shot"' in got["wf"], got["wf"]
     assert '"pixel-diff"' in got["fmt"] and '"shot"' in got["fmt"]
     assert got["file"] == "home.html" and got["files"] == ["home.html", "site/home.html"], got["files"]
@@ -10345,6 +10353,17 @@ D452_GONE = {"run_for_real": "no approval, no dry run and no folder-argument rul
              "real_run_order": "no RUN ask: the real run runs once, unasked"}
 for _name, _why in D452_GONE.items():
     globals()[_name] = (lambda n, w: lambda *a, **k: print(f"  skipped the rest of {n}: D452: {w}"))(_name, _why)
+
+# Sutra D591 (the document chain is deleted): with the extraction of J2 (SUTRA_J2_CHECKOUT) three more blocks pin what the chain made, and each is RETIRED by name, as D581 retired
+# its 41: each builds a PRD, HLD and LLD run, or replays one, and asserts the three document types, their tags, their template groups or their parsers, which the engine
+# no longer has. Four others that stood on a document were ported instead (types_constants, n6_sources, run_blockers_batch2, simple_redesign: see the lines marked D591 / D614
+# in them). tests/engine/test_engine_legacy.py pins this list (every name is a block of the main flow and prints its reason).
+DOC_CHAIN_GONE = "it builds or replays a PRD, HLD and LLD run, and the engine no longer makes those documents (D591)"
+D591_RETIRED = {"output_tags": "the tags, groups and legend of PRD, HLD and LLD workflows: " + DOC_CHAIN_GONE,
+                "reuse_display": "the counts of a run template's documents (prd, hld, lld) and its Used by list: " + DOC_CHAIN_GONE,
+                "run_blockers_batch1": "its replays are an HLD, an LLD and a PRD's plan (A1, A2, A3, A6, A13): " + DOC_CHAIN_GONE}
+for _name, _why in D591_RETIRED.items():
+    globals()[_name] = (lambda n, w: lambda *a, **k: print(f"  skipped the rest of {n}: D591: {w}"))(_name, _why)
 
 
 if __name__ == "__main__":
