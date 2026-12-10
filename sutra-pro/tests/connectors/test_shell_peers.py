@@ -142,3 +142,14 @@ def test_nothing_is_started_for_a_shell_that_is_closed_anyway(tmp_path):
     assert closed_by_host(grant(tmp_path), {shell_gate.ENV_SWITCH: "0"}, "darwin", peers=never) == "kill_switch"
     assert facts_from_host(exe="", keys=CLI_KEYS, environ={shell_gate.ENV_SWITCH: "0"}, platform="darwin", run=lambda argv: 0, peers=never).peers_hidden is False
     assert facts_from_host(exe="", keys=CLI_KEYS, environ={}, platform="darwin", run=lambda argv: 1, peers=never).peers_hidden is False      # no backend
+
+
+@posix
+def test_the_real_reader_gives_no_answer_for_a_process_that_does_not_exist():
+    """A read that failed for any reason but a refusal must not count as "hidden": the reader ends with no answer, which closes the gate."""
+    import subprocess
+
+    gone = subprocess.Popen([sys.executable, "-c", "pass"])
+    gone.wait()
+    done = subprocess.run([sys.executable, "-I", "-c", shell_gate._PEER_READER, str(gone.pid), "0" * 32], capture_output=True, text=True, timeout=30)
+    assert done.stdout.strip() == "" and done.returncode == 2, (done.returncode, done.stdout, done.stderr[-300:])

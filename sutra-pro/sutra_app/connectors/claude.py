@@ -601,6 +601,10 @@ class ClaudeConnector(ModelConnector):
                 env[PROGRAM_TMP] = call_tmp      # the program's temp files of this call go to a folder of its own, the only temp folder its commands may use (`shell_settings.new_call_tmp`)
         return env
 
+    def shell_environment(self) -> dict[str, str]:
+        """The environment a call of this connector starts the program with: what the builder-shell gate reads the program's policy and sign-in under (D612)."""
+        return self._env()
+
     def shell_settings_accepted(self, grant: Any) -> bool:
         """Does the program take the settings a builder's shell of `grant` would be started with? (`shell_gate.program_accepts`, which asks the program for its sandbox status, no model call). False when the
         settings would not confine the shell (the call would be refused) or the program shows the sandbox off; the router asks this before it offers the shell, so a program that drops the settings means no
@@ -693,7 +697,7 @@ class ClaudeConnector(ModelConnector):
                 write_private_file(config, json.dumps({"mcpServers": self.mcp_servers(plan.tools)}, ensure_ascii=False))
                 argv += ["--mcp-config", str(config)]
             if grant is not None:
-                if grant.confined_shell and (held := closed_by_host(grant)):      # D612: a second look, in the connector that starts the program, at what the router decided (round 6): a grant handed to it without the router is held to the kill switch, the bypass, the policy and the folder as well
+                if grant.confined_shell and (held := closed_by_host(grant, child=self._env(), exe=self.cfg.claude_exe)):      # D612: a second look, in the connector that starts the program, at what the router decided (round 6): a grant handed to it without the router is held to the kill switch, the bypass, the policies, the sign-in and the folder as well
                     raise InvalidRequestError(f"a builder's shell is closed on this machine ({held}), so the call was not started", provider="claude")
                 if grant.confined_shell and not program_knows(self.cfg.claude_exe, CLI_KEYS):      # D612: a second look at the program, in the connector that starts it
                     raise InvalidRequestError("a builder's shell needs a claude program that knows the sandbox settings it relies on, so the call was not started", provider="claude")

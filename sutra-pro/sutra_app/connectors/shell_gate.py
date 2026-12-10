@@ -19,7 +19,11 @@ the machine, and the settings keys the app itself sends.
                  `failIfUnavailable` would run the shell unconfined), AND the program ACCEPTS the exact settings of the call: `claude --settings <them> sandbox status` (no model call) reports the
                  sandbox enabled, in strict mode and with the Bash auto-allow the settings ask for (a program drops the WHOLE settings object, silently, when one value has a type it does not expect:
                  the keys are then in its bytes and the shell would run with no sandbox block at all)
-    9 policy     no managed Claude policy file or profile (a policy outranks `--settings` and can switch the sandbox off or relax it)
+    9 policy     no managed Claude policy file or profile, and none sent by an organisation (a policy outranks `--settings` and can switch the sandbox off, or open the network: shown with the real program, a
+                 server policy that allows one domain let the confined shell reach it). A server policy is read from the program's own copy of it (`remote-settings.json` in the configuration folder of the child's
+                 environment; anything there but an empty object, or an unreadable one, closes). That copy does not exist before the first fetch and a policy can be added at any moment, so the sign-in is
+                 asked too: `claude auth status --json` (no model call) must show a personal claude.ai plan (`PERSONAL_PLANS`), the one kind of sign-in the program never fetches an organisation's settings for.
+                 An organisation's plan, an API key, another provider, no answer: closed
    10 folder     the builder's folder is strictly inside the run folder and its path holds no wild-card or control character (a `*` in an allowed path would widen it to siblings)
 
 What this does not establish, because it needs a real model call: that the program really confines a command with these settings. D612 says so, and gives the probe that was run by hand.
@@ -43,7 +47,7 @@ from typing import Any, Optional
 log = logging.getLogger("sutra_app.connectors.shell_gate")
 
 __all__ = ["ShellFacts", "ShellVerdict", "REASONS", "OFFERED", "ENV_SWITCH", "decide", "decide_host", "closed_by_host", "folder_is_plain", "facts_from_host", "switch_is_off", "program_knows", "program_accepts", "backend_starts", "peers_hidden",
-           "MANAGED_DIRS", "MANAGED_PROFILES", "ON_WORDS"]
+           "sign_in_takes_no_server_policy", "MANAGED_DIRS", "MANAGED_PROFILES", "ON_WORDS", "PERSONAL_PLANS", "SERVER_POLICY_FILE"]
 
 ENV_SWITCH = "SUTRA_BUILDER_SHELL"
 ON_WORDS = ("1", "true", "yes", "on")
@@ -54,6 +58,11 @@ REASONS = ("kill_switch", "not_a_builder", "windows", "platform", "sandbox_bypas
 MANAGED_DIRS = {"darwin": "/Library/Application Support/ClaudeCode", "linux": "/etc/claude-code"}          # where the program reads a managed policy file (managed-settings.json, managed-settings.d)
 MANAGED_PROFILES = ("/Library/Managed Preferences/com.anthropic.claudecode.plist", "/Library/Managed Preferences/*/com.anthropic.claudecode.plist")      # macOS configuration profiles (MDM)
 _WILD = frozenset("*?[]{}\\")
+SERVER_POLICY_FILE = "remote-settings.json"      # where the program keeps the settings its organisation sends it (claude.ai), in its configuration folder
+_POLICY_MOVERS = ("CLAUDE_CODE_MANAGED_SETTINGS_PATH", "CLAUDE_CODE_REMOTE_SETTINGS_PATH")      # variables that make the program read a policy from somewhere this module does not look
+# The program's own words for the personal claude.ai plans (`claude auth status --json`, `subscriptionType`). Its rule for who is sent an organisation's settings (read in 2.1.308) leaves these two out and takes in
+# an organisation's plans, an unknown plan and an API key. A yes list on purpose: a plan this list does not know is a no.
+PERSONAL_PLANS = ("pro", "max")
 
 
 @dataclass(frozen=True)
@@ -134,18 +143,61 @@ def _managed_policy(plat: str) -> bool:
     return policy or plat not in ("darwin", "linux")
 
 
-def closed_by_host(grant: Any, environ: Optional[Mapping[str, str]] = None, platform: Optional[str] = None, peers: Optional[Callable[[str], bool]] = None) -> str:
-    """Why a grant marked `confined_shell` must not be started with its shell, from what can be read without starting anything ("" when nothing here says no): the kill switch, the platform, the owner's bypass, the
-    engine's own sandbox flags on the grant, a managed policy, the folder, and whether a sandboxed program can read another process's environment (`peers_hidden`, which does start small programs; its answer is
-    remembered for a while). The backend and the program are not asked here (the router asked them, the connector looks at the program itself). Never raises:
-    whatever cannot be read closes it."""
+def _server_policy_path(env: Mapping[str, str]) -> str:
+    """Where the program of a child with the environment `env` keeps its server policy; "" when that cannot be told (a configuration folder that is not an absolute path would be read against the child's folder)."""
+    folder = env.get("CLAUDE_CONFIG_DIR")
+    if folder is None:
+        folder = os.path.join(env.get("HOME") or os.path.expanduser("~"), ".claude")
+    return os.path.join(folder, SERVER_POLICY_FILE) if os.path.isabs(folder) else ""
+
+
+def _server_policy(env: Mapping[str, str]) -> bool:
+    """The program of a child with the environment `env` holds a server-managed policy, or it cannot be told that it does not: False only when its copy is not there or is an empty object."""
+    path = _server_policy_path(env)
+    if not path or any(name in env for name in _POLICY_MOVERS):
+        return True
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return json.load(handle) != {}
+    except FileNotFoundError:
+        return False
+    except (OSError, ValueError, RecursionError):
+        return True
+
+
+def sign_in_takes_no_server_policy(exe: str, env: Optional[Mapping[str, str]] = None, run: Optional["Capture"] = None) -> bool:
+    """Is the sign-in a call of the program `exe` would use one that no organisation can send settings to? Asked of the program itself (`auth status --json`, no model call), with the child's environment `env`
+    and the same `--setting-sources ""` as the call. True only for a signed-in personal claude.ai plan (`PERSONAL_PLANS`) with no API key beside it; anything else, and no answer, is False. Not remembered: the
+    owner can sign in to another account between two calls."""
+    try:
+        path = os.path.realpath(shutil.which(exe) or exe)
+        if not os.path.isfile(path):
+            return False
+        report = json.loads((run or _capture)([path, "--setting-sources", "", "auth", "status", "--json"], env))
+        return (isinstance(report, dict) and report.get("loggedIn") is True and report.get("authMethod") == "claude.ai" and report.get("apiProvider") == "firstParty"
+                and report.get("subscriptionType") in PERSONAL_PLANS and "apiKeySource" not in report)
+    except (OSError, ValueError, TypeError):
+        return False
+
+
+def closed_by_host(grant: Any, environ: Optional[Mapping[str, str]] = None, platform: Optional[str] = None, peers: Optional[Callable[[str], bool]] = None, *,
+                   child: Optional[Mapping[str, str]] = None, exe: str = "") -> str:
+    """Why a grant marked `confined_shell` must not be started with its shell, from what the connector can ask for itself ("" when nothing here says no): the kill switch, the platform, the owner's bypass, the
+    engine's own sandbox flags on the grant, a managed policy (the machine's, and the server's copy in the configuration folder of `child`, the environment the program will be started with; `environ` when not
+    given), the folder, whether a sandboxed program can read another process's environment (`peers_hidden`) and, when `exe` names the program, whether its sign-in can be sent a policy
+    (`sign_in_takes_no_server_policy`). The last two start small programs. The backend and the program's keys are not asked here (the router asked them, the connector looks at the program itself). Never
+    raises: whatever cannot be read closes it."""
     try:
         env = os.environ if environ is None else environ
+        given = env if child is None else child
         plat = "linux" if (platform or sys.platform).startswith("linux") else (platform or sys.platform)
-        facts = ShellFacts(platform=plat, killed=switch_is_off(env.get(ENV_SWITCH)), j2_sandbox=env.get("J2_SANDBOX"), backend=True, program=True, managed_policy=_managed_policy(plat), peers_hidden=True)
+        facts = ShellFacts(platform=plat, killed=switch_is_off(env.get(ENV_SWITCH)), j2_sandbox=env.get("J2_SANDBOX"), backend=True, program=True,
+                           managed_policy=_managed_policy(plat) or _server_policy(given), peers_hidden=True)
         verdict = decide_host(grant, facts)
         if verdict.offered and not (peers or peers_hidden)(plat):      # asked last: nothing is started for a shell that is closed anyway
             verdict = ShellVerdict(False, "process_env_readable")
+        if verdict.offered and exe and not sign_in_takes_no_server_policy(exe, given):
+            verdict = ShellVerdict(False, "managed_policy")
     except Exception:                                   # noqa: BLE001  (any doubt is the closed value)
         return "host_unreadable"
     return "" if verdict.offered else verdict.reason
@@ -242,12 +294,23 @@ def _now() -> float:
 _WARNED: set = set()          # the values of the kill switch that were already reported in the log
 
 
+def _policy_mark(env: Mapping[str, str]) -> tuple:
+    """What an answer of the program's probe also depends on: the configuration folder it reads and the server policy there (its time and size, None when there is none)."""
+    path = _server_policy_path(env)
+    try:
+        info = os.stat(path)
+        policy = (info.st_mtime_ns, info.st_size)
+    except (OSError, ValueError):
+        policy = None
+    return env.get("CLAUDE_CONFIG_DIR"), env.get("HOME"), policy
+
+
 def program_accepts(exe: str, settings: Mapping[str, Any], env: Optional[Mapping[str, str]] = None, run: Capture = _capture) -> bool:
     """Does the program `exe` take the exact `settings` of a builder's shell? Asked of the program itself: `exe --setting-sources "" --settings <json> sandbox status` prints its effective sandbox posture
     as one JSON line (no model is called). A program that does not accept a value drops the whole object without a word, and then its posture says the sandbox is OFF; so the answer must show what the
     settings ask for: `enabled` and `strictMode` (no unsandboxed commands) true, `autoAllowBashIfSandboxed` equal to the settings' own value, and no policy lock (a policy the machine cannot read may relax the
-    sandbox). Anything else, a program that cannot be run, an answer that is not one JSON line, is False. Remembered per program file (path, size, time) and per SHAPE of the settings (their structure and the
-    types of their values, not the folder names), so the probe does not run for every call. An answer stands for a while only (`_STANDS_S`): a probe that failed once (it timed out, the machine was busy) is asked again
+    sandbox). Anything else, a program that cannot be run, an answer that is not one JSON line, is False. Remembered per program file (path, size, time), per SHAPE of the settings (their structure and the
+    types of their values, not the folder names) and per configuration folder and server policy (`_policy_mark`), so the probe does not run for every call. An answer stands for a while only (`_STANDS_S`): a probe that failed once (it timed out, the machine was busy) is asked again
     after half a minute, and a yes after five, so neither a transient failure keeps the shell off until the app restarts nor an old yes outlives a policy that locked the sandbox since."""
     try:
         path = os.path.realpath(shutil.which(exe) or exe)
@@ -256,7 +319,7 @@ def program_accepts(exe: str, settings: Mapping[str, Any], env: Optional[Mapping
         if not os.path.isfile(path) or not isinstance(box, Mapping) or box.get("enabled") is not True or box.get("allowUnsandboxedCommands") is not False or not isinstance(box.get("autoAllowBashIfSandboxed"), bool):
             return False      # (round 5, finding 3) a shell whose settings ask for unsandboxed commands is no shell this probe vouches for, whatever the status says: the probe does not take its expectation from a weak request
         want = {"enabled": True, "strictMode": True, "autoAllowBashIfSandboxed": box.get("autoAllowBashIfSandboxed")}
-        mark = (path, info.st_size, info.st_mtime_ns, _shape(settings), tuple(sorted(want.items(), key=lambda kv: kv[0])))
+        mark = (path, info.st_size, info.st_mtime_ns, _shape(settings), tuple(sorted(want.items(), key=lambda kv: kv[0])), _policy_mark(os.environ if env is None else env))
         with _KNOWS_LOCK:
             kept = _ACCEPTS.get(mark)
         known = kept[0] if kept is not None and _now() - kept[1] < _STANDS_S[kept[0]] else None
@@ -373,9 +436,12 @@ def peers_hidden(platform: str, run: Capture = _capture, which: Callable[[str], 
 
 
 def facts_from_host(*, exe: str = "", keys: tuple[str, ...] = (), environ: Optional[Mapping[str, str]] = None, platform: Optional[str] = None,
-                    run: Runner = _run, which: Callable[[str], Optional[str]] = shutil.which, peers: Optional[Callable[[str], bool]] = None) -> ShellFacts:
-    """Looks at the host for one call: the platform, `SUTRA_BUILDER_SHELL`, `J2_SANDBOX`, the backend, the program `exe` and the managed policy places. Never raises: whatever cannot be read is the closed value."""
+                    run: Runner = _run, which: Callable[[str], Optional[str]] = shutil.which, peers: Optional[Callable[[str], bool]] = None,
+                    child: Optional[Mapping[str, str]] = None) -> ShellFacts:
+    """Looks at the host for one call: the platform, `SUTRA_BUILDER_SHELL`, `J2_SANDBOX`, the backend, the program `exe`, the managed policy places and the server policy and sign-in of a child with the
+    environment `child` (`environ` when not given). Never raises: whatever cannot be read is the closed value."""
     env = os.environ if environ is None else environ
+    given = env if child is None else child
     plat = "linux" if (platform or sys.platform).startswith("linux") else (platform or sys.platform)
     raw = env.get(ENV_SWITCH)
     killed = switch_is_off(raw)
@@ -387,11 +453,13 @@ def facts_from_host(*, exe: str = "", keys: tuple[str, ...] = (), environ: Optio
     policy = True
     backend = program = hidden = False
     try:
-        policy = _managed_policy(plat)
+        policy = _managed_policy(plat) or _server_policy(given)
         if not killed:                                  # nothing is started or read for a shell that is off anyway
             backend = backend_starts(plat, run, which)
             hidden = backend and (peers or peers_hidden)(plat)
             program = program_knows(exe, keys)
+            if program and hidden and not policy:       # asked last, only when the shell hangs on it
+                policy = not sign_in_takes_no_server_policy(exe, given)
     except Exception:                                   # noqa: BLE001  (any doubt is the closed value)
         log.warning("the host could not be inspected for a builder shell", exc_info=True)
         return ShellFacts(platform=plat, killed=True, j2_sandbox=env.get("J2_SANDBOX"))

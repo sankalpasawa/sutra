@@ -977,8 +977,10 @@ class Router:
 
     def _shell_facts_now(self) -> shell_gate.ShellFacts:
         """The host facts for the builder-shell gate, read now: the claude program this router would run (the one connector that can take a builder tools call) and the settings keys the shell relies on."""
-        cfg = getattr(self._connectors.get("claude"), "cfg", None)
-        return shell_gate.facts_from_host(exe=str(getattr(cfg, "claude_exe", "") or ""), keys=shell_settings.CLI_KEYS)
+        connector = self._connectors.get("claude")
+        cfg = getattr(connector, "cfg", None)
+        child = getattr(connector, "shell_environment", None)
+        return shell_gate.facts_from_host(exe=str(getattr(cfg, "claude_exe", "") or ""), keys=shell_settings.CLI_KEYS, child=child() if callable(child) else None)
 
     @staticmethod
     def _sweep_after_shell(run_tools: Any) -> list[str]:

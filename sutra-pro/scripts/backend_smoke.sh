@@ -75,7 +75,7 @@ ARGS=("${TOP_LEVEL[@]}" tests/contracts tests/library tests/orchestrator tests/u
       tests/connectors/test_claude_argv_persist.py tests/connectors/test_claude_windows_cmd.py tests/connectors/test_worker_sandbox.py
       tests/connectors/test_shell_gate.py tests/connectors/test_shell_settings.py tests/connectors/test_shell_accepts.py tests/connectors/test_shell_sweep.py
       tests/connectors/test_shell_reap.py tests/connectors/test_shell_round6.py tests/connectors/test_builder_shell_router.py tests/connectors/test_builder_shell_canary.py
-      tests/connectors/test_shell_peers.py tests/connectors/test_shell_real_program.py
+      tests/connectors/test_shell_peers.py tests/connectors/test_shell_real_program.py tests/connectors/test_shell_server_policy.py
       tests/connectors/test_node_builder_tools.py tests/ops/test_backup.py tests/ops/test_exporter.py tests/ops/test_import_old.py
       tests/e2e/test_scenario_followup.py tests/live/test_live_app_smoke.py)
 for f in ${RED_FILES[@]+"${RED_FILES[@]}"}; do ARGS+=(--ignore="$f"); done
