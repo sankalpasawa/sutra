@@ -55,7 +55,7 @@ def strict_problems(run: Path) -> list[str]:
     return found
 
 
-@pytest.mark.parametrize("name", RUNS)      # D591: the door runs are gone, and with them the long run-template id the SUT-TBD-1 xfail marked
+@pytest.mark.parametrize("name", RUNS)      # D591: the door runs are gone, and with them the long run-template id an earlier xfail marked
 def test_strict_mode_accepts_every_file_of_the_run(runs, name):
     files = [p for p in (runs / name).rglob("*") if p.is_file()]
     assert len(files) > 20 and (runs / name / "summary.json").is_file()
