@@ -545,7 +545,7 @@ def question_spec(p, checklist, names=None, skip=()):      # P113 (D596): skip: 
     return spec
 
 
-def judge_spec(p, checklist, names=None, change=None, types=None, skip=()):      # P113 (D596)
+def judge_spec(p, checklist, names=None, change=None, types=None, skip=(), templates=False):      # P113 (D596); templates: P152 (D628)
     """question_spec, plus on a change ({workflow: the charter numbers it is asked to take on}) G0 and the K questions
     of those items for each of those workflows; with types (choosing the deliverables), T1 for every workflow."""
     spec = question_spec(p, checklist, names, skip)
@@ -556,7 +556,7 @@ def judge_spec(p, checklist, names=None, change=None, types=None, skip=()):     
         if n in spec:
             spec[n].update({i: (c, wt, t) for i, c, wt, t in CHANGE_QUESTIONS})
             spec[n].update({k["id"]: ("done_test", ITEM_WEIGHT, k["question"]) for k in checklist if k["item"] in its and k["item"] not in skip})
-    if wf_template.on():      # P152 (D628): TP1 and TP2 for each workflow whose row holds a template
+    if templates and wf_template.on():      # P152 (D628): TP1 and TP2 for each workflow whose row holds a template (plan_goal only)
         for w in lst(p.get("workflows")):
             if isinstance(w, dict) and isinstance(w.get("template"), dict) and w.get("name") in spec:
                 spec[w["name"]].update({i: (c, wt, t) for i, c, wt, t in TEMPLATE_QUESTIONS})
@@ -1068,13 +1068,14 @@ class Session:
                 got, faults = got2, f2
         return {n: settle(got.get(n), q) for n, q in spec.items()}, faults
 
-    def judge(self, goal, plan, checklist, mock, previous=None, names=None, change=None, types=None):
+    def judge(self, goal, plan, checklist, mock, previous=None, names=None, change=None, types=None,
+              templates=False):      # P152 (D628): TP1 and TP2 only when plan_goal asks (it alone drops a template)
         """Scores for every workflow. previous: last round's {"plan", "scores"}. A revised workflow that is not better
         than before can't score higher than before; a workflow within BORDER of the gate is judged again and the
         lower result counts. names: judge only these workflows. change (a charter change, j2_change): {workflow: the
         charter numbers it is asked to take on}; those workflows also get G0 and the K questions of those items, and
         the charter is shown by charter number ({} for numbers alone)."""
-        spec = judge_spec(plan, checklist, names, change, types, skip=set(real_run_items(goal)))      # P113 (D596)
+        spec = judge_spec(plan, checklist, names, change, types, skip=set(real_run_items(goal)), templates=templates)      # P113 (D596); P152
         revised, kept = {}, {}
         if previous:
             old = {w.get("name"): w for w in lst(previous["plan"].get("workflows")) if isinstance(w, dict)}
@@ -1120,7 +1121,7 @@ def plan_goal(goal, web=True, out_dir=None, log=print, mocks=None, extra="", typ
     writes = bool(documents)
     plan, faults = s.plan(goal, plan_task(goal, web, extra, types, writes), lambda: mocks["plan"](0), types, documents, picked)
     rounds = [{"round": 0, "plan": plan, "plan_faults": faults, "changes": []}]
-    scores, jf = s.judge(goal, plan, checklist, lambda spec: mocks["judge"](0, plan, spec), types=types)
+    scores, jf = s.judge(goal, plan, checklist, lambda spec: mocks["judge"](0, plan, spec), types=types, templates=True)      # P152 (D628)
     rounds[0].update(scores=scores, judge_faults=jf)
     history = {n: [sc["score"]] for n, sc in scores.items()}
     for rnd in range(1, MAX_ROUNDS + 1):
@@ -1139,7 +1140,8 @@ def plan_goal(goal, web=True, out_dir=None, log=print, mocks=None, extra="", typ
             break
         previous = {"plan": plan, "scores": scores}
         plan = new
-        scores, jf = s.judge(goal, plan, checklist, lambda spec: mocks["judge"](rnd, plan, spec), previous, types=types)
+        scores, jf = s.judge(goal, plan, checklist, lambda spec: mocks["judge"](rnd, plan, spec), previous, types=types,
+                             templates=True)      # P152 (D628)
         for n, sc in scores.items():
             history.setdefault(n, []).append(sc["score"])
         rounds.append({"round": rnd, "plan": plan, "plan_faults": faults, "changes": lst(new.get("changes")),
@@ -1147,7 +1149,7 @@ def plan_goal(goal, web=True, out_dir=None, log=print, mocks=None, extra="", typ
 
     dropped = None
     if wf_template.on():      # P152 (D628): a template still failing its lint, TP1 or TP2 is dropped, never the workflow
-        spec = judge_spec(plan, checklist, types=types, skip=set(real_run_items(goal)))
+        spec = judge_spec(plan, checklist, types=types, skip=set(real_run_items(goal)), templates=True)
         plan = {**plan, "workflows": [dict(w) if isinstance(w, dict) else w for w in plan["workflows"]]} \
             if isinstance(plan.get("workflows"), list) else plan      # a copy: the rounds keep what the judge saw
         scores = dict(scores)
@@ -1429,6 +1431,18 @@ def mock_judge(spec, fail=None, note="no step for the goal", compare=None):
         for n, q in spec.items()]})
 
 
+def mock_template(w):
+    """P152 (D628): while J2_WORKFLOW_TEMPLATES is on, a mock row that writes a file gets the smallest template the lint passes:
+    one text file entry per file it writes, each with one min_words rule from done_test, and every other field unchecked."""
+    need = wf_template.required_files(w)
+    if wf_template.on() and need:
+        w["template"] = {"schema": wf_template.SCHEMA,
+                         "files": [{"path": f, "format": "text", "rules": [{"rule": "min_words", "min": 1, "from": "done_test"}]}
+                                   for f in need],
+                         "unchecked": [{"from": k, "why": "mock plan"} for k in wf_template.fields_of(w) if k != "done_test"]}
+    return w
+
+
 def deliverable_mocks(goal, names, sends=list, documents=list):      # P54 (D470): sends is called only when the offline plan is asked for
     """Choosing the deliverables offline: names as the choice, one build workflow per type and one per named document
     (P56: none reads another), and a judge that passes every workflow. names may be a callable taking the call number
@@ -1454,6 +1468,7 @@ def deliverable_mocks(goal, names, sends=list, documents=list):      # P54 (D470
         p["deliverables"] = [d if isinstance(d, dict) else {"type": d, "why": ""} for d in ent]
         p["documents"] = docs
         p["sends"] = sends()
+        p["workflows"] = [mock_template(w) for w in p["workflows"]]      # P152 (D628): after writes is set
         return json.dumps(p)
     return {"plan": plan, "revise": plan, "checklist": lambda: json.dumps({"items": []}),
             "judge": lambda rnd, p, spec: mock_judge(spec)}
@@ -1473,6 +1488,7 @@ def default_mocks(goal, documents=None):
                 w = {**p["workflows"][-1], "name": f"Write {f}", "delivers": [], "informs": [], "inputs_from": [], "writes": []}
                 p["workflows"].append(w)
             w["writes"] = lst(w.get("writes")) + [f]
+            mock_template(w)      # P152 (D628): after writes is set
         if rnd:
             p["workflows"][1]["done_test"] = "Item 1 is on the page and its check passes"
             p["changes"] = [{"workflow": "Build item 1", "weakest": "done_test", "remedy": "mock: named what to check",

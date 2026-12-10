@@ -88,7 +88,7 @@ def test_off_changes_nothing_in_realization(monkeypatch, goal):
     r = j2_realization.plan_goal(goal, web=False, log=lambda m: None)
     assert "templates_dropped" not in r
     assert all("TP1" not in q for q in j2_realization.judge_spec(r["plan"], r["checklist"]).values())
-    assert all("TP1" not in q for q in j2_realization.judge_spec(plan_with(T1, goal), []).values())
+    assert all("TP1" not in q for q in j2_realization.judge_spec(plan_with(T1, goal), [], templates=True).values())
 
 
 def test_on_the_format_and_the_prompt_carry_the_template(on):
@@ -121,7 +121,7 @@ def test_on_a_missing_or_bad_template_is_a_plan_fault(on, goal):
 
 def test_on_the_judge_asks_tp1_and_tp2_only_where_a_template_is(on, goal):
     p = plan_with(T1, goal)
-    spec = j2_realization.judge_spec(p, [])
+    spec = j2_realization.judge_spec(p, [], templates=True)
     first, rest = p["workflows"][0]["name"], [w["name"] for w in p["workflows"][1:]]
     assert {"TP1", "TP2"} <= set(spec[first]) and spec[first]["TP1"][:2] == ("template", 0.25)
     assert spec[first]["TP2"][:2] == ("template", 0.15)
@@ -152,7 +152,35 @@ def test_a_template_still_failing_the_lint_after_the_last_round_is_dropped(on, g
 
 def test_drop_templates_keeps_a_clean_template(on, goal):
     p = plan_with(T1, goal)
-    spec = j2_realization.judge_spec(p, [])
+    spec = j2_realization.judge_spec(p, [], templates=True)
     scores = {n: j2_realization.settle(json.loads(j2_realization.mock_judge({n: q}))["answers"][0], q) for n, q in spec.items()}
     assert j2_realization.drop_templates(p, scores, spec, goal) == []
     assert p["workflows"][0]["template"] == T1
+
+
+def test_on_only_plan_goal_asks_tp1_and_tp2(on, goal):
+    # the charter-change path (j2_change.judged) calls judge_spec without templates: it asks no TP question
+    p = plan_with(T1, goal)
+    assert all("TP1" not in q and "TP2" not in q for q in j2_realization.judge_spec(p, []).values())
+    assert all("TP1" not in q for q in j2_realization.judge_spec(p, [], ["Plan"], {"Plan": [1]}).values())
+
+
+def _planner_calls(r):
+    return sum(1 for c in r["trail"] if c["who"] == "adaptation")
+
+
+@pytest.mark.parametrize("builder", ["default", "deliverables"])
+def test_on_an_offline_run_that_writes_documents_is_clean(offline, goal, builder):
+    docs = [{"file": "notes.md", "why": "w"}]
+    def run():
+        if builder == "default":
+            return j2_realization.plan_goal(goal, web=False, log=lambda m: None, documents=docs, trail=True)
+        brief = {"statement": goal["statement"], "brief": True}
+        return j2_realization.plan_goal(brief, web=False, log=lambda m: None, types=j2_realization.type_list(), documents=docs,
+                                        trail=True, mocks=j2_realization.deliverable_mocks(brief, ["website"], documents=lambda: docs))
+    off = run()
+    offline.setenv("J2_WORKFLOW_TEMPLATES", "1")
+    r = run()
+    writer = next(w for w in r["plan"]["workflows"] if "notes.md" in (w.get("writes") or []))
+    assert r["plan_faults"] == [] and isinstance(writer["template"], dict) and r["templates_dropped"] == []
+    assert _planner_calls(r) == _planner_calls(off) and r["calls"] == off["calls"]

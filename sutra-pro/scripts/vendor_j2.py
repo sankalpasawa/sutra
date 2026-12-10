@@ -13564,7 +13564,7 @@ ITEM_WEIGHT, FACTOR_WEIGHT = 0.10, 0.08
     Over("P152", "j2_realization.py", r'''            spec[n].update({k["id"]: ("done_test", ITEM_WEIGHT, k["question"]) for k in checklist if k["item"] in its and k["item"] not in skip})
     return spec
 ''', r'''            spec[n].update({k["id"]: ("done_test", ITEM_WEIGHT, k["question"]) for k in checklist if k["item"] in its and k["item"] not in skip})
-    if wf_template.on():      # P152 (D628): TP1 and TP2 for each workflow whose row holds a template
+    if templates and wf_template.on():      # P152 (D628): TP1 and TP2 for each workflow whose row holds a template (plan_goal only)
         for w in lst(p.get("workflows")):
             if isinstance(w, dict) and isinstance(w.get("template"), dict) and w.get("name") in spec:
                 spec[w["name"]].update({i: (c, wt, t) for i, c, wt, t in TEMPLATE_QUESTIONS})
@@ -13653,7 +13653,7 @@ TEMPLATES_MARK = re.compile(r"^[ \t]*<!-- TEMPLATES:(?:START|END)[^>]*-->[ \t]*\
 
     dropped = None
     if wf_template.on():      # P152 (D628): a template still failing its lint, TP1 or TP2 is dropped, never the workflow
-        spec = judge_spec(plan, checklist, types=types, skip=set(real_run_items(goal)))
+        spec = judge_spec(plan, checklist, types=types, skip=set(real_run_items(goal)), templates=True)
         plan = {**plan, "workflows": [dict(w) if isinstance(w, dict) else w for w in plan["workflows"]]} \
             if isinstance(plan.get("workflows"), list) else plan      # a copy: the rounds keep what the judge saw
         scores = dict(scores)
@@ -13722,6 +13722,46 @@ the workflow does not state. A maximum (`max_lines`, `max_words`, `max_items`, `
 <!-- TEMPLATES:END -->
 
 <!-- PLANNING:END -->'''),
+    Over("P152", "j2_realization.py", r'''def judge_spec(p, checklist, names=None, change=None, types=None, skip=()):      # P113 (D596)
+''', r'''def judge_spec(p, checklist, names=None, change=None, types=None, skip=(), templates=False):      # P113 (D596); templates: P152 (D628)
+'''),
+    Over("P152", "j2_realization.py", r'''    def judge(self, goal, plan, checklist, mock, previous=None, names=None, change=None, types=None):
+''', r'''    def judge(self, goal, plan, checklist, mock, previous=None, names=None, change=None, types=None,
+              templates=False):      # P152 (D628): TP1 and TP2 only when plan_goal asks (it alone drops a template)
+'''),
+    Over("P152", "j2_realization.py", r'''        spec = judge_spec(plan, checklist, names, change, types, skip=set(real_run_items(goal)))      # P113 (D596)
+''', r'''        spec = judge_spec(plan, checklist, names, change, types, skip=set(real_run_items(goal)), templates=templates)      # P113 (D596); P152
+'''),
+    Over("P152", "j2_realization.py", r'''lambda spec: mocks["judge"](0, plan, spec), types=types)
+''', r'''lambda spec: mocks["judge"](0, plan, spec), types=types, templates=True)      # P152 (D628)
+'''),
+    Over("P152", "j2_realization.py", r'''lambda spec: mocks["judge"](rnd, plan, spec), previous, types=types)
+''', r'''lambda spec: mocks["judge"](rnd, plan, spec), previous, types=types,
+                             templates=True)      # P152 (D628)
+'''),
+    Over("P152", "j2_realization.py", r'''def deliverable_mocks(goal, names, sends=list, documents=list):''', r'''def mock_template(w):
+    """P152 (D628): while J2_WORKFLOW_TEMPLATES is on, a mock row that writes a file gets the smallest template the lint passes:
+    one text file entry per file it writes, each with one min_words rule from done_test, and every other field unchecked."""
+    need = wf_template.required_files(w)
+    if wf_template.on() and need:
+        w["template"] = {"schema": wf_template.SCHEMA,
+                         "files": [{"path": f, "format": "text", "rules": [{"rule": "min_words", "min": 1, "from": "done_test"}]}
+                                   for f in need],
+                         "unchecked": [{"from": k, "why": "mock plan"} for k in wf_template.fields_of(w) if k != "done_test"]}
+    return w
+
+
+def deliverable_mocks(goal, names, sends=list, documents=list):'''),
+    Over("P152", "j2_realization.py", r'''        p["sends"] = sends()
+        return json.dumps(p)
+''', r'''        p["sends"] = sends()
+        p["workflows"] = [mock_template(w) for w in p["workflows"]]      # P152 (D628): after writes is set
+        return json.dumps(p)
+'''),
+    Over("P152", "j2_realization.py", r'''            w["writes"] = lst(w.get("writes")) + [f]
+''', r'''            w["writes"] = lst(w.get("writes")) + [f]
+            mock_template(w)      # P152 (D628): after writes is set
+'''),
 )
 # END TEMPLATE_EDITS
 
