@@ -43,6 +43,54 @@ const OPEN_LIST_TO_TEAM = [
 const OPEN_TEAM_NODE = [...OPEN_LIST_TO_TEAM, { click: { role: 'button', name: 'Open sutra-pulse' } }]
 const OPEN_AGENT_NODE = [...OPEN_LIST_TO_TEAM, { click: { role: 'treeitem', name: 'sutra-pulse', contains: true } }, { click: { role: 'treeitem', name: 'Identity', contains: true } }]
 
+/** The check of an open "..." menu of the left pane: it holds exactly `items` (the first line of each), all of it is inside the window, and EVERY item takes the click: the middle of
+ *  the item and the middle of each of its four edges hit-test to the item itself. A menu cut off by a fold, painted over by the next rows or run off the window fails here. Only the
+ *  menu's OWN scroll box is moved to reach an item (never `scrollIntoView`, which would also scroll a box that hides its overflow and so hide the very fault). */
+const menuTakesClicks = (items) => ({
+  name: 'every item of the open menu is inside the window and takes the click',
+  expr: `(() => {
+    const menu = document.querySelector('nav.sidebar [role="menu"]')
+    if (!menu) return 'no menu is open in the sidebar'
+    const all = Array.from(menu.querySelectorAll('[role^="menuitem"]'))
+    const label = (i) => i.firstChild.textContent.trim()
+    const want = ${JSON.stringify(items)}
+    if (all.map(label).join(' | ') !== want.join(' | ')) return 'the menu holds ' + all.map(label).join(' | ') + ', not ' + want.join(' | ')
+    const box = menu.getBoundingClientRect()
+    if (box.top < 0 || box.left < 0 || box.right > innerWidth || box.bottom > innerHeight) return 'the menu is at ' + [box.left, box.top, box.right, box.bottom].map(Math.round) + ' in a window ' + innerWidth + 'x' + innerHeight
+    const scrolls = /auto|scroll/.test(getComputedStyle(menu).overflowY)
+    for (const item of all) {
+      if (scrolls) {
+        const r = item.getBoundingClientRect()
+        if (r.top < box.top) menu.scrollTop -= box.top - r.top + 2
+        if (r.bottom > box.bottom) menu.scrollTop += r.bottom - box.bottom + 2
+      }
+      const r = item.getBoundingClientRect()
+      const cx = r.left + r.width / 2
+      const cy = r.top + r.height / 2
+      for (const [x, y] of [[cx, cy], [cx, r.top + 2], [cx, r.bottom - 2], [r.left + 2, cy], [r.right - 2, cy]]) {
+        const hit = document.elementFromPoint(x, y)
+        if (hit !== item && !item.contains(hit)) {
+          return '"' + label(item) + '" is covered or cut off: the point ' + Math.round(x) + ',' + Math.round(y) + ' lands on ' + (hit ? hit.tagName.toLowerCase() + '.' + String(hit.className).split(' ')[0] : 'nothing')
+        }
+      }
+    }
+    menu.scrollTop = 0
+    return true
+  })()`,
+})
+
+/** The items of a project's menu: in All projects (or the Archived group) it offers the sections; in a section it also offers No section. */
+const PROJECT_ITEMS = ['Open', 'Rename', 'Clients', 'New section…', 'Archive', 'Delete']
+const SECTIONED_ITEMS = ['Open', 'Rename', 'Clients', 'No section', 'New section…', 'Archive', 'Delete']
+const ARCHIVED_ITEMS = ['Open', 'Rename', 'Clients', 'New section…', 'Unarchive', 'Delete']
+const OPEN_ALL = { click: { role: 'button', name: 'All projects(12)' } }
+const OPEN_ARCHIVED = { click: { role: 'button', name: 'Archived(2)' } }
+const OPEN_PLANS = { click: { role: 'button', name: 'Multi-team plans(3)' } }
+
+/** One page of the audit that opens a menu of the left pane on a long sidebar (the scope's reads: a section, twelve projects in All projects, an archived project and section, three plans). */
+const menuPage = (name, steps, items) => ({ name, route: '/attention', states: ['full'], scopes: ['sidebar-menus'], steps, assertions: [menuTakesClicks(items)] })
+const openMore = (name) => ({ click: { role: 'button', name: `More for ${name}` } })
+
 export default {
   /** localStorage key the app reads its theme from (src/lib/theme.ts KEY). Set before boot so the theme is exact. */
   themeKey: 'sutra:theme',
@@ -217,8 +265,25 @@ export default {
     // ---- Sidebar: the collapsed rail with its hover peek, the Archived group, a section being renamed, a project's menu, the Find box
     { name: 'collapsed rail with the hover peek open', route: '/vault', steps: [{ hover: { role: 'navigation', name: 'Projects and sections', at: { x: 2, y: 300 } } }, { wait: 700 }] },
     { name: 'archived group open', route: '/attention', states: ['full'], steps: [{ click: { role: 'button', name: 'Archived(1)' } }, { click: { role: 'button', name: 'Finished studio sites from the last three years(1)' } }] },
-    { name: 'section menu open', route: '/attention', states: ['full'], steps: [{ click: { role: 'button', name: 'More for section Clients' } }] },
-    { name: 'project menu open', route: '/attention', states: ['full'], steps: [{ click: { role: 'button', name: 'More for sutra-pulse' } }] },
+    { name: 'section menu open', route: '/attention', states: ['full'], steps: [openMore('section Clients')], assertions: [menuTakesClicks(['Rename', 'Archive section', 'Delete section'])] },
+    { name: 'project menu open', route: '/attention', states: ['full'], steps: [openMore('sutra-pulse')], assertions: [menuTakesClicks(SECTIONED_ITEMS)] },
+    // every "..." menu of the left pane, on a sidebar long enough to scroll: each item must be wholly visible and take the click
+    menuPage('menu: the first project of All projects', [OPEN_ALL, openMore('Booking desk')], PROJECT_ITEMS),
+    menuPage('menu: the last project of a scrolled list', [OPEN_ALL, openMore('Year review')], PROJECT_ITEMS),
+    menuPage('menu: a project in a section', [openMore('sutra-pulse')], SECTIONED_ITEMS),
+    menuPage('menu: an archived project at the bottom of the pane', [OPEN_ARCHIVED, openMore('Old pilot')], ARCHIVED_ITEMS),
+    menuPage('menu: a section', [openMore('section Clients')], ['Rename', 'Archive section', 'Delete section']),
+    menuPage('menu: an archived section at the bottom of the pane', [OPEN_ARCHIVED, openMore('section Finished studio sites from the last three years')], ['Unarchive section', 'Delete section']),
+    menuPage('menu: a plan', [OPEN_PLANS, openMore('plan Onboarding flow spec')], ['Open', 'Delete']),
+    menuPage('menu: the last plan at the bottom of the pane', [OPEN_PLANS, openMore('plan Build the booking tool as a real, locally running product')], ['Open', 'Delete']),
+    {
+      ...menuPage('menu: taller than the window with many sections to move to', [OPEN_ALL, openMore('Booking desk')], ['Open', 'Rename', 'Clients', ...Array.from({ length: 18 }, (_, i) => `Season ${i + 1}`), 'New section…', 'Archive', 'Delete']),
+      scopes: ['sidebar-menus', 'sidebar-many-sections'],
+    },
+    {
+      ...menuPage('menu: in the peeking sidebar', [{ hover: { role: 'navigation', name: 'Projects and sections', at: { x: 2, y: 300 } } }, { wait: 700 }, OPEN_ALL, openMore('Year review')], PROJECT_ITEMS),
+      route: '/vault',
+    },
     { name: 'a section being renamed', route: '/attention', states: ['full'], steps: [{ click: { role: 'button', name: 'More for section Clients' } }, { click: { role: 'menuitem', name: 'Rename' } }] },
     { name: 'the find box with a match', route: '/attention', states: ['full'], steps: [{ type: { into: { role: 'textbox', name: 'Find a project' }, text: 'sut' } }] },
     // ---- New project: the conversation style mid-dialogue and at the summary card, and the form's "where" menu

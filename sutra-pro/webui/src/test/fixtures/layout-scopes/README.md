@@ -18,7 +18,7 @@ What keeps the audit read-only everywhere else:
 | both layers must agree | the Chrome guard permits only the scope's keys, and the fixture server answers only the scope's keys; any other write is refused by both and is a `non-get-request` finding |
 | a page that names a scope must really make each of its writes, once | else a `write-not-made` finding: the state measured is not the one after the write |
 | a live server never gets one | `pagesOf` drops interactions (and so scopes) for a live run |
-| the only controls an interaction may click that write | `Create project` and `Create and start`, in the interactions that name scopes (`__tests__/layout-steps.test.ts`) |
+| the only controls an interaction may click that write | `Create project` and `Create and start`, in the interactions whose scope answers writes (`__tests__/layout-steps.test.ts`) |
 
 The files here:
 
@@ -28,6 +28,8 @@ The files here:
 | `new-project-sent.json` | `POST /api/projects` -> 202 with the owner's line 7, no project yet, and that line still pending: the plan is being drafted |
 | `new-project-found.json` | the project of that request exists (`/api/projects?client_id=*`) |
 | `new-project-failed.json` | the plan could not be made: line 7 turned `error` and the server's sentence after it |
+| `sidebar-menus.json` | reads only: a long sidebar (a section, twelve projects in All projects, an archived project and section, three plans), for the `menu:` pages |
+| `sidebar-many-sections.json` | reads only, laid over it: 19 sections, so a project's menu is taller than the window |
 
 `__tests__/layout-scopes.test.ts` runs the app's own functions (`mapTeamMade`, `fetchPlanFailure`, `findStartedProject`, `fetchRunPromises`) against these answers, so a URL or a
 shape the app stops using fails a test instead of drawing a different card.

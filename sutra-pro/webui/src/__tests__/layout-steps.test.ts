@@ -1,5 +1,6 @@
 // @vitest-environment node
 import config from '../../scripts/layout/config.mjs'
+import { loadScope } from '../../scripts/layout/fixture-server.mjs'
 import { assertionDetail, assertionExpression, describeStep, pagesOf, roleSelector, targetOf, unmadeWrites, validateScope, validateSteps, writeKey } from '../../scripts/layout/steps.mjs'
 import type { Step } from '../../scripts/layout/steps.mjs'
 
@@ -197,14 +198,17 @@ describe('the real config.mjs', () => {
       return t && typeof t === 'object' && 'name' in t ? [t.name] : []
     })
 
-  it('no step clicks a control that writes (send, create, save, delete, stop, pause, answer): the audit is read-only, and a write fails the run anyway, unless the interaction names a scope', () => {
-    const named = config.interactions.filter((it) => !it.scopes?.length).flatMap((it) => clicked(it.steps))
+  /** A scope may answer writes (the New project pages) or only replace reads (a longer sidebar for the menu pages): only the first kind lets a page write. */
+  const mayWrite = (it: { scopes?: string[] }): boolean => (it.scopes?.length ? loadScope(`src/test/fixtures/${config.scopeDir}`, it.scopes).writes.size > 0 : false)
+
+  it('no step clicks a control that writes (send, create, save, delete, stop, pause, answer): the audit is read-only, and a write fails the run anyway, unless the interaction names a scope that answers writes', () => {
+    const named = config.interactions.filter((it) => !mayWrite(it)).flatMap((it) => clicked(it.steps))
     expect(named.length).toBeGreaterThan(20)
     expect(named.filter((n) => writers.includes(n))).toEqual([])
   })
 
-  it('an interaction that names scopes clicks exactly one control that writes: Create (the only write the audit makes), and every other interaction names none', () => {
-    const scoped = config.interactions.filter((it) => it.scopes?.length)
+  it('an interaction whose scope answers writes clicks exactly one control that writes: Create (the only write the audit makes), and every other interaction names none', () => {
+    const scoped = config.interactions.filter(mayWrite)
     expect(scoped.map((it) => it.name)).toEqual(['made: request sent and the plan is being drafted', 'made: the project is found', 'made: the plan could not be made', 'made: no first request'])
     for (const it of scoped) {
       const writes = clicked(it.steps).filter((n) => writers.includes(n))

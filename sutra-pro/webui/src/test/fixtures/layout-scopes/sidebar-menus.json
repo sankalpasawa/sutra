@@ -1,0 +1,238 @@
+{
+  "reads": {
+    "/api/departments": [
+      {
+        "id": "web-design",
+        "name": "sutra-pulse",
+        "purpose": "Design and build the marketing site for the pilates studio: a clear home page, a class timetable that stays in step with the booking tool, a gentle pricing page, and a contact form that reaches the front desk. Keep the tone warm and plain, avoid jargon, make every page readable on a phone, and keep.",
+        "node_status": "waiting_on_you",
+        "live_task_id": null,
+        "last_status": null,
+        "session_id": "cs_dept_web-design",
+        "functions": [
+          {
+            "id": "web-design.identity",
+            "fn": "identity",
+            "status": "idle",
+            "chat_session_id": "cs_webdesignidentity"
+          },
+          {
+            "id": "web-design.adaptation",
+            "fn": "adaptation",
+            "status": "idle",
+            "chat_session_id": "cs_webdesignadaptation"
+          },
+          {
+            "id": "web-design.priority",
+            "fn": "priority",
+            "status": "idle",
+            "chat_session_id": "cs_webdesignpriority"
+          },
+          {
+            "id": "web-design.coordination",
+            "fn": "coordination",
+            "status": "idle",
+            "chat_session_id": "cs_webdesigncoordination"
+          },
+          {
+            "id": "web-design.audit",
+            "fn": "audit",
+            "status": "idle",
+            "chat_session_id": "cs_webdesignaudit"
+          }
+        ]
+      },
+      {
+        "id": "ops",
+        "name": "Operations",
+        "purpose": "Keep the lights on",
+        "node_status": "idle",
+        "live_task_id": null,
+        "last_status": "done",
+        "session_id": "cs_dept_ops",
+        "functions": []
+      },
+      {
+        "id": "booking-desk",
+        "name": "Booking desk",
+        "purpose": "",
+        "node_status": "idle",
+        "live_task_id": null,
+        "last_status": null,
+        "session_id": "cs_dept_booking-desk",
+        "functions": []
+      },
+      {
+        "id": "class-timetable",
+        "name": "Class timetable",
+        "purpose": "",
+        "node_status": "idle",
+        "live_task_id": null,
+        "last_status": null,
+        "session_id": "cs_dept_class-timetable",
+        "functions": []
+      },
+      {
+        "id": "gift-cards",
+        "name": "Gift cards",
+        "purpose": "",
+        "node_status": "idle",
+        "live_task_id": null,
+        "last_status": null,
+        "session_id": "cs_dept_gift-cards",
+        "functions": []
+      },
+      {
+        "id": "member-emails",
+        "name": "Member emails",
+        "purpose": "",
+        "node_status": "idle",
+        "live_task_id": null,
+        "last_status": null,
+        "session_id": "cs_dept_member-emails",
+        "functions": []
+      },
+      {
+        "id": "pricing-page",
+        "name": "Pricing page",
+        "purpose": "",
+        "node_status": "idle",
+        "live_task_id": null,
+        "last_status": null,
+        "session_id": "cs_dept_pricing-page",
+        "functions": []
+      },
+      {
+        "id": "referral-codes",
+        "name": "Referral codes",
+        "purpose": "",
+        "node_status": "idle",
+        "live_task_id": null,
+        "last_status": null,
+        "session_id": "cs_dept_referral-codes",
+        "functions": []
+      },
+      {
+        "id": "room-rota",
+        "name": "Room rota",
+        "purpose": "",
+        "node_status": "idle",
+        "live_task_id": null,
+        "last_status": null,
+        "session_id": "cs_dept_room-rota",
+        "functions": []
+      },
+      {
+        "id": "shop-front",
+        "name": "Shop front",
+        "purpose": "",
+        "node_status": "idle",
+        "live_task_id": null,
+        "last_status": null,
+        "session_id": "cs_dept_shop-front",
+        "functions": []
+      },
+      {
+        "id": "teacher-payroll",
+        "name": "Teacher payroll",
+        "purpose": "",
+        "node_status": "idle",
+        "live_task_id": null,
+        "last_status": null,
+        "session_id": "cs_dept_teacher-payroll",
+        "functions": []
+      },
+      {
+        "id": "waiting-list",
+        "name": "Waiting list",
+        "purpose": "",
+        "node_status": "idle",
+        "live_task_id": null,
+        "last_status": null,
+        "session_id": "cs_dept_waiting-list",
+        "functions": []
+      },
+      {
+        "id": "welcome-pack",
+        "name": "Welcome pack",
+        "purpose": "",
+        "node_status": "idle",
+        "live_task_id": null,
+        "last_status": null,
+        "session_id": "cs_dept_welcome-pack",
+        "functions": []
+      },
+      {
+        "id": "year-review",
+        "name": "Year review",
+        "purpose": "",
+        "node_status": "idle",
+        "live_task_id": null,
+        "last_status": null,
+        "session_id": "cs_dept_year-review",
+        "functions": []
+      },
+      {
+        "id": "old-pilot",
+        "name": "Old pilot",
+        "purpose": "",
+        "node_status": "idle",
+        "live_task_id": null,
+        "last_status": null,
+        "session_id": "cs_dept_old-pilot",
+        "functions": []
+      }
+    ],
+    "/api/sections": {
+      "version": 2,
+      "sections": [
+        {
+          "id": "sec_ab12cd",
+          "name": "Clients",
+          "teams": [
+            "web-design"
+          ],
+          "collapsed": false
+        },
+        {
+          "id": "sec_ef34ab",
+          "name": "Finished studio sites from the last three years",
+          "teams": [
+            "ops"
+          ],
+          "collapsed": false,
+          "archived": true
+        }
+      ],
+      "archived_teams": [
+        "old-pilot"
+      ]
+    },
+    "/api/projects": [
+      {
+        "id": "prj_0a1b2c3d4e5f",
+        "title": "Gmail to Slack digest agent",
+        "status": "running",
+        "paused": false,
+        "budget_usd": 10,
+        "created_at": "2026-12-04T09:12:00Z"
+      },
+      {
+        "id": "prj_ffeeddccbbaa",
+        "title": "Onboarding flow spec",
+        "status": "done",
+        "paused": false,
+        "budget_usd": 10,
+        "created_at": "2026-12-04T09:12:00Z"
+      },
+      {
+        "id": "prj_111122223333",
+        "title": "Build the booking tool as a real, locally running product",
+        "status": "stopped",
+        "paused": false,
+        "budget_usd": 10,
+        "created_at": "2026-12-04T09:12:00Z"
+      }
+    ]
+  }
+}

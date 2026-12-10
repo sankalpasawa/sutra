@@ -1,0 +1,137 @@
+{
+  "reads": {
+    "/api/sections": {
+      "version": 2,
+      "sections": [
+        {
+          "id": "sec_ab12cd",
+          "name": "Clients",
+          "teams": [
+            "web-design"
+          ],
+          "collapsed": false
+        },
+        {
+          "id": "sec_000001",
+          "name": "Season 1",
+          "teams": [],
+          "collapsed": true
+        },
+        {
+          "id": "sec_000002",
+          "name": "Season 2",
+          "teams": [],
+          "collapsed": true
+        },
+        {
+          "id": "sec_000003",
+          "name": "Season 3",
+          "teams": [],
+          "collapsed": true
+        },
+        {
+          "id": "sec_000004",
+          "name": "Season 4",
+          "teams": [],
+          "collapsed": true
+        },
+        {
+          "id": "sec_000005",
+          "name": "Season 5",
+          "teams": [],
+          "collapsed": true
+        },
+        {
+          "id": "sec_000006",
+          "name": "Season 6",
+          "teams": [],
+          "collapsed": true
+        },
+        {
+          "id": "sec_000007",
+          "name": "Season 7",
+          "teams": [],
+          "collapsed": true
+        },
+        {
+          "id": "sec_000008",
+          "name": "Season 8",
+          "teams": [],
+          "collapsed": true
+        },
+        {
+          "id": "sec_000009",
+          "name": "Season 9",
+          "teams": [],
+          "collapsed": true
+        },
+        {
+          "id": "sec_000010",
+          "name": "Season 10",
+          "teams": [],
+          "collapsed": true
+        },
+        {
+          "id": "sec_000011",
+          "name": "Season 11",
+          "teams": [],
+          "collapsed": true
+        },
+        {
+          "id": "sec_000012",
+          "name": "Season 12",
+          "teams": [],
+          "collapsed": true
+        },
+        {
+          "id": "sec_000013",
+          "name": "Season 13",
+          "teams": [],
+          "collapsed": true
+        },
+        {
+          "id": "sec_000014",
+          "name": "Season 14",
+          "teams": [],
+          "collapsed": true
+        },
+        {
+          "id": "sec_000015",
+          "name": "Season 15",
+          "teams": [],
+          "collapsed": true
+        },
+        {
+          "id": "sec_000016",
+          "name": "Season 16",
+          "teams": [],
+          "collapsed": true
+        },
+        {
+          "id": "sec_000017",
+          "name": "Season 17",
+          "teams": [],
+          "collapsed": true
+        },
+        {
+          "id": "sec_000018",
+          "name": "Season 18",
+          "teams": [],
+          "collapsed": true
+        },
+        {
+          "id": "sec_ef34ab",
+          "name": "Finished studio sites from the last three years",
+          "teams": [
+            "ops"
+          ],
+          "collapsed": false,
+          "archived": true
+        }
+      ],
+      "archived_teams": [
+        "old-pilot"
+      ]
+    }
+  }
+}
