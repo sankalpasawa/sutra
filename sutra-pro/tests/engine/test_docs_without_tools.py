@@ -1,4 +1,4 @@
-"""P144 (D617, SUT-68): with builder tools off (the Claude CLI missing or signed out, a Codex-only router, J2_AGENT_TOOLS=0) a writing-only brief is
+"""P146 (D617, SUT-68): with builder tools off (the Claude CLI missing or signed out, a Codex-only router, J2_AGENT_TOOLS=0) a writing-only brief is
 still built. Each attempt of a documents workflow is ONE plain model call, with no tools grant, whose reply is the tools path's JSON and then each
 file between a line `<<<FILE <path>` and a line `FILE>>>`; code checks every path and writes the files all or none into the output folder. With
 tools on nothing changes (the tools path's own tests). Made-up data; no network, no model."""
@@ -67,7 +67,7 @@ def system_lines(run):
 
 
 # ---- the plain path is taken only with tools off ----------------------------------------------------------------------------------
-def test_p144_a_documents_workflow_is_written_by_code_from_one_plain_reply(j2, tmp_path):
+def test_p146_a_documents_workflow_is_written_by_code_from_one_plain_reply(j2, tmp_path):
     run, w, out = docs_run(j2, tmp_path)
     seen = scripted(run, GOOD)
     build(run)
@@ -77,7 +77,7 @@ def test_p144_a_documents_workflow_is_written_by_code_from_one_plain_reply(j2, t
     assert "<<<FILE" in seen[0]["fmt"] and "You have no tools" in seen[0]["fmt"]
 
 
-def test_p144_tools_on_keeps_the_tools_path(j2, tmp_path, monkeypatch):
+def test_p146_tools_on_keeps_the_tools_path(j2, tmp_path, monkeypatch):
     monkeypatch.setenv("J2_AGENT_TOOLS", "1")
     run, w, out = docs_run(j2, tmp_path)
     seen = []
@@ -92,7 +92,7 @@ def test_p144_tools_on_keeps_the_tools_path(j2, tmp_path, monkeypatch):
     assert run._general() and not run._plain_docs()
 
 
-def test_p144_the_realization_planner_note_names_the_documents_product_with_tools_off(j2, tmp_path):
+def test_p146_the_realization_planner_note_names_the_documents_product_with_tools_off(j2, tmp_path):
     """With tools off the type list leaves out every folder type (the planner is not offered one), so the note read it from the type itself
     (it raised StopIteration, a crashed run, once a writing-only brief got this far)."""
     run, w, out = docs_run(j2, tmp_path)
@@ -129,7 +129,7 @@ class Port:
 
 @pytest.mark.parametrize("tools_provider, agent_tools", [("codex", None), (None, None), ("claude", "0")],
                          ids=["codex-only-router", "claude-signed-out", "J2_AGENT_TOOLS=0"])
-def test_p144_a_writing_only_brief_is_planned_and_built_with_tools_off(j2, tmp_path, monkeypatch, llm_reset, tools_provider, agent_tools):
+def test_p146_a_writing_only_brief_is_planned_and_built_with_tools_off(j2, tmp_path, monkeypatch, llm_reset, tools_provider, agent_tools):
     if agent_tools is not None:
         monkeypatch.setenv("J2_AGENT_TOOLS", agent_tools)
     port = Port(tools_provider)
@@ -155,7 +155,7 @@ BAD_PATHS = ["../x.md", "/etc/x", "a/../../x.md", "~/x.md", "C:\\x.md", "C:/x.md
 
 
 @pytest.mark.parametrize("bad", BAD_PATHS)
-def test_p144_an_unsafe_path_writes_nothing_and_is_fed_back(j2, tmp_path, bad):
+def test_p146_an_unsafe_path_writes_nothing_and_is_fed_back(j2, tmp_path, bad):
     run, w, out = docs_run(j2, tmp_path)
     before = {p for p in tmp_path.rglob("*") if p.is_file()}
     seen = scripted(run, reply(("ok.md", "# Fine\n"), (bad, "# Bad\n")), GOOD)
@@ -167,7 +167,7 @@ def test_p144_an_unsafe_path_writes_nothing_and_is_fed_back(j2, tmp_path, bad):
     assert not [p for p in new if out not in p.parents and p.name in ("x.md", "ok.md")]
 
 
-def test_p144_an_absolute_path_inside_the_folder_is_refused_too(j2, tmp_path):
+def test_p146_an_absolute_path_inside_the_folder_is_refused_too(j2, tmp_path):
     run, w, out = docs_run(j2, tmp_path)
     seen = scripted(run, reply((str(out / "guide.md"), "# Abs\n")), GOOD)
     build(run)
@@ -175,7 +175,7 @@ def test_p144_an_absolute_path_inside_the_folder_is_refused_too(j2, tmp_path):
     assert (out / "guide.md").read_text(encoding="utf-8").startswith("# Guide")
 
 
-def test_p144_a_link_in_the_folder_is_never_written_through_nor_read(j2, tmp_path):
+def test_p146_a_link_in_the_folder_is_never_written_through_nor_read(j2, tmp_path):
     run, w, out = docs_run(j2, tmp_path)
     out.mkdir(parents=True, exist_ok=True)
     secret = tmp_path / "outside.md"
@@ -188,7 +188,7 @@ def test_p144_a_link_in_the_folder_is_never_written_through_nor_read(j2, tmp_pat
     assert not [s for s in seen if "SECRET-1234" in s["prompt"]], "a link's target is never put into a prompt"
 
 
-def test_p144_a_linked_folder_is_never_written_through(j2, tmp_path):
+def test_p146_a_linked_folder_is_never_written_through(j2, tmp_path):
     run, w, out = docs_run(j2, tmp_path)
     out.mkdir(parents=True, exist_ok=True)
     elsewhere = tmp_path / "elsewhere"
@@ -199,7 +199,7 @@ def test_p144_a_linked_folder_is_never_written_through(j2, tmp_path):
     assert not list(elsewhere.iterdir()) and "goes through a link" in seen[1]["prompt"]
 
 
-def test_p144_a_link_in_the_middle_of_a_path_is_never_written_through(j2, tmp_path):
+def test_p146_a_link_in_the_middle_of_a_path_is_never_written_through(j2, tmp_path):
     """docs/link/file.md: a real folder, then a link, then the file; not only a link as the first or the last name."""
     run, w, out = docs_run(j2, tmp_path)
     (out / "docs").mkdir(parents=True)
@@ -213,7 +213,7 @@ def test_p144_a_link_in_the_middle_of_a_path_is_never_written_through(j2, tmp_pa
 
 @pytest.mark.parametrize("name, value, words", [("J2_AGENT_MAX_FILES", "1", "over J2_AGENT_MAX_FILES (1)"),
                                                 ("J2_AGENT_MAX_BYTES", "40", "over J2_AGENT_MAX_BYTES (40)")])
-def test_p144_a_reply_over_a_limit_writes_nothing(j2, tmp_path, monkeypatch, name, value, words):
+def test_p146_a_reply_over_a_limit_writes_nothing(j2, tmp_path, monkeypatch, name, value, words):
     monkeypatch.setenv(name, value)
     run, w, out = docs_run(j2, tmp_path)
     seen = scripted(run, reply(("a.md", "# A\n" + "x" * 30), ("b.md", "# B\n" + "y" * 30)), GOOD)
@@ -227,7 +227,7 @@ def test_p144_a_reply_over_a_limit_writes_nothing(j2, tmp_path, monkeypatch, nam
                                         (OK + "\n<<<FILE guide.md\n# Guide\n", "every file goes between"),
                                         (OK, "no file between"),
                                         ('["not", "an object"]\n<<<FILE guide.md\n# G\nFILE>>>', "did not start with the JSON object")])
-def test_p144_an_unreadable_reply_is_retried_once_with_the_error(j2, tmp_path, bad, words):
+def test_p146_an_unreadable_reply_is_retried_once_with_the_error(j2, tmp_path, bad, words):
     run, w, out = docs_run(j2, tmp_path)
     seen = scripted(run, bad, GOOD)
     build(run)
@@ -235,7 +235,7 @@ def test_p144_an_unreadable_reply_is_retried_once_with_the_error(j2, tmp_path, b
     assert (out / "guide.md").read_text(encoding="utf-8") == "# Guide\n\nOpen 8 to 18.\n"
 
 
-def test_p144_two_unreadable_replies_stop_the_workflow_in_plain_words(j2, tmp_path):
+def test_p146_two_unreadable_replies_stop_the_workflow_in_plain_words(j2, tmp_path):
     run, w, out = docs_run(j2, tmp_path)
     seen = scripted(run, "Here is your guide.", reply(("../guide.md", "# G\n")), GOOD)
     build(run)
@@ -246,7 +246,7 @@ def test_p144_two_unreadable_replies_stop_the_workflow_in_plain_words(j2, tmp_pa
 
 
 # ---- all or none --------------------------------------------------------------------------------------------------------------------
-def test_p144_a_failed_write_leaves_no_file_of_that_reply(j2, tmp_path, monkeypatch):
+def test_p146_a_failed_write_leaves_no_file_of_that_reply(j2, tmp_path, monkeypatch):
     """The second of two files fails to land: the first is put back as it was (a.md had old text) and b.md never appears; no temp file is left."""
     from sutra_app import oslayer
     out = tmp_path / "out"
@@ -267,7 +267,7 @@ def test_p144_a_failed_write_leaves_no_file_of_that_reply(j2, tmp_path, monkeypa
     assert sorted(p.name for p in out.rglob("*") if p.is_file()) == ["a.md"]
 
 
-def test_p144_a_failed_write_is_fed_back_and_writes_nothing(j2, tmp_path, monkeypatch):
+def test_p146_a_failed_write_is_fed_back_and_writes_nothing(j2, tmp_path, monkeypatch):
     from sutra_app import oslayer
     run, w, out = docs_run(j2, tmp_path)
     real, n = oslayer.replace, []
@@ -284,7 +284,7 @@ def test_p144_a_failed_write_is_fed_back_and_writes_nothing(j2, tmp_path, monkey
     assert "disk full" in seen[1]["prompt"] and w["status"] == "done" and not (out / "extra.md").exists()
 
 
-def test_p144_a_retry_sees_the_folder_as_it_is(j2, tmp_path):
+def test_p146_a_retry_sees_the_folder_as_it_is(j2, tmp_path):
     """A retry (or a later workflow) gets the folder's files in its prompt, since it cannot read them itself."""
     run, w, out = docs_run(j2, tmp_path)
     out.mkdir(parents=True, exist_ok=True)

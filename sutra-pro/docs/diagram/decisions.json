@@ -2852,8 +2852,13 @@
   "anchor": null
  },
  {
+  "id": "D624",
+  "label": "the router runs on the tools path; the template comes from the type registry (P144)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
   "id": "D617",
-  "label": "tools off: a writing-only brief is still built, one plain reply per attempt whose files code writes after strict path checks (P144)",
+  "label": "tools off: a writing-only brief is still built, one plain reply per attempt whose files code writes after strict path checks (P146)",
   "anchor": null
  }
 ]

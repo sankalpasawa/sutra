@@ -1430,7 +1430,7 @@ def folder_text(folder, limit=2_000_000):
 class BuilderToolFault(RuntimeError):
     """A builder call with tools whose result can't be used. kind "outside": it changed a file outside its folder;
     nothing from it is used and its workflow is not tried again. kind "limits": its folder is over a limit set in the
-    settings; the attempt fails like a failed check. kind "reply" (P144, D617): a plain builder's reply (tools off) could not be
+    settings; the attempt fails like a failed check. kind "reply" (P146, D617): a plain builder's reply (tools off) could not be
     written as files; nothing from it is written, it is tried once more with the error, then the workflow stops."""
 
     def __init__(self, kind, detail, files=()):
@@ -1453,12 +1453,12 @@ def file_states(root):
     return out
 
 
-# P144 (D617): with builder tools off a documents builder replies with its files, each between a line <<<FILE <path> and a line FILE>>>
+# P146 (D617): with builder tools off a documents builder replies with its files, each between a line <<<FILE <path> and a line FILE>>>
 PLAIN_FILE = re.compile(r"^<<<FILE[ \t]+([^\n]*?)[ \t]*\n(.*?)^FILE>>>[ \t]*$", re.S | re.M)
 
 
 def plain_path(cwd, name):
-    """P144 (D617): the absolute path a plain reply's file name stands for inside cwd, or ValueError. Relative only: no absolute, drive,
+    """P146 (D617): the absolute path a plain reply's file name stands for inside cwd, or ValueError. Relative only: no absolute, drive,
     UNC or "~" path and no ".." part (either slash separates); no symbolic link anywhere from cwd down to the file (an existing link is
     never written through); and inside cwd once resolved. A rule of this module, not a word of the reply."""
     p = str(name or "").strip()
@@ -1480,7 +1480,7 @@ def plain_path(cwd, name):
 
 
 def plain_files(raw, cwd, max_files, max_bytes):
-    """P144 (D617): a plain builder's reply read as (its JSON, {absolute path inside cwd: text}). Nothing is written. ValueError, in words the
+    """P146 (D617): a plain builder's reply read as (its JSON, {absolute path inside cwd: text}). Nothing is written. ValueError, in words the
     builder is given back, when the JSON is not first, a <<<FILE line has no FILE>>> line after it, there is no file (unless the JSON says
     blocked), a name breaks a rule of plain_path or comes twice, or the folder would be over J2_AGENT_MAX_FILES or J2_AGENT_MAX_BYTES."""
     raw = str(raw or "")
@@ -1511,7 +1511,7 @@ def plain_files(raw, cwd, max_files, max_bytes):
 
 
 def write_files(files):
-    """P144 (D617): {absolute path: text} written all or none: each to a temp file beside it (oslayer.temp_path, a new name), then each moved
+    """P146 (D617): {absolute path: text} written all or none: each to a temp file beside it (oslayer.temp_path, a new name), then each moved
     over its name. When a step fails, the names already moved get their old bytes back (or go, when they were new), every temp file goes, and
     the error is raised. A folder made on the way stays (empty)."""
     from sutra_app import oslayer
@@ -4309,6 +4309,7 @@ class J2Run:
         # J2_TEMPLATE_LIBRARY=1 (template-library/1): the template each workflow's builder fills, chosen by the router
         self.tpl_lib = j2_template_lib.enabled()
         self.tpl_routes, self.tpl_decisions, self.tpl_cur = {}, [], None
+        self.tpl_none = []      # P144 (D624): the workflows whose output type has no template, each with the reason
         self.tpl_similar = {}      # how similar each other business's templates were found to this run's (j2_template_lib.route)
         self.reused_from = None      # step 6: the run template whose folder files this run started from
         self.style = None                              # the style guide, written by the first workflow that runs
@@ -4417,9 +4418,12 @@ class J2Run:
                                      "decisions": self.tpl_decisions, **self._run_tpl_record()})
 
     def _run_tpl_record(self):
-        """What templates.json holds about the run template ({} without one, so the file is as it was)."""
+        """What templates.json holds about the run template ({} without one, so the file is as it was), and P144 (D624) the
+        workflows whose type has no template ("no_template", only when there is one)."""
         t = self.run_tpl
         auto = {"auto_reuse": self.auto_pick} if self.auto_pick else {}      # J2_AUTO_REUSE=1: the scores and the pick
+        if getattr(self, "tpl_none", None):      # P144 (D624)
+            auto = {**auto, "no_template": self.tpl_none}
         if not t:
             return auto
         return {"run_template": {"id": t["id"], "name": t["name"], "selected": t["selected"], "added": t["added"],
@@ -6231,7 +6235,7 @@ class J2Run:
                 return [k for k in j2_types.named(text) if not self._doc_type(k)] or [self.output]
             # ponytail: a brief that names no type gets the first page type, the mock planner's guess
             named = [k for k in j2_types.named(text, alone=True) if not self._doc_type(k)]
-            if not named and offline_docs():      # P56 (D472): only writing is asked: the documents product (P144, D617: with tools or without)
+            if not named and offline_docs():      # P56 (D472): only writing is asked: the documents product (P146, D617: with tools or without)
                 return ["documents"]
             return named or [j2_types.page_type()]
 
@@ -6277,7 +6281,7 @@ class J2Run:
         self.run_documents += [{"file": f"{k}.md", "why": f"the plan named the {j2_types.info(k)['label']}"}
                                for k in left if f"{k}.md" not in have]
         if not chosen and self.run_documents and "documents" in known:
-            chosen = ["documents"]      # only writing is asked: the stock product of a writing-only brief (P144, D617: tools off too, _plain_docs)
+            chosen = ["documents"]      # only writing is asked: the stock product of a writing-only brief (P146, D617: tools off too, _plain_docs)
         if r["plan_faults"]:
             self._event("adaptation", "deliverables", "; ".join(r["plan_faults"]))
         if not chosen:
@@ -9401,7 +9405,7 @@ class J2Run:
 
     def _real_note(self):
         """The rules of the J2 system for the realization planner, for the chosen type (artifacts/types.json)."""
-        t = next((x for x in j2_realization.type_list() if x["name"] == self.output), None) or j2_types.info(self.output)      # P144 (D617): the documents product with tools off is built but not offered
+        t = next((x for x in j2_realization.type_list() if x["name"] == self.output), None) or j2_types.info(self.output)      # P146 (D617): the documents product with tools off is built but not offered
         return (f"\nTHIS PLAN RUNS IN J2. Every workflow becomes one funded J2 workflow with one output, run in "
                 f"dependency order. The run builds the {t['label']} ({t['file']}, a {t['form']}). A workflow's output is "
                 f"either one part of it, checked by code (check types: {', '.join(self.out['check_types'])}), or one "
@@ -12463,25 +12467,10 @@ class J2Run:
             return self._run_artifact(w, brief, max_calls)
         if self._general():      # the general path: the builder writes files with its tools
             return self._run_tools(w, brief, max_calls)
-        art_kind, art_sec, art_model = None, None, None
-        if self.schemas:      # J2_ARTIFACT_SCHEMA=1: this workflow's own template (a document section, or a page section)
-            art_kind = self.output if self.doc else "website"
-            art_sec = (next((x.get("target") for a in w.get("atoms") or [] for x in a.get("expected_output") or []
-                             if isinstance(x, dict) and x.get("kind") == "heading"), None) or w.get("name")) \
-                if self.doc else "Section"
-            art_model = j2_artifact_models.model_for(art_kind, art_sec)
-            if art_model is None:
-                self._event("system", "artifact_schema", f"{fn}: no artifact template for {art_kind} {art_sec!r}; "
-                                                         "this builder keeps the plain reply")
-        art_tpl, art_sec_schema, self.tpl_cur = None, None, None
-        if art_model is not None and self.tpl_lib:      # J2_TEMPLATE_LIBRARY=1: reuse, extend, create, or generic
-            art_tpl = self._route_template(w, art_kind, art_model.SECTION or art_sec)
+        art_kind, art_sec, art_model, art_tpl = self._pick_template(w)      # P144 (D624)
+        art_sec_schema = None
+        if art_model is not None and self.tpl_lib:      # J2_TEMPLATE_LIBRARY=1: the schema of the section the router chose
             if art_tpl is not None:
-                art_sec = art_tpl.section
-                # J2_RUN_TEMPLATES=1: agents read the template by its section, not by the name of its first business
-                # (J2_AUTO_REUSE=1 too: an adapted template keeps the name of the business it was first made for)
-                art_model = j2_template_lib.build_model(art_tpl, **({"label": f"the {art_tpl.section} template v{art_tpl.version}"}
-                                                                    if self.run_tpl or auto_reuse_on() else {}))
                 art_sec_schema = j2_template_lib.transport(art_tpl)
         attempt, failed, evidence, prev_sig, early = 0, [], "", set(), None
         while True:
@@ -12866,24 +12855,24 @@ class J2Run:
 
     def _general(self):
         """True when builders work with tools (the general path); a provider that can't give tools keeps the old one, but for the documents
-        product, whose builders then write through plain replies (P144, D617: _plain_docs)."""
+        product, whose builders then write through plain replies (P146, D617: _plain_docs)."""
         try:
             return self._builder_tools() is not None or self._plain_docs()
         except ValueError:
             return False
 
     def _plain_docs(self):
-        """P144 (D617): builder tools are off and the run writes the documents product. Its builders get no tools: each attempt is one plain
+        """P146 (D617): builder tools are off and the run writes the documents product. Its builders get no tools: each attempt is one plain
         call whose reply carries the files, and code writes them (_plain_build). With tools on, never."""
         return self.output == "documents" and not llm.tools_on()
 
     PLAIN_FMT = ("First line: a JSON object " + TOOLS_FMT + ". Then every file you write or change, whole, each between a line <<<FILE "
                  "<its path inside the output folder, such as notes/plan.md> and a line FILE>>>. You have no tools in this run: you cannot "
                  "read, run or look anything up, and having none is no block: code writes the files you send into the output folder, and a "
-                 "file you do not send stays as it is.")      # P144 (D617)
+                 "file you do not send stays as it is.")      # P146 (D617)
 
     def _plain_build(self, fn, w, tools, task):
-        """P144 (D617): one attempt of a workflow with builder tools off: ONE plain model call (no tools grant, so any provider, Codex too) whose
+        """P146 (D617): one attempt of a workflow with builder tools off: ONE plain model call (no tools grant, so any provider, Codex too) whose
         reply is the tools path's JSON and then each file between <<<FILE <path> and FILE>>>. Code reads it (plain_files: every path checked
         before anything is written), writes the files all or none (write_files) and keeps the run folder's before/after check (_tool_record,
         _tool_fault) as a backstop. Returns the reply's JSON; BuilderToolFault "reply" (nothing written) with what was wrong."""
@@ -12902,7 +12891,7 @@ class J2Run:
         return meta
 
     def _plain_folder(self, w, cwd, cap):
-        """P144 (D617): the output folder's files as they are now, for a plain builder's prompt (a retry, a follow-up, a workflow after another
+        """P146 (D617): the output folder's files as they are now, for a plain builder's prompt (a retry, a follow-up, a workflow after another
         one): it cannot read them itself. Never through a link (plain_path); each cut at INPUT_LIMIT (_capped says so), and no more than cap
         bytes in all."""
         # ponytail: every file of the folder goes into every plain prompt; the caps bound it. Send only what a workflow reads if folders grow.
@@ -13128,7 +13117,7 @@ class J2Run:
 
     def _mock_tools(self, w, cwd, blocks=False):
         """Mock only: what a scripted builder's tools would write (the form's mock files, a document's sections, or a
-        page naming every done-when item), then its reply. blocks (P144, D617): nothing is written; the reply carries the files."""
+        page naming every done-when item), then its reply. blocks (P146, D617): nothing is written; the reply carries the files."""
         g, m = self.goal or {}, self._main_file()
         crit = g.get("done_when") or []
         if self.out.get("mock_files"):
@@ -13157,7 +13146,7 @@ class J2Run:
         reply = json.dumps({"say": f"@Coordination {w['id']} wrote its files.", "human_output": f"I wrote {w['name']}.",
                             "atom_human_output": "This adds a working part of the result.",
                             "item_status": self._built_status(w), "next": "Coordination"})      # P30 (D433)
-        if blocks:      # P144 (D617): the plain builder's reply (tools off): the same files, as blocks code writes
+        if blocks:      # P146 (D617): the plain builder's reply (tools off): the same files, as blocks code writes
             return reply + "".join(f"\n<<<FILE {name}\n{text.rstrip(chr(10))}\nFILE>>>" for name, text in files.items())
         for name, text in files.items():
             p = os.path.join(cwd, name)
@@ -13171,9 +13160,9 @@ class J2Run:
         then code runs its work atoms' checks on the folder (advisory checks warn, never fail), up to
         MAX_CHECK_ATTEMPTS attempts, and reports to Coordination like any workflow (or hands the receipts to Adaptation
         after the last failed attempt). A change outside the folder fails the workflow at once. With builder tools off (_plain_docs) each
-        attempt is one plain call whose files code writes (P144, D617: _plain_build); the loop around it is the same."""
+        attempt is one plain call whose files code writes (P146, D617: _plain_build); the loop around it is the same."""
         fn, tools = w["id"], self._builder_tools()
-        plain = tools is None      # P144 (D617)
+        plain = tools is None      # P146 (D617)
         if plain:
             tools = {"cwd": self._out_dir(), "max_files": int(agent_setting("J2_AGENT_MAX_FILES")),
                      "max_bytes": int(agent_setting("J2_AGENT_MAX_BYTES"))}
@@ -13198,11 +13187,12 @@ class J2Run:
                  + ("\nRUBRIC (Audit judges the result against it):\n" + "\n".join(f"{i} {t}" for i, t in self.out["rubric"]))
                  + (f"\nGUIDANCE FOR A {label.upper()} (where it speaks of a reply's sections or code assembling them, "
                     f"write into the files instead):\n{guide}" if guide else "")
+                 + (self._tools_template(w) if self.tpl_lib else "")      # P144 (D624): the router runs on the tools path too
                  + self._artifact_context(w))
         attempt, evidence, r, failed, stop = 0, "", {}, [], None      # D452: no real-path leak check
         fault = None      # P28 (D431): the outside-write fault, for the failure's signature
         unmet = ""      # P42 (D447): a requirements.txt code will not install as written (j2_runenv.bad_lines)
-        unread = 0      # P144 (D617): plain replies that could not be written as files
+        unread = 0      # P146 (D617): plain replies that could not be written as files
         reused = self._reuse_folder(w, cwd)
         if reused and (bad := self._env_install(w, cwd)):      # P42 (D447): the reused files' packages, before their checks
             reused, evidence = None, bad      # a failed install: the builder fixes requirements.txt
@@ -13231,7 +13221,7 @@ class J2Run:
                         stop, fault = f"it changed files outside its folder ({e})", e      # P28 (D431)
                         break
                     unread += e.kind == "reply"
-                    if unread > 1:      # P144 (D617): one retry with the error, then the workflow stops in plain words
+                    if unread > 1:      # P146 (D617): one retry with the error, then the workflow stops in plain words
                         stop = f"its reply could not be written as files, twice ({e})"
                         break
                     evidence = f"- {e}"
@@ -14131,7 +14121,76 @@ class J2Run:
         self.post("system", f"Run {rid} pushed to Git ({rel}).")
 
     # ---- J2_TEMPLATE_LIBRARY=1 (template-library/1): the router picks the template a workflow's builder fills
-    def _route_template(self, w, kind, section):
+    def _pick_template(self, w, tools=False):
+        """P144 (D624): the template one workflow's builder fills, on the reply path and on the tools path alike. The artifact
+        comes from the type registry only (j2_types.template_artifact: the output type's own template, else the one its form
+        names); the section is the workflow's heading (a document), or for a page its template's section (an artifact with
+        one section template takes the workflow whatever it is called). J2_TEMPLATE_LIBRARY=1: the router reuses, extends, creates or keeps the generic; a type
+        with no template gets none, recorded with the reason. (kind, section, model, specialised template or None)."""
+        self.tpl_cur = None
+        if not self.schemas:      # J2_ARTIFACT_SCHEMA=1 (the library implies it)
+            return None, None, None, None
+        fn = w["id"]
+        kind, why = j2_types.template_artifact(self.output)
+        sec = next((x.get("target") for a in w.get("atoms") or [] for x in a.get("expected_output") or []
+                    if isinstance(x, dict) and x.get("kind") == "heading"), None) if self.doc else None
+        sec = sec or w.get("name")
+        model = j2_artifact_models.model_for(kind, sec) if kind else None
+        if model is None:
+            why = why if kind is None else f"{kind} has no section template for {sec!r}"
+            self._event("system", "artifact_schema", f"{fn}: no artifact template for {self.output} {sec!r} ({why}); "
+                                                     + ("its builder gets no template" if tools else "this builder keeps the plain reply"))
+            if self.tpl_lib:
+                self._record_no_template(w, sec, why)
+            return None, None, None, None
+        if not self.doc:      # a page section goes by its template's section name, as before P144
+            sec = model.SECTION or sec
+        tpl = None
+        if self.tpl_lib:      # J2_TEMPLATE_LIBRARY=1: reuse, extend, create, or generic
+            tpl = self._route_template(w, kind, model.SECTION or sec, tools=tools)
+            if tpl is not None:
+                sec = tpl.section
+                # J2_RUN_TEMPLATES=1: agents read the template by its section, not by the name of its first business
+                # (J2_AUTO_REUSE=1 too: an adapted template keeps the name of the business it was first made for)
+                model = j2_template_lib.build_model(tpl, **({"label": f"the {tpl.section} template v{tpl.version}"}
+                                                            if self.run_tpl or auto_reuse_on() else {}))
+        return kind, sec, model, tpl
+
+    def _tools_template(self, w):
+        """P144 (D624): the template block of a tools-path builder's task: the template the router chose for this workflow
+        (or the generic it kept), its fields, objects and rules, for a builder that writes files instead of a JSON reply.
+        "" when the output type has no template (recorded in templates.json's "no_template")."""
+        kind, sec, model, tpl = self._pick_template(w, tools=True)
+        t = tpl or (j2_template_lib.generic(kind, model.SECTION or sec) if model is not None else None)
+        if t is None:
+            return ""
+        ref = self._tpl_ref()
+        gen = j2_template_lib.generic(kind, t.section) if tpl is not None else None      # a specialised one keeps its generic's rules too
+        rules = [r for i, r in enumerate([*(gen.rules if gen else []), *t.rules])
+                 if (r.get("name") or r.get("rule")) not in [x.get("name") or x.get("rule") for x in [*(gen.rules if gen else []), *t.rules][:i]]]
+
+        def field(f):
+            return (f"- {f.name}{'*' if f.required else ''} ({f.type}): {f.description or 'no description'}"
+                    + (f"; one of: {', '.join(f.enum)}" if f.enum else ""))
+        return (f"\nYOUR TEMPLATE: {ref.get('template') or t.name} v{ref.get('version') or t.version} ({ref.get('action') or 'generic'}), "
+                f"for {t.section}. Build the section the html field describes; the other fields say what it must contain. "
+                "You write files, not a JSON reply."
+                + "\nFIELDS (* = required):\n" + "\n".join(field(f) for f in t.fields)
+                + ("".join(f"\nOBJECT {o.name}:\n" + "\n".join(field(f) for f in o.fields) for o in t.objects))
+                + ("\nRULES:\n" + "\n".join(f"- {r.get('name') or r.get('rule')}" for r in rules) if rules else ""))
+
+    def _record_no_template(self, w, section, why):
+        """P144 (D624): templates.json's "no_template" keeps one row per workflow whose output type has no template."""
+        wid = w["id"]
+        if any(r.get("workflow") == wid for r in self.tpl_none):
+            return
+        self.tpl_none.append({"run": os.path.basename(self.dir), "t": time.strftime("%Y-%m-%dT%H:%M:%S"), "workflow": wid,
+                              "atom": (w.get("atoms") or [{}])[0].get("id") or "", "output": self.output,
+                              "section": str(section or ""), "action": "none", "reason": why})
+        self.save("templates.json", {"schema": j2_template_lib.SCHEMA, "library": j2_template_lib.lib_dir(),
+                                     "decisions": self.tpl_decisions, **self._run_tpl_record()})
+
+    def _route_template(self, w, kind, section, tools=False):
         """Once per workflow, after J2.e registered it and before its builder runs: reuse, extend or create a
         specialised template, or fall back to the generic one. Records the decision in templates.json, the use in the
         library, and one system line in the chat. Returns the SpecialisedTemplate, or None for the generic."""
@@ -14163,10 +14222,10 @@ class J2Run:
             self._run_tpl_decided(w, first, rec)
         self.tpl_routes[wid] = (t, rec, need)
         self.tpl_decisions.append(rec)
-        if is_page(kind) and self.style is None and not self.doc:
-            gd = j2_template_lib.generic("design", "Style guide")
+        if is_page(kind) and self.style is None and not self.doc and not tools and j2_types.style_guide():      # P144 (D624): the tools path writes no style guide in a reply
+            gd = j2_template_lib.generic(j2_types.style_guide(), "Style guide")
             self.tpl_decisions.append({"run": run_id, "t": rec["t"], "workflow": wid, "atom": aid,
-                                       "artifact": "design", "section": "Style guide", "action": "generic",
+                                       "artifact": j2_types.style_guide(), "section": "Style guide", "action": "generic",
                                        "template": gd.name, "version": gd.version, "kind": "generic", "score": None,
                                        "rule": "-", "reason": "the style guide is written inside the first page "
                                                               "builder's reply, so it keeps the generic template"})
