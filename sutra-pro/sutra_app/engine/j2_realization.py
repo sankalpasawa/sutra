@@ -378,7 +378,7 @@ def deliverable_faults(p, types, picked=False, workflows=True):
     """What the choice breaks: no deliverable, a name not in the type list, a needed type left out or put after the
     type that needs it, a brief that needs the Requester's real data with no deliverable whose form runs (P147, D616; not
     when the Requester picked the type: picked), a workflow serving no deliverable, a deliverable no workflow serves (R4).
-    workflows=False (P146, D625): a choice of the type alone, with no plan, so nothing about workflows."""
+    workflows=False (P148, D625): a choice of the type alone, with no plan, so nothing about workflows."""
     by = {t["name"]: t for t in types}
     names = deliverables(p)
     if not names:
@@ -675,7 +675,7 @@ DELIVERABLES_FMT = (',\n "deliverables": [{"type": str (a type name from TYPES, 
                     'Requester gave to this run is not such data),\n "named": bool (false when the brief does not say clearly what is delivered and the first deliverable is your best reading),\n "alternatives": [str] (when named is false: the other types from TYPES it could be, likeliest first; [] otherwise)\n}')      # sends: P54 (D470); documents: P56 (D472); named, alternatives: P81 (D503); needs_real_data: P147 (D616)
 
 
-# P146 (D625): Adaptation's choice of the deliverable after the charter: the deliverables part of the plan's format,
+# P148 (D625): Adaptation's choice of the deliverable after the charter: the deliverables part of the plan's format,
 # without the documents and sends (Identity's) and without workflows; it keeps P147's needs_real_data (D616)
 _D = DELIVERABLES_FMT
 TYPE_FMT = ('{"say": str (one sentence to the team: what this run delivers and why)' + _D[:_D.index(',\n "documents"')]
@@ -768,7 +768,7 @@ def charter_block(goal, by_number=False):
 
 
 def choose_text(types):
-    """P146 (D625): the type list Adaptation chooses the deliverable from, after the charter (no plan, no judge). Identity
+    """P148 (D625): the type list Adaptation chooses the deliverable from, after the charter (no plan, no judge). Identity
     has already listed the written documents and the sends, so they are not asked here."""
     return ("TYPES you can build (needs: the types it is written from, built first; after: types it reads when they are "
             "built, so they go before it):\n" + "\n".join(json.dumps(t, ensure_ascii=False) for t in types)

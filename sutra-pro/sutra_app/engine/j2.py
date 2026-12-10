@@ -277,7 +277,7 @@ ITEM_STATUS_SCHEMA = {"type": "array", "items": {"type": "object", "additionalPr
                                                  "required": ["item", "status", "reason"]}}
 
 
-# P146 (D625): Identity's charter when no type is chosen yet (Adaptation chooses it after the charter): WHAT is delivered,
+# P148 (D625): Identity's charter when no type is chosen yet (Adaptation chooses it after the charter): WHAT is delivered,
 # never how. One intake for every kind of output; the documents and the sends the Requester asks for are Identity's.
 OPEN_MIN = 3      # done-when items an open charter needs at least (the forms' own minimum is 3 too)
 OPEN_INTAKE = ("J2.a: is there enough information to work? You need enough to write the charter: what is delivered, who it is "
@@ -1462,7 +1462,8 @@ def folder_text(folder, limit=2_000_000):
 class BuilderToolFault(RuntimeError):
     """A builder call with tools whose result can't be used. kind "outside": it changed a file outside its folder;
     nothing from it is used and its workflow is not tried again. kind "limits": its folder is over a limit set in the
-    settings; the attempt fails like a failed check."""
+    settings; the attempt fails like a failed check. kind "reply" (P146, D617): a plain builder's reply (tools off) could not be
+    written as files; nothing from it is written, it is tried once more with the error, then the workflow stops."""
 
     def __init__(self, kind, detail, files=()):
         super().__init__(detail)
@@ -1482,6 +1483,101 @@ def file_states(root):
                 continue
             out[os.path.relpath(p, root)] = (st.st_size, st.st_mtime_ns)
     return out
+
+
+# P146 (D617): with builder tools off a documents builder replies with its files, each between a line <<<FILE <path> and a line FILE>>>
+PLAIN_FILE = re.compile(r"^<<<FILE[ \t]+([^\n]*?)[ \t]*\n(.*?)^FILE>>>[ \t]*$", re.S | re.M)
+
+
+def plain_path(cwd, name):
+    """P146 (D617): the absolute path a plain reply's file name stands for inside cwd, or ValueError. Relative only: no absolute, drive,
+    UNC or "~" path and no ".." part (either slash separates); no symbolic link anywhere from cwd down to the file (an existing link is
+    never written through); and inside cwd once resolved. A rule of this module, not a word of the reply."""
+    p = str(name or "").strip()
+    parts = [x for x in re.split(r"[\\/]+", p) if x not in ("", ".")]
+    if (not parts or "\0" in p or p.startswith(("/", "\\", "~")) or re.match(r"[A-Za-z]:", p) or os.path.isabs(p)
+            or ".." in parts):
+        raise ValueError(f"{name!r} is not a relative path inside the output folder")
+    full = cwd
+    for x in ["", *parts]:
+        full = os.path.join(full, x) if x else full
+        if os.path.islink(full):
+            raise ValueError(f"{name!r} goes through a link ({os.path.relpath(full, cwd)}); a link is never written through")
+    real = os.path.realpath(cwd)
+    if not os.path.realpath(full).startswith(real + os.sep):
+        raise ValueError(f"{name!r} is not a relative path inside the output folder")
+    if os.path.isdir(full):
+        raise ValueError(f"{name!r} is a folder, not a file")
+    return full
+
+
+def plain_files(raw, cwd, max_files, max_bytes):
+    """P146 (D617): a plain builder's reply read as (its JSON, {absolute path inside cwd: text}). Nothing is written. ValueError, in words the
+    builder is given back, when the JSON is not first, a <<<FILE line has no FILE>>> line after it, there is no file (unless the JSON says
+    blocked), a name breaks a rule of plain_path or comes twice, or the folder would be over J2_AGENT_MAX_FILES or J2_AGENT_MAX_BYTES."""
+    raw = str(raw or "")
+    try:
+        meta = llm.extract_json(raw.split("<<<FILE")[0].strip())
+    except ValueError:
+        meta = None
+    if not isinstance(meta, dict):
+        raise ValueError("the reply did not start with the JSON object")
+    blocks = PLAIN_FILE.findall(raw)
+    if len(blocks) != len(re.findall(r"^<<<FILE", raw, re.M)):
+        raise ValueError("every file goes between a line <<<FILE <path> and a line FILE>>>; a <<<FILE line had no path or no FILE>>> after it")
+    if not blocks and meta.get("blocked") is not True:
+        raise ValueError("the reply had no file between a line <<<FILE <path> and a line FILE>>>")
+    files = {}
+    for name, body in blocks:
+        p = plain_path(cwd, name)
+        if p in files:
+            raise ValueError(f"{name!r} comes twice in the reply")
+        files[p] = body
+    sizes = {os.path.join(cwd, k): v[0] for k, v in file_states(cwd).items()}
+    sizes.update({p: len(t.encode("utf-8")) for p, t in files.items()})
+    if len(sizes) > max_files:
+        raise ValueError(f"the folder would hold {len(sizes)} files, over J2_AGENT_MAX_FILES ({max_files})")
+    if sum(sizes.values()) > max_bytes:
+        raise ValueError(f"the folder would hold {sum(sizes.values())} bytes, over J2_AGENT_MAX_BYTES ({max_bytes})")
+    return meta, files
+
+
+def write_files(files):
+    """P146 (D617): {absolute path: text} written all or none: each to a temp file beside it (oslayer.temp_path, a new name), then each moved
+    over its name. When a step fails, the names already moved get their old bytes back (or go, when they were new), every temp file goes, and
+    the error is raised. A folder made on the way stays (empty)."""
+    from sutra_app import oslayer
+    old, temps, moved = {}, {}, []
+    try:
+        for p, text in files.items():
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            if os.path.isfile(p):
+                with open(p, "rb") as f:
+                    old[p] = f.read()
+            temps[p] = str(oslayer.temp_path(p))
+            with open(temps[p], "x", encoding="utf-8", newline="") as f:
+                f.write(text)
+        for p, t in temps.items():
+            oslayer.replace(t, p)
+            moved.append(p)
+    except BaseException:
+        for p in moved:
+            try:
+                if p not in old:
+                    os.remove(p)
+                    continue
+                t = str(oslayer.temp_path(p))
+                with open(t, "xb") as f:
+                    f.write(old[p])
+                oslayer.replace(t, p)
+            except OSError:
+                pass
+        for t in temps.values():
+            try:
+                os.remove(t)
+            except OSError:
+                pass
+        raise
 
 
 def step_id(step):
@@ -4180,7 +4276,7 @@ class J2Run:
         # the stages of a run: its product, then the sends that follow it (D472). Empty for a run that sends nothing.
         self.stages, self.stage_i = [], 0
         self.run_documents = []      # P56 (D472): the written documents the plan names, files inside the product ({file, why})
-        self.plan_sends = []      # P54 (D470); P146 (D625): the sends Identity's charter records (send_email, send_slack_message)
+        self.plan_sends = []      # P54 (D470); P148 (D625): the sends Identity's charter records (send_email, send_slack_message)
         self.deed_log, self.deed_seen = [], set()      # send deeds done (note, result) and the notices already given
         self.milestone_log = []      # milestone emails (J2_MILESTONE_EMAILS=1, or the brief asks for updates by email): one per goal reached
         self.send_confirm = None     # J2_SEND_MODE=live: the Requester's answer (True/False) to "send real emails?", asked once a run
@@ -4389,11 +4485,11 @@ class J2Run:
         if gone := [k for k in stages if k not in j2_types.names() or self._doc_type(k)]:      # P56 (D472); D591: a document type of an old template is gone, or hidden
             self.post("system", f"Left out of the run template: {', '.join(gone)} (document stages are planned as files now).")
             stages = [k for k in stages if k not in gone]
-        if not stages:      # P146 (D625): nothing is planned before the charter; Adaptation chooses after it
+        if not stages:      # P148 (D625): nothing is planned before the charter; Adaptation chooses after it
             self.post("system", "The run template names no type J2 can build here, so Adaptation chooses what to build "
                       "after the charter.", warning=True)
             return []
-        t["added_stages"] = []      # P146 (D625): no planner reads the brief for more before the charter
+        t["added_stages"] = []      # P148 (D625): no planner reads the brief for more before the charter
         self.post("system", "The run template sets what is built: " + ", then ".join(self._sw(k) for k in stages) + ".")
         return stages
 
@@ -4993,7 +5089,7 @@ class J2Run:
         if is_wf_agent(fn) and slim() and not llm.MOCK:
             return f"STATE:\n{self.builder_state(fn)}"
         return f"STATE:\n{self.state(fn)}\n\nCHAT:\n{self.chat_view()}" + (
-            product_files_text(self._out_dir()) if fn in ("adaptation", "coordination") and self.out else "")      # P93 (D562); P146 (D625): no output yet, no folder
+            product_files_text(self._out_dir()) if fn in ("adaptation", "coordination") and self.out else "")      # P93 (D562); P148 (D625): no output yet, no folder
 
     def builder_state(self, fn):
         """A builder's STATE in a real run (J2_SLIM on): what it builds from, not the whole run. The brief, the charter
@@ -5860,7 +5956,7 @@ class J2Run:
                     and not next(m for m in reversed(self.chat) if m["who"] == "user").get("auto"):
                 d["picked"] = str(q1["options"][i])      # P43 (D448): the Requester's own pick, in full; never Decide for me's
             self.decisions.append(d)
-        if p and p["handoff"].get("deliverable"):      # P81 (D503); P146 (D625): asked after the charter, Adaptation goes on
+        if p and p["handoff"].get("deliverable"):      # P81 (D503); P148 (D625): asked after the charter, Adaptation goes on
             if self._deliverable_answer(p["handoff"], p["questions"][0], last_user):
                 self._handoff("adaptation", kind="propose", why="The Requester chose what this run delivers.")
         elif p and p["handoff"].get("budget_stop"):      # P51 (D467)
@@ -6021,7 +6117,7 @@ class J2Run:
                         '"dropped_from_brief": [str], "facts": [str] (every concrete fact what is delivered must show or '
                         'use: dates, times, prices, ages, addresses, names, emails, phone numbers, counts; each copied '
                         'exactly, character for character, from the brief or the Requester\'s answers, never paraphrased '
-                        'or invented)}')      # P146 (D625): a type-neutral charter
+                        'or invented)}')      # P148 (D625): a type-neutral charter
 
     def _fact_problems(self, goal, change=None):
         """Charter facts that aren't a substring of the brief or the Requester's answers (case and spacing ignored):
@@ -6041,7 +6137,7 @@ class J2Run:
     mock_documents = None         # offline: the documents the planner names, [{file, why}], set per test (default: none; D591: no word of a brief names one)
 
     def _plan_stages(self):
-        """P146 (D625): nothing is planned before the charter. Before Identity's first charter only what was chosen before
+        """P148 (D625): nothing is planned before the charter. Before Identity's first charter only what was chosen before
         the first message stands: a start-page type (a document type is not used: D472) and a run template's stages. A run
         with neither has no output yet: Adaptation chooses it after the charter (_choose_output). False stops the run."""
         if self.stages or self.goal or (self.out or {}).get("single"):      # P14: `single` outputs (project work) keep their output; no output yet: none
@@ -6074,16 +6170,17 @@ class J2Run:
                 self.post("system", f"You named a different {'address' if k == 'send_email' else 'Slack channel or person'}. "
                           f"Test mode sends only to the configured test {'address' if k == 'send_email' else 'Slack target'}, "
                           "so nothing goes to the one you named.", warning=True)
-        if deeds and not self.run_documents and "none" not in self.deed_seen:
-            self.deed_seen.add("none")
-            self.post("system", "A send needs a written file to send; nothing will be sent.", warning=True)
+        if deeds and not self.run_documents:      # P148 (D625): not kept waiting for a file; a later charter must ask again
+            self.post("system", "A send needs a written file to send; nothing will be sent. Ask for the file and the send "
+                                "together to have it sent.", warning=True)
+            self.plan_sends, deeds = [], []
         if main != self.output:
             self._apply_output(main)
         if deeds and self.run_documents and not self.stages:      # a send is a short stage after the product
             self.stages, self.stage_i, self.stage_checked = [main] + deeds, 0, False
 
     def _charter_wants(self, r):
-        """P146 (D625): the written documents and the sends Identity read in the brief and the answers (Identity owns both:
+        """P148 (D625): the written documents and the sends Identity read in the brief and the answers (Identity owns both:
         what is delivered, not how). Identity's prompt shows what is recorded (_intake_documents), so its reply is the whole
         list: a document stays once written by the plan (a later charter never removes a file), a send not listed again is
         dropped. A reply without the key keeps what is recorded."""
@@ -6103,7 +6200,7 @@ class J2Run:
             self.plan_sends = [k for k in can if k in sends]
 
     def _sync_wants(self):
-        """P146 (D625): once the output is chosen, a charter Identity records again (an answer, a change) changes what is sent
+        """P148 (D625): once the output is chosen, a charter Identity records again (an answer, a change) changes what is sent
         and written: a send stage not yet started that is no longer listed goes, a newly listed one is added after the
         product, and deliverables.json says the same. A send already made stays in its receipts."""
         if not self.__dict__.get("output_chosen") or not self.output:
@@ -6114,9 +6211,10 @@ class J2Run:
                 self.plan_sends = [k for k in self.plan_sends if k not in new]
                 self.post("system", f"{and_list(self._sw(k) for k in new).capitalize()} was asked for after the work started, "
                                     "so this run does not make it. Ask for it in a new run.", warning=True)
-            elif not self.run_documents and "none" not in self.deed_seen:
-                self.deed_seen.add("none")
-                self.post("system", "A send needs a written file to send; nothing will be sent.", warning=True)
+            elif not self.run_documents:      # not kept waiting for a file
+                self.plan_sends = [k for k in self.plan_sends if k not in new]
+                self.post("system", "A send needs a written file to send; nothing will be sent. Ask for the file and the send "
+                                    "together to have it sent.", warning=True)
         later = [k for k in self.plan_sends if k not in done] if self.run_documents else []
         stages = (done + later) if (later or len(done) > 1) else []
         if stages != self.stages:
@@ -6230,14 +6328,14 @@ class J2Run:
                 w["judge"] = {"score": 0.0, "weakest": "host", "missing": bad[:1], "rounds": [], "ready": False, "note": "host"}
         return batch
 
-    # ---- P146 (D625): after the charter, Adaptation chooses what is built and writes each done-when item's check
+    # ---- P148 (D625): after the charter, Adaptation chooses what is built and writes each done-when item's check
     def _open_charter(self):
-        """P146 (D625): Identity's charter is type-neutral (WHAT only) when no type was chosen before the first message, and
+        """P148 (D625): Identity's charter is type-neutral (WHAT only) when no type was chosen before the first message, and
         for the rest of a run whose type Adaptation chose. A type chosen before the first message keeps its typed charter."""
         return self.out is None or bool(self.__dict__.get("type_by_adaptation"))
 
     def _before_plan(self):
-        """P146 (D625): Adaptation's steps before it plans: choose the output (once), then a check for every done-when item
+        """P148 (D625): Adaptation's steps before it plans: choose the output (once), then a check for every done-when item
         that has none. True to go on with the turn; otherwise the run waits on the Requester or has stopped."""
         if self._choose_output() is not True:
             return False
@@ -6248,7 +6346,7 @@ class J2Run:
         return True
 
     def _offline_types(self):
-        """P146 (D625), offline only: the types the mock Adaptation chooses: mock_deliverables, else the types the brief names
+        """P148 (D625), offline only: the types the mock Adaptation chooses: mock_deliverables, else the types the brief names
         alone, else the documents product for a writing-only brief, else the first page type (the mock's guess)."""
         if self.mock_deliverables is not None:      # a test's choice: names, or {"type", "new"} for a new type
             got = self.mock_deliverables(0) if callable(self.mock_deliverables) else self.mock_deliverables
@@ -6256,11 +6354,11 @@ class J2Run:
         said = " ".join(str(t or "") for t in [self.request] + [x["answer"] for x in self.intake])
         named = [k for k in j2_types.named(said, alone=True) if not self._doc_type(k)]
         if not named and (self.run_documents or self.mock_documents):      # P56 (D472): only writing is asked: the documents product
-            return ["documents"] if llm.tools_on() else []
+            return ["documents"]      # P146 (D617): with tools or without
         return named or [j2_types.page_type()]
 
     def _mock_out(self):
-        """P146 (D625), offline only: the output the mock Adaptation will choose, so the mock Identity writes that type's mock
+        """P148 (D625), offline only: the output the mock Adaptation will choose, so the mock Identity writes that type's mock
         charter as it did when the type was chosen before the charter ({} when there is none)."""
         if not llm.MOCK:
             return {}
@@ -6271,7 +6369,7 @@ class J2Run:
             return {}
 
     def _type_choice(self, picked=False):
-        """P146 (D625): Adaptation chooses the deliverable from the type list for this charter: one call, sent back once with
+        """P148 (D625): Adaptation chooses the deliverable from the type list for this charter: one call, sent back once with
         its faults named; no plan and no judge. Offline, the mock answers what the keyword logic chose (or
         mock_deliverables). picked (P147, D616): the type was chosen on the start page; Adaptation is asked only whether the
         charter needs the Requester's real data, and the pick is never faulted. {"deliverables", "plan" (the reply), "plan_faults"}."""
@@ -6301,7 +6399,7 @@ class J2Run:
         return {"deliverables": j2_realization.deliverables(r), "plan": r, "plan_faults": faults}
 
     def _choose_output(self):
-        """P146 (D625): once, after the charter. With no type chosen before the first message Adaptation chooses it
+        """P148 (D625): once, after the charter. With no type chosen before the first message Adaptation chooses it
         (_type_choice; a new type is made and kept; P81: an unclear one is asked of the Requester). Either way the product
         and its sends are wired (_wire_product) and deliverables.json is written. True to go on; None when the run waits on
         the Requester or stops."""
@@ -6353,15 +6451,12 @@ class J2Run:
                 self.run_documents += [{"file": f"{k}.md", "why": f"Adaptation named the {j2_types.info(k)['label']}"}
                                        for k in left if f"{k}.md" not in have]
             chosen = [k for k in dict.fromkeys(r["deliverables"]) if k in known]
-            if not chosen and self.run_documents and llm.tools_on() and "documents" in known:
+            if not chosen and self.run_documents and "documents" in known:      # P146 (D617): with tools or without
                 chosen = ["documents"]      # only writing is asked: the stock product of a writing-only brief
             if r["plan_faults"]:
                 self._event("adaptation", "deliverables", "; ".join(r["plan_faults"]))
             stop = None
-            if not chosen and self.run_documents and not llm.tools_on():
-                self.post("system", "Writing documents needs builder tools; none are available for this run.", warning=True)
-                stop = "Stopped: writing documents needs builder tools."
-            elif not chosen:
+            if not chosen:
                 self.post("system", "Adaptation named no type J2 can build (" + ", ".join(known) + "), even after one "
                           "revision, so nothing is built.", warning=True)
                 stop = "Stopped: Adaptation chose nothing J2 can build."
@@ -6381,9 +6476,9 @@ class J2Run:
                 r["suggested"] = r["plan"].get("deliverables")      # what Adaptation suggested, kept apart
                 r["plan"] = {**r["plan"], "deliverables": [{"type": pick, "why": "the Requester chose it", "new": None}],
                              "named": True, "alternatives": []}
-            why = [f"{d['type']}: {d['why']}" for d in r["plan"].get("deliverables") or []
+            why = [str(d["why"]).strip() for d in r["plan"].get("deliverables") or []
                    if isinstance(d, dict) and d.get("type") == main and str(d.get("why") or "").strip()]
-            self.post("adaptation", "What I build: " + ("; ".join(why) if why else j2_types.info(main)["label"]) + ".")
+            self.post("adaptation", f"What I build: the {j2_types.info(main)['label']}" + (f", because {why[0]}" if why else "") + ".")
         r["plan"] = {**r["plan"], "documents": list(self.run_documents), "sends": list(self.plan_sends)}
         self.save("deliverables.json", {**r, "after_charter": True})      # read by the Artifacts tree, rehydrate, j2_types
         self._wire_product(main)
@@ -6393,7 +6488,7 @@ class J2Run:
         return True
 
     def _facts_still(self, k, goal):
-        """P146 (D625): a kept facts-present check still fits a charter recorded again: every fact it looks for is still in the
+        """P148 (D625): a kept facts-present check still fits a charter recorded again: every fact it looks for is still in the
         charter (its facts, exact facts or done-when items). A replaced value (8am -> 9am) makes Adaptation give it again."""
         if not isinstance(k, dict) or k.get("type") != "facts-present":
             return True
@@ -6404,11 +6499,11 @@ class J2Run:
         return all(squash(str(x)) in have for x in (t if isinstance(t, list) else [t]) if str(x or "").strip())
 
     def _page_form(self):
-        """P146 (D625): the output is a page (not a document, not a folder): its no-errors item is code's render check."""
+        """P148 (D625): the output is a page (not a document, not a folder): its no-errors item is code's render check."""
         return bool(self.out) and not (self.doc or self.folder)
 
     def _page_gate(self):
-        """P146 (D625): once a page is chosen for an open charter, its no-errors item (P104, D583) takes the gate's fixed text
+        """P148 (D625): once a page is chosen for an open charter, its no-errors item (P104, D583) takes the gate's fixed text
         and code's render check, as a typed page charter does; before any work, so no number or record moves after it."""
         g = self.goal or {}
         if not self._page_form() or GATE_TEXT in (g.get("done_when") or []) or self._all_wfs():
@@ -6432,25 +6527,25 @@ class J2Run:
         self.save("goal.json", g)
 
     def _open_check_types(self):
-        """P146 (D625): the check types Adaptation may give an item: the form's (P30), and "real-run" only for a form whose
+        """P148 (D625): the check types Adaptation may give an item: the form's (P30), and "real-run" only for a form whose
         builds can be run (a test runner): a page has no real run to give a receipt."""
         return [t for t in self._item_check_types() if t != "real-run" or (self.out or {}).get("test_runner")]
 
     def _check_ok(self, c, k):
-        """P146 (D625): a stored check this output can run: its type is one the form offers and its target can be met (the
+        """P148 (D625): a stored check this output can run: its type is one the form offers and its target can be met (the
         no-errors gate is code's own render check)."""
         if c == GATE_TEXT and k == {"type": "render-check"}:      # a page's own gate only
             return self._page_form()
         return isinstance(k, dict) and k.get("type") in self._open_check_types() and target_ok(k)
 
     def _checks_missing(self):
-        """P146 (D625): the done-when items with no check this output can run yet (none, or one that does not fit it)."""
+        """P148 (D625): the done-when items with no check this output can run yet (none, or one that does not fit it)."""
         g = self.goal or {}
         have = g.get("item_checks") or {}
         return [c for c in g.get("done_when") or [] if not self._check_ok(c, have.get(c))]
 
     def _adaptation_checks(self):
-        """P146 (D625): Adaptation gives each done-when item that has no check it can run the check code runs to show it is
+        """P148 (D625): Adaptation gives each done-when item that has no check it can run the check code runs to show it is
         built (P30, D433: Identity wrote these before the type was chosen after the charter). The items still wrong are sent
         back once, by their charter numbers, and the checks it got right are kept; still missing, the Requester is asked how
         each can be checked, and Identity records the charter again. True when every item has a check."""
@@ -6507,9 +6602,10 @@ class J2Run:
         if left := self._checks_missing():
             self.post("system", f"Adaptation's checks were refused twice for item(s) {', '.join(str(self._no(c)) for c in left)}. "
                                 "Code stops: no work starts, Identity asks the Requester.")
-            self._ask_user("I could not give a runnable check for these done-when items: "
-                           + "; ".join(f"{self._no(c)}. {c}" for c in left) + ". Work starts after your answer.",
-                           [{"question": "How can each of these be checked, or should it be reworded or dropped?",
+            self._ask_user(f"The team could not find a way to check {len(left)} item(s) of the checklist. The team reviews your "
+                           "answer before work starts.",
+                           [{"question": "How can each of these be seen to be done (what would someone look for), or should it be "
+                                         "reworded or dropped?\n" + "\n".join(f"{self._no(c)}. {c}" for c in left),
                              "options": []}], "info", handoff={"kind": "intake", "mark": len(self.intake)})
             return None
         self._event("adaptation", "item_checks", f"{len(got)} item(s) given a check")
@@ -6571,7 +6667,7 @@ class J2Run:
             skill = STAGE_SKILLS.get(str((self._wf(fn) or {}).get("stage") or ""))
             if skill:
                 return skill
-        # P146 (D625): before Adaptation chooses the type (Identity's charter) there is no output: a function agent has no builder
+        # P148 (D625): before Adaptation chooses the type (Identity's charter) there is no output: a function agent has no builder
         return getattr(self, "tools_builder", None) or (self.out or {}).get("builder") or "builder.md"
 
     def _sw(self, k):
@@ -6766,7 +6862,7 @@ class J2Run:
         gone = [k for k in dict.fromkeys(keys) if k in later]
         if gone:
             self.stages = [k for k in self.stages if k not in gone]
-            self.plan_sends = [k for k in self.plan_sends if k not in gone]      # P146 (D625): the charter's sends follow the drop
+            self.plan_sends = [k for k in self.plan_sends if k not in gone]      # P148 (D625): the charter's sends follow the drop
             self._event("system", "drop_stages", f"left out: {gone}")
             self.post("system", f"Left out on the Requester's decision: {and_list(self._sw(k) for k in gone)}.")
         return gone
@@ -7748,7 +7844,7 @@ class J2Run:
                 return json.dumps({"to_requester": "Thanks, I have everything I need. I'm starting the document now.",
                                    "to_agents": "@Adaptation Charter recorded for the PRD.", "enough": True,
                                    "next": "Adaptation", "goal": self.out["mock_charter"](text)})
-            o = self.out or self._mock_out()      # P146 (D625): no type yet: the one the offline choice will make
+            o = self.out or self._mock_out()      # P148 (D625): no type yet: the one the offline choice will make
             if o.get("mock_charter"):      # a type whose data names its own mock charter
                 return json.dumps({"to_requester": "Thanks, I have everything I need. I'm starting the build now.",
                                    "to_agents": "@Adaptation Charter recorded from the brief.", "enough": True,
@@ -7768,10 +7864,10 @@ class J2Run:
                                "enough": True, "next": "Adaptation", "goal": mock_charter(text)})
         said = " ".join([self.request] + [x["answer"] for x in self.intake])
         mock_reply = mock
-        open_ = self._open_charter()      # P146 (D625): no type yet, or Adaptation chose it: Identity writes WHAT only
+        open_ = self._open_charter()      # P148 (D625): no type yet, or Adaptation chose it: Identity writes WHAT only
         kinds = [] if open_ else list(self.out.get("item_kinds") or [])
 
-        def mock():      # mock only: the mock Identity's email_updates and item kinds; P146 (D625): its documents and sends
+        def mock():      # mock only: the mock Identity's email_updates and item kinds; P148 (D625): its documents and sends
             r = json.loads(mock_reply())
             dw = (r.get("goal") or {}).get("done_when") if isinstance(r.get("goal"), dict) else None
             facts = (r.get("goal") or {}).get("facts") if isinstance(r.get("goal"), dict) else None
@@ -7787,12 +7883,12 @@ class J2Run:
         kinds_fmt += ('"exact_facts": [{"fact": str, "item": int}] (facts from facts that must appear exactly as written, '
                       'each with the done-when item it belongs to), "date_rule_items": [int] (done-when items whose rule '
                       'depends on a date, such as a deadline or an early-bird price), ')
-        if not open_:      # P146 (D625): with no type chosen, Adaptation writes each item's check after it chooses one
+        if not open_:      # P148 (D625): with no type chosen, Adaptation writes each item's check after it chooses one
             kinds_fmt += ('"item_checks": [{"type": one of ' + json.dumps(self._item_check_types())
                           + ', "target": str|[str]|null, "expect": any|null}] (one per done-when item, same order: the check code '
                           'runs to show the item is built; "real-run" for an item only running it on the Requester\'s own files '
                           'can show' + self._target_rules() + '), ')      # P30 (D433), P54 (D470): what each type's target must be
-        kinds_fmt += WANTS_FMT      # P146 (D625): the documents and the sends are Identity's to record
+        kinds_fmt += WANTS_FMT      # P148 (D625): the documents and the sends are Identity's to record
         drop_fmt, drop_task = self._stage_fmt(h)      # P54 (D470)
         r = self.call("identity", '{"say": str (when you ask: to the Requester), ' + REPLY_FMT + ' (when enough is '
                       'true), "enough": bool, "questions": [{"question": str, "options": [str] '
@@ -7850,7 +7946,7 @@ class J2Run:
             self.outcome = "Stopped: Identity couldn't record a charter from the brief and the answers."
             self.turn = None
             return
-        if open_:      # P146 (D625): a check or a kind Identity wrote into an open charter anyway is not kept (Adaptation's)
+        if open_:      # P148 (D625): a check or a kind Identity wrote into an open charter anyway is not kept (Adaptation's)
             goal.pop("item_checks", None)
             goal.pop("item_kinds", None)
         # The STATE shows each done-when item as {"item": n, "criterion": text}; a charter that copies that shape is read as the text
@@ -7883,7 +7979,7 @@ class J2Run:
         goal["to_be_confirmed"] = self._tbc(goal.get("to_be_confirmed"), goal.get("done_when") or [], keep=[
             t for t in (self.goal or {}).get("to_be_confirmed") or [] if t["criterion"] in goal["done_when"]]
             if change and "to_be_confirmed" not in goal else ())      # review R5-5: an absent key is no answer
-        self._charter_wants(r)      # P146 (D625): the documents and sends Identity recorded
+        self._charter_wants(r)      # P148 (D625): the documents and sends Identity recorded
         self._sync_wants()      # and, once the output is chosen, the send stages and deliverables.json follow them
         self._path_facts(goal)      # P66 (D485)
         self._code_facts(goal)      # P81 (D503), P82 (D504): the Requester's choice of deliverable, this computer
@@ -7893,7 +7989,7 @@ class J2Run:
             goal["business_type"] = self.output
         # The no-errors gate has fixed wording: Identity can't extend it with features (runs/j2-20261009-133203
         # item 16 added filters and category browsing, so it couldn't pass once those were dropped).
-        goal["done_when"] = [GATE_TEXT if not (self.doc or self.folder or open_) and NO_ERRORS_GATE.search(str(c)) else      # P104 (D583): a page's gate; P146 (D625): _page_gate
+        goal["done_when"] = [GATE_TEXT if not (self.doc or self.folder or open_) and NO_ERRORS_GATE.search(str(c)) else      # P104 (D583): a page's gate; P148 (D625): _page_gate
                              (c.get("criterion") or c.get("text") or str(c)) if isinstance(c, dict) else c
                              for c in goal.get("done_when") or []]
         crit, core = goal["done_when"], goal.pop("core", None)
@@ -7920,7 +8016,7 @@ class J2Run:
         # P30 (D433): each item's runnable check, stored by text like its kind; a change request keeps the checks of items that
         # stay; the no-errors gate is code's own render check. An item left without one is refused at the stamp.
         kept = {c: k for c, k in ((self.goal or {}).get("item_checks") or {}).items() if c in crit}
-        if open_:      # P146 (D625): Adaptation gives the checks once it has chosen the type (_adaptation_checks); a kept check
+        if open_:      # P148 (D625): Adaptation gives the checks once it has chosen the type (_adaptation_checks); a kept check
             kept = {c: k for c, k in kept.items() if self._facts_still(k, goal)}      # whose facts the charter no longer has is given again
             if kept:
                 goal["item_checks"] = kept
@@ -7971,12 +8067,14 @@ class J2Run:
             self._say("validator", f"Charter rejected: {why}.", "identity", stamp=False)
             return self._handoff("identity", kind="intake", force=True, attempt=2, change=change, mark=mark,
                                  feedback=f"The validator rejected the charter: {why}. Fix only that.")
-        if open_ and len(self.goal.get("done_when") or []) < OPEN_MIN:      # P146 (D625): too few outcomes twice: the Requester says
+        if open_ and len(self.goal.get("done_when") or []) < OPEN_MIN:      # P148 (D625): too few outcomes twice: the Requester says
             self._event("validator", "refused", f"charter, second time: {why}")
             self.post("system", f"Charter rejected twice: {why}. Code stops: no work starts, Identity asks the Requester.")
-            return self._ask_user(f"The charter has {len(self.goal.get('done_when') or [])} checkable outcome(s); it needs at least "
-                                  f"{OPEN_MIN}. Work starts after your answer.",
-                                  [{"question": "What else must be true when this is done? Name each outcome that can be checked.",
+            have_ = self.goal.get("done_when") or []
+            return self._ask_user(f"The checklist has {len(have_)} outcome(s); it needs at least {OPEN_MIN}. The team reviews your "
+                                  "answer before work starts.",
+                                  [{"question": "What else must be true when this is done? Name each outcome someone could check."
+                                                + ("\nSo far:\n" + "\n".join(f"{i}. {c}" for i, c in enumerate(have_, 1)) if have_ else ""),
                                     "options": []}], "info", handoff={"kind": "intake", "change": change, "mark": mark})
         have = None if open_ else self.goal.get("item_checks")      # P30 (D433): None for a charter without item_checks (FR-9)
         miss = [c for c in self.goal.get("done_when") or [] if have is not None and c not in have]
@@ -8005,7 +8103,7 @@ class J2Run:
         return out
 
     def _min_done_when(self):
-        """The form's minimum number of done-when items (types.json min_done_when); P146 (D625): OPEN_MIN for an open charter."""
+        """The form's minimum number of done-when items (types.json min_done_when); P148 (D625): OPEN_MIN for an open charter."""
         return OPEN_MIN if self._open_charter() else self.out["min_done_when"]
 
     def _stamp_check(self):
@@ -8019,7 +8117,7 @@ class J2Run:
             return False, (f"fewer than {need} 'done when' criteria (the "
                            + ("charter " if self._open_charter() else f"{j2_types.info(self.output)['label'].lower()} ")
                            + f"needs at least {need})")
-        if "item_checks" in g and not self._open_charter():      # P30 (D433): structural only, by set membership at normalise; P146 (D625): Adaptation's
+        if "item_checks" in g and not self._open_charter():      # P30 (D433): structural only, by set membership at normalise; P148 (D625): Adaptation's
             miss = [n for n, c in enumerate(g.get("done_when") or [], 1) if c not in g["item_checks"]]
             why = [f"done-when item(s) {miss} have no runnable check (item_checks: one of {self._item_check_types()})"] if miss else []
             for n, c in enumerate(g.get("done_when") or [], 1):      # P54 (D470): and one no build could pass, as it is written
@@ -9264,7 +9362,7 @@ class J2Run:
             return self._adaptation_responds(h)
         if h.get("kind") == "atom_failed":
             return self._adaptation_atom_failed(h)
-        if self.goal and not self._before_plan():      # P146 (D625): choose the output, then a check for every item
+        if self.goal and not self._before_plan():      # P148 (D625): choose the output, then a check for every item
             return
         if self.stages and not self.stage_checked and not self.workflows:
             self.stage_checked = True            # once, before the first plan: can the work credits cover the whole chain?
@@ -9653,7 +9751,7 @@ class J2Run:
 
     def _real_note(self):
         """The rules of the J2 system for the realization planner, for the chosen type (artifacts/types.json)."""
-        t = next(x for x in j2_realization.type_list() if x["name"] == self.output)
+        t = next((x for x in j2_realization.type_list() if x["name"] == self.output), None) or j2_types.info(self.output)      # P146 (D617): the documents product with tools off is built but not offered
         return (f"\nTHIS PLAN RUNS IN J2. Every workflow becomes one funded J2 workflow with one output, run in "
                 f"dependency order. The run builds the {t['label']} ({t['file']}, a {t['form']}). A workflow's output is "
                 f"either one part of it, checked by code (check types: {', '.join(self.out['check_types'])}), or one "
@@ -9678,7 +9776,7 @@ class J2Run:
                 + "\n".join(f"- {d['file']} ({d['why']})" for d in self.run_documents))
 
     def _intake_documents(self):
-        """P56 (D472): Identity's line about the documents the brief asks for ("" when none); P146 (D625): and the sends
+        """P56 (D472): Identity's line about the documents the brief asks for ("" when none); P148 (D625): and the sends
         recorded, which its reply lists again in full."""
         sends = ("SENDS RECORDED SO FAR: " + ", ".join(self.plan_sends) + ". List them again in sends unless the Requester "
                  "no longer wants one.\n") if self.plan_sends else ""
@@ -9771,7 +9869,7 @@ class J2Run:
     def _start_work(self, change, start):
         """After the charter is stamped: Adaptation proposes. A J2_CHANGE change goes to _turn_change, unless no item,
         rule or standard changed (no plan change: the run ends as it is) or the goal itself changed (a full re-plan)."""
-        if not change and self.output:      # P146 (D625): with no type yet, after Adaptation chooses it (_choose_output)
+        if not change and self.output:      # P148 (D625): with no type yet, after Adaptation chooses it (_choose_output)
             self._auto_reuse_pick()      # J2_AUTO_REUSE=1: once, after the first charter
         if not (change and self._change_applies(change)):
             return self._handoff("adaptation", **start)
@@ -13105,11 +13203,61 @@ class J2Run:
                  + ITEM_STATUS_FMT + ', "next": "Coordination"}')      # P30 (D433)
 
     def _general(self):
-        """True when builders work with tools (the general path); a provider that can't give tools keeps the old one."""
+        """True when builders work with tools (the general path); a provider that can't give tools keeps the old one, but for the documents
+        product, whose builders then write through plain replies (P146, D617: _plain_docs)."""
         try:
-            return self._builder_tools() is not None
+            return self._builder_tools() is not None or self._plain_docs()
         except ValueError:
             return False
+
+    def _plain_docs(self):
+        """P146 (D617): builder tools are off and the run writes the documents product. Its builders get no tools: each attempt is one plain
+        call whose reply carries the files, and code writes them (_plain_build). With tools on, never."""
+        return self.output == "documents" and not llm.tools_on()
+
+    PLAIN_FMT = ("First line: a JSON object " + TOOLS_FMT + ". Then every file you write or change, whole, each between a line <<<FILE "
+                 "<its path inside the output folder, such as notes/plan.md> and a line FILE>>>. You have no tools in this run: you cannot "
+                 "read, run or look anything up, and having none is no block: code writes the files you send into the output folder, and a "
+                 "file you do not send stays as it is.")      # P146 (D617)
+
+    def _plain_build(self, fn, w, tools, task):
+        """P146 (D617): one attempt of a workflow with builder tools off: ONE plain model call (no tools grant, so any provider, Codex too) whose
+        reply is the tools path's JSON and then each file between <<<FILE <path> and FILE>>>. Code reads it (plain_files: every path checked
+        before anything is written), writes the files all or none (write_files) and keeps the run folder's before/after check (_tool_record,
+        _tool_fault) as a backstop. Returns the reply's JSON; BuilderToolFault "reply" (nothing written) with what was wrong."""
+        cwd = tools["cwd"]
+        raw = self.call(fn, self.PLAIN_FMT, task + self._plain_folder(w, cwd, tools["max_bytes"]),
+                        lambda: self._mock_tools(w, cwd, blocks=True), max_tokens=16000, json_reply=False, timeout=builder_timeout())
+        before = self._tool_start()
+        try:
+            meta, files = plain_files(raw, cwd, tools["max_files"], tools["max_bytes"])
+            write_files(files)
+        except (ValueError, OSError) as e:
+            self._event(fn, "plain_reply", f"{fn}: nothing written: {e}")
+            raise BuilderToolFault("reply", str(e)) from None
+        self._tool_fault(fn, self._tool_record(tools, before))
+        self._event(fn, "plain_files", f"{fn}: code wrote " + (", ".join(os.path.relpath(p, cwd) for p in files) or "no file"))
+        return meta
+
+    def _plain_folder(self, w, cwd, cap):
+        """P146 (D617): the output folder's files as they are now, for a plain builder's prompt (a retry, a follow-up, a workflow after another
+        one): it cannot read them itself. Never through a link (plain_path); each cut at INPUT_LIMIT (_capped says so), and no more than cap
+        bytes in all."""
+        # ponytail: every file of the folder goes into every plain prompt; the caps bound it. Send only what a workflow reads if folders grow.
+        parts, n = [], 0
+        for k in sorted(file_states(cwd)):
+            try:
+                p = plain_path(cwd, k)
+                with open(p, encoding="utf-8") as f:
+                    text = self._capped(w, f.read(), k, p)
+            except (ValueError, OSError, UnicodeDecodeError):
+                continue
+            n += len(text.encode("utf-8"))
+            if n > cap:
+                break
+            parts.append(f"<<<FILE {k.replace(os.sep, '/')}\n{text.rstrip(chr(10))}\nFILE>>>")
+        return ("\nTHE OUTPUT FOLDER HOLDS THESE FILES NOW (send a file shown cut only when you rewrite it whole):\n" + "\n".join(parts)
+                if parts else "")
 
     def _out_dir(self):
         """The run's output folder: the form's folder, else builder_tools' (types.json)."""
@@ -13316,9 +13464,9 @@ class J2Run:
             with open(os.path.join(self.dir, name), "w", encoding="utf-8") as f:
                 f.write(text)
 
-    def _mock_tools(self, w, cwd):
+    def _mock_tools(self, w, cwd, blocks=False):
         """Mock only: what a scripted builder's tools would write (the form's mock files, a document's sections, or a
-        page naming every done-when item), then its reply."""
+        page naming every done-when item), then its reply. blocks (P146, D617): nothing is written; the reply carries the files."""
         g, m = self.goal or {}, self._main_file()
         crit = g.get("done_when") or []
         if self.out.get("mock_files"):
@@ -13344,21 +13492,30 @@ class J2Run:
             f = f[len(pre):] if pre != "/" and f.startswith(pre) else f      # outputs are written from the run folder
             if f in named and f not in files:
                 files[f] = f"# {os.path.splitext(os.path.basename(f))[0]}\n\n" + "".join(f"- {c}\n" for c in crit if f in str(c))
+        reply = json.dumps({"say": f"@Coordination {w['id']} wrote its files.", "human_output": f"I wrote {w['name']}.",
+                            "atom_human_output": "This adds a working part of the result.",
+                            "item_status": self._built_status(w), "next": "Coordination"})      # P30 (D433)
+        if blocks:      # P146 (D617): the plain builder's reply (tools off): the same files, as blocks code writes
+            return reply + "".join(f"\n<<<FILE {name}\n{text.rstrip(chr(10))}\nFILE>>>" for name, text in files.items())
         for name, text in files.items():
             p = os.path.join(cwd, name)
             os.makedirs(os.path.dirname(p), exist_ok=True)
             with open(p, "w", encoding="utf-8") as f:
                 f.write(text)
-        return json.dumps({"say": f"@Coordination {w['id']} wrote its files.", "human_output": f"I wrote {w['name']}.",
-                           "atom_human_output": "This adds a working part of the result.",
-                           "item_status": self._built_status(w), "next": "Coordination"})      # P30 (D433)
+        return reply
 
     def _run_tools(self, w, brief, max_calls):
         """One workflow on the general path: its builder writes and edits files in the output folder with its tools,
         then code runs its work atoms' checks on the folder (advisory checks warn, never fail), up to
         MAX_CHECK_ATTEMPTS attempts, and reports to Coordination like any workflow (or hands the receipts to Adaptation
-        after the last failed attempt). A change outside the folder fails the workflow at once."""
+        after the last failed attempt). A change outside the folder fails the workflow at once. With builder tools off (_plain_docs) each
+        attempt is one plain call whose files code writes (P146, D617: _plain_build); the loop around it is the same."""
         fn, tools = w["id"], self._builder_tools()
+        plain = tools is None      # P146 (D617)
+        if plain:
+            tools = {"cwd": self._out_dir(), "max_files": int(agent_setting("J2_AGENT_MAX_FILES")),
+                     "max_bytes": int(agent_setting("J2_AGENT_MAX_BYTES"))}
+            os.makedirs(tools["cwd"], exist_ok=True)
         cwd, main, label = tools["cwd"], self._main_file(), self.out["label"]
         rel = self._out_rel() + "/"      # the builder works inside the folder: its outputs, relative to it
         brief = {**brief, "outputs": [o[len(rel):] if str(o).startswith(rel) else o for o in brief.get("outputs") or []]}
@@ -13384,6 +13541,7 @@ class J2Run:
         attempt, evidence, r, failed, stop = 0, "", {}, [], None      # D452: no real-path leak check
         fault = None      # P28 (D431): the outside-write fault, for the failure's signature
         unmet = ""      # P42 (D447): a requirements.txt code will not install as written (j2_runenv.bad_lines)
+        unread = 0      # P146 (D617): plain replies that could not be written as files
         reused = self._reuse_folder(w, cwd)
         if reused and (bad := self._env_install(w, cwd)):      # P42 (D447): the reused files' packages, before their checks
             reused, evidence = None, bad      # a failed install: the builder fixes requirements.txt
@@ -13396,19 +13554,24 @@ class J2Run:
                  "human_output": f"I reused the files of {reused} instead of building them again.",
                  "atom_human_output": "This part comes from an earlier run that made the same thing."}
             evidence = "\n".join(f"- {x['check']} ({x['type']} {x['target']}, expect {x['expect']}): {x['evidence']}" for x in failed)
-        self.tools_builder = j2_types.builder_tools().get("builder")
+        self.tools_builder = None if plain else j2_types.builder_tools().get("builder")
         try:
             while (not reused or failed) and attempt < MAX_CHECK_ATTEMPTS and w["calls_used"] < max_calls + attempt:
                 attempt += 1
                 w["calls_used"] += 1
                 try:
-                    r = self.call(fn, self.TOOLS_FMT, task0 + (
-                        f"\nATTEMPT {attempt} OF {MAX_CHECK_ATTEMPTS}. THESE CHECKS FAILED ON YOUR LAST ATTEMPT:\n"
-                        f"{evidence}\nFix the files so they pass." if evidence else ""),
-                        lambda: self._mock_tools(w, cwd), max_tokens=4000, timeout=builder_timeout(), tools=tools)
+                    task = task0 + (f"\nATTEMPT {attempt} OF {MAX_CHECK_ATTEMPTS}. THESE CHECKS FAILED ON YOUR LAST ATTEMPT:\n"
+                                    f"{evidence}\nFix the files so they pass." if evidence else "")
+                    r = (self._plain_build(fn, w, tools, task) if plain else
+                         self.call(fn, self.TOOLS_FMT, task, lambda: self._mock_tools(w, cwd), max_tokens=4000, timeout=builder_timeout(),
+                                   tools=tools))
                 except BuilderToolFault as e:
                     if e.kind == "outside":
                         stop, fault = f"it changed files outside its folder ({e})", e      # P28 (D431)
+                        break
+                    unread += e.kind == "reply"
+                    if unread > 1:      # P146 (D617): one retry with the error, then the workflow stops in plain words
+                        stop = f"its reply could not be written as files, twice ({e})"
                         break
                     evidence = f"- {e}"
                     continue

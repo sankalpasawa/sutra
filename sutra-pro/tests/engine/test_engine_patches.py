@@ -483,7 +483,7 @@ def test_p8_a_hooked_run_pairs_every_turn_start_with_its_finish(j2, make_run, mo
     assert late and set(late) <= {"report.json", "artifacts.json"} and all(n == "record_saved" for n in names[last_status + 1:]), \
         "after the run end hook only the reviewer's thread writes (the host joins it, D179)"
     saved = [c[1] for c in rec.calls if c[0] == "record_saved"]
-    assert saved.index("goal.json") < saved.index("deliverables.json"), "P146 (D625): nothing is planned before the charter"
+    assert saved.index("goal.json") < saved.index("deliverables.json"), "P148 (D625): nothing is planned before the charter"
     open_turn, numbers = None, []
     for c in rec.calls:
         if c[0] == "turn_started":
@@ -512,7 +512,7 @@ def test_p8_the_turn_info_is_complete(j2, make_run, mock_mode):
     run, rec = hooked_run(j2, make_run, mock_mode)
     first = rec.of("turn_started")[0][0]
     assert (first.run_id, first.dept_id, first.task_id) == (BASE_RUN, "web", "tsk_a1b2c3d4e5f6")
-    assert (first.turn_no, first.function, first.kind, first.step, first.cycle, first.stage) == (1, "identity", "intake", 1, 0, None)      # P146 (D625): no type before the charter
+    assert (first.turn_no, first.function, first.kind, first.step, first.cycle, first.stage) == (1, "identity", "intake", 1, 0, None)      # P148 (D625): no type before the charter
     assert first.step_label == "J2.a Enough information to work?" and first.task == "intake"
     assert first.context and all(isinstance(p, tuple) and len(p) == 2 for p in first.context)
     assert [label for label, _ in first.context] == ["chat"]
@@ -612,7 +612,7 @@ def test_p8_call_finished_describes_the_call(j2, make_run, mock_mode):
     mock_mode.bind_atom("a-1234567890-01")
     run, rec = hooked_run(j2, make_run, mock_mode)
     first = rec.of("call_finished")[0][0]
-    assert (first.call_no, first.function, first.step, first.purpose, first.stage) == (1, "identity", 1, "agent_turn", None)      # P146 (D625)
+    assert (first.call_no, first.function, first.step, first.purpose, first.stage) == (1, "identity", 1, "agent_turn", None)      # P148 (D625)
     assert first.reply["reason"] and first.reason == first.reply["reason"] == run.call_log[0]["reason"]
     assert "reason" not in run.call_log[0]["reply"] and set(first.reply) - {"reason"} == set(run.call_log[0]["reply"])
     assert first.inputs == run.call_log[0]["inputs"] and first.model is None and first.tokens is None
@@ -1074,7 +1074,7 @@ def j2_tpl(tmp_path):
 
 
 def test_p7_p146_a_run_template_run_makes_no_planner_call_before_the_charter(j2_tpl, tmp_path, mock_mode):
-    """P146 (D625): a run template's stages are taken as they are; no planner reads the brief for more before the charter, so
+    """P148 (D625): a run template's stages are taken as they are; no planner reads the brief for more before the charter, so
     the first model call of a template run is Identity's intake (before D625 it was the planner's, tagged Adaptation step 2)."""
     port = captured_port()
     mock_mode.configure(port, mock=True, base_tag=base_tag())
@@ -2503,7 +2503,7 @@ def test_p30_intake_prompt_asks_one_item_per_required_behaviour(j2, make_run, mo
     seen = recording(run, monkeypatch, lambda fn: fn in ("identity", "adaptation"))
     say(run, BREW_LAB)
     fmt, task = next((f, t) for fn, f, t in seen if fn == "identity" and '"goal":' in f)
-    assert j2.BEHAVIOUR_RULE in task and '"item_checks"' not in fmt      # P146 (D625): no type yet, so no check in the charter
+    assert j2.BEHAVIOUR_RULE in task and '"item_checks"' not in fmt      # P148 (D625): no type yet, so no check in the charter
     checks = next(f for fn, f, _ in seen if fn == "adaptation" and '"item_checks"' in f)
     assert '"file-exists"' in checks and '"real-run"' not in checks      # Adaptation gives each item its check once it has chosen
     # the type; a page has no runner, so it is never offered a real run (D625)
@@ -5407,7 +5407,7 @@ def test_p46_a_built_file_may_hold_the_real_folder_path(j2ft, tmp_path, monkeypa
     assert not hasattr(j2ft, "real_paths_in") and not hasattr(j2ft, "real_folders") and not hasattr(j2ft.J2Run, "_real_path_leak")
 
 
-# ---- P46 (D452, moved from P44); P146 (D625): Adaptation's choice of the deliverable that is not a type stops the run ----------
+# ---- P46 (D452, moved from P44); P148 (D625): Adaptation's choice of the deliverable that is not a type stops the run ----------
 NOT_JSON = "Here is the plan: (not JSON)"      # made-up text, no model call
 
 

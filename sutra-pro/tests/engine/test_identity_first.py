@@ -1,4 +1,4 @@
-"""P146 (D625): nothing is planned before the charter. Identity writes a type-neutral charter (what is delivered, the documents
+"""P148 (D625): nothing is planned before the charter. Identity writes a type-neutral charter (what is delivered, the documents
 and the sends); Adaptation, after it, chooses the type in one call with no judge, and gives every done-when item its check."""
 import json
 import os
@@ -136,7 +136,7 @@ def test_checks_refused_twice_ask_the_requester(j2ft, tmp_path, monkeypatch):
     monkeypatch.setattr(run, "call", scripted)
     go(run, BRIEF)
     assert run.paused and run.paused["kind"] == "info", run.outcome
-    assert any("could not give a runnable check" in m["text"] for m in run.chat), [(m["who"], m["text"][:90]) for m in run.chat[-4:]]
+    assert any("could not find a way to check" in m["text"] for m in run.chat), [(m["who"], m["text"][:90]) for m in run.chat[-4:]]
     assert not run.workflows
 
 
@@ -348,3 +348,25 @@ def test_a_kept_check_whose_fact_was_replaced_is_given_again(j2ft, tmp_path):
     assert run._facts_still(k, {"facts": ["Open 8am to 6pm"], "done_when": [item]})
     assert not run._facts_still(k, {"facts": ["Open 9am to 6pm"], "done_when": [item]})
     assert run._facts_still({"type": "file-exists", "target": "index.html"}, {"facts": [], "done_when": [item]})
+
+
+# ---- review round 3 (D625)
+def test_a_send_with_no_file_is_dropped_not_kept_waiting(j2ft, tmp_path):
+    """F5: "nothing will be sent" holds: a file named in a later charter does not wake the send up."""
+    run = fresh(j2ft, tmp_path, "", 30)
+    run.request, run.goal, run.mock_deliverables = BRIEF, {"statement": "x", "done_when": ["a", "b", "c"]}, [j2ft.j2_types.page_type()]
+    run._charter_wants({"sends": ["send_email"]})
+    assert run._choose_output() is True and run.plan_sends == [] and run.stages == []
+    run._charter_wants({"documents": [{"file": "summary.md", "why": "w"}]})      # the file, without asking for the send again
+    run._sync_wants()
+    assert run.plan_sends == [] and "send_email" not in run.stages
+    assert any("Ask for the file and the send together" in m["text"] for m in run.chat)
+
+
+def test_what_i_build_names_the_label(j2ft, tmp_path, monkeypatch):
+    """F6: the chat line names the type's label, never its key."""
+    run = fresh(j2ft, tmp_path, "", 31)
+    go(run, BRIEF)
+    line = next(m["text"] for m in run.chat if m["who"] == "adaptation" and m["text"].startswith("What I build"))
+    page = j2ft.j2_types.page_type()
+    assert line.startswith(f"What I build: the {j2ft.j2_types.info(page)['label']}") and f"{page}:" not in line

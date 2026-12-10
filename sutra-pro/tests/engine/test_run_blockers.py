@@ -342,7 +342,7 @@ def texts(run, since=0):
 
 def at_charter_drop(make_run, sends, monkeypatch, **reply):
     """EMAIL's run (the site, then the test email of a written file), paused at charter_drop; the next intake reply carries
-    sends=sends (P146, D625: the sends are Identity's, recorded in its charter; the send stage is made after it). (run, the
+    sends=sends (P148, D625: the sends are Identity's, recorded in its charter; the send stage is made after it). (run, the
     identity prompts)"""
     monkeypatch.setenv("J2_TEST_EMAIL", "me@example.invalid")
     monkeypatch.delenv("J2_SEND_MODE", raising=False)
@@ -364,7 +364,7 @@ def at_charter_drop(make_run, sends, monkeypatch, **reply):
 
 
 def test_p54_a_send_the_charter_drops_is_never_a_stage(make_run, monkeypatch):
-    """P146 (D625): the Requester takes the test email back before work starts: Identity's charter lists no send, so no send
+    """P148 (D625): the Requester takes the test email back before work starts: Identity's charter lists no send, so no send
     stage is made, nothing is sent, and the run ends Done with the site."""
     run, seen = at_charter_drop(make_run, [], monkeypatch, to_requester="MADE UP CLAIM", say="MADE UP CLAIM", to_agents="MADE UP CLAIM")
     say(run, "Keep them. Remove the test email stage.")

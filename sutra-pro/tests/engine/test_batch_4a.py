@@ -20,7 +20,7 @@ def fresh(j2ft, tmp_path, request):
 
 
 def scripted_planner(j2ft, monkeypatch, plan, run=None):
-    """Adaptation's choice of the deliverable after the charter (P146, D625), scripted; every call is counted."""
+    """Adaptation's choice of the deliverable after the charter (P148, D625), scripted; every call is counted."""
     calls = []
     call = run.call
 
@@ -38,7 +38,7 @@ def chartered(run):
     return run
 
 
-# ---- D503 (P81): when the charter does not say what is delivered, Identity asks, the likely choice first (P146, D625: after it)
+# ---- D503 (P81): when the charter does not say what is delivered, Identity asks, the likely choice first (P148, D625: after it)
 def test_p81_an_unclear_deliverable_is_asked_once_and_the_pick_is_built_and_kept_in_the_charter(j2ft, tmp_path, monkeypatch):
     page = j2ft.j2_types.page_type()
     run = chartered(fresh(j2ft, tmp_path, "Something for my clinic's waiting line, about the source of the delays."))
@@ -119,7 +119,7 @@ def test_p147_with_tools_off_a_real_data_plan_gets_no_fault(j2ft):
 
 def test_p147_the_planner_states_needs_real_data_once_per_brief():
     from sutra_app.engine import j2_realization
-    for fmt in (j2_realization.plan_fmt(types=[]), j2_realization.TYPE_FMT):      # P146 (D625): Adaptation's choice after the charter
+    for fmt in (j2_realization.plan_fmt(types=[]), j2_realization.TYPE_FMT):      # P148 (D625): Adaptation's choice after the charter
         assert '"needs_real_data": bool (true when what this brief asks for reads the Requester\'s own accounts or services' in fmt
         assert fmt.count('"needs_real_data"') == 1
 
@@ -148,7 +148,7 @@ def start_page(j2ft, tmp_path, monkeypatch, pick, real=True, tools=True):
 def test_p147_a_start_page_pick_that_cannot_run_is_asked_once_and_keep_keeps_it(j2ft, tmp_path, monkeypatch):
     run, calls, seen = start_page(j2ft, tmp_path, monkeypatch, "documents")
     assert run._choose_output() is None and run.paused["kind"] == "deliverable"
-    assert "on the start page: include it" in calls[0]      # P146 (D625): Adaptation is told of the pick, which is never faulted
+    assert "on the start page: include it" in calls[0]      # P148 (D625): Adaptation is told of the pick, which is never faulted
     q = run.paused["questions"][0]
     notes = j2ft.j2_types.info("documents")["label"]
     assert q["options"][0] == f"Keep the {notes} (documents)" and f"({FT})" in q["options"][1] and len(q["options"]) >= 2
@@ -194,7 +194,7 @@ def test_p147_on_a_fresh_install_a_real_data_brief_makes_a_new_agent_type_and_it
                                            "new": {"label": "Morning digest", "form": "agent"}}]}
         assert not [f for f in j2.j2_realization.deliverable_faults(plan, types) if "needs_real_data" in f]      # the new agent type clears it
         run = chartered(fresh(j2, tmp_path, "Every morning, read my Slack and Gmail and send me a short digest."))
-        scripted_planner(j2, monkeypatch, {k: v for k, v in plan.items() if k != "sends"}, run)      # P146 (D625): after the charter
+        scripted_planner(j2, monkeypatch, {k: v for k, v in plan.items() if k != "sends"}, run)      # P148 (D625): after the charter
         assert run._choose_output() is True and not run.paused and run.output == "morning_digest"
         assert "morning_digest" in t.names() and t.runs(t.info("morning_digest")["form"]) and run.out.get("test_runner")
         assert any(m["text"].startswith("New type morning_digest (Morning digest): made in the agent form") for m in run.chat)

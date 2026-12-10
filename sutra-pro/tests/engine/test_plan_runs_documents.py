@@ -124,7 +124,7 @@ def make_run_ft(j2ft, tmp_path):
 
 
 def planned_docs(j2, make_run, monkeypatch, types, documents=(), sends=(), brief="A brief for Campus Notes."):
-    """A run whose charter (Identity's: P146, D625) names these documents (files) and these sends, and whose offline Adaptation
+    """A run whose charter (Identity's: P148, D625) names these documents (files) and these sends, and whose offline Adaptation
     chooses these deliverables after it."""
     run = make_run()
     run.post("user", brief)
@@ -134,7 +134,7 @@ def planned_docs(j2, make_run, monkeypatch, types, documents=(), sends=(), brief
 
 
 def choose(run):
-    """P146 (D625): nothing is planned before the charter; Adaptation chooses the output after it. True to go on, None when
+    """P148 (D625): nothing is planned before the charter; Adaptation chooses the output after it. True to go on, None when
     the run stopped or waits on the Requester."""
     run._plan_stages()
     run.goal = run.goal or {"statement": run.request, "done_when": ["one", "two", "three"]}
@@ -168,16 +168,20 @@ def test_p56_plan_second_product_noted(j2ft, make_run_ft, monkeypatch):
 
 
 def test_p56_plan_documents_only_tools_off(j2, make_run, monkeypatch):
+    """P146 (D617, SUT-68): with builder tools off a writing-only brief is still planned as the documents product (its builders write through one
+    plain reply each, test_docs_without_tools.py); before, the run stopped here."""
     run = planned_docs(j2, make_run, monkeypatch, ["prd"], documents=["prd.md"])
-    assert choose(run) is None
-    assert "Writing documents needs builder tools; none are available for this run." in texts(run)
+    assert not j2.llm.tools_on()
+    assert choose(run) is True      # P148 (D625): Adaptation's choice after the charter
+    assert run.output == "documents" and [d["file"] for d in run.run_documents] == ["prd.md"]
+    assert not any("needs builder tools" in t for t in texts(run))
     assert not run.doc and run.stages == []
 
 
 def test_p56_plan_send_needs_a_file(j2, make_run, monkeypatch):
     run = planned_docs(j2, make_run, monkeypatch, ["website"], sends=["send_email"])
     choose(run)
-    assert "A send needs a written file to send; nothing will be sent." in texts(run) and run.stages == []
+    assert any("A send needs a written file to send; nothing will be sent." in t for t in texts(run)) and run.stages == []
 
 
 def test_p56_plan_send_after_documents(j2, make_run, monkeypatch):
@@ -274,7 +278,7 @@ def test_p56_agent_run_writes_named_document_inside_folder(j2ft, tmp_path, monke
     monkeypatch.setenv("J2_SANDBOX", "0")
     monkeypatch.setattr(j2ft, "MAX_TURNS", 300)
     run = j2ft.J2Run(run_dir=tmp_path / "runs" / "j2-20261202-090001-7f3a")
-    run.mock_deliverables, run.mock_sends = [FT], []      # P146 (D625): Adaptation's choice, after Identity's charter
+    run.mock_deliverables, run.mock_sends = [FT], []      # P148 (D625): Adaptation's choice, after Identity's charter
     run.mock_documents = [{"file": "prd.md", "why": "the brief asks for a short PRD"}]      # Identity records the document
     say(run, "A script that greets people by name, with a test. Also write a short PRD.", timeout=240)
     assert [d["file"] for d in run.run_documents] == ["prd.md"] and not run.doc and run.output == FT, [(m["who"], m["text"][:100]) for m in run.chat][:12]

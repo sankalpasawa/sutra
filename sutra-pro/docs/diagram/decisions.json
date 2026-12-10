@@ -2862,8 +2862,13 @@
   "anchor": "band:DEPARTMENT RUNTIME"
  },
  {
+  "id": "D617",
+  "label": "tools off: a writing-only brief is still built, one plain reply per attempt whose files code writes after strict path checks (P146)",
+  "anchor": null
+ },
+ {
   "id": "D625",
-  "label": "nothing is planned before the charter; Adaptation chooses the type after it (P146)",
+  "label": "nothing is planned before the charter; Adaptation chooses the type after it (P148)",
   "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

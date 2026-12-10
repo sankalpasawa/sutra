@@ -401,13 +401,13 @@ def test_an_overlay_supersedes_only_the_patch_it_names_and_owns_the_lines_it_rep
     module = vendor_module()
     base = module_edit("P46", "line 5\n", "line 5\nadded a\nadded b\nadded c\n")
     earlier = over("P100", "added a\nadded b\nadded c\n", "over a\nover b\nover c\n")
-    undeclared = over("P146", "over b\n", "new b\n")
+    undeclared = over("P148", "over b\n", "new b\n")
     with pytest.raises(module.VendorError, match="after all edits overlay P100 appears 0 time"):
         module.apply_edits(MINI, (base, earlier, undeclared), name="j2.py")
-    declared = module.Over("P146", "j2.py", "over b\n", "new b\n", supersedes=("P100",))
+    declared = module.Over("P148", "j2.py", "over b\n", "new b\n", supersedes=("P100",))
     text, ranges = module.apply_edits(MINI, (base, earlier, declared), name="j2.py")
     assert text.splitlines()[4:9] == ["line 5", "over a", "new b", "over c", "line 6"]
-    assert ranges["P146"] == [(7, 7)] and ranges["P100"] == [(6, 6), (8, 8)], ranges      # the middle line is P146's alone
-    other = module.Over("P146", "j2.py", "over b\n", "new b\n", supersedes=("P99",))      # naming another patch excuses nothing
+    assert ranges["P148"] == [(7, 7)] and ranges["P100"] == [(6, 6), (8, 8)], ranges      # the middle line is P148's alone
+    other = module.Over("P148", "j2.py", "over b\n", "new b\n", supersedes=("P99",))      # naming another patch excuses nothing
     with pytest.raises(module.VendorError, match="after all edits overlay P100 appears 0 time"):
         module.apply_edits(MINI, (base, earlier, other), name="j2.py")

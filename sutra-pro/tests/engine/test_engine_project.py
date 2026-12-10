@@ -146,7 +146,7 @@ def test_p14_a_single_output_is_never_swapped_for_the_documents_the_brief_names(
         run.request = "update the PRD in the repo and the HLD"
         run.intake = []
         run._plan_stages()
-        run._charter_wants({"documents": [{"file": f, "why": "the brief asks"} for f in files]})      # P146 (D625): Identity's
+        run._charter_wants({"documents": [{"file": f, "why": "the brief asks"} for f in files]})      # P148 (D625): Identity's
         run.goal = {"statement": run.request, "done_when": ["one", "two", "three"]}
         run._choose_output()
         assert not run.stages and run.output == output, output

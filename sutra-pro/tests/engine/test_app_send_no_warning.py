@@ -11,7 +11,7 @@ def test_an_app_that_sends_when_it_runs_gets_no_send_warning_and_no_send_stage(j
     run = j2ft.J2Run(run_dir=tmp_path / "runs" / "j2-20261202-100001-7f3a")
     run.post("user", BRIEF)
     run.request, run.mock_deliverables = BRIEF, [FT]
-    run._charter_wants({"documents": [], "sends": []})      # P146 (D625): Identity's charter lists no send of this run
+    run._charter_wants({"documents": [], "sends": []})      # P148 (D625): Identity's charter lists no send of this run
     run.goal = {"statement": BRIEF, "done_when": ["one", "two", "three"]}
     assert run._choose_output() is True
     said = [str(m.get("text") or "") for m in run.chat]
