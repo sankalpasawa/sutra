@@ -206,7 +206,7 @@ class EventHooks(NullHooks):
             asking = m.get("act") == "ASK_REQUESTER"
             self.writer.emit(say_event(id=m.get("id"), who=m.get("who"), text=m.get("text"), to_user=bool(m.get("to_user")),
                                        act=m.get("act"), pause=m.get("pause"), questions=questions if asking else None,
-                                       next=m.get("next")))
+                                       next=m.get("next"), usd_raise=m.get("usd_raise")))
         self._validate("chat.jsonl", m)
         self.notify()
 

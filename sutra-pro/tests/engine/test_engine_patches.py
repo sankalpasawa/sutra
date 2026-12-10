@@ -1893,6 +1893,14 @@ def test_p26_no_cap_unless_set(usd_j2, tmp_path):
     assert run.usd_limit == 5020
 
 
+def test_p157_an_approved_raise_is_posted_with_its_amounts_so_the_host_raises_the_project_too(usd_j2, tmp_path):
+    """D633 (SUT-79): the raise's line carries {from, to}; the host's say event and the projector read it, never the words."""
+    run = usd_run(usd_j2, tmp_path)
+    run._usd_add(20, "Add $20")
+    line = run.chat[-1]
+    assert line["who"] == "system" and line["usd_raise"] == {"from": 20.0, "to": 40.0}, line
+
+
 USD_Q = {"question": "This run has used $15.40 of $20 (API price). Add $10? So far: $20 approved.",
          "options": ["Add $10 and keep going: you get more of the missing parts built. Or type your own amount", "Finish as it is: you get the site"],
          "budget": [10.0, 0]}

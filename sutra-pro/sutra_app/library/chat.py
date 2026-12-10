@@ -142,6 +142,8 @@ with warnings.catch_warnings():
         playbook_changes: MetaValue = None
         # the test switch J2_FORCE_AUDIT_FAIL: the item number it forced
         forced_test: MetaValue = None
+        # D633 (P157): a dollar raise the Requester approved ({from, to}); the host raises a project's own dollars by as much
+        usd_raise: MetaValue = None
         # run templates, auto-reuse and the content door (J2 1adb8ecd): a line only the humans read, the run template a line
         # is about ({id, selected, of}) and the content door's decision for one section ({workflow, door, rule, section})
         humans_only: MetaValue = None

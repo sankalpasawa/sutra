@@ -5471,7 +5471,8 @@ class J2Run:
         self.usd_limit = new
         self.usd_raises.append({"cycle": self.cycle, "asked": add, "from": old, "to": new, "why": f"the Requester's answer: {answer}"})
         self._event("identity", "usd_raise", f"{fmt_usd(old)} -> {fmt_usd(new)} (asked +{fmt_usd(add)})")
-        self.post("system", f"Budget raised on the Requester's approval: {fmt_usd(old)} -> {fmt_usd(new)} (API price).")
+        self.post("system", f"Budget raised on the Requester's approval: {fmt_usd(old)} -> {fmt_usd(new)} (API price).",
+                  usd_raise={"from": old, "to": new})      # P157 (D633): the host raises a project's own dollars by the same amount
         rate = rate or self._usd_rate()
         got = self._usd_credits(new - max(old, self.usd_used), rate)      # dollars already spent past the limit buy nothing
         if got:
