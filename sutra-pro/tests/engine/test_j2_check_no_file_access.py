@@ -121,7 +121,7 @@ chrome = pytest.mark.skipif(j2_check.find_chrome() is None, reason="no Chrome on
 class Listener:
     """A server that stands for the network (and for the owner's own Sutra server on another loopback port): it records every path it is asked for."""
 
-    def __init__(self, host="127.0.0.1"):
+    def __init__(self, host="0.0.0.0"):      # every address of this machine: the loopback one and the network one
         self.got: list[str] = []
         outer = self
 
@@ -277,13 +277,15 @@ def test_a_page_cannot_reach_any_address_but_its_own(listener):
 
 @chrome
 def test_the_probe_of_the_network_reaches_the_listener_when_the_way_out_is_left_open(listener, monkeypatch):
-    """The control: with the name rule that closes everything but the page's own host taken away, the same page reaches the listener, so the test above could fail."""
+    """The control: with the name rule that closes everything but the page's own host taken away, the same page reaches the listener (by the loopback address and by this machine's network address), so the test above could fail."""
     flags = page_origin.Origin.flags.fget
     monkeypatch.setattr(page_origin.Origin, "flags", property(lambda self: [f for f in flags(self) if "MAP * ~NOTFOUND" not in f] + [f"--host-resolver-rules=MAP {page_origin.HOST} 127.0.0.1:{self.port}"]))
-    page = beacon_page(listener.port, None, v6=False)
+    lan = lan_address()
+    page = beacon_page(listener.port, lan, v6=False)
     j2_check.behavior(page, [{"do": "wait", "ms": 2000}, {"read": "text", "sel": "#out"}])
-    waited(listener, lambda got: any("loopback" in x for x in got))
+    waited(listener, lambda got: any("loopback" in x for x in got) and (lan is None or any(x.startswith("/lan") for x in got)))
     assert any(x.startswith("/loopback") for x in listener.got), listener.got
+    assert lan is None or any(x.startswith("/lan") for x in listener.got), f"the machine's network address answers when the way out is open: {listener.got}"
 
 
 @chrome
