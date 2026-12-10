@@ -2,7 +2,12 @@
 PRD, HLD, LLD and website run of the vendored engine in mock mode (a made-up coffee shop; the heavy files of the run are left out, and `site/prd-v2.md` is one of the
 version copies the engine keeps and the Vault must ignore). Every other Vault test builds its folders from what this file shows the engine writes, so this is the test that
 would notice the two disagreeing: the engine's documents all open with the product's name, carry up to eleven builders each and depend on one another through
-`artifacts.json`, and none of them contains a `[[wikilink]]`."""
+`artifacts.json`, and none of them contains a `[[wikilink]]`.
+
+D591 deleted the document chain (PRD, HLD, LLD) from the engine, so the fixture is now a run an OLD install still holds, and the engine writes no such run any more. It
+still opens: the Vault keeps the type and the chain each row of the run recorded. What it no longer has is a type LABEL for those types, because the label was read from the
+engine's `types.json`, which lists only `website` and `documents` now; the label of a type the engine still has is proved on a `website` row below."""
+import json
 import shutil
 from pathlib import Path
 
@@ -28,8 +33,8 @@ def test_the_four_markdown_files_of_the_engines_run_are_the_notes_and_nothing_el
     corpus = svc.corpus()
     assert sorted(n.rel for n in corpus.notes.values() if n.run == RUN) == ["hld.md", "lld.md", "prd.md", "report.md"], "the version copy in site/ and the JSON records are not notes"
     notes = {n.rel: n for n in corpus.notes.values() if n.run == RUN}
-    assert [(notes[k].type, notes[k].type_label) for k in ("prd.md", "hld.md", "lld.md")] == [("prd", "Website product requirements"), ("hld", "Website high-level design"),
-                                                                                              ("lld", "Website low-level design")]
+    assert [(notes[k].type, notes[k].type_label) for k in ("prd.md", "hld.md", "lld.md")] == [("prd", None), ("hld", None), ("lld", None)], \
+        "the types the rows recorded are kept; their labels ('Website product requirements', ...) came from types.json entries D591 deleted, so a run of the old chain has none"
     assert notes["report.md"].type is None, "the run report is a record, not a document type"
     assert [(notes[k].agent, len(notes[k].agents)) for k in ("prd.md", "hld.md", "lld.md")] == [("W-11", 11), ("W-17", 6), ("W-22", 5)], "the latest writer and every writer, as the engine recorded them"
 
@@ -59,7 +64,8 @@ def test_the_requirement_chain_the_engine_recorded_is_the_graph_the_vault_draws(
 
 def test_a_real_documents_text_is_served_whole_and_found_by_search_and_by_a_bare_name(svc):
     doc = svc.doc(f"{BASE}/prd.md")
-    assert doc["content"] == (FIXTURE / "prd.md").read_text(encoding="utf-8") and doc["frontmatter"]["type_label"] == "Website product requirements"
+    assert doc["content"] == (FIXTURE / "prd.md").read_text(encoding="utf-8") and doc["frontmatter"]["type"] == "prd"
+    assert "type_label" not in doc["frontmatter"], "the label of the deleted PRD type is gone, and a note with no label carries no `type_label` key (an empty one is dropped)"
     assert doc["filing"]["agent"] == {"name": "W-11", "agents": [f"W-{i}" for i in range(1, 12)]}
     found = svc.search("coffee lovers")
     assert any(d["path"] == f"{BASE}/prd.md" for d in found["documents"]) and all(d["snippet"]["ranges"] for d in found["documents"] if d["path"].endswith("prd.md"))
@@ -71,3 +77,19 @@ def test_a_real_documents_text_is_served_whole_and_found_by_search_and_by_a_bare
     assert svc.corpus().note(f"{BASE}/site/prd-v2.md") is None, "the engine's version copy is no note, and so no path can reach it"
     with pytest.raises(Exception):
         svc.doc(f"{BASE}/site/prd-v2.md")
+
+
+def test_a_document_of_a_type_the_engine_still_has_is_labelled_by_the_engine(svc, settings):
+    """What the PRD rows proved before D591, proved on a `website` row: the label of a markdown note is the label the engine's own types.json gives its type, whether it is read
+    from the corpus, from the note's page (`doc`) or from the tree. The row is added to the copy of the engine's run (the fixture itself is not touched)."""
+    run = settings.data_dir / "departments" / "web" / "runs" / RUN
+    (run / "pages.md").write_text("# Pages\n\nThe site map of the coffee shop.\n", encoding="utf-8")
+    record = json.loads((run / "artifacts.json").read_text(encoding="utf-8"))
+    record["rows"].append({"name": "Website", "type": "website", "kind": "type", "form": "page", "file": "pages.md", "workflows": ["W-1"], "workflow": "W-1", "depends_on": []})
+    (run / "artifacts.json").write_text(json.dumps(record), encoding="utf-8")
+    note = svc.corpus().note(f"{BASE}/pages.md")
+    assert (note.type, note.type_label) == ("website", "Website")
+    assert svc.doc(f"{BASE}/pages.md")["frontmatter"]["type"] == "website" and svc.doc(f"{BASE}/pages.md")["frontmatter"]["type_label"] == "Website"
+    row = next(d for d in svc.tree()["departments"][0]["runs"][0]["docs"] if d["path"] == f"{BASE}/pages.md")
+    assert (row["type"], row["type_label"]) == ("website", "Website")
+    assert svc.corpus().note(f"{BASE}/prd.md").type_label is None, "while the old chain's documents of the same run keep no label"

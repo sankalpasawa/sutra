@@ -54,7 +54,7 @@ log = logging.getLogger("sutra.library")
 RECORD_MODES: Final = ("log", "strict")
 MAX_WARNINGS_SHOWN: Final = 3        # violations a log-mode warning names; the rest is counted
 ARTIFACT_SCHEMA: Final = "artifact-schema/1"    # the "schema" key of <kind>.json (J2 j2_artifact_models.SCHEMA)
-REUSE_SCHEMA: Final = "artifact-reuse/1"        # the "schema" key of reuse.json (J2 j2_artifact_lib.SCHEMA, the content door)
+REUSE_SCHEMA: Final = "artifact-reuse/1"        # the "schema" key of reuse.json (the content door of J2, deleted in D591: a run made before then holds one)
 MAX_LIST: Final = 5000               # rows of a list file (workflows, audits, conflicts, conditions, chain, change)
 
 Text = Annotated[str, StringConstraints(max_length=100_000)]
@@ -191,7 +191,7 @@ class ArtifactData(Value):
 
 class ReuseSource(Value):
     """The section a content-door decision points at: the source run and its workflow, the sha of the served data, the template
-    it was made with, and what the source stage's audit and receipts said (J2 `j2_artifact_lib.door`)."""
+    it was made with, and what the source stage's audit and receipts said (the content door of J2, deleted in D591)."""
 
     run: Short
     workflow: Short
@@ -225,8 +225,8 @@ class ReuseDecision(Value):
 
 
 class ArtifactReuse(Value):
-    """reuse.json: the content door's decisions for a run (`artifact-reuse/1`), written only when J2_ARTIFACT_LIBRARY is on. `schema`
-    is checked and not stored; `to_json()` puts it back."""
+    """reuse.json: the content door's decisions for a run (`artifact-reuse/1`). No run writes it since D591 deleted the door; a run made before
+    then holds one, and this model reads it. `schema` is checked and not stored; `to_json()` puts it back."""
 
     library: Annotated[str, StringConstraints(min_length=1, max_length=1000)]
     runs: Annotated[str, StringConstraints(min_length=1, max_length=1000)]

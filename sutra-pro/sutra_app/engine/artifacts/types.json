@@ -1,21 +1,11 @@
 {
-  "_note": "Artifact types, step 1. j2.py's flow does not read this file; tests/test files compare it with the Python it mirrors (prd/hld/lld/website) and the Artifacts tab reads it. kind type = a deliverable the department builds; kind record = evidence the run keeps. A file with * lists every match. Regexes are case-insensitive.",
+  "_note": "Artifact types, step 1. j2.py's flow does not read this file; tests/test files compare it with the Python it mirrors (website) and the Artifacts tab reads it. kind type = a deliverable the department builds; kind record = evidence the run keeps. A file with * lists every match. Regexes are case-insensitive.",
   "schema": "artifact-types/1",
   "builder_tools": {"_note": "Claude's built-in tools, given to every builder in its own folder (a form may set its own tools and allow). builder: the guidance every builder with tools gets; atom_rules: what Adaptation's atom rules add for every form when builders have tools (missing capabilities); real_run: what they add for a form with a test runner (running a build for real, step 7); folder: the run's output folder for a form that names none. tools: the CLI tool list; allow: its permission rules; WebFetch(domain:*) also opens the sandbox's network to any host when J2_SANDBOX=1, where reads stay fenced to the folder (llm.cli_settings); without the sandbox (the default) the rules are the only limit.",
     "tools": ["Read", "Write", "Edit", "Glob", "Grep", "Bash", "WebSearch", "WebFetch"],
     "allow": ["Read", "Write", "Edit", "Glob", "Grep", "Bash", "WebSearch", "WebFetch", "WebFetch(domain:*)"],
     "builder": "templates/builder.md", "atom_rules": "templates/atom_rules.md", "real_run": "artifacts/real_run.md", "folder": "out"},
   "site_words": "\\b(?:web\\s?)?sites?\\b|\\bweb\\s?pages?\\b|\\blanding\\s+page\\b",
-  "groups": {
-    "design-docs": {
-      "pattern": "\\bdesign\\s+(?:docs?|documents?|documentation)\\b|\\bfull\\s+documentation\\b",
-      "members": [
-        "prd",
-        "hld",
-        "lld"
-      ]
-    }
-  },
   "expect_kinds": {"section": "element-count", "element": "element-count", "facts": "facts-present", "file": "file-exists", "test": "named-test", "tap": "tap-targets", "heading": "heading-present", "ids": "ids-unique", "behavior": "behavior-steps"},
   "forms": {
     "_note": "How each form is built and checked, defined once. advisory_checks: check types whose failure is a warning on the result, never a gate (a website's browser checks, a document's section checks). A type names its form; every field it leaves out comes from here ({name}, {label}, {noun} and {sections} are filled from the type; {practice} is the form's practice_rule for a type whose recommended_practice is true, else empty). output: what a form makes, \"file\" (one file) or \"folder\" (a folder of files its builder writes with the tools the form declares: tools is the CLI tool list, allow its permission rules, test_runner the command a test is run with, {target} the test file; J2_AGENT_TOOLS=1 only). browser_checks: the check types code runs in headless Chrome (the plan format lists the others; the atom rules describe these). cost.item_parts: the kinds of done-when item (part: the rate-card part it costs at least; about: what Identity reads to tag each item at J2.a; default: the kind of an untagged item; mock_words: the mock Identity's tagging only). expect_kinds: an expected-output kind -> the check type that verifies it.",
@@ -38,8 +28,7 @@
       "ready": "Your document is ready.",
       "cost": {"card": "rates_prd", "section_part": "doc_section",
                "item_parts": [{"part": "requirements_section", "about": "an item about the requirements, the components, or the pages and sections", "mock_words": "requirement|components?\\b|pages and sections"}, {"part": "doc_section", "about": "any other section of the document", "default": true}]},
-      "workflow": {"template": "doc-sections", "refs": "^{name}\\.md(#|$)"},
-      "mock": {"charter": "mock_form_charter", "section": "mock_form_section", "atom": {}}
+      "workflow": {"template": "doc-sections", "refs": "^{name}\\.md(#|$)"}
     },
     "agent": {
       "about": "a folder of files a builder writes and runs with its tools (code, scripts, configs), with a test it runs",
@@ -79,164 +68,6 @@
   },
   "types": [
     {
-      "name": "prd",
-      "kind": "type",
-      "label": "Website product requirements",
-      "tag": "PRD",
-      "color": "--prd",
-      "form": "document",
-      "template": "templates/prd/generic.json",
-      "file": "prd.md",
-      "export": "docx",
-      "output_label": "PRD document",
-      "noun": "PRD",
-      "rubric": [
-        {"id": "D-1", "text": "Every requirement is specific and testable"},
-        {"id": "D-2", "text": "Goals and success metrics are measurable"},
-        {"id": "D-3", "text": "Users and problem are consistent with the requirements"},
-        {"id": "D-4", "text": "Out of scope is explicit"},
-        {"id": "D-5", "text": "No invented facts: every fact comes from the brief or the Requester's answers, or is labelled \"Assumption:\"; the evidence quotes each unlabelled claim not in the brief{practice}"}
-      ],
-      "check_types": ["facts-present", "heading-present", "section-not-empty", "ids-unique"],
-      "done": "Done: the PRD is workable. Every done-when item, rubric item and necessary condition passes.",
-      "builder": "templates/prd/builder.md",
-      "intake": "templates/prd/intake.md",
-      "charter_format": "templates/prd/charter.txt",
-      "atom_rules": "templates/prd/atom_rules.md",
-      "mock": {"charter": "mock_prd_charter", "section": "mock_doc_section", "atom": "mock_doc_atom"},
-      "deliverable": true,
-      "triggers": [
-        "\\bPRDs?\\b|\\bproduct\\s+requirements?\\b"
-      ],
-      "groups": [
-        "design-docs"
-      ],
-      "depends_on": [],
-      "conditions": "prd.json",
-      "workflow": {
-        "template": "doc-sections",
-        "refs": "^prd\\.md(#|$)"
-      },
-      "cost": {
-        "card": "rates_prd",
-        "section_part": "doc_section",
-        "section_parts": {
-          "Requirements": "requirements_section"
-        },
-        "parts": {
-          "doc_section": 5,
-          "requirements_section": 1
-        }
-      }
-    },
-    {
-      "name": "hld",
-      "kind": "type",
-      "label": "Website high-level design",
-      "tag": "HLD",
-      "color": "--hld",
-      "form": "document",
-      "template": "templates/hld/generic.json",
-      "file": "hld.md",
-      "export": "docx",
-      "output_label": "HLD document",
-      "noun": "HLD",
-      "rubric": [
-        {"id": "D-1", "text": "Every component has one clear responsibility"},
-        {"id": "D-2", "text": "The data flow names every form and integration the pages need"},
-        {"id": "D-3", "text": "Hosting, deployment and risks are explicit"},
-        {"id": "D-4", "text": "Consistent with the PRD: every requirement has a component"},
-        {"id": "D-5", "text": "No invented facts: every fact comes from the brief or the Requester's answers or the PRD, or is labelled \"Assumption:\"; the evidence quotes each unlabelled claim not in them"}
-      ],
-      "check_types": ["facts-present", "heading-present", "section-not-empty", "ids-unique"],
-      "done": "Done: the HLD is workable. Every done-when item, rubric item and necessary condition passes.",
-      "builder": "templates/hld/builder.md",
-      "intake": "templates/hld/intake.md",
-      "charter_format": "templates/hld/charter.txt",
-      "atom_rules": "templates/hld/atom_rules.md",
-      "mock": {"charter": "mock_prd_charter", "section": "mock_hld_section", "atom": {"Components": "C"}},
-      "deliverable": true,
-      "triggers": [
-        "\\bHLDs?\\b|\\bhigh[- ]level\\s+design\\b|\\barchitecture\\s+overview\\b"
-      ],
-      "groups": [
-        "design-docs"
-      ],
-      "depends_on": [
-        "prd"
-      ],
-      "conditions": "hld.json",
-      "workflow": {
-        "template": "doc-sections",
-        "refs": "^hld\\.md(#|$)"
-      },
-      "cost": {
-        "card": "rates_prd",
-        "section_part": "doc_section",
-        "section_parts": {
-          "Components": "requirements_section"
-        },
-        "parts": {
-          "doc_section": 5,
-          "requirements_section": 1
-        }
-      }
-    },
-    {
-      "name": "lld",
-      "kind": "type",
-      "label": "Website low-level design",
-      "tag": "LLD",
-      "color": "--lld",
-      "form": "document",
-      "template": "templates/lld/generic.json",
-      "file": "lld.md",
-      "export": "docx",
-      "output_label": "LLD document",
-      "noun": "LLD",
-      "rubric": [
-        {"id": "D-1", "text": "Every page section has an id and implements at least one component"},
-        {"id": "D-2", "text": "Every interactive element has a selector, a trigger and a behaviour"},
-        {"id": "D-3", "text": "Every form field has a type, a required flag and a validation rule"},
-        {"id": "D-4", "text": "Consistent with the HLD: every component is built by a section"},
-        {"id": "D-5", "text": "No invented facts: every fact comes from the brief or the Requester's answers or the earlier documents, or is labelled \"Assumption:\"; the evidence quotes each unlabelled claim"}
-      ],
-      "check_types": ["facts-present", "heading-present", "section-not-empty", "ids-unique"],
-      "done": "Done: the LLD is workable. Every done-when item, rubric item and necessary condition passes.",
-      "builder": "templates/lld/builder.md",
-      "intake": "templates/lld/intake.md",
-      "charter_format": "templates/lld/charter.txt",
-      "atom_rules": "templates/lld/atom_rules.md",
-      "mock": {"charter": "mock_prd_charter", "section": "mock_lld_section", "atom": {"Pages and sections": "S", "Interactive elements": "E", "Form fields": "F"}},
-      "deliverable": true,
-      "triggers": [
-        "\\bLLDs?\\b|\\blow[- ]level\\s+design\\b|\\bdetailed\\s+design\\b"
-      ],
-      "groups": [
-        "design-docs"
-      ],
-      "depends_on": [
-        "prd",
-        "hld"
-      ],
-      "conditions": "lld.json",
-      "workflow": {
-        "template": "doc-sections",
-        "refs": "^lld\\.md(#|$)"
-      },
-      "cost": {
-        "card": "rates_prd",
-        "section_part": "doc_section",
-        "section_parts": {
-          "Pages and sections": "requirements_section"
-        },
-        "parts": {
-          "doc_section": 4,
-          "requirements_section": 1
-        }
-      }
-    },
-    {
       "name": "website",
       "kind": "type",
       "label": "Website",
@@ -264,10 +95,7 @@
       "triggers": [],
       "also_when": "site-words",
       "groups": [],
-      "depends_on": [
-        "hld",
-        "lld"
-      ],
+      "depends_on": [],
       "conditions": "website.json",
       "workflow": {
         "template": "site-parts",
@@ -283,11 +111,7 @@
         }
       }
     },
-    {"name": "business_report", "kind": "type", "label": "Report", "tag": "Report", "color": "--other", "form": "document", "template": "templates/business_report/generic.json", "file": "business_report.md", "noun": "report", "deliverable": true, "triggers": ["\\b(?:sales|monthly|weekly|quarterly|annual|business|status|progress)\\s+report\\b|\\breport\\s+on\\b"], "groups": [], "depends_on": []},
     {"name": "documents", "kind": "type", "label": "Documents", "tag": "Documents", "color": "--other", "form": "notes", "noun": "documents", "deliverable": true, "triggers": [], "groups": [], "depends_on": [], "_note": "P56 (D472): the product of a brief that asks only for writing; its files are the documents the plan names"},
-    {"name": "agent_prd", "kind": "type", "label": "Agent product requirements", "tag": "Agent PRD", "color": "--other", "form": "document", "template": "templates/agent_prd/generic.json", "file": "agent_prd.md", "export": "docx", "output_label": "Agent PRD document", "noun": "agent PRD", "rubric": [{"id": "D-1", "text": "Every requirement is one checkable behaviour with its acceptance and how it is checked"}, {"id": "D-2", "text": "Every action the agent may take on an outside system is in the authority table, with read or write and who approves it"}, {"id": "D-3", "text": "Every must-never-do item of the charter is a rule with a pass/fail check"}, {"id": "D-4", "text": "The trigger says when a unit of work starts and what one unit reads"}, {"id": "D-5", "text": "No invented facts: every fact comes from the brief or the Requester's answers, or is labelled \"Assumption:\"; the evidence quotes each unlabelled claim not in them"}], "check_types": ["facts-present", "heading-present", "section-not-empty", "ids-unique"], "done": "Done: the agent PRD is workable. Every done-when item, rubric item and necessary condition passes.", "builder": "templates/agent_prd/builder.md", "intake": "templates/agent_prd/intake.md", "charter_format": "templates/agent_prd/charter.txt", "atom_rules": "templates/agent_prd/atom_rules.md", "deliverable": true, "triggers": ["\\bagent\\s+(?:PRDs?|product\\s+requirements?)\\b"], "groups": [], "depends_on": [], "conditions": "agent_prd.json", "workflow": {"template": "doc-sections", "refs": "^agent_prd\\.md(#|$)"}, "cost": {"card": "rates_prd", "section_part": "doc_section", "section_parts": {"Requirements": "requirements_section", "Actions and authority": "requirements_section"}, "parts": {"doc_section": 14, "requirements_section": 2}}},
-    {"name": "agent_hld", "kind": "type", "label": "Agent high-level design", "tag": "Agent HLD", "color": "--other", "form": "document", "template": "templates/agent_hld/generic.json", "file": "agent_hld.md", "export": "docx", "output_label": "Agent HLD document", "noun": "agent HLD", "rubric": [{"id": "D-1", "text": "The run shape is the lowest level that works, and the design says why nothing simpler does"}, {"id": "D-2", "text": "Every component has one clear responsibility, and every tool component performs an action of the agent PRD"}, {"id": "D-3", "text": "Consistent with the agent PRD: every requirement has a component"}, {"id": "D-4", "text": "Safety names a structural control when the agent reads untrusted input, reads private data and acts outside its folder"}, {"id": "D-5", "text": "No invented facts: every fact comes from the brief or the Requester's answers or the agent PRD, or is labelled \"Assumption:\"; the evidence quotes each unlabelled claim not in them"}], "check_types": ["facts-present", "heading-present", "section-not-empty", "ids-unique"], "done": "Done: the agent HLD is workable. Every done-when item, rubric item and necessary condition passes.", "builder": "templates/agent_hld/builder.md", "intake": "templates/agent_hld/intake.md", "charter_format": "templates/agent_hld/charter.txt", "atom_rules": "templates/agent_hld/atom_rules.md", "deliverable": true, "triggers": ["\\bagent\\s+(?:HLDs?|high[- ]level\\s+design|architecture)\\b"], "groups": [], "depends_on": ["agent_prd"], "conditions": "agent_hld.json", "workflow": {"template": "doc-sections", "refs": "^agent_hld\\.md(#|$)"}, "cost": {"card": "rates_prd", "section_part": "doc_section", "section_parts": {"Components": "requirements_section"}, "parts": {"doc_section": 8, "requirements_section": 1}}},
-    {"name": "agent_lld", "kind": "type", "label": "Agent low-level design", "tag": "Agent LLD", "color": "--other", "form": "document", "template": "templates/agent_lld/generic.json", "file": "agent_lld.md", "export": "docx", "output_label": "Agent LLD document", "noun": "agent LLD", "rubric": [{"id": "D-1", "text": "Every tool has a contract: what it takes, what it returns and what it does on error"}, {"id": "D-2", "text": "The limits are numbers, and say what happens when one is reached"}, {"id": "D-3", "text": "Every agent PRD requirement is covered by a test, and every must-never-do rule is stated by a file and proved by a test"}, {"id": "D-4", "text": "The builder can write the agent from this document alone: every file, prompt and setting is named"}, {"id": "D-5", "text": "No invented facts: every fact comes from the brief or the Requester's answers or the earlier documents, or is labelled \"Assumption:\"; the evidence quotes each unlabelled claim not in them"}], "check_types": ["facts-present", "heading-present", "section-not-empty", "ids-unique"], "done": "Done: the agent LLD is workable. Every done-when item, rubric item and necessary condition passes.", "builder": "templates/agent_lld/builder.md", "intake": "templates/agent_lld/intake.md", "charter_format": "templates/agent_lld/charter.txt", "atom_rules": "templates/agent_lld/atom_rules.md", "deliverable": true, "triggers": ["\\bagent\\s+(?:LLDs?|low[- ]level\\s+design|detailed\\s+design)\\b"], "groups": [], "depends_on": ["agent_prd", "agent_hld"], "conditions": "agent_lld.json", "workflow": {"template": "doc-sections", "refs": "^agent_lld\\.md(#|$)"}, "cost": {"card": "rates_prd", "section_part": "doc_section", "section_parts": {"Tests": "requirements_section"}, "parts": {"doc_section": 6, "requirements_section": 1}}},
     {
       "name": "screenshots",
       "kind": "record",

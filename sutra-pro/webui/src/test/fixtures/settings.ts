@@ -224,7 +224,6 @@ const ENGINE_DEFAULTS: Record<string, EngineValue> = {
   template_library: false,
   run_templates: false,
   auto_reuse: false,
-  artifact_library: false,
   send_mode: 'dry-run',
   send_cap: 10,
   milestone_emails: false,
@@ -276,7 +275,6 @@ export function wireEngineSettings(scope: string): EngineSettings {
     output_types: [
       { name: 'website', label: 'Website', form: 'page', pin: true },
       { name: 'documents', label: 'Documents', form: 'notes', pin: true },
-      { name: 'business_report', label: 'Report', form: 'document', pin: false },
     ],
   }
 }

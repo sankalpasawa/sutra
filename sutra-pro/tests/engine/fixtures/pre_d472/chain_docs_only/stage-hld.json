@@ -1,0 +1,385 @@
+{
+  "stage": "hld",
+  "goal": {
+    "product_name": "Brew Lab",
+    "users": "coffee lovers and office staff",
+    "audience": "coffee lovers and office staff",
+    "problem": "people can't see the menu or order ahead",
+    "features": [
+      "see the menu with prices",
+      "pre-order a coffee",
+      "find the shop",
+      "read the opening hours"
+    ],
+    "user_groups": [
+      {
+        "name": "coffee lovers",
+        "actions": [
+          "see the menu with prices",
+          "pre-order a coffee",
+          "find the shop",
+          "read the opening hours"
+        ]
+      },
+      {
+        "name": "office staff",
+        "actions": []
+      }
+    ],
+    "constraints": [
+      "one page only"
+    ],
+    "success_measures": [
+      "30 pre-orders per week"
+    ],
+    "statement": "An HLD for Brew Lab",
+    "site_name": "Brew Lab",
+    "business_type": "hld",
+    "facts": [
+      "Brew Lab"
+    ],
+    "standards": [
+      "Every item traceable to the PRD"
+    ],
+    "rules": [
+      "No invented facts"
+    ],
+    "done_when": [
+      "The Purpose and scope section is written for Brew Lab",
+      "The Pages section is written for Brew Lab",
+      "The Components section is written for Brew Lab, and names every requirement (R1, R2, R3, R4) it covers",
+      "The Data flow section is written for Brew Lab",
+      "The Hosting and deployment section is written for Brew Lab",
+      "The Risks section is written for Brew Lab"
+    ],
+    "item_kinds": {
+      "The Purpose and scope section is written for Brew Lab": "doc_section",
+      "The Pages section is written for Brew Lab": "doc_section",
+      "The Components section is written for Brew Lab, and names every requirement (R1, R2, R3, R4) it covers": "requirements_section",
+      "The Data flow section is written for Brew Lab": "doc_section",
+      "The Hosting and deployment section is written for Brew Lab": "doc_section",
+      "The Risks section is written for Brew Lab": "doc_section"
+    },
+    "item_checks": {
+      "The Purpose and scope section is written for Brew Lab": {
+        "type": "section-not-empty",
+        "target": "Purpose and scope",
+        "expect": 1
+      },
+      "The Pages section is written for Brew Lab": {
+        "type": "section-not-empty",
+        "target": "Pages",
+        "expect": 1
+      },
+      "The Components section is written for Brew Lab, and names every requirement (R1, R2, R3, R4) it covers": {
+        "type": "section-not-empty",
+        "target": "Components",
+        "expect": 1
+      },
+      "The Data flow section is written for Brew Lab": {
+        "type": "section-not-empty",
+        "target": "Data flow",
+        "expect": 1
+      },
+      "The Hosting and deployment section is written for Brew Lab": {
+        "type": "section-not-empty",
+        "target": "Hosting and deployment",
+        "expect": 1
+      },
+      "The Risks section is written for Brew Lab": {
+        "type": "section-not-empty",
+        "target": "Risks",
+        "expect": 1
+      }
+    },
+    "to_be_confirmed": [],
+    "dropped_from_brief": [],
+    "visitor_needs": [],
+    "chain": {
+      "prd": {
+        "kind": "prd",
+        "requirements": [
+          {
+            "id": "R1",
+            "text": "Coffee lovers can see the menu with prices"
+          },
+          {
+            "id": "R2",
+            "text": "Coffee lovers can pre-order a coffee"
+          },
+          {
+            "id": "R3",
+            "text": "Coffee lovers can find the shop"
+          },
+          {
+            "id": "R4",
+            "text": "Coffee lovers can read the opening hours"
+          }
+        ]
+      },
+      "prd_ids": [
+        "R1",
+        "R2",
+        "R3",
+        "R4"
+      ],
+      "hld_ids": []
+    },
+    "charter_items": [
+      "The Purpose and scope section is written for Brew Lab",
+      "The Pages section is written for Brew Lab",
+      "The Components section is written for Brew Lab, and names every requirement (R1, R2, R3, R4) it covers",
+      "The Data flow section is written for Brew Lab",
+      "The Hosting and deployment section is written for Brew Lab",
+      "The Risks section is written for Brew Lab"
+    ],
+    "core_items": [
+      "The Purpose and scope section is written for Brew Lab",
+      "The Pages section is written for Brew Lab",
+      "The Components section is written for Brew Lab, and names every requirement (R1, R2, R3, R4) it covers",
+      "The Data flow section is written for Brew Lab",
+      "The Hosting and deployment section is written for Brew Lab",
+      "The Risks section is written for Brew Lab"
+    ]
+  },
+  "audits": [
+    {
+      "cycle": 2,
+      "version": 6,
+      "results": [
+        {
+          "id": "F-1",
+          "criterion": "The Purpose and scope section is written for Brew Lab",
+          "verdict": "PASS",
+          "note": "Purpose and scope: 24 words",
+          "severity": "low",
+          "confidence": "high",
+          "needs_requester_fact": null,
+          "item": 1,
+          "pass": true
+        },
+        {
+          "id": "F-2",
+          "criterion": "The Pages section is written for Brew Lab",
+          "verdict": "PASS",
+          "note": "Pages: 14 words",
+          "severity": "low",
+          "confidence": "high",
+          "needs_requester_fact": null,
+          "item": 2,
+          "pass": true
+        },
+        {
+          "id": "F-3",
+          "criterion": "The Components section is written for Brew Lab, and names every requirement (R1, R2, R3, R4) it covers",
+          "verdict": "PASS",
+          "note": "Components: 56 words",
+          "severity": "low",
+          "confidence": "high",
+          "needs_requester_fact": null,
+          "item": 3,
+          "pass": true
+        },
+        {
+          "id": "F-4",
+          "criterion": "The Data flow section is written for Brew Lab",
+          "verdict": "PASS",
+          "note": "Data flow: 26 words",
+          "severity": "low",
+          "confidence": "high",
+          "needs_requester_fact": null,
+          "item": 4,
+          "pass": true
+        },
+        {
+          "id": "F-5",
+          "criterion": "The Hosting and deployment section is written for Brew Lab",
+          "verdict": "PASS",
+          "note": "Hosting and deployment: 19 words",
+          "severity": "low",
+          "confidence": "high",
+          "needs_requester_fact": null,
+          "item": 5,
+          "pass": true
+        },
+        {
+          "id": "F-6",
+          "criterion": "The Risks section is written for Brew Lab",
+          "verdict": "PASS",
+          "note": "Risks: 33 words",
+          "severity": "low",
+          "confidence": "high",
+          "needs_requester_fact": null,
+          "item": 6,
+          "pass": true
+        }
+      ],
+      "extra_issues": [],
+      "rubric": [
+        {
+          "id": "D-1",
+          "item": "D-1",
+          "criterion": "Every component has one clear responsibility",
+          "verdict": "PASS",
+          "note": "Mock: read from the text",
+          "rubric": true,
+          "severity": "medium",
+          "pass": true
+        },
+        {
+          "id": "D-2",
+          "item": "D-2",
+          "criterion": "The data flow names every form and integration the pages need",
+          "verdict": "PASS",
+          "note": "Mock: read from the text",
+          "rubric": true,
+          "severity": "medium",
+          "pass": true
+        },
+        {
+          "id": "D-3",
+          "item": "D-3",
+          "criterion": "Hosting, deployment and risks are explicit",
+          "verdict": "PASS",
+          "note": "Mock: read from the text",
+          "rubric": true,
+          "severity": "medium",
+          "pass": true
+        },
+        {
+          "id": "D-4",
+          "item": "D-4",
+          "criterion": "Consistent with the PRD: every requirement has a component",
+          "verdict": "PASS",
+          "note": "Mock: read from the text",
+          "rubric": true,
+          "severity": "medium",
+          "pass": true
+        },
+        {
+          "id": "D-5",
+          "item": "D-5",
+          "criterion": "No invented facts: every fact comes from the brief or the Requester's answers or the PRD, or is labelled \"Assumption:\"; the evidence quotes each unlabelled claim not in them",
+          "verdict": "PASS",
+          "note": "Mock: read from the text",
+          "rubric": true,
+          "severity": "medium",
+          "pass": true
+        }
+      ],
+      "mechanical": {},
+      "screenshot": null,
+      "all_pass": true,
+      "output": "hld",
+      "conditions": [
+        {
+          "id": "H1",
+          "text": "All six sections are present and not empty",
+          "check": "sections-present",
+          "met": true,
+          "evidence": "all 6 sections present, none empty"
+        },
+        {
+          "id": "H2",
+          "text": "Section headings are unique",
+          "check": "headings-unique",
+          "met": true,
+          "evidence": "6 section headings, all unique"
+        },
+        {
+          "id": "H3",
+          "text": "Components have unique sequential ids (C1, C2, ...)",
+          "check": "ids-sequential",
+          "met": true,
+          "evidence": "C1 to C4, unique and in order"
+        },
+        {
+          "id": "H4",
+          "text": "Every PRD requirement appears in an HLD component",
+          "check": "chain-ids",
+          "met": true,
+          "evidence": "each of R1, R2, R3, R4 appears in Components"
+        },
+        {
+          "id": "H5",
+          "text": "No invented facts: every number, email and proper name comes from the charter, the Requester's answers or the PRD, or sits in an Assumption: line",
+          "check": "no-invented-facts",
+          "met": true,
+          "evidence": "every number, email and proper name comes from the charter or the Requester's answers, or sits in an Assumption: line",
+          "severity": "warn",
+          "assumptions": []
+        },
+        {
+          "id": "H6",
+          "text": "Nothing is \"to be confirmed\"",
+          "check": "nothing-to-be-confirmed",
+          "met": true,
+          "evidence": "nothing to be confirmed"
+        },
+        {
+          "id": "H7",
+          "text": "Every brief fact appears exactly",
+          "check": "facts-present-all",
+          "met": true,
+          "evidence": "the charter marks no facts that must appear exactly",
+          "severity": "warn"
+        },
+        {
+          "id": "H8",
+          "text": "Each component states its responsibility",
+          "check": "components-have-responsibility",
+          "met": true,
+          "evidence": "each of the 4 component(s) states its responsibility",
+          "severity": "warn"
+        }
+      ],
+      "read": "Read hld.md v6: Purpose and scope (24 words); Pages (14 words); Components (56 words); Data flow (26 words); Hosting and deployment (19 words); Risks (33 words)"
+    }
+  ],
+  "sections": {
+    "W-12": {
+      "owner": "W-12",
+      "head": "",
+      "body": "## Purpose and scope\n\nBrew Lab solves this: people can't see the menu or order ahead. This design covers every requirement in the PRD and nothing else.",
+      "workflow": "Write Purpose and scope"
+    },
+    "W-13": {
+      "owner": "W-13",
+      "head": "",
+      "body": "## Pages\n\n- The product is one page, index.html, with one section for each component below.",
+      "workflow": "Write Pages"
+    },
+    "W-14": {
+      "owner": "W-14",
+      "head": "",
+      "body": "## Components\n\n- **C1** see the menu with prices: builds and shows see the menu with prices. Covers R1.\n- **C2** pre-order a coffee: builds and shows pre-order a coffee. Covers R2.\n- **C3** find the shop: builds and shows find the shop. Covers R3.\n- **C4** read the opening hours: builds and shows read the opening hours. Covers R4.",
+      "workflow": "Write Components"
+    },
+    "W-15": {
+      "owner": "W-15",
+      "head": "",
+      "body": "## Data flow\n\n- Forms send what visitors type to the site owner by email; nothing is stored in the page.\n- No outside service is called when the page loads.",
+      "workflow": "Write Data flow"
+    },
+    "W-16": {
+      "owner": "W-16",
+      "head": "",
+      "body": "## Hosting and deployment\n\nThe page is a single static file. It is uploaded to any static host and replaced on every release.",
+      "workflow": "Write Hosting and deployment"
+    },
+    "W-17": {
+      "owner": "W-17",
+      "head": "",
+      "body": "## Risks\n\n- A form may send nothing if the email address is wrong; the owner checks the first message.\n- A section may not fit a small phone screen; each section is checked at phone width.",
+      "workflow": "Write Risks"
+    }
+  },
+  "workflows": [
+    "W-12",
+    "W-13",
+    "W-14",
+    "W-15",
+    "W-16",
+    "W-17"
+  ]
+}

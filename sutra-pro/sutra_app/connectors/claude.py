@@ -28,6 +28,7 @@ from typing import Any, Mapping, Optional
 
 from sutra_app import oslayer
 from sutra_app.config import DB_FILENAME, default_env_file
+from sutra_app.orchestrator.builder_rights import FILE_TOOLS  # the tools the CLI runs in its own process: named once, with the builder's read and write tools (D604)
 
 from . import model_catalog
 from .base import LineParser, ModelConnector, TurnPlan, write_private_file
@@ -474,6 +475,9 @@ class ClaudeParser(LineParser):
             return {"session": session} if self.plan.persist and session else None
         sub = res.get("subtype")
         return {"tool_calls": list(self.tool_calls), "denied": len(res.get("permission_denials") or []), "session": session,
+                "allowed": list(self.plan.run_tools.allow),          # D604: what the program was really started with (after the router narrowed it), for J2's record: the rules,
+                "offered": list(self.plan.run_tools.tools),          # the tools (`--tools`),
+                "sandboxed": bool(self.plan.run_tools.sandbox),      # and whether the CLI's own sandbox was asked for (`run_tools_settings`)
                 "stop": stop or ("done" if sub == "success" else "budget" if sub == "error_max_budget_usd" else sub or "no result")}
 
 
@@ -489,15 +493,20 @@ def _short(value: Any, limit: int) -> Any:
     return value
 
 
-def run_tools_settings(grant: Any) -> dict:
+def run_tools_settings(grant: Any, withheld: Any = ()) -> dict:
     """The `--settings` of a builder tools call (J2 `llm.cli_settings`): the grant's rules as allow rules, the file tools refused outside the working
-    folders, and with the sandbox on the CLI's own sandbox: reads fenced (home folder denied, the folders allowed back), writes only in the folders."""
+    folders, and with the sandbox on the CLI's own sandbox: reads fenced (home folder denied, then `withheld`: the app's own folders and credential
+    stores wherever they are, `deny_read_paths`; the folders allowed back), writes only in the folders. `withheld` matters when a shell is in the grant
+    (D604 keeps one for a ready sandbox): a data folder, an `.env` or a temp work folder outside the home folder would otherwise be readable by it."""
     folders = [os.path.realpath(grant.cwd)] + [os.path.realpath(x) for x in grant.extra]
     perms = {"permissions": {"allow": list(grant.allow), "additionalDirectories": folders[1:], "blockReadsOutsideWorkingDirectories": True}}
     if not grant.sandbox:
         return perms
-    return {"sandbox": {"enabled": True, "autoAllowBashIfSandboxed": True, "allowUnsandboxedCommands": False,
-                        "filesystem": {"denyRead": ["~/"], "allowRead": folders, "allowWrite": folders}}, **perms}
+    fence = {"enabled": True, "autoAllowBashIfSandboxed": True, "allowUnsandboxedCommands": False,
+             "filesystem": {"denyRead": ["~/", *[str(x) for x in withheld]], "allowRead": folders, "allowWrite": folders}}
+    if any(name not in FILE_TOOLS for name in grant.tools):
+        fence["failIfUnavailable"] = True      # D604, as D587: a call offered anything beyond the file tools is not started when the CLI cannot start its sandbox, instead of running that tool unconfined
+    return {"sandbox": fence, **perms}
 
 
 # Known credential/secret locations a tool-enabled worker must never read, split so the permission `Read()` rules match
@@ -506,6 +515,12 @@ def run_tools_settings(grant: Any) -> dict:
 # written into the file for these). The data dir and the `.env` are added per-spawn because they are absolute and dynamic.
 _SECRET_DIRS = ("~/.ssh", "~/.aws", "~/.gnupg", "~/.config/gcloud", "~/.config/gh", "~/.kube", "~/.docker", "~/.azure")
 _SECRET_FILES = ("~/.netrc", "~/.npmrc", "~/.pypirc", "~/.git-credentials")
+
+
+def deny_read_paths(data_dir: Any, env_file: Any) -> list[str]:
+    """What no tool-enabled call's commands may read (D587), in one place for `worker_sandbox_settings` and `run_tools_settings`: the data folder, the
+    `.env` and the known credential stores. The first two are absolute (real paths); the rest start with `~`, which the sandbox expands."""
+    return [os.path.realpath(str(data_dir)), os.path.realpath(str(env_file)), *_SECRET_DIRS, *_SECRET_FILES]
 
 
 def worker_sandbox_settings(work_folder: str, data_dir: Any, env_file: Any) -> dict:
@@ -524,7 +539,7 @@ def worker_sandbox_settings(work_folder: str, data_dir: Any, env_file: Any) -> d
     folder = os.path.realpath(str(work_folder))
     data_dir = os.path.realpath(str(data_dir))
     env_file = os.path.realpath(str(env_file))
-    deny_read = [data_dir, env_file, *_SECRET_DIRS, *_SECRET_FILES]
+    deny_read = deny_read_paths(data_dir, env_file)
     read_rules = ([f"Read(//{data_dir.lstrip('/')}/**)", f"Read(//{env_file.lstrip('/')})"]
                   + [f"Read({d}/**)" for d in _SECRET_DIRS] + [f"Read({f})" for f in _SECRET_FILES])
     return {
@@ -589,6 +604,12 @@ class ClaudeConnector(ModelConnector):
         set to. `oslayer.IS_WINDOWS` is read at call time so a test can switch the platform."""
         return self.cfg.worker_sandbox and not oslayer.IS_WINDOWS
 
+    def _withheld(self) -> list[str]:
+        """What a builder call's commands are denied beyond the home folder (D604; the deny list of D587): the data folder, the `.env`, the credential
+        stores, and this app's own work folder (its session files and the calls' private files; in the temp directory unless `work_root` says
+        otherwise, so outside the home folder, which the fence's `~/` does not cover). Never the work folder's parent: a configured work root may sit anywhere."""
+        return [*deny_read_paths(self.cfg.data_dir, default_env_file()), str(self.cfg.resolved_work_root())]
+
     def build_command(self, plan: TurnPlan) -> Command:
         argv = [self.cfg.claude_exe, "-p", "--output-format", "stream-json", "--verbose", "--model", plan.model,
                 "--effort", plan.effort]
@@ -633,7 +654,8 @@ class ClaudeConnector(ModelConnector):
                 argv += ["--mcp-config", str(config)]
             if grant is not None:
                 argv += ["--allowedTools", " ".join(grant.allow), "--restricted", "--safe-mode", "--permission-mode", "dontAsk",
-                         "--permission-prompts", "none", "--settings", json.dumps(run_tools_settings(grant), ensure_ascii=False),
+                         "--permission-prompts", "none", "--settings",
+                         json.dumps(run_tools_settings(grant, self._withheld()), ensure_ascii=False),
                          "--max-budget-usd", format(float(grant.usd), "g")]
             elif plan.tools or plan.folder:
                 allowed = allowed_here + ([_ALLOWED_TOOLS] if plan.tools else [])

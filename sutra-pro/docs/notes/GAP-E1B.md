@@ -1,5 +1,7 @@
 # GAP-E1B as built: follow-up after a finished document chain (G15, engine design phase E1-b)
 
+> Superseded by D591 (2026-12-08): the document chain was deleted. A follow-up of a run made before D472 is no longer continued: `rehydrate.py` refuses it in plain words and the host starts a new run (`tests/engine/test_pre_d472_followup.py`). `_chain`, `_restore_chain` and `RESTORED_CHAIN` described below are gone; `tests/engine/test_engine_rehydrate_chain.py` was deleted with them.
+
 ## Built
 - `sutra_app/engine/rehydrate.py`: a source with `documents.json` / `stage-*.json` is no longer refused. `_chain()` reads and checks it
   (nothing is written before the checks pass), `_restore_chain()` sets `RESTORED_CHAIN`: docset, stages, stage_i (last index), docs,

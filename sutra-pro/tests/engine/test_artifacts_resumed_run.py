@@ -10,17 +10,19 @@ def test_a_resumed_run_lists_deliverables_built_after_artifacts_json(tmp_path):
     open(os.path.join(d, "goal.json"), "w", encoding="utf-8").write("{}")
     A.write(d)                                                     # the run stopped here: the saved list has the charter only
     assert [r["file"] for r in json.load(open(os.path.join(d, "artifacts.json"), encoding="utf-8"))["rows"]] == ["goal.json"]
-    open(os.path.join(d, "prd.md"), "w", encoding="utf-8").write("# PRD\n")      # the resumed run writes its document
+    os.makedirs(os.path.join(d, "site"))
+    open(os.path.join(d, "site", "index.html"), "w", encoding="utf-8").write("<html></html>\n")      # the resumed run writes its page
     lst = A.listing(d)
-    assert [(r["file"], r["saved"]) for r in lst["deliverables"]] == [("prd.md", False)]
+    assert [(r["file"], r["saved"]) for r in lst["deliverables"]] == [("site/index.html", False)]
     assert [(r["file"], r["saved"]) for r in lst["records"]] == [("goal.json", True)]
-    assert A.served(d, "prd.md")                                   # and the Files pane can open it
+    assert A.served(d, "site/index.html")                                   # and the Files pane can open it
     A.write(d)                                                     # the run ends: the saved list has it, once
-    assert [(r["file"], r["saved"]) for r in A.listing(d)["deliverables"]] == [("prd.md", True)]
+    assert [(r["file"], r["saved"]) for r in A.listing(d)["deliverables"]] == [("site/index.html", True)]
 
 
 def test_a_finished_run_lists_its_saved_rows_only_once(tmp_path):
     d = str(tmp_path)
-    open(os.path.join(d, "prd.md"), "w", encoding="utf-8").write("# PRD\n")
+    os.makedirs(os.path.join(d, "site"))
+    open(os.path.join(d, "site", "index.html"), "w", encoding="utf-8").write("<html></html>\n")
     A.write(d)
-    assert [(r["file"], r["saved"]) for r in A.listing(d)["deliverables"]] == [("prd.md", True)]
+    assert [(r["file"], r["saved"]) for r in A.listing(d)["deliverables"]] == [("site/index.html", True)]

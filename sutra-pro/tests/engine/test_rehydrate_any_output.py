@@ -38,7 +38,7 @@ def test_a_finished_project_run_is_continued_not_started_fresh(j2, make_run_dir)
 def test_check_source_accepts_a_single_output_run_and_lists_its_file(j2, make_run_dir):
     first = first_project_run(make_run_dir)
     found = rh.check_source(first)
-    assert "project.md" in found["files"] and found["chain"] is None
+    assert "project.md" in found["files"] and "chain" not in found
 
 
 def test_an_unfinished_run_is_still_refused(j2, make_run_dir):

@@ -168,7 +168,8 @@ class Capability:
     def documents(self, output: str, run_dir) -> list:
         """The Artifacts rows (the Documents group of `artifacts-groups/1`) for a run of `output` in `run_dir` (D146).
 
-        J2's Documents group lists its own PRD, HLD and LLD, because the constant that names them (`TYPES_PATH`) holds no other type.
+        J2's Documents group lists the documents of a run made before D472 and a documents product's folder, and no report file of an output
+        a capability adds.
         An output a capability adds has a report file too (`OutputSpec.file`), so the capability that registered the output says
         what its row is, from the spec it already has: nothing of J2 is patched, and a future output with a report file shows
         up the same way with no code. Every capability inherits this: `[]` unless `output` is one of THIS capability's outputs, its

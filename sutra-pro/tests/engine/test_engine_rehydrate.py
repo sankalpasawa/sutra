@@ -407,12 +407,14 @@ def test_a_source_without_a_chat_header_is_refused(j2, source, new_run):
     assert refused(new_run(), source) == "the earlier run's chat.jsonl has no header"
 
 
-@pytest.mark.parametrize("name", ["documents.json", "stage-prd.json"])
-def test_a_stray_document_chain_file_without_a_described_chain_is_refused(j2, source, new_run, name):
-    """E1-b lifted the refusal of a document chain (see test_engine_rehydrate_chain.py); a chain file that `summary.json` does
-    not describe is still not a chain J2 can carry on."""
+@pytest.mark.parametrize("name,why", [("documents.json", "CHAIN_REFUSED"), ("stage-prd.json", "STAGES_REFUSED")])
+def test_a_run_with_chain_files_is_refused_in_plain_words(j2, source, new_run, name, why):
+    """D591: E1-b carried a document chain on; the chain is deleted, so a run that has the documents record, or any stage file
+    (a send after its product), is refused with a reason a person can read, and the host starts a new run."""
+    from sutra_app.engine import rehydrate as R
     (source / name).write_text("{}")
-    assert "document chain cannot be read" in refused(new_run(), source)
+    got = refused(new_run(), source)
+    assert got == getattr(R, why) and "new run" in got and "Traceback" not in got
 
 
 @pytest.mark.parametrize("name,reason", [("goal.json", "the earlier run has no charter (goal.json)"),
@@ -435,22 +437,6 @@ def test_a_file_of_the_wrong_kind_is_refused(j2, source, new_run):
 
 def test_a_missing_folder_is_refused(j2, new_run, tmp_path):
     assert refused(new_run(), tmp_path / "nowhere") == "the earlier run's folder is not there"
-
-
-@pytest.mark.usefixtures("old_chain")      # P56 (D472): the chain machinery of an old run
-def test_rehydrate_continues_a_finished_document_chain(j2, new_run, tmp_path):
-    """E1-b (GAP-E1B): the limit is lifted. A finished PRD, HLD, LLD and website chain is brought back; the details are in
-    test_engine_rehydrate_chain.py."""
-    chain = new_run()
-    chain.budget = 900
-    say(chain, BREW_LAB + " Write the design docs first. Users: coffee lovers and office staff. Problem: people can't see the "
-        "menu or order ahead. Must-have features: see the menu with prices, pre-order a coffee, find the shop, read the "
-        "opening hours. Constraints: one page only. Success: 30 pre-orders per week.", timeout=120)
-    assert chain.outcome.startswith("Done") and chain.stages == ["prd", "hld", "lld", "website"]
-    follow = new_run()
-    info = follow.rehydrate(chain.dir)
-    assert follow.stages == chain.stages and follow.stage_i == 3 and follow.docset == ["prd", "hld", "lld"] and follow.done
-    assert info["workflows"] == len(chain.past_workflows) + len(chain.workflows)
 
 
 def test_a_run_that_has_already_started_cannot_be_rehydrated(j2, finished, new_run, source):
@@ -499,7 +485,7 @@ def test_the_two_system_lines_are_fixed(j2):
 def test_the_reuse_attributes_are_named_and_a_continued_run_counts_as_having_decided(j2, finished, new_run):
     from sutra_app.engine import rehydrate as R
     assert R.RESTORED_REUSE == ("auto_pick",) and R.NOT_RESTORED_REUSE == ("run_tpl",)
-    assert not set(R.RESTORED_REUSE) & set(R.RESTORED_CHAIN) and "run_tpl" not in R.RESTORED_CHAIN
+    assert "run_tpl" not in R.RESTORED_REUSE
     follow = new_run()
     assert follow.auto_pick is None and follow.run_tpl is None
     follow.rehydrate(finished.dir)

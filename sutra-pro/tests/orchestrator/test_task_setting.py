@@ -115,7 +115,7 @@ def test_the_run_template_keys_take_an_id_and_a_workflow_list_and_nothing_else()
 
 
 def test_the_run_template_keys_cannot_widen_into_the_settings_that_switch_the_reuse_flags():
-    for key in ("J2_RUN_TEMPLATES", "J2_AUTO_REUSE", "J2_ARTIFACT_LIBRARY", "J2_REVIEWER", "J2_REVIEWER_WAIT", "J2_PUSH_RUNS", "J2_RUN_BY"):
+    for key in ("J2_RUN_TEMPLATES", "J2_AUTO_REUSE", "J2_REVIEWER", "J2_REVIEWER_WAIT", "J2_PUSH_RUNS", "J2_RUN_BY"):
         with pytest.raises(ValidationError):
             TaskSettings.model_validate({key: "1"})
 

@@ -86,8 +86,7 @@ two `engine.json` files. `J2_PUSH_RUNS` (always `0`: Sutra never pushes a run fo
 | `J2_ARTIFACT_SCHEMA` | `artifact_schema` | `0` | no | no | `1`: a builder answers with one JSON object that the three artifact layers check |
 | `J2_TEMPLATE_LIBRARY` | `template_library` | `0` | no | no | `1`: each workflow's builder fills a template chosen from the library (implies the artifact schema) |
 | `J2_RUN_TEMPLATES` | `run_templates` | `0` | no | no | experimental: `1` lets a run start from a run template (a named bundle of the workflows of one finished run), whole or with selected workflows, from the Templates page; implied by `auto_reuse` (J2 sync 6, D177) |
-| `J2_AUTO_REUSE` | `auto_reuse` | `0` | no | no | experimental: `1` takes the best-matching run template (score 0.6 or more) after the first charter and adapts the nearest section template before a new one is made; implies `run_templates`, `template_library` and the artifact schema; implied by `artifact_library` (D177, D178) |
-| `J2_ARTIFACT_LIBRARY` | `artifact_library` | `0` | no | no | experimental, the content door: `1` serves a document section from a finished run of the same team with no model call and checks it; implies `auto_reuse`. Never for project work (D177, D184) |
+| `J2_AUTO_REUSE` | `auto_reuse` | `0` | no | no | experimental: `1` takes the best-matching run template (score 0.6 or more) after the first charter and adapts the nearest section template before a new one is made; implies `run_templates`, `template_library` and the artifact schema (D177, D178) |
 | `J2_SEND_MODE` | `send_mode` | `dry-run` | yes | no | `dry-run`, `mock` (tests) or `live`; live also needs the SMTP login of section 3 |
 | `J2_SEND_CAP` | `send_cap` | `10` | yes | no | at most this many live emails per run |
 | `J2_MILESTONE_EMAILS` | `milestone_emails` | `0` | yes | no | `1`: one milestone email per goal reached |
@@ -141,7 +140,8 @@ These are optional, mostly for the Mac launcher, for development and for tests.
 | `CHROME_PATH` | `unset` | J2's own name for the Chrome path (read by the vendored engine since sync 5, patch P12); `J2_CHROME` above is the app's field and wins |
 | `SUTRA_RECORDS` | `log` | `log` or `strict`: whether a record that fails the library's checks is only logged or refused |
 | `SUTRA_RECORDS_HOOK` | `sutra_app.library.records:gate_record` | `package.module:function` that validates records |
-| `SUTRA_HEARTBEAT_S` | `5` | seconds between the heartbeat lines of a running engine; a bad value means 5 |
+| `SUTRA_HEARTBEAT_S` | `5` | seconds between the heartbeat lines of a running engine; a bad value means 5; it is also the least `SUTRA_SILENT_AFTER_S` can be (D611) |
+| `SUTRA_SILENT_AFTER_S` | `30` | seconds a run may stand still before it counts as silent (D611): the app flags "no signal", the team page says "Waiting", and **at app start a live engine that has been silent this long is stopped and its run marked crashed** (the app was closed while it ran). A missing, bad or non-positive value means 30; a value below `SUTRA_HEARTBEAT_S` is raised to it, so a small setting cannot make a healthy engine look dead |
 | `SUTRA_DB_RO` | `unset` | path of the database for the read-only Sutra tools; the connectors set it for the tool server they start |
 | `SUTRA_MOCK` | `unset` | `1`: the engine plays J2's mock mode (so do `SUTRA_OFFLINE=1` and `STUDIO_MOCK=1`) |
 | `SUTRA_FAKE_SCRIPT` | `unset` | the script file of the fake engine process (tests) |

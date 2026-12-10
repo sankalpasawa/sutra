@@ -166,7 +166,7 @@ class TurnResult(M):
     duration_ms: Optional[int]
     quota: Optional[Quota] = None
     subtype: Optional[str] = None          # Claude result.subtype, kept for J2's structured record
-    tool_record: Optional[dict] = None     # a call with run_tools (D245): {"tool_calls", "denied", "stop", "session"}, J2's LAST_META record of it; a call that kept its session (D565): {"session"}
+    tool_record: Optional[dict] = None     # a call with run_tools (D245): {"tool_calls", "denied", "stop", "session", "allowed", "offered", "sandboxed"} (the last three: what the program was started with, D604), J2's LAST_META record of it; a call that kept its session (D565): {"session"}
 
 
 class JsonResult(M):

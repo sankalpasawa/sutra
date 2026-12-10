@@ -66,28 +66,28 @@ def test_with_a_team_the_body_says_what_the_next_run_would_use_and_without_one_i
 
 
 def test_next_run_layers_the_files_and_the_start_pages_choice_and_effective_does_not(api):
-    api.glob.write_text(json.dumps({"output": "prd"}))
-    assert api.client.get(URL + "?dept=web").json()["next_run"] == {"output": "prd"}
+    api.glob.write_text(json.dumps({"output": "website"}))
+    assert api.client.get(URL + "?dept=web").json()["next_run"] == {"output": "website"}
     api.web.write_text(json.dumps({"output": "project"}))
     body = api.client.get(URL + "?dept=web").json()
-    assert body["next_run"] == {"output": "project"} and api.client.get(URL + "?dept=sales").json()["next_run"] == {"output": "prd"}
-    ctxmod.write_page(api.data, "web", next_settings={"J2_OUTPUT": "hld"})                 # what the start page chose for the first message
+    assert body["next_run"] == {"output": "project"} and api.client.get(URL + "?dept=sales").json()["next_run"] == {"output": "website"}
+    ctxmod.write_page(api.data, "web", next_settings={"J2_OUTPUT": "documents"})                 # what the start page chose for the first message
     body = api.client.get(URL + "?dept=web").json()
-    assert body["next_run"] == {"output": "hld"} and body["effective"]["output"] == "project", "effective is the files only"
-    assert api.client.get(URL + "?dept=sales").json()["next_run"] == {"output": "prd"}, "another team's page is not read"
+    assert body["next_run"] == {"output": "documents"} and body["effective"]["output"] == "project", "effective is the files only"
+    assert api.client.get(URL + "?dept=sales").json()["next_run"] == {"output": "website"}, "another team's page is not read"
 
 
 def test_a_reload_of_the_start_page_shows_the_choice_it_made_through_post_output(api):
     assert api.client.post("/api/output?dept=web", json={"type": "website"}, headers=TOKEN).json() == {"ok": True, "output": "website"}
     assert api.client.get(URL + "?dept=web").json()["next_run"] == {"output": "website"}
-    assert api.client.post("/api/output?dept=web", json={"type": "prd"}, headers=TOKEN).status_code == 200
-    assert api.client.get(URL + "?dept=web").json()["next_run"] == {"output": "prd"}
+    assert api.client.post("/api/output?dept=web", json={"type": "website"}, headers=TOKEN).status_code == 200
+    assert api.client.get(URL + "?dept=web").json()["next_run"] == {"output": "website"}
     assert api.client.get(URL + "?dept=web").json()["global"] == {} and not api.web.exists(), "the team's file is not written by a start page choice"
 
 
 def test_put_with_a_team_answers_with_next_run_like_get(api):
-    got = put(api, {"set": {"output": "lld"}}, "web")
-    assert got.status_code == 200 and got.json()["next_run"] == {"output": "lld"} and got.json() == api.client.get(URL + "?dept=web").json()
+    got = put(api, {"set": {"output": "project"}}, "web")
+    assert got.status_code == 200 and got.json()["next_run"] == {"output": "project"} and got.json() == api.client.get(URL + "?dept=web").json()
     assert "next_run" not in put(api, {"set": {"budget": 70}}).json()
 
 
@@ -118,10 +118,10 @@ def test_an_unreadable_settings_file_is_a_422_naming_it_and_put_does_not_overwri
 
 # ---- PUT ------------------------------------------------------------------------------------------------------------
 def test_put_writes_the_global_file_and_answers_like_get(api):
-    got = put(api, {"set": {"budget": 60, "board": True, "output": "prd", "bargain_minutes": 20}})
-    assert got.status_code == 200 and got.json()["global"] == {"board": True, "bargain_minutes": 20, "budget": 60, "output": "prd"}
+    got = put(api, {"set": {"budget": 60, "board": True, "output": "website", "bargain_minutes": 20}})
+    assert got.status_code == 200 and got.json()["global"] == {"board": True, "bargain_minutes": 20, "budget": 60, "output": "website"}
     assert got.json()["effective"]["budget"] == 60 and got.json() == api.client.get(URL).json()
-    assert read_settings_file(api.glob) == {"board": True, "bargain_minutes": 20, "budget": 60, "output": "prd"}
+    assert read_settings_file(api.glob) == {"board": True, "bargain_minutes": 20, "budget": 60, "output": "website"}
     assert not api.web.exists()
 
 
@@ -165,7 +165,7 @@ def test_put_checks_each_value_strictly_and_writes_nothing_on_any_problem(api):
 
 
 def test_put_accepts_what_the_models_own_types_allow(api):
-    ok = {"budget": 42, "budget_cap": 90, "fixes": 1, "bargain_minutes": 7, "delay": 0.5, "memory": False, "output": "lld", "tap_min": 40}
+    ok = {"budget": 42, "budget_cap": 90, "fixes": 1, "bargain_minutes": 7, "delay": 0.5, "memory": False, "output": "project", "tap_min": 40}
     got = put(api, {"set": ok})
     assert got.status_code == 200 and got.json()["global"] == ok
     EngineSettings.layered({}, read_settings_file(api.glob), None, {})            # what the host reads validates

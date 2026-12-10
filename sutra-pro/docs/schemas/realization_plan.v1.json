@@ -147,6 +147,63 @@
       "title": "PlanDeferred",
       "type": "object"
     },
+    "PlanDeliverable": {
+      "additionalProperties": false,
+      "description": "One deliverable the typed planner chose (DELIVERABLES_FMT); D599.",
+      "properties": {
+        "new": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PlanNewType"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "type": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Type",
+          "type": "string"
+        },
+        "why": {
+          "default": "",
+          "maxLength": 2000,
+          "title": "Why",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "PlanDeliverable",
+      "type": "object"
+    },
+    "PlanDocument": {
+      "additionalProperties": false,
+      "description": "One written document the brief asks for (P56, D472); D599.",
+      "properties": {
+        "file": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "File",
+          "type": "string"
+        },
+        "why": {
+          "default": "",
+          "maxLength": 2000,
+          "title": "Why",
+          "type": "string"
+        }
+      },
+      "required": [
+        "file"
+      ],
+      "title": "PlanDocument",
+      "type": "object"
+    },
     "PlanExperiment": {
       "additionalProperties": false,
       "properties": {
@@ -248,6 +305,56 @@
         "why"
       ],
       "title": "PlanFactor",
+      "type": "object"
+    },
+    "PlanNewType": {
+      "additionalProperties": false,
+      "description": "A type the typed planner makes when no TYPES entry fits (j2_realization.new_types); D599.",
+      "properties": {
+        "file": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "File"
+        },
+        "form": {
+          "maxLength": 2000,
+          "title": "Form",
+          "type": "string"
+        },
+        "label": {
+          "maxLength": 2000,
+          "title": "Label",
+          "type": "string"
+        },
+        "recommended_practice": {
+          "default": false,
+          "title": "Recommended Practice",
+          "type": "boolean"
+        },
+        "sections": {
+          "default": [],
+          "items": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "maxItems": 1000,
+          "title": "Sections",
+          "type": "array"
+        }
+      },
+      "required": [
+        "label",
+        "form"
+      ],
+      "title": "PlanNewType",
       "type": "object"
     },
     "PlanNotReady": {
@@ -640,10 +747,33 @@
           ],
           "default": null
         },
+        "serves": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Serves"
+        },
         "stage": {
           "pattern": "^[a-z][a-z0-9_-]{0,39}$",
           "title": "Stage",
           "type": "string"
+        },
+        "writes": {
+          "default": [],
+          "items": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "maxItems": 100,
+          "title": "Writes",
+          "type": "array"
         }
       },
       "required": [
@@ -663,6 +793,17 @@
   "additionalProperties": false,
   "description": "realization/1: the plan Adaptation makes by stage and certainty (docs/reference/j2/docs/realization-schema.json),\nthe `plan` of a realization.json. J2 sends a plan with faults back once, so an empty list is not refused here:\n`plan_faults` of the record says what is wrong.",
   "properties": {
+    "alternatives": {
+      "default": [],
+      "items": {
+        "maxLength": 200,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 200,
+      "title": "Alternatives",
+      "type": "array"
+    },
     "analysis": {
       "anyOf": [
         {
@@ -703,6 +844,24 @@
       "title": "Deferred",
       "type": "array"
     },
+    "deliverables": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/PlanDeliverable"
+      },
+      "maxItems": 200,
+      "title": "Deliverables",
+      "type": "array"
+    },
+    "documents": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/PlanDocument"
+      },
+      "maxItems": 20000,
+      "title": "Documents",
+      "type": "array"
+    },
     "factors": {
       "items": {
         "$ref": "#/$defs/PlanFactor"
@@ -710,6 +869,18 @@
       "maxItems": 100,
       "title": "Factors",
       "type": "array"
+    },
+    "named": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Named"
     },
     "not_ready": {
       "default": [],
@@ -726,6 +897,17 @@
       },
       "maxItems": 100,
       "title": "Open Facts",
+      "type": "array"
+    },
+    "sends": {
+      "default": [],
+      "items": {
+        "maxLength": 200,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 200,
+      "title": "Sends",
       "type": "array"
     },
     "stages": {

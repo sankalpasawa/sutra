@@ -107,6 +107,54 @@ def test_the_time_a_project_was_paused_is_not_counted(rig):
     assert tick(rig, 10)["stopped"] == []
 
 
+def ask(rig, task_id, at, answered_at=None):
+    """A question the step asked in its team's chat at `at`, answered at `answered_at` (or still open)."""
+    session = rig.sql("SELECT id FROM chat_sessions WHERE kind = 'department' LIMIT 1").fetchone()["id"]
+    q = rig.sql("INSERT INTO chat_messages(session_id, role, who, kind, text, task_id, at) VALUES (?, 'agent', 'identity', 'question', 'Which one?', ?, ?)", session, task_id, at).lastrowid
+    if answered_at is not None:
+        a = rig.sql("INSERT INTO chat_messages(session_id, role, who, kind, text, task_id, at) VALUES (?, 'user', 'user', 'text', 'This one', ?, ?)", session, task_id, answered_at).lastrowid
+        rig.sql("UPDATE chat_messages SET answered_by = ? WHERE id = ?", a, q)
+
+
+def test_the_time_every_step_waited_for_the_owners_answer_is_not_counted_in_the_wall_time(rig):                  # D610: SUT-54 one level up
+    reservation, tasks = running(rig, [("a1", "web", []), ("a2", "sales", [])])
+    rig.sql("UPDATE tasks SET created_at = ?, started_at = ?, last_event_at = ?, status = 'waiting_user'", BASE - 22_100, BASE - 22_000, BASE + 5)       # 6 h 7 min since the start ...
+    ask(rig, tasks["a1"], BASE - 20_000)                                                                  # ... of which both steps have waited 5 h 33 min for an answer
+    ask(rig, tasks["a2"], BASE - 19_000)
+    done = tick(rig, 10)
+    assert done["stopped"] == [] and rig.audit("trigger.project_wall") == [] and rig.project(reservation.project_id)["status"] == "running"
+
+
+def test_a_question_that_was_answered_stops_counting_as_waiting_and_the_wall_time_runs_again(rig):
+    reservation, tasks = running(rig, [("a1", "web", []), ("a2", "sales", [])])
+    rig.sql("UPDATE tasks SET created_at = ?, started_at = ?, last_event_at = ?", BASE - 22_100, BASE - 22_000, BASE + 5)
+    rig.sql("UPDATE tasks SET status = 'waiting_user'")
+    ask(rig, tasks["a1"], BASE - 21_000, BASE - 10_000)                                                    # waited 11000 s: 22000 - 11000 is 11000 s of work, under the wall
+    ask(rig, tasks["a2"], BASE - 21_000, BASE - 10_000)
+    assert tick(rig, 10)["stopped"] == []
+    ask(rig, tasks["a2"], BASE - 9_000, BASE - 8_000)                                                     # a second, shorter wait: still under
+    assert tick(rig, 12)["stopped"] == []
+    rig.sql("UPDATE tasks SET started_at = ?", BASE - 40_000)                                              # the same waits inside 40000 s: 40000 - 12000 s is over the wall
+    done = tick(rig, 14)
+    assert done["stopped"] == [reservation.project_id] and [r["action"] for r in rig.audit("trigger.project_wall")] == ["trigger.project_wall"]
+
+
+def test_a_step_that_waits_while_another_step_works_does_not_make_the_project_wait(rig):
+    reservation, tasks = running(rig, [("a1", "web", []), ("a2", "sales", [])])
+    rig.sql("UPDATE tasks SET created_at = ?, started_at = ?, last_event_at = ?", BASE - 22_100, BASE - 22_000, BASE + 5)
+    rig.sql("UPDATE tasks SET status = 'waiting_user' WHERE id = ?", tasks["a1"])
+    ask(rig, tasks["a1"], BASE - 20_000)                                                                  # a1 waits 5 h 33 min, a2 keeps working through it
+    done = tick(rig, 10)
+    assert done["stopped"] == [reservation.project_id] and [r["action"] for r in rig.audit("trigger.project_wall")] == ["trigger.project_wall"]
+
+
+def test_a_step_waiting_with_no_question_row_counts_as_waiting_since_its_last_event(rig):
+    reservation, tasks = running(rig, [("a1", "web", []), ("a2", "sales", [])])
+    rig.sql("UPDATE tasks SET created_at = ?, started_at = ?, last_event_at = ?, status = 'waiting_user'", BASE - 22_100, BASE - 22_000, BASE - 20_000)
+    done = tick(rig, 10)
+    assert done["stopped"] == [] and rig.audit("trigger.project_wall") == []
+
+
 def test_the_egress_file_is_read_before_the_write_transaction_and_the_row_is_written_once_even_when_the_stop_fails(rig, settings, monkeypatch):
     from sutra_app.orchestrator import conductor
     reservation, tasks = running(rig, [("a1", "web", []), ("a2", "sales", [])])
@@ -428,3 +476,39 @@ def test_the_start_cap_of_a_step_is_what_the_project_and_month_have_left_the_per
     rig.start()
     caps = [json.loads((rig.t.run_dir(task_id) / "task.json").read_text())["node"]["caps"]["usd"] for task_id in tasks.values() if (rig.t.run_dir(task_id) / "task.json").exists()]
     assert caps and all(c == 3.0 for c in caps)
+
+
+def test_a_node_that_reached_its_cap_has_a_note_that_names_the_limit(rig):                                                    # D610
+    reservation, tasks = running(rig, [("a1", "web", []), ("a2", "sales", [])])
+    rig.finish(tasks["a1"], status="crashed", outcome="stopped: this step used up its model calls (limit: 400 model calls)", handoff=False)
+    (note,) = notes(rig, reservation.project_id, "cap")
+    assert "400 model calls" in note["text"] and "It was not tried again." in note["text"] and rig.audit("node.retry") == []
+    assert [r["action"] for r in rig.audit("trigger.cap_reached")] == ["trigger.cap_reached"]
+
+
+@pytest.mark.parametrize("outcome", ["stopped: this step ran out of time (limit: 1 hour) and more", "stopped: this step reached a limit", "stopped: this step crashed",
+                                     "stopped: this step ran out of time (limit: 5 hours"])
+def test_a_stop_that_only_starts_like_a_cap_stop_is_a_failure_to_retry_not_a_cap(rig, outcome):                                 # D610, review of 0.17.4 wave 3
+    """The conductor asks `llm.cap_reached`, which reads exactly what `cap_outcome` writes. The first version of the check was any outcome that starts
+    with "stopped: this step ", which also took a line a later host might write for another reason and left the node unretried."""
+    reservation, tasks = running(rig, [("a1", "web", []), ("a2", "sales", [])])
+    rig.finish(tasks["a1"], status="crashed", outcome=outcome, handoff=False)
+    assert rig.audit("trigger.cap_reached") == [] and notes(rig, reservation.project_id, "cap") == []
+    node = rig.sql("SELECT * FROM agent_nodes WHERE plan_ref = 'a1'").fetchone()
+    assert node["attempt"] == 2 and node["state"] in ("queued", "leased", "running"), dict(node)      # tried again, as any other crash
+
+
+def test_a_cap_note_from_an_engine_that_wrote_no_value_names_no_value(rig):                                                   # D610
+    reservation, tasks = running(rig, [("a1", "web", []), ("a2", "sales", [])])
+    rig.finish(tasks["a1"], status="crashed", outcome="stopped: this step ran out of time", handoff=False)
+    (note,) = notes(rig, reservation.project_id, "cap")
+    assert "A step stopped. This step ran out of time. It was not tried again." in note["text"] and "limit" not in note["text"]
+
+
+def test_a_cap_the_engine_adds_is_a_cap_stop_for_the_conductor_too(rig, monkeypatch):                                          # D610: the conductor reads llm.CAP_WORDS, it keeps no list of phrases
+    from sutra_app.engine import llm
+    monkeypatch.setitem(llm.CAP_WORDS, "tokens", "ran out of tokens")
+    reservation, tasks = running(rig, [("a1", "web", []), ("a2", "sales", [])])
+    rig.finish(tasks["a1"], status="crashed", outcome=llm.cap_outcome("tokens", "9 tokens"), handoff=False)
+    (note,) = notes(rig, reservation.project_id, "cap")
+    assert "9 tokens" in note["text"] and rig.audit("node.retry") == []

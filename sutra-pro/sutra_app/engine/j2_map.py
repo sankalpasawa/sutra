@@ -92,19 +92,19 @@ def empty(why="nothing to draw yet"):
             "not_recorded": [why]}
 
 
-def _unchecked(atoms, done):
+def _unchecked(atoms, done, failed=()):      # P118 (D598): failed: the workflows whose row says checks_failed
     """The workflows set to done whose atom did not pass its checks (verify_failed, or still open). A send is never one: one
     not sent (a dry run, skipped or failed) says so on its own box."""
     send = lambda a: any(o.get("form") == "send" for o in a.get("output") or [])
-    return sorted({a["workflow"] for a in atoms if a.get("workflow") in done and a.get("status") in ("verify_failed", "open") and not send(a)},
+    return sorted({a["workflow"] for a in atoms if a.get("workflow") in done and (a.get("status") in ("verify_failed", "open") or a.get("workflow") in failed) and not send(a)},
                   key=_num)
 
 
-def _status(atoms, ended, has_files=True, done=()):
+def _status(atoms, ended, has_files=True, done=(), failed=()):      # P118 (D598)
     """A work box's status from its atoms (atom closed = filed; open = running now, or left open once the run ended;
     verify_failed = fault; abandoned = not made). An atom of a workflow set to done that did not pass its checks is never
     filed and checked: the box is done_unchecked (done · checks did not pass) unless something else is worse."""
-    bad = set(_unchecked(atoms, done))
+    bad = set(_unchecked(atoms, done, failed))
     st = [a.get("status") for a in atoms if a.get("workflow") not in bad]
     if not st:
         s = "filed" if has_files or bad else "not_made"      # a file with no atoms recorded: it exists, nothing contradicts it
@@ -299,6 +299,7 @@ def build(d, live=None):
     wfs = [w for w in ((snap.get("workflows") if live else _read(d, "workflows.json", [])) or []) if isinstance(w, dict) and w.get("id")]
     wfs.sort(key=lambda w: _num(w["id"]))
     done = {w["id"] for w in wfs if w.get("status") == "done"}
+    failed = {w["id"] for w in wfs if w.get("status") == "done" and w.get("checks_failed")}      # P118 (D598)
     roles = {x["id"]: x for x in R.load_stages()}
     plan = {w.get("name"): w for w in ((((_read(d, "realization.json") or {}).get("plan") or {}).get("workflows")) or [])
             if isinstance(w, dict)}
@@ -354,7 +355,7 @@ def build(d, live=None):
             continue
         n["workflows"] = [w["id"] for w in wfs if holder.get(w["id"]) == n["id"]]
         n["_atoms"] = [a for wid in n["workflows"] for a in by_wf.get(wid, [])]
-        n["status"] = _status(n["_atoms"], ended, has_files=n["template"] != "decide" or os.path.isfile(os.path.join(d, n["file"] or "")), done=done)
+        n["status"] = _status(n["_atoms"], ended, has_files=n["template"] != "decide" or os.path.isfile(os.path.join(d, n["file"] or "")), done=done, failed=failed)
         n["detail"] = (f"{len(n['_atoms'])} work atoms" if n["_atoms"] else "no work atoms recorded") + _board_note(marks.get(n["id"]))
         n["_order"] = min((_num(x) for x in n["workflows"]), default=n["_order"])
         if n["workflows"] and why.get(n["workflows"][0]):
@@ -447,7 +448,7 @@ def build(d, live=None):
         ats = b.get("_atoms") or []
         ch = _checks(ats)
         wf = len(b["workflows"])
-        bad = _unchecked(ats, done)
+        bad = _unchecked(ats, done, failed)
         detail = (f"{wf} workflow{'s' if wf != 1 else ''} · {ch['passed']} of {ch['run']} checks passed" if wf else "not recorded") \
             + (f" · {len(bad)} done, checks did not pass ({', '.join(bad)})" if bad else "")
         if b.get("template") == "style":

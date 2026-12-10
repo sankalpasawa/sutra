@@ -4,26 +4,23 @@ A daemon thread writes `{"t":"heartbeat"}` every `SUTRA_HEARTBEAT_S` seconds (de
 `run.started`, also while the run thread is blocked in a model call. It proves the process lives, not that the run
 progresses. It stops by itself when `run.ended` was written or the writer is closed.
 """
-import os
 import threading
 from collections.abc import Mapping
 from typing import Optional
+
+from sutra_app.config import DEFAULT_HEARTBEAT_S, heartbeat_s
 
 from ..events import EventError, EventWriter, heartbeat_event
 
 __all__ = ["Heartbeat", "heartbeat_interval", "DEFAULT_INTERVAL_S"]
 
-DEFAULT_INTERVAL_S = 5.0
+DEFAULT_INTERVAL_S = DEFAULT_HEARTBEAT_S
 
 
 def heartbeat_interval(environ: Optional[Mapping[str, str]] = None) -> float:
-    """`SUTRA_HEARTBEAT_S` as seconds; a missing, bad or non-positive value is the default of 5."""
-    env = os.environ if environ is None else environ
-    try:
-        seconds = float(env.get("SUTRA_HEARTBEAT_S", ""))
-    except ValueError:
-        return DEFAULT_INTERVAL_S
-    return seconds if 0 < seconds < float("inf") else DEFAULT_INTERVAL_S
+    """`SUTRA_HEARTBEAT_S` as seconds; a missing, bad or non-positive value is the default of 5. The read is `config.heartbeat_s`, which the silence
+    setting (`config.silent_after_s`) is floored by, so the two cannot disagree."""
+    return heartbeat_s(environ)
 
 
 class Heartbeat:

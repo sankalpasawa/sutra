@@ -2,8 +2,14 @@
  *  needsYou :2038, sModel :1081, sPlanHTML :1323). Pure: the state and the chat rows in, words out. No names of agents, no ids. */
 import { questionBody } from '../../api/attention'
 import type { NeedsYouItem } from '../../api/attention'
+import { WAITING_WORD } from '../../api/teamRun'
 import type { ChatRow, StreamLine, StudioPart, TeamState } from '../../api/teamRun'
 import { PERSONAS, plain } from './persona'
+import { doneFlag, FLAG_WORDS, isSettled } from './settled'
+
+export { isSettled }
+
+export { WAITING_WORD }
 
 /** Pause kinds that ask for an OK (real emails, more work credits) rather than an answer. */
 export const APPROVE: readonly string[] = ['send_confirm', 'approval', 'ruling_budget']
@@ -66,6 +72,18 @@ export function titleOf(s: TeamState, chat: ChatRow[]): string {
   return s.siteName || (q ? `${q[1]} ${noun(s)}` : text ? chipLabel(text) : 'Your project')
 }
 
+/** A length of time in a few plain words: "20 s", "4 min", "2 h 4 min". */
+export function durationWords(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds))
+  if (s < 60) return `${s} s`
+  const m = Math.floor(s / 60)
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`
+}
+
+/** "No agent has been active for 2 h 4 min" for a live run that has had nothing under way for `quietS` seconds (D611), else ''. */
+export const quietFor = (quietS: number | null): string => (quietS === null ? '' : `No agent has been active for ${durationWords(quietS)}`)
+export const quietWords = (s: TeamState): string => quietFor(s.quietS)
+
 /** One plain sentence for where the run is. */
 export function phase(s: TeamState, chat: ChatRow[], asks: TeamAsks = []): string {
   const what = noun(s)
@@ -78,6 +96,7 @@ export function phase(s: TeamState, chat: ChatRow[], asks: TeamAsks = []): strin
   }
   if (open.length) return s.saved ? 'Saved while it waited for you' : isApproval(s, asks) ? 'Waiting for your OK' : 'Waiting for your answer'
   if (s.status !== 'running') return s.saved ? 'Saved project' : 'Waiting for your message'
+  if (s.quietS !== null) return `${WAITING_WORD}. ${quietWords(s)}` // D611: the run is live but nothing is active: never "Working"
   const doing = s.parts.find((p) => p.st === 'doing')
   const st = stage(s)
   if (st === 0) return 'Reading your request'
@@ -109,7 +128,7 @@ export function chatPlaceholder(s: TeamState, chat: ChatRow[], asks: TeamAsks = 
   if (s.saved) return undefined
   if (isAsking(s, chat, asks)) return 'Or type your answer here…'
   if (isReady(s)) return 'Ask for a change…'
-  return s.status === 'running' ? 'The team is working…' : 'Write a message…'
+  return s.status === 'running' ? (s.quietS !== null ? 'The team is waiting…' : 'The team is working…') : 'Write a message…'
 }
 
 /* ---- the plan ---- */
@@ -133,6 +152,8 @@ export function planGroups(s: TeamState): PlanGroup[] {
 
 /** The small note under a part's name in the plan rail. */
 export function partNote(p: StudioPart): string {
+  const flag = doneFlag(p)
+  if (flag) return FLAG_WORDS[flag].tag
   if (p.st === 'doing') return p.fixing ? 'being fixed' : 'in progress'
   if (p.st === 'fix') return 'a fix is coming'
   if (p.st === 'bad') return "couldn't be made"
@@ -141,13 +162,15 @@ export function partNote(p: StudioPart): string {
 
 /** The words a part's state has in a drawer header. */
 export function partStateWords(p: StudioPart): string {
+  const flag = doneFlag(p)
+  if (flag) return FLAG_WORDS[flag].tag.toLowerCase()
   return p.st === 'done' ? 'done' : p.st === 'doing' ? 'being made now' : p.st === 'ask' ? 'waits on your answer' : 'coming up'
 }
 
-/** Parts that turned done since `before` (null: first look, nothing is new). */
+/** Parts that turned done since `before` (null: first look, nothing is new). A flagged part is not finished, so it is not announced as finished. */
 export function freshlyDone(before: ReadonlySet<string> | null, parts: StudioPart[]): StudioPart[] {
   if (!before) return []
-  return parts.filter((p) => p.st === 'done' && !before.has(p.sec))
+  return parts.filter((p) => isSettled(p) && !before.has(p.sec))
 }
 
 /** "Mira finished hero copy" (and "and 2 more"): the toast line for parts that just landed. */
@@ -176,9 +199,9 @@ const minutesOf = (t: string): number | null => {
   return x ? +x[1] * 60 + +x[2] : null
 }
 
-/** "Working" while the run runs, else "Worked for 12m": from the first and last line's clock times. */
-export function workedWords(lines: TalkLine[], running: boolean): string {
-  if (running) return 'Working'
+/** "Working" while the run runs ("Waiting" when it runs but nothing is active, D611), else "Worked for 12m": from the first and last line's clock times. */
+export function workedWords(lines: TalkLine[], running: boolean, quietS: number | null = null): string {
+  if (running) return quietS === null ? 'Working' : WAITING_WORD
   if (!lines.length) return ''
   const a = minutesOf(lines[0].t)
   const b = minutesOf(lines[lines.length - 1].t)

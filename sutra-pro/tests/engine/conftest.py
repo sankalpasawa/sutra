@@ -47,6 +47,7 @@ EXAMPLE_TASK = {      # engine.md section 5, as the orchestrator writes it
 def pytest_configure(config):
     config.addinivalue_line("markers", "slow: long engine suites (legacy J2 scripts, prompt goldens); runs only with SUTRA_SLOW=1")
     config.addinivalue_line("markers", "live: talks to the real claude or codex CLI; runs only with SUTRA_LIVE=1")
+    config.addinivalue_line("markers", "writes_undeclared_keys: the test writes a record the library does not declare on purpose (see engine_writes_only_declared_keys)")
 
 
 def pytest_collection_modifyitems(config, items):
@@ -57,6 +58,71 @@ def pytest_collection_modifyitems(config, items):
     for item in items:
         if "slow" in item.keywords and HERE in Path(str(item.path)).parents:
             item.add_marker(skip)
+
+
+# ---- the records ratchet: a key the engine writes on an audit row is a key the library declares (SUT-63, D603) -----------------------------------------
+# The records gate runs in log mode (a warning at every save), so a key the library's closed models do not declare is not seen by a test that never
+# runs the gate: D603 added `real_data_open` to the audit row, the model refused it, and the warning came back at every save of audits.json. This
+# fixture runs the gate over the audits.json of every run folder a test made and fails on the one kind of violation that is a missing declaration
+# (`extra_forbidden`). Only that file is read, because the engine wrote it in a test's own folder: a value a test built by hand (a missing field, a wrong
+# type) is no declaration and is not looked at, and a folder a test copied from a fixture or an extraction (J2's own run folders hold keys of the
+# prototype) is not the engine's writing. Other files: add the pattern here when a release adds a key to one of them and the test runs the engine.
+GATED_FILES = ("audits.json",)
+
+
+def undeclared_keys(folder: Path) -> list[str]:
+    """`<file>: <path>` for every key of a record in the run folder `folder` that the library's model of that file does not declare."""
+    from sutra_app.library import records
+    found: list[str] = []
+    for name in GATED_FILES:
+        path = folder / name
+        if records.route_for(name) is None or not os.path.isfile(path):
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+            data = [json.loads(line) for line in text.splitlines() if line.strip()] if name.endswith(".jsonl") else json.loads(text)
+        except (OSError, ValueError):
+            continue                  # half written when the test ended, or not a record: nothing was declared wrong
+        try:
+            records.check_record(name, data)
+        except records.RecordRejected as refused:
+            found += [f"{name}: {v.path}" for v in refused.violations if v.code == "extra_forbidden"]
+    return found
+
+
+def _run_folders(root: Path):
+    """The folders under `root` that hold a chat.jsonl (a run's). By `os.listdir`, not `scandir` or `glob`: a test that fakes `os.scandir` (the Windows
+    profile test) must not break the net that runs after it."""
+    try:
+        names = os.listdir(root)
+    except OSError:
+        return
+    if "chat.jsonl" in names:
+        yield root
+    for name in names:
+        child = root / name
+        if not os.path.islink(child) and os.path.isdir(child):
+            yield from _run_folders(child)
+
+
+@pytest.fixture
+def run_folder_undeclared_keys():
+    """The checker itself, for the test that proves it can fail."""
+    return undeclared_keys
+
+
+@pytest.fixture(autouse=True)
+def engine_writes_only_declared_keys(request, tmp_path):
+    """After each test: the run folders under the test's own `tmp_path` hold no key the library does not declare. (A folder a module-scoped fixture
+    made is not the test's own; the runs of this folder are made under `tmp_path`.)"""
+    yield
+    if request.node.get_closest_marker("writes_undeclared_keys"):
+        return
+    found: list[str] = []
+    for folder in _run_folders(tmp_path):
+        found += [f"{folder.name}/{line}" for line in undeclared_keys(folder)]
+    assert not found, ("the engine wrote a key the library's records do not declare (declare it on the model and regenerate docs/schemas with "
+                       "`python -m sutra_app.library.export`): " + "; ".join(sorted(set(found))[:12]))
 
 
 @pytest.fixture
@@ -259,11 +325,3 @@ class FakeServices:
 def fake_services(data_dir) -> FakeServices:
     return FakeServices(data_dir)
 
-
-@pytest.fixture
-def old_chain(request, monkeypatch):
-    """P56 (D472): plan as before D472 (a document chain), for a test of the chain machinery that stays for old runs."""
-    import sys
-    from legacy_chain import restore
-    mods = [sys.modules.get("sutra_app.engine.j2")] + [request.getfixturevalue(n) for n in ("j2", "j2ft") if n in request.fixturenames]
-    restore(monkeypatch, *mods)

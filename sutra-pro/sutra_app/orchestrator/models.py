@@ -35,7 +35,7 @@ __all__ = [
     "AtomLogRow", "UsageOut", "NeedsYouOut", "NodeDetail", "TaskSettings", "UpstreamRef", "InputFile", "FileRef", "RunSpec", "RunEvent", "RUN_EVENT_TYPES",
     "RUN_EVENT_VARIANTS", "EventParseError", "parse_event", "RunStarted", "RunSay", "RunNode", "RunStep", "RunAtom", "RunUsage",
     "RunHeartbeat", "RunEnded", "ChangeContext", "NodeInit", "ResumeInfo", "TASK_STATUSES", "LIVE_STATUSES", "TERMINAL_STATUSES",
-    "STEP_ID_RE", "ProjectId", "AgentNodeId", "GrantId", "ApprovalId", "AgentNodeState", "NodeCaps", "NodeBlock", "ProjectOut", "NodeOut", "NodeApprovalCard", "SystemPermissionCard", "PROJECT_STATUSES", "NODE_STATES", "NODE_ROLES",
+    "STEP_ID_RE", "PROJECT_FINAL", "ProjectId", "AgentNodeId", "GrantId", "ApprovalId", "AgentNodeState", "NodeCaps", "NodeBlock", "ProjectOut", "NodeOut", "NodeApprovalCard", "SystemPermissionCard", "PROJECT_STATUSES", "NODE_STATES", "NODE_ROLES",
     "NODE_RUNTIMES",
 ]
 
@@ -769,6 +769,7 @@ ScopePath = Annotated[str, StringConstraints(min_length=1, max_length=400)]
 ScopeList = Annotated[list[ScopePath], Field(max_length=50)]
 
 PROJECT_STATUSES = ("planning", "awaiting_approval", "running", "reviewing", "done", "done_with_open_items", "stopped", "failed")
+PROJECT_FINAL = tuple(s for s in PROJECT_STATUSES if s in ("done", "done_with_open_items", "stopped", "failed"))      # the statuses a project has ended in: the one list (D611)
 NODE_STATES = ("planned", "awaiting_approval", "awaiting_system", "ready", "queued", "leased", "running", "handing_off", "done", "failed", "cancelled", "expired")
 NODE_ROLES = ("planner", "worker", "reviewer")
 NODE_RUNTIMES = ("inline", "engine", "light")

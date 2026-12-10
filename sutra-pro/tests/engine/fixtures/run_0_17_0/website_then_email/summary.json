@@ -1,0 +1,534 @@
+{
+  "run": "20261204-100001-7f3a",
+  "output_type": "website",
+  "j2_fixes": 0,
+  "provider": null,
+  "sections": [
+    "style",
+    "W-1",
+    "W-2",
+    "W-3",
+    "W-4",
+    "W-5"
+  ],
+  "conditions": {
+    "met": 9,
+    "total": 9,
+    "warnings": 0,
+    "list": [
+      {
+        "id": "N1",
+        "met": true,
+        "evidence": "page parses, tags balanced"
+      },
+      {
+        "id": "N2",
+        "met": true,
+        "evidence": "no JS errors on load"
+      },
+      {
+        "id": "N3",
+        "met": true,
+        "evidence": "no horizontal overflow at 360px and 1280px"
+      },
+      {
+        "id": "N4",
+        "met": true,
+        "evidence": "all 7 in-page, tel: and wa.me link(s) resolve and are well formed"
+      },
+      {
+        "id": "N5",
+        "met": true,
+        "evidence": "nothing to be confirmed"
+      },
+      {
+        "id": "N6",
+        "met": true,
+        "evidence": "every number, phone and email comes from the charter or the Requester's answers"
+      },
+      {
+        "id": "N7",
+        "met": true,
+        "evidence": "1 form(s), each with a submit control and a destination"
+      },
+      {
+        "id": "N8",
+        "met": true,
+        "evidence": "the nav reaches all 6 section(s); the hero has 1 main action(s)"
+      },
+      {
+        "id": "N9",
+        "met": true,
+        "evidence": "all 1 exact fact(s) appear"
+      }
+    ]
+  },
+  "necessary_conditions": {
+    "met": 9,
+    "total": 9,
+    "warnings": 0,
+    "list": [
+      {
+        "id": "N1",
+        "text": "The page opens (it parses, tags balanced)",
+        "met": true,
+        "evidence": "page parses, tags balanced"
+      },
+      {
+        "id": "N2",
+        "text": "No JavaScript errors on load",
+        "met": true,
+        "evidence": "no JS errors on load"
+      },
+      {
+        "id": "N3",
+        "text": "No horizontal overflow at 360px and 1280px",
+        "met": true,
+        "evidence": "no horizontal overflow at 360px and 1280px"
+      },
+      {
+        "id": "N4",
+        "text": "Every in-page link resolves; WhatsApp (wa.me) and tel: links are well formed",
+        "met": true,
+        "evidence": "all 7 in-page, tel: and wa.me link(s) resolve and are well formed"
+      },
+      {
+        "id": "N5",
+        "text": "Nothing is \"to be confirmed\"",
+        "met": true,
+        "evidence": "nothing to be confirmed"
+      },
+      {
+        "id": "N6",
+        "text": "No invented content: every number, email and phone number on the page comes from the charter or the Requester's answers",
+        "met": true,
+        "evidence": "every number, phone and email comes from the charter or the Requester's answers",
+        "severity": "warn"
+      },
+      {
+        "id": "N7",
+        "text": "Every form has a submit control and a destination (action or mailto)",
+        "met": true,
+        "evidence": "1 form(s), each with a submit control and a destination"
+      },
+      {
+        "id": "N8",
+        "text": "A nav reaches every section, and the hero has one obvious main action",
+        "met": true,
+        "evidence": "the nav reaches all 6 section(s); the hero has 1 main action(s)",
+        "severity": "warn"
+      },
+      {
+        "id": "N9",
+        "text": "Every charter fact appears exactly",
+        "met": true,
+        "evidence": "all 1 exact fact(s) appear",
+        "severity": "warn"
+      }
+    ]
+  },
+  "force_audit_fail": null,
+  "test_lessons": false,
+  "force_question": null,
+  "has_board": false,
+  "model": null,
+  "mock": true,
+  "brief": "A one-page website for Brew Lab, a small specialty coffee shop in Indiranagar, Bengaluru. Visitors should see the menu with prices, the opening hours, and where to find us, and be able to pre-order a coffee for pickup. It should feel warm and modern and work well on a phone. Include a section about our beans and the farms they come from, and a simple loyalty-card explainer (buy 9, get the 10th free). Write the PRD for it as well and email it to me.",
+  "change_requests": [],
+  "status": "done_with_open_items",
+  "outcome": "Done with open items: Not sent: there is no finished document to send.",
+  "budget": {
+    "start": 100,
+    "granted": 400,
+    "used": 93,
+    "raises": []
+  },
+  "ai_calls": 28,
+  "cycles": 2,
+  "links": {
+    "identity->adaptation": 2,
+    "validator->adaptation": 1,
+    "adaptation->priority": 3,
+    "priority->adaptation": 2,
+    "adaptation->identity": 1,
+    "validator->coordination": 2,
+    "coordination->priority": 5,
+    "priority->W": 5,
+    "W->coordination": 5,
+    "adaptation->coordination": 1,
+    "audit->identity": 2,
+    "adaptation->audit": 1,
+    "audit->adaptation": 1,
+    "identity->requester": 1
+  },
+  "verification": {
+    "passed": 4,
+    "failed": 1,
+    "escalated": 1,
+    "could_not_run": 0,
+    "checks_run": 15
+  },
+  "identity_to_requester_decisions": 0,
+  "identity_to_requester_facts": 0,
+  "priority_rulings": {
+    "grant": 1,
+    "counter": 2,
+    "refuse": 0
+  },
+  "questions_to_user": [],
+  "conflicts": [
+    {
+      "id": "C-1",
+      "pair": [
+        "adaptation",
+        "priority"
+      ],
+      "topic": "proposal",
+      "subject": "what to fund in cycle 1",
+      "attempts": 4,
+      "escalated": true,
+      "resolved_by": "identity",
+      "repriced": false,
+      "user_question": null,
+      "user_answer": null,
+      "outcome": "Split: Scaffold and styling (15), Core sections (45), Animations (10), Stories section (20) goes to the validator."
+    },
+    {
+      "id": "C-2",
+      "pair": [
+        "adaptation",
+        "audit"
+      ],
+      "topic": "finding",
+      "subject": "finding F-7",
+      "attempts": 3,
+      "escalated": false,
+      "resolved_by": "agents",
+      "repriced": false,
+      "user_question": null,
+      "user_answer": null,
+      "outcome": "Finding F-7 stands: Adaptation proposes the rework."
+    }
+  ],
+  "validator_rejections": [
+    {
+      "cycle": 1,
+      "workflow": "Stories section",
+      "reason": "Priority left it out of its COUNTER at exchange 3, so it can't be registered",
+      "key": [
+        "priority_refused"
+      ]
+    }
+  ],
+  "holds": [],
+  "audits": [
+    {
+      "cycle": 1,
+      "version": 4,
+      "all_pass": false,
+      "verdicts": [
+        {
+          "id": "F-1",
+          "item": 1,
+          "verdict": "PASS"
+        },
+        {
+          "id": "F-2",
+          "item": 2,
+          "verdict": "PASS"
+        },
+        {
+          "id": "F-3",
+          "item": 3,
+          "verdict": "PASS"
+        },
+        {
+          "id": "F-4",
+          "item": 4,
+          "verdict": "PASS"
+        },
+        {
+          "id": "F-5",
+          "item": 5,
+          "verdict": "UNPAID"
+        },
+        {
+          "id": "F-6",
+          "item": 6,
+          "verdict": "PASS"
+        },
+        {
+          "id": "F-7",
+          "item": 7,
+          "verdict": "NEEDS_REVISION"
+        },
+        {
+          "id": "R-1",
+          "item": "R-1",
+          "verdict": "PASS"
+        },
+        {
+          "id": "R-2",
+          "item": "R-2",
+          "verdict": "PASS"
+        },
+        {
+          "id": "R-3",
+          "item": "R-3",
+          "verdict": "PASS"
+        },
+        {
+          "id": "R-4",
+          "item": "R-4",
+          "verdict": "PASS"
+        },
+        {
+          "id": "R-5",
+          "item": "R-5",
+          "verdict": "PASS"
+        },
+        {
+          "id": "R-6",
+          "item": "R-6",
+          "verdict": "PASS"
+        },
+        {
+          "id": "R-7",
+          "item": "R-7",
+          "verdict": "PASS"
+        }
+      ]
+    },
+    {
+      "cycle": 2,
+      "version": 6,
+      "all_pass": true,
+      "verdicts": [
+        {
+          "id": "F-1",
+          "item": 1,
+          "verdict": "PASS"
+        },
+        {
+          "id": "F-2",
+          "item": 2,
+          "verdict": "PASS"
+        },
+        {
+          "id": "F-3",
+          "item": 3,
+          "verdict": "PASS"
+        },
+        {
+          "id": "F-4",
+          "item": 4,
+          "verdict": "PASS"
+        },
+        {
+          "id": "F-5",
+          "item": 5,
+          "verdict": "PASS"
+        },
+        {
+          "id": "F-6",
+          "item": 6,
+          "verdict": "PASS"
+        },
+        {
+          "id": "F-7",
+          "item": 7,
+          "verdict": "PASS"
+        },
+        {
+          "id": "R-1",
+          "item": "R-1",
+          "verdict": "PASS"
+        },
+        {
+          "id": "R-2",
+          "item": "R-2",
+          "verdict": "PASS"
+        },
+        {
+          "id": "R-3",
+          "item": "R-3",
+          "verdict": "PASS"
+        },
+        {
+          "id": "R-4",
+          "item": "R-4",
+          "verdict": "PASS"
+        },
+        {
+          "id": "R-5",
+          "item": "R-5",
+          "verdict": "PASS"
+        },
+        {
+          "id": "R-6",
+          "item": "R-6",
+          "verdict": "PASS"
+        },
+        {
+          "id": "R-7",
+          "item": "R-7",
+          "verdict": "PASS"
+        }
+      ]
+    }
+  ],
+  "site_versions": 6,
+  "workable": [],
+  "to_be_confirmed": [],
+  "dropped_by_requester": [],
+  "workflow_agents": [
+    {
+      "id": "W-1",
+      "agent": "W-1 Builder",
+      "section": "W-1",
+      "revises": null,
+      "status": "done",
+      "calls": 1,
+      "retries": 0
+    },
+    {
+      "id": "W-2",
+      "agent": "W-2 Builder",
+      "section": "W-2",
+      "revises": null,
+      "status": "done",
+      "calls": 2,
+      "retries": 0
+    },
+    {
+      "id": "W-3",
+      "agent": "W-3 Builder",
+      "section": "W-3",
+      "revises": null,
+      "status": "done",
+      "calls": 1,
+      "retries": 0
+    },
+    {
+      "id": "W-4",
+      "agent": "W-4 Builder",
+      "section": "W-4",
+      "revises": null,
+      "status": "done",
+      "calls": 1,
+      "retries": 0
+    },
+    {
+      "id": "W-5",
+      "agent": "W-5 Builder",
+      "section": "W-5",
+      "revises": null,
+      "status": "done",
+      "calls": 1,
+      "retries": 0
+    },
+    {
+      "id": "W-6",
+      "agent": "Code",
+      "section": null,
+      "revises": null,
+      "status": "failed",
+      "calls": 0,
+      "retries": 0
+    }
+  ],
+  "limits_hit": [],
+  "lessons": {
+    "memory": false,
+    "saved": [],
+    "used": []
+  },
+  "playbooks": {
+    "saved": null,
+    "used": []
+  },
+  "business_type": "cafe",
+  "style_guide": true,
+  "rubric": [
+    {
+      "id": "R-1",
+      "pass": true,
+      "verdict": "PASS"
+    },
+    {
+      "id": "R-2",
+      "pass": true,
+      "verdict": "PASS"
+    },
+    {
+      "id": "R-3",
+      "pass": true,
+      "verdict": "PASS"
+    },
+    {
+      "id": "R-4",
+      "pass": true,
+      "verdict": "PASS"
+    },
+    {
+      "id": "R-5",
+      "pass": true,
+      "verdict": "PASS"
+    },
+    {
+      "id": "R-6",
+      "pass": true,
+      "verdict": "PASS"
+    },
+    {
+      "id": "R-7",
+      "pass": true,
+      "verdict": "PASS"
+    }
+  ],
+  "done_when": [
+    {
+      "item": 1,
+      "criterion": "The menu with prices is shown",
+      "pass": true
+    },
+    {
+      "item": 2,
+      "criterion": "Opening hours are listed",
+      "pass": true
+    },
+    {
+      "item": 3,
+      "criterion": "The address and a map link are shown",
+      "pass": true
+    },
+    {
+      "item": 4,
+      "criterion": "Visitors can pre-order a coffee for pickup with a form",
+      "pass": true
+    },
+    {
+      "item": 5,
+      "criterion": "A section about the beans and the farms they come from",
+      "pass": true
+    },
+    {
+      "item": 6,
+      "criterion": "A loyalty-card explainer (buy 9, get the 10th free)",
+      "pass": true
+    },
+    {
+      "item": 7,
+      "criterion": "Layout works on a phone",
+      "pass": true
+    }
+  ],
+  "route_check_violations": [
+    {
+      "agent": "priority",
+      "detail": "picked Identity, routed to Adaptation (Identity only after 4 exchanges; this was exchange 1)",
+      "msg": 6,
+      "cycle": 1
+    }
+  ]
+}

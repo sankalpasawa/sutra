@@ -83,4 +83,4 @@ def test_a_missing_old_folder_is_refused(tmp_path):
 
 def test_the_real_pro_seeds_are_readable():
     seeds = audit_mod.pro_seeds()
-    assert {"identity", "audit"} <= seeds["function-templates"] and "prd" in seeds["artifact-templates"] and "generic" in seeds["engine-templates"]
+    assert {"identity", "audit"} <= seeds["function-templates"] and "website" in seeds["artifact-templates"] and "generic" in seeds["engine-templates"]

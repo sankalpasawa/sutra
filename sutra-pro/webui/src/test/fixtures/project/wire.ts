@@ -3,7 +3,8 @@
  *  import this from production source. */
 import type { AuditRow, NodeMessage, ProjectSnapshot } from '../../../api/project'
 import type { RouteTable } from '../../liveHarness'
-import { stripRoutes } from '../../stripKit'
+import { liveTeams } from '../../../screens/project/quiet'
+import { QUIET_STATE, stripRoutes } from '../../stripKit'
 
 export const PID = 'prj_0000000a1b2c'
 export const DEPT = 'pulse'
@@ -53,9 +54,14 @@ export const MESSAGES: NodeMessage[] = [
   { v: 1, seq: 1, at: '2026-11-02T09:04:35Z', from: { node_id: 'nd_000000000002' }, to: { node_id: 'nd_000000000003' }, kind: 'handoff', body: { node_id: 'nd_000000000002', status: 'done', files: [{ path: 'notes.md' }], changes: ['notes.md'] } },
 ]
 
+/** The quiet verdict the page reads for each team that has a step under way (D611): `GET /api/state?dept=&since=<past the end>`; these runs say nothing is quiet. */
+export const quietRoutes = (snapshot: ProjectSnapshot, state: object = QUIET_STATE): RouteTable =>
+  Object.fromEntries(liveTeams(snapshot).map((dept) => [`GET /api/state?dept=${dept}&since=1000000000`, state]))
+
 /** The reads the project page makes for `PID`, exact keys. Spread it, then add or override what a test is about. */
 export function projectPageRoutes(snapshot: ProjectSnapshot = projectSnapshot()): RouteTable {
   return {
+    ...quietRoutes(snapshot),
     [`GET /api/projects/${PID}`]: snapshot,
     [`GET /api/projects/${PID}/audit?after=0&limit=500`]: AUDIT,
     [`GET /api/projects/${PID}/messages?after=0&limit=500`]: MESSAGES,

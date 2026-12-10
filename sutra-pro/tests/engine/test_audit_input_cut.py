@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 from test_engine_patches import FT, j2ft, mock_mode, sort_run  # noqa: F401
 
+from sutra_app.engine.capabilities import register
 from sutra_app.library import records as R
 
 LIMIT = 150_000      # SITE_LIMIT, and the Audit limit in mock mode (D602: no model, no window)
@@ -92,9 +93,10 @@ def cut_rows(run):
 
 
 def document(j2ft, tmp_path, monkeypatch):
-    """A run of an old document chain: one markdown text of 160,005 characters."""
+    """A run of the document form (project work, D591): one markdown text of 160,005 characters."""
+    register(j2ft)
     run = j2ft.J2Run(run_dir=tmp_path / "runs" / "j2-20261202-100001-0a0a")
-    run._apply_output("prd")
+    run._apply_output("project")
     assert run.doc and not run.folder
     run.goal = {"statement": "x", "done_when": list(ITEMS)}
     monkeypatch.setattr(run, "_conditions", lambda built, mech=None: [])

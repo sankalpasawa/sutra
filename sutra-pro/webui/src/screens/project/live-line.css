@@ -11,9 +11,9 @@
   max-width: 100%;
   min-width: 0;
   min-height: var(--control-h-sm);
-  padding: 0 var(--space-3);
+  padding: var(--space-1) var(--space-3); /* the line may take two rows (clamp-2): on a phone "Waiting. No agent has been active for 2 h 3 min" shows its time */
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: 18px;
   background: var(--surface);
   color: var(--ink-soft);
   font: inherit;

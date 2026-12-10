@@ -88,7 +88,9 @@ def j2_status_table():
             ("failed", "running", False, 3, "verify_failed"), ("failed", "running", False, 1, "open"),
             (None, "registered", False, 1, "open"), (None, "held", False, 1, "open"), (None, "running", False, 1, "open"),
             (None, "held", True, 1, "abandoned"), (None, "registered", True, 1, "abandoned"), (None, "unfunded", False, 1, "abandoned"),
-            (None, "done", True, 1, "open")]
+            (None, "done", True, 1, "open"),
+            ("failed", "registered", False, 1, "open"), ("failed", "held", False, 1, "open"), ("failed", "registered", True, 1, "verify_failed"),      # D611 (P130): a queued or held workflow tries again
+            ("failed", "held", False, 3, "verify_failed"), ("failed", "unfunded", False, 1, "verify_failed")]
     return [(lib(s, a), ws, ended, want, f"{s}/{ws}/{'ended' if ended else 'live'}/{a}") for s, ws, ended, a, want in rows]
 
 

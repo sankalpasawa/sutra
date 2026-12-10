@@ -220,8 +220,7 @@ J2_DEFAULTS = {
     "artifact_schema": False,         # :450 == "1"
     "template_library": False,        # j2_template_lib.py:61 == "1"
     "run_templates": False,           # J2 sync 6 (D177): j2.py `run_templates_on()`, J2_RUN_TEMPLATES == "1" (or auto_reuse)
-    "auto_reuse": False,              # J2 sync 6: j2_template_lib.py `auto_reuse()`, J2_AUTO_REUSE == "1" (or the content door)
-    "artifact_library": False,        # J2 sync 6: j2_artifact_lib.py, J2_ARTIFACT_LIBRARY == "1"
+    "auto_reuse": False,              # J2 sync 6: j2_template_lib.py `auto_reuse()`, J2_AUTO_REUSE == "1"
     "send_mode": "dry-run",           # j2_send.py:76
     "send_cap": 10,                   # j2_send.py:82
     "milestone_emails": False,        # :3895
@@ -247,14 +246,14 @@ J2_DEFAULTS = {
 def test_engine_settings_default_to_j2s_values():
     assert EngineSettings().model_dump() == J2_DEFAULTS
     assert list(EngineSettings.model_fields) == list(J2_DEFAULTS)
-    assert len(J2_DEFAULTS) == 43
+    assert len(J2_DEFAULTS) == 42
 
 
 def test_the_flags_that_are_on_in_j2_are_on_and_the_others_off():
     s = EngineSettings()
     assert (s.rates, s.slim, s.memory, s.realization) == (True, True, True, True)
     assert (s.change, s.board, s.artifact_schema, s.template_library, s.milestone_emails, s.memory_test_lessons) == (False,) * 6
-    assert (s.run_templates, s.auto_reuse, s.artifact_library) == (False,) * 3 and s.reviewer is True       # D177, D179: the reuse flags ship off, the reviewer on
+    assert (s.run_templates, s.auto_reuse) == (False,) * 2 and s.reviewer is True       # D177, D179: the reuse flags ship off, the reviewer on
     assert s.send_mode == "dry-run"                                   # nothing leaves the machine by default
 
 
@@ -321,7 +320,7 @@ def test_the_twelve_locked_fields():
 
 def test_editable_is_everything_else_in_field_order():
     assert EDITABLE_FIELDS == tuple(f for f in EngineSettings.model_fields if f not in LOCKED_FIELDS)
-    assert len(EDITABLE_FIELDS) == 31 and not set(EDITABLE_FIELDS) & set(LOCKED_FIELDS)
+    assert len(EDITABLE_FIELDS) == 30 and not set(EDITABLE_FIELDS) & set(LOCKED_FIELDS)
     assert SETTINGS_SCHEMA == "engine-settings/1"
 
 
@@ -338,7 +337,7 @@ J2_VARIABLES = {     # engine.md 4.4: the J2 variables that become fields
     "force_audit_fail": "J2_FORCE_AUDIT_FAIL", "force_audit_note": "J2_FORCE_AUDIT_NOTE", "force_question": "J2_FORCE_QUESTION",
     "memory_test_lessons": "J2_MEMORY_TEST_LESSONS", "workspace": "J2_WORKSPACE", "builder_timeout": "J2_BUILDER_TIMEOUT",
     "decide_for_me": "J2_DECIDE_FOR_ME", "run_templates": "J2_RUN_TEMPLATES", "auto_reuse": "J2_AUTO_REUSE",
-    "artifact_library": "J2_ARTIFACT_LIBRARY", "reviewer": "J2_REVIEWER", "reviewer_wait": "J2_REVIEWER_WAIT",
+    "reviewer": "J2_REVIEWER", "reviewer_wait": "J2_REVIEWER_WAIT",
     "agent_tools": "J2_AGENT_TOOLS", "sandbox": "J2_SANDBOX", "keep_sessions": "SUTRA_KEEP_SESSIONS"}      # keep_sessions (D565) is the app's own switch: its variable is not J2_*
 
 
@@ -351,7 +350,7 @@ NON_DEFAULT = dict(output="prd", fixes=1, budget=250, budget_cap=400, usd_budget
                    board=True, artifact_schema=True, template_library=True, send_mode="mock", send_cap=0, milestone_emails=True,
                    test_email="me@example.com", test_slack_target="#tests", tap_min=48, chrome="/opt/chrome", force_audit_fail=2,
                    force_audit_note="forced", force_question="why?", memory_test_lessons=True, workspace="off", builder_timeout=30.0,
-                   decide_for_me=True, run_templates=True, auto_reuse=True, artifact_library=True, reviewer=False, reviewer_wait=7.5,
+                   decide_for_me=True, run_templates=True, auto_reuse=True, reviewer=False, reviewer_wait=7.5,
                    agent_tools=False, sandbox=True, keep_sessions=True)
 
 
@@ -365,7 +364,7 @@ def test_to_env_of_the_defaults_leaves_out_the_empty_values():
                    "J2_BOARD": "0", "J2_ARTIFACT_SCHEMA": "0", "J2_TEMPLATE_LIBRARY": "0", "J2_SEND_MODE": "dry-run",
                    "J2_SEND_CAP": "10", "J2_MILESTONE_EMAILS": "0", "J2_TAP_MIN": "44", "J2_FORCE_AUDIT_FAIL": "0",
                    "J2_MEMORY_TEST_LESSONS": "0", "J2_WORKSPACE": "auto", "J2_BUILDER_TIMEOUT": "600", "J2_DECIDE_FOR_ME": "0",
-                   "J2_RUN_TEMPLATES": "0", "J2_AUTO_REUSE": "0", "J2_ARTIFACT_LIBRARY": "0", "J2_REVIEWER": "1", "J2_REVIEWER_WAIT": "120.0",
+                   "J2_RUN_TEMPLATES": "0", "J2_AUTO_REUSE": "0", "J2_REVIEWER": "1", "J2_REVIEWER_WAIT": "120.0",
                    "SUTRA_KEEP_SESSIONS": "0"}
 
 
@@ -380,7 +379,7 @@ def test_to_env_for_every_field():
                    "J2_TEST_SLACK_TARGET": "#tests", "J2_TAP_MIN": "48", "J2_CHROME": "/opt/chrome", "J2_FORCE_AUDIT_FAIL": "2",
                    "J2_FORCE_AUDIT_NOTE": "forced", "J2_FORCE_QUESTION": "why?", "J2_MEMORY_TEST_LESSONS": "1",
                    "J2_WORKSPACE": "off", "J2_BUILDER_TIMEOUT": "30.0", "J2_DECIDE_FOR_ME": "1",
-                   "J2_RUN_TEMPLATES": "1", "J2_AUTO_REUSE": "1", "J2_ARTIFACT_LIBRARY": "1", "J2_REVIEWER": "0", "J2_REVIEWER_WAIT": "7.5",
+                   "J2_RUN_TEMPLATES": "1", "J2_AUTO_REUSE": "1", "J2_REVIEWER": "0", "J2_REVIEWER_WAIT": "7.5",
                    "J2_AGENT_TOOLS": "0", "J2_SANDBOX": "1", "SUTRA_KEEP_SESSIONS": "1"}
 
 
@@ -590,16 +589,16 @@ def test_read_settings_file(tmp_path):
 # ---- FEATURES ---------------------------------------------------------------------------------------------------------
 
 CHIPS = ["Workflow builder agents", "Code validator", "Confidence judge", "Budget and rate card", "Memory", "Message board",
-         "Document chain", "Site build and checks", "Sends and deeds", "Run views", "Template library", "Run templates and auto-reuse",
-         "Content door", "Charter change",
+         "Site build and checks", "Sends and deeds", "Run views", "Template library", "Run templates and auto-reuse",
+         "Charter change",
          "Artifact schemas", "Story and agent views", "Plan and priorities"]
 
 
-def test_the_table_has_eight_steps_seventeen_chips_and_one_row_of_extras():
+def test_the_table_has_eight_steps_fifteen_chips_and_one_row_of_extras():      # D591: the document chain and the content door are gone
     assert [f.id for f in FEATURES if f.kind == "step"] == list(STEP_IDS) == ["J2.a", "J2.b", "J2.c", "J2.d", "J2.e", "J2.f", "J2.g", "J2.h"]
     assert [f.chip for f in FEATURES if f.kind == "chip"] == CHIPS
     assert [f.kind for f in FEATURES if f.kind not in ("step", "chip")] == ["extra"]
-    assert len(FEATURES) == 26
+    assert len(FEATURES) == 24
     assert FEATURES[-1].chip.startswith("Also: run report and reviewer, owner override, test switches, docx export, redaction, saved runs")
 
 
@@ -615,7 +614,8 @@ def test_the_flags_of_a_feature_are_real_settings():
         assert set(feature.flags) <= set(EngineSettings.model_fields), feature.id
     assert by_id()["judge"].flags == ("realization", "change")
     assert by_id()["extras"].flags == ("force_audit_fail", "force_audit_note", "force_question", "reviewer", "reviewer_wait")
-    assert by_id()["run_templates"].flags == ("run_templates", "auto_reuse") and by_id()["content_door"].flags == ("artifact_library",)
+    assert by_id()["run_templates"].flags == ("run_templates", "auto_reuse")
+    assert "content_door" not in by_id() and "documents" not in by_id(), "D591: the content door and the document chain are not features any more"
 
 
 def test_files_are_relative_and_symbols_live_in_the_features_files():
@@ -647,7 +647,7 @@ def test_the_table_is_the_design_as_it_was_written():
     """Section 8 of engine.md, transcribed. Change a row on purpose and this digest changes with it (and so must the design);
     `test_every_symbol_and_file_of_the_table_exists_in_j2` below checks the names against J2 itself."""
     blob = json.dumps([dataclasses.asdict(f) for f in FEATURES], sort_keys=True, separators=(",", ":"))
-    assert hashlib.sha256(blob.encode()).hexdigest() == "38f0525f81cb13d7d0f2263e69c9343ab531a5c06139ed3d2cecdef371541488"
+    assert hashlib.sha256(blob.encode()).hexdigest() == "6254cadd34a835ecb326d130ae01c5456ed8b200618f4601813d643fe2677d68"
 
 
 J2_CHECKOUT = os.environ.get("SUTRA_J2_CHECKOUT")
@@ -682,7 +682,6 @@ IMPLIED = {   # the stored flag that is on -> what `effective()` says is on (J2'
     "nothing": ({}, dict(auto_reuse=False, run_templates=False, template_library=False, artifact_schema=False)),
     "run_templates": ({"run_templates": True}, dict(auto_reuse=False, run_templates=True, template_library=False, artifact_schema=False)),
     "auto_reuse": ({"auto_reuse": True}, dict(auto_reuse=True, run_templates=True, template_library=True, artifact_schema=True)),
-    "artifact_library": ({"artifact_library": True}, dict(auto_reuse=True, run_templates=True, template_library=True, artifact_schema=True)),
     "template_library": ({"template_library": True}, dict(auto_reuse=False, run_templates=False, template_library=True, artifact_schema=True)),
     "artifact_schema": ({"artifact_schema": True}, dict(auto_reuse=False, run_templates=False, template_library=False, artifact_schema=True)),
 }
@@ -698,27 +697,27 @@ def test_effective_flags_follow_js_own_chain(name):
 
 
 def test_effective_flags_are_frozen_and_the_settings_keep_what_is_stored():
-    settings = EngineSettings(artifact_library=True)
+    settings = EngineSettings(auto_reuse=True)
     flags = settings.effective()
     assert isinstance(flags, EffectiveFlags)
     with pytest.raises(dataclasses.FrozenInstanceError):
         flags.auto_reuse = False
-    assert (settings.auto_reuse, settings.run_templates, settings.template_library, settings.artifact_schema) == (False,) * 4
+    assert (settings.auto_reuse, settings.run_templates, settings.template_library, settings.artifact_schema) == (True, False, False, False)
     assert tuple(f.name for f in dataclasses.fields(EffectiveFlags)) == ("auto_reuse", "run_templates", "template_library", "artifact_schema")
 
 
 def test_the_reuse_flags_and_the_reviewer_pair_are_editable_and_none_is_locked():
-    for name in ("run_templates", "auto_reuse", "artifact_library", "reviewer", "reviewer_wait"):
+    for name in ("run_templates", "auto_reuse", "reviewer", "reviewer_wait"):
         assert name in EDITABLE_FIELDS and name not in LOCKED_FIELDS
         assert ENV_NAMES[name] == "J2_" + name.upper()
-        assert ENV_NAMES[name] not in TASK_SETTING_KEYS, "the five are not task keys: a request cannot switch them"
+        assert ENV_NAMES[name] not in TASK_SETTING_KEYS, "the four are not task keys: a request cannot switch them"
 
 
 def test_the_reuse_flags_and_the_reviewer_pair_read_the_environment_the_files_and_refuse_a_bad_word():
     got = EngineSettings.layered({"J2_AUTO_REUSE": "yes", "J2_REVIEWER": "off", "J2_REVIEWER_WAIT": "0"}, {"run_templates": True}, None, {})
     assert (got.auto_reuse, got.reviewer, got.reviewer_wait, got.run_templates) == (True, False, 0, True)
     assert got.to_env()["J2_REVIEWER_WAIT"] == "0.0" and got.to_env()["J2_REVIEWER"] == "0"
-    for var, bad in (("J2_ARTIFACT_LIBRARY", "perhaps"), ("J2_REVIEWER_WAIT", "-5"), ("J2_REVIEWER_WAIT", "nan")):
+    for var, bad in (("J2_AUTO_REUSE", "perhaps"), ("J2_REVIEWER_WAIT", "-5"), ("J2_REVIEWER_WAIT", "nan")):
         with pytest.raises(SettingsError, match=var):
             EngineSettings.layered({var: bad}, None, None, {})
 
@@ -765,3 +764,47 @@ def test_every_default_that_has_a_j2_module_constant_equals_it_in_a_clean_proces
     assert theirs.pop("budget_cap") is None and ours.budget_cap is None, "unset means no cap (D251, P25)"
     assert theirs == {name: getattr(ours, name) for name in theirs}, "a J2 default moved: update spec.py, its tests and docs/ENVIRONMENT.md together"
     assert ours.delay == 0.0, "the one deliberate difference"
+
+
+# ---- D591: a setting that went with the document chain ---------------------------------------------------------------------------
+def test_a_retired_setting_in_an_engine_json_is_left_out_and_never_an_error(tmp_path):
+    """`artifact_library` (the content door) is not a setting any more, but an `engine.json` an earlier version wrote may still hold it: the
+    owner's file is read without it (the file itself is not rewritten), and every other setting in it still counts."""
+    path = tmp_path / "engine.json"
+    path.write_text(json.dumps({"budget": 55, "artifact_library": True}))
+    assert "artifact_library" not in EngineSettings.model_fields
+    assert read_settings_file(path) == {"budget": 55}
+    assert EngineSettings.layered({}, read_settings_file(path), None, {}).budget == 55
+    assert json.loads(path.read_text()) == {"budget": 55, "artifact_library": True}, "the file is read, never rewritten"
+
+
+def test_the_retired_settings_are_data_beside_the_spec_and_the_code_holds_no_list_of_them(tmp_path):
+    """D591 (review): the names that went away are in `retired_settings.json`, each with its reason, never in the code; a name that is in no version
+    (a mistyped one) is not there and stays an unknown name, an error, so a typo in a stored file is seen."""
+    from sutra_app.engine import spec
+    assert not [n for n in dir(spec) if n.endswith(("RETIRED_FIELDS", "RETIRED_NAMES"))]
+    assert spec.retired_settings() == {"artifact_library": "the content door (J2_ARTIFACT_LIBRARY) went with the document chain (D591)"}
+    assert not set(spec.retired_settings()) & set(EngineSettings.model_fields), "a retired name is no setting"
+    path = tmp_path / "engine.json"
+    path.write_text(json.dumps({"budget": 55, "budgett": 3, "artifact_library": True}))
+    assert read_settings_file(path) == {"budget": 55, "budgett": 3}, "only the retired name is left out"
+    with pytest.raises(SettingsError, match="budgett"):
+        EngineSettings.layered({}, read_settings_file(path), None, {})
+
+
+def test_a_missing_or_broken_retired_file_means_no_retired_setting(tmp_path, monkeypatch):
+    from sutra_app.engine import spec
+    for text in (None, "{not json", "[]", '{"names": ["x"]}'):
+        file = tmp_path / "r.json"
+        file.unlink(missing_ok=True)
+        if text is not None:
+            file.write_text(text)
+        monkeypatch.setattr(spec, "RETIRED_SETTINGS_FILE", file)
+        assert spec.retired_settings() == {}
+
+
+def test_a_retired_setting_is_still_refused_where_it_is_newly_named():
+    """Only a stored file is forgiven. A layer that names the setting now (a PUT, a task's settings through its field name) is an unknown name."""
+    with pytest.raises(SettingsError, match="artifact_library"):
+        EngineSettings.layered({}, {"artifact_library": True}, None, {})
+    assert "J2_ARTIFACT_LIBRARY" not in ENV_NAMES.values()

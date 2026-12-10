@@ -2,9 +2,9 @@
 except where a recorded patch changes a prompt (D249: P24 Priority's reply format, P25 the raise question's text). Since D249 the
 goldens are recorded from the engine (`record_engine_golden.py --engine --out-dir tests/engine/golden`); before, from J2.
 
-`scripts/record_engine_golden.py` ran seven scenarios against J2, the folder `prototypes/j2` of this repository at the pinned commit
+`scripts/record_engine_golden.py` ran five scenarios against J2, the folder `prototypes/j2` of this repository at the pinned commit
 (`BASELINE` of the recorder; see `golden/prompts_*.json`): per scenario the outcome, the spend, the hash of the last page, of the
-sections and of the workflows and, per model call in order, `[function, sha(system), sha(prompt)]`. The seventh, `agent_answer`, is the
+sections and of the workflows and, per model call in order, `[function, sha(system), sha(prompt)]`. The fifth, `agent_answer`, is the
 `realization` run followed by one question to Adaptation through `j2_agent.answer` (a stub in place of the model): the one prompt J2's
 agent view adds, recorded as the last call. Here the same scenarios run against the vendored engine, each in its own child process
 (J2 reads its environment when it is imported), and the results must be equal. The runs take about two seconds each and run side by
@@ -27,7 +27,7 @@ import pytest
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 GOLDEN = HERE / "golden"
-NAMES = ("brewlab_fixes0", "brewlab_fixes1", "realization", "prd", "design_docs", "template_library", "agent_answer")
+NAMES = ("brewlab_fixes0", "brewlab_fixes1", "realization", "template_library", "agent_answer")      # D591: the PRD and design-docs scenarios went with the chain
 
 
 def _load_recorder():
@@ -47,13 +47,13 @@ def golden(name: str) -> dict:
 
 @pytest.fixture(scope="module")
 def engine_results() -> dict:
-    """The vendored engine's run of every scenario (seven child processes at once)."""
+    """The vendored engine's run of every scenario (five child processes at once)."""
     with ThreadPoolExecutor(len(NAMES)) as pool:
         return dict(zip(NAMES, pool.map(rec.engine_result, NAMES)))
 
 
 # ---- the goldens themselves -----------------------------------------------------------------------------------------------
-def test_there_are_seven_goldens_and_they_are_the_scenarios():
+def test_there_are_five_goldens_and_they_are_the_scenarios():
     files = sorted(p.name for p in GOLDEN.glob("prompts_*.json"))
     assert files == sorted(f"prompts_{n}.json" for n in NAMES)
     assert sorted(rec.SCENARIOS) == sorted(NAMES)
@@ -63,7 +63,7 @@ def test_there_are_seven_goldens_and_they_are_the_scenarios():
 def test_golden_file_shape(name):
     g = golden(name)
     assert g["schema"] == rec.SCHEMA and g["scenario"] == name
-    assert g["j2_commit"] == rec.BASELINE                                # one extraction, one pin for all seven (docs/design/j2-sync-4.md)
+    assert g["j2_commit"] == rec.BASELINE                                # one extraction, one pin for all five (docs/design/j2-sync-4.md)
     assert g["outcome"].startswith("Done") and g["spent"] > 0
     assert len(g["calls"]) >= 10 and all(len(c) == 3 and all(isinstance(x, str) and x for x in c) for c in g["calls"])
     assert all(len(c[1]) == 12 and len(c[2]) == 12 for c in g["calls"])
@@ -75,12 +75,11 @@ def test_scenarios_differ_where_their_flags_differ():
     calls = {n: golden(n)["calls"] for n in NAMES}
     assert calls["brewlab_fixes0"] != calls["brewlab_fixes1"] and calls["brewlab_fixes0"] != calls["realization"]
     assert sum(c[0] == "priority" for c in calls["brewlab_fixes1"]) == sum(c[0] == "priority" for c in calls["brewlab_fixes0"]) + 1
-    assert len(calls["design_docs"]) > 60 > len(calls["prd"])                             # three documents and a site, against one document
-    assert golden("prd")["env"]["J2_OUTPUT"] == "prd" and golden("realization")["env"]["J2_REALIZATION"] == "1"
-    assert golden("template_library")["env"]["J2_TEMPLATE_LIBRARY"] == "1" and golden("design_docs")["budget"] == 900
+    assert golden("realization")["env"]["J2_REALIZATION"] == "1"
+    assert golden("template_library")["env"]["J2_TEMPLATE_LIBRARY"] == "1" and golden("template_library")["budget"] == 1400
 
 
-# ---- the seventh scenario: a question to a function (j2_agent.answer, the one prompt the agent view adds) -------------------
+# ---- the fifth scenario: a question to a function (j2_agent.answer, the one prompt the agent view adds) -------------------
 def test_the_answer_scenario_is_the_realization_run_and_one_question_to_adaptation():
     ans, real = golden("agent_answer"), golden("realization")
     assert rec.SCENARIOS["agent_answer"]["ask"] == {"who": "adaptation", "q": "Why was W-3 scored below the gate?"}
@@ -150,7 +149,7 @@ def test_a_changed_role_file_is_seen(tmp_path):
 
 # ---- the comparison and the recorder's helpers ------------------------------------------------------------------------------
 def test_differences_name_the_first_changed_call_and_what_changed():
-    g = golden("prd")
+    g = golden("brewlab_fixes0")
     same = json.loads(json.dumps(g))
     assert rec.differences(g, same) == []
     prompt = json.loads(json.dumps(g))
@@ -165,7 +164,7 @@ def test_differences_name_the_first_changed_call_and_what_changed():
 
 
 def test_differences_see_length_outcome_spend_and_hashes():
-    g = golden("prd")
+    g = golden("brewlab_fixes0")
     short = {**g, "calls": g["calls"][:-1]}
     assert rec.differences(g, short) == [f"calls: golden {len(g['calls'])}, got {len(g['calls']) - 1}"]
     got = {**g, "outcome": "Paused: x", "spent": g["spent"] + 1, "site": "x", "sections": "y", "workflows": "z", "scenario": "q"}
@@ -188,23 +187,23 @@ def test_dump_is_one_call_per_line_and_round_trips():
 
 def test_recorder_writes_checks_and_refuses_without_a_source(tmp_path, monkeypatch, capsys):
     out = tmp_path / "out"
-    assert rec.main(["--engine", "--scenario", "prd", "--out-dir", str(out)]) == 0
-    written = json.loads((out / "prompts_prd.json").read_text(encoding="utf-8"))
-    assert rec.differences(golden("prd"), written) == []
-    assert rec.main(["--engine", "--scenario", "prd", "--out-dir", str(out), "--check"]) == 0
-    (out / "prompts_prd.json").write_text(rec.dump({**written, "spent": 1}), encoding="utf-8")
-    assert rec.main(["--engine", "--scenario", "prd", "--out-dir", str(out), "--check"]) == 1
+    assert rec.main(["--engine", "--scenario", "brewlab_fixes0", "--out-dir", str(out)]) == 0
+    written = json.loads((out / "prompts_brewlab_fixes0.json").read_text(encoding="utf-8"))
+    assert rec.differences(golden("brewlab_fixes0"), written) == []
+    assert rec.main(["--engine", "--scenario", "brewlab_fixes0", "--out-dir", str(out), "--check"]) == 0
+    (out / "prompts_brewlab_fixes0.json").write_text(rec.dump({**written, "spent": 1}), encoding="utf-8")
+    assert rec.main(["--engine", "--scenario", "brewlab_fixes0", "--out-dir", str(out), "--check"]) == 1
     assert "DIFFERENT" in capsys.readouterr().out
     monkeypatch.delenv("SUTRA_J2_CHECKOUT", raising=False)
     with pytest.raises(SystemExit) as stop:
-        rec.main(["--scenario", "prd"])
+        rec.main(["--scenario", "brewlab_fixes0"])
     assert stop.value.code == 2
 
 
 @pytest.mark.slow
 @pytest.mark.skipif(not os.environ.get("SUTRA_J2_CHECKOUT"), reason="needs SUTRA_J2_CHECKOUT (an extraction of prototypes/j2 at the pinned commit)")
-@pytest.mark.parametrize("name", ("brewlab_fixes0", "prd", "agent_answer"))
+@pytest.mark.parametrize("name", ("brewlab_fixes0", "agent_answer"))
 def test_goldens_are_what_j2_does_at_the_baseline(name):
-    """Re-record three scenarios from J2 itself: the stored goldens are not stale."""
+    """Re-record two scenarios from J2 itself: the stored goldens are not stale."""
     got = rec.record(os.environ["SUTRA_J2_CHECKOUT"], rec.BASELINE, [name])[name]
     assert got["j2_commit"] == golden(name)["j2_commit"] and rec.differences(golden(name), got) == []

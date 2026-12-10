@@ -7,6 +7,7 @@ import {
   ashaProgress,
   chatPlaceholder,
   chipLabel,
+  durationWords,
   finishedLine,
   freshlyDone,
   isApproval,
@@ -15,6 +16,7 @@ import {
   partNote,
   phase,
   planGroups,
+  quietWords,
   talk,
   titleOf,
   workedWords,
@@ -242,5 +244,38 @@ describe('plain(): internal words become plain ones', () => {
     expect(plain('Identity asked about the charter workflow')).toBe('The team asked about the plan task')
     expect(plain('over budget')).toBe('More than planned')
     expect(plain('form 2 has no submit button')).toBe('Form 2 has no send button')
+  })
+})
+
+describe('D611: a live run with nothing active says Waiting, never Working', () => {
+  const quiet = { quiet: { seconds: 7380 } }
+
+  it('maps `quiet.seconds`; absent or malformed is null, and the shipped fixture has none', () => {
+    expect(st(quiet).quietS).toBe(7380)
+    expect(st().quietS).toBeNull()
+    for (const bad of [null, 'x', {}, { seconds: 'x' }, { seconds: -5 }, { seconds: null }]) expect(st({ quiet: bad }).quietS).toBeNull()
+    expect(st({ quiet: { seconds: 0 } }).quietS).toBe(0) // quiet for under a second (a sub-second silent time): the server calls it quiet, so the page does
+  })
+
+  it('says how long, in plain words', () => {
+    expect([20, 59, 90, 3600, 7380, -3].map(durationWords)).toEqual(['20 s', '59 s', '1 min', '1 h 0 min', '2 h 3 min', '0 s'])
+    expect(quietWords(st(quiet))).toBe('No agent has been active for 2 h 3 min')
+    expect(quietWords(st())).toBe('')
+  })
+
+  it('the sentence, the log head and the chat box say Waiting while running and quiet', () => {
+    const running = { status: 'running', step: 6 }
+    expect(phase(st({ ...running, ...quiet }), chatOf())).toBe('Waiting. No agent has been active for 2 h 3 min')
+    expect(phase(st(running), chatOf())).toBe('Building your website')
+    expect(workedWords([], true, 7380)).toBe('Waiting')
+    expect(workedWords([], true)).toBe('Working')
+    expect(chatPlaceholder(st({ ...running, ...quiet }), [])).toBe('The team is waiting…')
+    expect(chatPlaceholder(st(running), [])).toBe('The team is working…')
+  })
+
+  it('a run that is not running is not changed by a quiet key', () => {
+    expect(phase(st({ status: 'waiting', step: 4, paused: ASK, ...quiet }), chatOf())).toBe('Waiting for your answer')
+    expect(phase(st({ status: 'waiting', step: 1, ...quiet }), chatOf())).toBe('Waiting for your message')
+    expect(phase(st({ status: 'waiting', step: 8, outcome: 'Done', ...quiet }), chatOf())).toBe('Your website is ready')
   })
 })

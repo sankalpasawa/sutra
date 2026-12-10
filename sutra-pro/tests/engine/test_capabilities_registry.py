@@ -3,6 +3,7 @@ inherited by every output and every agent call. A capability adds; it never repl
 tests learn what the engine can do."""
 import json
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -304,8 +305,9 @@ def test_a_capability_with_an_output_that_has_a_report_file_gets_its_document_ro
 
 def test_the_row_is_in_the_shape_of_j2s_own_document_rows(tmp_path):
     from sutra_app.engine import j2_artifacts
-    theirs = j2_artifacts.groups(str(report_run(tmp_path, name="prd.md", folder="j2-prd")))["groups"][3]
-    assert theirs["id"] == "documents" and [r["id"] for r in theirs["rows"]] == ["prd"]
+    old = Path(__file__).parent / "fixtures" / "pre_d472" / "chain_docs_only"      # D591: J2's own document rows are a run made before D472's
+    theirs = j2_artifacts.groups(str(old))["groups"][3]
+    assert theirs["id"] == "documents" and [r["id"] for r in theirs["rows"]] == ["prd", "hld", "lld"]
     mine = Adds("a", {"thing": spec()}).documents("thing", report_run(tmp_path))[0]
     assert set(mine) == set(theirs["rows"][0]), "the same keys as a row of J2's own Documents group"
     for key in ("kind", "maker", "made_in", "sections", "nodes", "docs"):

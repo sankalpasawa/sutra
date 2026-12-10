@@ -17,6 +17,7 @@ host calls `configure(...)` BEFORE the vendored `j2` module is imported because 
                                      Windows (the bundled srt; a broken bundle, or on Windows a sandbox that is not set up yet, keeps it on and every launch
                                      fails closed); offline it is J2's (J2_SANDBOX=1)
     sandbox_state                    the same decision as a SandboxState: ready, needs_setup, broken or off, in plain words (D571; what Settings shows)
+    grant_sandbox_flags              (on, ready) of a builder ToolGrant from one SandboxState: `ready` is stricter than `on` (D604)
     sandbox_cmd, bundled_srt         which srt J2 launches (D462): the bundled, patched srt, or J2_SANDBOX_CMD with a warning; never ""
     sandbox_launch                   the argv and environment of one sandboxed program, the same call on every OS (D571: Windows goes through winsandbox)
     real_run_refusal                 why a real run does not start on Windows without a ready sandbox ("" everywhere else, D571)
@@ -27,7 +28,7 @@ host calls `configure(...)` BEFORE the vendored `j2` module is imported because 
     is_loader_name, RUN_LOADER_NAMES a fixed safety guardrail of loader and proxy names, not a secret detector (D446, D449)
     login_homes                      where the CLI sign-ins and the app's data live: never a plan's secret file (D446)
     LAST_META      cleared before each call, then filled from the result (model, provider, tokens, usd, duration_ms,
-                   structured); a mock call leaves it empty, as J2's did
+                   structured); a mock call leaves it empty, as J2's did. One record for each thread (D604, `CallMeta`)
     MOCK, PROVIDER, MODEL    what J2 reads; fixed by `configure`. In mock mode PROVIDER and MODEL are None, as in J2
     configure      choose the port, mock mode and the base tag (run, department, task)
     tagged         `with tagged(function="audit", step=7): ask(...)`: nested blocks merge over each other and the base tag
@@ -71,10 +72,10 @@ from .port import (
 from .run_budget import BudgetReached, CallGate, RunBudget
 
 __all__ = [
-    "ask", "call_models", "audit_limit", "CallTimeout", "can_read_files", "tools_on", "can_use_tools", "keep_sessions_on", "kept_session", "sandbox_on", "sandbox_status", "sandbox_state", "SandboxState", "sandbox_cmd", "bundled_srt",
+    "ask", "call_models", "audit_limit", "CallTimeout", "can_read_files", "tools_on", "can_use_tools", "keep_sessions_on", "kept_session", "sandbox_on", "sandbox_status", "sandbox_state", "SandboxState", "grant_sandbox_flags", "sandbox_cmd", "bundled_srt",
     "sandbox_launch", "sandbox_setup_command", "launch_failure", "real_run_refusal", "REAL_RUN_REFUSAL_MARK", "BYPASS_STATES", "bypass_possible", "sandbox_bypass", "COULD_NOT_START_EXIT", "inside", "TOOLS", "configure", "tagged", "current_tag", "bind_atom", "bound_atom", "env_mock", "step_label", "ScriptedPort",
     "EmptyReply", "extract_json", "close_json", "extract_html", "partial_html", "LAST_META", "MOCK", "PROVIDER", "MODEL",
-    "MOCK_ENV", "TAG_HOOKS", "PROGRESS_HOOKS", "NodeMeter", "NodeCapReached", "CAP_WORDS", "BudgetReached", "RunBudget", "set_budget",
+    "MOCK_ENV", "TAG_HOOKS", "PROGRESS_HOOKS", "NodeMeter", "NodeCapReached", "CAP_WORDS", "CAP_STOP", "cap_outcome", "cap_reached", "BudgetReached", "RunBudget", "set_budget",
     "RUN_PASS_NAMES", "RUN_LOADER_NAMES", "run_env", "is_loader_name", "login_homes",
 ]
 
@@ -94,7 +95,99 @@ def env_mock(environ: Optional[Mapping[str, str]] = None) -> bool:
 TAG_HOOKS: list = []
 PROGRESS_HOOKS: list = []
 
-LAST_META: dict = {}                    # one model call at a time per process, so a plain dict is safe
+class CallMeta(dict):
+    """`LAST_META`: the record of the model call the CALLING THREAD made last (D604). It was one dict for the whole process ("one model call at a time per process"), but a
+    host runs several J2 runs in one process, each on its own thread (a follow-up beside a scheduled run), and one call's `clear()` or `update()` could land in the middle of
+    another's: a row of `calls.jsonl` then named a grant that was not the call's own. J2 asks and then reads in the same thread, so the record is kept per thread.
+
+    It stays a `dict` (the engine's tests pin that: J2 treats it as one) whose every operation works on the calling thread's own dict; the dict's own storage is never used.
+    Read it the way J2 does (`[]`, `get`, `dict(LAST_META)`, `{**LAST_META}`, `==`, `update`, `clear`, `|`, `|=`). A copy of it (`copy.copy`, `copy.deepcopy`, `pickle`, `.copy()`, `|`) is a plain
+    `dict`: a snapshot of the calling thread's record, never a second handle on the thread-local. `json.dumps(LAST_META)` is the one thing that cannot be made right (the encoder reads the
+    unused storage of a dict and writes `{}`), so dump `dict(LAST_META)`."""
+
+    __slots__ = ("_local",)
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._local = threading.local()
+
+    def _mine(self) -> dict:
+        data = getattr(self._local, "data", None)
+        if data is None:
+            data = self._local.data = {}
+        return data
+
+    def __getitem__(self, key):
+        return self._mine()[key]
+
+    def __setitem__(self, key, value) -> None:
+        self._mine()[key] = value
+
+    def __delitem__(self, key) -> None:
+        del self._mine()[key]
+
+    def __iter__(self):
+        return iter(list(self._mine()))
+
+    def __len__(self) -> int:
+        return len(self._mine())
+
+    def __contains__(self, key) -> bool:
+        return key in self._mine()
+
+    def __eq__(self, other) -> bool:
+        return self._mine() == (other._mine() if isinstance(other, CallMeta) else other)
+
+    def __ne__(self, other) -> bool:
+        return not self == other
+
+    __hash__ = None  # type: ignore[assignment]
+
+    def __repr__(self) -> str:
+        return f"CallMeta({self._mine()!r})"
+
+    def get(self, key, default=None):
+        return self._mine().get(key, default)
+
+    def keys(self):
+        return list(self._mine().keys())
+
+    def values(self):
+        return list(self._mine().values())
+
+    def items(self):
+        return list(self._mine().items())
+
+    def update(self, *args, **kwargs) -> None:
+        self._mine().update(*args, **kwargs)
+
+    def clear(self) -> None:
+        self._mine().clear()
+
+    def pop(self, *args):
+        return self._mine().pop(*args)
+
+    def popitem(self):
+        return self._mine().popitem()
+
+    def setdefault(self, key, default=None):
+        return self._mine().setdefault(key, default)
+
+    def copy(self) -> dict:
+        return dict(self._mine())
+
+    def __or__(self, other):
+        return self._mine().__or__(other)      # `dict.__or__` would copy the unused storage of the dict; `other | LAST_META` needs nothing, it reads this through `keys` and `[]`
+
+    def __ior__(self, other):
+        self._mine().update(other)
+        return self
+
+    def __reduce__(self):
+        return (dict, (dict(self._mine()),))      # copy, deepcopy and pickle give a snapshot of this thread's record (a thread-local can be neither copied nor pickled)
+
+
+LAST_META = CallMeta()                  # per thread (D604): see `CallMeta`
 MOCK: bool = env_mock()
 PROVIDER: Optional[str] = None
 MODEL: Optional[str] = None
@@ -514,6 +607,36 @@ def _as_tag(tag: Any) -> CallTag:
 
 
 CAP_WORDS = {"calls": "used up its model calls", "usd": "used up its dollars", "wall": "ran out of time"}      # what a node that reached a cap says, in plain words
+CAP_STOP = "stopped: this step "              # an outcome that says a step reached a cap starts with this, then one of CAP_WORDS' words, then optionally ` (limit: <words>)`
+
+
+def cap_outcome(which: str, limit: Optional[str] = None) -> str:
+    """The outcome a host writes for a node that reached the cap `which` (D610): `stopped: this step ran out of time (limit: 5 hours of working time)`. The one place the sentence is built; `cap_reached` is the one place it is read back."""
+    return f"{CAP_STOP}{CAP_WORDS.get(which, 'reached a limit')}" + (f" (limit: {limit})" if limit and which in CAP_WORDS else "")
+
+
+def cap_reached(outcome: str) -> Optional[tuple]:
+    """`(which, limit words)` when `outcome` was written by `cap_outcome` (`which` is a key of CAP_WORDS, the limit words are "" when an older engine wrote none), else None. Built from CAP_WORDS, so
+    a cap added to it is read here without a second list (D610)."""
+    text = (outcome or "").strip()
+    for which, words in CAP_WORDS.items():
+        head = CAP_STOP + words
+        if text.lower().startswith(head.lower()):
+            rest = text[len(head):].rstrip(". ")
+            if not rest:
+                return which, ""
+            if rest.startswith(" (limit: ") and rest.endswith(")"):
+                return which, rest[len(" (limit: "):-1].strip()
+    return None
+
+
+def _span(seconds: float) -> str:
+    """A length of time in plain words: whole hours when it is, else whole minutes, else seconds (`5 hours`, `30 minutes`, `90 seconds`)."""
+    n = int(round(seconds))
+    for unit, size in (("hour", 3600), ("minute", 60)):
+        if n >= size and n % size == 0:
+            return f"{n // size} {unit}" + ("" if n // size == 1 else "s")
+    return f"{n} second" + ("" if n == 1 else "s")
 
 
 class NodeCapReached(ModelError):
@@ -539,10 +662,52 @@ class NodeMeter:
         self.calls = 0
         self.usd = 0.0
         self.reached: Optional[str] = None
+        self._paused_at: Optional[float] = None                  # while the run waits for the Requester (D610): when the wait began
+        self._paused_total = 0.0                                 # the seconds of finished waits: working time is wall time minus these
         self._lock = threading.Lock()
 
     def _deadline(self) -> Optional[float]:
-        return self.started + self.wall_s if self.wall_s is not None else None
+        """When the node's working time runs out. Time spent waiting for the Requester is not working time (D610): the deadline moves later by every finished wait, and while a wait is open it moves with the clock."""
+        if self.wall_s is None:
+            return None
+        waiting = max(0.0, self._clock() - self._paused_at) if self._paused_at is not None else 0.0
+        return self.started + self.wall_s + self._paused_total + waiting
+
+    def pause(self) -> None:
+        """The run now waits for the Requester: the wall clock stops counting. Idempotent."""
+        with self._lock:
+            if self._paused_at is None:
+                self._paused_at = self._clock()
+
+    def resume(self) -> None:
+        """The run goes on: the time since `pause` is not counted. Idempotent."""
+        with self._lock:
+            self._resume_locked()
+
+    def _resume_locked(self) -> None:
+        if self._paused_at is not None:
+            self._paused_total += max(0.0, self._clock() - self._paused_at)
+            self._paused_at = None
+
+    @property
+    def paused(self) -> bool:
+        return self._paused_at is not None
+
+    @property
+    def waited_s(self) -> float:
+        """The seconds the run has waited for the Requester so far, an open wait included."""
+        with self._lock:
+            return self._paused_total + (max(0.0, self._clock() - self._paused_at) if self._paused_at is not None else 0.0)
+
+    def limit_words(self, which: str) -> str:
+        """The limit that `which` (`calls`, `usd`, `wall`) stands for, in plain words with its value: `400 model calls`, `5 hours of working time` (D610). "" when the meter has no such limit set: no value is made up."""
+        if which == "calls" and self.max_calls is not None:
+            return f"{self.max_calls} model call" + ("" if self.max_calls == 1 else "s")
+        if which == "wall" and self.wall_s is not None:
+            return f"{_span(self.wall_s)} of working time"
+        if which == "usd" and self.max_usd is not None:
+            return f"${self.max_usd:g}"
+        return ""
 
     def check(self) -> None:
         with self._lock:
@@ -563,6 +728,7 @@ class NodeMeter:
     def begin(self) -> Allowance:
         """Check the caps AND count the call in one step under the lock (two threads cannot both take the last call), and give what this one request may still spend."""
         with self._lock:
+            self._resume_locked()                                # a call starting means the run is working, whatever the host has noticed yet (D610)
             which = ("calls" if self.max_calls is not None and self.calls >= self.max_calls else "usd" if self.max_usd is not None and self.usd >= self.max_usd
                      else "wall" if self._deadline() is not None and self._clock() >= self._deadline() else None)
             if which is not None:
@@ -725,6 +891,13 @@ def _hooked_progress(tag: CallTag, on_progress: Optional[Callable[[dict], None]]
     return composed
 
 
+def grant_sandbox_flags(state: SandboxState, windows: bool) -> tuple[bool, bool]:
+    """(on, ready) for a builder `ToolGrant`, from ONE read of the sandbox state (D604). `on` is what the grant has always carried: J2's sandbox is on and this is not native
+    Windows, where the Claude CLI has no sandbox (D571). `ready` is stricter: the state is `ready`, so a sandbox that is on but broken or not set up (every J2 launch then fails
+    closed, and the program's own shell is not stopped by that) never counts. Both come from the same `state`, so they cannot disagree."""
+    return state.on and not windows, state.state == "ready" and not windows
+
+
 def ask(system, user, mock, max_tokens=1500, effort="high", on_progress=None, json_mode=False, images=None,
         schema=None, timeout=None, tools=None, *, tag=None, provider=None, model=None) -> str:
     """One model call. `mock` is J2's scripted reply (a callable); only the stub path calls it. `images` are PNG paths and
@@ -738,9 +911,10 @@ def ask(system, user, mock, max_tokens=1500, effort="high", on_progress=None, js
     if tools is not None and not MOCK:      # mock mode ignores tools, as J2's own mock does
         if bad := _tool_problems(tools):
             raise RuntimeError("; ".join(bad))
+        sandbox, ready = grant_sandbox_flags(sandbox_state(), winsandbox.is_windows())      # D571: the Claude CLI has no sandbox on native Windows; D604: and whether it is READY, from the same read
         grant = ToolGrant(tools=tuple(tools["tools"]), allow=tuple(tools["allow"]), cwd=os.path.realpath(tools["cwd"]),
                           root=os.path.realpath(tools["root"]), usd=float(tools["usd"]), log_chars=int(tools["log_chars"]),
-                          extra=tuple(tools.get("extra") or ()), sandbox=sandbox_on() and not winsandbox.is_windows())      # D571: the Claude CLI has no sandbox on native Windows
+                          extra=tuple(tools.get("extra") or ()), sandbox=sandbox, sandbox_ready=ready)
     images = [p for p in images or [] if p and os.path.exists(p)]
     LAST_META.clear()
     port = _active_port()

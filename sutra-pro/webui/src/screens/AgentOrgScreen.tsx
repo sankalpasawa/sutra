@@ -12,7 +12,7 @@ import { WebGLBoundary } from '../three/WebGLBoundary'
 import { Icon } from '../components/ui/Icon'
 import { StatusDot } from '../components/shell/StatusDot'
 import { useOrgChart } from '../hooks/useOrgChart'
-import { useTeamList } from '../hooks/useTeamList'
+import { useQuietTeams, useTeamList } from '../hooks/useTeamList'
 import { teamRoute } from '../lib/routes'
 import { useUnseenMessages } from '../hooks/useUnseenMessages'
 import { NodeDrawer } from '../components/node/NodeDrawer'
@@ -93,7 +93,8 @@ export function AgentOrgScreen(): ReactElement {
   const [say, setSay] = useState<{ state: 'sending' | 'failed'; error?: string } | null>(null)
 
   const navigate = useNavigate()
-  const { status: teamsStatus, teams } = useTeamList()
+  const { status: teamsStatus, teams: listed } = useTeamList()
+  const teams = useQuietTeams(listed)
 
   const org = useOrgChart({ level, deptFilter: scope === 'this' ? focusDept : null })
   const unseen = useUnseenMessages()

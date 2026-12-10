@@ -249,10 +249,10 @@ Common rules for every package below: branch `wp/<id>`, tests use only the stub 
 - **Depends on.** E7, E8, L5, L10, GAP-W1.
 
 ### GAP-E1B Follow-up after a finished document chain (G15)
-- **Owns (new).** `tests/engine/test_engine_rehydrate_chain.py`, `docs/notes/GAP-E1B.md`.
+- **Owns (new).** `tests/engine/test_pre_d472_followup.py`, `docs/notes/GAP-E1B.md`.
 - **Transfers.** `sutra_app/engine/rehydrate.py` and the document-chain part of `sutra_app/engine/j2.py` (`J2Run.rehydrate`; E1), `tests/engine/test_engine_rehydrate.py` (E1: the strict `xfail` becomes a pass).
 - **Spec.** Lift the refusal for a source with `documents.json` / `stage-*.json`: `rehydrate` restores `docset`, `stages`, `stage` (the last index), `doc` versions and `documents.json` as J2 holds them after Done, so the change request runs `_turn_change` and the document stage list continues (a new version of the affected document, not a new chain). Keep the other refusals (unfinished, stopped, crashed, unreadable). Realization stays allowed. Prompt goldens are untouched (rehydrate adds no prompt line except the existing two system lines). The test runs the mock design-docs scenario to Done, then rehydrates and applies "make the HLD mention a CDN", checks the new document version, the old files kept, and the `Continuing from run <id>` line.
-- **Acceptance.** `scripts/py -m pytest tests/engine/test_engine_rehydrate.py tests/engine/test_engine_rehydrate_chain.py tests/engine/test_engine_prompts.py -q`.
+- **Acceptance.** `scripts/py -m pytest tests/engine/test_engine_rehydrate.py tests/engine/test_pre_d472_followup.py tests/engine/test_engine_prompts.py -q`.
 - **Depends on.** E1, E3, E5.
 
 ### GAP-DOCS Getting started, operations and troubleshooting (G16)

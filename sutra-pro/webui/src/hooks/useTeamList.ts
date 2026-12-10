@@ -1,7 +1,8 @@
-import { useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { subscribeEvents } from '../api/events'
-import { fetchTeamRows } from '../api/orgTeams'
+import { fetchTeamRows, withQuiet } from '../api/orgTeams'
 import type { TeamRow } from '../api/orgTeams'
+import { WAITING_WORD } from '../api/teamRun'
 
 export type TeamListStatus = 'loading' | 'ready' | 'error'
 
@@ -94,4 +95,35 @@ const teamListStore = createTeamListStore({
  *  page: one read for all of them, one tone per team (api/orgTeams.ts teamTone). */
 export function useTeamList(): TeamListState {
   return useSyncExternalStore(teamListStore.subscribe, teamListStore.getSnapshot, teamListStore.getSnapshot)
+}
+
+/** Quiet is a matter of time, not of events: while the page is on screen the verdict is read again this often. */
+export const QUIET_TEAMS_REFRESH_MS = 15_000
+
+/** The Agent Org's view of the team list (D611, SUT-64 b): a team that is being made whose live run has had nothing active says Waiting, the word the team page says,
+ *  not "Being made" (`withQuiet`: one `GET /api/state` for each team being made, at once and every 15 s). The sidebar, the Start picker and the team page keep the list's
+ *  own words. A team that cannot be read keeps the word it has; the list is never read for a team that is not being made. */
+export function useQuietTeams(teams: TeamRow[]): TeamRow[] {
+  const [quiet, setQuiet] = useState<Readonly<Record<string, number>>>({})
+  useEffect(() => {
+    if (!teams.some((t) => t.tone === 'making')) {
+      setQuiet((prev) => (Object.keys(prev).length === 0 ? prev : {}))
+      return
+    }
+    let alive = true
+    const read = (): void => {
+      void withQuiet(teams).then((rows) => {
+        if (alive) setQuiet(Object.fromEntries(rows.filter((r) => r.quietS !== undefined).map((r) => [r.id, r.quietS as number])))
+      })
+    }
+    read()
+    const timer = window.setInterval(() => {
+      if (!document.hidden) read()
+    }, QUIET_TEAMS_REFRESH_MS)
+    return () => {
+      alive = false
+      window.clearInterval(timer)
+    }
+  }, [teams])
+  return useMemo(() => teams.map((t) => (t.tone === 'making' && t.id in quiet ? { ...t, word: WAITING_WORD, quietS: quiet[t.id] } : t)), [teams, quiet])
 }

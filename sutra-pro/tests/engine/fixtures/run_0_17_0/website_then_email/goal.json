@@ -1,0 +1,100 @@
+{
+  "statement": "A one-page website for Brew Lab where visitors find what they need and come in",
+  "site_name": "Brew Lab",
+  "audience": "Local customers, mostly on phones",
+  "standards": [
+    "Warm, modern feel",
+    "Fast first screen on a phone"
+  ],
+  "rules": [
+    "Plain HTML/CSS/JS in one file",
+    "No real customer data"
+  ],
+  "done_when": [
+    "The menu with prices is shown",
+    "Opening hours are listed",
+    "The address and a map link are shown",
+    "Visitors can pre-order a coffee for pickup with a form",
+    "A section about the beans and the farms they come from",
+    "A loyalty-card explainer (buy 9, get the 10th free)",
+    "Layout works on a phone"
+  ],
+  "to_be_confirmed": [],
+  "dropped_from_brief": [],
+  "facts": [
+    "Brew Lab"
+  ],
+  "business_type": "cafe",
+  "visitor_needs": [
+    "Menu with prices",
+    "Opening hours",
+    "Where to find us"
+  ],
+  "charter_items": [
+    "The menu with prices is shown",
+    "Opening hours are listed",
+    "The address and a map link are shown",
+    "Visitors can pre-order a coffee for pickup with a form",
+    "A section about the beans and the farms they come from",
+    "A loyalty-card explainer (buy 9, get the 10th free)",
+    "Layout works on a phone"
+  ],
+  "core_items": [
+    "The menu with prices is shown",
+    "Opening hours are listed",
+    "The address and a map link are shown",
+    "Visitors can pre-order a coffee for pickup with a form"
+  ],
+  "item_kinds": {
+    "The menu with prices is shown": "page_section",
+    "Opening hours are listed": "page_section",
+    "The address and a map link are shown": "page_section",
+    "Visitors can pre-order a coffee for pickup with a form": "form",
+    "A section about the beans and the farms they come from": "page_section",
+    "A loyalty-card explainer (buy 9, get the 10th free)": "page_section",
+    "Layout works on a phone": "styling"
+  },
+  "item_checks": {
+    "The menu with prices is shown": {
+      "type": "file-exists",
+      "target": "index.html",
+      "expect": true
+    },
+    "Opening hours are listed": {
+      "type": "file-exists",
+      "target": "index.html",
+      "expect": true
+    },
+    "The address and a map link are shown": {
+      "type": "file-exists",
+      "target": "index.html",
+      "expect": true
+    },
+    "Visitors can pre-order a coffee for pickup with a form": {
+      "type": "file-exists",
+      "target": "index.html",
+      "expect": true
+    },
+    "A section about the beans and the farms they come from": {
+      "type": "file-exists",
+      "target": "index.html",
+      "expect": true
+    },
+    "A loyalty-card explainer (buy 9, get the 10th free)": {
+      "type": "file-exists",
+      "target": "index.html",
+      "expect": true
+    },
+    "Layout works on a phone": {
+      "type": "file-exists",
+      "target": "index.html",
+      "expect": true
+    }
+  },
+  "exact_facts": [
+    {
+      "fact": "Brew Lab",
+      "item": null
+    }
+  ]
+}

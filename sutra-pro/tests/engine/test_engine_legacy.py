@@ -37,12 +37,12 @@ EXTRACTION = os.environ.get("SUTRA_J2_CHECKOUT")        # an extraction of proto
 J2_NEW_BLOCKS = {
     "late_judge_run": "late judge:", "plan_map_view": "plan map:", "simple_redesign": "simple redesign:", "chat_panel": "chat panel:",
     "function_chat": "function chat:", "view_kept": "view kept:", "run_settings": "run settings:", "artifacts_groups": "artifacts groups:",
-    "agent_views": "agent views:", "decide_for_me": "decide for me:", "studio_model": "studio model:", "studio_views": "studio views:",
+    "agent_views": "agent views:", "decide_for_me": "decide for me:", "studio_model": "studio model:",      # D591: studio_views went with the chain
 }
 # The ones (and the helper agent_views_page) that read J2's page, its render harness, Chrome or saved runs: they sit in the script's
 # `skippable` list, so that without them they end with a printed reason instead of an error.
 J2_PAGE_BLOCKS = ("simple_redesign", "plan_map_view", "chat_panel", "function_chat", "view_kept", "run_settings", "artifacts_groups",
-                  "agent_views", "agent_views_page", "studio_views")
+                  "agent_views", "agent_views_page")
 
 
 def clean_env(**extra) -> dict:
@@ -86,15 +86,12 @@ def test_the_merged_flow_copy_is_the_one_the_pin_test_names():
 
 
 # The J2 blocks that came with sync 5 (cut-off/2026-11-12), and what each needs of J2's own files: they sit in the `skippable` list.
-J2_SYNC5_BLOCKS = ("autofixes", "builder_context_trim", "builder_inputs", "builder_time_limit", "check_grep_markup", "check_rendered_count",
-                   "deleted_local_type", "deliverables_generic", "doc_planner_real", "doc_plans_generic", "doc_prompts_unchanged",
-                   "doc_sections_replay", "doc_type_names", "doc_unchanged", "fix_sections", "forms_and_new_types", "generic_source",
-                   "kind_and_sections", "kind_stored_and_charter_label", "local_types", "n6_sources", "new_type_models",
-                   "new_type_sections", "owns_message", "page_run", "page_type_from_data", "planner_conditions",
-                   "recommended_practice", "report_type", "run_list_local_type", "saved_run_no_type", "saved_runs_render", "tap_dense",
-                   "timing_records", "types_constants", "types_refused", "validator_autofix_human", "validator_autofix_plan_fields",
-                   "validator_autofix_step", "validator_autofix_target", "validator_heading_list")
-J2_SYNC5_NEEDS_J2_FILES = ("deliverables_generic", "forms_and_new_types", "generic_source", "local_types", "n6_sources", "types_constants")
+J2_SYNC5_BLOCKS = ("autofixes", "builder_context_trim", "builder_inputs", "builder_time_limit", "check_grep_markup",
+                   "check_rendered_count", "generic_source", "n6_sources",
+                   "page_run", "page_type_from_data", "planner_conditions", "saved_run_no_type", "saved_runs_render",
+                   "tap_dense", "timing_records", "types_constants", "types_refused", "validator_autofix_human",
+                   "validator_autofix_plan_fields", "validator_autofix_step", "validator_autofix_target")      # D591: five went with the chain
+J2_SYNC5_NEEDS_J2_FILES = ("generic_source", "n6_sources", "types_constants")
 
 
 def test_every_j2_block_of_sync_5_is_defined_and_called():
@@ -110,8 +107,7 @@ def test_every_j2_block_of_sync_5_is_defined_and_called():
 # The J2 blocks that came with sync 6 (main 1adb8ecd: run templates, auto-reuse, the content door, the library shelves). Each reads J2's
 # own files (library, fixtures, page, `.env.example`) from SUTRA_J2_CHECKOUT, so each sits in the `skippable` list; `delay_setting` and
 # `review_after_result` read only the engine and `.env.example`; `d_facts` and `run_templates_page` are helpers.
-J2_SYNC6_BLOCKS = ("auto_reuse", "delay_setting", "folder_reuse", "library_cleanup", "reuse_display", "review_after_result", "run_templates",
-                   "section_checks", "sutra_library")
+J2_SYNC6_BLOCKS = ("delay_setting", "folder_reuse", "library_cleanup", "reuse_display", "review_after_result")
 J2_SYNC6_SKIPPABLE = tuple(n for n in J2_SYNC6_BLOCKS if n != "review_after_result")
 
 
@@ -131,7 +127,7 @@ def test_every_j2_block_of_sync_6_is_defined_called_and_guarded():
 # port's own block on the shim (D240; since D245 builder tools go to the port as a grant).
 J2_SYNC7_BLOCKS = ("coordination_ready_now", "dependency_names", "item_kinds_and_about", "supersede_and_markers", "declared_not_words",
                    "sandbox_off_default", "run_blockers_batch1", "run_blockers_batch2", "run_blockers_batch3", "agent_tools_cli", "agent_form",
-                   "general_path", "missing_capabilities", "one_artifact_view", "folder_types_named", "guesses_warn", "builder_tools_call",
+                   "missing_capabilities", "one_artifact_view", "folder_types_named", "guesses_warn", "builder_tools_call",
                    "run_for_real", "real_run_checks", "real_run_order", "grant_and_question_kind", "folder_run_reused")
 J2_SYNC7_SKIPPABLE = ("sandbox_off_default", "one_artifact_view", "run_for_real", "run_blockers_batch1", "run_blockers_batch2",
                       "run_blockers_batch3", "folder_run_reused")
@@ -152,6 +148,32 @@ def test_every_j2_block_of_sync_8_is_defined_called_and_guarded():
         assert f'"{name}"' in wrapped, (name, "reads J2's own files: it needs `skippable`")
 
 
+# D591: with the extraction of J2, three blocks of the flow script pinned what the document chain made (a PRD, HLD and LLD run, their tags, their template groups, their
+# parsers). Each is retired by name and prints why (the way D581 retired its 41); four others that stood on a document were ported to what the engine has now and still run.
+D591_RETIRED = ("output_tags", "reuse_display", "run_blockers_batch1")
+D591_PORTED = ("types_constants", "n6_sources", "run_blockers_batch2", "simple_redesign")
+
+
+def test_the_blocks_that_pinned_the_document_chain_are_retired_by_name_and_say_why(tmp_path):
+    text = (LEGACY / "j2_flow_test.py").read_text(encoding="utf-8")
+    main = text[text.index('if __name__ == "__main__":'):]
+    for name in D591_RETIRED + D591_PORTED:
+        assert re.search(rf"(?m)^def {name}\(", text), (name, "defined")
+        assert re.search(rf"(?m)^\s+{name}\(\)\s*(#.*)?$", main), (name, "called by the main flow")
+    res = run_python(f"""
+        import j2_flow_test as F
+        print("RETIRED", sorted(F.D591_RETIRED))
+        for name in {D591_RETIRED!r}:
+            getattr(F, name)()
+        """, tmp_path)
+    assert res.returncode == 0, res.stderr[-1500:]
+    assert f"RETIRED {sorted(D591_RETIRED)}" in res.stdout, "the script retires these blocks and no others"
+    for name in D591_RETIRED:
+        assert re.search(rf"(?m)^  skipped the rest of {name}: D591: .*PRD, HLD and LLD", res.stdout), (name, res.stdout[-800:])
+    for name in D591_PORTED:
+        assert name not in text[text.index("D591_RETIRED = {"):text.index("for _name, _why in D591_RETIRED.items()")], (name, "ported, not retired")
+
+
 def test_every_j2_block_of_sync_7_is_defined_called_and_guarded():
     text = (LEGACY / "j2_flow_test.py").read_text(encoding="utf-8")
     wrapped = text[text.index("for _name in ("):text.index("globals()[_name] = skippable")]
@@ -169,12 +191,11 @@ def test_the_sync_6_blocks_read_j2_files_through_the_checkout_never_beside_the_s
     assert text.count("os.path.dirname(os.path.abspath(__file__))") == 1, "only LEGACY_DIR is derived from the script's own folder"
 
 
-def test_the_content_door_and_reuse_scripts_pass(tmp_path):
-    """J2's own `artifact_lib_test.py` (the door's pure logic) and `content_door_test.py` (mock document runs with the flag on), carried
-    because the flow test does not exercise `j2_artifact_lib` (D192), and since sync 8 `reuse_fixes_test.py` and `auto_save_test.py` (the
-    reuse fixes and the run template a workable run saves, D244); they import the vendored engine and read J2's committed library
-    as the engine's seed library."""
-    for name, minimum in (("artifact_lib_test.py", 33), ("content_door_test.py", 49), ("reuse_fixes_test.py", 97), ("auto_save_test.py", 24)):      # content_door_test makes 49 checks now (the 44 recorded at sync 6 was its minimum)
+def test_the_auto_save_script_passes(tmp_path):
+    """`auto_save_test.py`: the run template a workable run saves by itself (D244), on a website's run; it imports the vendored engine and reads J2's
+    committed library as the engine's seed library. (J2's `artifact_lib_test.py`, `content_door_test.py` and `reuse_fixes_test.py` went with the
+    content door and the document chain, D591.)"""
+    for name, minimum in (("auto_save_test.py", 24),):
         res = run_script([name], tmp_path, timeout=300)
         assert res.returncode == 0, res.stdout[-800:] + res.stderr[-1500:]
         n = int(re.search(r"(\d+) checks passed", res.stdout).group(1))
@@ -232,41 +253,14 @@ def test_every_j2_block_of_sync_4_is_defined_called_and_guarded():
 
 
 def test_the_four_scripts_are_there_and_use_the_engine_package():
-    assert sorted(p.name for p in LEGACY.glob("*.py")) == ["artifact_lib_test.py", "auto_save_test.py", "change_test.py", "content_door_test.py",
-                                                           "j2_flow_test.py", "j2_replay_size.py", "old_chain.py", "realization_test.py", "reuse_fixes_test.py"]
+    assert sorted(p.name for p in LEGACY.glob("*.py")) == ["auto_save_test.py", "change_test.py", "j2_flow_test.py", "j2_replay_size.py",
+                                                           "realization_test.py"]
     for path in LEGACY.glob("*.py"):
         text = path.read_text(encoding="utf-8")
         assert not re.search(r"(?m)^\s*import (?!j2_flow_test)(j2[a-z_]*|llm)( as \w+)?\s*(#.*)?$", text), path.name       # no bare sibling import left
         assert "fingerprint(REAL_MEMORY)" not in text and "\"docs\", \"ui-simple-start-390.png\"" not in text, path.name
-    assert 'if shutil.which("claude") and os.environ.get("SUTRA_LIVE") == "1"' in (LEGACY / "j2_flow_test.py").read_text(encoding="utf-8")
-
-
-# D581: the flow script's 41 blocks that pin J2's own document types (three-section PRD, workflow numbers, credits) are retired, each with its reason, until the
-# chain they test goes (or is rewritten with it): this is the whole list, so a block cannot be retired, or un-retired, without this test saying so.
-RETIRED_D581 = {"local_types", "recommended_practice", "doc_sections_replay", "kind_and_sections", "run_list_local_type", "new_type_models", "new_type_sections",
-                "deleted_local_type", "forms_and_new_types", "deliverables_generic", "doc_type_names", "kind_stored_and_charter_label",
-                "prd_run", "prd_checks", "prd_groups_metrics_assumptions", "prd_page", "artifact_schemas", "artifact_schema_failures", "rules_split",
-                "doc_prompts_unchanged", "doc_unchanged", "doc_planner_real", "docs_chain", "docs_funding", "send_deeds", "docs_repeat_failure",
-                "docs_blueprint", "board_story_view", "board_doc_change", "board_doc_prd", "board_doc_no_edge", "board_doc_recheck_fails",
-                "template_library", "artifacts_tab", "map_tab",
-                "artifact_types", "run_templates", "auto_reuse", "sutra_library", "docs_views", "section_checks"}
-
-
-def test_the_41_flow_blocks_d581_retired_are_blocks_of_the_main_flow_and_each_says_why(tmp_path):
-    text = (LEGACY / "j2_flow_test.py").read_text(encoding="utf-8")
-    main = text[text.index('if __name__ == "__main__":'):]
-    for name in RETIRED_D581:
-        assert re.search(rf"(?m)^def {name}\(", text) and re.search(rf"(?m)^\s+{name}\(\)", main), (name, "a block the main flow calls")
-    res = run_python("""
-        import j2_flow_test as F
-        print("RETIRED", ",".join(sorted(F.D581_RETIRED)))
-        for name in sorted(F.D581_RETIRED):
-            getattr(F, name)()
-        """, tmp_path)
-    assert res.returncode == 0, res.stderr[-1500:]
-    assert set(re.search(r"RETIRED (\S+)", res.stdout).group(1).split(",")) == RETIRED_D581
-    said = re.findall(r"  skipped the rest of (\w+): D581: (.+)", res.stdout)
-    assert {n for n, _ in said} == RETIRED_D581 and len(said) == 41 and all(len(why) > 40 for _, why in said), said[:2]
+    flow = (LEGACY / "j2_flow_test.py").read_text(encoding="utf-8")
+    assert 'shutil.which("claude")' not in flow and "SUTRA_LIVE" not in flow, "no block calls the real CLI (the one that did went with the chain, D591)"
 
 
 # ---- the scripts as subprocesses ----------------------------------------------------------------------------------------------

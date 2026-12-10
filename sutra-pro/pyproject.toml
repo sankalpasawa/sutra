@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "sutra-pro"
-version = "0.17.2"
+version = "0.17.4"
 description = "The new Sutra app: a chat on top of one global org chart, five agentic function nodes per department, and a Claude / Codex connector layer."
 requires-python = ">=3.11"
 dependencies = [
@@ -59,6 +59,7 @@ sutra_app = [
     "engine/run_output.json",
     "engine/dry_run_writes.json",      # D502 (P80): the write calls a real-data dry run may never make
     "engine/model_choice.json",
+    "engine/retired_settings.json",      # D591: the settings that went away, as data (spec.retired_settings)
     "engine/dry_run_guard/*",
     "orchestrator/agent/templates/*.md",
     "nodes/templates/*.md",

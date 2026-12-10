@@ -13,31 +13,8 @@ DO_FORMS = ("behaviour", "fetch", "send")      # behaviour has scope self; send 
 FINAL_FORMS = ("page", "doc", "send")      # makes that are the deliverable itself; a send is a deed that ends a chain
 MAX_ATTEMPTS = 3
 MAKE_CHECKS = {"file-exists": "exists", "element-count": "exists", "grep-count": "exists", "heading-present": "exists",
-               "section-not-empty": "exists", "facts-present": "meets the defined output",
-               "lld-slice": "meets the defined output"}      # anything else: "valid"
+               "section-not-empty": "exists", "facts-present": "meets the defined output"}      # anything else: "valid"
 DO_CHECKS = ("behavior-steps", "deed-send")      # a do item has one check, "receipt": a receipt exists and shows success
-
-
-# Which recorded edge means "this atom's own content was built from that one". A change to an atom travels along
-# these and no others: a manifest edge only listed another section's summary in the prompt, and a board edge records
-# that an answer was on the prompt, not that the section was built from it. One name per reason, so a run can be
-# read (and tested) by name.
-import re as _re
-
-CONTENT_EDGES = (("prd_requirements", _re.compile(r"^the PRD's requirements were in this builder's prompt")),
-                 ("hld_components", _re.compile(r"^the HLD's components were in this builder's prompt")),
-                 ("hld_summary", _re.compile(r"^the HLD component summary was in this builder's prompt")),
-                 ("lld_slice", _re.compile(r"^LLD slice\b")),
-                 ("declared_dependency", _re.compile(r"^its workflow depends on\b")))
-
-
-def content_edge(why):
-    """The name of the content edge this reason records, or None when it isn't one (a manifest listing, a board
-    answer, or anything else a run records about a prompt)."""
-    for name, pat in CONTENT_EDGES:
-        if pat.match(str(why or "")):
-            return name
-    return None
 
 
 def dedupe_edges(edges):
@@ -58,7 +35,8 @@ def atom_status(atom, wf=None, ended=False):
     s, ws = atom.get("status"), (wf or {}).get("status")
     if s == "passed":
         return "closed"
-    if s == "escalated" or (s == "failed" and (ws != "running" or (atom.get("attempts") or 0) >= MAX_ATTEMPTS)):
+    queued = ws in ("registered", "held") and not ended      # P130 (D611): a failed try of a workflow that waits for its next one is still open
+    if s == "escalated" or (s == "failed" and ((ws != "running" and not queued) or (atom.get("attempts") or 0) >= MAX_ATTEMPTS)):
         return "verify_failed"
     if ws == "unfunded" or (ended and not s and ws not in (None, "done")):
         return "abandoned"

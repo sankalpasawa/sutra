@@ -2,6 +2,7 @@ import type { ReactElement } from 'react'
 import type { StudioPart } from '../../api/teamRun'
 import { TeamAvatar } from './TeamAvatar'
 import { PERSONAS } from './persona'
+import { doneFlag, FLAG_WORDS } from './settled'
 
 /** The three pencil lines of a part that is not made yet. */
 const Lines = (): ReactElement => (
@@ -14,6 +15,9 @@ const Lines = (): ReactElement => (
 
 /** The state tag of a part, in words (the colour of the card says it too, but a colour alone is not a state). */
 export const STATE_TAG: Record<StudioPart['st'], string> = { doing: 'Working', fix: 'Fixing', ask: 'Needs you', done: 'Done', bad: 'Failed', next: 'Next' }
+
+export { doneFlag, FLAG_WORDS } from './settled'
+export type { DoneFlag } from './settled'
 
 /** One block of the output: its number and its state tag on a head line, the person on it tagged, its name, three lines until it is made, and a
  *  note. `waiting` is whether the run is running or waits on an answer, which decides what "next" says. Opens the part's record. */
@@ -30,6 +34,7 @@ export function PartCard({
 }): ReactElement {
   const who = PERSONAS[part.person]
   const working = part.st === 'doing' || part.st === 'fix'
+  const flag = doneFlag(part)
   const note = part.st === 'next' ? (waiting ? `${who.name} next` : 'Not made in this run') : part.st === 'bad' ? "Couldn't be made" : ''
   return (
     <button type="button" className={`team-part ${part.st}`} data-who={part.person} onClick={() => onOpen(part.sec)}>
@@ -37,9 +42,14 @@ export function PartCard({
         <span className="team-part-n" aria-hidden="true">
           {String(index).padStart(2, '0')}
         </span>
-        <span className="team-state" data-st={part.st} title={part.st === 'done' ? `${who.name} finished this` : undefined}>
-          {part.st === 'done' && <span aria-hidden="true">✓ </span>}
-          {part.fixing && part.st === 'doing' ? 'Fixing' : STATE_TAG[part.st]}
+        <span
+          className="team-state"
+          data-st={part.st}
+          data-flag={flag ?? undefined}
+          title={flag ? FLAG_WORDS[flag].title : part.st === 'done' ? `${who.name} finished this` : undefined}
+        >
+          {part.st === 'done' && !flag && <span aria-hidden="true">✓ </span>}
+          {flag ? FLAG_WORDS[flag].tag : part.fixing && part.st === 'doing' ? 'Fixing' : STATE_TAG[part.st]}
         </span>
       </span>
       {working && (

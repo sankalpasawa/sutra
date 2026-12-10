@@ -34,7 +34,7 @@ async def work_enabled(request: Request) -> None:
 
 def _service(request: Request) -> WorkService:
     services = services_of(request)
-    return WorkService(services.db, redact=getattr(services.redact, "scrub", None), projects=bool(services.settings.nodes_v1))
+    return WorkService(services.db, redact=getattr(services.redact, "scrub", None), projects=bool(services.settings.nodes_v1), clock=services.clock)
 
 
 def _json(request: Request, data: Any, status: int = 200) -> RedactedJSONResponse:

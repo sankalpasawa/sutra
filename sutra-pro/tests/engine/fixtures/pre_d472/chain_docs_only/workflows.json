@@ -1,0 +1,3665 @@
+[
+  {
+    "id": "W-1",
+    "proposal_id": null,
+    "name": "Write Problem",
+    "covers": [
+      1
+    ],
+    "fixes": [],
+    "covers_text": [
+      "The Problem section states the problem Brew Lab solves"
+    ],
+    "purpose": "The PRD has no Problem section yet",
+    "cost": 10,
+    "estimate": 0,
+    "envelope": {
+      "money_limit": 10,
+      "model_call_limit": 2,
+      "time_limit_minutes": 10,
+      "retry_limit": 1,
+      "stop_loss": "stop if the build fails twice"
+    },
+    "charged": true,
+    "calls_used": 1,
+    "retries_used": 0,
+    "outputs": [
+      "prd.md"
+    ],
+    "completion_check": "## Problem is present and not empty",
+    "dependencies": [],
+    "status": "done",
+    "cycle": 1,
+    "kind": "build",
+    "atoms": [
+      {
+        "goal": "The PRD's Problem section is written from the charter",
+        "constraints": [
+          "Markdown only, never HTML",
+          "Other sections stay unchanged",
+          "No invented facts"
+        ],
+        "context": [
+          "charter item 1"
+        ],
+        "how": {
+          "kind": "AI",
+          "agent": "Builder",
+          "steps": "Write the \"## Problem\" section of the PRD in markdown"
+        },
+        "expected_output": [
+          {
+            "text": "The Problem heading",
+            "kind": "heading",
+            "target": "Problem",
+            "met": true
+          }
+        ],
+        "verification": [
+          {
+            "text": "The document has the heading Problem.",
+            "type": "heading-present",
+            "target": "Problem",
+            "expect": true,
+            "item": 1
+          },
+          {
+            "text": "The Problem section isn't empty (at least 5 words).",
+            "type": "section-not-empty",
+            "target": "Problem",
+            "expect": 5
+          }
+        ],
+        "id": "W-1.a1",
+        "results": [
+          {
+            "atom": "W-1.a1",
+            "check": "The document has the heading Problem.",
+            "type": "heading-present",
+            "target": "Problem",
+            "expect": true,
+            "actual": true,
+            "pass": true,
+            "evidence": "heading 'Problem' found in the document",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T18:24:33",
+            "by": "code"
+          },
+          {
+            "atom": "W-1.a1",
+            "check": "The Problem section isn't empty (at least 5 words).",
+            "type": "section-not-empty",
+            "target": "Problem",
+            "expect": 5,
+            "actual": 15,
+            "pass": true,
+            "evidence": "section 'Problem' has 15 word(s), needs 5",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T18:24:33",
+            "by": "code"
+          }
+        ],
+        "attempts": 1,
+        "status": "passed",
+        "human_output": {
+          "atom": "W-1.a1",
+          "attempt": 1,
+          "text": "This adds a written part of the document that readers can use."
+        },
+        "agent_output": {
+          "atom": "W-1.a1",
+          "attempt": 1,
+          "receipt": "W-1.a1:1",
+          "files": [
+            "site/v1.md",
+            "prd.md"
+          ],
+          "section": "W-1",
+          "section_names": [
+            "Write Problem",
+            "Problem\n\npeople can't see the menu or order ahead. Brew Lab exists to solve this."
+          ],
+          "anchor": null,
+          "ids": [],
+          "selectors": [],
+          "kind": "doc",
+          "file": "prd.md",
+          "checks": [
+            {
+              "check": "The document has the heading Problem.",
+              "type": "heading-present",
+              "target": "Problem",
+              "pass": true
+            },
+            {
+              "check": "The Problem section isn't empty (at least 5 words).",
+              "type": "section-not-empty",
+              "target": "Problem",
+              "pass": true
+            }
+          ],
+          "conditions": []
+        }
+      }
+    ],
+    "sections": [
+      "Problem"
+    ],
+    "section": "W-1",
+    "revises": null,
+    "agent": "W-1 Builder",
+    "last_check": "usable section",
+    "item_status": {
+      "The Problem section states the problem Brew Lab solves": {
+        "status": "built",
+        "reason": ""
+      }
+    },
+    "version": 1
+  },
+  {
+    "id": "W-2",
+    "proposal_id": null,
+    "name": "Write Users",
+    "covers": [
+      2
+    ],
+    "fixes": [],
+    "covers_text": [
+      "The Users section says who the users are"
+    ],
+    "purpose": "The PRD has no Users section yet",
+    "cost": 10,
+    "estimate": 0,
+    "envelope": {
+      "money_limit": 10,
+      "model_call_limit": 2,
+      "time_limit_minutes": 10,
+      "retry_limit": 1,
+      "stop_loss": "stop if the build fails twice"
+    },
+    "charged": true,
+    "calls_used": 1,
+    "retries_used": 0,
+    "outputs": [
+      "prd.md"
+    ],
+    "completion_check": "## Users is present and not empty",
+    "dependencies": [],
+    "status": "done",
+    "cycle": 1,
+    "kind": "build",
+    "atoms": [
+      {
+        "goal": "The PRD's Users section is written from the charter",
+        "constraints": [
+          "Markdown only, never HTML",
+          "Other sections stay unchanged",
+          "No invented facts"
+        ],
+        "context": [
+          "charter item 2"
+        ],
+        "how": {
+          "kind": "AI",
+          "agent": "Builder",
+          "steps": "Write the \"## Users\" section of the PRD in markdown"
+        },
+        "expected_output": [
+          {
+            "text": "The Users heading",
+            "kind": "heading",
+            "target": "Users",
+            "met": true
+          }
+        ],
+        "verification": [
+          {
+            "text": "The document has the heading Users.",
+            "type": "heading-present",
+            "target": "Users",
+            "expect": true,
+            "item": 1
+          },
+          {
+            "text": "The Users section isn't empty (at least 5 words).",
+            "type": "section-not-empty",
+            "target": "Users",
+            "expect": 5
+          }
+        ],
+        "id": "W-2.a1",
+        "results": [
+          {
+            "atom": "W-2.a1",
+            "check": "The document has the heading Users.",
+            "type": "heading-present",
+            "target": "Users",
+            "expect": true,
+            "actual": true,
+            "pass": true,
+            "evidence": "heading 'Users' found in the document",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T18:24:33",
+            "by": "code"
+          },
+          {
+            "atom": "W-2.a1",
+            "check": "The Users section isn't empty (at least 5 words).",
+            "type": "section-not-empty",
+            "target": "Users",
+            "expect": 5,
+            "actual": 19,
+            "pass": true,
+            "evidence": "section 'Users' has 19 word(s), needs 5",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T18:24:33",
+            "by": "code"
+          }
+        ],
+        "attempts": 1,
+        "status": "passed",
+        "human_output": {
+          "atom": "W-2.a1",
+          "attempt": 1,
+          "text": "This adds a written part of the document that readers can use."
+        },
+        "agent_output": {
+          "atom": "W-2.a1",
+          "attempt": 1,
+          "receipt": "W-2.a1:1",
+          "files": [
+            "site/v2.md",
+            "prd.md"
+          ],
+          "section": "W-2",
+          "section_names": [
+            "Write Users",
+            "Users\n\nThe users of Brew Lab are coffee lovers and office staff.\n\nOffice staff have no actions in this version."
+          ],
+          "anchor": null,
+          "ids": [],
+          "selectors": [],
+          "kind": "doc",
+          "file": "prd.md",
+          "checks": [
+            {
+              "check": "The document has the heading Users.",
+              "type": "heading-present",
+              "target": "Users",
+              "pass": true
+            },
+            {
+              "check": "The Users section isn't empty (at least 5 words).",
+              "type": "section-not-empty",
+              "target": "Users",
+              "pass": true
+            }
+          ],
+          "conditions": []
+        }
+      }
+    ],
+    "sections": [
+      "Users"
+    ],
+    "section": "W-2",
+    "revises": null,
+    "agent": "W-2 Builder",
+    "last_check": "usable section",
+    "item_status": {
+      "The Users section says who the users are": {
+        "status": "built",
+        "reason": ""
+      }
+    },
+    "version": 2
+  },
+  {
+    "id": "W-3",
+    "proposal_id": null,
+    "name": "Write Goals",
+    "covers": [
+      3
+    ],
+    "fixes": [],
+    "covers_text": [
+      "The Goals section lists the goals as G1, G2, ..."
+    ],
+    "purpose": "The PRD has no Goals section yet",
+    "cost": 10,
+    "estimate": 0,
+    "envelope": {
+      "money_limit": 10,
+      "model_call_limit": 2,
+      "time_limit_minutes": 10,
+      "retry_limit": 1,
+      "stop_loss": "stop if the build fails twice"
+    },
+    "charged": true,
+    "calls_used": 1,
+    "retries_used": 0,
+    "outputs": [
+      "prd.md"
+    ],
+    "completion_check": "## Goals is present and not empty",
+    "dependencies": [],
+    "status": "done",
+    "cycle": 1,
+    "kind": "build",
+    "atoms": [
+      {
+        "goal": "The PRD's Goals section is written from the charter",
+        "constraints": [
+          "Markdown only, never HTML",
+          "Other sections stay unchanged",
+          "No invented facts"
+        ],
+        "context": [
+          "charter item 3"
+        ],
+        "how": {
+          "kind": "AI",
+          "agent": "Builder",
+          "steps": "Write the \"## Goals\" section of the PRD in markdown"
+        },
+        "expected_output": [
+          {
+            "text": "The Goals heading",
+            "kind": "heading",
+            "target": "Goals",
+            "met": true
+          }
+        ],
+        "verification": [
+          {
+            "text": "The document has the heading Goals.",
+            "type": "heading-present",
+            "target": "Goals",
+            "expect": true,
+            "item": 1
+          },
+          {
+            "text": "The Goals section isn't empty (at least 5 words).",
+            "type": "section-not-empty",
+            "target": "Goals",
+            "expect": 5
+          }
+        ],
+        "id": "W-3.a1",
+        "results": [
+          {
+            "atom": "W-3.a1",
+            "check": "The document has the heading Goals.",
+            "type": "heading-present",
+            "target": "Goals",
+            "expect": true,
+            "actual": true,
+            "pass": true,
+            "evidence": "heading 'Goals' found in the document",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T18:24:33",
+            "by": "code"
+          },
+          {
+            "atom": "W-3.a1",
+            "check": "The Goals section isn't empty (at least 5 words).",
+            "type": "section-not-empty",
+            "target": "Goals",
+            "expect": 5,
+            "actual": 6,
+            "pass": true,
+            "evidence": "section 'Goals' has 6 word(s), needs 5",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T18:24:33",
+            "by": "code"
+          }
+        ],
+        "attempts": 1,
+        "status": "passed",
+        "human_output": {
+          "atom": "W-3.a1",
+          "attempt": 1,
+          "text": "This adds a written part of the document that readers can use."
+        },
+        "agent_output": {
+          "atom": "W-3.a1",
+          "attempt": 1,
+          "receipt": "W-3.a1:1",
+          "files": [
+            "site/v3.md",
+            "prd.md"
+          ],
+          "section": "W-3",
+          "section_names": [
+            "Write Goals",
+            "Goals\n\n- **G1**: 30 pre-orders per week"
+          ],
+          "anchor": null,
+          "ids": [],
+          "selectors": [],
+          "kind": "doc",
+          "file": "prd.md",
+          "checks": [
+            {
+              "check": "The document has the heading Goals.",
+              "type": "heading-present",
+              "target": "Goals",
+              "pass": true
+            },
+            {
+              "check": "The Goals section isn't empty (at least 5 words).",
+              "type": "section-not-empty",
+              "target": "Goals",
+              "pass": true
+            }
+          ],
+          "conditions": []
+        }
+      }
+    ],
+    "sections": [
+      "Goals"
+    ],
+    "section": "W-3",
+    "revises": null,
+    "agent": "W-3 Builder",
+    "last_check": "usable section",
+    "item_status": {
+      "The Goals section lists the goals as G1, G2, ...": {
+        "status": "built",
+        "reason": ""
+      }
+    },
+    "version": 3
+  },
+  {
+    "id": "W-4",
+    "proposal_id": null,
+    "name": "Write Success metrics",
+    "covers": [
+      5
+    ],
+    "fixes": [],
+    "covers_text": [
+      "The Success metrics section gives a measurable metric for each goal"
+    ],
+    "purpose": "The PRD has no Success metrics section yet",
+    "cost": 10,
+    "estimate": 0,
+    "envelope": {
+      "money_limit": 10,
+      "model_call_limit": 2,
+      "time_limit_minutes": 10,
+      "retry_limit": 1,
+      "stop_loss": "stop if the build fails twice"
+    },
+    "charged": true,
+    "calls_used": 1,
+    "retries_used": 0,
+    "outputs": [
+      "prd.md"
+    ],
+    "completion_check": "## Success metrics is present and not empty",
+    "dependencies": [],
+    "status": "done",
+    "cycle": 1,
+    "kind": "build",
+    "atoms": [
+      {
+        "goal": "The PRD's Success metrics section is written from the charter",
+        "constraints": [
+          "Markdown only, never HTML",
+          "Other sections stay unchanged",
+          "No invented facts"
+        ],
+        "context": [
+          "charter item 5"
+        ],
+        "how": {
+          "kind": "AI",
+          "agent": "Builder",
+          "steps": "Write the \"## Success metrics\" section of the PRD in markdown"
+        },
+        "expected_output": [
+          {
+            "text": "The Success metrics heading",
+            "kind": "heading",
+            "target": "Success metrics",
+            "met": true
+          }
+        ],
+        "verification": [
+          {
+            "text": "The document has the heading Success metrics.",
+            "type": "heading-present",
+            "target": "Success metrics",
+            "expect": true,
+            "item": 1
+          },
+          {
+            "text": "The Success metrics section isn't empty (at least 5 words).",
+            "type": "section-not-empty",
+            "target": "Success metrics",
+            "expect": 5
+          }
+        ],
+        "id": "W-4.a1",
+        "results": [
+          {
+            "atom": "W-4.a1",
+            "check": "The document has the heading Success metrics.",
+            "type": "heading-present",
+            "target": "Success metrics",
+            "expect": true,
+            "actual": true,
+            "pass": true,
+            "evidence": "heading 'Success metrics' found in the document",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T18:24:33",
+            "by": "code"
+          },
+          {
+            "atom": "W-4.a1",
+            "check": "The Success metrics section isn't empty (at least 5 words).",
+            "type": "section-not-empty",
+            "target": "Success metrics",
+            "expect": 5,
+            "actual": 8,
+            "pass": true,
+            "evidence": "section 'Success metrics' has 8 word(s), needs 5",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T18:24:33",
+            "by": "code"
+          }
+        ],
+        "attempts": 1,
+        "status": "passed",
+        "human_output": {
+          "atom": "W-4.a1",
+          "attempt": 1,
+          "text": "This adds a written part of the document that readers can use."
+        },
+        "agent_output": {
+          "atom": "W-4.a1",
+          "attempt": 1,
+          "receipt": "W-4.a1:1",
+          "files": [
+            "site/v4.md",
+            "prd.md"
+          ],
+          "section": "W-4",
+          "section_names": [
+            "Write Success metrics",
+            "Success metrics\n\n| Goal | Metric |\n|---|---|\n| G1 | 30 pre-orders per week |"
+          ],
+          "anchor": null,
+          "ids": [],
+          "selectors": [],
+          "kind": "doc",
+          "file": "prd.md",
+          "checks": [
+            {
+              "check": "The document has the heading Success metrics.",
+              "type": "heading-present",
+              "target": "Success metrics",
+              "pass": true
+            },
+            {
+              "check": "The Success metrics section isn't empty (at least 5 words).",
+              "type": "section-not-empty",
+              "target": "Success metrics",
+              "pass": true
+            }
+          ],
+          "conditions": []
+        }
+      }
+    ],
+    "sections": [
+      "Success metrics"
+    ],
+    "section": "W-4",
+    "revises": null,
+    "agent": "W-4 Builder",
+    "last_check": "usable section",
+    "item_status": {
+      "The Success metrics section gives a measurable metric for each goal": {
+        "status": "built",
+        "reason": ""
+      }
+    },
+    "version": 4
+  },
+  {
+    "id": "W-5",
+    "proposal_id": null,
+    "name": "Write Approach",
+    "covers": [],
+    "fixes": [],
+    "covers_text": [],
+    "purpose": "The PRD has no Approach section yet",
+    "cost": 10,
+    "estimate": 0,
+    "envelope": {
+      "money_limit": 10,
+      "model_call_limit": 2,
+      "time_limit_minutes": 10,
+      "retry_limit": 1,
+      "stop_loss": "stop if the build fails twice"
+    },
+    "charged": true,
+    "calls_used": 1,
+    "retries_used": 0,
+    "outputs": [
+      "prd.md"
+    ],
+    "completion_check": "## Approach is present and not empty",
+    "dependencies": [],
+    "status": "done",
+    "cycle": 1,
+    "kind": "build",
+    "atoms": [
+      {
+        "goal": "The PRD's Approach section is written from the charter",
+        "constraints": [
+          "Markdown only, never HTML",
+          "Other sections stay unchanged",
+          "No invented facts"
+        ],
+        "context": [
+          "charter goal"
+        ],
+        "how": {
+          "kind": "AI",
+          "agent": "Builder",
+          "steps": "Write the \"## Approach\" section of the PRD in markdown"
+        },
+        "expected_output": [
+          {
+            "text": "The Approach heading",
+            "kind": "heading",
+            "target": "Approach",
+            "met": true
+          }
+        ],
+        "verification": [
+          {
+            "text": "The document has the heading Approach.",
+            "type": "heading-present",
+            "target": "Approach",
+            "expect": true,
+            "item": 1
+          },
+          {
+            "text": "The Approach section isn't empty (at least 5 words).",
+            "type": "section-not-empty",
+            "target": "Approach",
+            "expect": 5
+          }
+        ],
+        "id": "W-5.a1",
+        "results": [
+          {
+            "atom": "W-5.a1",
+            "check": "The document has the heading Approach.",
+            "type": "heading-present",
+            "target": "Approach",
+            "expect": true,
+            "actual": true,
+            "pass": true,
+            "evidence": "heading 'Approach' found in the document",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T18:24:33",
+            "by": "code"
+          },
+          {
+            "atom": "W-5.a1",
+            "check": "The Approach section isn't empty (at least 5 words).",
+            "type": "section-not-empty",
+            "target": "Approach",
+            "expect": 5,
+            "actual": 29,
+            "pass": true,
+            "evidence": "section 'Approach' has 29 word(s), needs 5",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T18:24:33",
+            "by": "code"
+          }
+        ],
+        "attempts": 1,
+        "status": "passed",
+        "human_output": {
+          "atom": "W-5.a1",
+          "attempt": 1,
+          "text": "This adds a written part of the document that readers can use."
+        },
+        "agent_output": {
+          "atom": "W-5.a1",
+          "attempt": 1,
+          "receipt": "W-5.a1:1",
+          "files": [
+            "site/v5.md",
+            "prd.md"
+          ],
+          "section": "W-5",
+          "section_names": [
+            "Write Approach",
+            "Approach\n\nBrew Lab gives coffee lovers and office staff what the brief asks for: see the menu with prices; pre-order a coffee; find the shop; read the opening hours."
+          ],
+          "anchor": null,
+          "ids": [],
+          "selectors": [],
+          "kind": "doc",
+          "file": "prd.md",
+          "checks": [
+            {
+              "check": "The document has the heading Approach.",
+              "type": "heading-present",
+              "target": "Approach",
+              "pass": true
+            },
+            {
+              "check": "The Approach section isn't empty (at least 5 words).",
+              "type": "section-not-empty",
+              "target": "Approach",
+              "pass": true
+            }
+          ],
+          "conditions": []
+        }
+      }
+    ],
+    "sections": [
+      "Approach"
+    ],
+    "section": "W-5",
+    "revises": null,
+    "agent": "W-5 Builder",
+    "last_check": "usable section",
+    "item_status": {},
+    "version": 5
+  },
+  {
+    "id": "W-6",
+    "proposal_id": null,
+    "name": "Write Key flows",
+    "covers": [],
+    "fixes": [],
+    "covers_text": [],
+    "purpose": "The PRD has no Key flows section yet",
+    "cost": 10,
+    "estimate": 0,
+    "envelope": {
+      "money_limit": 10,
+      "model_call_limit": 2,
+      "time_limit_minutes": 10,
+      "retry_limit": 1,
+      "stop_loss": "stop if the build fails twice"
+    },
+    "charged": true,
+    "calls_used": 1,
+    "retries_used": 0,
+    "outputs": [
+      "prd.md"
+    ],
+    "completion_check": "## Key flows is present and not empty",
+    "dependencies": [],
+    "status": "done",
+    "cycle": 1,
+    "kind": "build",
+    "atoms": [
+      {
+        "goal": "The PRD's Key flows section is written from the charter",
+        "constraints": [
+          "Markdown only, never HTML",
+          "Other sections stay unchanged",
+          "No invented facts"
+        ],
+        "context": [
+          "charter goal"
+        ],
+        "how": {
+          "kind": "AI",
+          "agent": "Builder",
+          "steps": "Write the \"## Key flows\" section of the PRD in markdown"
+        },
+        "expected_output": [
+          {
+            "text": "The Key flows heading",
+            "kind": "heading",
+            "target": "Key flows",
+            "met": true
+          }
+        ],
+        "verification": [
+          {
+            "text": "The document has the heading Key flows.",
+            "type": "heading-present",
+            "target": "Key flows",
+            "expect": true,
+            "item": 1
+          },
+          {
+            "text": "The Key flows section isn't empty (at least 5 words).",
+            "type": "section-not-empty",
+            "target": "Key flows",
+            "expect": 5
+          }
+        ],
+        "id": "W-6.a1",
+        "results": [
+          {
+            "atom": "W-6.a1",
+            "check": "The document has the heading Key flows.",
+            "type": "heading-present",
+            "target": "Key flows",
+            "expect": true,
+            "actual": true,
+            "pass": true,
+            "evidence": "heading 'Key flows' found in the document",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T18:24:33",
+            "by": "code"
+          },
+          {
+            "atom": "W-6.a1",
+            "check": "The Key flows section isn't empty (at least 5 words).",
+            "type": "section-not-empty",
+            "target": "Key flows",
+            "expect": 5,
+            "actual": 18,
+            "pass": true,
+            "evidence": "section 'Key flows' has 18 word(s), needs 5",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T18:24:33",
+            "by": "code"
+          }
+        ],
+        "attempts": 1,
+        "status": "passed",
+        "human_output": {
+          "atom": "W-6.a1",
+          "attempt": 1,
+          "text": "This adds a written part of the document that readers can use."
+        },
+        "agent_output": {
+          "atom": "W-6.a1",
+          "attempt": 1,
+          "receipt": "W-6.a1:1",
+          "files": [
+            "site/v6.md",
+            "prd.md"
+          ],
+          "section": "W-6",
+          "section_names": [
+            "Write Key flows",
+            "Key flows\n\n- **Main use**: see the menu with prices; pre-order a coffee; find the shop; read the opening hours."
+          ],
+          "anchor": null,
+          "ids": [],
+          "selectors": [],
+          "kind": "doc",
+          "file": "prd.md",
+          "checks": [
+            {
+              "check": "The document has the heading Key flows.",
+              "type": "heading-present",
+              "target": "Key flows",
+              "pass": true
+            },
+            {
+              "check": "The Key flows section isn't empty (at least 5 words).",
+              "type": "section-not-empty",
+              "target": "Key flows",
+              "pass": true
+            }
+          ],
+          "conditions": []
+        }
+      }
+    ],
+    "sections": [
+      "Key flows"
+    ],
+    "section": "W-6",
+    "revises": null,
+    "agent": "W-6 Builder",
+    "last_check": "usable section",
+    "item_status": {},
+    "version": 6
+  },
+  {
+    "id": "W-7",
+    "proposal_id": null,
+    "name": "Write Requirements",
+    "covers": [
+      4
+    ],
+    "fixes": [],
+    "covers_text": [
+      "The Requirements section lists every must-have feature as R1, R2, ..."
+    ],
+    "purpose": "The PRD has no Requirements section yet",
+    "cost": 48,
+    "estimate": 0,
+    "envelope": {
+      "money_limit": 48,
+      "model_call_limit": 2,
+      "time_limit_minutes": 10,
+      "retry_limit": 1,
+      "stop_loss": "stop if the build fails twice"
+    },
+    "charged": true,
+    "calls_used": 1,
+    "retries_used": 0,
+    "outputs": [
+      "prd.md"
+    ],
+    "completion_check": "## Requirements is present and not empty",
+    "dependencies": [],
+    "status": "done",
+    "cycle": 1,
+    "kind": "build",
+    "atoms": [
+      {
+        "goal": "The PRD's Requirements section is written from the charter",
+        "constraints": [
+          "Markdown only, never HTML",
+          "Other sections stay unchanged",
+          "No invented facts"
+        ],
+        "context": [
+          "charter item 4"
+        ],
+        "how": {
+          "kind": "AI",
+          "agent": "Builder",
+          "steps": "Write the \"## Requirements\" section of the PRD in markdown"
+        },
+        "expected_output": [
+          {
+            "text": "The Requirements heading",
+            "kind": "heading",
+            "target": "Requirements",
+            "met": true
+          },
+          {
+            "text": "Requirement ids R1, R2, ... with no repeats",
+            "kind": "ids",
+            "target": "R",
+            "met": true
+          }
+        ],
+        "verification": [
+          {
+            "text": "The document has the heading Requirements.",
+            "type": "heading-present",
+            "target": "Requirements",
+            "expect": true,
+            "item": 1
+          },
+          {
+            "text": "The Requirements section isn't empty (at least 5 words).",
+            "type": "section-not-empty",
+            "target": "Requirements",
+            "expect": 5
+          },
+          {
+            "text": "Requirement ids R1, R2, ... are unique.",
+            "type": "ids-unique",
+            "target": "R",
+            "expect": true,
+            "item": 2
+          }
+        ],
+        "id": "W-7.a1",
+        "results": [
+          {
+            "atom": "W-7.a1",
+            "check": "The document has the heading Requirements.",
+            "type": "heading-present",
+            "target": "Requirements",
+            "expect": true,
+            "actual": true,
+            "pass": true,
+            "evidence": "heading 'Requirements' found in the document",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T18:24:33",
+            "by": "code"
+          },
+          {
+            "atom": "W-7.a1",
+            "check": "The Requirements section isn't empty (at least 5 words).",
+            "type": "section-not-empty",
+            "target": "Requirements",
+            "expect": 5,
+            "actual": 36,
+            "pass": true,
+            "evidence": "section 'Requirements' has 36 word(s), needs 5",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T18:24:33",
+            "by": "code"
+          },
+          {
+            "atom": "W-7.a1",
+            "check": "Requirement ids R1, R2, ... are unique.",
+            "type": "ids-unique",
+            "target": "R",
+            "expect": true,
+            "actual": [
+              1,
+              2,
+              3,
+              4
+            ],
+            "pass": true,
+            "evidence": "4 unique id(s): R1, R2, R3, R4",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T18:24:33",
+            "by": "code"
+          }
+        ],
+        "attempts": 1,
+        "status": "passed",
+        "human_output": {
+          "atom": "W-7.a1",
+          "attempt": 1,
+          "text": "This adds a written part of the document that readers can use."
+        },
+        "agent_output": {
+          "atom": "W-7.a1",
+          "attempt": 1,
+          "receipt": "W-7.a1:1",
+          "files": [
+            "site/v7.md",
+            "prd.md"
+          ],
+          "section": "W-7",
+          "section_names": [
+            "Write Requirements",
+            "Requirements\n\n1. **R1**: Coffee lovers can see the menu with prices\n2. **R2**: Coffee lovers can pre-order a coffee\n3. **R3**: Coffee lovers can find the shop\n4. **R4**: Coffee lovers can read the opening hours"
+          ],
+          "anchor": null,
+          "ids": [],
+          "selectors": [],
+          "kind": "doc",
+          "file": "prd.md",
+          "checks": [
+            {
+              "check": "The document has the heading Requirements.",
+              "type": "heading-present",
+              "target": "Requirements",
+              "pass": true
+            },
+            {
+              "check": "The Requirements section isn't empty (at least 5 words).",
+              "type": "section-not-empty",
+              "target": "Requirements",
+              "pass": true
+            },
+            {
+              "check": "Requirement ids R1, R2, ... are unique.",
+              "type": "ids-unique",
+              "target": "R",
+              "pass": true
+            }
+          ],
+          "conditions": []
+        }
+      }
+    ],
+    "sections": [
+      "Requirements"
+    ],
+    "section": "W-7",
+    "revises": null,
+    "agent": "W-7 Builder",
+    "last_check": "usable section",
+    "item_status": {
+      "The Requirements section lists every must-have feature as R1, R2, ...": {
+        "status": "built",
+        "reason": ""
+      }
+    },
+    "version": 7
+  },
+  {
+    "id": "W-8",
+    "proposal_id": null,
+    "name": "Write Quality and constraints",
+    "covers": [],
+    "fixes": [],
+    "covers_text": [],
+    "purpose": "The PRD has no Quality and constraints section yet",
+    "cost": 10,
+    "estimate": 0,
+    "envelope": {
+      "money_limit": 10,
+      "model_call_limit": 2,
+      "time_limit_minutes": 10,
+      "retry_limit": 1,
+      "stop_loss": "stop if the build fails twice"
+    },
+    "charged": true,
+    "calls_used": 1,
+    "retries_used": 0,
+    "outputs": [
+      "prd.md"
+    ],
+    "completion_check": "## Quality and constraints is present and not empty",
+    "dependencies": [],
+    "status": "done",
+    "cycle": 1,
+    "kind": "build",
+    "atoms": [
+      {
+        "goal": "The PRD's Quality and constraints section is written from the charter",
+        "constraints": [
+          "Markdown only, never HTML",
+          "Other sections stay unchanged",
+          "No invented facts"
+        ],
+        "context": [
+          "charter goal"
+        ],
+        "how": {
+          "kind": "AI",
+          "agent": "Builder",
+          "steps": "Write the \"## Quality and constraints\" section of the PRD in markdown"
+        },
+        "expected_output": [
+          {
+            "text": "The Quality and constraints heading",
+            "kind": "heading",
+            "target": "Quality and constraints",
+            "met": true
+          }
+        ],
+        "verification": [
+          {
+            "text": "The document has the heading Quality and constraints.",
+            "type": "heading-present",
+            "target": "Quality and constraints",
+            "expect": true,
+            "item": 1
+          },
+          {
+            "text": "The Quality and constraints section isn't empty (at least 5 words).",
+            "type": "section-not-empty",
+            "target": "Quality and constraints",
+            "expect": 5
+          }
+        ],
+        "id": "W-8.a1",
+        "results": [
+          {
+            "atom": "W-8.a1",
+            "check": "The document has the heading Quality and constraints.",
+            "type": "heading-present",
+            "target": "Quality and constraints",
+            "expect": true,
+            "actual": true,
+            "pass": true,
+            "evidence": "heading 'Quality and constraints' found in the document",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T18:24:33",
+            "by": "code"
+          },
+          {
+            "atom": "W-8.a1",
+            "check": "The Quality and constraints section isn't empty (at least 5 words).",
+            "type": "section-not-empty",
+            "target": "Quality and constraints",
+            "expect": 5,
+            "actual": 17,
+            "pass": true,
+            "evidence": "section 'Quality and constraints' has 17 word(s), needs 5",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T18:24:33",
+            "by": "code"
+          }
+        ],
+        "attempts": 1,
+        "status": "passed",
+        "human_output": {
+          "atom": "W-8.a1",
+          "attempt": 1,
+          "text": "This adds a written part of the document that readers can use."
+        },
+        "agent_output": {
+          "atom": "W-8.a1",
+          "attempt": 1,
+          "receipt": "W-8.a1:1",
+          "files": [
+            "site/v8.md",
+            "prd.md"
+          ],
+          "section": "W-8",
+          "section_names": [
+            "Write Quality and constraints",
+            "Quality and constraints\n\n| Area | What must hold | How it is checked |\n|---|---|---|\n| Constraint | one page only | not set in the brief |"
+          ],
+          "anchor": null,
+          "ids": [],
+          "selectors": [],
+          "kind": "doc",
+          "file": "prd.md",
+          "checks": [
+            {
+              "check": "The document has the heading Quality and constraints.",
+              "type": "heading-present",
+              "target": "Quality and constraints",
+              "pass": true
+            },
+            {
+              "check": "The Quality and constraints section isn't empty (at least 5 words).",
+              "type": "section-not-empty",
+              "target": "Quality and constraints",
+              "pass": true
+            }
+          ],
+          "conditions": []
+        }
+      }
+    ],
+    "sections": [
+      "Quality and constraints"
+    ],
+    "section": "W-8",
+    "revises": null,
+    "agent": "W-8 Builder",
+    "last_check": "usable section",
+    "item_status": {},
+    "version": 8
+  },
+  {
+    "id": "W-9",
+    "proposal_id": null,
+    "name": "Write Dependencies",
+    "covers": [],
+    "fixes": [],
+    "covers_text": [],
+    "purpose": "The PRD has no Dependencies section yet",
+    "cost": 10,
+    "estimate": 0,
+    "envelope": {
+      "money_limit": 10,
+      "model_call_limit": 2,
+      "time_limit_minutes": 10,
+      "retry_limit": 1,
+      "stop_loss": "stop if the build fails twice"
+    },
+    "charged": true,
+    "calls_used": 1,
+    "retries_used": 0,
+    "outputs": [
+      "prd.md"
+    ],
+    "completion_check": "## Dependencies is present and not empty",
+    "dependencies": [],
+    "status": "done",
+    "cycle": 1,
+    "kind": "build",
+    "atoms": [
+      {
+        "goal": "The PRD's Dependencies section is written from the charter",
+        "constraints": [
+          "Markdown only, never HTML",
+          "Other sections stay unchanged",
+          "No invented facts"
+        ],
+        "context": [
+          "charter goal"
+        ],
+        "how": {
+          "kind": "AI",
+          "agent": "Builder",
+          "steps": "Write the \"## Dependencies\" section of the PRD in markdown"
+        },
+        "expected_output": [
+          {
+            "text": "The Dependencies heading",
+            "kind": "heading",
+            "target": "Dependencies",
+            "met": true
+          }
+        ],
+        "verification": [
+          {
+            "text": "The document has the heading Dependencies.",
+            "type": "heading-present",
+            "target": "Dependencies",
+            "expect": true,
+            "item": 1
+          },
+          {
+            "text": "The Dependencies section isn't empty (at least 5 words).",
+            "type": "section-not-empty",
+            "target": "Dependencies",
+            "expect": 5
+          }
+        ],
+        "id": "W-9.a1",
+        "results": [
+          {
+            "atom": "W-9.a1",
+            "check": "The document has the heading Dependencies.",
+            "type": "heading-present",
+            "target": "Dependencies",
+            "expect": true,
+            "actual": true,
+            "pass": true,
+            "evidence": "heading 'Dependencies' found in the document",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T18:24:33",
+            "by": "code"
+          },
+          {
+            "atom": "W-9.a1",
+            "check": "The Dependencies section isn't empty (at least 5 words).",
+            "type": "section-not-empty",
+            "target": "Dependencies",
+            "expect": 5,
+            "actual": 11,
+            "pass": true,
+            "evidence": "section 'Dependencies' has 11 word(s), needs 5",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T18:24:33",
+            "by": "code"
+          }
+        ],
+        "attempts": 1,
+        "status": "passed",
+        "human_output": {
+          "atom": "W-9.a1",
+          "attempt": 1,
+          "text": "This adds a written part of the document that readers can use."
+        },
+        "agent_output": {
+          "atom": "W-9.a1",
+          "attempt": 1,
+          "receipt": "W-9.a1:1",
+          "files": [
+            "site/v9.md",
+            "prd.md"
+          ],
+          "section": "W-9",
+          "section_names": [
+            "Write Dependencies",
+            "Dependencies\n\n| Needed | From | State |\n|---|---|---|\n| the facts in the brief | the Requester | available |"
+          ],
+          "anchor": null,
+          "ids": [],
+          "selectors": [],
+          "kind": "doc",
+          "file": "prd.md",
+          "checks": [
+            {
+              "check": "The document has the heading Dependencies.",
+              "type": "heading-present",
+              "target": "Dependencies",
+              "pass": true
+            },
+            {
+              "check": "The Dependencies section isn't empty (at least 5 words).",
+              "type": "section-not-empty",
+              "target": "Dependencies",
+              "pass": true
+            }
+          ],
+          "conditions": []
+        }
+      }
+    ],
+    "sections": [
+      "Dependencies"
+    ],
+    "section": "W-9",
+    "revises": null,
+    "agent": "W-9 Builder",
+    "last_check": "usable section",
+    "item_status": {},
+    "version": 9
+  },
+  {
+    "id": "W-10",
+    "proposal_id": null,
+    "name": "Write Risks",
+    "covers": [],
+    "fixes": [],
+    "covers_text": [],
+    "purpose": "The PRD has no Risks section yet",
+    "cost": 10,
+    "estimate": 0,
+    "envelope": {
+      "money_limit": 10,
+      "model_call_limit": 2,
+      "time_limit_minutes": 10,
+      "retry_limit": 1,
+      "stop_loss": "stop if the build fails twice"
+    },
+    "charged": true,
+    "calls_used": 1,
+    "retries_used": 0,
+    "outputs": [
+      "prd.md"
+    ],
+    "completion_check": "## Risks is present and not empty",
+    "dependencies": [],
+    "status": "done",
+    "cycle": 1,
+    "kind": "build",
+    "atoms": [
+      {
+        "goal": "The PRD's Risks section is written from the charter",
+        "constraints": [
+          "Markdown only, never HTML",
+          "Other sections stay unchanged",
+          "No invented facts"
+        ],
+        "context": [
+          "charter goal"
+        ],
+        "how": {
+          "kind": "AI",
+          "agent": "Builder",
+          "steps": "Write the \"## Risks\" section of the PRD in markdown"
+        },
+        "expected_output": [
+          {
+            "text": "The Risks heading",
+            "kind": "heading",
+            "target": "Risks",
+            "met": true
+          }
+        ],
+        "verification": [
+          {
+            "text": "The document has the heading Risks.",
+            "type": "heading-present",
+            "target": "Risks",
+            "expect": true,
+            "item": 1
+          },
+          {
+            "text": "The Risks section isn't empty (at least 5 words).",
+            "type": "section-not-empty",
+            "target": "Risks",
+            "expect": 5
+          }
+        ],
+        "id": "W-10.a1",
+        "results": [
+          {
+            "atom": "W-10.a1",
+            "check": "The document has the heading Risks.",
+            "type": "heading-present",
+            "target": "Risks",
+            "expect": true,
+            "actual": true,
+            "pass": true,
+            "evidence": "heading 'Risks' found in the document",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T18:24:33",
+            "by": "code"
+          },
+          {
+            "atom": "W-10.a1",
+            "check": "The Risks section isn't empty (at least 5 words).",
+            "type": "section-not-empty",
+            "target": "Risks",
+            "expect": 5,
+            "actual": 24,
+            "pass": true,
+            "evidence": "section 'Risks' has 24 word(s), needs 5",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T18:24:33",
+            "by": "code"
+          }
+        ],
+        "attempts": 1,
+        "status": "passed",
+        "human_output": {
+          "atom": "W-10.a1",
+          "attempt": 1,
+          "text": "This adds a written part of the document that readers can use."
+        },
+        "agent_output": {
+          "atom": "W-10.a1",
+          "attempt": 1,
+          "receipt": "W-10.a1:1",
+          "files": [
+            "site/v10.md",
+            "prd.md"
+          ],
+          "section": "W-10",
+          "section_names": [
+            "Write Risks",
+            "Risks\n\n| Risk | Effect | What is done about it |\n|---|---|---|\n| a requirement is read differently than meant | the product misses a goal | the Requester reviews this document |"
+          ],
+          "anchor": null,
+          "ids": [],
+          "selectors": [],
+          "kind": "doc",
+          "file": "prd.md",
+          "checks": [
+            {
+              "check": "The document has the heading Risks.",
+              "type": "heading-present",
+              "target": "Risks",
+              "pass": true
+            },
+            {
+              "check": "The Risks section isn't empty (at least 5 words).",
+              "type": "section-not-empty",
+              "target": "Risks",
+              "pass": true
+            }
+          ],
+          "conditions": []
+        }
+      }
+    ],
+    "sections": [
+      "Risks"
+    ],
+    "section": "W-10",
+    "revises": null,
+    "agent": "W-10 Builder",
+    "last_check": "usable section",
+    "item_status": {},
+    "version": 10
+  },
+  {
+    "id": "W-11",
+    "proposal_id": null,
+    "name": "Write Out of scope",
+    "covers": [
+      6
+    ],
+    "fixes": [],
+    "covers_text": [
+      "The Out of scope section says what the product won't do"
+    ],
+    "purpose": "The PRD has no Out of scope section yet",
+    "cost": 10,
+    "estimate": 0,
+    "envelope": {
+      "money_limit": 10,
+      "model_call_limit": 2,
+      "time_limit_minutes": 10,
+      "retry_limit": 1,
+      "stop_loss": "stop if the build fails twice"
+    },
+    "charged": true,
+    "calls_used": 1,
+    "retries_used": 0,
+    "outputs": [
+      "prd.md"
+    ],
+    "completion_check": "## Out of scope is present and not empty",
+    "dependencies": [],
+    "status": "done",
+    "cycle": 1,
+    "kind": "build",
+    "atoms": [
+      {
+        "goal": "The PRD's Out of scope section is written from the charter",
+        "constraints": [
+          "Markdown only, never HTML",
+          "Other sections stay unchanged",
+          "No invented facts"
+        ],
+        "context": [
+          "charter item 6"
+        ],
+        "how": {
+          "kind": "AI",
+          "agent": "Builder",
+          "steps": "Write the \"## Out of scope\" section of the PRD in markdown"
+        },
+        "expected_output": [
+          {
+            "text": "The Out of scope heading",
+            "kind": "heading",
+            "target": "Out of scope",
+            "met": true
+          }
+        ],
+        "verification": [
+          {
+            "text": "The document has the heading Out of scope.",
+            "type": "heading-present",
+            "target": "Out of scope",
+            "expect": true,
+            "item": 1
+          },
+          {
+            "text": "The Out of scope section isn't empty (at least 5 words).",
+            "type": "section-not-empty",
+            "target": "Out of scope",
+            "expect": 5
+          }
+        ],
+        "id": "W-11.a1",
+        "results": [
+          {
+            "atom": "W-11.a1",
+            "check": "The document has the heading Out of scope.",
+            "type": "heading-present",
+            "target": "Out of scope",
+            "expect": true,
+            "actual": true,
+            "pass": true,
+            "evidence": "heading 'Out of scope' found in the document",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T18:24:33",
+            "by": "code"
+          },
+          {
+            "atom": "W-11.a1",
+            "check": "The Out of scope section isn't empty (at least 5 words).",
+            "type": "section-not-empty",
+            "target": "Out of scope",
+            "expect": 5,
+            "actual": 7,
+            "pass": true,
+            "evidence": "section 'Out of scope' has 7 word(s), needs 5",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T18:24:33",
+            "by": "code"
+          }
+        ],
+        "attempts": 1,
+        "status": "passed",
+        "human_output": {
+          "atom": "W-11.a1",
+          "attempt": 1,
+          "text": "This adds a written part of the document that readers can use."
+        },
+        "agent_output": {
+          "atom": "W-11.a1",
+          "attempt": 1,
+          "receipt": "W-11.a1:1",
+          "files": [
+            "site/v11.md",
+            "prd.md"
+          ],
+          "section": "W-11",
+          "section_names": [
+            "Write Out of scope",
+            "Out of scope\n\n- Anything outside this constraint: one page only"
+          ],
+          "anchor": null,
+          "ids": [],
+          "selectors": [],
+          "kind": "doc",
+          "file": "prd.md",
+          "checks": [
+            {
+              "check": "The document has the heading Out of scope.",
+              "type": "heading-present",
+              "target": "Out of scope",
+              "pass": true
+            },
+            {
+              "check": "The Out of scope section isn't empty (at least 5 words).",
+              "type": "section-not-empty",
+              "target": "Out of scope",
+              "pass": true
+            }
+          ],
+          "conditions": []
+        }
+      }
+    ],
+    "sections": [
+      "Out of scope"
+    ],
+    "section": "W-11",
+    "revises": null,
+    "agent": "W-11 Builder",
+    "last_check": "usable section",
+    "item_status": {
+      "The Out of scope section says what the product won't do": {
+        "status": "built",
+        "reason": ""
+      }
+    },
+    "version": 11
+  },
+  {
+    "id": "W-12",
+    "proposal_id": null,
+    "name": "Write Purpose and scope",
+    "covers": [
+      1
+    ],
+    "fixes": [],
+    "covers_text": [
+      "The Purpose and scope section is written for Brew Lab"
+    ],
+    "purpose": "The HLD has no Purpose and scope section yet",
+    "cost": 10,
+    "estimate": 0,
+    "envelope": {
+      "money_limit": 10,
+      "model_call_limit": 2,
+      "time_limit_minutes": 10,
+      "retry_limit": 1,
+      "stop_loss": "stop if the build fails twice"
+    },
+    "charged": true,
+    "calls_used": 1,
+    "retries_used": 0,
+    "outputs": [
+      "hld.md"
+    ],
+    "completion_check": "## Purpose and scope is present and not empty",
+    "dependencies": [],
+    "status": "done",
+    "cycle": 2,
+    "kind": "build",
+    "atoms": [
+      {
+        "goal": "The Purpose and scope section is written from the charter",
+        "constraints": [
+          "Markdown only, never HTML",
+          "Other sections stay unchanged",
+          "No invented facts"
+        ],
+        "context": [
+          "charter item 1"
+        ],
+        "how": {
+          "kind": "AI",
+          "agent": "Builder",
+          "steps": "Write the \"## Purpose and scope\" section in markdown"
+        },
+        "expected_output": [
+          {
+            "text": "The Purpose and scope heading",
+            "kind": "heading",
+            "target": "Purpose and scope",
+            "met": true
+          }
+        ],
+        "verification": [
+          {
+            "text": "The document has the heading Purpose and scope.",
+            "type": "heading-present",
+            "target": "Purpose and scope",
+            "expect": true,
+            "item": 1
+          },
+          {
+            "text": "The Purpose and scope section isn't empty (at least 5 words).",
+            "type": "section-not-empty",
+            "target": "Purpose and scope",
+            "expect": 5
+          }
+        ],
+        "id": "W-12.a1",
+        "results": [
+          {
+            "atom": "W-12.a1",
+            "check": "The document has the heading Purpose and scope.",
+            "type": "heading-present",
+            "target": "Purpose and scope",
+            "expect": true,
+            "actual": true,
+            "pass": true,
+            "evidence": "heading 'Purpose and scope' found in the document",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T18:24:33",
+            "by": "code"
+          },
+          {
+            "atom": "W-12.a1",
+            "check": "The Purpose and scope section isn't empty (at least 5 words).",
+            "type": "section-not-empty",
+            "target": "Purpose and scope",
+            "expect": 5,
+            "actual": 24,
+            "pass": true,
+            "evidence": "section 'Purpose and scope' has 24 word(s), needs 5",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T18:24:33",
+            "by": "code"
+          }
+        ],
+        "attempts": 1,
+        "status": "passed",
+        "human_output": {
+          "atom": "W-12.a1",
+          "attempt": 1,
+          "text": "This adds a written part of the document that readers can use."
+        },
+        "agent_output": {
+          "atom": "W-12.a1",
+          "attempt": 1,
+          "receipt": "W-12.a1:1",
+          "files": [
+            "site/v1.md",
+            "hld.md"
+          ],
+          "section": "W-12",
+          "section_names": [
+            "Write Purpose and scope",
+            "Purpose and scope\n\nBrew Lab solves this: people can't see the menu or order ahead. This design covers every requirement in the PRD and nothing else."
+          ],
+          "anchor": null,
+          "ids": [],
+          "selectors": [],
+          "kind": "doc",
+          "file": "hld.md",
+          "checks": [
+            {
+              "check": "The document has the heading Purpose and scope.",
+              "type": "heading-present",
+              "target": "Purpose and scope",
+              "pass": true
+            },
+            {
+              "check": "The Purpose and scope section isn't empty (at least 5 words).",
+              "type": "section-not-empty",
+              "target": "Purpose and scope",
+              "pass": true
+            }
+          ],
+          "conditions": []
+        }
+      }
+    ],
+    "sections": [
+      "Purpose and scope"
+    ],
+    "section": "W-12",
+    "revises": null,
+    "agent": "W-12 Builder",
+    "last_check": "usable section",
+    "item_status": {
+      "The Purpose and scope section is written for Brew Lab": {
+        "status": "built",
+        "reason": ""
+      }
+    },
+    "version": 1
+  },
+  {
+    "id": "W-13",
+    "proposal_id": null,
+    "name": "Write Pages",
+    "covers": [
+      2
+    ],
+    "fixes": [],
+    "covers_text": [
+      "The Pages section is written for Brew Lab"
+    ],
+    "purpose": "The HLD has no Pages section yet",
+    "cost": 10,
+    "estimate": 0,
+    "envelope": {
+      "money_limit": 10,
+      "model_call_limit": 2,
+      "time_limit_minutes": 10,
+      "retry_limit": 1,
+      "stop_loss": "stop if the build fails twice"
+    },
+    "charged": true,
+    "calls_used": 1,
+    "retries_used": 0,
+    "outputs": [
+      "hld.md"
+    ],
+    "completion_check": "## Pages is present and not empty",
+    "dependencies": [],
+    "status": "done",
+    "cycle": 2,
+    "kind": "build",
+    "atoms": [
+      {
+        "goal": "The Pages section is written from the charter",
+        "constraints": [
+          "Markdown only, never HTML",
+          "Other sections stay unchanged",
+          "No invented facts"
+        ],
+        "context": [
+          "charter item 2"
+        ],
+        "how": {
+          "kind": "AI",
+          "agent": "Builder",
+          "steps": "Write the \"## Pages\" section in markdown"
+        },
+        "expected_output": [
+          {
+            "text": "The Pages heading",
+            "kind": "heading",
+            "target": "Pages",
+            "met": true
+          }
+        ],
+        "verification": [
+          {
+            "text": "The document has the heading Pages.",
+            "type": "heading-present",
+            "target": "Pages",
+            "expect": true,
+            "item": 1
+          },
+          {
+            "text": "The Pages section isn't empty (at least 5 words).",
+            "type": "section-not-empty",
+            "target": "Pages",
+            "expect": 5
+          }
+        ],
+        "id": "W-13.a1",
+        "results": [
+          {
+            "atom": "W-13.a1",
+            "check": "The document has the heading Pages.",
+            "type": "heading-present",
+            "target": "Pages",
+            "expect": true,
+            "actual": true,
+            "pass": true,
+            "evidence": "heading 'Pages' found in the document",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T18:24:33",
+            "by": "code"
+          },
+          {
+            "atom": "W-13.a1",
+            "check": "The Pages section isn't empty (at least 5 words).",
+            "type": "section-not-empty",
+            "target": "Pages",
+            "expect": 5,
+            "actual": 14,
+            "pass": true,
+            "evidence": "section 'Pages' has 14 word(s), needs 5",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T18:24:33",
+            "by": "code"
+          }
+        ],
+        "attempts": 1,
+        "status": "passed",
+        "human_output": {
+          "atom": "W-13.a1",
+          "attempt": 1,
+          "text": "This adds a written part of the document that readers can use."
+        },
+        "agent_output": {
+          "atom": "W-13.a1",
+          "attempt": 1,
+          "receipt": "W-13.a1:1",
+          "files": [
+            "site/v2.md",
+            "hld.md"
+          ],
+          "section": "W-13",
+          "section_names": [
+            "Write Pages",
+            "Pages\n\n- The product is one page, index.html, with one section for each component below."
+          ],
+          "anchor": null,
+          "ids": [],
+          "selectors": [],
+          "kind": "doc",
+          "file": "hld.md",
+          "checks": [
+            {
+              "check": "The document has the heading Pages.",
+              "type": "heading-present",
+              "target": "Pages",
+              "pass": true
+            },
+            {
+              "check": "The Pages section isn't empty (at least 5 words).",
+              "type": "section-not-empty",
+              "target": "Pages",
+              "pass": true
+            }
+          ],
+          "conditions": []
+        }
+      }
+    ],
+    "sections": [
+      "Pages"
+    ],
+    "section": "W-13",
+    "revises": null,
+    "agent": "W-13 Builder",
+    "last_check": "usable section",
+    "item_status": {
+      "The Pages section is written for Brew Lab": {
+        "status": "built",
+        "reason": ""
+      }
+    },
+    "version": 2
+  },
+  {
+    "id": "W-14",
+    "proposal_id": null,
+    "name": "Write Components",
+    "covers": [
+      3
+    ],
+    "fixes": [],
+    "covers_text": [
+      "The Components section is written for Brew Lab, and names every requirement (R1, R2, R3, R4) it covers"
+    ],
+    "purpose": "The HLD has no Components section yet",
+    "cost": 48,
+    "estimate": 0,
+    "envelope": {
+      "money_limit": 48,
+      "model_call_limit": 2,
+      "time_limit_minutes": 10,
+      "retry_limit": 1,
+      "stop_loss": "stop if the build fails twice"
+    },
+    "charged": true,
+    "calls_used": 1,
+    "retries_used": 0,
+    "outputs": [
+      "hld.md"
+    ],
+    "completion_check": "## Components is present and not empty",
+    "dependencies": [],
+    "status": "done",
+    "cycle": 2,
+    "kind": "build",
+    "atoms": [
+      {
+        "goal": "The Components section is written from the charter",
+        "constraints": [
+          "Markdown only, never HTML",
+          "Other sections stay unchanged",
+          "No invented facts"
+        ],
+        "context": [
+          "charter item 3"
+        ],
+        "how": {
+          "kind": "AI",
+          "agent": "Builder",
+          "steps": "Write the \"## Components\" section in markdown"
+        },
+        "expected_output": [
+          {
+            "text": "The Components heading",
+            "kind": "heading",
+            "target": "Components",
+            "met": true
+          },
+          {
+            "text": "Ids C1, C2, ... with no repeats",
+            "kind": "ids",
+            "target": "C",
+            "met": true
+          }
+        ],
+        "verification": [
+          {
+            "text": "The document has the heading Components.",
+            "type": "heading-present",
+            "target": "Components",
+            "expect": true,
+            "item": 1
+          },
+          {
+            "text": "The Components section isn't empty (at least 5 words).",
+            "type": "section-not-empty",
+            "target": "Components",
+            "expect": 5
+          },
+          {
+            "text": "Ids C1, C2, ... are unique.",
+            "type": "ids-unique",
+            "target": "C",
+            "expect": true,
+            "item": 2
+          }
+        ],
+        "id": "W-14.a1",
+        "results": [
+          {
+            "atom": "W-14.a1",
+            "check": "The document has the heading Components.",
+            "type": "heading-present",
+            "target": "Components",
+            "expect": true,
+            "actual": true,
+            "pass": true,
+            "evidence": "heading 'Components' found in the document",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T18:24:33",
+            "by": "code"
+          },
+          {
+            "atom": "W-14.a1",
+            "check": "The Components section isn't empty (at least 5 words).",
+            "type": "section-not-empty",
+            "target": "Components",
+            "expect": 5,
+            "actual": 56,
+            "pass": true,
+            "evidence": "section 'Components' has 56 word(s), needs 5",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T18:24:33",
+            "by": "code"
+          },
+          {
+            "atom": "W-14.a1",
+            "check": "Ids C1, C2, ... are unique.",
+            "type": "ids-unique",
+            "target": "C",
+            "expect": true,
+            "actual": [
+              1,
+              2,
+              3,
+              4
+            ],
+            "pass": true,
+            "evidence": "4 unique id(s): C1, C2, C3, C4",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T18:24:33",
+            "by": "code"
+          }
+        ],
+        "attempts": 1,
+        "status": "passed",
+        "human_output": {
+          "atom": "W-14.a1",
+          "attempt": 1,
+          "text": "This adds a written part of the document that readers can use."
+        },
+        "agent_output": {
+          "atom": "W-14.a1",
+          "attempt": 1,
+          "receipt": "W-14.a1:1",
+          "files": [
+            "site/v3.md",
+            "hld.md"
+          ],
+          "section": "W-14",
+          "section_names": [
+            "Write Components",
+            "Components\n\n- **C1** see the menu with prices: builds and shows see the menu with prices. Covers R1.\n- **C2** pre-order a coffee: builds and shows pre-order a coffee. Covers R2.\n- **C3** find the shop: builds and shows find the shop. Covers R3.\n- **C4** read the opening hours: builds and shows read the opening hours. Covers R4."
+          ],
+          "anchor": null,
+          "ids": [],
+          "selectors": [],
+          "kind": "doc",
+          "file": "hld.md",
+          "checks": [
+            {
+              "check": "The document has the heading Components.",
+              "type": "heading-present",
+              "target": "Components",
+              "pass": true
+            },
+            {
+              "check": "The Components section isn't empty (at least 5 words).",
+              "type": "section-not-empty",
+              "target": "Components",
+              "pass": true
+            },
+            {
+              "check": "Ids C1, C2, ... are unique.",
+              "type": "ids-unique",
+              "target": "C",
+              "pass": true
+            }
+          ],
+          "conditions": []
+        }
+      }
+    ],
+    "sections": [
+      "Components"
+    ],
+    "section": "W-14",
+    "revises": null,
+    "agent": "W-14 Builder",
+    "last_check": "usable section",
+    "item_status": {
+      "The Components section is written for Brew Lab, and names every requirement (R1, R2, R3, R4) it covers": {
+        "status": "built",
+        "reason": ""
+      }
+    },
+    "version": 3
+  },
+  {
+    "id": "W-15",
+    "proposal_id": null,
+    "name": "Write Data flow",
+    "covers": [
+      4
+    ],
+    "fixes": [],
+    "covers_text": [
+      "The Data flow section is written for Brew Lab"
+    ],
+    "purpose": "The HLD has no Data flow section yet",
+    "cost": 10,
+    "estimate": 0,
+    "envelope": {
+      "money_limit": 10,
+      "model_call_limit": 2,
+      "time_limit_minutes": 10,
+      "retry_limit": 1,
+      "stop_loss": "stop if the build fails twice"
+    },
+    "charged": true,
+    "calls_used": 1,
+    "retries_used": 0,
+    "outputs": [
+      "hld.md"
+    ],
+    "completion_check": "## Data flow is present and not empty",
+    "dependencies": [],
+    "status": "done",
+    "cycle": 2,
+    "kind": "build",
+    "atoms": [
+      {
+        "goal": "The Data flow section is written from the charter",
+        "constraints": [
+          "Markdown only, never HTML",
+          "Other sections stay unchanged",
+          "No invented facts"
+        ],
+        "context": [
+          "charter item 4"
+        ],
+        "how": {
+          "kind": "AI",
+          "agent": "Builder",
+          "steps": "Write the \"## Data flow\" section in markdown"
+        },
+        "expected_output": [
+          {
+            "text": "The Data flow heading",
+            "kind": "heading",
+            "target": "Data flow",
+            "met": true
+          }
+        ],
+        "verification": [
+          {
+            "text": "The document has the heading Data flow.",
+            "type": "heading-present",
+            "target": "Data flow",
+            "expect": true,
+            "item": 1
+          },
+          {
+            "text": "The Data flow section isn't empty (at least 5 words).",
+            "type": "section-not-empty",
+            "target": "Data flow",
+            "expect": 5
+          }
+        ],
+        "id": "W-15.a1",
+        "results": [
+          {
+            "atom": "W-15.a1",
+            "check": "The document has the heading Data flow.",
+            "type": "heading-present",
+            "target": "Data flow",
+            "expect": true,
+            "actual": true,
+            "pass": true,
+            "evidence": "heading 'Data flow' found in the document",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T18:24:33",
+            "by": "code"
+          },
+          {
+            "atom": "W-15.a1",
+            "check": "The Data flow section isn't empty (at least 5 words).",
+            "type": "section-not-empty",
+            "target": "Data flow",
+            "expect": 5,
+            "actual": 26,
+            "pass": true,
+            "evidence": "section 'Data flow' has 26 word(s), needs 5",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T18:24:33",
+            "by": "code"
+          }
+        ],
+        "attempts": 1,
+        "status": "passed",
+        "human_output": {
+          "atom": "W-15.a1",
+          "attempt": 1,
+          "text": "This adds a written part of the document that readers can use."
+        },
+        "agent_output": {
+          "atom": "W-15.a1",
+          "attempt": 1,
+          "receipt": "W-15.a1:1",
+          "files": [
+            "site/v4.md",
+            "hld.md"
+          ],
+          "section": "W-15",
+          "section_names": [
+            "Write Data flow",
+            "Data flow\n\n- Forms send what visitors type to the site owner by email; nothing is stored in the page.\n- No outside service is called when the page loads."
+          ],
+          "anchor": null,
+          "ids": [],
+          "selectors": [],
+          "kind": "doc",
+          "file": "hld.md",
+          "checks": [
+            {
+              "check": "The document has the heading Data flow.",
+              "type": "heading-present",
+              "target": "Data flow",
+              "pass": true
+            },
+            {
+              "check": "The Data flow section isn't empty (at least 5 words).",
+              "type": "section-not-empty",
+              "target": "Data flow",
+              "pass": true
+            }
+          ],
+          "conditions": []
+        }
+      }
+    ],
+    "sections": [
+      "Data flow"
+    ],
+    "section": "W-15",
+    "revises": null,
+    "agent": "W-15 Builder",
+    "last_check": "usable section",
+    "item_status": {
+      "The Data flow section is written for Brew Lab": {
+        "status": "built",
+        "reason": ""
+      }
+    },
+    "version": 4
+  },
+  {
+    "id": "W-16",
+    "proposal_id": null,
+    "name": "Write Hosting and deployment",
+    "covers": [
+      5
+    ],
+    "fixes": [],
+    "covers_text": [
+      "The Hosting and deployment section is written for Brew Lab"
+    ],
+    "purpose": "The HLD has no Hosting and deployment section yet",
+    "cost": 10,
+    "estimate": 0,
+    "envelope": {
+      "money_limit": 10,
+      "model_call_limit": 2,
+      "time_limit_minutes": 10,
+      "retry_limit": 1,
+      "stop_loss": "stop if the build fails twice"
+    },
+    "charged": true,
+    "calls_used": 1,
+    "retries_used": 0,
+    "outputs": [
+      "hld.md"
+    ],
+    "completion_check": "## Hosting and deployment is present and not empty",
+    "dependencies": [],
+    "status": "done",
+    "cycle": 2,
+    "kind": "build",
+    "atoms": [
+      {
+        "goal": "The Hosting and deployment section is written from the charter",
+        "constraints": [
+          "Markdown only, never HTML",
+          "Other sections stay unchanged",
+          "No invented facts"
+        ],
+        "context": [
+          "charter item 5"
+        ],
+        "how": {
+          "kind": "AI",
+          "agent": "Builder",
+          "steps": "Write the \"## Hosting and deployment\" section in markdown"
+        },
+        "expected_output": [
+          {
+            "text": "The Hosting and deployment heading",
+            "kind": "heading",
+            "target": "Hosting and deployment",
+            "met": true
+          }
+        ],
+        "verification": [
+          {
+            "text": "The document has the heading Hosting and deployment.",
+            "type": "heading-present",
+            "target": "Hosting and deployment",
+            "expect": true,
+            "item": 1
+          },
+          {
+            "text": "The Hosting and deployment section isn't empty (at least 5 words).",
+            "type": "section-not-empty",
+            "target": "Hosting and deployment",
+            "expect": 5
+          }
+        ],
+        "id": "W-16.a1",
+        "results": [
+          {
+            "atom": "W-16.a1",
+            "check": "The document has the heading Hosting and deployment.",
+            "type": "heading-present",
+            "target": "Hosting and deployment",
+            "expect": true,
+            "actual": true,
+            "pass": true,
+            "evidence": "heading 'Hosting and deployment' found in the document",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T18:24:33",
+            "by": "code"
+          },
+          {
+            "atom": "W-16.a1",
+            "check": "The Hosting and deployment section isn't empty (at least 5 words).",
+            "type": "section-not-empty",
+            "target": "Hosting and deployment",
+            "expect": 5,
+            "actual": 19,
+            "pass": true,
+            "evidence": "section 'Hosting and deployment' has 19 word(s), needs 5",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T18:24:33",
+            "by": "code"
+          }
+        ],
+        "attempts": 1,
+        "status": "passed",
+        "human_output": {
+          "atom": "W-16.a1",
+          "attempt": 1,
+          "text": "This adds a written part of the document that readers can use."
+        },
+        "agent_output": {
+          "atom": "W-16.a1",
+          "attempt": 1,
+          "receipt": "W-16.a1:1",
+          "files": [
+            "site/v5.md",
+            "hld.md"
+          ],
+          "section": "W-16",
+          "section_names": [
+            "Write Hosting and deployment",
+            "Hosting and deployment\n\nThe page is a single static file. It is uploaded to any static host and replaced on every release."
+          ],
+          "anchor": null,
+          "ids": [],
+          "selectors": [],
+          "kind": "doc",
+          "file": "hld.md",
+          "checks": [
+            {
+              "check": "The document has the heading Hosting and deployment.",
+              "type": "heading-present",
+              "target": "Hosting and deployment",
+              "pass": true
+            },
+            {
+              "check": "The Hosting and deployment section isn't empty (at least 5 words).",
+              "type": "section-not-empty",
+              "target": "Hosting and deployment",
+              "pass": true
+            }
+          ],
+          "conditions": []
+        }
+      }
+    ],
+    "sections": [
+      "Hosting and deployment"
+    ],
+    "section": "W-16",
+    "revises": null,
+    "agent": "W-16 Builder",
+    "last_check": "usable section",
+    "item_status": {
+      "The Hosting and deployment section is written for Brew Lab": {
+        "status": "built",
+        "reason": ""
+      }
+    },
+    "version": 5
+  },
+  {
+    "id": "W-17",
+    "proposal_id": null,
+    "name": "Write Risks",
+    "covers": [
+      6
+    ],
+    "fixes": [],
+    "covers_text": [
+      "The Risks section is written for Brew Lab"
+    ],
+    "purpose": "The HLD has no Risks section yet",
+    "cost": 10,
+    "estimate": 0,
+    "envelope": {
+      "money_limit": 10,
+      "model_call_limit": 2,
+      "time_limit_minutes": 10,
+      "retry_limit": 1,
+      "stop_loss": "stop if the build fails twice"
+    },
+    "charged": true,
+    "calls_used": 1,
+    "retries_used": 0,
+    "outputs": [
+      "hld.md"
+    ],
+    "completion_check": "## Risks is present and not empty",
+    "dependencies": [],
+    "status": "done",
+    "cycle": 2,
+    "kind": "build",
+    "atoms": [
+      {
+        "goal": "The Risks section is written from the charter",
+        "constraints": [
+          "Markdown only, never HTML",
+          "Other sections stay unchanged",
+          "No invented facts"
+        ],
+        "context": [
+          "charter item 6"
+        ],
+        "how": {
+          "kind": "AI",
+          "agent": "Builder",
+          "steps": "Write the \"## Risks\" section in markdown"
+        },
+        "expected_output": [
+          {
+            "text": "The Risks heading",
+            "kind": "heading",
+            "target": "Risks",
+            "met": true
+          }
+        ],
+        "verification": [
+          {
+            "text": "The document has the heading Risks.",
+            "type": "heading-present",
+            "target": "Risks",
+            "expect": true,
+            "item": 1
+          },
+          {
+            "text": "The Risks section isn't empty (at least 5 words).",
+            "type": "section-not-empty",
+            "target": "Risks",
+            "expect": 5
+          }
+        ],
+        "id": "W-17.a1",
+        "results": [
+          {
+            "atom": "W-17.a1",
+            "check": "The document has the heading Risks.",
+            "type": "heading-present",
+            "target": "Risks",
+            "expect": true,
+            "actual": true,
+            "pass": true,
+            "evidence": "heading 'Risks' found in the document",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T18:24:33",
+            "by": "code"
+          },
+          {
+            "atom": "W-17.a1",
+            "check": "The Risks section isn't empty (at least 5 words).",
+            "type": "section-not-empty",
+            "target": "Risks",
+            "expect": 5,
+            "actual": 33,
+            "pass": true,
+            "evidence": "section 'Risks' has 33 word(s), needs 5",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T18:24:33",
+            "by": "code"
+          }
+        ],
+        "attempts": 1,
+        "status": "passed",
+        "human_output": {
+          "atom": "W-17.a1",
+          "attempt": 1,
+          "text": "This adds a written part of the document that readers can use."
+        },
+        "agent_output": {
+          "atom": "W-17.a1",
+          "attempt": 1,
+          "receipt": "W-17.a1:1",
+          "files": [
+            "site/v6.md",
+            "hld.md"
+          ],
+          "section": "W-17",
+          "section_names": [
+            "Write Risks",
+            "Risks\n\n- A form may send nothing if the email address is wrong; the owner checks the first message.\n- A section may not fit a small phone screen; each section is checked at phone width."
+          ],
+          "anchor": null,
+          "ids": [],
+          "selectors": [],
+          "kind": "doc",
+          "file": "hld.md",
+          "checks": [
+            {
+              "check": "The document has the heading Risks.",
+              "type": "heading-present",
+              "target": "Risks",
+              "pass": true
+            },
+            {
+              "check": "The Risks section isn't empty (at least 5 words).",
+              "type": "section-not-empty",
+              "target": "Risks",
+              "pass": true
+            }
+          ],
+          "conditions": []
+        }
+      }
+    ],
+    "sections": [
+      "Risks"
+    ],
+    "section": "W-17",
+    "revises": null,
+    "agent": "W-17 Builder",
+    "last_check": "usable section",
+    "item_status": {
+      "The Risks section is written for Brew Lab": {
+        "status": "built",
+        "reason": ""
+      }
+    },
+    "version": 6
+  },
+  {
+    "id": "W-18",
+    "proposal_id": null,
+    "name": "Write Pages and sections",
+    "covers": [
+      1
+    ],
+    "fixes": [],
+    "covers_text": [
+      "The Pages and sections section is written for Brew Lab, and names every component (C1, C2, C3, C4) it implements"
+    ],
+    "purpose": "The LLD has no Pages and sections section yet",
+    "cost": 48,
+    "estimate": 0,
+    "envelope": {
+      "money_limit": 48,
+      "model_call_limit": 2,
+      "time_limit_minutes": 10,
+      "retry_limit": 1,
+      "stop_loss": "stop if the build fails twice"
+    },
+    "charged": true,
+    "calls_used": 1,
+    "retries_used": 0,
+    "outputs": [
+      "lld.md"
+    ],
+    "completion_check": "## Pages and sections is present and not empty, and covers C1, C2, C3, C4",
+    "dependencies": [],
+    "status": "done",
+    "cycle": 3,
+    "kind": "build",
+    "atoms": [
+      {
+        "goal": "The Pages and sections section is written from the charter",
+        "constraints": [
+          "Markdown only, never HTML",
+          "Other sections stay unchanged",
+          "No invented facts"
+        ],
+        "context": [
+          "charter item 1"
+        ],
+        "how": {
+          "kind": "AI",
+          "agent": "Builder",
+          "steps": "Write the \"## Pages and sections\" section in markdown"
+        },
+        "expected_output": [
+          {
+            "text": "The Pages and sections heading",
+            "kind": "heading",
+            "target": "Pages and sections",
+            "met": true
+          },
+          {
+            "text": "Ids S1, S2, ... with no repeats",
+            "kind": "ids",
+            "target": "S",
+            "met": true
+          }
+        ],
+        "verification": [
+          {
+            "text": "The document has the heading Pages and sections.",
+            "type": "heading-present",
+            "target": "Pages and sections",
+            "expect": true,
+            "item": 1
+          },
+          {
+            "text": "The Pages and sections section isn't empty (at least 5 words).",
+            "type": "section-not-empty",
+            "target": "Pages and sections",
+            "expect": 5
+          },
+          {
+            "text": "Ids S1, S2, ... are unique.",
+            "type": "ids-unique",
+            "target": "S",
+            "expect": true,
+            "item": 2
+          }
+        ],
+        "id": "W-18.a1",
+        "results": [
+          {
+            "atom": "W-18.a1",
+            "check": "The document has the heading Pages and sections.",
+            "type": "heading-present",
+            "target": "Pages and sections",
+            "expect": true,
+            "actual": true,
+            "pass": true,
+            "evidence": "heading 'Pages and sections' found in the document",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T18:24:33",
+            "by": "code"
+          },
+          {
+            "atom": "W-18.a1",
+            "check": "The Pages and sections section isn't empty (at least 5 words).",
+            "type": "section-not-empty",
+            "target": "Pages and sections",
+            "expect": 5,
+            "actual": 40,
+            "pass": true,
+            "evidence": "section 'Pages and sections' has 40 word(s), needs 5",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T18:24:33",
+            "by": "code"
+          },
+          {
+            "atom": "W-18.a1",
+            "check": "Ids S1, S2, ... are unique.",
+            "type": "ids-unique",
+            "target": "S",
+            "expect": true,
+            "actual": [
+              1,
+              2,
+              3,
+              4
+            ],
+            "pass": true,
+            "evidence": "4 unique id(s): S1, S2, S3, S4",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T18:24:33",
+            "by": "code"
+          }
+        ],
+        "attempts": 1,
+        "status": "passed",
+        "human_output": {
+          "atom": "W-18.a1",
+          "attempt": 1,
+          "text": "This adds a written part of the document that readers can use."
+        },
+        "agent_output": {
+          "atom": "W-18.a1",
+          "attempt": 1,
+          "receipt": "W-18.a1:1",
+          "files": [
+            "site/v1.md",
+            "lld.md"
+          ],
+          "section": "W-18",
+          "section_names": [
+            "Write Pages and sections",
+            "Pages and sections\n\n- **S1** `#sec-1` (page index.html): shows C1. Implements C1.\n- **S2** `#sec-2` (page index.html): shows C2. Implements C2.\n- **S3** `#sec-3` (page index.html): shows C3. Implements C3.\n- **S4** `#sec-4` (page index.html): shows C4. Implements C4."
+          ],
+          "anchor": null,
+          "ids": [],
+          "selectors": [],
+          "kind": "doc",
+          "file": "lld.md",
+          "checks": [
+            {
+              "check": "The document has the heading Pages and sections.",
+              "type": "heading-present",
+              "target": "Pages and sections",
+              "pass": true
+            },
+            {
+              "check": "The Pages and sections section isn't empty (at least 5 words).",
+              "type": "section-not-empty",
+              "target": "Pages and sections",
+              "pass": true
+            },
+            {
+              "check": "Ids S1, S2, ... are unique.",
+              "type": "ids-unique",
+              "target": "S",
+              "pass": true
+            }
+          ],
+          "conditions": []
+        }
+      }
+    ],
+    "sections": [
+      "Pages and sections"
+    ],
+    "section": "W-18",
+    "revises": null,
+    "agent": "W-18 Builder",
+    "last_check": "usable section",
+    "item_status": {
+      "The Pages and sections section is written for Brew Lab, and names every component (C1, C2, C3, C4) it implements": {
+        "status": "built",
+        "reason": ""
+      }
+    },
+    "version": 1
+  },
+  {
+    "id": "W-19",
+    "proposal_id": null,
+    "name": "Write Interactive elements",
+    "covers": [
+      2
+    ],
+    "fixes": [],
+    "covers_text": [
+      "The Interactive elements section is written for Brew Lab"
+    ],
+    "purpose": "The LLD has no Interactive elements section yet",
+    "cost": 10,
+    "estimate": 0,
+    "envelope": {
+      "money_limit": 10,
+      "model_call_limit": 2,
+      "time_limit_minutes": 10,
+      "retry_limit": 1,
+      "stop_loss": "stop if the build fails twice"
+    },
+    "charged": true,
+    "calls_used": 1,
+    "retries_used": 0,
+    "outputs": [
+      "lld.md"
+    ],
+    "completion_check": "## Interactive elements is present and not empty",
+    "dependencies": [],
+    "status": "done",
+    "cycle": 3,
+    "kind": "build",
+    "atoms": [
+      {
+        "goal": "The Interactive elements section is written from the charter",
+        "constraints": [
+          "Markdown only, never HTML",
+          "Other sections stay unchanged",
+          "No invented facts"
+        ],
+        "context": [
+          "charter item 2"
+        ],
+        "how": {
+          "kind": "AI",
+          "agent": "Builder",
+          "steps": "Write the \"## Interactive elements\" section in markdown"
+        },
+        "expected_output": [
+          {
+            "text": "The Interactive elements heading",
+            "kind": "heading",
+            "target": "Interactive elements",
+            "met": true
+          },
+          {
+            "text": "Ids E1, E2, ... with no repeats",
+            "kind": "ids",
+            "target": "E",
+            "met": true
+          }
+        ],
+        "verification": [
+          {
+            "text": "The document has the heading Interactive elements.",
+            "type": "heading-present",
+            "target": "Interactive elements",
+            "expect": true,
+            "item": 1
+          },
+          {
+            "text": "The Interactive elements section isn't empty (at least 5 words).",
+            "type": "section-not-empty",
+            "target": "Interactive elements",
+            "expect": 5
+          },
+          {
+            "text": "Ids E1, E2, ... are unique.",
+            "type": "ids-unique",
+            "target": "E",
+            "expect": true,
+            "item": 2
+          }
+        ],
+        "id": "W-19.a1",
+        "results": [
+          {
+            "atom": "W-19.a1",
+            "check": "The document has the heading Interactive elements.",
+            "type": "heading-present",
+            "target": "Interactive elements",
+            "expect": true,
+            "actual": true,
+            "pass": true,
+            "evidence": "heading 'Interactive elements' found in the document",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T18:24:33",
+            "by": "code"
+          },
+          {
+            "atom": "W-19.a1",
+            "check": "The Interactive elements section isn't empty (at least 5 words).",
+            "type": "section-not-empty",
+            "target": "Interactive elements",
+            "expect": 5,
+            "actual": 56,
+            "pass": true,
+            "evidence": "section 'Interactive elements' has 56 word(s), needs 5",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T18:24:33",
+            "by": "code"
+          },
+          {
+            "atom": "W-19.a1",
+            "check": "Ids E1, E2, ... are unique.",
+            "type": "ids-unique",
+            "target": "E",
+            "expect": true,
+            "actual": [
+              1,
+              2,
+              3,
+              4
+            ],
+            "pass": true,
+            "evidence": "4 unique id(s): E1, E2, E3, E4",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T18:24:33",
+            "by": "code"
+          }
+        ],
+        "attempts": 1,
+        "status": "passed",
+        "human_output": {
+          "atom": "W-19.a1",
+          "attempt": 1,
+          "text": "This adds a written part of the document that readers can use."
+        },
+        "agent_output": {
+          "atom": "W-19.a1",
+          "attempt": 1,
+          "receipt": "W-19.a1:1",
+          "files": [
+            "site/v2.md",
+            "lld.md"
+          ],
+          "section": "W-19",
+          "section_names": [
+            "Write Interactive elements",
+            "Interactive elements\n\n- **E1** in S1: `#act-1` trigger click; behaviour shows the result in `#res-1`.\n- **E2** in S2: `#act-2` trigger click; behaviour shows the result in `#res-2`.\n- **E3** in S3: `#act-3` trigger click; behaviour shows the result in `#res-3`.\n- **E4** in S4: `#act-4` trigger click; behaviour shows the result in `#res-4`."
+          ],
+          "anchor": null,
+          "ids": [],
+          "selectors": [],
+          "kind": "doc",
+          "file": "lld.md",
+          "checks": [
+            {
+              "check": "The document has the heading Interactive elements.",
+              "type": "heading-present",
+              "target": "Interactive elements",
+              "pass": true
+            },
+            {
+              "check": "The Interactive elements section isn't empty (at least 5 words).",
+              "type": "section-not-empty",
+              "target": "Interactive elements",
+              "pass": true
+            },
+            {
+              "check": "Ids E1, E2, ... are unique.",
+              "type": "ids-unique",
+              "target": "E",
+              "pass": true
+            }
+          ],
+          "conditions": []
+        }
+      }
+    ],
+    "sections": [
+      "Interactive elements"
+    ],
+    "section": "W-19",
+    "revises": null,
+    "agent": "W-19 Builder",
+    "last_check": "usable section",
+    "item_status": {
+      "The Interactive elements section is written for Brew Lab": {
+        "status": "built",
+        "reason": ""
+      }
+    },
+    "version": 2
+  },
+  {
+    "id": "W-20",
+    "proposal_id": null,
+    "name": "Write Form fields",
+    "covers": [
+      3
+    ],
+    "fixes": [],
+    "covers_text": [
+      "The Form fields section is written for Brew Lab"
+    ],
+    "purpose": "The LLD has no Form fields section yet",
+    "cost": 10,
+    "estimate": 0,
+    "envelope": {
+      "money_limit": 10,
+      "model_call_limit": 2,
+      "time_limit_minutes": 10,
+      "retry_limit": 1,
+      "stop_loss": "stop if the build fails twice"
+    },
+    "charged": true,
+    "calls_used": 1,
+    "retries_used": 0,
+    "outputs": [
+      "lld.md"
+    ],
+    "completion_check": "## Form fields is present and not empty",
+    "dependencies": [],
+    "status": "done",
+    "cycle": 3,
+    "kind": "build",
+    "atoms": [
+      {
+        "goal": "The Form fields section is written from the charter",
+        "constraints": [
+          "Markdown only, never HTML",
+          "Other sections stay unchanged",
+          "No invented facts"
+        ],
+        "context": [
+          "charter item 3"
+        ],
+        "how": {
+          "kind": "AI",
+          "agent": "Builder",
+          "steps": "Write the \"## Form fields\" section in markdown"
+        },
+        "expected_output": [
+          {
+            "text": "The Form fields heading",
+            "kind": "heading",
+            "target": "Form fields",
+            "met": true
+          },
+          {
+            "text": "Ids F1, F2, ... with no repeats",
+            "kind": "ids",
+            "target": "F",
+            "met": true
+          }
+        ],
+        "verification": [
+          {
+            "text": "The document has the heading Form fields.",
+            "type": "heading-present",
+            "target": "Form fields",
+            "expect": true,
+            "item": 1
+          },
+          {
+            "text": "The Form fields section isn't empty (at least 5 words).",
+            "type": "section-not-empty",
+            "target": "Form fields",
+            "expect": 5
+          },
+          {
+            "text": "Ids F1, F2, ... are unique.",
+            "type": "ids-unique",
+            "target": "F",
+            "expect": true,
+            "item": 2
+          }
+        ],
+        "id": "W-20.a1",
+        "results": [
+          {
+            "atom": "W-20.a1",
+            "check": "The document has the heading Form fields.",
+            "type": "heading-present",
+            "target": "Form fields",
+            "expect": true,
+            "actual": true,
+            "pass": true,
+            "evidence": "heading 'Form fields' found in the document",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T18:24:33",
+            "by": "code"
+          },
+          {
+            "atom": "W-20.a1",
+            "check": "The Form fields section isn't empty (at least 5 words).",
+            "type": "section-not-empty",
+            "target": "Form fields",
+            "expect": 5,
+            "actual": 32,
+            "pass": true,
+            "evidence": "section 'Form fields' has 32 word(s), needs 5",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T18:24:33",
+            "by": "code"
+          },
+          {
+            "atom": "W-20.a1",
+            "check": "Ids F1, F2, ... are unique.",
+            "type": "ids-unique",
+            "target": "F",
+            "expect": true,
+            "actual": [
+              1,
+              3
+            ],
+            "pass": true,
+            "evidence": "2 unique id(s): F1, F3",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T18:24:33",
+            "by": "code"
+          }
+        ],
+        "attempts": 1,
+        "status": "passed",
+        "human_output": {
+          "atom": "W-20.a1",
+          "attempt": 1,
+          "text": "This adds a written part of the document that readers can use."
+        },
+        "agent_output": {
+          "atom": "W-20.a1",
+          "attempt": 1,
+          "receipt": "W-20.a1:1",
+          "files": [
+            "site/v3.md",
+            "lld.md"
+          ],
+          "section": "W-20",
+          "section_names": [
+            "Write Form fields",
+            "Form fields\n\n- **F1** in S1, form `#form-1`: field `name-1`, type text, required yes, validation not empty.\n- **F3** in S3, form `#form-3`: field `name-3`, type text, required yes, validation not empty."
+          ],
+          "anchor": null,
+          "ids": [],
+          "selectors": [],
+          "kind": "doc",
+          "file": "lld.md",
+          "checks": [
+            {
+              "check": "The document has the heading Form fields.",
+              "type": "heading-present",
+              "target": "Form fields",
+              "pass": true
+            },
+            {
+              "check": "The Form fields section isn't empty (at least 5 words).",
+              "type": "section-not-empty",
+              "target": "Form fields",
+              "pass": true
+            },
+            {
+              "check": "Ids F1, F2, ... are unique.",
+              "type": "ids-unique",
+              "target": "F",
+              "pass": true
+            }
+          ],
+          "conditions": []
+        }
+      }
+    ],
+    "sections": [
+      "Form fields"
+    ],
+    "section": "W-20",
+    "revises": null,
+    "agent": "W-20 Builder",
+    "last_check": "usable section",
+    "item_status": {
+      "The Form fields section is written for Brew Lab": {
+        "status": "built",
+        "reason": ""
+      }
+    },
+    "version": 3
+  },
+  {
+    "id": "W-21",
+    "proposal_id": null,
+    "name": "Write File structure",
+    "covers": [
+      4
+    ],
+    "fixes": [],
+    "covers_text": [
+      "The File structure section is written for Brew Lab"
+    ],
+    "purpose": "The LLD has no File structure section yet",
+    "cost": 10,
+    "estimate": 0,
+    "envelope": {
+      "money_limit": 10,
+      "model_call_limit": 2,
+      "time_limit_minutes": 10,
+      "retry_limit": 1,
+      "stop_loss": "stop if the build fails twice"
+    },
+    "charged": true,
+    "calls_used": 1,
+    "retries_used": 0,
+    "outputs": [
+      "lld.md"
+    ],
+    "completion_check": "## File structure is present and not empty",
+    "dependencies": [],
+    "status": "done",
+    "cycle": 3,
+    "kind": "build",
+    "atoms": [
+      {
+        "goal": "The File structure section is written from the charter",
+        "constraints": [
+          "Markdown only, never HTML",
+          "Other sections stay unchanged",
+          "No invented facts"
+        ],
+        "context": [
+          "charter item 4"
+        ],
+        "how": {
+          "kind": "AI",
+          "agent": "Builder",
+          "steps": "Write the \"## File structure\" section in markdown"
+        },
+        "expected_output": [
+          {
+            "text": "The File structure heading",
+            "kind": "heading",
+            "target": "File structure",
+            "met": true
+          }
+        ],
+        "verification": [
+          {
+            "text": "The document has the heading File structure.",
+            "type": "heading-present",
+            "target": "File structure",
+            "expect": true,
+            "item": 1
+          },
+          {
+            "text": "The File structure section isn't empty (at least 5 words).",
+            "type": "section-not-empty",
+            "target": "File structure",
+            "expect": 5
+          }
+        ],
+        "id": "W-21.a1",
+        "results": [
+          {
+            "atom": "W-21.a1",
+            "check": "The document has the heading File structure.",
+            "type": "heading-present",
+            "target": "File structure",
+            "expect": true,
+            "actual": true,
+            "pass": true,
+            "evidence": "heading 'File structure' found in the document",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T18:24:33",
+            "by": "code"
+          },
+          {
+            "atom": "W-21.a1",
+            "check": "The File structure section isn't empty (at least 5 words).",
+            "type": "section-not-empty",
+            "target": "File structure",
+            "expect": 5,
+            "actual": 15,
+            "pass": true,
+            "evidence": "section 'File structure' has 15 word(s), needs 5",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T18:24:33",
+            "by": "code"
+          }
+        ],
+        "attempts": 1,
+        "status": "passed",
+        "human_output": {
+          "atom": "W-21.a1",
+          "attempt": 1,
+          "text": "This adds a written part of the document that readers can use."
+        },
+        "agent_output": {
+          "atom": "W-21.a1",
+          "attempt": 1,
+          "receipt": "W-21.a1:1",
+          "files": [
+            "site/v4.md",
+            "lld.md"
+          ],
+          "section": "W-21",
+          "section_names": [
+            "Write File structure",
+            "File structure\n\n- `index.html`: the single page of Brew Lab, with every section in the order above."
+          ],
+          "anchor": null,
+          "ids": [],
+          "selectors": [],
+          "kind": "doc",
+          "file": "lld.md",
+          "checks": [
+            {
+              "check": "The document has the heading File structure.",
+              "type": "heading-present",
+              "target": "File structure",
+              "pass": true
+            },
+            {
+              "check": "The File structure section isn't empty (at least 5 words).",
+              "type": "section-not-empty",
+              "target": "File structure",
+              "pass": true
+            }
+          ],
+          "conditions": []
+        }
+      }
+    ],
+    "sections": [
+      "File structure"
+    ],
+    "section": "W-21",
+    "revises": null,
+    "agent": "W-21 Builder",
+    "last_check": "usable section",
+    "item_status": {
+      "The File structure section is written for Brew Lab": {
+        "status": "built",
+        "reason": ""
+      }
+    },
+    "version": 4
+  },
+  {
+    "id": "W-22",
+    "proposal_id": null,
+    "name": "Write Responsive and accessibility rules",
+    "covers": [
+      5
+    ],
+    "fixes": [],
+    "covers_text": [
+      "The Responsive and accessibility rules section is written for Brew Lab"
+    ],
+    "purpose": "The LLD has no Responsive and accessibility rules section yet",
+    "cost": 10,
+    "estimate": 0,
+    "envelope": {
+      "money_limit": 10,
+      "model_call_limit": 2,
+      "time_limit_minutes": 10,
+      "retry_limit": 1,
+      "stop_loss": "stop if the build fails twice"
+    },
+    "charged": true,
+    "calls_used": 1,
+    "retries_used": 0,
+    "outputs": [
+      "lld.md"
+    ],
+    "completion_check": "## Responsive and accessibility rules is present and not empty",
+    "dependencies": [],
+    "status": "done",
+    "cycle": 3,
+    "kind": "build",
+    "atoms": [
+      {
+        "goal": "The Responsive and accessibility rules section is written from the charter",
+        "constraints": [
+          "Markdown only, never HTML",
+          "Other sections stay unchanged",
+          "No invented facts"
+        ],
+        "context": [
+          "charter item 5"
+        ],
+        "how": {
+          "kind": "AI",
+          "agent": "Builder",
+          "steps": "Write the \"## Responsive and accessibility rules\" section in markdown"
+        },
+        "expected_output": [
+          {
+            "text": "The Responsive and accessibility rules heading",
+            "kind": "heading",
+            "target": "Responsive and accessibility rules",
+            "met": true
+          }
+        ],
+        "verification": [
+          {
+            "text": "The document has the heading Responsive and accessibility rules.",
+            "type": "heading-present",
+            "target": "Responsive and accessibility rules",
+            "expect": true,
+            "item": 1
+          },
+          {
+            "text": "The Responsive and accessibility rules section isn't empty (at least 5 words).",
+            "type": "section-not-empty",
+            "target": "Responsive and accessibility rules",
+            "expect": 5
+          }
+        ],
+        "id": "W-22.a1",
+        "results": [
+          {
+            "atom": "W-22.a1",
+            "check": "The document has the heading Responsive and accessibility rules.",
+            "type": "heading-present",
+            "target": "Responsive and accessibility rules",
+            "expect": true,
+            "actual": true,
+            "pass": true,
+            "evidence": "heading 'Responsive and accessibility rules' found in the document",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T18:24:34",
+            "by": "code"
+          },
+          {
+            "atom": "W-22.a1",
+            "check": "The Responsive and accessibility rules section isn't empty (at least 5 words).",
+            "type": "section-not-empty",
+            "target": "Responsive and accessibility rules",
+            "expect": 5,
+            "actual": 18,
+            "pass": true,
+            "evidence": "section 'Responsive and accessibility rules' has 18 word(s), needs 5",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T18:24:34",
+            "by": "code"
+          }
+        ],
+        "attempts": 1,
+        "status": "passed",
+        "human_output": {
+          "atom": "W-22.a1",
+          "attempt": 1,
+          "text": "This adds a written part of the document that readers can use."
+        },
+        "agent_output": {
+          "atom": "W-22.a1",
+          "attempt": 1,
+          "receipt": "W-22.a1:1",
+          "files": [
+            "site/v5.md",
+            "lld.md"
+          ],
+          "section": "W-22",
+          "section_names": [
+            "Write Responsive and accessibility rules",
+            "Responsive and accessibility rules\n\n- Every button and field is big enough to tap on a phone.\n- Every field has a visible label."
+          ],
+          "anchor": null,
+          "ids": [],
+          "selectors": [],
+          "kind": "doc",
+          "file": "lld.md",
+          "checks": [
+            {
+              "check": "The document has the heading Responsive and accessibility rules.",
+              "type": "heading-present",
+              "target": "Responsive and accessibility rules",
+              "pass": true
+            },
+            {
+              "check": "The Responsive and accessibility rules section isn't empty (at least 5 words).",
+              "type": "section-not-empty",
+              "target": "Responsive and accessibility rules",
+              "pass": true
+            }
+          ],
+          "conditions": []
+        }
+      }
+    ],
+    "sections": [
+      "Responsive and accessibility rules"
+    ],
+    "section": "W-22",
+    "revises": null,
+    "agent": "W-22 Builder",
+    "last_check": "usable section",
+    "item_status": {
+      "The Responsive and accessibility rules section is written for Brew Lab": {
+        "status": "built",
+        "reason": ""
+      }
+    },
+    "version": 5
+  }
+]

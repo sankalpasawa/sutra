@@ -53,16 +53,28 @@ HARNESS = textwrap.dedent(r'''
                 "done_when": ["menu with prices", "opening hours"], "constraints": [], "to_be_confirmed": []}
         (out / "realization.json").write_text(json.dumps(j2_realization.plan_goal(goal, web=False, log=lambda m: None)))
         sys.exit(0)
+    if scenario == "plan_docs":      # D599: the brief names a document, so the planner's workflows carry `writes`, in every round too
+        goal = {"statement": "A one-page website for Brew Lab", "business_type": "cafe",
+                "done_when": ["menu with prices", "opening hours"], "constraints": [], "to_be_confirmed": []}
+        (out / "realization.json").write_text(json.dumps(j2_realization.plan_goal(
+            goal, web=False, log=lambda m: None, documents=[{"file": "notes.md", "why": "x"}])))
+        sys.exit(0)
+    if scenario == "plan_types":      # D599: the typed planner's reply: serves, deliverables, documents, sends, named, alternatives
+        brief = {"statement": "A PRD and a site for Brew Lab", "business_type": "cafe", "done_when": ["menu with prices"],
+                 "constraints": [], "to_be_confirmed": []}
+        types = [{"name": "prd", "label": "PRD", "form": "document"}, {"name": "site", "label": "Site", "form": "page"}]
+        r = j2_realization.plan_goal(brief, web=False, log=lambda m: None, types=types,
+                                     mocks=j2_realization.deliverable_mocks(brief, lambda i: ["prd"], sends=lambda: ["send_email"],
+                                                                            documents=lambda: [{"file": "a.md", "why": "w"}]))
+        (out / "realization.json").write_text(json.dumps(r))
+        sys.exit(0)
     run = j2.J2Run(run_dir=base / "runs" / "j2-20261104-100004-7f3a")
     brief = rec.BREW_LAB
-    if scenario == "prd":      # P56 (D472): a PRD run is an old run's shape: it plans as before D472 (as test_lib_records.py does)
-        sys.path.insert(0, os.path.join(str(repo), "tests", "engine"))
-        import legacy_chain
-        j2.J2Run._doc_type = staticmethod(lambda k: False)
-        j2.J2Run._plan_stages = legacy_chain.old_plan_stages
-        run.set_output("prd")
-        run.budget = 200      # D457: an eleven-section PRD costs 148; the default 100 funds none of it (as the prd golden scenario)
-        brief = "Write a PRD for QuickQueue, a mobile app that lets clinic patients join a waiting line remotely. Users: patients at small clinics and the front-desk staff who manage the line. Problem: patients wait 45 minutes on average in crowded waiting rooms. Must-have features: join the queue from a phone, live position updates, SMS alert when 2 patients are ahead, staff dashboard to call the next patient. Constraints: works on low-end Android phones; no patient health data stored. Success: average in-room wait under 10 minutes; 60% of patients join remotely within 3 months."
+    if scenario == "doc":      # D591: the document form that is left is project work, a type the host registers
+        from sutra_app.engine import capabilities
+        capabilities.register(j2)
+        run.set_output("project")
+        brief = 'Check the details of the app in the repo and update the J2 prototype so that its settings page matches the app: look at the settings code, list what differs, change the prototype page to match, and say what you verified and what is left to do.'
     assert run.user_says(brief) is True
     end = time.time() + 60
     while run.status != "waiting":
@@ -102,7 +114,7 @@ def run_scenario(scenario: str, folder: Path) -> Path:
 @pytest.fixture(scope="module")
 def runs(tmp_path_factory) -> dict[str, Path]:
     base = tmp_path_factory.mktemp("wire")
-    return {name: run_scenario(name, base / name) for name in ("site", "prd", "board", "plan", "late")}
+    return {name: run_scenario(name, base / name) for name in ("site", "doc", "board", "plan", "late", "plan_docs", "plan_types")}
 
 
 def load(folder: Path, name: str):
@@ -138,7 +150,7 @@ def says(errors, *words) -> bool:
 
 
 # ---- real J2 output ------------------------------------------------------------------------------------------------------
-@pytest.mark.parametrize("scenario", ["site", "prd", "board"])
+@pytest.mark.parametrize("scenario", ["site", "doc", "board"])
 def test_the_map_j2_wrote_and_served_is_accepted_and_comes_back_unchanged(runs, scenario):
     folder = runs[scenario]
     for name in ("map.json", "map.live.json", "map.saved.json"):
@@ -153,11 +165,11 @@ def test_a_site_run_map_has_the_function_row_the_teams_and_the_constellations(ru
     assert any(e.kind == "speaks_to" and e.source.file == "chat.jsonl" for e in doc.edges)
 
 
-@pytest.mark.parametrize("scenario", ["site", "prd", "board"])
+@pytest.mark.parametrize("scenario", ["site", "doc", "board"])
 def test_the_artifacts_the_run_listed_and_the_tree_it_served_are_accepted(runs, scenario):
     folder = runs[scenario]
     rows = passes("artifacts", load(folder, "artifacts.json")).rows
-    assert any(r.deliverable for r in rows)
+    assert any(r.deliverable for r in rows) or scenario == "doc"      # project work's report is a record row, not a deliverable
     for name in ("artifacts_tree.live.json", "artifacts_tree.saved.json"):
         tree = passes("artifacts_tree", load(folder, name))
         assert [g.id for g in tree.groups] == ["plan", "specs", "deliverables", "proof"]
@@ -170,19 +182,23 @@ def test_the_tree_keeps_nested_children_to_any_depth(runs):
     assert sections.count == len(sections.children) > 0 and sections.children[0].code.section
 
 
-@pytest.mark.parametrize("scenario", ["site", "prd", "board"])
+@pytest.mark.parametrize("scenario", ["site", "doc", "board"])
 def test_the_summary_j2_wrote_is_accepted_and_carries_the_budget(runs, scenario):
     summary = passes("run_summary", load(runs[scenario], "summary.json"))
     assert summary.budget.start <= summary.budget.granted and summary.budget.used >= 0
     assert summary.status == "done"
 
 
-def test_a_document_run_summary_has_the_export_and_the_design_documents(runs):
-    summary = passes("run_summary", load(runs["prd"], "summary.json"))
-    assert summary.export is not None and summary.design_documents is not None
+OLD_CHAIN = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "pre_d472" / "chain_with_site"
 
 
-@pytest.mark.parametrize("scenario", ["site", "prd", "board"])
+def test_the_summary_of_a_run_made_before_d472_has_the_export_and_the_design_documents():
+    """D591: no engine run writes these two keys any more; the model still reads them for the runs that did (a recorded one)."""
+    summary = passes("run_summary", load(OLD_CHAIN, "summary.json"))
+    assert summary.design_documents is not None and summary.design_documents.requested == ["prd", "hld", "lld"]
+
+
+@pytest.mark.parametrize("scenario", ["site", "doc", "board"])
 def test_every_agent_card_j2_served_is_accepted_even_for_an_agent_it_never_heard_of(runs, scenario):
     folder = runs[scenario]
     for who in ("identity", "adaptation", "priority", "coordination", "audit", "W-1"):
@@ -211,6 +227,29 @@ def test_the_planning_record_j2_wrote_in_mock_mode_is_accepted(runs):
     record = passes("realization", load(runs["plan"], "realization.json"))
     assert record.plan.workflows and record.rounds[-1].round == len(record.rounds) - 1
     assert GATE.check("realization_plan", load(runs["plan"], "realization.json")["plan"]).model == record.plan
+
+
+def test_the_planning_record_of_a_run_that_names_documents_passes_the_records_gate_in_strict_mode(runs):
+    """D599 (SUT-63): a workflow that writes a document has `writes`; the record used to reject it ("Extra inputs are not permitted") in
+    the plan and again in every round's plan, and warned at every save of realization.json."""
+    from sutra_app.library.records import check_record
+    raw = load(runs["plan_docs"], "realization.json")
+    check_record("realization.json", raw)      # raises RecordRejected on any violation
+    assert any(w.get("writes") == ["notes.md"] for w in raw["plan"]["workflows"])
+    assert any(w.get("writes") == ["notes.md"] for w in raw["rounds"][0]["plan"]["workflows"]), "RoundPlan inherits the field"
+    record = passes("realization", raw)
+    assert any(w.writes == ["notes.md"] for w in record.plan.workflows)
+
+
+def test_the_typed_plan_the_mock_planner_makes_passes_realization_plan(runs):
+    """D599: `serves` on each workflow and the typed planner's top-level keys are part of a plan; they survive `wire()`."""
+    raw = load(runs["plan_types"], "realization.json")
+    plan_ = raw["plan"]
+    assert plan_["deliverables"] and plan_["documents"] == [{"file": "a.md", "why": "w"}] and plan_["sends"] == ["send_email"]
+    assert any(w.get("serves") == "prd" for w in plan_["workflows"])
+    model = passes("realization_plan", plan_)
+    assert model.deliverables[0].type == "prd" and model.sends == ["send_email"]
+    assert any(w.serves == "prd" for w in model.workflows)
 
 
 def test_the_late_judgements_j2_wrote_after_a_forced_audit_failure_are_accepted_and_come_back_unchanged(runs):
@@ -584,6 +623,33 @@ def test_an_experiment_workflow_carries_its_four_parts_and_the_certainty_is_one_
     passes("realization_plan", plan(workflows=[pworkflow(hold="waiting_on_identity")]))
 
 
+def test_a_plan_workflow_may_name_the_documents_it_writes_and_the_type_it_serves():
+    """D599 (SUT-63): the planner asks for both (j2_realization.plan_fmt); the closed model declares them, optional."""
+    doc = passes("realization_plan", plan(workflows=[pworkflow(writes=["notes.md"], serves="prd")]))
+    assert doc.workflows[0].writes == ["notes.md"] and doc.workflows[0].serves == "prd"
+    bare = passes("realization_plan", plan())
+    assert bare.workflows[0].writes == [] and bare.workflows[0].serves is None and "writes" not in bare.wire()["workflows"][0]
+    passes("realization_plan", plan(workflows=[pworkflow(writes=[], serves=None)]))
+    assert shape_errors("realization_plan", plan(workflows=[pworkflow(writes="notes.md")]))
+    assert shape_errors("realization_plan", plan(workflows=[pworkflow(writes=[1])]))
+    assert says(shape_errors("realization_plan", plan(workflows=[pworkflow(mood="ok")])), "Extra inputs")      # still closed
+
+
+def test_the_typed_planners_top_level_keys_are_part_of_a_plan():
+    new_type = {"label": "FAQ", "form": "document", "recommended_practice": False, "sections": ["Q"], "file": "faq.md"}
+    typed = {"deliverables": [{"type": "prd", "why": "w", "new": None}, {"type": "faq", "why": "w", "new": new_type}],
+             "documents": [{"file": "a.md", "why": "w"}], "sends": ["send_email"], "named": False, "alternatives": ["site"]}
+    doc = passes("realization_plan", plan(**typed))
+    assert doc.sends == ["send_email"] and doc.named is False and doc.alternatives == ["site"] and doc.deliverables[1].new.sections == ["Q"]
+    bare = passes("realization_plan", plan())
+    assert bare.deliverables == [] and bare.documents == [] and bare.sends == [] and bare.named is None and bare.alternatives == []
+    assert shape_errors("realization_plan", plan(sends=[""]))
+    assert shape_errors("realization_plan", plan(deliverables=[{"why": "w"}]))
+    assert shape_errors("realization_plan", plan(documents=[{"file": ""}]))
+    assert says(shape_errors("realization_plan", plan(deliverables=[{"type": "prd", "mood": 1}])), "Extra inputs")
+    passes("realization", {**record(), "plan": plan(**typed), "rounds": [{**record()["rounds"][0], "plan": plan(**typed)}]})      # RoundPlan inherits
+
+
 def test_workflow_names_are_unique_and_inputs_must_name_a_workflow_of_the_plan():
     assert says(shape_errors("realization_plan", plan(workflows=[pworkflow(), pworkflow()])), "names must be unique")
     assert says(shape_errors("realization_plan", plan(workflows=[pworkflow(inputs_from=["Ghost"])])), "reads Ghost")
@@ -811,3 +877,18 @@ def test_a_summary_with_keyed_rejections_is_accepted_and_keeps_its_keys():
             {"cycle": 3, "workflow": "Old", "reason": "r"}]
     doc = passes("run_summary", changed(SUMMARY, validator_rejections=rows))
     assert [r.key for r in doc.validator_rejections] == [["missing", ["inputs", "done_when"]], ["real_run_covers", [1, "R-2"]], ["audit_job"], None]
+
+
+def test_the_typed_plans_lists_follow_the_plans_own_workflow_bound_not_a_guessed_number():
+    """D599 (0.17.4): the engine caps none of `deliverables`, `documents`, `sends`, `alternatives`, and each is served, written or sent by a workflow, so the bound is the plan's workflow bound
+    (`wire.PLAN_WORKFLOWS`), and a document list holds what every workflow may write. The guesses 20, 50, 10 and 20 made a valid larger plan a record warning again."""
+    from sutra_app.library import wire
+    n = wire.PLAN_WORKFLOWS
+    typed = {"deliverables": [{"type": f"t{i}", "why": "w"} for i in range(n)], "documents": [{"file": f"d{i}.md"} for i in range(max(n, 51))],
+             "sends": [f"s{i}" for i in range(n)], "alternatives": [f"a{i}" for i in range(n)]}
+    doc = passes("realization_plan", plan(**typed))
+    assert len(doc.deliverables) == n and len(doc.sends) == n and len(doc.alternatives) == n and len(doc.documents) >= 51
+    assert shape_errors("realization_plan", plan(deliverables=typed["deliverables"] + [{"type": "one more"}]))
+    assert shape_errors("realization_plan", plan(sends=typed["sends"] + ["one more"]))
+    assert shape_errors("realization_plan", plan(alternatives=typed["alternatives"] + ["one more"]))
+    assert shape_errors("realization_plan", plan(documents=[{"file": f"d{i}.md"} for i in range(n * wire.WORKFLOW_WRITES + 1)]))

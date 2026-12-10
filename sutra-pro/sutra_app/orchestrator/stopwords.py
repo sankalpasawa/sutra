@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import re
+from typing import Optional
 
-__all__ = ["plain_stop", "plain_outcome"]
+from sutra_app.engine import llm
+
+__all__ = ["plain_stop", "plain_outcome", "plain_cap"]
 
 _ENGINE_STOP = re.compile(r"^stopped:\s*stopped on request\.?$", re.I)
 _WAITING = re.compile(r"^waiting task .* did not finish\.?$", re.I)
@@ -34,10 +37,28 @@ def plain_stop(reason: str) -> str:
     return raw[:1].upper() + raw[1:]
 
 
+def plain_cap(outcome: str) -> Optional[str]:
+    """What a step that used up a limit says to the owner (D610): which limit and its value, as the engine host wrote them (`stopped: this step ran out of time (limit: 5 hours of working time)`). An outcome without
+    `(limit: ...)` (an older engine wrote none) gets the first sentence alone: no value is invented. None for any outcome that is not a limit stop."""
+    found = llm.cap_reached(outcome)
+    if found is None:
+        return None
+    which, limit = found
+    first = f"This step {llm.CAP_WORDS[which]}."
+    if not limit:
+        return first
+    if which == "wall":
+        return f"{first} Its limit is {limit}; the time it waited for your answer is not counted."
+    return f"{first} Its limit is {limit}."
+
+
 def plain_outcome(outcome: str, project_reason: str = "") -> str:
     """The words of a step's end on a card. Only the engine's two stock sentences are put into words: how the project was stopped when it was, else "It was stopped before it finished"; and "The step before it did
     not finish". Anything else the step said is shown as it is."""
     text = (outcome or "").strip()
+    capped = plain_cap(text)
+    if capped is not None:
+        return capped
     if _ENGINE_STOP.match(text):
         said = plain_stop(project_reason)
         return said if said and not _ENGINE_STOP.match(said) else "It was stopped before it finished"

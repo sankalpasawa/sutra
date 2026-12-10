@@ -2,7 +2,8 @@
 the library holds no quoted type name and no `OUTPUTS` table. Not in the list: tests, and the vendored J2 files (the 19 code modules of
 `scripts/vendor_j2.py`, whose data trees `agents/`, `conditions/`, `templates/`, `artifacts/`, `seed/` hold no Python of the app).
 
-The names are the four of J2's own types and the three that the app has met: `website`, `prd`, `hld`, `lld`, `document`, `project`, `business_report`.
+The names are the four of J2's own types and the ones that the app has met: `website`, `prd`, `hld`, `lld`, `document`, `project`, `business_report`, and the
+agent documents `agent_prd`, `agent_hld`, `agent_lld` (D591: the host holds no list of the retired ones; a pin the registry does not have is dropped).
 Where a literal has an owner, the owner is named here with the reason, and the test fails if the owner stops needing it:
 
     capabilities/project.py   `project`: the capability's own type, defined once as `TYPE` (D128); everything else reads `project.TYPE`
@@ -21,7 +22,7 @@ VENDORED = frozenset(("j2.py", "j2_agent.py", "j2_agent_models.py", "j2_agent_vi
                       "j2_board.py", "j2_change.py", "j2_check.py", "j2_map.py", "j2_realization.py", "j2_rules.py", "j2_schema.py", "j2_send.py",
                       "j2_story.py", "j2_studio.py", "j2_template_lib.py", "j2_types.py"))
 FILES = sorted(p for base in (ENGINE, APP / "library") for p in base.rglob("*.py") if not (p.parent == ENGINE and p.name in VENDORED))
-NAME = re.compile(r"""["'](website|prd|hld|lld|document|project|business_report)["']""")
+NAME = re.compile(r"""["'](website|prd|hld|lld|document|project|business_report|agent_prd|agent_hld|agent_lld)["']""")
 TABLE = re.compile(r"\bj2\.OUTPUTS\b|\bOUTPUT_NAMES\b|\bSTAGE_WORDS\b")
 
 OWNERS = {                                               # file (relative to sutra_app/) -> {literal: how many times it may be spelled}

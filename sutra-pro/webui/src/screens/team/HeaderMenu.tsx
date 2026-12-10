@@ -31,7 +31,7 @@ export function HeaderMenu({
   disabled: boolean
   /** How many files the run's Files tab lists (what "Download all files" would hold). */
   fileCount: number
-  /** How many parts of the plan are finished (what Start over throws away). */
+  /** How many parts of the plan are built, finished or not (what Start over throws away). */
   partsDone: number
   onNote: (text: string) => void
   /** Start over went through: read the run again. */

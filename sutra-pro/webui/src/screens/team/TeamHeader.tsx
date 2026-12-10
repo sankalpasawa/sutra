@@ -174,7 +174,7 @@ export function TeamHeader({
           liveTaskId={liveTaskId}
           disabled={frozen}
           fileCount={fileCount}
-          partsDone={state.partsDone}
+          partsDone={state.parts.filter((p) => p.st === 'done').length} // built, flagged or not: Start over throws all of them away
           onNote={setNote}
           onReset={onReset}
         />

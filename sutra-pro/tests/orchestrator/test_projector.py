@@ -610,3 +610,10 @@ def test_the_task_store_refuses_unknown_columns_and_invalid_rows(tenv):
             tenv.store.update(tx, task.id, status="running")                  # a running task has a run id
         with pytest.raises(GateError):
             tenv.store.update(tx, task.id, status="done", ended_at=None)      # a finished task has an end time
+
+
+def test_a_cap_stop_says_which_limit_in_the_department_chat_and_any_other_crash_keeps_the_old_words(tenv):             # D610
+    task = tenv.started()
+    go(tenv, task, ev("run.ended", status="crashed", outcome="stopped: this step ran out of time (limit: 5 hours of working time)", code="node_cap"))
+    last = dept_messages(tenv)[-1]
+    assert last.kind == "error" and "5 hours of working time" in last.text and "Something went wrong" not in last.text

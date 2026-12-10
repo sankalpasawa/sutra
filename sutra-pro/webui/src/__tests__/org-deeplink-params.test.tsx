@@ -53,6 +53,7 @@ const NODE = {
 }
 
 const TABLE: RouteTable = {
+  'GET /api/state?dept=web-design&since=1000000000': { status: 'running' }, // the team is being made: the Agent Org asks whether its run is quiet (D611); this one is not
   'GET /api/graph?level=chart': GRAPH,
   'GET /api/chart': { version: 1, nodes: CHART },
   'GET /api/chart/notes': { notes: [], total: 0 },

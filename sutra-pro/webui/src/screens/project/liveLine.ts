@@ -18,6 +18,8 @@ import { STEP_PERSON, STEP_WORDS } from '../team/crew'
 import { isFailed, isReady, isRunning, needsYou, phase } from '../team/phase'
 import type { TeamAsks } from '../team/phase'
 import { ACTIVE, FINAL, clean } from './projectText'
+import { quietLine } from './quiet'
+import type { QuietByTeam } from './quiet'
 
 export type LiveKind = 'working' | 'asking' | 'paused' | 'planning' | 'idle' | 'done' | 'stopped' | 'failed'
 
@@ -40,7 +42,7 @@ const quoted = (name: string): string => `“${name}”`
 const lower = (s: string): string => (s ? s.charAt(0).toLowerCase() + s.slice(1) : s)
 
 /** The project page's line. `teamName` is the display name of a team id ('' when it has none yet): a running worker is named by its team. */
-export function projectLiveLine(snapshot: ProjectSnapshot, teamName: (dept: string) => string = () => ''): LiveLine {
+export function projectLiveLine(snapshot: ProjectSnapshot, teamName: (dept: string) => string = () => '', quiet: QuietByTeam = {}): LiveLine {
   const p = snapshot.project
   const steps = (snapshot.nodes ?? []).filter((n) => n.role !== 'planner')
   const done = steps.filter((n) => n.state === 'done').length
@@ -53,6 +55,9 @@ export function projectLiveLine(snapshot: ProjectSnapshot, teamName: (dept: stri
   const asking = (snapshot.questions ?? []).length > 0 || (snapshot.cards ?? []).length > 0 || (snapshot.system_cards ?? []).length > 0 || p.status === 'awaiting_approval'
   if (asking) return { kind: 'asking', text: 'Waiting for your answer' }
   if (p.status === 'planning') return { kind: 'planning', text: 'Planning the parts' }
+
+  const nothing = quietLine(snapshot, quiet)
+  if (nothing) return { kind: 'idle', text: nothing } // D611: steps are under way on paper, but no agent is active: the team page's own sentence, never "is working on"
 
   const byId = new Map(steps.map((n) => [n.id, n] as [string, ProjectNode]))
   const planDept = new Map<string, string>()
@@ -83,6 +88,7 @@ export function teamLiveLine(s: TeamState, chat: ChatRow[], asks: TeamAsks = [])
   // something waits on the owner (the page's own sentence says so, running or not): a saved run only remembers that it did
   if (needsYou(s, chat, asks).length > 0) return { kind: s.saved ? 'idle' : 'asking', text: sentence }
   if (!isRunning(s)) return { kind: 'idle', text: sentence }
+  if (s.quietS !== null) return { kind: 'idle', text: sentence } // D611: running, but nothing is active: the sentence says "Waiting" and for how long
   const said = new Set<PersonKey>()
   const doing: string[] = []
   for (const part of s.parts) {

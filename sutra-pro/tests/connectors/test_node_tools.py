@@ -41,7 +41,7 @@ def test_the_granted_tools_are_on_an_agent_turn_call_and_a_port_without_them_mak
 
 def test_a_builder_tools_call_never_gets_the_app_tools(tmp_path):
     port, seen = port_of(tmp_path, tools=("github",))
-    grant = ToolGrant(tools=("Read",), allow=("Read",), cwd=".", root=".", usd=1.0, log_chars=1)
+    grant = ToolGrant(tools=("Read",), allow=("Read",), cwd=".", root=".", usd=1.0, log_chars=1, sandbox=True, sandbox_ready=True)      # sandboxed and ready: the router hands it on as it came (D604)
     with pytest.raises(NoProviderError):
         port.complete(CompletionRequest(system="", user="build", tag=TAG, run_tools=grant))
     assert seen[-1].tools == () and seen[-1].run_tools is grant

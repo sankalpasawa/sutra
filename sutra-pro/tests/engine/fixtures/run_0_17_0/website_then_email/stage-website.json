@@ -1,0 +1,658 @@
+{
+  "stage": "website",
+  "goal": {
+    "statement": "A one-page website for Brew Lab where visitors find what they need and come in",
+    "site_name": "Brew Lab",
+    "audience": "Local customers, mostly on phones",
+    "standards": [
+      "Warm, modern feel",
+      "Fast first screen on a phone"
+    ],
+    "rules": [
+      "Plain HTML/CSS/JS in one file",
+      "No real customer data"
+    ],
+    "done_when": [
+      "The menu with prices is shown",
+      "Opening hours are listed",
+      "The address and a map link are shown",
+      "Visitors can pre-order a coffee for pickup with a form",
+      "A section about the beans and the farms they come from",
+      "A loyalty-card explainer (buy 9, get the 10th free)",
+      "Layout works on a phone"
+    ],
+    "to_be_confirmed": [],
+    "dropped_from_brief": [],
+    "facts": [
+      "Brew Lab"
+    ],
+    "business_type": "cafe",
+    "visitor_needs": [
+      "Menu with prices",
+      "Opening hours",
+      "Where to find us"
+    ],
+    "charter_items": [
+      "The menu with prices is shown",
+      "Opening hours are listed",
+      "The address and a map link are shown",
+      "Visitors can pre-order a coffee for pickup with a form",
+      "A section about the beans and the farms they come from",
+      "A loyalty-card explainer (buy 9, get the 10th free)",
+      "Layout works on a phone"
+    ],
+    "core_items": [
+      "The menu with prices is shown",
+      "Opening hours are listed",
+      "The address and a map link are shown",
+      "Visitors can pre-order a coffee for pickup with a form"
+    ],
+    "item_kinds": {
+      "The menu with prices is shown": "page_section",
+      "Opening hours are listed": "page_section",
+      "The address and a map link are shown": "page_section",
+      "Visitors can pre-order a coffee for pickup with a form": "form",
+      "A section about the beans and the farms they come from": "page_section",
+      "A loyalty-card explainer (buy 9, get the 10th free)": "page_section",
+      "Layout works on a phone": "styling"
+    },
+    "item_checks": {
+      "The menu with prices is shown": {
+        "type": "file-exists",
+        "target": "index.html",
+        "expect": true
+      },
+      "Opening hours are listed": {
+        "type": "file-exists",
+        "target": "index.html",
+        "expect": true
+      },
+      "The address and a map link are shown": {
+        "type": "file-exists",
+        "target": "index.html",
+        "expect": true
+      },
+      "Visitors can pre-order a coffee for pickup with a form": {
+        "type": "file-exists",
+        "target": "index.html",
+        "expect": true
+      },
+      "A section about the beans and the farms they come from": {
+        "type": "file-exists",
+        "target": "index.html",
+        "expect": true
+      },
+      "A loyalty-card explainer (buy 9, get the 10th free)": {
+        "type": "file-exists",
+        "target": "index.html",
+        "expect": true
+      },
+      "Layout works on a phone": {
+        "type": "file-exists",
+        "target": "index.html",
+        "expect": true
+      }
+    },
+    "exact_facts": [
+      {
+        "fact": "Brew Lab",
+        "item": null
+      }
+    ]
+  },
+  "audits": [
+    {
+      "cycle": 1,
+      "version": 4,
+      "results": [
+        {
+          "id": "F-1",
+          "criterion": "The menu with prices is shown",
+          "verdict": "PASS",
+          "note": "Section present in the page",
+          "severity": "low",
+          "confidence": "high",
+          "needs_requester_fact": null,
+          "item": 1,
+          "pass": true
+        },
+        {
+          "id": "F-2",
+          "criterion": "Opening hours are listed",
+          "verdict": "PASS",
+          "note": "Section present in the page",
+          "severity": "low",
+          "confidence": "high",
+          "needs_requester_fact": null,
+          "item": 2,
+          "pass": true
+        },
+        {
+          "id": "F-3",
+          "criterion": "The address and a map link are shown",
+          "verdict": "PASS",
+          "note": "Section present in the page",
+          "severity": "low",
+          "confidence": "high",
+          "needs_requester_fact": null,
+          "item": 3,
+          "pass": true
+        },
+        {
+          "id": "F-4",
+          "criterion": "Visitors can pre-order a coffee for pickup with a form",
+          "verdict": "PASS",
+          "note": "Section present in the page",
+          "severity": "low",
+          "confidence": "high",
+          "needs_requester_fact": null,
+          "item": 4,
+          "pass": true
+        },
+        {
+          "id": "F-5",
+          "criterion": "A section about the beans and the farms they come from",
+          "verdict": "UNPAID",
+          "note": "Built on the page, but no workflow covers item 5, so nobody paid for it. Register a workflow that covers it at its rate-card minimum (page_section, 10). (Audit's own note: Section present in the page)",
+          "severity": "medium",
+          "confidence": "high",
+          "needs_requester_fact": null,
+          "item": 5,
+          "pass": false
+        },
+        {
+          "id": "F-6",
+          "criterion": "A loyalty-card explainer (buy 9, get the 10th free)",
+          "verdict": "PASS",
+          "note": "Section present in the page",
+          "severity": "low",
+          "confidence": "high",
+          "needs_requester_fact": null,
+          "item": 6,
+          "pass": true
+        },
+        {
+          "id": "F-7",
+          "criterion": "Layout works on a phone",
+          "verdict": "NEEDS_REVISION",
+          "note": "No viewport meta tag, so phones render the page at desktop width",
+          "severity": "high",
+          "confidence": "high",
+          "needs_requester_fact": null,
+          "item": 7,
+          "pass": false
+        }
+      ],
+      "extra_issues": [],
+      "rubric": [
+        {
+          "id": "R-1",
+          "item": "R-1",
+          "criterion": "Consistent styling: the whole page follows the style guide (same fonts, colours, button and card styles)",
+          "verdict": "PASS",
+          "note": "Mock: looks fine in the measurements",
+          "rubric": true,
+          "severity": "medium",
+          "pass": true
+        },
+        {
+          "id": "R-2",
+          "item": "R-2",
+          "criterion": "Readable contrast: text is easy to read against its background (WCAG AA)",
+          "verdict": "PASS",
+          "note": "Mock: looks fine in the measurements",
+          "rubric": true,
+          "severity": "medium",
+          "pass": true
+        },
+        {
+          "id": "R-3",
+          "item": "R-3",
+          "criterion": "Clear hierarchy: one main heading, headings in order, the most important things stand out",
+          "verdict": "PASS",
+          "note": "Mock: looks fine in the measurements",
+          "rubric": true,
+          "severity": "medium",
+          "pass": true
+        },
+        {
+          "id": "R-4",
+          "item": "R-4",
+          "criterion": "One obvious main action: a visitor can tell at once what to do next",
+          "verdict": "PASS",
+          "note": "Mock: looks fine in the measurements",
+          "rubric": true,
+          "severity": "medium",
+          "pass": true
+        },
+        {
+          "id": "R-5",
+          "item": "R-5",
+          "criterion": "Easy navigation: a visitor can reach every section quickly, on a phone too",
+          "verdict": "PASS",
+          "note": "Mock: looks fine in the measurements",
+          "rubric": true,
+          "severity": "medium",
+          "pass": true
+        },
+        {
+          "id": "R-6",
+          "item": "R-6",
+          "criterion": "Tap targets are big enough on phones (at least 44x44px; 24x24px for the cells or keys of a dense grid or keypad)",
+          "verdict": "PASS",
+          "note": "Mock: looks fine in the measurements",
+          "rubric": true,
+          "severity": "medium",
+          "pass": true
+        },
+        {
+          "id": "R-7",
+          "item": "R-7",
+          "criterion": "Images have alt text",
+          "verdict": "PASS",
+          "note": "Mock: looks fine in the measurements",
+          "rubric": true,
+          "severity": "medium",
+          "pass": true
+        }
+      ],
+      "mechanical": {
+        "available": true,
+        "bytes": 3604,
+        "broken_in_page_links": [],
+        "external_resources": [],
+        "forms": 1,
+        "scripts": 0,
+        "phone": {
+          "width": 360,
+          "overflow_px": 0
+        },
+        "desktop": {
+          "width": 1280,
+          "overflow_px": 0
+        },
+        "js_errors": [],
+        "design": {},
+        "form_results": [
+          {
+            "index": 1,
+            "has_submit": true,
+            "submitted": true,
+            "invalid": [],
+            "errors_during": [],
+            "ok": true
+          }
+        ]
+      },
+      "screenshot": null,
+      "all_pass": false,
+      "conditions": [
+        {
+          "id": "N1",
+          "text": "The page opens (it parses, tags balanced)",
+          "check": "page-parses",
+          "met": true,
+          "evidence": "page parses, tags balanced"
+        },
+        {
+          "id": "N2",
+          "text": "No JavaScript errors on load",
+          "check": "no-js-errors",
+          "met": true,
+          "evidence": "no JS errors on load"
+        },
+        {
+          "id": "N3",
+          "text": "No horizontal overflow at 360px and 1280px",
+          "check": "no-overflow",
+          "met": true,
+          "evidence": "no horizontal overflow at 360px and 1280px"
+        },
+        {
+          "id": "N4",
+          "text": "Every in-page link resolves; WhatsApp (wa.me) and tel: links are well formed",
+          "check": "links-well-formed",
+          "met": true,
+          "evidence": "all 7 in-page, tel: and wa.me link(s) resolve and are well formed"
+        },
+        {
+          "id": "N5",
+          "text": "Nothing is \"to be confirmed\"",
+          "check": "nothing-to-be-confirmed",
+          "met": true,
+          "evidence": "nothing to be confirmed"
+        },
+        {
+          "id": "N6",
+          "text": "No invented content: every number, email and phone number on the page comes from the charter or the Requester's answers",
+          "check": "no-invented-facts",
+          "met": true,
+          "evidence": "every number, phone and email comes from the charter or the Requester's answers",
+          "severity": "warn"
+        },
+        {
+          "id": "N7",
+          "text": "Every form has a submit control and a destination (action or mailto)",
+          "check": "forms-have-destination",
+          "met": true,
+          "evidence": "1 form(s), each with a submit control and a destination"
+        },
+        {
+          "id": "N8",
+          "text": "A nav reaches every section, and the hero has one obvious main action",
+          "check": "nav-and-main-action",
+          "met": true,
+          "evidence": "the nav reaches all 6 section(s); the hero has 1 main action(s)",
+          "severity": "warn"
+        },
+        {
+          "id": "N9",
+          "text": "Every charter fact appears exactly",
+          "check": "facts-present-all",
+          "met": true,
+          "evidence": "all 1 exact fact(s) appear",
+          "severity": "warn"
+        }
+      ]
+    },
+    {
+      "cycle": 2,
+      "version": 6,
+      "results": [
+        {
+          "id": "F-1",
+          "criterion": "The menu with prices is shown",
+          "verdict": "PASS",
+          "note": "Section present in the page",
+          "severity": "low",
+          "confidence": "high",
+          "needs_requester_fact": null,
+          "item": 1,
+          "pass": true
+        },
+        {
+          "id": "F-2",
+          "criterion": "Opening hours are listed",
+          "verdict": "PASS",
+          "note": "Section present in the page",
+          "severity": "low",
+          "confidence": "high",
+          "needs_requester_fact": null,
+          "item": 2,
+          "pass": true
+        },
+        {
+          "id": "F-3",
+          "criterion": "The address and a map link are shown",
+          "verdict": "PASS",
+          "note": "Section present in the page",
+          "severity": "low",
+          "confidence": "high",
+          "needs_requester_fact": null,
+          "item": 3,
+          "pass": true
+        },
+        {
+          "id": "F-4",
+          "criterion": "Visitors can pre-order a coffee for pickup with a form",
+          "verdict": "PASS",
+          "note": "Section present in the page",
+          "severity": "low",
+          "confidence": "high",
+          "needs_requester_fact": null,
+          "item": 4,
+          "pass": true
+        },
+        {
+          "id": "F-5",
+          "criterion": "A section about the beans and the farms they come from",
+          "verdict": "PASS",
+          "note": "Section present in the page",
+          "severity": "low",
+          "confidence": "high",
+          "needs_requester_fact": null,
+          "item": 5,
+          "pass": true
+        },
+        {
+          "id": "F-6",
+          "criterion": "A loyalty-card explainer (buy 9, get the 10th free)",
+          "verdict": "PASS",
+          "note": "Section present in the page",
+          "severity": "low",
+          "confidence": "high",
+          "needs_requester_fact": null,
+          "item": 6,
+          "pass": true
+        },
+        {
+          "id": "F-7",
+          "criterion": "Layout works on a phone",
+          "verdict": "PASS",
+          "note": "Viewport meta tag present; layout is fluid",
+          "severity": "low",
+          "confidence": "high",
+          "needs_requester_fact": null,
+          "item": 7,
+          "pass": true
+        }
+      ],
+      "extra_issues": [],
+      "rubric": [
+        {
+          "id": "R-1",
+          "item": "R-1",
+          "criterion": "Consistent styling: the whole page follows the style guide (same fonts, colours, button and card styles)",
+          "verdict": "PASS",
+          "note": "Mock: looks fine in the measurements",
+          "rubric": true,
+          "severity": "medium",
+          "pass": true
+        },
+        {
+          "id": "R-2",
+          "item": "R-2",
+          "criterion": "Readable contrast: text is easy to read against its background (WCAG AA)",
+          "verdict": "PASS",
+          "note": "Mock: looks fine in the measurements",
+          "rubric": true,
+          "severity": "medium",
+          "pass": true
+        },
+        {
+          "id": "R-3",
+          "item": "R-3",
+          "criterion": "Clear hierarchy: one main heading, headings in order, the most important things stand out",
+          "verdict": "PASS",
+          "note": "Mock: looks fine in the measurements",
+          "rubric": true,
+          "severity": "medium",
+          "pass": true
+        },
+        {
+          "id": "R-4",
+          "item": "R-4",
+          "criterion": "One obvious main action: a visitor can tell at once what to do next",
+          "verdict": "PASS",
+          "note": "Mock: looks fine in the measurements",
+          "rubric": true,
+          "severity": "medium",
+          "pass": true
+        },
+        {
+          "id": "R-5",
+          "item": "R-5",
+          "criterion": "Easy navigation: a visitor can reach every section quickly, on a phone too",
+          "verdict": "PASS",
+          "note": "Mock: looks fine in the measurements",
+          "rubric": true,
+          "severity": "medium",
+          "pass": true
+        },
+        {
+          "id": "R-6",
+          "item": "R-6",
+          "criterion": "Tap targets are big enough on phones (at least 44x44px; 24x24px for the cells or keys of a dense grid or keypad)",
+          "verdict": "PASS",
+          "note": "Mock: looks fine in the measurements",
+          "rubric": true,
+          "severity": "medium",
+          "pass": true
+        },
+        {
+          "id": "R-7",
+          "item": "R-7",
+          "criterion": "Images have alt text",
+          "verdict": "PASS",
+          "note": "Mock: looks fine in the measurements",
+          "rubric": true,
+          "severity": "medium",
+          "pass": true
+        }
+      ],
+      "mechanical": {
+        "available": true,
+        "bytes": 3842,
+        "broken_in_page_links": [],
+        "external_resources": [],
+        "forms": 1,
+        "scripts": 0,
+        "phone": {
+          "width": 360,
+          "overflow_px": 0
+        },
+        "desktop": {
+          "width": 1280,
+          "overflow_px": 0
+        },
+        "js_errors": [],
+        "design": {},
+        "form_results": [
+          {
+            "index": 1,
+            "has_submit": true,
+            "submitted": true,
+            "invalid": [],
+            "errors_during": [],
+            "ok": true
+          }
+        ]
+      },
+      "screenshot": null,
+      "all_pass": true,
+      "conditions": [
+        {
+          "id": "N1",
+          "text": "The page opens (it parses, tags balanced)",
+          "check": "page-parses",
+          "met": true,
+          "evidence": "page parses, tags balanced"
+        },
+        {
+          "id": "N2",
+          "text": "No JavaScript errors on load",
+          "check": "no-js-errors",
+          "met": true,
+          "evidence": "no JS errors on load"
+        },
+        {
+          "id": "N3",
+          "text": "No horizontal overflow at 360px and 1280px",
+          "check": "no-overflow",
+          "met": true,
+          "evidence": "no horizontal overflow at 360px and 1280px"
+        },
+        {
+          "id": "N4",
+          "text": "Every in-page link resolves; WhatsApp (wa.me) and tel: links are well formed",
+          "check": "links-well-formed",
+          "met": true,
+          "evidence": "all 7 in-page, tel: and wa.me link(s) resolve and are well formed"
+        },
+        {
+          "id": "N5",
+          "text": "Nothing is \"to be confirmed\"",
+          "check": "nothing-to-be-confirmed",
+          "met": true,
+          "evidence": "nothing to be confirmed"
+        },
+        {
+          "id": "N6",
+          "text": "No invented content: every number, email and phone number on the page comes from the charter or the Requester's answers",
+          "check": "no-invented-facts",
+          "met": true,
+          "evidence": "every number, phone and email comes from the charter or the Requester's answers",
+          "severity": "warn"
+        },
+        {
+          "id": "N7",
+          "text": "Every form has a submit control and a destination (action or mailto)",
+          "check": "forms-have-destination",
+          "met": true,
+          "evidence": "1 form(s), each with a submit control and a destination"
+        },
+        {
+          "id": "N8",
+          "text": "A nav reaches every section, and the hero has one obvious main action",
+          "check": "nav-and-main-action",
+          "met": true,
+          "evidence": "the nav reaches all 6 section(s); the hero has 1 main action(s)",
+          "severity": "warn"
+        },
+        {
+          "id": "N9",
+          "text": "Every charter fact appears exactly",
+          "check": "facts-present-all",
+          "met": true,
+          "evidence": "all 1 exact fact(s) appear",
+          "severity": "warn"
+        }
+      ]
+    }
+  ],
+  "sections": {
+    "style": {
+      "owner": "W-1",
+      "head": "<style>:root{--j2-primary:#1f5f8b;--j2-secondary:#e8eef3;--j2-accent:#b4531a;--j2-background:#ffffff;--j2-surface:#f5f7f9;--j2-text:#1f2933;--j2-muted:#52606d;--j2-font-heading:Georgia, serif;--j2-font-body:system-ui, sans-serif;--j2-space:8px;--j2-section:56px;--j2-radius:10px;}body{margin:0;font-family:var(--j2-font-body);color:var(--j2-text);background:var(--j2-background)}h1,h2,h3,h4{font-family:var(--j2-font-heading)}.j2-btn{display:inline-block;background:#1f5f8b;color:#fff;padding:12px 20px;border-radius:10px;min-height:44px}.j2-btn-secondary{display:inline-block;background:#e8eef3;color:#1f2933;padding:12px 20px;border-radius:10px}.j2-card{background:#f5f7f9;border-radius:10px;padding:16px}</style>",
+      "body": "",
+      "workflow": "Style guide"
+    },
+    "W-1": {
+      "owner": "W-1",
+      "head": "<style>body{font:16px system-ui;margin:0 auto;max-width:900px;padding:24px;background:#fbf7f2;color:#2b211b}section{padding:16px 0;border-top:1px solid #e6dccf}</style>",
+      "body": "<header id=\"hero\"><nav><a href=\"#item-1\" style=\"display:inline-block;min-height:44px;min-width:44px;line-height:44px;padding:0 8px\">The menu with prices is shown</a> <a href=\"#item-2\" style=\"display:inline-block;min-height:44px;min-width:44px;line-height:44px;padding:0 8px\">Opening hours are listed</a> <a href=\"#item-3\" style=\"display:inline-block;min-height:44px;min-width:44px;line-height:44px;padding:0 8px\">The address and a map link are shown</a> <a href=\"#item-4\" style=\"display:inline-block;min-height:44px;min-width:44px;line-height:44px;padding:0 8px\">Visitors can pre-order a coffee for pickup with a form</a> <a href=\"#item-5\" style=\"display:inline-block;min-height:44px;min-width:44px;line-height:44px;padding:0 8px\">A section about the beans and the farms they come from</a> <a href=\"#item-6\" style=\"display:inline-block;min-height:44px;min-width:44px;line-height:44px;padding:0 8px\">A loyalty-card explainer</a></nav><h1>Brew Lab</h1><p>A one-page website for Brew Lab where visitors find what they need and come in</p><a class=\"j2-btn\" href=\"#item-4\" style=\"display:inline-block;min-height:44px;min-width:44px;line-height:44px;padding:0 8px\">Visitors can pre-order a coffee for pickup with a form</a></header>",
+      "workflow": "Scaffold and styling"
+    },
+    "W-2": {
+      "owner": "W-2",
+      "head": "",
+      "body": "<section id=\"item-1\" data-item=\"1\"><h2>The menu with prices is shown</h2><p>Sample content (replace before launch).</p></section><section id=\"item-2\" data-item=\"2\"><h2>Opening hours are listed</h2><p>Sample content (replace before launch).</p></section><section id=\"item-3\" data-item=\"3\"><h2>The address and a map link are shown</h2><p>Sample content (replace before launch).</p></section><section class=\"order-form\" id=\"item-4\" data-item=\"4\"><h2>Visitors can pre-order a coffee for pickup with a form</h2><form action=\"/orders\"><label>Name <input name=\"name\" style=\"display:block;min-height:44px;width:100%\"></label><button class=\"j2-btn\" type=\"submit\" style=\"min-height:44px;min-width:44px\">Send</button></form></section><section id=\"item-5\" data-item=\"5\"><h2>A section about the beans and the farms they come from</h2><p>Sample content (replace before launch).</p></section><section id=\"item-6\" data-item=\"6\"><h2>A loyalty-card explainer (buy 9, get the 10th free)</h2><p>Sample content (replace before launch).</p></section>",
+      "workflow": "Core sections"
+    },
+    "W-3": {
+      "owner": "W-3",
+      "head": "",
+      "body": "<div class=\"j2-extra\"><p>Sample content.</p></div>",
+      "workflow": "Animations"
+    },
+    "W-4": {
+      "owner": "W-4",
+      "head": "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">",
+      "body": "",
+      "workflow": "Viewport fix"
+    },
+    "W-5": {
+      "owner": "W-5",
+      "head": "",
+      "body": "<div class=\"j2-extra\"><p>Sample content.</p></div>",
+      "workflow": "Cover item 5"
+    }
+  },
+  "workflows": [
+    "W-1",
+    "W-2",
+    "W-3",
+    "W-4",
+    "W-5"
+  ]
+}

@@ -1192,6 +1192,11 @@
           "default": null,
           "title": "Authority Touched"
         },
+        "awaiting_real_run": {
+          "default": false,
+          "title": "Awaiting Real Run",
+          "type": "boolean"
+        },
         "calls_used": {
           "default": 0,
           "minimum": 0,
@@ -1227,6 +1232,17 @@
           "default": false,
           "title": "Charged",
           "type": "boolean"
+        },
+        "checks_failed": {
+          "default": [],
+          "items": {
+            "maxLength": 40,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 12,
+          "title": "Checks Failed",
+          "type": "array"
         },
         "completion_check": {
           "maxLength": 4000,

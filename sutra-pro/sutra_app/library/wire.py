@@ -667,7 +667,7 @@ class AgentDoc(Wire):
 # ============================================ artifacts/1 and artifacts-tree/1 ================================================
 
 class ReusedFrom(Value):
-    """A section this run served from an earlier run (the content door, J2_ARTIFACT_LIBRARY=1; j2_artifacts.rows, from reuse.json):
+    """A section this run served from an earlier run (the content door, deleted in D591: only a run made before then has one; from reuse.json):
     the workflow that owns it here, its section, the source run and the source's workflow and run template key."""
 
     workflow: Id
@@ -867,6 +867,10 @@ class PlanResearch(Value):
     output: Research
 
 
+PLAN_WORKFLOWS: Final = 200      # workflows in one plan: the bound the lists below follow, since each of them is served, written or sent by a workflow (D599)
+WORKFLOW_WRITES: Final = 100      # documents one workflow writes
+
+
 class PlanWorkflow(Value):
     name: Id
     stage: Stage
@@ -878,6 +882,8 @@ class PlanWorkflow(Value):
     delivers: seq(Item, 100)
     informs: seq(Item, 100)
     inputs_from: seq(Id, 100)
+    writes: seq(Line, WORKFLOW_WRITES) = []      # P56 (D472): the documents it writes, by file; D599 (SUT-63): the planner asks for it, so the record declares it
+    serves: Optional[Line] = None      # the typed plan's deliverable type this workflow builds (D599); Line, not Id: the engine tolerates an empty one
     hold: Optional[Literal["waiting_on_identity", "waiting_on_dependency"]] = None
     experiment: Optional[PlanExperiment] = None
     research: Optional[PlanResearch] = None
@@ -945,6 +951,31 @@ class PlanDeferred(Value):
     until: Text
 
 
+class PlanNewType(Value):
+    """A type the typed planner makes when no TYPES entry fits (j2_realization.new_types); D599."""
+
+    label: Line
+    form: Line
+    recommended_practice: bool = False
+    sections: seq(Line) = []
+    file: Optional[Line] = None
+
+
+class PlanDeliverable(Value):
+    """One deliverable the typed planner chose (DELIVERABLES_FMT); D599."""
+
+    type: Id
+    why: Line = ""
+    new: Optional[PlanNewType] = None
+
+
+class PlanDocument(Value):
+    """One written document the brief asks for (P56, D472); D599."""
+
+    file: Id
+    why: Line = ""
+
+
 class RealizationPlan(Wire):
     """realization/1: the plan Adaptation makes by stage and certainty (docs/reference/j2/docs/realization-schema.json),
     the `plan` of a realization.json. J2 sends a plan with faults back once, so an empty list is not refused here:
@@ -953,13 +984,18 @@ class RealizationPlan(Wire):
     factors: seq(PlanFactor, 100)
     unplaced: seq(PlanUnplaced, 100)
     stages: seq(PlanStageRow, 35)
-    workflows: seq(PlanWorkflow, 200)
+    workflows: seq(PlanWorkflow, PLAN_WORKFLOWS)
     open_facts: seq(PlanOpenFact, 100)
     not_ready: seq(PlanNotReady, 100) = []
     analysis: Optional[PlanAnalysis] = None
     certainty_assessment: Optional[PlanCertainty] = None
     changes: seq(PlanChange, 100) = []
     deferred: seq(PlanDeferred, 100) = []
+    deliverables: seq(PlanDeliverable, PLAN_WORKFLOWS) = []      # the typed planner's top level (DELIVERABLES_FMT; P54 sends, P56 documents, P81 named, alternatives); D599
+    documents: seq(PlanDocument, PLAN_WORKFLOWS * WORKFLOW_WRITES) = []
+    sends: seq(Id, PLAN_WORKFLOWS) = []
+    named: Optional[bool] = None
+    alternatives: seq(Id, PLAN_WORKFLOWS) = []
 
     @model_validator(mode="after")
     def _names_are_unique_and_inputs_exist(self) -> Self:

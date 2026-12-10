@@ -3,9 +3,13 @@ import type { TeamState } from '../../api/teamRun'
 import { TeamAvatar } from './TeamAvatar'
 import { PERSONAS } from './persona'
 import { partNote, planGroups } from './phase'
+import { doneFlag } from './settled'
+import type { DoneFlag } from './settled'
 import { partPhases } from './partPhases'
 
 const MARK: Record<string, string> = { done: '✓', ask: '?', bad: '!' }
+/** What the rail marks a built part that is not a clean finish with: a tick says finished, so none of these is one (D614). */
+const FLAG_MARK: Record<DoneFlag, string> = { checks_failed: '!', awaiting_real_run: '…', unsettled: '…' }
 
 /** THE PLAN: one row per part, grouped by document when the run makes design documents, each with who makes it. A row opens the
  *  part's record. Below 820px it is shut until the dock's Plan button opens it (`phoneOpen`). */
@@ -32,11 +36,12 @@ export function PlanRail({ state, phoneOpen, onOpenPart }: { state: TeamState; p
                     <ul>
                       {g.parts.map((p) => {
                         const note = partNote(p)
+                        const flag = doneFlag(p)
                         return (
                           <li key={p.sec}>
-                            <button type="button" className={`team-step ${p.st}`} data-who={p.person} title={PERSONAS[p.person].name} onClick={() => onOpenPart(p.sec)}>
+                            <button type="button" className={`team-step ${p.st}`} data-flag={flag ?? undefined} data-who={p.person} title={PERSONAS[p.person].name} onClick={() => onOpenPart(p.sec)}>
                               <span className="team-step-ic" aria-hidden="true">
-                                {MARK[p.st] ?? ''}
+                                {flag ? FLAG_MARK[flag] : (MARK[p.st] ?? '')}
                               </span>
                               <span className="team-step-name">
                                 <span className="trunc">{p.name}</span>

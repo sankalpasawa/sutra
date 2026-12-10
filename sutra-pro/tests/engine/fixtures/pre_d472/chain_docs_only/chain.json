@@ -1,0 +1,26 @@
+[
+  {
+    "requirement": "R1",
+    "component": "C1",
+    "lld_section": "S1",
+    "atoms": []
+  },
+  {
+    "requirement": "R2",
+    "component": "C2",
+    "lld_section": "S2",
+    "atoms": []
+  },
+  {
+    "requirement": "R3",
+    "component": "C3",
+    "lld_section": "S3",
+    "atoms": []
+  },
+  {
+    "requirement": "R4",
+    "component": "C4",
+    "lld_section": "S4",
+    "atoms": []
+  }
+]

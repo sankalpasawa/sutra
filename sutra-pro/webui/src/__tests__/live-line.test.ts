@@ -133,3 +133,11 @@ describe('teamLiveLine: every state of a team run', () => {
     expect(teamLiveLine(st({ status: 'waiting', step: 1 }), NONE, asks)).toEqual({ kind: 'asking', text: 'Waiting for your answer' })
   })
 })
+
+describe('teamLiveLine: a quiet run (D611)', () => {
+  it('a running team with nothing active is idle, with the waiting sentence, not working', () => {
+    const s = withParts([part({ name: 'Hero copy', st: 'doing' })], { status: 'running', step: 6, quiet: { seconds: 7380 } })
+    expect(teamLiveLine(s, NONE)).toEqual({ kind: 'idle', text: 'Waiting. No agent has been active for 2 h 3 min' })
+    expect(teamLiveLine(withParts([part({ name: 'Hero copy', st: 'doing' })], { status: 'running', step: 6 }), NONE).kind).toBe('working')
+  })
+})

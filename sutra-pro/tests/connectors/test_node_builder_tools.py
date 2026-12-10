@@ -45,8 +45,8 @@ def folders(tmp_path):
     return os.path.realpath(root / "out"), os.path.realpath(root)
 
 
-def builder_grant(folders) -> ToolGrant:
-    return ToolGrant(tools=FULL_TOOLS, allow=FULL_ALLOW, cwd=folders[0], root=folders[1], usd=0.5, log_chars=10)
+def builder_grant(folders, sandbox: bool = False) -> ToolGrant:
+    return ToolGrant(tools=FULL_TOOLS, allow=FULL_ALLOW, cwd=folders[0], root=folders[1], usd=0.5, log_chars=10, sandbox=sandbox, sandbox_ready=sandbox)
 
 
 def rig(fake, tmp_path, rights, *names):
@@ -86,12 +86,12 @@ def test_a_step_with_the_default_grant_is_started_with_reads_and_writes_in_its_o
 
 
 def test_an_ordinary_call_keeps_the_whole_list(fake, tmp_path, folders):
-    """No node in the tag and a router that was not made for a node: byte for byte what J2 asked for."""
+    """No node in the tag and a router that was not made for a node, with the sandbox: byte for byte what J2 asked for (without it, D604: the file tools only)."""
     for rights in (None,):
         fake.sequence("ok_plain").reply(text="built")
         router = rig(fake, tmp_path, rights)
         try:
-            run(router, builder_grant(folders), CallTag(function="W-1", role="builder"))
+            run(router, builder_grant(folders, sandbox=True), CallTag(function="W-1", role="builder"))
         finally:
             router.close()
         argv = fake.model_calls("claude")[-1]["argv"]
@@ -206,7 +206,7 @@ def test_the_port_of_an_ordinary_run_has_no_rights_and_keeps_the_whole_list(fake
     port = engine_port.port_from_config(spec, ConnectorConfig(**fake.config_kwargs(tmp_path)))
     try:
         assert port.router.node_rights is None
-        port.complete(CompletionRequest(system="s", user="build it", tag=CallTag(function="W-1", role="builder"), run_tools=builder_grant(folders)))
+        port.complete(CompletionRequest(system="s", user="build it", tag=CallTag(function="W-1", role="builder"), run_tools=builder_grant(folders, sandbox=True)))
         argv = command_of(fake)
     finally:
         port.close()

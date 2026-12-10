@@ -260,15 +260,17 @@ def test_a_transcript_is_a_note_off_its_run_and_only_this_runs_transcripts_are_s
 
 def test_templates_skills_and_the_owners_notes_are_notes_too(vault):
     client, services, _ = vault
-    make_library_version(services.settings.data_dir, "prd", "problem", "checkout-problem", 1, name="Checkout problem", section="Problem")
+    make_library_version(services.settings.data_dir, "website", "pages", "checkout-pages", 1, name="Checkout pages", section="Pages")
     set_owner_notes(services.db, [{"id": 1, "group": "about-you", "text": "I run a small shop."}])
     tree = body(get(client, "tree"))
-    mine = [r for r in tree["library"]["templates"] if r["path"] == "library/prd/problem/checkout-problem/v1.md"]
-    assert len(mine) == 1 and mine[0]["template_kind"] == "specialised" and mine[0]["artifact"] == "prd" and mine[0]["section"] == "Problem", "(the app's own seed library is listed beside it)"
+    mine = [r for r in tree["library"]["templates"] if r["path"] == "library/website/pages/checkout-pages/v1.md"]
+    assert len(mine) == 1 and mine[0]["template_kind"] == "specialised" and mine[0]["artifact"] == "website" and mine[0]["section"] == "Pages", "(the app's own seed library is listed beside it)"
+    assert mine[0]["type_label"] == "Website", "the label of a type the engine still has comes from the engine's own types.json"
     assert not any(r["template_kind"] == "generic" for r in tree["library"]["templates"]) and {r["origin"] for r in tree["library"]["templates"]} == {"agent"}, "the built-ins are not listed"
-    assert body(get(client, "doc?path=library/prd/generic.md"))["frontmatter"]["template_kind"] == "generic", "and still open by path"
+    generic = body(get(client, "doc?path=library/website/generic.md"))      # the engine ships a generic template for `website` and `design` only (D591 deleted the PRD, HLD and LLD ones)
+    assert generic["frontmatter"]["template_kind"] == "generic" and generic["frontmatter"]["type_label"] == "Website", "and still open by path"
     assert [r["path"] for r in tree["notes"]] == ["notes/about-you.md"]
     assert "I run a small shop." in body(get(client, "doc?path=notes/about-you.md"))["content"]
-    assert "# Checkout problem" in body(get(client, "doc?path=library/prd/problem/checkout-problem/v1.md"))["content"]
+    assert "# Checkout pages" in body(get(client, "doc?path=library/website/pages/checkout-pages/v1.md"))["content"]
     assert "never enforces" in body(get(client, "doc?path=library/skills/money-movement.md"))["content"]
     assert body(get(client, "search?q=small shop"))["documents"][0]["path"] == "notes/about-you.md"

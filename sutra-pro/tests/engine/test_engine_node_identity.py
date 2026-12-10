@@ -11,7 +11,7 @@ from sutra_app.engine.host import loop
 from sutra_app.engine.port import CallTag
 from sutra_app.engine.spec import NodeSpec, TaskSpec
 
-from test_engine_host import BREW_LAB, QUIET, Running, j2  # noqa: F401  (j2 is a fixture)
+from test_engine_host import BREW_LAB, QUIET, VAGUE, Answerer, Running, append_inbox, events, j2  # noqa: F401  (j2 is a fixture)
 
 EXAMPLE_TASK = {"schema": "run-spec/1", "run_id": "j2-20261104-100004-7f3a", "task_id": "tsk_a1b2c3d4e5f6", "dept_id": "web", "dept_label": "Web", "user_text": "A website for my cafe",
                 "settings": {"J2_BUDGET": "100"}, "connector": "auto"}           # the same run the engine conftest makes (its folder has no importable name)
@@ -117,7 +117,7 @@ def test_a_node_whose_calls_cap_is_one_ends_with_the_cap_named(j2, make_run_dir)
     run_dir = make_run_dir(user_text=BREW_LAB, settings=QUIET, node={**NODE, "caps": {"calls": 1, "usd": None, "wall_s": 1800}})
     Running(run_dir, "--mock").wait()
     ended = ended_of(run_dir)
-    assert ended["outcome"] == "stopped: this step used up its model calls" and ended["status"] == "crashed"          # never `done`, whatever J2 made of the failed call (D321 a)
+    assert ended["outcome"] == "stopped: this step used up its model calls (limit: 1 model call)" and ended["status"] == "crashed"         # never `done`, whatever J2 made of the failed call (D321 a)
     assert not (run_dir / "handoff.json").exists()                                                                  # a failed run hands nothing on
 
 
@@ -186,3 +186,85 @@ def test_a_project_step_runs_without_dollar_mode_and_an_ordinary_run_keeps_it(j2
     monkeypatch.delenv("J2_USD_BUDGET", raising=False)
     run_with(make_run_dir, run_id="j2-20261104-100005-7f3b")
     assert os.environ["J2_USD_BUDGET"] == "20.0"
+
+
+def test_a_node_that_runs_out_of_time_says_the_wall_limit_and_its_value(j2, make_run_dir, monkeypatch):                   # D610
+    run_dir = make_run_dir(user_text=BREW_LAB, settings=QUIET, node={**NODE, "caps": {"calls": 60, "usd": None, "wall_s": 1}})
+    clock = {"now": 5_000_000.0}
+    real_complete = llm.ScriptedPort.complete
+
+    def slow(self, req, on_progress=None):
+        clock["now"] += 60                                                                # every call of the mock run takes a minute on the meter's clock
+        return real_complete(self, req, on_progress)
+    monkeypatch.setattr(llm.ScriptedPort, "complete", slow)
+    real_init = llm.NodeMeter.__init__
+
+    def init(self, **kw):
+        real_init(self, **{**kw, "clock": lambda: clock["now"]})
+    monkeypatch.setattr(llm.NodeMeter, "__init__", init)
+    Running(run_dir, "--mock").wait()
+    ended = ended_of(run_dir)
+    assert ended["outcome"] == "stopped: this step ran out of time (limit: 1 second of working time)" and ended["status"] == "crashed"
+
+
+class SlowAnswerer(Answerer):
+    """The owner who, after the first question has been asked and the host has had time to see the run wait, lets `while_waiting` happen and then answers."""
+
+    def __init__(self, run_dir, answers, while_waiting):
+        self.while_waiting = while_waiting
+        super().__init__(run_dir, answers)
+
+    def run(self):
+        import time
+        asked = 0
+        while not self._stop_flag.is_set():
+            rows = events(self.run_dir)
+            if any(e["t"] == "run.ended" for e in rows):
+                return
+            questions = [e for e in rows if e["t"] == "say" and e.get("act") == "ASK_REQUESTER"]
+            while asked < len(questions):
+                if asked == 0:
+                    time.sleep(1.0)                                                               # the host ticks every 150 ms: by now the meter knows the run waits
+                    self.while_waiting()
+                text = self.answers[min(asked, len(self.answers) - 1)]
+                asked += 1
+                self.sent += 1
+                self.n += 1
+                append_inbox(self.run_dir, self.n, "user", text=text)
+            time.sleep(0.005)
+
+
+def test_the_host_pauses_the_node_meter_only_while_the_run_waits_on_the_requester():                                    # D610
+    host = object.__new__(loop.Host)
+    host.meter = llm.NodeMeter(wall_s=60)
+    waiting = SimpleNamespace(paused={"kind": "question"}, status="waiting")
+    goes_on = SimpleNamespace(paused={"kind": "fact"}, status="running")                                                # P84: the reminder lets the run go on while the question stays open
+    idle = SimpleNamespace(paused=None, status="waiting")
+    host._meter_sync(waiting)
+    assert host.meter.paused is True
+    host._meter_sync(waiting)
+    assert host.meter.paused is True                                                                                    # every tick says the same thing
+    host._meter_sync(goes_on)
+    assert host.meter.paused is False
+    host._meter_sync(waiting)
+    host._meter_sync(idle)
+    assert host.meter.paused is False
+    host.meter = None
+    host._meter_sync(waiting)                                                                                           # a run that is not a node has no meter: nothing to do
+
+
+def test_a_node_that_waits_for_an_answer_longer_than_its_wall_time_still_finishes(j2, make_run_dir, monkeypatch):      # D610: the host's tick is wired to the meter
+    import time
+    skew = {"s": 0.0}                                                                                                   # the meter's clock is the real one plus this: the wait is made long without a long test
+    real_init = llm.NodeMeter.__init__
+
+    def init(self, **kw):
+        real_init(self, **{**kw, "clock": lambda: time.time() + skew["s"]})
+    monkeypatch.setattr(llm.NodeMeter, "__init__", init)
+    run_dir = make_run_dir(user_text=VAGUE[0], settings=QUIET, node={**NODE, "caps": {"calls": 400, "usd": None, "wall_s": 600}})
+    answerer = SlowAnswerer(run_dir, VAGUE[1:], while_waiting=lambda: skew.update(s=skew["s"] + 100_000))              # the owner answers 100000 s (a day and more) after the question, against 600 s of working time
+    running = Running(run_dir, "--mock")
+    assert running.wait(60) == 0
+    answerer.stop()
+    ended = ended_of(run_dir)
+    assert ended["status"] in ("done", "done_with_open_items") and "ran out of time" not in ended["outcome"], ended
