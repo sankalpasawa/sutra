@@ -95,6 +95,9 @@ export function WorkGraph({ dept, run, live }: { dept: string; run?: string; liv
         </WebGLBoundary>
       )}
       <p className="pw-note">{capText(graph.cap)}</p>
+      {graph.live && graph.live.members.length > 1 && (
+        <p className="pw-note" role="status">{`Building together now: ${andList(graph.live.members)}.`}</p>
+      )}
       {graph.cycles.length > 0 && (
         <p className="pw-note">
           {graph.cycles.map((c) => `${andList(c)} wait for each other, so none of them can start.`).join(' ')}

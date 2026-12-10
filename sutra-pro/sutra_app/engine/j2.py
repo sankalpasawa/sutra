@@ -5084,7 +5084,8 @@ class J2Run:
         except Exception:  # noqa: BLE001  no output folder yet
             rel = ""
         outs = [str(o) for o in w.get("outputs") or [] if str(o).strip()]
-        return [o if not rel or j2_waves.norm(o) == rel or j2_waves.norm(o).startswith(rel + "/") else f"{rel}/{o}" for o in outs]
+        return [o if not rel or j2_waves.norm(o) == rel or j2_waves.norm(o).startswith(rel + "/") or j2_waves.escapes(j2_waves.norm(o))
+                else f"{rel}/{o}" for o in outs]
 
     def _save_graph(self, rows=None):
         """P149 (D626): graph.json (graph/1): the run's workflows as nodes, their needs, conflict and revises edges, levels and cycles, the
@@ -5092,7 +5093,9 @@ class J2Run:
         try:
             rows = [{**w, "outputs": self._wave_outputs(w)} for w in (rows if rows is not None else self._all_wfs())]
             g = j2_waves.build_graph(rows, alone=[w["id"] for w in rows if w.get("wave_alone") or w.get("real_run")])
-            self.save("graph.json", {**g, "cap": j2_waves.cap(), "waves": list(getattr(self, "wave_log", None) or [])})
+            live = getattr(self, "wave_live", None)      # the wave building now, while it runs
+            self.save("graph.json", {**g, "cap": j2_waves.cap(), "waves": list(getattr(self, "wave_log", None) or []),
+                                     **({"live": dict(live)} if live else {})})
         except Exception as e:  # noqa: BLE001
             self._event("system", "graph_json", f"graph.json not written: {type(e).__name__}: {e}")
 
@@ -12896,11 +12899,13 @@ class J2Run:
         that does not conflict with one already in (j2_waves.pick_wave), up to the cap. Only builders with tools on the general path join
         one; a real run, a send, and a builder that wrote another's file run alone. Waves off (J2_PARALLEL_BUILDERS unset or 1): [ready[0]]."""
         n = j2_waves.cap()
+        if n < 2 or not ready or ready[0] not in named:      # waves off, or Coordination did not name the first ready one: today's path
+            return ready[:1]
         try:
             granted = self._builder_tools() is not None      # tools off (a plain documents build, P146) makes its call while it is prepared
         except ValueError:
             granted = False
-        if n < 2 or not ready or not granted:
+        if not granted:
             return ready[:1]
         rows = [{**w, "outputs": self._wave_outputs(w)} for w in self._all_wfs()]
         nodes = {x["id"]: x for x in j2_waves.build_graph(rows, alone=[w["id"] for w in rows if w.get("wave_alone") or w.get("real_run")])["nodes"]}
@@ -12962,6 +12967,8 @@ class J2Run:
             for m in members:      # each member up to its first call
                 m["steps"] = self._build_steps(m["w"])
                 self._wave_step(m, first=True)
+            self.wave_live = {"wave": no, "round": 0, "members": ids, "running": [m["id"] for m in members if m["ask"] is not None]}
+            self.save("workflows.json", self.workflows)      # the members run now: graph.json shows them running, with the wave
             while not stop:
                 live = [m for m in members if m["ask"] is not None]
                 if not live:
@@ -13932,6 +13939,19 @@ class J2Run:
         attempt is one plain call whose files code writes (P146, D617: _plain_build); the loop around it is the same."""
         return drive(self._run_tools_steps(w, brief, max_calls))
 
+    def _wave_note(self, w):
+        """P150 (D626): what a member of a wave is told about the others ("" one at a time, so that prompt is unchanged)."""
+        if not getattr(self, "wave_member", None):
+            return ""
+        others = [m for m in getattr(self, "wave_members", None) or [] if m["id"] != w["id"]]
+        if not others:
+            return ""
+        mine = ", ".join(self._wave_outputs(w)) or "the outputs your workflow names"
+        theirs = "; ".join(f"{m['id']} writes {', '.join(self._wave_outputs(m['w'] or {})) or 'its own outputs'}" for m in others)
+        return (f"\nOTHER BUILDERS ARE WORKING IN THIS FOLDER RIGHT NOW: {theirs}. Write only your own outputs ({mine}) and helper "
+                "files no one else names; never create, change or delete another builder's file, never run a command that rewrites files "
+                "across the folder, and run only your own tests. A file another builder owns that you write fails your attempt.")
+
     def _builder_call(self, *a, **k):
         """P150 (D626): a builder's call on the general path. One at a time it is `call`, made at once (nothing is yielded); for a member of a
         wave it is `call`'s steps, so the wave makes the model call together with the other members' calls."""
@@ -13968,7 +13988,8 @@ class J2Run:
                  + (f"\nGUIDANCE FOR A {label.upper()} (where it speaks of a reply's sections or code assembling them, "
                     f"write into the files instead):\n{guide}" if guide else "")
                  + (self._tools_template(w) if self.tpl_lib else "")      # P144 (D624): the router runs on the tools path too
-                 + self._artifact_context(w))
+                 + self._artifact_context(w)
+                 + self._wave_note(w))      # P150 (D626): only for a member of a wave
         attempt, evidence, r, failed, stop = 0, "", {}, [], None      # D452: no real-path leak check
         built = False      # P150 (D626): this workflow published a build (a wave member's siblings publish too)
         fault = None      # P28 (D431): the outside-write fault, for the failure's signature
