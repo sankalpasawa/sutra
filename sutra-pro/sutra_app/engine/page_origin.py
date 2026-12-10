@@ -32,7 +32,7 @@ from sutra_app import linksafe
 
 __all__ = ["HOST", "Origin", "serving"]
 
-HOST = "j2page.test"      # the page's own name: Chrome maps it to the loopback server and resolves no other name (`.test` is reserved, it is never a real address)
+HOST = "j2page.localhost"      # the page's own name: Chrome maps it to the loopback server and resolves no other name. A name under `.localhost` (reserved, never a real address) is a SECURE CONTEXT over http, as the `file:` page was and the visitor's https page is: on any other name `crypto.randomUUID`, `crypto.subtle` and the clipboard are missing and a correct page fails its check
 _BLOCK = 1 << 16
 _FILE_BASE = re.compile(r"""<base\b[^>]*\bhref\s*=\s*(?:"\s*file:[^"]*"|'\s*file:[^']*'|file:[^\s>]*)[^>]*>""", re.I)
 

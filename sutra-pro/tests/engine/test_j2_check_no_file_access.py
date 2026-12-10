@@ -373,6 +373,64 @@ def test_a_link_to_a_section_of_a_page_without_a_base_stays_in_the_page(tmp_path
     assert not re.search(r"error", str(ran["results"]), re.I), ran
 
 
+# ---- the page's origin is a secure context, as the file page was and the visitor's https page is (round 8) -------------------------------------------------------------
+@chrome
+def test_the_page_is_a_secure_context_so_a_correct_page_passes_its_check():
+    """The round 8 finding: on `http://j2page.test/` `window.isSecureContext` was false, `crypto.randomUUID` was not a function and a correct todo page failed its check with 'form 1 throws on submit'."""
+    page = ('<!doctype html><html><head><title>t</title></head><body><h1>Todo</h1><form id=f><input name=a required><button>Add</button></form><ul id=l></ul><p id=out>x</p><script>'
+            'document.getElementById("out").textContent = JSON.stringify({secure: window.isSecureContext, subtle: typeof crypto.subtle, clip: typeof navigator.clipboard});'
+            'document.getElementById("f").addEventListener("submit", e => { e.preventDefault(); const li = document.createElement("li"); li.id = crypto.randomUUID(); li.textContent = "added"; document.getElementById("l").appendChild(li); });'
+            '</script></body></html>')
+    ran = j2_check.behavior(page, [{"read": "text", "sel": "#out"}])
+    assert ran["available"] is True, ran
+    assert json.loads(ran["results"][0]["v"]) == {"secure": True, "subtle": "object", "clip": "object"}
+    seen = j2_check.check(page)
+    assert seen["available"] is True and seen["js_errors"] == [], seen
+    assert [f["ok"] for f in seen["form_results"]] == [True], seen["form_results"]
+
+
+@chrome
+def test_what_a_secure_context_adds_does_not_open_a_way_out(listener, monkeypatch):
+    """A secure context has WebTransport (UDP) and service workers, which the earlier origin did not: another name under `.localhost` and a WebTransport request to a number reach nothing. The control (the name rule taken away) shows
+    the WebTransport request arriving, so the probe can see."""
+    udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    udp.bind(("127.0.0.1", 0))
+    udp.settimeout(0.3)
+    heard: list[int] = []
+    stop = threading.Event()
+
+    def listen():
+        while not stop.is_set():
+            try:
+                heard.append(len(udp.recvfrom(2000)[0]))
+            except OSError:
+                pass
+    threading.Thread(target=listen, daemon=True).start()
+    original = page_origin.Origin._get
+
+    def slow(self, handler):      # holds the page's own request for a moment of real time, so the request that goes out has time to leave
+        if urllib.parse.unquote(urllib.parse.urlsplit(handler.path).path).endswith("/slow"):
+            time.sleep(3)
+        return original(self, handler)
+    monkeypatch.setattr(page_origin.Origin, "_get", slow)
+    page = (f"<!doctype html><html><head><title>t</title></head><body><p id=out>x</p><script>"
+            f"document.getElementById('out').textContent = typeof WebTransport;"
+            f"try {{ const t = new WebTransport('https://127.0.0.1:{udp.getsockname()[1]}/SECRET'); t.ready.catch(() => 0); t.closed.catch(() => 0); }} catch (e) {{}}"
+            f"fetch('http://other.localhost:{listener.port}/sub', {{mode: 'no-cors'}}).catch(() => 0); fetch('slow').catch(() => 0);</script></body></html>")
+    try:
+        ran = j2_check.behavior(page, [{"do": "wait", "ms": 500}, {"read": "text", "sel": "#out"}])
+        assert ran["available"] is True and ran["results"][1]["v"] == "function", ran
+        waited(listener, lambda got: bool(got), 2)
+        assert heard == [] and listener.got == [], (heard, listener.got)
+        flags = page_origin.Origin.flags.fget
+        monkeypatch.setattr(page_origin.Origin, "flags", property(lambda self: [f for f in flags(self) if not f.startswith("--host-resolver-rules")] + [f"--host-resolver-rules=MAP {page_origin.HOST} 127.0.0.1:{self.port}"]))
+        j2_check.behavior(page, [{"do": "wait", "ms": 500}, {"read": "text", "sel": "#out"}])
+        assert heard, "the control: with the name rule gone the WebTransport request does arrive"
+    finally:
+        stop.set()
+        udp.close()
+
+
 # ---- the engine hands the check the run's site folder, and only that ---------------------------------------------------------------------------------------------------
 @pytest.mark.parametrize("general", [True, False])
 def test_the_audit_checks_a_general_runs_page_with_the_runs_site_folder_and_no_other(j2ft, tmp_path, monkeypatch, general):
