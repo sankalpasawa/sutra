@@ -115,6 +115,16 @@
     },
     {
      "attempt": 1,
+     "outcome": "verify_failed",
+     "status": "open"
+    },
+    {
+     "attempt": 2,
+     "outcome": "verify_failed",
+     "status": "open"
+    },
+    {
+     "attempt": 3,
      "outcome": "closed",
      "status": "closed"
     }
@@ -985,152 +995,162 @@
   }
  },
  "prompts": {
-  "calls": 29,
+  "calls": 31,
   "digest": [
    [
     "identity",
-    "f0a1e3985e3b608e",
-    "790ec31c3ffa2cab"
+    "f847bd5d8fffe356",
+    "aaff2c6854132073"
    ],
    [
     "identity",
-    "f0a1e3985e3b608e",
-    "874fed512f5da50d"
+    "f847bd5d8fffe356",
+    "4389bf0f167aba58"
+   ],
+   [
+    "adaptation",
+    "9fffcde1d753e5d5",
+    "213de237964c7f84"
+   ],
+   [
+    "adaptation",
+    "0571f76ca48a0a92",
+    "a1260659edcad9f5"
    ],
    [
     "adaptation",
     "c020a3c84dcbb12d",
-    "7ca558d1550373b9"
+    "a7cf4616dce65424"
    ],
    [
     "priority",
     "6980b8f6ad82613c",
-    "0f189f263079db13"
+    "47ffd2460046a801"
    ],
    [
     "adaptation",
     "d6e820c121423461",
-    "74addf83d072c912"
+    "c8b8a2d37499b6ca"
    ],
    [
     "priority",
     "6980b8f6ad82613c",
-    "7cff6d655b8a7717"
+    "479d1870f7cbe124"
    ],
    [
     "adaptation",
     "d6e820c121423461",
-    "08ce8a6c22d58b0a"
+    "39ba6d4d13be50ab"
    ],
    [
     "identity",
     "f07921c2027c4733",
-    "9520f341ddfe8d7e"
+    "a7f650bbe97f026f"
    ],
    [
     "coordination",
     "28fb7578aca339ed",
-    "4140a49385ede0bb"
+    "83e39051f9eb92b6"
    ],
    [
     "W-1",
     "9740981e1162776e",
-    "5a0e918176fc3dcb"
+    "04ff2a82ef6b6dc8"
    ],
    [
     "coordination",
     "28fb7578aca339ed",
-    "d9cf800119994ba3"
+    "c0f954b1bc701b22"
    ],
    [
     "W-2",
     "e2a400c3a04a7ff0",
-    "895c9efbfaf7c7b1"
+    "0aab28953ac8b706"
    ],
    [
     "W-2",
     "e2a400c3a04a7ff0",
-    "f5b28fcf2cebf279"
+    "b2b5a6e12c20cccc"
    ],
    [
     "adaptation",
     "6ae883e5aaada446",
-    "f1087b42c83c96bb"
+    "0efdb3088746cbfe"
    ],
    [
     "coordination",
     "28fb7578aca339ed",
-    "7be2f3adf34c4ac5"
+    "a61d4a94fb1278bc"
    ],
    [
     "W-3",
     "bfb970efb30aeb3f",
-    "be089ff17438717a"
+    "a2f6a66d9c0a189f"
    ],
    [
     "audit",
     "2e68aade3663d66f",
-    "d680a253255e1989"
+    "004443a5afb27bc2"
    ],
    [
     "identity",
     "61d74eca60cd87d5",
-    "3759c8c65354d29a"
+    "fbe6a8c887fd673f"
    ],
    [
     "adaptation",
     "c020a3c84dcbb12d",
-    "d79953bc7a3095af"
+    "0d6a14d2168dd80e"
    ],
    [
     "audit",
     "fdc56c12521bb5b7",
-    "186533d0496ef571"
+    "e76be2c5077a5fe8"
    ],
    [
     "adaptation",
     "faf6f37b9b7a47f3",
-    "8bdd9e7c4adb21f4"
+    "da382ab932ec000a"
    ],
    [
     "adaptation",
     "c020a3c84dcbb12d",
-    "6e1154470ec44f01"
+    "768867419a421dad"
    ],
    [
     "priority",
     "6980b8f6ad82613c",
-    "404f11274f1ae3eb"
+    "5009faddba6c0f5c"
    ],
    [
     "coordination",
     "28fb7578aca339ed",
-    "14b8f4fb1178ce8b"
+    "2432d429cb43da82"
    ],
    [
     "W-4",
     "fbc5df9b0a82af3a",
-    "2b2e9780d5a39e1f"
+    "bcedf316ecfccbae"
    ],
    [
     "coordination",
     "28fb7578aca339ed",
-    "309c301c4e40539a"
+    "8d6008a1e8af1681"
    ],
    [
     "W-5",
     "001308906a2c9c8f",
-    "f039768e1b5455c7"
+    "9437111c53ce5f71"
    ],
    [
     "audit",
     "2e68aade3663d66f",
-    "92d49215fe041372"
+    "614b06a1a5fad0f3"
    ],
    [
     "identity",
     "61d74eca60cd87d5",
-    "612a2f20b9a1c234"
+    "b68388e92e2aaffd"
    ]
   ]
  },
@@ -1151,8 +1171,8 @@
  "touches_miss": {},
  "usage": {
   "on_builder_atoms": 6,
-  "on_function_atoms": 23,
-  "on_other": 5,
-  "rows": 34
+  "on_function_atoms": 25,
+  "on_other": 1,
+  "rows": 32
  }
 }

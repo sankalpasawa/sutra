@@ -161,6 +161,78 @@
       "type": "object"
     },
     "JsonValue": {},
+    "NoTemplate": {
+      "additionalProperties": false,
+      "description": "P144 (D624): one row of `no_template` of templates.json: a workflow whose output type has no template in the type registry\n(no template file of its own, and its form names none), so its builder got none, with the reason.",
+      "properties": {
+        "action": {
+          "const": "none",
+          "title": "Action",
+          "type": "string"
+        },
+        "atom": {
+          "default": "",
+          "maxLength": 200,
+          "title": "Atom",
+          "type": "string"
+        },
+        "output": {
+          "pattern": "^[a-z][a-z0-9_]{1,40}$",
+          "title": "Output",
+          "type": "string"
+        },
+        "reason": {
+          "maxLength": 2000,
+          "title": "Reason",
+          "type": "string"
+        },
+        "run": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Run"
+        },
+        "section": {
+          "default": "",
+          "maxLength": 200,
+          "title": "Section",
+          "type": "string"
+        },
+        "t": {
+          "anyOf": [
+            {
+              "maxLength": 40,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "T"
+        },
+        "workflow": {
+          "maxLength": 200,
+          "title": "Workflow",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workflow",
+        "output",
+        "action",
+        "reason"
+      ],
+      "title": "NoTemplate",
+      "type": "object"
+    },
     "RunTemplateUse": {
       "additionalProperties": false,
       "description": "`run_template` of templates.json: the run template this run follows, chosen by the Requester (`set_run_template`) or by\nauto-reuse (`auto`, `match`). `plans` and `workflows` are per-workflow state J2 keeps while the run goes (bounded open JSON).",
@@ -769,7 +841,7 @@
     }
   },
   "additionalProperties": false,
-  "description": "templates.json of a run. `run_template` and `auto_reuse` appear only when a run template or auto-reuse was in play.",
+  "description": "templates.json of a run. `run_template` and `auto_reuse` appear only when a run template or auto-reuse was in play;\n`no_template` (P144, D624) only when a workflow's output type had no template.",
   "properties": {
     "auto_reuse": {
       "anyOf": [
@@ -795,6 +867,14 @@
       "minLength": 1,
       "title": "Library",
       "type": "string"
+    },
+    "no_template": {
+      "items": {
+        "$ref": "#/$defs/NoTemplate"
+      },
+      "maxItems": 2000,
+      "title": "No Template",
+      "type": "array"
     },
     "run_template": {
       "anyOf": [

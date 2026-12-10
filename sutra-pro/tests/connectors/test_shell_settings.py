@@ -218,8 +218,8 @@ def test_run_tools_settings_for_a_confined_grant_is_the_shell_settings_and_for_a
     ordinary = grant.model_copy(update={"confined_shell": False, "tools": ("Read", "Bash", "WebSearch", "WebFetch"), "allow": ("Read", "Bash", "WebFetch(domain:*)")})
     assert run_tools_settings(ordinary, data_dir=places["data"], env_file=places["env"]) == {
         "sandbox": {"enabled": True, "autoAllowBashIfSandboxed": True, "allowUnsandboxedCommands": False,
-                    "filesystem": {"denyRead": ["~/"], "allowRead": [places["cwd"]], "allowWrite": [places["cwd"]]},
-                    "failIfUnavailable": True},      # D604: an ordinary call offered more than the file tools is not started when the program cannot start its sandbox (the one change to this settings dict that D604 made)
+                    "filesystem": {"denyRead": ["~/", "/tmp/claude", "/private/tmp/claude"], "allowRead": [places["cwd"]], "allowWrite": [places["cwd"]], "denyWrite": ["/tmp/claude", "/private/tmp/claude"]},      # SUT-73
+                    "failIfUnavailable": True},      # D604: an ordinary call offered more than the file tools is not started when the program cannot start its sandbox
         "permissions": {"allow": ["Read", "Bash", "WebFetch(domain:*)"], "additionalDirectories": [], "blockReadsOutsideWorkingDirectories": True}}
     assert run_tools_settings(ordinary) == run_tools_settings(ordinary, data_dir=places["data"], env_file=places["env"])           # the old one-argument call still works
     unsandboxed = ordinary.model_copy(update={"sandbox": False})

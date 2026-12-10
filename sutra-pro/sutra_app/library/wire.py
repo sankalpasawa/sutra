@@ -995,6 +995,7 @@ class RealizationPlan(Wire):
     documents: seq(PlanDocument, PLAN_WORKFLOWS * WORKFLOW_WRITES) = []
     sends: seq(Id, PLAN_WORKFLOWS) = []
     named: Optional[bool] = None
+    needs_real_data: Optional[bool] = None      # P147 (D616): once per brief; an older deliverables.json has none
     alternatives: seq(Id, PLAN_WORKFLOWS) = []
 
     @model_validator(mode="after")

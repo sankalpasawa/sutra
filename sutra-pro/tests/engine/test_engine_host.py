@@ -476,7 +476,8 @@ def test_the_connector_layer_port_gets_the_port_spec_and_the_sink(j2, make_run_d
 
 
 class NoChecksPort(llm.ScriptedPort):
-    """The scripted replies, but Identity's charter comes without item_checks: a live model that leaves the field out."""
+    """The scripted replies, but Adaptation's item checks come back empty: a live model that leaves the field out (P148, D625:
+    the checks are Adaptation's, after it chose the type)."""
 
     @staticmethod
     def _reply(req):
@@ -485,14 +486,14 @@ class NoChecksPort(llm.ScriptedPort):
             reply = json.loads(text)
         except ValueError:
             return text
-        if isinstance(reply, dict) and isinstance(reply.get("goal"), dict):
-            reply.pop("item_checks", None)
+        if isinstance(reply, dict) and "item_checks" in reply and "goal" not in reply:
+            reply["item_checks"] = []
             return json.dumps(reply)
         return text
 
 
-def test_a_live_charter_without_item_checks_twice_stops_and_asks_and_never_starts_work(j2, make_run_dir, monkeypatch):
-    # T5 gate fix (D433): refused twice for items with no runnable check, the run stops and asks; code fills no check in
+def test_a_live_run_whose_checks_are_missing_twice_stops_and_asks_and_never_starts_work(j2, make_run_dir, monkeypatch):
+    # T5 gate fix (D433), P148 (D625): Adaptation gives no runnable check twice: the run stops and asks; code fills no check in
     monkeypatch.delenv("STUDIO_MOCK")
     run_dir = make_run_dir(user_text=BREW_LAB, settings=QUIET)
     module = type(sys)("sutra_app.connectors.engine_port")
@@ -502,13 +503,13 @@ def test_a_live_charter_without_item_checks_twice_stops_and_asks_and_never_start
     wait_until(lambda: running.host.run is not None and running.host.run.paused, what="the question")
     run = running.host.run
     assert run.paused["kind"] == "info" and run.paused["handoff"]["kind"] == "intake"
-    assert not run.stamped and not run.workflows, "no work starts on a charter with unchecked items"
-    assert set(run.goal["item_checks"]) < set(run.goal["done_when"]), "code filled in no check"
+    assert not run.workflows, "no work starts while an item has no check"
+    assert run._checks_missing(), "code filled in no check"
     said = of(events(run_dir), "say")
     asked = [e["text"] for e in said if e.get("act") == "ASK_REQUESTER"]
-    assert len(asked) == 1 and "runnable check" in asked[0] and run.goal["done_when"][0] in asked[0]
-    assert [e["who"] for e in said if "Charter rejected" in e["text"]] == ["validator", "system"]
-    assert not [e for e in said if "Charter accepted" in e["text"]]
+    assert len(asked) == 1 and "could not find a way to check" in asked[0]
+    assert run.goal["done_when"][0] in run.paused["questions"][0]["question"]
+    assert any("Adaptation's checks were refused twice" in e["text"] for e in said)
     append_inbox(run_dir, 1, "stop")
     assert running.wait() == 0
     assert events(run_dir)[-1]["status"] == "stopped"

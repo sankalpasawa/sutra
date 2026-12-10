@@ -521,6 +521,9 @@ def run_tools_settings(grant: Any, withheld: Any = (), *, data_dir: Any = None, 
              "filesystem": {"denyRead": ["~/", *[str(x) for x in withheld]], "allowRead": folders, "allowWrite": folders}}
     if not grant.confined:
         fence["failIfUnavailable"] = True      # D604, as D587: a call that is not confined to the file tools (D619: the router says so, no name is read) is not started when the CLI cannot start its sandbox, instead of running a shell or the web unconfined
+        from sutra_app.engine.j2 import SANDBOX_DENY_WRITE      # SUT-73: the runtime's own temp folder, writable by default, closed both ways (the list a real run uses); lazy: j2 is the engine
+        fence["filesystem"]["denyRead"] += list(SANDBOX_DENY_WRITE)
+        fence["filesystem"]["denyWrite"] = list(SANDBOX_DENY_WRITE)
     return {"sandbox": fence, **perms}
 
 

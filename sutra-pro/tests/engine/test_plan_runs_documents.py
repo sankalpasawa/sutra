@@ -124,16 +124,21 @@ def make_run_ft(j2ft, tmp_path):
 
 
 def planned_docs(j2, make_run, monkeypatch, types, documents=(), sends=(), brief="A brief for Campus Notes."):
-    """A run whose offline planner chooses these deliverables, names these documents (files) and these sends."""
-    real = j2.j2_realization.deliverable_mocks
-
-    def mocks(goal, names, *a, **k):
-        return real(goal, list(types), sends=lambda: list(sends), documents=lambda: [{"file": f, "why": "the brief asks"} for f in documents])
-    monkeypatch.setattr(j2.j2_realization, "deliverable_mocks", mocks)
+    """A run whose charter (Identity's: P148, D625) names these documents (files) and these sends, and whose offline Adaptation
+    chooses these deliverables after it."""
     run = make_run()
     run.post("user", brief)
-    run.request, run.mock_deliverables = brief, [t["type"] if isinstance(t, dict) else t for t in types]
+    run.request, run.mock_deliverables = brief, list(types)      # a name, or {"type", "new"} for a new type
+    run._charter_wants({"documents": [{"file": f, "why": "the brief asks"} for f in documents], "sends": list(sends)})
     return run
+
+
+def choose(run):
+    """P148 (D625): nothing is planned before the charter; Adaptation chooses the output after it. True to go on, None when
+    the run stopped or waits on the Requester."""
+    run._plan_stages()
+    run.goal = run.goal or {"statement": run.request, "done_when": ["one", "two", "three"]}
+    return run._choose_output()
 
 
 def texts(run):
@@ -143,7 +148,7 @@ def texts(run):
 def test_p56_plan_app_plus_documents(j2ft, make_run_ft, monkeypatch):
     monkeypatch.setenv("J2_AGENT_TOOLS", "1")
     run = planned_docs(j2ft, make_run_ft, monkeypatch, [FT], documents=["prd.md", "hld.md"])
-    assert run._plan_stages() is not False
+    assert choose(run) is True
     assert run.output == FT and run.stages == [] and not run.doc
     assert [d["file"] for d in run.run_documents] == ["prd.md", "hld.md"]
     assert not any("each from the one before" in t for t in texts(run))
@@ -151,33 +156,37 @@ def test_p56_plan_app_plus_documents(j2ft, make_run_ft, monkeypatch):
 
 def test_p56_plan_doc_type_named_anyway(j2, make_run, monkeypatch):
     run = planned_docs(j2, make_run, monkeypatch, ["prd", "website"])      # D591: "prd" is no type any more: a name the plan was never offered is ignored
-    run._plan_stages()
+    choose(run)
     assert run.output == "website" and "prd" not in run.stages and not run.doc and run.run_documents == []
 
 
 def test_p56_plan_second_product_noted(j2ft, make_run_ft, monkeypatch):
     monkeypatch.setenv("J2_AGENT_TOOLS", "1")
     run = planned_docs(j2ft, make_run_ft, monkeypatch, ["website", FT])
-    run._plan_stages()
+    choose(run)
     assert run.output == "website" and f"Only one product is built per run: {FT} is left out." in texts(run)
 
 
 def test_p56_plan_documents_only_tools_off(j2, make_run, monkeypatch):
+    """P146 (D617, SUT-68): with builder tools off a writing-only brief is still planned as the documents product (its builders write through one
+    plain reply each, test_docs_without_tools.py); before, the run stopped here."""
     run = planned_docs(j2, make_run, monkeypatch, ["prd"], documents=["prd.md"])
-    assert run._plan_stages() is False
-    assert "Writing documents needs builder tools; none are available for this run." in texts(run)
+    assert not j2.llm.tools_on()
+    assert choose(run) is True      # P148 (D625): Adaptation's choice after the charter
+    assert run.output == "documents" and [d["file"] for d in run.run_documents] == ["prd.md"]
+    assert not any("needs builder tools" in t for t in texts(run))
     assert not run.doc and run.stages == []
 
 
 def test_p56_plan_send_needs_a_file(j2, make_run, monkeypatch):
     run = planned_docs(j2, make_run, monkeypatch, ["website"], sends=["send_email"])
-    run._plan_stages()
-    assert "A send needs a written file to send; nothing will be sent." in texts(run) and run.stages == []
+    choose(run)
+    assert any("A send needs a written file to send; nothing will be sent." in t for t in texts(run)) and run.stages == []
 
 
 def test_p56_plan_send_after_documents(j2, make_run, monkeypatch):
     run = planned_docs(j2, make_run, monkeypatch, ["website"], documents=["prd.md"], sends=["send_email"])
-    run._plan_stages()
+    choose(run)
     assert run.stages == ["website", "send_email"] and run.output == "website"
 
 
@@ -195,9 +204,9 @@ def test_p56_j2_output_doc_type_ignored(j2local, tmp_path, monkeypatch):
     run = j2local.J2Run(run_dir=tmp_path / "runs" / "j2-20261201-120001-7f3a")
     assert run.output == "operating_design"      # the start page's choice is read when the run starts
     run2 = planned_docs(j2local, lambda: run, monkeypatch, ["website"])
-    run2._plan_stages()
+    choose(run2)
     assert run.output == "website" and not run.doc
-    assert sum("a document type; the plan decides what is built" in t for t in texts(run)) == 1
+    assert sum("a document type; Adaptation decides what is built after the charter" in t for t in texts(run)) == 1
 
 
 # ---------------------------------------------------------------------------------------------- Task 5: each named document written once
@@ -268,12 +277,11 @@ def test_p56_agent_run_writes_named_document_inside_folder(j2ft, tmp_path, monke
     monkeypatch.setenv("J2_REALIZATION", "1")
     monkeypatch.setenv("J2_SANDBOX", "0")
     monkeypatch.setattr(j2ft, "MAX_TURNS", 300)
-    real = j2ft.j2_realization.deliverable_mocks
-    monkeypatch.setattr(j2ft.j2_realization, "deliverable_mocks", lambda goal, names, *a, **k: real(
-        goal, [FT], sends=list, documents=lambda: [{"file": "prd.md", "why": "the brief asks for a short PRD"}]))
     run = j2ft.J2Run(run_dir=tmp_path / "runs" / "j2-20261202-090001-7f3a")
+    run.mock_deliverables, run.mock_sends = [FT], []      # P148 (D625): Adaptation's choice, after Identity's charter
+    run.mock_documents = [{"file": "prd.md", "why": "the brief asks for a short PRD"}]      # Identity records the document
     say(run, "A script that greets people by name, with a test. Also write a short PRD.", timeout=240)
-    assert [d["file"] for d in run.run_documents] == ["prd.md"] and not run.doc and run.output == FT
+    assert [d["file"] for d in run.run_documents] == ["prd.md"] and not run.doc and run.output == FT, [(m["who"], m["text"][:100]) for m in run.chat][:12]
     assert run.real and "document prd.md is written by no workflow" not in run.real["plan_faults"]
     writers = [w for w in run._all_wfs() if any(o == "prd.md" or o.endswith("/prd.md") for o in w.get("outputs") or [])]
     assert len(writers) == 1, [w.get("outputs") for w in run._all_wfs()]
@@ -468,7 +476,7 @@ def test_p56_fix_dropped_document_types_become_documents(j2local, tmp_path, monk
     run = planned_docs(j2local, lambda: j2local.J2Run(run_dir=tmp_path / "runs" / "j2-20261201-120011-7f3a"), monkeypatch,
                        ["operating_design", "run_book"])
     monkeypatch.setattr(j2local.llm, "tools_on", lambda: True)
-    run._plan_stages()
+    choose(run)
     assert [d["file"] for d in run.run_documents] == ["operating_design.md", "run_book.md"] and run.output == "documents" and not run.doc
 
 
@@ -476,8 +484,8 @@ def test_d591_a_retired_chain_type_named_by_the_plan_is_no_document_and_no_produ
     """prd, hld and lld are no types any more: a plan that names only them has named nothing J2 can build, and the run says so."""
     run = planned_docs(j2, make_run, monkeypatch, ["prd", "hld", "lld"])
     monkeypatch.setattr(j2.llm, "tools_on", lambda: True)
-    assert run._plan_stages() is False
-    assert run.run_documents == [] and str(run.outcome).startswith("Stopped: the plan chose nothing J2 can build")
+    assert choose(run) is None
+    assert run.run_documents == [] and str(run.outcome).startswith("Stopped: Adaptation chose nothing J2 can build")
 
 
 def test_p56_fix_follow_up_keeps_the_named_documents(j2, tmp_path):

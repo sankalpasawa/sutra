@@ -398,7 +398,9 @@ def test_p7_every_agent_call_carries_its_function_step_and_the_hosts_base_tag(j2
         t = req.tag
         assert (t.run_id, t.dept_id, t.task_id) == (BASE_RUN, "web", "tsk_a1b2c3d4e5f6")
         assert t.function == rec["fn"] and t.step == rec["step"] and t.cycle == rec["cycle"] and t.call_no == rec["id"]
-        assert t.stage == "website" and req.allowance is None, "the engine sends no allowance (S1-contracts-06)"
+        assert t.stage in ("website", None, "deliverables") and req.allowance is None, "the engine sends no allowance (S1-contracts-06)"
+    stages = [r.tag.stage for r in agent]      # P148 (D625): Identity's charter has no type yet, then Adaptation chooses it
+    assert stages[0] is None and stages[-1] == "website"
     assert {r.tag.function for r in agent} >= {"identity", "adaptation", "priority", "coordination", "audit", "W-1"}
 
 
@@ -477,12 +479,13 @@ def hooked_run(j2, make_run, mock_mode, texts=(BREW_LAB,), **kw):
 def test_p8_a_hooked_run_pairs_every_turn_start_with_its_finish(j2, make_run, mock_mode):
     run, rec = hooked_run(j2, make_run, mock_mode)
     names = [c[0] for c in rec.calls]
-    assert names[:4] == ["message_posted", "run_status", "record_saved", "turn_started"]
+    assert names[:3] == ["message_posted", "run_status", "turn_started"]
     last_status = max(i for i, n in enumerate(names) if n == "run_status")
     late = [c[1] for c in rec.calls[last_status + 1:]]
     assert late and set(late) <= {"report.json", "artifacts.json"} and all(n == "record_saved" for n in names[last_status + 1:]), \
         "after the run end hook only the reviewer's thread writes (the host joins it, D179)"
-    assert rec.calls[2][1] == "deliverables.json", "J2's planner call of _plan_stages (sync 5) saves its answer before the first turn"
+    saved = [c[1] for c in rec.calls if c[0] == "record_saved"]
+    assert saved.index("goal.json") < saved.index("deliverables.json"), "P148 (D625): nothing is planned before the charter"
     open_turn, numbers = None, []
     for c in rec.calls:
         if c[0] == "turn_started":
@@ -511,7 +514,7 @@ def test_p8_the_turn_info_is_complete(j2, make_run, mock_mode):
     run, rec = hooked_run(j2, make_run, mock_mode)
     first = rec.of("turn_started")[0][0]
     assert (first.run_id, first.dept_id, first.task_id) == (BASE_RUN, "web", "tsk_a1b2c3d4e5f6")
-    assert (first.turn_no, first.function, first.kind, first.step, first.cycle, first.stage) == (1, "identity", "intake", 1, 0, "website")
+    assert (first.turn_no, first.function, first.kind, first.step, first.cycle, first.stage) == (1, "identity", "intake", 1, 0, None)      # P148 (D625): no type before the charter
     assert first.step_label == "J2.a Enough information to work?" and first.task == "intake"
     assert first.context and all(isinstance(p, tuple) and len(p) == 2 for p in first.context)
     assert [label for label, _ in first.context] == ["chat"]
@@ -611,7 +614,7 @@ def test_p8_call_finished_describes_the_call(j2, make_run, mock_mode):
     mock_mode.bind_atom("a-1234567890-01")
     run, rec = hooked_run(j2, make_run, mock_mode)
     first = rec.of("call_finished")[0][0]
-    assert (first.call_no, first.function, first.step, first.purpose, first.stage) == (1, "identity", 1, "agent_turn", "website")
+    assert (first.call_no, first.function, first.step, first.purpose, first.stage) == (1, "identity", 1, "agent_turn", None)      # P148 (D625)
     assert first.reply["reason"] and first.reason == first.reply["reason"] == run.call_log[0]["reason"]
     assert "reason" not in run.call_log[0]["reply"] and set(first.reply) - {"reason"} == set(run.call_log[0]["reply"])
     assert first.inputs == run.call_log[0]["inputs"] and first.model is None and first.tokens is None
@@ -1072,9 +1075,9 @@ def j2_tpl(tmp_path):
         yield mod
 
 
-def test_p7_the_planner_call_of_a_run_template_run_is_tagged_adaptation_step_2(j2_tpl, tmp_path, mock_mode):
-    """`_run_tpl_start(said) if self.run_tpl else self._deliverables(said)` is one expression inside the P7 block: the planner
-    call the whole-template path makes (it calls `_deliverables` itself) is charged to Adaptation, like the plain one."""
+def test_p7_p146_a_run_template_run_makes_no_planner_call_before_the_charter(j2_tpl, tmp_path, mock_mode):
+    """P148 (D625): a run template's stages are taken as they are; no planner reads the brief for more before the charter, so
+    the first model call of a template run is Identity's intake (before D625 it was the planner's, tagged Adaptation step 2)."""
     port = captured_port()
     mock_mode.configure(port, mock=True, base_tag=base_tag())
     run = j2_tpl.J2Run(run_dir=tmp_path / "runs" / "j2-20261104-100001-7f3a")
@@ -1085,16 +1088,8 @@ def test_p7_the_planner_call_of_a_run_template_run_is_tagged_adaptation_step_2(j
         assert time.time() < deadline
         time.sleep(0.003)
     first = port.requests[0].tag
-    assert (first.function, first.step) == ("adaptation", 2), "the first model call of a template run is the planner's, tagged"
+    assert (first.function, first.step) == ("identity", 1), "the first model call of a template run is Identity's intake"
     settle(run)
-
-
-def test_p7_the_planner_expression_is_one_statement_inside_the_tagged_block():
-    text = (Path(__file__).resolve().parents[2] / "sutra_app" / "engine" / "j2.py").read_text(encoding="utf-8")
-    block = ('        with llm.tagged(function="adaptation", step=2, cycle=self.cycle, stage=self.stage_kind or self.output):'
-             '      # P7: Adaptation\'s planner call, made before its turn\n'
-             '            chosen = self._run_tpl_start(said) if self.run_tpl else self._deliverables(said)')
-    assert text.count(block) == 1
 
 
 def test_p8_the_run_end_hook_fires_after_the_report_is_made_and_the_reviewer_is_running(j2, make_run, mock_mode):
@@ -2507,10 +2502,13 @@ def test_p30_intake_stores_a_check_per_item_by_text(j2, make_run, site_run, monk
 
 def test_p30_intake_prompt_asks_one_item_per_required_behaviour(j2, make_run, monkeypatch):
     run = make_run()
-    seen = recording(run, monkeypatch, lambda fn: fn == "identity")
+    seen = recording(run, monkeypatch, lambda fn: fn in ("identity", "adaptation"))
     say(run, BREW_LAB)
-    fmt, task = next((f, t) for _, f, t in seen if '"item_checks"' in f)
-    assert j2.BEHAVIOUR_RULE in task and '"real-run"' in fmt
+    fmt, task = next((f, t) for fn, f, t in seen if fn == "identity" and '"goal":' in f)
+    assert j2.BEHAVIOUR_RULE in task and '"item_checks"' not in fmt      # P148 (D625): no type yet, so no check in the charter
+    checks = next(f for fn, f, _ in seen if fn == "adaptation" and '"item_checks"' in f)
+    assert '"file-exists"' in checks and '"real-run"' not in checks      # Adaptation gives each item its check once it has chosen
+    # the type; a page has no runner, so it is never offered a real run (D625)
 
 
 def test_p30_a_charter_with_an_item_without_an_allowed_check_is_refused(site_run, monkeypatch):
@@ -5448,23 +5446,26 @@ def test_p46_a_built_file_may_hold_the_real_folder_path(j2ft, tmp_path, monkeypa
     assert not hasattr(j2ft, "real_paths_in") and not hasattr(j2ft, "real_folders") and not hasattr(j2ft.J2Run, "_real_path_leak")
 
 
-# ---- P46 (D452, moved from P44): the deliverables planner's replies that were not JSON are kept in deliverables.json --------
+# ---- P46 (D452, moved from P44); P148 (D625): Adaptation's choice of the deliverable that is not a type stops the run ----------
 NOT_JSON = "Here is the plan: (not JSON)"      # made-up text, no model call
 
 
-def test_p46_the_deliverables_planners_unreadable_replies_are_kept(j2, make_run, monkeypatch):
-    """The plan and its one revision both come back as text: the run stops as before, and both replies are kept."""
-    real = j2.j2_realization.deliverable_mocks
-    monkeypatch.setattr(j2.j2_realization, "deliverable_mocks",
-                        lambda goal, names, **k: {**real(goal, names, **k), "plan": lambda rnd: NOT_JSON, "revise": lambda rnd: NOT_JSON})
+def test_p46_p146_a_choice_of_nothing_buildable_stops_the_run_and_is_kept(j2, make_run, monkeypatch):
+    """Adaptation's choice and its one retry both name nothing J2 can build: the run stops as before, after the charter, and
+    deliverables.json keeps the choice."""
     run = make_run()
+    call = run.call
+
+    def scripted(fn, fmt, task, mock, *a, **k):
+        if fn == "adaptation" and '"deliverables"' in fmt:
+            return {"say": NOT_JSON, "deliverables": []}
+        return call(fn, fmt, task, mock, *a, **k)
+    monkeypatch.setattr(run, "call", scripted)
     say(run, BREW_LAB)
-    assert run.outcome == "Stopped: the plan chose nothing J2 can build.", run.outcome
+    assert run.outcome == "Stopped: Adaptation chose nothing J2 can build.", run.outcome
+    assert run.goal and run.stamped and not run.workflows
     saved = json.loads((Path(run.dir) / "deliverables.json").read_text())
-    assert [(u["who"], u["raw"], u["chars"]) for u in saved["unparsed"]] == [("adaptation", NOT_JSON, len(NOT_JSON))] * 2, saved
-    assert "trail" not in saved
-    note = "The planner's reply could not be read as JSON (2 times); kept in deliverables.json under unparsed."
-    assert [m for m in run.chat if m.get("text") == note and m["who"] == "system"], run.chat[-5:]
+    assert saved["after_charter"] is True and saved["deliverables"] == [] and saved["plan_faults"]
 
 
 def test_p46_a_json_plan_keeps_no_unparsed_key(j2, make_run):
