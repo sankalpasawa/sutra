@@ -235,3 +235,116 @@ def test_the_p81_pick_is_what_the_record_names(j2ft, tmp_path, monkeypatch):
     assert [x["type"] for x in d["suggested"]] == [page]
     tree = j2ft.j2_artifacts.deliverable_items(d)
     assert [x["type"] for x in tree] == [FT]
+
+
+# ---- review round 2 (D625)
+def wired(j2ft, tmp_path, n, sends=("send_email",)):
+    """A run past Adaptation's choice: a page, summary.md, the sends given, wired."""
+    run = fresh(j2ft, tmp_path, "", n)
+    run.request = BRIEF
+    run._charter_wants({"documents": [{"file": "summary.md", "why": "w"}], "sends": list(sends)})
+    run.goal = {"statement": "x", "done_when": ["one", "two", "three"]}
+    run.mock_deliverables = [j2ft.j2_types.page_type()]
+    assert run._choose_output() is True
+    return run
+
+
+def test_a_send_left_out_by_the_stage_question_stays_out(j2ft, tmp_path):
+    """F2: the Requester drops the email through the stage question; a charter reply without sends does not bring it back."""
+    run = wired(j2ft, tmp_path, 20)
+    assert run.stages == [run.output, "send_email"]
+    assert run._drop_stages(["send_email"]) == ["send_email"] and run.plan_sends == []
+    run._charter_wants({"documents": [{"file": "summary.md", "why": "w"}]})      # no "sends" key: what is recorded stays
+    run._sync_wants()
+    assert run.plan_sends == [] and "send_email" not in run.stages
+    assert json.loads((Path(run.dir) / "deliverables.json").read_text())["plan"]["sends"] == []
+
+
+def test_a_send_asked_for_after_work_started_is_not_made_and_says_so(j2ft, tmp_path):
+    """F3: work has started (a workflow is registered); a new send is not queued silently."""
+    run = wired(j2ft, tmp_path, 21, sends=())
+    run.workflows = [{"id": "W-1", "status": "done"}]
+    run._charter_wants({"sends": ["send_slack_message"]})
+    run._sync_wants()
+    assert run.plan_sends == [] and "send_slack_message" not in run.stages
+    assert any("was asked for after the work started" in m["text"] for m in run.chat)
+
+
+def test_a_send_with_no_file_says_so_when_the_charter_is_recorded_again(j2ft, tmp_path):
+    """F12."""
+    run = fresh(j2ft, tmp_path, "", 22)
+    run.request, run.goal, run.mock_deliverables = BRIEF, {"statement": "x", "done_when": ["a", "b", "c"]}, [j2ft.j2_types.page_type()]
+    assert run._choose_output() is True
+    run._charter_wants({"sends": ["send_email"]})
+    run._sync_wants()
+    assert any("A send needs a written file" in m["text"] for m in run.chat) and run.stages == []
+
+
+def test_two_short_open_charters_ask_the_requester(j2ft, tmp_path, monkeypatch):
+    """F4: an open charter needs OPEN_MIN outcomes; twice short, the Requester is asked and no work starts."""
+    run = fresh(j2ft, tmp_path, "", 23)
+
+    def identity(fmt, task, r):
+        if isinstance(r.get("goal"), dict):
+            r["goal"]["done_when"], r["goal"]["core"] = r["goal"]["done_when"][:1], [True]
+    seen = scripted_checks(run, monkeypatch, [], identity)
+    go(run, BRIEF)
+    assert run.paused and run.paused["kind"] == "info" and not run.stamped, run.outcome
+    assert not [s for s in seen if s[0] == "adaptation"]
+
+
+def test_the_no_errors_item_is_the_page_gate_only_on_a_page(j2ft, tmp_path, monkeypatch):
+    """F5: on a page it becomes the fixed gate with code's render check (Adaptation is not asked about it); on a folder it
+    stays as written and Adaptation gives it a check the folder can run."""
+    for n, kind in ((24, "page"), (25, FT)):
+        monkeypatch.setenv("J2_AGENT_TOOLS", "1") if kind == FT else monkeypatch.delenv("J2_AGENT_TOOLS", raising=False)
+        run = fresh(j2ft, tmp_path / kind, "", n)
+        run.mock_deliverables = [j2ft.j2_types.page_type() if kind == "page" else FT]
+
+        def identity(fmt, task, r):
+            if isinstance(r.get("goal"), dict):
+                r["goal"]["done_when"] = list(r["goal"]["done_when"]) + ["No JavaScript errors anywhere"]
+                r["goal"].pop("core", None)
+        seen = scripted_checks(run, monkeypatch, [], identity)
+        go(run, BRIEF)
+        asked = "\n".join(t.split("to show it is built:\n", 1)[-1] for fn, f, t in seen
+                           if fn == "adaptation" and '"item_checks"' in f and '"goal":' not in f)      # the items listed, not the charter
+        if kind == "page":
+            assert j2ft.GATE_TEXT in run.goal["done_when"] and run.goal["item_checks"][j2ft.GATE_TEXT] == {"type": "render-check"}
+            assert "No JavaScript errors" not in asked and j2ft.GATE_TEXT not in asked
+        else:
+            assert j2ft.GATE_TEXT not in run.goal["done_when"] and "No JavaScript errors anywhere" in asked
+            assert run.goal["item_checks"]["No JavaScript errors anywhere"]["type"] != "render-check"
+
+
+def test_a_malformed_check_reply_is_refused_not_a_crash(j2ft, tmp_path, monkeypatch):
+    """F8: an item number that is not an int, a type that is not a string: refused, the retry runs."""
+    run = fresh(j2ft, tmp_path, "", 26)
+    bad = {"say": "x", "item_checks": [{"item": 1, "type": []}, {"item": "Infinity", "type": "file-exists"}, {"item": True, "type": "file-exists"}],
+           "item_kinds": [{"item": 1, "kind": []}]}
+    seen = scripted_checks(run, monkeypatch, [bad])
+    go(run, BRIEF)
+    assert len([s for s in seen if s[0] == "adaptation" and '"item_checks"' in s[1] and '"goal":' not in s[1]]) == 2
+    assert not run._checks_missing() and run.a_pos, run.outcome
+
+
+def test_identity_kinds_in_an_open_charter_never_crash_intake(j2ft, tmp_path, monkeypatch):
+    """F9."""
+    run = fresh(j2ft, tmp_path, "", 27)
+
+    def identity(fmt, task, r):
+        if isinstance(r.get("goal"), dict):
+            r["goal"]["item_kinds"] = ["styling"]
+    scripted_checks(run, monkeypatch, [], identity)
+    go(run, BRIEF)
+    assert run.stamped and "item_kinds" not in run.goal or isinstance(run.goal["item_kinds"], dict)
+
+
+def test_a_kept_check_whose_fact_was_replaced_is_given_again(j2ft, tmp_path):
+    """F10: the hours went from 8am to 9am; the kept facts-present check for 8am no longer fits the charter."""
+    run = fresh(j2ft, tmp_path, "", 28)
+    item = "The site shows the current opening hours"
+    k = {"type": "facts-present", "target": "8am"}
+    assert run._facts_still(k, {"facts": ["Open 8am to 6pm"], "done_when": [item]})
+    assert not run._facts_still(k, {"facts": ["Open 9am to 6pm"], "done_when": [item]})
+    assert run._facts_still({"type": "file-exists", "target": "index.html"}, {"facts": [], "done_when": [item]})

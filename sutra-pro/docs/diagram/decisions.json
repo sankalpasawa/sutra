@@ -2857,6 +2857,11 @@
   "anchor": "band:DEPARTMENT RUNTIME"
  },
  {
+  "id": "D616",
+  "label": "a real-data brief lands on a form that runs, or a start-page pick is asked (P147)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
   "id": "D625",
   "label": "nothing is planned before the charter; Adaptation chooses the type after it (P146)",
   "anchor": "band:DEPARTMENT RUNTIME"

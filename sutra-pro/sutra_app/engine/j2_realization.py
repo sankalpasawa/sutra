@@ -177,7 +177,7 @@ def host_faults(p, goal):
     return out
 
 
-def plan_faults(p, goal, items=None, types=None, documents=None):
+def plan_faults(p, goal, items=None, types=None, documents=None, picked=False):      # picked: P147 (D616)
     """What a plan breaks: [] when it follows the Realization and Certainty sections. Each fault names what to fix.
     items: the active charter numbers (a change); by default done-when positions 1 to n. types (before the
     charter): the type list the deliverables are checked against."""
@@ -194,7 +194,7 @@ def plan_faults(p, goal, items=None, types=None, documents=None):
     if not factors:
         out.append("factors is empty: list what is consequential to the output")
     if not wfs:
-        return out + ["workflows is empty"] + (deliverable_faults(p, types) if types is not None else [])
+        return out + ["workflows is empty"] + (deliverable_faults(p, types, picked) if types is not None else [])
 
     sid = [s.get("id") for s in stages]
     for x in sorted({x for x in sid if sid.count(x) > 1}, key=str):
@@ -297,7 +297,7 @@ def plan_faults(p, goal, items=None, types=None, documents=None):
         if not isinstance(o, dict) or o.get("workflow") not in wnames or not isinstance(o.get("blocking"), bool):
             out.append(f"open fact {o!r}: needs fact, workflow (a workflow in this plan), blocking (true|false), "
                        "handling")
-    return (out + certainty_faults(p) + (deliverable_faults(p, types) if types is not None else [])
+    return (out + certainty_faults(p) + (deliverable_faults(p, types, picked) if types is not None else [])
             + document_faults(p, documents or []))      # P56 (D472)
 
 
@@ -374,10 +374,11 @@ def document_faults(p, documents):
     return out
 
 
-def deliverable_faults(p, types, workflows=True):
+def deliverable_faults(p, types, picked=False, workflows=True):
     """What the choice breaks: no deliverable, a name not in the type list, a needed type left out or put after the
-    type that needs it, a workflow serving no deliverable, a deliverable no workflow serves (R4). workflows=False (P146,
-    D625): a choice of the type alone, with no plan, so nothing about workflows."""
+    type that needs it, a brief that needs the Requester's real data with no deliverable whose form runs (P147, D616; not
+    when the Requester picked the type: picked), a workflow serving no deliverable, a deliverable no workflow serves (R4).
+    workflows=False (P146, D625): a choice of the type alone, with no plan, so nothing about workflows."""
     by = {t["name"]: t for t in types}
     names = deliverables(p)
     if not names:
@@ -395,6 +396,15 @@ def deliverable_faults(p, types, workflows=True):
                 out.append(f"deliverable {n} needs {d} first, which is not in deliverables")
             elif d in names and names.index(d) > i:
                 out.append(f"deliverable {n} is written from {d}: put {d} before it")
+    # P147 (D616): a brief that reads the Requester's own accounts needs a deliverable whose form runs a program. Code reads only the
+    # plan's needs_real_data and each form's test_runner. A start-page pick (picked) is not faulted: the Requester is asked (j2.py).
+    if p.get("needs_real_data") is True and llm.tools_on() and not picked:
+        form = {**{n: spec.get("form") for n, spec in new.items()}, **{n: t["form"] for n, t in by.items()}}
+        if not any(j2_types.runs(form.get(n)) for n in names):
+            out.append("needs_real_data is true and no deliverable's form runs a program, so nothing in this run can read the "
+                       "Requester's accounts or services: include a type whose form runs (in TYPES: "
+                       f"{', '.join(n for n, t in by.items() if j2_types.runs(t['form'])) or 'none'}; or a new type of the form "
+                       f"{' or '.join(f for f in j2_types.forms() if j2_types.runs(f))})")
     if not workflows:
         return out
     serves = {}
@@ -660,14 +670,16 @@ DELIVERABLES_FMT = (',\n "deliverables": [{"type": str (a type name from TYPES, 
                     'people follow, where labelled good-practice lines help)}|null (only for a new type)}] (build order: a '
                     'type after every type it reads),\n "documents": [{"file": str (a .md path inside the product\'s folder), '
                     '"why": str (one clause)}] (each written document the brief asks for; [] when none),\n '
-                    '"sends": ["send_email"|"send_slack_message"] ([] when none),\n "named": bool (false when the brief does not say clearly what is delivered and the first deliverable is your best reading),\n "alternatives": [str] (when named is false: the other types from TYPES it could be, likeliest first; [] otherwise)\n}')      # sends: P54 (D470); documents: P56 (D472); named, alternatives: P81 (D503)
+                    '"sends": ["send_email"|"send_slack_message"] ([] when none),\n "needs_real_data": bool (true when what this '
+                    'brief asks for reads the Requester\'s own accounts or services, e.g. their Slack, Gmail or calendar; a file the '
+                    'Requester gave to this run is not such data),\n "named": bool (false when the brief does not say clearly what is delivered and the first deliverable is your best reading),\n "alternatives": [str] (when named is false: the other types from TYPES it could be, likeliest first; [] otherwise)\n}')      # sends: P54 (D470); documents: P56 (D472); named, alternatives: P81 (D503); needs_real_data: P147 (D616)
 
 
 # P146 (D625): Adaptation's choice of the deliverable after the charter: the deliverables part of the plan's format,
-# without the documents and sends (Identity's) and without workflows
+# without the documents and sends (Identity's) and without workflows; it keeps P147's needs_real_data (D616)
 _D = DELIVERABLES_FMT
 TYPE_FMT = ('{"say": str (one sentence to the team: what this run delivers and why)' + _D[:_D.index(',\n "documents"')]
-            + _D[_D.index(',\n "named"'):])
+            + _D[_D.index(',\n "needs_real_data"'):])      # needs_real_data: P147 (D616), kept
 
 
 def plan_fmt(types=None, revise=False, writes=False):
@@ -955,15 +967,15 @@ class Session:
         self.log(f"  {who}: {dt:.0f}s" + ("" if reply is not None else " (reply was not JSON)"))
         return reply
 
-    def plan(self, goal, task, mock, types=None, documents=None):
+    def plan(self, goal, task, mock, types=None, documents=None, picked=False):      # picked: P147 (D616)
         """A plan, sent back once with its faults named. Returns (plan, faults still open)."""
         p = self.ask("adaptation", planner_system(), task, mock) or {}
-        faults = plan_faults(p, goal, types=types, documents=documents)
+        faults = plan_faults(p, goal, types=types, documents=documents, picked=picked)
         if faults:
             self.log(f"  plan faults: {len(faults)}; sent back once")
             p2 = self.ask("adaptation", planner_system(), task + "\n\nTHE PLAN CHECK FAILED:\n- " + "\n- ".join(faults)
                           + "\nFix exactly these and send the whole plan again.", mock) or {}
-            f2 = plan_faults(p2, goal, types=types, documents=documents)
+            f2 = plan_faults(p2, goal, types=types, documents=documents, picked=picked)
             if len(f2) <= len(faults) and p2.get("workflows"):
                 p, faults = p2, f2
         return p, faults
@@ -1025,7 +1037,7 @@ class Session:
 
 
 def plan_goal(goal, web=True, out_dir=None, log=print, mocks=None, extra="", types=None, trail=False,      # P46 (D452): trail
-              documents=None):      # P56 (D472): the documents the brief asks for, each written by one workflow
+              documents=None, picked=False):      # P56 (D472): the documents the brief asks for, each written by one workflow; picked: P147 (D616), the Requester chose the type on the start page
     """The planning half of realization for one charter. mocks: {"checklist", "plan", "revise", "judge"} callables for
     offline runs (plan and revise take the round; judge takes the round, the plan and the question spec), used only
     when llm.MOCK. extra: rules of the system the plan runs in (J2 passes its own), added to Adaptation's task.
@@ -1035,7 +1047,7 @@ def plan_goal(goal, web=True, out_dir=None, log=print, mocks=None, extra="", typ
     s = Session(log)
     checklist = [] if goal.get("brief") else s.checklist(goal, lambda: mocks["checklist"]())
     writes = bool(documents)
-    plan, faults = s.plan(goal, plan_task(goal, web, extra, types, writes), lambda: mocks["plan"](0), types, documents)
+    plan, faults = s.plan(goal, plan_task(goal, web, extra, types, writes), lambda: mocks["plan"](0), types, documents, picked)
     rounds = [{"round": 0, "plan": plan, "plan_faults": faults, "changes": []}]
     scores, jf = s.judge(goal, plan, checklist, lambda spec: mocks["judge"](0, plan, spec), types=types)
     rounds[0].update(scores=scores, judge_faults=jf)
@@ -1050,7 +1062,7 @@ def plan_goal(goal, web=True, out_dir=None, log=print, mocks=None, extra="", typ
             break
         log(f"  round {rnd}: {len(low)} below {THRESHOLD:.2f}: {', '.join(low)}")
         new, faults = s.plan(goal, revise_task(goal, web, plan, low, extra, types=types, writes=writes),
-                             lambda: mocks["revise"](rnd), types, documents)
+                             lambda: mocks["revise"](rnd), types, documents, picked)
         if not new.get("workflows"):
             log("  the revision came back empty; keeping the last plan")
             break

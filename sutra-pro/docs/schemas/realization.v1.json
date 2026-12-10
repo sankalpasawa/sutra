@@ -1213,6 +1213,18 @@
           "default": null,
           "title": "Named"
         },
+        "needs_real_data": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Needs Real Data"
+        },
         "not_ready": {
           "default": [],
           "items": {
@@ -1438,6 +1450,18 @@
           ],
           "default": null,
           "title": "Named"
+        },
+        "needs_real_data": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Needs Real Data"
         },
         "not_ready": {
           "default": [],

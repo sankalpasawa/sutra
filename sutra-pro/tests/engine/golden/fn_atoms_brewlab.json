@@ -115,6 +115,16 @@
     },
     {
      "attempt": 1,
+     "outcome": "verify_failed",
+     "status": "open"
+    },
+    {
+     "attempt": 2,
+     "outcome": "verify_failed",
+     "status": "open"
+    },
+    {
+     "attempt": 3,
      "outcome": "closed",
      "status": "closed"
     }
@@ -985,152 +995,162 @@
   }
  },
  "prompts": {
-  "calls": 29,
+  "calls": 31,
   "digest": [
    [
     "identity",
-    "f0a1e3985e3b608e",
-    "790ec31c3ffa2cab"
+    "f847bd5d8fffe356",
+    "aaff2c6854132073"
    ],
    [
     "identity",
-    "f0a1e3985e3b608e",
-    "874fed512f5da50d"
+    "f847bd5d8fffe356",
+    "4389bf0f167aba58"
+   ],
+   [
+    "adaptation",
+    "9fffcde1d753e5d5",
+    "213de237964c7f84"
+   ],
+   [
+    "adaptation",
+    "0571f76ca48a0a92",
+    "e9d4509a57316edb"
    ],
    [
     "adaptation",
     "c020a3c84dcbb12d",
-    "7ca558d1550373b9"
+    "4252c43cada828f4"
    ],
    [
     "priority",
     "6980b8f6ad82613c",
-    "0f189f263079db13"
+    "d534204228a226e3"
    ],
    [
     "adaptation",
     "d6e820c121423461",
-    "74addf83d072c912"
+    "c37be6cff1d29a8c"
    ],
    [
     "priority",
     "6980b8f6ad82613c",
-    "7cff6d655b8a7717"
+    "0ba467b81a31447b"
    ],
    [
     "adaptation",
     "d6e820c121423461",
-    "08ce8a6c22d58b0a"
+    "b78a4489fc9cb9d9"
    ],
    [
     "identity",
     "f07921c2027c4733",
-    "9520f341ddfe8d7e"
+    "a02fac4e36f6a9e2"
    ],
    [
     "coordination",
     "28fb7578aca339ed",
-    "4140a49385ede0bb"
+    "df555c2a3fb5eb2c"
    ],
    [
     "W-1",
     "9740981e1162776e",
-    "5a0e918176fc3dcb"
+    "d048c1baaab8c500"
    ],
    [
     "coordination",
     "28fb7578aca339ed",
-    "d9cf800119994ba3"
+    "48b34d816bf28502"
    ],
    [
     "W-2",
     "e2a400c3a04a7ff0",
-    "895c9efbfaf7c7b1"
+    "05a0376311591bc7"
    ],
    [
     "W-2",
     "e2a400c3a04a7ff0",
-    "f5b28fcf2cebf279"
+    "6040c9f5c4ae7720"
    ],
    [
     "adaptation",
     "6ae883e5aaada446",
-    "f1087b42c83c96bb"
+    "1fe6760254de46eb"
    ],
    [
     "coordination",
     "28fb7578aca339ed",
-    "7be2f3adf34c4ac5"
+    "9b4f7d80661449b7"
    ],
    [
     "W-3",
     "bfb970efb30aeb3f",
-    "be089ff17438717a"
+    "40f6228557ee6872"
    ],
    [
     "audit",
     "2e68aade3663d66f",
-    "d680a253255e1989"
+    "22e6c33da7e834ae"
    ],
    [
     "identity",
     "61d74eca60cd87d5",
-    "3759c8c65354d29a"
+    "c48a47844a6cf8c6"
    ],
    [
     "adaptation",
     "c020a3c84dcbb12d",
-    "d79953bc7a3095af"
+    "d3c9888b821a6e0f"
    ],
    [
     "audit",
     "fdc56c12521bb5b7",
-    "186533d0496ef571"
+    "073c7adb01bd8ed5"
    ],
    [
     "adaptation",
     "faf6f37b9b7a47f3",
-    "8bdd9e7c4adb21f4"
+    "231a64fa9b505214"
    ],
    [
     "adaptation",
     "c020a3c84dcbb12d",
-    "6e1154470ec44f01"
+    "ade51352eaab385a"
    ],
    [
     "priority",
     "6980b8f6ad82613c",
-    "404f11274f1ae3eb"
+    "594dcb5a8b87a914"
    ],
    [
     "coordination",
     "28fb7578aca339ed",
-    "14b8f4fb1178ce8b"
+    "0434dd7255d518cf"
    ],
    [
     "W-4",
     "fbc5df9b0a82af3a",
-    "2b2e9780d5a39e1f"
+    "706ae786aa09a3ab"
    ],
    [
     "coordination",
     "28fb7578aca339ed",
-    "309c301c4e40539a"
+    "db626fdee2fedffe"
    ],
    [
     "W-5",
     "001308906a2c9c8f",
-    "f039768e1b5455c7"
+    "2d1e25a0d2366a5b"
    ],
    [
     "audit",
     "2e68aade3663d66f",
-    "92d49215fe041372"
+    "97e0494a6f054736"
    ],
    [
     "identity",
     "61d74eca60cd87d5",
-    "612a2f20b9a1c234"
+    "f486d46544486d54"
    ]
   ]
  },
@@ -1148,11 +1168,13 @@
   "user_text": "a website for my cafe"
  },
  "schema": "fn-atoms-golden/1",
- "touches_miss": {},
+ "touches_miss": {
+  "adaptation goal.json": 1
+ },
  "usage": {
   "on_builder_atoms": 6,
-  "on_function_atoms": 23,
-  "on_other": 5,
-  "rows": 34
+  "on_function_atoms": 25,
+  "on_other": 1,
+  "rows": 32
  }
 }

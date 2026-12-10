@@ -6037,6 +6037,7 @@ class J2Run:
     # ---- stages: the product of a run, then the sends the plan lists (D472, D591). A written document is a file of the product, never a stage.
     mock_sends = None             # offline: the planner's sends, set per test (default: the mock's reading of the brief, P54)
     mock_deliverables = None      # offline: the planner's choice, set per test (default: the types the brief names, j2_types.named)
+    mock_real_data = False        # offline: P147 (D616), whether Adaptation's choice says the charter reads the Requester's accounts
     mock_documents = None         # offline: the documents the planner names, [{file, why}], set per test (default: none; D591: no word of a brief names one)
 
     def _plan_stages(self):
@@ -6108,6 +6109,14 @@ class J2Run:
         if not self.__dict__.get("output_chosen") or not self.output:
             return
         done = self.stages[:self.stage_i + 1] if self.stages else [self.output]
+        if new := [k for k in self.plan_sends if k not in self.stages]:
+            if self._all_wfs() or self.done:      # work has started: a send asked for now is not made in this run, and says so
+                self.plan_sends = [k for k in self.plan_sends if k not in new]
+                self.post("system", f"{and_list(self._sw(k) for k in new).capitalize()} was asked for after the work started, "
+                                    "so this run does not make it. Ask for it in a new run.", warning=True)
+            elif not self.run_documents and "none" not in self.deed_seen:
+                self.deed_seen.add("none")
+                self.post("system", "A send needs a written file to send; nothing will be sent.", warning=True)
         later = [k for k in self.plan_sends if k not in done] if self.run_documents else []
         stages = (done + later) if (later or len(done) > 1) else []
         if stages != self.stages:
@@ -6139,21 +6148,40 @@ class J2Run:
         """P81 (D503): Adaptation said the charter does not clearly name what is delivered ("named": false) and named other
         types it could be: Identity asks the Requester, one question with the likely choice first. True when it asked. After
         the answer the pick is the one deliverable. A start-page choice, a choice that named it, or no other type it could be
-        asks nothing."""
+        asks nothing. P147 (D616): when the choice says needs_real_data, the types whose form runs are listed first; a
+        start-page choice whose form runs nothing is asked about once (with builder tools on and a type that runs to offer):
+        keep it, or build a type that runs."""
         pick = self.__dict__.get("deliverable_pick")
         if pick:
             r["deliverables"] = [pick]
             return False
         plan = r.get("plan") if isinstance(r.get("plan"), dict) else {}
+        real = plan.get("needs_real_data") is True      # P147 (D616)
+        runs = lambda k: j2_types.runs(j2_types.info(k).get("form"))      # noqa: E731
+        known = [k for k in j2_types.names() if not self._doc_type(k)]
+        if self.output and real and llm.tools_on() and not runs(self.output):      # P147 (D616): the start-page pick cannot read their accounts
+            alts = [k for k in dict.fromkeys(list(r.get("deliverables") or []) + known) if k in known and runs(k)][:3]
+            if not alts:
+                return False
+            self.deliverable_r = copy.deepcopy(r)
+            label = j2_types.info(self.output)["label"]
+            self._ask_user(f"You chose the {label} on the start page. This brief reads your own accounts or services, and a {label} "
+                           "runs no program that can read them. If you keep it, nothing in this run will read your accounts or "
+                           "services, and the parts that need your real data stay open.",
+                           [{"question": f"Keep the {label}, or build one of these instead?",
+                             "options": [f"Keep the {label} ({self.output})"] + [f"{j2_types.info(k)['label']} ({k})" for k in alts]}],
+                           "deliverable", handoff={"deliverable": [self.output] + alts, "keep": True})
+            return True
         if self.output or plan.get("named") is not False:
             return False
-        known = [k for k in j2_types.names() if not self._doc_type(k)]
         likely = next((k for k in r.get("deliverables") or [] if k in known), None)
         alts = [k for k in dict.fromkeys(str(a) for a in j2_realization.lst(plan.get("alternatives"))) if k in known and k != likely][:3]
         if likely is None or not alts:
             return False
         self.deliverable_r = copy.deepcopy(r)
         choices = [likely] + alts
+        if real:      # P147 (D616): the types whose form runs first, the planner's order kept within each group
+            choices.sort(key=lambda k: not runs(k))
         why = next((str(d.get("why") or "").strip() for d in j2_realization.lst(plan.get("deliverables"))
                     if isinstance(d, dict) and d.get("type") == likely), "")
         self._ask_user(f"The brief doesn't say clearly what this run should deliver. My best reading is the "
@@ -6171,6 +6199,8 @@ class J2Run:
         if i is None:
             low = answer.lower()
             i = next((n for n, k in enumerate(choices) if k.lower() in low or j2_types.info(k)["label"].lower() in low), None)
+            if i is None and h.get("keep") and "keep" in low:      # P147 (D616): "keep" keeps the start-page pick
+                i = 0
         if i is None or not 0 <= i < len(choices):
             self._ask_user("I couldn't tell which you chose.", [q], "deliverable", handoff=h)
             return False
@@ -6211,6 +6241,8 @@ class J2Run:
         that has none. True to go on with the turn; otherwise the run waits on the Requester or has stopped."""
         if self._choose_output() is not True:
             return False
+        if self.__dict__.get("type_by_adaptation"):
+            self._page_gate()
         if self.__dict__.get("type_by_adaptation") and self._checks_missing():
             return self._adaptation_checks() is True
         return True
@@ -6238,10 +6270,11 @@ class J2Run:
         except (KeyError, ValueError):
             return {}
 
-    def _type_choice(self):
+    def _type_choice(self, picked=False):
         """P146 (D625): Adaptation chooses the deliverable from the type list for this charter: one call, sent back once with
         its faults named; no plan and no judge. Offline, the mock answers what the keyword logic chose (or
-        mock_deliverables). {"deliverables", "plan" (the reply), "plan_faults"}."""
+        mock_deliverables). picked (P147, D616): the type was chosen on the start page; Adaptation is asked only whether the
+        charter needs the Requester's real data, and the pick is never faulted. {"deliverables", "plan" (the reply), "plan_faults"}."""
         types = j2_realization.type_list()
         for note in j2_types.take_repairs():      # P98 (D572): a saved type that lacked parts was filled in; the run that meets it says so once
             self._event("adaptation", "type_repaired", note["event"])
@@ -6250,16 +6283,19 @@ class J2Run:
             raw = self.mock_deliverables(0) if callable(self.mock_deliverables) else self.mock_deliverables
             new = {d.get("type"): d.get("new") for d in raw or [] if isinstance(d, dict)}      # a test's new type
             return json.dumps({"say": "I choose what this run delivers.", "named": True, "alternatives": [],
+                               "needs_real_data": bool(self.mock_real_data),      # P147 (D616): offline, what a test says
                                "deliverables": [{"type": k, "why": "the brief names it", "new": new.get(k)}
-                                                for k in self._offline_types()]})
+                                                for k in ([self.output] if picked else self._offline_types())]})
         task = (f"{j2_realization.charter_block(self.goal)}\n\n{j2_realization.choose_text(types)}\n\nThe charter is "
-                "recorded. Before you plan, choose what this run delivers. Choose only: no stages, no workflows.")
+                "recorded. Before you plan, choose what this run delivers. Choose only: no stages, no workflows."
+                + (f"\nThe Requester chose the {output_def(self.output)['label']} ({self.output}) on the start page: "
+                   "include it." if picked else ""))
         r = self.call("adaptation", j2_realization.TYPE_FMT, task, mock)
-        faults = j2_realization.deliverable_faults(r, types, workflows=False)
+        faults = j2_realization.deliverable_faults(r, types, picked=picked, workflows=False)
         if faults:
             r2 = self.call("adaptation", j2_realization.TYPE_FMT, task + "\n\nYOUR CHOICE WAS REFUSED:\n- "
                            + "\n- ".join(faults) + "\nChoose again.", mock)
-            f2 = j2_realization.deliverable_faults(r2, types, workflows=False)
+            f2 = j2_realization.deliverable_faults(r2, types, picked=picked, workflows=False)
             if len(f2) < len(faults) or not j2_realization.deliverables(r):
                 r, faults = r2, f2
         return {"deliverables": j2_realization.deliverables(r), "plan": r, "plan_faults": faults}
@@ -6273,7 +6309,24 @@ class J2Run:
             return True
         if self.output is not None:
             main = self.output
-            r = {"deliverables": [main], "plan": {"deliverables": [{"type": main, "why": "chosen before the first message"}]}}
+            r = {"deliverables": [main], "plan": {"deliverables": [{"type": main, "why": "the type this run already builds"}]}}
+            runs = lambda k: j2_types.runs(j2_types.info(k).get("form"))      # noqa: E731
+            if (llm.tools_on() and not runs(main) and not (self.out or {}).get("single")
+                    and any(runs(k) for k in j2_types.names() if not self._doc_type(k))):
+                # P147 (D616): a start-page type whose form runs nothing, while a type that runs is there to offer: Adaptation
+                # says whether the charter reads the Requester's own accounts; if so Identity asks once, keep it or build one that runs
+                with llm.tagged(function="adaptation", step=2, cycle=self.cycle, stage="deliverables"):
+                    r = self._deliverable_kept() or self._type_choice(picked=True)
+                if self._deliverable_ask(r):
+                    return None
+                pick = self.__dict__.get("deliverable_pick")
+                if pick and pick != main:      # built instead: the charter stays, Adaptation gives the checks the new type can run
+                    main, self.type_by_adaptation = pick, True
+                    self._code_facts(self.goal)
+                    self.save("goal.json", self.goal)
+                r["deliverables"] = [main]
+                r["plan"] = {**r["plan"], "deliverables": [{"type": main, "why": "the Requester chose it" if pick else
+                                                            "chosen on the start page", "new": None}]}
         else:
             with llm.tagged(function="adaptation", step=2, cycle=self.cycle, stage="deliverables"):
                 r = self._deliverable_kept() or self._type_choice()
@@ -6339,6 +6392,45 @@ class J2Run:
             self._auto_reuse_pick()      # J2_AUTO_REUSE=1: the templates are matched against the type just chosen
         return True
 
+    def _facts_still(self, k, goal):
+        """P146 (D625): a kept facts-present check still fits a charter recorded again: every fact it looks for is still in the
+        charter (its facts, exact facts or done-when items). A replaced value (8am -> 9am) makes Adaptation give it again."""
+        if not isinstance(k, dict) or k.get("type") != "facts-present":
+            return True
+        have = squash(" ".join([str(x.get("fact") if isinstance(x, dict) else x) for x in
+                                list(goal.get("facts") or []) + list(goal.get("exact_facts") or [])]
+                               + [str(c) for c in goal.get("done_when") or []]))
+        t = k.get("target")
+        return all(squash(str(x)) in have for x in (t if isinstance(t, list) else [t]) if str(x or "").strip())
+
+    def _page_form(self):
+        """P146 (D625): the output is a page (not a document, not a folder): its no-errors item is code's render check."""
+        return bool(self.out) and not (self.doc or self.folder)
+
+    def _page_gate(self):
+        """P146 (D625): once a page is chosen for an open charter, its no-errors item (P104, D583) takes the gate's fixed text
+        and code's render check, as a typed page charter does; before any work, so no number or record moves after it."""
+        g = self.goal or {}
+        if not self._page_form() or GATE_TEXT in (g.get("done_when") or []) or self._all_wfs():
+            return
+        old = next((c for c in g.get("done_when") or [] if NO_ERRORS_GATE.search(str(c))), None)
+        if old is None:
+            return
+        swap = lambda xs: [GATE_TEXT if x == old else x for x in xs]      # noqa: E731
+        for key in ("done_when", "charter_items", "core_items", "date_rules"):
+            if isinstance(g.get(key), list):
+                g[key] = swap(g[key])
+        for key in ("item_kinds", "item_checks"):
+            if isinstance(g.get(key), dict) and old in g[key]:
+                g[key][GATE_TEXT] = g[key].pop(old)
+        for row in list(g.get("to_be_confirmed") or []) + list(g.get("exact_facts") or []):
+            for f in ("criterion", "item"):
+                if isinstance(row, dict) and row.get(f) == old:
+                    row[f] = GATE_TEXT
+        g.setdefault("item_checks", {})[GATE_TEXT] = {"type": "render-check"}
+        self._event("adaptation", "page_gate", f"item {self._no(GATE_TEXT)} is the page's no-errors gate")
+        self.save("goal.json", g)
+
     def _open_check_types(self):
         """P146 (D625): the check types Adaptation may give an item: the form's (P30), and "real-run" only for a form whose
         builds can be run (a test runner): a page has no real run to give a receipt."""
@@ -6347,8 +6439,8 @@ class J2Run:
     def _check_ok(self, c, k):
         """P146 (D625): a stored check this output can run: its type is one the form offers and its target can be met (the
         no-errors gate is code's own render check)."""
-        if c == GATE_TEXT and k == {"type": "render-check"}:
-            return True
+        if c == GATE_TEXT and k == {"type": "render-check"}:      # a page's own gate only
+            return self._page_form()
         return isinstance(k, dict) and k.get("type") in self._open_check_types() and target_ok(k)
 
     def _checks_missing(self):
@@ -6390,16 +6482,18 @@ class J2Run:
             r = self.call("adaptation", fmt, task, mock)
             by_no = {self._no(c): c for c in miss}
             for x in r.get("item_checks") if isinstance(r.get("item_checks"), list) else []:
-                c = by_no.get(as_int(x.get("item"))) if isinstance(x, dict) else None
-                if c and x.get("type") in allowed:
+                n = x.get("item") if isinstance(x, dict) else None
+                c = by_no.get(n) if type(n) is int else None      # an item number is an int, nothing else
+                if c and isinstance(x.get("type"), str) and x["type"] in allowed:
                     k = {key: x[key] for key in ("type", "target", "expect") if key in x}
                     fix = repaired_checks(k, self.output)      # P54 (D470): a target with one certain reading
                     k = fix[0] if len(fix) == 1 else k
                     if target_ok(k):
                         got[c] = k
             for x in r.get("item_kinds") if isinstance(r.get("item_kinds"), list) else []:
-                c = by_no.get(as_int(x.get("item"))) if isinstance(x, dict) else None
-                if c and x.get("kind") in known:
+                n = x.get("item") if isinstance(x, dict) else None
+                c = by_no.get(n) if type(n) is int else None
+                if c and isinstance(x.get("kind"), str) and x["kind"] in known:
                     tags[c] = x["kind"]
             left = [c for c in miss if c not in got]
             why = "; ".join(f"item {self._no(c)} has no runnable check (one of {types}; " + ", ".join(
@@ -6408,8 +6502,7 @@ class J2Run:
                 self._event("validator", "refused", f"item checks, attempt {attempt}: items {[self._no(c) for c in left]}")
         if tags:
             g["item_kinds"] = {**(g.get("item_kinds") or {}), **tags}
-        g["item_checks"] = {**{c: k for c, k in (g.get("item_checks") or {}).items() if self._check_ok(c, k)}, **got,
-                            **({GATE_TEXT: {"type": "render-check"}} if GATE_TEXT in g["done_when"] else {})}
+        g["item_checks"] = {**{c: k for c, k in (g.get("item_checks") or {}).items() if self._check_ok(c, k)}, **got}
         self.save("goal.json", g)
         if left := self._checks_missing():
             self.post("system", f"Adaptation's checks were refused twice for item(s) {', '.join(str(self._no(c)) for c in left)}. "
@@ -6673,6 +6766,7 @@ class J2Run:
         gone = [k for k in dict.fromkeys(keys) if k in later]
         if gone:
             self.stages = [k for k in self.stages if k not in gone]
+            self.plan_sends = [k for k in self.plan_sends if k not in gone]      # P146 (D625): the charter's sends follow the drop
             self._event("system", "drop_stages", f"left out: {gone}")
             self.post("system", f"Left out on the Requester's decision: {and_list(self._sw(k) for k in gone)}.")
         return gone
@@ -7756,6 +7850,9 @@ class J2Run:
             self.outcome = "Stopped: Identity couldn't record a charter from the brief and the answers."
             self.turn = None
             return
+        if open_:      # P146 (D625): a check or a kind Identity wrote into an open charter anyway is not kept (Adaptation's)
+            goal.pop("item_checks", None)
+            goal.pop("item_kinds", None)
         # The STATE shows each done-when item as {"item": n, "criterion": text}; a charter that copies that shape is read as the text
         # (run j2-20261023-102259: the objects reached a set and stopped the run). Everything after this sees strings.
         # The item number is a position in the charter, so the objects are put in item order first: item n stays checklist item n.
@@ -7796,7 +7893,7 @@ class J2Run:
             goal["business_type"] = self.output
         # The no-errors gate has fixed wording: Identity can't extend it with features (runs/j2-20261009-133203
         # item 16 added filters and category browsing, so it couldn't pass once those were dropped).
-        goal["done_when"] = [GATE_TEXT if not (self.doc or self.folder) and NO_ERRORS_GATE.search(str(c)) else      # P104 (D583): a page's gate
+        goal["done_when"] = [GATE_TEXT if not (self.doc or self.folder or open_) and NO_ERRORS_GATE.search(str(c)) else      # P104 (D583): a page's gate; P146 (D625): _page_gate
                              (c.get("criterion") or c.get("text") or str(c)) if isinstance(c, dict) else c
                              for c in goal.get("done_when") or []]
         crit, core = goal["done_when"], goal.pop("core", None)
@@ -7823,9 +7920,8 @@ class J2Run:
         # P30 (D433): each item's runnable check, stored by text like its kind; a change request keeps the checks of items that
         # stay; the no-errors gate is code's own render check. An item left without one is refused at the stamp.
         kept = {c: k for c, k in ((self.goal or {}).get("item_checks") or {}).items() if c in crit}
-        if open_:      # P146 (D625): Adaptation gives the checks once it has chosen the type (_adaptation_checks); a check or a
-            goal.pop("item_checks", None)      # kind Identity wrote into the charter anyway is not kept
-            goal.pop("item_kinds", None)
+        if open_:      # P146 (D625): Adaptation gives the checks once it has chosen the type (_adaptation_checks); a kept check
+            kept = {c: k for c, k in kept.items() if self._facts_still(k, goal)}      # whose facts the charter no longer has is given again
             if kept:
                 goal["item_checks"] = kept
         else:
@@ -7875,7 +7971,14 @@ class J2Run:
             self._say("validator", f"Charter rejected: {why}.", "identity", stamp=False)
             return self._handoff("identity", kind="intake", force=True, attempt=2, change=change, mark=mark,
                                  feedback=f"The validator rejected the charter: {why}. Fix only that.")
-        have = self.goal.get("item_checks")      # P30 (D433): None for a charter without item_checks (FR-9)
+        if open_ and len(self.goal.get("done_when") or []) < OPEN_MIN:      # P146 (D625): too few outcomes twice: the Requester says
+            self._event("validator", "refused", f"charter, second time: {why}")
+            self.post("system", f"Charter rejected twice: {why}. Code stops: no work starts, Identity asks the Requester.")
+            return self._ask_user(f"The charter has {len(self.goal.get('done_when') or [])} checkable outcome(s); it needs at least "
+                                  f"{OPEN_MIN}. Work starts after your answer.",
+                                  [{"question": "What else must be true when this is done? Name each outcome that can be checked.",
+                                    "options": []}], "info", handoff={"kind": "intake", "change": change, "mark": mark})
+        have = None if open_ else self.goal.get("item_checks")      # P30 (D433): None for a charter without item_checks (FR-9)
         miss = [c for c in self.goal.get("done_when") or [] if have is not None and c not in have]
         if miss:
             self._event("validator", "refused", f"charter, second time: {why}")
