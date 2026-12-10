@@ -75,12 +75,19 @@ describe('the dot looks like the deck', () => {
     expect(rule('.dot.making')).toContain('background: transparent')
     expect(rule('.dot.making')).toContain('border-right-color: transparent') // the gap that makes it a spinner
     expect(rule('.dot.making')).not.toContain('animation')
-    const motion = /@media \(prefers-reduced-motion: no-preference\) \{\s*\.dot\.making \{([^}]*)\}/.exec(css)
+    const motion = /@media \(prefers-reduced-motion: no-preference\) \{\s*\.dot\.making:not\(\.still\) \{([^}]*)\}/.exec(css)
     expect(motion?.[1]).toContain('animation: dot-spin')
     expect(css).toMatch(/@keyframes dot-spin \{[^}]*to \{[^}]*rotate\(360deg\)/)
     // reduced motion: a still, whole ring (the gap closed), blue and thick where idle is grey and thin
     const still = /@media \(prefers-reduced-motion: reduce\) \{\s*\.dot\.making \{([^}]*)\}/.exec(css)
     expect(still?.[1]).toContain('border-right-color: var(--blue)')
+  })
+
+  it('a team being made that has nothing active (D621, Waiting) has the still, whole ring and never the spin, whatever the person asked for', () => {
+    expect(rule('.dot.making.still')).toContain('border-right-color: var(--blue)')
+    expect(rule('.dot.making.still')).not.toContain('animation')
+    // the spin rule leaves it out: a `still` dot is not matched by the animated selector
+    expect(css).not.toMatch(/@media \(prefers-reduced-motion: no-preference\) \{\s*\.dot\.making \{/)
   })
 
   it('draws no colour of its own: every fill is a token', () => {

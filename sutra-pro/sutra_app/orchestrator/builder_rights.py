@@ -14,14 +14,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-__all__ = ["NodeRights", "READ_TOOLS", "LISTING_TOOLS", "WRITE_TOOLS", "FILE_TOOLS", "NARROWEST", "allowed_tools", "words"]
+__all__ = ["NodeRights", "READ_TOOLS", "LISTING_TOOLS", "WRITE_TOOLS", "NARROWEST", "allowed_tools", "words"]
 
-# The one place the file tools of the Claude CLI are named (D604). `connectors/workdir.py` (a chat's tools) and `connectors/claude.py` (`FILE_TOOLS`, which tells a call that holds only these tools from one
-# that holds more) read it, so a tool cannot be a file tool in one list and not in another.
+# The one place the file tools of the Claude CLI are named (D604): the rights table. `connectors/workdir.py` (a chat's tools) reads it, so a tool cannot be a file tool in one list and not in another. Nothing sorts a
+# grant's tools into file tools and the rest by these names any more (D619): `connectors/node_tools.narrow` takes a grant down to this table and says so on the grant (`confined`), and the settings builder reads that fact.
 READ_TOOLS = ("Read", "Glob", "Grep")          # what a step of a project is always given
 LISTING_TOOLS = ("LS",)                        # read-only too, and given to a chat with a folder, but a step is not offered it
 WRITE_TOOLS = ("Edit", "MultiEdit", "Write")
-FILE_TOOLS = frozenset((*READ_TOOLS, *LISTING_TOOLS, *WRITE_TOOLS))      # the tools the CLI runs in its own process, under the permission rules; any other tool is fenced by the sandbox or by nothing
 
 
 @dataclass(frozen=True)

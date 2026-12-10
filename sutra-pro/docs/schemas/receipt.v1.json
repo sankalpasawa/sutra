@@ -168,6 +168,21 @@
           "type": "string"
         },
         {
+          "items": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maxItems": 500,
+          "type": "array"
+        },
+        {
           "type": "null"
         }
       ],

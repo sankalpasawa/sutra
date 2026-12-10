@@ -5,14 +5,15 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import type { TeamRow } from '../api/orgTeams'
-import { marksOf, fetchFind, findChatRows, findLit, type ChartNodeOut, type FindChatRow, type FoundOut } from '../api/graph'
+import { marksOf, fetchFind, findChatRows, findLit, quietWire, runningTeams, type ChartNodeOut, type FindChatRow, type FoundOut } from '../api/graph'
 import { ORG_SESSION_ID, sendOrgMessage } from '../api/orgChat'
 import { WorkflowGraphPane } from '../components/graph/WorkflowGraphPane'
 import { WebGLBoundary } from '../three/WebGLBoundary'
 import { Icon } from '../components/ui/Icon'
 import { StatusDot } from '../components/shell/StatusDot'
 import { useOrgChart } from '../hooks/useOrgChart'
-import { useQuietTeams, useTeamList } from '../hooks/useTeamList'
+import { useTeamList } from '../hooks/useTeamList'
+import { useTeamQuiet } from '../hooks/useTeamQuiet'
 import { teamRoute } from '../lib/routes'
 import { useUnseenMessages } from '../hooks/useUnseenMessages'
 import { NodeDrawer } from '../components/node/NodeDrawer'
@@ -39,7 +40,7 @@ function TeamList({ teams }: { teams: TeamRow[] }): ReactElement {
     <ul className="org-list" aria-label="Teams">
       {teams.map((t) => (
         <li key={t.id}>
-          <StatusDot tone={t.tone} word={t.word} />
+          <StatusDot tone={t.tone} word={t.word} still={t.quietS !== undefined} />
           <Link to={teamRoute(t.id)}>{t.name}</Link>
         </li>
       ))}
@@ -93,10 +94,12 @@ export function AgentOrgScreen(): ReactElement {
   const [say, setSay] = useState<{ state: 'sending' | 'failed'; error?: string } | null>(null)
 
   const navigate = useNavigate()
-  const { status: teamsStatus, teams: listed } = useTeamList()
-  const teams = useQuietTeams(listed)
+  const { status: teamsStatus, teams } = useTeamList()
 
   const org = useOrgChart({ level, deptFilter: scope === 'this' ? focusDept : null })
+  // D621: a box the engine reports running whose team has nothing active says waiting (the verdict is shared with the sidebar and the cards: one read per team)
+  const quiet = useTeamQuiet(useMemo(() => runningTeams(org.workflowWire), [org.workflowWire]))
+  const workflowWire = useMemo(() => quietWire(org.workflowWire, quiet), [org.workflowWire, quiet])
   const unseen = useUnseenMessages()
 
   // "This team" focuses on the team of the selected node (its own id when it is a department).
@@ -255,7 +258,7 @@ export function AgentOrgScreen(): ReactElement {
       )
     }
     if (loading) return <div className="graph-loading">Loading your org…</div>
-    const wire = view === 'workflow' ? org.workflowWire : org.chartWire
+    const wire = view === 'workflow' ? workflowWire : org.chartWire
     return (
       <WorkflowGraphPane
         wire={wire}

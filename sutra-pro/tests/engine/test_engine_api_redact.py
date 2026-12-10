@@ -15,6 +15,8 @@ from sutra_app.engine.api import mount
 from sutra_app.engine.spec import EngineSettings
 from sutra_app.orchestrator.redact import Redactor
 
+pytestmark = pytest.mark.writes_undeclared_keys      # D622: the run folders here are hand-made around a planted secret (a goal.json whose only key is `goal`), not the engine's writing
+
 SECRET = "PLANTED-SECRET-VALUE-12345"
 LIVE_SECRET = "fake-token-0123456789"      # in the live fixture's audit tool line
 LIVE_FIXTURE = os.path.join(os.path.dirname(__file__), "..", "ui", "fixtures", "live", "agent_live.json")

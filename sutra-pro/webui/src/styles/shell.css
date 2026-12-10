@@ -216,13 +216,17 @@
   border-width: 1.5px;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .dot.making {
+  .dot.making:not(.still) {
     animation: dot-spin 0.9s linear infinite;
   }
 }
+/* a still, whole ring: blue and thick, where idle is grey and thin. Also the dot of a team being made that has nothing active (D621, "Waiting"): it must not spin. */
+.dot.making.still {
+  border-right-color: var(--blue);
+}
 @media (prefers-reduced-motion: reduce) {
   .dot.making {
-    border-right-color: var(--blue); /* a still, whole ring: blue and thick, where idle is grey and thin */
+    border-right-color: var(--blue);
   }
 }
 @keyframes dot-spin {

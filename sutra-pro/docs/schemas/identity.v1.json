@@ -687,6 +687,23 @@
       "additionalProperties": false,
       "description": "One question Identity puts to the Requester. J2 shows at most 3 options; the reply may carry 4 (J2:4027).",
       "properties": {
+        "budget": {
+          "anyOf": [
+            {
+              "items": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "maxItems": 4,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Budget"
+        },
         "options": {
           "default": [],
           "items": {

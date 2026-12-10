@@ -59,11 +59,11 @@ function whoWord(waitOn: unknown): string {
   return clean(waitOn) || 'someone'
 }
 
-/** The words under a node. An unknown status is idle; a waiting function names who it waits on. */
+/** The words under a node. An unknown status is idle; a waiting function names who it waits on, and plain "waiting" when it names no one (a quiet run, D621). */
 export function statusWord(status: string, kind: string, waitOn?: unknown): string {
   const known = status in OTHER_WORDS ? status : 'idle'
   if (kind !== 'function') return OTHER_WORDS[known]
-  return known === 'waiting' ? 'waiting on ' + whoWord(waitOn) : FUNCTION_WORDS[known]
+  return known === 'waiting' ? (clean(waitOn) === '' ? OTHER_WORDS.waiting : 'waiting on ' + whoWord(waitOn)) : FUNCTION_WORDS[known]
 }
 
 /* ---------------- the status look ---------------- */
