@@ -71,6 +71,7 @@ from . import j2_send
 from . import j2_studio
 from . import j2_template_lib
 from . import j2_types
+from . import wf_template, file_shape      # P152 (D628): Sutra's own modules, the workflow template and the check of one file against it
 from . import llm
 from . import model_choice      # P89 (D558): Sutra's own module, the table that picks a workflow's model and effort
 from . import hooks as _hooks                    # P3, P8: NullHooks, TurnInfo, CallInfo, TurnOutcome
@@ -11414,6 +11415,157 @@ class J2Run:
         if gaps := dict(self._known_gaps()).get(self._plan_name(wf["name"])):      # P62 (D480)
             wf["known_gaps"] = gaps
 
+    # ------------------------------------------------------------------ P152 (D628): the workflow templates, while J2_WORKFLOW_TEMPLATES is on
+    TPL_DIR = "workflow_templates"
+    TPL_RULE = "Write every file so that it meets its template: code checks each rule after every attempt."
+
+    def _tpl_key(self, p, file_wf):
+        """P152 (D628): a path as the templates compare it: normalised (no `./`, no output-folder prefix; a file workflow's file
+        under artifacts/) and in lower case, so a template path matches an output whatever its spelling. None for a path that
+        leaves the folder."""
+        n = wf_template.norm_path(p, "" if file_wf else self._out_rel())
+        if n is None:
+            return None
+        if file_wf and not n.startswith("artifacts/"):
+            n = "artifacts/" + n
+        return n.lower()
+
+    def _tpl_outputs(self, w):
+        """P152 (D628): (file workflow?, {key: output path}) of a workflow's files: on the general path its outputs inside the
+        output folder, for a file workflow its file under artifacts/. None on the page path."""
+        if self._general():
+            fw, outs = False, [wf_template.norm_path(o, self._out_rel()) for o in w.get("outputs") or []]
+        elif self._file_wf(w):
+            fw, outs = True, [wf_template.norm_path(artifact_path(w))]
+        else:
+            return None
+        return fw, {self._tpl_key(o, fw): o for o in outs if o}
+
+    def _tpl_read(self, name):
+        """P152 (D628): one record of workflow_templates/, or None when it is missing or not a record."""
+        try:
+            with open(os.path.join(self.dir, self.TPL_DIR, name), encoding="utf-8") as f:
+                rec = json.load(f)
+        except (OSError, ValueError):
+            return None
+        return rec if isinstance(rec, dict) and isinstance(rec.get("template"), dict) else None
+
+    def _tpl_records(self):
+        """P152 (D628): every templated path of the run, {path: {"wid", "version", "entry", "sha"}}, read from
+        workflow_templates/*.json (on disk only, so a rehydrated run keeps them). For each path the record of the highest version
+        wins; on a tie, the later workflow's."""
+        d, out = os.path.join(self.dir, self.TPL_DIR), {}
+        for name in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+            rec = self._tpl_read(name) if name.endswith(".json") else None
+            if rec is None:
+                continue
+            wid, v = str(rec.get("workflow") or name[:-5]), as_int(rec.get("version"), 1)
+            sha = rec.get("sha") if isinstance(rec.get("sha"), dict) else {}
+            files = rec["template"].get("files")
+            for e in files if isinstance(files, list) else []:
+                p = wf_template.norm_path(e.get("path")) if isinstance(e, dict) else None
+                old = out.get(p)
+                if p and (old is None or (v, as_int(wid[2:])) > (old["version"], as_int(old["wid"][2:]))):
+                    out[p] = {"wid": wid, "version": v, "entry": e, "sha": sha.get(p)}
+        return out
+
+    def _save_tpl(self, wid, version, template, plan_name, shas):
+        """P152 (D628): workflow_templates/<wid>.json, the template a workflow's files are checked against."""
+        os.makedirs(os.path.join(self.dir, self.TPL_DIR), exist_ok=True)
+        self.save(f"{self.TPL_DIR}/{wid}.json", {"workflow": wid, "version": version, "plan": plan_name, "template": template,
+                                                  "sha": dict(shas or {})})
+
+    def _attach_template(self, wf, row):
+        """P152 (D628), at registration: the workflow's template (its realization plan row's, found by name as _place_wf finds
+        it) is linted again (a change plan's row was never judged), its paths are matched to the workflow's outputs by
+        normalising, and its rules become file-shape checks, each on the first atom whose expected output names the file (else the
+        first atom). The template is saved as version 1 and named in its how. An output another workflow's template already
+        covers (a fix, a revision) is checked against that template, at its newest version. A template the plan dropped, one
+        that fails the lint, and an entry for a file it does not output are warnings. Off, or on the page path: nothing."""
+        if not wf_template.on():
+            return
+        got = self._tpl_outputs(wf)
+        if got is None:
+            return
+        fw, outs = got
+        wid = wf["id"]
+        warn = lambda why: self.post("system", f"Warning: {wid} has no template: {why}", warning=True)      # noqa: E731
+        plan = {x.get("name"): x for x in j2_change._wfs((self.real or {}).get("plan") or {})}
+        exact = plan.get(wf["name"])
+        src = exact or plan.get(self._plan_name(wf["name"]))
+        if src is None and isinstance((row or {}).get("template"), dict):
+            src = row
+        src = src or {}
+        dropped = {d.get("workflow"): d.get("reasons") for d in (self.real or {}).get("templates_dropped") or [] if isinstance(d, dict)}
+        recs, t, own = self._tpl_records(), src.get("template"), []
+        if src.get("name") is not None and src["name"] in dropped:
+            warn("; ".join(str(r) for r in dropped[src["name"]] or []) or "the plan dropped it")
+        elif isinstance(t, dict):
+            texts = dict(j2_realization.numbered(self.goal or {}))      # `delivers` holds charter numbers
+            done_when = [texts.get(i, "") for i in range(1, max(texts, default=0) + 1)]
+            need = {self._tpl_key(p, fw): p for p in wf_template.required_files(src)}
+            files = []
+            for e in t.get("files") if isinstance(t.get("files"), list) else []:
+                k = self._tpl_key(e.get("path"), fw) if isinstance(e, dict) else None
+                files.append(e if k is None else {**e, "path": need.get(k) or wf_template.norm_path(e["path"], "" if fw else self._out_rel())})
+            faults = wf_template.lint({**t, "files": files}, src, done_when)
+            if faults:
+                warn(faults[0])
+            else:
+                for e in files:
+                    k = self._tpl_key(e["path"], fw)
+                    if k in outs:
+                        own.append({**e, "path": outs[k]})
+                    else:
+                        self.post("system", f"{wid} has no template for {e['path']}: it is not one of its outputs", warning=True)
+                if not own:
+                    warn("none of its files is one of its outputs")
+            if own and src is not exact:      # found through the planned name (a fix, a revision): a templated path keeps its newest record
+                took = {self._tpl_key(p, fw) for p in recs}
+                own = [e for e in own if self._tpl_key(e["path"], fw) not in took]
+        label = f"{wid} template v1"
+        checks = wf_template.compile_checks({**t, "files": own}, label) if own else []
+        have = {self._tpl_key(e["path"], fw) for e in own}
+        for p, r in recs.items():      # the fix and revision rule: an output another template covers is checked against it
+            k = self._tpl_key(p, fw)
+            if k in outs and k not in have:
+                have.add(k)
+                checks += wf_template.compile_checks({"files": [{**r["entry"], "path": outs[k]}]}, f"{r['wid']} template v{r['version']}")
+        atoms = wf.get("atoms") or []
+        for c in checks if atoms else []:
+            k = self._tpl_key(c["target"], fw)
+            a = next((a for a in atoms if any(isinstance(x, dict) and x.get("kind") == "file" and self._tpl_key(x.get("target"), fw) == k
+                                              for x in a.get("expected_output") or [])), atoms[0])
+            a.setdefault("verification", []).append(c)
+        if own and atoms:
+            self._save_tpl(wid, 1, {**t, "files": own}, src.get("name"), {})
+            if isinstance(wf.get("how"), dict):
+                wf["how"]["template"] = label
+
+    def _brief_template(self, w):
+        """P152 (D628): what a builder's brief carries of its templates: {"label", "files", "unchecked", "rule"} for the templated
+        paths among its outputs, or None (off, the page path, or no templated output)."""
+        if not wf_template.on():
+            return None
+        got = self._tpl_outputs(w)
+        if got is None:
+            return None
+        fw, outs = got
+        files, labels, unchecked = [], [], []
+        for p, r in self._tpl_records().items():
+            k = self._tpl_key(p, fw)
+            if k not in outs:
+                continue
+            files.append({**r["entry"], "path": outs[k]})
+            label = f"{r['wid']} template v{r['version']}"
+            if label not in labels:
+                labels.append(label)
+                u = ((self._tpl_read(f"{r['wid']}.json") or {}).get("template") or {}).get("unchecked")
+                unchecked += u if isinstance(u, list) else []
+        if not files:
+            return None
+        return {"label": ", ".join(labels), "files": files, "unchecked": unchecked, "rule": self.TPL_RULE}
+
     def _late_judge(self, batch):
         """J2.b for a workflow proposed after the first plan (a fix, a replacement, a change's relay round or a reader's revision):
         it passes through the certainty and realization axis like a planned one. Its spec is the plan's entry for what it revises
@@ -11849,6 +12001,8 @@ class J2Run:
                 if how is not None:
                     wf["how"] = how
             add_workflow_agent(wf["id"])
+            if self.real is not None:      # P152 (D628): its atoms and its how are final, so its template's checks join them
+                self._attach_template(wf, w)
             wf["agent"] = NAMES[wf["id"]]
             self._supersede(wf, w.get("replaces"))
             self.workflows.append(wf)
@@ -12800,6 +12954,8 @@ class J2Run:
             states, checks = self._item_states(), self.goal["item_checks"]
             brief["items"] = [{"item": self._no(t), "text": t, "check": checks.get(t),
                                "status": (states.get(t) or {}).get("status", "not_built")} for t in self._owned_items(w)]
+        if (tpl := self._brief_template(w)) is not None:      # P152 (D628): its templates, only while J2_WORKFLOW_TEMPLATES is on
+            brief["template"] = tpl
         self.atom = (w.get("atoms") or [{}])[0].get("id")     # its AI calls are tagged with the atom they build
         return brief, max_calls, max_retries
 

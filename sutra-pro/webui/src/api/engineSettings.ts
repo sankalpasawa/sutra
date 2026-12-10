@@ -39,6 +39,10 @@ const FIELD_TEXT: Record<string, [string, string]> = {
     'Builders at the same time',
     'How many parts the team may build at once when they write different files (1 to 4); 1 builds one part at a time.',
   ],
+  workflow_templates: [
+    'Workflow templates',
+    'The planner writes the shape of every file a part writes, and code checks each file against it after every attempt.',
+  ],
   builder_timeout: ['Builder time limit (seconds)', 'A builder’s AI call that runs longer is stopped and tried once more; 0 means no limit.'],
   fixes: ['Fix pass', 'Let a run make a second pass to repair what the checks refused.'],
   usd_budget: [
