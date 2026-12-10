@@ -3252,11 +3252,6 @@ def output_def(kind):
     return _data_type(kind)
 
 
-def style_model():
-    """The model of the style guide a page's first builder writes (the template the page form names in types.json)."""
-    return j2_artifact_models.model_for(j2_types.style_guide(), None)
-
-
 # P69 (D488): a real run that can send outward. Pulse_slack_2's W-5 ran Pulse for real with send_digest: true; only the sandbox
 # blocking the keys stopped a message (F-8, found by Audit after the build). A read-only real run keeps D452: no dry run, no question.
 SEND_MARKS = ("chat.postMessage", "chat_postMessage", "smtplib", ".sendmail(", "send_message(", "messages().send(",
@@ -3528,70 +3523,6 @@ def doc_plan_data(kind):
             + "".join(f", or {parts[x]} for {x}" for x in big) + "; a workflow that writes several sections costs at least the sum; fixes with 'fix'. "
             + "".join(f"{x[0].upper() + x[1:]}. " for x in refs)
             + "Ids: " + "; ".join(f"{words(k)} {v}1, {v}2, ..." for k, v in ids.items()) + ".")
-
-
-# ---- the style guide: written by the first workflow that runs, followed by every workflow agent
-STYLE_FMT = ('{"palette": {"primary": hex, "secondary": hex, "accent": hex, "background": hex, "surface": hex, "text": hex, '
-             '"muted": hex}, "fonts": {"heading": css font-family, "body": css font-family, "google_fonts_url": '
-             'https://fonts.googleapis.com/... or null}, "spacing": {"unit": "8px", "section": "64px"}, "radius": "12px", '
-             '"buttons": {"primary": css declarations, "secondary": css declarations}, "card": css declarations, '
-             '"notes": str (one line: why this suits the business)}')
-HEX = re.compile(r"#(?:[0-9a-fA-F]{3}){1,2}")
-CSS_SAFE = re.compile(r'^[^<>{}"\\]*$')   # values only: nothing that can close a rule, a tag or an attribute
-CSS_VALUE = re.compile(r'^[^<>{}\\]*$')     # a style value inside <style>: quotes allowed in pairs (a font name)
-
-
-def css_value_ok(v):
-    """A style guide value that can't close the rule or the style element: no <, >, {, } or \\, quotes in pairs."""
-    return bool(CSS_VALUE.match(v)) and v.count('"') % 2 == 0
-
-
-def parse_style(raw):
-    """The style guide from a ```style block; ValueError with the reason when it can't be used."""
-    m = re.search(r"```style\s*(\{.*?\})\s*```", raw, re.S)
-    if not m:
-        raise ValueError("the reply has no ```style block with the style guide (you run first, so you write it)")
-    try:
-        g = json.loads(m.group(1))
-    except ValueError:
-        raise ValueError("the ```style block isn't valid JSON") from None
-    pal, fonts = g.get("palette") or {}, g.get("fonts") or {}
-    missing = [k for k in ("primary", "background", "text") if not HEX.fullmatch(str(pal.get(k) or ""))]
-    if missing:
-        raise ValueError(f"the style guide's palette needs hex colours for {', '.join(missing)}")
-    flat = [str(v) for v in list(pal.values()) + [fonts.get("heading"), fonts.get("body"), g.get("radius"),
-                                                  g.get("card")] + list((g.get("spacing") or {}).values())
-            + list((g.get("buttons") or {}).values()) if v]
-    if not fonts.get("heading") or not fonts.get("body") or not all(css_value_ok(v) for v in flat):
-        raise ValueError('the style guide needs heading and body fonts, and plain CSS values (no <, >, {, } or \\; '
-                         'quotes in pairs)')
-    url = str(fonts.get("google_fonts_url") or "")
-    fonts["google_fonts_url"] = url if url.startswith("https://fonts.googleapis.com/") and CSS_SAFE.match(url) else None
-    return g
-
-
-def style_css(g):
-    """Head tags for the style guide: CSS variables (--j2-primary, --j2-font-body, ...) and the .j2-btn,
-    .j2-btn-secondary and .j2-card classes every workflow agent uses."""
-    pal, fonts, sp = g["palette"], g["fonts"], g.get("spacing") or {}
-    var = "".join(f"--j2-{k}:{v};" for k, v in pal.items() if HEX.fullmatch(str(v)))
-    var += (f"--j2-font-heading:{fonts['heading']};--j2-font-body:{fonts['body']};--j2-space:{sp.get('unit', '8px')};"
-            f"--j2-section:{sp.get('section', '64px')};--j2-radius:{g.get('radius', '8px')};")
-    btn = g.get("buttons") or {}
-    link = f'<link rel="stylesheet" href="{html.escape(fonts["google_fonts_url"])}">' if fonts.get("google_fonts_url") else ""
-    return (link + "<style>:root{" + var + "}body{margin:0;font-family:var(--j2-font-body);color:var(--j2-text);"
-            "background:var(--j2-background)}h1,h2,h3,h4{font-family:var(--j2-font-heading)}"
-            f".j2-btn{{display:inline-block;{btn.get('primary', '')}}}.j2-btn-secondary{{display:inline-block;"
-            f"{btn.get('secondary', '')}}}.j2-card{{{g.get('card', '')}}}</style>")
-
-
-MOCK_STYLE = {"palette": {"primary": "#1f5f8b", "secondary": "#e8eef3", "accent": "#b4531a", "background": "#ffffff",
-                          "surface": "#f5f7f9", "text": "#1f2933", "muted": "#52606d"},
-              "fonts": {"heading": "Georgia, serif", "body": "system-ui, sans-serif", "google_fonts_url": None},
-              "spacing": {"unit": "8px", "section": "56px"}, "radius": "10px",
-              "buttons": {"primary": "background:#1f5f8b;color:#fff;padding:12px 20px;border-radius:10px;min-height:44px",
-                          "secondary": "background:#e8eef3;color:#1f2933;padding:12px 20px;border-radius:10px"},
-              "card": "background:#f5f7f9;border-radius:10px;padding:16px", "notes": "Calm, readable defaults (mock)"}
 
 
 # ---- the site file: one marked section per workflow agent, assembled by code
@@ -4273,7 +4204,7 @@ class J2Run:
         self.tpl_none = []      # P144 (D624): the workflows whose output type has no template, each with the reason
         self.tpl_similar = {}      # how similar each other business's templates were found to this run's (j2_template_lib.route)
         self.reused_from = None      # step 6: the run template whose folder files this run started from
-        self.style = None                              # the style guide, written by the first workflow that runs
+        self.style = None      # P149 (D627): a run made before D627 may hold a style guide (style.json, read back by rehydrate); no run writes one now
         self.run_tpl = None                            # J2_RUN_TEMPLATES=1: the run template this run started from (set_run_template)
         self.auto_pick = None                          # J2_AUTO_REUSE=1: the run templates scored after the first charter, and the one picked (_auto_reuse_pick)
         self.playbooks_used, self.playbook_saved = [], None
@@ -5011,7 +4942,6 @@ class J2Run:
                            "site_versions": len(self.sites),
                            "site_sections": [{"section": k, "owner": x["owner"], "workflow": x.get("workflow")}
                                              for k, x in self.sections.items()],
-                           "style_guide": self.style,
                            "rate_card": ({"prices": RATES, "rule": "a workflow costs the sum of its parts' prices; "
                                           "estimated_resources.money is ignored; list a part once per unit",
                                           "item_minimums": [{"item": self._no(c), "kind": item_kind(c, self.goal),
@@ -5074,8 +5004,8 @@ class J2Run:
         full context, so the mock goldens' prompts are unchanged."""
         s, w = json.loads(self.state(fn)), self._wf(fn) or {}
         keep = ("requester_brief", "requester_feedback", "requester_decisions") \
-            + (() if self.folder else ("site_sections", "style_guide")) \
-            + (() if self.doc else ("charter",))      # a folder build has no page sections and no style guide
+            + (() if self.folder else ("site_sections",)) \
+            + (() if self.doc else ("charter",))      # a folder build has no page sections
         fixes, found = {str(f) for f in w.get("fixes") or []}, {}
         for a in reversed(self.audits):      # each finding as Audit last wrote it
             for r in a["results"]:
@@ -9010,8 +8940,7 @@ class J2Run:
                   "44; code itself allows 24 for the cells or keys of a dense grid or keypad, 9 or more of one control "
                   "side by side). DESIGN RUBRIC: also add, as checks of these types, the rubric rules (R-1 to R-6) that apply to "
                   "the atom's section: tap-targets on every section that holds buttons, links or form fields (R-6); "
-                  "element-count of the classes the style guide gives buttons and cards (j2-btn, j2-card) when the "
-                  "section uses them (R-1); links-resolve for navigation (R-5). Never add a rubric check code can't run "
+                  "links-resolve for navigation (R-5). Never add a rubric check code can't run "
                   "(contrast, hierarchy, one main action): Audit checks those. Rules the validator enforces: each facts-present string is copied "
                   "exactly from the charter or the Requester's answers (it can't be found otherwise, so no invented "
                   "facts); prefer facts-present over counts for names, times, prices, numbers and emails. grep-count and "
@@ -12787,15 +12716,12 @@ class J2Run:
                 self.post("system", f"Warning: site v{len(self.sites)} is {len(prev):,} characters. {fn} sees only the "
                                     f"first {SITE_LIMIT:,}, so the end of the file may be lost.", warning=True)
             mine = self.sections.get(sid)
-            # Before any section is built, the first workflow that runs writes the style guide; every later agent
-            # follows it.
-            first = self.style is None and not self.doc      # a document has no style guide
 
             def mock():
                 board_extra = {**(self._mock_board_extra(w, attempt) if j2_board.enabled() else {}),
                                "item_status": self._built_status(w)}      # P30 (D433)
                 if art_model is not None:      # J2_ARTIFACT_SCHEMA=1: one JSON object, built from the charter only
-                    rep = self._mock_artifact(w, art_kind, art_sec, art_model, sid, first, board_extra)
+                    rep = self._mock_artifact(w, art_kind, art_sec, art_model, sid, board_extra)
                     if art_tpl is not None:      # the specialised template's own fields, from the need's facts only
                         rep["section"] = j2_template_lib.fill_mock(art_tpl, rep.get("section"),
                                                                    (self.tpl_cur or {}).get("need"))
@@ -12811,26 +12737,13 @@ class J2Run:
                                     "human_output": f"I built the {w['name']} section ({sid}) of the page.",
                                     "atom_human_output": "This adds a part of the page that visitors can read and use.",
                                     "next": "Coordination", **board_extra})
-                        + (f"\n```style\n{json.dumps(MOCK_STYLE)}\n```" if first else "")
                         + (f"\n```head\n{head}\n```" if head else "") + (f"\n```section\n{body}\n```" if body else ""))
-            style_task = ("\nYOU RUN FIRST, SO YOU ALSO WRITE THE STYLE GUIDE for this brief, before your section: "
-                          "palette, fonts, spacing, button and card styles that suit this business and its visitors, with "
-                          "readable contrast (WCAG AA) and buttons at least 44px tall. Code turns it into CSS variables "
-                          "(--j2-primary, --j2-font-body, --j2-radius, ...) and the classes j2-btn, j2-btn-secondary and "
-                          "j2-card; use them in your section." if first else
-                          f"\nSTYLE GUIDE (follow it exactly): {json.dumps(self.style, ensure_ascii=False)}\nUse its CSS "
-                          "variables (var(--j2-primary), var(--j2-font-heading), ...) and the classes j2-btn, "
-                          "j2-btn-secondary and j2-card. Don't add other colours or fonts.")
             # A failed check buys one more call than the envelope's model_call_limit, so all attempts can run.
             limit = max_calls + attempt - 1
 
             schema = None
             if art_model is not None:
                 extra = {}
-                if first:      # the first page builder also writes the style guide, so its reply carries the design
-                    extra["design"] = {k: v for k, v in
-                                       j2_artifact_models.transport_schema(style_model()).items()
-                                       if k != "$schema"}
                 extra["item_status"] = ITEM_STATUS_SCHEMA      # P30 (D433): the closed reply schema takes the builder's status
                 schema = j2_artifact_models.reply_schema(art_model, extra)
                 if art_sec_schema is not None:      # the library template's schema.json is the section the builder fills
@@ -12850,7 +12763,7 @@ class J2Run:
                 of line so a board Answer (item 3) can trigger a second pass within the same attempt: resuming A
                 (item 4) is just calling this again once self.board/self.given carry the answer, since _page_context
                 and _doc_prompt already read that state fresh on every call."""
-                got, raw, stop, guide, last_err = None, "", None, None, None
+                got, raw, stop, last_err = None, "", None, None
                 while got is None:
                     if w["calls_used"] >= limit:
                         stop = f"it used its envelope's model_call_limit ({limit})" + (f"; last problem: {last_err}"
@@ -12862,8 +12775,6 @@ class J2Run:
                                     'First line: a JSON object {"say": str (one short line reporting to @Coordination: '
                                     'what you changed; code runs your checks and reports them, so don\'t claim they pass), '
                                     '"human_output": str (1 to 3 plain sentences telling a person what you built; \"done.\" alone is rejected), "atom_human_output": str (1 or 2 plain sentences telling the Requester what this part created, in everyday words: no ids, no selectors, no \"units\"), "blocked_by": [str] (only when a check fails because of another workflow\'s work: the ids of those workflows, e.g. [\"W-2\"]; [] otherwise)' + ITEM_STATUS_FMT + ', "next": "Coordination", ' + (self.BOARD_FMT if j2_board.enabled() else '') + self.REASON + '}. '
-                                    + ('Then a ```style block with the style guide as JSON: ' + STYLE_FMT + '. ' if first
-                                       else '')
                                     + 'Then, '
                                     'only if your section needs page-head tags, a ```head block (meta, link, style or script '
                                     'tags only). Then a ```section block: your section\'s HTML only, no <html>, <head> or '
@@ -12874,7 +12785,7 @@ class J2Run:
                                     "between markers. Write the whole section each time; don't repeat other sections. Build "
                                     "only the done-when items your workflow covers and fix only its findings; other items "
                                     "belong to other workflows. After you write it, code runs every check in your work atoms' "
-                                    f"verification on the whole page ({MAX_CHECK_ATTEMPTS} attempts)." + style_task
+                                    f"verification on the whole page ({MAX_CHECK_ATTEMPTS} attempts)."
                                     + "\nDESIGN RUBRIC (Audit checks every section against it; follow it):\n"
                                     + "\n".join(f"{rid} {txt}" for rid, txt in self.out["rubric"][:6])
                                     + (f"\nYOUR SECTION NOW (last written by {mine['owner']}):\n```head\n{mine['head']}\n```\n"
@@ -12886,8 +12797,8 @@ class J2Run:
                                     + self._artifact_context(w)
                                     + self._page_context(w, prev)))
                     if art_model is not None:      # data, not markdown: one JSON object that follows the template
-                        fmt_task = (self._artifact_reply_format(art_model, first),
-                                    fmt_task[1] + self._artifact_task(art_kind, art_sec, art_model, first))
+                        fmt_task = (self._artifact_reply_format(art_model),
+                                    fmt_task[1] + self._artifact_task(art_kind, art_sec, art_model))
                     prov_err, timed_out = None, False
                     try:
                         raw = self.call(fn, *fmt_task, mock, max_tokens=16000, json_reply=False, schema=schema,
@@ -12903,14 +12814,11 @@ class J2Run:
                                 self._artifact_provider_fail(w, attempt, prov_err)
                             raise ValueError(prov_err)
                         if art_model is not None:      # J2_ARTIFACT_SCHEMA=1: data in, markdown rendered by code
-                            parts, guide = self._read_artifact(w, raw, art_kind, art_sec, art_model, sid, first,
-                                                               attempt)
+                            parts = self._read_artifact(w, raw, art_kind, art_sec, art_model, sid, attempt)
                         else:
                             parts = parse_doc(raw) if self.doc else parse_section(raw)
-                            guide = parse_style(raw) if first else None
-                        got = parts      # only once both parse: a missing style guide must be retried, not accepted
-                        w["last_check"] = ("style guide, " if first else "") + "usable section" + (" and head tags"
-                                                                                                   if got[0] else "")
+                        got = parts
+                        w["last_check"] = "usable section" + (" and head tags" if got[0] else "")
                     except ValueError as e:
                         last_err = w["last_check"] = str(e)
                         if w["retries_used"] >= max_retries:
@@ -12929,9 +12837,9 @@ class J2Run:
                     log["reply"] = {"say": meta.get("say"), "next": meta.get("next"), "check": w.get("last_check"),
                                     "head_chars": len(got[0]) if got else 0, "section_chars": len(got[1]) if got else 0}
                     log["reason"] = meta.get("reason") or (self.MOCK_REASON if llm.MOCK else None)
-                return got, raw, guide, meta, stop
+                return got, raw, meta, stop
 
-            got, raw, guide, meta, stop = one_call()
+            got, raw, meta, stop = one_call()
             if got is None:      # code writes the failure report, so the unusable reply isn't route-checked
                 self.write_lock = self.atom = None
                 w["status"] = "failed"
@@ -12944,16 +12852,10 @@ class J2Run:
             if j2_board.enabled() and isinstance(meta.get("question"), dict) and meta["question"].get("to"):
                 entry = self._ask_board(w, meta["question"], attempt)
                 if entry and entry["status"] == "answered":
-                    got2, raw2, guide2, meta2, stop2 = one_call()
+                    got2, raw2, meta2, stop2 = one_call()
                     if got2 is not None:      # keep the original reply if the resume reply can't be used
-                        got, raw, guide, meta, stop = got2, raw2, guide2, meta2, stop2
+                        got, raw, meta, stop = got2, raw2, meta2, stop2
             board_read = self._credit_board_used(meta) if j2_board.enabled() else []
-            if first:     # the style guide goes first in the head, so every section can use its variables and classes
-                self.style = guide
-                self.sections = {"style": {"owner": fn, "head": style_css(guide), "body": "", "workflow": "Style guide"},
-                                 **self.sections}
-                self.save("style.json", guide)
-                w["style_guide"] = True
             self.sections[sid] = {"owner": fn, "head": got[0], "body": got[1], "workflow": w["name"]}
             title = (self.goal or {}).get("site_name") or "Site"
             html_out = assemble_doc(title, self.sections, self.out["sections"], j2_types.asks_assumptions(self.output)) \
@@ -12967,8 +12869,6 @@ class J2Run:
             self.save("sections.json", self.sections)
             if art_model is not None:      # the data behind the document, beside it: <kind>.json, site/<kind>-vN.json
                 self._save_artifact_data(art_kind, len(self.sites))
-                if first:
-                    self._save_artifact_data("design", len(self.sites))
             failed = self._run_checks(w, attempt, html_out)
             if art_model is not None:      # J2_ARTIFACT_SCHEMA=1: shape, rules and render, each with its receipt
                 failed = self._artifact_receipts(w, attempt, art_kind, art_sec, art_model) + failed
@@ -13890,7 +13790,7 @@ class J2Run:
         """(prompt block, edges): the full text (head and body) of every section written by a workflow this one depends
         on (_dep_wfs, with the one it revises), each capped like a file. Files are ARTIFACTS YOU READ, its own section
         is YOUR SECTION NOW; neither is repeated. A section is read from its stage's sections map."""
-        parts, edges, seen = [], [], {w.get("section"), "style"}
+        parts, edges, seen = [], [], {w.get("section")}
         current = {x["id"] for x in self.workflows}
         for d in self._dep_wfs(w, revised=True):
             sid = d.get("section")
@@ -14293,7 +14193,7 @@ class J2Run:
         for r in failed:
             name = str(r.get("target") or "").lstrip("#.")
             for k, x in self.sections.items():
-                if k not in (sid, "style") and name and re.search(rf"""(?:id=["']{re.escape(name)}["']|class=["'][^"']*\b"""
+                if k != sid and name and re.search(rf"""(?:id=["']{re.escape(name)}["']|class=["'][^"']*\b"""
                                                                   rf"""{re.escape(name)}\b)""", x.get("body") or ""):
                     o = self._wf(str(x["owner"]).split()[0])
                     a = ((o or {}).get("atoms") or [{}])[0].get("id")
@@ -14475,13 +14375,6 @@ class J2Run:
             self._run_tpl_decided(w, first, rec)
         self.tpl_routes[wid] = (t, rec, need)
         self.tpl_decisions.append(rec)
-        if is_page(kind) and self.style is None and not self.doc and not tools and j2_types.style_guide():      # P144 (D624): the tools path writes no style guide in a reply
-            gd = j2_template_lib.generic(j2_types.style_guide(), "Style guide")
-            self.tpl_decisions.append({"run": run_id, "t": rec["t"], "workflow": wid, "atom": aid,
-                                       "artifact": j2_types.style_guide(), "section": "Style guide", "action": "generic",
-                                       "template": gd.name, "version": gd.version, "kind": "generic", "score": None,
-                                       "rule": "-", "reason": "the style guide is written inside the first page "
-                                                              "builder's reply, so it keeps the generic template"})
         for d in self.tpl_decisions[-2:]:      # the run keeps its own copy of each template it used (once per version)
             if "saved" not in d:
                 try:
@@ -14571,7 +14464,7 @@ class J2Run:
         return {k: rec.get(k) for k in ("template", "version", "kind", "action")}
 
     # ---- J2_ARTIFACT_SCHEMA=1 (artifact-schema/1): the data a builder sends, and the three layers code runs on it
-    def _artifact_reply_format(self, model, first):
+    def _artifact_reply_format(self, model):
         """The reply format for a builder that answers with data (J2_ARTIFACT_SCHEMA=1): one JSON object, no fenced
         blocks. The schema goes with the call, so this only says what the object is."""
         fields = ['"reason": str (one short sentence: why you decided this)',
@@ -14585,13 +14478,10 @@ class J2Run:
                   f'"section": the {model.template()} object for your section only']
         if j2_board.enabled():
             fields.append('"question": null|{"to": str, "about": str, "text": str}, "board_used": null|[str]')
-        if first:
-            fields.append(f'"design": the {style_model().template()} object (you run first, so you write '
-                          'the style guide)')
         return ("Answer with one JSON object only, following the schema you were given exactly: {" + ", ".join(fields)
                 + "}. No markdown, no fenced blocks, no headings: code renders the document from your data.")
 
-    def _artifact_task(self, kind, section, model, first):
+    def _artifact_task(self, kind, section, model):
         """What the builder is told about its template: the section it fills in and the rules code will check on the
         data (the ids, the references and the enum values the readers already enforce)."""
         conds = j2_artifact_models.section_conditions(kind, section)
@@ -14599,13 +14489,10 @@ class J2Run:
                 "code writes the heading and the markdown, so write no heading and no markdown. Ids run in order "
                 "(G1, G2, ...; R1, R2, ...; C1, C2, ...; S1, S2, ...), every id you name in covers, goals or "
                 "implements must exist, and every fact comes from the charter or an earlier document"
-                + (f". Code checks it against {', '.join(conds)} as before." if conds else ".")
-                + (f"\nYou also send the style guide as \"design\" ({style_model().template()}): "
-                   "palette hex colours, heading and body fonts, spacing, radius, button and card CSS." if first
-                   else ""))
+                + (f". Code checks it against {', '.join(conds)} as before." if conds else "."))
 
-    def _read_artifact(self, w, raw, kind, section, model, sid, first, attempt):
-        """((head, body), style guide) from a builder's structured reply: the shape is validated against the section's
+    def _read_artifact(self, w, raw, kind, section, model, sid, attempt):
+        """(head, body) from a builder's structured reply: the shape is validated against the section's
         model with the full rules, and code renders the markdown (or takes the section's html). A reply that doesn't
         follow the model raises ValueError with Pydantic's own words, so the existing retry path handles it."""
         aid = (w.get("atoms") or [{}])[0].get("id")
@@ -14634,27 +14521,9 @@ class J2Run:
             got = obj.model_dump(by_alias=True)
         self.art_data.setdefault(kind, {})[section] = got
         state["data"] = got
-        guide = None
-        if first:      # the first page builder also writes the style guide, as the design template
-            d, derrs = j2_artifact_models.validate(style_model(), reply.get("design"))
-            if derrs:
-                state["schema_errors"] = derrs
-                state["schema_ok"] = False
-                self._artifact_layer_fail(w, attempt, style_model().template(), derrs)
-                raise ValueError(f"the style guide doesn't follow {style_model().template()}: "
-                                 + "; ".join(derrs))
-            dd = d.model_dump(by_alias=True)
-            dbad = j2_rules.failures(j2_rules.run_rules("design", "Style guide", dd, {}))
-            if dbad:
-                state["schema_errors"], state["schema_ok"] = dbad, False
-                self._artifact_layer_fail(w, attempt, style_model().template(), dbad)
-                raise ValueError(f"the style guide doesn't follow {style_model().template()}: "
-                                 + "; ".join(dbad))
-            guide = j2_artifact_models.style_from_design(dd)
-            self.art_data.setdefault("design", {})["Style guide"] = dd
         if is_page(kind):
             state["rendered"] = True
-            return (got.get("head") or "", got.get("html") or ""), guide
+            return (got.get("head") or "", got.get("html") or "")
         body = j2_artifact_models.render_section(kind, section, got)
         if not body:
             state["schema_errors"] = [f"section: no renderer for {kind} {section!r}"]
@@ -14662,7 +14531,7 @@ class J2Run:
             raise ValueError(f"code cannot render {kind} {section!r}; the section name must be one of "
                              + ", ".join(j2_types.sections(kind)))
         state["rendered"] = True
-        return ("", body), guide
+        return ("", body)
 
     def _artifact_docs(self, kind):
         """What the rules may check a reference against: this document's data as the run has recorded it so far, and
@@ -14768,7 +14637,7 @@ class J2Run:
         with open(os.path.join(self.dir, "site", f"{kind}-v{version}.json"), "w", encoding="utf-8") as f:
             json.dump(rec, f, indent=2, ensure_ascii=False)
 
-    def _mock_artifact(self, w, kind, section, model, sid, first, board_extra):
+    def _mock_artifact(self, w, kind, section, model, sid, board_extra):
         """Mock only: the structured reply a scripted builder sends, built from the charter only - the
         same facts the scripted markdown carries, as data. No fact is invented here."""
         sec = {}
@@ -14790,11 +14659,6 @@ class J2Run:
                                + ("document." if self.doc else "page."),
                "atom_human_output": "This adds a part readers can use.", "next": "Coordination",
                "section": sec, **board_extra}
-        if first:
-            out["design"] = {"palette": dict(MOCK_STYLE["palette"]), "fonts": dict(MOCK_STYLE["fonts"]),
-                             "spacing": dict(MOCK_STYLE["spacing"]), "radius": MOCK_STYLE["radius"],
-                             "buttons": dict(MOCK_STYLE["buttons"]), "card": MOCK_STYLE["card"],
-                             "notes": MOCK_STYLE["notes"]}
         return out
 
     def _receipt(self, a, c, attempt, res, **extra):
@@ -15184,7 +15048,7 @@ class J2Run:
                       f"use BLOCKED_BY_EVIDENCE only for what neither it nor the code can show): {json.dumps(mech)}\n"
                       f"NECESSARY CONDITIONS (checked by code on the page; evidence; {WARN_NOTE}): {json.dumps(conds, ensure_ascii=False)}\n"
                       f"DESIGN AND USABILITY RUBRIC (judge each item; a failing item is a normal finding): "
-                      f"{json.dumps(dict(self.out['rubric']), ensure_ascii=False)}\nSTYLE GUIDE: {json.dumps(self.style, ensure_ascii=False)}"
+                      f"{json.dumps(dict(self.out['rubric']), ensure_ascii=False)}"
                       f"\nDESIGN MEASUREMENTS (code, both widths): {json.dumps(mech.get('design'), ensure_ascii=False)}\n"
                       f"MEASURED PROBLEMS (code; you can't PASS these items): {json.dumps(measured, ensure_ascii=False)}\n"
                       + ("SCREENSHOT ATTACHED: the first screen at 360px (left) and 1280px (right). Judge R-1 to R-5 on "

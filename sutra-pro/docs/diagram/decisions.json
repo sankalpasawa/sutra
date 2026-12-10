@@ -2860,5 +2860,10 @@
   "id": "D626",
   "label": "builders of one turn build together in waves; graph.json per run (P147, P148)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D627",
+  "label": "no style guide: a shared look is a workflow (P149)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

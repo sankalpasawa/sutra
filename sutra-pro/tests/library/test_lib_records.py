@@ -474,8 +474,10 @@ def test_conflicts_and_conditions_are_checked_row_by_row(golden):
     assert rejected("conditions.json", mutated(first(run, "conditions.json"), 0, "id", "n1")).violations
 
 
-def test_style_json_is_the_design_style_guide(golden):
-    style = first(golden["site"] / "run", "style.json")
+def test_style_json_is_the_design_style_guide():
+    # D627: no run writes a style guide now; a run made before may hold one, and it is still checked as data
+    style = {"palette": {"primary": "#1f5f8b", "background": "#ffffff", "text": "#1f2933"},
+             "fonts": {"heading": "Georgia, serif", "body": "system-ui, sans-serif", "google_fonts_url": None}, "radius": "10px"}
     assert R.gate_record("style.json", style, mode="strict").family == "run_file.object"        # a type's style guide is data (D171)
     assert rejected("style.json", ["not", "an", "object"]).violations
 

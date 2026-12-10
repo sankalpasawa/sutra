@@ -74,11 +74,11 @@ def test_a_pages_format_is_what_it_was(j2, run_of):
 
 
 # ---- 5. a folder builder's state
-def test_a_folder_builders_state_has_no_page_sections_and_no_style_guide(j2ft, j2, run_of):
+def test_a_folder_builders_state_has_no_page_sections_and_no_style_guide(j2ft, j2, run_of):      # D627: no builder state has a style guide
     state = json.loads(run_of(j2ft, FT).builder_state("W-1 Builder"))
     assert "site_sections" not in state and "style_guide" not in state and "charter" in state and "requester_brief" in state
     page = json.loads(run_of(j2, "website").builder_state("W-1 Builder"))
-    assert "site_sections" in page and "style_guide" in page and "charter" in page
+    assert "site_sections" in page and "style_guide" not in page and "charter" in page
 
 
 def test_a_folders_plan_rules_say_how_a_path_is_written(j2ft, j2, run_of):
