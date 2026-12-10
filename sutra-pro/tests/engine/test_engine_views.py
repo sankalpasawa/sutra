@@ -1577,6 +1577,7 @@ def test_doc_and_view_serve_the_files_the_artifact_list_names_as_readable_pages(
         assert (r.code, r.ctype) == (200, "text/html") and nothing in r.body and "<pre" not in r.body, bad
 
 
+@pytest.mark.writes_undeclared_keys      # D622: a hand-made goal.json that holds one planted key, to show the view escapes it
 def test_view_shows_an_image_inline_escapes_text_and_renders_markdown(w, tmp_path):
     copy = tmp_path / "runs" / SITE_ID
     shutil.copytree(w.runs_dir / SITE_ID, copy)

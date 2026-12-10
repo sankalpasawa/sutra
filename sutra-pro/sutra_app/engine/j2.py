@@ -321,6 +321,10 @@ ENVELOPE_DEFAULTS = {"model_call_limit": 2, "retry_limit": 1}   # used only when
 
 
 from sutra_app.library.goal import MAX_ITEM_CHARS as ITEM_MAX      # P119 (D599): the library's one limit for a done-when item and every copy of it, read here, not repeated
+from sutra_app.library.goal import GoalDraft      # P119 (D599, D622): the models whose bounds a text the model writes into a record is cut to (text_limit reads them)
+from sutra_app.library.evaluation import Finding, RubricResult
+from sutra_app.library.workflow import RegisteredWorkflow
+from sutra_app.library.types import text_limit
 
 
 def cap_item(text, limit=ITEM_MAX):
@@ -354,6 +358,28 @@ def cap_items(items, limit=ITEM_MAX):
         new[i] = t
         seen.add(t)
     return new, cut
+
+
+def fit_text(row, model, *fields):
+    """P119 (D599, D622): the texts of `row` (a dict) that a library `model` bounds, cut to that bound with `cap_item` (a field may hold one text or a list of
+    texts; the bound is `text_limit`, read from the model, never a number here). Returns the names of the fields it cut. A text within its bound, a field the
+    row lacks and a field the model does not bound are left alone."""
+    cut = []
+    for name in fields:
+        limit, value = text_limit(model, name), row.get(name)
+        if limit is None:
+            continue
+        if isinstance(value, str) and len(value) > limit:
+            row[name] = cap_item(value, limit)
+            cut.append(name)
+        elif isinstance(value, list) and any(isinstance(t, str) and len(t) > limit for t in value):
+            row[name] = [cap_item(t, limit) for t in value]
+            cut.append(name)
+    return cut
+
+
+# A registered workflow's purpose is also its goal_gap in the library's record (registered_from_j2), which is the shorter bound.
+PURPOSE_MAX = min(text_limit(RegisteredWorkflow, "purpose"), text_limit(RegisteredWorkflow, "goal_gap"))      # P119 (D599, D622)
 
 
 def as_int(x, default=0):
@@ -7501,6 +7527,8 @@ class J2Run:
         goal["done_when"], cut = cap_items(goal["done_when"])      # P119 (D599): one text per item, whatever copies it later
         if cut:
             self._event("identity", "item_capped", f"done-when item(s) {', '.join(str(i + 1) for i in cut)} cut to {ITEM_MAX} characters")
+        if cut_text := fit_text(goal, GoalDraft, "statement", "audience", "standards", "rules"):      # P119 (D599, D622): the charter's other texts, to the library's bound for each
+            self._event("identity", "item_capped", f"charter text cut to the library's limit: {', '.join(cut_text)}")
         bad = self._fact_problems(goal, change)
         if bad:
             why = (f"charter facts not found in the brief or the Requester's answers: {bad}; each fact must be copied "
@@ -11220,7 +11248,7 @@ class J2Run:
             wf = {"id": self._next_wf_id(name, plan_ix), "proposal_id": w.get("id"), "name": w.get("name", "workflow"),
                   "covers": [self._no_at(i) for i in self._covers(w)], "fixes": [str(f) for f in w.get("fixes") or []],
                   "covers_text": [((self.goal or {}).get("done_when") or [])[i - 1] for i in self._covers(w)],
-                  "purpose": w.get("purpose") or w.get("goal_gap", ""), "cost": c, "estimate": w.get("estimate", wf_cost(w)),
+                  "purpose": cap_item(w.get("purpose") or w.get("goal_gap", ""), PURPOSE_MAX), "cost": c, "estimate": w.get("estimate", wf_cost(w)),
                   "envelope": env, "charged": True, "calls_used": 0, "retries_used": 0, "outputs": w.get("outputs"),
                   "completion_check": w.get("completion_check", ""), "dependencies": w.get("dependencies") or [],
                   "status": "registered", "cycle": self.cycle, "kind": w.get("kind")}
@@ -11410,6 +11438,8 @@ class J2Run:
         """P54 (D470): the finding's criterion becomes a done-when item that only wf's real run decides; saved and said in one
         line. Its number."""
         g, t = self.goal, cap_item(str(f["criterion"]).strip())      # P119 (D599)
+        if t != str(f["criterion"]).strip():      # P119 (D599, D622): cut once, where it becomes an item, and said once
+            self._event("validator", "item_capped", f"item from {f['id']} cut to {ITEM_MAX} characters")
         g["done_when"] = list(g.get("done_when") or []) + [t]
         n = self._no(t)
         if "item_checks" in g:      # a charter without item_checks has none to add to
@@ -14575,6 +14605,10 @@ class J2Run:
             mech.setdefault("not_run", {}).update(waiting)
         self._flag_unpaid(results)
         rubric = self._audit_rubric(r.get("rubric") or [], measured, self.out["rubric"])
+        cut_text = [f"{x.get('id')} {n}" for x in results + extras for n in fit_text(x, Finding, "criterion", "note", "needs_requester_fact")] \
+            + [f"{x.get('id')} {n}" for x in rubric for n in fit_text(x, RubricResult, "criterion", "note")]      # P119 (D599, D622)
+        if cut_text:
+            self._event("audit", "item_capped", f"text cut to the library's limit: {', '.join(cut_text)}")
         audit = {"cycle": self.cycle, "version": len(self.sites), "results": results, "extra_issues": extras,
                  "rubric": rubric, "mechanical": mech, "screenshot": os.path.relpath(shot, self.dir) if shot else None,
                  "all_pass": bool(results) and all(x.get("pass") for x in results + rubric)

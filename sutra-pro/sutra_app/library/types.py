@@ -14,8 +14,9 @@ Patterns are written with `[0-9]` (never `\\d`, which also matches non-ASCII dig
 import hashlib
 import math
 import re
+import types as _types
 from types import MappingProxyType
-from typing import Annotated, Any, Literal, Self
+from typing import Annotated, Any, Literal, Self, Union, get_args, get_origin
 
 from pydantic import AfterValidator, Field, JsonValue, StringConstraints, ValidationError, model_validator
 
@@ -27,7 +28,7 @@ __all__ = [
     "FINDING_ID_RE", "EDGE_ID_RE", "NODE_ID_PATTERN", "WORKFLOW_ID_PATTERN", "ATOM_ID_PATTERN", "CHANGE_ID_PATTERN",
     "REF_PATTERN", "TARGET_PATTERN", "FINDING_ID_PATTERN", "EDGE_ID_PATTERN", "IdError", "function_node_id",
     "atom_sid", "function_atom_id", "overhead_atom_id", "Violation", "DomainEvent", "violation", "clip",
-    "violations_from_validation_error", "MAX_VIOLATIONS", "EVENT_DATA_KEYS",
+    "violations_from_validation_error", "MAX_VIOLATIONS", "EVENT_DATA_KEYS", "text_limit",
 ]
 
 FUNCTIONS = ("identity", "adaptation", "priority", "coordination", "audit")      # J2:100, the order J2 lists them
@@ -146,6 +147,37 @@ def overhead_atom_id(owner_ref: str) -> str:
     """The accounting key of a model call made outside any function turn: the run id for engine calls, "req-<id>" for
     the chat agent. The same owner always gets the same key; it names no `atoms` row and no card."""
     return function_atom_id(atom_sid(_need_text("owner_ref", owner_ref), "overhead"), 1)
+
+
+# ---- the limit of a text, read from the model ---------------------------------------------------------------------
+
+def _max_chars(metadata: Any) -> int | None:
+    for item in metadata:
+        found = getattr(item, "max_length", None)         # StringConstraints (pydantic) and MaxLen (annotated-types)
+        if isinstance(found, int) and not isinstance(found, bool):
+            return found
+    return None
+
+
+def _walk(tp: Any) -> int | None:
+    origin = get_origin(tp)
+    if origin is Annotated:
+        base = get_args(tp)[0]
+        found = _max_chars(tp.__metadata__) if base is str else None      # the length of a list is not the length of a text
+        return found if found is not None else _walk(base)
+    if origin in (list, tuple, Union, _types.UnionType):
+        return next((n for n in (_walk(a) for a in get_args(tp) if a is not type(None)) if n is not None), None)
+    return None
+
+
+def text_limit(model: Any, field: str) -> int | None:
+    """The most characters one text of `field` of a library model may have (for a list of texts: one item), read from the model's own constraints, or None
+    when it has no bound. A writer that must keep a text inside a record asks the model and repeats no number, so the bound has one home (D599, D622)."""
+    info = model.model_fields[field]
+    found = _walk(info.annotation)
+    if found is None and (info.annotation is str or info.annotation in (str | None,)):
+        found = _max_chars(info.metadata)
+    return found
 
 
 # ---- violations and events ----------------------------------------------------------------------------------------

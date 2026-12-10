@@ -2767,6 +2767,16 @@
   "anchor": "band:DEPARTMENT RUNTIME"
  },
  {
+  "id": "D598",
+  "label": "a built workflow whose checks failed is marked, not announced as done (D598)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D599",
+  "label": "records match the engine: a plan workflow names what it writes and serves, a done-when item is at most 600 characters at entry (D599)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
   "id": "D600",
   "label": "a step's credits end without a raise card (D320b); behaviour pinned by SUT-61 tests (D600)",
   "anchor": null
@@ -2780,7 +2790,7 @@
   "id": "D602",
   "label": "Audit reads a folder up to its model's room, not 150,000 (P125)",
   "anchor": "band:DEPARTMENT RUNTIME"
-},
+ },
  {
   "id": "D603",
   "label": "a real-data job is never a plain build; what only real data shows ends open after the real runs (D603)",
@@ -2802,16 +2812,6 @@
   "anchor": null
  },
  {
-  "id": "D599",
-  "label": "records match the engine: a plan workflow names what it writes and serves, a done-when item is at most 600 characters at entry (D599)",
-  "anchor": "band:DEPARTMENT RUNTIME"
- },
- {
-  "id": "D598",
-  "label": "a built workflow whose checks failed is marked, not announced as done (D598)",
-  "anchor": "band:DEPARTMENT RUNTIME"
- },
- {
   "id": "D613",
   "label": "a build whose own checks failed is not given its real run (P135)",
   "anchor": "band:DEPARTMENT RUNTIME"
@@ -2820,5 +2820,15 @@
   "id": "D614",
   "label": "one rule for settled: done and not flagged (P136)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D622",
+  "label": "records round three: every file is checked, the models declare what is written, a model's long text is cut at the library's bound (P119, D622)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D623",
+  "label": "next run shows `auto` for a pin the registry does not know (D623, amends D591)",
+  "anchor": null
  }
 ]

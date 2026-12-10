@@ -77,6 +77,18 @@ def test_next_run_layers_the_files_and_the_start_pages_choice_and_effective_does
     assert api.client.get(URL + "?dept=sales").json()["next_run"] == {"output": "website"}, "another team's page is not read"
 
 
+def test_a_pin_of_a_type_this_version_does_not_have_is_shown_as_auto_in_next_run_because_the_host_drops_it(api):
+    """D623 (second review of 0.17.4, D591): the host drops a stored pin the registry does not know and the planner chooses, but the page was shown the pin, a choice that is
+    not in force. `next_run` says what the next run would do; `effective` keeps what the files say (a stored file is never rewritten)."""
+    api.web.write_text(json.dumps({"output": "a_type_nobody_registered"}))
+    body = api.client.get(URL + "?dept=web").json()
+    assert body["next_run"] == {"output": "auto"} and body["effective"]["output"] == "a_type_nobody_registered"
+    api.web.write_text(json.dumps({"output": "website"}))
+    assert api.client.get(URL + "?dept=web").json()["next_run"] == {"output": "website"}, "a type the registry has is still a choice"
+    ctxmod.write_page(api.data, "web", next_settings={"J2_OUTPUT": "another_missing_type"})
+    assert api.client.get(URL + "?dept=web").json()["next_run"] == {"output": "auto"}, "the start page's own pick is read the same way"
+
+
 def test_a_reload_of_the_start_page_shows_the_choice_it_made_through_post_output(api):
     assert api.client.post("/api/output?dept=web", json={"type": "website"}, headers=TOKEN).json() == {"ok": True, "output": "website"}
     assert api.client.get(URL + "?dept=web").json()["next_run"] == {"output": "website"}
