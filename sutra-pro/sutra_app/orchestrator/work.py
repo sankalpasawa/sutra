@@ -259,7 +259,7 @@ class WorkService:
         stuck = [s for s in steps if s["state"] in ("failed", "cancelled", "expired") and s["why"]]
         for s in stuck[:3]:
             lines.append(f"{s['name']} got stuck: {s['why']}")
-        if project["stop_reason"] and status in ("stopped", "failed", "done_with_open_items", "done"):
+        if project["stop_reason"] and status in PROJECT_FINAL:
             lines.append(f"Why: {project['stop_reason']}")
         return {"project_id": project_id, "title": project["title"], "status": status, "status_word": STATUS_WORDS.get(status, status), "calls": calls, "usd": round(usd, 6) if calls and usd else None,
                 "minutes": minutes, "steps": steps, "questions": int(asked["n"] or 0), "answered_by_sutra": int(asked["by_rule"] or 0), "scope_notices": int(sum(scope.values())), "retries": retries,

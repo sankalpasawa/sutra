@@ -83,8 +83,14 @@ def settings_view(data_dir, dept_id: Optional[str]) -> dict:
     body["effective_flags"] = asdict(effective.effective())          # J2 sync 6 (D178): the reuse flags after J2's implications; `effective` keeps what is stored
     body["output_types"] = output_types()
     if dept_id:
-        body["next_run"] = {"output": effective_settings(data_dir, dept_id).output}
+        body["next_run"] = {"output": _next_output(effective_settings(data_dir, dept_id).output)}
     return body
+
+
+def _next_output(chosen: str) -> str:
+    """What the next run would really make: a pin the engine's own registry does not know is dropped at the start and the planner chooses (D591), so a stored pin of a
+    type this version no longer has is shown as `auto`, not as a choice that is not in force (D623). `effective` keeps what the files say."""
+    return chosen if chosen == "auto" or chosen in _types().names() else "auto"
 
 
 def _types():

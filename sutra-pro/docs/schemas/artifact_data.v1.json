@@ -5,10 +5,38 @@
   "additionalProperties": false,
   "description": "<kind>.json and site/<kind>-vN.json: the data beside a document, written by code from what the builders sent\n(J2 `_save_artifact_data`). `schema` is checked and not stored (a field of that name would need an alias that is not a\nPython keyword, design rule 7); `to_json()` puts it back. The kind is a name by shape and each section is a bounded\nJSON object: which sections a type has, and their fields, are the type's template in J2's data (D171), not code here.",
   "properties": {
+    "agent_views": {
+      "anyOf": [
+        {
+          "maxLength": 80,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Agent Views"
+    },
     "artifact": {
       "pattern": "^[a-z][a-z0-9_]{1,40}$",
       "title": "Artifact",
       "type": "string"
+    },
+    "model": {
+      "anyOf": [
+        {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Model"
     },
     "sections": {
       "additionalProperties": {
@@ -30,6 +58,41 @@
       "minLength": 1,
       "title": "Template",
       "type": "string"
+    },
+    "valid": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Valid"
+    },
+    "validation": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "additionalProperties": {
+              "$ref": "#/$defs/JsonValue"
+            },
+            "type": "object"
+          },
+          "maxProperties": 40,
+          "propertyNames": {
+            "maxLength": 80,
+            "minLength": 1
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Validation"
     },
     "version": {
       "maximum": 999999,

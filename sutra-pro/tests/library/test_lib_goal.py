@@ -82,7 +82,7 @@ def test_a_question_has_text_and_up_to_four_options():
     ({"question": "q" * 401}, "question", "string_too_long"),
     ({"question": "q", "options": ["o" * 301]}, "options.0", "string_too_long"),
     ({"question": "q", "options": [""]}, "options.0", "string_too_short"),
-    ({"question": "q", "budget": [1]}, "budget", "extra_forbidden"),
+    ({"question": "q", "weight": [1]}, "weight", "extra_forbidden"),      # D622: `budget` was the sample of an undeclared key here, and the engine writes it in dollar mode, so the library declares it now
 ])
 def test_a_question_refuses(data, where, code):
     assert (where, code) in problems(Question, data)

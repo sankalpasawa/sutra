@@ -16,6 +16,8 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.writes_undeclared_keys      # D622: these tests extract the pinned J2 tree, whose own run folders hold the prototype's keys (not this engine's writing)
+
 REPO = Path(__file__).resolve().parents[2]
 ENGINE = REPO / "sutra_app" / "engine"
 MD = ENGINE / "VENDORED.md"
