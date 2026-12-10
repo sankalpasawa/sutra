@@ -1422,11 +1422,14 @@ def test_p22_a_running_workflow_that_covers_the_item_cant_be_replaced_and_the_re
     assert run.turn == "identity" and run.handoff["kind"] == "limit" and "can't be superseded" in run.handoff["reason"]
 
 
-def test_p22_the_real_run_workflow_covering_its_own_item_keeps_the_old_message(sort_run):
+def test_p22_the_real_run_workflow_covering_its_own_item_has_it_taken_out_of_covers_by_code(sort_run):
+    """D632 (P156) amends D246 for a row's own real-run item: code takes it out of covers and says so, no refusal."""
     make, real = sort_run
     script = sort_proposals(real, fix=True)[0]
-    reg, refused, _ = make()._register([{**script, "covers": [1, 3], "parts": ["agent_file"] * 2}])
-    assert not reg and "so no workflow covers it: take it out of covers and keep it in real_run checks" in refused[0]
+    run = make()
+    reg, refused, _ = run._register([{**script, "covers": [1, 3], "parts": ["agent_file"] * 2}])
+    assert reg and not refused and reg[0]["covers"] == [1] and reg[0]["real_run"]["checks"] == [3], refused
+    assert run.autofixes[-1]["kind"] == "real_run_covers"
 
 
 @pytest.mark.parametrize("checks, why", [([9], "real_run checks item 9, which is not a done-when item"),
@@ -3853,7 +3856,7 @@ def test_p35_the_proposal_rules_ask_for_expect(j2ft, tmp_path, monkeypatch):
     assert run.out.get("test_runner") and j2ft.llm.tools_on()
     # P41 (D446) appends its environment rule right after this one and P46 (D452) its internet rule after that
     assert run.ATOM_RULES.endswith(j2ft.REAL_RUN_EXPECT_RULE + j2ft.REAL_RUN_ENV_RULE + j2ft.REAL_RUN_NET_RULE + j2ft.REAL_RUN_SEND_RULE
-                                   + j2ft.REAL_DATA_PLAN_RULE + j2ft.REAL_DATA_RUN_LINE) \
+                                   + j2ft.REAL_DATA_PLAN_RULE + j2ft.REAL_DATA_RUN_LINE + j2ft.REAL_RUN_FORM_RULE) \
         and '"expect"' in j2ft.REAL_RUN_EXPECT_RULE      # D488 (P69): the send rule last of them; P126 (D603): the real-data rules last of all
     assert "file paths or globs" in j2ft.REAL_RUN_EXPECT_RULE and "never a folder" in j2ft.REAL_RUN_EXPECT_RULE
     assert j2ft.REAL_RUN_EXPECT_RULE.count("An output the command names: by exact path, never by glob; a glob only for names not "
@@ -4213,7 +4216,7 @@ def test_p41_rule_joins_atom_rules_with_tools_and_runner(j2ft, tmp_path, monkeyp
     run._apply_output(FT)
     assert run.out.get("test_runner") and j2ft.llm.tools_on()
     assert run.ATOM_RULES.endswith(j2ft.REAL_RUN_EXPECT_RULE + j2ft.REAL_RUN_ENV_RULE + j2ft.REAL_RUN_NET_RULE + j2ft.REAL_RUN_SEND_RULE
-                                   + j2ft.REAL_DATA_PLAN_RULE + j2ft.REAL_DATA_RUN_LINE)      # P46 (D452); D488 (P69); P126 (D603): last of all
+                                   + j2ft.REAL_DATA_PLAN_RULE + j2ft.REAL_DATA_RUN_LINE + j2ft.REAL_RUN_FORM_RULE)      # P46 (D452); D488 (P69); P126 (D603); P156 (D632): last of all
     rule = j2ft.REAL_RUN_ENV_RULE
     assert '"settings"' in rule and '"secret_files"' in rule and "placeholder" not in rule and "NODE_OPTIONS" in rule      # D452
     monkeypatch.setenv("J2_AGENT_TOOLS", "0")
@@ -5380,7 +5383,7 @@ def test_p46_rules_join_with_tools_and_runner(j2ft, tmp_path, monkeypatch):
     run._apply_output(FT)
     assert run.out.get("test_runner") and j2ft.llm.tools_on()
     assert run.ATOM_RULES.endswith(j2ft.REAL_RUN_ENV_RULE + rule + j2ft.REAL_RUN_SEND_RULE
-                                   + j2ft.REAL_DATA_PLAN_RULE + j2ft.REAL_DATA_RUN_LINE)      # D488 (P69): the send rule last of them; P126 (D603): last of all
+                                   + j2ft.REAL_DATA_PLAN_RULE + j2ft.REAL_DATA_RUN_LINE + j2ft.REAL_RUN_FORM_RULE)      # D488 (P69): the send rule last of them; P126 (D603); P156 (D632): last of all
     monkeypatch.setenv("J2_AGENT_TOOLS", "0")
     run._apply_output(FT)
     assert rule not in run.ATOM_RULES
@@ -7401,15 +7404,16 @@ def pair(run, **kw):
     return [digest_row(id="w", name="w", covers=[2], dependencies=["x"]), x, digest_row(id="y", name="y", covers=[3])]
 
 
-def test_p123_a_proposal_that_depends_on_a_refused_batch_mate_is_refused_with_it(inbox_run):
+def test_p123_a_proposal_that_depends_on_a_refused_batch_mate_is_held_until_it_registers(inbox_run):
+    """D632 (P156) amends D601: a row refused only for a dependency an edit can fix is held, not refused."""
     run = inbox_run
     reg, refused, _ = run._register(pair(run))      # W is listed before X: the order does not decide it
     assert [w["name"] for w in reg] == ["y"]
-    assert [x["workflow"] for x in run.rejections] == ["x", "w"]      # X first: what a row depends on is checked before it
-    w = run.rejections[1]
-    assert w["key"] == ["dependency_refused", "missing"]      # and the rule that refused X, so a refusal for money or scope can be told from one an edit settles
-    assert w["reason"] == ("it depends on 'x', which was refused in this same proposal (required field(s) missing: completion_check); "
-                           "a workflow cannot wait for work that will not exist: fix it and send both again, or take the dependency out")
+    assert [x["workflow"] for x in run.rejections] == ["x"]      # X first: what a row depends on is checked before it
+    w = run.dep_held["w"]
+    assert w["deps"] == ["x"] and w["root"] == "missing"      # the rule that refused X, so a refusal for money or scope can be told from one an edit settles
+    assert w["why"] == ("it depends on 'x', which was refused in this same proposal (required field(s) missing: completion_check); "
+                        "a workflow cannot wait for work that will not exist: fix it and send both again, or take the dependency out")
 
 
 def test_p123_the_refusal_follows_a_chain_and_a_proposal_id(inbox_run):
@@ -7418,20 +7422,23 @@ def test_p123_the_refusal_follows_a_chain_and_a_proposal_id(inbox_run):
     b = digest_row(id="P-2", name="b", covers=[2], dependencies=["P-1"])      # by the proposal's id
     c = digest_row(id="P-3", name="c", covers=[3], dependencies=["b"])      # by name, behind b
     reg, refused, _ = run._register([c, b, a])
-    assert not reg and [x["workflow"] for x in run.rejections] == ["a", "b", "c"]
-    assert [x["key"] for x in run.rejections] == [["missing", ["completion_check"]], ["dependency_refused", "missing"], ["dependency_refused", "missing"]]
-    assert run.rejections[2]["reason"].startswith("it depends on 'b', which was refused in this same proposal (it depends on 'P-1', which was")
+    assert not reg and [x["workflow"] for x in run.rejections] == ["a"]
+    assert [x["key"] for x in run.rejections] == [["missing", ["completion_check"]]]
+    assert sorted(run.dep_held) == ["b", "c"] and run.dep_held["c"]["root"] == "missing"      # D632 (P156): held behind it, by the root's rule
+    assert run.dep_held["c"]["why"].startswith("it depends on 'b', which was refused in this same proposal (it depends on 'P-1', which was")
+    reg, refused, _ = run._register([{**a, "completion_check": "z"}])      # A fixed: the chain registers in one go
+    assert [w["name"] for w in reg] == ["a", "b", "c"] and not refused and not run.dep_held
 
 
 def test_p123_a_refusal_after_the_reason_chain_cascades_too(sort_run):
-    """The script's real run is refused where the real-run rules are checked, after the chain: its dependants are refused all the same."""
+    """The script's real run is refused where the real-run rules are checked, after the chain: its dependants are held all the same (D632)."""
     make, real = sort_run
     run = make()
     script, test, notes = sort_proposals(real)
     bad = {**script, "real_run": {**script["real_run"], "folder": "relative"}}
     reg, refused, _ = run._register([test, bad])
-    assert not reg and [x["key"][0] for x in run.rejections] == ["real_run", "dependency_refused"], run.rejections
-    assert run.rejections[1]["key"] == ["dependency_refused", "real_run"]
+    assert not reg and [x["key"][0] for x in run.rejections] == ["real_run"], run.rejections
+    assert run.dep_held["Write test_sort_files.py"]["root"] == "real_run"
 
 
 def test_p123_a_rule_about_the_row_itself_comes_before_the_cascade(inbox_run):
@@ -7480,7 +7487,7 @@ def test_p123_the_pair_sent_again_with_the_refused_one_fixed_is_not_left_out_and
     agents = Agents(run, monkeypatch, identity=identity())      # nobody edits anything here
     keep, same, _ = run._drop_identical(pair(run))
     run._register(keep)
-    assert [x["workflow"] for x in run.rejections] == ["x", "w"]
+    assert [x["workflow"] for x in run.rejections] == ["x"] and "w" in run.dep_held      # D632 (P156): W is held
     again = pair(run)      # sent anew, as Adaptation's reply is parsed anew (a row's atoms are normalised in place when it is checked)
     fixed = [again[0], {**again[1], "completion_check": NEW_CHECK}]      # W unchanged, X fixed
     keep, same, _ = run._drop_identical(fixed)
@@ -7514,7 +7521,7 @@ def test_p123_the_role_event_follows_the_rule_not_the_words_of_a_reason(inbox_ru
     run.events.clear()
     run._register([digest_row(id="v", name="v", covers=[4], dependencies=["Audit's job"]),
                    digest_row(id="Audit's job", name="Audit's job", covers=[3], completion_check="")])
-    assert kinds(run) == [("refused", "Audit's job"), ("refused", "v")]
+    assert kinds(run) == [("refused", "Audit's job")] and "v" in run.dep_held      # D632 (P156): an edit settles its root, so v is held
 
 
 def change_plan(run, *allowed):
@@ -7532,7 +7539,8 @@ def test_p123_a_change_resends_a_validator_refusal_and_not_money_by_the_rule_not
                    digest_row(id="w_named", name="w_named", covers=[6], dependencies=["left in the budget"]),
                    digest_row(id="left in the budget", name="left in the budget", covers=[7], completion_check="")])
     assert [x["key"] for x in run.rejections if x["workflow"] in ("big", "w_money")] == [["over_budget"], ["dependency_refused", "over_budget"]]
-    assert sorted(c["resend"]) == ["bad", "left in the budget", "w_bad", "w_named"]      # a name with those words is no money refusal; the dependant of one is not resent
+    assert sorted(c["resend"]) == ["bad", "left in the budget"]      # a name with those words is no money refusal; the dependant of one is not resent
+    assert sorted(run.dep_held) == ["w_bad", "w_named"] and not ({"w_bad", "w_named"} & set(c.get("cut") or ())), "D632 (P156): held, not cut"
 
 
 def test_p123_the_money_key_is_the_rule_that_fired_not_a_reason_that_reads_alike(inbox_run):
@@ -7549,9 +7557,9 @@ def test_p123_a_dependency_is_attributed_by_position_not_by_name(inbox_run):
     second = {**digest_row(id="n2", covers=[2]), "name": ""}      # refused after it: no name
     dep = digest_row(id="w", name="w", covers=[3], dependencies=["n1"])
     run._register([first, second, dep])
-    assert [x["key"][0] for x in run.rejections] == ["missing", "missing", "dependency_refused"], run.rejections
+    assert [x["key"][0] for x in run.rejections] == ["missing", "missing"], run.rejections      # D632 (P156): the dependant is held
     assert [x["workflow"] for x in run.rejections[:2]] == ["?", "?"]      # the log keeps the stand-in by name: nothing else reads it
-    assert run.rejections[2]["reason"].startswith("it depends on 'n1', which was refused in this same proposal (required field(s) missing: name, completion_check)")
+    assert run.dep_held["w"]["why"].startswith("it depends on 'n1', which was refused in this same proposal (required field(s) missing: name, completion_check)")
 
 
 def test_p123_what_a_refused_row_stated_is_what_makes_a_dependency_dead_not_a_sentinel_or_a_log_word(inbox_run):
@@ -7586,8 +7594,8 @@ def test_p123_the_refused_reason_is_quoted_whole(inbox_run):
     run = inbox_run
     far = "z" * 400
     run._register([digest_row(id="w", name="w", covers=[2], dependencies=["x"]), digest_row(id="x", name="x", covers=[1], dependencies=[far])])
-    x, w = run.rejections
-    assert len(x["reason"]) > 400 and x["reason"] in w["reason"]      # no cut at a number of characters
+    x, = run.rejections
+    assert len(x["reason"]) > 400 and x["reason"] in run.dep_held["w"]["why"]      # no cut at a number of characters; D632 (P156): w is held
 
 
 def test_p123_every_rule_of_the_validator_is_a_row_of_the_table_that_says_what_it_is(j2):
@@ -7600,6 +7608,8 @@ def test_p123_every_rule_of_the_validator_is_a_row_of_the_table_that_says_what_i
     reg = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == "_register")
     rules = next(n.value for n in ast.walk(reg) if isinstance(n, ast.Assign) and [getattr(t, "id", None) for t in n.targets] == ["key_rules"]).elts
     names |= {e.elts[0].elts[0].value for e in rules} | {"unkeyed"}
+    names |= {c.args[0].elts[0].elts[0].value for c in ast.walk(reg) if isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute)
+              and c.func.attr == "append" and getattr(c.func.value, "id", None) == "faults"}      # D632 (P156): the real run's faults, one refusal
     assert len(names) > 25 and names <= set(j2.REJECT_RULES), sorted(names - set(j2.REJECT_RULES))
     assert set(j2.REJECT_RULES) <= names | {"charter", "plan"}, sorted(set(j2.REJECT_RULES) - names)      # and no row for a rule that does not exist
     assert all(isinstance(f, set) and f <= {"money_or_scope", "batch"} for f in j2.REJECT_RULES.values())

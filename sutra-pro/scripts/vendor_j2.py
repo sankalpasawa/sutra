@@ -13535,11 +13535,268 @@ MOCK_STYLE = {"palette": {"primary": "#1f5f8b", "secondary": "#e8eef3", "accent"
          r'''RUBRIC = (("R-1", "Consistent styling: the whole page uses the same fonts, colours, button and card "'''),
 )
 # END STYLE_EDITS
+# BEGIN P156_EDITS
+P156_EDITS = (      # D632: code fixes form fields, holds dependants, one message per real run (SUT-80)
+    Over('P156', 'j2.py', r'''    "atoms_checked": set(), "corrected_check": set(), "unkeyed": set(), "real_data_build": set(),      # P126 (D603): reads its own row (and the run's form)
+}
+''',
+         r'''    "atoms_checked": set(), "corrected_check": set(), "unkeyed": set(), "real_data_build": set(),      # P126 (D603): reads its own row (and the run's form)
+    "dependency_dropped": set(),      # P156 (D632): a held row whose refused dependency the next proposal did not send again
+}
+''', supersedes=('P123',)),
+    Over('P156', 'j2.py', r'''
+def gap_list(gaps, title=None):
+''',
+         r'''
+SHELL_NAMES = ("sh", "bash", "zsh", "dash")      # P156 (D632)
+
+
+def python_command(cmd, runner):
+    """P156 (D632, SUT-80): the same command started with the form's runner, when code can say so without changing what runs: a shell's
+    `-c "python ... args"`, a shell given a .py script, or a .py script started by itself. None when it is not one of those (a shell
+    script stays a fault: only its author can write it as a Python script). Reads the words only; nothing is run."""
+    if not (runner and is_python(runner[:1]) and isinstance(cmd, list) and cmd and all(isinstance(x, str) for x in cmd)) or is_python(cmd):
+        return None
+    head = os.path.basename(cmd[0]).lower()
+    if head in SHELL_NAMES and len(cmd) == 3 and cmd[1] == "-c":
+        try:
+            words = shlex.split(cmd[2])
+        except ValueError:
+            return None
+        return [runner[0], *words[1:]] if words and is_python(words[:1]) and len(words) > 1 else None
+    if head in SHELL_NAMES and len(cmd) > 1 and cmd[1].lower().endswith(".py"):
+        return [runner[0], *cmd[1:]]
+    return [runner[0], *cmd] if cmd[0].lower().endswith(".py") else None
+
+
+REAL_RUN_FORM_RULE = ("\nREAL RUN FORM: real_run.command starts with the form's runner (python3) and names a Python script, never a shell "
+                      "or a .sh script; a program that can post outward says \"sends\": true; an item in real_run checks is in no "
+                      "workflow's covers. Code fixes these three itself where it can, says so, and refuses only what it cannot fix.")      # P156 (D632)
+
+
+def gap_list(gaps, title=None):
+'''),
+    Over('P156', 'j2.py', r'''        self.ATOM_RULES += REAL_DATA_PLAN_RULE + (REAL_DATA_RUN_LINE if self.out.get("test_runner") else "")      # P126 (D603): every form
+
+''',
+         r'''        self.ATOM_RULES += REAL_DATA_PLAN_RULE + (REAL_DATA_RUN_LINE if self.out.get("test_runner") else "")      # P126 (D603): every form
+        if llm.tools_on() and self.out.get("tools") and self.out.get("test_runner"):      # P156 (D632): where a real run can be planned
+            self.ATOM_RULES += REAL_RUN_FORM_RULE
+
+'''),
+    Over('P156', 'j2.py', r'''
+    PLAN_NAME =re.compile(r"^Revise W-\d+ |^Fix | \(change \d+(?:, round \d+)?\)$")
+''',
+         r'''
+    def _form_fixes(self, batch):
+        """P156 (D632, SUT-80): three form rules code applies itself instead of refusing the row (Pulse_slack_14: 4 of the 6 causes of 31
+        refusals), each recorded (_autofix) and said in one line: a real run whose program can post says sends: true (code then asks the
+        Requester before it sends, P69); a real_run command code can start with the form's runner without changing what runs
+        (python_command); an item its own real run checks is taken out of the row's covers (P22's clash with another row is still a
+        refusal: which row should cover it is the plan's choice). Reads the fields only."""
+        said, runner = [], list((self.out or {}).get("test_runner") or [])
+        for x in batch:
+            if not isinstance(x, dict):
+                continue
+            name, rr = x.get("name") or "?", x.get("real_run") if isinstance(x.get("real_run"), dict) else None
+            fixed = []
+            if rr and (new := python_command(rr.get("command"), runner)):
+                fixed.append(("real_run_command", f"real_run command starts with {runner[0]}: {shown_args(new)}"))
+                rr["command"] = new
+            if rr and rr.get("sends") in (None, False) and real_run_send_problems(rr, [self._out_dir()]):
+                rr["sends"] = True
+                fixed.append(("real_run_sends", "real_run sends: true (its program can post; the Requester is asked before it sends)"))
+            mine = {as_int(i) for i in rr["checks"]} if rr and isinstance(rr.get("checks"), list) else set()
+            if mine and isinstance(x.get("covers"), list) and (out := [i for i in x["covers"] if as_int(i) in mine]):
+                x["covers"] = [i for i in x["covers"] if as_int(i) not in mine]
+                fixed.append(("real_run_covers", f"done-when item(s) {', '.join(str(as_int(i)) for i in out)} out of covers (a real "
+                                                 "run's receipt decides them)"))
+            for kind, detail in fixed:
+                self._autofix(name, kind, detail)
+            if fixed:
+                said.append(f"'{name}': " + "; ".join(d for _, d in fixed))
+        if said:
+            self.post("system", "Code fixed the plan's form itself, no refusal: " + " | ".join(said) + ".")
+
+    def _hold_dependant(self, w, name, dead, why, root, nth, refused_at):
+        """P156 (D632): a row refused only because a row it depends on was refused in this proposal is held, not refused: it registers once
+        that row registers (_held_dependants), and is refused only if that row is dropped (not sent again in the next proposal). Rows that
+        depend on it see it as refused (refused_at, refused_idents), so they are held behind it."""
+        held = self.__dict__.setdefault("dep_held", {})
+        held[name] = {"row": w, "deps": list(dead), "why": why, "root": root, "round": getattr(self, "register_no", 0)}
+        refused_at[nth] = {"key": ["dependency_refused", root], "reason": why}
+        self.__dict__.setdefault("refused_idents", set()).update(str(w[k]) for k in ("id", "name") if w.get(k))
+        self._event("validator", "held_for_dependency", f"{name}: waits for {', '.join(map(str, dead))}")
+        self.post("system", f"'{name}' is held, not refused: it depends on {and_list(repr(str(d)) for d in dead)}, refused in this "
+                            "proposal. It registers once that is fixed and registers; it is refused only if that is dropped.")
+
+    def _held_dependants(self, batch):
+        """P156 (D632): after a proposal is registered, each held row whose dependencies now name workflows of the run registers (its own
+        rules are checked again), and one held from an earlier proposal whose refused dependency this proposal did not send again is refused
+        (its root was dropped). Returns (registered, refused, defaults) of those."""
+        held = self.__dict__.get("dep_held") or {}
+        if not held or self.__dict__.get("dep_releasing"):
+            return [], [], []
+        sent = {str(x[k]) for x in batch if isinstance(x, dict) for k in ("id", "name") if x.get(k)}
+        now = getattr(self, "register_no", 0) - 1      # this proposal's round (_register counted it already)
+        for n in [n for n, h in held.items() if n in sent and h["round"] < now]:      # sent again by Adaptation: the new row is the one that counts
+            held.pop(n)
+        live = {str(x[k]) for x in list(self.past_workflows) + list(self.workflows) if x["status"] in ("registered", "held", "running", "done")
+                for k in ("id", "name", "proposal_id") if x.get(k)}
+        ready = [n for n, h in held.items() if all(str(d) in live for d in h["deps"])]
+        dropped = []
+        while more := [n for n, h in held.items() if n not in ready and n not in dropped and h["round"] < now and not any(
+                str(d) in sent or (str(d) in held and str(d) not in dropped) for d in h["deps"])]:      # behind a held row it waits, and drops, with it
+            dropped += more
+        out = ([], [], [])
+        for n in dropped:
+            h = held.pop(n)
+            out[1].append(self._reject(n, f"it depends on {and_list(repr(str(d)) for d in h['deps'] if str(d) not in live)}, which was refused "
+                                          "and not sent again; send that again, or take the dependency out", ("dependency_dropped", h["root"])))
+        if ready:
+            rows = [held.pop(n)["row"] for n in ready]
+            self.post("system", f"{and_list(repr(n) for n in ready)}: what {'it waited' if len(ready) == 1 else 'they waited'} for is "
+                                "registered now, so " + ("it is" if len(ready) == 1 else "they are") + " checked and registered.")
+            kept = (self.last_rejected, self.repeat_rejected, self.register_no)      # one proposal: its memory of refusals is the outer call's
+            self.dep_releasing = True
+            try:
+                more = self._register(rows)
+            finally:
+                self.dep_releasing = False
+                self.last_rejected, self.repeat_rejected = kept[0] + self.last_rejected, kept[1] + self.repeat_rejected
+                self.register_no = kept[2]
+            out = (more[0], out[1] + more[1], more[2])
+            if more[0] and held:      # what waited behind those rows may be ready now (a chain registers in one go)
+                nxt = self._held_dependants(batch)
+                out = (out[0] + nxt[0], out[1] + nxt[1], out[2] + nxt[2])
+        return out
+
+    PLAN_NAME =re.compile(r"^Revise W-\d+ |^Fix | \(change \d+(?:, round \d+)?\)$")
+'''),
+    Over('P156', 'j2.py', r'''        batch = deps_first(batch)      # P123 (D601): a refusal is known before the rows that depend on it are checked
+        # P22 (D246): an item a real run checks is decided by the run's receipt. A proposal without a real run that covers
+''',
+         r'''        batch = deps_first(batch)      # P123 (D601): a refusal is known before the rows that depend on it are checked
+        self._form_fixes(batch)      # P156 (D632): the fields code can set right itself, before any rule reads them
+        # P22 (D246): an item a real run checks is decided by the run's receipt. A proposal without a real run that covers
+'''),
+    Over('P156', 'j2.py', r'''                      else None) or budget_why
+            if reason:
+''',
+         r'''                      else None) or budget_why
+            if reason and dead and reason == dead_why and dead_root not in NOT_EDITABLE:      # P156 (D632): only what it depends on was refused, for a fault an edit settles: held
+                self._hold_dependant(w, name, dead, dead_why, dead_root, nth, refused_at)
+                continue
+            if reason:
+'''),
+    Over('P156', 'j2.py', r'''                    at_fields = [(what, f, True) for what, f, _ in no] + [x for x in at_fields if x[:2] not in [y[:2] for y in no]]
+                if bad:
+''',
+         r'''                    at_fields = [(what, f, True) for what, f, _ in no] + [x for x in at_fields if x[:2] not in [y[:2] for y in no]]
+                faults = []      # P156 (D632): every fault of the real run, in one refusal under the first one's key
+                if bad:
+'''),
+    Over('P156', 'j2.py', r'''                    self.unnamed[name] = [f for _, f, unnamed in at_fields if unnamed]
+                    refused.append(self._reject(name, "; ".join(bad), ("real_run", *sorted({x[0] for x in at_fields}))))      # key: P22 (D431)
+                    continue
+''',
+         r'''                    self.unnamed[name] = [f for _, f, unnamed in at_fields if unnamed]
+                    faults.append((("real_run", *sorted({x[0] for x in at_fields})), bad))      # key: P22 (D431)
+                if not isinstance(w["real_run"], dict):
+                    key = faults[0][0]
+                    refused.append(self._reject(name, "; ".join(bad), key))
+                    continue
+'''),
+    Over('P156', 'j2.py', r'''                if bad := real_run_expect_problems(w["real_run"]):      # P35 (D438): what it will create, change and delete
+                    refused.append(self._reject(name, "; ".join(bad), ("real_run_expect",)))
+                    continue
+                checks = w["real_run"].get("checks") or []
+''',
+         r'''                if bad := real_run_expect_problems(w["real_run"]):      # P35 (D438): what it will create, change and delete
+                    faults.append((("real_run_expect",), bad))
+                checks = w["real_run"].get("checks") or []
+'''),
+    Over('P156', 'j2.py', r'''                if bad:      # key (D431): the rule and the item numbers, never the other workflow's name
+                    refused.append(self._reject(name, "; ".join(bad), ("real_run_checks", tuple(
+                        as_int(i) for i in checks) if isinstance(checks, list) else ())))
+                    continue
+''',
+         r'''                if bad:      # key (D431): the rule and the item numbers, never the other workflow's name
+                    faults.append((("real_run_checks", tuple(as_int(i) for i in checks) if isinstance(checks, list) else ()), bad))
+                if bad := real_run_env_problems(w["real_run"], self._fact_source(pieces=True), self.dir):      # P41 (D446; D448)
+                    faults.append((("real_run_env",), bad))
+                if bad := real_run_hosts_problems(w["real_run"]):      # P46 (D452): the hosts' syntax, nothing else
+                    faults.append((("real_run_hosts",), bad))
+                if bad := real_run_send_problems(w["real_run"], [self._out_dir()]):      # P69 (D488): a program that posts says so
+                    faults.append((("real_run_sends",), bad))
+                if faults:      # P156 (D632): one message with every fault and its fix, under the first rule's key
+                    key = faults[0][0]
+                    refused.append(self._reject(name, "; ".join(t for _, b in faults for t in b), key))
+                    continue
+'''),
+    Over('P156', 'j2.py', r'''                wf["real_run"]["checks"] = [as_int(i) for i in checks]
+                if bad := real_run_env_problems(w["real_run"], self._fact_source(pieces=True), self.dir):      # P41 (D446; D448)
+                    refused.append(self._reject(name, "; ".join(bad), ("real_run_env",)))
+                    continue
+                wf["real_run"].update(real_run_env_fields(w["real_run"]))      # P41 (D446): stored only when stated
+''',
+         r'''                wf["real_run"]["checks"] = [as_int(i) for i in checks]
+                wf["real_run"].update(real_run_env_fields(w["real_run"]))      # P41 (D446): stored only when stated
+'''),
+    Over('P156', 'j2.py', r'''                wf["real_run"].update(real_run_env_fields(w["real_run"]))      # P41 (D446): stored only when stated
+                if bad := real_run_hosts_problems(w["real_run"]):      # P46 (D452): the hosts' syntax, nothing else
+                    refused.append(self._reject(name, "; ".join(bad), ("real_run_hosts",)))
+                    continue
+                if real_hosts(w["real_run"]):
+''',
+         r'''                wf["real_run"].update(real_run_env_fields(w["real_run"]))      # P41 (D446): stored only when stated
+                if real_hosts(w["real_run"]):
+'''),
+    Over('P156', 'j2.py', r'''                    wf["real_run"]["hosts"] = real_hosts(w["real_run"])      # P46 (D452): stored only when listed
+                if bad := real_run_send_problems(w["real_run"], [self._out_dir()]):      # P69 (D488): a program that posts says so
+                    refused.append(self._reject(name, "; ".join(bad), ("real_run_sends",)))
+                    continue
+                if w["real_run"].get("sends") is True:
+''',
+         r'''                    wf["real_run"]["hosts"] = real_hosts(w["real_run"])      # P46 (D452): stored only when listed
+                if w["real_run"].get("sends") is True:
+'''),
+    Over('P156', 'j2.py', r'''            resend = c.get("resend") or []
+            c["phase"], cut = "build", [n for n in c["allowed"] if n not in mine and n not in resend]
+            if resend:
+''',
+         r'''            resend = c.get("resend") or []
+            c["phase"], cut = "build", [n for n in c["allowed"] if n not in mine and n not in resend
+                                        and n not in (self.__dict__.get("dep_held") or {})]      # P156 (D632): a held row is not cut
+            if resend:
+'''),
+    Over('P156', 'j2.py', r'''        self._real_data_remember([batch[i] for i in refused_at if batch[i].get("needs_real_data") is True])      # P126 (D603): a row that states the flag, refused for any rule, is remembered too (not only the atom check's)
+        return registered, refused, defaults
+
+''',
+         r'''        self._real_data_remember([batch[i] for i in refused_at if batch[i].get("needs_real_data") is True])      # P126 (D603): a row that states the flag, refused for any rule, is remembered too (not only the atom check's)
+        more = self._held_dependants(batch)      # P156 (D632): what waited for a refused row registers now, or is refused with it
+        return registered + more[0], refused + more[1], defaults + more[2]
+
+''', supersedes=('P126',)),
+    Over('P156', 'j2.py', r'''            "validator_rejections": self.rejections,
+            "holds": [{"cycle": e["cycle"], "by": e["agent"], "detail": e["detail"]} for e in self.events
+''',
+         r'''            "validator_rejections": self.rejections,
+            "validator_rejections_by_rule": {r: sum(1 for x in self.rejections if (rule_root(x.get("key")) or "unkeyed") == r)      # P156 (D632)
+                                             for r in dict.fromkeys(rule_root(x.get("key")) or "unkeyed" for x in self.rejections
+                                                                    if x.get("key") is not None)},
+            "holds": [{"cycle": e["cycle"], "by": e["agent"], "detail": e["detail"]} for e in self.events
+'''),
+
+)
+# END P156_EDITS
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + P156_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627): over all of them
 
 PATCH_NOTES = {
+    "P156": "(D632, SUT-80; amends D601, D246 for a row's own real-run item, D488; prompt-changing per D249: Adaptation's atom rules on a form with a runner gain `REAL_RUN_FORM_RULE`) `_form_fixes` sets three fields itself before any rule reads them, each an `_autofix` row and one system line: a real run whose program can post gets `sends: true`; a command `python_command` can start with the runner without changing what runs (a shell's `-c \"python ...\"`, a shell given a .py script, a .py script alone) is rewritten; a real-run row's own covers lose the items its real run checks. A row refused only because a row it depends on was refused for a rule an edit settles (`dead_root` not in NOT_EDITABLE) is held (`_hold_dependant`, `dep_held`), not refused; `_held_dependants` registers it once its dependencies are live (a chain in one go), and refuses it (`dependency_dropped`) when the next proposal does not send the root again; a change plan does not cut a held row. A real run's faults (command and folder, expect, checks, env, hosts, sends) come in one refusal under the first rule's key. summary.json gains `validator_rejections_by_rule`",
     "P1": P1_NOTE,
     "P2": "role files: `J2_DIR` (j2.py), `AGENTS` (j2_realization.py) and `AGENTS_DIR` (j2_types.py: a page type's builder is a role file) are `J2_AGENTS_DIR` or the package copy `agents/j2/`; conditions, `artifacts/types.json` and `templates/` stay package-relative; `J2_RUNS_DIR`, `J2_MEMORY_FILE`, `J2_PLAYBOOK_FILE` and `J2_LIBRARY_DIR` were already environment-driven",
     "P3": "`J2Run.__init__(*, run_dir=None, run_id=None, hooks=None)`: the host names the run folder and id (the first `reset` takes them; `run_id` without `run_dir` is an error; default id = folder name without `j2-`, as before); `self.hooks` defaults to `NullHooks()`",
