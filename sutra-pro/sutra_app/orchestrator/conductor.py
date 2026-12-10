@@ -40,6 +40,9 @@ LIVE_NODE_STATES = ("leased", "running", "handing_off")
 TASK_TO_NODE = {"blocked": "planned", "queued": "queued", "starting": "leased", "running": "running", "waiting_user": "running", "done": "done", "done_with_open_items": "done",
                 "crashed": "failed", "stopped": "cancelled", "cancelled": "cancelled"}
 HELD_STATES = ("awaiting_approval", "awaiting_system")
+# D615: what the project wall reads of a step's chat, all the project's steps at once: its questions (with the time of the message that answered each) and the owner's own lines. Led by `chat_messages_task`.
+WAIT_MESSAGES_SQL = ("SELECT m.task_id AS task_id, m.id AS id, m.kind AS kind, m.at AS at, a.at AS answered_at FROM chat_messages m LEFT JOIN chat_messages a ON a.id = m.answered_by "
+                     "WHERE m.task_id IN (SELECT n.task_id FROM agent_nodes n WHERE n.project_id = ? AND n.task_id IS NOT NULL) AND (m.kind = 'question' OR m.role = 'user') ORDER BY m.task_id, m.id")
 LOST_LEASE = "went quiet: no sign of life"
 APP_CLOSED = "the app was closed"
 APP_CLOSED_WHY = "the app was closed while it ran"
@@ -938,22 +941,40 @@ class Conductor:
 
     @staticmethod
     def _waiting_spans(tx: Tx, project_id: str, now: int) -> list[tuple[int, int]]:
-        """The time the project did nothing but wait for the owner (D610): a step's question is open from the moment it was asked until the message that answered it (or until `now` while its task still
-        waits), read from the questions the tasks already keep in their chats. While another step is working the project is working, so that time is not left out: the result is the time some question
-        was open minus the time some step was live without one open. A task that waits with no question row found (an older run) is taken as waiting since its last event."""
-        questions: dict[str, list[tuple[int, int]]] = {}
-        tasks = tx.conn.execute("SELECT t.id AS id, t.status AS status, t.started_at AS started_at, t.ended_at AS ended_at, t.last_event_at AS last_event_at FROM tasks t "
+        """The time the project did nothing but wait for the owner (D610, D615): a step waits for the owner while a question it asked is open (from the moment it was asked until the message that
+        answered it, or, when the owner overrode it instead (that line answers no question row), until the owner's next line in that step's chat, or, while the step still waits, until `now`; a question left open when its
+        step ended counts until the step ended), and while its node is `awaiting_approval` (its work is over and the owner has not said keep or set aside: from the open question about it, else from the end of its
+        work). The questions are read from the chat the tasks already keep, all of the project's steps in one query. A step waits only through a question row (the projector writes it in the transaction that makes the
+        task `waiting_user`), so a waiting task with no row is not credited with a wait: `last_event_at` is moved by every heartbeat and dates nothing. While another step is working the project is working, so
+        that time is not left out: the result is the time some step waited minus the time some step was live without waiting."""
+        tasks = tx.conn.execute("SELECT t.id AS id, t.status AS status, t.started_at AS started_at, t.ended_at AS ended_at, n.id AS node_id, n.state AS node_state FROM tasks t "
                                 "JOIN agent_nodes n ON n.task_id = t.id WHERE n.project_id = ? AND t.started_at IS NOT NULL", (project_id,)).fetchall()
+        if not tasks:
+            return []
+        lines: dict[str, list[tuple[str, int, int | None]]] = {}                  # per task, oldest first: (kind, at, answered_at) of a question, or ("owner", at, None) of the owner's own line
+        for m in tx.conn.execute(WAIT_MESSAGES_SQL, (project_id,)):
+            lines.setdefault(m["task_id"], []).append(("question" if m["kind"] == "question" else "owner", int(m["at"]), None if m["answered_at"] is None else int(m["answered_at"])))
+        asked = {r["node_id"]: int(r["at"]) for r in tx.conn.execute("SELECT node_id, MIN(created_at) AS at FROM approvals WHERE project_id = ? AND status = 'open' GROUP BY node_id", (project_id,))}
+        questions: dict[str, list[tuple[int, int]]] = {}
         for task in tasks:
             live = task["status"] == "waiting_user"
-            spans = []
-            for q in tx.conn.execute("SELECT m.at AS at, a.at AS answered_at FROM chat_messages m LEFT JOIN chat_messages a ON a.id = m.answered_by WHERE m.kind = 'question' AND m.task_id = ?", (task["id"],)):
-                if q["answered_at"] is not None:
-                    spans.append((int(q["at"]), max(int(q["at"]), int(q["answered_at"]))))
-                elif live:
-                    spans.append((int(q["at"]), now))                            # still unanswered, and the task is waiting for it
-            if live and not any(end == now for _, end in spans):
-                spans.append((int(task["last_event_at"] or task["started_at"]), now))
+            ended = None if task["ended_at"] is None else int(task["ended_at"])
+            spans: list[tuple[int, int]] = []
+            seen = lines.get(task["id"], [])
+            for i, (kind, at, answered_at) in enumerate(seen):
+                if kind != "question":
+                    continue
+                if answered_at is not None:
+                    end = max(at, answered_at)
+                else:
+                    owner = next((later for k, later, _ in seen[i + 1:] if k == "owner"), None)
+                    end = max(at, owner) if owner is not None else now if live else ended
+                if end is not None:
+                    spans.append((at, end))
+            if task["node_state"] == "awaiting_approval":
+                since = asked.get(task["node_id"], ended)
+                if since is not None:
+                    spans.append((since, now))
             questions[task["id"]] = spans
         working: list[tuple[int, int]] = []
         for task in tasks:

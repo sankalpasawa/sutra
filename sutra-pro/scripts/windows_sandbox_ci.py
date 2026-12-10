@@ -102,6 +102,28 @@ print(json.dumps({"J2_SANDBOX": os.environ.get("J2_SANDBOX"), "marker": said, "u
 '''
 
 
+def ephemeral_ports(count: int = 12) -> dict:
+    """What this machine's loopback gives `bind(0)` (D462 S3): `count` ports from binds that each close their port at once, then `count` from binds that
+    keep theirs. srt's fence check binds, closes and binds again; a run whose third launch failed with "could not bind a loopback listener outside the WFP
+    permit range [60080,60089] in 5 attempts" would be explained by ports that follow one another and come back after a close. Recorded, not asserted."""
+    def take(keep: bool) -> list[int]:
+        held, ports = [], []
+        try:
+            for _ in range(count):
+                s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                s.bind(("127.0.0.1", 0))
+                ports.append(s.getsockname()[1])
+                (held.append(s) if keep else s.close())
+        finally:
+            for s in held:
+                s.close()
+        return ports
+    try:
+        return {"closed_each": take(False), "kept": take(True)}
+    except OSError as exc:
+        return {"error": str(exc)}
+
+
 class Failed(Exception):
     """A step's assertion failed: the message is the one-line reason."""
 
@@ -860,6 +882,7 @@ class Job:
                            "user": os.environ.get("USERNAME"), "is_admin": is_admin(), "uac": {k: info[k] for k in ("enable_lua", "consent_admin", "consent_user")},
                            "seclogon": f"{info['seclogon']} ({info['seclogon_start']})", "runner_os": os.environ.get("RUNNER_OS"), "runner_arch": os.environ.get("RUNNER_ARCH")}
         detail.update(self.rec.runner)
+        detail["ephemeral_ports"] = ephemeral_ports()
         expect(is_admin(), "the job must run as an administrator (a GitHub-hosted Windows runner does)")
 
     def stop_standard_user_processes(self) -> None:

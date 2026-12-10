@@ -74,7 +74,7 @@ export interface FunctionCard {
 const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim()
 
 /** The five cards, always in the same order. State, first match wins: Audit with a send-back that is still open is Sent back; the agent that holds
- *  a paused question (Identity) is Needs you; a live row or a name in the run's `live` is Working; a run that ended with Done is Done; anything
+ *  a paused question (Identity) is Needs you; a live row or a name in the run's `live` is Working (unless the run says nothing is active, D611: Waiting); a run that ended with Done is Done; anything
  *  else is Waiting. */
 export function functionCards(agents: readonly TeamAgent[], story: Story | null, rework: Rework | null, counters: AgentCounters | null = null): FunctionCard[] {
   return FUNCTION_ORDER.map((key) => {
@@ -82,7 +82,7 @@ export function functionCards(agents: readonly TeamAgent[], story: Story | null,
     const rows = (story?.rows ?? []).filter((r) => r.who === key)
     const last = rows.length ? rows[rows.length - 1] : null
     const tool = story?.live.find((l) => l.key === key) ?? null
-    const working = agent?.live === true || tool !== null
+    const working = (agent?.live === true || tool !== null) && story?.quietS == null // D621: the run says nothing is active, so no card is at work
     const ended = story !== null && story.status !== 'running' && /^Done/.test(story.outcome)
     const state: FnState =
       key === 'audit' && reworkOpen(rework)

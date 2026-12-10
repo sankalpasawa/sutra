@@ -40,7 +40,7 @@ from sutra_app.orchestrator.project_memory import record_run_end
 from sutra_app.orchestrator.stopwords import plain_cap, plain_outcome
 from sutra_app.orchestrator.ids import ORG_SESSION_ID, Clock, SystemClock, iso_z, parse_iso_z
 from sutra_app.orchestrator.models import (
-    DeliverableCard, DoneCard, DoneReceipt, DoneReport, EventParseError, RunAtom, RunEnded, RunNode, RunSay, RunStarted, RunStep, RunUsage, TeamChatCard,
+    PROJECT_FINAL, DeliverableCard, DoneCard, DoneReceipt, DoneReport, EventParseError, RunAtom, RunEnded, RunNode, RunSay, RunStarted, RunStep, RunUsage, TeamChatCard,
     parse_event,
 )
 from sutra_app.orchestrator.tasks import TaskGraph, TaskRow, TaskStore
@@ -500,7 +500,7 @@ class Projector:
                 "JOIN projects p ON p.id = n.project_id WHERE c.id = ? LIMIT 1", (row.id,)).fetchone()
             if step is not None:
                 project_id = step["id"]
-                if step["current"] != row.id and step["status"] not in ("stopped", "failed", "done", "done_with_open_items"):
+                if step["current"] != row.id and step["status"] not in PROJECT_FINAL:      # D611: the one list of the statuses a project has ended in
                     # this attempt was replaced by a fresh one while the project goes on (a close of the app, a retry, a send-back): no "stopped" card for it, one plain line that says so
                     again = "The app was closed, so" if (text.lower().startswith("the app was closed") or text.lower().startswith("stopped: stopped on request")) else "This try ended, so"
                     note = f"{again} the step \u201c{clip(row.title, 120)}\u201d starts again. /p/{project_id}"

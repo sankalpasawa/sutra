@@ -11,7 +11,7 @@
  *
  *  Read through hooks/useTeamList.ts; on error the screen shows an honest empty state (never a sample team). */
 import { api } from './client'
-import { WAITING_WORD, fetchTeamState } from './teamRun'
+import { WAITING_WORD } from './teamRun'
 
 export type NodeState =
   | 'idle'
@@ -76,6 +76,10 @@ export interface TeamFunctionView {
   who: string
   tone: TeamTone
   word: string
+  /** The node state the engine reported for the agent (a quiet run changes only the words of one that is `running`, D621); absent for an unknown one. */
+  status?: NodeState
+  /** Set by `applyQuiet`: the agent's team has nothing active, so the dot stands still and the words say Waiting. */
+  still?: boolean
 }
 const clean = (v: unknown): string => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim() : '')
 
@@ -141,7 +145,7 @@ function functionViews(d: DepartmentWire): TeamFunctionView[] {
     .sort((a, b) => AGENT_ORDER.indexOf(a.fn) - AGENT_ORDER.indexOf(b.fn))
     .map((f) => {
       const [tone, word] = (f.status && f.status in STATE ? STATE[f.status] : STATE.idle) as [TeamTone, string]
-      return { fn: f.fn, who: AGENTS[f.fn], tone, word }
+      return { fn: f.fn, who: AGENTS[f.fn], tone, word, status: f.status && f.status in STATE ? f.status : undefined }
     })
 }
 
@@ -172,18 +176,20 @@ async function fetchTeamSource(): Promise<{ departments: DepartmentWire[]; needs
   return { departments: Array.isArray(departments) ? departments : [], needs: Array.isArray(needs) ? needs : [] }
 }
 
-/** A team that is being made but whose live run has had nothing active (D611: `quiet` of `GET /api/state?dept=`, read as `TeamState.quietS`) says Waiting, the word the team
- *  page says, not "Being made". Only the rows that are being made are read, one `GET /api/state` each; a team that cannot be read keeps the word it has. */
-export async function withQuiet(rows: TeamRow[], read: (dept: string) => Promise<number | null> = readQuiet): Promise<TeamRow[]> {
-  return Promise.all(
-    rows.map(async (row) => {
-      if (row.tone !== 'making') return row
-      const quietS = await read(row.id).catch(() => null)
-      return quietS === null ? row : { ...row, word: WAITING_WORD, quietS }
-    }),
-  )
+/** A team that is being made and whose live run has had nothing active says Waiting, the word the team page says, not "Being made" (D611, D621). `quiet` is the shared
+ *  verdict of each team (`hooks/useTeamQuiet`: `quiet.seconds` of `GET /api/state?dept=`, the engine's own). Its function agents the engine reports `running` say
+ *  Waiting too, and their dots stand still. A team with no verdict, or one that is not being made, keeps the word it has. Pure: rows and verdicts in, rows out. */
+export function applyQuiet(rows: TeamRow[], quiet: Readonly<Record<string, number | null>>): TeamRow[] {
+  let changed = false
+  const out = rows.map((row) => {
+    const quietS = quiet[row.id]
+    if (row.tone !== 'making' || typeof quietS !== 'number') return row
+    changed = true
+    const functions = row.functions.map((f) => (f.status === 'running' ? { ...f, word: WAITING_WORD, still: true } : f))
+    return { ...row, word: WAITING_WORD, quietS, functions }
+  })
+  return changed ? out : rows // the very list the store holds when no verdict applies: every surface then shares one array
 }
-const readQuiet = async (dept: string): Promise<number | null> => (await fetchTeamState(dept, 1_000_000_000)).state.quietS
 
 /** GET /api/departments + GET /api/needs-you → the shared team rows (read through hooks/useTeamList.ts). */
 export async function fetchTeamRows(): Promise<TeamRow[]> {

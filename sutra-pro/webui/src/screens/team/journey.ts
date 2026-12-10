@@ -2,7 +2,7 @@
  *  "N% of the way" from it while the plan has no parts yet. A run with change requests adds a stop per change; those only exist
  *  once the plan has parts (and the header then counts parts), so they are not read here. Pure. */
 import type { TeamState } from '../../api/teamRun'
-import { isReady, stage } from './phase'
+import { isReady, partsBuilt, settledCount, stage } from './phase'
 
 export type StopKey = 'idea' | 'plan' | 'build' | 'check' | 'ready'
 export type StopState = 'done' | 'now' | 'todo'
@@ -30,13 +30,13 @@ export function journey(s: TeamState): Journey {
 
 export interface Progress {
   pct: number
-  /** "3 of 11 done" with parts, else "20% of the way". */
+  /** "3 of 11 parts built" with parts, else "20% of the way". */
   label: string
 }
 
 /** The header's bar: the parts when the plan has them, else the journey; null when there is nothing to measure (not running, no parts). */
 export function progressOf(s: TeamState): Progress | null {
-  if (s.partsTotal) return { pct: Math.round((100 * s.partsDone) / s.partsTotal), label: `${s.partsDone} of ${s.partsTotal} done` }
+  if (s.partsTotal) return { pct: Math.round((100 * settledCount(s)) / s.partsTotal), label: partsBuilt(s) }
   if (s.status !== 'running') return null
   const { pct } = journey(s)
   return { pct, label: `${pct}% of the way` }

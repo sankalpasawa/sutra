@@ -6,6 +6,7 @@ its own tests ran on the Requester's real data. The hold reads the atoms' own st
 (a snapshot written when the build ended). No model, no network, no real run.
 """
 import copy
+import sys
 
 import pytest
 from test_engine_patches import j2ft, make_run, mock_mode, sort_run  # noqa: F401
@@ -234,3 +235,92 @@ def test_the_summary_does_not_count_the_flag_of_an_original_a_done_revision_took
     summary = run._metrics()["workflows"]
     # W-1 and W-3 are settled; W-2 still waits for its real run, which the revision does not take over
     assert (summary["built_checks_failed"], summary["done"], summary["built_waiting_real_run"]) == (0, 2, 1), summary
+
+
+# ---- second review of the real-run hold (D613, P135/P136, amended again): the chain of revisions is walked, through a failed one, once, and the
+# summary, the part and the hold read the same row.
+
+def revise(folder_run, run, over, status, atom_status="passed"):
+    w = register_revision(folder_run, run, over)
+    w["status"] = status
+    w["atoms"][0]["status"] = atom_status
+    return w
+
+
+def test_a_fix_chain_through_a_failed_revision_releases_the_original(folder_run, started):
+    """W-2 done with an escalated atom, W-3 revises W-2 and ends failed, W-4 revises W-3 and ends done with passing atoms."""
+    run = started(checked_run(folder_run))
+    atom(run, status="escalated")
+    revise(folder_run, run, "W-2", "failed", "escalated")
+    assert run._checks_open(run._wf("W-2")) == ["W-2.a1"] and run._real_run_next({}) is False      # the fix failed and nothing replaced it: held
+    revise(folder_run, run, "W-3", "done", "passed")
+    assert run._checks_open(run._wf("W-2")) == []
+    assert run._real_run_next({}) is True and started.seen == ["W-2"]      # W-2 carries the planned real run; its chain ends in a program that passes
+    assert run._real_run_open() == ["W-2's real run has not run"]
+
+
+def test_the_latest_done_revision_of_a_chain_with_a_failed_link_decides(folder_run, started):
+    run = started(checked_run(folder_run))
+    atom(run, status="escalated")
+    revise(folder_run, run, "W-2", "failed", "escalated")
+    revise(folder_run, run, "W-3", "done", "escalated")      # the one that finally got built has a check that did not pass
+    assert run._checks_open(run._wf("W-2")) == ["W-4.a1"] and run._real_run_next({}) is False and started.seen == []
+
+
+def test_a_loop_in_the_revision_links_ends_the_walk(folder_run, started):
+    run = started(checked_run(folder_run))
+    atom(run, status="escalated")
+    w3 = revise(folder_run, run, "W-2", "done", "passed")
+    run._wf("W-2")["fix_of"] = w3["id"]      # W-2 replaces W-3 and W-3 replaces W-2
+    run._wf("W-3")["revises"] = run._wf("W-3")["id"]      # and W-3 replaces itself
+    assert run._checks_open(run._wf("W-2")) == [] and run._checks_open(w3) == ["W-2.a1"]      # each reads the other's atoms; neither loops
+
+
+def test_the_summary_the_part_and_the_hold_read_the_same_row_when_a_done_revisions_atom_escalates_later(folder_run):
+    """W-3 fixed W-2 and its build ended clean (its `checks_failed` list is empty); an atom of W-3 escalates after that. The list is a snapshot,
+    the atom is live: the hold, the run summary, the part's flag and the activity line all name W-3 as not settled."""
+    run = checked_run(folder_run)
+    atom(run, status="escalated")
+    run._wf("W-2")["checks_failed"] = ["W-2.a1"]
+    w3 = revise(folder_run, run, "W-2", "done", "passed")
+    w3["checks_failed"] = []
+    studio = sys.modules[type(run).__module__].j2_studio
+    before = run._metrics()["workflows"]
+    assert (before["built_checks_failed"], before["done"]) == (0, 2) and not run._checks_open(run._wf("W-2"))
+    w3["atoms"][0]["status"] = "escalated"      # it escalated after the build ended
+    after = run._metrics()["workflows"]
+    assert run._checks_open(run._wf("W-2")) == ["W-3.a1"]
+    assert (after["built_checks_failed"], after["done"]) == (2, 1), after      # W-2 (through its revision) and W-3 itself; only the clean W-1 is settled
+    snap = {"workflows": run._all_wfs(), "chat": []}
+    parts = {p["workflows"][-1]: p for p in studio.build(snap)["parts"]}
+    assert (parts["W-1"]["checks_failed"], parts["W-2"]["checks_failed"], parts["W-3"]["checks_failed"]) == (False, True, True), parts
+    assert studio.flagged(run._wf("W-2"), run._all_wfs()) and studio.flagged(w3, run._all_wfs()) and not studio.flagged(run._wf("W-1"), run._all_wfs())
+
+
+def test_the_list_follows_an_atom_that_escalates_after_the_build_ended_on_every_write_of_the_rows(folder_run):
+    run = checked_run(folder_run)
+    w2 = run._wf("W-2")
+    assert not w2.get("checks_failed")
+    w2["atoms"][0]["status"] = "escalated"
+    run.save("workflows.json", run.workflows)      # any write of the rows
+    assert w2["checks_failed"] == ["W-2.a1"] and not run._wf("W-1").get("checks_failed")
+    run.save("workflows.json", run.workflows)
+    assert w2["checks_failed"] == ["W-2.a1"]      # once, not again
+
+
+@pytest.mark.parametrize("status", ["registered", "held", "running", "failed", "unfunded"])
+def test_the_list_is_only_kept_for_a_done_row(folder_run, status):
+    run = checked_run(folder_run)
+    w2 = run._wf("W-2")
+    w2["status"] = status
+    w2["atoms"][0]["status"] = "escalated"
+    run.save("workflows.json", run.workflows)
+    assert not w2.get("checks_failed")
+
+
+def test_a_try_that_will_be_retried_is_not_added(folder_run):
+    run = checked_run(folder_run)
+    w2 = run._wf("W-2")
+    w2["atoms"][0].update(status="failed", attempts=1)
+    w2["status"] = "running"
+    assert run._stamp_checks_failed() is False and not w2.get("checks_failed")

@@ -575,6 +575,18 @@
           "title": "From",
           "type": "integer"
         },
+        "override": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Override"
+        },
         "to": {
           "title": "To",
           "type": "integer"

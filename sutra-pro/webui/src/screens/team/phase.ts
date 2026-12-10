@@ -5,9 +5,9 @@ import type { NeedsYouItem } from '../../api/attention'
 import { WAITING_WORD } from '../../api/teamRun'
 import type { ChatRow, StreamLine, StudioPart, TeamState } from '../../api/teamRun'
 import { PERSONAS, plain } from './persona'
-import { doneFlag, FLAG_WORDS, isSettled } from './settled'
+import { builtWords, doneFlag, FLAG_WORDS, isSettled, partsBuilt, settledCount } from './settled'
 
-export { isSettled }
+export { builtWords, isSettled, partsBuilt, settledCount }
 
 export { WAITING_WORD }
 
@@ -118,8 +118,8 @@ export interface AshaProgress {
   pct: number
 }
 export function ashaProgress(s: TeamState, chat: ChatRow[], asks: TeamAsks = []): AshaProgress {
-  const pct = isReady(s) ? 100 : s.partsTotal ? 8 + (84 * s.partsDone) / s.partsTotal : ([4, 8, 8, 8][stage(s)] ?? 8)
-  return { sentence: phase(s, chat, asks), built: s.partsTotal ? `${s.partsDone} of ${s.partsTotal} parts built` : '', pct: Math.round(pct) }
+  const pct = isReady(s) ? 100 : s.partsTotal ? 8 + (84 * settledCount(s)) / s.partsTotal : ([4, 8, 8, 8][stage(s)] ?? 8)
+  return { sentence: phase(s, chat, asks), built: partsBuilt(s), pct: Math.round(pct) }
 }
 
 /** The chat box's placeholder follows the run (j2_ui.html sChat :1297): a question open, ready, working, else a plain prompt. A saved
