@@ -151,7 +151,7 @@ def _fields(report: dict, *, all_rows: bool = False) -> list[tuple[str, Any, boo
         row("program", {"stdout_end": str(first.get("stdout_end", ""))[-200:]}, False, "the program's own report (the launch printed none)")
     else:
         rows.extend(_program_rows(report, prog, env, caller))
-    return rows + _other_launch_rows(report)
+    return rows + _other_launch_rows(report, all_rows)
 
 
 def _program_rows(report: dict, prog: dict, env: dict, caller: dict) -> list[tuple[str, Any, bool, str]]:
@@ -188,19 +188,29 @@ def _program_rows(report: dict, prog: dict, env: dict, caller: dict) -> list[tup
     return rows
 
 
-def _other_launch_rows(report: dict) -> list[tuple[str, Any, bool, str]]:
+def _other_launch_rows(report: dict, all_rows: bool = False) -> list[tuple[str, Any, bool, str]]:
+    """The rows of the second and third launch. A launch that did not work says why in its own row, as the first one does: its exit status, whether srt
+    refused it, what srt could not start and the end of its stderr (a CI run once failed the third launch with only "exit 1, no program report": srt's own
+    fence check had given up, and the reason was in the stderr no line carried). A launch that printed no report of the program is one row about the
+    program, not one row for each field it would have shown."""
     rows = _Rows()
     row = rows.add
     caller = report.get("caller") or {}
 
     for name in LAUNCHES[1:]:
         launched = report.get(name) or {}
-        row(f"{name}.exit", launched.get("exit"), launched.get("exit") == 0, "0 (the launch worked)")
+        row(f"{name}.exit", {"exit": launched.get("exit"), "refused": launched.get("refused"), "could_not_start": launched.get("could_not_start"),
+                             "last_stderr_lines": _last_lines(launched.get("stderr_end"), 2)},
+            launched.get("exit") == 0, "0 (the launch worked)")
+        if not launched.get("program") and not all_rows:
+            row(f"{name}.program", {"stdout_end": str(launched.get("stdout_end", ""))[-200:]}, False, "the program's own report (the launch printed none)")
+            continue
         row(f"{name}.program.argv", _get(launched, "program.argv"), _get(launched, "program.argv") == ARGV, f"exactly {ARGV!r}")
         row(f"{name}.program.user", _get(launched, "program.user"), _get(launched, "program.user") == SANDBOX_ACCOUNT, SANDBOX_ACCOUNT)
     again = report.get("launch_with_home_denied_again") or {}
-    row("launch_with_home_denied_again.program.read_canary", _get(again, "program.read_canary"), _get(again, "program.read_canary.ok") is False,
-        "refused again (the second launch is fenced like the first)")
+    if again.get("program") or all_rows:
+        row("launch_with_home_denied_again.program.read_canary", _get(again, "program.read_canary"), _get(again, "program.read_canary.ok") is False,
+            "refused again (the second launch is fenced like the first)")
     for name in LAUNCHES:
         seconds = _get(report, f"{name}.seconds")
         row(f"{name}.seconds", seconds, isinstance(seconds, (int, float)) and 0 < seconds < SECONDS_LIMIT, f"a number of seconds below {SECONDS_LIMIT:g} (the launch did not hang)")
