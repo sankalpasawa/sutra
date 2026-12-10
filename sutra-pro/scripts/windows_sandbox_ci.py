@@ -253,7 +253,8 @@ def view_problems(view: dict, *, state: str, setup_possible: bool, reason: str, 
     """What is wrong with a `GET /api/engine/sandbox` body, for a Windows PC in `state`: the whole body, every field. `bypass` is (available, on): the owner's switch
     "run without the sandbox" (D574) is available while the sandbox is not ready, and is on only after the owner's explicit yes."""
     wanted = {"schema": "engine-sandbox/1", "platform": "win32", "state": state, "reason": reason, "hint": hint, "setup_possible": setup_possible,
-              "prompt": "ask", "builder_note": WORDS["builder_note"], "bypass": {"available": bypass[0], "on": bypass[1]}}
+              "prompt": "ask", "builder_note": WORDS["builder_note"], "bypass": {"available": bypass[0], "on": bypass[1]},
+              "builder_shell": {"offered": True, "line": None}}      # D628: the job's server is offline, where no program is started; the gate itself is asked below
     problems = [f"{k} was {view.get(k)!r}, must be {v!r}" for k, v in wanted.items() if view.get(k) != v]
     if set(view) != set(wanted) | {"setup"}:
         problems.append(f"the body's fields were {sorted(view)}, must be {sorted(set(wanted) | {'setup'})}")
@@ -504,6 +505,9 @@ class Job:
             raise Failed("the runner already has the sandbox user (state is ready before the setup): this job cannot prove the setup, and it will not skip")
         problems = view_problems(view, state="needs_setup", setup_possible=True, reason=WORDS["needs_setup"], hint=WORDS["setup_hint"])
         expect(not problems, "; ".join(problems))
+        from sutra_app.connectors import builder_shell      # D628: there is no sandbox to try the probe in on Windows, so on this real machine no builder has a shell
+        detail["builder_shell_closed"] = builder_shell.closed()
+        expect(detail["builder_shell_closed"] is True, "the builder shell must be off on Windows, where nothing can show that a command is kept from other programs' environment")
         time.sleep(1)      # the start-up line is printed by the server after it listens
         line = next((x for x in self.log_text(self.server_log).splitlines() if x.startswith("Builder tools:")), "")
         detail["startup_line"] = line
