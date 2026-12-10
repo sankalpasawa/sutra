@@ -11,6 +11,7 @@ export interface SandboxWire {
   setup: { phase: string; sentence: string | null; exit: number | null }
   prompt: string
   builder_note: string | null
+  builder_shell?: { offered: boolean; line: string | null }
   bypass: { available: boolean; on: boolean }
 }
 

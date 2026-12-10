@@ -9,6 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from sutra_app.config import Settings
+from sutra_app.connectors import builder_shell
 from sutra_app.engine import llm, winsandbox
 from sutra_app.main import create_app
 from sutra_app.orchestrator.testing.fake_engine import FakeLauncher
@@ -60,14 +61,16 @@ def test_a_mac_reads_its_sandbox_and_has_nothing_to_set_up_or_to_say_about_build
     assert body["setup"] == {"phase": "idle", "sentence": None, "exit": None}
 
 
-def test_windows_that_needs_setup_is_said_in_plain_words_with_the_way_out(tmp_path, windows):
+def test_windows_that_needs_setup_is_said_in_plain_words_with_the_way_out(tmp_path, windows, monkeypatch):
     windows(winsandbox.NEEDS_SETUP)
+    monkeypatch.setattr(builder_shell, "closed", lambda: True)      # D628: what a computer where the builder shell is off answers
     with TestClient(make_app(tmp_path), base_url=BASE) as client:
         got = client.get("/api/engine/sandbox")
     assert got.status_code == 200 and got.headers["cache-control"] == "no-store"
     assert got.json() == {"schema": "engine-sandbox/1", "platform": "win32", "state": "needs_setup", "reason": "The sandbox needs one-time setup on this PC.",
                           "hint": SETUP, "setup_possible": True, "setup": {"phase": "idle", "sentence": None, "exit": None}, "prompt": "ask",
-                          "builder_note": "Builder commands on this PC are not fenced.", "bypass": {"available": True, "on": False}}
+                          "builder_note": "Builder commands on this PC are not fenced.", "builder_shell": {"offered": False, "line": builder_shell.OFF_LINE},
+                          "bypass": {"available": True, "on": False}}
 
 
 @pytest.mark.parametrize("state, reason, possible, want_state, want_reason, want_hint, want_possible", [
