@@ -1,5 +1,7 @@
 """D630: the owner deletes a multi-team plan: `DELETE /api/projects/{id}` HIDES it. The plan leaves `GET /api/projects` and nothing of it is erased; a plan that has not ended is refused, so a running
 plan is never orphaned; the write needs the launch token and the route does not exist while SUTRA_NODES_V1 is off."""
+import json
+
 import pytest
 from fastapi.testclient import TestClient
 from orchestrator.projects_rig import PRig
@@ -26,6 +28,12 @@ def listed(rig, **kw):
     return [p.id for p in rig.projects.list_projects(**kw)]
 
 
+def mark(rig, project_id):
+    """The record of a delete: the `meta` row of the plan, None when there is none."""
+    row = rig.sql("SELECT value FROM meta WHERE key = ?", f"phidden:{project_id}").fetchone()
+    return None if row is None else json.loads(row["value"])
+
+
 def counts(rig):
     return {table: rig.sql(f"SELECT count(*) FROM {table}").fetchone()[0] for table in ("projects", "agent_nodes", "tasks", "chat_messages", "node_messages")}
 
@@ -34,8 +42,10 @@ def test_a_deleted_plan_leaves_the_list_and_every_row_of_it_stays(rig, events):
     project_id, tasks = ended(rig, title="Build Pulse")
     other, _ = ended(rig, request_id="req-2", title="Another")
     before, audit_before = counts(rig), len(rig.audit())
+    assert mark(rig, project_id) is None
     events.batches.clear()
 
+    started = rig.t.clock.now()
     rig.projects.hide(project_id)
 
     assert listed(rig) == [other] and listed(rig, status="stopped") == [other] and listed(rig, request_id="req-1") == []
@@ -43,8 +53,8 @@ def test_a_deleted_plan_leaves_the_list_and_every_row_of_it_stays(rig, events):
     assert rig.project(project_id)["title"] == "Build Pulse" and rig.project(project_id)["status"] == "stopped"
     assert rig.projects.get(project_id).title == "Build Pulse" and rig.projects.snapshot(project_id)["nodes"]          # its page still reads (Work links to it)
     assert all(rig.node_of(task_id) is not None for task_id in tasks.values())
-    assert len(rig.audit()) == audit_before + 1
-    assert [(r["project_id"], r["actor"]) for r in rig.audit("project.deleted")] == [(project_id, "owner")]
+    assert len(rig.audit()) == audit_before                                                            # no audit action of its own (every action needs words on the old page)
+    assert mark(rig, project_id)["v"] == 1 and started <= mark(rig, project_id)["at"] <= rig.t.clock.now() and mark(rig, other) is None
     assert [e.data for e in events.events if e.type == "project.updated"] == [{"project_id": project_id, "status": "stopped"}]      # an open window reads the list again
 
 
@@ -63,7 +73,7 @@ def test_a_running_plan_is_refused_and_nothing_of_it_changes(rig):
     assert rig.project(reservation.project_id)["status"] == "running"
     with pytest.raises(Busy, match="Build Pulse is not finished. Stop it first, then delete it."):
         rig.projects.hide(reservation.project_id)
-    assert listed(rig) == [reservation.project_id] and rig.audit("project.deleted") == []
+    assert listed(rig) == [reservation.project_id] and mark(rig, reservation.project_id) is None
     assert rig.t.row(tasks["a1"]).status == "running"                                                  # the run goes on, still on the list where it can be stopped
 
 
@@ -107,9 +117,11 @@ def test_a_plan_that_is_not_there_or_deleted_already_is_not_found(rig):
         rig.projects.hide("prj_" + "0" * 12)
     project_id, _ = ended(rig)
     rig.projects.hide(project_id)
+    first = mark(rig, project_id)
+    rig.t.clock.advance(60)
     with pytest.raises(NotFound):
         rig.projects.hide(project_id)
-    assert len(rig.audit("project.deleted")) == 1
+    assert mark(rig, project_id) == first                                                              # the second try moved nothing
 
 
 # ---- the route ------------------------------------------------------------------------------------------------------------------------

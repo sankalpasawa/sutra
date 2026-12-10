@@ -853,8 +853,7 @@ class ProjectService:
                 self.store.decide(tx, approval.id, "deny", decided_by="system")
                 self.store.audit(tx, actor="system", action="gate.refused", project_id=project_id, node_id=approval.node_id or None, tier=approval.tier, decision="deny", reason="the plan was deleted", ref=approval.id)
             self.sync_cards(tx, project_id)
-            save_meta(tx.conn, HIDDEN_PLAN_KEY.format(project_id), {"v": 1, "at": tx.now()})
-            self.store.audit(tx, actor="owner", action="project.deleted", project_id=project_id, decision="n/a", reason="deleted by you: it is not listed any more, and nothing was erased")
+            save_meta(tx.conn, HIDDEN_PLAN_KEY.format(project_id), {"v": 1, "at": tx.now()})          # the record of the delete and when: as a deleted project has `hidden_at` and no audit row
             tx.emit("project.updated", {"project_id": project_id, "status": row["status"]})
 
     # ---- reading --------------------------------------------------------------------------------------------------------------------
