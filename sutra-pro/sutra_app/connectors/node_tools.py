@@ -12,10 +12,10 @@ from pathlib import Path
 
 from sutra_app.engine.port import ToolGrant
 from sutra_app.orchestrator.builder_rights import (
-    NARROWEST, READ_TOOLS, WRITE_TOOLS, NodeRights, allowed_tools, words,
+    NARROWEST, READ_TOOLS, SHELL_TOOLS, WRITE_TOOLS, NodeRights, allowed_tools, words,
 )
 
-__all__ = ["NodeRights", "READ_TOOLS", "WRITE_TOOLS", "NARROWEST", "allowed_tools", "narrow", "words"]
+__all__ = ["NodeRights", "READ_TOOLS", "WRITE_TOOLS", "SHELL_TOOLS", "NARROWEST", "allowed_tools", "narrow", "words"]
 
 
 _GLOB_OR_SYNTAX = re.compile(r"([\\*?\[\]()])")
@@ -53,10 +53,12 @@ def _stays_inside(rule: str) -> bool:
     return bool(_RELATIVE_PATTERN.fullmatch(pattern)) and not pattern.startswith("/") and ".." not in (part.strip() for part in pattern.split("/"))      # each step is stripped: `.. ` may be read as `..`
 
 
-def narrow(grant: ToolGrant, rights: NodeRights) -> ToolGrant:
+def narrow(grant: ToolGrant, rights: NodeRights, *, shell_ok: bool = False) -> ToolGrant:
     """`grant` taken down to `rights`: only the tools that rights allow, the allow rules of the ones kept (a rule whose path is not spelled relative to the call's folder is dropped, D604:
-    the tool then keeps its plain rule, bounded by `blockReadsOutsideWorkingDirectories`), and the file-writing tools allowed only inside the call's own folder."""
-    allowed = set(allowed_tools(rights))
+    the tool then keeps its plain rule, bounded by `blockReadsOutsideWorkingDirectories`), and the file-writing tools allowed only inside the call's own folder. The shell is kept only
+    when `shell_ok` (D612: the host's verdict for this call, `shell_gate.decide`); the grant is then marked `confined_shell`, which the connector reads to give the call the shell's settings and to
+    refuse it if they would not confine the shell. A grant whose engine list never had `Bash` stays without it: narrowing only removes."""
+    allowed = set(allowed_tools(rights, shell_ok))
     tools = tuple(name for name in grant.tools if name in allowed) or READ_TOOLS
     writes = any(name in WRITE_TOOLS for name in tools)
     rules: list[str] = []
@@ -71,4 +73,4 @@ def narrow(grant: ToolGrant, rights: NodeRights) -> ToolGrant:
             rules.append(name)
     if writes:
         rules.extend(confined_rules(grant.cwd))
-    return grant.model_copy(update={"tools": tools, "allow": tuple(rules)})
+    return grant.model_copy(update={"tools": tools, "allow": tuple(rules), "confined_shell": bool(shell_ok and "Bash" in tools)})

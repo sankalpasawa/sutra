@@ -42,6 +42,8 @@ from .errors import (
 from .models import AuthStatus, Capabilities, ConnectorEvent, ModelInfo, Quota, SessionState, TurnResult, Usage
 from .process import Command, ExitInfo
 from .quota_windows import windows_from_claude
+from .shell_gate import program_accepts, program_knows
+from .shell_settings import CLI_KEYS, SECRET_DIRS as _SECRET_DIRS, SECRET_FILES as _SECRET_FILES, builder_shell_settings, confinement_problems
 from .workdir import DOT_GIT_DENY, EDIT_TOOLS, GIT_DENY, GIT_READ, READ_TOOLS
 
 __all__ = ["ClaudeConnector", "ClaudeParser", "CLAUDE_ERROR_MAP", "SYSTEM_FILE_THRESHOLD", "WINDOWS_INLINE_SYSTEM_MAX", "PROBED_FLAGS", "MODEL_ENV_NAMES", "ISOLATION_ENV"]
@@ -493,11 +495,21 @@ def _short(value: Any, limit: int) -> Any:
     return value
 
 
-def run_tools_settings(grant: Any, withheld: Any = ()) -> dict:
+def run_tools_settings(grant: Any, withheld: Any = (), *, data_dir: Any = None, env_file: Any = None, work_root: Any = None) -> dict:
     """The `--settings` of a builder tools call (J2 `llm.cli_settings`): the grant's rules as allow rules, the file tools refused outside the working
     folders, and with the sandbox on the CLI's own sandbox: reads fenced (home folder denied, then `withheld`: the app's own folders and credential
     stores wherever they are, `deny_read_paths`; the folders allowed back), writes only in the folders. `withheld` matters when a shell is in the grant
-    (D604 keeps one for a ready sandbox): a data folder, an `.env` or a temp work folder outside the home folder would otherwise be readable by it."""
+    (D604 keeps one for a ready sandbox): a data folder, an `.env` or a temp work folder outside the home folder would otherwise be readable by it.
+
+    A grant marked `confined_shell` (D612: `node_tools.narrow` offered `Bash` to a step's builder) gets the settings of `shell_settings.builder_shell_settings` instead, and they are checked
+    (`confinement_problems`) before they are used: a call whose shell would not be confined is refused here, before any program is started. Every other grant gets what it always got."""
+    if getattr(grant, "confined_shell", False):
+        if data_dir is None or env_file is None:
+            raise InvalidRequestError("a builder's shell needs the app's data folder and secrets file to fence them off", provider="claude")
+        settings = builder_shell_settings(grant, data_dir=data_dir, env_file=env_file, work_root=work_root)
+        if problems := confinement_problems(settings, grant, work_root=work_root, data_dir=data_dir, env_file=env_file):
+            raise InvalidRequestError("a builder's shell would not be confined, so the call was not started: " + "; ".join(problems), provider="claude")
+        return settings
     folders = [os.path.realpath(grant.cwd)] + [os.path.realpath(x) for x in grant.extra]
     perms = {"permissions": {"allow": list(grant.allow), "additionalDirectories": folders[1:], "blockReadsOutsideWorkingDirectories": True}}
     if not grant.sandbox:
@@ -513,8 +525,7 @@ def run_tools_settings(grant: Any, withheld: Any = ()) -> dict:
 # correctly (a directory as `dir/**`, a file as the file itself). The OS sandbox `denyRead` handles both forms directly.
 # `~` is expanded by srt (the sandbox) and accepted by the permission matcher, so it is left literal here (no home path is
 # written into the file for these). The data dir and the `.env` are added per-spawn because they are absolute and dynamic.
-_SECRET_DIRS = ("~/.ssh", "~/.aws", "~/.gnupg", "~/.config/gcloud", "~/.config/gh", "~/.kube", "~/.docker", "~/.azure")
-_SECRET_FILES = ("~/.netrc", "~/.npmrc", "~/.pypirc", "~/.git-credentials")
+# The two lists themselves live in `shell_settings.py` (D612 uses them too) and are imported above under these names.
 
 
 def deny_read_paths(data_dir: Any, env_file: Any) -> list[str]:
@@ -571,6 +582,16 @@ class ClaudeConnector(ModelConnector):
     def _env(self) -> dict[str, str]:
         """The child's environment: the allowlist (`env.child_env`) plus `ISOLATION_ENV`, which nothing the owner sets can switch off."""
         return child_env(self.name, {**self.cfg.extra_env, **ISOLATION_ENV})
+
+    def shell_settings_accepted(self, grant: Any) -> bool:
+        """Does the program take the settings a builder's shell of `grant` would be started with? (`shell_gate.program_accepts`, which asks the program for its sandbox status, no model call). False when the
+        settings would not confine the shell (the call would be refused) or the program shows the sandbox off; the router asks this before it offers the shell, so a program that drops the settings means no
+        shell and file tools, not a call started without a sandbox."""
+        try:
+            settings = run_tools_settings(grant, self._withheld(), data_dir=self.cfg.data_dir, env_file=default_env_file(), work_root=self.cfg.resolved_work_root())
+        except InvalidRequestError:
+            return False
+        return program_accepts(self.cfg.claude_exe, settings, self._env())
 
     # ---- model and tools -----------------------------------------------------------------------------------------------------
     def resolve_model(self, requested: Optional[str], *, environ: Optional[Mapping[str, str]] = None) -> str:
@@ -653,9 +674,13 @@ class ClaudeConnector(ModelConnector):
                 write_private_file(config, json.dumps({"mcpServers": self.mcp_servers(plan.tools)}, ensure_ascii=False))
                 argv += ["--mcp-config", str(config)]
             if grant is not None:
+                if grant.confined_shell and not program_knows(self.cfg.claude_exe, CLI_KEYS):      # D612: a second look at the program, in the connector that starts it
+                    raise InvalidRequestError("a builder's shell needs a claude program that knows the sandbox settings it relies on, so the call was not started", provider="claude")
+                settings = run_tools_settings(grant, self._withheld(), data_dir=self.cfg.data_dir, env_file=default_env_file(), work_root=self.cfg.resolved_work_root())
+                if grant.confined_shell and not program_accepts(self.cfg.claude_exe, settings, self._env()):      # D612: and a look at what the program makes of these very settings
+                    raise InvalidRequestError("a builder's shell needs a claude program that takes the sandbox settings as they are sent (its own status does not show the sandbox on), so the call was not started", provider="claude")
                 argv += ["--allowedTools", " ".join(grant.allow), "--restricted", "--safe-mode", "--permission-mode", "dontAsk",
-                         "--permission-prompts", "none", "--settings",
-                         json.dumps(run_tools_settings(grant, self._withheld()), ensure_ascii=False),
+                         "--permission-prompts", "none", "--settings", json.dumps(settings, ensure_ascii=False),
                          "--max-budget-usd", format(float(grant.usd), "g")]
             elif plan.tools or plan.folder:
                 allowed = allowed_here + ([_ALLOWED_TOOLS] if plan.tools else [])

@@ -24,7 +24,7 @@ import argparse
 import importlib
 import json
 import os
-from sutra_app import oslayer
+from sutra_app import linksafe, oslayer
 import re
 import shutil
 import signal
@@ -609,7 +609,10 @@ class Host:
                 return
             target = dest / rel
             target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(src, target)
+            try:      # (D612, P143): the old run's folder was a builder's: opened through linksafe, so a name swapped after the check above is refused, and no file over the limit is copied
+                linksafe.copy_file(str(source), str(src), str(target), max_bytes=UPSTREAM_MAX_BYTES)
+            except OSError:
+                return
 
         try:
             for entry in sorted(source.iterdir(), key=lambda p: p.name):
@@ -670,7 +673,7 @@ class Host:
                 return "leaves the run folder"
             target = self.paths.upstream_dir / run_id / pure
             target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(current, target)
+            linksafe.copy_file(str(root), str(current), str(target), max_bytes=UPSTREAM_MAX_BYTES)      # (D612, P143): a name swapped for a link or a pipe after the checks above is refused at the open
         except OSError as exc:
             return f"cannot be copied: {exc}"
         return None

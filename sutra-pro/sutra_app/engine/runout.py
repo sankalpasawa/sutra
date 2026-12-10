@@ -49,6 +49,8 @@ import stat
 import sys
 import time
 
+from sutra_app import linksafe
+
 __all__ = ["SCHEMA", "Refused", "config", "limits", "snapshot", "tree", "output_tail", "rewritten", "as_planned", "main_result", "receipt_id", "redactor",
            "record", "finish", "code_summary", "summary_of", "audit_result_line", "preview", "load", "row_of", "chunk", "whole", "page", "target", "file_command", "text_of"]
 
@@ -85,13 +87,16 @@ def _sha(path):
 
 def snapshot(root):
     """{relative path: {"size", "sha256"}} of every file under root, read in blocks. A file that cannot be read (a broken
-    link, no permission) is {"size": None, "sha256": "unreadable"}, never raised (J2's _tree, D452 review R1-3)."""
+    link, no permission) is {"size": None, "sha256": "unreadable"}, never raised (J2's _tree, D452 review R1-3). D612: a named pipe,
+    a socket, a device or a link that leaves the folder is unreadable too and is never opened (a pipe a builder's shell made
+    would block the read for ever); a link that stays inside the folder is followed, as before."""
     out = {}
     for r, _, fs in os.walk(root):
         for name in fs:
             p = os.path.join(r, name)
             try:
-                row = {"size": os.path.getsize(p), "sha256": _sha(p)}
+                sha, size = linksafe.digest(root, p, inside_links=True)
+                row = {"size": size, "sha256": sha}
             except OSError:
                 row = {"size": None, "sha256": "unreadable"}
             out[os.path.relpath(p, root).replace(os.sep, "/")] = row
@@ -197,14 +202,21 @@ def _copy_main(run_dir, rid, folder, rel, redact, cap):
     src = os.path.join(folder, rel)
     if not (_inside(src, folder) and os.path.isfile(src)):
         return {"path": rel, "exists": False}
-    size = os.path.getsize(src)
-    main = {"path": rel, "exists": True, "size": size, "sha256": _sha(src), "text": None, "copy": None, "copied": False,
+    try:      # D612 (P142): the folder may be a builder's, and a process its shell left running can swap the file for a link or a pipe at any moment: never followed out of the folder, never waited on
+        sha, size = linksafe.digest(folder, src, inside_links=True)
+    except OSError:
+        return {"path": rel, "exists": False}
+    main = {"path": rel, "exists": True, "size": size, "sha256": sha, "text": None, "copy": None, "copied": False,
             "redacted": False, "note": ""}
     if size > cap:
         main["note"] = f"larger than {cap:,} bytes, so it was not copied; it is in its folder"
         return main
-    with open(src, "rb") as f:
-        data = f.read(cap + 1)
+    try:
+        with linksafe.open_regular(folder, src, inside_links=True) as (f, _st):
+            data = f.read(cap + 1)
+    except OSError:
+        main["note"] = "it could not be read, so it was not copied; it is in its folder"
+        return main
     if len(data) > cap:      # it grew while it was read
         main["note"] = f"larger than {cap:,} bytes, so it was not copied; it is in its folder"
         return main

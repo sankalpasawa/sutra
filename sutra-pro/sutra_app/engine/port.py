@@ -112,6 +112,13 @@ class ToolGrant(BaseModel):
     # D604: `sandbox` is the engine's decision (on, and not native Windows); `sandbox_ready` is stricter, the sandbox is READY (`llm.grant_sandbox_flags`), because a sandbox that is on but broken or not set up
     # fails J2's own launches closed and says nothing about the program's own shell. Only a grant with both is trusted with a shell by the router.
     sandbox_ready: bool = False
+    # D612: three more facts for a builder shell, all defaulted so every other grant is what it was. `private_paths`: places a shell must never read (the sign-in folders and the app's own data,
+    # `llm.login_homes`), filled only when ready. `confined_shell`: set ONLY by `connectors/node_tools.narrow` when it offers `Bash` to a node's builder call; the connector keys the shell's settings on it, never on
+    # the word `Bash` (an ordinary run's grant holds `Bash` too, and its settings do not change).
+    private_paths: tuple[str, ...] = ()
+    confined_shell: bool = False
+    shell_verdict: str = ""      # D612: set by the router when the gate was asked for a call: `offered` or the reason the shell was not (`shell_gate.REASONS`); the call's tool record carries it
+    max_bytes: int = 0      # D612: the step's own byte limit for its folder (J2_AGENT_MAX_BYTES; 0 = not known): read by nothing today; the sweep does not remove a file for its size, the engine measures the folder after the call (a folder over the limit is a `limits` fault)
 
 
 class SessionKeep(BaseModel):

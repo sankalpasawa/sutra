@@ -37,9 +37,9 @@ import copy
 import json
 import os
 import re
-import shutil
 from pathlib import Path
 
+from sutra_app import linksafe      # (D612, P143): a builder's folder is copied only through linksafe
 from . import forms
 from .events import END_STATUSES
 
@@ -263,7 +263,7 @@ def _copy(src: Path, dst: Path, files: list) -> None:
         for rel in files:
             target = dst / rel
             target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(src / rel, target)
+            linksafe.copy_file(str(src), str(src / rel), str(target))      # (D612, P143): the earlier run's folder was a builder's: a name swapped for a link or a pipe after the listing is refused at the open
             copied.append(target)
     except OSError as exc:
         for target in reversed(copied):

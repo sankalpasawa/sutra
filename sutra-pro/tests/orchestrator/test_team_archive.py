@@ -192,8 +192,9 @@ def test_the_file_path_route_for_a_team_that_is_not_there_is_not_found(client, r
     assert team_archive.real_path_of(None, "report.md") is None
 
 
-def test_the_file_path_route_answers_with_the_real_place_of_a_link_that_stays_inside_the_run_folder(client, run_dir):
+def test_the_file_path_route_names_no_link_not_even_one_that_stays_inside_the_run_folder(client, run_dir):
+    """D612 (P143): a link in a run folder can be planted at any moment by a process a builder's shell left running, so the route answers for the plain file and never for a link to it (it used to answer with the link's real place)."""
     (run_dir / "report.md").write_text("mine", encoding="utf-8")
     os.symlink(run_dir / "report.md", run_dir / "goal.json")
-    answer = client.get("/api/teams/web/file-path?name=goal.json").json()["path"]
-    assert answer == os.path.realpath(run_dir / "report.md") != str(run_dir / "goal.json")
+    assert client.get("/api/teams/web/file-path?name=goal.json").status_code == 404
+    assert client.get("/api/teams/web/file-path?name=report.md").json()["path"] == os.path.realpath(run_dir / "report.md")

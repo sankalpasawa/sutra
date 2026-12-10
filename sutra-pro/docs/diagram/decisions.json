@@ -2742,6 +2742,11 @@
   "anchor": "band:DEPARTMENT RUNTIME"
  },
  {
+  "id": "D592",
+  "label": "a step's builder gets a shell inside the OS sandbox (D592)",
+  "anchor": null
+ },
+ {
   "id": "D593",
   "label": "a real run may start with any python the computer has (P106)",
   "anchor": null
@@ -2800,6 +2805,11 @@
   "id": "D611",
   "label": "a held step waits, a queued one is not a fault, a quiet run says Waiting (D611)",
   "anchor": null
+ },
+ {
+  "id": "D612",
+  "label": "a project step's builder shell runs only in a verified, confined OS sandbox (D612)",
+  "anchor": "Connector router"
  },
  {
   "id": "D599",

@@ -96,12 +96,14 @@ def _index(lib):
     return d
 
 
-def store(lib, src, product, rel, meta):
+def store(lib, src, product, rel, meta, data=None):
     """Keep the file at src (the run's rel, from the run folder) as a version of its artifact. {"slug", "version", "created"}
-    or {"skipped": why}."""
+    or {"skipped": why}. `data`: the bytes of that file when the caller has already read them without following a link (D612, P141):
+    then `src` only names them and is not opened here (a path read twice can be swapped for a link in between)."""
     try:
-        with open(src, "rb") as f:
-            data = f.read()
+        if data is None:
+            with open(src, "rb") as f:
+                data = f.read()
         text = None
         if len(data) <= MAX_BYTES:
             try:

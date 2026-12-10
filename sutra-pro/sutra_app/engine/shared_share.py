@@ -248,8 +248,11 @@ def _pack_program(ref, copy, runs_dir=None, **_):
         if not path or os.path.splitext(rel)[1].lower() not in shared_clean.PROGRAM_EXT:
             left.append(rel)                                        # data, pictures, logs, anything that is not code or a test
             continue
-        with open(path, "rb") as fh:
-            files["files/" + rel] = fh.read()
+        data = views.read_served(d, path)      # (D612, P143): through linksafe: a name swapped for a link after `served_inside` said yes is not read (it would go into a pull request)
+        if data is None:
+            left.append(rel)
+            continue
+        files["files/" + rel] = data
     if not files:
         raise Refused("This program has no code or test files to share.")
     parts = [L.slug(folder)]

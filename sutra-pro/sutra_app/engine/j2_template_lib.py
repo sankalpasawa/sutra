@@ -26,6 +26,7 @@ Python 3.9: Optional/List/Dict.
 """
 import contextlib
 import copy
+import errno
 import hashlib
 import json
 import os
@@ -40,12 +41,14 @@ from typing import Any, ClassVar, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from sutra_app import linksafe      # (D612): the host's reads of a builder's folder never follow a link or block on a pipe
 from . import j2_artifact_models as AM
 from . import j2_rules
 from . import j2_types
 from .j2_artifact_models import FieldSpec, ObjectSpec
 
 SCHEMA = "template-library/1"
+LISTING_HASH_MAX = 64 * 1024 * 1024      # (D612): the most the listing of a run's folder output hashes of one file
 HERE = os.path.dirname(os.path.abspath(__file__))
 MAX_FIELDS = 25
 SCALARS = ("string", "integer", "boolean")
@@ -2505,6 +2508,25 @@ def folder_of(t):
     return f if f and not f.startswith(".") and ".." not in f.split("/") else None
 
 
+def _folder_listing(run_dir, folder, files):
+    """(D612) [(path, bytes, sha256)] of a run's output folder: the builder's shell may have left a link or a pipe in it, so each file is hashed through linksafe (in blocks, never through a link, never waited on); a file that is
+    refused is not listed (as `folder_files` lists only what it finds, and the listing is what a shared program is made from), one over the limit is listed with no sha256."""
+    root, out = os.path.join(run_dir, folder), []
+    for f in files:
+        p = os.path.join(root, f)
+        try:
+            sha, size = linksafe.digest(root, p, max_bytes=LISTING_HASH_MAX)
+        except OSError as e:
+            if e.errno != errno.EFBIG:
+                continue
+            try:
+                sha, size = None, os.lstat(p).st_size
+            except OSError:
+                continue
+        out.append((f, size, sha))
+    return out
+
+
 def folder_files(run_dir, folder):
     """The files of a run's output folder, as sorted paths inside it (hidden files and caches left out)."""
     root, out = os.path.join(run_dir, folder), []
@@ -3120,8 +3142,7 @@ def run_artifacts(run_dir):
         if isinstance(valid, bool):
             checks["data_valid"] = valid
         data_file = f"{k}.json" if not folder and os.path.isfile(os.path.join(run_dir, f"{k}.json")) else file if file.endswith(".json") else None
-        listing = {"folder": folder, "files": [{"path": f, "bytes": os.path.getsize(os.path.join(run_dir, folder, f)),
-                                                 "sha256": hashlib.sha256(open(os.path.join(run_dir, folder, f), "rb").read()).hexdigest()} for f in files]} if folder else None
+        listing = {"folder": folder, "files": [{"path": f, "bytes": size, "sha256": sha} for f, size, sha in _folder_listing(run_dir, folder, files)]} if folder else None
         out.append({"id": f"{rid}/{k}", "run": rid, "type": k, "label": str(t.get("label") or k), "tag": str(t.get("tag") or ""),
                     "data_file": data_file, "listing": listing,
                     "business": facts["business"], "business_type": facts["business_type"], "date": facts["date"], "mock": facts["mock"],
