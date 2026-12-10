@@ -518,3 +518,110 @@ def test_adaptation_check_wrong_on_a_template_check_makes_v2(j2, tmp_path, on):
     assert wf["how"]["template"] == "W-1 template v2"
     assert {c["template"] for c in a["verification"] if c["type"] == "file-shape"} == {"W-1 template v2"}
     assert [r["min_rows"] for c in a["verification"] if c["type"] == "file-shape" and (r := c["rule"])["rule"] == "table"] == [2]
+
+
+# ---- fix round 1: blame for a shared failure, the per-atom re-run, the switch off, paths and positions in a v2
+def _broke_by_w2(j2, tmp_path):
+    """W-1 passed (its hash stored); W-2 and W-3 are registered; W-2's first check run finds research.md broken."""
+    run, w1, row = general_run_with_w1(j2, tmp_path)
+    run._attach_template(w1, row)
+    folder = Path(run.dir) / "pulse_agent"; folder.mkdir(parents=True, exist_ok=True)
+    run._out_dir = lambda: str(folder)
+    (folder / "research.md").write_text(W1_TEXT, encoding="utf-8")
+    run.call_log.append(fetch_rows(W1_TEXT))
+    assert not run._run_checks(w1, 1, "", folder=str(folder))
+    w2 = other_general_wf(run, "W-2", outputs=["pulse_agent/notes.md"])
+    w3 = other_general_wf(run, "W-3", outputs=["pulse_agent/other.md"])
+    (folder / "research.md").write_text("TODO\n", encoding="utf-8")
+    failed = run._run_checks(w2, 1, "", folder=str(folder))
+    assert failed and all(r.get("shared") == "W-1 template v1" for r in failed)
+    return run, w1, w2, w3, folder
+
+
+def _record(run, wid="W-1"):
+    return json.loads((Path(run.dir) / "workflow_templates" / f"{wid}.json").read_text(encoding="utf-8"))
+
+
+def test_a_shared_failure_is_blamed_on_the_workflow_checked_and_no_other(j2, tmp_path, on):
+    run, w1, w2, w3, folder = _broke_by_w2(j2, tmp_path)
+    sha = hashlib.sha256((folder / "research.md").read_bytes()).hexdigest()
+    assert _record(run)["blamed"] == {"research.md": {"sha": sha, "wid": "W-2"}} and _record(run)["seq"] == 1
+    assert not [r for r in run._run_checks(w3, 1, "", folder=str(folder)) if r.get("shared")]      # same bytes: not W-3's
+    assert [r for r in run._run_checks(w2, 2, "", folder=str(folder)) if r.get("shared")]          # W-2 still answers for them
+    (folder / "research.md").write_text("TODO, but other bytes\n", encoding="utf-8")                  # W-3 wrote these
+    assert [r for r in run._run_checks(w3, 2, "", folder=str(folder)) if r.get("shared")]
+    assert _record(run)["blamed"]["research.md"]["wid"] == "W-3"
+    assert not [r for r in run._run_checks(w2, 3, "", folder=str(folder)) if r.get("shared")]      # now W-3's, not W-2's
+
+
+def test_a_pass_clears_the_blame(j2, tmp_path, on):
+    run, w1, w2, w3, folder = _broke_by_w2(j2, tmp_path)
+    (folder / "research.md").write_text(W1_TEXT + "\nOne more line.\n", encoding="utf-8")            # W-2 fixed it (new bytes)
+    assert not run._run_checks(w2, 2, "", folder=str(folder))
+    rec = _record(run)
+    assert "blamed" not in rec and rec["sha"]["research.md"] == hashlib.sha256((folder / "research.md").read_bytes()).hexdigest()
+
+
+def test_a_per_atom_rerun_keeps_the_shared_failure(j2, tmp_path, on):
+    run, w1, w2, w3, folder = _broke_by_w2(j2, tmp_path)
+    assert [r for r in run._run_checks(w2, 3, "", atoms=[w2["atoms"][0]], folder=str(folder)) if r.get("shared")]
+    assert [r for r in run._run_checks(w2, 3, "", atoms=[w2["atoms"][0]]) if r.get("shared")]      # the re-run after CHECK_WRONG
+    assert not [r for r in run._run_checks(w3, 3, "", atoms=[w3["atoms"][0]]) if r.get("shared")]  # no folder: only its own blame
+    other = {**plain_atom("W-2.a2")}
+    w2["atoms"].append(other)
+    assert not [r for r in run._run_checks(w2, 3, "", atoms=[other], folder=str(folder)) if r.get("shared")]      # not its first atom
+
+
+def test_off_template_v2_returns_new_untouched(j2, tmp_path, monkeypatch):
+    monkeypatch.delenv("J2_WORKFLOW_TEMPLATES", raising=False)
+    run, wf, row = general_run_with_w1(j2, tmp_path)
+    a = wf["atoms"][0]
+    for sent in ([{"type": "file-exists", "target": "research.md", "text": "research.md exists"}], "not a list", None):
+        assert run._template_v2(wf, a, a.get("verification"), sent) is sent and a["verification"] is sent
+
+
+def test_off_check_wrong_stores_the_verification_as_sent(j2, tmp_path, monkeypatch):
+    monkeypatch.delenv("J2_WORKFLOW_TEMPLATES", raising=False)
+    run, wf, row = general_run_with_w1(j2, tmp_path)
+    run._apply_output("documents")
+    wf["status"] = "running"
+    run.workflows = [wf]
+    run.goal, run.budget = {"statement": "x", "done_when": ["R-1 is written"]}, 100
+    a = wf["atoms"][0]
+    sent = [{"type": "file-exists", "target": "research.md", "text": "research.md is there", "expect": True}]
+    run.call = lambda *x, **k: {"say": "@Coordination the check text was wrong", "verdict": "CHECK_WRONG", "atom": a["id"],
+                                "verification": sent}
+    run._adaptation_atom_failed({"wid": "W-1", "atoms": [a["id"]], "attempt": 3})
+    assert a["verification"] == j2.normalise_checks([{**copy.deepcopy(plain_atom("W-1.a1")), "verification": sent}])[0]["verification"]
+    assert not (Path(run.dir) / "workflow_templates").exists()
+
+
+def test_a_v2_with_no_plan_row_normalises_its_paths_and_refuses_one_outside(j2, tmp_path, on):
+    run, wf, row = general_run_with_w1(j2, tmp_path)
+    run._attach_template(wf, row)
+    run.real = {"plan": {"workflows": []}}                                # a change row: no plan row to lint against
+    a = wf["atoms"][0]
+    old = copy.deepcopy(a["verification"])
+    dotted = [dict(c, target="./research.md", rule={**c["rule"], "min_rows": 2}) if c["type"] == "file-shape" else c for c in old]
+    run._template_v2(wf, a, old, dotted)
+    rec = _record(run)
+    assert rec["version"] == 2 and [f["path"] for f in rec["template"]["files"]] == ["research.md"]
+    old = copy.deepcopy(a["verification"])
+    out = [dict(c, target="../research.md") if c["type"] == "file-shape" else c for c in old]
+    run._template_v2(wf, a, old, out)
+    assert a["verification"] == old and _record(run)["version"] == 2
+    assert any(m.get("warning") and m["text"].startswith("Warning: W-1 template v2 kept: the corrected checks fail the lint (L2")
+               for m in run.chat)
+
+
+def test_a_refused_v2_puts_the_old_checks_back_where_they_were(j2, tmp_path, on):
+    run, wf, row = general_run_with_w1(j2, tmp_path)
+    run._attach_template(wf, row)
+    a = wf["atoms"][0]
+    exists, shape = a["verification"][0], a["verification"][1:]
+    a["verification"] = shape[:5] + [exists] + shape[5:]                  # a non-template check between template checks
+    old = copy.deepcopy(a["verification"])
+    broken = [dict(c, rule={**c["rule"], "min_rows": -1}) if c.get("rule", {}).get("rule") == "table"
+              else dict(c, text="research.md is there") if c["type"] == "file-exists" else c for c in old]
+    run._template_v2(wf, a, old, broken)
+    assert a["verification"] == old[:5] + [dict(exists, text="research.md is there")] + old[6:]
