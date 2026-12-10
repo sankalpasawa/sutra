@@ -19,6 +19,8 @@
 #                                                  macOS and Linux keep J2's 20,000 threshold, and the longest line the app builds stays under 7,500
 #   tests/connectors/test_worker_sandbox.py        the D587 pin: with SUTRA_WORKER_SANDBOX off the whole command of every kind of Claude call is what it was before the
 #                                                  flag, and on Windows the flag changes nothing even when set
+#   tests/connectors/test_builder_shell_*.py       the D628 pins: no builder shell unless the probe shows a sandboxed command is kept from other programs' environment; the probe itself,
+#                                                  the gate on both providers, and the real programs (which skip where they are not installed, so in CI)
 #   tests/e2e/test_scenario_followup.py            the follow-up scenarios against a live app with a scripted connector (about 13 s)
 #   tests/live/test_live_app_smoke.py              the live smoke's OFFLINE tests: the dry run against the fake CLIs and J2's mock engine, no model call
 #                                                  (about 14 s); its real-CLI test runs only with SUTRA_LIVE=1 and skips here
@@ -68,6 +70,7 @@ fi
 
 ARGS=("${TOP_LEVEL[@]}" tests/contracts tests/library tests/orchestrator tests/ui/test_legacy_ui_frozen.py tests/webhost
       tests/connectors/test_claude_argv_persist.py tests/connectors/test_claude_windows_cmd.py tests/connectors/test_worker_sandbox.py
+      tests/connectors/test_builder_shell_probe.py tests/connectors/test_builder_shell_off.py tests/connectors/test_builder_shell_real_program.py
       tests/e2e/test_scenario_followup.py tests/live/test_live_app_smoke.py)
 for f in ${RED_FILES[@]+"${RED_FILES[@]}"}; do ARGS+=(--ignore="$f"); done
 
