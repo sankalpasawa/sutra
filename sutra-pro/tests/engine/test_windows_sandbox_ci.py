@@ -216,7 +216,7 @@ def test_the_docs_table_lists_every_field_the_check_asserts():
 def view(**over):
     base = {"schema": "engine-sandbox/1", "platform": "win32", "state": "needs_setup", "reason": winsandbox.WORDS["needs_setup"], "hint": llm.SETUP_HINT,
             "setup_possible": True, "setup": {"phase": "idle", "sentence": None, "exit": None}, "prompt": "ask", "builder_note": winsandbox.BUILDER_NOTE,
-            "bypass": {"available": True, "on": False}}
+            "bypass": {"available": True, "on": False}, "builder_shell": {"offered": True, "line": None}}
     return {**base, **over}
 
 
