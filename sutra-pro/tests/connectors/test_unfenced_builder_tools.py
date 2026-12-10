@@ -201,6 +201,7 @@ NOT_RELATIVE = [
     "Read(/docs/**)", "Read(\\docs)", "Read(/)", "Read(.\\..\\x)", "Read(x\\..\\..\\y)", "Read(..)", "Read(~)", "Read()", "Read( )", "Read(a;b)", "Read(a\x00b)", "Read(\u2215etc)",
     "Read(./x",                                                                                                              # not closed
     "Read(.. /x)", "Read(a/.. /b)", "Read(a/ ../b)", "Read(./x/.. )", "Read(a\\.. \\b)",                                   # a `..` step with a space at its end or its start: a program that trims it reads `..`
+    "Read({/etc/passwd,x})", "Read(./{..,x}/y)", "Read(./x/{..}/y)", "Read(docs/*.{md,txt})",                              # a brace list: a step inside it is no step the `..` test sees (D604 review)
 ]
 
 

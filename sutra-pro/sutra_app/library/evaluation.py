@@ -140,6 +140,7 @@ class ConditionResult(Value):
     evidence: Evidence
     severity: Literal["warn"] | None = None
     assumptions: Annotated[list[Annotated[str, StringConstraints(min_length=1, max_length=600)]], Field(max_length=100)] | None = None
+    from_charter: bool | None = None      # set by code where the condition is checked: unmet because the charter lists no files or no test, which building cannot change (P29, D431)
 
 
 class LldMismatch(Value):
@@ -176,6 +177,9 @@ class ResultEvaluation(Evaluation):
     accepted: Annotated[list[Annotated[str, StringConstraints(min_length=1, max_length=600)]], Field(max_length=200)] = []
     # items only the approved real run meets (D430); None when the run has no real run
     after_real_run: Annotated[list[Annotated[str, StringConstraints(min_length=1, max_length=600)]], Field(max_length=200)] | None = None
+    # items that still fail while Audit says they need the Requester's real data and no planned real run decides them: the run ends them as
+    # open items, no fix is written from made-up data again (D603, P126); absent from an audit that names none
+    real_data_open: Annotated[list[Annotated[str, StringConstraints(min_length=1, max_length=600)]], Field(max_length=200)] | None = None
     output: ArtifactName | None = None                                         # set for a document's audit (a name by shape)
     read: Evidence | None = None                                               # what Audit says it read (a document)
     lld: LldComparison | None = None

@@ -778,6 +778,31 @@ def test_a_retired_setting_in_an_engine_json_is_left_out_and_never_an_error(tmp_
     assert json.loads(path.read_text()) == {"budget": 55, "artifact_library": True}, "the file is read, never rewritten"
 
 
+def test_the_retired_settings_are_data_beside_the_spec_and_the_code_holds_no_list_of_them(tmp_path):
+    """D591 (review): the names that went away are in `retired_settings.json`, each with its reason, never in the code; a name that is in no version
+    (a mistyped one) is not there and stays an unknown name, an error, so a typo in a stored file is seen."""
+    from sutra_app.engine import spec
+    assert not [n for n in dir(spec) if n.endswith(("RETIRED_FIELDS", "RETIRED_NAMES"))]
+    assert spec.retired_settings() == {"artifact_library": "the content door (J2_ARTIFACT_LIBRARY) went with the document chain (D591)"}
+    assert not set(spec.retired_settings()) & set(EngineSettings.model_fields), "a retired name is no setting"
+    path = tmp_path / "engine.json"
+    path.write_text(json.dumps({"budget": 55, "budgett": 3, "artifact_library": True}))
+    assert read_settings_file(path) == {"budget": 55, "budgett": 3}, "only the retired name is left out"
+    with pytest.raises(SettingsError, match="budgett"):
+        EngineSettings.layered({}, read_settings_file(path), None, {})
+
+
+def test_a_missing_or_broken_retired_file_means_no_retired_setting(tmp_path, monkeypatch):
+    from sutra_app.engine import spec
+    for text in (None, "{not json", "[]", '{"names": ["x"]}'):
+        file = tmp_path / "r.json"
+        file.unlink(missing_ok=True)
+        if text is not None:
+            file.write_text(text)
+        monkeypatch.setattr(spec, "RETIRED_SETTINGS_FILE", file)
+        assert spec.retired_settings() == {}
+
+
 def test_a_retired_setting_is_still_refused_where_it_is_newly_named():
     """Only a stored file is forgiven. A layer that names the setting now (a PUT, a task's settings through its field name) is an unknown name."""
     with pytest.raises(SettingsError, match="artifact_library"):

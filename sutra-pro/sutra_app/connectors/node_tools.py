@@ -36,7 +36,7 @@ def confined_rules(path: str) -> list[str]:
     return [f"Edit({escaped.rstrip('/')}/**)", "Edit(./**)"]
 
 
-_RELATIVE_PATTERN = re.compile(r"[\w.*?\[\]{}@+,= /-]+")      # what a path pattern inside the folder may be made of: no `$ % ~ : ( )`, so no variable, home, drive, URL or second rule
+_RELATIVE_PATTERN = re.compile(r"[\w.*?\[\]@+,= /-]+")      # what a path pattern inside the folder may be made of: no `$ % ~ : ( )`, so no variable, home, drive, URL or second rule; no `{ }`: a brace list `{..,x}` names a step the `..` test below does not see
 
 
 def _stays_inside(rule: str) -> bool:

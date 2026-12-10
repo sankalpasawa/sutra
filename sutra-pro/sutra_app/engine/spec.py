@@ -416,15 +416,27 @@ def _check(label: str, values: dict[str, Any], *, names: Optional[Mapping[str, s
     return model if whole else {name: getattr(model, name) for name in values}
 
 
-# D591: settings that no longer exist. An engine.json an earlier version wrote may still hold one, and an unknown name in a file is an error, so
-# a file is read without them (the owner's file is not rewritten). `artifact_library` was the content door, which went with the document chain.
-RETIRED_FIELDS = ("artifact_library",)
+# D591: settings that no longer exist. An engine.json an earlier version wrote may still hold one, and an unknown name in a file is an error (a mistyped
+# setting must be seen), so a file is read without the retired ones (the owner's file is not rewritten). They are DATA, not code: `retired_settings.json`
+# beside this file names each with why it went (`artifact_library` was the content door, which went with the document chain). A name is never added
+# to it by a rule: only a decision that removes a setting adds its line.
+RETIRED_SETTINGS_FILE = Path(__file__).resolve().parent / "retired_settings.json"
+
+
+def retired_settings() -> dict:
+    """{name: why it went} from `retired_settings.json`, read each time (a few lines; a missing or half-written file means none)."""
+    try:
+        data = json.loads(RETIRED_SETTINGS_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    names = data.get("names") if isinstance(data, dict) else None
+    return {str(k): str(v) for k, v in names.items()} if isinstance(names, dict) else {}
 
 
 def read_settings_file(path) -> Optional[dict]:
     """A partial settings file (`data/engine.json` or a department's), or None when it does not exist. A file that is not a
     JSON object is a `SettingsError`: a settings file that is half written must not be read as 'no settings'. A retired setting
-    (RETIRED_FIELDS) in it is left out."""
+    (`retired_settings`) in it is left out."""
     try:
         text = Path(path).read_text(encoding="utf-8")
     except FileNotFoundError:
@@ -435,4 +447,5 @@ def read_settings_file(path) -> Optional[dict]:
         raise SettingsError(f"{path}: not valid JSON ({exc})") from None
     if not isinstance(data, dict):
         raise SettingsError(f"{path}: must hold a JSON object")
-    return {k: v for k, v in data.items() if k not in RETIRED_FIELDS}
+    retired = retired_settings()
+    return {k: v for k, v in data.items() if k not in retired}

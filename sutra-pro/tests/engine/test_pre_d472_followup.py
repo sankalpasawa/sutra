@@ -16,7 +16,7 @@ from test_engine_rehydrate import BREW_LAB, HOST_SENTINELS, j2, mock_mode, new_r
 
 FIXTURE = Path(__file__).resolve().parent / "fixtures" / "pre_d472" / "chain_with_site"
 OLD = "j2-20261104-100001-7f3a"
-REASON = ("a run made before 1 December as a chain of documents (PRD, HLD, LLD) can no longer be continued: this message starts a new run, "
+REASON = ("a run made as a chain of documents (PRD, HLD, LLD) can no longer be continued: this message starts a new run, "
           "and the documents of the old one are there to read")
 
 
@@ -140,3 +140,27 @@ def test_the_old_chain_still_opens_in_every_reader_of_a_finished_run(j2, source)
         reply = views.VIEWS[view](ctx, {"key": "latest"} if view == "site" else {})
         assert reply.code == 200 and reply.body, view
     assert j2.saved_output(str(source)) == "website"
+
+
+def test_a_document_of_the_old_chain_keeps_the_label_and_the_types_it_depended_on_that_its_own_run_recorded(j2, source):
+    """D591 (review), a characterization: the registry no longer holds the three document types, so a run made by the app (it has an artifacts.json)
+    shows them with the label and the types it depended on that its own rows record, not the type's name in words. A run with no artifacts.json (one the
+    prototype engine made) has nothing to read them from: its labels are the names in words and it has no edges (the decision says so)."""
+    from sutra_app.engine import j2_artifacts
+    listing = j2_artifacts.listing(str(source))["deliverables"]
+    by = {r["type"]: r for r in listing}
+    assert by["prd"]["label"] == "Website product requirements" and by["hld"]["label"] == "Website high-level design"
+    assert by["prd"]["depends_on"] == [] and by["hld"]["depends_on"] == ["prd"] and by["lld"]["depends_on"] == ["prd", "hld"]
+    assert by["lld"]["depends_on_labels"] == ["Website product requirements", "Website high-level design"]
+
+
+def test_a_recorded_type_takes_its_dependencies_from_the_row_by_name_only_and_never_from_a_value_that_is_not_a_name(j2, tmp_path):
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "documents.json").write_text(json.dumps({"memo": {"file": "memo.md"}}))
+    (run / "artifacts.json").write_text(json.dumps({"rows": [{"type": "memo", "kind": "type", "form": "document", "name": "A memo", "file": "memo.md",
+                                                              "depends_on": ["brief", "../x", 3, "has space"]}]}))
+    got = j2.j2_types.recorded(str(run))["memo"]
+    assert got["depends_on"] == ["brief"] and got["label"] == "A memo"
+    (run / "artifacts.json").write_text(json.dumps({"rows": [{"type": "memo", "kind": "type", "form": "document", "name": "A memo", "file": "memo.md"}]}))
+    assert j2.j2_types.recorded(str(run))["memo"]["depends_on"] == [], "a row that records none gives none"

@@ -68,8 +68,6 @@ STOP_OUTCOME = "Stopped: stopped on request"
 TERM_OUTCOME = "Stopped: the process was asked to stop (SIGTERM)"
 UPSTREAM_MAX_BYTES = 20_000_000
 SEED_FILES = ("goal.json", "summary.json", "workflows.json", "documents.json", "workflow_artifacts.jsonl")      # P56 (D472); documents.json: an old chain's record, read as upstream (D591)
-# D591: the document types that went with the chain. A team's settings may still pin one (the start page offered them until D472); the host drops the pin.
-RETIRED_TYPES = ("prd", "hld", "lld", "business_report", "agent_prd", "agent_hld", "agent_lld")
 SEED_TREES = ("site", "artifacts")
 SEED_SUFFIXES = (".md", ".docx")
 _HOOK_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_.]*:[A-Za-z_][A-Za-z0-9_]*")
@@ -159,6 +157,7 @@ class Host:
         self.inbox: Optional[Inbox] = None
         self.run = None
         self.selection = None                       # the output the engine chose for the brief (capabilities.Selection)
+        self.dropped_pin = None                     # a pinned type this version does not have, dropped at the start (_check_output_known); said once in the run's chat
         self.has_folder = False
         self.folder_watch = None                    # the baseline of the owner's folder for an output that leaves a deliverable (folder_watch.FolderWatch)
         self._deliverable_written = False
@@ -520,29 +519,30 @@ class Host:
             return plain()
 
     def _check_output_known(self, j2) -> None:
-        """The chosen type must exist in the data (J2's `types.json`, the local types, a registered capability type): an unknown one the owner pinned
-        is a refused start that says what is known, never a silent default (D166). A follow-up of a type that is gone (a deleted local type) is left to
-        J2's planner instead, with one trace line. So is a document type of the old chain (RETIRED_TYPES, D591), which a team's settings may still pin:
-        a document is a file the plan writes, so the pin is dropped and the planner chooses, as it did since D472."""
+        """A pinned type that the engine does not have is dropped, and the planner chooses (D591, which amends D166). The test is the engine's own registry
+        (`j2_types.names()`: J2's `types.json`, the local types, a registered capability type), never a list of names: a team's settings may pin a type a
+        version ago had (the start page offered the document types until D472, a local type can be deleted), and a name that was never a type reads the same
+        way, so the host cannot tell the two apart and does not try. It says so in one trace line and one line of the run's chat (`dropped_pin`), so a
+        mistyped pin is seen, not silent. A follow-up of a run whose type is gone is left to the planner the same way."""
         chosen = self.selection.output if self.selection is not None else None
         known = j2.j2_types.names()
         if chosen is None or chosen in known:
             return
-        if self.selection.rule == "followup" or chosen in RETIRED_TYPES:
-            self.trace("output.unknown", {"output": chosen, "known": known, "action": "the team's planner chooses"})
-            self.selection = type(self.selection)(None, "planner", "the type of the earlier run no longer exists: the team's planner chooses"
-                                                  if self.selection.rule == "followup" else
-                                                  f"{chosen} is a document, and a document is a file the plan writes: the team's planner chooses")
-            self.settings = self.settings.model_copy(update={"output": "auto"})
-            os.environ.pop("J2_OUTPUT", None)
-            try:
-                _atomic_write(self.paths.settings_json, json.dumps(self.settings.model_dump(), indent=2) + "\n")
-                _atomic_write(self.paths.run_dir / "output.json", json.dumps(
-                    {"choice": "auto", "output": None, "rule": self.selection.rule, "reason": self.selection.reason, "folder": self.has_folder}, indent=2) + "\n")
-            except OSError as exc:
-                self.trace("publish.error", {"where": "output.json", "error": clip(str(exc), 300)})
-            return
-        raise StartFailed(f"unknown output type {chosen} (known: {', '.join(known)})", chat=True)
+        followup = self.selection.rule == "followup"
+        self.trace("output.unknown", {"output": chosen, "known": known, "action": "the team's planner chooses"})
+        reason = ("the type of the earlier run no longer exists: the team's planner chooses" if followup else
+                  f"{chosen} is not a type this version has: the team's planner chooses")
+        if not followup:
+            self.dropped_pin = chosen
+        self.selection = type(self.selection)(None, "planner", reason)
+        self.settings = self.settings.model_copy(update={"output": "auto"})
+        os.environ.pop("J2_OUTPUT", None)
+        try:
+            _atomic_write(self.paths.settings_json, json.dumps(self.settings.model_dump(), indent=2) + "\n")
+            _atomic_write(self.paths.run_dir / "output.json", json.dumps(
+                {"choice": "auto", "output": None, "rule": self.selection.rule, "reason": self.selection.reason, "folder": self.has_folder}, indent=2) + "\n")
+        except OSError as exc:
+            self.trace("publish.error", {"where": "output.json", "error": clip(str(exc), 300)})
 
     def _make_run(self) -> None:
         from .publisher import HostHooks, StatePublisher           # these import J2: the environment is set by now
@@ -687,6 +687,8 @@ class Host:
             said = chat_line(self.selection, self.has_folder)
             if said:                                   # project work only: any other selection posts nothing, so existing runs are unchanged
                 lines.append(said)
+        if self.dropped_pin:
+            lines.append(f"The kind of result {self.dropped_pin} in your settings is not one this version has, so the team chose the kind itself.")
         if said_of_template:
             lines.append(said_of_template)
         if self._function_nodes_off:

@@ -1,0 +1,6 @@
+{
+  "_note": "Settings that no longer exist (D591). An engine.json an earlier version wrote may still hold one; a stored file is read without it and is never rewritten. A name that is in no version is not here: it is an unknown name, and an error. The engine's code holds no list of names: only a decision that removes a setting adds its line, with the reason.",
+  "names": {
+    "artifact_library": "the content door (J2_ARTIFACT_LIBRARY) went with the document chain (D591)"
+  }
+}

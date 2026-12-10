@@ -68,7 +68,7 @@ CONTINUING = ("Continuing from run {run_id}: the team keeps its charter, workflo
               "message as a change request.")
 FRESH = "Starting a new run. Your earlier files from run {run_id} are in upstream/{run_id}/ for reference. Reason: {reason}."
 # D591: the two runs that ran in stages are not continued; each says why in words a team can read (no final full stop: FRESH adds it)
-CHAIN_REFUSED = ("a run made before 1 December as a chain of documents (PRD, HLD, LLD) can no longer be continued: "
+CHAIN_REFUSED = ("a run made as a chain of documents (PRD, HLD, LLD) can no longer be continued: "
                  "this message starts a new run, and the documents of the old one are there to read")
 STAGES_REFUSED = "a run that sent something after its product is not continued: this message starts a new run"
 

@@ -445,6 +445,8 @@ def test_the_audit_turn_names_the_item_open_and_the_run_ends_done_with_open_item
     scripted_audit(ran_run, monkeypatch, ["PASS", "PASS", "NEEDS_REVISION"], {3})
     ran_run._turn_audit({})
     assert ran_run.audits[-1]["real_data_open"] == [REAL], "saved in the audit, from Audit's own reply"
+    from sutra_app.library.records import check_record
+    check_record("audits.json", json.loads((Path(ran_run.dir) / "audits.json").read_text(encoding="utf-8")))      # SUT-63 again: the library declares the key the engine writes
     ran_run._identity_audit({})
     out = str(ran_run.outcome)
     assert out.startswith("Done with open items") and REAL.rstrip(".") in out and "needs the Requester's real data" in out, out
@@ -537,6 +539,39 @@ def test_the_memory_ends_when_a_workflow_with_a_real_run_registers_the_work_and_
     assert files() == ["test_sort_files.py"], "the work it carries is no longer refused work; the other file's memory stays"
     out, asked = checked(run, monkeypatch, [{**held_script, "needs_real_data": False}], None)
     assert asked == [] and [w["name"] for w in out["workflows"]] == ["Build the sorter"]
+
+
+def test_a_row_that_states_the_flag_and_is_refused_for_another_rule_is_remembered_too(sort_run, monkeypatch):
+    """The review of PR 411: the memory was fed by the atom check alone. A flagged row with a real run whose command is refused at registration (any
+    rule but the flag's) left no trace, so the next reply, the same work with the flag false and no real run, registered as a plain build."""
+    make, real = sort_run
+    run = make()
+    script = sort_proposals(real)[0]
+    flagged = {**script, "needs_real_data": True, "real_run": {**script["real_run"], "command": ["bash", "sort_files.py", real]}}      # refused: it must start with python3
+    reg, refused, _ = run._register([flagged])
+    assert reg == [] and refused and "must start with" in refused[0], refused
+    assert [h["files"] for h in run.__dict__["real_data_refused"]] == [["sort_files.py"]], "remembered by its files, though the flag was not what refused it"
+    flipped = {**script, "needs_real_data": False, "real_run": None}
+    out, asked = checked(run, monkeypatch, [flipped], None)
+    assert out["workflows"] == [] and asked, "the same work with the flag false and no real run is refused as the same work"
+    other = {**flipped, "name": "Another job", "outputs": ["other.py"]}
+    out, _ = checked(run, monkeypatch, [other], None)
+    assert [w["name"] for w in out["workflows"]] == ["Another job"], "other work is not caught by it"
+
+
+def test_a_row_that_does_not_state_the_flag_and_is_refused_is_not_remembered(sort_run):
+    make, real = sort_run
+    run = make()
+    script = sort_proposals(real)[0]
+    for flag in (False, None, "true", 1):
+        run.__dict__["real_data_refused"] = []
+        row = {**script, "real_run": {**script["real_run"], "command": ["bash", "sort_files.py", real]}}
+        row.pop("needs_real_data", None)
+        if flag is not None:
+            row["needs_real_data"] = flag
+        reg, refused, _ = run._register([row])
+        assert reg == [] and refused
+        assert run.__dict__["real_data_refused"] == [], f"{flag!r}: only a JSON true is the flag"
 
 
 @pytest.mark.parametrize("how", ["a change is asked of a run that was done", "a run answers a question"])
