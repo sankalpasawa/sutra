@@ -2027,6 +2027,8 @@ def check_problems(a, source, types=CHECK_TYPES, upstream="", ranges=False, tag=
     "facts": an item has facts Identity marked exact, so a facts-present check, a named test or behavior steps is
     needed; "date": an item's rule depends on a date. No word of the goal is read."""
     rules = rules or {}
+    if wf_template.on() and "file-shape" not in types:      # P152 (D628): a template's checks, only while J2_WORKFLOW_TEMPLATES is on
+        types = (*types, "file-shape")
     g = GUESS if tag else ""      # tag=True: a guess is marked, for the general path to log instead of reject
     out, checks = [], a.get("verification") if isinstance(a.get("verification"), list) else []
     # (tap-targets: expect is the minimum size in px, so a label like "at least 44x44px" must expect 44)
@@ -2054,6 +2056,8 @@ def check_problems(a, source, types=CHECK_TYPES, upstream="", ranges=False, tag=
                 f" ({target!r} is a check type: use type {target!r} with a section id or class as its target)"
                 if target in types else " (to prove the page does something, use a behavior item with steps)"
                 if "behavior-steps" in types else ""))
+        elif t == "file-shape" and (bad := wf_template.rule_faults(c.get("rule"), c.get("format"))):      # P152 (D628)
+            out.append(f"{lab} file-shape {bad[0]}")
         elif t == "facts-present":
             facts = target if isinstance(target, list) else [target]
             # a name the atom is told to write in its own code (a function, a file, a variable) is the builder's, not a fact
@@ -2164,6 +2168,8 @@ def run_check(c, site_dir, page, doc=False):
     t, target, expect = c.get("type"), c.get("target"), c.get("expect")
     if t == "deed-send":      # reads the send receipt in this run's receipts.jsonl; never sends
         return j2_send.check(c, os.path.dirname(site_dir))
+    if t == "file-shape":      # P152 (D628): one template rule against one file; no record of fetched pages here (opened_this_run: None)
+        return file_shape.run(c, site_dir, None)
     if doc:
         return doc_check(c, page)
     try:
@@ -11473,10 +11479,12 @@ class J2Run:
                     out[p] = {"wid": wid, "version": v, "seq": seq, "entry": e, "sha": sha.get(p)}
         return out
 
-    def _save_tpl(self, wid, version, template, plan_name, shas):
+    def _save_tpl(self, wid, version, template, plan_name, shas, seq=None):
         """P152 (D628): workflow_templates/<wid>.json, the template a workflow's files are checked against; `seq` is its place in
-        the write order (one more than the largest of the records there), so the newest template of a path wins."""
-        seq = max([as_int(r.get("seq"), 0) for _, r in self._tpl_all()], default=0) + 1
+        the write order (one more than the largest of the records there), so the newest template of a path wins. A stored hash
+        rewrites the same template and passes its `seq`, so storing it never moves the record in the write order."""
+        if seq is None:
+            seq = max([as_int(r.get("seq"), 0) for _, r in self._tpl_all()], default=0) + 1
         os.makedirs(os.path.join(self.dir, self.TPL_DIR), exist_ok=True)
         self.save(f"{self.TPL_DIR}/{wid}.json", {"workflow": wid, "version": version, "seq": seq, "plan": plan_name,
                                                   "template": template, "sha": dict(shas or {})})
@@ -11575,6 +11583,153 @@ class J2Run:
             unchecked += [y for y in (u if isinstance(u, list) else []) if y not in unchecked]
         return {"label": own or next(iter(groups)), "files": [e for g in groups.values() for e in g.values()],
                 "unchecked": unchecked, "rule": self.TPL_RULE}
+
+    def _fetched_urls(self):
+        """P152 (D628): the pages this run fetched, as file_shape.norm_url gives them: every WebFetch input url with ok true in the
+        tool calls of the call log. A URL reached only through a redirect, or logged cut to its length and hash, is not among them."""
+        out = set()
+        for row in self.call_log or []:
+            tools = row.get("tools") if isinstance(row, dict) else None
+            for c in (tools["calls"] if isinstance(tools, dict) and isinstance(tools.get("calls"), list) else []):
+                u = c["input"].get("url") if isinstance(c, dict) and isinstance(c.get("input"), dict) else None
+                if isinstance(u, str) and u.strip() and c.get("name") == "WebFetch" and c.get("ok") is True:
+                    out.add(file_shape.norm_url(u))
+        return out
+
+    def _tpl_root(self, w, folder):
+        """P152 (D628): the folder a workflow's file-shape targets are relative to: the output folder on the general path (also on a
+        re-run that names no folder, as after a corrected check), the run folder for a file workflow (artifacts/<f>)."""
+        got = self._tpl_outputs(w) if folder is None else None
+        return folder or (self._out_dir() if got is not None and not got[0] else self.dir)
+
+    def _tpl_sha(self, root, p):
+        """P152 (D628): the sha256 of root/p, or None when it is no file inside root."""
+        real = os.path.realpath(root)
+        path = os.path.realpath(os.path.join(real, str(p)))
+        try:
+            if os.path.commonpath([real, path]) != real or not os.path.isfile(path):
+                return None
+            with open(path, "rb") as f:
+                return hashlib.sha256(f.read()).hexdigest()
+        except (OSError, ValueError):
+            return None
+
+    def _tpl_after_checks(self, w, atoms, folder, attempt, extra):
+        """P152 (D628), after a workflow's checks, while J2_WORKFLOW_TEMPLATES is on. First the shared-path pass (the general path, a
+        whole run of its checks): a templated path it does not own whose file changed since that template last passed (its sha256
+        differs from the one stored then) is checked again against that template; the receipts carry "shared": <label>, go to its
+        first atom, and their failures go back with its own. A path with no stored hash has never passed: it is its own workflow's to
+        build, not another's to answer for. Then every templated path whose file-shape checks all passed in this call, owned or shared,
+        gets the file's sha256 stored in the record of the template version that passed, which keeps its place in the write order.
+        Returns the failed shared receipts."""
+        if not wf_template.on():
+            return []
+        root, failed, done = self._tpl_root(w, folder), [], {}      # done: (label, path) -> every check passed
+        ats = [a for a in w.get("atoms") or [] if isinstance(a, dict)]
+        if folder and atoms is None and ats and (got := self._tpl_outputs(w)) is not None:
+            fetched, a0 = self._fetched_urls(), ats[0]
+            for p, r in self._tpl_records().items():
+                if self._tpl_key(p, got[0]) in got[1] or not r.get("sha") or (now := self._tpl_sha(root, p)) in (None, r["sha"]):
+                    continue
+                label = f"{r['wid']} template v{r['version']}"
+                for c in wf_template.compile_checks({"files": [{**r["entry"], "path": p}]}, label):
+                    rec = self._receipt(a0, c, attempt, file_shape.run(c, root, fetched), **{**extra, "shared": label})
+                    a0["results"] = list(a0.get("results") or []) + [rec]
+                    done[(label, p)] = done.get((label, p), True) and rec["pass"] is True
+                    if rec["pass"] is False:
+                        failed.append(rec)
+                        a0["status"] = "failed"
+        for a in atoms or ats:
+            ver = [c for c in a.get("verification") or [] if isinstance(c, dict)]
+            for c, r in zip(ver, a.get("results") or []):
+                if c.get("type") == "file-shape" and c.get("template") and (p := wf_template.norm_path(c.get("target"))):
+                    done[(str(c["template"]), p)] = done.get((str(c["template"]), p), True) and r.get("pass") is True
+        for (label, p), ok in done.items():
+            m = re.fullmatch(r"(.+) template v(\d+)", label)
+            rec = self._tpl_read(f"{m[1]}.json") if ok and m else None
+            if rec is None or as_int(rec.get("version"), 1) != int(m[2]):      # a pass of an older version is not stored
+                continue
+            files = rec["template"].get("files")
+            rp = next((q for e in (files if isinstance(files, list) else []) if isinstance(e, dict)
+                       and (q := wf_template.norm_path(e.get("path"))) and q.lower() == p.lower()), None)
+            shas = rec.get("sha") if isinstance(rec.get("sha"), dict) else {}
+            if rp and (now := self._tpl_sha(root, p)) and shas.get(rp) != now:
+                self._save_tpl(m[1], rec.get("version"), rec["template"], rec.get("plan"), {**shas, rp: now}, seq=as_int(rec.get("seq"), 0))
+        return failed
+
+    def _template_v2(self, w, a, old, new):
+        """P152 (D628): a CHECK_WRONG correction of atom a's checks (old, then new) that changes its file-shape checks. a gets new; when
+        its file-shape checks differ from old's, each template whose checks changed is rebuilt from the workflow's checks of that label
+        (a's new ones, its other atoms' as they are), grouped by target and format, the record's other files and its unchecked kept,
+        and linted against the workflow's plan row (found as _attach_template finds it, else the record's). Clean: it is version n+1, a
+        fresh record (a new seq, no stored hash for the rebuilt files), every check of the old label in the workflow is relabelled, and
+        how.template follows. A fault in any of them: the old file-shape checks are put back, with a warning naming the first fault.
+        Off: nothing but a getting new. Returns a's checks as they now are."""
+        a["verification"] = copy.deepcopy(list(new or []))
+        shape = lambda xs: [c for c in xs or [] if isinstance(c, dict) and c.get("type") == "file-shape"]      # noqa: E731
+        if not wf_template.on() or shape(old) == shape(new):
+            return a["verification"]
+        olds = shape(old)
+        for c in shape(a["verification"]):      # a corrected check that lost its label keeps the label of its file
+            if not c.get("template"):
+                c["template"] = next((o["template"] for o in olds if o.get("template") and o.get("target") == c.get("target")),
+                                     next((o["template"] for o in olds if o.get("template")), None))
+        got = self._tpl_outputs(w)
+        fw = bool(got and got[0])
+        plan = {x.get("name"): x for x in j2_change._wfs((self.real or {}).get("plan") or {})}
+        texts = dict(j2_realization.numbered(self.goal or {}))
+        done_when = [texts.get(i, "") for i in range(1, max(texts, default=0) + 1)]
+        ats = [x for x in w.get("atoms") or [] if isinstance(x, dict)]
+        labels = list(dict.fromkeys(str(c["template"]) for c in olds + shape(a["verification"]) if c.get("template")))
+        made, faults = [], []
+        for label in labels:
+            mine = lambda xs: [c for c in shape(xs) if c.get("template") == label]      # noqa: E731
+            if mine(old) == mine(a["verification"]):
+                continue
+            m = re.fullmatch(r"(.+) template v(\d+)", label)
+            if not m:
+                faults.append(f"{label} is not a template label")
+                break
+            wid, rec = m[1], self._tpl_read(f"{m[1]}.json") or {}
+            groups = {}
+            for c in [c for x in ats for c in mine(a["verification"] if x is a else x.get("verification"))]:
+                groups.setdefault((c.get("target"), c.get("format")), {"path": c.get("target"), "format": c.get("format"), "rules": []})["rules"].append(c.get("rule"))
+            if not groups:
+                faults = [f"{label} kept: the corrected checks fail the lint (they drop every rule of {label})"]
+                break
+            base = rec.get("template") if isinstance(rec.get("template"), dict) else {"schema": wf_template.SCHEMA, "unchecked": []}
+            built = {self._tpl_key(e["path"], fw): e for e in groups.values()}
+            kept = [e for e in (base.get("files") if isinstance(base.get("files"), list) else [])
+                    if not (isinstance(e, dict) and self._tpl_key(e.get("path"), fw) in built)]
+            t = {**base, "files": kept + list(built.values())}
+            row = plan.get(w.get("name")) or plan.get(self._plan_name(w.get("name") or "")) or plan.get(rec.get("plan"))
+            if row is not None:
+                need = {self._tpl_key(p, fw): p for p in wf_template.required_files(row)}
+                faults += wf_template.lint({**t, "files": [{**e, "path": need.get(self._tpl_key(e.get("path"), fw)) or e.get("path")}
+                                                           if isinstance(e, dict) else e for e in t["files"]]}, row, done_when)
+            else:      # no plan row (a change planner's row): the rules themselves
+                faults += [f"{e['path']}: {x}" for e in built.values() for r in e["rules"] for x in wf_template.rule_faults(r, e["format"])]
+            if faults:
+                faults = [f"{label} kept: the corrected checks fail the lint ({faults[0]})"]
+                break
+            v = max(int(m[2]), as_int(rec.get("version"), 1)) + 1
+            shas = {k: x for k, x in (rec.get("sha") or {}).items() if self._tpl_key(k, fw) not in built} if isinstance(rec.get("sha"), dict) else {}
+            made.append((label, f"{wid} template v{v}", wid, v, t, rec.get("plan") or (row or {}).get("name"), shas))
+        if faults:
+            a["verification"] = [c for c in a["verification"] if not (isinstance(c, dict) and c.get("type") == "file-shape")] + olds
+            self.post("system", "Warning: " + faults[0], warning=True)
+            return a["verification"]
+        for label, now, wid, v, t, plan_name, shas in made:
+            for x in ats:
+                for c in shape(a["verification"] if x is a else x.get("verification")):
+                    if c.get("template") == label:
+                        c["template"] = now
+            if isinstance(w.get("how"), dict) and w["how"].get("template") == label:
+                w["how"]["template"] = now
+            self._save_tpl(wid, v, t, plan_name, shas)
+            self.post("system", f"{now}: Adaptation corrected {label}'s checks and the rebuilt template passes the lint.")
+        self.save("workflows.json", self.workflows)
+        return a["verification"]
 
     def _late_judge(self, batch):
         """J2.b for a workflow proposed after the first plan (a fix, a replacement, a change's relay round or a reader's revision):
@@ -12220,7 +12375,8 @@ class J2Run:
 
     def _edit_rejected(self, name, row, edits, why):
         """Make the edits of a rejected proposal, or None. The edited row is what _carry and the validator read from now on."""
-        new, done = edit_fields(row, edits, REJECT_FIELDS, add=True, types={*self.out["check_types"], *DOC_CHECK_TYPES, "file-exists"})
+        new, done = edit_fields(row, edits, REJECT_FIELDS, add=True, types={*self.out["check_types"], *DOC_CHECK_TYPES, "file-exists",
+                                                                                   *(("file-shape",) if wf_template.on() else ())})      # P152 (D628)
         if not done:
             return None
         self._note_edits("identity", name, done, why)
@@ -15406,6 +15562,8 @@ class J2Run:
             return res
 
         def one_check(c):
+            if c.get("type") == "file-shape":      # P152 (D628): a template rule, with the pages this run fetched
+                return file_shape.run(c, self._tpl_root(w, folder), self._fetched_urls())
             if folder and c.get("type") in ("file-exists", "test-passed", "inside-folder"):
                 if c["type"] == "inside-folder":      # a change outside the folder stops the build before any check
                     return {"actual": True, "pass": True, "evidence": "nothing changed outside the folder"}
@@ -15446,6 +15604,7 @@ class J2Run:
             a["status"] = "failed" if any(r["pass"] is False for r in recs) else \
                 "could not run" if any(r["pass"] is None for r in recs) else "passed"
             failed += [r for r in recs if r["pass"] is False]
+        failed += self._tpl_after_checks(w, atoms, folder, attempt, extra)      # P152 (D628): shared templated files, stored hashes
         if w.get("atoms"):
             n = sum(len(a.get("results") or []) for a in atoms or w["atoms"])
             self.post("system", f"Code ran {n} check(s) for {w['id']} (attempt {attempt} of {MAX_CHECK_ATTEMPTS}): "
@@ -15542,6 +15701,7 @@ class J2Run:
             if probs:
                 self._reject(f"{a['id']} corrected check", "; ".join(probs), ("corrected_check", a["id"]))      # key: P22 (D431)
             else:
+                new["verification"] = self._template_v2(w, a, list(a.get("verification") or []), new["verification"])      # P152 (D628)
                 a["verification"] = new["verification"]
                 if not self._run_checks(w, MAX_CHECK_ATTEMPTS, self.sites[-1] if self.sites else "", atoms=[a],
                                         doc=self.doc,

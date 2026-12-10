@@ -117,6 +117,10 @@ class Receipt(Value):
     template_version: Optional[Annotated[int, Field(ge=1, le=999_999)]] = None
     template_route: Optional[JsonObject] = None
     rules: Optional[Annotated[list[JsonObject], Field(max_length=200)]] = None
+    # a re-run of an atom's checks after Adaptation corrected them (J2 `_adaptation_atom_failed`) says so
+    recheck: Optional[Annotated[str, StringConstraints(max_length=200)]] = None
+    # P152 (D628): a re-check of a templated file another workflow owns, made after this workflow's checks, names that template
+    shared: Optional[Annotated[str, StringConstraints(max_length=200)]] = None
 
     @model_validator(mode="after")
     def _one_shape(self) -> "Receipt":

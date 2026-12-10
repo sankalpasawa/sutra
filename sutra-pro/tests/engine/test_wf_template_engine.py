@@ -7,9 +7,12 @@ version 1. An output path another workflow's template already covers (a fix, a r
 the switch off nothing is attached and no file is written.
 
 The helpers below (`general_run_with_w1`, `plain_atom`, `fetch_rows`, `other_general_wf`, `looser_with_label`) are shared with the
-tests of the check run (Task 5).
+tests of the check run, further down: code runs the file-shape checks after every attempt with the run's own fetches, re-checks a
+templated file another workflow changed (by its sha256), and takes a corrected set of template checks as version n+1 when the rebuilt
+template passes the lint.
 """
 import copy
+import hashlib
 import json
 import os
 import re
@@ -17,7 +20,7 @@ from pathlib import Path
 
 import pytest
 
-from sutra_app.engine import model_choice
+from sutra_app.engine import file_shape, model_choice
 from test_engine_host import j2   # noqa: F401  (j2 is a fixture)
 
 FIX = Path(__file__).parent / "fixtures" / "wf_template"
@@ -315,3 +318,203 @@ def test_the_builder_start_puts_the_template_in_the_brief_only_when_attached(j2,
     assert brief["template"]["label"] == "W-1 template v1" and len(brief["template"]["files"][0]["rules"]) == 10
     brief, _, _ = run._build_start(plain)
     assert "template" not in brief
+
+
+# ---- the check run (P152, D628): file-shape checks after every attempt, shared files, v2 after a corrected check
+def test_file_shape_runs_in_the_retry_loop_with_the_runs_fetches(j2, tmp_path, on):
+    run, wf, row = general_run_with_w1(j2, tmp_path)
+    run._attach_template(wf, row)
+    folder = Path(run.dir) / "pulse_agent"; folder.mkdir(parents=True, exist_ok=True)
+    (folder / "research.md").write_text("TODO\n", encoding="utf-8")
+    failed = run._run_checks(wf, 1, "", folder=str(folder))
+    assert sum(r["type"] == "file-shape" for r in failed) == 9
+    (folder / "research.md").write_text(W1_TEXT, encoding="utf-8")
+    run.call_log.append({"tools": {"calls": [{"name": "WebFetch", "input": {"url": u}, "ok": True} for u in file_shape.urls_in(W1_TEXT)]}})
+    assert [r for r in run._run_checks(wf, 2, "", folder=str(folder)) if r["type"] == "file-shape"] == []
+
+
+def test_module_run_check_knows_file_shape_but_not_the_fetches(j2, tmp_path):
+    (tmp_path / "a.md").write_text("see https://docs.slack.dev/x\n", encoding="utf-8")
+    c = {"type": "file-shape", "target": "a.md", "format": "markdown",
+         "rule": {"rule": "urls", "domains": ["docs.slack.dev"], "opened_this_run": True, "from": "goal"}}
+    assert j2.run_check(c, str(tmp_path), "", False)["pass"] is None
+
+
+def test_a_shared_templated_file_changed_by_another_workflow_is_checked_again(j2, tmp_path, on):
+    run, w1, row = general_run_with_w1(j2, tmp_path)
+    run._attach_template(w1, row)
+    folder = Path(run.dir) / "pulse_agent"; folder.mkdir(parents=True, exist_ok=True)
+    (folder / "research.md").write_text(W1_TEXT, encoding="utf-8")
+    run.call_log.append(fetch_rows(W1_TEXT))
+    assert not run._run_checks(w1, 1, "", folder=str(folder))               # passes; its sha is stored
+    w2 = other_general_wf(run, "W-2", outputs=["pulse_agent/notes.md"])
+    (folder / "research.md").write_text("TODO\n", encoding="utf-8")         # W-2 broke W-1's file
+    failed = run._run_checks(w2, 1, "", folder=str(folder))
+    assert failed and all(r.get("shared") == "W-1 template v1" for r in failed)
+    (folder / "research.md").write_text(W1_TEXT, encoding="utf-8")
+    assert not [r for r in run._run_checks(w2, 2, "", folder=str(folder)) if r.get("shared")]
+
+
+def test_file_shape_is_never_a_test_check_for_the_model_table(j2, tmp_path, on):
+    run, wf, row = general_run_with_w1(j2, tmp_path)
+    run._attach_template(wf, row)
+    assert model_choice.read_check(run._check_signals(wf)) == "judge"
+
+
+def test_the_validator_accepts_file_shape_only_while_on(j2, tmp_path, monkeypatch):
+    atom = {"verification": [{"type": "file-shape", "target": "r.md", "format": "text", "text": "r.md: words",
+                              "rule": {"rule": "min_words", "min": 1, "from": "goal"}}]}
+    monkeypatch.delenv("J2_WORKFLOW_TEMPLATES", raising=False)
+    assert any("file-shape" in p for p in j2.check_problems(atom, "", types=("file-exists",)))
+    monkeypatch.setenv("J2_WORKFLOW_TEMPLATES", "1")
+    assert not any("file-shape" in p for p in j2.check_problems(atom, "", types=("file-exists",)))
+
+
+def test_a_corrected_template_check_makes_v2_and_a_bad_one_keeps_v1(j2, tmp_path, on):
+    run, wf, row = general_run_with_w1(j2, tmp_path)
+    run._attach_template(wf, row)
+    a = wf["atoms"][0]
+    old = copy.deepcopy(a["verification"])
+    looser = [dict(c, rule={**c["rule"], "min_rows": 2}) if c.get("rule", {}).get("rule") == "table" else c for c in old]
+    run._template_v2(wf, a, old, looser)
+    assert {c["template"] for c in a["verification"] if c["type"] == "file-shape"} == {"W-1 template v2"}
+    assert wf["how"]["template"] == "W-1 template v2"
+    assert json.loads((Path(run.dir) / "workflow_templates" / "W-1.json").read_text(encoding="utf-8"))["version"] == 2
+    broken = [dict(c, rule={**c["rule"], "min_rows": -1}) if c.get("rule", {}).get("rule") == "table" else c for c in a["verification"]]
+    run._template_v2(wf, a, copy.deepcopy(a["verification"]), broken)
+    assert a["verification"] == looser_with_label(looser, "W-1 template v2")      # the faulty edit is not taken
+
+
+# ---- more of the check run
+def test_the_fetched_urls_are_the_ok_webfetches_of_the_call_log(j2, tmp_path, on):
+    run, wf, row = general_run_with_w1(j2, tmp_path)
+    run.call_log += [{"tools": {"calls": [{"name": "WebFetch", "input": {"url": "HTTPS://Docs.Slack.dev/a/#x"}, "ok": True},
+                                          {"name": "WebFetch", "input": {"url": "https://docs.slack.dev/b"}, "ok": False},
+                                          {"name": "Read", "input": {"url": "https://docs.slack.dev/c"}, "ok": True},
+                                          "not a call", {"name": "WebFetch", "input": None, "ok": True}]}},
+                     {"fn": "plan"}, {"tools": None}]
+    assert run._fetched_urls() == {"https://docs.slack.dev/a"}
+
+
+def test_off_runs_no_shared_pass_and_writes_no_hash(j2, tmp_path, monkeypatch):
+    monkeypatch.delenv("J2_WORKFLOW_TEMPLATES", raising=False)
+    run, wf, row = general_run_with_w1(j2, tmp_path)
+    folder = Path(run.dir) / "pulse_agent"; folder.mkdir(parents=True, exist_ok=True)
+    (folder / "research.md").write_text("TODO\n", encoding="utf-8")
+    run._save_tpl("W-9", 1, T1, None, {"research.md": "ab" * 32})       # a record left on disk: never read while off
+    before = (Path(run.dir) / "workflow_templates" / "W-9.json").read_text(encoding="utf-8")
+    w2 = other_general_wf(run, "W-2", outputs=["pulse_agent/notes.md"])
+    assert not run._run_checks(w2, 1, "", folder=str(folder))
+    assert (Path(run.dir) / "workflow_templates" / "W-9.json").read_text(encoding="utf-8") == before
+
+
+def test_a_record_never_passed_is_not_rechecked_by_another_workflow(j2, tmp_path, on):
+    run, w1, row = general_run_with_w1(j2, tmp_path)
+    run._attach_template(w1, row)                                         # sha {}: W-1 has not passed yet
+    folder = Path(run.dir) / "pulse_agent"; folder.mkdir(parents=True, exist_ok=True)
+    (folder / "research.md").write_text("TODO\n", encoding="utf-8")       # W-1 is still building it
+    w2 = other_general_wf(run, "W-2", outputs=["pulse_agent/notes.md"])
+    assert not run._run_checks(w2, 1, "", folder=str(folder))
+
+
+def test_storing_a_hash_keeps_the_write_order(j2, tmp_path, on):
+    run, w1, row = general_run_with_w1(j2, tmp_path)
+    run._attach_template(w1, row)                                         # W-1 seq 1
+    run._save_tpl("W-9", 1, {**T1, "files": [{**T1["files"][0], "path": "other.md"}]}, None, {})      # seq 2
+    folder = Path(run.dir) / "pulse_agent"; folder.mkdir(parents=True, exist_ok=True)
+    (folder / "research.md").write_text(W1_TEXT, encoding="utf-8")
+    run.call_log.append(fetch_rows(W1_TEXT))
+    assert not run._run_checks(w1, 1, "", folder=str(folder))
+    rec = json.loads((Path(run.dir) / "workflow_templates" / "W-1.json").read_text(encoding="utf-8"))
+    assert rec["seq"] == 1 and rec["sha"] == {"research.md": hashlib.sha256((folder / "research.md").read_bytes()).hexdigest()}
+
+
+def test_a_failed_check_stores_no_hash(j2, tmp_path, on):
+    run, w1, row = general_run_with_w1(j2, tmp_path)
+    run._attach_template(w1, row)
+    folder = Path(run.dir) / "pulse_agent"; folder.mkdir(parents=True, exist_ok=True)
+    (folder / "research.md").write_text("TODO\n", encoding="utf-8")
+    assert run._run_checks(w1, 1, "", folder=str(folder))
+    assert json.loads((Path(run.dir) / "workflow_templates" / "W-1.json").read_text(encoding="utf-8"))["sha"] == {}
+
+
+def test_a_file_workflow_reads_its_file_under_the_run_folder(j2, tmp_path, on):
+    run, wf, row = general_run_with_w1(j2, tmp_path, general=False, file_wf=True)
+    wf["outputs"] = ["research.md"]
+    run._attach_template(wf, row)
+    (Path(run.dir) / "artifacts").mkdir(parents=True, exist_ok=True)
+    (Path(run.dir) / "artifacts" / "research.md").write_text(W1_TEXT, encoding="utf-8")
+    run.call_log.append(fetch_rows(W1_TEXT))
+    one = [c for c in shape_checks(wf) if c["rule"]["rule"] == "table"][:1]
+    run._run_checks(wf, 1, W1_TEXT, atoms=[{**wf["atoms"][0], "verification": one}], doc=True)
+    assert [r["pass"] for r in run.receipts if r["type"] == "file-shape"] == [True]
+
+
+def test_a_v2_whose_lint_fails_posts_the_warning(j2, tmp_path, on):
+    run, wf, row = general_run_with_w1(j2, tmp_path)
+    run._attach_template(wf, row)
+    a = wf["atoms"][0]
+    old = copy.deepcopy(a["verification"])
+    fewer = [c for c in old if c["type"] != "file-shape"] + [c for c in old if c["type"] == "file-shape"][:1]     # fields left unchecked: L4
+    run._template_v2(wf, a, old, fewer)
+    assert a["verification"] == old and wf["how"]["template"] == "W-1 template v1"
+    msg = next(m["text"] for m in run.chat if m.get("warning"))
+    assert msg.startswith("Warning: W-1 template v1 kept: the corrected checks fail the lint (") and "L4" in msg
+    assert json.loads((Path(run.dir) / "workflow_templates" / "W-1.json").read_text(encoding="utf-8"))["version"] == 1
+
+
+def test_a_correction_that_leaves_the_template_checks_alone_changes_nothing(j2, tmp_path, on):
+    run, wf, row = general_run_with_w1(j2, tmp_path)
+    run._attach_template(wf, row)
+    a = wf["atoms"][0]
+    old = copy.deepcopy(a["verification"])
+    new = [dict(c, text="research.md is there") if c["type"] == "file-exists" else c for c in old]
+    run._template_v2(wf, a, old, new)
+    assert a["verification"] == new and wf["how"]["template"] == "W-1 template v1" and run.chat == []
+    assert json.loads((Path(run.dir) / "workflow_templates" / "W-1.json").read_text(encoding="utf-8"))["seq"] == 1
+
+
+def test_a_v2_keeps_the_other_files_of_the_record_and_its_unchecked(j2, tmp_path, on):
+    run, wf, row = general_run_with_w1(j2, tmp_path)
+    run._attach_template(wf, row)
+    rec = json.loads((Path(run.dir) / "workflow_templates" / "W-1.json").read_text(encoding="utf-8"))
+    a = wf["atoms"][0]
+    old = copy.deepcopy(a["verification"])
+    looser = [dict(c, rule={**c["rule"], "min_rows": 2}) if c.get("rule", {}).get("rule") == "table" else c for c in old]
+    run._template_v2(wf, a, old, looser)
+    v2 = json.loads((Path(run.dir) / "workflow_templates" / "W-1.json").read_text(encoding="utf-8"))
+    assert v2["seq"] == 2 and v2["plan"] == rec["plan"] and v2["template"]["unchecked"] == rec["template"].get("unchecked", [])
+    assert [r for r in v2["template"]["files"][0]["rules"] if r["rule"] == "table"][0]["min_rows"] == 2
+    assert run._tpl_records()["research.md"]["version"] == 2
+
+
+def test_a_rerun_that_names_no_folder_reads_the_output_folder(j2, tmp_path, on):
+    run, wf, row = general_run_with_w1(j2, tmp_path)                    # as _adaptation_atom_failed re-runs a corrected check
+    run._attach_template(wf, row)
+    folder = Path(run.dir) / "pulse_agent"; folder.mkdir(parents=True, exist_ok=True)
+    run._out_dir = lambda: str(folder)
+    (folder / "research.md").write_text(W1_TEXT, encoding="utf-8")
+    run.call_log.append(fetch_rows(W1_TEXT))
+    failed = run._run_checks(wf, 3, "", atoms=[wf["atoms"][0]])
+    assert not [r for r in failed if r["type"] == "file-shape"]
+    assert sum(r["type"] == "file-shape" and r["pass"] is True for r in wf["atoms"][0]["results"]) == 10
+
+
+def test_adaptation_check_wrong_on_a_template_check_makes_v2(j2, tmp_path, on):
+    run, wf, row = general_run_with_w1(j2, tmp_path)                    # the call site: _adaptation_atom_failed, CHECK_WRONG
+    run._apply_output("documents")                                      # the plain documents path: check types, its noun
+    run._attach_template(wf, row)
+    wf["status"] = "running"
+    run.workflows = [wf]
+    run.goal, run.budget = {"statement": "x", "done_when": ["R-1 is written"]}, 100
+    folder = Path(run.dir) / "pulse_agent"; folder.mkdir(parents=True, exist_ok=True)
+    (folder / "research.md").write_text(W1_TEXT, encoding="utf-8")
+    a = wf["atoms"][0]
+    looser = [dict(c, rule={**c["rule"], "min_rows": 2}) if c.get("rule", {}).get("rule") == "table" else c
+              for c in copy.deepcopy(a["verification"])]
+    run.call = lambda *x, **k: {"say": "@Coordination the table check was too strict", "verdict": "CHECK_WRONG", "atom": a["id"],
+                                "verification": looser}
+    run._adaptation_atom_failed({"wid": "W-1", "atoms": [a["id"]], "attempt": 3})
+    assert wf["how"]["template"] == "W-1 template v2"
+    assert {c["template"] for c in a["verification"] if c["type"] == "file-shape"} == {"W-1 template v2"}
+    assert [r["min_rows"] for c in a["verification"] if c["type"] == "file-shape" and (r := c["rule"])["rule"] == "table"] == [2]
