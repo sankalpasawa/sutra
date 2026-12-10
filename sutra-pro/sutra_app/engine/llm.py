@@ -72,7 +72,7 @@ from .port import (
 from .run_budget import BudgetReached, CallGate, RunBudget
 
 __all__ = [
-    "ask", "call_models", "audit_limit", "CallTimeout", "can_read_files", "tools_on", "can_use_tools", "keep_sessions_on", "kept_session", "sandbox_on", "sandbox_status", "sandbox_state", "SandboxState", "grant_sandbox_flags", "sandbox_cmd", "bundled_srt",
+    "ask", "call_models", "audit_limit", "CallTimeout", "can_read_files", "tools_on", "can_use_tools", "builder_shell", "keep_sessions_on", "kept_session", "sandbox_on", "sandbox_status", "sandbox_state", "SandboxState", "grant_sandbox_flags", "sandbox_cmd", "bundled_srt",
     "sandbox_launch", "sandbox_setup_command", "launch_failure", "real_run_refusal", "REAL_RUN_REFUSAL_MARK", "BYPASS_STATES", "bypass_possible", "sandbox_bypass", "COULD_NOT_START_EXIT", "inside", "TOOLS", "configure", "tagged", "current_tag", "bind_atom", "bound_atom", "env_mock", "step_label", "ScriptedPort",
     "EmptyReply", "extract_json", "close_json", "extract_html", "partial_html", "LAST_META", "MOCK", "PROVIDER", "MODEL",
     "MOCK_ENV", "TAG_HOOKS", "PROGRESS_HOOKS", "NodeMeter", "NodeCapReached", "CAP_WORDS", "CAP_STOP", "cap_outcome", "cap_reached", "BudgetReached", "RunBudget", "set_budget",
@@ -246,6 +246,21 @@ def tools_on() -> bool:
 def can_use_tools() -> bool:
     """J2 asks whether the current provider can run a call with tools in a folder: live, when the router has a connector that can (D245)."""
     return bool(TOOLS.get(tools_provider() or "", False))
+
+
+def builder_shell() -> bool:
+    """J2 asks whether its builders have a shell now (D628, patch P152): it picks the words of its prompts by this, so a builder with file tools only is never told to run anything. No for a sandbox that is
+    not ready (D604, the grant it would send) and wherever the port says no (`RouterPort.builder_shell`: a step of a project, a computer where a command could read other programs' environment); a port
+    that cannot be asked is no. Offline, with no port, or a port that has no such word: yes, J2's own texts, and no program is started there."""
+    ask_port = getattr(_PORT, "builder_shell", None)
+    if MOCK or not callable(ask_port):
+        return True
+    try:
+        if tools_on() and not grant_sandbox_flags(sandbox_state(), winsandbox.is_windows())[1]:
+            return False
+        return bool(ask_port(current_tag()))
+    except Exception:  # noqa: BLE001  (not knowing is no shell)
+        return False
 
 
 SANDBOX_PLATFORMS = ("darwin", "linux", "win32")      # where the sandbox runtime works (D571: srt 0.0.83 ships srt-win.exe; Windows needs a one-time setup)

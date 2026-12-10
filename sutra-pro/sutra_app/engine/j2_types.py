@@ -516,6 +516,23 @@ def builder_tools(path=None):
     return d
 
 
+def no_shell_twin(name):
+    """P152 (D628): the file beside the prompt file `name` that says the same for a builder with no command line
+    (`x.md` -> `x_no_shell.md`), or "" when there is none."""
+    stem, ext = os.path.splitext(str(name or ""))
+    twin = f"{stem}_no_shell{ext}"
+    return twin if stem and os.path.isfile(os.path.join(HERE, twin)) else ""
+
+
+def builder_texts(shell=True, path=None):
+    """P152 (D628): builder_tools(), with the no-shell twin of each prompt file the data names when shell is False."""
+    d = builder_tools(path)
+    if not shell:
+        raw = _read_types(path).get("builder_tools") or {}
+        d.update({k: _text(twin) for k in ("builder", "atom_rules") if (twin := no_shell_twin(raw.get(k)))})
+    return d
+
+
 def practice_rule(entry, form):
     """What a type's prompts add at "{practice}" (the builder's Assumption rule, the no-invented-facts condition and
     rubric item): its form's practice_rule when the type's data says "recommended_practice": true (a policy, guide,
@@ -667,6 +684,7 @@ def _check(name, entry):
            "practice": fill("{practice}"),
            "check_types": tuple(entry["check_types"]),
            "builder": fill(_text(entry["builder"])) if own else entry["builder"],
+           **({"builder_no_shell": fill(_text(twin))} if own and (twin := no_shell_twin(entry["builder"])) else {}),      # P152 (D628)
            "export": entry.get("export"), "done": entry["done"], "output": kind,
            "min_done_when": entry["min_done_when"]}
     out.update({key: fill(_text(entry[k])) for k, key in TEXTS.items() if entry.get(k)})
