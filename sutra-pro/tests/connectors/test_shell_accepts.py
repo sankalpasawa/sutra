@@ -103,13 +103,14 @@ def test_an_answer_that_is_not_the_one_json_line_of_a_status_is_refused(exe, set
 
 
 def test_what_the_status_must_show_comes_from_the_settings_themselves(exe, settings):
-    """The status is compared with the settings' own values: a shell that asked for unsandboxed commands is not accepted by a status that says strict mode off, and settings that do not ask for the sandbox are not accepted."""
+    """The status must show the sandbox on, strict mode on and the settings' own auto-allow value: settings that ask for unsandboxed commands, or that do not ask for the sandbox, are not accepted, whatever the status says."""
     loose = copy.deepcopy(settings)
     loose["sandbox"]["enabled"] = False
     assert program_accepts(exe, loose, run=answering({**GOOD, "enabled": False})) is False
     unsandboxed = copy.deepcopy(settings)
     unsandboxed["sandbox"]["allowUnsandboxedCommands"] = True
-    assert program_accepts(exe, unsandboxed, run=answering({**GOOD, "strictMode": False})) is True        # the status says what the settings say: what the settings ask for is `confinement_problems`' business, not this probe's
+    assert program_accepts(exe, unsandboxed, run=answering(GOOD)) is False        # round 5, finding 3: not accepted whatever the status says (here it shows strict mode on): the probe never takes its expectation from a weak request
+    assert program_accepts(exe, unsandboxed, run=answering({**GOOD, "strictMode": False})) is False
     assert program_accepts(exe, {"permissions": {}}, run=answering(GOOD)) is False and program_accepts(exe, {"sandbox": "on"}, run=answering(GOOD)) is False
 
 

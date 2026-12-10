@@ -198,16 +198,16 @@ _WARNED: set = set()          # the values of the kill switch that were already 
 def program_accepts(exe: str, settings: Mapping[str, Any], env: Optional[Mapping[str, str]] = None, run: Capture = _capture) -> bool:
     """Does the program `exe` take the exact `settings` of a builder's shell? Asked of the program itself: `exe --setting-sources "" --settings <json> sandbox status` prints its effective sandbox posture
     as one JSON line (no model is called). A program that does not accept a value drops the whole object without a word, and then its posture says the sandbox is OFF; so the answer must show what the
-    settings ask for: `enabled`, `strictMode` (no unsandboxed commands) and `autoAllowBashIfSandboxed` equal to the settings' own values, and no policy lock (a policy the machine cannot read may relax the
+    settings ask for: `enabled` and `strictMode` (no unsandboxed commands) true, `autoAllowBashIfSandboxed` equal to the settings' own value, and no policy lock (a policy the machine cannot read may relax the
     sandbox). Anything else, a program that cannot be run, an answer that is not one JSON line, is False. Remembered per program file (path, size, time) and per SHAPE of the settings (their structure and the
     types of their values, not the folder names), so the probe runs once, not for every call."""
     try:
         path = os.path.realpath(shutil.which(exe) or exe)
         info = os.stat(path)
         box = settings.get("sandbox") if isinstance(settings, Mapping) else None
-        if not os.path.isfile(path) or not isinstance(box, Mapping) or box.get("enabled") is not True or not isinstance(box.get("autoAllowBashIfSandboxed"), bool):
-            return False
-        want = {"enabled": box.get("enabled"), "strictMode": box.get("allowUnsandboxedCommands") is False, "autoAllowBashIfSandboxed": box.get("autoAllowBashIfSandboxed")}
+        if not os.path.isfile(path) or not isinstance(box, Mapping) or box.get("enabled") is not True or box.get("allowUnsandboxedCommands") is not False or not isinstance(box.get("autoAllowBashIfSandboxed"), bool):
+            return False      # (round 5, finding 3) a shell whose settings ask for unsandboxed commands is no shell this probe vouches for, whatever the status says: the probe does not take its expectation from a weak request
+        want = {"enabled": True, "strictMode": True, "autoAllowBashIfSandboxed": box.get("autoAllowBashIfSandboxed")}
         mark = (path, info.st_size, info.st_mtime_ns, _shape(settings), tuple(sorted(want.items(), key=lambda kv: kv[0])))
         with _KNOWS_LOCK:
             known = _ACCEPTS.get(mark)
