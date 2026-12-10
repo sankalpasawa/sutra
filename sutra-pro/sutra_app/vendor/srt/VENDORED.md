@@ -3,7 +3,7 @@
 Written by `scripts/vendor_srt.py`; never edit a file here by hand. `scripts/py scripts/vendor_srt.py --check` proves offline that every file below
 is the upstream bytes plus the patches S1, S2 and S3.
 
-Size: 17288728 bytes in 890 files.
+Size: 17288761 bytes in 890 files.
 
 ## Pins
 
@@ -21,7 +21,7 @@ Size: 17288728 bytes in 890 files.
 |---|---|---|---|
 | S1 | `node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/http-proxy.js` | the CONNECT tunnel's upstream `close` handler destroys the client socket only when the upstream did not end cleanly, so the bytes still queued after a clean end are flushed | D462 |
 | S2 | `node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/socks-proxy.js` | the same for the SOCKS relay's `conn.socket` | D462 |
-| S3 | `node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/windows-sandbox-utils.js` | the egress-fence check keeps a port that is inside the WFP permit range bound until it finds one outside it, tries as many times as the range has ports plus one (never fewer than five) and names the ports it was given, so a Windows machine whose ephemeral counter stands at the range no longer fails a launch with `could not bind a loopback listener outside the WFP permit range` | D462 |
+| S3 | `node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/windows-sandbox-utils.js` | the egress-fence check tries as many times as the WFP permit range has ports plus one (never fewer than five) to bind a loopback port outside it, keeps a port that is inside the range bound until it finds one, and names the ports it was given, so a Windows machine whose ephemeral ports run through the range no longer fails a launch with `could not bind a loopback listener outside the WFP permit range` | D462 |
 
 ## Sutra's own files
 
@@ -223,7 +223,7 @@ today (tests/test_ownership.py and scripts/ownership-audit.sh match names only);
 | `node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/tls-terminate-proxy.js.map` | 1dd26e32e241f55b4c0ee9a490ee99f95f904da3c62b1cc3afd55ed54efa28cc | 1dd26e32e241f55b4c0ee9a490ee99f95f904da3c62b1cc3afd55ed54efa28cc |  |
 | `node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/windows-sandbox-utils.d.ts` | 699b585939de4dc0231bb57004b6f3d535fbe8ad2af38ee144a61d6539f24815 | 699b585939de4dc0231bb57004b6f3d535fbe8ad2af38ee144a61d6539f24815 |  |
 | `node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/windows-sandbox-utils.d.ts.map` | 5eebeb1f0a467f413fde8381400bf66c3fb2a8f8b5510327bd06dc441f21ed07 | 5eebeb1f0a467f413fde8381400bf66c3fb2a8f8b5510327bd06dc441f21ed07 |  |
-| `node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/windows-sandbox-utils.js` | 1efd80858113d163a949564968d9c93f978bc9044929723245bc41acb0e48814 | 993091d06b47ea569a6973ba2be3c0d9f5ab4d35ace787811f9a3cae8f502636 | S3 |
+| `node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/windows-sandbox-utils.js` | 1efd80858113d163a949564968d9c93f978bc9044929723245bc41acb0e48814 | e62a673afaf20b2ed9ff7897753b5996aa1368174b0fa0cae822af91d00ec600 | S3 |
 | `node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/windows-sandbox-utils.js.map` | 07fee4be4f9c621aadb4bfbbc8ec5e7e9a9c2e318b9f72cd80287d8a9f7e043e | 07fee4be4f9c621aadb4bfbbc8ec5e7e9a9c2e318b9f72cd80287d8a9f7e043e |  |
 | `node_modules/@anthropic-ai/sandbox-runtime/dist/utils/config-loader.d.ts` | 53999d6fc96c0825cd478144b28f137b109783df1e8af729fb499fb789efbb50 | 53999d6fc96c0825cd478144b28f137b109783df1e8af729fb499fb789efbb50 |  |
 | `node_modules/@anthropic-ai/sandbox-runtime/dist/utils/config-loader.d.ts.map` | ee4ca2fed6e2f1b5df7ee0608c349baaddbc2bb13e1a020a38c82c7772b63853 | ee4ca2fed6e2f1b5df7ee0608c349baaddbc2bb13e1a020a38c82c7772b63853 |  |

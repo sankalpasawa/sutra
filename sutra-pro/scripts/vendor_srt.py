@@ -51,10 +51,10 @@ CLI = f"node_modules/{SRT}/dist/cli.js"
 _NOTE = ("            // Modified by Sutra (patch {id}, D462): destroy only when the upstream did not end cleanly; after a clean end pipe() has already\n"
          "            // called socket.end(), which flushes the queued bytes (anthropics/sandbox-runtime#606).\n")
 # S3 (D462, amended): srt's egress-fence check binds a loopback port outside the WFP permit range, five times at most, closing each port it was given at
-# once. If Windows hands out ephemeral ports one after the other, with its counter at the range all five can land inside it (seen on a GitHub
-# windows-11-arm runner, 2026-12-10: "could not bind a loopback listener outside the WFP permit range [60080,60089] in 5 attempts", exit 1, no program
-# run). The patch keeps a port that is in the range bound until one outside it is found, tries as many times as the range has ports plus one (never
-# fewer than upstream's five), and names the ports it was given in the error.
+# once. Windows hands out ephemeral ports one after the other (measured on the windows-11-arm runner: twelve binds that each closed their port got
+# 50875 to 50886), so a run of binds that starts at the range gets five ports inside it (seen on a GitHub windows-11-arm runner, 2026-12-10: "could not
+# bind a loopback listener outside the WFP permit range [60080,60089] in 5 attempts", exit 1, no program run). The patch tries as many times as the range has
+# ports plus one (never fewer than upstream's five), keeps a port that is in the range bound until one outside it is found, and names the ports it was given.
 S3_OLD = """        const [lo, hi] = opts.proxyPortRange ?? DEFAULT_WINDOWS_PROXY_PORT_RANGE;
         for (let i = 0; i < 5; i++) {
             // A connect that gets through is accepted while `srt-win` runs:
@@ -77,10 +77,11 @@ S3_OLD = """        const [lo, hi] = opts.proxyPortRange ?? DEFAULT_WINDOWS_PROX
         }
 """
 S3_NEW = """        const [lo, hi] = opts.proxyPortRange ?? DEFAULT_WINDOWS_PROXY_PORT_RANGE;
-        // Modified by Sutra (patch S3, D462): when Windows hands out ephemeral ports one after the other and gives a closed one out again, five
-        // binds that each close the port they got can all land inside the permit range, and the launch fails with no program run. A port that is in
-        // the range stays bound until one outside it is found, so the next bind cannot be given the same or the next one; the range has
-        // `hi - lo + 1` ports, so `hi - lo + 2` binds (never fewer than upstream's five) must leave it. A failure names the ports it was given.
+        // Modified by Sutra (patch S3, D462): Windows hands out ephemeral ports one after the other, so a bind that starts at the permit range
+        // (or just below it) is given five ports inside it, and the launch fails with no program run. The range has `hi - lo + 1` ports, so
+        // `hi - lo + 2` binds (never fewer than upstream's five) must leave it. A port that is inside the range stays bound until one
+        // outside it is found, so the next bind cannot be given the same one again by an allocator that gives a closed port out at once.
+        // A failure names the ports it was given.
         const attempts = Math.max(5, hi - lo + 2);
         const inRange = [];
         const given = [];
@@ -121,7 +122,7 @@ EDITS = (
 PATCH_NOTES = {
     "S1": "the CONNECT tunnel's upstream `close` handler destroys the client socket only when the upstream did not end cleanly, so the bytes still queued after a clean end are flushed",
     "S2": "the same for the SOCKS relay's `conn.socket`",
-    "S3": "the egress-fence check keeps a port that is inside the WFP permit range bound until it finds one outside it, tries as many times as the range has ports plus one (never fewer than five) and names the ports it was given, so a Windows machine whose ephemeral counter stands at the range no longer fails a launch with `could not bind a loopback listener outside the WFP permit range`",
+    "S3": "the egress-fence check tries as many times as the WFP permit range has ports plus one (never fewer than five) to bind a loopback port outside it, keeps a port that is inside the range bound until it finds one, and names the ports it was given, so a Windows machine whose ephemeral ports run through the range no longer fails a launch with `could not bind a loopback listener outside the WFP permit range`",
 }
 
 GUARD = "if (process.versions.electron && !process.defaultApp) process.defaultApp = true;"      # D589: srt.mjs must keep this line (tests/test_vendor_srt.py)
