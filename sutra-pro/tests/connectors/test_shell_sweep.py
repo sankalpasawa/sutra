@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 import socket
+import subprocess
 
 import pytest
 
@@ -86,7 +87,7 @@ def test_it_never_raises(area, monkeypatch):
     tmp, folder = area
     assert sweep(str(tmp / "no-such-folder")) == [] and sweep("") == []
     (folder / "l").symlink_to(tmp / "secret.txt")
-    monkeypatch.setattr(os, "unlink", lambda p: (_ for _ in ()).throw(PermissionError(13, "no")))
+    monkeypatch.setattr(os, "unlink", lambda p, **kw: (_ for _ in ()).throw(PermissionError(13, "no")))
     assert sweep(str(folder)) == ["l (kept: 13)"]
 
 
@@ -176,3 +177,123 @@ def test_a_folder_that_is_itself_reached_through_a_link_is_swept_inside(area):
     (folder / "honest").symlink_to("a.txt")                                       # a link that stays inside the real folder is kept, whichever way the folder was named
     (tmp / "alias").symlink_to(folder, target_is_directory=True)
     assert sorted(sweep(str(tmp / "alias"))) == ["leak", "pipe"] and sorted(os.listdir(folder)) == ["a.txt", "honest"]
+
+
+# ---- fix round 4: a subfolder swapped for a link while the sweep runs ------------------------------------------------------------------------
+# Two builders of one wave share the output folder. The sweep after builder A's call runs while builder B's shell is live, and B can swap a subfolder for a link to the owner's folder at any moment. The tests make
+# the swap at the exact instant that matters instead of hoping to win a race.
+
+def owners_folder(tmp, *names):
+    """A folder that is not the builder's, holding links of its own that point out of the builder's folder: what an unwary sweep removes."""
+    owner = tmp / "owner"
+    owner.mkdir(exist_ok=True)
+    for name in names:
+        (owner / name).symlink_to(tmp / "secret.txt")
+    return owner
+
+
+def once(monkeypatch, functions, matches, swap):
+    """Run `swap` once, right before the first call of any of `os.<functions>` whose arguments `matches`."""
+    fired = []
+    for function in functions:
+        real = getattr(os, function)
+
+        def hooked(path, *args, __real=real, **kwargs):
+            if not fired and matches(path, kwargs):
+                fired.append(True)
+                swap()
+            return __real(path, *args, **kwargs)
+        monkeypatch.setattr(os, function, hooked)
+    return fired
+
+
+def test_a_subfolder_swapped_for_a_link_between_the_listing_and_the_removal_costs_the_owner_nothing(area, monkeypatch):
+    tmp, folder = area
+    owner = owners_folder(tmp, ".zshrc", ".gitconfig")
+    sub = folder / "sub"
+    sub.mkdir()
+    for name in (".zshrc", ".gitconfig"):
+        (sub / name).symlink_to(tmp / "secret.txt")
+
+    def swap():
+        os.rename(sub, folder / "hold")
+        os.symlink(owner, sub)
+    fired = once(monkeypatch, ("lstat", "stat"), lambda path, kw: os.path.basename(os.fspath(path)) in (".zshrc", ".gitconfig"), swap)
+    got = sweep(str(folder))
+    assert fired, "the swap must have happened inside the sweep"
+    assert sorted(os.listdir(owner)) == [".gitconfig", ".zshrc"], f"the host removed the owner's own links: {got}"
+    assert sorted(got) == [os.path.join("sub", ".gitconfig"), os.path.join("sub", ".zshrc")] and os.listdir(folder / "hold") == []      # the builder's own were still cleared
+
+
+def test_a_subfolder_swapped_for_a_link_before_the_sweep_goes_into_it_is_not_entered(area, monkeypatch):
+    tmp, folder = area
+    owner = owners_folder(tmp, ".zshrc")
+    sub = folder / "sub"
+    sub.mkdir()
+
+    def swap():
+        os.rmdir(sub)
+        os.symlink(owner, sub)
+    fired = once(monkeypatch, ("open", "scandir"), lambda path, kw: os.path.basename(os.fspath(path) if not isinstance(path, int) else "") == "sub", swap)
+    sweep(str(folder))
+    assert fired and os.listdir(owner) == [".zshrc"]
+
+
+def test_a_folder_moved_while_the_sweep_stands_in_it_does_not_take_the_sweep_with_it(area, monkeypatch):
+    """The way up is checked: the `..` of a folder another builder moved names another place, where a sibling name still to be visited may exist."""
+    tmp, folder = area
+    sub = folder / "sub"
+    for name in ("a", "b"):
+        (sub / name).mkdir(parents=True)
+        (sub / name / "leak").symlink_to(tmp / "secret.txt")
+    outside = tmp / "elsewhere"
+    for name in ("a", "b"):
+        (outside / name).mkdir(parents=True)
+        (outside / name / "theirs").symlink_to(tmp / "secret.txt")
+    moved = []
+    real_listdir = os.listdir
+
+    def listing(path):
+        names = real_listdir(path)
+        if isinstance(path, int) and names == ["leak"] and not moved:      # the sweep stands in the first of the two
+            here = next(n for n in ("a", "b") if os.stat(sub / n).st_ino == os.fstat(path).st_ino)
+            os.rename(sub / here, outside / "taken")
+            moved.append(here)
+        return names
+    monkeypatch.setattr(os, "listdir", listing)
+    got = sweep(str(folder))
+    monkeypatch.setattr(os, "listdir", real_listdir)
+    assert moved
+    other = "b" if moved == ["a"] else "a"
+    assert os.listdir(outside / "a") == ["theirs"] and os.listdir(outside / "b") == ["theirs"], got
+    assert os.listdir(sub / other) == [], "the sibling that stayed is still swept"
+
+
+def test_the_routers_sweep_of_a_folder_that_became_a_link_at_the_last_moment_touches_nothing_it_names(area, monkeypatch):
+    """`itself`: the router looks at the folder's name and then sweeps; a link put there in between must not be resolved."""
+    tmp, folder = area
+    owner = owners_folder(tmp, ".zshrc")
+    os.rmdir(folder)
+    os.symlink(owner, folder)
+    assert sweep(str(folder), itself=True) == [] and os.listdir(owner) == [".zshrc"]
+    assert shell_sweep._builders_own(str(folder), itself=True) != os.path.realpath(owner)
+
+
+def test_a_very_deep_tree_is_swept_without_running_out_of_handles_or_stack(area):
+    tmp, folder = area
+    deep = 1500                                      # past Python's default recursion limit and the usual 256 or 1024 open files
+    fd = os.open(folder, os.O_RDONLY)
+    try:
+        for _ in range(deep):
+            os.mkdir("d", dir_fd=fd)
+            nxt = os.open("d", os.O_RDONLY, dir_fd=fd)
+            os.close(fd)
+            fd = nxt
+        os.symlink(tmp / "secret.txt", "leak", dir_fd=fd)
+    finally:
+        os.close(fd)
+    try:
+        got = sweep(str(folder))
+        assert got == [os.path.join(*["d"] * deep, "leak")]
+    finally:
+        subprocess.run(["rm", "-rf", str(folder / "d")], check=True)      # `shutil.rmtree`, which clears the test's folder, recurses and cannot

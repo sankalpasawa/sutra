@@ -430,7 +430,7 @@ def test_a_file_name_with_a_newline_does_not_forge_a_log_line(area, monkeypatch,
     tmp, run, out = area
     name = "a\nsecond line"
     monkeypatch.setattr(router_module.shell_sweep, "reap", lambda folder, **kw: [])
-    monkeypatch.setattr(router_module.shell_sweep, "sweep", lambda folder: [name])
+    monkeypatch.setattr(router_module.shell_sweep, "sweep", lambda folder, **kw: [name])
     with caplog.at_level("WARNING"):
         got = router_module.Router._sweep_after_shell(types.SimpleNamespace(confined_shell=True, cwd=str(out)))
     assert got == [name]                                                          # the record keeps the name as it is (it is JSON)

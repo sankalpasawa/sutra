@@ -46,7 +46,7 @@ from .errors import (
 from .health import API_KEY_REFUSED, HealthBook, HealthState
 from .jsonio import parse_reply
 from . import shell_gate, shell_settings, shell_sweep
-from .node_tools import NARROWEST, NodeRights, narrow as narrow_tools
+from .node_tools import NARROWEST, SHELL_TOOLS, NodeRights, narrow as narrow_tools
 from .models import (
     AskRequest, ConnectorEvent, JsonRequest, JsonResult, M, Message, Pick, Provider, Quota, RouteContext, SESSION_ID_PATTERN,
     SessionSpec, SessionState, TurnResult,
@@ -742,7 +742,21 @@ class Router:
     def ask(self, req: AskRequest, on_progress: Optional[Callable[[dict], None]] = None) -> TurnResult:
         if req.run_tools is not None:      # D604: a builder grant is narrowed here too, so no way into the router carries one as it came (`complete` narrows its own and goes to `_ask`)
             req = req.model_copy(update={"run_tools": self.tools_for(req.ctx.tag, req.run_tools, req.ctx.allowance)})
-        return self._ask(req, on_progress)[0]
+        return self._swept(req, on_progress)[0]
+
+    def _swept(self, req: AskRequest, on_progress: Optional[Callable[[dict], None]]) -> tuple[TurnResult, _Request]:
+        """`_ask`, then what a call that was given a shell needs (D612), by both ways into the router that carry a builder grant: its folder is swept before anyone reads it, whether the call ended well or
+        not, and the call's tool record says whether it had a shell."""
+        swept: list[str] = []
+        try:
+            turn, state = self._ask(req, on_progress)
+        finally:
+            swept = self._sweep_after_shell(req.run_tools)
+        if turn.tool_record is not None and getattr(req.run_tools, "shell_verdict", ""):
+            turn.tool_record["shell"] = req.run_tools.shell_verdict
+        if swept and turn.tool_record is not None:
+            turn.tool_record["swept"] = swept
+        return turn, state
 
     def _ask(self, req: AskRequest, on_progress: Optional[Callable[[dict], None]]) -> tuple[TurnResult, _Request]:
         def make(plan: Plan, provider: str, connector: ModelConnector) -> Iterator[Any]:
@@ -906,7 +920,7 @@ class Router:
         if not (getattr(tag, "node_id", "") or self.node_rights is not None):    # a router made for a step's process (`node_rights` set from its task file) narrows even a call whose tag lost the node
             return grant if (grant.sandbox and grant.sandbox_ready) else narrow_tools(grant, NARROWEST)
         rights = self.node_rights or NARROWEST
-        verdict = shell_gate.decide(grant, tag, self.shell_facts()) if "Bash" in getattr(grant, "tools", ()) else shell_gate.ShellVerdict(False, "no_shell_asked")
+        verdict = shell_gate.decide(grant, tag, self.shell_facts()) if set(SHELL_TOOLS) & set(getattr(grant, "tools", ())) else shell_gate.ShellVerdict(False, "no_shell_asked")
         narrowed = narrow_tools(grant, rights, shell_ok=verdict.offered)
         if narrowed.confined_shell and not self.shell_accepts(narrowed):          # the program answered for these very settings: no sandbox shown means no shell, never a shell without one
             verdict = shell_gate.ShellVerdict(False, "program_rejects_settings")
@@ -940,16 +954,10 @@ class Router:
             kind="json" if (req.json_mode or req.json_schema is not None) else "text", effort=req.effort, images=list(req.images),
             schema=req.json_schema, timeout_s=req.timeout_s, partials=on_progress is not None and req.json_schema is None,
             scripted=req.scripted, run_tools=run_tools, keep=req.keep if req.run_tools is None else None, tools=tuple(tools) if req.run_tools is None else ())
-        swept: list[str] = []
         try:
-            turn, state = self._ask(ask, on_progress)
+            turn, state = self._swept(ask, on_progress)          # D612: before the engine reads the folder, whether the call ended well or not
         finally:
-            swept = self._sweep_after_shell(run_tools)          # D612: before the engine reads the folder, whether the call ended well or not
             self._call_finished(req.tag)
-        if turn.tool_record is not None and getattr(run_tools, "shell_verdict", ""):
-            turn.tool_record["shell"] = run_tools.shell_verdict
-        if swept and turn.tool_record is not None:
-            turn.tool_record["swept"] = swept
         row = state.row
         assert row is not None
         stub = turn.provider == "stub"
@@ -985,12 +993,12 @@ class Router:
                 os.remove(run_tools.cwd)
                 os.makedirs(run_tools.cwd, exist_ok=True)
                 log.warning("builder shell: its folder had become a link; the link was removed and not followed")
-            reaped = shell_sweep.reap(run_tools.cwd, token=token)
-            swept = shell_sweep.sweep(run_tools.cwd)
+            reaped = shell_sweep.reap(run_tools.cwd, token=token, itself=True)      # itself: a link put on the folder's name after the look above is not followed either
+            swept = shell_sweep.sweep(run_tools.cwd, itself=True)
             if reaped:
                 log.warning("builder shell: ended %d process(es) it left running in its folder", len(reaped))
-                shell_sweep.reap(run_tools.cwd, token=token)
-                swept = [*swept, *shell_sweep.sweep(run_tools.cwd)]
+                shell_sweep.reap(run_tools.cwd, token=token, itself=True)
+                swept = [*swept, *shell_sweep.sweep(run_tools.cwd, itself=True)]
         except Exception:                                      # noqa: BLE001  (a sweep that fails must not hide the call's own result)
             log.warning("the builder folder could not be swept", exc_info=True)
             return []

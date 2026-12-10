@@ -141,7 +141,7 @@ def test_the_router_reaps_before_it_sweeps_and_again_when_something_was_alive(ar
     tmp, folder = area
     calls = []
     monkeypatch.setattr(router_module.shell_sweep, "reap", lambda f, **kw: calls.append("reap") or ([4242] if calls.count("reap") == 1 else []))
-    monkeypatch.setattr(router_module.shell_sweep, "sweep", lambda f, *a: calls.append("sweep") or [])
+    monkeypatch.setattr(router_module.shell_sweep, "sweep", lambda f, *a, **kw: calls.append("sweep") or [])
     router_module.Router._sweep_after_shell(SimpleNamespace(confined_shell=True, cwd=str(folder)))
     assert calls == ["reap", "sweep", "reap", "sweep"]
     calls.clear()
@@ -223,6 +223,6 @@ def test_the_router_sweeps_the_folder_without_a_byte_limit(area, monkeypatch):
     tmp, folder = area
     seen = []
     monkeypatch.setattr(router_module.shell_sweep, "reap", lambda f, **kw: [])
-    monkeypatch.setattr(router_module.shell_sweep, "sweep", lambda f, *a: seen.append((f, a)) or [])
+    monkeypatch.setattr(router_module.shell_sweep, "sweep", lambda f, *a, **kw: seen.append((f, a, kw)) or [])
     router_module.Router._sweep_after_shell(SimpleNamespace(confined_shell=True, cwd=str(folder), max_bytes=1234))
-    assert seen == [(str(folder), ())]
+    assert seen == [(str(folder), (), {"itself": True})]      # no byte limit by position or by name; the folder's own name is never resolved

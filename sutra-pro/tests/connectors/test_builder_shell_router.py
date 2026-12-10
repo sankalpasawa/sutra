@@ -77,3 +77,50 @@ def test_the_tool_record_says_whether_the_call_had_a_shell_and_why_not(fake, tmp
     no_shell = grant_for(folders).model_copy(update={"tools": ("Read", "Write", "Edit"), "allow": ("Read", "Write", "Edit")})
     router.shell_facts = lambda: YES
     assert "shell" not in asked(no_shell)                                  # the gate was not asked: nothing to say
+
+
+# ---- fix round 4: what the router's own sweep may reach, and the other way into the router ---------------------------------------------------
+
+def test_a_folder_swapped_for_a_link_after_the_routers_look_costs_the_owner_nothing(tmp_path, folders, monkeypatch):
+    """The router looks at the folder's name, then reaps, then sweeps. A builder of the same wave that puts a link there in between must not make the host remove or end anything where the link points."""
+    from types import SimpleNamespace
+
+    from sutra_app.connectors import router as router_module
+
+    owner = tmp_path / "owner"
+    owner.mkdir()
+    (owner / ".zshrc").symlink_to(tmp_path / "secret.txt")
+    reaped = []
+    real_reap = router_module.shell_sweep.reap
+
+    def swap_then_reap(folder, **kw):
+        if not os.path.islink(folders[0]):
+            os.rmdir(folders[0])
+            os.symlink(owner, folders[0])
+        reaped.append(kw.get("itself"))
+        return real_reap(folder, **kw)
+    monkeypatch.setattr(router_module.shell_sweep, "reap", swap_then_reap)
+    assert Router._sweep_after_shell(SimpleNamespace(confined_shell=True, cwd=folders[0])) == []
+    assert os.listdir(owner) == [".zshrc"] and reaped == [True]
+
+
+def test_the_ask_way_into_the_router_sweeps_a_call_with_a_shell_and_records_its_verdict(tmp_path, router, folders, monkeypatch):
+    from types import SimpleNamespace
+
+    from sutra_app.connectors.models import AskRequest, RouteContext
+
+    seen = []
+
+    def called(req, on_progress=None):
+        seen.append(req.run_tools)
+        return SimpleNamespace(tool_record={}), None
+    monkeypatch.setattr(router, "_ask", called)
+    os.symlink(tmp_path / "secret.txt", os.path.join(folders[0], "index.html"))
+    turn = router.ask(AskRequest(system="s", user="u", ctx=RouteContext(tag=TAG), run_tools=grant_for(folders)))
+    assert seen[0].confined_shell and turn.tool_record == {"shell": "offered", "swept": ["index.html"]} and os.listdir(folders[0]) == []
+
+    monkeypatch.setattr(router, "_ask", lambda req, on_progress=None: (_ for _ in ()).throw(RuntimeError("the call failed")))
+    os.symlink(tmp_path / "secret.txt", os.path.join(folders[0], "index.html"))
+    with pytest.raises(RuntimeError, match="the call failed"):
+        router.ask(AskRequest(system="s", user="u", ctx=RouteContext(tag=TAG), run_tools=grant_for(folders)))
+    assert os.listdir(folders[0]) == []

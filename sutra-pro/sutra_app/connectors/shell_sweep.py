@@ -3,7 +3,9 @@
 A shell can make things the file tools cannot: a symbolic link to a place outside the builder's folder, a named pipe, a socket. Inside the sandbox a link to a secret cannot be read, but the host reads the
 folder afterwards (`os.stat`, hashing changed files, reading the main file) and follows links, so a link called `index.html` would put a secret into the next model prompt, and a named pipe would block the
 host's `open` for ever. `sweep` removes both, after the call and before the engine looks at the folder. It removes with `os.unlink` only (never `rmtree`, never through a link), never raises, and returns
-the relative names it dealt with. A sweep is one moment, though: a process the shell left running (it can leave the call's process group with `setsid`, and the call's `killpg` then does not reach it) can make
+the relative names it dealt with. It never acts on a PATH below the folder: another builder of the same wave can still be writing there, and can swap a subfolder for a link to the owner's folder between the
+listing and the removal (shown with the real sandbox: the host then removed the owner's own links). So every folder is held by a handle reached from the builder's folder one part at a time with `O_NOFOLLOW`,
+and every look and every removal names an entry of that handle (`dir_fd`); where the system cannot do that (Windows, where no shell is offered) nothing is removed. A sweep is one moment, though: a process the shell left running (it can leave the call's process group with `setsid`, and the call's `killpg` then does not reach it) can make
 a link again afterwards. So `reap` ends such processes first, and the host never trusts the sweep alone: its own reads of the folder refuse links (`sutra_app/linksafe.py`, patch P139). Hard links are not touched (a link to a file the sandbox could not read cannot be made; deleting every file with a second name would destroy honest work).
 """
 from __future__ import annotations
@@ -16,6 +18,12 @@ import sys
 
 __all__ = ["TOKEN_ENV", "reap", "sweep"]
 
+_DIRECTORY = getattr(os, "O_DIRECTORY", 0)
+_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
+# Looked up once: the sets hold the functions of `os` as they were when it was loaded.
+_FD_SAFE = bool(_DIRECTORY and _NOFOLLOW) and {os.open, os.stat, os.unlink, os.readlink} <= os.supports_dir_fd and os.listdir in os.supports_fd
+_FOLDER = os.O_RDONLY | _DIRECTORY | _NOFOLLOW      # a folder, opened only if the name itself is one: a link is refused
+
 TOKEN_ENV = "SUTRA_SHELL_CALL"      # the environment variable that carries a call's token (D612, round 6): what a process the shell leaves running keeps whatever folder it moves to
 
 
@@ -23,44 +31,131 @@ def _inside(real: str, folder: str) -> bool:
     return real == folder or real.startswith(folder.rstrip(os.sep) + os.sep)
 
 
-def _builders_own(folder: str) -> str:
+def _builders_own(folder: str, itself: bool = False) -> str:
     """The real path of the folder a builder call ran in, or "" for a name that must not be acted on: empty or relative ("" would be the host's own current folder, and a relative name depends on it), no folder at
-    all, the root or the home folder (the one guard of `sweep` and `reap`). A folder that became a link is the router's to refuse (`Router._sweep_after_shell`): by its own name it may be reached through one."""
+    all, the root or the home folder (the one guard of `sweep` and `reap`). `itself`: the folder's own name is not resolved, only the folders above it (the router's use): a shell that swaps its folder for a link
+    at this moment cannot make the host act on what the link names. Without it a folder reached through a link is judged by its real path."""
     if not folder or not os.path.isabs(str(folder)):
         return ""
-    base = os.path.realpath(folder)
+    if itself:
+        above, name = os.path.split(os.path.normpath(str(folder)))
+        base = os.path.join(os.path.realpath(above), name)
+    else:
+        base = os.path.realpath(folder)
     if not os.path.isdir(base) or base == os.path.realpath(os.sep) or base == os.path.realpath(os.path.expanduser("~")):
         return ""
     return base
 
 
-def sweep(folder: str) -> list[str]:
+def _folder_id(fd: int) -> tuple[int, int]:
+    st = os.fstat(fd)
+    return st.st_dev, st.st_ino
+
+
+def _clear(fd: int, parts: list[str], base: str, done: list[str]) -> list[str]:
+    """Remove from the ONE folder held by `fd` (`parts` below `base`) what a host read must not follow or block on; returns the names of the real folders in it. Every look and removal is an entry of `fd`, so
+    nothing outside that folder can be removed, whatever its path has come to mean. The path is used for one thing only: to say where a relative link points."""
+    try:
+        names = os.listdir(fd)
+    except OSError:
+        return []
+    below: list[str] = []
+    for name in names:
+        shown = os.path.join(*parts, name)
+        try:
+            mode = os.stat(name, dir_fd=fd, follow_symlinks=False).st_mode
+            if stat.S_ISDIR(mode):
+                below.append(name)
+                continue
+            if stat.S_ISLNK(mode):
+                if _inside(os.path.realpath(os.path.join(base, *parts, os.readlink(name, dir_fd=fd))), base):
+                    continue
+            elif not (stat.S_ISFIFO(mode) or stat.S_ISSOCK(mode)):
+                continue
+            os.unlink(name, dir_fd=fd)
+            done.append(shown)
+        except OSError as exc:
+            done.append(f"{shown} (kept: {exc.errno})")
+    return below
+
+
+def _again(root: int, parts: list[str], ids: list[tuple[int, int]]) -> tuple[int, int]:
+    """(handle, depth) of the deepest folder of `parts` that is still the one it was, reached again from `root` one part at a time and never through a link. Used when the walk's way up is not the way it came."""
+    fd, depth = os.dup(root), 0
+    for name, want in zip(parts, ids[1:]):
+        try:
+            nxt = os.open(name, _FOLDER, dir_fd=fd)
+        except OSError:
+            break
+        if _folder_id(nxt) != want:
+            os.close(nxt)
+            break
+        os.close(fd)
+        fd, depth = nxt, depth + 1
+    return fd, depth
+
+
+def _walk(root: int, base: str, done: list[str]) -> None:
+    """`_clear` on the folder `root` and every real folder below it. Two handles at a time and no recursion, however deep a builder nests. The way down opens one name with `O_NOFOLLOW`; the way up opens `..` and
+    checks that it is the folder the walk came from (a live shell can move the folder the walk stands in, and its `..` then names another place)."""
+    fd = os.dup(root)
+    try:
+        parts: list[str] = []
+        ids = [_folder_id(fd)]
+        todo = [_clear(fd, parts, base, done)]
+        while True:
+            if todo[-1]:
+                name = todo[-1].pop()
+                try:
+                    nxt = os.open(name, _FOLDER, dir_fd=fd)
+                except OSError:          # gone, or no folder any more (a link now): nothing is followed
+                    continue
+                os.close(fd)
+                fd = nxt
+                parts.append(name)
+                ids.append(_folder_id(fd))
+                todo.append(_clear(fd, parts, base, done))
+                continue
+            todo.pop()
+            ids.pop()
+            if not todo:
+                return
+            parts.pop()
+            try:
+                up = os.open("..", _FOLDER, dir_fd=fd)
+            except OSError:
+                up = -1
+            if up < 0 or _folder_id(up) != ids[-1]:
+                if up >= 0:
+                    os.close(up)
+                up, depth = _again(root, parts, ids)
+                del parts[depth:], ids[depth + 1:], todo[depth + 1:]
+            os.close(fd)
+            fd = up
+    finally:
+        os.close(fd)
+
+
+def sweep(folder: str, *, itself: bool = False) -> list[str]:
     """Remove, inside `folder`, every symlink whose real target is not inside the folder (a dangling one too) and every named pipe or socket. A regular file is never removed here, whatever its size: a shell can
     write a file of any size in a moment (`truncate -s 1G` takes no time), but the engine measures the folder after the call and a folder over the step's byte limit is a `BuilderToolFault('limits')` that
     the builder is told about (review round 2: a sweep that removed the file first made that fault impossible and the step lost the file without a word). The host's reads of a file are bounded
-    on their own (`linksafe`, `read_cap`, patches P139 to P141). Returns the relative names removed; a name that could not be removed is listed as `<name> (kept: <errno>)`. Nothing is raised."""
+    on their own (`linksafe`, `read_cap`, patches P139 to P141). `itself`: see `_builders_own`. Returns the relative names removed; a name that could not be removed is listed as `<name> (kept: <errno>)`.
+    Nothing is raised, and nothing is removed through a link (module text)."""
     done: list[str] = []
+    if not _FD_SAFE:
+        return done
     try:
-        base = _builders_own(folder)
+        base = _builders_own(folder, itself)
+        if not base:
+            return done
+        root = os.open(base, _FOLDER)
+        try:
+            _walk(root, base, done)
+        finally:
+            os.close(root)
     except OSError:
         return done
-    if not base:
-        return done
-    for here, dirs, files in os.walk(base, followlinks=False):
-        for name in [*dirs, *files]:
-            path = os.path.join(here, name)
-            shown = os.path.relpath(path, base)
-            try:
-                mode = os.lstat(path).st_mode
-                if stat.S_ISLNK(mode):
-                    if _inside(os.path.realpath(path), base):
-                        continue
-                elif not (stat.S_ISFIFO(mode) or stat.S_ISSOCK(mode)):
-                    continue
-                os.unlink(path)
-                done.append(shown)
-            except OSError as exc:
-                done.append(f"{shown} (kept: {exc.errno})")
     return done
 
 
@@ -156,13 +251,13 @@ def _descendants() -> set[int]:
     return seen
 
 
-def reap(folder: str, *, rounds: int = 3, token: str = "") -> list[int]:
+def reap(folder: str, *, rounds: int = 3, token: str = "", itself: bool = False) -> list[int]:
     """End every process of this user whose current folder is `folder` or below it, or whose environment carries the call's `token` (what a builder's shell left running: a command that called `setsid` and forked is not
     in the call's process group, and on macOS no PID namespace ends it; one that moved to `/` is still found by the token, round 6). SIGKILL, repeated up to `rounds` times because a process may fork before it dies; the host's own process and its parents are never touched. Returns the pids signalled.
     Best effort and never raises: a process that changed folder is found only by the token (when the program passed its environment on to the shell, which the real program has been shown to do only by test, not in a real call), which is why the host's reads refuse links as well (P139)."""
     done: list[int] = []
     try:
-        base = _builders_own(folder)
+        base = _builders_own(folder, itself)
         if not base:
             return done
         skip = _ancestors() | _descendants() | {0, 1}          # never the host, its parents or its own live children; a failure to read the table ends the whole attempt below
