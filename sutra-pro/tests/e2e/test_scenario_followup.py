@@ -3,9 +3,8 @@
   "Also write a menu page." -> the chat agent REUSES the Web team (no chart change of substance) and a second task runs;
   a line written in the department chat after Done is a follow-up: a new task with `seed_from`, a new run folder and process,
   the old folder untouched, J2's change-request handling, Done again;
-  a finished DOCUMENT CHAIN (PRD, HLD, LLD) is continued the same way (GAP-E1B is merged, so the 'falls back to fresh' of the
-  first plan no longer applies to it; a refused source still does: a stopped run starts the next one fresh, with the old
-  files as upstream and the fixed system line).
+  a run made as a DOCUMENT CHAIN (PRD, HLD, LLD) before 1 December 2026 is not continued (D591): like a stopped run, its
+  follow-up starts the next run fresh, with the old files as upstream and the fixed system line naming why.
 
 Everything runs the real engine process in J2's mock mode (see harness.py). Draw.io step 1 (reuse first) and step 6 (the graph
 and the chats follow the engine) are the ones these tests lean on.
@@ -17,15 +16,10 @@ from pathlib import Path
 import pytest
 from harness import ANSWER, TERMINAL, LiveApp, decide, draft, new_team_script, run_new_team
 
-from sutra_app.engine.rehydrate import continuing_line, fresh_line
+from sutra_app.engine.rehydrate import CHAIN_REFUSED, continuing_line, fresh_line
 from sutra_app.orchestrator.testing.scripted import ScriptedConnector
 
 FOLLOW_UP = "Make the header darker please"
-FACTS = (" Users: coffee lovers and office staff. Problem: people can't see the menu or order ahead. Must-have features: "
-         "see the menu with prices, pre-order a coffee, find the shop, read the opening hours. Constraints: one page only. "
-         "Success: 30 pre-orders per week.")
-DOCS_ONLY = "Write the PRD, the HLD and the LLD for Brew Lab, a small specialty coffee shop's one-page ordering page." + FACTS
-CHAIN_SETTINGS = {"J2_FIXES": "0", "J2_BUDGET": "900", "J2_MEMORY": "0"}          # what the engine's own chain tests use (QUIET)
 
 
 def tree_sha(folder: Path) -> str:
@@ -147,30 +141,39 @@ def test_the_follow_up_ends_done_again_with_ledgers_for_every_run(chain_of_tasks
     assert live.one("SELECT state FROM graph_nodes WHERE id = 'web'") == "idle"
 
 
-@pytest.mark.xfail(strict=True, reason="SUT-TBD-2: step 6 checks the PRD/HLD/LLD chain D472 removed; rebuild on an old-shape run")
-def test_step6_a_document_chain_follow_up_rehydrates_the_chain(tmp_path):
-    with LiveApp(tmp_path, connector=ScriptedConnector(), extra_env={"J2_REALIZATION": "0"}) as live:
-        live.add_department("docs", "Docs", "Product documents")
-        response = live.post("/api/tasks", {"dept_id": "docs", "text": DOCS_ONLY, "settings": CHAIN_SETTINGS})
-        assert response.status_code == 201, response.text
-        first = response.json()["id"]
+OLD_CHAIN = ("documents.json", "stage-prd.json", "stage-hld.json", "stage-lld.json", "prd.md", "hld.md", "lld.md")
+
+
+def test_step6_a_follow_up_to_an_old_document_chain_run_starts_a_new_run_with_its_files_as_upstream(tmp_path):
+    """SUT-66, D591: the chain is deleted, so no run of today makes one. A finished run is given the shape of one made before
+    1 December 2026 (the documents record, the stage files, the documents, `design_documents` in its summary); a follow-up to it
+    starts a new run, keeps the old files under upstream/, says why in its first chat line, and never writes the old folder."""
+    with LiveApp(tmp_path, connector=ScriptedConnector()) as live:
+        first = run_new_team(live).task
         live.ended(first)
-        run = live.run_dir(first)
-        assert {"documents.json", "stage-prd.json", "stage-hld.json", "stage-lld.json", "prd.md", "hld.md", "lld.md"} <= {p.name for p in run.iterdir()}
+        old_run, run = live.task_row(first)["run_id"], live.run_dir(first)
+        for name in OLD_CHAIN:                                                                       # the old shape, made by hand
+            (run / name).write_text("{}" if name.endswith(".json") else f"# {name}\n")
+        summary = json.loads((run / "summary.json").read_text())
+        (run / "summary.json").write_text(json.dumps({**summary, "design_documents": {"prd": "prd.md", "hld": "hld.md", "lld": "lld.md"}}))
         sha = tree_sha(run)
-        live.connector.push({"kind": "assignments", "assignments": [draft("a1", "docs", follows=first)]})
-        delivered = live.write(live.session_of("docs"), "make the HLD mention a CDN")
+        live.connector.push(follows(first))
+        delivered = live.write(live.session_of("web"), "make the HLD mention a CDN")
         assert delivered.status_code == 200 and delivered.json()["delivered"] == "follow_up"
         second = delivered.json()["task_id"]
-        live.ended(second)
+        live.until("the new run to speak", lambda: any(e["t"] == "say" for e in live.events_of(second)))
         say = [e["text"] for e in live.events_of(second) if e["t"] == "say"]
-        old_run = live.task_row(first)["run_id"]
-        assert say[0] == continuing_line(old_run) and not any(t.startswith("Starting a new run") for t in say)
-        new = live.run_dir(second)
-        for name in ("documents.json", "stage-prd.json", "stage-hld.json", "stage-lld.json", "prd.md", "hld.md", "lld.md"):
-            assert (new / name).is_file(), name                                                      # the chain came along
-        assert json.loads((new / "summary.json").read_text())["change_requests"] == ["make the HLD mention a CDN"]
-        assert tree_sha(run) == sha and not (new / "upstream").exists()
+        assert say[0] == fresh_line(old_run, CHAIN_REFUSED)
+        assert say[0].startswith(f"Starting a new run. Your earlier files from run {old_run} are in upstream/{old_run}/ for reference. Reason: ")
+        assert not any(t.startswith("Continuing") for t in say)
+        upstream = live.run_dir(second) / "upstream" / old_run
+        for name in ("documents.json", "prd.md", "hld.md", "lld.md", "summary.json", "goal.json"):
+            assert (upstream / name).is_file(), name                                                  # the old documents and records, for reference
+        assert not any(upstream.glob("stage-*.json"))                                                # a stage file is no seed file (loop.SEED_FILES)
+        assert not (live.run_dir(second) / "documents.json").exists()                                # nothing of the chain is carried on
+        answer_when_asked(live, second, ANSWER)
+        live.ended(second)
+        assert tree_sha(run) == sha                                                                  # the old folder is never written
 
 
 def test_a_follow_up_after_a_stopped_run_starts_fresh_with_the_old_files_as_upstream(tmp_path):
