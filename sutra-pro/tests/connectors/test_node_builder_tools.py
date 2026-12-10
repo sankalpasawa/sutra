@@ -22,6 +22,8 @@ from sutra_app.connectors.router import Router
 from sutra_app.connectors.workroot import default_work_root
 from sutra_app.engine.port import CallTag, CompletionRequest, ToolGrant
 
+pytestmark = pytest.mark.usefixtures("peers_unreadable")      # these test the other conditions of the shell (D612); the key probe has its own tests
+
 FULL_TOOLS = ("Read", "Write", "Edit", "Glob", "Grep", "Bash", "WebSearch", "WebFetch")
 FULL_ALLOW = ("Read", "Write", "Edit", "Glob", "Grep", "Bash", "WebSearch", "WebFetch", "WebFetch(domain:*)")
 NODE_TAG = CallTag(function="W-1", role="builder", node_id="nd_0123456789ab", node_role="worker")
@@ -194,8 +196,9 @@ def test_a_step_with_a_verified_shell_is_started_with_confined_settings(fake, tm
     monkeypatch.setattr(claude_module, "program_knows", lambda exe, keys: True)
     monkeypatch.setattr(claude_module, "program_accepts", lambda exe, settings, env=None: True)
     fake.sequence("ok_plain").reply(text="built")
+    fake.vars["FAKE_LOG_ENV"] = "CLAUDE_CODE_TMPDIR"
     router = rig(fake, tmp_path, NodeRights((0, 1), "none"))
-    router.shell_facts = lambda: shell_gate.ShellFacts(platform="darwin", killed=False, j2_sandbox=None, backend=True, program=True, managed_policy=False)
+    router.shell_facts = lambda: shell_gate.ShellFacts(platform="darwin", killed=False, j2_sandbox=None, backend=True, program=True, managed_policy=False, peers_hidden=True)
     router.shell_accepts = lambda grant: True
     try:
         run(router, sandboxed_grant(folders), NODE_TAG)
@@ -209,7 +212,11 @@ def test_a_step_with_a_verified_shell_is_started_with_confined_settings(fake, tm
     sandbox = settings["sandbox"]
     assert sandbox["enabled"] is True and sandbox["failIfUnavailable"] is True and sandbox["allowUnsandboxedCommands"] is False
     assert sandbox["network"] == {"strictAllowlist": True, "allowedDomains": []} and settings["permissions"]["deny"] == ["WebFetch", "WebSearch"]
-    assert sandbox["filesystem"]["allowWrite"] == [folders[0]] and "~/" in sandbox["filesystem"]["denyRead"] and len(sandbox["filesystem"]["denyRead"]) > 1
+    # the program's temp folder of this call (review round 9): the one the program was told of, allowed beside the builder's own folder, and gone after the call
+    call_tmp = fake.model_calls("claude")[0]["env_values"]["CLAUDE_CODE_TMPDIR"]
+    assert os.path.dirname(call_tmp) == os.path.realpath("/tmp") and os.path.basename(call_tmp).startswith("sp-") and not os.path.exists(call_tmp)
+    assert sandbox["filesystem"]["allowWrite"] == [folders[0], call_tmp] == sandbox["filesystem"]["allowRead"]
+    assert "~/" in sandbox["filesystem"]["denyRead"] and os.path.realpath("/tmp") in sandbox["filesystem"]["denyRead"]
     # the connector hands the settings ITS OWN work root and data folder (not the defaults): a configured, non-default work root must be unreadable from the shell too
     cfg = fake.config_kwargs(tmp_path)
     denied = sandbox["filesystem"]["denyRead"]

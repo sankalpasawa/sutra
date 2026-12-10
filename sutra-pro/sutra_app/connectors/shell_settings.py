@@ -9,6 +9,8 @@ for such a grant and then `confinement_problems` on its own result; any problem 
                                   temp work root (every chat's grounding and session, the system prompt of every call being made), the folder that holds it, the real temp folder, the shared temp folders (`/tmp`, `/var/tmp`) and the
                                   program's own shared scratch (`/tmp/claude*`, which also holds the user's own Claude sessions) and, on macOS, the whole per-user folder of the OS (`per_user_folders`: the other apps' caches and data) denied; only the builder's own folder allowed back
     writes                        only the builder's own folder (the program's shared scratch, which it always leaves writable, is denied too)
+    the program's temp files      a folder of this one call (`new_call_tmp`, given to the program as `CLAUDE_CODE_TMPDIR`), allowed back for reading and writing and removed after the call. Without it every
+                                  command of the real program failed: its working-folder note and its output files sit in the shared scratch, which is denied (review round 9). The shared scratch stays denied
     network                       none: `strictAllowlist` with no domain, so a `WebFetch(domain:*)` could not open it either; `WebFetch` and `WebSearch` are neither offered nor allowed, and denied
 """
 from __future__ import annotations
@@ -18,7 +20,8 @@ import tempfile
 from collections.abc import Iterable
 from typing import Any
 
-__all__ = ["CLI_KEYS", "SCRATCH_DENY_WRITE", "SECRET_DIRS", "SECRET_FILES", "builder_shell_settings", "confinement_problems", "per_user_folders", "scratch_places", "shared_temp_folders", "srt_view"]
+__all__ = ["CALL_TMP_PREFIX", "CLI_KEYS", "SCRATCH_DENY_WRITE", "SECRET_DIRS", "SECRET_FILES", "builder_shell_settings", "call_tmp_place", "confinement_problems", "new_call_tmp", "per_user_folders",
+           "scratch_places", "shared_temp_folders", "srt_view"]
 
 # The settings keys the shell's confinement relies on. A `claude` program that does not know one drops it without a word (it says "This field was ignored" only in its own log), so the gate (`shell_gate`,
 # condition 8) offers a shell only to a program whose own bytes contain every name here, and a test holds this list to the keys `builder_shell_settings` really sends.
@@ -92,6 +95,35 @@ def per_user_folders(confstr=None) -> list[str]:
     return _unique(found)
 
 
+# The name a call's own temp folder starts with. It must not start like the program's shared scratch (`/tmp/claude*`), and it is short on purpose, as is the folder it is made in: the program moves its commands'
+# temp files back to the shared scratch when `<CLAUDE_CODE_TMPDIR>/claude-<uid>` is too long for a unix socket (2.1.308: over 44 bytes), which the app's own work root (about 110 bytes on macOS) always was.
+CALL_TMP_PREFIX = "sp-"
+
+
+def new_call_tmp() -> str:
+    """A fresh private folder (mode 0700, a random name) for the temp files of one confined call, in the first shared temp folder of the system. The caller removes it after the call. "" where there is none."""
+    shared = shared_temp_folders()
+    return os.path.realpath(tempfile.mkdtemp(prefix=CALL_TMP_PREFIX, dir=os.path.realpath(shared[0]))) if shared else ""
+
+
+def call_tmp_place() -> str:
+    """The shape of a call's temp folder without making one: what the settings name when the program is only asked whether it takes them. "" where there is none."""
+    shared = shared_temp_folders()
+    return os.path.join(os.path.realpath(shared[0]), CALL_TMP_PREFIX + "asked") if shared else ""
+
+
+def _call_tmp_problems(call_tmp: str, denied: Iterable[str], folders: Iterable[str]) -> list[str]:
+    """Why `call_tmp` may not be allowed back: it must be a folder of its own directly under a shared temp folder, named as `new_call_tmp` names it, and nothing that is denied (or the builder's) may lie in it,
+    so that allowing it back opens nothing else."""
+    real = os.path.realpath(call_tmp)
+    parents = [os.path.realpath(x) for x in shared_temp_folders()]
+    inside = real + os.sep
+    if real != call_tmp or os.path.dirname(real) not in parents or not os.path.basename(real).startswith(CALL_TMP_PREFIX) \
+            or any(str(p) == real or str(p).startswith(inside) for p in (*denied, *folders)):
+        return ["the call's temp folder is not a folder of its own in a shared temp folder"]
+    return []
+
+
 def _real(path: str) -> str:
     return os.path.realpath(os.path.expanduser(str(path)))
 
@@ -100,10 +132,11 @@ def _unique(items: Iterable[str]) -> list[str]:
     return list(dict.fromkeys(items))
 
 
-def builder_shell_settings(grant: Any, *, data_dir: Any, env_file: Any, work_root: Any = None) -> dict:
+def builder_shell_settings(grant: Any, *, data_dir: Any, env_file: Any, work_root: Any = None, call_tmp: str = "") -> dict:
     """The settings of a builder call that has a shell, for the grant (its `cwd`, `root`, `extra`, `allow`, `private_paths`). `data_dir` and `env_file` are the app's own data folder and secrets file;
-    `work_root` is the connector's temp work root (default: the one of `data_dir`)."""
+    `work_root` is the connector's temp work root (default: the one of `data_dir`), `call_tmp` the program's temp folder for this call (`new_call_tmp`)."""
     folders = [os.path.realpath(grant.cwd)] + [os.path.realpath(x) for x in grant.extra]
+    allowed = folders + ([call_tmp] if call_tmp else [])
     deny_read = _unique(["~/", os.path.realpath(grant.root), *(_real(p) for p in grant.private_paths), _real(data_dir), _real(env_file), *SECRET_DIRS, *SECRET_FILES,
                                *scratch_places(work_root, data_dir)])
     return {
@@ -113,7 +146,7 @@ def builder_shell_settings(grant: Any, *, data_dir: Any, env_file: Any, work_roo
             "autoAllowBashIfSandboxed": True,
             "allowUnsandboxedCommands": False,
             "excludedCommands": [],
-            "filesystem": {"denyRead": deny_read, "allowRead": folders, "allowWrite": folders, "denyWrite": list(SCRATCH_DENY_WRITE)},
+            "filesystem": {"denyRead": deny_read, "allowRead": allowed, "allowWrite": allowed, "denyWrite": list(SCRATCH_DENY_WRITE)},
             "network": {"strictAllowlist": True, "allowedDomains": []},
         },
         "permissions": {
@@ -125,9 +158,10 @@ def builder_shell_settings(grant: Any, *, data_dir: Any, env_file: Any, work_roo
     }
 
 
-def confinement_problems(settings: dict, grant: Any, *, work_root: Any = None, data_dir: Any = None, env_file: Any = None) -> list[str]:
+def confinement_problems(settings: dict, grant: Any, *, work_root: Any = None, data_dir: Any = None, env_file: Any = None, call_tmp: str = "") -> list[str]:
     """Why these settings do not confine the shell of `grant` ([] when they do). Every line is one thing that is wrong; a caller refuses to start the call on any. `work_root` names the connector's temp work
-    root when it is not the default one (then it must be denied too); `data_dir` and `env_file`, when given, are the app's data folder and secrets file (denied too, as are the grant's `private_paths`)."""
+    root when it is not the default one (then it must be denied too); `data_dir` and `env_file`, when given, are the app's data folder and secrets file (denied too, as are the grant's `private_paths`); `call_tmp`
+    is the one folder besides the builder's own that may be allowed back."""
     problems: list[str] = []
     sandbox = settings.get("sandbox") if isinstance(settings, dict) else None
     perms = settings.get("permissions") if isinstance(settings, dict) else None
@@ -159,9 +193,12 @@ def confinement_problems(settings: dict, grant: Any, *, work_root: Any = None, d
     for place in SCRATCH_DENY_WRITE:
         if place not in deny_write:
             problems.append(f"{place} (the program's shared scratch) is not denied for writing")
-    if fs.get("allowRead") != folders:
+    allowed = folders + ([call_tmp] if call_tmp else [])
+    if call_tmp:
+        problems += _call_tmp_problems(call_tmp, [str(p) for p in deny_read], folders)
+    if fs.get("allowRead") != allowed:
         problems.append("the folders allowed for reading are not the builder's own")
-    if fs.get("allowWrite") != folders:
+    if fs.get("allowWrite") != allowed:
         problems.append("the folders allowed for writing are not the builder's own")
     if net != {"strictAllowlist": True, "allowedDomains": []}:
         problems.append("the network is not closed (strictAllowlist with no domain)")

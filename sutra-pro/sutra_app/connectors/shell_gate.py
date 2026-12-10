@@ -12,6 +12,9 @@ the machine, and the settings keys the app itself sends.
     5 on         the engine's sandbox is on for this grant
     6 ready      the engine's sandbox is READY, not merely on (a broken or half-set-up one is "on" and fails J2's launches closed, which does not stop the program's shell)
     7 backend    the program's sandbox backend is there and starts: macOS `sandbox-exec` runs; Linux `bwrap` runs with the namespaces the program asks for, and `socat` is on the PATH
+      peers      a sandboxed program cannot read the environment of a process outside the sandbox, where other programs of the owner keep keys. Shown, not assumed (`peers_hidden`): the app plants a made-up
+                 value in a process of its own and reads that process from inside a sandbox. macOS gives it to any program of the same user, sandboxed or not (measured on 27.0.1; no profile rule tried stops it,
+                 and the real program's shell did read it), so on macOS this fails and no shell is offered (review round 9)
     8 program    the `claude` program's own bytes contain every settings key the shell's settings rely on (an older program drops a key it does not know without a word, and a missing
                  `failIfUnavailable` would run the shell unconfined), AND the program ACCEPTS the exact settings of the call: `claude --settings <them> sandbox status` (no model call) reports the
                  sandbox enabled, in strict mode and with the Bash auto-allow the settings ask for (a program drops the WHOLE settings object, silently, when one value has a type it does not expect:
@@ -27,6 +30,7 @@ import glob
 import json
 import logging
 import os
+import secrets
 import shutil
 import subprocess
 import sys
@@ -38,13 +42,13 @@ from typing import Any, Optional
 
 log = logging.getLogger("sutra_app.connectors.shell_gate")
 
-__all__ = ["ShellFacts", "ShellVerdict", "REASONS", "OFFERED", "ENV_SWITCH", "decide", "decide_host", "closed_by_host", "folder_is_plain", "facts_from_host", "switch_is_off", "program_knows", "program_accepts", "backend_starts",
+__all__ = ["ShellFacts", "ShellVerdict", "REASONS", "OFFERED", "ENV_SWITCH", "decide", "decide_host", "closed_by_host", "folder_is_plain", "facts_from_host", "switch_is_off", "program_knows", "program_accepts", "backend_starts", "peers_hidden",
            "MANAGED_DIRS", "MANAGED_PROFILES", "ON_WORDS"]
 
 ENV_SWITCH = "SUTRA_BUILDER_SHELL"
 ON_WORDS = ("1", "true", "yes", "on")
 OFFERED = "offered"
-REASONS = ("kill_switch", "not_a_builder", "windows", "platform", "sandbox_bypassed", "sandbox_off", "sandbox_not_ready", "backend_missing", "program_unverified", "program_rejects_settings", "managed_policy",
+REASONS = ("kill_switch", "not_a_builder", "windows", "platform", "sandbox_bypassed", "sandbox_off", "sandbox_not_ready", "backend_missing", "process_env_readable", "program_unverified", "program_rejects_settings", "managed_policy",
            "folder_not_plain", OFFERED)
 
 MANAGED_DIRS = {"darwin": "/Library/Application Support/ClaudeCode", "linux": "/etc/claude-code"}          # where the program reads a managed policy file (managed-settings.json, managed-settings.d)
@@ -62,6 +66,7 @@ class ShellFacts:
     backend: bool = False
     program: bool = False
     managed_policy: bool = True
+    peers_hidden: bool = False
 
 
 @dataclass(frozen=True)
@@ -109,6 +114,8 @@ def decide_host(grant: Any, facts: ShellFacts) -> ShellVerdict:
         return no("sandbox_not_ready")
     if not facts.backend:
         return no("backend_missing")
+    if not facts.peers_hidden:
+        return no("process_env_readable")
     if not facts.program:
         return no("program_unverified")
     if facts.managed_policy:
@@ -127,15 +134,18 @@ def _managed_policy(plat: str) -> bool:
     return policy or plat not in ("darwin", "linux")
 
 
-def closed_by_host(grant: Any, environ: Optional[Mapping[str, str]] = None, platform: Optional[str] = None) -> str:
+def closed_by_host(grant: Any, environ: Optional[Mapping[str, str]] = None, platform: Optional[str] = None, peers: Optional[Callable[[str], bool]] = None) -> str:
     """Why a grant marked `confined_shell` must not be started with its shell, from what can be read without starting anything ("" when nothing here says no): the kill switch, the platform, the owner's bypass, the
-    engine's own sandbox flags on the grant, a managed policy and the folder. The backend and the program are not asked here (the router asked them, the connector looks at the program itself). Never raises:
+    engine's own sandbox flags on the grant, a managed policy, the folder, and whether a sandboxed program can read another process's environment (`peers_hidden`, which does start small programs; its answer is
+    remembered for a while). The backend and the program are not asked here (the router asked them, the connector looks at the program itself). Never raises:
     whatever cannot be read closes it."""
     try:
         env = os.environ if environ is None else environ
         plat = "linux" if (platform or sys.platform).startswith("linux") else (platform or sys.platform)
-        facts = ShellFacts(platform=plat, killed=switch_is_off(env.get(ENV_SWITCH)), j2_sandbox=env.get("J2_SANDBOX"), backend=True, program=True, managed_policy=_managed_policy(plat))
+        facts = ShellFacts(platform=plat, killed=switch_is_off(env.get(ENV_SWITCH)), j2_sandbox=env.get("J2_SANDBOX"), backend=True, program=True, managed_policy=_managed_policy(plat), peers_hidden=True)
         verdict = decide_host(grant, facts)
+        if verdict.offered and not (peers or peers_hidden)(plat):      # asked last: nothing is started for a shell that is closed anyway
+            verdict = ShellVerdict(False, "process_env_readable")
     except Exception:                                   # noqa: BLE001  (any doubt is the closed value)
         return "host_unreadable"
     return "" if verdict.offered else verdict.reason
@@ -282,8 +292,88 @@ def backend_starts(platform: str, run: Runner = _run, which: Callable[[str], Opt
     return False
 
 
+# What the planted process is read with. It prints `seen` or `hidden` only after it really tried the read: any other failure ends it with no answer, which closes the gate. macOS: `sysctl` KERN_PROCARGS2 gives a
+# process's arguments and environment; Linux: `/proc/<pid>/environ`. A refusal (EPERM, EACCES) or an answer without the planted value is `hidden`.
+_PEER_READER = r"""
+import errno, sys
+pid, mark = int(sys.argv[1]), sys.argv[2].encode()
+REFUSED = (errno.EPERM, errno.EACCES)
+got = b""
+if sys.platform == "darwin":
+    import ctypes
+    libc = ctypes.CDLL(None, use_errno=True)
+    mib, size = (ctypes.c_int * 3)(1, 49, pid), ctypes.c_size_t(0)      # CTL_KERN, KERN_PROCARGS2
+    if libc.sysctl(mib, 3, None, ctypes.byref(size), None, 0) == 0:
+        room = ctypes.create_string_buffer(size.value)
+        if libc.sysctl(mib, 3, room, ctypes.byref(size), None, 0) == 0:
+            got = room.raw[:size.value]
+        elif ctypes.get_errno() not in REFUSED:
+            sys.exit(2)
+    elif ctypes.get_errno() not in REFUSED:
+        sys.exit(2)
+else:
+    try:
+        with open("/proc/%d/environ" % pid, "rb") as handle:
+            got = handle.read()
+    except OSError as error:
+        if error.errno not in REFUSED:
+            sys.exit(2)
+print("seen" if mark in got else "hidden")
+"""
+_PEER_NAME = "SUTRA_PLANTED_PROBE"
+_PEERS: dict[tuple, tuple[bool, float]] = {}      # as `_ACCEPTS`: an answer stands for a while only
+
+
+def _weakest_sandbox(platform: str, which: Callable[[str], Optional[str]]) -> Optional[list]:
+    """The argv prefix of the loosest sandbox of the platform's backend: macOS `sandbox-exec` with a profile that allows everything; Linux `bwrap` in a user namespace over the whole disk, no other namespace.
+    The program's own sandbox only takes away from this, so what is hidden here is hidden from its shell. (It can also take away more, which this cannot see: the answer is then a cautious no.)"""
+    if platform == "darwin":
+        return ["/usr/bin/sandbox-exec", "-p", "(version 1)(allow default)"]
+    if platform == "linux" and (bwrap := which("bwrap")):
+        return [bwrap, "--unshare-user", "--ro-bind", "/", "/", "--dev", "/dev"]
+    return None
+
+
+def _probe_peers(platform: str, run: Capture, which: Callable[[str], Optional[str]], python: str) -> bool:
+    wrapper = _weakest_sandbox(platform, which)
+    if wrapper is None:
+        return False
+    mark = secrets.token_hex(16)
+    planted = subprocess.Popen([python, "-I", "-c", "import sys; sys.stdin.read()"], env={_PEER_NAME: mark}, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)      # lives until its input closes
+    try:
+        read = [python, "-I", "-c", _PEER_READER, str(planted.pid), mark]
+        if run(read, None).strip() != "seen":          # the control: a reader outside any sandbox must see it, or "hidden" inside would prove nothing
+            return False
+        inside = run([*wrapper, *read], None).strip()
+        return inside == "hidden" and planted.poll() is None
+    finally:
+        planted.kill()
+        planted.communicate()
+
+
+def peers_hidden(platform: str, run: Capture = _capture, which: Callable[[str], Optional[str]] = shutil.which, python: str = "") -> bool:
+    """Is the environment of a process outside the sandbox hidden from a sandboxed program here? True only when it was shown: a process with a made-up value in its environment is started, a reader outside any
+    sandbox sees the value, and the same reader inside the loosest sandbox of the platform (`_weakest_sandbox`) runs and does not. Anything else is False. Remembered for a while (`_STANDS_S`). Never raises."""
+    try:
+        mark = (platform, python or sys.executable, run, which)
+        with _KNOWS_LOCK:
+            kept = _PEERS.get(mark)
+        if kept is not None and _now() - kept[1] < _STANDS_S[kept[0]]:
+            return kept[0]
+        answer = _probe_peers(platform, run, which, python or sys.executable)
+        with _KNOWS_LOCK:
+            _PEERS.pop(mark, None)
+            _PEERS[mark] = (answer, _now())
+            while len(_PEERS) > _KNOWS_KEPT:
+                _PEERS.pop(next(iter(_PEERS)), None)
+        return answer
+    except Exception:                                   # noqa: BLE001  (any doubt is the closed value)
+        log.warning("whether a sandboxed program can read another process's environment could not be checked", exc_info=True)
+        return False
+
+
 def facts_from_host(*, exe: str = "", keys: tuple[str, ...] = (), environ: Optional[Mapping[str, str]] = None, platform: Optional[str] = None,
-                    run: Runner = _run, which: Callable[[str], Optional[str]] = shutil.which) -> ShellFacts:
+                    run: Runner = _run, which: Callable[[str], Optional[str]] = shutil.which, peers: Optional[Callable[[str], bool]] = None) -> ShellFacts:
     """Looks at the host for one call: the platform, `SUTRA_BUILDER_SHELL`, `J2_SANDBOX`, the backend, the program `exe` and the managed policy places. Never raises: whatever cannot be read is the closed value."""
     env = os.environ if environ is None else environ
     plat = "linux" if (platform or sys.platform).startswith("linux") else (platform or sys.platform)
@@ -295,13 +385,14 @@ def facts_from_host(*, exe: str = "", keys: tuple[str, ...] = (), environ: Optio
             _WARNED.add(raw)
         (log.warning if first else log.debug)("%s=%r is not an on word (%s): no builder gets a shell", ENV_SWITCH, raw, "/".join(ON_WORDS))      # said once per value and process: the gate is asked on every call
     policy = True
-    backend = program = False
+    backend = program = hidden = False
     try:
         policy = _managed_policy(plat)
         if not killed:                                  # nothing is started or read for a shell that is off anyway
             backend = backend_starts(plat, run, which)
+            hidden = backend and (peers or peers_hidden)(plat)
             program = program_knows(exe, keys)
     except Exception:                                   # noqa: BLE001  (any doubt is the closed value)
         log.warning("the host could not be inspected for a builder shell", exc_info=True)
         return ShellFacts(platform=plat, killed=True, j2_sandbox=env.get("J2_SANDBOX"))
-    return ShellFacts(platform=plat, killed=killed, j2_sandbox=env.get("J2_SANDBOX"), backend=backend, program=program, managed_policy=policy)
+    return ShellFacts(platform=plat, killed=killed, j2_sandbox=env.get("J2_SANDBOX"), backend=backend, program=program, managed_policy=policy, peers_hidden=hidden)

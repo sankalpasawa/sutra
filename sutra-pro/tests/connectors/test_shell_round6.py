@@ -17,13 +17,15 @@ from sutra_app.connectors.shell_settings import builder_shell_settings
 from sutra_app.engine.port import CallTag, CompletionRequest, ToolGrant
 from tests.connectors.test_node_builder_tools import policy
 
+pytestmark = pytest.mark.usefixtures("peers_unreadable")      # these test the other conditions of the shell (D612); the key probe has its own tests
+
 TAG = CallTag(function="W-1", role="builder", node_id="nd_0123456789ab", node_role="worker")
 FULL = ("Read", "Write", "Edit", "Glob", "Grep", "Bash", "WebSearch", "WebFetch")
 GOOD = {"statusVersion": 3, "policyLocked": False, "enabled": True, "enabledSource": "policy", "strictMode": True, "autoAllowBashIfSandboxed": True, "filesystemPolicy": "strict"}
 
 
 def facts(**kw):
-    return ShellFacts(**{"platform": "darwin", "killed": False, "j2_sandbox": None, "backend": True, "program": True, "managed_policy": False, **kw})
+    return ShellFacts(**{"platform": "darwin", "killed": False, "j2_sandbox": None, "backend": True, "program": True, "managed_policy": False, "peers_hidden": True, **kw})
 
 
 @pytest.fixture

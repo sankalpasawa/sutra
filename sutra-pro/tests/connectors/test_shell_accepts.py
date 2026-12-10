@@ -24,12 +24,15 @@ from sutra_app.connectors.models import ConnectorConfig
 from sutra_app.connectors.node_tools import NodeRights, narrow
 from sutra_app.connectors.router import Router
 from sutra_app.connectors.shell_gate import ShellFacts, program_accepts
+from sutra_app.connectors import shell_settings
 from sutra_app.connectors.shell_settings import builder_shell_settings
 from sutra_app.engine.port import CallTag, CompletionRequest, ToolGrant
 from tests.connectors.test_node_builder_tools import policy
 
+pytestmark = pytest.mark.usefixtures("peers_unreadable")      # these test the other conditions of the shell (D612); the key probe has its own tests
+
 TAG = CallTag(function="W-1", role="builder", node_id="nd_0123456789ab", node_role="worker")
-YES = ShellFacts(platform="darwin", killed=False, j2_sandbox=None, backend=True, program=True, managed_policy=False)
+YES = ShellFacts(platform="darwin", killed=False, j2_sandbox=None, backend=True, program=True, managed_policy=False, peers_hidden=True)
 FULL = ("Read", "Write", "Edit", "Glob", "Grep", "Bash", "WebSearch", "WebFetch")
 
 GOOD = {"statusVersion": 3, "policyLocked": False, "enabled": True, "enabledSource": "policy", "strictMode": True, "autoAllowBashIfSandboxed": True, "filesystemPolicy": "strict"}
@@ -263,7 +266,8 @@ def test_the_default_question_goes_to_the_claude_connector_and_is_closed_without
         grant = narrowed_for(folders)
         assert router._shell_accepts_now(grant) is True
         exe, settings, env = asked[0]
-        assert exe == connector.cfg.claude_exe and settings == run_tools_settings(grant, data_dir=connector.cfg.data_dir, env_file=claude_module.default_env_file(), work_root=connector.cfg.resolved_work_root())
+        assert exe == connector.cfg.claude_exe and settings == run_tools_settings(grant, data_dir=connector.cfg.data_dir, env_file=claude_module.default_env_file(), work_root=connector.cfg.resolved_work_root(),
+                                                                                    call_tmp=shell_settings.call_tmp_place())      # the shape of a real call's settings, temp folder included
         assert env == connector._env()
         assert connector.shell_settings_accepted(grant.model_copy(update={"tools": (*grant.tools, "WebFetch")})) is False       # settings that would not confine are no settings the program has to take
         monkeypatch.setattr(claude_module, "program_accepts", lambda exe, settings, env=None: False)

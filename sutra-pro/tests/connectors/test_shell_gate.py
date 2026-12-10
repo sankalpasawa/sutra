@@ -18,7 +18,7 @@ from sutra_app.connectors.shell_settings import CLI_KEYS
 from sutra_app.engine.port import CallTag, ToolGrant
 
 TAG = CallTag(function="W-1", role="builder", node_id="nd_0123456789ab", node_role="worker")
-GOOD = ShellFacts(platform="darwin", killed=False, j2_sandbox=None, backend=True, program=True, managed_policy=False)
+GOOD = ShellFacts(platform="darwin", killed=False, j2_sandbox=None, backend=True, program=True, managed_policy=False, peers_hidden=True)
 
 
 @pytest.fixture
@@ -31,7 +31,7 @@ def grant(tmp_path):
 
 def test_everything_in_order_offers_the_shell(grant):
     assert decide(grant, TAG, GOOD) == ShellVerdict(True, "offered")
-    assert decide(grant, TAG, ShellFacts("linux", False, None, True, True, False)).offered
+    assert decide(grant, TAG, ShellFacts("linux", False, None, True, True, False, True)).offered
 
 
 def test_a_default_facts_object_is_the_closed_one(grant):
@@ -39,19 +39,20 @@ def test_a_default_facts_object_is_the_closed_one(grant):
 
 
 @pytest.mark.parametrize("name, facts, tag, grant_update, reason", [
-    ("kill switch", ShellFacts("darwin", True, None, True, True, False), TAG, {}, "kill_switch"),
+    ("kill switch", ShellFacts("darwin", True, None, True, True, False, True), TAG, {}, "kill_switch"),
     ("a judge", GOOD, CallTag(function="judge", role="judge", node_role="worker"), {}, "not_a_builder"),
     ("no role", GOOD, CallTag(function="audit"), {}, "not_a_builder"),
     ("a reviewer node", GOOD, CallTag(function="W-1", role="builder", node_id="nd_0123456789ab", node_role="reviewer"), {}, "not_a_builder"),
     ("a planner node", GOOD, CallTag(function="W-1", role="builder", node_role="planner"), {}, "not_a_builder"),
-    ("windows", ShellFacts("win32", False, None, True, True, False), TAG, {}, "windows"),
-    ("an odd platform", ShellFacts("freebsd14", False, None, True, True, False), TAG, {}, "platform"),
-    ("the owner's bypass", ShellFacts("darwin", False, "0", True, True, False), TAG, {}, "sandbox_bypassed"),
+    ("windows", ShellFacts("win32", False, None, True, True, False, True), TAG, {}, "windows"),
+    ("an odd platform", ShellFacts("freebsd14", False, None, True, True, False, True), TAG, {}, "platform"),
+    ("the owner's bypass", ShellFacts("darwin", False, "0", True, True, False, True), TAG, {}, "sandbox_bypassed"),
     ("the engine's sandbox off", GOOD, TAG, {"sandbox": False, "sandbox_ready": False}, "sandbox_off"),
     ("on but not ready (broken)", GOOD, TAG, {"sandbox_ready": False}, "sandbox_not_ready"),
-    ("backend missing", ShellFacts("darwin", False, None, False, True, False), TAG, {}, "backend_missing"),
-    ("program unverified", ShellFacts("darwin", False, None, True, False, False), TAG, {}, "program_unverified"),
-    ("managed policy", ShellFacts("darwin", False, None, True, True, True), TAG, {}, "managed_policy"),
+    ("backend missing", ShellFacts("darwin", False, None, False, True, False, True), TAG, {}, "backend_missing"),
+    ("program unverified", ShellFacts("darwin", False, None, True, False, False, True), TAG, {}, "program_unverified"),
+    ("managed policy", ShellFacts("darwin", False, None, True, True, True, True), TAG, {}, "managed_policy"),
+    ("other programs' environment is readable", ShellFacts("darwin", False, None, True, True, False, False), TAG, {}, "process_env_readable"),
 ])
 def test_one_failing_condition_names_its_reason(grant, name, facts, tag, grant_update, reason):
     verdict = decide(grant.model_copy(update=grant_update), tag, facts)
@@ -59,11 +60,13 @@ def test_one_failing_condition_names_its_reason(grant, name, facts, tag, grant_u
 
 
 def test_the_first_failure_names_the_reason_when_several_fail(grant):
-    assert decide(grant, TAG, ShellFacts("win32", True, "0", False, False, True)).reason == "kill_switch"
-    assert decide(grant, TAG, ShellFacts("win32", False, "0", False, False, True)).reason == "windows"
-    assert decide(grant.model_copy(update={"sandbox": False}), TAG, ShellFacts("darwin", False, "0", False, False, True)).reason == "sandbox_bypassed"
-    assert decide(grant, TAG, ShellFacts("darwin", False, None, False, False, True)).reason == "backend_missing"
-    assert decide(grant, TAG, ShellFacts("darwin", False, None, True, False, True)).reason == "program_unverified"
+    assert decide(grant, TAG, ShellFacts("win32", True, "0", False, False, True, True)).reason == "kill_switch"
+    assert decide(grant, TAG, ShellFacts("win32", False, "0", False, False, True, True)).reason == "windows"
+    assert decide(grant.model_copy(update={"sandbox": False}), TAG, ShellFacts("darwin", False, "0", False, False, True, True)).reason == "sandbox_bypassed"
+    assert decide(grant, TAG, ShellFacts("darwin", False, None, False, False, True, True)).reason == "backend_missing"
+    assert decide(grant, TAG, ShellFacts("darwin", False, None, True, False, True, True)).reason == "program_unverified"
+    assert decide(grant, TAG, ShellFacts("darwin", False, None, False, False, True, False)).reason == "backend_missing"
+    assert decide(grant, TAG, ShellFacts("darwin", False, None, True, False, True, False)).reason == "process_env_readable"
 
 
 def test_every_reason_the_gate_can_give_is_a_declared_one(grant):
@@ -252,14 +255,14 @@ def router_with(facts, rights=NARROWEST):
 def test_the_router_offers_the_shell_only_on_a_yes_and_marks_the_grant(grant):
     yes = router_with(GOOD).tools_for(TAG, grant)
     assert "Bash" in yes.tools and yes.confined_shell is True
-    for facts in (ShellFacts(), ShellFacts("darwin", False, None, True, False, False), ShellFacts("darwin", False, "0", True, True, False)):
+    for facts in (ShellFacts(), ShellFacts("darwin", False, None, True, False, False, True), ShellFacts("darwin", False, "0", True, True, False, True)):
         no = router_with(facts).tools_for(TAG, grant)
         assert "Bash" not in no.tools and "Bash" not in no.allow and no.confined_shell is False
 
 
 def test_the_router_logs_the_reason_it_gave_no_shell(grant, caplog):
     with caplog.at_level(logging.INFO, logger="sutra_app.connectors.router"):
-        router_with(ShellFacts("darwin", False, None, False, True, False)).tools_for(TAG, grant)
+        router_with(ShellFacts("darwin", False, None, False, True, False, True)).tools_for(TAG, grant)
         router_with(GOOD).tools_for(TAG, grant)
     assert "not offered (backend_missing)" in caplog.text and "builder shell: offered" in caplog.text
 
@@ -333,9 +336,10 @@ def test_facts_from_host_takes_a_probe_that_cannot_start_as_no_backend(tmp_path)
 def test_every_field_of_the_default_facts_is_the_closed_value_on_its_own(grant):
     """One field at a time: a default that is flipped must show, even when another closed default would have refused the call anyway."""
     d = ShellFacts()
-    assert (d.platform, d.killed, d.j2_sandbox, d.backend, d.program, d.managed_policy) == ("", True, None, False, False, True)
-    open_ = dict(platform="darwin", killed=False, j2_sandbox=None, backend=True, program=True, managed_policy=False)
-    for field, reason in (("killed", "kill_switch"), ("managed_policy", "managed_policy"), ("backend", "backend_missing"), ("program", "program_unverified"), ("platform", "platform")):
+    assert (d.platform, d.killed, d.j2_sandbox, d.backend, d.program, d.managed_policy, d.peers_hidden) == ("", True, None, False, False, True, False)
+    open_ = dict(platform="darwin", killed=False, j2_sandbox=None, backend=True, program=True, managed_policy=False, peers_hidden=True)
+    for field, reason in (("killed", "kill_switch"), ("managed_policy", "managed_policy"), ("backend", "backend_missing"), ("program", "program_unverified"), ("platform", "platform"),
+                          ("peers_hidden", "process_env_readable")):
         facts = ShellFacts(**{k: v for k, v in open_.items() if k != field})            # everything open but this one, left at its default
         assert decide(grant, TAG, facts).reason == reason, field
 

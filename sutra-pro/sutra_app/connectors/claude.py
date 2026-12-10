@@ -43,9 +43,10 @@ from .process import Command, ExitInfo
 from .quota_windows import windows_from_claude
 from .shell_gate import closed_by_host, program_accepts, program_knows
 from .shell_sweep import TOKEN_ENV
-from .shell_settings import CLI_KEYS, SECRET_DIRS as _SECRET_DIRS, SECRET_FILES as _SECRET_FILES, builder_shell_settings, confinement_problems
+from .shell_settings import CLI_KEYS, SECRET_DIRS as _SECRET_DIRS, SECRET_FILES as _SECRET_FILES, builder_shell_settings, call_tmp_place, confinement_problems, new_call_tmp
 from .workdir import DOT_GIT_DENY, EDIT_TOOLS, GIT_DENY, GIT_READ, READ_TOOLS
 
+PROGRAM_TMP = "CLAUDE_CODE_TMPDIR"      # D612 (round 9): where the program keeps its temp files; set only for a call with a shell
 SUBPROCESS_SCRUB = "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB"      # D612: read by the program itself (its own bytes hold the name)
 
 __all__ = ["ClaudeConnector", "ClaudeParser", "CLAUDE_ERROR_MAP", "SYSTEM_FILE_THRESHOLD", "WINDOWS_INLINE_SYSTEM_MAX", "PROBED_FLAGS", "MODEL_ENV_NAMES", "ISOLATION_ENV"]
@@ -497,7 +498,7 @@ def _short(value: Any, limit: int) -> Any:
     return value
 
 
-def run_tools_settings(grant: Any, withheld: Any = (), *, data_dir: Any = None, env_file: Any = None, work_root: Any = None) -> dict:
+def run_tools_settings(grant: Any, withheld: Any = (), *, data_dir: Any = None, env_file: Any = None, work_root: Any = None, call_tmp: str = "") -> dict:
     """The `--settings` of a builder tools call (J2 `llm.cli_settings`): the grant's rules as allow rules, the file tools refused outside the working
     folders, and with the sandbox on the CLI's own sandbox: reads fenced (home folder denied, then `withheld`: the app's own folders and credential
     stores wherever they are, `deny_read_paths`; the folders allowed back), writes only in the folders. `withheld` matters when a shell is in the grant
@@ -508,8 +509,8 @@ def run_tools_settings(grant: Any, withheld: Any = (), *, data_dir: Any = None, 
     if getattr(grant, "confined_shell", False):
         if data_dir is None or env_file is None:
             raise InvalidRequestError("a builder's shell needs the app's data folder and secrets file to fence them off", provider="claude")
-        settings = builder_shell_settings(grant, data_dir=data_dir, env_file=env_file, work_root=work_root)
-        if problems := confinement_problems(settings, grant, work_root=work_root, data_dir=data_dir, env_file=env_file):
+        settings = builder_shell_settings(grant, data_dir=data_dir, env_file=env_file, work_root=work_root, call_tmp=call_tmp)
+        if problems := confinement_problems(settings, grant, work_root=work_root, data_dir=data_dir, env_file=env_file, call_tmp=call_tmp):
             raise InvalidRequestError("a builder's shell would not be confined, so the call was not started: " + "; ".join(problems), provider="claude")
         return settings
     folders = [os.path.realpath(grant.cwd)] + [os.path.realpath(x) for x in grant.extra]
@@ -585,7 +586,7 @@ class ClaudeConnector(ModelConnector):
         """The child's environment: the allowlist (`env.child_env`) plus `ISOLATION_ENV`, which nothing the owner sets can switch off."""
         return child_env(self.name, {**self.cfg.extra_env, **ISOLATION_ENV})
 
-    def _call_env(self, grant: Any) -> dict:
+    def _call_env(self, grant: Any, call_tmp: str = "") -> dict:
         """`_env()` plus, for a call that was given a shell, the call's own token (`shell_sweep.TOKEN_ENV`): a process the shell leaves running keeps it in its environment, so the sweep after the call finds it
         even when it moved to another folder. Nothing else about the environment changes."""
         env = dict(self._env())
@@ -593,6 +594,8 @@ class ClaudeConnector(ModelConnector):
             env[SUBPROCESS_SCRUB] = "1"      # the program's own switch: it strips the Anthropic and cloud-provider credentials it was started with from the environment of the commands it runs (the shell). Proxy and gateway values the owner set are still in it (D612, row on what is not closed)
             if getattr(grant, "shell_token", ""):
                 env[TOKEN_ENV] = grant.shell_token
+            if call_tmp:
+                env[PROGRAM_TMP] = call_tmp      # the program's temp files of this call go to a folder of its own, the only temp folder its commands may use (`shell_settings.new_call_tmp`)
         return env
 
     def shell_settings_accepted(self, grant: Any) -> bool:
@@ -600,7 +603,7 @@ class ClaudeConnector(ModelConnector):
         settings would not confine the shell (the call would be refused) or the program shows the sandbox off; the router asks this before it offers the shell, so a program that drops the settings means no
         shell and file tools, not a call started without a sandbox."""
         try:
-            settings = run_tools_settings(grant, self._withheld(), data_dir=self.cfg.data_dir, env_file=default_env_file(), work_root=self.cfg.resolved_work_root())
+            settings = run_tools_settings(grant, self._withheld(), data_dir=self.cfg.data_dir, env_file=default_env_file(), work_root=self.cfg.resolved_work_root(), call_tmp=call_tmp_place())
         except InvalidRequestError:
             return False
         return program_accepts(self.cfg.claude_exe, settings, self._env())
@@ -647,6 +650,7 @@ class ClaudeConnector(ModelConnector):
         argv = [self.cfg.claude_exe, "-p", "--output-format", "stream-json", "--verbose", "--model", plan.model,
                 "--effort", plan.effort]
         files = ""
+        call_tmp = ""
         cleanup: list[str] = []
         stdin = plan.prompt
         try:
@@ -690,7 +694,9 @@ class ClaudeConnector(ModelConnector):
                     raise InvalidRequestError(f"a builder's shell is closed on this machine ({held}), so the call was not started", provider="claude")
                 if grant.confined_shell and not program_knows(self.cfg.claude_exe, CLI_KEYS):      # D612: a second look at the program, in the connector that starts it
                     raise InvalidRequestError("a builder's shell needs a claude program that knows the sandbox settings it relies on, so the call was not started", provider="claude")
-                settings = run_tools_settings(grant, self._withheld(), data_dir=self.cfg.data_dir, env_file=default_env_file(), work_root=self.cfg.resolved_work_root())
+                if grant.confined_shell and (call_tmp := new_call_tmp()):
+                    cleanup.append(call_tmp)
+                settings = run_tools_settings(grant, self._withheld(), data_dir=self.cfg.data_dir, env_file=default_env_file(), work_root=self.cfg.resolved_work_root(), call_tmp=call_tmp)
                 if grant.confined_shell and not program_accepts(self.cfg.claude_exe, settings, self._env()):      # D612: and a look at what the program makes of these very settings
                     raise InvalidRequestError("a builder's shell needs a claude program that takes the sandbox settings as they are sent (its own status does not show the sandbox on), so the call was not started", provider="claude")
                 argv += ["--allowedTools", " ".join(grant.allow), "--restricted", "--safe-mode", "--permission-mode", "dontAsk",
@@ -713,7 +719,7 @@ class ClaudeConnector(ModelConnector):
                     argv += ["--settings", str(settings_file)]
             if plan.max_budget_usd is not None and grant is None:
                 argv += ["--max-budget-usd", format(plan.max_budget_usd, ".6f").rstrip("0").rstrip(".") or "0"]
-            return Command(argv=tuple(argv), cwd=(grant.cwd if grant is not None else "") or plan.folder or plan.workdir, env=self._call_env(grant), stdin_text=stdin, cleanup=tuple(cleanup),
+            return Command(argv=tuple(argv), cwd=(grant.cwd if grant is not None else "") or plan.folder or plan.workdir, env=self._call_env(grant, call_tmp), stdin_text=stdin, cleanup=tuple(cleanup),
                            provider="claude")
         except BaseException:
             for path in cleanup:

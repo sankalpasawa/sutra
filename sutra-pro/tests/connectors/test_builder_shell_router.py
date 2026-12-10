@@ -14,8 +14,10 @@ from sutra_app.connectors.shell_gate import ShellFacts
 from sutra_app.engine.port import CallTag, CompletionRequest, ToolGrant
 from tests.connectors.test_node_builder_tools import policy
 
+pytestmark = pytest.mark.usefixtures("peers_unreadable")      # these test the other conditions of the shell (D612); the key probe has its own tests
+
 TAG = CallTag(function="W-1", role="builder", node_id="nd_0123456789ab", node_role="worker")
-YES = ShellFacts(platform="darwin", killed=False, j2_sandbox=None, backend=True, program=True, managed_policy=False)
+YES = ShellFacts(platform="darwin", killed=False, j2_sandbox=None, backend=True, program=True, managed_policy=False, peers_hidden=True)
 FULL = ("Read", "Write", "Edit", "Glob", "Grep", "Bash", "WebSearch", "WebFetch")
 
 
@@ -70,7 +72,7 @@ def test_the_tool_record_says_whether_the_call_had_a_shell_and_why_not(fake, tmp
     assert asked()["shell"] == "offered"
     router.shell_facts = lambda: ShellFacts()
     assert asked()["shell"] == "kill_switch"
-    router.shell_facts = lambda: ShellFacts(platform="darwin", killed=False, j2_sandbox="0", backend=True, program=True, managed_policy=False)
+    router.shell_facts = lambda: ShellFacts(platform="darwin", killed=False, j2_sandbox="0", backend=True, program=True, managed_policy=False, peers_hidden=True)
     assert asked()["shell"] == "sandbox_bypassed"
     no_shell = grant_for(folders).model_copy(update={"tools": ("Read", "Write", "Edit"), "allow": ("Read", "Write", "Edit")})
     router.shell_facts = lambda: YES

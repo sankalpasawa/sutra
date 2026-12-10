@@ -17,12 +17,15 @@ from sutra_app.connectors import claude as claude_module
 from sutra_app.connectors import shell_settings
 from sutra_app.connectors.claude import ClaudeConnector, run_tools_settings, worker_sandbox_settings
 from sutra_app.connectors.errors import InvalidRequestError
+from sutra_app.connectors import shell_settings
 from sutra_app.connectors.models import ConnectorConfig
 from sutra_app.connectors.node_tools import NodeRights
 from sutra_app.connectors.shell_gate import ShellFacts
 from sutra_app.connectors.shell_settings import CLI_KEYS, SCRATCH_DENY_WRITE, SECRET_DIRS, SECRET_FILES, builder_shell_settings, confinement_problems, srt_view
 from sutra_app.connectors.workroot import default_work_root
 from sutra_app.engine.port import CallTag, CompletionRequest, ToolGrant
+
+pytestmark = pytest.mark.usefixtures("peers_unreadable")      # these test the other conditions of the shell (D612); the key probe has its own tests
 
 NODE_TAG = CallTag(function="W-1", role="builder", node_id="nd_0123456789ab", node_role="worker")
 
@@ -243,7 +246,7 @@ def test_the_connector_refuses_and_starts_no_process_when_the_settings_do_not_co
     from tests.connectors.test_node_builder_tools import policy
     router = Router({"claude": ClaudeConnector(cfg)}, policy(), sleep=lambda s: None)
     router.node_rights = NodeRights((0, 1, 2, 3, 4), "git_reads")
-    router.shell_facts = lambda: ShellFacts(platform="darwin", killed=False, j2_sandbox=None, backend=True, program=True, managed_policy=False)
+    router.shell_facts = lambda: ShellFacts(platform="darwin", killed=False, j2_sandbox=None, backend=True, program=True, managed_policy=False, peers_hidden=True)
     router.shell_accepts = lambda grant: True
     monkeypatch.setattr(claude_module, "program_knows", lambda exe, keys: True)
     monkeypatch.setattr(claude_module, "program_accepts", lambda exe, settings, env=None: True)
@@ -262,7 +265,7 @@ def test_the_connector_looks_at_the_program_itself_and_starts_nothing_when_it_do
     from tests.connectors.test_node_builder_tools import policy
     router = Router({"claude": ClaudeConnector(cfg)}, policy(), sleep=lambda s: None)
     router.node_rights = NodeRights((0, 1, 2, 3, 4), "git_reads")
-    router.shell_facts = lambda: ShellFacts(platform="darwin", killed=False, j2_sandbox=None, backend=True, program=True, managed_policy=False)
+    router.shell_facts = lambda: ShellFacts(platform="darwin", killed=False, j2_sandbox=None, backend=True, program=True, managed_policy=False, peers_hidden=True)
     router.shell_accepts = lambda grant: True      # the router was told yes
     try:
         with pytest.raises(InvalidRequestError, match="knows the sandbox settings"):
@@ -405,7 +408,7 @@ def test_the_connector_refuses_settings_that_leave_the_data_folder_or_secrets_fi
     fake.sequence("ok_plain").reply(text="built")
     router = Router({"claude": ClaudeConnector(cfg)}, policy(), sleep=lambda s: None)
     router.node_rights = NodeRights((0, 1, 2, 3, 4), "git_reads")
-    router.shell_facts = lambda: ShellFacts(platform="darwin", killed=False, j2_sandbox=None, backend=True, program=True, managed_policy=False)
+    router.shell_facts = lambda: ShellFacts(platform="darwin", killed=False, j2_sandbox=None, backend=True, program=True, managed_policy=False, peers_hidden=True)
     router.shell_accepts = lambda grant: True
     monkeypatch.setattr(claude_module, "program_knows", lambda exe, keys: True)
     monkeypatch.setattr(claude_module, "program_accepts", lambda exe, settings, env=None: True)
@@ -415,3 +418,57 @@ def test_the_connector_refuses_settings_that_leave_the_data_folder_or_secrets_fi
     finally:
         router.close()
     assert fake.model_calls("claude") == []
+
+
+# ---- the call's own temp folder (D612, review round 9): the one folder beside the builder's that is allowed back --------------------------------------------------------------
+def shell_dict(places, grant, call_tmp):
+    return builder_shell_settings(grant, data_dir=places["data"], env_file=places["env"], call_tmp=call_tmp)
+
+
+def problems_with(places, grant, call_tmp, settings=None):
+    return confinement_problems(settings or shell_dict(places, grant, call_tmp), grant, data_dir=places["data"], env_file=places["env"], call_tmp=call_tmp)
+
+
+def test_a_calls_own_temp_folder_is_new_private_short_and_allowed_back_alone(places, grant):
+    first, second = shell_settings.new_call_tmp(), shell_settings.new_call_tmp()
+    try:
+        assert first != second and os.stat(first).st_mode & 0o777 == 0o700
+        for made in (first, second):
+            # the program moves its commands' temp files back to the shared scratch when `<folder>/claude-<uid>` is over 44 bytes
+            assert os.path.dirname(made) == os.path.realpath("/tmp") and len(os.path.join(made, f"claude-{os.getuid()}")) <= 44, made
+        filesystem = shell_dict(places, grant, first)["sandbox"]["filesystem"]
+        assert filesystem["allowRead"] == [places["cwd"], first] == filesystem["allowWrite"]
+        without = shell_dict(places, grant, "")["sandbox"]["filesystem"]
+        assert filesystem["denyRead"] == without["denyRead"] and filesystem["denyWrite"] == without["denyWrite"], "nothing is opened by taking something off a deny list"
+        assert problems_with(places, grant, first) == []
+    finally:
+        os.rmdir(first)
+        os.rmdir(second)
+
+
+@pytest.mark.parametrize("where", ["the shared temp folder itself", "the program's shared scratch", "a folder of another name", "a folder further down", "the data folder",
+                                   "the home folder", "the run folder"])
+def test_no_other_folder_can_be_allowed_back_as_the_calls_temp_folder(places, grant, where):
+    tmp = os.path.realpath("/tmp")
+    folder = {"the shared temp folder itself": tmp, "the program's shared scratch": os.path.join(tmp, "claude-501"), "a folder of another name": os.path.join(tmp, "x-1234"),
+              "a folder further down": os.path.join(tmp, "sp-1234", "sp-deeper"), "the data folder": os.path.realpath(places["data"]), "the home folder": os.path.expanduser("~"),
+              "the run folder": places["root"]}[where]
+    assert any("temp folder" in line for line in problems_with(places, grant, folder)), where
+
+
+def test_a_temp_folder_that_holds_a_denied_place_is_refused(places, grant):
+    folder = shell_settings.new_call_tmp()
+    try:
+        inside = places | {"data": os.path.join(folder, "data")}
+        assert any("temp folder" in line for line in problems_with(inside, grant, folder))
+    finally:
+        os.rmdir(folder)
+
+
+def test_settings_that_allow_a_temp_folder_nobody_named_are_refused(places, grant):
+    folder = shell_settings.new_call_tmp()
+    try:
+        smuggled = shell_dict(places, grant, folder)
+        assert problems_with(places, grant, "", smuggled) != []
+    finally:
+        os.rmdir(folder)

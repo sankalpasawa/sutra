@@ -298,3 +298,11 @@ def fixtures():
 @pytest.fixture(scope="session")
 def fakes_dir():
     return FAKES_DIR
+
+
+@pytest.fixture
+def peers_unreadable(monkeypatch):
+    """For tests of OTHER conditions of the builder shell that go through the router or the connector on a real host: stands for a machine where a sandboxed program cannot read another process's environment
+    (`shell_gate.peers_hidden`). Not every machine is one (a Mac is not, so no shell is offered there); the probe itself has its own tests (`test_shell_peers.py`)."""
+    from sutra_app.connectors import shell_gate
+    monkeypatch.setattr(shell_gate, "peers_hidden", lambda platform: True)
