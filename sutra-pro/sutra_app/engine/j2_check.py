@@ -20,6 +20,7 @@ import shutil
 import signal
 import subprocess
 import tempfile
+from html import escape as _escape      # P143 (D612)
 
 WIDTHS = {"phone": 360, "desktop": 1280}
 TAP_MIN = int(os.getenv("J2_TAP_MIN", "44"))   # px; WCAG 2.5.5 (AAA) and the common phone guideline
@@ -118,6 +119,18 @@ frames.forEach(f => f.addEventListener('load', () => setTimeout(() => {
 </script></body></html>"""
 
 
+def srcdoc(page):
+    """The attribute that puts `page` in a frame, `srcdoc="..."` (P143, D612). The wrapper page reads the framed page's document, which needs both to be one origin. They used to be two files and Chrome was started with
+    --allow-file-access-from-files, which lets a page the builder wrote read any file the owner can read and send it anywhere (a script's fetch of file:///<home>/<secret>, then of a loopback listener, delivered it).
+    A srcdoc frame takes its parent's origin, so no flag is needed and a page can read no file. The page gets a <base href="about:srcdoc"> when it has none: a link to #section then stays in the page (a srcdoc frame
+    resolves it against its parent's address and would leave the page). A page that names its own <base> (the folder of a built site) keeps it, and so finds its relative files."""
+    if not re.search(r"<base\b", page, re.I):
+        tag = '<base href="about:srcdoc">'
+        m = re.search(r"<head\b[^>]*>", page, re.I)
+        page = page[:m.end()] + tag + page[m.end():] if m else tag + page
+    return 'srcdoc="' + _escape(page, quote=True) + '"'
+
+
 def run_chrome(cmd, timeout, text=True):
     """subprocess.run for headless Chrome, in its own process group. On a timeout the whole group is killed: subprocess.run
     kills only the main process, and the helpers it leaves hold the output pipes open, so a 90s timeout ran for 10+ minutes
@@ -179,16 +192,15 @@ def check(html):
     if page == html:
         page = CAPTURE + html
     with tempfile.TemporaryDirectory() as tmp:
-        with open(os.path.join(tmp, "site.html"), "w", encoding="utf-8") as f:
-            f.write(page)
-        frames = "".join(f'<iframe data-name="{n}"{" data-forms=1" if n == "phone" else ""} src="site.html" '
+        doc = srcdoc(page)      # P143 (D612): the page is in the frame itself, not a file the wrapper reads across origins
+        frames = "".join(f'<iframe data-name="{n}"{" data-forms=1" if n == "phone" else ""} {doc} '
                          f'style="width:{w}px;height:900px;border:0"></iframe>' for n, w in WIDTHS.items())
         with open(os.path.join(tmp, "wrap.html"), "w", encoding="utf-8") as f:
             f.write(WRAPPER % (frames, TAP_MIN, DENSE_JS))
         m = None
         for attempt in range(2):       # one retry: a rare Chrome hang mustn't count as "the site failed the check"
             try:
-                p = run_chrome([chrome, "--headless=new", "--disable-gpu", "--allow-file-access-from-files",
+                p = run_chrome([chrome, "--headless=new", "--disable-gpu",
                                     "--window-size=1400,1000", "--virtual-time-budget=4000", "--dump-dom",
                                     "file://" + os.path.join(tmp, "wrap.html")],
                                    timeout=90)
@@ -262,13 +274,11 @@ def tap_targets(html, selector, min_px=TAP_MIN):
     if not chrome:
         return {"available": False, "note": "Chrome not found (set J2_CHROME)"}
     with tempfile.TemporaryDirectory() as tmp:
-        with open(os.path.join(tmp, "site.html"), "w", encoding="utf-8") as f:
-            f.write(html)
         with open(os.path.join(tmp, "wrap.html"), "w", encoding="utf-8") as f:
-            f.write(TAP_WRAPPER % (DENSE_JS, json.dumps(selector), int(min_px)))
+            f.write((TAP_WRAPPER % (DENSE_JS, json.dumps(selector), int(min_px))).replace('src="site.html"', srcdoc(html), 1))      # P143 (D612)
         for _ in range(2):             # one retry, as in check(): a Chrome hang isn't a failed check
             try:
-                p = run_chrome([chrome, "--headless=new", "--disable-gpu", "--allow-file-access-from-files",
+                p = run_chrome([chrome, "--headless=new", "--disable-gpu",
                                     "--window-size=400,1000", "--virtual-time-budget=3000", "--dump-dom",
                                     "file://" + os.path.join(tmp, "wrap.html")], timeout=60)
             except subprocess.TimeoutExpired:
@@ -330,7 +340,7 @@ def screenshot(html, path):
         with open(os.path.join(tmp, "shot.html"), "w", encoding="utf-8") as f:
             f.write(f'<!doctype html><body style="margin:0;background:#888;display:flex">{frames}</body>')
         try:
-            run_chrome([chrome, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--allow-file-access-from-files",
+            run_chrome([chrome, "--headless=new", "--disable-gpu", "--hide-scrollbars",
                             f"--window-size={sum(WIDTHS.values()) + 40},900", "--virtual-time-budget=4000",
                             f"--screenshot={os.path.abspath(path)}", "file://" + os.path.join(tmp, "shot.html")], timeout=90, text=False)
         except subprocess.TimeoutExpired:
@@ -569,13 +579,11 @@ def behavior(html, ops):
         return {"available": False, "note": "Chrome not found (set J2_CHROME)"}
     budget = 3000 + sum(o.get("ms", 0) + SETTLE_MS for o in ops)
     with tempfile.TemporaryDirectory() as tmp:
-        with open(os.path.join(tmp, "site.html"), "w", encoding="utf-8") as f:
-            f.write(html)
         with open(os.path.join(tmp, "wrap.html"), "w", encoding="utf-8") as f:
-            f.write(BEHAVIOR_WRAPPER % (json.dumps(ops), SETTLE_MS))
+            f.write((BEHAVIOR_WRAPPER % (json.dumps(ops), SETTLE_MS)).replace('src="site.html"', srcdoc(html), 1))      # P143 (D612)
         for _ in range(2):             # one retry, as in check(): a Chrome hang isn't a failed check
             try:
-                p = run_chrome([chrome, "--headless=new", "--disable-gpu", "--allow-file-access-from-files",
+                p = run_chrome([chrome, "--headless=new", "--disable-gpu",
                                     "--window-size=1300,1000", f"--virtual-time-budget={budget}", "--dump-dom",
                                     "file://" + os.path.join(tmp, "wrap.html")], timeout=90)
             except subprocess.TimeoutExpired:
