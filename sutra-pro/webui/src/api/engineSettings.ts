@@ -35,6 +35,10 @@ export interface EngineSettings {
 /** [label, hint] for every field of EngineSettings (sutra_app/engine/spec.py:219). A field not named here shows its own name. */
 const FIELD_TEXT: Record<string, [string, string]> = {
   output: ['What to build', 'The kind of result a new run makes; “Let the team decide” lets the team’s planner choose it from the request.'],
+  parallel_builders: [
+    'Builders at the same time',
+    'How many parts the team may build at once when they write different files (1 to 4); 1 builds one part at a time.',
+  ],
   builder_timeout: ['Builder time limit (seconds)', 'A builder’s AI call that runs longer is stopped and tried once more; 0 means no limit.'],
   fixes: ['Fix pass', 'Let a run make a second pass to repair what the checks refused.'],
   usd_budget: [

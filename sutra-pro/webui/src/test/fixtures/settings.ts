@@ -237,6 +237,7 @@ const ENGINE_DEFAULTS: Record<string, EngineValue> = {
   memory_test_lessons: false,
   workspace: 'auto',
   builder_timeout: 600,
+  parallel_builders: 1,
   decide_for_me: false,
   reviewer: true,
   reviewer_wait: 120,

@@ -2867,6 +2867,21 @@
   "anchor": null
  },
  {
+  "id": "D625",
+  "label": "nothing is planned before the charter; Adaptation chooses the type after it (P148)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D626",
+  "label": "builders of one turn build together in waves; graph.json per run (P149, P150)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D627",
+  "label": "no style guide: a shared look is a workflow (P151)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
   "id": "D628",
   "label": "no builder shell where a sandboxed command can read other programs' keys: a probe decides, fails closed (D628)",
   "anchor": "Connector router"

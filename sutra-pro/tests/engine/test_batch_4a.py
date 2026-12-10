@@ -19,47 +19,50 @@ def fresh(j2ft, tmp_path, request):
     return run
 
 
-def scripted_planner(j2ft, monkeypatch, plan):
-    """The deliverables planner's answer, as plan_goal returns it; every call is counted."""
+def scripted_planner(j2ft, monkeypatch, plan, run=None):
+    """Adaptation's choice of the deliverable after the charter (P148, D625), scripted; every call is counted."""
     calls = []
+    call = run.call
 
-    def plan_goal(goal, **kw):
-        calls.append(goal)
-        return {"plan": json.loads(json.dumps(plan)), "deliverables": [d["type"] for d in plan["deliverables"]], "plan_faults": [],
-                "calls": 1, "trail": []}
-    monkeypatch.setattr(j2ft.j2_realization, "plan_goal", plan_goal)
-    monkeypatch.setattr(j2ft.j2_realization, "documents", lambda p, first: ([], []))
-    monkeypatch.setattr(j2ft.j2_realization, "new_types", lambda p: {})
+    def scripted(fn, fmt, task, mock, *a, **k):
+        if fn == "adaptation" and '"deliverables"' in fmt:
+            calls.append(task)
+            return json.loads(json.dumps(plan))
+        return call(fn, fmt, task, mock, *a, **k)
+    monkeypatch.setattr(run, "call", scripted)
     return calls
 
 
-# ---- D503 (P81): when the brief does not say what is delivered, Identity asks, the likely choice first
+def chartered(run):
+    run.goal = {"statement": run.request, "done_when": ["one", "two", "three"], "facts": []}
+    return run
+
+
+# ---- D503 (P81): when the charter does not say what is delivered, Identity asks, the likely choice first (P148, D625: after it)
 def test_p81_an_unclear_deliverable_is_asked_once_and_the_pick_is_built_and_kept_in_the_charter(j2ft, tmp_path, monkeypatch):
     page = j2ft.j2_types.page_type()
-    run = fresh(j2ft, tmp_path, "Something for my clinic's waiting line, about the source of the delays.")
+    run = chartered(fresh(j2ft, tmp_path, "Something for my clinic's waiting line, about the source of the delays."))
     calls = scripted_planner(j2ft, monkeypatch, {"deliverables": [{"type": page, "why": "a page shows the line"}], "named": False,
-                                                 "alternatives": [FT, "no_such_type"], "sends": []})
-    assert run._plan_stages() is False and run.paused["kind"] == "deliverable"
+                                                 "alternatives": [FT, "no_such_type"]}, run)
+    assert run._choose_output() is None and run.paused["kind"] == "deliverable"
     q = run.paused["questions"][0]
     assert q["options"] == [f"{j2ft.j2_types.info(page)['label']} ({page})", f"{j2ft.j2_types.info(FT)['label']} ({FT})"]
     assert run.chat[-1]["who"] == "identity" and "deliverable" in j2ft.DECISION_PAUSES
     assert run._deliverable_answer(run.paused["handoff"], q, "Option 2") is True
     run.paused = None
-    assert run._plan_stages() is None and run.output == FT and len(calls) == 1      # the plan asked about, not a second planner call
-    goal = {"statement": "x", "done_when": ["y"], "facts": []}
-    run._code_facts(goal)
+    assert run._choose_output() is True and run.output == FT and len(calls) == 1      # the choice asked about, not a second call
     fact = {"fact": f"The run delivers the {j2ft.j2_types.info(FT)['label']} ({FT}): the Requester chose it", "kind": "deliverable"}
-    assert goal["facts"] == [fact] and run._fact_problems(goal) == []      # code's fact, not one to find in the brief
+    assert run.goal["facts"] == [fact] and run._fact_problems(run.goal) == []      # code's fact, not one to find in the brief
 
 
 def test_p81_a_named_deliverable_or_a_start_page_choice_asks_nothing(j2ft, tmp_path, monkeypatch):
     page = j2ft.j2_types.page_type()
-    run = fresh(j2ft, tmp_path, "Build a script that copies my files.")
-    scripted_planner(j2ft, monkeypatch, {"deliverables": [{"type": FT, "why": "a script"}], "named": True, "alternatives": [page], "sends": []})
-    assert run._plan_stages() is None and not run.paused and run.output == FT
-    run = fresh(j2ft, tmp_path / "b", "Something for my clinic.")
-    scripted_planner(j2ft, monkeypatch, {"deliverables": [{"type": FT, "why": "x"}], "sends": []})      # an older reply: no "named"
-    assert run._plan_stages() is None and not run.paused
+    run = chartered(fresh(j2ft, tmp_path, "Build a script that copies my files."))
+    scripted_planner(j2ft, monkeypatch, {"deliverables": [{"type": FT, "why": "a script"}], "named": True, "alternatives": [page]}, run)
+    assert run._choose_output() is True and not run.paused and run.output == FT
+    run = chartered(fresh(j2ft, tmp_path / "b", "Something for my clinic."))
+    scripted_planner(j2ft, monkeypatch, {"deliverables": [{"type": FT, "why": "x"}]}, run)      # an older reply: no "named"
+    assert run._choose_output() is True and not run.paused
 
 
 def test_p81_the_planner_is_asked_whether_the_brief_named_it():
@@ -116,37 +119,36 @@ def test_p147_with_tools_off_a_real_data_plan_gets_no_fault(j2ft):
 
 def test_p147_the_planner_states_needs_real_data_once_per_brief():
     from sutra_app.engine import j2_realization
-    fmt = j2_realization.plan_fmt(types=[])
-    assert '"needs_real_data": bool (true when what this brief asks for reads the Requester\'s own accounts or services' in fmt
-    assert fmt.count('"needs_real_data"') == 1
+    for fmt in (j2_realization.plan_fmt(types=[]), j2_realization.TYPE_FMT):      # P148 (D625): Adaptation's choice after the charter
+        assert '"needs_real_data": bool (true when what this brief asks for reads the Requester\'s own accounts or services' in fmt
+        assert fmt.count('"needs_real_data"') == 1
 
 
 def test_p147_the_d503_question_lists_runnable_types_first_when_the_brief_needs_real_data(j2ft, tmp_path, monkeypatch):
     page = j2ft.j2_types.page_type()
     label = lambda k: f"{j2ft.j2_types.info(k)['label']} ({k})"      # noqa: E731
     for real, order in ((True, [FT, page]), (None, [page, FT]), (False, [page, FT])):
-        run = fresh(j2ft, tmp_path / str(real), "Something from my Slack, every morning.")
-        plan = {"deliverables": [{"type": page, "why": "a page shows it"}], "named": False, "alternatives": [page, FT], "sends": []}
-        scripted_planner(j2ft, monkeypatch, plan if real is None else {**plan, "needs_real_data": real})
-        assert run._plan_stages() is False and run.paused["questions"][0]["options"] == [label(k) for k in order]
+        run = chartered(fresh(j2ft, tmp_path / str(real), "Something from my Slack, every morning."))
+        plan = {"deliverables": [{"type": page, "why": "a page shows it"}], "named": False, "alternatives": [page, FT]}
+        scripted_planner(j2ft, monkeypatch, plan if real is None else {**plan, "needs_real_data": real}, run)
+        assert run._choose_output() is None and run.paused["questions"][0]["options"] == [label(k) for k in order]
 
 
 def start_page(j2ft, tmp_path, monkeypatch, pick, real=True, tools=True):
     if tools:
         monkeypatch.setenv("J2_AGENT_TOOLS", "1")
-    run = fresh(j2ft, tmp_path, "A digest of my Gmail and Slack every morning.")
+    run = chartered(fresh(j2ft, tmp_path, "A digest of my Gmail and Slack every morning."))
     run._apply_output(pick)
     calls = scripted_planner(j2ft, monkeypatch, {"deliverables": [{"type": pick, "why": "the start page"}], "named": True,
-                                                 "needs_real_data": real, "alternatives": [], "sends": []})
+                                                 "needs_real_data": real, "alternatives": []}, run)
     seen = {}
-    inner = j2ft.j2_realization.plan_goal
-    monkeypatch.setattr(j2ft.j2_realization, "plan_goal", lambda goal, **kw: seen.update(kw) or inner(goal, **kw))
     return run, calls, seen
 
 
 def test_p147_a_start_page_pick_that_cannot_run_is_asked_once_and_keep_keeps_it(j2ft, tmp_path, monkeypatch):
     run, calls, seen = start_page(j2ft, tmp_path, monkeypatch, "documents")
-    assert run._plan_stages() is False and run.paused["kind"] == "deliverable" and seen.get("picked") is True
+    assert run._choose_output() is None and run.paused["kind"] == "deliverable"
+    assert "on the start page: include it" in calls[0]      # P148 (D625): Adaptation is told of the pick, which is never faulted
     q = run.paused["questions"][0]
     notes = j2ft.j2_types.info("documents")["label"]
     assert q["options"][0] == f"Keep the {notes} (documents)" and f"({FT})" in q["options"][1] and len(q["options"]) >= 2
@@ -154,24 +156,25 @@ def test_p147_a_start_page_pick_that_cannot_run_is_asked_once_and_keep_keeps_it(
     assert "nothing in this run will read your accounts or services" in said and "stay open" in said
     assert run._deliverable_answer(run.paused["handoff"], q, "keep") is True
     run.paused = None
-    assert run._plan_stages() is None and run.output == "documents" and len(calls) == 1 and not run.paused
+    assert run._choose_output() is True and run.output == "documents" and len(calls) == 1 and not run.paused
     r = {"plan": {"needs_real_data": True}, "deliverables": ["documents"]}
     assert run._deliverable_ask(r) is False and r["deliverables"] == ["documents"]      # answered: never asked again in this run
 
 
 def test_p147_a_start_page_pick_switched_to_a_runnable_type_builds_that_type(j2ft, tmp_path, monkeypatch):
     run, calls, _ = start_page(j2ft, tmp_path, monkeypatch, "documents")
-    assert run._plan_stages() is False
+    assert run._choose_output() is None
     assert run._deliverable_answer(run.paused["handoff"], run.paused["questions"][0], "Option 2") is True
     run.paused = None
-    assert run._plan_stages() is None and run.output == FT and len(calls) == 1
+    assert run._choose_output() is True and run.output == FT and len(calls) == 1
+    assert run.__dict__.get("type_by_adaptation") and run._checks_missing()      # its checks are Adaptation's to give now
 
 
 def test_p147_a_start_page_pick_is_not_asked_when_it_runs_needs_no_real_data_or_tools_are_off(j2ft, tmp_path, monkeypatch):
     for n, (pick, real, tools) in enumerate(((FT, True, True), ("documents", False, True), ("documents", None, True), ("documents", True, False))):
         monkeypatch.delenv("J2_AGENT_TOOLS", raising=False)
         run, _, _ = start_page(j2ft, tmp_path / str(n), monkeypatch, pick, real, tools)
-        assert run._plan_stages() is None and not run.paused and run.output == pick, (pick, real, tools)
+        assert run._choose_output() is True and not run.paused and run.output == pick, (pick, real, tools)
 
 
 def test_p147_on_a_fresh_install_a_real_data_brief_makes_a_new_agent_type_and_its_build_is_reworked_not_refused(tmp_path, monkeypatch):
@@ -190,11 +193,9 @@ def test_p147_on_a_fresh_install_a_real_data_brief_makes_a_new_agent_type_and_it
         plan = {**stock, "deliverables": [{"type": "morning_digest", "why": "a program reads the accounts",
                                            "new": {"label": "Morning digest", "form": "agent"}}]}
         assert not [f for f in j2.j2_realization.deliverable_faults(plan, types) if "needs_real_data" in f]      # the new agent type clears it
-        monkeypatch.setattr(j2.j2_realization, "plan_goal", lambda goal, **kw: {
-            "plan": json.loads(json.dumps(plan)), "deliverables": ["morning_digest"], "plan_faults": [], "calls": 1, "trail": []})
-        monkeypatch.setattr(j2.j2_realization, "documents", lambda p, first: ([], []))
-        run = fresh(j2, tmp_path, "Every morning, read my Slack and Gmail and send me a short digest.")
-        assert run._plan_stages() is None and not run.paused and run.output == "morning_digest"
+        run = chartered(fresh(j2, tmp_path, "Every morning, read my Slack and Gmail and send me a short digest."))
+        scripted_planner(j2, monkeypatch, {k: v for k, v in plan.items() if k != "sends"}, run)      # P148 (D625): after the charter
+        assert run._choose_output() is True and not run.paused and run.output == "morning_digest"
         assert "morning_digest" in t.names() and t.runs(t.info("morning_digest")["form"]) and run.out.get("test_runner")
         assert any(m["text"].startswith("New type morning_digest (Morning digest): made in the agent form") for m in run.chat)
         w = {"id": "W-1", "kind": "build", "needs_real_data": True}

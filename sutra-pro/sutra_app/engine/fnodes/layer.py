@@ -82,6 +82,8 @@ WRITE_TERMS: Final = MappingProxyType({
     # it names, which saves workflows.json.
     "conflict positions": ("conflicts.json",),
     "split registrations": ("workflows.json",),
+    # P148 (D625): after the charter Adaptation chooses the type and gives each done-when item its check, saved in goal.json
+    "item checks": ("goal.json",),
 })
 
 

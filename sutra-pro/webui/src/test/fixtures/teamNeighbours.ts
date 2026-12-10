@@ -12,6 +12,7 @@ export const TEAM_NEIGHBOURS: Record<string, object> = {
   'GET /api/artifacts/groups?dept=web-design': { schema: 'artifacts-groups/1', main: null, groups: [] },
   'GET /api/artifact?name=summary.json&dept=web-design': () => new Response('', { status: 404 }),
   'GET /api/artifact?name=receipts.jsonl&dept=web-design': () => new Response('', { status: 404 }),
+  'GET /api/artifact?name=graph.json&dept=web-design': () => new Response('', { status: 404 }), // the run's workflow graph (D626): none yet
 }
 
 /** What a server answers for a run nothing scored (`GET /api/audit-scores`, D569): no score, the gate, no workflow and no file. */
@@ -26,6 +27,7 @@ export function docReads(dept: string, run?: string): RouteTable {
     [`GET /api/artifacts/groups?dept=${dept}${q}`]: { schema: 'artifacts-groups/1', main: null, groups: [] },
     [`GET /api/artifact?name=summary.json&dept=${dept}${q}`]: () => new Response('', { status: 404 }),
     [`GET /api/artifact?name=receipts.jsonl&dept=${dept}${q}`]: () => new Response('', { status: 404 }),
+    [`GET /api/artifact?name=graph.json&dept=${dept}${q}`]: () => new Response('', { status: 404 }),
     [`GET /api/audit-scores?dept=${dept}${q}`]: NOTHING_SCORED,
   }
 }

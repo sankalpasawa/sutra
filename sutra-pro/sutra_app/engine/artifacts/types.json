@@ -78,7 +78,7 @@
       "export": null,
       "noun": "site",
       "rubric": [
-        {"id": "R-1", "text": "Consistent styling: the whole page follows the style guide (same fonts, colours, button and card styles)"},
+        {"id": "R-1", "text": "Consistent styling: the whole page uses the same fonts, colours, button and card styles throughout"},
         {"id": "R-2", "text": "Readable contrast: text is easy to read against its background (WCAG AA)"},
         {"id": "R-3", "text": "Clear hierarchy: one main heading, headings in order, the most important things stand out"},
         {"id": "R-4", "text": "One obvious main action: a visitor can tell at once what to do next"},

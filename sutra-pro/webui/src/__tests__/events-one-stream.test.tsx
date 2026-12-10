@@ -22,7 +22,7 @@ const ROUTES = [
   {
     path: '/team/web-design',
     heading: 'Take the decisions for me',
-    urls: ['/api/departments/web-design', '/api/state?dept=web-design&since=0', '/api/artifacts?dept=web-design', '/api/artifacts/groups?dept=web-design'],
+    urls: ['/api/departments/web-design', '/api/state?dept=web-design&since=0', '/api/artifacts?dept=web-design', '/api/artifacts/groups?dept=web-design', '/api/artifact?name=graph.json&dept=web-design'],
   },
   {
     path: '/agent-org',

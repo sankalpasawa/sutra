@@ -368,8 +368,8 @@ def test_the_connector_reports_a_line_windows_cannot_create_in_plain_words(monke
 # ---- the residual risk: what else is on the line ----------------------------------------------------------------------------------------
 
 def realistic_schemas() -> dict[str, dict]:
-    """Every JSON schema the app sends natively with the CLI's `--json-schema`: the chat agent's stages, each built-in artifact reply (with the first builder's design and the status
-    list), and the reviewer's verdict. A specialised template created at run time is not in the code, so it is not here."""
+    """Every JSON schema the app sends natively with the CLI's `--json-schema`: the chat agent's stages, each built-in artifact reply (with the status list; no builder
+    writes a style guide since D627), and the reviewer's verdict. A specialised template created at run time is not in the code, so it is not here."""
     import sutra_app.orchestrator.agent.agent  # noqa: F401  (registers the families the chat agent asks for)
     from sutra_app.engine import j2, j2_artifact_models as models
     from sutra_app.library.registry import REGISTRY
@@ -378,12 +378,9 @@ def realistic_schemas() -> dict[str, dict]:
     found: dict[str, dict] = {}
     for family, kw in (("chat_turn", {"kind": "decide"}), ("chat_turn", {"kind": "assignments"}), ("chart_change_request", {}), ("node_plan", {})):
         found[f"chat agent {family} {kw.get('kind', '')}".strip()] = REGISTRY.transport_schema(family, **kw)
-    design = {k: v for k, v in models.transport_schema(j2.style_model()).items() if k != "$schema"}
     for kind in models.kinds():
         for section, model in models.section_models(kind).items():
             found[f"artifact {kind} / {section}"] = models.reply_schema(model, {"item_status": j2.ITEM_STATUS_SCHEMA})
-            if kind == "website":                                                      # only the first PAGE builder also writes the style guide (J2 `first`: no document does)
-                found[f"artifact {kind} / {section} (first builder)"] = models.reply_schema(model, {"design": design, "item_status": j2.ITEM_STATUS_SCHEMA})
     found["reviewer verdict"] = reviewer.VERDICT_SCHEMA
     return found
 

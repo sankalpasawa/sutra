@@ -177,16 +177,16 @@ def least_done_when() -> int:
 def stamp_check(goal: Optional[Mapping], output: Optional[str] = None) -> tuple[bool, str]:
     """`J2Run._stamp_check`: (passes, why). The charter has a statement and at least the form's minimum of done-when items
     (`min_done_when` of the chosen type, from the data). Since J2 sync 7 (group C) whether an item can be checked is Identity's call,
-    judged by Audit, never read from its words. `output` is the run's chosen type (J2's `self.output`); with none chosen yet J2 has
-    no minimum, so `least_done_when()` is used and the refusal names "the output"."""
+    judged by Audit, never read from its words. `output` is the run's chosen type (J2's `self.output`); with none chosen yet the
+    charter is open (P148, D625): its minimum is `OPEN_MIN` and the refusal names "the charter"."""
     from sutra_app.engine import j2, j2_types
     g = goal or {}
     if not g.get("statement"):
         return False, "goal has no statement"
     if output and output in j2_types.names():
         need, label = j2.output_def(output)["min_done_when"], j2_types.info(output)["label"].lower()
-    else:
-        need, label = least_done_when(), "output"
+    else:      # P148 (D625): no type yet: Identity's open charter, with its own minimum
+        need, label = j2.OPEN_MIN, "charter"
     if len(g.get("done_when") or []) < need:
         return False, f"fewer than {need} 'done when' criteria (the {label} needs at least {need})"
     return True, "passes code checks"

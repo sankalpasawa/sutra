@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 from test_engine_patches import fresh_j2, mock_mode  # noqa: F401  (mock_mode is an autouse fixture)
-from test_plan_runs_documents import planned_docs, texts
+from test_plan_runs_documents import choose, planned_docs, texts
 
 PARTS = ("workflow", "cost", "conditions", "rubric", "done", "intake", "charter_format")
 NOTE = "The type web_app was missing parts; they were filled in from website."
@@ -340,19 +340,19 @@ def test_d572_a_type_made_beside_a_broken_one_is_made_and_the_broken_one_is_mend
 def test_d572_the_run_that_meets_a_mended_type_says_so_once(j2local, make_run, monkeypatch):
     save_store(j2local.j2_types, broken())
     first = planned_docs(j2local, make_run, monkeypatch, ["website"])
-    first._plan_stages()
+    choose(first)
     assert texts(first).count(NOTE) == 1
     assert [e["detail"] for e in first.events if e["type"] == "type_repaired"] == ["web_app: " + ", ".join(PARTS) + " filled in from website"]
     assert [e["agent"] for e in first.events if e["type"] == "type_repaired"] == ["adaptation"]
     second = planned_docs(j2local, make_run, monkeypatch, ["website"])
-    second._plan_stages()
+    choose(second)
     assert NOTE not in texts(second) and not [e for e in second.events if e["type"] == "type_repaired"]
 
 
 def test_d572_a_new_page_type_the_planner_names_is_made_whole_and_the_run_goes_on(j2local, make_run, monkeypatch):
     t = j2local.j2_types
     run = planned_docs(j2local, make_run, monkeypatch, [{"type": "web_app", "new": {"label": "Web app", "form": "page"}}])
-    assert run._plan_stages() is not False
+    assert choose(run) is True
     assert run.output == "web_app" and run.out["label"] == "Web app"      # output_def loaded it: no "missing conditions, ..."
     assert [e["detail"] for e in run.events if e["type"] == "new_type"] == ["web_app: "]
     assert not [e for e in run.events if e["type"] in ("new_type_refused", "type_repaired")]
@@ -369,7 +369,7 @@ def test_d572_a_new_type_that_cannot_load_is_refused_and_the_run_goes_on_without
         return real(name, entry)
     monkeypatch.setattr(t, "_check", check)
     run = planned_docs(j2local, make_run, monkeypatch, ["website", {"type": "web_app", "new": {"label": "Web app", "form": "page"}}])
-    run._plan_stages()
+    choose(run)
     refused = [e for e in run.events if e["type"] == "new_type_refused"]
     assert [e["detail"] for e in refused] == ["new type web_app: missing conditions"]
     assert run.output == "website" and "web_app" not in t.names() and not Path(t.LOCAL_TYPES_PATH).exists()

@@ -2477,15 +2477,7 @@ def run_blockers_batch3():
     n8 = next(c for c in j2.load_conditions("website.json") if c["id"] == "N8")
     assert n8["severity"] == "warn" and "skip_when" not in n8, n8
     assert run._plan_gaps([{"name": "Board", "goal_gap": "the puzzle grid"}]) == []
-    # A10
-    g = j2.parse_style(read("style-184848.txt"))
-    assert '"Segoe UI"' in g["fonts"]["body"], g["fonts"]
-    for bad in ('x</style>', 'a{b', 'a"b', 'a\\b'):
-        try:
-            j2.parse_style(read("style-184848.txt").replace('"radius": "', '"radius": ' + json.dumps(bad)[:-1], 1))
-            assert False, bad
-        except ValueError:
-            pass
+    # A10: Sutra D627: the style guide and its parser are gone (no builder writes one), so the font-name rule it checked has nothing to check
     # A12
     au = json.loads(read("audience-132506.json"))
     run.call = lambda *a, **k: (_ for _ in ()).throw(AssertionError("re-asked"))
@@ -3891,7 +3883,7 @@ def run_20261015_fixes():
     run.sections = {"W-1": {"owner": "W-1 Builder", "head": "", "body": '<section id="register">x</section>',
                             "workflow": "Placeholder"}}
     w1 = {"id": "W-1", "section": "W-1", "atoms": [{"id": "W-1.a1"}], "status": "done"}
-    run.workflows, run.style = [w1], dict(j2.MOCK_STYLE)
+    run.workflows, run.style = [w1], None      # Sutra D627: no style guide
     atom = {**ATOM[0], "verification": [{"text": "One register section on the page", "type": "grep-count", "target": "register",
                                           "expect": 1}]}
     atom["how"] = {**atom["how"], "steps": atom["how"]["steps"] + "; create section #register"}
@@ -3923,7 +3915,7 @@ def run_20261015_fixes():
     reg, _, _ = run._register([{"name": "Hero", "goal_gap": "x", "outputs": ["y"], "completion_check": "z",
                                 "atoms": ATOM, "parts": ["fix"]}])
     wid, orig, asked = reg[0]["id"], run.call, []
-    run.style = dict(j2.MOCK_STYLE)
+    run.style = None      # Sutra D627: no style guide
 
     def call3(fn, fmt, task, mock, **k):
         if fn == wid and "human_output" not in fmt.split("}")[0][:40]:
@@ -10364,6 +10356,12 @@ D591_RETIRED = {"output_tags": "the tags, groups and legend of PRD, HLD and LLD 
                 "run_blockers_batch1": "its replays are an HLD, an LLD and a PRD's plan (A1, A2, A3, A6, A13): " + DOC_CHAIN_GONE}
 for _name, _why in D591_RETIRED.items():
     globals()[_name] = (lambda n, w: lambda *a, **k: print(f"  skipped the rest of {n}: D591: {w}"))(_name, _why)
+
+# Sutra D627 (the style guide is gone): no page builder writes a style guide any more, and no builder is told to follow one; the block that
+# pinned it is RETIRED by name. Blocks that read saved runs made before D627 still see their style.json. tests/engine/test_engine_legacy.py pins this list.
+D627_RETIRED = {"style_guide": "the first page builder wrote a style guide every later builder followed; no builder writes or follows one now (D627)"}
+for _name, _why in D627_RETIRED.items():
+    globals()[_name] = (lambda n, w: lambda *a, **k: print(f"  skipped the rest of {n}: D627: {w}"))(_name, _why)
 
 
 if __name__ == "__main__":
