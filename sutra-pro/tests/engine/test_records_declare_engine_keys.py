@@ -165,3 +165,12 @@ def test_the_call_log_the_summary_and_the_data_file_declare_the_keys_the_engine_
     from sutra_app.library.records import ArtifactData
     assert set(ArtifactData.model_validate(bare).to_json()) == set(bare), "an unstamped file is put back as it was: no null keys"
     assert set(ArtifactData.model_validate(stamped).to_json()) == set(stamped)
+
+
+def test_a_question_declares_the_credits_each_option_adds_which_the_engine_writes_in_dollar_mode():
+    """Found by the net in tests/engine/test_engine_usd_flow.py (the ruling question): `user_question.budget` on a conflict, the list of credits that picking each option adds."""
+    from sutra_app.library.goal import Question
+    assert Question.model_validate({"question": "Add $2?", "options": ["Add $2", "No"], "budget": [40, 0]}).budget == [40, 0]
+    assert Question.model_validate({"question": "Which?", "options": ["a", "b"]}).budget is None
+    with pytest.raises(Exception):
+        Question.model_validate({"question": "Which?", "options": ["a"], "budget": [-1]})
