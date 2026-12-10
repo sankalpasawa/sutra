@@ -6023,21 +6023,40 @@ class J2Run:
     def _deliverable_ask(self, r):
         """P81 (D503): the planner said the brief does not clearly name what is delivered ("named": false) and named other types it
         could be: Identity asks the Requester, one question with the likely choice first. True when it asked. After the answer the
-        pick is the plan's one deliverable. A start-page choice, a plan that named it, or no other type it could be asks nothing."""
+        pick is the plan's one deliverable. A start-page choice, a plan that named it, or no other type it could be asks nothing.
+        P144 (D616): when the plan says needs_real_data, the types whose form runs are listed first; a start-page choice whose form
+        runs nothing is asked about once (with builder tools on and a type that runs to offer): keep it, or build a type that runs."""
         pick = self.__dict__.get("deliverable_pick")
         if pick:
             r["deliverables"] = [pick]
             return False
         plan = r.get("plan") if isinstance(r.get("plan"), dict) else {}
+        real = plan.get("needs_real_data") is True      # P144 (D616)
+        runs = lambda k: j2_types.runs(j2_types.info(k).get("form"))      # noqa: E731
+        known = [k for k in j2_types.names() if not self._doc_type(k)]
+        if self.output and real and llm.tools_on() and not runs(self.output):      # P144 (D616): the start-page pick cannot read their accounts
+            alts = [k for k in dict.fromkeys(list(r.get("deliverables") or []) + known) if k in known and runs(k)][:3]
+            if not alts:
+                return False
+            self.deliverable_r = copy.deepcopy(r)
+            label = j2_types.info(self.output)["label"]
+            self._ask_user(f"You chose the {label} on the start page. This brief reads your own accounts or services, and a {label} "
+                           "runs no program that can read them. If you keep it, nothing in this run will read your accounts or "
+                           "services, and the parts that need your real data stay open.",
+                           [{"question": f"Keep the {label}, or build one of these instead?",
+                             "options": [f"Keep the {label} ({self.output})"] + [f"{j2_types.info(k)['label']} ({k})" for k in alts]}],
+                           "deliverable", handoff={"deliverable": [self.output] + alts, "keep": True})
+            return True
         if self.output or plan.get("named") is not False:
             return False
-        known = [k for k in j2_types.names() if not self._doc_type(k)]
         likely = next((k for k in r.get("deliverables") or [] if k in known), None)
         alts = [k for k in dict.fromkeys(str(a) for a in j2_realization.lst(plan.get("alternatives"))) if k in known and k != likely][:3]
         if likely is None or not alts:
             return False
         self.deliverable_r = copy.deepcopy(r)
         choices = [likely] + alts
+        if real:      # P144 (D616): the types whose form runs first, the planner's order kept within each group
+            choices.sort(key=lambda k: not runs(k))
         why = next((str(d.get("why") or "").strip() for d in j2_realization.lst(plan.get("deliverables"))
                     if isinstance(d, dict) and d.get("type") == likely), "")
         self._ask_user(f"The brief doesn't say clearly what this run should deliver. My best reading is the "
@@ -6055,6 +6074,8 @@ class J2Run:
         if i is None:
             low = answer.lower()
             i = next((n for n, k in enumerate(choices) if k.lower() in low or j2_types.info(k)["label"].lower() in low), None)
+            if i is None and h.get("keep") and "keep" in low:      # P144 (D616): "keep" keeps the start-page pick
+                i = 0
         if i is None or not 0 <= i < len(choices):
             self._ask_user("I couldn't tell which you chose.", [q], "deliverable", handoff=h)
             return False
@@ -6114,7 +6135,8 @@ class J2Run:
         r = self._deliverable_kept() or j2_realization.plan_goal(goal, web=llm.tools_on(), log=lambda m: None, extra=note, types=types,
                                      mocks=j2_realization.deliverable_mocks(goal, offline, sends=lambda: (      # P54 (D470): offline only
                                          j2_send.detect_deeds(*said) if self.mock_sends is None else self.mock_sends),
-                                         documents=offline_docs), trail=True)      # P46 (D452); documents: P56 (D472)
+                                         documents=offline_docs), trail=True,      # P46 (D452); documents: P56 (D472)
+                                     picked=bool(self.output))      # P144 (D616): a start-page pick is asked about, never faulted
         bad = [{"who": t["who"], "seconds": t["seconds"], "chars": len(t["raw"]), "raw": t["raw"][:20000]}
                for t in r.pop("trail", []) if not t["parsed"]]      # P46 (D452): a reply that was not JSON is kept, the rest of the trail is not
         if bad:
