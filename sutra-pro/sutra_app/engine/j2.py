@@ -53,8 +53,8 @@ import sys
 import tempfile
 import threading
 import time
-import concurrent.futures      # P148 (D626): a wave's builder calls run at once, one thread each
-import contextvars      # P148 (D626): each call of a wave runs in a copy of the engine thread's context (its tags)
+import concurrent.futures      # P149 (D626): a wave's builder calls run at once, one thread each
+import contextvars      # P149 (D626): each call of a wave runs in a copy of the engine thread's context (its tags)
 
 from . import j2_artifacts
 from . import j2_artifact_models
@@ -76,7 +76,7 @@ from . import model_choice      # P89 (D558): Sutra's own module, the table that
 from . import hooks as _hooks                    # P3, P8: NullHooks, TurnInfo, CallInfo, TurnOutcome
 from .port import ModelError as _ModelError      # P8: the code of a failed model call, for run_error
 from .run_budget import USD_PER_MTOK_FALLBACK, RunBudget, call_usd      # P51 (D467): the run's dollar limit, held by llm.ask
-from . import waves as j2_waves      # P147 (D626): Sutra's own module, the workflow graph of a run and the waves its builders run in
+from . import waves as j2_waves      # P148 (D626): Sutra's own module, the workflow graph of a run and the waves its builders run in
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 J2_DIR = os.getenv("J2_AGENTS_DIR") or os.path.join(HERE, "agents", "j2")     # P2: J2_AGENTS_DIR replaces the role-file folder
@@ -304,7 +304,7 @@ def system_prompt(fn, reply_format, builder="builder.md"):
         elif not name.endswith(".md"):
             parts.append(name.strip())
     parts.append(f"You are {NAMES[fn]}.\n\n## Reply format (required)\n{reply_format}")
-    if fn == "coordination" and j2_waves.cap() > 1:      # P148 (D626): its role file's line on running one at a time, while waves are on
+    if fn == "coordination" and j2_waves.cap() > 1:      # P149 (D626): its role file's line on running one at a time, while waves are on
         return "\n\n".join(parts).replace(WAVE_ROLE_SERIAL, WAVE_ROLE.format(n=j2_waves.cap()))
     return "\n\n".join(parts)
 
@@ -1458,7 +1458,7 @@ def file_states(root):
 
 
 class _Ask:
-    """P148 (D626): one model call that a builder's steps wait on (`J2Run._call_steps` yields it). `run` makes the call; a wave runs several
+    """P149 (D626): one model call that a builder's steps wait on (`J2Run._call_steps` yields it). `run` makes the call; a wave runs several
     at once, each in a thread of its own, and hands each reply, or its error, back to its own steps on the engine thread."""
 
     def __init__(self, fn, tag, system, user, mock, kw):
@@ -1469,7 +1469,7 @@ class _Ask:
 
 
 def drive(steps):
-    """P148 (D626): run steps (a generator of `_Ask`) to their end, one call at a time and each as soon as it is asked for, as `call` always
+    """P149 (D626): run steps (a generator of `_Ask`) to their end, one call at a time and each as soon as it is asked for, as `call` always
     did; a call's error goes back into the steps at the call, where they handle it. Returns what the steps return."""
     try:
         ask = next(steps)
@@ -1491,7 +1491,7 @@ def drive(steps):
 
 
 def wave_secs(s):
-    """P148 (D626): seconds in words for a wave's note: "40 s", "3 min"."""
+    """P149 (D626): seconds in words for a wave's note: "40 s", "3 min"."""
     return f"{round(s)} s" if s < 90 else f"{round(s / 60)} min"
 
 
@@ -1499,7 +1499,7 @@ WAVE_TASK_SERIAL = ("Schedule them. Code runs one workflow at a time, in your or
                     "not your scheduling rule. Code hands the first ready workflow to Priority to check its run "
                     "envelope, then the workflow's own agent runs it and reports back to you; when everything is "
                     "on HOLD, code hands the turn to Adaptation.")
-# P148 (D626): Coordination's task and role line while waves are on (J2_PARALLEL_BUILDERS 2 to 4); unchanged while they are off
+# P149 (D626): Coordination's task and role line while waves are on (J2_PARALLEL_BUILDERS 2 to 4); unchanged while they are off
 WAVE_TASK = ("Schedule them. Code starts the first ready workflow in your order together with the other workflows you name in ready_now, "
              "up to {n} at once, and leaves out one that writes what another of them writes; the rest wait for your next turn. Priority "
              "checks each one's run envelope, then their own agents build at the same time and each reports back to you; when everything is "
@@ -4204,7 +4204,7 @@ class J2Run:
         self.tpl_none = []      # P144 (D624): the workflows whose output type has no template, each with the reason
         self.tpl_similar = {}      # how similar each other business's templates were found to this run's (j2_template_lib.route)
         self.reused_from = None      # step 6: the run template whose folder files this run started from
-        self.style = None      # P149 (D627): a run made before D627 may hold a style guide (style.json, read back by rehydrate); no run writes one now
+        self.style = None      # P150 (D627): a run made before D627 may hold a style guide (style.json, read back by rehydrate); no run writes one now
         self.run_tpl = None                            # J2_RUN_TEMPLATES=1: the run template this run started from (set_run_template)
         self.auto_pick = None                          # J2_AUTO_REUSE=1: the run templates scored after the first charter, and the one picked (_auto_reuse_pick)
         self.playbooks_used, self.playbook_saved = [], None
@@ -4657,7 +4657,7 @@ class J2Run:
                 "sections": [{"id": k, "owner": x["owner"], "workflow": x.get("workflow"),
                               "bytes": len((x["head"] + x["body"]).encode("utf-8"))} for k, x in self.sections.items()],
                 "write_lock": self.write_lock, "agents": {w["id"]: NAMES.get(w["id"]) for w in self._all_wfs()},
-                **({"wave": dict(self.wave_live)} if getattr(self, "wave_live", None) else {}),      # P148 (D626): the builders running together now
+                **({"wave": dict(self.wave_live)} if getattr(self, "wave_live", None) else {}),      # P149 (D626): the builders running together now
                 "lanes": lanes(self.chat, self._all_wfs(), self.thinking, self.turn, self.status, self.paused, self.step,
                                self.write_lock),
                 "call_log": self.call_log,
@@ -4879,11 +4879,11 @@ class J2Run:
             with open(path, "w", encoding="utf-8") as f:
                 json.dump(data, f, indent=2, ensure_ascii=False)
         self._hook("record_saved", name, data)      # P8: warnings only; the library's strict mode raises a fatal error
-        if name == "workflows.json":      # P147 (D626): the workflow graph follows every save of the rows
+        if name == "workflows.json":      # P148 (D626): the workflow graph follows every save of the rows
             self._save_graph(data)
 
     def _wave_outputs(self, w):
-        """P147 (D626): a workflow's outputs, run-relative: one written relative to the output folder gets the folder in front."""
+        """P148 (D626): a workflow's outputs, run-relative: one written relative to the output folder gets the folder in front."""
         try:
             rel = j2_waves.norm(self._out_rel()) if self.out and self.out.get("folder") else ""
         except Exception:  # noqa: BLE001  no output folder yet
@@ -4892,7 +4892,7 @@ class J2Run:
         return [o if not rel or j2_waves.norm(o) == rel or j2_waves.norm(o).startswith(rel + "/") else f"{rel}/{o}" for o in outs]
 
     def _save_graph(self, rows=None):
-        """P147 (D626): graph.json (graph/1): the run's workflows as nodes, their needs, conflict and revises edges, levels and cycles, the
+        """P148 (D626): graph.json (graph/1): the run's workflows as nodes, their needs, conflict and revises edges, levels and cycles, the
         cap the run ran with and every wave it ran. Code only; a failure here never changes the run."""
         try:
             rows = [{**w, "outputs": self._wave_outputs(w)} for w in (rows if rows is not None else self._all_wfs())]
@@ -4902,7 +4902,7 @@ class J2Run:
             self._event("system", "graph_json", f"graph.json not written: {type(e).__name__}: {e}")
 
     def _waves_summary(self):
-        """P147 (D626): the run report's line on waves: the waves the run ran, and what waves of 2 would have saved on its built workflows
+        """P148 (D626): the run report's line on waves: the waves the run ran, and what waves of 2 would have saved on its built workflows
         (their builder seconds from calls.jsonl), whether or not waves were on."""
         try:
             secs = {}
@@ -5050,7 +5050,7 @@ class J2Run:
 
     def _call_steps(self, fn, reply_format, task, mock, max_tokens=900, json_reply=True, images=None, defaults=None,
                     _retry=False, answer_only=False, schema=None, timeout=None, tools=None):
-        """P148 (D626): `call` as steps. All of it runs on the engine thread; the model call itself is yielded (`_Ask`), so a wave can make
+        """P149 (D626): `call` as steps. All of it runs on the engine thread; the model call itself is yielded (`_Ask`), so a wave can make
         several builders' calls at once. In a wave the call's record is the round's (`wave_view`): its time, and the files that are its."""
         board = j2_board.enabled() and json_reply and fn in FUNCTIONS and not answer_only
         if board and reply_format.rstrip().endswith("}") and '"board_question"' not in reply_format:
@@ -5071,7 +5071,7 @@ class J2Run:
         self.calls += 1
         self.thinking = fn
         t0 = time.time()
-        no = self.calls      # P148 (D626): this call's number, kept: in a wave other calls are numbered before this one is logged
+        no = self.calls      # P149 (D626): this call's number, kept: in a wave other calls are numbered before this one is logged
         self.art_sent = schema is not None
         self.call_timeouts = 0
         before = self._tool_start() if tools else None
@@ -5082,7 +5082,7 @@ class J2Run:
                     raw = yield _Ask(fn, self._ask_tag(fn, "agent_turn", no, self.atom or None), system, user, mock, dict(
                         max_tokens=max_tokens, effort=(pick or {}).get("effort") or ("low" if json_reply else "high"),
                         json_mode=json_reply, images=images, schema=schema, timeout=timeout, tools=tools,
-                        **({"provider": pick["provider"], "model": pick["model"]} if pick else {})))      # P148 (D626)
+                        **({"provider": pick["provider"], "model": pick["model"]} if pick else {})))      # P149 (D626)
                     break
                 except llm.CallTimeout as e:
                     self.call_timeouts += 1
@@ -5111,7 +5111,7 @@ class J2Run:
                 reply = {"say": raw[:400]}
             if llm.MOCK and not reply.get("reason"):
                 reply["reason"] = self.MOCK_REASON
-        secs = (getattr(self, "wave_view", None) or {}).get("secs")      # P148 (D626): in a wave, its own call's time, not the round's
+        secs = (getattr(self, "wave_view", None) or {}).get("secs")      # P149 (D626): in a wave, its own call's time, not the round's
         self._log_call(fn, task, system, user, raw, reply if json_reply else None, time.time() - t0 if secs is None else secs, tool_rec,
                        call_no=no)
         self.art_sent = False
@@ -5432,7 +5432,7 @@ class J2Run:
                    "attempt": self.art_schema.get("attempt")}
             if self.art_schema.get("library"):
                 art["library"] = self.art_schema["library"]
-        rec = {"id": call_no or self.calls, "fn": fn, "step": self.step, "cycle": self.cycle, "t": time.strftime("%H:%M:%S"),      # P148 (D626)
+        rec = {"id": call_no or self.calls, "fn": fn, "step": self.step, "cycle": self.cycle, "t": time.strftime("%H:%M:%S"),      # P149 (D626)
                "seconds": round(secs, 2), "model": None if llm.MOCK else meta.get("model") or llm.MODEL,
                "provider": meta.get("provider"), "usd": meta.get("usd"),      # P8: additive fields (None in mock mode)
                "tokens": ({"input": meta.get("input_tokens"), "output": meta.get("output_tokens")}
@@ -5483,7 +5483,7 @@ class J2Run:
         the files written or removed in the builder's folder (sha256 of each written), every changed file outside it
         that J2 did not write, the folder's size against the limits, the tool calls, cost and stop reason."""
         shutil.rmtree(os.path.join(tools["cwd"], ".claude"), ignore_errors=True)      # P34 (D437): the Claude CLI's own folder (its cwd is the output folder), whatever it holds
-        view = getattr(self, "wave_view", None)      # P148 (D626): a call of a wave: the round's before and after, and this builder's share of it
+        view = getattr(self, "wave_view", None)      # P149 (D626): a call of a wave: the round's before and after, and this builder's share of it
         after = view["after"] if view else file_states(self.dir)
         pre = os.path.relpath(tools["cwd"], self.dir) + os.sep
         mine = lambda k: k.startswith(pre)
@@ -5515,7 +5515,7 @@ class J2Run:
                 "usd": m.get("usd"), "stop": m.get("stop"), "denied": m.get("denied"), "session": m.get("session"), "files_written": written,
                 "removed": sorted(k[len(pre):] for k in before if mine(k) and k not in after), "outside": outside,
                 "folder_files": len(held), "folder_bytes": size, "over_limits": over,
-                **({"wave": {k: view[k] for k in ("wave", "round", "members", "sibling", "shared")}} if view else {})}      # P148 (D626)
+                **({"wave": {k: view[k] for k in ("wave", "round", "members", "sibling", "shared")}} if view else {})}      # P149 (D626)
 
     def _tool_fault(self, fn, rec):
         """Raise BuilderToolFault when a tools call changed anything outside its folder (an event and a warning; nothing
@@ -5526,7 +5526,7 @@ class J2Run:
             self.post("system", f"{fn} changed files outside its folder ({where}). Nothing from that call is used, and "
                                 "it is not tried again.", warning=True)
             raise BuilderToolFault("outside", f"changed outside its folder: {where}", files=rec["outside"])      # P28 (D431)
-        if (rec.get("wave") or {}).get("sibling"):      # P148 (D626): it wrote a file another builder of its wave owns
+        if (rec.get("wave") or {}).get("sibling"):      # P149 (D626): it wrote a file another builder of its wave owns
             files = rec["wave"]["sibling"]
             where = ", ".join(files[:5]) + (f" and {len(files) - 5} more" if len(files) > 5 else "")
             self._event(fn, "sibling_write", f"{fn}: wrote another builder's file in wave {rec['wave']['wave']}: {where}")
@@ -12056,7 +12056,7 @@ class J2Run:
             return self._turn_dispute("coordination", h)
         self.step = 6
         pend = next((w for w in self.workflows if w.get("wave_pending")), None)
-        if pend:      # P148 (D626): a wave member whose checks failed waits here for its turn at Adaptation, one at a time
+        if pend:      # P149 (D626): a wave member whose checks failed waits here for its turn at Adaptation, one at a time
             h2 = pend.pop("wave_pending")
             self.save("workflows.json", self.workflows)
             self.post("system", f"{pend['id']} built in a wave and its checks failed: code hands its receipts to Adaptation now.")
@@ -12113,7 +12113,7 @@ class J2Run:
                            if any(r.get("dead_dependencies") for r in rows) else "") +      # P124 (D601)
                           f"writes: what it writes): {json.dumps(rows, ensure_ascii=False)}\nDONE OR FAILED: "
                           f"{json.dumps([[w['id'], w['status']] for w in self.workflows if w not in todo])}\n"
-                          + (WAVE_TASK.format(n=j2_waves.cap()) if j2_waves.cap() > 1 else WAVE_TASK_SERIAL), mock)      # P148 (D626)
+                          + (WAVE_TASK.format(n=j2_waves.cap()) if j2_waves.cap() > 1 else WAVE_TASK_SERIAL), mock)      # P149 (D626)
         sorder = [i for i in sched.get("order") or [] if i in ids]
         order = sorder + [i for i in ids if i not in sorder]
         notes = [f"Not in Coordination's order, so added at the end: {', '.join(i for i in ids if i not in sorder)}."] \
@@ -12144,7 +12144,7 @@ class J2Run:
             first = next((i for i in ready if i in named), ready[0] if ready else None)
             rest = [i for i in named if i != first]
             self._event("coordination", "ready_now", ", ".join(named))
-            if j2_waves.cap() < 2:      # P148 (D626): with waves on, the wave says which start together
+            if j2_waves.cap() < 2:      # P149 (D626): with waves on, the wave says which start together
                 notes.append(f"Coordination named {len(named)} ready: {', '.join(named)}. The engine runs one at a time: "
                              f"{first} now; {and_list(rest)} {'waits' if len(rest) == 1 else 'wait'} for the next slot.")
         text = sched.get("say", "") + (f" Rule: {sched.get('rule')}." if sched.get("rule") else "")
@@ -12158,7 +12158,7 @@ class J2Run:
             notes.append(f"Released {', '.join(released)} while on HOLD; charged again only when it runs. "
                          f"Budget: {self.spent}/{self.budget} used.")
         if ready:
-            wave = self._pick_wave(ready, named)      # P148 (D626): [ready[0]] while waves are off
+            wave = self._pick_wave(ready, named)      # P149 (D626): [ready[0]] while waves are off
             self._say("coordination", text, "priority", None, schedule=ready, ready_now=named)
             for n in notes:
                 self.post("system", n)
@@ -12303,7 +12303,7 @@ class J2Run:
                                   f"{w['calls_used']}/{calls}, retries {w['retries_used']}/{as_int(env.get('retry_limit'))}"
                                   f"). Budget {self.spent}/{self.budget} used. Runs now.", w["id"], None,
                       auto=True, envelope="allowed", charged=recharged)
-            wave = [w["id"]] + [i for i in h.get("wave") or [] if i != w["id"] and self._wave_envelope(self._wf(i))]      # P148 (D626)
+            wave = [w["id"]] + [i for i in h.get("wave") or [] if i != w["id"] and self._wave_envelope(self._wf(i))]      # P149 (D626)
             return self._handoff(w["id"], kind="build", wid=w["id"], **({"wave": wave} if len(wave) > 1 else {}))
         asked = w.get("approval_asked")
         p = self.call("priority", '{"say": str, "decision": "HOLD"|"REQUEST_APPROVAL", "reason": str, '
@@ -12330,7 +12330,7 @@ class J2Run:
 
     def _turn_workflow_agent(self, h):
         """P28 (D431): one workflow's build (_build_workflow), then the same build failure twice in a row stops the cycle.
-        P148 (D626): a hand-off with a wave of two or more builds them together (_run_wave)."""
+        P149 (D626): a hand-off with a wave of two or more builds them together (_run_wave)."""
         wid = h.get("wid") or self.turn
         if len(h.get("wave") or []) > 1:
             return self._run_wave(list(h["wave"]))
@@ -12338,7 +12338,7 @@ class J2Run:
         self._repeat_build_stop(wid)
 
     def _build_start(self, w):
-        """P148 (D626): what `_build_workflow` does before it builds (the row runs, the write lock and the atom are its) and its brief.
+        """P149 (D626): what `_build_workflow` does before it builds (the row runs, the write lock and the atom are its) and its brief.
         Returns (brief, model call limit, retry limit)."""
         fn = w["id"]
         w["status"] = "running"
@@ -12357,7 +12357,7 @@ class J2Run:
         self.atom = (w.get("atoms") or [{}])[0].get("id")     # its AI calls are tagged with the atom they build
         return brief, max_calls, max_retries
 
-    # ------------------------------------------------------------------ P148 (D626): a wave of builders
+    # ------------------------------------------------------------------ P149 (D626): a wave of builders
     WAVE_CTX = ("atom", "write_lock", "thinking", "tools_builder", "call_timeouts", "wrote", "art_sent", "tpl_cur", "wave_member")
 
     def _pick_wave(self, ready, named):
@@ -12698,7 +12698,7 @@ class J2Run:
             self.post("system", f"{self.turn} has no registered workflow. Back to Coordination.")
             return self._handoff("coordination", kind="schedule")
         fn, sid = w["id"], w["section"]
-        brief, max_calls, max_retries = self._build_start(w)      # P148 (D626): shared with a wave's members
+        brief, max_calls, max_retries = self._build_start(w)      # P149 (D626): shared with a wave's members
         if self._file_wf(w):
             return self._run_artifact(w, brief, max_calls)
         if self._general():      # the general path: the builder writes files with its tools
@@ -13317,14 +13317,14 @@ class J2Run:
         return drive(self._run_tools_steps(w, brief, max_calls))
 
     def _builder_call(self, *a, **k):
-        """P148 (D626): a builder's call on the general path. One at a time it is `call`, made at once (nothing is yielded); for a member of a
+        """P149 (D626): a builder's call on the general path. One at a time it is `call`, made at once (nothing is yielded); for a member of a
         wave it is `call`'s steps, so the wave makes the model call together with the other members' calls."""
         if not getattr(self, "wave_member", None):
             return self.call(*a, **k)
         return (yield from self._call_steps(*a, **k))
 
     def _run_tools_steps(self, w, brief, max_calls):
-        """P148 (D626): `_run_tools` as steps: a wave member's builder calls are yielded, so a wave runs several builders' calls at once."""
+        """P149 (D626): `_run_tools` as steps: a wave member's builder calls are yielded, so a wave runs several builders' calls at once."""
         fn, tools = w["id"], self._builder_tools()
         cwd, main, label = tools["cwd"], self._main_file(), self.out["label"]
         rel = self._out_rel() + "/"      # the builder works inside the folder: its outputs, relative to it
@@ -13369,7 +13369,7 @@ class J2Run:
                 attempt += 1
                 w["calls_used"] += 1
                 try:
-                    r = yield from self._builder_call(fn, self.TOOLS_FMT, task0 + (      # P148 (D626)
+                    r = yield from self._builder_call(fn, self.TOOLS_FMT, task0 + (      # P149 (D626)
                         f"\nATTEMPT {attempt} OF {MAX_CHECK_ATTEMPTS}. THESE CHECKS FAILED ON YOUR LAST ATTEMPT:\n"
                         f"{evidence}\nFix the files so they pass." if evidence else ""),
                         lambda: self._mock_tools(w, cwd), max_tokens=4000, timeout=builder_timeout(), tools=tools)
@@ -15609,7 +15609,7 @@ class J2Run:
             "status": status, "outcome": o,
             "budget": {"start": BUDGET, "granted": self.budget, "used": self.spent, "raises": self.raises, **self._usd_metrics()},      # P26
             "ai_calls": self.calls, "cycles": self.cycle,
-            "waves": self._waves_summary(),      # P147 (D626)
+            "waves": self._waves_summary(),      # P148 (D626)
             "links": self._links(),
             "verification": {**{k: sum(a.get("status") == k for w in self._all_wfs() for a in w.get("atoms") or [])
                                 for k in ("passed", "failed", "escalated")},

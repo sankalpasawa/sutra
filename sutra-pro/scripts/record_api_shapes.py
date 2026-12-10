@@ -97,7 +97,7 @@ _CODE_FLAGS = {"workflows[].awaiting_real_run", "workflows[].checks_failed", "st
 _SETTLED = {"studio.parts[].settled", "studio.stream[].settled"}
 # D598 (review fix): a build whose last checks failed posts one more chat line for the Requester, marked humans_only (no agent reads it); a run with no such build has no such key
 _REQUESTER_LINE = {"chat[].humans_only"}
-# D627 (P149): no run writes a style guide, so the snapshot's `style` is null where J2's held the guide's fields; the key itself stays
+# D627 (P150): no run writes a style guide, so the snapshot's `style` is null where J2's held the guide's fields; the key itself stays
 _STYLE_GUIDE = {"style." + k for k in ("buttons", "buttons.primary", "buttons.secondary", "card", "fonts", "fonts.body", "fonts.google_fonts_url",
                                      "fonts.heading", "notes", "palette", "palette.accent", "palette.background", "palette.muted", "palette.primary",
                                      "palette.secondary", "palette.surface", "palette.text", "radius", "spacing", "spacing.section", "spacing.unit")}
