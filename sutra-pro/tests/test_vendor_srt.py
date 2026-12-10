@@ -1,4 +1,4 @@
-"""The vendored srt (D462): scripts/vendor_srt.py extracts safely, patches by anchor (S1, S2) and checks offline."""
+"""The vendored srt (D462): scripts/vendor_srt.py extracts safely, patches by anchor (S1, S2, S3) and checks offline."""
 import io
 import sys
 import tarfile
@@ -29,11 +29,13 @@ def tgz(members):
 
 HTTP = b"a\n            upstream.on('close', () => socket.destroy());\nb\n"
 SOCKS = b"c\n            upstream.on('close', () => conn.socket.destroy());\nd\n"
+WFP = b"e\n" + vendor_srt.S3_OLD.encode() + b"f\n"
 
 
 def fake_registry(monkeypatch, http=HTTP):
     srt = tgz([("package/LICENSE", b"Apache-2.0\n"), ("package/dist/cli.js", b"main()\n", 0o755),
-               ("package/dist/sandbox/http-proxy.js", http), ("package/dist/sandbox/socks-proxy.js", SOCKS)])
+               ("package/dist/sandbox/http-proxy.js", http), ("package/dist/sandbox/socks-proxy.js", SOCKS),
+               ("package/dist/sandbox/windows-sandbox-utils.js", WFP)])
     dep = tgz([("package/index.js", b"x\n"), ("package/.github/ci.yml", b"y\n")])
     blobs = {"u:srt": srt, "u:dep": dep}
     monkeypatch.setattr(vendor_srt, "PINS", ((vendor_srt.SRT, "0.0.83", "u:srt", vendor_srt.integrity(srt)),
@@ -60,6 +62,7 @@ def test_write_then_check_is_clean_and_names_what_changes(tmp_path, monkeypatch)
     md = (dest / "VENDORED.md").read_text()
     assert "`node_modules/dep/.github/ci.yml`" in md and "Home paths in upstream bytes" in md
     assert "if (!upstream.readableEnded) socket.destroy()" in (dest / vendor_srt.HTTP_PROXY).read_text()
+    assert "const attempts = Math.max(5, hi - lo + 2);" in (dest / vendor_srt.WFP_UTILS).read_text()
     # a changed byte, an extra file, a missing one
     (dest / "node_modules/dep/index.js").write_bytes(b"z\n")
     (dest / "node_modules/dep/extra.js").write_bytes(b"")
@@ -98,7 +101,7 @@ def test_a_tarball_with_another_sha512_is_refused(tmp_path, monkeypatch):
 BUNDLE = REPO / vendor_srt.DEST
 
 
-def test_the_bundle_is_upstream_plus_s1_and_s2():
+def test_the_bundle_is_upstream_plus_s1_s2_and_s3():
     assert vendor_srt.check(BUNDLE) == []
 
 
@@ -109,7 +112,7 @@ def test_the_license_ships_unchanged_and_the_changes_are_noticed():
     for e in vendor_srt.EDITS:
         assert f"Modified by Sutra (patch {e.patch}" in (BUNDLE / e.file).read_text()
     notice = (BUNDLE / "NOTICE").read_text()
-    assert vendor_srt.HTTP_PROXY in notice and vendor_srt.SOCKS_PROXY in notice
+    assert vendor_srt.HTTP_PROXY in notice and vendor_srt.SOCKS_PROXY in notice and vendor_srt.WFP_UTILS in notice
 
 
 def test_the_launcher_drops_the_electron_flag_and_imports_the_cli():
