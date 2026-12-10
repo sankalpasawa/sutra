@@ -726,7 +726,7 @@ def test_the_setup_command_is_the_bundled_srt_s_windows_install_with_the_app_as_
     assert llm.sandbox_setup_command() == "the bundled sandbox runtime is missing at C:\\srt"
 
 
-def test_the_startup_line_on_windows_says_what_is_true_and_that_builder_commands_are_not_fenced(win, monkeypatch):
+def test_the_startup_line_on_windows_says_what_is_true_and_that_builder_commands_are_not_fenced(win, monkeypatch, builder_shell_open):
     from sutra_app.connectors import engine_port
     note = "Builder commands on this PC are not fenced."
     tools = "Builder tools: off (J2_AGENT_TOOLS=0): J2 builds through its section path. "
@@ -742,7 +742,15 @@ def test_the_startup_line_on_windows_says_what_is_true_and_that_builder_commands
     assert engine_port.builder_tools_line(None, offline=True, agent_tools=False) .endswith(f"Sandbox: off (offline: J2's default (J2_SANDBOX=1 turns it on)). {note}")
 
 
-def test_the_startup_line_on_macos_is_the_one_it_always_was(monkeypatch):
+def test_the_startup_line_where_builders_have_no_shell_says_that_and_not_that_their_commands_are_unfenced(win, monkeypatch):
+    from sutra_app.connectors import builder_shell, engine_port
+    win()
+    monkeypatch.setattr(builder_shell, "closed", lambda: True)
+    line = engine_port.builder_tools_line(None, offline=False, agent_tools=False)
+    assert line.endswith(f"the sandbox user is set up). {builder_shell.OFF_LINE}") and "are not fenced" not in line
+
+
+def test_the_startup_line_on_macos_is_the_one_it_always_was(monkeypatch, builder_shell_open):
     from sutra_app.connectors import engine_port
     for name in ("J2_SANDBOX", "J2_SANDBOX_CMD"):
         monkeypatch.delenv(name, raising=False)
