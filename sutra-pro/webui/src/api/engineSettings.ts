@@ -41,7 +41,7 @@ const FIELD_TEXT: Record<string, [string, string]> = {
   ],
   workflow_templates: [
     'Workflow templates',
-    'The planner writes the shape of every file a part writes, and code checks each file against it after every attempt.',
+    'For each part that builds with tools or writes one file, the planner writes the shape of its files, and code checks each file against it after every attempt.',
   ],
   builder_timeout: ['Builder time limit (seconds)', 'A builder’s AI call that runs longer is stopped and tried once more; 0 means no limit.'],
   fixes: ['Fix pass', 'Let a run make a second pass to repair what the checks refused.'],

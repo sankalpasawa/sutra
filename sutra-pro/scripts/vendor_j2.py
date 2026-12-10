@@ -13810,38 +13810,46 @@ from . import wf_template, file_shape      # P152 (D628): Sutra's own modules, t
             return None
         return rec if isinstance(rec, dict) and isinstance(rec.get("template"), dict) else None
 
+    def _tpl_all(self):
+        """P152 (D628): every record of workflow_templates/, as (file name, record), in file name order."""
+        d = os.path.join(self.dir, self.TPL_DIR)
+        names = sorted(n for n in os.listdir(d) if n.endswith(".json")) if os.path.isdir(d) else []
+        return [(n, r) for n in names if (r := self._tpl_read(n)) is not None]
+
     def _tpl_records(self):
-        """P152 (D628): every templated path of the run, {path: {"wid", "version", "entry", "sha"}}, read from
-        workflow_templates/*.json (on disk only, so a rehydrated run keeps them). For each path the record of the highest version
-        wins; on a tie, the later workflow's."""
-        d, out = os.path.join(self.dir, self.TPL_DIR), {}
-        for name in sorted(os.listdir(d)) if os.path.isdir(d) else []:
-            rec = self._tpl_read(name) if name.endswith(".json") else None
-            if rec is None:
-                continue
-            wid, v = str(rec.get("workflow") or name[:-5]), as_int(rec.get("version"), 1)
+        """P152 (D628): every templated path of the run, {path: {"wid", "version", "seq", "entry", "sha"}}, read from
+        workflow_templates/*.json (on disk only, so a rehydrated run keeps them). For each path the record written last wins
+        (`seq`, the write order); version numbers of different workflows are never compared. A record without `seq` counts as 0,
+        and among those the higher version, then the later workflow, wins."""
+        out = {}
+        for name, rec in self._tpl_all():
+            wid, v, seq = str(rec.get("workflow") or name[:-5]), as_int(rec.get("version"), 1), as_int(rec.get("seq"), 0)
             sha = rec.get("sha") if isinstance(rec.get("sha"), dict) else {}
             files = rec["template"].get("files")
             for e in files if isinstance(files, list) else []:
                 p = wf_template.norm_path(e.get("path")) if isinstance(e, dict) else None
                 old = out.get(p)
-                if p and (old is None or (v, as_int(wid[2:])) > (old["version"], as_int(old["wid"][2:]))):
-                    out[p] = {"wid": wid, "version": v, "entry": e, "sha": sha.get(p)}
+                if p and (old is None or (seq, v, as_int(wid[2:])) > (old["seq"], old["version"], as_int(old["wid"][2:]))):
+                    out[p] = {"wid": wid, "version": v, "seq": seq, "entry": e, "sha": sha.get(p)}
         return out
 
     def _save_tpl(self, wid, version, template, plan_name, shas):
-        """P152 (D628): workflow_templates/<wid>.json, the template a workflow's files are checked against."""
+        """P152 (D628): workflow_templates/<wid>.json, the template a workflow's files are checked against; `seq` is its place in
+        the write order (one more than the largest of the records there), so the newest template of a path wins."""
+        seq = max([as_int(r.get("seq"), 0) for _, r in self._tpl_all()], default=0) + 1
         os.makedirs(os.path.join(self.dir, self.TPL_DIR), exist_ok=True)
-        self.save(f"{self.TPL_DIR}/{wid}.json", {"workflow": wid, "version": version, "plan": plan_name, "template": template,
-                                                  "sha": dict(shas or {})})
+        self.save(f"{self.TPL_DIR}/{wid}.json", {"workflow": wid, "version": version, "seq": seq, "plan": plan_name,
+                                                  "template": template, "sha": dict(shas or {})})
 
     def _attach_template(self, wf, row):
         """P152 (D628), at registration: the workflow's template (its realization plan row's, found by name as _place_wf finds
         it) is linted again (a change plan's row was never judged), its paths are matched to the workflow's outputs by
         normalising, and its rules become file-shape checks, each on the first atom whose expected output names the file (else the
-        first atom). The template is saved as version 1 and named in its how. An output another workflow's template already
-        covers (a fix, a revision) is checked against that template, at its newest version. A template the plan dropped, one
-        that fails the lint, and an entry for a file it does not output are warnings. Off, or on the page path: nothing."""
+        first atom). The template is saved as version 1 and named in its how. A row's own template wins (an exact plan row, or a
+        change planner's row that is not in the plan); a fix or revision found only through its planned name (_plan_name) takes the
+        newest record of a path that has one. An output no own template covers is checked against the newest record of its path.
+        A template the plan dropped, one that fails the lint, an entry for a file it does not output and a workflow with no atoms
+        are warnings. Off, or on the page path: nothing."""
         if not wf_template.on():
             return
         got = self._tpl_outputs(wf)
@@ -13851,10 +13859,11 @@ from . import wf_template, file_shape      # P152 (D628): Sutra's own modules, t
         wid = wf["id"]
         warn = lambda why: self.post("system", f"Warning: {wid} has no template: {why}", warning=True)      # noqa: E731
         plan = {x.get("name"): x for x in j2_change._wfs((self.real or {}).get("plan") or {})}
-        exact = plan.get(wf["name"])
-        src = exact or plan.get(self._plan_name(wf["name"]))
+        src = plan.get(wf["name"])
+        named = src is None and plan.get(self._plan_name(wf["name"])) is not None      # a fix or revision of a planned workflow
+        src = src or plan.get(self._plan_name(wf["name"]))
         if src is None and isinstance((row or {}).get("template"), dict):
-            src = row
+            src = row      # a change planner's row: its own template, linted here
         src = src or {}
         dropped = {d.get("workflow"): d.get("reasons") for d in (self.real or {}).get("templates_dropped") or [] if isinstance(d, dict)}
         recs, t, own = self._tpl_records(), src.get("template"), []
@@ -13880,7 +13889,7 @@ from . import wf_template, file_shape      # P152 (D628): Sutra's own modules, t
                         self.post("system", f"{wid} has no template for {e['path']}: it is not one of its outputs", warning=True)
                 if not own:
                     warn("none of its files is one of its outputs")
-            if own and src is not exact:      # found through the planned name (a fix, a revision): a templated path keeps its newest record
+            if own and named:      # found through the planned name (a fix, a revision): a templated path keeps its newest record
                 took = {self._tpl_key(p, fw) for p in recs}
                 own = [e for e in own if self._tpl_key(e["path"], fw) not in took]
         label = f"{wid} template v1"
@@ -13891,40 +13900,41 @@ from . import wf_template, file_shape      # P152 (D628): Sutra's own modules, t
             if k in outs and k not in have:
                 have.add(k)
                 checks += wf_template.compile_checks({"files": [{**r["entry"], "path": outs[k]}]}, f"{r['wid']} template v{r['version']}")
-        atoms = wf.get("atoms") or []
-        for c in checks if atoms else []:
+        atoms = [a for a in wf.get("atoms") or [] if isinstance(a, dict)]
+        if checks and not atoms:
+            return warn("it has no work atoms")
+        for c in checks:
             k = self._tpl_key(c["target"], fw)
             a = next((a for a in atoms if any(isinstance(x, dict) and x.get("kind") == "file" and self._tpl_key(x.get("target"), fw) == k
                                               for x in a.get("expected_output") or [])), atoms[0])
-            a.setdefault("verification", []).append(c)
-        if own and atoms:
+            a["verification"] = list(a.get("verification") or []) + [c]
+        if own:
             self._save_tpl(wid, 1, {**t, "files": own}, src.get("name"), {})
             if isinstance(wf.get("how"), dict):
                 wf["how"]["template"] = label
 
     def _brief_template(self, w):
-        """P152 (D628): what a builder's brief carries of its templates: {"label", "files", "unchecked", "rule"} for the templated
-        paths among its outputs, or None (off, the page path, or no templated output)."""
+        """P152 (D628): what a builder's brief carries of its templates, rebuilt from its own file-shape checks so the brief and
+        the checks never differ: {"label", "files", "unchecked", "rule"}, or None (off, or no file-shape check). `label` is its own
+        template's label when it has one, else the first; `files` (path, format, rules) come from every label's checks, and
+        `unchecked` from each label's record."""
         if not wf_template.on():
             return None
-        got = self._tpl_outputs(w)
-        if got is None:
+        groups = {}
+        for a in w.get("atoms") or []:
+            for c in (a.get("verification") or []) if isinstance(a, dict) else []:
+                if isinstance(c, dict) and c.get("type") == "file-shape":
+                    g = groups.setdefault(str(c.get("template") or ""), {})
+                    g.setdefault(c.get("target"), {"path": c.get("target"), "format": c.get("format"), "rules": []})["rules"].append(c.get("rule"))
+        if not groups:
             return None
-        fw, outs = got
-        files, labels, unchecked = [], [], []
-        for p, r in self._tpl_records().items():
-            k = self._tpl_key(p, fw)
-            if k not in outs:
-                continue
-            files.append({**r["entry"], "path": outs[k]})
-            label = f"{r['wid']} template v{r['version']}"
-            if label not in labels:
-                labels.append(label)
-                u = ((self._tpl_read(f"{r['wid']}.json") or {}).get("template") or {}).get("unchecked")
-                unchecked += u if isinstance(u, list) else []
-        if not files:
-            return None
-        return {"label": ", ".join(labels), "files": files, "unchecked": unchecked, "rule": self.TPL_RULE}
+        own = next((x for x in groups if x.startswith(f"{w['id']} template v")), None)
+        unchecked = []
+        for x in sorted(groups, key=lambda x: x != own):
+            u = ((self._tpl_read(x.rsplit(" template v", 1)[0] + ".json") or {}).get("template") or {}).get("unchecked")
+            unchecked += [y for y in (u if isinstance(u, list) else []) if y not in unchecked]
+        return {"label": own or next(iter(groups)), "files": [e for g in groups.values() for e in g.values()],
+                "unchecked": unchecked, "rule": self.TPL_RULE}
 
     def _late_judge(self, batch):
 '''),

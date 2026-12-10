@@ -11,6 +11,7 @@ tests of the check run (Task 5).
 """
 import copy
 import json
+import os
 import re
 from pathlib import Path
 
@@ -206,7 +207,7 @@ def test_the_brief_carries_the_template_only_when_attached(j2, tmp_path, on):
     b = run._brief_template(wf)
     assert b["label"] == "W-1 template v1" and b["files"][0]["path"] == "research.md"
     assert b["rule"] == RULE and b["unchecked"] == []
-    other = {**wf, "id": "W-2", "outputs": ["pulse_agent/x.py"]}
+    other = {**wf, "id": "W-2", "outputs": ["pulse_agent/x.py"], "atoms": [plain_atom("W-2.a1")]}      # nothing attached to it
     assert run._brief_template(other) is None
 
 
@@ -217,3 +218,100 @@ def test_the_helpers_for_the_check_run():
     assert not any(u.endswith(("`", ".", "|")) for u in urls)
     checks = [{"type": "file-shape", "template": "W-1 template v1"}, {"type": "file-exists"}]
     assert looser_with_label(checks, "W-1 template v2") == [{"type": "file-shape", "template": "W-1 template v2"}, {"type": "file-exists"}]
+
+
+def test_a_change_row_with_its_own_template_wins_over_the_record(j2, tmp_path, on):
+    run, wf, row = general_run_with_w1(j2, tmp_path)
+    run._attach_template(wf, row)
+    change_row = {**copy.deepcopy(row), "name": "rewrite-research"}      # a change planner's row, not in the plan
+    change_row["template"]["files"][0]["rules"].append({"rule": "min_words", "min": 200, "from": "goal"})
+    w21 = {**copy.deepcopy(wf), "id": "W-21", "name": "rewrite-research", "atoms": [plain_atom("W-21.a1")]}
+    run._attach_template(w21, change_row)
+    shape = shape_checks(w21)
+    assert len(shape) == 11 and {c["template"] for c in shape} == {"W-21 template v1"}
+    assert w21["how"]["template"] == "W-21 template v1"
+    assert (Path(run.dir) / "workflow_templates" / "W-21.json").exists()
+    recs = run._tpl_records()
+    assert recs["research.md"]["wid"] == "W-21" and recs["research.md"]["seq"] == 2
+    fix = {**copy.deepcopy(wf), "id": "W-22", "name": "Fix " + row["name"], "atoms": [plain_atom("W-22.a1")]}
+    run._attach_template(fix, {})                                 # a _plan_name fix takes the newest record (W-21's)
+    assert {c["template"] for c in shape_checks(fix)} == {"W-21 template v1"} and len(shape_checks(fix)) == 11
+    assert not (Path(run.dir) / "workflow_templates" / "W-22.json").exists()
+
+
+def test_seq_decides_and_versions_of_different_workflows_are_never_compared(j2, tmp_path, on):
+    run, wf, row = general_run_with_w1(j2, tmp_path)
+    run._save_tpl("W-1", 3, T1, row["name"], {})                  # seq 1
+    run._save_tpl("W-9", 1, T1, None, {})                         # seq 2: written last, so it wins over W-1's v3
+    assert {k: run._tpl_records()["research.md"][k] for k in ("wid", "version", "seq")} == {"wid": "W-9", "version": 1, "seq": 2}
+
+
+def test_the_brief_of_a_fix_names_the_template_its_checks_come_from(j2, tmp_path, on):
+    run, wf, row = general_run_with_w1(j2, tmp_path)
+    run._attach_template(wf, row)
+    fix = {**copy.deepcopy(wf), "id": "W-20", "name": "fix-research", "atoms": [plain_atom("W-20.a1")]}
+    run._attach_template(fix, {})
+    b = run._brief_template(fix)
+    assert b["label"] == "W-1 template v1" and b["unchecked"] == []
+    checks = shape_checks(fix)
+    assert [(f["path"], f["format"], f["rules"]) for f in b["files"]] == [("research.md", "markdown", [c["rule"] for c in checks])]
+
+
+def test_an_atom_whose_verification_is_none_takes_the_checks(j2, tmp_path, on):
+    run, wf, row = general_run_with_w1(j2, tmp_path)
+    wf["atoms"][0]["verification"] = None
+    run._attach_template(wf, row)
+    assert len(shape_checks(wf)) == 10
+
+
+def test_a_workflow_with_no_atoms_gets_a_warning_and_no_template(j2, tmp_path, on):
+    run, wf, row = general_run_with_w1(j2, tmp_path)
+    wf["atoms"] = []
+    run._attach_template(wf, row)
+    assert any(m.get("text") == "Warning: W-1 has no template: it has no work atoms" and m.get("warning") for m in run.chat)
+    assert not (Path(run.dir) / "workflow_templates").exists() and wf["how"]["template"] == "none"
+
+
+def test_a_file_workflow_is_checked_under_artifacts(j2, tmp_path, on):
+    run, wf, row = general_run_with_w1(j2, tmp_path, general=False, file_wf=True)
+    wf["outputs"] = ["research.md"]                               # artifact_path: artifacts/research.md
+    run._attach_template(wf, row)
+    shape = shape_checks(wf)
+    assert len(shape) == 10 and {c["target"] for c in shape} == {"artifacts/research.md"}
+    rec = json.loads((Path(run.dir) / "workflow_templates" / "W-1.json").read_text(encoding="utf-8"))
+    assert rec["template"]["files"][0]["path"] == "artifacts/research.md"
+    assert set(run._tpl_records()) == {"artifacts/research.md"}
+    assert run._brief_template(wf)["files"][0]["path"] == "artifacts/research.md"
+
+
+def test_register_calls_attach_template_for_each_registered_workflow(j2, tmp_path):
+    run = j2.J2Run(run_dir=tmp_path / "runs" / "j2-20261210-100000-aaaa")
+    run._apply_output("documents")                                # tools off: the plain documents path, a general path (P146)
+    run.request = "Write notes.md about sorting"
+    run.goal, run.budget = {"statement": "x", "done_when": ["notes.md explains sorting"]}, 100
+    os.makedirs(run._out_dir(), exist_ok=True)
+    seen = []
+    run._attach_template = lambda wf, row: seen.append((wf["id"], row.get("name"), len(wf["atoms"])))
+    atom = {"id": "a1", "goal": "write notes.md", "context": ["charter"], "constraints": ["only the folder"],
+            "how": {"kind": "AI", "agent": "Builder", "steps": "write notes.md"},
+            "expected_output": [{"text": "notes.md exists", "kind": "file", "target": "notes.md"}],
+            "verification": [{"text": "notes.md exists", "type": "file-exists", "target": "notes.md", "expect": True}]}
+    p = {"name": "Write notes.md", "kind": "build", "goal_gap": "x", "outputs": ["notes.md"], "completion_check": "z", "covers": [1],
+         "dependencies": [], "parts": ["agent_file"], "atoms": [atom]}
+    run.real = None                                               # realization off: never called
+    run._register([copy.deepcopy(p)])
+    assert seen == []
+    run.real = {"plan": {"workflows": []}}
+    reg, refused, _ = run._register([{**copy.deepcopy(p), "name": "Write more notes.md"}])
+    assert refused == [] and seen == [(reg[0]["id"], "Write more notes.md", 1)]
+
+
+def test_the_builder_start_puts_the_template_in_the_brief_only_when_attached(j2, tmp_path, on):
+    run, wf, row = general_run_with_w1(j2, tmp_path)
+    plain = {**copy.deepcopy(wf), "id": "W-2", "name": "plain", "outputs": ["pulse_agent/x.py"], "atoms": [plain_atom("W-2.a1")]}
+    run._attach_template(wf, row)
+    run.workflows = [wf, plain]
+    brief, _, _ = run._build_start(wf)
+    assert brief["template"]["label"] == "W-1 template v1" and len(brief["template"]["files"][0]["rules"]) == 10
+    brief, _, _ = run._build_start(plain)
+    assert "template" not in brief
