@@ -1,6 +1,6 @@
 """The sandbox as the owner sees it (D571): what is true now, the one-time setup on a click, and the answer to the setup question.
 
-    GET  /api/engine/sandbox[?fresh=1]   {schema, platform, state, reason, hint, setup_possible, setup, prompt, builder_note}   (a read, no token)
+    GET  /api/engine/sandbox[?fresh=1]   {schema, platform, state, reason, hint, setup_possible, setup, prompt, builder_note, builder_shell}   (a read, no token)
     POST /api/engine/sandbox/setup       {the same body}   202 when it started, 200 when it already runs or nothing is to do   (token)
     PUT  /api/engine/sandbox/prompt      {"answer": "not_now"} -> the same body                                                    (token)
     PUT  /api/engine/sandbox/bypass      {"on": true, "confirm": true} | {"on": false} -> the same body                            (token; D574)
@@ -10,7 +10,8 @@ plain sentence; `hint` the way out in plain words; `setup_possible` is true only
 Secondary Logon service is on and no setup failed with "this PC does not allow it"). `setup` is `{phase, sentence, exit}`: phase `idle`, `running`,
 `done`, `cancelled`, `blocked` or `failed`, and what to read to the owner. `prompt` is `ask` until the owner says "Not now", then `not_now`: the
 answer is kept in the `meta` table (key `sandbox_setup_prompt`), so it survives a reload and an update. `fresh=1` asks srt-win again (the "Check
-again" button). `builder_note` is "Builder commands on this PC are not fenced." on Windows, null elsewhere.
+again" button). `builder_note` is "Builder commands on this PC are not fenced." on Windows, null elsewhere. `builder_shell` is `{offered, line}` (D628): whether builders have a shell on this computer, and
+while they do not (`offered` false) the plain line that says so and why; offline, where no program is started, it is `{offered: true, line: null}`.
 
 `bypass` is the owner's switch "run without the sandbox" (D574): `available` is true only on Windows while the sandbox is on and not ready (`needs_setup`,
 `broken`), `on` is true when the switch is stored and available, that is, when a run started now would run without the sandbox. The PUT is the ONE way to
@@ -124,6 +125,14 @@ def bind_launcher(services: Any) -> None:
         launcher.sandbox_bypass = lambda: unfenced(services)
 
 
+def _builder_shell(services: Any) -> dict:
+    """Whether builders have a shell here (D628), as the gate that holds every builder call says it now."""
+    from sutra_app.connectors import builder_shell      # late: `connectors` imports `engine.port` while it loads
+    settings = getattr(services, "settings", None)
+    line = "" if getattr(settings, "offline", None) else builder_shell.line()
+    return {"offered": not line, "line": line or None}
+
+
 def sandbox_view(services: Any, *, fresh: bool = False) -> dict:
     """The body of the routes: the state now, the setup's progress, the owner's answer, the owner's switch."""
     if fresh:
@@ -140,6 +149,7 @@ def sandbox_view(services: Any, *, fresh: bool = False) -> dict:
             "setup_possible": possible, "setup": winsandbox.SETUP.snapshot(),
             "prompt": "not_now" if _meta_get(services, PROMPT_KEY) == "not_now" else "ask",
             "builder_note": winsandbox.BUILDER_NOTE if windows else None,
+            "builder_shell": _builder_shell(services),
             "bypass": {"available": llm.bypass_possible(state.state, windows=windows), "on": llm.sandbox_bypass(stored, state.state, windows=windows)}}
 
 

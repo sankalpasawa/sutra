@@ -23,8 +23,8 @@ export const BYPASS_ON = 'Real runs you start now are not run in the sandbox. Co
 export const BYPASS_OFF = 'Turn it off'
 
 /** The sandbox's state as it is now (not the stored setting), in plain words, with the way forward: the setup button when it could work here, "Check again", the setup's own progress
- *  and ending, the owner's switch to run without the sandbox (with its confirmation) or, while it is on, the status "Not fenced" and a one-click "Turn it off", and (on Windows) the
- *  honest line about builder commands. Drawn by Settings > Engine and by a refused real run in the project chat. */
+ *  and ending, the owner's switch to run without the sandbox (with its confirmation) or, while it is on, the status "Not fenced" and a one-click "Turn it off", and the honest line about
+ *  builders: that they have no shell on this computer (D628), else (on Windows) that their commands are not fenced. Drawn by Settings > Engine and by a refused real run in the project chat. */
 export function SandboxCard(): ReactElement {
   const { info, loaded, busy, note, setup, check, bypass } = useSandbox()
   const [asking, setAsking] = useState(false)
@@ -69,10 +69,17 @@ export function SandboxCard(): ReactElement {
         </p>
       )}
       {canSwitch && <p className="sbx-line sg-hint">{BYPASS_HINT}</p>}
-      {info.builderNote && (
-        <p className="sbx-line sg-hint">
-          {info.builderNote} {BUILDER_EXPLAIN}
+      {/* D628: with no shell there are no builder commands to call unfenced, so the server's line replaces that note */}
+      {info.builderShellOff ? (
+        <p className="sbx-line sg-hint" data-builder-shell="off">
+          {info.builderShellOff}
         </p>
+      ) : (
+        info.builderNote && (
+          <p className="sbx-line sg-hint">
+            {info.builderNote} {BUILDER_EXPLAIN}
+          </p>
+        )
       )}
       {(windows || info.setupPossible) && (
         <div className="sbx-acts">

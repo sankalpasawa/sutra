@@ -1,6 +1,6 @@
 /** The sandbox as the owner sees it (D571; backend sutra_app/engine/api/sandbox.py). The wire:
  *
- *    GET  /api/engine/sandbox[?fresh=1]  -> {schema, platform, state, reason, hint, setup_possible, setup, prompt, builder_note}   (a read, no token)
+ *    GET  /api/engine/sandbox[?fresh=1]  -> {schema, platform, state, reason, hint, setup_possible, setup, prompt, builder_note, builder_shell}   (a read, no token)
  *    POST /api/engine/sandbox/setup      -> the same body; 202 when the one-time setup started, 200 when it already runs   (the owner's click, token)
  *    PUT  /api/engine/sandbox/prompt     {"answer": "not_now"} -> the same body                                             (token)
  *    PUT  /api/engine/sandbox/bypass     {"on": true, "confirm": true} | {"on": false} -> the same body                     (token; D574)
@@ -9,6 +9,7 @@
  *  `setup` is the one-time setup's progress with the sentence to read; `prompt` is `ask` until the owner said "Not now" (kept on the server).
  *  `bypass` is the owner's switch "run without the sandbox" (D574): `available` only on Windows while the sandbox is on and not ready, `on` when a run started now would run
  *  without the sandbox. The server refuses to turn it on without `confirm: true`, so the only call this client makes for ON is the one the confirmation dialog's "Yes" sends.
+ *  `builder_shell` is {offered, line} (D628): while builders have no shell on this computer (`offered` false), `line` is the server's sentence that says so and why.
  *  Every field is read defensively: a value that is not what the wire promises is the quiet default, never a thrown error. */
 import { api } from './client'
 
@@ -45,6 +46,8 @@ export interface SandboxInfo {
   prompt: 'ask' | 'not_now'
   /** "Builder commands on this PC are not fenced." on Windows; null elsewhere. */
   builderNote: string | null
+  /** The server's sentence while builders have no shell on this computer (D628); null while they have one. */
+  builderShellOff: string | null
   bypass: SandboxBypass
 }
 
@@ -59,6 +62,7 @@ export function parseSandbox(raw: unknown): SandboxInfo | null {
   const setup = isObj(raw.setup) ? raw.setup : {}
   const phase = PHASES.includes(setup.phase as SetupPhase) ? (setup.phase as SetupPhase) : 'idle'
   const bypass = isObj(raw.bypass) ? raw.bypass : {}
+  const shell = isObj(raw.builder_shell) ? raw.builder_shell : {}
   return {
     platform: str(raw.platform),
     state: raw.state as SandboxStateName,
@@ -68,6 +72,7 @@ export function parseSandbox(raw: unknown): SandboxInfo | null {
     setup: { phase, sentence: str(setup.sentence) || null, exit: typeof setup.exit === 'number' ? setup.exit : null },
     prompt: raw.prompt === 'not_now' ? 'not_now' : 'ask',
     builderNote: str(raw.builder_note) || null,
+    builderShellOff: shell.offered === false ? str(shell.line) || null : null,
     bypass: { available: bypass.available === true, on: bypass.available === true && bypass.on === true },
   }
 }

@@ -52,6 +52,26 @@ async function card(table: RouteTable) {
 }
 const buttons = (): string[] => screen.queryAllByRole('button').map((b) => b.textContent ?? '')
 
+describe('builders with no shell (D628)', () => {
+  const LINE = 'Builders have no shell on this computer: the line the server wrote.'
+
+  // mutation: SandboxCard `{info.builderShellOff ? (` -> `{false ? (` (red: the owner is not told the shell is off)
+  it.each([
+    ['macOS', SANDBOX_MAC],
+    ['Windows, ready', SANDBOX_WIN_READY],
+  ])('%s: says the server\'s line, in place of the note about unfenced builder commands', async (_name, body) => {
+    await card({ [GET]: j({ ...body, builder_shell: { offered: false, line: LINE } }) })
+    expect(await screen.findByText(LINE)).toBeInTheDocument()
+    expect(screen.queryByText(new RegExp(BUILDER_NOTE))).toBeNull()
+  })
+
+  it('says nothing about it while builders have a shell', async () => {
+    await card({ [GET]: j({ ...SANDBOX_MAC, builder_shell: { offered: true, line: null } }) })
+    expect(await screen.findByText(SANDBOX_MAC.reason)).toBeInTheDocument()
+    expect(document.querySelector('[data-builder-shell]')).toBeNull()
+  })
+})
+
 describe('the card says what is true now', () => {
   it('macOS: the server\'s sentence and nothing to press, nothing about builders', async () => {
     await card({ [GET]: j(SANDBOX_MAC) })
