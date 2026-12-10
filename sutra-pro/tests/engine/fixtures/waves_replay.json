@@ -1,0 +1,267 @@
+{
+ "_note": "Shaped like a real 16-builder run of 7 Dec 2026 (ids, dependencies, which outputs are shared, builder seconds); names and paths replaced. Replayed by hand: 11 waves at cap 3, 12 at cap 2, 2991 s one at a time, 2245 s longest chain.",
+ "workflows": [
+  {
+   "id": "W-1",
+   "name": "step 1",
+   "status": "done",
+   "dependencies": [],
+   "outputs": [
+    "product/part-1.txt"
+   ]
+  },
+  {
+   "id": "W-2",
+   "name": "step 2",
+   "status": "done",
+   "dependencies": [],
+   "outputs": [
+    "product/part-2.txt"
+   ]
+  },
+  {
+   "id": "W-3",
+   "name": "step 3",
+   "status": "done",
+   "dependencies": [
+    "W-1",
+    "W-2"
+   ],
+   "outputs": [
+    "product/part-3.txt"
+   ]
+  },
+  {
+   "id": "W-4",
+   "name": "step 4",
+   "status": "done",
+   "dependencies": [
+    "W-2",
+    "W-3"
+   ],
+   "outputs": [
+    "product/part-4.txt"
+   ]
+  },
+  {
+   "id": "W-5",
+   "name": "step 5",
+   "status": "done",
+   "dependencies": [
+    "W-1",
+    "W-3",
+    "W-4"
+   ],
+   "outputs": [
+    "product/part-5.txt"
+   ]
+  },
+  {
+   "id": "W-6",
+   "name": "step 6",
+   "status": "done",
+   "dependencies": [
+    "W-1",
+    "W-3",
+    "W-4"
+   ],
+   "outputs": [
+    "product/part-6.txt"
+   ]
+  },
+  {
+   "id": "W-7",
+   "name": "step 7",
+   "status": "done",
+   "dependencies": [
+    "W-2",
+    "W-3",
+    "W-4",
+    "W-5",
+    "W-6"
+   ],
+   "outputs": [
+    "product/part-7.txt"
+   ]
+  },
+  {
+   "id": "W-8",
+   "name": "step 8",
+   "status": "done",
+   "dependencies": [
+    "W-2",
+    "W-3",
+    "W-4",
+    "W-7"
+   ],
+   "outputs": [
+    "product/part-8.txt"
+   ]
+  },
+  {
+   "id": "W-9",
+   "name": "step 9",
+   "status": "done",
+   "dependencies": [
+    "W-3",
+    "W-4",
+    "W-6",
+    "W-8"
+   ],
+   "outputs": [
+    "product/part-9.txt"
+   ]
+  },
+  {
+   "id": "W-11",
+   "name": "step 11",
+   "status": "done",
+   "dependencies": [
+    "W-3",
+    "W-4",
+    "W-10"
+   ],
+   "outputs": [
+    "product/part-10.txt"
+   ]
+  },
+  {
+   "id": "W-12",
+   "name": "step 12",
+   "status": "done",
+   "dependencies": [
+    "W-2",
+    "W-4",
+    "W-10"
+   ],
+   "outputs": [
+    "product/part-11.txt"
+   ]
+  },
+  {
+   "id": "W-13",
+   "name": "step 13",
+   "status": "done",
+   "dependencies": [
+    "W-1",
+    "W-4",
+    "W-10"
+   ],
+   "outputs": [
+    "product/part-12.txt"
+   ]
+  },
+  {
+   "id": "W-14",
+   "name": "step 14",
+   "status": "done",
+   "dependencies": [
+    "W-2",
+    "W-3",
+    "W-10",
+    "W-11",
+    "W-12",
+    "W-13"
+   ],
+   "outputs": [
+    "product/part-13.txt"
+   ]
+  },
+  {
+   "id": "W-15",
+   "name": "step 15",
+   "status": "done",
+   "dependencies": [
+    "W-2",
+    "W-4",
+    "W-7",
+    "W-8",
+    "W-9",
+    "W-10",
+    "W-12",
+    "W-13"
+   ],
+   "outputs": [
+    "product/part-14.txt"
+   ]
+  },
+  {
+   "id": "W-16",
+   "name": "step 16",
+   "status": "done",
+   "dependencies": [
+    "W-15",
+    "W-9",
+    "W-10",
+    "W-11",
+    "W-12",
+    "W-13"
+   ],
+   "outputs": [
+    "product/part-15.txt"
+   ]
+  },
+  {
+   "id": "W-10",
+   "name": "step 10",
+   "status": "done",
+   "dependencies": [
+    "W-3",
+    "W-4",
+    "W-5",
+    "W-6",
+    "W-7",
+    "W-8",
+    "W-9"
+   ],
+   "outputs": [
+    "product/part-16.txt",
+    "product/part-17.txt"
+   ]
+  },
+  {
+   "id": "W-17",
+   "name": "step 17",
+   "status": "registered",
+   "dependencies": [
+    "W-15"
+   ],
+   "outputs": [
+    "product/part-14.txt"
+   ]
+  },
+  {
+   "id": "W-18",
+   "name": "step 18",
+   "status": "registered",
+   "dependencies": [
+    "W-10",
+    "W-11"
+   ],
+   "outputs": [
+    "product/part-16.txt",
+    "product/part-18.txt",
+    "product/part-10.txt",
+    "product/part-17.txt"
+   ]
+  }
+ ],
+ "seconds": {
+  "W-1": 94.75,
+  "W-2": 309.76,
+  "W-3": 298.21,
+  "W-4": 32.92,
+  "W-5": 212.93,
+  "W-6": 224.01,
+  "W-7": 50.55,
+  "W-8": 192.29,
+  "W-9": 177.46,
+  "W-11": 380.25,
+  "W-12": 248.64,
+  "W-13": 54.94,
+  "W-14": 61.91,
+  "W-15": 73.47,
+  "W-16": 96.01,
+  "W-10": 483.09
+ }
+}
