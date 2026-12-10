@@ -340,9 +340,10 @@ def texts(run, since=0):
     return "\n".join(m["text"] for m in run.chat[since:])
 
 
-def at_charter_drop(make_run, stages, monkeypatch, **reply):
+def at_charter_drop(make_run, sends, monkeypatch, **reply):
     """EMAIL's run (the site, then the test email of a written file), paused at charter_drop; the next intake reply carries
-    drop_stages=stages. (run, the identity prompts)"""
+    sends=sends (P146, D625: the sends are Identity's, recorded in its charter; the send stage is made after it). (run, the
+    identity prompts)"""
     monkeypatch.setenv("J2_TEST_EMAIL", "me@example.invalid")
     monkeypatch.delenv("J2_SEND_MODE", raising=False)
     run, intakes = make_run(), []
@@ -350,52 +351,38 @@ def at_charter_drop(make_run, stages, monkeypatch, **reply):
     run.mock_deliverables, run.mock_documents = ["website"], [{"file": "summary.md", "why": "the brief asks for it"}]      # D591: a test names a document
 
     def edit(fn, fmt, r):
-        if fn == "identity" and '"item_checks"' in fmt and isinstance(r.get("goal"), dict):
+        if fn == "identity" and '"goal":' in fmt and isinstance(r.get("goal"), dict):
             intakes.append(fmt)
             if len(intakes) == 1:
                 r["goal"]["dropped_from_brief"] = ["a printed guide"]
             else:
-                r.update(drop_stages=stages, **reply)
+                r.update(sends=sends, **reply)
     seen = scripted(run, edit)
     say(run, EMAIL)
-    assert run.paused["kind"] == "charter_drop" and run.stages == ["website", "send_email"], (run.paused, run.stages)
+    assert run.paused["kind"] == "charter_drop" and run.plan_sends == ["send_email"] and run.stages == [], (run.paused, run.stages)
     return run, seen
 
 
-def test_p54_stage_removed_at_charter_drop(make_run, monkeypatch):
-    run, seen = at_charter_drop(make_run, ["send_email"], monkeypatch, to_requester="MADE UP CLAIM", say="MADE UP CLAIM", to_agents="MADE UP CLAIM")
-    n = len(run.chat)
+def test_p54_a_send_the_charter_drops_is_never_a_stage(make_run, monkeypatch):
+    """P146 (D625): the Requester takes the test email back before work starts: Identity's charter lists no send, so no send
+    stage is made, nothing is sent, and the run ends Done with the site."""
+    run, seen = at_charter_drop(make_run, [], monkeypatch, to_requester="MADE UP CLAIM", say="MADE UP CLAIM", to_agents="MADE UP CLAIM")
     say(run, "Keep them. Remove the test email stage.")
-    assert run.stages == ["website"], run.stages
+    assert run.plan_sends == [] and "send_email" not in run.stages, run.stages
     assert str(run.outcome).startswith("Done"), run.outcome
     assert run.deed_log == [] and not [r for r in run.receipts if "send" in str(r.get("type"))]
-    assert run.decisions[0]["left_out"] == ["send_email"]
-    assert any('"send_email"' in t for _, t in seen)
-    after = texts(run, n)
-    assert "MADE UP CLAIM" not in after and "Left out on the Requester's decision: the test email" in after, after
-    assert after.count("test email") == after[:after.index("Charter valid")].count("test email") + 0, after      # never again once work starts
+    assert any("SENDS RECORDED SO FAR: send_email" in t for _, t in seen)      # Identity saw the send it was dropping
+    assert [e["detail"] for e in run.events if e["type"] == "sends"] == ["dropped: send_email"]
     plan = json.loads((Path(run.dir) / "deliverables.json").read_text())
-    assert plan["deliverables"] and "send_email" not in run.snapshot().get("stages", run.stages)
+    assert plan["deliverables"] and plan["plan"]["sends"] == []
 
 
-def test_p54_stage_all_later_removed_ends(make_run, monkeypatch):
-    run, _ = at_charter_drop(make_run, ["website", "send_email", "send_email"], monkeypatch)      # the product is no later stage: only the email goes
-    n = len(run.chat)
-    say(run, "Keep them. Only the site, please.")
-    assert run.stages == ["website"] and str(run.outcome).startswith("Done:"), (run.stages, run.outcome)
-    assert "goes on with" not in texts(run, n) and "Not made" not in run.outcome and not run.paused
-
-
-def test_p54_stage_bad_keys(make_run, monkeypatch):
-    for bad in (["website"], ["send_fax"], "send_email", {"send_email": True}, [["send_email"]], None, 3):
-        run, _ = at_charter_drop(make_run, bad, monkeypatch, to_requester="MADE UP CLAIM", say="MADE UP CLAIM")
-        n = len(run.chat)
+def test_p54_a_send_the_charter_keeps_is_a_stage_after_the_product(make_run, monkeypatch):
+    for bad in (["send_email"], ["send_email", "send_fax"]):
+        run, _ = at_charter_drop(make_run, bad, monkeypatch)
         run._advance = lambda i: False      # this stage is enough
         say(run, "Keep them.")
         assert run.stages == ["website", "send_email"] and not run.error, (bad, run.stages)
-        if bad in (["website"], ["send_fax"]):
-            assert "MADE UP CLAIM" not in texts(run, n), bad      # FR-37: code's words only
-            assert "left_out" not in run.decisions[0] or run.decisions[0]["left_out"] == []
 
 
 def hears(run, answer, reply, *, choices=("continue", "ship", "stop"), **h):

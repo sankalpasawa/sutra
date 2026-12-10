@@ -2855,5 +2855,10 @@
   "id": "D624",
   "label": "the router runs on the tools path; the template comes from the type registry (P144)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D625",
+  "label": "nothing is planned before the charter; Adaptation chooses the type after it (P146)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

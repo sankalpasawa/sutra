@@ -6083,18 +6083,23 @@ class J2Run:
 
     def _charter_wants(self, r):
         """P146 (D625): the written documents and the sends Identity read in the brief and the answers (Identity owns both:
-        what is delivered, not how). A change request adds to what an earlier charter listed."""
+        what is delivered, not how). Identity's prompt shows what is recorded (_intake_documents), so its reply is the whole
+        list: a document stays once written by the plan (a later charter never removes a file), a send not listed again is
+        dropped. A reply without the key keeps what is recorded."""
         if "documents" in r:
             docs, bad = j2_realization.documents({"documents": r.get("documents")})
             if bad:
                 self._event("identity", "documents", "; ".join(bad))
             have = {d["file"] for d in self.run_documents}
             self.run_documents = list(self.run_documents) + [d for d in docs if d["file"] not in have]
-        sends = r.get("sends") if isinstance(r.get("sends"), list) else []
-        can = ("send_email", "send_slack_message")
-        if other := [s for s in sends if s not in can]:
-            self._event("identity", "sends", f"not a send this run can make: {other}")
-        self.plan_sends = [k for k in can if k in sends or k in self.plan_sends]
+        if "sends" in r:
+            sends = r.get("sends") if isinstance(r.get("sends"), list) else []
+            can = ("send_email", "send_slack_message")
+            if other := [x for x in sends if x not in can]:
+                self._event("identity", "sends", f"not a send this run can make: {other}")
+            if gone := [k for k in self.plan_sends if k not in sends]:
+                self._event("identity", "sends", f"dropped: {', '.join(gone)}")
+            self.plan_sends = [k for k in can if k in sends]
 
     # ---- P81 (D503): when the charter does not say clearly what is delivered, Identity asks the Requester once
     def _deliverable_kept(self):
@@ -6190,6 +6195,29 @@ class J2Run:
             return self._adaptation_checks() is True
         return True
 
+    def _offline_types(self):
+        """P146 (D625), offline only: the types the mock Adaptation chooses: mock_deliverables, else the types the brief names
+        alone, else the documents product for a writing-only brief, else the first page type (the mock's guess)."""
+        if self.mock_deliverables is not None:      # a test's choice: names, or {"type", "new"} for a new type
+            got = self.mock_deliverables(0) if callable(self.mock_deliverables) else self.mock_deliverables
+            return [str(d.get("type")) if isinstance(d, dict) else d for d in got or []]
+        said = " ".join(str(t or "") for t in [self.request] + [x["answer"] for x in self.intake])
+        named = [k for k in j2_types.named(said, alone=True) if not self._doc_type(k)]
+        if not named and (self.run_documents or self.mock_documents):      # P56 (D472): only writing is asked: the documents product
+            return ["documents"] if llm.tools_on() else []
+        return named or [j2_types.page_type()]
+
+    def _mock_out(self):
+        """P146 (D625), offline only: the output the mock Adaptation will choose, so the mock Identity writes that type's mock
+        charter as it did when the type was chosen before the charter ({} when there is none)."""
+        if not llm.MOCK:
+            return {}
+        k = next((t for t in self._offline_types() or [] if t in j2_types.names() and not self._doc_type(t)), None)
+        try:
+            return output_def(k) if k else {}
+        except (KeyError, ValueError):
+            return {}
+
     def _type_choice(self):
         """P146 (D625): Adaptation chooses the deliverable from the type list for this charter: one call, sent back once with
         its faults named; no plan and no judge. Offline, the mock answers what the keyword logic chose (or
@@ -6198,21 +6226,12 @@ class J2Run:
         for note in j2_types.take_repairs():      # P98 (D572): a saved type that lacked parts was filled in; the run that meets it says so once
             self._event("adaptation", "type_repaired", note["event"])
             self.post("system", note["text"])
-        said = " ".join(str(t or "") for t in [self.request] + [x["answer"] for x in self.intake])
-
-        def offline():
-            if self.mock_deliverables is not None:
-                return self.mock_deliverables(0) if callable(self.mock_deliverables) else self.mock_deliverables
-            # ponytail: a brief that names no type gets the first page type, the mock's guess
-            named = [k for k in j2_types.named(said, alone=True) if not self._doc_type(k)]
-            if not named and self.run_documents:      # P56 (D472): only writing is asked: the documents product, with tools
-                return ["documents"] if llm.tools_on() else []
-            return named or [j2_types.page_type()]
-
         def mock():
-            got = offline()
+            raw = self.mock_deliverables(0) if callable(self.mock_deliverables) else self.mock_deliverables
+            new = {d.get("type"): d.get("new") for d in raw or [] if isinstance(d, dict)}      # a test's new type
             return json.dumps({"say": "I choose what this run delivers.", "named": True, "alternatives": [],
-                               "deliverables": [{"type": k, "why": "the brief names it", "new": None} for k in got]})
+                               "deliverables": [{"type": k, "why": "the brief names it", "new": new.get(k)}
+                                                for k in self._offline_types()]})
         task = (f"{j2_realization.charter_block(self.goal)}\n\n{j2_realization.choose_text(types)}\n\nThe charter is "
                 "recorded. Before you plan, choose what this run delivers. Choose only: no stages, no workflows.")
         r = self.call("adaptation", j2_realization.TYPE_FMT, task, mock)
@@ -7584,10 +7603,11 @@ class J2Run:
                 return json.dumps({"to_requester": "Thanks, I have everything I need. I'm starting the document now.",
                                    "to_agents": "@Adaptation Charter recorded for the PRD.", "enough": True,
                                    "next": "Adaptation", "goal": self.out["mock_charter"](text)})
-            if (self.out or {}).get("mock_charter"):      # a type whose data names its own mock charter
+            o = self.out or self._mock_out()      # P146 (D625): no type yet: the one the offline choice will make
+            if o.get("mock_charter"):      # a type whose data names its own mock charter
                 return json.dumps({"to_requester": "Thanks, I have everything I need. I'm starting the build now.",
                                    "to_agents": "@Adaptation Charter recorded from the brief.", "enough": True,
-                                   "next": "Adaptation", "goal": self.out["mock_charter"](text)})
+                                   "next": "Adaptation", "goal": o["mock_charter"](text)})
             if not self.intake and len(self.request.split()) < 25 and not last:
                 kind = guess_type(self.request)
                 needs = (f"For a {kind} site, visitors usually need: {', '.join(NEEDS[kind]).lower()}. Is that right, "
@@ -9501,12 +9521,15 @@ class J2Run:
                 + "\n".join(f"- {d['file']} ({d['why']})" for d in self.run_documents))
 
     def _intake_documents(self):
-        """P56 (D472): Identity's line about the documents the brief asks for ("" when none)."""
+        """P56 (D472): Identity's line about the documents the brief asks for ("" when none); P146 (D625): and the sends
+        recorded, which its reply lists again in full."""
+        sends = ("SENDS RECORDED SO FAR: " + ", ".join(self.plan_sends) + ". List them again in sends unless the Requester "
+                 "no longer wants one.\n") if self.plan_sends else ""
         if not self.run_documents:
-            return ""
+            return sends
         return ("THE BRIEF ASKS FOR THESE DOCUMENTS, files inside the " + (self.out or {}).get("noun", "product") + ": "
                 + ", ".join(d["file"] for d in self.run_documents) + ". Record one done-when item for each, naming the "
-                "file and what it must state.\n")
+                "file and what it must state.\n") + sends
 
     def _realization_applies(self):
         """J2_REALIZATION=1 shapes the first plan of a website run (not documents, a blueprint build or a change request;
