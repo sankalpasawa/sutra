@@ -59,17 +59,17 @@ def builder_tools_line(router: Optional[Router], *, offline: bool, agent_tools: 
     import sys
     from sutra_app.engine import llm, winsandbox
     windows = winsandbox.is_windows()
+    shell = "" if offline else builder_shell.line()      # D628
     if windows:      # D571: the live state, in words that name what is true, and the line that says what the sandbox does not cover
         state = llm.sandbox_state(mock=offline, environ={} if sandbox is None else {"J2_SANDBOX": str(int(sandbox))})
         word = {"ready": "ready", "needs_setup": "needs one-time setup on this PC", "broken": "broken", "off": "off"}[state.state]
-        sandbox_text = f"Sandbox: {word} ({state.why}). {winsandbox.BUILDER_NOTE}"
+        sandbox_text = f"Sandbox: {word} ({state.why})." + ("" if shell else f" {winsandbox.BUILDER_NOTE}")      # D628: with no shell there are no builder commands to call unfenced
     elif sandbox is not None:
         on, why = sandbox, f"J2_SANDBOX={int(sandbox)}"
     else:
         on, why = llm.sandbox_status(mock=offline, environ={})
     if not windows:
         sandbox_text = f"Sandbox: {'on' if on else 'off'} ({why})."
-    shell = "" if offline else builder_shell.line()
     if agent_tools is False:
         tools = "off (J2_AGENT_TOOLS=0): J2 builds through its section path"
     elif offline:
