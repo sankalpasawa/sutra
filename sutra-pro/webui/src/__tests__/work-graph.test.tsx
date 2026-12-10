@@ -50,6 +50,7 @@ const GRAPH = {
   levels: 3,
   cap: 2,
   waves: [{ wave: 1, members: ['W-2', 'W-3'], rounds: 1, seconds: 250, builder_seconds: 437, saved_seconds: 187 }],
+  live: { wave: 2, round: 1, members: ['W-4', 'W-5'], running: ['W-4', 'W-5'] },
 }
 
 beforeEach(() => {
@@ -105,6 +106,7 @@ describe('How the work ran', () => {
     expect(screen.getByText(/^Up to 2 parts are built at the same time\./)).toBeInTheDocument()
     const together = screen.getByRole('list', { name: 'Parts built at the same time' })
     expect(together).toHaveTextContent('W-2 and W-3 were built together in 4 min; one after another they would have taken about 7 min.')
+    expect(screen.getByRole('status')).toHaveTextContent('Building together now: W-4 and W-5.')
   })
 
   it('draws the Three.js scene when motion is allowed', async () => {
