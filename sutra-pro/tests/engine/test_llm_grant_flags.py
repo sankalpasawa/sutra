@@ -1,11 +1,9 @@
-"""The engine tells the connector whether the sandbox is READY, not only on (D612).
+"""What the engine puts on a builder grant for a shell (D612): the private paths, only when the sandbox is READY, and the step's byte limit. No model is called: a capture port records the grant `llm.ask` builds.
 
-`ToolGrant.sandbox` has always been "the sandbox is on and this is not native Windows". On is also true for a broken or half-set-up sandbox (J2's own launches then fail closed), which says nothing about the
-program's own shell. `sandbox_ready` is read from the same single `SandboxState`, so the two cannot disagree. No model is called: a capture port records the grant `llm.ask` builds.
+`ToolGrant.sandbox` and `sandbox_ready` come from one read of the sandbox state (`llm.grant_sandbox_flags`); their table and the single read are held by `test_llm_builder_grant_sandbox.py` (D604).
 """
 from __future__ import annotations
 
-import itertools
 import os
 
 import pytest
@@ -15,29 +13,6 @@ from sutra_app.engine import llm
 
 def state(name, on):
     return llm.SandboxState(name, on, "why", "reason")
-
-
-@pytest.mark.parametrize("name, on, windows, expected", [
-    ("ready", True, False, (True, True)),
-    ("needs_setup", True, False, (True, False)),
-    ("broken", True, False, (True, False)),
-    ("off", False, False, (False, False)),
-    ("ready", True, True, (False, False)),               # native Windows: the Claude program has no sandbox that J2 can vouch for (D571), so neither flag
-    ("needs_setup", True, True, (False, False)),
-    ("broken", True, True, (False, False)),
-    ("off", False, True, (False, False)),
-])
-def test_grant_sandbox_flags_table(name, on, windows, expected):
-    assert llm.grant_sandbox_flags(state(name, on), windows) == expected
-
-
-@pytest.mark.parametrize("pair, windows", list(itertools.product((("ready", True), ("needs_setup", True), ("broken", True), ("off", False)), (True, False))))
-def test_the_old_flag_is_the_old_expression_for_every_state(pair, windows):
-    """`sandbox` keeps today's value exactly: `sandbox_on() and not windows`."""
-    name, on = pair
-    got_on, ready = llm.grant_sandbox_flags(state(name, on), windows)
-    assert got_on == (on and not windows)
-    assert not ready or got_on                           # ready implies on
 
 
 @pytest.fixture
@@ -104,16 +79,6 @@ def test_ask_carries_the_steps_byte_limit_into_the_grant_for_the_sweep(capture, 
     assert seen[-1].max_bytes == 4321
     llm.ask("s", "u", None, tools={k: v for k, v in tools.items() if k != "max_bytes"})
     assert seen[-1].max_bytes == 0
-
-
-def test_the_state_is_read_once_per_grant(capture, monkeypatch):
-    """One read: `sandbox` and `sandbox_ready` cannot come from two moments."""
-    seen, tools = capture
-    reads = []
-    monkeypatch.setattr(llm, "sandbox_state", lambda *a, **k: reads.append(1) or state("ready", True))
-    monkeypatch.setattr(llm.winsandbox, "is_windows", lambda: False)
-    llm.ask("s", "u", None, tools=tools)
-    assert len(reads) == 1
 
 
 def test_mock_mode_builds_no_grant(monkeypatch, tmp_path):

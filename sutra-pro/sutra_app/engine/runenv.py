@@ -300,16 +300,19 @@ def script_of(command, folder):
 
 def missing_imports(python, script, timeout=60, root=None):
     """The top-level imports of a script that do not resolve with this python (the script's own folder counts, so a
-    module built beside it resolves). Nothing is imported or run: only looked up. None when the lookup could not run."""
+    module built beside it resolves). Nothing is imported or run: only looked up. None when the lookup could not run.
+    D612 (P143): the lookup is itself a python process, so it runs isolated (`-I`), from a folder of its own and with the run environment: nothing the builder wrote is on its path when it starts."""
     names = top_imports(script, root)
     if not names:
         return []
     exe = python if os.path.sep in str(python) else shutil.which(str(python))
     if not exe:
         return None
+    from . import llm      # (D612, P143): lazily, llm is loaded before any run asks this
     try:
-        p = subprocess.run([exe, "-c", _FIND, os.path.dirname(os.path.abspath(script))] + names,
-                           capture_output=True, text=True, timeout=timeout, cwd=os.path.dirname(os.path.abspath(script)))
+        with tempfile.TemporaryDirectory() as neutral:      # (D612, P143): never the builder's folder: with `-c` its first entry on the path is the current folder, so a `json.py` there would run (as this process's user, outside the sandbox) at the first import
+            p = subprocess.run([exe, "-I", "-c", _FIND, os.path.dirname(os.path.abspath(script))] + names,      # `-I`: no current folder or script folder on the path, no PYTHON* variable, no user site folder; the folder is put on the path by `_FIND` after its own imports
+                               capture_output=True, text=True, timeout=timeout, cwd=neutral, env=llm.run_env())      # and only what a built program is given (`llm.run_env`), not the app's whole environment
         return list(json.loads(p.stdout.strip().splitlines()[-1]))
     except (OSError, ValueError, IndexError, subprocess.TimeoutExpired):
         return None

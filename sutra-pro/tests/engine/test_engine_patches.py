@@ -4285,6 +4285,8 @@ note("run")
 env = dict(os.environ)
 if os.path.isdir(site):
     env["PYTHONPATH"] = site
+    if a[:2] == ["-I", "-c"]:      # D612 (P143): the import look-up runs isolated (-I ignores PYTHONPATH, as a real venv python does not need it): the packages are put on its path by its own code
+        a = a[:2] + ["import sys; sys.path.append(%r)\\n" % site + a[2]] + a[3:]
 sys.exit(subprocess.run([{exe!r}] + a, env=env).returncode)
 """
 # TEST ONLY stand-in for the sandbox runtime (srt -s <settings> -c <command>): records the settings, runs the command WITHOUT a sandbox
@@ -4848,6 +4850,15 @@ P42_D612 = [
      '        with open(path, encoding="utf-8") as f:\n            tree = ast.parse(f.read())\n'),
     ('def missing_imports(python, script, timeout=60, root=None):\n', 'def missing_imports(python, script, timeout=60):\n'),
     ('    names = top_imports(script, root)\n', '    names = top_imports(script)\n'),
+    ('    module built beside it resolves). Nothing is imported or run: only looked up. None when the lookup could not run.\n'
+     '    D612 (P143): the lookup is itself a python process, so it runs isolated (`-I`), from a folder of its own and with the run environment: nothing the builder wrote is on its path when it starts."""\n',
+     '    module built beside it resolves). Nothing is imported or run: only looked up. None when the lookup could not run."""\n'),
+    ('    from . import llm      # (D612, P143): lazily, llm is loaded before any run asks this\n', ''),
+    ('        with tempfile.TemporaryDirectory() as neutral:      # (D612, P143): never the builder\'s folder: with `-c` its first entry on the path is the current folder, so a `json.py` there would run (as this process\'s user, outside the sandbox) at the first import\n'
+     '            p = subprocess.run([exe, "-I", "-c", _FIND, os.path.dirname(os.path.abspath(script))] + names,      # `-I`: no current folder or script folder on the path, no PYTHON* variable, no user site folder; the folder is put on the path by `_FIND` after its own imports\n'
+     '                               capture_output=True, text=True, timeout=timeout, cwd=neutral, env=llm.run_env())      # and only what a built program is given (`llm.run_env`), not the app\'s whole environment\n',
+     '        p = subprocess.run([exe, "-c", _FIND, os.path.dirname(os.path.abspath(script))] + names,\n'
+     '                           capture_output=True, text=True, timeout=timeout, cwd=os.path.dirname(os.path.abspath(script)))\n'),
     ('    req = os.path.join(env_dir, REQUIREMENTS)      # D612 (P143): pip reads the lines `plan` validated, from the environment\'s own folder, never the builder\'s file (a process its shell left running can rewrite that between the check and pip)\n', ''),
     ('"--index-url", INDEX, "-r", req]', '"--index-url", INDEX, "-r", p["requirements"]]'),
     ('        with open(req, "w", encoding="utf-8") as f:\n            f.write("".join(x + "\\n" for x in p["packages"]))\n', ''),
