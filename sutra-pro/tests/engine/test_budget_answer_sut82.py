@@ -1,4 +1,4 @@
-"""D634 (SUT-82): the dollar question reads a bare number as dollars and says the raise back; a project step's options name dollars, so
+"""D635 (SUT-82): the dollar question reads a bare number as dollars and says the raise back; a project step's options name dollars, so
 what the option says is what is applied."""
 import pytest
 from test_engine_patches import fresh_j2
@@ -22,18 +22,18 @@ def stopped(mod, tmp_path):
 
 @pytest.mark.parametrize("text, usd", [("80", 80.0), ("+20", 20.0), ("12.50", 12.5), ("1,000", 1000.0), ("$80", 80.0),
                                        ("Add $10 and keep going", 10.0), ("2", None), ("80 please", None), ("add 30", None), ("", None)])
-def test_d634_a_bare_number_is_dollars_and_a_single_digit_stays_an_option(step_j2, text, usd):
+def test_d635_a_bare_number_is_dollars_and_a_single_digit_stays_an_option(step_j2, text, usd):
     assert step_j2.stated_usd(text) == usd
 
 
-def test_d634_a_project_steps_option_names_dollars_not_credits(step_j2, tmp_path):
+def test_d635_a_project_steps_option_names_dollars_not_credits(step_j2, tmp_path):
     assert step_j2.USD_BUDGET is None and step_j2.STEP_USD == 40.0
     run, p = stopped(step_j2, tmp_path)
     text = step_j2.numbered(p["questions"])
     assert "[adds $" in text and "work credits" not in text, text
 
 
-def test_d634_a_typed_80_is_added_and_said_back_with_the_new_limit(step_j2, tmp_path):
+def test_d635_a_typed_80_is_added_and_said_back_with_the_new_limit(step_j2, tmp_path):
     run, p = stopped(step_j2, tmp_path)
     before = run.usd_limit
     run._budget_answer(p["handoff"], p["questions"][0], "80")

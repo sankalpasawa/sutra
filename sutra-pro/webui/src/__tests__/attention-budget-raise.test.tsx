@@ -113,7 +113,7 @@ describe('the dollar raise on a needs-you card (served app)', () => {
     expect(box).toHaveValue('$10')
     // D467: the run is stopped at its budget, so the button says so
     expect(screen.getByRole('button', { name: 'Raise budget' })).toBeInTheDocument()
-    // D634 (SUT-82): the box says the amount is added to the limit, not the new limit
+    // D635 (SUT-82): the box says the amount is added to the limit, not the new limit
     expect(screen.getByText('Added to the current limit · API price, estimated')).toBeInTheDocument()
   })
 

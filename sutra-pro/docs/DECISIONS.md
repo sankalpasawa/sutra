@@ -4731,7 +4731,7 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Tests: the prompt and fn goldens; `tests/engine/test_agent_docs.py` (a page builder's state has no style guide); `tests/engine/test_engine_rehydrate.py` (style.json is optional); `tests/engine/legacy/j2_flow_test.py` (its `style_guide` block is retired by name, D627, as D591 retired the chain's; A10 and two state set-ups ported), pinned by `tests/engine/test_engine_legacy.py`.
 - Diagram: band DEPARTMENT RUNTIME; label "no style guide: a shared look is a workflow (P151)".
 
-## D634 — The dollar question reads a bare number as dollars, says the raise back, and a project step's options name dollars (P158)
+## D635 — The dollar question reads a bare number as dollars, says the raise back, and a project step's options name dollars (P158)
 - Sources: SUT-82. Run j2-20261210-102005-82b0 (a project step) showed three gaps. The Requester answered "80", which was not read as dollars, and the run waited about 4 minutes for an answer it could read. The budget box did not say the amount is added to the limit. The option said "[adds 20 work credits]" for what was a $20 raise, and credits then went from 100 to 133.
 - Decided: P158 plus a React change:
   - (1) `stated_usd` reads a bare number ("80", "+20", "12.50", "1,000") as dollars, since the question is asked in dollars. A single digit 1 to 9 stays an option's number (ONLY_PICK), as before.
@@ -4744,5 +4744,5 @@ Why: the project's promise is that its limit is about time spent working; counti
   - New: `tests/engine/test_budget_answer_sut82.py` (bare numbers, and a single digit stays an option; a step's option names dollars; a typed "80" is added and said back with the new limit).
   - `webui/src/__tests__/attention-budget-raise.test.tsx` (the box's note).
   - `tests/engine/test_engine_vendor.py` (the patch list).
-- Numbering: P152 and D628 are named by the template-per-workflow plan on main. The open pull requests for SUT-76, -81, -77, -80 and -79 take P153 to P157 and D629 to D633.
+- Numbering: P152 and D628 are named by the template-per-workflow plan on main. The open pull requests for SUT-76, -81, -77, -80 and -79 take P153 to P157 and D630 to D634.
 - Diagram: band DEPARTMENT RUNTIME; label "a bare number is dollars; the raise is said back (P158)".

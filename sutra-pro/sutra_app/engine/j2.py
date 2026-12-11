@@ -129,13 +129,13 @@ def parse_usd(text):
     return float((m[1] or m[2]).replace(",", "")) if m else None
 
 
-_BARE_USD = re.compile(r"\s*\+?\s*(\d[\d,]*(?:\.\d{1,2})?)\s*")      # P158 (D634): "80", "+20", "12.50": an amount with no unit
+_BARE_USD = re.compile(r"\s*\+?\s*(\d[\d,]*(?:\.\d{1,2})?)\s*")      # P158 (D635): "80", "+20", "12.50": an amount with no unit
 
 
 def stated_usd(text):
     """P51 (D467): the dollars of an answer that says nothing but an amount ("$12.50", "10 dollars", a card's "Add $10 and keep going"),
     else None: an amount inside a longer answer ("no, don't add $3") is for the Requester to say again, never for a model to read.
-    P158 (D634): a bare number ("80") is dollars too, asked in dollars as it is; a single digit 1 to 9 stays an option's number (ONLY_PICK)."""
+    P158 (D635): a bare number ("80") is dollars too, asked in dollars as it is; a single digit 1 to 9 stays an option's number (ONLY_PICK)."""
     bare = _BARE_USD.fullmatch(text or "")
     if bare and not ONLY_PICK.fullmatch(text or ""):
         return float(bare[1].replace(",", ""))
@@ -2913,7 +2913,7 @@ def numbered(qs, options_only=False):
     """The question(s) and options as text. One question isn't numbered; options_only (a re-ask) leaves it out."""
     def opt(q, j, o):
         add = q["budget"][j - 1] if q.get("budget") else 0
-        return f"\n   Option {j}: {o}" + ((f" [adds {fmt_usd(add)}]" if USD_BUDGET or STEP_USD else f" [adds {add} work credits]") if add else "")      # P158 (D634): a project step's are dollars too
+        return f"\n   Option {j}: {o}" + ((f" [adds {fmt_usd(add)}]" if USD_BUDGET or STEP_USD else f" [adds {add} work credits]") if add else "")      # P158 (D635): a project step's are dollars too
     if options_only:
         return "".join(opt(qs[0], j, o) for j, o in enumerate(qs[0]["options"], 1)).lstrip("\n")
     return "\n".join(("" if len(qs) == 1 else f"{i}. ") + q["question"]
@@ -4939,7 +4939,7 @@ class J2Run:
     def _so_far(self):
         """P25 (D251): the work credits the Requester has approved so far, as a sum, for a question that asks for more:
         "So far: 100 + 30 = 130 work credits approved." (the start alone when nothing was added yet)."""
-        if USD_BUDGET or STEP_USD:      # P158 (D634): a project step's too
+        if USD_BUDGET or STEP_USD:      # P158 (D635): a project step's too
             return self._usd_so_far()      # P26 (D422): in dollar mode the approved total is in dollars
         start =self.raises[0]["from"] if self.raises else self.budget
         adds = [r["to"] - r["from"] for r in self.raises]
@@ -5482,7 +5482,7 @@ class J2Run:
         self.usd_raises.append({"cycle": self.cycle, "asked": add, "from": old, "to": new, "why": f"the Requester's answer: {answer}"})
         self._event("identity", "usd_raise", f"{fmt_usd(old)} -> {fmt_usd(new)} (asked +{fmt_usd(add)})")
         self.post("system", f"Budget raised on the Requester's approval: {fmt_usd(old)} -> {fmt_usd(new)} (API price).")
-        self.post("identity", f"Adding {fmt_usd(new - old)}: new limit {fmt_usd(new)} (API price).", to_user=True, shaped=True)      # P158 (D634): said back
+        self.post("identity", f"Adding {fmt_usd(new - old)}: new limit {fmt_usd(new)} (API price).", to_user=True, shaped=True)      # P158 (D635): said back
         rate = rate or self._usd_rate()
         got = self._usd_credits(new - max(old, self.usd_used), rate)      # dollars already spent past the limit buy nothing
         if got:
