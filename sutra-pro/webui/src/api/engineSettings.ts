@@ -37,7 +37,7 @@ const FIELD_TEXT: Record<string, [string, string]> = {
   output: ['What to build', 'The kind of result a new run makes; “Let the team decide” lets the team’s planner choose it from the request.'],
   parallel_builders: [
     'Builders at the same time',
-    'How many parts the team may build at once when they write different files (1 to 4); 1 builds one part at a time.',
+    'How many parts the team may build at once when they write different files (1 to 4, 3 by default); 1 builds one part at a time.',
   ],
   workflow_templates: [
     'Workflow templates',

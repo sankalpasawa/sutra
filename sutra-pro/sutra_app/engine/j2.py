@@ -12949,13 +12949,13 @@ class J2Run:
         self._recalc_spent()
         ready = [i for i in order if i not in held and not waits[i]]
         named = [i for i in named if i not in held]
+        serial = None
         if len(named) > 1:      # Coordination may name several; the engine runs one at a time, and says so
             first = next((i for i in ready if i in named), ready[0] if ready else None)
             rest = [i for i in named if i != first]
             self._event("coordination", "ready_now", ", ".join(named))
-            if j2_waves.cap() < 2:      # P150 (D626): with waves on, the wave says which start together
-                notes.append(f"Coordination named {len(named)} ready: {', '.join(named)}. The engine runs one at a time: "
-                             f"{first} now; {and_list(rest)} {'waits' if len(rest) == 1 else 'wait'} for the next slot.")
+            serial = (len(notes), f"Coordination named {len(named)} ready: {', '.join(named)}. The engine runs one at a time: "      # P150 (D626, D629): said below only when no wave starts
+                                  f"{first} now; {and_list(rest)} {'waits' if len(rest) == 1 else 'wait'} for the next slot.")
         text = sched.get("say", "") + (f" Rule: {sched.get('rule')}." if sched.get("rule") else "")
         text += "".join(f"\nHOLD {i}: {why}" for i, why in held.items())
         for i, why in held.items():
@@ -12968,6 +12968,8 @@ class J2Run:
                          f"Budget: {self.spent}/{self.budget} used.")
         if ready:
             wave = self._pick_wave(ready, named)      # P150 (D626): [ready[0]] while waves are off
+            if serial and len(wave) < 2:      # P150 (D629): no wave starts (waves off, no builder tools, a conflict), so the engine says it runs one at a time
+                notes.insert(*serial)
             self._say("coordination", text, "priority", None, schedule=ready, ready_now=named)
             for n in notes:
                 self.post("system", n)
