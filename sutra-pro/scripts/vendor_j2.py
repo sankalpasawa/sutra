@@ -13765,6 +13765,80 @@ def gap_list(gaps, title=None):
 
 )
 # END P153_EDITS
+# BEGIN P154_EDITS
+P154_EDITS = (      # D631: a newer real run that checks the same items retires the older one (SUT-81)
+    Over('P154', 'j2.py', r'''        ran, got = {x.get("workflow") for x in rows}, {as_int(c) for x in rows for c in x.get("checks") or []}
+        to_come = lambda w, n: not self._is_parked(w) and (
+            n not in got or (w["id"] not in ran and w.get("status") in ("registered", "held", "running", "done")))      # P52 (D468): nor one whose item stands on its own check
+''',
+         r'''        ran, got = {x.get("workflow") for x in rows}, {as_int(c) for x in rows for c in x.get("checks") or []}
+        to_come = lambda w, n: not self._is_parked(w) and not self._real_run_retired(w) and (      # P154 (D631)
+            n not in got or (w["id"] not in ran and w.get("status") in ("registered", "held", "running", "done")))      # P52 (D468): nor one whose item stands on its own check
+'''),
+    Over('P154', 'j2.py', r'''
+    def _real_run_nums(self):
+''',
+         r'''
+    def _real_run_retired(self, w):
+        """P154 (D631): the id of the newer workflow whose real run checks every item w's real run checks, when w's has not run: w's is
+        retired, it never runs and is no longer awaited, pending or open (Pulse_slack_14: W-22 carried the corrected command for item 10
+        while W-19's broken one was still awaiting, first in list order). Newer: a higher workflow number. The newer one counts while
+        it can still run (registered, held, running or done, not parked). None when w's stands. Code reads only the fields."""
+        rr, num = w.get("real_run"), lambda x: as_int(str(x.get("id") or "").partition("-")[2], 0)
+        mine = {as_int(c) for c in (rr or {}).get("checks") or []}
+        if not mine or self._ran_real_run(w["id"]):
+            return None
+        return next((x["id"] for x in sorted(self.workflows, key=num, reverse=True) if num(x) > num(w) and x.get("real_run")
+                     and x["status"] in ("registered", "held", "running", "done") and not self._is_parked(x)
+                     and mine <= {as_int(c) for c in x["real_run"].get("checks") or []}), None)
+
+    def _real_run_nums(self):
+''', supersedes=("P153",)),
+    Over('P154', 'j2.py', r'''        """P115 (D597): a workflow with a planned real run that was built (status stays "done") and has no passing real run yet."""
+        return bool(w.get("real_run")) and w.get("status") == "done" and not self._real_run_passed(w["id"])
+
+''',
+         r'''        """P115 (D597): a workflow with a planned real run that was built (status stays "done") and has no passing real run yet."""
+        return bool(w.get("real_run")) and w.get("status") == "done" and not self._real_run_passed(w["id"]) \
+            and not self._real_run_retired(w)      # P154 (D631): a newer real run checks its items
+
+'''),
+    Over('P154', 'j2.py', r'''                w["awaiting_real_run"], changed = now, True
+        return self._stamp_checks_failed() or changed      # P136 (D614), P135: the same hook (every write of workflows.json, the end of a run, the summary) keeps D598's list as live as the atoms
+''',
+         r'''                w["awaiting_real_run"], changed = now, True
+            if isinstance(w, dict) and w.get("real_run") and w.get("real_run_retired_by") != (by := self._real_run_retired(w)):      # P154 (D631)
+                w["real_run_retired_by"], changed = by, True
+        return self._stamp_checks_failed() or changed      # P136 (D614), P135: the same hook (every write of workflows.json, the end of a run, the summary) keeps D598's list as live as the atoms
+''', supersedes=('P136',)),
+    Over('P154', 'j2.py', r'''        planned = [(w, [texts[n] for n in dict.fromkeys(as_int(c) for c in w["real_run"].get("checks") or []) if n in texts])
+                   for w in self.workflows if w.get("real_run")]
+        rows, got = {w["id"]: self._real_run_row(w["id"]) for w, _ in planned}, {t: self._real_run_receipt(t) for _, ts in planned for t in ts}
+''',
+         r'''        planned = [(w, [texts[n] for n in dict.fromkeys(as_int(c) for c in w["real_run"].get("checks") or []) if n in texts])
+                   for w in self.workflows if w.get("real_run") and not self._real_run_retired(w)]      # P154 (D631)
+        rows, got = {w["id"]: self._real_run_row(w["id"]) for w, _ in planned}, {t: self._real_run_receipt(t) for _, ts in planned for t in ts}
+'''),
+    Over('P154', 'j2.py', r'''        w = next((x for x in self.workflows if x.get("real_run") and x["status"] == "done"
+                  and (x["id"] in self.real_run_unjudged or (not self._ran_real_run(x["id"]) and not self._checks_open(x)))), None)      # P135 (D613)
+        if w is None:
+''',
+         r'''        w = next((x for x in self.workflows if x.get("real_run") and x["status"] == "done"
+                  and (x["id"] in self.real_run_unjudged or (not self._ran_real_run(x["id"]) and not self._checks_open(x)
+                                                             and not self._real_run_retired(x)))), None)      # P154 (D631)      # P135 (D613)
+        if w is None:
+''', supersedes=('P135',)),
+    Over('P154', 'j2.py', r'''        if pend := self._real_run_items(pending=True) + self._real_data_waits(results, r.get("findings") or r.get("results") or []) \
+                + [t for w in self._after_real_run_waiting() for t in w.get("covers_text") or []]:      # P91 (D560); P153 (D630)
+            audit["after_real_run"] = pend
+''',
+         r'''        if pend := self._real_run_items(pending=True) + self._real_data_waits(results, r.get("findings") or r.get("results") or []) \
+                + [t for w in self._after_real_run_waiting() for t in w.get("covers_text") or []]:      # P91 (D560); P153 (D630)
+            audit["after_real_run"] = list(dict.fromkeys(pend))      # P154 (D631): one entry per item; builds on P153's statement
+''', supersedes=("P126", "P153")),
+
+)
+# END P154_EDITS
 
 TEMPLATE_EDITS = (      # D628: Adaptation writes a template for every workflow; code lints it and the judge asks TP1 and TP2 (P152)
     Over("P152", "j2_realization.py", r'''from . import j2_types
@@ -14452,10 +14526,11 @@ from . import wf_template, file_shape      # P152 (D628): Sutra's own modules, t
 # END TEMPLATE_EDITS
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
     "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",
+    "P154": "D631 (SUT-81): `_real_run_retired(w)`: a workflow's real run that has not run is retired by the newest live workflow (registered, held, running or done, not parked) with a higher number whose real run checks every item it checks. A retired real run never runs (`_real_run_next`), is not awaiting (`_awaiting_real_run`), not to come (`_real_run_items`) and not open (`_real_run_open`); the row gets `real_run_retired_by` (`_stamp_real_run_waiting`). Audit's `after_real_run` names each item once; builds on P153: its de-duplication overlay re-anchors on P153's `pend` statement (supersedes P126, P153), and `_real_run_retired` is inserted between P153's methods (supersedes P153; P153's text unchanged)",
     "P1": P1_NOTE,
     "P2": "role files: `J2_DIR` (j2.py), `AGENTS` (j2_realization.py) and `AGENTS_DIR` (j2_types.py: a page type's builder is a role file) are `J2_AGENTS_DIR` or the package copy `agents/j2/`; conditions, `artifacts/types.json` and `templates/` stay package-relative; `J2_RUNS_DIR`, `J2_MEMORY_FILE`, `J2_PLAYBOOK_FILE` and `J2_LIBRARY_DIR` were already environment-driven",
     "P3": "`J2Run.__init__(*, run_dir=None, run_id=None, hooks=None)`: the host names the run folder and id (the first `reset` takes them; `run_id` without `run_dir` is an error; default id = folder name without `j2-`, as before); `self.hooks` defaults to `NullHooks()`",

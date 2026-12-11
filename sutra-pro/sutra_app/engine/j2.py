@@ -7163,7 +7163,7 @@ class J2Run:
         left = self._parked_items()      # P52 (D468): a real run left unbuilt is not waited for
         rows = self._real_rows() if pending else []
         ran, got = {x.get("workflow") for x in rows}, {as_int(c) for x in rows for c in x.get("checks") or []}
-        to_come = lambda w, n: not self._is_parked(w) and (
+        to_come = lambda w, n: not self._is_parked(w) and not self._real_run_retired(w) and (      # P154 (D631)
             n not in got or (w["id"] not in ran and w.get("status") in ("registered", "held", "running", "done")))      # P52 (D468): nor one whose item stands on its own check
         out = [crit[at[n] - 1] for w in self.workflows if w.get("real_run")
                for n in w["real_run"].get("checks") or [] if n in at and at[n] <= len(crit) and crit[at[n] - 1] not in left and (not pending or to_come(w, n))]
@@ -7243,6 +7243,19 @@ class J2Run:
                  "exit": x.get("exit"), "created": x.get("created") or [], "changed": x.get("changed") or []}
                 for x in self._real_rows() if x.get("ran")]
 
+    def _real_run_retired(self, w):
+        """P154 (D631): the id of the newer workflow whose real run checks every item w's real run checks, when w's has not run: w's is
+        retired, it never runs and is no longer awaited, pending or open (Pulse_slack_14: W-22 carried the corrected command for item 10
+        while W-19's broken one was still awaiting, first in list order). Newer: a higher workflow number. The newer one counts while
+        it can still run (registered, held, running or done, not parked). None when w's stands. Code reads only the fields."""
+        rr, num = w.get("real_run"), lambda x: as_int(str(x.get("id") or "").partition("-")[2], 0)
+        mine = {as_int(c) for c in (rr or {}).get("checks") or []}
+        if not mine or self._ran_real_run(w["id"]):
+            return None
+        return next((x["id"] for x in sorted(self.workflows, key=num, reverse=True) if num(x) > num(w) and x.get("real_run")
+                     and x["status"] in ("registered", "held", "running", "done") and not self._is_parked(x)
+                     and mine <= {as_int(c) for c in x["real_run"].get("checks") or []}), None)
+
     def _real_run_nums(self):
         """Step 7: the run-long done-when item numbers a planned real run decides (its "checks")."""
         return {as_int(n) for w in self.workflows if w.get("real_run") for n in w["real_run"].get("checks") or []}
@@ -7256,7 +7269,8 @@ class J2Run:
 
     def _awaiting_real_run(self, w):
         """P115 (D597): a workflow with a planned real run that was built (status stays "done") and has no passing real run yet."""
-        return bool(w.get("real_run")) and w.get("status") == "done" and not self._real_run_passed(w["id"])
+        return bool(w.get("real_run")) and w.get("status") == "done" and not self._real_run_passed(w["id"]) \
+            and not self._real_run_retired(w)      # P154 (D631): a newer real run checks its items
 
     def _stamp_real_run_waiting(self):
         """P115 (D597): `awaiting_real_run` on every row of this stage that has a real_run, from the receipts. True when a value changed."""
@@ -7264,6 +7278,8 @@ class J2Run:
         for w in getattr(self, "workflows", None) or []:
             if isinstance(w, dict) and w.get("real_run") and w.get("awaiting_real_run") is not (now := self._awaiting_real_run(w)):
                 w["awaiting_real_run"], changed = now, True
+            if isinstance(w, dict) and w.get("real_run") and w.get("real_run_retired_by") != (by := self._real_run_retired(w)):      # P154 (D631)
+                w["real_run_retired_by"], changed = by, True
         return self._stamp_checks_failed() or changed      # P136 (D614), P135: the same hook (every write of workflows.json, the end of a run, the summary) keeps D598's list as live as the atoms
 
     def _real_run_positions(self):
@@ -7428,7 +7444,7 @@ class J2Run:
         did not pass: <why>" (the one whose row is that latest). [] when every required real run passed."""
         texts = {self._no(t): t for t in (self.goal or {}).get("done_when") or []}
         planned = [(w, [texts[n] for n in dict.fromkeys(as_int(c) for c in w["real_run"].get("checks") or []) if n in texts])
-                   for w in self.workflows if w.get("real_run")]
+                   for w in self.workflows if w.get("real_run") and not self._real_run_retired(w)]      # P154 (D631)
         rows, got = {w["id"]: self._real_run_row(w["id"]) for w, _ in planned}, {t: self._real_run_receipt(t) for _, ts in planned for t in ts}
         out = []
         for w, mine in planned:
@@ -7451,7 +7467,8 @@ class J2Run:
         if self._unchecked():
             return False
         w = next((x for x in self.workflows if x.get("real_run") and x["status"] == "done"
-                  and (x["id"] in self.real_run_unjudged or (not self._ran_real_run(x["id"]) and not self._checks_open(x)))), None)      # P135 (D613)
+                  and (x["id"] in self.real_run_unjudged or (not self._ran_real_run(x["id"]) and not self._checks_open(x)
+                                                             and not self._real_run_retired(x)))), None)      # P154 (D631)      # P135 (D613)
         if w is None:
             return False
         if w["id"] not in self.real_run_unjudged and (why := llm.real_run_refusal()):      # P97 (D571): Windows, no ready sandbox: not run, and the run says why
@@ -15965,7 +15982,7 @@ class J2Run:
             audit["accepted"] = list(self.accepted)
         if pend := self._real_run_items(pending=True) + self._real_data_waits(results, r.get("findings") or r.get("results") or []) \
                 + [t for w in self._after_real_run_waiting() for t in w.get("covers_text") or []]:      # P91 (D560); P153 (D630)
-            audit["after_real_run"] = pend
+            audit["after_real_run"] = list(dict.fromkeys(pend))      # P154 (D631): one entry per item; builds on P153's statement
         if rdo := self._real_data_open(results, r.get("findings") or r.get("results") or [], flipped):      # P126 (D603)
             audit["real_data_open"] = rdo
         self.audits.append(audit)
