@@ -3420,6 +3420,9 @@ REAL_DATA_PLAN_RULE = ("\nREAL DATA: every workflow says \"needs_real_data\": tr
 REAL_DATA_RUN_LINE = (" Here a real run reads it: the workflow that builds the program has a \"real_run\" (its dry run reads the real data "
                       "first and sends nothing) and says needs_real_data true. Profiling, previewing or any other step on the real data is "
                       "part of that real run, never a workflow of its own, and what only the real data can show is decided by it.")
+SCRIPT_MACHINE_PATH_RULE = (" Never write a path of this computer (an interpreter, a tool, a folder outside yours) into a file unless "
+                            "THIS COMPUTER below names it; where the program needs one, find it when the program is installed or "
+                            "started (shutil.which, sys.executable), never a guess.")      # P155 (D632)
 SCRIPT_SAMPLE_DATA_RULE = (" Test the code on made-up sample input you write in your folder; do not read the Requester's accounts, keys or "
                            "home folder. A real run reads the real data.")
 REAL_DATA_BUILD_RUNNER = ("needs_real_data is true and it has no real_run: the Requester's accounts and services are read by a real run, "
@@ -5750,7 +5753,8 @@ class J2Run:
         w = self._wf(fn) if is_wf_agent(fn) else None
         if not w or not w.get("how"):
             return None
-        return model_choice.pick(w["how"], as_int(w.get("check_fails")))
+        return model_choice.pick(w["how"], as_int(w.get("check_fails")),      # P155 (D632): a fix or a retry never on haiku
+                                 fix=bool(w.get("fix_of") or w.get("revises") or w.get("fixes")) or as_int(w.get("calls_used")) > 1)
 
     def _conflict(self, cid):
         return next(c for c in self.conflicts if c["id"] == cid)
@@ -14313,6 +14317,16 @@ class J2Run:
                 "files no one else names; never create, change or delete another builder's file, never run a command that rewrites files "
                 "across the folder, and run only your own tests. A file another builder owns that you write fails your attempt.")
 
+    def _machine_facts(self):
+        """P155 (D632): what code finds on this computer that a builder would otherwise guess: each Python interpreter the engine resolves
+        (runenv.interpreters: J2_RUN_PYTHON, python3.x on PATH, the engine's own, the form's runner), with its version. Builders have no
+        shell to look (SUT-55 is the long-term fix)."""
+        found = [d for p in sorted(j2_runenv.interpreters(tuple((self.out or {}).get("test_runner") or ())[:1]))
+                 if (d := j2_runenv.describe(p))]
+        return ("\nTHIS COMPUTER (found by code): Python interpreters: "
+                + "; ".join(f"{d['python']} (Python {d['python_version']})" for d in found) + "." if found
+                else "\nTHIS COMPUTER (found by code): no Python interpreter was found.")
+
     def _builder_call(self, *a, **k):
         """P150 (D626): a builder's call on the general path. One at a time it is `call`, made at once (nothing is yielded); for a member of a
         wave it is `call`'s steps, so the wave makes the model call together with the other members' calls."""
@@ -14344,6 +14358,7 @@ class J2Run:
                  + (SCRIPT_SEND_RULE if runner else "")      # P69 (D488)
                  + (SCRIPT_DRY_RUN_RULE if runner else "")      # P80 (D502)
                  + (SCRIPT_SAMPLE_DATA_RULE if runner else "")      # P126 (D603)
+                 + (SCRIPT_MACHINE_PATH_RULE + self._machine_facts() if runner else "")      # P155 (D632)
                  + f"\nCHARTER: {json.dumps(self.goal or {}, ensure_ascii=False)}"
                  + ("\nRUBRIC (Audit judges the result against it):\n" + "\n".join(f"{i} {t}" for i, t in self.out["rubric"]))
                  + (f"\nGUIDANCE FOR A {label.upper()} (where it speaks of a reply's sections or code assembling them, "
@@ -14394,7 +14409,16 @@ class J2Run:
                     evidence = f"- your last call was stopped before it finished: {e}"
                     continue
                 if isinstance(r, dict) and r.get("blocked") is True:      # P107 (D594): the builder says a retry can't help; only the boolean counts
-                    break
+                    if attempt >= MAX_CHECK_ATTEMPTS or w["calls_used"] >= max_calls + attempt:      # P155 (D632): its last attempt
+                        break
+                    text = self._out_text()      # P155 (D632): a failed attempt while attempts are left: its checks are run and sent back
+                    self._publish_out(text)
+                    built = True
+                    failed = self._run_checks(w, attempt, text, folder=cwd)
+                    evidence = (f"- you answered blocked ({str(r.get('blocked_reason') or 'no reason').strip()[:300]}); that counts as "
+                                "a failed attempt, and attempts are left: use THIS COMPUTER's facts and fix the files.\n"
+                                + "\n".join(f"- {x['check']} ({x['type']} {x['target']}, expect {x['expect']}): {x['evidence']}" for x in failed))
+                    continue
                 unmet = j2_runenv.bad_lines(j2_runenv.plan(cwd))      # P42 (D447)
                 if unmet:      # refused before its checks
                     evidence = unmet

@@ -45,6 +45,7 @@ def test_d474_a_file_that_names_no_package_starts_no_install(j2env, env_run, mon
     monkeypatch.setenv("J2_SANDBOX_CMD", j2env.p42_srt)
     run, w = made({}, status="running", attempts=0)
     prompts = p42_builder(run, {"s.py": P42_GOOD, "requirements.txt": text})
+    run._machine_facts()      # D632 (P155): the builder's machine facts ask each interpreter its version once per path; that probe is no install
     before = log_counts(j2env)
     started = []      # every process the turn starts, by any program: subprocess.run goes through Popen too
 

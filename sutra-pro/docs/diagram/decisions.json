@@ -2900,5 +2900,10 @@
   "id": "D631",
   "label": "a newer real run retires the older one (P154)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D632",
+  "label": "blocked is a failed attempt; machine facts for builders; no fix on Haiku (P155)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

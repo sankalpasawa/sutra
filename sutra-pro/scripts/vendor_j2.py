@@ -13839,6 +13839,69 @@ P154_EDITS = (      # D631: a newer real run that checks the same items retires 
 
 )
 # END P154_EDITS
+# BEGIN P155_EDITS
+P155_EDITS = (      # D632: blocked is a failed attempt; builders get the computer's pythons (SUT-77)
+    Over('P155', 'j2.py', r'''                      "part of that real run, never a workflow of its own, and what only the real data can show is decided by it.")
+SCRIPT_SAMPLE_DATA_RULE = (" Test the code on made-up sample input you write in your folder; do not read the Requester's accounts, keys or "
+''',
+         r'''                      "part of that real run, never a workflow of its own, and what only the real data can show is decided by it.")
+SCRIPT_MACHINE_PATH_RULE = (" Never write a path of this computer (an interpreter, a tool, a folder outside yours) into a file unless "
+                            "THIS COMPUTER below names it; where the program needs one, find it when the program is installed or "
+                            "started (shutil.which, sys.executable), never a guess.")      # P155 (D632)
+SCRIPT_SAMPLE_DATA_RULE = (" Test the code on made-up sample input you write in your folder; do not read the Requester's accounts, keys or "
+''', supersedes=('P126',)),
+    Over('P155', 'j2.py', r'''            return None
+        return model_choice.pick(w["how"], as_int(w.get("check_fails")))
+
+''',
+         r'''            return None
+        return model_choice.pick(w["how"], as_int(w.get("check_fails")),      # P155 (D632): a fix or a retry never on haiku
+                                 fix=bool(w.get("fix_of") or w.get("revises") or w.get("fixes")) or as_int(w.get("calls_used")) > 1)
+
+''', supersedes=('P89',)),
+    Over('P155', 'j2.py', r'''
+    def _builder_call(self, *a, **k):
+''',
+         r'''
+    def _machine_facts(self):
+        """P155 (D632): what code finds on this computer that a builder would otherwise guess: each Python interpreter the engine resolves
+        (runenv.interpreters: J2_RUN_PYTHON, python3.x on PATH, the engine's own, the form's runner), with its version. Builders have no
+        shell to look (SUT-55 is the long-term fix)."""
+        found = [d for p in sorted(j2_runenv.interpreters(tuple((self.out or {}).get("test_runner") or ())[:1]))
+                 if (d := j2_runenv.describe(p))]
+        return ("\nTHIS COMPUTER (found by code): Python interpreters: "
+                + "; ".join(f"{d['python']} (Python {d['python_version']})" for d in found) + "." if found
+                else "\nTHIS COMPUTER (found by code): no Python interpreter was found.")
+
+    def _builder_call(self, *a, **k):
+''', supersedes=('P146',)),
+    Over('P155', 'j2.py', r'''                 + (SCRIPT_SAMPLE_DATA_RULE if runner else "")      # P126 (D603)
+                 + f"\nCHARTER: {json.dumps(self.goal or {}, ensure_ascii=False)}"
+''',
+         r'''                 + (SCRIPT_SAMPLE_DATA_RULE if runner else "")      # P126 (D603)
+                 + (SCRIPT_MACHINE_PATH_RULE + self._machine_facts() if runner else "")      # P155 (D632)
+                 + f"\nCHARTER: {json.dumps(self.goal or {}, ensure_ascii=False)}"
+''', supersedes=('P80',)),
+    Over('P155', 'j2.py', r'''                if isinstance(r, dict) and r.get("blocked") is True:      # P107 (D594): the builder says a retry can't help; only the boolean counts
+                    break
+                unmet = j2_runenv.bad_lines(j2_runenv.plan(cwd))      # P42 (D447)
+''',
+         r'''                if isinstance(r, dict) and r.get("blocked") is True:      # P107 (D594): the builder says a retry can't help; only the boolean counts
+                    if attempt >= MAX_CHECK_ATTEMPTS or w["calls_used"] >= max_calls + attempt:      # P155 (D632): its last attempt
+                        break
+                    text = self._out_text()      # P155 (D632): a failed attempt while attempts are left: its checks are run and sent back
+                    self._publish_out(text)
+                    built = True
+                    failed = self._run_checks(w, attempt, text, folder=cwd)
+                    evidence = (f"- you answered blocked ({str(r.get('blocked_reason') or 'no reason').strip()[:300]}); that counts as "
+                                "a failed attempt, and attempts are left: use THIS COMPUTER's facts and fix the files.\n"
+                                + "\n".join(f"- {x['check']} ({x['type']} {x['target']}, expect {x['expect']}): {x['evidence']}" for x in failed))
+                    continue
+                unmet = j2_runenv.bad_lines(j2_runenv.plan(cwd))      # P42 (D447)
+''', supersedes=('P107',)),
+
+)
+# END P155_EDITS
 
 TEMPLATE_EDITS = (      # D628: Adaptation writes a template for every workflow; code lints it and the judge asks TP1 and TP2 (P152)
     Over("P152", "j2_realization.py", r'''from . import j2_types
@@ -14526,11 +14589,12 @@ from . import wf_template, file_shape      # P152 (D628): Sutra's own modules, t
 # END TEMPLATE_EDITS
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
     "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",
     "P154": "D631 (SUT-81): `_real_run_retired(w)`: a workflow's real run that has not run is retired by the newest live workflow (registered, held, running or done, not parked) with a higher number whose real run checks every item it checks. A retired real run never runs (`_real_run_next`), is not awaiting (`_awaiting_real_run`), not to come (`_real_run_items`) and not open (`_real_run_open`); the row gets `real_run_retired_by` (`_stamp_real_run_waiting`). Audit's `after_real_run` names each item once; builds on P153: its de-duplication overlay re-anchors on P153's `pend` statement (supersedes P126, P153), and `_real_run_retired` is inserted between P153's methods (supersedes P153; P153's text unchanged)",
+    "P155": "(D632, SUT-77; amends D594; prompt-changing per D249: a tools builder's task on a form with a runner) a builder's `blocked: true` while attempts are left (`MAX_CHECK_ATTEMPTS`, the call limit) is a failed attempt: code publishes and checks what is there and sends the next attempt `you answered blocked (...)` with the failing checks; only on the last attempt does P107 park it. The tools builder's task gains `SCRIPT_MACHINE_PATH_RULE` (no machine path written unless THIS COMPUTER names it; resolve it when the program is installed or started) and `_machine_facts()` (each interpreter `runenv.interpreters` resolves, with its version from `runenv.describe`). `_how_pick` passes `fix` to `model_choice.pick` for a workflow that fixes or revises another, names fixes, or is on its second call or later: a model in `never_fix_on` (Sutra's own model_choice.json: haiku) gives way to its backup",
     "P1": P1_NOTE,
     "P2": "role files: `J2_DIR` (j2.py), `AGENTS` (j2_realization.py) and `AGENTS_DIR` (j2_types.py: a page type's builder is a role file) are `J2_AGENTS_DIR` or the package copy `agents/j2/`; conditions, `artifacts/types.json` and `templates/` stay package-relative; `J2_RUNS_DIR`, `J2_MEMORY_FILE`, `J2_PLAYBOOK_FILE` and `J2_LIBRARY_DIR` were already environment-driven",
     "P3": "`J2Run.__init__(*, run_dir=None, run_id=None, hooks=None)`: the host names the run folder and id (the first `reset` takes them; `run_id` without `run_dir` is an error; default id = folder name without `j2-`, as before); `self.hooks` defaults to `NullHooks()`",
