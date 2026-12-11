@@ -994,7 +994,7 @@ class RunStarted(_Event):
 
 class _UsdRaise(Value):
     from_: Annotated[float, Field(ge=0, allow_inf_nan=False)] = Field(alias="from")
-    to: Annotated[float, Field(ge=0, allow_inf_nan=False)]      # D633
+    to: Annotated[float, Field(ge=0, allow_inf_nan=False)]      # D634
 
 
 class RunSay(_Event):
@@ -1007,7 +1007,7 @@ class RunSay(_Event):
     pause: Annotated[str, StringConstraints(max_length=80)] | None = None
     questions: Annotated[list[JsonObject], Field(max_length=50)] | None = None
     next: Annotated[str, StringConstraints(max_length=80)] | None = None
-    usd_raise: _UsdRaise | None = None      # D633: a dollar raise the Requester approved in the run
+    usd_raise: _UsdRaise | None = None      # D634: a dollar raise the Requester approved in the run
 
 
 class _TaskInfo(Value):

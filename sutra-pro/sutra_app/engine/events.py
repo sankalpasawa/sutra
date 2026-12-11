@@ -187,11 +187,11 @@ def say_event(*, id: int, who: str, text: str, to_user: bool = False, act: Optio
                               "to_user": _bool("to_user", to_user), "act": _text("act", act, nullable=True),
                               "pause": _text("pause", pause, nullable=True), "questions": questions,
                               "next": _text("next", next, nullable=True),
-                              **({"usd_raise": _usd_raise(usd_raise)} if usd_raise is not None else {})})      # D633: only on a raise, so other lines keep their bytes
+                              **({"usd_raise": _usd_raise(usd_raise)} if usd_raise is not None else {})})      # D634: only on a raise, so other lines keep their bytes
 
 
 def _usd_raise(value: Any) -> dict:
-    """D633: an approved dollar raise, {"from": dollars, "to": more dollars}, so the host can raise a project's own limit by the same amount."""
+    """D634: an approved dollar raise, {"from": dollars, "to": more dollars}, so the host can raise a project's own limit by the same amount."""
     if not isinstance(value, Mapping) or set(value) != {"from", "to"} \
             or not all(isinstance(value[k], (int, float)) and not isinstance(value[k], bool) and value[k] >= 0 for k in ("from", "to")) \
             or value["to"] <= value["from"]:

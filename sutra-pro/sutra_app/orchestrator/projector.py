@@ -316,7 +316,7 @@ class Projector:
 
     @staticmethod
     def _raise_project_usd(batch: _Batch, add: float) -> None:
-        """D633 (SUT-79): a raise the Requester approved in a project's step raises the project's own dollars (`budget_usd`, the one figure the
+        """D634 (SUT-79): a raise the Requester approved in a project's step raises the project's own dollars (`budget_usd`, the one figure the
         Conductor and every step's call cap read) by the same amount. Once per say line: a replayed line returns before this. A project with no
         dollar limit of its own keeps none."""
         tx = batch.tx

@@ -1,4 +1,4 @@
-"""D633 (SUT-79): one figure for a project's dollars. A raise the Requester approves inside a step's run raises the project's own limit
+"""D634 (SUT-79): one figure for a project's dollars. A raise the Requester approves inside a step's run raises the project's own limit
 (`projects.budget_usd`, what the Conductor stops on and every step's call cap reads) by the same amount, so the run goes on."""
 import pytest
 from orchestrator.projects_rig import PRig  # noqa: F401
@@ -34,7 +34,7 @@ def raised(rig, task_id, say_id, old, new):
     rig.t.drain(task_id)
 
 
-def test_d633_a_raise_past_the_project_limit_keeps_the_run_going(rig):
+def test_d634_a_raise_past_the_project_limit_keeps_the_run_going(rig):
     project_id, tasks = running(rig)
     raised(rig, tasks["a1"], 7, 39.94, 59.94)      # the step started with the $39.94 the project had left; the owner approved +$20
     assert rig.project(project_id)["budget_usd"] == pytest.approx(60.0)
@@ -46,7 +46,7 @@ def test_d633_a_raise_past_the_project_limit_keeps_the_run_going(rig):
     assert rig.t.run(rig.projects.tick(now=BASE + 20))["stopped"] == [project_id]
 
 
-def test_d633_a_project_with_no_dollar_limit_keeps_none_and_a_bad_raise_is_refused(rig):
+def test_d634_a_project_with_no_dollar_limit_keeps_none_and_a_bad_raise_is_refused(rig):
     project_id, tasks = running(rig)
     rig.sql("UPDATE projects SET budget_usd = NULL WHERE id = ?", project_id)
     raised(rig, tasks["a1"], 8, 10.0, 30.0)

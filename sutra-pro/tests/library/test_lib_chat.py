@@ -33,8 +33,8 @@ SYNC4_ADDED = {"judge", "auto_label"}
 SYNC6_ADDED = {"humans_only", "run_template", "content_door"}
 # J2 dee83d5c (sync 7): the workflows Coordination named ready now, and a planned real run's question
 SYNC7_ADDED = {"ready_now", "real_run"}
-# D633 (P157, SUT-79): an approved dollar raise carries its amounts, so the host raises a project's own dollars too
-D633_ADDED = {"usd_raise"}
+# D634 (P157, SUT-79): an approved dollar raise carries its amounts, so the host raises a project's own dollars too
+D634_ADDED = {"usd_raise"}
 
 USER_LINE = {"id": 1, "t": "12:48:35", "who": "user", "step": 0,
              "text": "A one-page website for Brew Lab, a small specialty coffee shop in Indiranagar, Bengaluru."}
@@ -69,7 +69,7 @@ def deep(levels: int):
 # ---- MessageMeta --------------------------------------------------------------------------------------------------
 
 def test_the_key_set_is_the_design_list_plus_what_the_scan_of_j2_found_since():
-    assert set(META_KEYS) == SECTION_10 | SCAN_ADDED | SYNC4_ADDED | SYNC6_ADDED | SYNC7_ADDED | D633_ADDED
+    assert set(META_KEYS) == SECTION_10 | SCAN_ADDED | SYNC4_ADDED | SYNC6_ADDED | SYNC7_ADDED | D634_ADDED
     assert len(META_KEYS) == len(set(META_KEYS)) == 68
     assert set(MessageMeta.model_fields) == set(META_KEYS)
 

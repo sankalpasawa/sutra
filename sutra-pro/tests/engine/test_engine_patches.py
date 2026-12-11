@@ -1894,7 +1894,7 @@ def test_p26_no_cap_unless_set(usd_j2, tmp_path):
 
 
 def test_p157_an_approved_raise_is_posted_with_its_amounts_so_the_host_raises_the_project_too(usd_j2, tmp_path):
-    """D633 (SUT-79): the raise's line carries {from, to}; the host's say event and the projector read it, never the words."""
+    """D634 (SUT-79): the raise's line carries {from, to}; the host's say event and the projector read it, never the words."""
     run = usd_run(usd_j2, tmp_path)
     run._usd_add(20, "Add $20")
     line = run.chat[-1]
