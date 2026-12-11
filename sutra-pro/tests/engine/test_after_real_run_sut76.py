@@ -1,4 +1,4 @@
-"""SUT-76 (D629, P153): a workflow that builds from the real run's output ("after_real_run": true) waits for the real run instead of
+"""SUT-76 (D630, P153): a workflow that builds from the real run's output ("after_real_run": true) waits for the real run instead of
 holding it up. Made-up run and program: no network, no model, no real run's files."""
 import json
 from pathlib import Path
@@ -27,7 +27,7 @@ def _with_profile(run):
     return run
 
 
-def test_d629_the_validator_accepts_after_real_run_only_with_a_real_run_to_wait_for(folder_run):
+def test_d630_the_validator_accepts_after_real_run_only_with_a_real_run_to_wait_for(folder_run):
     run = _with_profile(folder_run())      # W-1 only: no real run planned
     _, refused, _ = run._register([_profile_row(folder_run.real, dependencies=[])])
     assert refused and "no real run" in json.dumps(refused), "nothing to wait for"
@@ -38,7 +38,7 @@ def test_d629_the_validator_accepts_after_real_run_only_with_a_real_run_to_wait_
     assert not refused and reg[0]["after_real_run"] is True, "needs_real_data is no refusal: it reads the real run's output"
 
 
-def test_d629_a_run_reaches_the_real_run_then_builds_what_needs_its_output_then_ends_done(folder_run, j2ft, monkeypatch):
+def test_d630_a_run_reaches_the_real_run_then_builds_what_needs_its_output_then_ends_done(folder_run, j2ft, monkeypatch):
     """Pulse_slack_14: W-20 (DESIGN.md from the real data profile) was held to the end, its item failed, and the real run waited for it."""
     run = _with_profile(checked_run(folder_run))
     run.cycle, run.agent_turns["coordination"] = 1, 1
