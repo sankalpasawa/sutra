@@ -1,0 +1,20 @@
+{
+  "schema": "workflow-template/1",
+  "files": [{
+    "path": "research.md",
+    "format": "markdown",
+    "rules": [
+      {"rule": "heading", "text": "R-1: *", "level": 2, "from": "research"},
+      {"rule": "block", "starts": "**Question.**", "within": "R-1: *", "from": "done_test"},
+      {"rule": "table", "within": "Sources*", "columns": ["#", "Owner", "Page"], "min_rows": 3, "from": "research"},
+      {"rule": "values_cover", "column": "Owner", "values": ["Google", "Slack", "Microsoft"], "within": "Sources*", "from": "approach"},
+      {"rule": "urls", "within": "Sources*", "domains": ["developers.google.com", "docs.slack.dev", "api.slack.com", "learn.microsoft.com"], "opened_this_run": true, "from": "done_test"},
+      {"rule": "contains_all", "within": "Findings", "values": ["delegation", "JWT", "history", "quota", "scope", "conversations.replies", "lookupByEmail", "StartWhenAvailable"], "from": "done_test"},
+      {"rule": "heading", "text": "What changes in the plan", "level": 3, "min_lines": 1, "from": "done_test"},
+      {"rule": "contains_none", "values": ["-----BEGIN PRIVATE KEY", "xoxb-"], "from": "goal"},
+      {"rule": "heading", "text": "Sources*", "level": 3, "from": "research"},
+      {"rule": "heading", "text": "Findings", "level": 3, "from": "done_test"}
+    ]
+  }],
+  "unchecked": []
+}
