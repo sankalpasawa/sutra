@@ -4807,3 +4807,19 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Schema: `docs/schemas/run_message.v1.json` regenerated (`usd_raise`).
 - Numbering: P152 and D628 are named by the template-per-workflow plan on main; the open pull requests for SUT-76, SUT-81, SUT-77 and SUT-80 take P153 to P156 and D630 to D633.
 - Diagram: band DEPARTMENT RUNTIME; label "a raise in a step raises the project's dollars too (P157)".
+
+## D635 — The dollar question reads a bare number as dollars, says the raise back, and a project step's options name dollars (P158)
+- Sources: SUT-82. Run j2-20261210-102005-82b0 (a project step) showed three gaps. The Requester answered "80", which was not read as dollars, and the run waited about 4 minutes for an answer it could read. The budget box did not say the amount is added to the limit. The option said "[adds 20 work credits]" for what was a $20 raise, and credits then went from 100 to 133.
+- Decided: P158 plus a React change:
+  - (1) `stated_usd` reads a bare number ("80", "+20", "12.50", "1,000") as dollars, since the question is asked in dollars. A single digit 1 to 9 stays an option's number (ONLY_PICK), as before.
+  - (2) `_usd_add` says every approved raise back to the Requester: "Adding $80: new limit $X (API price)."
+  - (3) A project step runs with J2_STEP_USD and no J2_USD_BUDGET (D489). Its question now names its amounts in dollars, like a run's: the option's `[adds $Z]` tail and the "So far" line. Before, the option said work credits while the raise applied dollars, which buy credits at the run's own rate. The card's dollar box reads that tail, so a step's question now gets the box too.
+  - (4) The box's note says "Added to the current limit".
+- Why: the Requester answered in the unit they were asked in. A wait for "$80" instead of "80" costs minutes for nothing. An option should name what it applies.
+- Rejected: reading a single digit as dollars (it is an option's number on every card and in Decide for me); a model call to read the answer (P51 reads it by code).
+- Tests:
+  - New: `tests/engine/test_budget_answer_sut82.py` (bare numbers, and a single digit stays an option; a step's option names dollars; a typed "80" is added and said back with the new limit).
+  - `webui/src/__tests__/attention-budget-raise.test.tsx` (the box's note).
+  - `tests/engine/test_engine_vendor.py` (the patch list).
+- Numbering: P152 and D628 are named by the template-per-workflow plan on main. The open pull requests for SUT-76, -81, -77, -80 and -79 take P153 to P157 and D630 to D634.
+- Diagram: band DEPARTMENT RUNTIME; label "a bare number is dollars; the raise is said back (P158)".

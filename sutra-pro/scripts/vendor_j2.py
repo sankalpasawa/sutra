@@ -14176,6 +14176,55 @@ P157_EDITS = (      # D634: an approved raise is posted with its amounts, so the
 
 )
 # END P157_EDITS
+# BEGIN P158_EDITS
+P158_EDITS = (      # D635: a bare number is dollars, the raise is said back, a step's options name dollars (SUT-82)
+    Over('P158', 'j2.py', r'''
+def stated_usd(text):
+''',
+         r'''
+_BARE_USD = re.compile(r"\s*\+?\s*(\d[\d,]*(?:\.\d{1,2})?)\s*")      # P158 (D635): "80", "+20", "12.50": an amount with no unit
+
+
+def stated_usd(text):
+'''),
+    Over('P158', 'j2.py', r'''    """P51 (D467): the dollars of an answer that says nothing but an amount ("$12.50", "10 dollars", a card's "Add $10 and keep going"),
+    else None: an amount inside a longer answer ("no, don't add $3") is for the Requester to say again, never for a model to read."""
+    return parse_usd(text) if USD_RAISE_TEXT.fullmatch(text or "") or _USD.fullmatch((text or "").strip()) else None
+''',
+         r'''    """P51 (D467): the dollars of an answer that says nothing but an amount ("$12.50", "10 dollars", a card's "Add $10 and keep going"),
+    else None: an amount inside a longer answer ("no, don't add $3") is for the Requester to say again, never for a model to read.
+    P158 (D635): a bare number ("80") is dollars too, asked in dollars as it is; a single digit 1 to 9 stays an option's number (ONLY_PICK)."""
+    bare = _BARE_USD.fullmatch(text or "")
+    if bare and not ONLY_PICK.fullmatch(text or ""):
+        return float(bare[1].replace(",", ""))
+    return parse_usd(text) if USD_RAISE_TEXT.fullmatch(text or "") or _USD.fullmatch((text or "").strip()) else None
+'''),
+    Over('P158', 'j2.py', r'''        add = q["budget"][j - 1] if q.get("budget") else 0
+        return f"\n   Option {j}: {o}" + ((f" [adds {fmt_usd(add)}]" if USD_BUDGET else f" [adds {add} work credits]") if add else "")
+    if options_only:
+''',
+         r'''        add = q["budget"][j - 1] if q.get("budget") else 0
+        return f"\n   Option {j}: {o}" + ((f" [adds {fmt_usd(add)}]" if USD_BUDGET or STEP_USD else f" [adds {add} work credits]") if add else "")      # P158 (D635): a project step's are dollars too
+    if options_only:
+'''),
+    Over('P158', 'j2.py', r'''        "So far: 100 + 30 = 130 work credits approved." (the start alone when nothing was added yet)."""
+        if USD_BUDGET:
+            return self._usd_so_far()      # P26 (D422): in dollar mode the approved total is in dollars
+''',
+         r'''        "So far: 100 + 30 = 130 work credits approved." (the start alone when nothing was added yet)."""
+        if USD_BUDGET or STEP_USD:      # P158 (D635): a project step's too
+            return self._usd_so_far()      # P26 (D422): in dollar mode the approved total is in dollars
+'''),
+    Over('P158', 'j2.py', r'''                  usd_raise={"from": old, "to": new})      # P157 (D634): the host raises a project's own dollars by the same amount
+        rate = rate or self._usd_rate()
+''',
+         r'''                  usd_raise={"from": old, "to": new})      # P157 (D634): the host raises a project's own dollars by the same amount
+        self.post("identity", f"Adding {fmt_usd(new - old)}: new limit {fmt_usd(new)} (API price).", to_user=True, shaped=True)      # P158 (D635): said back
+        rate = rate or self._usd_rate()
+''', supersedes=("P157",)),
+
+)
+# END P158_EDITS
 
 TEMPLATE_EDITS = (      # D628: Adaptation writes a template for every workflow; code lints it and the judge asks TP1 and TP2 (P152)
     Over("P152", "j2_realization.py", r'''from . import j2_types
@@ -14863,7 +14912,7 @@ from . import wf_template, file_shape      # P152 (D628): Sutra's own modules, t
 # END TEMPLATE_EDITS
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
     "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",
@@ -14871,6 +14920,7 @@ PATCH_NOTES = {
     "P155": "(D632, SUT-77; amends D594; prompt-changing per D249: a tools builder's task on a form with a runner) a builder's `blocked: true` while attempts are left (`MAX_CHECK_ATTEMPTS`, the call limit) is a failed attempt: code publishes and checks what is there and sends the next attempt `you answered blocked (...)` with the failing checks; only on the last attempt does P107 park it. The tools builder's task gains `SCRIPT_MACHINE_PATH_RULE` (no machine path written unless THIS COMPUTER names it; resolve it when the program is installed or started) and `_machine_facts()` (each interpreter `runenv.interpreters` resolves, with its version from `runenv.describe`). `_how_pick` passes `fix` to `model_choice.pick` for a workflow that fixes or revises another, names fixes, or is on its second call or later: a model in `never_fix_on` (Sutra's own model_choice.json: haiku) gives way to its backup",
     "P156": "(D633, SUT-80; amends D601, D246 for a row's own real-run item, D488; prompt-changing per D249: Adaptation's atom rules on a form with a runner gain `REAL_RUN_FORM_RULE`) `_form_fixes` sets three fields itself before any rule reads them, each an `_autofix` row and one system line: a real run whose program can post gets `sends: true`; a command `python_command` can start with the runner without changing what runs (a shell's `-c \"python ...\"`, a shell given a .py script, a .py script alone) is rewritten; a real-run row's own covers lose the items its real run checks. A row refused only because a row it depends on was refused for a rule an edit settles (`dead_root` not in NOT_EDITABLE) is held (`_hold_dependant`, `dep_held`), not refused; `_held_dependants` registers it once its dependencies are live (a chain in one go), and refuses it (`dependency_dropped`) when the next proposal does not send the root again; a change plan does not cut a held row. A real run's faults (command and folder, expect, checks, env, hosts, sends) come in one refusal under the first rule's key. summary.json gains `validator_rejections_by_rule`",
     "P157": "(D634, SUT-79) `_usd_add`'s line \"Budget raised on the Requester's approval\" carries `usd_raise: {from, to}`; the host's say event passes it on and the server raises the project's own dollars (`projects.budget_usd`) by the same amount, so a raise approved in a project's step is not stopped by the project's older limit",
+    "P158": "(D635, SUT-82) `stated_usd` reads a bare number (\"80\", \"+20\", \"12.50\") as dollars; a single digit 1 to 9 stays an option's number (ONLY_PICK). `_usd_add` says every approved raise back to the Requester: \"Adding $80: new limit $X (API price).\" A project step (J2_STEP_USD, no J2_USD_BUDGET) names its question's amounts in dollars: the option's `[adds $Z]` tail and the \"So far\" line, never work credits",
     "P1": P1_NOTE,
     "P2": "role files: `J2_DIR` (j2.py), `AGENTS` (j2_realization.py) and `AGENTS_DIR` (j2_types.py: a page type's builder is a role file) are `J2_AGENTS_DIR` or the package copy `agents/j2/`; conditions, `artifacts/types.json` and `templates/` stay package-relative; `J2_RUNS_DIR`, `J2_MEMORY_FILE`, `J2_PLAYBOOK_FILE` and `J2_LIBRARY_DIR` were already environment-driven",
     "P3": "`J2Run.__init__(*, run_dir=None, run_id=None, hooks=None)`: the host names the run folder and id (the first `reset` takes them; `run_id` without `run_dir` is an error; default id = folder name without `j2-`, as before); `self.hooks` defaults to `NullHooks()`",

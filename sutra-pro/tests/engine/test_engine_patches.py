@@ -1900,7 +1900,7 @@ def test_p157_an_approved_raise_is_posted_with_its_amounts_so_the_host_raises_th
     """D634 (SUT-79): the raise's line carries {from, to}; the host's say event and the projector read it, never the words."""
     run = usd_run(usd_j2, tmp_path)
     run._usd_add(20, "Add $20")
-    line = run.chat[-1]
+    line = next(m for m in run.chat if m.get("usd_raise"))      # by its field, not its place: P158 (D635) says the raise back after it
     assert line["who"] == "system" and line["usd_raise"] == {"from": 20.0, "to": 40.0}, line
 
 
