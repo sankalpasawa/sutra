@@ -255,7 +255,7 @@ def test_rows_that_depend_on_a_dropped_real_data_row_are_refused_with_it_and_not
     left, (reg, refused, _) = drop_and_register(run, pulse_plan(real), monkeypatch)
     assert left == ["Build sort_files.py", "Write test_sort_files.py"], "the profiling row is dropped by the atom check"
     assert reg == [] and refused == [], "the program and its test depend on it: neither registers on a dead dependency"
-    assert sorted(run.dep_held) == sorted(left) and {h["root"] for h in run.dep_held.values()} == {"atoms_checked"}, run.dep_held      # D632 (P156): held, with the root's rule
+    assert sorted(run.dep_held) == sorted(left) and {h["root"] for h in run.dep_held.values()} == {"atoms_checked"}, run.dep_held      # D633 (P156): held, with the root's rule
     why = run.dep_held["Build sort_files.py"]["why"]
     assert "'Profile the real folder'" in why and "refused in this same proposal" in why and "real_run" in why, why
     assert not any(x["key"] == ["dependencies"] for x in run.rejections), "not the model-format error 'names no workflow of this run'"
@@ -546,7 +546,7 @@ def test_a_row_that_states_the_flag_and_is_refused_for_another_rule_is_remembere
     make, real = sort_run
     run = make()
     script = sort_proposals(real)[0]
-    flagged = {**script, "needs_real_data": True, "real_run": {**script["real_run"], "command": ["bash", "sort_files.sh", real]}}      # refused: it must start with python3 (D632: a shell script code cannot rewrite)
+    flagged = {**script, "needs_real_data": True, "real_run": {**script["real_run"], "command": ["bash", "sort_files.sh", real]}}      # refused: it must start with python3 (D633: a shell script code cannot rewrite)
     reg, refused, _ = run._register([flagged])
     assert reg == [] and refused and "must start with" in refused[0], refused
     assert [h["files"] for h in run.__dict__["real_data_refused"]] == [["sort_files.py"]], "remembered by its files, though the flag was not what refused it"
@@ -564,7 +564,7 @@ def test_a_row_that_does_not_state_the_flag_and_is_refused_is_not_remembered(sor
     script = sort_proposals(real)[0]
     for flag in (False, None, "true", 1):
         run.__dict__["real_data_refused"] = []
-        row = {**script, "real_run": {**script["real_run"], "command": ["bash", "sort_files.sh", real]}}      # D632: a shell script stays refused
+        row = {**script, "real_run": {**script["real_run"], "command": ["bash", "sort_files.sh", real]}}      # D633: a shell script stays refused
         row.pop("needs_real_data", None)
         if flag is not None:
             row["needs_real_data"] = flag
@@ -660,13 +660,13 @@ def test_what_the_atom_check_dropped_serves_the_registrations_of_its_reply_only(
     assert list(run.__dict__["atom_refused"]) == ["Profile the real folder"]
     run._agree(out["workflows"])
     held = [run.dep_held[n]["root"] for n in ("Build sort_files.py", "Write test_sort_files.py") if n in run.dep_held]
-    assert held == ["atoms_checked"] * 2, "the registrations of its own reply saw it (D632: held behind it)"
+    assert held == ["atoms_checked"] * 2, "the registrations of its own reply saw it (D633: held behind it)"
     assert run.__dict__["atom_refused"] == {}
     later = {**rows[1], "name": "Another program", "dependencies": ["Profile the real folder"], "real_run": None, "needs_real_data": False}
     run._register([later])
     assert next(x for x in run.rejections if x["workflow"] == "Another program")["key"] == ["dependencies"], \
         "a later registration, from another path, reads the dropped name as unknown"
-    assert run.rejections[-1]["key"][0] == "dependency_dropped" and not run.dep_held, "D632: the held rows end when their root is not sent again"
+    assert run.rejections[-1]["key"][0] == "dependency_dropped" and not run.dep_held, "D633: the held rows end when their root is not sent again"
 
 
 # ---- review r3 (D603): the survivors N24, N25, R30 and the nits B, C ------------------------------------------------------------

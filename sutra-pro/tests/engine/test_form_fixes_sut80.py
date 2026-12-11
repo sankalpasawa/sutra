@@ -1,4 +1,4 @@
-"""SUT-80 (D632, P156): the validator fixes three form fields itself and says so, holds the rows that depend on a refused one instead of
+"""SUT-80 (D633, P156): the validator fixes three form fields itself and says so, holds the rows that depend on a refused one instead of
 refusing them, reports every fault of a real run in one message, and the run summary counts refusals per rule. Made-up run and
 proposals: no network, no model."""
 import json
@@ -12,7 +12,7 @@ def _script(real, **rr):
     return {**p, "real_run": {**p["real_run"], **rr}}
 
 
-def test_d632_code_fixes_sends_the_command_and_covers_itself_and_says_so(sort_run):
+def test_d633_code_fixes_sends_the_command_and_covers_itself_and_says_so(sort_run):
     make, real = sort_run
     run = make()
     row = {**_script(real, sends=False, hosts=["slack.com"], command=["/bin/bash", "-c", f"python3 sort_files.py {real}"]),
@@ -27,7 +27,7 @@ def test_d632_code_fixes_sends_the_command_and_covers_itself_and_says_so(sort_ru
     assert len(said) == 1 and "sends: true" in said[0] and "out of covers" in said[0]
 
 
-def test_d632_a_shell_script_is_not_rewritten_and_every_fault_comes_in_one_message(sort_run):
+def test_d633_a_shell_script_is_not_rewritten_and_every_fault_comes_in_one_message(sort_run):
     make, real = sort_run
     run = make()
     row = _script(real, command=["/bin/bash", "install.sh"], hosts=["http://bad host/"], expect=None)
@@ -38,7 +38,7 @@ def test_d632_a_shell_script_is_not_rewritten_and_every_fault_comes_in_one_messa
     assert run.rejections[0]["key"][0] == "real_run", "the key is the first rule's, so P22's repeat rule reads it as before"
 
 
-def test_d632_a_dependant_of_a_refused_row_is_held_then_registers_when_its_root_does(sort_run):
+def test_d633_a_dependant_of_a_refused_row_is_held_then_registers_when_its_root_does(sort_run):
     make, real = sort_run
     run = make()
     script, test = sort_proposals(real)[:2]      # the test depends on "Build sort_files.py"
@@ -51,7 +51,7 @@ def test_d632_a_dependant_of_a_refused_row_is_held_then_registers_when_its_root_
     assert not run.dep_held
 
 
-def test_d632_a_held_dependant_is_refused_once_its_root_is_dropped(sort_run):
+def test_d633_a_held_dependant_is_refused_once_its_root_is_dropped(sort_run):
     make, real = sort_run
     run = make()
     script, test, notes = sort_proposals(real)
@@ -63,7 +63,7 @@ def test_d632_a_held_dependant_is_refused_once_its_root_is_dropped(sort_run):
     assert run.rejections[-1]["workflow"] == "Write test_sort_files.py" and "not sent again" in run.rejections[-1]["reason"]
 
 
-def test_d632_the_summary_counts_refusals_per_rule(sort_run):
+def test_d633_the_summary_counts_refusals_per_rule(sort_run):
     make, real = sort_run
     run = make()
     run._register([_script(real, expect=None)])

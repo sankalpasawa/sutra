@@ -532,7 +532,7 @@ REJECT_RULES = {
     "missing": set(), "sections": set(), "no_section": set(), "judge": set(), "inputs_first": set(), "cause_change": set(),
     "real_run": set(), "real_run_expect": set(), "real_run_env": set(), "real_run_hosts": set(), "real_run_sends": set(),
     "atoms_checked": set(), "corrected_check": set(), "unkeyed": set(), "real_data_build": set(),      # P126 (D603): reads its own row (and the run's form)
-    "dependency_dropped": set(),      # P156 (D632): a held row whose refused dependency the next proposal did not send again
+    "dependency_dropped": set(),      # P156 (D633): a held row whose refused dependency the next proposal did not send again
 }
 NOT_EDITABLE = {r for r, f in REJECT_RULES.items() if "money_or_scope" in f}
 BATCH_RULES = {r for r, f in REJECT_RULES.items() if "batch" in f}
@@ -3057,11 +3057,11 @@ def and_list(xs):
     return ", ".join(xs[:-1]) + " and " + xs[-1] if len(xs) > 1 else "".join(xs)
 
 
-SHELL_NAMES = ("sh", "bash", "zsh", "dash")      # P156 (D632)
+SHELL_NAMES = ("sh", "bash", "zsh", "dash")      # P156 (D633)
 
 
 def python_command(cmd, runner):
-    """P156 (D632, SUT-80): the same command started with the form's runner, when code can say so without changing what runs: a shell's
+    """P156 (D633, SUT-80): the same command started with the form's runner, when code can say so without changing what runs: a shell's
     `-c "python ... args"`, a shell given a .py script, or a .py script started by itself. None when it is not one of those (a shell
     script stays a fault: only its author can write it as a Python script). Reads the words only; nothing is run."""
     if not (runner and is_python(runner[:1]) and isinstance(cmd, list) and cmd and all(isinstance(x, str) for x in cmd)) or is_python(cmd):
@@ -3080,7 +3080,7 @@ def python_command(cmd, runner):
 
 REAL_RUN_FORM_RULE = ("\nREAL RUN FORM: real_run.command starts with the form's runner (python3) and names a Python script, never a shell "
                       "or a .sh script; a program that can post outward says \"sends\": true; an item in real_run checks is in no "
-                      "workflow's covers. Code fixes these three itself where it can, says so, and refuses only what it cannot fix.")      # P156 (D632)
+                      "workflow's covers. Code fixes these three itself where it can, says so, and refuses only what it cannot fix.")      # P156 (D633)
 
 
 def gap_list(gaps, title=None):
@@ -4726,7 +4726,7 @@ class J2Run:
                 self.ATOM_RULES += REAL_RUN_NET_RULE      # P46 (D452)
                 self.ATOM_RULES += REAL_RUN_SEND_RULE      # P69 (D488)
         self.ATOM_RULES += REAL_DATA_PLAN_RULE + (REAL_DATA_RUN_LINE if self.out.get("test_runner") else "")      # P126 (D603): every form
-        if llm.tools_on() and self.out.get("tools") and self.out.get("test_runner"):      # P156 (D632): where a real run can be planned
+        if llm.tools_on() and self.out.get("tools") and self.out.get("test_runner"):      # P156 (D633): where a real run can be planned
             self.ATOM_RULES += REAL_RUN_FORM_RULE
 
     def _begin_cycle(self, advance=True):
@@ -11417,7 +11417,7 @@ class J2Run:
         self.save("autofix.json", fixes)
 
     def _form_fixes(self, batch):
-        """P156 (D632, SUT-80): three form rules code applies itself instead of refusing the row (Pulse_slack_14: 4 of the 6 causes of 31
+        """P156 (D633, SUT-80): three form rules code applies itself instead of refusing the row (Pulse_slack_14: 4 of the 6 causes of 31
         refusals), each recorded (_autofix) and said in one line: a real run whose program can post says sends: true (code then asks the
         Requester before it sends, P69); a real_run command code can start with the form's runner without changing what runs
         (python_command); an item its own real run checks is taken out of the row's covers (P22's clash with another row is still a
@@ -11447,7 +11447,7 @@ class J2Run:
             self.post("system", "Code fixed the plan's form itself, no refusal: " + " | ".join(said) + ".")
 
     def _hold_dependant(self, w, name, dead, why, root, nth, refused_at):
-        """P156 (D632): a row refused only because a row it depends on was refused in this proposal is held, not refused: it registers once
+        """P156 (D633): a row refused only because a row it depends on was refused in this proposal is held, not refused: it registers once
         that row registers (_held_dependants), and is refused only if that row is dropped (not sent again in the next proposal). Rows that
         depend on it see it as refused (refused_at, refused_idents), so they are held behind it."""
         held = self.__dict__.setdefault("dep_held", {})
@@ -11459,7 +11459,7 @@ class J2Run:
                             "proposal. It registers once that is fixed and registers; it is refused only if that is dropped.")
 
     def _held_dependants(self, batch):
-        """P156 (D632): after a proposal is registered, each held row whose dependencies now name workflows of the run registers (its own
+        """P156 (D633): after a proposal is registered, each held row whose dependencies now name workflows of the run registers (its own
         rules are checked again), and one held from an earlier proposal whose refused dependency this proposal did not send again is refused
         (its root was dropped). Returns (registered, refused, defaults) of those."""
         held = self.__dict__.get("dep_held") or {}
@@ -11734,7 +11734,7 @@ class J2Run:
         if plan_ix:
             batch.sort(key=lambda x: plan_ix.get(x.get("name"), 10 ** 6))
         batch = deps_first(batch)      # P123 (D601): a refusal is known before the rows that depend on it are checked
-        self._form_fixes(batch)      # P156 (D632): the fields code can set right itself, before any rule reads them
+        self._form_fixes(batch)      # P156 (D633): the fields code can set right itself, before any rule reads them
         # P22 (D246): an item a real run checks is decided by the run's receipt. A proposal without a real run that covers
         # it is refused, not the real-run workflow (runs/j2-20261118-110800-0c75: "Write run_on_sort_me.md" covered item 3,
         # which the real run of "Build sort_files.py" checks, and the script was refused four times instead)
@@ -11816,7 +11816,7 @@ class J2Run:
                       else dead_why if dead      # P123 (D601): after every rule about the row itself, money and scope included
                       else (underpriced_why := self._underpriced(w, rc, covered)) if RATES      # P123 (D601): kept, for the key below
                       else None) or budget_why
-            if reason and dead and reason == dead_why and dead_root not in NOT_EDITABLE:      # P156 (D632): only what it depends on was refused, for a fault an edit settles: held
+            if reason and dead and reason == dead_why and dead_root not in NOT_EDITABLE:      # P156 (D633): only what it depends on was refused, for a fault an edit settles: held
                 self._hold_dependant(w, name, dead, dead_why, dead_root, nth, refused_at)
                 continue
             if reason:
@@ -11894,7 +11894,7 @@ class J2Run:
                 if isinstance(w["real_run"], dict) and (no := self._denied(w["real_run"])):
                     bad = [f"real_run {what} {f}: the Requester did not allow {p}, so the run does without it" for what, f, p in no] + bad
                     at_fields = [(what, f, True) for what, f, _ in no] + [x for x in at_fields if x[:2] not in [y[:2] for y in no]]
-                faults = []      # P156 (D632): every fault of the real run, in one refusal under the first one's key
+                faults = []      # P156 (D633): every fault of the real run, in one refusal under the first one's key
                 if bad:
                     self.unnamed[name] = [f for _, f, unnamed in at_fields if unnamed]
                     faults.append((("real_run", *sorted({x[0] for x in at_fields})), bad))      # key: P22 (D431)
@@ -11926,7 +11926,7 @@ class J2Run:
                     faults.append((("real_run_hosts",), bad))
                 if bad := real_run_send_problems(w["real_run"], [self._out_dir()]):      # P69 (D488): a program that posts says so
                     faults.append((("real_run_sends",), bad))
-                if faults:      # P156 (D632): one message with every fault and its fix, under the first rule's key
+                if faults:      # P156 (D633): one message with every fault and its fix, under the first rule's key
                     key = faults[0][0]
                     refused.append(self._reject(name, "; ".join(t for _, b in faults for t in b), key))
                     continue
@@ -11996,7 +11996,7 @@ class J2Run:
             # never resent it, and item 17 failed Audit).
             resend = c.get("resend") or []
             c["phase"], cut = "build", [n for n in c["allowed"] if n not in mine and n not in resend
-                                        and n not in (self.__dict__.get("dep_held") or {})]      # P156 (D632): a held row is not cut
+                                        and n not in (self.__dict__.get("dep_held") or {})]      # P156 (D633): a held row is not cut
             if resend:
                 self.changes[-1]["resend"] = list(resend)
                 self.save("change.json", self.changes)
@@ -12023,7 +12023,7 @@ class J2Run:
         self.register_no = getattr(self, "register_no", 0) + 1
         self.repeat_rejected = [x for x in self.repeat_rejected if x[0] not in {n for n, *_ in twice}] + twice
         self._real_data_remember([batch[i] for i in refused_at if batch[i].get("needs_real_data") is True])      # P126 (D603): a row that states the flag, refused for any rule, is remembered too (not only the atom check's)
-        more = self._held_dependants(batch)      # P156 (D632): what waited for a refused row registers now, or is refused with it
+        more = self._held_dependants(batch)      # P156 (D633): what waited for a refused row registers now, or is refused with it
         return registered + more[0], refused + more[1], defaults + more[2]
 
     def _cover_conflict(self, n, pos, batch, w, skip=()):
@@ -16308,7 +16308,7 @@ class J2Run:
                            "user_question": (c["user_question"] or {}).get("question"), "user_answer": c["user_answer"],
                            "outcome": c["outcome"]} for c in self.conflicts],
             "validator_rejections": self.rejections,
-            "validator_rejections_by_rule": {r: sum(1 for x in self.rejections if (rule_root(x.get("key")) or "unkeyed") == r)      # P156 (D632)
+            "validator_rejections_by_rule": {r: sum(1 for x in self.rejections if (rule_root(x.get("key")) or "unkeyed") == r)      # P156 (D633)
                                              for r in dict.fromkeys(rule_root(x.get("key")) or "unkeyed" for x in self.rejections
                                                                     if x.get("key") is not None)},
             "holds": [{"cycle": e["cycle"], "by": e["agent"], "detail": e["detail"]} for e in self.events

@@ -1378,7 +1378,7 @@ class RunSummary(Wire):
     questions_to_user: seq(Free, 200)
     conflicts: seq(SummaryConflict, 500)
     validator_rejections: seq(SummaryRejection, 1_000)
-    validator_rejections_by_rule: Optional[table(Count, 100)] = None      # P156 (D632): refusals per rule
+    validator_rejections_by_rule: Optional[table(Count, 100)] = None      # P156 (D633): refusals per rule
     holds: seq(SummaryHold, 500)
     audits: seq(SummaryAudit, 200)
     site_versions: Count
