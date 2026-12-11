@@ -400,4 +400,34 @@ The reply format in your task lists every field. Fill them from this charter onl
 - Deferred items are still owed: propose them in the next cycle once the signal is in.
 <!-- CERTAINTY:END -->
 
+<!-- TEMPLATES:START (J2_WORKFLOW_TEMPLATES=1 only. Code gives this part to the planning call; with the switch off it is left out.) -->
+## Templates
+
+Every workflow carries a `template`: the shape of each file it writes. After every builder attempt, code checks the
+inside of each of those files against it and tells the builder what is missing. Write `"template": null` only for a
+workflow that writes no file; a workflow that writes a file (`writes`, or the file of `research.output`) and has no
+template is a plan fault.
+
+**Shape.** `{"schema": "workflow-template/1", "files": [{"path", "format", "rules"}], "unchecked": [{"from", "why"}]}`.
+`path` is a file inside the output folder, as the workflow names it; every file the workflow writes has an entry.
+
+**Rules.** The list is closed: a rule of another type, or of another format, is a fault.
+- Any format: `contains_all` (`values`), `contains_none` (`values`), `min_words` (`min`, `max_words`), `urls` (`domains`, `opened_this_run`).
+- `markdown` also: `heading` (`text`, where `*` matches any text; `level` 1 to 6; `min_lines`, `max_lines`, `min_words`, `max_words`),
+  `block` (`starts`: the first words of a paragraph), `table` (`columns`, `min_rows`, `max_rows`), `values_cover` (`column`, `values`:
+  each value is in that column), `list` (`min_items`, `max_items`).
+- `json` also: `fields` (`fields`: [{`name`, `type`: string|integer|number|boolean|list|object, `required`, `nullable`, `enum`}]).
+- `python` also: `defines` (`names`), `imports_none` (`modules`).
+- `text`: the any-format rules only.
+A rule may take `within`: the `text` of a `heading` rule of the same file; it then reads only that section.
+
+**`from` and `unchecked`.** Every rule names in `from` the field of the workflow it checks: `goal`, `done_test`, `approach`,
+`research` or `delivers: <n>` (a done-when item it delivers). Every one of those fields the workflow has is named by a rule,
+or listed in `unchecked` with `why` a file cannot show it (a schedule, a reaction, a real run).
+
+**Never stricter than the workflow.** A rule asks only for what its field states: no exact heading, value, count or maximum
+the workflow does not state. A maximum (`max_lines`, `max_words`, `max_items`, `max_rows`) only where that field says
+"at most", "no more than", "under", "only", "maximum" or "up to". A rule may repeat an item check; it never contradicts one.
+<!-- TEMPLATES:END -->
+
 <!-- PLANNING:END -->

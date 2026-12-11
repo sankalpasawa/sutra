@@ -234,7 +234,8 @@ J2_DEFAULTS = {
     "memory_test_lessons": False,     # :2848 == "1"
     "workspace": "auto",              # D127: Sutra's own, not J2's: the workspace capability
     "builder_timeout": 600,           # J2 sync 5: j2.py `float(os.environ.get("J2_BUILDER_TIMEOUT") or 600)`: seconds one builder AI call may take, 0 = no limit
-    "parallel_builders": 1,           # D626 (P150): one builder at a time unless the owner raises it; j2.py reads it through waves.cap()
+    "parallel_builders": 3,           # D626 (P150), D629: three builders at a time by default (the engine alone, unset, is one); j2.py reads it through waves.cap()
+    "workflow_templates": False,      # D628 (P152): off until the owner turns it on; j2.py and j2_realization.py read it through wf_template.on()
     "decide_for_me": False,           # J2 sync 4: j2.py `os.getenv("J2_DECIDE_FOR_ME") == "1"`: the Simple view's switch is off until it is turned on
     "reviewer": True,                 # J2 sync 6 (D179): the host's, J2 has no switch; on is J2's behaviour (the reviewer always ran)
     "reviewer_wait": 120.0,           # J2 sync 6 (D179): seconds the host waits for the reviewer thread; the host's own
@@ -247,7 +248,7 @@ J2_DEFAULTS = {
 def test_engine_settings_default_to_j2s_values():
     assert EngineSettings().model_dump() == J2_DEFAULTS
     assert list(EngineSettings.model_fields) == list(J2_DEFAULTS)
-    assert len(J2_DEFAULTS) == 43
+    assert len(J2_DEFAULTS) == 44
 
 
 def test_the_flags_that_are_on_in_j2_are_on_and_the_others_off():
@@ -322,7 +323,7 @@ def test_the_twelve_locked_fields():
 
 def test_editable_is_everything_else_in_field_order():
     assert EDITABLE_FIELDS == tuple(f for f in EngineSettings.model_fields if f not in LOCKED_FIELDS)
-    assert len(EDITABLE_FIELDS) == 31 and not set(EDITABLE_FIELDS) & set(LOCKED_FIELDS)
+    assert len(EDITABLE_FIELDS) == 32 and not set(EDITABLE_FIELDS) & set(LOCKED_FIELDS)
     assert SETTINGS_SCHEMA == "engine-settings/1"
 
 
@@ -338,7 +339,7 @@ J2_VARIABLES = {     # engine.md 4.4: the J2 variables that become fields
     "test_slack_target": "J2_TEST_SLACK_TARGET", "tap_min": "J2_TAP_MIN", "chrome": "J2_CHROME",
     "force_audit_fail": "J2_FORCE_AUDIT_FAIL", "force_audit_note": "J2_FORCE_AUDIT_NOTE", "force_question": "J2_FORCE_QUESTION",
     "memory_test_lessons": "J2_MEMORY_TEST_LESSONS", "workspace": "J2_WORKSPACE", "builder_timeout": "J2_BUILDER_TIMEOUT",
-    "parallel_builders": "J2_PARALLEL_BUILDERS",
+    "parallel_builders": "J2_PARALLEL_BUILDERS", "workflow_templates": "J2_WORKFLOW_TEMPLATES",
     "decide_for_me": "J2_DECIDE_FOR_ME", "run_templates": "J2_RUN_TEMPLATES", "auto_reuse": "J2_AUTO_REUSE",
     "reviewer": "J2_REVIEWER", "reviewer_wait": "J2_REVIEWER_WAIT",
     "agent_tools": "J2_AGENT_TOOLS", "sandbox": "J2_SANDBOX", "keep_sessions": "SUTRA_KEEP_SESSIONS"}      # keep_sessions (D565) is the app's own switch: its variable is not J2_*
@@ -352,7 +353,7 @@ NON_DEFAULT = dict(output="prd", fixes=1, budget=250, budget_cap=400, usd_budget
                    max_turns=9, chat_full_chars=1000, delay=0.5, rates=False, slim=False, memory=False, realization=False, change=True,
                    board=True, artifact_schema=True, template_library=True, send_mode="mock", send_cap=0, milestone_emails=True,
                    test_email="me@example.com", test_slack_target="#tests", tap_min=48, chrome="/opt/chrome", force_audit_fail=2,
-                   force_audit_note="forced", force_question="why?", memory_test_lessons=True, workspace="off", builder_timeout=30.0, parallel_builders=3,
+                   force_audit_note="forced", force_question="why?", memory_test_lessons=True, workspace="off", builder_timeout=30.0, parallel_builders=2, workflow_templates=True,
                    decide_for_me=True, run_templates=True, auto_reuse=True, reviewer=False, reviewer_wait=7.5,
                    agent_tools=False, sandbox=True, keep_sessions=True)
 
@@ -366,7 +367,7 @@ def test_to_env_of_the_defaults_leaves_out_the_empty_values():
                    "J2_DELAY": "0.0", "J2_RATES": "1", "J2_SLIM": "1", "J2_MEMORY": "1", "J2_REALIZATION": "1", "J2_CHANGE": "0",
                    "J2_BOARD": "0", "J2_ARTIFACT_SCHEMA": "0", "J2_TEMPLATE_LIBRARY": "0", "J2_SEND_MODE": "dry-run",
                    "J2_SEND_CAP": "10", "J2_MILESTONE_EMAILS": "0", "J2_TAP_MIN": "44", "J2_FORCE_AUDIT_FAIL": "0",
-                   "J2_MEMORY_TEST_LESSONS": "0", "J2_WORKSPACE": "auto", "J2_BUILDER_TIMEOUT": "600", "J2_PARALLEL_BUILDERS": "1", "J2_DECIDE_FOR_ME": "0",
+                   "J2_MEMORY_TEST_LESSONS": "0", "J2_WORKSPACE": "auto", "J2_BUILDER_TIMEOUT": "600", "J2_PARALLEL_BUILDERS": "3", "J2_WORKFLOW_TEMPLATES": "0", "J2_DECIDE_FOR_ME": "0",
                    "J2_RUN_TEMPLATES": "0", "J2_AUTO_REUSE": "0", "J2_REVIEWER": "1", "J2_REVIEWER_WAIT": "120.0",
                    "SUTRA_KEEP_SESSIONS": "0"}
 
@@ -381,7 +382,7 @@ def test_to_env_for_every_field():
                    "J2_SEND_MODE": "mock", "J2_SEND_CAP": "0", "J2_MILESTONE_EMAILS": "1", "J2_TEST_EMAIL": "me@example.com",
                    "J2_TEST_SLACK_TARGET": "#tests", "J2_TAP_MIN": "48", "J2_CHROME": "/opt/chrome", "J2_FORCE_AUDIT_FAIL": "2",
                    "J2_FORCE_AUDIT_NOTE": "forced", "J2_FORCE_QUESTION": "why?", "J2_MEMORY_TEST_LESSONS": "1",
-                   "J2_WORKSPACE": "off", "J2_BUILDER_TIMEOUT": "30.0", "J2_PARALLEL_BUILDERS": "3", "J2_DECIDE_FOR_ME": "1",
+                   "J2_WORKSPACE": "off", "J2_BUILDER_TIMEOUT": "30.0", "J2_PARALLEL_BUILDERS": "2", "J2_WORKFLOW_TEMPLATES": "1", "J2_DECIDE_FOR_ME": "1",
                    "J2_RUN_TEMPLATES": "1", "J2_AUTO_REUSE": "1", "J2_REVIEWER": "0", "J2_REVIEWER_WAIT": "7.5",
                    "J2_AGENT_TOOLS": "0", "J2_SANDBOX": "1", "SUTRA_KEEP_SESSIONS": "1"}
 
@@ -728,7 +729,7 @@ def test_the_reuse_flags_and_the_reviewer_pair_read_the_environment_the_files_an
 def test_the_two_run_template_keys_are_task_only_and_layered_ignores_them():
     got = EngineSettings.layered({}, None, None, {"J2_RUN_TEMPLATE": "thread-boutique-website", "J2_RUN_TEMPLATE_WORKFLOWS": "all", "J2_BUDGET": "7"})
     assert got.budget == 7 and got == EngineSettings(budget=7), "the two keys change no setting"
-    assert not any("TEMPLATE" in env for env in got.to_env() if env not in ("J2_RUN_TEMPLATES", "J2_TEMPLATE_LIBRARY"))
+    assert not any("TEMPLATE" in env for env in got.to_env() if env not in ("J2_RUN_TEMPLATES", "J2_TEMPLATE_LIBRARY", "J2_WORKFLOW_TEMPLATES"))
     spec = task(settings={"J2_RUN_TEMPLATE": "thread-boutique-website", "J2_RUN_TEMPLATE_WORKFLOWS": "w1,w2"})
     assert spec.settings["J2_RUN_TEMPLATE"] == "thread-boutique-website" and spec.dropped_settings == ()
 

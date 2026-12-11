@@ -17,7 +17,7 @@ and a file that is neither in the catalogue nor in `UNCHECKED` is rejected too.
 Files that have a closed model elsewhere in the library are checked as that model. The rest are small payloads registered
 HERE (`receipt`, `call_log`, `condition_result`, `artifact_data`, `chain_row`, `run_file.object`, `run_file.list`): they have no
 other home, and the catalogue is the only reader. `run_file.*` is bounded open JSON, for the J2 files whose keys no
-package has modelled yet (documents.json, sections.json, stage-*.json, report.json, change.json).
+package has modelled yet (documents.json, sections.json, stage-*.json, report.json, change.json, workflow_templates/<wid>.json).
 
 Importing this module imports the whole library, so the registry is complete when the engine process (which imports only
 this module) starts checking.
@@ -117,6 +117,10 @@ class Receipt(Value):
     template_version: Optional[Annotated[int, Field(ge=1, le=999_999)]] = None
     template_route: Optional[JsonObject] = None
     rules: Optional[Annotated[list[JsonObject], Field(max_length=200)]] = None
+    # a re-run of an atom's checks after Adaptation corrected them (J2 `_adaptation_atom_failed`) says so
+    recheck: Optional[Annotated[str, StringConstraints(max_length=200)]] = None
+    # P152 (D628): a re-check of a templated file another workflow owns, made after this workflow's checks, names that template
+    shared: Optional[Annotated[str, StringConstraints(max_length=200)]] = None
 
     @model_validator(mode="after")
     def _one_shape(self) -> "Receipt":
@@ -440,6 +444,7 @@ ROUTES: Final[tuple[Route, ...]] = (
     _r("workflow_artifacts.jsonl", r"workflow_artifacts\.jsonl", "run_file.object", _p_run_object),   # P56 (D472): one line per passed output
     _r("input_cuts.json", r"input_cuts\.json", "run_file.list", _p_run_list),      # a builder input cut at the limit
     _r("graph.json", r"graph\.json", "run_file.object", _p_run_object),           # P149 (D626): the workflow graph and its waves
+    _r("workflow_templates/<wid>.json", r"workflow_templates/[A-Za-z0-9_-]+\.json", "run_file.object", _p_run_object),   # P152 (D628): a workflow's template
     *(_r(file, re.escape(file), family, _p_one(family)) for file, family in wire.WIRE_FILES.items()),
     # last, so every exact name above wins: a type's data file is `<type>.json` (the type is a name by shape, read from
     # J2's data, never listed here)

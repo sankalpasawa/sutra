@@ -136,6 +136,19 @@
       "default": null,
       "title": "Pass"
     },
+    "recheck": {
+      "anyOf": [
+        {
+          "maxLength": 200,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Recheck"
+    },
     "rules": {
       "anyOf": [
         {
@@ -154,6 +167,19 @@
       ],
       "default": null,
       "title": "Rules"
+    },
+    "shared": {
+      "anyOf": [
+        {
+          "maxLength": 200,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Shared"
     },
     "t": {
       "maxLength": 40,

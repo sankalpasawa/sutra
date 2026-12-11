@@ -507,3 +507,19 @@ def test_a_follow_up_with_auto_reuse_on_never_scores_the_run_templates_again(j2,
     say(fresh, BREW_LAB, timeout=120)
     assert len(scored) == 1, "the control: a first run does score them once, so the spy works"
     assert fresh.auto_pick and fresh.auto_pick.get("picked") is None
+
+
+def test_a_follow_up_keeps_the_workflow_templates(j2, source, new_run):
+    """P152 (D628): template state lives on disk only (workflow_templates/<wid>.json), so a follow-up must copy the folder or it
+    loses every template, its stored hashes and its blame."""
+    rec = {"workflow": "W-1", "version": 2, "seq": 3, "plan": "research", "sha": {"research.md": "0" * 64},
+           "template": {"schema": "workflow-template/1", "unchecked": [],
+                        "files": [{"path": "research.md", "format": "text", "rules": [{"rule": "min_words", "min": 1, "from": "goal"}]}]}}
+    (source / "workflow_templates").mkdir()
+    (source / "workflow_templates" / "W-1.json").write_text(json.dumps(rec), encoding="utf-8")
+    follow = new_run()
+    info = follow.rehydrate(source)
+    assert "workflow_templates/W-1.json" in tree_sha(Path(follow.dir)) and info["files"] >= 1
+    got = follow._tpl_records()
+    assert list(got) == ["research.md"] and (got["research.md"]["wid"], got["research.md"]["version"], got["research.md"]["seq"]) == ("W-1", 2, 3)
+    assert got["research.md"]["sha"] == "0" * 64
