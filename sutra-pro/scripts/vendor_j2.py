@@ -13557,14 +13557,14 @@ MOCK_STYLE = {"palette": {"primary": "#1f5f8b", "secondary": "#e8eef3", "accent"
 )
 # END STYLE_EDITS
 # BEGIN P155_EDITS
-P155_EDITS = (      # D631: blocked is a failed attempt; builders get the computer's pythons (SUT-77)
+P155_EDITS = (      # D632: blocked is a failed attempt; builders get the computer's pythons (SUT-77)
     Over('P155', 'j2.py', r'''                      "part of that real run, never a workflow of its own, and what only the real data can show is decided by it.")
 SCRIPT_SAMPLE_DATA_RULE = (" Test the code on made-up sample input you write in your folder; do not read the Requester's accounts, keys or "
 ''',
          r'''                      "part of that real run, never a workflow of its own, and what only the real data can show is decided by it.")
 SCRIPT_MACHINE_PATH_RULE = (" Never write a path of this computer (an interpreter, a tool, a folder outside yours) into a file unless "
                             "THIS COMPUTER below names it; where the program needs one, find it when the program is installed or "
-                            "started (shutil.which, sys.executable), never a guess.")      # P155 (D631)
+                            "started (shutil.which, sys.executable), never a guess.")      # P155 (D632)
 SCRIPT_SAMPLE_DATA_RULE = (" Test the code on made-up sample input you write in your folder; do not read the Requester's accounts, keys or "
 ''', supersedes=('P126',)),
     Over('P155', 'j2.py', r'''            return None
@@ -13572,7 +13572,7 @@ SCRIPT_SAMPLE_DATA_RULE = (" Test the code on made-up sample input you write in 
 
 ''',
          r'''            return None
-        return model_choice.pick(w["how"], as_int(w.get("check_fails")),      # P155 (D631): a fix or a retry never on haiku
+        return model_choice.pick(w["how"], as_int(w.get("check_fails")),      # P155 (D632): a fix or a retry never on haiku
                                  fix=bool(w.get("fix_of") or w.get("revises") or w.get("fixes")) or as_int(w.get("calls_used")) > 1)
 
 ''', supersedes=('P89',)),
@@ -13581,7 +13581,7 @@ SCRIPT_SAMPLE_DATA_RULE = (" Test the code on made-up sample input you write in 
 ''',
          r'''
     def _machine_facts(self):
-        """P155 (D631): what code finds on this computer that a builder would otherwise guess: each Python interpreter the engine resolves
+        """P155 (D632): what code finds on this computer that a builder would otherwise guess: each Python interpreter the engine resolves
         (runenv.interpreters: J2_RUN_PYTHON, python3.x on PATH, the engine's own, the form's runner), with its version. Builders have no
         shell to look (SUT-55 is the long-term fix)."""
         found = [d for p in sorted(j2_runenv.interpreters(tuple((self.out or {}).get("test_runner") or ())[:1]))
@@ -13596,7 +13596,7 @@ SCRIPT_SAMPLE_DATA_RULE = (" Test the code on made-up sample input you write in 
                  + f"\nCHARTER: {json.dumps(self.goal or {}, ensure_ascii=False)}"
 ''',
          r'''                 + (SCRIPT_SAMPLE_DATA_RULE if runner else "")      # P126 (D603)
-                 + (SCRIPT_MACHINE_PATH_RULE + self._machine_facts() if runner else "")      # P155 (D631)
+                 + (SCRIPT_MACHINE_PATH_RULE + self._machine_facts() if runner else "")      # P155 (D632)
                  + f"\nCHARTER: {json.dumps(self.goal or {}, ensure_ascii=False)}"
 ''', supersedes=('P80',)),
     Over('P155', 'j2.py', r'''                if isinstance(r, dict) and r.get("blocked") is True:      # P107 (D594): the builder says a retry can't help; only the boolean counts
@@ -13604,9 +13604,9 @@ SCRIPT_SAMPLE_DATA_RULE = (" Test the code on made-up sample input you write in 
                 unmet = j2_runenv.bad_lines(j2_runenv.plan(cwd))      # P42 (D447)
 ''',
          r'''                if isinstance(r, dict) and r.get("blocked") is True:      # P107 (D594): the builder says a retry can't help; only the boolean counts
-                    if attempt >= MAX_CHECK_ATTEMPTS or w["calls_used"] >= max_calls + attempt:      # P155 (D631): its last attempt
+                    if attempt >= MAX_CHECK_ATTEMPTS or w["calls_used"] >= max_calls + attempt:      # P155 (D632): its last attempt
                         break
-                    text = self._out_text()      # P155 (D631): a failed attempt while attempts are left: its checks are run and sent back
+                    text = self._out_text()      # P155 (D632): a failed attempt while attempts are left: its checks are run and sent back
                     self._publish_out(text)
                     built = True
                     failed = self._run_checks(w, attempt, text, folder=cwd)
@@ -13624,7 +13624,7 @@ EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RU
          + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + P155_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627): over all of them
 
 PATCH_NOTES = {
-    "P155": "(D631, SUT-77; amends D594; prompt-changing per D249: a tools builder's task on a form with a runner) a builder's `blocked: true` while attempts are left (`MAX_CHECK_ATTEMPTS`, the call limit) is a failed attempt: code publishes and checks what is there and sends the next attempt `you answered blocked (...)` with the failing checks; only on the last attempt does P107 park it. The tools builder's task gains `SCRIPT_MACHINE_PATH_RULE` (no machine path written unless THIS COMPUTER names it; resolve it when the program is installed or started) and `_machine_facts()` (each interpreter `runenv.interpreters` resolves, with its version from `runenv.describe`). `_how_pick` passes `fix` to `model_choice.pick` for a workflow that fixes or revises another, names fixes, or is on its second call or later: a model in `never_fix_on` (Sutra's own model_choice.json: haiku) gives way to its backup",
+    "P155": "(D632, SUT-77; amends D594; prompt-changing per D249: a tools builder's task on a form with a runner) a builder's `blocked: true` while attempts are left (`MAX_CHECK_ATTEMPTS`, the call limit) is a failed attempt: code publishes and checks what is there and sends the next attempt `you answered blocked (...)` with the failing checks; only on the last attempt does P107 park it. The tools builder's task gains `SCRIPT_MACHINE_PATH_RULE` (no machine path written unless THIS COMPUTER names it; resolve it when the program is installed or started) and `_machine_facts()` (each interpreter `runenv.interpreters` resolves, with its version from `runenv.describe`). `_how_pick` passes `fix` to `model_choice.pick` for a workflow that fixes or revises another, names fixes, or is on its second call or later: a model in `never_fix_on` (Sutra's own model_choice.json: haiku) gives way to its backup",
     "P1": P1_NOTE,
     "P2": "role files: `J2_DIR` (j2.py), `AGENTS` (j2_realization.py) and `AGENTS_DIR` (j2_types.py: a page type's builder is a role file) are `J2_AGENTS_DIR` or the package copy `agents/j2/`; conditions, `artifacts/types.json` and `templates/` stay package-relative; `J2_RUNS_DIR`, `J2_MEMORY_FILE`, `J2_PLAYBOOK_FILE` and `J2_LIBRARY_DIR` were already environment-driven",
     "P3": "`J2Run.__init__(*, run_dir=None, run_id=None, hooks=None)`: the host names the run folder and id (the first `reset` takes them; `run_id` without `run_dir` is an error; default id = folder name without `j2-`, as before); `self.hooks` defaults to `NullHooks()`",

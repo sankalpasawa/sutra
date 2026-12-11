@@ -3402,7 +3402,7 @@ REAL_DATA_RUN_LINE = (" Here a real run reads it: the workflow that builds the p
                       "part of that real run, never a workflow of its own, and what only the real data can show is decided by it.")
 SCRIPT_MACHINE_PATH_RULE = (" Never write a path of this computer (an interpreter, a tool, a folder outside yours) into a file unless "
                             "THIS COMPUTER below names it; where the program needs one, find it when the program is installed or "
-                            "started (shutil.which, sys.executable), never a guess.")      # P155 (D631)
+                            "started (shutil.which, sys.executable), never a guess.")      # P155 (D632)
 SCRIPT_SAMPLE_DATA_RULE = (" Test the code on made-up sample input you write in your folder; do not read the Requester's accounts, keys or "
                            "home folder. A real run reads the real data.")
 REAL_DATA_BUILD_RUNNER = ("needs_real_data is true and it has no real_run: the Requester's accounts and services are read by a real run, "
@@ -5731,7 +5731,7 @@ class J2Run:
         w = self._wf(fn) if is_wf_agent(fn) else None
         if not w or not w.get("how"):
             return None
-        return model_choice.pick(w["how"], as_int(w.get("check_fails")),      # P155 (D631): a fix or a retry never on haiku
+        return model_choice.pick(w["how"], as_int(w.get("check_fails")),      # P155 (D632): a fix or a retry never on haiku
                                  fix=bool(w.get("fix_of") or w.get("revises") or w.get("fixes")) or as_int(w.get("calls_used")) > 1)
 
     def _conflict(self, cid):
@@ -13865,7 +13865,7 @@ class J2Run:
                 "across the folder, and run only your own tests. A file another builder owns that you write fails your attempt.")
 
     def _machine_facts(self):
-        """P155 (D631): what code finds on this computer that a builder would otherwise guess: each Python interpreter the engine resolves
+        """P155 (D632): what code finds on this computer that a builder would otherwise guess: each Python interpreter the engine resolves
         (runenv.interpreters: J2_RUN_PYTHON, python3.x on PATH, the engine's own, the form's runner), with its version. Builders have no
         shell to look (SUT-55 is the long-term fix)."""
         found = [d for p in sorted(j2_runenv.interpreters(tuple((self.out or {}).get("test_runner") or ())[:1]))
@@ -13905,7 +13905,7 @@ class J2Run:
                  + (SCRIPT_SEND_RULE if runner else "")      # P69 (D488)
                  + (SCRIPT_DRY_RUN_RULE if runner else "")      # P80 (D502)
                  + (SCRIPT_SAMPLE_DATA_RULE if runner else "")      # P126 (D603)
-                 + (SCRIPT_MACHINE_PATH_RULE + self._machine_facts() if runner else "")      # P155 (D631)
+                 + (SCRIPT_MACHINE_PATH_RULE + self._machine_facts() if runner else "")      # P155 (D632)
                  + f"\nCHARTER: {json.dumps(self.goal or {}, ensure_ascii=False)}"
                  + ("\nRUBRIC (Audit judges the result against it):\n" + "\n".join(f"{i} {t}" for i, t in self.out["rubric"]))
                  + (f"\nGUIDANCE FOR A {label.upper()} (where it speaks of a reply's sections or code assembling them, "
@@ -13956,9 +13956,9 @@ class J2Run:
                     evidence = f"- your last call was stopped before it finished: {e}"
                     continue
                 if isinstance(r, dict) and r.get("blocked") is True:      # P107 (D594): the builder says a retry can't help; only the boolean counts
-                    if attempt >= MAX_CHECK_ATTEMPTS or w["calls_used"] >= max_calls + attempt:      # P155 (D631): its last attempt
+                    if attempt >= MAX_CHECK_ATTEMPTS or w["calls_used"] >= max_calls + attempt:      # P155 (D632): its last attempt
                         break
-                    text = self._out_text()      # P155 (D631): a failed attempt while attempts are left: its checks are run and sent back
+                    text = self._out_text()      # P155 (D632): a failed attempt while attempts are left: its checks are run and sent back
                     self._publish_out(text)
                     built = True
                     failed = self._run_checks(w, attempt, text, folder=cwd)

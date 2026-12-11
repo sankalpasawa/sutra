@@ -1,4 +1,4 @@
-"""SUT-77 (D631, P155): a builder's "blocked" answer is a failed attempt while attempts are left, builders are told what code finds on
+"""SUT-77 (D632, P155): a builder's "blocked" answer is a failed attempt while attempts are left, builders are told what code finds on
 this computer (the Python interpreters and their versions), never to hard-code an unchecked machine path, and a fix never runs on Haiku.
 Made-up run, interpreters and replies: no network, no model."""
 import os
@@ -39,7 +39,7 @@ def _build(j2ft, tmp_path, monkeypatch, replies):
     return run, w, prompts
 
 
-def test_d631_blocked_with_attempts_left_is_a_failed_attempt_and_gets_the_failing_checks(j2ft, tmp_path, monkeypatch):
+def test_d632_blocked_with_attempts_left_is_a_failed_attempt_and_gets_the_failing_checks(j2ft, tmp_path, monkeypatch):
     """Pulse_slack_14: W-21 said "No shell is available" and stopped after attempt 1 of 3."""
     run, w, prompts = _build(j2ft, tmp_path, monkeypatch, [{"blocked": True, "blocked_reason": BLOCKED},
                                                             {"blocked": False, "blocked_reason": None, "write": True}])
@@ -49,13 +49,13 @@ def test_d631_blocked_with_attempts_left_is_a_failed_attempt_and_gets_the_failin
     assert "notes/W-1.md" in again.split("ATTEMPT 2 OF", 1)[1], "the failing check's output is fed back"
 
 
-def test_d631_builders_get_the_computers_pythons_and_the_machine_path_rule(j2ft, tmp_path, monkeypatch):
+def test_d632_builders_get_the_computers_pythons_and_the_machine_path_rule(j2ft, tmp_path, monkeypatch):
     _, _, prompts = _build(j2ft, tmp_path, monkeypatch, [{"blocked": False, "blocked_reason": None, "write": True}])
     assert f"THIS COMPUTER (found by code): Python interpreters: {FAKE_PY} (Python 3.12.4)." in prompts[0]
     assert j2ft.SCRIPT_MACHINE_PATH_RULE in prompts[0] and "shutil.which" in j2ft.SCRIPT_MACHINE_PATH_RULE
 
 
-def test_d631_a_fix_or_a_retry_never_runs_on_haiku(j2ft, tmp_path, monkeypatch):
+def test_d632_a_fix_or_a_retry_never_runs_on_haiku(j2ft, tmp_path, monkeypatch):
     how = {"model": "haiku", "effort": "medium", "backup": "sonnet"}
     assert model_choice.pick(how, 0)["model"] == "haiku", "a first build may still run on haiku"
     assert model_choice.pick(how, 0, fix=True)["model"] == "sonnet"

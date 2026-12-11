@@ -315,7 +315,7 @@ def test_p107_only_the_boolean_true_blocks(reply, j2ft, tmp_path, monkeypatch):
 
 
 def test_p107_a_blocked_builder_whose_check_also_fails_uses_its_retries_then_is_parked(j2ft, tmp_path, monkeypatch):
-    """D631 (P155, SUT-77) amends D594: blocked counts as a failed attempt while attempts are left, with the failing checks sent back;
+    """D632 (P155, SUT-77) amends D594: blocked counts as a failed attempt while attempts are left, with the failing checks sent back;
     still blocked on the last attempt, it is parked with the reason as before."""
     run, w, dep, calls = built(j2ft, tmp_path, monkeypatch, {"blocked": True, "blocked_reason": BLOCKED}, write=False)
     assert len(calls) == j2ft.MAX_CHECK_ATTEMPTS and w["status"] == "failed" and BLOCKED in w["failure"][1]
@@ -354,7 +354,7 @@ def test_p107_a_builder_that_is_not_blocked_is_done_as_before(j2ft, tmp_path, mo
 def test_p107_a_blocked_builder_is_not_done_and_its_dependent_is_named_not_held(j2ft, tmp_path, monkeypatch):
     """SUT-57 (Pulse_slack_11, W-8 and W-18): the builder said its goal was not met and wrote a placeholder its checks passed; the
     workflow was marked done. Now it is left unbuilt with the builder's reason, the Requester is told, what waits for it is left
-    unbuilt with a named reason (no hold, SUT-60), and every ending lists both. D631 (P155): only after its last attempt."""
+    unbuilt with a named reason (no hold, SUT-60), and every ending lists both. D632 (P155): only after its last attempt."""
     run, w, dep, calls = built(j2ft, tmp_path, monkeypatch, {"blocked": True, "blocked_reason": BLOCKED})
     assert len(calls) == j2ft.MAX_CHECK_ATTEMPTS
     assert w["status"] == "failed" and w["failure"][0] == "parked" and BLOCKED in w["failure"][1]

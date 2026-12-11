@@ -71,7 +71,7 @@ def how(zone: object, stated: object, reason: object, signals: Iterable[str], to
 
 
 def pick(how: Optional[dict], check_fails: int, table: Optional[dict] = None, fix: bool = False) -> Optional[dict]:
-    """The provider, model and effort for the next run: the backup after `backup_after_fails` failed check runs. D631: a fix (a
+    """The provider, model and effort for the next run: the backup after `backup_after_fails` failed check runs. D632: a fix (a
     workflow that repairs earlier work, or a retry after failed checks) never runs on a model in `never_fix_on`: its backup does."""
     if not how or not how.get("model"):
         return None
