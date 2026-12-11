@@ -13559,15 +13559,360 @@ MOCK_STYLE = {"palette": {"primary": "#1f5f8b", "secondary": "#e8eef3", "accent"
          r'''RUBRIC = (("R-1", "Consistent styling: the whole page uses the same fonts, colours, button and card "'''),
 )
 # END STYLE_EDITS
-# BEGIN P156_EDITS
-P156_EDITS = (      # D633: code fixes form fields, holds dependants, one message per real run (SUT-80)
-    Over('P156', 'j2.py', r'''    "atoms_checked": set(), "corrected_check": set(), "unkeyed": set(), "real_data_build": set(),      # P126 (D603): reads its own row (and the run's form)
+# BEGIN P153_EDITS
+P153_EDITS = (      # D630: a workflow built after the real run, from its output (SUT-76)
+    Over('P153', 'j2.py', r'''    "atoms_checked": set(), "corrected_check": set(), "unkeyed": set(), "real_data_build": set(),      # P126 (D603): reads its own row (and the run's form)
 }
 ''',
          r'''    "atoms_checked": set(), "corrected_check": set(), "unkeyed": set(), "real_data_build": set(),      # P126 (D603): reads its own row (and the run's form)
-    "dependency_dropped": set(),      # P156 (D633): a held row whose refused dependency the next proposal did not send again
+    "after_real_run": {"batch"},      # P153 (D630): reads its own row and whether a row of the run or of the batch has a real_run
 }
 ''', supersedes=('P123',)),
+    Over('P153', 'j2.py', r'''
+def gap_list(gaps, title=None):
+''',
+         r'''
+AFTER_REAL_RUN_OWN = ('after_real_run is true and it has a real_run of its own: a workflow that builds from a real run\'s output waits for '
+                      'that run, so it is not one; take after_real_run out, or the real_run out')      # P153 (D630)
+AFTER_REAL_RUN_NONE = ('after_real_run is true, and no workflow of this run or this proposal has a real_run, so there is no real run '
+                       'to wait for: give the workflow that builds the program a real_run, or take after_real_run out')      # P153 (D630)
+AFTER_REAL_RUN_RULE = ('\nAFTER THE REAL RUN: a workflow that needs what a real run writes or prints (a profile of the real data, a real '
+                       'example of the output) says "after_real_run": true and has no real_run of its own. Code builds it only after '
+                       'the planned real runs have run, and gives its builder their receipts (the folder, the files they created and '
+                       'changed); until then its items wait with the real run. A workflow that can be built without the real '
+                       'output does not say it.')      # P153 (D630)
+
+
+def gap_list(gaps, title=None):
+'''),
+    Over('P153', 'j2.py', r'''        self.ATOM_RULES += REAL_DATA_PLAN_RULE + (REAL_DATA_RUN_LINE if self.out.get("test_runner") else "")      # P126 (D603): every form
+
+''',
+         r'''        self.ATOM_RULES += REAL_DATA_PLAN_RULE + (REAL_DATA_RUN_LINE if self.out.get("test_runner") else "")      # P126 (D603): every form
+        if llm.tools_on() and self.out.get("tools") and self.out.get("test_runner"):      # P153 (D630): where a real run can be planned
+            self.ATOM_RULES += AFTER_REAL_RUN_RULE
+
+'''),
+    Over('P153', 'j2.py', r'''    def _real_data_waits(self, results, findings):
+        """P91 (D560): the done-when items (texts) Audit could not judge (BLOCKED_BY_EVIDENCE) because they can only be shown
+        on the Requester's real data (its finding says needs_real_data), while a planned real run is still to come. They wait
+        for it, as the items it checks do (after_real_run, which workable leaves out), so it can start: it waited for them,
+''',
+         r'''    def _real_data_waits(self, results, findings):
+        """P91 (D560): the done-when items (texts) Audit did not pass because they can only be shown on the Requester's real
+        data (its finding says needs_real_data), while a planned real run is still to come; P153 (D630): under any verdict, not
+        only BLOCKED_BY_EVIDENCE (an unbuilt or held part, and an item D502's gate flipped, come out NEEDS_REVISION). They wait
+        for it, as the items it checks do (after_real_run, which workable leaves out), so it can start: it waited for them,
+'''),
+    Over('P153', 'j2.py', r'''        and they for its output, so neither came (Pulse_slack_4: HANDOFF's real example, the taxonomy from the real data).
+        A failing item that is not BLOCKED, or with no real run to come, blocks as before. Code reads only the fields."""
+        if not self._real_run_items(pending=True, own=True):
+''',
+         r'''        and they for its output, so neither came (Pulse_slack_4: HANDOFF's real example, the taxonomy from the real data).
+        A failing item without needs_real_data, or with no real run to come, blocks as before. Code reads only the fields."""
+        if not self._real_run_items(pending=True, own=True):
+'''),
+    Over('P153', 'j2.py', r'''        return [x["criterion"] for x in results
+                if not x.get("pass") and x.get("verdict") == "BLOCKED_BY_EVIDENCE" and as_int(x.get("item")) in said]
+
+''',
+         r'''        return [x["criterion"] for x in results
+                if not x.get("pass") and as_int(x.get("item")) in said]      # P153 (D630): any verdict
+
+'''),
+    Over('P153', 'j2.py', r'''        self._handoff("audit", kind="audit")
+        return True
+
+    def _real_run_nums(self):
+''',
+         r'''        self._handoff("audit", kind="audit")
+        return True
+
+    def _after_real_run_waiting(self):
+        """P153 (D630): the workflows that build from a real run's output ("after_real_run": true), registered or held, while a planned
+        real run is still to come (_real_run_items, pending). Coordination leaves them out and Audit's after_real_run takes the items
+        they cover, so the real run can start; it waited for them, and they for its output, so neither came (Pulse_slack_14: W-20,
+        DESIGN.md from the real data profile, held to the end)."""
+        if not self._real_run_items(pending=True, own=True):
+            return []
+        return [w for w in self.workflows if w.get("after_real_run") is True and w["status"] in ("registered", "held")]
+
+    def _after_real_run_build(self):
+        """P153 (D630): once no planned real run is to come, the workflows that waited for its output go to Coordination, once each
+        (after_real_run_sent: a hold after that is Coordination's, as for any workflow). True when it handed the run on."""
+        if self._real_run_items(pending=True, own=True):
+            return False
+        todo = [w for w in self.workflows if w.get("after_real_run") is True and w["status"] in ("registered", "held")
+                and not w.get("after_real_run_sent")]
+        if not todo:
+            return False
+        for w in todo:
+            w["after_real_run_sent"] = True
+        self.save("workflows.json", self.workflows)
+        self.post("system", f"The real runs have run. {and_list(w['id'] for w in todo)} "
+                            + ("builds" if len(todo) == 1 else "build") + " from their output now.")
+        self._handoff("coordination", kind="schedule")
+        return True
+
+    def _after_real_run_problem(self, w, batch):
+        """P153 (D630): the validator's rule for "after_real_run": true. The workflow has no real_run of its own, and a real run is planned
+        (a workflow of this run that can still run, or a row of this proposal), else there is nothing to wait for. [] when it is not
+        true or both hold. Code reads only the fields."""
+        if w.get("after_real_run") is not True:
+            return []
+        if w.get("real_run") is not None:
+            return [AFTER_REAL_RUN_OWN]
+        planned = any(x.get("real_run") and x["status"] in ("registered", "held", "running", "done") for x in self.workflows) \
+            or any(isinstance(x.get("real_run"), dict) for x in batch if x is not w)
+        return [] if planned else [AFTER_REAL_RUN_NONE]
+
+    def _after_real_run_brief(self):
+        """P153 (D630): what an after-real-run builder is given of the real runs: per receipt row its workflow, folder, exit code and the
+        files it created and changed (paths only, from receipts.jsonl)."""
+        return [{"workflow": x.get("workflow"), "folder": (self._wf(x.get("workflow")) or {}).get("real_run", {}).get("folder"),
+                 "exit": x.get("exit"), "created": x.get("created") or [], "changed": x.get("changed") or []}
+                for x in self._real_rows() if x.get("ran")]
+
+    def _real_run_nums(self):
+'''),
+    Over('P153', 'j2.py', r'''        if self._real_run_next(r):             # step 7: a planned real run runs now, unasked (P46, D452)
+            return
+''',
+         r'''        if self._real_run_next(r):             # step 7: a planned real run runs now, unasked (P46, D452)
+            return
+        if self._after_real_run_build():      # P153 (D630): what waited for the real runs' output is built now
+            return
+'''),
+    Over('P153', 'j2.py', r'''        outputs."""
+        if w.get("needs_real_data") is not True or w.get("real_run") is not None or w.get("kind") == "audit":
+            return []
+''',
+         r'''        outputs."""
+        if w.get("needs_real_data") is not True or w.get("real_run") is not None or w.get("kind") == "audit" \
+                or w.get("after_real_run") is True:      # P153 (D630): it reads the real run's output, not the Requester's accounts
+            return []
+''', supersedes=('P126',)),
+    Over('P153', 'j2.py', r'''            real_data = self._real_data_problem(w)      # P126 (D603)
+            budget_why = f"it costs {c}, over the {remaining} left in the budget" if c > remaining else None      # P123 (D601): the last rule of the reason chain
+''',
+         r'''            real_data = self._real_data_problem(w)      # P126 (D603)
+            after_rr = self._after_real_run_problem(w, batch)      # P153 (D630)
+            budget_why = f"it costs {c}, over the {remaining} left in the budget" if c > remaining else None      # P123 (D601): the last rule of the reason chain
+'''),
+    Over('P153', 'j2.py', r'''                      else "; ".join(no_atom) if no_atom
+                      else "; ".join(real_data) if real_data      # P126 (D603)
+''',
+         r'''                      else "; ".join(no_atom) if no_atom
+                      else "; ".join(after_rr) if after_rr      # P153 (D630)
+                      else "; ".join(real_data) if real_data      # P126 (D603)
+''', supersedes=('P126',)),
+    Over('P153', 'j2.py', r'''                    (("atom_problems",), no_atom),
+                    (("real_data_build",), real_data),      # P126 (D603)
+''',
+         r'''                    (("atom_problems",), no_atom),
+                    (("after_real_run",), after_rr),      # P153 (D630)
+                    (("real_data_build",), real_data),      # P126 (D603)
+''', supersedes=('P126',)),
+    Over('P153', 'j2.py', r'''                  "status": "registered", "cycle": self.cycle, "kind": w.get("kind")}
+            if self.folder and isinstance(wf["outputs"], list):      # a folder's files, recorded from the run folder
+''',
+         r'''                  "status": "registered", "cycle": self.cycle, "kind": w.get("kind")}
+            if w.get("after_real_run") is True:      # P153 (D630): built only after the planned real runs have run
+                wf["after_real_run"] = True
+            if self.folder and isinstance(wf["outputs"], list):      # a folder's files, recorded from the run folder
+'''),
+    Over('P153', 'j2.py', r'''            self._change_relay()          # J2_CHANGE: the readers of a planning doc revised and built in this change
+        todo = [w for w in self.workflows if w["status"] in ("registered", "held")]
+        c = self.change
+''',
+         r'''            self._change_relay()          # J2_CHANGE: the readers of a planning doc revised and built in this change
+        after = self._after_real_run_waiting()      # P153 (D630): left out until the real runs have run
+        todo = [w for w in self.workflows if w["status"] in ("registered", "held") and w not in after]
+        c = self.change
+'''),
+    Over('P153', 'j2.py', r'''            self.cycle_turns -= 1
+            self.post("system", f"Queue empty: no registered work left in cycle {self.cycle}. Hand-off by code: Audit "
+                                f"checks version {len(self.sites)}.")
+            return self._handoff("audit", kind="audit")
+''',
+         r'''            self.cycle_turns -= 1
+            self.post("system", f"Queue empty: no registered work left in cycle {self.cycle}"
+                                + (f" but {and_list(w['id'] for w in after)}, built after the real run" if after else "")      # P153 (D630)
+                                + f". Hand-off by code: Audit checks version {len(self.sites)}.")
+            return self._handoff("audit", kind="audit")
+'''),
+    Over('P153', 'j2.py', r'''                               "status": (states.get(t) or {}).get("status", "not_built")} for t in self._owned_items(w)]
+        if (tpl := self._brief_template(w)) is not None:      # P152 (D628): its templates, only while J2_WORKFLOW_TEMPLATES is on
+            brief["template"] = tpl
+        self.atom = (w.get("atoms") or [{}])[0].get("id")     # its AI calls are tagged with the atom they build
+''',
+         r'''                               "status": (states.get(t) or {}).get("status", "not_built")} for t in self._owned_items(w)]
+        if (tpl := self._brief_template(w)) is not None:      # P152 (D628): its templates, only while J2_WORKFLOW_TEMPLATES is on
+            brief["template"] = tpl
+        if w.get("after_real_run") is True:      # P153 (D630): what the real runs wrote, for the builder that builds from it
+            brief["real_runs"] = self._after_real_run_brief()
+        self.atom = (w.get("atoms") or [{}])[0].get("id")     # its AI calls are tagged with the atom they build
+''', supersedes=("P150", "P152")),
+    Over('P153', 'j2.py', r'''            audit["accepted"] = list(self.accepted)
+        if pend := self._real_run_items(pending=True) + self._real_data_waits(results, r.get("findings") or r.get("results") or []):      # P91 (D560)
+            audit["after_real_run"] = pend
+''',
+         r'''            audit["accepted"] = list(self.accepted)
+        if pend := self._real_run_items(pending=True) + self._real_data_waits(results, r.get("findings") or r.get("results") or []) \
+                + [t for w in self._after_real_run_waiting() for t in w.get("covers_text") or []]:      # P91 (D560); P153 (D630)
+            audit["after_real_run"] = pend
+'''),
+
+)
+# END P153_EDITS
+# BEGIN P154_EDITS
+P154_EDITS = (      # D631: a newer real run that checks the same items retires the older one (SUT-81)
+    Over('P154', 'j2.py', r'''        ran, got = {x.get("workflow") for x in rows}, {as_int(c) for x in rows for c in x.get("checks") or []}
+        to_come = lambda w, n: not self._is_parked(w) and (
+            n not in got or (w["id"] not in ran and w.get("status") in ("registered", "held", "running", "done")))      # P52 (D468): nor one whose item stands on its own check
+''',
+         r'''        ran, got = {x.get("workflow") for x in rows}, {as_int(c) for x in rows for c in x.get("checks") or []}
+        to_come = lambda w, n: not self._is_parked(w) and not self._real_run_retired(w) and (      # P154 (D631)
+            n not in got or (w["id"] not in ran and w.get("status") in ("registered", "held", "running", "done")))      # P52 (D468): nor one whose item stands on its own check
+'''),
+    Over('P154', 'j2.py', r'''
+    def _real_run_nums(self):
+''',
+         r'''
+    def _real_run_retired(self, w):
+        """P154 (D631): the id of the newer workflow whose real run checks every item w's real run checks, when w's has not run: w's is
+        retired, it never runs and is no longer awaited, pending or open (Pulse_slack_14: W-22 carried the corrected command for item 10
+        while W-19's broken one was still awaiting, first in list order). Newer: a higher workflow number. The newer one counts while
+        it can still run (registered, held, running or done, not parked). None when w's stands. Code reads only the fields."""
+        rr, num = w.get("real_run"), lambda x: as_int(str(x.get("id") or "").partition("-")[2], 0)
+        mine = {as_int(c) for c in (rr or {}).get("checks") or []}
+        if not mine or self._ran_real_run(w["id"]):
+            return None
+        return next((x["id"] for x in sorted(self.workflows, key=num, reverse=True) if num(x) > num(w) and x.get("real_run")
+                     and x["status"] in ("registered", "held", "running", "done") and not self._is_parked(x)
+                     and mine <= {as_int(c) for c in x["real_run"].get("checks") or []}), None)
+
+    def _real_run_nums(self):
+''', supersedes=("P153",)),
+    Over('P154', 'j2.py', r'''        """P115 (D597): a workflow with a planned real run that was built (status stays "done") and has no passing real run yet."""
+        return bool(w.get("real_run")) and w.get("status") == "done" and not self._real_run_passed(w["id"])
+
+''',
+         r'''        """P115 (D597): a workflow with a planned real run that was built (status stays "done") and has no passing real run yet."""
+        return bool(w.get("real_run")) and w.get("status") == "done" and not self._real_run_passed(w["id"]) \
+            and not self._real_run_retired(w)      # P154 (D631): a newer real run checks its items
+
+'''),
+    Over('P154', 'j2.py', r'''                w["awaiting_real_run"], changed = now, True
+        return self._stamp_checks_failed() or changed      # P136 (D614), P135: the same hook (every write of workflows.json, the end of a run, the summary) keeps D598's list as live as the atoms
+''',
+         r'''                w["awaiting_real_run"], changed = now, True
+            if isinstance(w, dict) and w.get("real_run") and w.get("real_run_retired_by") != (by := self._real_run_retired(w)):      # P154 (D631)
+                w["real_run_retired_by"], changed = by, True
+        return self._stamp_checks_failed() or changed      # P136 (D614), P135: the same hook (every write of workflows.json, the end of a run, the summary) keeps D598's list as live as the atoms
+''', supersedes=('P136',)),
+    Over('P154', 'j2.py', r'''        planned = [(w, [texts[n] for n in dict.fromkeys(as_int(c) for c in w["real_run"].get("checks") or []) if n in texts])
+                   for w in self.workflows if w.get("real_run")]
+        rows, got = {w["id"]: self._real_run_row(w["id"]) for w, _ in planned}, {t: self._real_run_receipt(t) for _, ts in planned for t in ts}
+''',
+         r'''        planned = [(w, [texts[n] for n in dict.fromkeys(as_int(c) for c in w["real_run"].get("checks") or []) if n in texts])
+                   for w in self.workflows if w.get("real_run") and not self._real_run_retired(w)]      # P154 (D631)
+        rows, got = {w["id"]: self._real_run_row(w["id"]) for w, _ in planned}, {t: self._real_run_receipt(t) for _, ts in planned for t in ts}
+'''),
+    Over('P154', 'j2.py', r'''        w = next((x for x in self.workflows if x.get("real_run") and x["status"] == "done"
+                  and (x["id"] in self.real_run_unjudged or (not self._ran_real_run(x["id"]) and not self._checks_open(x)))), None)      # P135 (D613)
+        if w is None:
+''',
+         r'''        w = next((x for x in self.workflows if x.get("real_run") and x["status"] == "done"
+                  and (x["id"] in self.real_run_unjudged or (not self._ran_real_run(x["id"]) and not self._checks_open(x)
+                                                             and not self._real_run_retired(x)))), None)      # P154 (D631)      # P135 (D613)
+        if w is None:
+''', supersedes=('P135',)),
+    Over('P154', 'j2.py', r'''        if pend := self._real_run_items(pending=True) + self._real_data_waits(results, r.get("findings") or r.get("results") or []) \
+                + [t for w in self._after_real_run_waiting() for t in w.get("covers_text") or []]:      # P91 (D560); P153 (D630)
+            audit["after_real_run"] = pend
+''',
+         r'''        if pend := self._real_run_items(pending=True) + self._real_data_waits(results, r.get("findings") or r.get("results") or []) \
+                + [t for w in self._after_real_run_waiting() for t in w.get("covers_text") or []]:      # P91 (D560); P153 (D630)
+            audit["after_real_run"] = list(dict.fromkeys(pend))      # P154 (D631): one entry per item; builds on P153's statement
+''', supersedes=("P126", "P153")),
+
+)
+# END P154_EDITS
+# BEGIN P155_EDITS
+P155_EDITS = (      # D632: blocked is a failed attempt; builders get the computer's pythons (SUT-77)
+    Over('P155', 'j2.py', r'''                      "part of that real run, never a workflow of its own, and what only the real data can show is decided by it.")
+SCRIPT_SAMPLE_DATA_RULE = (" Test the code on made-up sample input you write in your folder; do not read the Requester's accounts, keys or "
+''',
+         r'''                      "part of that real run, never a workflow of its own, and what only the real data can show is decided by it.")
+SCRIPT_MACHINE_PATH_RULE = (" Never write a path of this computer (an interpreter, a tool, a folder outside yours) into a file unless "
+                            "THIS COMPUTER below names it; where the program needs one, find it when the program is installed or "
+                            "started (shutil.which, sys.executable), never a guess.")      # P155 (D632)
+SCRIPT_SAMPLE_DATA_RULE = (" Test the code on made-up sample input you write in your folder; do not read the Requester's accounts, keys or "
+''', supersedes=('P126',)),
+    Over('P155', 'j2.py', r'''            return None
+        return model_choice.pick(w["how"], as_int(w.get("check_fails")))
+
+''',
+         r'''            return None
+        return model_choice.pick(w["how"], as_int(w.get("check_fails")),      # P155 (D632): a fix or a retry never on haiku
+                                 fix=bool(w.get("fix_of") or w.get("revises") or w.get("fixes")) or as_int(w.get("calls_used")) > 1)
+
+''', supersedes=('P89',)),
+    Over('P155', 'j2.py', r'''
+    def _builder_call(self, *a, **k):
+''',
+         r'''
+    def _machine_facts(self):
+        """P155 (D632): what code finds on this computer that a builder would otherwise guess: each Python interpreter the engine resolves
+        (runenv.interpreters: J2_RUN_PYTHON, python3.x on PATH, the engine's own, the form's runner), with its version. Builders have no
+        shell to look (SUT-55 is the long-term fix)."""
+        found = [d for p in sorted(j2_runenv.interpreters(tuple((self.out or {}).get("test_runner") or ())[:1]))
+                 if (d := j2_runenv.describe(p))]
+        return ("\nTHIS COMPUTER (found by code): Python interpreters: "
+                + "; ".join(f"{d['python']} (Python {d['python_version']})" for d in found) + "." if found
+                else "\nTHIS COMPUTER (found by code): no Python interpreter was found.")
+
+    def _builder_call(self, *a, **k):
+''', supersedes=('P146',)),
+    Over('P155', 'j2.py', r'''                 + (SCRIPT_SAMPLE_DATA_RULE if runner else "")      # P126 (D603)
+                 + f"\nCHARTER: {json.dumps(self.goal or {}, ensure_ascii=False)}"
+''',
+         r'''                 + (SCRIPT_SAMPLE_DATA_RULE if runner else "")      # P126 (D603)
+                 + (SCRIPT_MACHINE_PATH_RULE + self._machine_facts() if runner else "")      # P155 (D632)
+                 + f"\nCHARTER: {json.dumps(self.goal or {}, ensure_ascii=False)}"
+''', supersedes=('P80',)),
+    Over('P155', 'j2.py', r'''                if isinstance(r, dict) and r.get("blocked") is True:      # P107 (D594): the builder says a retry can't help; only the boolean counts
+                    break
+                unmet = j2_runenv.bad_lines(j2_runenv.plan(cwd))      # P42 (D447)
+''',
+         r'''                if isinstance(r, dict) and r.get("blocked") is True:      # P107 (D594): the builder says a retry can't help; only the boolean counts
+                    if attempt >= MAX_CHECK_ATTEMPTS or w["calls_used"] >= max_calls + attempt:      # P155 (D632): its last attempt
+                        break
+                    text = self._out_text()      # P155 (D632): a failed attempt while attempts are left: its checks are run and sent back
+                    self._publish_out(text)
+                    built = True
+                    failed = self._run_checks(w, attempt, text, folder=cwd)
+                    evidence = (f"- you answered blocked ({str(r.get('blocked_reason') or 'no reason').strip()[:300]}); that counts as "
+                                "a failed attempt, and attempts are left: use THIS COMPUTER's facts and fix the files.\n"
+                                + "\n".join(f"- {x['check']} ({x['type']} {x['target']}, expect {x['expect']}): {x['evidence']}" for x in failed))
+                    continue
+                unmet = j2_runenv.bad_lines(j2_runenv.plan(cwd))      # P42 (D447)
+''', supersedes=('P107',)),
+
+)
+# END P155_EDITS
+# BEGIN P156_EDITS
+P156_EDITS = (      # D633: code fixes form fields, holds dependants, one message per real run (SUT-80)
+    Over('P156', 'j2.py', r'''    "atoms_checked": set(), "corrected_check": set(), "unkeyed": set(), "real_data_build": set(),      # P126 (D603): reads its own row (and the run's form)
+    "after_real_run": {"batch"},      # P153 (D630): reads its own row and whether a row of the run or of the batch has a real_run
+}
+''',
+         r'''    "atoms_checked": set(), "corrected_check": set(), "unkeyed": set(), "real_data_build": set(),      # P126 (D603): reads its own row (and the run's form)
+    "after_real_run": {"batch"},      # P153 (D630): reads its own row and whether a row of the run or of the batch has a real_run
+    "dependency_dropped": set(),      # P156 (D633): a held row whose refused dependency the next proposal did not send again
+}
+''', supersedes=("P123", "P153")),
     Over('P156', 'j2.py', r'''
 def gap_list(gaps, title=None):
 ''',
@@ -13599,15 +13944,17 @@ REAL_RUN_FORM_RULE = ("\nREAL RUN FORM: real_run.command starts with the form's 
 
 
 def gap_list(gaps, title=None):
-'''),
+''', supersedes=("P153",)),
     Over('P156', 'j2.py', r'''        self.ATOM_RULES += REAL_DATA_PLAN_RULE + (REAL_DATA_RUN_LINE if self.out.get("test_runner") else "")      # P126 (D603): every form
-
+        if llm.tools_on() and self.out.get("tools") and self.out.get("test_runner"):      # P153 (D630): where a real run can be planned
+            self.ATOM_RULES += AFTER_REAL_RUN_RULE
 ''',
          r'''        self.ATOM_RULES += REAL_DATA_PLAN_RULE + (REAL_DATA_RUN_LINE if self.out.get("test_runner") else "")      # P126 (D603): every form
+        if llm.tools_on() and self.out.get("tools") and self.out.get("test_runner"):      # P153 (D630): where a real run can be planned
+            self.ATOM_RULES += AFTER_REAL_RUN_RULE
         if llm.tools_on() and self.out.get("tools") and self.out.get("test_runner"):      # P156 (D633): where a real run can be planned
             self.ATOM_RULES += REAL_RUN_FORM_RULE
-
-'''),
+''', supersedes=("P153",)),
     Over('P156', 'j2.py', r'''
     PLAN_NAME =re.compile(r"^Revise W-\d+ |^Fix | \(change \d+(?:, round \d+)?\)$")
 ''',
@@ -14502,9 +14849,12 @@ from . import wf_template, file_shape      # P152 (D628): Sutra's own modules, t
 # END TEMPLATE_EDITS
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P156_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
+    "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",
+    "P154": "D631 (SUT-81): `_real_run_retired(w)`: a workflow's real run that has not run is retired by the newest live workflow (registered, held, running or done, not parked) with a higher number whose real run checks every item it checks. A retired real run never runs (`_real_run_next`), is not awaiting (`_awaiting_real_run`), not to come (`_real_run_items`) and not open (`_real_run_open`); the row gets `real_run_retired_by` (`_stamp_real_run_waiting`). Audit's `after_real_run` names each item once; builds on P153: its de-duplication overlay re-anchors on P153's `pend` statement (supersedes P126, P153), and `_real_run_retired` is inserted between P153's methods (supersedes P153; P153's text unchanged)",
+    "P155": "(D632, SUT-77; amends D594; prompt-changing per D249: a tools builder's task on a form with a runner) a builder's `blocked: true` while attempts are left (`MAX_CHECK_ATTEMPTS`, the call limit) is a failed attempt: code publishes and checks what is there and sends the next attempt `you answered blocked (...)` with the failing checks; only on the last attempt does P107 park it. The tools builder's task gains `SCRIPT_MACHINE_PATH_RULE` (no machine path written unless THIS COMPUTER names it; resolve it when the program is installed or started) and `_machine_facts()` (each interpreter `runenv.interpreters` resolves, with its version from `runenv.describe`). `_how_pick` passes `fix` to `model_choice.pick` for a workflow that fixes or revises another, names fixes, or is on its second call or later: a model in `never_fix_on` (Sutra's own model_choice.json: haiku) gives way to its backup",
     "P156": "(D633, SUT-80; amends D601, D246 for a row's own real-run item, D488; prompt-changing per D249: Adaptation's atom rules on a form with a runner gain `REAL_RUN_FORM_RULE`) `_form_fixes` sets three fields itself before any rule reads them, each an `_autofix` row and one system line: a real run whose program can post gets `sends: true`; a command `python_command` can start with the runner without changing what runs (a shell's `-c \"python ...\"`, a shell given a .py script, a .py script alone) is rewritten; a real-run row's own covers lose the items its real run checks. A row refused only because a row it depends on was refused for a rule an edit settles (`dead_root` not in NOT_EDITABLE) is held (`_hold_dependant`, `dep_held`), not refused; `_held_dependants` registers it once its dependencies are live (a chain in one go), and refuses it (`dependency_dropped`) when the next proposal does not send the root again; a change plan does not cut a held row. A real run's faults (command and folder, expect, checks, env, hosts, sends) come in one refusal under the first rule's key. summary.json gains `validator_rejections_by_rule`",
     "P1": P1_NOTE,
     "P2": "role files: `J2_DIR` (j2.py), `AGENTS` (j2_realization.py) and `AGENTS_DIR` (j2_types.py: a page type's builder is a role file) are `J2_AGENTS_DIR` or the package copy `agents/j2/`; conditions, `artifacts/types.json` and `templates/` stay package-relative; `J2_RUNS_DIR`, `J2_MEMORY_FILE`, `J2_PLAYBOOK_FILE` and `J2_LIBRARY_DIR` were already environment-driven",
