@@ -82,7 +82,7 @@ def test_extract_json_and_close_json_are_one_object_in_the_engine_the_connectors
 
 
 # ============================================ check names ===================================================================
-CODE_WRITTEN_CHECKS = ("lld-slice", "deed-send")      # code writes these at registration; j2.py names them only in its branches (lld-slice: D591, only a run made before D472 holds one)
+CODE_WRITTEN_CHECKS = ("lld-slice", "deed-send", "file-shape")      # code writes these at registration; j2.py names them only in its branches (lld-slice: D591, only a run made before D472 holds one; file-shape: D628, a workflow template's rules)
 
 
 def test_the_librarys_check_names_are_the_ones_the_engines_forms_run():

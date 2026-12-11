@@ -111,7 +111,7 @@ The builder must not reopen these. D628 records each one.
   - Copy `research.md` of the Pulse run `j2-20261208-045110-a4a7` (W-1's output, 77 lines; ask the owner for the file if it is not on this machine) to `tests/engine/fixtures/wf_template/research_w1.md`.
   - Replace the two email addresses on its lines 34 and 59 with `person@example.com`.
   - Then `grep -n "@" research_w1.md` must print only those two lines.
-  - Write `template_w1.json` as the spec's W-1 example, exactly as given under "The template".
+  - Write `template_w1.json` as the spec's W-1 example, exactly as given under "The template", with two rules added at the end of its `rules` list so that it passes L7 (every `within` heading is required by a `heading` rule): `{"rule": "heading", "text": "Sources*", "level": 3, "from": "research"}` and `{"rule": "heading", "text": "Findings", "level": 3, "from": "done_test"}`. It then holds 10 rules. The spec's example breaks its own rule L7; this is ruling R1 of the build ledger.
 
 - [ ] **Step 2: Write the failing tests** in `tests/engine/test_file_shape.py`
 
@@ -129,11 +129,11 @@ def results(text, fetched=FETCHED):
     return [fs.check(r, "markdown", text, fetched) for r in T1["files"][0]["rules"]]
 
 def test_w1_passes_every_rule_of_its_template():
-    assert [r["pass"] for r in results(W1)] == [True] * 8
+    assert [r["pass"] for r in results(W1)] == [True] * 10
 
-def test_a_todo_file_fails_seven_of_eight():
+def test_a_todo_file_fails_nine_of_ten():
     rs = results("TODO\n")
-    assert sum(r["pass"] is False for r in rs) == 7 and rs[-1]["pass"] is True      # contains_none passes
+    assert sum(r["pass"] is False for r in rs) == 9 and rs[7]["pass"] is True      # contains_none passes
 
 def test_a_missing_file_fails_every_rule():
     assert all(r["pass"] is False and "not found" in r["evidence"] for r in results(None))
@@ -191,7 +191,8 @@ def test_bad_files_fail_with_evidence(tmp_path):
     c = {"type": "file-shape", "format": "python", "rule": {"rule": "defines", "names": ["f"]}}
     assert fs.run({**c, "target": "a.py"}, str(tmp_path))["pass"] is False
     md = {"type": "file-shape", "format": "markdown", "rule": {"rule": "min_words", "min": 1}}
-    assert fs.run({**md, "target": "b.md"}, str(tmp_path))["pass"] in (True, False)      # read with replacement, no raise
+    b = fs.run({**md, "target": "b.md"}, str(tmp_path))      # read with replacement, no raise
+    assert b["pass"] in (True, False) and b["evidence"]
     big = fs.run({**md, "target": "c.md"}, str(tmp_path))
     assert big["pass"] is False and "2000000" in big["evidence"]
 
@@ -324,7 +325,7 @@ def test_l8_numbers_and_lists():
 
 def test_compile_gives_one_check_per_rule():
     cs = wt.compile_checks(T1, "W-1 template v1")
-    assert len(cs) == 8 and {c["type"] for c in cs} == {"file-shape"}
+    assert len(cs) == 10 and {c["type"] for c in cs} == {"file-shape"}
     assert all(c["target"] == "research.md" and c["template"] == "W-1 template v1" and c["text"] for c in cs)
 
 def test_norm_path():
@@ -477,13 +478,15 @@ Keep it under 45 lines.
 
 - [ ] **Step 5: Regenerate the vendored files and run the tests**
 
-Run: `scripts/py scripts/vendor_j2.py --from-git && scripts/py -m pytest tests/engine/test_wf_template_realization.py tests/engine/test_wf_template.py -q`
-Expected: all pass. `git diff --stat` shows `j2_realization.py`, `adaptation.md`, `vendor_j2.py` and `VENDORED.md` changed.
+First give P152 a provisional row in `vendor_j2.py`'s patch-row table (`"(D628) Adaptation writes a template for every workflow; provisional, Task 6 writes the full row"`), and add `"P152"` after `"P151"` in the id list of `tests/engine/test_engine_vendor.py`, with `P152: D628` in its comment. Otherwise `vendor_j2.py` and the vendor test fail from this task on (ruling R2 of the build ledger).
+
+Run: `scripts/py scripts/vendor_j2.py --from-git && scripts/py -m pytest tests/engine/test_wf_template_realization.py tests/engine/test_wf_template.py tests/engine/test_engine_vendor.py -q`
+Expected: all pass. `git diff --stat` shows `j2_realization.py`, `adaptation.md`, `vendor_j2.py`, `VENDORED.md` and `test_engine_vendor.py` changed.
 
 - [ ] **Step 6: Commit**
 
 ```bash
-git add scripts/vendor_j2.py sutra_app/engine/j2_realization.py sutra_app/engine/agents/j2/adaptation.md sutra_app/engine/VENDORED.md tests/engine/test_wf_template_realization.py
+git add scripts/vendor_j2.py sutra_app/engine/j2_realization.py sutra_app/engine/agents/j2/adaptation.md sutra_app/engine/VENDORED.md tests/engine/test_wf_template_realization.py tests/engine/test_engine_vendor.py
 git commit -m "J2 P152 (D628): the planning pass writes a template per workflow; code lints it, the judge asks TP1 and TP2"
 ```
 
@@ -530,11 +533,11 @@ def test_off_attaches_nothing(j2, tmp_path, monkeypatch):      # J2_WORKFLOW_TEM
     assert not (Path(run.dir) / "workflow_templates").exists()
     assert all(c["type"] != "file-shape" for a in wf["atoms"] for c in a["verification"])
 
-def test_on_w1_gets_its_eight_checks_label_and_file(j2, tmp_path, on):
+def test_on_w1_gets_its_ten_checks_label_and_file(j2, tmp_path, on):
     run, wf, row = general_run_with_w1(j2, tmp_path)            # wf["id"] == "W-1", outputs ["pulse_agent/research.md"]
     run._attach_template(wf, row)
     shape = [c for a in wf["atoms"] for c in a["verification"] if c["type"] == "file-shape"]
-    assert len(shape) == 8 and {c["template"] for c in shape} == {"W-1 template v1"}
+    assert len(shape) == 10 and {c["template"] for c in shape} == {"W-1 template v1"}
     assert wf["how"]["template"] == "W-1 template v1"
     rec = json.loads((Path(run.dir) / "workflow_templates" / "W-1.json").read_text(encoding="utf-8"))
     assert rec["version"] == 1 and rec["plan"] == row["name"] and rec["template"]["files"][0]["path"] == "research.md"
@@ -542,7 +545,7 @@ def test_on_w1_gets_its_eight_checks_label_and_file(j2, tmp_path, on):
 def test_checks_go_to_the_atom_that_names_the_file(j2, tmp_path, on):
     run, wf, row = general_run_with_w1(j2, tmp_path, atoms=2, file_atom=1)   # atom 2's expected_output names research.md
     run._attach_template(wf, row)
-    assert [sum(c["type"] == "file-shape" for c in a["verification"]) for a in wf["atoms"]] == [0, 8]
+    assert [sum(c["type"] == "file-shape" for c in a["verification"]) for a in wf["atoms"]] == [0, 10]
 
 def test_attach_normalises_paths(j2, tmp_path, on):
     for p in ("./research.md", "pulse_agent/research.md"):
@@ -567,7 +570,7 @@ def test_a_fix_of_a_templated_path_is_checked_against_that_template(j2, tmp_path
     run._attach_template(wf, row)
     fix = {**copy.deepcopy(wf), "id": "W-20", "name": "fix-research", "atoms": [plain_atom("W-20.a1")]}
     run._attach_template(fix, {})                                 # no plan row, same output path
-    assert sum(c["type"] == "file-shape" for c in fix["atoms"][0]["verification"]) == 8
+    assert sum(c["type"] == "file-shape" for c in fix["atoms"][0]["verification"]) == 10
     assert {c["template"] for c in fix["atoms"][0]["verification"] if c["type"] == "file-shape"} == {"W-1 template v1"}
 
 def test_the_page_path_never_gets_a_template(j2, tmp_path, on):
@@ -644,7 +647,7 @@ def test_file_shape_runs_in_the_retry_loop_with_the_runs_fetches(j2, tmp_path, o
     folder = Path(run.dir) / "pulse_agent"; folder.mkdir(parents=True, exist_ok=True)
     (folder / "research.md").write_text("TODO\n", encoding="utf-8")
     failed = run._run_checks(wf, 1, "", folder=str(folder))
-    assert sum(r["type"] == "file-shape" for r in failed) == 7
+    assert sum(r["type"] == "file-shape" for r in failed) == 9
     (folder / "research.md").write_text(W1_TEXT, encoding="utf-8")
     run.call_log.append({"tools": {"calls": [{"name": "WebFetch", "input": {"url": u}, "ok": True} for u in file_shape.urls_in(W1_TEXT)]}})
     assert [r for r in run._run_checks(wf, 2, "", folder=str(folder)) if r["type"] == "file-shape"] == []
