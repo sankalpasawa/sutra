@@ -1594,6 +1594,27 @@
       "title": "Validator Rejections",
       "type": "array"
     },
+    "validator_rejections_by_rule": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxProperties": 100,
+          "propertyNames": {
+            "maxLength": 200,
+            "minLength": 1
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Validator Rejections By Rule"
+    },
     "verification": {
       "$ref": "#/$defs/SummaryVerification"
     },

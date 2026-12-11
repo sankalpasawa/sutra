@@ -540,6 +540,8 @@ REJECT_RULES = {
     "missing": set(), "sections": set(), "no_section": set(), "judge": set(), "inputs_first": set(), "cause_change": set(),
     "real_run": set(), "real_run_expect": set(), "real_run_env": set(), "real_run_hosts": set(), "real_run_sends": set(),
     "atoms_checked": set(), "corrected_check": set(), "unkeyed": set(), "real_data_build": set(),      # P126 (D603): reads its own row (and the run's form)
+    "after_real_run": {"batch"},      # P153 (D630): reads its own row and whether a row of the run or of the batch has a real_run
+    "dependency_dropped": set(),      # P156 (D633): a held row whose refused dependency the next proposal did not send again
 }
 NOT_EDITABLE = {r for r, f in REJECT_RULES.items() if "money_or_scope" in f}
 BATCH_RULES = {r for r, f in REJECT_RULES.items() if "batch" in f}
@@ -3071,6 +3073,43 @@ def and_list(xs):
     return ", ".join(xs[:-1]) + " and " + xs[-1] if len(xs) > 1 else "".join(xs)
 
 
+AFTER_REAL_RUN_OWN = ('after_real_run is true and it has a real_run of its own: a workflow that builds from a real run\'s output waits for '
+                      'that run, so it is not one; take after_real_run out, or the real_run out')      # P153 (D630)
+AFTER_REAL_RUN_NONE = ('after_real_run is true, and no workflow of this run or this proposal has a real_run, so there is no real run '
+                       'to wait for: give the workflow that builds the program a real_run, or take after_real_run out')      # P153 (D630)
+AFTER_REAL_RUN_RULE = ('\nAFTER THE REAL RUN: a workflow that needs what a real run writes or prints (a profile of the real data, a real '
+                       'example of the output) says "after_real_run": true and has no real_run of its own. Code builds it only after '
+                       'the planned real runs have run, and gives its builder their receipts (the folder, the files they created and '
+                       'changed); until then its items wait with the real run. A workflow that can be built without the real '
+                       'output does not say it.')      # P153 (D630)
+
+
+SHELL_NAMES = ("sh", "bash", "zsh", "dash")      # P156 (D633)
+
+
+def python_command(cmd, runner):
+    """P156 (D633, SUT-80): the same command started with the form's runner, when code can say so without changing what runs: a shell's
+    `-c "python ... args"`, a shell given a .py script, or a .py script started by itself. None when it is not one of those (a shell
+    script stays a fault: only its author can write it as a Python script). Reads the words only; nothing is run."""
+    if not (runner and is_python(runner[:1]) and isinstance(cmd, list) and cmd and all(isinstance(x, str) for x in cmd)) or is_python(cmd):
+        return None
+    head = os.path.basename(cmd[0]).lower()
+    if head in SHELL_NAMES and len(cmd) == 3 and cmd[1] == "-c":
+        try:
+            words = shlex.split(cmd[2])
+        except ValueError:
+            return None
+        return [runner[0], *words[1:]] if words and is_python(words[:1]) and len(words) > 1 else None
+    if head in SHELL_NAMES and len(cmd) > 1 and cmd[1].lower().endswith(".py"):
+        return [runner[0], *cmd[1:]]
+    return [runner[0], *cmd] if cmd[0].lower().endswith(".py") else None
+
+
+REAL_RUN_FORM_RULE = ("\nREAL RUN FORM: real_run.command starts with the form's runner (python3) and names a Python script, never a shell "
+                      "or a .sh script; a program that can post outward says \"sends\": true; an item in real_run checks is in no "
+                      "workflow's covers. Code fixes these three itself where it can, says so, and refuses only what it cannot fix.")      # P156 (D633)
+
+
 def gap_list(gaps, title=None):
     """The "Still not right" list after Identity's words: one gap per line; the header's counts add up to the list.
     title: another header for a list that isn't about failures (what the Requester asked for)."""
@@ -3415,6 +3454,9 @@ REAL_DATA_PLAN_RULE = ("\nREAL DATA: every workflow says \"needs_real_data\": tr
 REAL_DATA_RUN_LINE = (" Here a real run reads it: the workflow that builds the program has a \"real_run\" (its dry run reads the real data "
                       "first and sends nothing) and says needs_real_data true. Profiling, previewing or any other step on the real data is "
                       "part of that real run, never a workflow of its own, and what only the real data can show is decided by it.")
+SCRIPT_MACHINE_PATH_RULE = (" Never write a path of this computer (an interpreter, a tool, a folder outside yours) into a file unless "
+                            "THIS COMPUTER below names it; where the program needs one, find it when the program is installed or "
+                            "started (shutil.which, sys.executable), never a guess.")      # P155 (D632)
 SCRIPT_SAMPLE_DATA_RULE = (" Test the code on made-up sample input you write in your folder; do not read the Requester's accounts, keys or "
                            "home folder. A real run reads the real data.")
 REAL_DATA_BUILD_RUNNER = ("needs_real_data is true and it has no real_run: the Requester's accounts and services are read by a real run, "
@@ -4714,6 +4756,10 @@ class J2Run:
                 self.ATOM_RULES += REAL_RUN_NET_RULE      # P46 (D452)
                 self.ATOM_RULES += REAL_RUN_SEND_RULE      # P69 (D488)
         self.ATOM_RULES += REAL_DATA_PLAN_RULE + (REAL_DATA_RUN_LINE if self.out.get("test_runner") else "")      # P126 (D603): every form
+        if llm.tools_on() and self.out.get("tools") and self.out.get("test_runner"):      # P153 (D630): where a real run can be planned
+            self.ATOM_RULES += AFTER_REAL_RUN_RULE
+        if llm.tools_on() and self.out.get("tools") and self.out.get("test_runner"):      # P156 (D633): where a real run can be planned
+            self.ATOM_RULES += REAL_RUN_FORM_RULE
 
     def _begin_cycle(self, advance=True):
         if advance:
@@ -5489,7 +5535,8 @@ class J2Run:
         self.usd_limit = new
         self.usd_raises.append({"cycle": self.cycle, "asked": add, "from": old, "to": new, "why": f"the Requester's answer: {answer}"})
         self._event("identity", "usd_raise", f"{fmt_usd(old)} -> {fmt_usd(new)} (asked +{fmt_usd(add)})")
-        self.post("system", f"Budget raised on the Requester's approval: {fmt_usd(old)} -> {fmt_usd(new)} (API price).")
+        self.post("system", f"Budget raised on the Requester's approval: {fmt_usd(old)} -> {fmt_usd(new)} (API price).",
+                  usd_raise={"from": old, "to": new})      # P157 (D634): the host raises a project's own dollars by the same amount
         self.post("identity", f"Adding {fmt_usd(new - old)}: new limit {fmt_usd(new)} (API price).", to_user=True, shaped=True)      # P158 (D635): said back
         rate = rate or self._usd_rate()
         got = self._usd_credits(new - max(old, self.usd_used), rate)      # dollars already spent past the limit buy nothing
@@ -5744,7 +5791,8 @@ class J2Run:
         w = self._wf(fn) if is_wf_agent(fn) else None
         if not w or not w.get("how"):
             return None
-        return model_choice.pick(w["how"], as_int(w.get("check_fails")))
+        return model_choice.pick(w["how"], as_int(w.get("check_fails")),      # P155 (D632): a fix or a retry never on haiku
+                                 fix=bool(w.get("fix_of") or w.get("revises") or w.get("fixes")) or as_int(w.get("calls_used")) > 1)
 
     def _conflict(self, cid):
         return next(c for c in self.conflicts if c["id"] == cid)
@@ -7157,23 +7205,24 @@ class J2Run:
         left = self._parked_items()      # P52 (D468): a real run left unbuilt is not waited for
         rows = self._real_rows() if pending else []
         ran, got = {x.get("workflow") for x in rows}, {as_int(c) for x in rows for c in x.get("checks") or []}
-        to_come = lambda w, n: not self._is_parked(w) and (
+        to_come = lambda w, n: not self._is_parked(w) and not self._real_run_retired(w) and (      # P154 (D631)
             n not in got or (w["id"] not in ran and w.get("status") in ("registered", "held", "running", "done")))      # P52 (D468): nor one whose item stands on its own check
         out = [crit[at[n] - 1] for w in self.workflows if w.get("real_run")
                for n in w["real_run"].get("checks") or [] if n in at and at[n] <= len(crit) and crit[at[n] - 1] not in left and (not pending or to_come(w, n))]
         return [x for x in out if own or not self._own_check(x)]
 
     def _real_data_waits(self, results, findings):
-        """P91 (D560): the done-when items (texts) Audit could not judge (BLOCKED_BY_EVIDENCE) because they can only be shown
-        on the Requester's real data (its finding says needs_real_data), while a planned real run is still to come. They wait
+        """P91 (D560): the done-when items (texts) Audit did not pass because they can only be shown on the Requester's real
+        data (its finding says needs_real_data), while a planned real run is still to come; P153 (D630): under any verdict, not
+        only BLOCKED_BY_EVIDENCE (an unbuilt or held part, and an item D502's gate flipped, come out NEEDS_REVISION). They wait
         for it, as the items it checks do (after_real_run, which workable leaves out), so it can start: it waited for them,
         and they for its output, so neither came (Pulse_slack_4: HANDOFF's real example, the taxonomy from the real data).
-        A failing item that is not BLOCKED, or with no real run to come, blocks as before. Code reads only the fields."""
+        A failing item without needs_real_data, or with no real run to come, blocks as before. Code reads only the fields."""
         if not self._real_run_items(pending=True, own=True):
             return []
         said = {as_int(f.get("item")) for f in findings if isinstance(f, dict) and f.get("needs_real_data") is True}
         return [x["criterion"] for x in results
-                if not x.get("pass") and x.get("verdict") == "BLOCKED_BY_EVIDENCE" and as_int(x.get("item")) in said]
+                if not x.get("pass") and as_int(x.get("item")) in said]      # P153 (D630): any verdict
 
     def _real_data_recheck(self):
         """P91 (D560): once no planned real run is to come, the items that waited for them (_real_data_waits: in the last
@@ -7191,6 +7240,64 @@ class J2Run:
         self._handoff("audit", kind="audit")
         return True
 
+    def _after_real_run_waiting(self):
+        """P153 (D630): the workflows that build from a real run's output ("after_real_run": true), registered or held, while a planned
+        real run is still to come (_real_run_items, pending). Coordination leaves them out and Audit's after_real_run takes the items
+        they cover, so the real run can start; it waited for them, and they for its output, so neither came (Pulse_slack_14: W-20,
+        DESIGN.md from the real data profile, held to the end)."""
+        if not self._real_run_items(pending=True, own=True):
+            return []
+        return [w for w in self.workflows if w.get("after_real_run") is True and w["status"] in ("registered", "held")]
+
+    def _after_real_run_build(self):
+        """P153 (D630): once no planned real run is to come, the workflows that waited for its output go to Coordination, once each
+        (after_real_run_sent: a hold after that is Coordination's, as for any workflow). True when it handed the run on."""
+        if self._real_run_items(pending=True, own=True):
+            return False
+        todo = [w for w in self.workflows if w.get("after_real_run") is True and w["status"] in ("registered", "held")
+                and not w.get("after_real_run_sent")]
+        if not todo:
+            return False
+        for w in todo:
+            w["after_real_run_sent"] = True
+        self.save("workflows.json", self.workflows)
+        self.post("system", f"The real runs have run. {and_list(w['id'] for w in todo)} "
+                            + ("builds" if len(todo) == 1 else "build") + " from their output now.")
+        self._handoff("coordination", kind="schedule")
+        return True
+
+    def _after_real_run_problem(self, w, batch):
+        """P153 (D630): the validator's rule for "after_real_run": true. The workflow has no real_run of its own, and a real run is planned
+        (a workflow of this run that can still run, or a row of this proposal), else there is nothing to wait for. [] when it is not
+        true or both hold. Code reads only the fields."""
+        if w.get("after_real_run") is not True:
+            return []
+        if w.get("real_run") is not None:
+            return [AFTER_REAL_RUN_OWN]
+        planned = any(x.get("real_run") and x["status"] in ("registered", "held", "running", "done") for x in self.workflows) \
+            or any(isinstance(x.get("real_run"), dict) for x in batch if x is not w)
+        return [] if planned else [AFTER_REAL_RUN_NONE]
+
+    def _after_real_run_brief(self):
+        """P153 (D630): what an after-real-run builder is given of the real runs: per receipt row its workflow, folder, exit code and the
+        files it created and changed (paths only, from receipts.jsonl)."""
+        return [{"workflow": x.get("workflow"), "folder": (self._wf(x.get("workflow")) or {}).get("real_run", {}).get("folder"),
+                 "exit": x.get("exit"), "created": x.get("created") or [], "changed": x.get("changed") or []}
+                for x in self._real_rows() if x.get("ran")]
+
+    def _real_run_retired(self, w):
+        """P154 (D631): the id of the newer workflow whose real run checks every item w's real run checks, when w's has not run: w's is
+        retired, it never runs and is no longer awaited, pending or open (Pulse_slack_14: W-22 carried the corrected command for item 10
+        while W-19's broken one was still awaiting, first in list order). Newer: a higher workflow number. The newer one counts while
+        it can still run (registered, held, running or done, not parked). None when w's stands. Code reads only the fields."""
+        rr, num = w.get("real_run"), lambda x: as_int(str(x.get("id") or "").partition("-")[2], 0)
+        mine = {as_int(c) for c in (rr or {}).get("checks") or []}
+        if not mine or self._ran_real_run(w["id"]):
+            return None
+        return next((x["id"] for x in sorted(self.workflows, key=num, reverse=True) if num(x) > num(w) and x.get("real_run")
+                     and x["status"] in ("registered", "held", "running", "done") and not self._is_parked(x)
+                     and mine <= {as_int(c) for c in x["real_run"].get("checks") or []}), None)
+
     def _real_run_nums(self):
         """Step 7: the run-long done-when item numbers a planned real run decides (its "checks")."""
         return {as_int(n) for w in self.workflows if w.get("real_run") for n in w["real_run"].get("checks") or []}
@@ -7204,7 +7311,8 @@ class J2Run:
 
     def _awaiting_real_run(self, w):
         """P115 (D597): a workflow with a planned real run that was built (status stays "done") and has no passing real run yet."""
-        return bool(w.get("real_run")) and w.get("status") == "done" and not self._real_run_passed(w["id"])
+        return bool(w.get("real_run")) and w.get("status") == "done" and not self._real_run_passed(w["id"]) \
+            and not self._real_run_retired(w)      # P154 (D631): a newer real run checks its items
 
     def _stamp_real_run_waiting(self):
         """P115 (D597): `awaiting_real_run` on every row of this stage that has a real_run, from the receipts. True when a value changed."""
@@ -7212,6 +7320,8 @@ class J2Run:
         for w in getattr(self, "workflows", None) or []:
             if isinstance(w, dict) and w.get("real_run") and w.get("awaiting_real_run") is not (now := self._awaiting_real_run(w)):
                 w["awaiting_real_run"], changed = now, True
+            if isinstance(w, dict) and w.get("real_run") and w.get("real_run_retired_by") != (by := self._real_run_retired(w)):      # P154 (D631)
+                w["real_run_retired_by"], changed = by, True
         return self._stamp_checks_failed() or changed      # P136 (D614), P135: the same hook (every write of workflows.json, the end of a run, the summary) keeps D598's list as live as the atoms
 
     def _real_run_positions(self):
@@ -7376,7 +7486,7 @@ class J2Run:
         did not pass: <why>" (the one whose row is that latest). [] when every required real run passed."""
         texts = {self._no(t): t for t in (self.goal or {}).get("done_when") or []}
         planned = [(w, [texts[n] for n in dict.fromkeys(as_int(c) for c in w["real_run"].get("checks") or []) if n in texts])
-                   for w in self.workflows if w.get("real_run")]
+                   for w in self.workflows if w.get("real_run") and not self._real_run_retired(w)]      # P154 (D631)
         rows, got = {w["id"]: self._real_run_row(w["id"]) for w, _ in planned}, {t: self._real_run_receipt(t) for _, ts in planned for t in ts}
         out = []
         for w, mine in planned:
@@ -7399,7 +7509,8 @@ class J2Run:
         if self._unchecked():
             return False
         w = next((x for x in self.workflows if x.get("real_run") and x["status"] == "done"
-                  and (x["id"] in self.real_run_unjudged or (not self._ran_real_run(x["id"]) and not self._checks_open(x)))), None)      # P135 (D613)
+                  and (x["id"] in self.real_run_unjudged or (not self._ran_real_run(x["id"]) and not self._checks_open(x)
+                                                             and not self._real_run_retired(x)))), None)      # P154 (D631)      # P135 (D613)
         if w is None:
             return False
         if w["id"] not in self.real_run_unjudged and (why := llm.real_run_refusal()):      # P97 (D571): Windows, no ready sandbox: not run, and the run says why
@@ -8765,6 +8876,8 @@ class J2Run:
         if not self._parked_lines() and self._milestone(r):      # P52 (D468)      # a goal reached: its email (when milestone emails are on); never stops the run
             return
         if self._real_run_next(r):             # step 7: a planned real run runs now, unasked (P46, D452)
+            return
+        if self._after_real_run_build():      # P153 (D630): what waited for the real runs' output is built now
             return
         if self._real_data_recheck():      # P91 (D560): what waited for the real runs is audited again on their output
             return
@@ -10350,7 +10463,8 @@ class J2Run:
         every file it writes is one that program writes) needs none of its own: that real run reads the data, once, and a second one would
         run the program twice on the Requester's data. Code reads only the fields: needs_real_data (a JSON true), real_run, kind, revises,
         outputs."""
-        if w.get("needs_real_data") is not True or w.get("real_run") is not None or w.get("kind") == "audit":
+        if w.get("needs_real_data") is not True or w.get("real_run") is not None or w.get("kind") == "audit" \
+                or w.get("after_real_run") is True:      # P153 (D630): it reads the real run's output, not the Requester's accounts
             return []
         src = self._wf_any(str(w.get("revises") or "").upper())
         if src and src.get("real_run") is not None and (mine := self._work_files(w)) and mine <= self._work_files(src):      # a fix of that program, writing only its files
@@ -11404,6 +11518,89 @@ class J2Run:
         self._event("validator", "auto_fix", f"{name}: {detail}")
         self.save("autofix.json", fixes)
 
+    def _form_fixes(self, batch):
+        """P156 (D633, SUT-80): three form rules code applies itself instead of refusing the row (Pulse_slack_14: 4 of the 6 causes of 31
+        refusals), each recorded (_autofix) and said in one line: a real run whose program can post says sends: true (code then asks the
+        Requester before it sends, P69); a real_run command code can start with the form's runner without changing what runs
+        (python_command); an item its own real run checks is taken out of the row's covers (P22's clash with another row is still a
+        refusal: which row should cover it is the plan's choice). Reads the fields only."""
+        said, runner = [], list((self.out or {}).get("test_runner") or [])
+        for x in batch:
+            if not isinstance(x, dict):
+                continue
+            name, rr = x.get("name") or "?", x.get("real_run") if isinstance(x.get("real_run"), dict) else None
+            fixed = []
+            if rr and (new := python_command(rr.get("command"), runner)):
+                fixed.append(("real_run_command", f"real_run command starts with {runner[0]}: {shown_args(new)}"))
+                rr["command"] = new
+            if rr and rr.get("sends") in (None, False) and real_run_send_problems(rr, [self._out_dir()]):
+                rr["sends"] = True
+                fixed.append(("real_run_sends", "real_run sends: true (its program can post; the Requester is asked before it sends)"))
+            mine = {as_int(i) for i in rr["checks"]} if rr and isinstance(rr.get("checks"), list) else set()
+            if mine and isinstance(x.get("covers"), list) and (out := [i for i in x["covers"] if as_int(i) in mine]):
+                x["covers"] = [i for i in x["covers"] if as_int(i) not in mine]
+                fixed.append(("real_run_covers", f"done-when item(s) {', '.join(str(as_int(i)) for i in out)} out of covers (a real "
+                                                 "run's receipt decides them)"))
+            for kind, detail in fixed:
+                self._autofix(name, kind, detail)
+            if fixed:
+                said.append(f"'{name}': " + "; ".join(d for _, d in fixed))
+        if said:
+            self.post("system", "Code fixed the plan's form itself, no refusal: " + " | ".join(said) + ".")
+
+    def _hold_dependant(self, w, name, dead, why, root, nth, refused_at):
+        """P156 (D633): a row refused only because a row it depends on was refused in this proposal is held, not refused: it registers once
+        that row registers (_held_dependants), and is refused only if that row is dropped (not sent again in the next proposal). Rows that
+        depend on it see it as refused (refused_at, refused_idents), so they are held behind it."""
+        held = self.__dict__.setdefault("dep_held", {})
+        held[name] = {"row": w, "deps": list(dead), "why": why, "root": root, "round": getattr(self, "register_no", 0)}
+        refused_at[nth] = {"key": ["dependency_refused", root], "reason": why}
+        self.__dict__.setdefault("refused_idents", set()).update(str(w[k]) for k in ("id", "name") if w.get(k))
+        self._event("validator", "held_for_dependency", f"{name}: waits for {', '.join(map(str, dead))}")
+        self.post("system", f"'{name}' is held, not refused: it depends on {and_list(repr(str(d)) for d in dead)}, refused in this "
+                            "proposal. It registers once that is fixed and registers; it is refused only if that is dropped.")
+
+    def _held_dependants(self, batch):
+        """P156 (D633): after a proposal is registered, each held row whose dependencies now name workflows of the run registers (its own
+        rules are checked again), and one held from an earlier proposal whose refused dependency this proposal did not send again is refused
+        (its root was dropped). Returns (registered, refused, defaults) of those."""
+        held = self.__dict__.get("dep_held") or {}
+        if not held or self.__dict__.get("dep_releasing"):
+            return [], [], []
+        sent = {str(x[k]) for x in batch if isinstance(x, dict) for k in ("id", "name") if x.get(k)}
+        now = getattr(self, "register_no", 0) - 1      # this proposal's round (_register counted it already)
+        for n in [n for n, h in held.items() if n in sent and h["round"] < now]:      # sent again by Adaptation: the new row is the one that counts
+            held.pop(n)
+        live = {str(x[k]) for x in list(self.past_workflows) + list(self.workflows) if x["status"] in ("registered", "held", "running", "done")
+                for k in ("id", "name", "proposal_id") if x.get(k)}
+        ready = [n for n, h in held.items() if all(str(d) in live for d in h["deps"])]
+        dropped = []
+        while more := [n for n, h in held.items() if n not in ready and n not in dropped and h["round"] < now and not any(
+                str(d) in sent or (str(d) in held and str(d) not in dropped) for d in h["deps"])]:      # behind a held row it waits, and drops, with it
+            dropped += more
+        out = ([], [], [])
+        for n in dropped:
+            h = held.pop(n)
+            out[1].append(self._reject(n, f"it depends on {and_list(repr(str(d)) for d in h['deps'] if str(d) not in live)}, which was refused "
+                                          "and not sent again; send that again, or take the dependency out", ("dependency_dropped", h["root"])))
+        if ready:
+            rows = [held.pop(n)["row"] for n in ready]
+            self.post("system", f"{and_list(repr(n) for n in ready)}: what {'it waited' if len(ready) == 1 else 'they waited'} for is "
+                                "registered now, so " + ("it is" if len(ready) == 1 else "they are") + " checked and registered.")
+            kept = (self.last_rejected, self.repeat_rejected, self.register_no)      # one proposal: its memory of refusals is the outer call's
+            self.dep_releasing = True
+            try:
+                more = self._register(rows)
+            finally:
+                self.dep_releasing = False
+                self.last_rejected, self.repeat_rejected = kept[0] + self.last_rejected, kept[1] + self.repeat_rejected
+                self.register_no = kept[2]
+            out = (more[0], out[1] + more[1], more[2])
+            if more[0] and held:      # what waited behind those rows may be ready now (a chain registers in one go)
+                nxt = self._held_dependants(batch)
+                out = (out[0] + nxt[0], out[1] + nxt[1], out[2] + nxt[2])
+        return out
+
     PLAN_NAME =re.compile(r"^Revise W-\d+ |^Fix | \(change \d+(?:, round \d+)?\)$")
 
     def _plan_name(self, name):
@@ -11987,6 +12184,7 @@ class J2Run:
         if plan_ix:
             batch.sort(key=lambda x: plan_ix.get(x.get("name"), 10 ** 6))
         batch = deps_first(batch)      # P123 (D601): a refusal is known before the rows that depend on it are checked
+        self._form_fixes(batch)      # P156 (D633): the fields code can set right itself, before any rule reads them
         # P22 (D246): an item a real run checks is decided by the run's receipt. A proposal without a real run that covers
         # it is refused, not the real-run workflow (runs/j2-20261118-110800-0c75: "Write run_on_sort_me.md" covered item 3,
         # which the real run of "Build sort_files.py" checks, and the script was refused four times instead)
@@ -12032,6 +12230,7 @@ class J2Run:
             parts_of = j2_types.section_parts(self.output) if writes and RATES else {}
             sec_min = sum(RATES.get(parts_of[x], 0) for x in writes) if len(writes) > 1 and parts_of else 0      # no rate card: no minimum
             real_data = self._real_data_problem(w)      # P126 (D603)
+            after_rr = self._after_real_run_problem(w, batch)      # P153 (D630)
             budget_why = f"it costs {c}, over the {remaining} left in the budget" if c > remaining else None      # P123 (D601): the last rule of the reason chain
             underpriced_why = None      # set by the chain's own last test, when it is reached
             reason = (f"a check or report on the {self.out['label']} is Audit's job, not a workflow"
@@ -12042,6 +12241,7 @@ class J2Run:
                             "it out of covers") if id(w) in clash      # P22 (D246)
                       else f"required field(s) missing: {', '.join(missing)}" if missing
                       else "; ".join(no_atom) if no_atom
+                      else "; ".join(after_rr) if after_rr      # P153 (D630)
                       else "; ".join(real_data) if real_data      # P126 (D603)
                       else (f"it depends on {', '.join(repr(d) for d in odd)}, which names no workflow of this run and no "
                             f"finished earlier stage; name each dependency exactly as one of: {', '.join(names)}")
@@ -12068,6 +12268,9 @@ class J2Run:
                       else dead_why if dead      # P123 (D601): after every rule about the row itself, money and scope included
                       else (underpriced_why := self._underpriced(w, rc, covered)) if RATES      # P123 (D601): kept, for the key below
                       else None) or budget_why
+            if reason and dead and reason == dead_why and dead_root not in NOT_EDITABLE:      # P156 (D633): only what it depends on was refused, for a fault an edit settles: held
+                self._hold_dependant(w, name, dead, dead_why, dead_root, nth, refused_at)
+                continue
             if reason:
                 # P22 amended (D431): the rule that fired, in the order of the reason above, with code-made ids only (the
                 # done-when items of a real-run clash, the required fields); names, sections, dependencies, LLD ids, parts
@@ -12081,6 +12284,7 @@ class J2Run:
                     (("real_run_covers", tuple(self._no_at(i) for i in clash.get(id(w), ()))), id(w) in clash),
                     (("missing", tuple(missing)), missing),
                     (("atom_problems",), no_atom),
+                    (("after_real_run",), after_rr),      # P153 (D630)
                     (("real_data_build",), real_data),      # P126 (D603)
                     (("dependencies",), (odd := self._unknown_deps(w, batch)) and (names := self._dep_names(batch))),
                     (("sections",), bad_secs),
@@ -12132,6 +12336,8 @@ class J2Run:
                   "envelope": env, "charged": True, "calls_used": 0, "retries_used": 0, "outputs": w.get("outputs"),
                   "completion_check": w.get("completion_check", ""), "dependencies": w.get("dependencies") or [],
                   "status": "registered", "cycle": self.cycle, "kind": w.get("kind")}
+            if w.get("after_real_run") is True:      # P153 (D630): built only after the planned real runs have run
+                wf["after_real_run"] = True
             if self.folder and isinstance(wf["outputs"], list):      # a folder's files, recorded from the run folder
                 rel = self._out_rel()      # (file_sorter/sort_files.py): a run template finds the type they belong to
                 wf["outputs"] = [o if str(o).startswith(rel + "/") else f"{rel}/{str(o).lstrip('./')}" for o in wf["outputs"]]
@@ -12143,13 +12349,16 @@ class J2Run:
                 if isinstance(w["real_run"], dict) and (no := self._denied(w["real_run"])):
                     bad = [f"real_run {what} {f}: the Requester did not allow {p}, so the run does without it" for what, f, p in no] + bad
                     at_fields = [(what, f, True) for what, f, _ in no] + [x for x in at_fields if x[:2] not in [y[:2] for y in no]]
+                faults = []      # P156 (D633): every fault of the real run, in one refusal under the first one's key
                 if bad:
                     self.unnamed[name] = [f for _, f, unnamed in at_fields if unnamed]
-                    refused.append(self._reject(name, "; ".join(bad), ("real_run", *sorted({x[0] for x in at_fields}))))      # key: P22 (D431)
+                    faults.append((("real_run", *sorted({x[0] for x in at_fields})), bad))      # key: P22 (D431)
+                if not isinstance(w["real_run"], dict):
+                    key = faults[0][0]
+                    refused.append(self._reject(name, "; ".join(bad), key))
                     continue
                 if bad := real_run_expect_problems(w["real_run"]):      # P35 (D438): what it will create, change and delete
-                    refused.append(self._reject(name, "; ".join(bad), ("real_run_expect",)))
-                    continue
+                    faults.append((("real_run_expect",), bad))
                 checks = w["real_run"].get("checks") or []
                 at = self._item_at()
                 finding, two = self._real_run_finding(w, checks, planned)      # P54 (D470): an open finding with no item becomes the item
@@ -12165,23 +12374,22 @@ class J2Run:
                               "out of covers and keep it in real_run checks")
                           for i in checks if at.get(as_int(i)) in planned])
                 if bad:      # key (D431): the rule and the item numbers, never the other workflow's name
-                    refused.append(self._reject(name, "; ".join(bad), ("real_run_checks", tuple(
-                        as_int(i) for i in checks) if isinstance(checks, list) else ())))
+                    faults.append((("real_run_checks", tuple(as_int(i) for i in checks) if isinstance(checks, list) else ()), bad))
+                if bad := real_run_env_problems(w["real_run"], self._fact_source(pieces=True), self.dir):      # P41 (D446; D448)
+                    faults.append((("real_run_env",), bad))
+                if bad := real_run_hosts_problems(w["real_run"]):      # P46 (D452): the hosts' syntax, nothing else
+                    faults.append((("real_run_hosts",), bad))
+                if bad := real_run_send_problems(w["real_run"], [self._out_dir()]):      # P69 (D488): a program that posts says so
+                    faults.append((("real_run_sends",), bad))
+                if faults:      # P156 (D633): one message with every fault and its fix, under the first rule's key
+                    key = faults[0][0]
+                    refused.append(self._reject(name, "; ".join(t for _, b in faults for t in b), key))
                     continue
                 wf["real_run"] = {k: w["real_run"].get(k) for k in ("command", "folder", "reads", "why", "expect")}      # P35 (D438)
                 wf["real_run"]["checks"] = [as_int(i) for i in checks]
-                if bad := real_run_env_problems(w["real_run"], self._fact_source(pieces=True), self.dir):      # P41 (D446; D448)
-                    refused.append(self._reject(name, "; ".join(bad), ("real_run_env",)))
-                    continue
                 wf["real_run"].update(real_run_env_fields(w["real_run"]))      # P41 (D446): stored only when stated
-                if bad := real_run_hosts_problems(w["real_run"]):      # P46 (D452): the hosts' syntax, nothing else
-                    refused.append(self._reject(name, "; ".join(bad), ("real_run_hosts",)))
-                    continue
                 if real_hosts(w["real_run"]):
                     wf["real_run"]["hosts"] = real_hosts(w["real_run"])      # P46 (D452): stored only when listed
-                if bad := real_run_send_problems(w["real_run"], [self._out_dir()]):      # P69 (D488): a program that posts says so
-                    refused.append(self._reject(name, "; ".join(bad), ("real_run_sends",)))
-                    continue
                 if w["real_run"].get("sends") is True:
                     wf["real_run"]["sends"] = True      # P69 (D488): stored only when true
                 if finding:      # P54 (D470): every other test passed, so the finding becomes its item now
@@ -12244,7 +12452,8 @@ class J2Run:
             # refused was funded: it is resent, not cut (runs/j2-20261102-140419 cut build-learn-practice this way,
             # never resent it, and item 17 failed Audit).
             resend = c.get("resend") or []
-            c["phase"], cut = "build", [n for n in c["allowed"] if n not in mine and n not in resend]
+            c["phase"], cut = "build", [n for n in c["allowed"] if n not in mine and n not in resend
+                                        and n not in (self.__dict__.get("dep_held") or {})]      # P156 (D633): a held row is not cut
             if resend:
                 self.changes[-1]["resend"] = list(resend)
                 self.save("change.json", self.changes)
@@ -12271,7 +12480,8 @@ class J2Run:
         self.register_no = getattr(self, "register_no", 0) + 1
         self.repeat_rejected = [x for x in self.repeat_rejected if x[0] not in {n for n, *_ in twice}] + twice
         self._real_data_remember([batch[i] for i in refused_at if batch[i].get("needs_real_data") is True])      # P126 (D603): a row that states the flag, refused for any rule, is remembered too (not only the atom check's)
-        return registered, refused, defaults
+        more = self._held_dependants(batch)      # P156 (D633): what waited for a refused row registers now, or is refused with it
+        return registered + more[0], refused + more[1], defaults + more[2]
 
     def _cover_conflict(self, n, pos, batch, w, skip=()):
         """P22 (D246): the refusal when item n (at position pos), which w's real run checks, is covered by another workflow:
@@ -12880,7 +13090,8 @@ class J2Run:
             return self._handoff("adaptation", **h2)
         if self.change and self.change["phase"] != "closed":
             self._change_relay()          # J2_CHANGE: the readers of a planning doc revised and built in this change
-        todo = [w for w in self.workflows if w["status"] in ("registered", "held")]
+        after = self._after_real_run_waiting()      # P153 (D630): left out until the real runs have run
+        todo = [w for w in self.workflows if w["status"] in ("registered", "held") and w not in after]
         c = self.change
         if not todo and c and c["phase"] == "build" and c.get("resend"):
             names = list(c["resend"])
@@ -12902,8 +13113,9 @@ class J2Run:
         if not todo:
             self.agent_turns["coordination"] -= 1
             self.cycle_turns -= 1
-            self.post("system", f"Queue empty: no registered work left in cycle {self.cycle}. Hand-off by code: Audit "
-                                f"checks version {len(self.sites)}.")
+            self.post("system", f"Queue empty: no registered work left in cycle {self.cycle}"
+                                + (f" but {and_list(w['id'] for w in after)}, built after the real run" if after else "")      # P153 (D630)
+                                + f". Hand-off by code: Audit checks version {len(self.sites)}.")
             return self._handoff("audit", kind="audit")
         ids = [w["id"] for w in todo]
         rows = self._schedule_rows(todo)
@@ -13175,6 +13387,8 @@ class J2Run:
                                "status": (states.get(t) or {}).get("status", "not_built")} for t in self._owned_items(w)]
         if (tpl := self._brief_template(w)) is not None:      # P152 (D628): its templates, only while J2_WORKFLOW_TEMPLATES is on
             brief["template"] = tpl
+        if w.get("after_real_run") is True:      # P153 (D630): what the real runs wrote, for the builder that builds from it
+            brief["real_runs"] = self._after_real_run_brief()
         self.atom = (w.get("atoms") or [{}])[0].get("id")     # its AI calls are tagged with the atom they build
         return brief, max_calls, max_retries
 
@@ -14232,6 +14446,16 @@ class J2Run:
                 "files no one else names; never create, change or delete another builder's file, never run a command that rewrites files "
                 "across the folder, and run only your own tests. A file another builder owns that you write fails your attempt.")
 
+    def _machine_facts(self):
+        """P155 (D632): what code finds on this computer that a builder would otherwise guess: each Python interpreter the engine resolves
+        (runenv.interpreters: J2_RUN_PYTHON, python3.x on PATH, the engine's own, the form's runner), with its version. Builders have no
+        shell to look (SUT-55 is the long-term fix)."""
+        found = [d for p in sorted(j2_runenv.interpreters(tuple((self.out or {}).get("test_runner") or ())[:1]))
+                 if (d := j2_runenv.describe(p))]
+        return ("\nTHIS COMPUTER (found by code): Python interpreters: "
+                + "; ".join(f"{d['python']} (Python {d['python_version']})" for d in found) + "." if found
+                else "\nTHIS COMPUTER (found by code): no Python interpreter was found.")
+
     def _builder_call(self, *a, **k):
         """P150 (D626): a builder's call on the general path. One at a time it is `call`, made at once (nothing is yielded); for a member of a
         wave it is `call`'s steps, so the wave makes the model call together with the other members' calls."""
@@ -14263,6 +14487,7 @@ class J2Run:
                  + (SCRIPT_SEND_RULE if runner else "")      # P69 (D488)
                  + (SCRIPT_DRY_RUN_RULE if runner else "")      # P80 (D502)
                  + (SCRIPT_SAMPLE_DATA_RULE if runner else "")      # P126 (D603)
+                 + (SCRIPT_MACHINE_PATH_RULE + self._machine_facts() if runner else "")      # P155 (D632)
                  + f"\nCHARTER: {json.dumps(self.goal or {}, ensure_ascii=False)}"
                  + ("\nRUBRIC (Audit judges the result against it):\n" + "\n".join(f"{i} {t}" for i, t in self.out["rubric"]))
                  + (f"\nGUIDANCE FOR A {label.upper()} (where it speaks of a reply's sections or code assembling them, "
@@ -14313,7 +14538,16 @@ class J2Run:
                     evidence = f"- your last call was stopped before it finished: {e}"
                     continue
                 if isinstance(r, dict) and r.get("blocked") is True:      # P107 (D594): the builder says a retry can't help; only the boolean counts
-                    break
+                    if attempt >= MAX_CHECK_ATTEMPTS or w["calls_used"] >= max_calls + attempt:      # P155 (D632): its last attempt
+                        break
+                    text = self._out_text()      # P155 (D632): a failed attempt while attempts are left: its checks are run and sent back
+                    self._publish_out(text)
+                    built = True
+                    failed = self._run_checks(w, attempt, text, folder=cwd)
+                    evidence = (f"- you answered blocked ({str(r.get('blocked_reason') or 'no reason').strip()[:300]}); that counts as "
+                                "a failed attempt, and attempts are left: use THIS COMPUTER's facts and fix the files.\n"
+                                + "\n".join(f"- {x['check']} ({x['type']} {x['target']}, expect {x['expect']}): {x['evidence']}" for x in failed))
+                    continue
                 unmet = j2_runenv.bad_lines(j2_runenv.plan(cwd))      # P42 (D447)
                 if unmet:      # refused before its checks
                     evidence = unmet
@@ -15899,8 +16133,9 @@ class J2Run:
                  and not any(blocks(c) for c in extra.get("conditions") or []), **extra}
         if self.accepted:
             audit["accepted"] = list(self.accepted)
-        if pend := self._real_run_items(pending=True) + self._real_data_waits(results, r.get("findings") or r.get("results") or []):      # P91 (D560)
-            audit["after_real_run"] = pend
+        if pend := self._real_run_items(pending=True) + self._real_data_waits(results, r.get("findings") or r.get("results") or []) \
+                + [t for w in self._after_real_run_waiting() for t in w.get("covers_text") or []]:      # P91 (D560); P153 (D630)
+            audit["after_real_run"] = list(dict.fromkeys(pend))      # P154 (D631): one entry per item; builds on P153's statement
         if rdo := self._real_data_open(results, r.get("findings") or r.get("results") or [], flipped):      # P126 (D603)
             audit["real_data_open"] = rdo
         self.audits.append(audit)
@@ -16564,6 +16799,9 @@ class J2Run:
                            "user_question": (c["user_question"] or {}).get("question"), "user_answer": c["user_answer"],
                            "outcome": c["outcome"]} for c in self.conflicts],
             "validator_rejections": self.rejections,
+            "validator_rejections_by_rule": {r: sum(1 for x in self.rejections if (rule_root(x.get("key")) or "unkeyed") == r)      # P156 (D633)
+                                             for r in dict.fromkeys(rule_root(x.get("key")) or "unkeyed" for x in self.rejections
+                                                                    if x.get("key") is not None)},
             "holds": [{"cycle": e["cycle"], "by": e["agent"], "detail": e["detail"]} for e in self.events
                       if e["type"] == "hold"],
             "audits": [{"cycle": a["cycle"], "version": a["version"], "all_pass": a["all_pass"],

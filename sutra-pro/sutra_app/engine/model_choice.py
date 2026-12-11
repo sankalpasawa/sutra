@@ -70,12 +70,15 @@ def how(zone: object, stated: object, reason: object, signals: Iterable[str], to
             "backup": box["backup"], "template": "none", "skills": [], "reason": text}
 
 
-def pick(how: Optional[dict], check_fails: int, table: Optional[dict] = None) -> Optional[dict]:
-    """The provider, model and effort for the next run: the backup after `backup_after_fails` failed check runs."""
+def pick(how: Optional[dict], check_fails: int, table: Optional[dict] = None, fix: bool = False) -> Optional[dict]:
+    """The provider, model and effort for the next run: the backup after `backup_after_fails` failed check runs. D632: a fix (a
+    workflow that repairs earlier work, or a retry after failed checks) never runs on a model in `never_fix_on`: its backup does."""
     if not how or not how.get("model"):
         return None
     t = table or load()
     model = how["model"]
     if (check_fails or 0) >= int(t.get("backup_after_fails", 2)) and how.get("backup"):
+        model = how["backup"]
+    if fix and model in (t.get("never_fix_on") or ()) and how.get("backup"):
         model = how["backup"]
     return {"provider": t.get("provider", "claude"), "model": model, "effort": how.get("effort")}

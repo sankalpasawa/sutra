@@ -715,7 +715,8 @@ def test_p54_run_running_held_own_covers(folder_run, status, why):
     assert not reg and why in refused[0], refused
     run.workflows[0]["status"] = "done"
     reg, refused, _ = run._register([{**folder_run.check(run, fixes=()), "covers": [2], "parts": ["agent_file"]}])
-    assert not reg and "take it out of covers and keep it in real_run checks" in refused[0], refused
+    assert reg and reg[0]["covers"] == [] and not refused, refused      # D633 (P156): code takes its own real-run item out of covers
+    assert run.autofixes[-1]["kind"] == "real_run_covers"
 
 
 def test_p54_run_every_other_registration_test_stays(folder_run, tmp_path):
