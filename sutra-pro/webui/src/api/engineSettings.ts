@@ -37,7 +37,11 @@ const FIELD_TEXT: Record<string, [string, string]> = {
   output: ['What to build', 'The kind of result a new run makes; “Let the team decide” lets the team’s planner choose it from the request.'],
   parallel_builders: [
     'Builders at the same time',
-    'How many parts the team may build at once when they write different files (1 to 4); 1 builds one part at a time.',
+    'How many parts the team may build at once when they write different files (1 to 4, 3 by default); 1 builds one part at a time.',
+  ],
+  workflow_templates: [
+    'Workflow templates',
+    'For each part that builds with tools or writes one file, the planner writes the shape of its files, and code checks each file against it after every attempt.',
   ],
   builder_timeout: ['Builder time limit (seconds)', 'A builder’s AI call that runs longer is stopped and tried once more; 0 means no limit.'],
   fixes: ['Fix pass', 'Let a run make a second pass to repair what the checks refused.'],

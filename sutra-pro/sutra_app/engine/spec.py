@@ -258,7 +258,8 @@ class EngineSettings(BaseModel):
     memory_test_lessons: bool = False
     workspace: Literal["auto", "off"] = "auto"      # the workspace capability (D127): agents read the owner's working folder; "off" gives them none
     builder_timeout: float = Field(600, ge=0, allow_inf_nan=False)      # J2 sync 5: seconds a builder's AI call may run before it is stopped and tried once more; 0 = no limit (J2_BUILDER_TIMEOUT)
-    parallel_builders: int = Field(1, ge=1, le=4)      # D626 (P150): how many builders of one Coordination turn may build at the same time; 1 = one at a time (J2_PARALLEL_BUILDERS)
+    parallel_builders: int = Field(3, ge=1, le=4)      # D626 (P150), D629: how many builders of one Coordination turn may build at the same time; 1 = one at a time, 3 by default (J2_PARALLEL_BUILDERS)
+    workflow_templates: bool = False  # D628 (P152): Adaptation writes a template for every workflow and code checks the files against it (J2_WORKFLOW_TEMPLATES)
     decide_for_me: bool = False     # J2 sync 4: the team answers its own questions with the suggested option; the Simple view's switch (J2_DECIDE_FOR_ME)
     reviewer: bool = True           # J2 sync 6 (D179): the reviewer's notes in the run report; read by the host, not by J2 (J2_REVIEWER)
     reviewer_wait: float = Field(120.0, ge=0, allow_inf_nan=False)      # seconds the host waits for the reviewer when a run ends; 0 = do not wait (J2_REVIEWER_WAIT)
