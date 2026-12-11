@@ -19,6 +19,7 @@ import time
 
 from . import j2_types
 from . import llm
+from . import wf_template      # P152 (D628): Sutra's own module, the workflow template, its lint and its file-shape checks
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 AGENTS = os.getenv("J2_AGENTS_DIR") or os.path.join(HERE, "agents", "j2")     # P2: J2_AGENTS_DIR replaces the folder
@@ -177,10 +178,12 @@ def host_faults(p, goal):
     return out
 
 
-def plan_faults(p, goal, items=None, types=None, documents=None, picked=False):      # picked: P147 (D616)
+def plan_faults(p, goal, items=None, types=None, documents=None, picked=False, templates=False):      # picked: P147 (D616); templates: P152 (D628)
     """What a plan breaks: [] when it follows the Realization and Certainty sections. Each fault names what to fix.
     items: the active charter numbers (a change); by default done-when positions 1 to n. types (before the
-    charter): the type list the deliverables are checked against."""
+    charter): the type list the deliverables are checked against. templates (P152, D628): lint each workflow's template while
+    J2_WORKFLOW_TEMPLATES is on; only plan_goal's planning calls ask, so a change plan never faults on a template (its templates
+    are linted at registration)."""
     out = host_faults(p, goal)      # P82 (D504): a scheduler or tool the computer does not have
     for k in ("factors", "unplaced", "stages", "workflows", "open_facts"):
         if not isinstance(p.get(k), list):
@@ -293,6 +296,8 @@ def plan_faults(p, goal, items=None, types=None, documents=None, picked=False): 
             out.append(f"stage {s.get('id')} has no workflows")
     if c := _cycle(wfs):
         out.append(f"workflow {c} is on an inputs_from cycle")
+    if templates and wf_template.on():      # P152 (D628): each workflow's template, linted by code; only plan_goal's planning calls ask
+        out += template_faults(p, goal)
     for o in lst(p.get("open_facts")):
         if not isinstance(o, dict) or o.get("workflow") not in wnames or not isinstance(o.get("blocking"), bool):
             out.append(f"open fact {o!r}: needs fact, workflow (a workflow in this plan), blocking (true|false), "
@@ -456,6 +461,14 @@ DELIVERABLE_QUESTIONS = (  # asked only when the plan chooses the deliverables (
                                  "chosen type needs it first; when no type in TYPES fits the brief, it is a new type "
                                  "whose form fits what the brief asks for."),
 )
+# P152 (D628): asked only while J2_WORKFLOW_TEMPLATES is on, of each workflow whose row holds a template. The judge can cost
+# a template, never a workflow: one still failing either after the last round is dropped (drop_templates).
+TEMPLATE_QUESTIONS = (
+    ("TP1", "template", 0.25, "A file that meets this workflow's template also meets its done_test: nothing the done_test "
+                              "needs is left to the template's unchecked list without a reason."),
+    ("TP2", "template", 0.15, "No rule of its template asks for more than the workflow asks: no exact heading, value, count "
+                              "or maximum that its goal, done_test, approach, research or delivered items do not state."),
+)
 ITEM_WEIGHT, FACTOR_WEIGHT = 0.10, 0.08
 JUDGE_ANSWERS = ("yes", "no", "n/a")
 
@@ -534,7 +547,7 @@ def question_spec(p, checklist, names=None, skip=()):      # P113 (D596): skip: 
     return spec
 
 
-def judge_spec(p, checklist, names=None, change=None, types=None, skip=()):      # P113 (D596)
+def judge_spec(p, checklist, names=None, change=None, types=None, skip=(), templates=False):      # P113 (D596); templates: P152 (D628)
     """question_spec, plus on a change ({workflow: the charter numbers it is asked to take on}) G0 and the K questions
     of those items for each of those workflows; with types (choosing the deliverables), T1 for every workflow."""
     spec = question_spec(p, checklist, names, skip)
@@ -545,6 +558,10 @@ def judge_spec(p, checklist, names=None, change=None, types=None, skip=()):     
         if n in spec:
             spec[n].update({i: (c, wt, t) for i, c, wt, t in CHANGE_QUESTIONS})
             spec[n].update({k["id"]: ("done_test", ITEM_WEIGHT, k["question"]) for k in checklist if k["item"] in its and k["item"] not in skip})
+    if templates and wf_template.on():      # P152 (D628): TP1 and TP2 for each workflow whose row holds a template (plan_goal only)
+        for w in lst(p.get("workflows")):
+            if isinstance(w, dict) and isinstance(w.get("template"), dict) and w.get("name") in spec:
+                spec[w["name"]].update({i: (c, wt, t) for i, c, wt, t in TEMPLATE_QUESTIONS})
     return spec
 
 
@@ -650,6 +667,62 @@ def holds(p, not_ready):
     return held
 
 
+# ---- P152 (D628): the workflow templates (wf_template.py), while J2_WORKFLOW_TEMPLATES is on
+
+def template_faults(p, goal):
+    """P152 (D628): what the plan's templates break, one fault per line: a row with no template key, a null template for
+    a workflow that writes a file, and wf_template.lint's faults (L1 to L8)."""
+    texts = dict(numbered(goal or {}))      # `delivers` holds charter numbers: done-when text by number
+    done_when = [texts.get(i, "") for i in range(1, max(texts, default=0) + 1)]
+    out = []
+    for w in lst(p.get("workflows")):
+        if not isinstance(w, dict):
+            continue
+        n = w.get("name") or "?"
+        if "template" not in w:
+            out.append(f"workflow {n}: template is missing (write null only when it writes no file)")
+        elif w["template"] is None:
+            if need := wf_template.required_files(w):
+                out.append(f"workflow {n}: it writes {', '.join(need)}, so template cannot be null")
+        else:
+            out += wf_template.lint(w["template"], w, done_when)
+    return out
+
+
+def drop_templates(plan, scores, spec, goal=None):
+    """P152 (D628), after the last round: each workflow whose template still fails the lint, TP1 or TP2 loses it (template
+    null). One that failed TP1 or TP2 is scored again from the same answers without them, so the judge can cost a template,
+    never a workflow. A row still without one (no key, a value that is not an object, or null on a workflow that writes a
+    file) gets template null and the reason "template missing". plan and scores are changed in place. Rows {"workflow",
+    "reasons"}."""
+    tp = {i for i, _, _, _ in TEMPLATE_QUESTIONS}
+    out = []
+    for w in lst(plan.get("workflows")):
+        if not isinstance(w, dict):
+            continue
+        n = w.get("name")
+        if not isinstance(w.get("template"), dict):      # no key, not an object, or null on a workflow that writes a file
+            if "template" not in w or w["template"] is not None or wf_template.required_files(w):
+                w["template"] = None
+                out.append({"workflow": n, "reasons": ["template missing"]})
+            continue
+        old = scores.get(n) or {}
+        failed = lst(old.get("failed"))
+        notes = dict(zip(failed, lst(old.get("missing"))))
+        lost = [i for i in failed if i in tp]
+        reasons = template_faults({"workflows": [w]}, goal) + [
+            notes[i] if str(notes.get(i, "")).startswith(i + ":") else f"{i}: {notes.get(i, '')}" for i in lost]
+        if not reasons:
+            continue
+        w["template"] = None
+        out.append({"workflow": n, "reasons": reasons})
+        if lost and n in spec:
+            q = {i: v for i, v in spec[n].items() if i not in tp}
+            scores[n] = settle({"a": {i: {"answer": "no", "note": notes.get(i, "")} if i in failed else {"answer": "yes"}
+                                      for i in q}, "compare": old.get("compare")}, q)
+    return out
+
+
 # ---- the calls
 
 PLAN_FMT = """{
@@ -686,6 +759,8 @@ def plan_fmt(types=None, revise=False, writes=False):
     """PLAN_FMT (REVISE_FMT), with types: plus deliverables, and the type each workflow serves. writes (P56, D472): the
     brief names documents, so each workflow lists the ones it writes (with types, always)."""
     f = PLAN_FMT
+    if wf_template.on():      # P152 (D628): each workflow's template, after its research
+        f = f.replace('"output": "research.md#R-n"}|null}', '"output": "research.md#R-n"}|null, ' + wf_template.TEMPLATE_FMT + '}')
     w = ' "writes": [str] (the documents it writes, by their file; [] when none),'
     if types is not None:
         f = f.replace('"inputs_from": [workflow name],', '"inputs_from": [workflow name], "serves": str (the '
@@ -711,6 +786,8 @@ def _read(name):
 
 PART = "<!-- {0}:START[^>]*-->\n?(.*?)<!-- {0}:END -->"
 PLANNING_PART = re.compile(r"\s*" + PART.format("PLANNING"), re.S)      # stripped from Adaptation's role (j2.py)
+TEMPLATES_PART = re.compile(r"\s*" + PART.format("TEMPLATES"), re.S)      # P152 (D628): stripped from the planner's part while off
+TEMPLATES_MARK = re.compile(r"^[ \t]*<!-- TEMPLATES:(?:START|END)[^>]*-->[ \t]*\n?", re.M)      # P152 (D628): its marker lines, while on
 
 
 def adaptation_part(name):
@@ -723,6 +800,9 @@ def adaptation_part(name):
 
 def planner_system():
     part = adaptation_part("PLANNING")
+    # P152 (D628): the TEMPLATES part goes to the planner only while J2_WORKFLOW_TEMPLATES is on, and its marker lines never
+    # do; with the switch off the prompt is byte for byte what it was
+    part = TEMPLATES_MARK.sub("", part) if wf_template.on() else TEMPLATES_PART.sub("", part)
     return ("You are Adaptation in J2, the department's planner. Identity has set the goal; you decide how it becomes "
             "real. Follow the planning part of adaptation.md below exactly: the Realization section says where to cut, "
             "the Certainty section what kind of cut each workflow gets. Reply with one JSON object and nothing else.\n\n"
@@ -967,15 +1047,15 @@ class Session:
         self.log(f"  {who}: {dt:.0f}s" + ("" if reply is not None else " (reply was not JSON)"))
         return reply
 
-    def plan(self, goal, task, mock, types=None, documents=None, picked=False):      # picked: P147 (D616)
+    def plan(self, goal, task, mock, types=None, documents=None, picked=False, templates=False):      # picked: P147 (D616); templates: P152 (D628)
         """A plan, sent back once with its faults named. Returns (plan, faults still open)."""
         p = self.ask("adaptation", planner_system(), task, mock) or {}
-        faults = plan_faults(p, goal, types=types, documents=documents, picked=picked)
+        faults = plan_faults(p, goal, types=types, documents=documents, picked=picked, templates=templates)
         if faults:
             self.log(f"  plan faults: {len(faults)}; sent back once")
             p2 = self.ask("adaptation", planner_system(), task + "\n\nTHE PLAN CHECK FAILED:\n- " + "\n- ".join(faults)
                           + "\nFix exactly these and send the whole plan again.", mock) or {}
-            f2 = plan_faults(p2, goal, types=types, documents=documents, picked=picked)
+            f2 = plan_faults(p2, goal, types=types, documents=documents, picked=picked, templates=templates)
             if len(f2) <= len(faults) and p2.get("workflows"):
                 p, faults = p2, f2
         return p, faults
@@ -997,13 +1077,14 @@ class Session:
                 got, faults = got2, f2
         return {n: settle(got.get(n), q) for n, q in spec.items()}, faults
 
-    def judge(self, goal, plan, checklist, mock, previous=None, names=None, change=None, types=None):
+    def judge(self, goal, plan, checklist, mock, previous=None, names=None, change=None, types=None,
+              templates=False):      # P152 (D628): TP1 and TP2 only when plan_goal asks (it alone drops a template)
         """Scores for every workflow. previous: last round's {"plan", "scores"}. A revised workflow that is not better
         than before can't score higher than before; a workflow within BORDER of the gate is judged again and the
         lower result counts. names: judge only these workflows. change (a charter change, j2_change): {workflow: the
         charter numbers it is asked to take on}; those workflows also get G0 and the K questions of those items, and
         the charter is shown by charter number ({} for numbers alone)."""
-        spec = judge_spec(plan, checklist, names, change, types, skip=set(real_run_items(goal)))      # P113 (D596)
+        spec = judge_spec(plan, checklist, names, change, types, skip=set(real_run_items(goal)), templates=templates)      # P113 (D596); P152
         revised, kept = {}, {}
         if previous:
             old = {w.get("name"): w for w in lst(previous["plan"].get("workflows")) if isinstance(w, dict)}
@@ -1047,9 +1128,10 @@ def plan_goal(goal, web=True, out_dir=None, log=print, mocks=None, extra="", typ
     s = Session(log)
     checklist = [] if goal.get("brief") else s.checklist(goal, lambda: mocks["checklist"]())
     writes = bool(documents)
-    plan, faults = s.plan(goal, plan_task(goal, web, extra, types, writes), lambda: mocks["plan"](0), types, documents, picked)
+    plan, faults = s.plan(goal, plan_task(goal, web, extra, types, writes), lambda: mocks["plan"](0), types, documents, picked,
+                          templates=True)      # P152 (D628): the first plan's templates are linted
     rounds = [{"round": 0, "plan": plan, "plan_faults": faults, "changes": []}]
-    scores, jf = s.judge(goal, plan, checklist, lambda spec: mocks["judge"](0, plan, spec), types=types)
+    scores, jf = s.judge(goal, plan, checklist, lambda spec: mocks["judge"](0, plan, spec), types=types, templates=True)      # P152 (D628)
     rounds[0].update(scores=scores, judge_faults=jf)
     history = {n: [sc["score"]] for n, sc in scores.items()}
     for rnd in range(1, MAX_ROUNDS + 1):
@@ -1062,18 +1144,26 @@ def plan_goal(goal, web=True, out_dir=None, log=print, mocks=None, extra="", typ
             break
         log(f"  round {rnd}: {len(low)} below {THRESHOLD:.2f}: {', '.join(low)}")
         new, faults = s.plan(goal, revise_task(goal, web, plan, low, extra, types=types, writes=writes),
-                             lambda: mocks["revise"](rnd), types, documents, picked)
+                             lambda: mocks["revise"](rnd), types, documents, picked, templates=True)      # P152 (D628)
         if not new.get("workflows"):
             log("  the revision came back empty; keeping the last plan")
             break
         previous = {"plan": plan, "scores": scores}
         plan = new
-        scores, jf = s.judge(goal, plan, checklist, lambda spec: mocks["judge"](rnd, plan, spec), previous, types=types)
+        scores, jf = s.judge(goal, plan, checklist, lambda spec: mocks["judge"](rnd, plan, spec), previous, types=types,
+                             templates=True)      # P152 (D628)
         for n, sc in scores.items():
             history.setdefault(n, []).append(sc["score"])
         rounds.append({"round": rnd, "plan": plan, "plan_faults": faults, "changes": lst(new.get("changes")),
                        "scores": scores, "judge_faults": jf})
 
+    dropped = None
+    if wf_template.on():      # P152 (D628): a template still failing its lint, TP1 or TP2 is dropped, never the workflow
+        spec = judge_spec(plan, checklist, types=types, skip=set(real_run_items(goal)), templates=True)
+        plan = {**plan, "workflows": [dict(w) if isinstance(w, dict) else w for w in plan["workflows"]]} \
+            if isinstance(plan.get("workflows"), list) else plan      # a copy: the rounds keep what the judge saw
+        scores = dict(scores)
+        dropped = drop_templates(plan, scores, spec, goal)
     waiting = blocked(plan)
     not_ready = [{"workflow": n, "score": sc["score"], "weakest": sc["weakest"],
                   "stop_reason": (sc["missing"] or [f"weakest check: {sc['weakest']}"])[0], "route": route(sc)}
@@ -1093,6 +1183,7 @@ def plan_goal(goal, web=True, out_dir=None, log=print, mocks=None, extra="", typ
         "calls": s.calls, "seconds": round(s.seconds, 1),
         **({"deliverables": deliverables(plan)} if types is not None else {}),
         **({"trail": s.trail} if trail else {}),      # P46 (D452): every call, only when asked
+        **({"templates_dropped": dropped} if dropped is not None else {}),      # P152 (D628): only while the switch is on
     }
     if out_dir:
         os.makedirs(out_dir, exist_ok=True)
@@ -1224,6 +1315,15 @@ def proposal_brief(result, decisions=None, answered=False):
              "informs": lst(w.get("informs")), "after": [d for d in lst(w.get("inputs_from")) if d in names],
              **({"experiment": w["experiment"]} if isinstance(w.get("experiment"), dict) else {}),
              **({"writes": lst(w.get("writes"))} if lst(w.get("writes")) else {})} for w in go]      # writes: P56 (D472)
+    if wf_template.on():      # P152 (D628): a row whose workflow holds a template writes its files, so the outputs match its paths
+        for row, w in zip(rows, go):
+            t = w.get("template")
+            if isinstance(t, dict):
+                paths = [e.get("path") for e in lst(t.get("files")) if isinstance(e, dict)]
+                files = [wf_template.norm_path(x) or x for x in lst(w.get("writes")) + paths + wf_template.required_files(
+                    {"research": w.get("research")}) if isinstance(x, str) and x.strip()]
+                if files:
+                    row["writes"] = list(dict.fromkeys(files))
     return rows, left
 
 
@@ -1316,6 +1416,9 @@ def mock_plan(goal):
              "approach": "Direct build from the plan.", "goal": f"Item {i} is real", "done_test": f"Item {i} passes its check",
              "delivers": [i], "informs": [], "inputs_from": ["Plan"], "experiment": None, "research": None}
             for i in range(1, n + 1)]
+    if wf_template.on():      # P152 (D628): no mock workflow writes a file, so each has a null template
+        for w in wfs:
+            w["template"] = None
     return {"certainty_assessment": {"zone": "analyze", "signals": sig, "rationale": "Mock reading."},
             "analysis": {"options": ["a", "b"], "chosen": "a", "why": "mock", "assumptions": []}, "deferred": [],
             "factors": [{"name": "the goal", "source": "brief", "quote": quote, "citation": None, "why": "mock",
@@ -1347,6 +1450,18 @@ def mock_judge(spec, fail=None, note="no step for the goal", compare=None):
         for n, q in spec.items()]})
 
 
+def mock_template(w):
+    """P152 (D628): while J2_WORKFLOW_TEMPLATES is on, a mock row that writes a file gets the smallest template the lint passes:
+    one text file entry per file it writes, each with one min_words rule from done_test, and every other field unchecked."""
+    need = wf_template.required_files(w)
+    if wf_template.on() and need:
+        w["template"] = {"schema": wf_template.SCHEMA,
+                         "files": [{"path": f, "format": "text", "rules": [{"rule": "min_words", "min": 1, "from": "done_test"}]}
+                                   for f in need],
+                         "unchecked": [{"from": k, "why": "mock plan"} for k in wf_template.fields_of(w) if k != "done_test"]}
+    return w
+
+
 def deliverable_mocks(goal, names, sends=list, documents=list):      # P54 (D470): sends is called only when the offline plan is asked for
     """Choosing the deliverables offline: names as the choice, one build workflow per type and one per named document
     (P56: none reads another), and a judge that passes every workflow. names may be a callable taking the call number
@@ -1372,6 +1487,7 @@ def deliverable_mocks(goal, names, sends=list, documents=list):      # P54 (D470
         p["deliverables"] = [d if isinstance(d, dict) else {"type": d, "why": ""} for d in ent]
         p["documents"] = docs
         p["sends"] = sends()
+        p["workflows"] = [mock_template(w) for w in p["workflows"]]      # P152 (D628): after writes is set
         return json.dumps(p)
     return {"plan": plan, "revise": plan, "checklist": lambda: json.dumps({"items": []}),
             "judge": lambda rnd, p, spec: mock_judge(spec)}
@@ -1391,6 +1507,7 @@ def default_mocks(goal, documents=None):
                 w = {**p["workflows"][-1], "name": f"Write {f}", "delivers": [], "informs": [], "inputs_from": [], "writes": []}
                 p["workflows"].append(w)
             w["writes"] = lst(w.get("writes")) + [f]
+            mock_template(w)      # P152 (D628): after writes is set
         if rnd:
             p["workflows"][1]["done_test"] = "Item 1 is on the page and its check passes"
             p["changes"] = [{"workflow": "Build item 1", "weakest": "done_test", "remedy": "mock: named what to check",

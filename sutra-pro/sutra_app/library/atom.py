@@ -16,7 +16,7 @@ One function turn is one atom (work `llm`, `bash` or `manual`); J2's re-asks ins
                          validate_views and friends are ports of j2_schema.py
 
 Pure functions, no clock and no I/O: callers pass `now`, and a pinned test's current hash arrives as `pins_now`. The
-argument rules of the 26 check names live in `check_arity`, which is bound to the registry at import so that
+argument rules of the 29 check names live in `check_arity`, which is bound to the registry at import so that
 `REGISTRY.verify_refs()` can check the function specs' check references.
 """
 import re
@@ -60,19 +60,20 @@ Id64 = Annotated[str, StringConstraints(min_length=1, max_length=64)]
 Sha256 = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
 Problem = tuple[tuple[str | int, ...], str]       # (place inside the model, what is wrong)
 
-# ---- the 28 check names -------------------------------------------------------------------------------------------
+# ---- the 29 check names -------------------------------------------------------------------------------------------
 CheckTemplate = Literal[
     # the plugin's templates (SA:185, bin/verify-templates) and J2's check types (J2:321-323, atom-schema.md)
     "file-exists", "grep-count", "named-test",
     "element-count", "facts-present", "tap-targets", "behavior-steps", "heading-present", "section-not-empty",
-    "ids-unique", "lld-slice", "deed-send", "test-passed", "inside-folder",       # the last two: the agent form's (D430)
+    "ids-unique", "lld-slice", "deed-send", "test-passed", "inside-folder",       # test-passed, inside-folder: the agent form's (D430)
+    "file-shape",                                                                  # a workflow template's rule (D628), written by code
     # the engine's verify registry: one pure function each (function-nodes.md section 4, S4-fnodes-02)
     "reply-valid", "turn-posted", "charter-stamp", "workable", "audience-split", "atom-rules", "judge-gate", "price-kept",
     "within-budget", "order-registered", "finding-per-item", "pass-needs-proof", "code-measure-wins", "answer-recorded",
 ]
 PLUGIN_CHECKS: Final = ("file-exists", "grep-count", "named-test")
 J2_CHECKS: Final = ("element-count", "facts-present", "tap-targets", "behavior-steps", "heading-present", "section-not-empty",
-                    "ids-unique", "lld-slice", "deed-send", "test-passed", "inside-folder")
+                    "ids-unique", "lld-slice", "deed-send", "test-passed", "inside-folder", "file-shape")
 # J2's own names are bound to the engine by tests/library/test_lib_engine_parity.py (artifacts/types.json, D430)
 REGISTRY_CHECKS: Final = ("reply-valid", "turn-posted", "charter-stamp", "workable", "audience-split", "atom-rules",
                           "judge-gate", "price-kept", "within-budget", "order-registered", "finding-per-item",
@@ -93,7 +94,7 @@ _ARITY: Final = {
 
 
 def check_arity(name: str) -> tuple[int, int] | None:
-    """(fewest, most) arguments of a named check, or None for a name that is not one of the 26."""
+    """(fewest, most) arguments of a named check, or None for a name that is not one of the 29."""
     return _ARITY.get(name)
 
 
@@ -817,7 +818,8 @@ def ledger_row(atom: Atom) -> LedgerRow:
 
 FINAL_FORMS: Final = ("page", "doc", "send")      # makes that are the deliverable itself; a send is a deed that ends a chain
 MAKE_CHECKS: Final = {"file-exists": "exists", "element-count": "exists", "grep-count": "exists", "heading-present": "exists",
-                      "section-not-empty": "exists", "facts-present": "meets the defined output", "lld-slice": "meets the defined output"}
+                      "section-not-empty": "exists", "facts-present": "meets the defined output", "lld-slice": "meets the defined output",
+                      "file-shape": "meets the defined output"}
 DO_CHECKS: Final = ("behavior-steps", "deed-send")      # a do item has one check, "receipt": a receipt exists and shows success
 
 
