@@ -24,7 +24,7 @@ AT = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
 # Appendix A, "Fields" column, as data. `node` has `fn` or `step`; the wire name of RunStarted's schema field is `schema`.
 APPENDIX_A = {
     "run.started": {"pid", "schema", "mock", "seed"},
-    "say": {"id", "who", "text", "to_user", "act", "pause", "questions", "next"},
+    "say": {"id", "who", "text", "to_user", "act", "pause", "questions", "next", "usd_raise"},      # usd_raise: D634 (SUT-79)
     "node": {"fn", "step", "status", "detail", "calls", "seconds", "task", "context", "wait_on", "tokens"},
     "step": {"step", "name", "parent", "status", "handoff", "reads", "rework"},
     "atom": {"node", "atom", "outcome", "card", "ledger"},

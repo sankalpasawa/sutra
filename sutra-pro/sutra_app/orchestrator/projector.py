@@ -307,10 +307,24 @@ class Projector:
                             pause=ev.pause if question else None, meta=meta, at=self._event_ts(ev, tx))
         if posted is None:
             return                                              # a replayed line: everything below happened the first time
+        if ev.usd_raise is not None:
+            self._raise_project_usd(batch, ev.usd_raise.to - ev.usd_raise.from_)
         if question:
             self._ask(batch, posted, ev)
         if who in FUNCTIONS and ev.next in FUNCTIONS and ev.next != who:
             self._speaks_to(batch, function_node_id(dept, who), function_node_id(dept, ev.next), ev.id)
+
+    @staticmethod
+    def _raise_project_usd(batch: _Batch, add: float) -> None:
+        """D634 (SUT-79): a raise the Requester approved in a project's step raises the project's own dollars (`budget_usd`, the one figure the
+        Conductor and every step's call cap read) by the same amount. Once per say line: a replayed line returns before this. A project with no
+        dollar limit of its own keeps none."""
+        tx = batch.tx
+        step = tx.conn.execute(
+            "WITH RECURSIVE chain(id, node) AS (SELECT task_id, id FROM agent_nodes WHERE task_id IS NOT NULL UNION SELECT t.parent_task_id, c.node FROM tasks t JOIN chain c ON t.id = c.id "
+            "WHERE t.parent_task_id IS NOT NULL) SELECT n.project_id AS id FROM chain c JOIN agent_nodes n ON n.id = c.node WHERE c.id = ? LIMIT 1", (batch.row.id,)).fetchone()
+        if step is not None and add > 0:
+            tx.conn.execute("UPDATE projects SET budget_usd = ROUND(budget_usd + ?, 6) WHERE id = ? AND budget_usd IS NOT NULL", (float(add), step["id"]))
 
     @staticmethod
     def _event_ts(ev: Any, tx: Tx) -> int:

@@ -14162,6 +14162,20 @@ def gap_list(gaps, title=None):
 
 )
 # END P156_EDITS
+# BEGIN P157_EDITS
+P157_EDITS = (      # D634: an approved raise is posted with its amounts, so the host raises the project's dollars too (SUT-79)
+    Over('P157', 'j2.py', r'''        self._event("identity", "usd_raise", f"{fmt_usd(old)} -> {fmt_usd(new)} (asked +{fmt_usd(add)})")
+        self.post("system", f"Budget raised on the Requester's approval: {fmt_usd(old)} -> {fmt_usd(new)} (API price).")
+        rate = rate or self._usd_rate()
+''',
+         r'''        self._event("identity", "usd_raise", f"{fmt_usd(old)} -> {fmt_usd(new)} (asked +{fmt_usd(add)})")
+        self.post("system", f"Budget raised on the Requester's approval: {fmt_usd(old)} -> {fmt_usd(new)} (API price).",
+                  usd_raise={"from": old, "to": new})      # P157 (D634): the host raises a project's own dollars by the same amount
+        rate = rate or self._usd_rate()
+'''),
+
+)
+# END P157_EDITS
 
 TEMPLATE_EDITS = (      # D628: Adaptation writes a template for every workflow; code lints it and the judge asks TP1 and TP2 (P152)
     Over("P152", "j2_realization.py", r'''from . import j2_types
@@ -14849,13 +14863,14 @@ from . import wf_template, file_shape      # P152 (D628): Sutra's own modules, t
 # END TEMPLATE_EDITS
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
     "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",
     "P154": "D631 (SUT-81): `_real_run_retired(w)`: a workflow's real run that has not run is retired by the newest live workflow (registered, held, running or done, not parked) with a higher number whose real run checks every item it checks. A retired real run never runs (`_real_run_next`), is not awaiting (`_awaiting_real_run`), not to come (`_real_run_items`) and not open (`_real_run_open`); the row gets `real_run_retired_by` (`_stamp_real_run_waiting`). Audit's `after_real_run` names each item once; builds on P153: its de-duplication overlay re-anchors on P153's `pend` statement (supersedes P126, P153), and `_real_run_retired` is inserted between P153's methods (supersedes P153; P153's text unchanged)",
     "P155": "(D632, SUT-77; amends D594; prompt-changing per D249: a tools builder's task on a form with a runner) a builder's `blocked: true` while attempts are left (`MAX_CHECK_ATTEMPTS`, the call limit) is a failed attempt: code publishes and checks what is there and sends the next attempt `you answered blocked (...)` with the failing checks; only on the last attempt does P107 park it. The tools builder's task gains `SCRIPT_MACHINE_PATH_RULE` (no machine path written unless THIS COMPUTER names it; resolve it when the program is installed or started) and `_machine_facts()` (each interpreter `runenv.interpreters` resolves, with its version from `runenv.describe`). `_how_pick` passes `fix` to `model_choice.pick` for a workflow that fixes or revises another, names fixes, or is on its second call or later: a model in `never_fix_on` (Sutra's own model_choice.json: haiku) gives way to its backup",
     "P156": "(D633, SUT-80; amends D601, D246 for a row's own real-run item, D488; prompt-changing per D249: Adaptation's atom rules on a form with a runner gain `REAL_RUN_FORM_RULE`) `_form_fixes` sets three fields itself before any rule reads them, each an `_autofix` row and one system line: a real run whose program can post gets `sends: true`; a command `python_command` can start with the runner without changing what runs (a shell's `-c \"python ...\"`, a shell given a .py script, a .py script alone) is rewritten; a real-run row's own covers lose the items its real run checks. A row refused only because a row it depends on was refused for a rule an edit settles (`dead_root` not in NOT_EDITABLE) is held (`_hold_dependant`, `dep_held`), not refused; `_held_dependants` registers it once its dependencies are live (a chain in one go), and refuses it (`dependency_dropped`) when the next proposal does not send the root again; a change plan does not cut a held row. A real run's faults (command and folder, expect, checks, env, hosts, sends) come in one refusal under the first rule's key. summary.json gains `validator_rejections_by_rule`",
+    "P157": "(D634, SUT-79) `_usd_add`'s line \"Budget raised on the Requester's approval\" carries `usd_raise: {from, to}`; the host's say event passes it on and the server raises the project's own dollars (`projects.budget_usd`) by the same amount, so a raise approved in a project's step is not stopped by the project's older limit",
     "P1": P1_NOTE,
     "P2": "role files: `J2_DIR` (j2.py), `AGENTS` (j2_realization.py) and `AGENTS_DIR` (j2_types.py: a page type's builder is a role file) are `J2_AGENTS_DIR` or the package copy `agents/j2/`; conditions, `artifacts/types.json` and `templates/` stay package-relative; `J2_RUNS_DIR`, `J2_MEMORY_FILE`, `J2_PLAYBOOK_FILE` and `J2_LIBRARY_DIR` were already environment-driven",
     "P3": "`J2Run.__init__(*, run_dir=None, run_id=None, hooks=None)`: the host names the run folder and id (the first `reset` takes them; `run_id` without `run_dir` is an error; default id = folder name without `j2-`, as before); `self.hooks` defaults to `NullHooks()`",

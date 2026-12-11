@@ -299,6 +299,10 @@
       "$ref": "#/$defs/JsonValue",
       "default": null
     },
+    "usd_raise": {
+      "$ref": "#/$defs/JsonValue",
+      "default": null
+    },
     "version": {
       "$ref": "#/$defs/JsonValue",
       "default": null
