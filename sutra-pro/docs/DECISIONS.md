@@ -4823,3 +4823,17 @@ Why: the project's promise is that its limit is about time spent working; counti
   - `tests/engine/test_engine_vendor.py` (the patch list).
 - Numbering: P152 and D628 are named by the template-per-workflow plan on main. The open pull requests for SUT-76, -81, -77, -80 and -79 take P153 to P157 and D630 to D634.
 - Diagram: band DEPARTMENT RUNTIME; label "a bare number is dollars; the raise is said back (P158)".
+
+## D636 — The install sandbox may read the links to the environment's python; a test that needs no package is rerun while the install has failed (P159)
+- Sources: run j2-20261211-093718-c583 (slack-pulse-15, beta dae9687). Every install failed with `installing the packages exited 126 (/bin/bash: .../envs/<hash>/bin/python: Operation not permitted)`, so W-9 to W-17 and W-21 ended `done_unchecked`. After Audit asked for standard-library tests, every test was still "not rerun: its packages are not installed yet", because `requirements.txt` still named `cryptography`. Both Audit cycles gave 19 failures, and the rework spent the whole budget for nothing. The same install failure is in pulse-slack-12, pulse-slack-8, pulse-main-prompt3 and mailtoslack.
+- Cause: a venv's `bin/python3.11` is a link to uv's `~/.local/share/uv/python/cpython-3.11-macos-aarch64-none/...`, which is itself a link to `cpython-3.11.17-...`. The sandbox denies `~` and allowed only the real folder (`base`), so it could not follow the first link. This was reproduced with srt: allowing the link as well lets the python start.
+- Decided:
+  - (1) `runenv.link_chain(path)`: every symlink met on the way from a path to its file, each by its own path. `install()` adds those of the environment's python to `allowRead`. `plan()` adds them to a ready environment's `reads`, which the real run and the test rerun pass to their sandbox. This is a change to Sutra's own `runenv.py`, not to a vendored file.
+  - (2) P159: `sandbox_rerun` reruns a test while the packages are not installed, but only when its runner is a python and every top-level import of the test file resolves in that python. It runs as written, with the form's python. Otherwise the test is not rerun, as before (`env_not_installed`).
+- Why: a sandbox fault is not the build's fault, and it cost the run all its tests. A test that imports nothing from the missing packages proves something with the form's python, and skipping it left Audit with no evidence.
+- Rejected:
+  - Retrying a failed install in the same run. With (1), the failure seen does not happen, and a pip failure caused by a bad pin would only repeat.
+  - Allowing all of `~/.local`. That is wider than the links need.
+- Limit: only the test file's own imports are looked up. A built module it imports that needs a package fails the test with ModuleNotFoundError, and that error is in the output the builder reads.
+- Tests: new `tests/engine/test_runenv_links_d636.py` (`link_chain` follows a two-step chain; a ready environment's `reads` carry the links; a test that needs no package is rerun while the install has failed, and one that imports a missing package is not); `tests/engine/test_engine_vendor.py` (the patch list); `tests/engine/test_engine_patches.py` (`P42_D636`: runenv.py's three places that differ from J2's j2_runenv.py).
+- Diagram: band DEPARTMENT RUNTIME; label "the sandbox reads the links to the env's python; a test needing no package reruns (P159)".

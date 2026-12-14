@@ -1378,8 +1378,12 @@ def sandbox_rerun(folder, runner, target, timeout):
     argv = [str(x).replace("{target}", os.path.relpath(path, os.path.realpath(folder))) for x in runner]
     env = j2_runenv.plan(folder)      # P42 (D447): the folder's environment (its requirements.txt), when it has one
     if env_missing(env):      # never with another python
-        return {"pass": None, "exit": None, "sha256": sha, "not_run": "env_not_installed",      # P59 (D477): a result that did not run names its cause
-                "evidence": "the test was not rerun: " + env_missing(env)}
+        # P159 (D636): unless every import of the test resolves in the form's own python: it needs none of the packages
+        # ponytail: the test file's top-level imports only; a built module it imports that needs a package fails the test with ModuleNotFoundError
+        if not j2_runenv.is_python(argv[0]) or j2_runenv.missing_imports(argv[0], path) != []:
+            return {"pass": None, "exit": None, "sha256": sha, "not_run": "env_not_installed",      # P59 (D477): a result that did not run names its cause
+                    "evidence": "the test was not rerun: " + env_missing(env)}
+        env = None      # P159 (D636): run as written, with the form's python
     as_run = run_command(argv, env)
     parent = os.path.dirname(os.path.realpath(folder))
     copy = tempfile.mkdtemp(prefix=".rerun-", dir=parent)
