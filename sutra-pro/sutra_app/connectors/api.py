@@ -15,7 +15,7 @@ a `ConnectorError` follows its kind: cli_missing, auth and unavailable 503, quot
 Routes (GET unless noted): status, models, policy (GET, PUT), `{provider}/test` (POST), `codex/sign-in` (POST), `codex/sign-in/{id}`
 (GET, DELETE), `sessions/{session_id}/provider` (PUT), tools, mediated (GET), `mediated/refresh` (POST), `workdir` (GET open; PUT and
 DELETE behind the guard: the one folder of the owner's files a chat may read, read-only, GAP3-workdir; the answer is `{path, usable, problem,
-preview}`, the preview being the folder's top-level names only) and `{provider}/path` (PUT,
+preview}`, the preview being the folder's top-level names only) and `setup` (GET), `setup/{provider}/install` (POST), `setup/jobs/{id}` (GET, DELETE) (D636: the guided install of a model CLI, cli_setup.py), and `{provider}/path` (PUT,
 GAP-providers: the CLI file the owner chose in Settings, `{"path": "/full/path/to/claude"}` or `{"path": null}` to forget it; checked
 and stored by bins.py, followed at once by the running router through discover.use_cli; answers `{provider, path, installed, signed_in,
 detail}`; a path that cannot be the command is the 422 envelope with the reason).
@@ -41,6 +41,7 @@ from sutra_app.orchestrator.api.deps import RedactedJSONResponse
 from sutra_app.orchestrator.errors import error_body
 
 from .bins import CHOOSABLE, MAX_PATH, BinStore
+from .cli_setup import CliSetup, SetupError
 from .discover import use_cli
 from .env import child_env
 from .errors import ConnectorError, InvalidRequestError, PolicyInvalidError
@@ -162,6 +163,13 @@ def build_api_router(*, router: Router, write_guard: Callable[..., Any], mediate
     guard = [Depends(write_guard)]
     held: dict[str, Optional[MediatedConnectors]] = {"m": mediated}
 
+    setup_holder: dict[str, CliSetup] = {}
+
+    def setup() -> CliSetup:
+        if "s" not in setup_holder:
+            setup_holder["s"] = CliSetup(router, _data_dir(router))
+        return setup_holder["s"]
+
     def cfg_of_router():
         for connector in router.connectors.values():
             return connector.cfg
@@ -243,6 +251,17 @@ def build_api_router(*, router: Router, write_guard: Callable[..., Any], mediate
     def get_mediated() -> dict:
         return mediated_connectors().snapshot()
 
+    @api.get("/setup", summary="Is a model installed and signed in, and how Sutra Pro could install one (D636)")
+    def get_setup(refresh: bool = False) -> dict:
+        return setup().status(refresh=refresh)
+
+    @api.get("/setup/jobs/{job_id}", summary="Where an install stands: its steps, their states and the last log lines")
+    def get_setup_job(job_id: str) -> dict:
+        job = setup().job(job_id)
+        if job is None:
+            raise ApiFailure(404, "not_found", "That setup is not known (the app was restarted?).", {"kind": "unavailable"})
+        return job.as_dict()
+
     @api.get("/codex/sign-in/{sign_in_id}", summary="Where a Codex sign-in stands")
     def get_sign_in(sign_in_id: str) -> dict:
         codex = codex_of()
@@ -277,6 +296,21 @@ def build_api_router(*, router: Router, write_guard: Callable[..., Any], mediate
         return {"ok": True, "provider": turn.provider, "model": turn.model, "seconds": round(time.monotonic() - started, 1),
                 "tokens_in": turn.usage.input_total, "tokens_out": turn.usage.output_tokens, "usd": turn.usd,
                 "reply": turn.text.strip()[:80]}
+
+    @api.post("/setup/{provider}/install", dependencies=guard, summary="Download, install, connect and check a model CLI (the owner pressed the button)")
+    def post_setup_install(provider: str) -> dict:
+        if router.mode == "offline":
+            raise _offline(router, "Installing a model")
+        try:
+            return setup().start(provider).as_dict()
+        except SetupError as err:
+            raise ApiFailure(409 if "already" in str(err) else 422, "setup_refused", str(err), {"kind": "unavailable"}) from None
+
+    @api.delete("/setup/jobs/{job_id}", dependencies=guard, status_code=204, response_class=Response, summary="Stop an install")
+    def delete_setup_job(job_id: str) -> Response:
+        if not setup().cancel(job_id):
+            raise ApiFailure(404, "not_found", "That setup is not known (the app was restarted?).", {"kind": "unavailable"})
+        return Response(status_code=204)
 
     @api.post("/codex/sign-in", dependencies=guard, summary="Start the Codex device sign-in")
     def post_sign_in() -> dict:

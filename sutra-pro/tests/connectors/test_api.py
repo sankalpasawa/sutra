@@ -95,7 +95,7 @@ def test_every_write_route_has_the_write_guard_in_its_dependency_tree(client):
     routes = [r for r in client.api.routes if isinstance(r, APIRoute) and r.path.startswith(PREFIX)]
     writes = [r for r in routes if r.methods & {"PUT", "POST", "DELETE", "PATCH"}]
     reads = [r for r in routes if not r.methods & {"PUT", "POST", "DELETE", "PATCH"}]
-    assert len(writes) == 9 and len(reads) == 7          # GAP3-workdir adds GET, PUT and DELETE /workdir
+    assert len(writes) == 11 and len(reads) == 9         # GAP3-workdir adds GET, PUT and DELETE /workdir; D636 adds GET /setup, GET /setup/jobs/{id}, POST /setup/{p}/install, DELETE /setup/jobs/{id}
     for route in writes:
         assert require_token in calls(route.dependant), (route.methods, route.path)
     for route in reads:
@@ -103,7 +103,8 @@ def test_every_write_route_has_the_write_guard_in_its_dependency_tree(client):
 
 
 WRITES = [("PUT", "/policy"), ("POST", "/claude/test"), ("POST", "/codex/sign-in"), ("DELETE", "/codex/sign-in/abc"),
-          ("PUT", "/sessions/s1/provider"), ("POST", "/mediated/refresh"), ("PUT", "/claude/path"), ("PUT", "/workdir"), ("DELETE", "/workdir")]
+          ("PUT", "/sessions/s1/provider"), ("POST", "/mediated/refresh"), ("PUT", "/claude/path"), ("PUT", "/workdir"), ("DELETE", "/workdir"),
+          ("POST", "/setup/claude/install"), ("DELETE", "/setup/jobs/abc")]
 
 
 @pytest.mark.parametrize("method,path", WRITES)
@@ -509,3 +510,23 @@ def test_every_refusal_has_the_envelope_shape(make, fake):
     for response in refusals:
         if response.status_code != 200:
             error_of(response)
+
+
+# ---- D636: the guided install of a model CLI ---------------------------------------------------------------------------------
+
+def test_setup_status_lists_both_providers_and_needs_no_token(make):
+    body = make().get(f"{PREFIX}/setup").json()
+    assert set(body["providers"]) == {"claude", "codex"} and isinstance(body["ready"], bool)
+    assert {"installed", "signed_in", "can_install", "blocker", "job"} <= set(body["providers"]["claude"])
+
+
+def test_setup_install_and_stop_are_behind_the_token(make):
+    client = make()
+    assert client.post(f"{PREFIX}/setup/claude/install").status_code in (401, 403)
+    assert client.delete(f"{PREFIX}/setup/jobs/abc").status_code in (401, 403)
+    assert client.delete(f"{PREFIX}/setup/jobs/abc", headers=HEADERS).status_code == 404
+    assert client.get(f"{PREFIX}/setup/jobs/abc").status_code == 404
+
+
+def test_setup_install_refuses_while_offline(make):
+    assert make(offline=True).post(f"{PREFIX}/setup/claude/install", headers=HEADERS).status_code == 409

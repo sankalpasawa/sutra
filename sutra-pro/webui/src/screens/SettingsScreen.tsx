@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useSettings, useTeams } from '../hooks/useSettings'
 import { GROUPS, groupDomId, type GroupId } from './settings/parts'
+import { SetupGroup } from './settings/SetupGroup'
 import { ConnectorsGroup } from './settings/ConnectorsGroup'
 import { ModelsGroup } from './settings/ModelsGroup'
 import { WorkdirGroup } from './settings/WorkdirGroup'
@@ -112,6 +113,8 @@ export function SettingsScreen(): ReactElement {
 
         <div className="set-scroll sg-scroll" ref={scrollRef} onScroll={onScroll}>
           <div className="sg-inner">
+            <SetupGroup />
+
             <ConnectorsGroup />
 
             <ModelsGroup providers={providers} />

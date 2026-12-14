@@ -25,9 +25,12 @@ export const USAGE_WIRE = {
   totals: { calls: 140, usd: 2.14, tokens_in: 150200, tokens_out: 42800 },
 }
 
+const wireSetup = { ready: true, ready_providers: ['claude'], providers: { claude: { label: 'Claude Code', installed: true, signed_in: true, detail: 'signed in', path: '~/.local/bin/claude', can_install: true, how: 'The installer from claude.ai, run once', blocker: '', job: null }, codex: { label: 'Codex', installed: false, signed_in: false, detail: '', path: null, can_install: false, how: 'npm', blocker: 'Codex installs through npm, and npm (Node.js) is not on this computer. Claude Code needs nothing else.', job: null } } }
+
 export function settingsRoutes(over: RouteTable = {}): RouteTable {
   return {
     'GET /api/connectors/status': { mode: 'live', providers: wireConnectors },
+    'GET /api/connectors/setup?refresh=true': wireSetup, // the Set-up-a-model group (D636): a model is ready
     'GET /api/connectors/policy': wirePolicy,
     'GET /api/connectors/models': { models: wireModels },
     'GET /api/connectors/workdir': wireWorkdir,

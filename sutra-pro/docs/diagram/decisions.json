@@ -2920,5 +2920,10 @@
   "id": "D635",
   "label": "a bare number is dollars; the raise is said back (P158)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D636",
+  "label": "the app can install Claude Code or Codex for the owner, only after a yes",
+  "anchor": "band:CONNECTOR LAYER"
  }
 ]
