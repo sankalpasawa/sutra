@@ -251,9 +251,9 @@ describe('one tab per design document, and a Digest', () => {
   })
   const tabs = (): string[] => within(screen.getByRole('tablist', { name: 'What the team made' })).getAllByRole('tab').map((t) => t.textContent ?? '')
 
-  it('the strip is Result, PRD, HLD, LLD, Digest, Files, How it was made, in that order, once the run is read', async () => {
+  it('the strip is Result, PRD, HLD, LLD, Digest, Files, How it was made, Map, in that order, once the run is read', async () => {
     boot(route(), '/team/web-design')
-    await waitFor(() => expect(tabs()).toEqual(['Result', 'PRD', 'HLD', 'LLD', 'Digest', 'Files', 'How it was made']))
+    await waitFor(() => expect(tabs()).toEqual(['Result', 'PRD', 'HLD', 'LLD', 'Digest', 'Files', 'How it was made', 'Map']))
     expect(urls().filter((u) => u === GROUPS)).toHaveLength(1)
     expect(urls().filter((u) => u === SUMMARY)).toHaveLength(1)
   })
@@ -291,12 +291,12 @@ describe('one tab per design document, and a Digest', () => {
   it('a run that made no document has no document tabs and no Digest (the summary is a 404)', async () => {
     boot(route({ [GROUPS]: groupsOf(), [SUMMARY]: () => text('', 404) }), '/team/web-design')
     await waitFor(() => expect(urls()).toContain(SUMMARY))
-    await waitFor(() => expect(tabs()).toEqual(['Result', 'Files', 'How it was made']))
+    await waitFor(() => expect(tabs()).toEqual(['Result', 'Files', 'How it was made', 'Map']))
   })
 
   it('a run that is still going has no Digest and does not ask for the summary', async () => {
     boot(route({ [SUMMARY]: undefined as never }), '/team/web-design', state)
-    await waitFor(() => expect(tabs()).toEqual(['Result', 'PRD', 'HLD', 'LLD', 'Files', 'How it was made']))
+    await waitFor(() => expect(tabs()).toEqual(['Result', 'PRD', 'HLD', 'LLD', 'Files', 'How it was made', 'Map']))
     expect(urls()).not.toContain(SUMMARY)
   })
 

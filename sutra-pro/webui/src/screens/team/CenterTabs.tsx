@@ -5,6 +5,7 @@ import type { DocRow } from '../../api/teamResult'
 import { DigestTab } from './DigestTab'
 import { DocTab } from './DocTab'
 import { FilesTab } from './FilesTab'
+import { MapTab } from './MapTab'
 import { ResultTab } from './ResultTab'
 import { docTabKey, documentRows, useRunDocs } from './useRunDocs'
 
@@ -14,6 +15,7 @@ export const CENTER_TABS: ReadonlyArray<{ key: TeamTab; label: string }> = [
   { key: 'result', label: 'Result' },
   { key: 'files', label: 'Files' },
   { key: 'how', label: 'How it was made' },
+  { key: 'map', label: 'Map' },
 ]
 
 /** The tab a page opens on when its address names none (or an unknown one): how it was made, which a run has from its first minute. */
@@ -33,11 +35,11 @@ export function resolveTab(param: string | null, hasPage = false): TeamTab {
 }
 
 /** What the strip shows for a run that wrote `docs` and, when it has ended, a summary: the Page tab (a team that builds a page), Result, then one tab
- *  per document the run wrote, then the Digest, Files and How it was made. A tab appears only for what exists. The fixed tabs are looked up by key. */
+ *  per document the run wrote, then the Digest, Files, How it was made and the Map (D638). A tab appears only for what exists. The fixed tabs are looked up by key. */
 export function tabsFor(docs: readonly DocRow[], digest: boolean, hasPage = false): Array<{ key: TeamTab; label: string }> {
   const fixed = (key: TeamTab): { key: TeamTab; label: string } => CENTER_TABS.find((t) => t.key === key) as { key: TeamTab; label: string }
   const own = documentRows(docs).map((d) => ({ key: docTabKey(d.id), label: d.tag || d.id.toUpperCase() }))
-  return [...(hasPage ? [fixed('page')] : []), fixed('result'), ...own, ...(digest ? [{ key: 'digest' as const, label: 'Digest' }] : []), fixed('files'), fixed('how')]
+  return [...(hasPage ? [fixed('page')] : []), fixed('result'), ...own, ...(digest ? [{ key: 'digest' as const, label: 'Digest' }] : []), fixed('files'), fixed('how'), fixed('map')]
 }
 
 /** The tab strip (the choice lives in the URL's `?tab=`, so it survives a reload) and the body of the chosen tab. A pip shows while
@@ -85,7 +87,7 @@ export function CenterTabs({
             onClick={() => onTab(t.key)}
           >
             <span className="trunc">{t.label}</span>
-            {live && (t.key === 'how' || t.key === 'page') && <span className="team-pip-live" aria-hidden="true" />}
+            {live && (t.key === 'how' || t.key === 'map' || t.key === 'page') && <span className="team-pip-live" aria-hidden="true" />}
           </button>
         ))}
       </div>
@@ -95,6 +97,8 @@ export function CenterTabs({
           page
         ) : shown === 'result' && deptId ? (
           <ResultTab dept={deptId} run={run} live={live} docs={docs} />
+        ) : shown === 'map' && deptId ? (
+          <MapTab dept={deptId} run={run} live={live} />
         ) : shown === 'files' && deptId ? (
           <FilesTab dept={deptId} run={run} live={live} docs={rows} />
         ) : doc && deptId ? (
