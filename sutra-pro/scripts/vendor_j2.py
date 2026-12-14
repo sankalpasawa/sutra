@@ -14245,6 +14245,19 @@ P159_EDITS = (      # D636: a test that needs none of the uninstalled packages i
 )
 # END P159_EDITS
 
+# BEGIN P160_EDITS
+P160_EDITS = (      # D637: a test rerun may open a server on this computer
+    Over('P160', 'j2.py', r'''    folder (and reads, P42: the environment its python comes from), writes only in the folder."""
+    return {"network": {"allowedDomains": [], "deniedDomains": []},
+''',
+         r'''    folder (and reads, P42: the environment its python comes from), writes only in the folder.
+    P160 (D637): a test may open a server on this computer (allowLocalBinding), as a test of a client does with a stand-in
+    for the service it calls; the network beyond this computer stays closed."""
+    return {"network": {"allowedDomains": [], "deniedDomains": [], "allowLocalBinding": True},
+'''),
+)
+# END P160_EDITS
+
 TEMPLATE_EDITS = (      # D628: Adaptation writes a template for every workflow; code lints it and the judge asks TP1 and TP2 (P152)
     Over("P152", "j2_realization.py", r'''from . import j2_types
 from . import llm
@@ -14931,7 +14944,7 @@ from . import wf_template, file_shape      # P152 (D628): Sutra's own modules, t
 # END TEMPLATE_EDITS
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
     "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",
@@ -14941,6 +14954,7 @@ PATCH_NOTES = {
     "P157": "(D634, SUT-79) `_usd_add`'s line \"Budget raised on the Requester's approval\" carries `usd_raise: {from, to}`; the host's say event passes it on and the server raises the project's own dollars (`projects.budget_usd`) by the same amount, so a raise approved in a project's step is not stopped by the project's older limit",
     "P158": "(D635, SUT-82) `stated_usd` reads a bare number (\"80\", \"+20\", \"12.50\") as dollars; a single digit 1 to 9 stays an option's number (ONLY_PICK). `_usd_add` says every approved raise back to the Requester: \"Adding $80: new limit $X (API price).\" A project step (J2_STEP_USD, no J2_USD_BUDGET) names its question's amounts in dollars: the option's `[adds $Z]` tail and the \"So far\" line, never work credits",
     "P159": "(D636; amends D447's \"never with another python\" for a test rerun only) `sandbox_rerun` reruns a test while the folder's packages are not installed when its runner is a python and every top-level import of the test file resolves in that python (`runenv.missing_imports` gives []); it runs as written, with the form's python. Else it is not rerun, as before (`env_not_installed`)",
+    "P160": "(D637) `sandbox_settings`, the sandbox of a test rerun, sets `network.allowLocalBinding: true`: a test may open a server on this computer (a stand-in for the service the built client calls, on 127.0.0.1). `allowedDomains` stays empty, so the network beyond this computer stays closed",
     "P1": P1_NOTE,
     "P2": "role files: `J2_DIR` (j2.py), `AGENTS` (j2_realization.py) and `AGENTS_DIR` (j2_types.py: a page type's builder is a role file) are `J2_AGENTS_DIR` or the package copy `agents/j2/`; conditions, `artifacts/types.json` and `templates/` stay package-relative; `J2_RUNS_DIR`, `J2_MEMORY_FILE`, `J2_PLAYBOOK_FILE` and `J2_LIBRARY_DIR` were already environment-driven",
     "P3": "`J2Run.__init__(*, run_dir=None, run_id=None, hooks=None)`: the host names the run folder and id (the first `reset` takes them; `run_id` without `run_dir` is an error; default id = folder name without `j2-`, as before); `self.hooks` defaults to `NullHooks()`",

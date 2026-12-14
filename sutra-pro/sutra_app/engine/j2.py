@@ -942,8 +942,10 @@ def built_folder_write(output, out_dir):
 
 def sandbox_settings(folder, reads=()):
     """The sandbox runtime's settings for one test rerun: no network, nothing in the home folder readable but the
-    folder (and reads, P42: the environment its python comes from), writes only in the folder."""
-    return {"network": {"allowedDomains": [], "deniedDomains": []},
+    folder (and reads, P42: the environment its python comes from), writes only in the folder.
+    P160 (D637): a test may open a server on this computer (allowLocalBinding), as a test of a client does with a stand-in
+    for the service it calls; the network beyond this computer stays closed."""
+    return {"network": {"allowedDomains": [], "deniedDomains": [], "allowLocalBinding": True},
             "filesystem": {"denyRead": ["~"], "allowRead": [folder] + list(reads), "allowWrite": [folder],
                            "denyWrite": list(SANDBOX_DENY_WRITE)}}
 
