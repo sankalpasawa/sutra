@@ -140,7 +140,7 @@
           "items": {
             "$ref": "#/$defs/PricedWorkflow"
           },
-          "maxItems": 20,
+          "maxItems": 80,
           "title": "Workflows",
           "type": "array"
         }

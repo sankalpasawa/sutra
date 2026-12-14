@@ -109,7 +109,7 @@ USD_RAISE_SHARE = 0.5            # the suggested raise without a stated need: ha
 BIG_RAISE = 5                    # a typed raise above this many times the limit is asked back
 APPROVE_TEXT = "Yes, approve it."      # P51 (D467): what an approval card's OK sends (and Decide for me's own answer)
 PLAIN_NO = re.compile(r"\s*no(?:, not now)?[.!]?\s*", re.I)      # P51 (D467): an answer that is a no and nothing else (an approval card's "Not now" sends "No, not now.")
-USD_RAISE_TEXT = re.compile(r"\s*add \$[\d,]+(?:\.\d{1,2})?(?: and keep going)?\.?\s*", re.I)      # what a card's raise input sends
+USD_RAISE_TEXT = re.compile(r"\s*(?:add|raise (?:the )?budget by) \$[\d,]+(?:\.\d{1,2})?(?: and keep going)?\.?\s*", re.I)      # what a card's raise input sends; P178 (D659): and its option's own words
 USD_RATE_MIN_CALLS = 8           # D422: a run's own dollars per credit counts from its 8th call (the opening, 7 calls, spends none)
 if USD_BUDGET:
     BUDGET = math.ceil(USD_BUDGET / USD_PER_CREDIT)      # P26 (D422): the starting credits follow the dollar limit; J2_BUDGET is ignored
@@ -1775,6 +1775,19 @@ def work_folder_rule():
             "(code makes a missing one, empty, before the run); it need not be named in the brief.") if w and os.path.isabs(w) else ""
 
 
+def dry_run_arg(a, folder, work):
+    """P174 (D654): a dry run runs in a copy of the real run's folder, so an argument that names that folder, or a path inside it
+    (also as --opt=path), names the copy (run e754: --home <the folder> wrote to the real folder and the sandbox refused it).
+    Any other argument is kept as it is; the real run's own command is never changed."""
+    if not isinstance(a, str) or not isinstance(folder, str) or not folder:
+        return a
+    key, sep, val = a.partition("=") if a.startswith("-") and "=" in a else ("", "", a)
+    for f in {os.path.expanduser(folder).rstrip(os.sep), os.path.realpath(os.path.expanduser(folder)).rstrip(os.sep)}:
+        if f and (val == f or val.startswith(f + os.sep)):
+            return key + sep + work + val[len(f):]
+    return a
+
+
 def make_work_folder(f):
     """P161 (D640): a real run's folder inside the team's working folder is made, empty, when it is missing."""
     if work_folder_holds(f) and not os.path.isdir(f):
@@ -3012,6 +3025,13 @@ WAIT_FMT = ('"wait": bool (true only when the Requester says something they are 
             'still running, and there is nothing new to check until they report: code then waits for their next message and '
             'nobody checks meanwhile; false otherwise), ')      # P83 (D507)
 ONLY_PICK = re.compile(r"\s*(option\s*)?[1-9]\s*[.:)]?\s*", re.I)
+
+
+def only_pick(q, answer):
+    """P178 (D659): the answer is a pick and nothing else: an option's number, or one option's own text typed in full (any case,
+    an end stop or not: "Stop here"). An answer that says more is not a pick."""
+    said = " ".join(str(answer or "").split()).rstrip(".!").lower()
+    return bool(ONLY_PICK.fullmatch(str(answer or ""))) or sum(said == " ".join(str(o).split()).rstrip(".!").lower() for o in q.get("options") or []) == 1
 THEN_ON = ". Then the team goes on with "      # P54 (D470): how the limit question's "finish as it is" names the stages after it
 
 
@@ -4072,12 +4092,11 @@ def relevant_playbooks(pbs, business_type, text, n=MAX_PLAYBOOKS, include_test=F
     sharing most words with the brief, newest first on a tie. Test playbooks (J2_FORCE_AUDIT_FAIL runs) only with
     include_test; playbooks written by mock runs never reach a live run."""
     bt, want = btype(business_type), set(WORD.findall(str(text).lower()))
-    if bt in ("", "business"):
-        return []
+    generic = bt in ("", "business")      # P177 (D658): a generic type matches by the brief's words alone, so at least one is shared
     scored = [(len(want & set(WORD.findall(str(x.get("brief")).lower()))), i, x) for i, x in enumerate(pbs)
-              if btype(x.get("business_type")) == bt and (include_test or not x.get("test"))
-              and (llm.MOCK or not x.get("mock"))]
-    return [x for *_, x in sorted(scored, key=lambda t: (-t[0], -t[1]))][:n]
+              if (generic and btype(x.get("business_type")) in ("", "business") or btype(x.get("business_type")) == bt)
+              and (include_test or not x.get("test")) and (llm.MOCK or not x.get("mock"))]
+    return [x for sc, i, x in sorted(scored, key=lambda t: (-t[0], -t[1])) if sc > 0 or not generic][:n]
 
 
 WORD = re.compile(r"[a-z]{4,}")
@@ -5500,7 +5519,7 @@ class J2Run:
     def _budget_answer(self, h, q, answer):
         """P51 (D467): the Requester's answer to _budget_ask, read by code: an option's number, an amount and nothing else (the
         card's own "Add $N and keep going" too), or a plain no, which is "stop here". Anything else is asked again."""
-        picked = option_picked(q, answer) if ONLY_PICK.fullmatch(answer) else None
+        picked = option_picked(q, answer) if only_pick(q, answer) else None      # P178 (D659)
         typed = stated_usd(answer)
         choice = h["choices"][picked] if picked is not None else "stop" if PLAIN_NO.fullmatch(answer) else \
             "continue" if typed and "continue" in h["choices"] else None
@@ -5632,7 +5651,7 @@ class J2Run:
         and nothing else (continue), or a plain no (_usd_no). decision None: anything else, asked again. What to
         leave out is only ever the card's own option."""
         add = stated_usd(answer)
-        decision = self._picked(answer, q, choices)["decision"] if ONLY_PICK.fullmatch(answer) else \
+        decision = self._picked(answer, q, choices)["decision"] if only_pick(q, answer) else \
             self._usd_no(choices) if PLAIN_NO.fullmatch(answer) else \
             "continue" if add and "continue" in choices else None
         said = {"continue": "Got it. We'll keep going.", "ship": "Got it. We'll finish with what is there now.",
@@ -7939,7 +7958,7 @@ class J2Run:
             os.remove(os.path.join(work, SEND_PREVIEW))      # what this dry run says, not what a run before it wrote
         except OSError:
             pass
-        cmd = list(rr["command"]) + ([] if dry_flag(rr["command"]) else [DRY_RUN_FLAG])
+        cmd = [dry_run_arg(a, rr["folder"], work) for a in rr["command"]] + ([] if dry_flag(rr["command"]) else [DRY_RUN_FLAG])      # P174 (D654)
         dry = {**rr, "command": cmd, "folder": work, "hosts": dry_run_hosts(rr, dry_run_writes())}
         guard = {"dir": DRY_RUN_GUARD, "writes": DRY_RUN_WRITES, "log": os.path.join(guard_dir, "blocked.jsonl")}
         snap, capture, started = j2_runout.snapshot(work), {}, time.strftime("%Y-%m-%dT%H:%M:%S")
@@ -14479,7 +14498,19 @@ class J2Run:
         did. No call is made to measure it."""
         rests = self.__dict__.get("rest_chars") or {}
         rest = len(prefix) + (rests["audit"] if "audit" in rests else next(reversed(rests.values()), 0))
-        return self.call("audit", fmt, prefix + self._audit_text(doc, crit, rest), mock, max_tokens=1600)      # P58 (D476)
+        text = self._audit_text(doc, crit, rest)
+        tools = self._audit_tools() if self.__dict__.pop("audit_reads", False) else None      # P175 (D655)
+        return self.call("audit", fmt, prefix + text, mock, max_tokens=1600, tools=tools)      # P58 (D476)
+
+    def _audit_tools(self):
+        """P175 (D655): Audit's read-only tools (Read, Glob, Grep) in the output folder, for a folder too big for its prompt; None when
+        tools are off or the provider can't give them (then Audit judges what it received, as before). The limits are a builder's."""
+        if not llm.tools_on() or not self.folder or (not llm.MOCK and not llm.can_use_tools()):
+            return None
+        read = ["Read", "Glob", "Grep"]
+        return {"tools": read, "allow": read, "cwd": self._out_dir(), "root": self.dir,
+                "usd": float(agent_setting("J2_AGENT_USD")), "log_chars": int(agent_setting("J2_TOOL_LOG_CHARS")),
+                "max_files": int(agent_setting("J2_AGENT_MAX_FILES")), "max_bytes": int(agent_setting("J2_AGENT_MAX_BYTES"))}
 
     def _audit_text(self, doc, crit, rest=0):
         """P58 (D476): the end of Audit's prompt. A text within SITE_LIMIT is returned as it is and nothing else
@@ -14539,16 +14570,20 @@ class J2Run:
                                 "told so; items that need the rest stay not judged.", warning=True)
             return (f"NOT ALL OF IT IS BELOW (said by code): {size} and you get only the first {limit:,}.\n"
                     + rule.format("the rest") + text)
+        self.audit_reads = reads = bool(cut or missing) and self._audit_tools() is not None      # P175 (D655)
         self.post("system", f"Warning: {self.out['label']} {size} and Audit gets at most {limit:,}. {len(cut)} file(s) "
                             f"cut, {len(missing)} not received: {listed([x['file'] for x in cut + missing], 10, ', ')}. "
-                            "Audit is told so; items that need them stay not judged.", warning=True)
+                            + ("Audit reads them from the folder with read-only tools." if reads else
+                               "Audit is told so; items that need them stay not judged."), warning=True)
         gone = [f"{m['file']} ({m['chars']:,} characters)" for m in missing]
         return (f"NOT ALL OF IT IS BELOW (said by code): {size} and you get at most {limit:,}. "
                 f"{len(files) - len(cut) - len(missing)} file(s) are below whole.\n"
                 + "".join(f"Cut, only its first part is below: {c['file']} ({c['kept']:,} of {c['chars']:,} characters)\n"
                           for c in cut)
                 + (f"Not received: {listed(gone, 200 - len(cut), '; ')}\n" if gone else "")
-                + rule.format("a file listed here") + text)
+                + ("The files cut or not received are in your working directory, the output folder: read any an item needs with "
+                   "Read, Glob or Grep (read only) before you judge it, and judge it from what you read. Say in read which files you "
+                   "read.\n\n" if reads else rule.format("a file listed here")) + text)      # P175 (D655)
 
     def _publish_out(self, text):
         """A new version of the output: in sites, and where the rest of J2 reads it (a document's main file at its

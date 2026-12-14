@@ -211,8 +211,11 @@ def test_a_workflow_with_neither_steps_nor_atoms_and_a_workflow_that_is_no_objec
     assert "workflows" in refused("adaptation", "propose", {**J2_PROPOSE, "workflows": "none"})
 
 
-def test_more_than_twenty_workflows_are_still_too_many():
-    assert "workflows" in refused("adaptation", "propose", {**J2_PROPOSE, "workflows": [j2_workflow() for _ in range(21)]})
+def test_more_than_the_workflow_limit_is_still_too_many():
+    """D657 (R-17): the limit is the library's MAX_WORKFLOWS (was 20; Pulse plans reached 21 to 23)."""
+    from sutra_app.library.goal import MAX_WORKFLOWS
+    assert len(parse("adaptation", "propose", {**J2_PROPOSE, "workflows": [j2_workflow() for _ in range(21)]}).workflows) == 21
+    assert "workflows" in refused("adaptation", "propose", {**J2_PROPOSE, "workflows": [j2_workflow() for _ in range(MAX_WORKFLOWS + 1)]})
 
 
 def test_the_act_rules_still_apply_to_the_read_workflows():

@@ -873,7 +873,7 @@
             "minLength": 1,
             "type": "string"
           },
-          "maxItems": 20,
+          "maxItems": 80,
           "title": "Workflows",
           "type": "array"
         }

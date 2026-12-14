@@ -4981,3 +4981,33 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Problem: run j2-20261214-111441-e754: Identity wrote item 18 (HANDOFF's seven points) longer than MAX_ITEM_CHARS (600). Code cut it after "expired or…", so points 6 and 7 were lost and the judge held the HANDOFF workflow (0.64, inputs). Identity was never told the limit.
 - Decided (P173): CHARTER_FMT and OPEN_CHARTER_FMT say each item is at most MAX_ITEM_CHARS characters and a longer one is split into several items. The number is the library's own limit, read, not repeated. Code's cut (P119) stays the last resort.
 
+## D654 — A dry run's command names the copy of the folder (P174, R-30)
+- Date: 2026-12-14
+- Problem: run j2-20261214-111441-e754, W-22: the dry run copied the real run's folder to dry_run/W-22/work and ran there, but kept the command as planned: `--home '<the real folder>'`. The program wrote to the real folder, and the sandbox refused it (PermissionError). The builder cannot fix it: the command is right for the real run.
+- Decided (P174): `dry_run_arg` maps every argument that names the real run's folder, or a path inside it (also `--opt=path`), to the copy. The real run's command is unchanged.
+
+## D655 — Audit reads the files that did not fit its prompt (P175, R-12)
+- Date: 2026-12-14
+- Problem: run j2-20261214-111441-e754 v26 was 794,148 characters; Audit's room (P125, from the model's context) was 600,000, so 15 files were not received (pulse/store.py, most tests) and items that need them could only be BLOCKED_BY_EVIDENCE. The room is the model's, not a number to raise.
+- Decided (P175): when a folder is packed with files cut or not received, Audit's call gets read-only tools (Read, Glob, Grep) in the output folder and is told to read what an item needs before judging it. A folder that fits, and a run with tools off, are unchanged.
+
+## D656 — A program built in parts gets a workflow that joins them (P176, R-29)
+- Date: 2026-12-14
+- Problem: run j2-20261214-111441-e754 planned 21 workflows; each built and tested one part of Pulse, and none wired them into run_pulse.py. Audit found it only after all 21 were done; the fix round (W-22) joined them, at the cost of a cycle and most of the reserve.
+- Decided (P176): adaptation.md's planning rules gain R7 joined: when several workflows each build a part of one program, one workflow wires every part into the program's entry point, names them in `inputs_from`, and its `done_test` runs the whole program from its entry point on sample data. The judge checks it like R4 and R5; code checks it not.
+
+## D657 — One limit for every per-run list of workflows (R-17)
+- Date: 2026-12-14
+- Problem: Pulse plans reached 21 to 23 workflows; the records that list a run's workflows (proposed workflows, the priced list, a conflict's adaptation_final, priority_final, registered and ruled_wfs, a coordination order) allowed 20, a number no rule of the engine sets. Each run logged record_warning lines ("saved as written").
+- Decided: `library/goal.py` `MAX_WORKFLOWS = 2 * MAX_DONE_WHEN` (80): a plan delivers each done-when item with one workflow, and the rest inform; every per-run workflow list in `library/functions.py` uses it. Lists of one workflow's own fields (its dependencies, outputs, fixes) keep their limits.
+
+## D658 — A playbook of a generic type is reused in its team (P177, R-25)
+- Date: 2026-12-14
+- Problem: `relevant_playbooks` returned nothing for the business type "business" (or none), so the 17 playbooks the beta's teams saved under it, all 6 Pulse teams' among them, were never read again, even by their own team.
+- Decided (P177): a generic type matches the team's generic playbooks that share at least one word with the brief, best first; a named type matches only its own type, as before. Playbooks stay per team: a new project is its own world (D564), so another team's playbooks are never read.
+
+## D659 — A typed answer that is an option's own text is read by code (P178, R-22)
+- Date: 2026-12-14
+- Problem: slack-4 and e7b9: "Raise the budget by $50 and keep going" and "Stop here" were asked again. Code read a pick only as a number ("1", "option 2") and an amount only as "Add $N"; the card's own option words were not read.
+- Decided (P178): `only_pick` takes an answer that is one option's text in full (any case, an end stop or not); `USD_RAISE_TEXT` also reads the card's own "Raise (the) budget by $N (and keep going)". Free text that says more ("no, don't add $3") is still asked again, never read by a model (P51).
+

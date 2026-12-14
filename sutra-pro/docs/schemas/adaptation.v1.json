@@ -1391,7 +1391,7 @@
           "items": {
             "$ref": "#/$defs/ProposedWorkflow"
           },
-          "maxItems": 20,
+          "maxItems": 80,
           "title": "Workflows",
           "type": "array"
         }
@@ -1929,7 +1929,7 @@
           "items": {
             "$ref": "#/$defs/ProposedWorkflow"
           },
-          "maxItems": 20,
+          "maxItems": 80,
           "title": "Workflows",
           "type": "array"
         }

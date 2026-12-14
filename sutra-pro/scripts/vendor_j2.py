@@ -14709,6 +14709,116 @@ P173_EDITS = (      # D653: the charter's format states the done-when item limit
 )
 # END P173_EDITS
 
+# BEGIN P174_EDITS
+P174_EDITS = (      # D654: a dry run's command names the copy of the folder, not the real folder (R-30)
+    Over('P174', 'j2.py', r'''        cmd = list(rr["command"]) + ([] if dry_flag(rr["command"]) else [DRY_RUN_FLAG])
+''', r'''        cmd = [dry_run_arg(a, rr["folder"], work) for a in rr["command"]] + ([] if dry_flag(rr["command"]) else [DRY_RUN_FLAG])      # P174 (D654)
+'''),
+    Over('P174', 'j2.py', r'''def make_work_folder(f):
+''', r'''def dry_run_arg(a, folder, work):
+    """P174 (D654): a dry run runs in a copy of the real run's folder, so an argument that names that folder, or a path inside it
+    (also as --opt=path), names the copy (run e754: --home <the folder> wrote to the real folder and the sandbox refused it).
+    Any other argument is kept as it is; the real run's own command is never changed."""
+    if not isinstance(a, str) or not isinstance(folder, str) or not folder:
+        return a
+    key, sep, val = a.partition("=") if a.startswith("-") and "=" in a else ("", "", a)
+    for f in {os.path.expanduser(folder).rstrip(os.sep), os.path.realpath(os.path.expanduser(folder)).rstrip(os.sep)}:
+        if f and (val == f or val.startswith(f + os.sep)):
+            return key + sep + work + val[len(f):]
+    return a
+
+
+def make_work_folder(f):
+''', supersedes=("P161",)),
+)
+# END P174_EDITS
+
+# BEGIN P175_EDITS
+P175_EDITS = (      # D655: Audit reads the files that did not fit its prompt, with read-only tools, instead of leaving items unjudged (R-12)
+    Over('P175', 'j2.py', r'''        return self.call("audit", fmt, prefix + self._audit_text(doc, crit, rest), mock, max_tokens=1600)      # P58 (D476)
+''', r'''        text = self._audit_text(doc, crit, rest)
+        tools = self._audit_tools() if self.__dict__.pop("audit_reads", False) else None      # P175 (D655)
+        return self.call("audit", fmt, prefix + text, mock, max_tokens=1600, tools=tools)      # P58 (D476)
+
+    def _audit_tools(self):
+        """P175 (D655): Audit's read-only tools (Read, Glob, Grep) in the output folder, for a folder too big for its prompt; None when
+        tools are off or the provider can't give them (then Audit judges what it received, as before). The limits are a builder's."""
+        if not llm.tools_on() or not self.folder or (not llm.MOCK and not llm.can_use_tools()):
+            return None
+        read = ["Read", "Glob", "Grep"]
+        return {"tools": read, "allow": read, "cwd": self._out_dir(), "root": self.dir,
+                "usd": float(agent_setting("J2_AGENT_USD")), "log_chars": int(agent_setting("J2_TOOL_LOG_CHARS")),
+                "max_files": int(agent_setting("J2_AGENT_MAX_FILES")), "max_bytes": int(agent_setting("J2_AGENT_MAX_BYTES"))}
+''', supersedes=("P125",)),
+    Over('P175', 'j2.py', r'''        self.post("system", f"Warning: {self.out['label']} {size} and Audit gets at most {limit:,}. {len(cut)} file(s) "
+                            f"cut, {len(missing)} not received: {listed([x['file'] for x in cut + missing], 10, ', ')}. "
+                            "Audit is told so; items that need them stay not judged.", warning=True)
+''', r'''        self.audit_reads = reads = bool(cut or missing) and self._audit_tools() is not None      # P175 (D655)
+        self.post("system", f"Warning: {self.out['label']} {size} and Audit gets at most {limit:,}. {len(cut)} file(s) "
+                            f"cut, {len(missing)} not received: {listed([x['file'] for x in cut + missing], 10, ', ')}. "
+                            + ("Audit reads them from the folder with read-only tools." if reads else
+                               "Audit is told so; items that need them stay not judged."), warning=True)
+'''),
+    Over('P175', 'j2.py', r'''                + rule.format("a file listed here") + text)
+''', r'''                + ("The files cut or not received are in your working directory, the output folder: read any an item needs with "
+                   "Read, Glob or Grep (read only) before you judge it, and judge it from what you read. Say in read which files you "
+                   "read.\n\n" if reads else rule.format("a file listed here")) + text)      # P175 (D655)
+'''),
+)
+# END P175_EDITS
+
+# BEGIN P176_EDITS
+P176_EDITS = (      # D656: a plan that builds one program in parts has a workflow that joins them (R-29)
+    Over('P176', 'agents/j2/adaptation.md', r'''| R6 stated | Each stage gives `goal`, `done_test` and `method` (or `null` when no standard method exists) |
+''', r'''| R6 stated | Each stage gives `goal`, `done_test` and `method` (or `null` when no standard method exists) |
+| R7 joined | When several workflows each build a part of one program, one workflow joins them: it wires every part into the program's entry point, its `inputs_from` names them, and its `done_test` runs the whole program from its entry point on sample data. Parts that pass their own tests are not the program passing |
+'''),
+)
+# END P176_EDITS
+
+# BEGIN P177_EDITS
+P177_EDITS = (      # D658: a playbook of a generic type ("business", none) is reused in its team when it shares words with the brief (R-25)
+    Over('P177', 'j2.py', r'''    bt, want = btype(business_type), set(WORD.findall(str(text).lower()))
+    if bt in ("", "business"):
+        return []
+    scored = [(len(want & set(WORD.findall(str(x.get("brief")).lower()))), i, x) for i, x in enumerate(pbs)
+              if btype(x.get("business_type")) == bt and (include_test or not x.get("test"))
+              and (llm.MOCK or not x.get("mock"))]
+    return [x for *_, x in sorted(scored, key=lambda t: (-t[0], -t[1]))][:n]
+''', r'''    bt, want = btype(business_type), set(WORD.findall(str(text).lower()))
+    generic = bt in ("", "business")      # P177 (D658): a generic type matches by the brief's words alone, so at least one is shared
+    scored = [(len(want & set(WORD.findall(str(x.get("brief")).lower()))), i, x) for i, x in enumerate(pbs)
+              if (generic and btype(x.get("business_type")) in ("", "business") or btype(x.get("business_type")) == bt)
+              and (include_test or not x.get("test")) and (llm.MOCK or not x.get("mock"))]
+    return [x for sc, i, x in sorted(scored, key=lambda t: (-t[0], -t[1])) if sc > 0 or not generic][:n]
+'''),
+)
+# END P177_EDITS
+
+# BEGIN P178_EDITS
+P178_EDITS = (      # D659: a typed answer that is an option's own text, or the card's own raise wording, is read by code (R-22)
+    Over('P178', 'j2.py', r'''USD_RAISE_TEXT = re.compile(r"\s*add \$[\d,]+(?:\.\d{1,2})?(?: and keep going)?\.?\s*", re.I)      # what a card's raise input sends
+''', r'''USD_RAISE_TEXT = re.compile(r"\s*(?:add|raise (?:the )?budget by) \$[\d,]+(?:\.\d{1,2})?(?: and keep going)?\.?\s*", re.I)      # what a card's raise input sends; P178 (D659): and its option's own words
+'''),
+    Over('P178', 'j2.py', r'''ONLY_PICK = re.compile(r"\s*(option\s*)?[1-9]\s*[.:)]?\s*", re.I)
+''', r'''ONLY_PICK = re.compile(r"\s*(option\s*)?[1-9]\s*[.:)]?\s*", re.I)
+
+
+def only_pick(q, answer):
+    """P178 (D659): the answer is a pick and nothing else: an option's number, or one option's own text typed in full (any case,
+    an end stop or not: "Stop here"). An answer that says more is not a pick."""
+    said = " ".join(str(answer or "").split()).rstrip(".!").lower()
+    return bool(ONLY_PICK.fullmatch(str(answer or ""))) or sum(said == " ".join(str(o).split()).rstrip(".!").lower() for o in q.get("options") or []) == 1
+'''),
+    Over('P178', 'j2.py', r'''        picked = option_picked(q, answer) if ONLY_PICK.fullmatch(answer) else None
+''', r'''        picked = option_picked(q, answer) if only_pick(q, answer) else None      # P178 (D659)
+'''),
+    Over('P178', 'j2.py', r'''        decision = self._picked(answer, q, choices)["decision"] if ONLY_PICK.fullmatch(answer) else \
+''', r'''        decision = self._picked(answer, q, choices)["decision"] if only_pick(q, answer) else \
+'''),
+)
+# END P178_EDITS
+
 TEMPLATE_EDITS = (      # D628: Adaptation writes a template for every workflow; code lints it and the judge asks TP1 and TP2 (P152)
     Over("P152", "j2_realization.py", r'''from . import j2_types
 from . import llm
@@ -15395,7 +15505,7 @@ from . import wf_template, file_shape      # P152 (D628): Sutra's own modules, t
 # END TEMPLATE_EDITS
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
     "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",
@@ -15405,6 +15515,11 @@ PATCH_NOTES = {
     "P157": "(D634, SUT-79) `_usd_add`'s line \"Budget raised on the Requester's approval\" carries `usd_raise: {from, to}`; the host's say event passes it on and the server raises the project's own dollars (`projects.budget_usd`) by the same amount, so a raise approved in a project's step is not stopped by the project's older limit",
     "P158": "(D635, SUT-82) `stated_usd` reads a bare number (\"80\", \"+20\", \"12.50\") as dollars; a single digit 1 to 9 stays an option's number (ONLY_PICK). `_usd_add` says every approved raise back to the Requester: \"Adding $80: new limit $X (API price).\" A project step (J2_STEP_USD, no J2_USD_BUDGET) names its question's amounts in dollars: the option's `[adds $Z]` tail and the \"So far\" line, never work credits",
     "P159": "(D636; amends D447's \"never with another python\" for a test rerun only) `sandbox_rerun` reruns a test while the folder's packages are not installed when its runner is a python and every top-level import of the test file resolves in that python (`runenv.missing_imports` gives []); it runs as written, with the form's python. Else it is not rerun, as before (`env_not_installed`)",
+    "P178": "(D659) `only_pick`: an answer that is one option's own text in full is a pick (any case, an end stop or not); USD_RAISE_TEXT also reads the card's own words \"Raise (the) budget by $N and keep going\". Other free text is still asked again.",
+    "P177": "(D658) `relevant_playbooks`: a generic business type (\"business\" or none) matches the team's generic playbooks that share at least one word with the brief, instead of none.",
+    "P176": "(D656) adaptation.md planning rule R7 joined: a program built in parts by several workflows gets one workflow that wires them into the entry point and runs the whole program from it.",
+    "P175": "(D655) a folder too big for Audit's prompt: Audit gets read-only tools (Read, Glob, Grep) in the output folder and is told to read the files cut or not received before it judges; with tools off, as before.",
+    "P174": "(D654) `dry_run_arg`: a dry run's command names the copy of the real run's folder wherever it named the folder or a path inside it (also --opt=path); the real run's command is unchanged.",
     "P173": "(D653) the charter formats (CHARTER_FMT, OPEN_CHARTER_FMT) state the done-when item limit (MAX_ITEM_CHARS), so Identity splits a long item; code's cut stays the last resort.",
     "P172": "(D652) a run that ended done copies its output folder into the team's working folder (J2_WORK_FOLDER/<folder name>); builders are told that place for paths in docs and schedule files; the closing line names it.",
     "P171": "(D651) `wire_inputs` (j2_realization): a workflow whose weakest judge check is inputs gets, in its inputs_from, every other workflow of the plan that the judge's missing text names by its exact name (never one that already reads from it: no loop); the judge then scores those workflows again, after the first judgement and after each revision round",

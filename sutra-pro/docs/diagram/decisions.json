@@ -3010,5 +3010,35 @@
   "id": "D653",
   "label": "the charter format states the item limit (D653)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D654",
+  "label": "a dry run's command names the folder's copy (D654)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D655",
+  "label": "Audit reads files that did not fit, read-only (D655)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D656",
+  "label": "a program built in parts gets a joining workflow (D656)",
+  "anchor": "band:ORCHESTRATION"
+ },
+ {
+  "id": "D657",
+  "label": "one limit for per-run workflow lists (D657)",
+  "anchor": "Interface library (Python models)"
+ },
+ {
+  "id": "D658",
+  "label": "a generic type's playbooks are reused in its team (D658)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D659",
+  "label": "an option's own text is a pick (D659)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]
