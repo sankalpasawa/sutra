@@ -198,7 +198,7 @@ describe('Skills tab: a workflow skill is shown with where it stands and its rec
     expect(within(proven).getByText('It did better than a build without it')).toBeInTheDocument()
     expect(within(proven).getByText('Taken from a listed source: team-skills')).toBeInTheDocument()
     expect(within(proven).queryByText(/Ready for its test|On trial until/)).toBeNull()
-    expect(proven.querySelector('.foot-row .by')?.textContent).toBe('W-3 · Run j2-2026-skill-1')
+    expect(proven.querySelector('.foot-row .by')?.textContent).toBe('W-3 · j2-2026-skill-1')
     expect(within(cardOf('skill-2')).getByText('1 build used it. It passed its checks.')).toBeInTheDocument()
     expect(within(cardOf('skill-2')).getByText('Corrected from a builder’s notes')).toBeInTheDocument()
     expect(within(cardOf('skill-2')).queryByText('It did better than a build without it')).toBeNull()

@@ -114,8 +114,7 @@ export function Maker({ by, workflow = false }: { by: MadeBy | null; workflow?: 
   const full = [`Run ${by.run}`, by.workflow ? `workflow ${by.workflow}` : '', by.date ?? ''].filter(Boolean).join(' · ')
   return (
     <span className="by mono trunc" title={full}>
-      {workflow && by.workflow ? `${by.workflow} · ` : ''}
-      Run {by.run}
+      {workflow && by.workflow ? `${by.workflow} · ${by.run}` : `Run ${by.run}`}
     </span>
   )
 }
