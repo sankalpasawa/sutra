@@ -4837,3 +4837,13 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Limit: only the test file's own imports are looked up. A built module it imports that needs a package fails the test with ModuleNotFoundError, and that error is in the output the builder reads.
 - Tests: new `tests/engine/test_runenv_links_d636.py` (`link_chain` follows a two-step chain; a ready environment's `reads` carry the links; a test that needs no package is rerun while the install has failed, and one that imports a missing package is not); `tests/engine/test_engine_vendor.py` (the patch list); `tests/engine/test_engine_patches.py` (`P42_D636`: runenv.py's three places that differ from J2's j2_runenv.py).
 - Diagram: band DEPARTMENT RUNTIME; label "the sandbox reads the links to the env's python; a test needing no package reruns (P159)".
+
+## D637 — A test rerun may open a server on this computer (P160)
+- Sources: run j2-20261214-044915-c99f (slack-pulse-15). The tests for the Slack reader (W-7), the Google sign-in (W-5) and the Gmail reader (W-6) each start a stand-in server on 127.0.0.1, to test the client without calling the real service. In the rerun sandbox, `socket.bind` failed with `PermissionError: [Errno 1] Operation not permitted`. W-5 and W-7 failed all 3 attempts and were ESCALATED as BUILD_WRONG, although their tests pass outside the sandbox. Rerun on a copy of `pulse_app` with `allowLocalBinding: true`: `test_google_auth.py`, `test_slack_reader.py` and `test_slack_scopes.py` pass. `test_gmail_reader.py` keeps 2 real failures, which it also has outside the sandbox.
+- Decided: P160. `sandbox_settings`, the sandbox of a test rerun, sets `network.allowLocalBinding: true`. `allowedDomains` stays empty, so the network beyond this computer stays closed. The real run's sandbox is unchanged.
+- Why: Sutra is general purpose (docs/RUN-FIXES.md). A stand-in server is the usual way to test any client of any service, and a sandbox that refuses it fails good code and spends the budget on rework that cannot succeed.
+- Rejected:
+  - Telling builders not to use sockets in tests. That puts a restriction on the work instead of fixing the sandbox.
+  - Opening the network. A test does not need the internet, and the real run is where the real services are called.
+- Tests: new `tests/engine/test_rerun_local_server_d637.py` (the settings; under the bundled srt, a test that serves and fetches on 127.0.0.1 passes); `tests/engine/test_engine_vendor.py` (the patch list).
+- Diagram: band DEPARTMENT RUNTIME; label "a test rerun may open a server on this computer (P160)".
