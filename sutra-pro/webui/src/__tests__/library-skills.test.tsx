@@ -152,3 +152,55 @@ describe('Skills tab: the card is the shared primitive', () => {
     expect(document.querySelector('.lib-card')).toBeNull()
   })
 })
+
+describe('Skills tab: a workflow skill is shown with where it stands and its record (D638)', () => {
+  const WHEN = 'How to read every page of a paged web service. Use when a builder lists more items than one reply holds.'
+  const trial = (n: number, over: Record<string, unknown> = {}): Record<string, unknown> =>
+    wireSkill(n, 0, { title: `skill-${n}`, functions: [], version: 1, description: WHEN, status: 'provisional', used: 0, passed: 0, ready: false, from: 'written', ...over })
+  const cardOf = (title: string): HTMLElement => screen.getByText(title).closest('.card') as HTMLElement
+
+  it('a skill on trial says so, says when to use it, and that no build has used it yet; it lists no rules', async () => {
+    await mountLibrary('/library?tab=skills', { [S]: libraryPage('skill', [trial(1)], 1, 0, 12, { agent: 1 }) })
+    const card = cardOf((await screen.findByText('skill-1')).textContent ?? '')
+    expect(within(card).getByText('On trial')).toHaveClass('pill', 'pill-amber')
+    expect(card.querySelector('.ver')?.textContent).toBe('v1')
+    expect(within(card).getByText(WHEN)).toBeInTheDocument()
+    expect(within(card).getByText('Not used by a build yet')).toBeInTheDocument()
+    expect(within(card).getByText('Written for a need')).toBeInTheDocument()
+    expect(within(card).queryByText('No rules are listed on this skill.')).toBeNull()
+    expect(within(card).queryByText(/Ready to test/)).toBeNull()
+    expect(card.querySelector('.foot-row')?.textContent).toContain('j2-2026-skill-1')
+  })
+
+  it('a proven skill says so with its record, and where its text came from', async () => {
+    await mountLibrary('/library?tab=skills', {
+      [S]: libraryPage('skill', [trial(1, { status: 'proven', used: 3, passed: 2, from: 'internet', ready: true }), trial(2, { used: 1, passed: 1, from: 'rewrite' })], 2, 0, 12, { agent: 2 }),
+    })
+    await screen.findByText('skill-1')
+    const proven = cardOf('skill-1')
+    expect(within(proven).getByText('Proven')).toHaveClass('pill', 'pill-passed')
+    expect(within(proven).getByText('Used 3 times, passed 2')).toBeInTheDocument()
+    expect(within(proven).getByText('Taken from a listed source')).toBeInTheDocument()
+    expect(within(proven).queryByText(/Ready to test/)).toBeNull()
+    expect(within(cardOf('skill-2')).getByText('Used 1 time, passed 1')).toBeInTheDocument()
+    expect(within(cardOf('skill-2')).getByText('Corrected from a builder’s notes')).toBeInTheDocument()
+  })
+
+  it('a skill on trial that was used enough says it is ready to test', async () => {
+    await mountLibrary('/library?tab=skills', { [S]: libraryPage('skill', [trial(1, { used: 2, passed: 1, ready: true })], 1, 0, 12, { agent: 1 }) })
+    await screen.findByText('skill-1')
+    expect(within(cardOf('skill-1')).getByText('Ready to test: it has been used enough to try it against building without it.')).toBeInTheDocument()
+  })
+
+  it('never shows more passes than uses, and a status it does not know is no trial: the skill is drawn as a skill of rules', async () => {
+    await mountLibrary('/library?tab=skills', {
+      [S]: libraryPage('skill', [trial(1, { used: 2, passed: 9 }), trial(2, { status: 'dropped' }), trial(3, { status: undefined })], 3, 0, 12, { agent: 3 }),
+    })
+    await screen.findByText('skill-1')
+    expect(within(cardOf('skill-1')).getByText('Used 2 times, passed 2')).toBeInTheDocument()
+    for (const name of ['skill-2', 'skill-3']) {
+      expect(within(cardOf(name)).getByText('No rules are listed on this skill.')).toBeInTheDocument()
+      expect(within(cardOf(name)).queryByText('On trial')).toBeNull()
+    }
+  })
+})

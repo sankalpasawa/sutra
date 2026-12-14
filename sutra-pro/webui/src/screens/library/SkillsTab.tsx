@@ -3,7 +3,7 @@ import type { ReactElement } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Disclosure } from '../../components/ui/Disclosure'
 import { Pagination } from '../../components/ui/Pagination'
-import type { LibrarySkill, LibrarySkillRule } from '../../api/libraryItems'
+import type { LibrarySkill, LibrarySkillRule, SkillTrial } from '../../api/libraryItems'
 import { EntryNote, LibraryHow, LibrarySearch, Maker, useCommitSearch, useEntryFocus } from './LibraryBits'
 import { ReuseNote } from './ReuseNote'
 import { addressOf, entryOf, isEntry, libraryParams, queryOf } from './libraryParams'
@@ -33,7 +33,68 @@ export function functionPill(fns: readonly string[]): string {
   return fns.length <= 2 ? fns.join(', ') : `${fns.slice(0, 2).join(', ')} +${fns.length - 2}`
 }
 
+/** A workflow skill's record in plain words: "Used 3 times, passed 2", or that no build has used it yet. */
+export function recordLine(t: SkillTrial): string {
+  if (t.used === 0) return 'Not used by a build yet'
+  return `Used ${t.used} time${t.used === 1 ? '' : 's'}, passed ${t.passed}`
+}
+
+const FROM_WORDS: Record<NonNullable<SkillTrial['from']>, string> = {
+  written: 'Written for a need',
+  internet: 'Taken from a listed source',
+  rewrite: 'Corrected from a builder’s notes',
+}
+
+/** A workflow skill (D638): where it stands, when to use it, and what its uses showed. It has no rules to list. */
+function TrialCard({ s, t, selected }: { s: LibrarySkill; t: SkillTrial; selected: boolean }): ReactElement {
+  const ref = useEntryFocus(selected)
+  const proven = t.status === 'proven'
+  return (
+    <article className="card" ref={ref} tabIndex={selected ? -1 : undefined} aria-current={selected ? 'true' : undefined}>
+      <div className="crow">
+        <span
+          className={`pill ${proven ? 'pill-passed' : 'pill-amber'}`}
+          title={proven ? 'It won a test against building without it.' : 'It is used, and is on trial until a test proves it.'}
+        >
+          {proven ? 'Proven' : 'On trial'}
+        </span>
+        {s.version && <span className="ver">{s.version}</span>}
+      </div>
+      <div className="cname clamp-2" title={s.name}>
+        {s.name}
+      </div>
+      {t.description && (
+        <p className="cmeta clamp-3" title={t.description}>
+          {t.description}
+        </p>
+      )}
+      <div className="rules">
+        <div className="rule">
+          <span className={`rule-tag ${t.passed > 0 ? 'always' : 'ask'}`}>record</span>
+          <span className="rule-text">{recordLine(t)}</span>
+        </div>
+        {t.from && (
+          <div className="rule">
+            <span className="rule-tag ask">source</span>
+            <span className="rule-text">{FROM_WORDS[t.from]}</span>
+          </div>
+        )}
+        {t.ready && !proven && <div className="rule-more">Ready to test: it has been used enough to try it against building without it.</div>}
+      </div>
+      <div className="foot-row card-foot">
+        <Maker by={s.madeBy} />
+        <ReuseNote item={s} counted={false} />
+      </div>
+    </article>
+  )
+}
+
 function SkillCard({ s, selected }: { s: LibrarySkill; selected: boolean }): ReactElement {
+  if (s.trial) return <TrialCard s={s} t={s.trial} selected={selected} />
+  return <RulesCard s={s} selected={selected} />
+}
+
+function RulesCard({ s, selected }: { s: LibrarySkill; selected: boolean }): ReactElement {
   const ref = useEntryFocus(selected)
   const shown = s.rules.slice(0, RULES_SHOWN)
   const rest = s.rules.slice(RULES_SHOWN)
@@ -70,9 +131,9 @@ function SkillCard({ s, selected }: { s: LibrarySkill; selected: boolean }): Rea
   )
 }
 
-/** The Skills tab: a skill is listed only when the server proved an agent wrote it (`GET /api/vault/library?kind=skill`). Today the
- *  server lists none, and the tab says so; nothing is shown that an agent did not make. The packaged practice packs are not skills:
- *  they are picked for a team under Rules. */
+/** The Skills tab: a skill is listed only when the server proved a run made it (`GET /api/vault/library?kind=skill`). With workflow skills
+ *  on (D638) a run writes or takes the skills its builders read, and each is shown with where it stands (on trial, proven) and its
+ *  record; with none made the tab says so. The packaged practice packs are not skills: they are picked for a team under Rules. */
 export function SkillsTab(): ReactElement {
   const [params, setParams] = useSearchParams()
   // a link to a skill (`?entry=<name>`) lists the skills of that name, with the entry selected; a search of the person's own replaces it

@@ -2930,5 +2930,10 @@
   "id": "D637",
   "label": "a test rerun may open a server on this computer (P160)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D638",
+  "label": "workflow skills: needs, a skill from the library, a source or written, on trial until proven (P161)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

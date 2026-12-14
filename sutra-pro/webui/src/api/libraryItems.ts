@@ -62,6 +62,23 @@ export interface LibrarySkillRule {
   text: string
 }
 
+/** Where a workflow skill stands: on trial (`provisional`) until a with/without test proves it (`proven`). */
+export type SkillStatus = 'provisional' | 'proven'
+
+/** What a workflow skill (D638) carries besides its name: when to use it, where it stands and its record. */
+export interface SkillTrial {
+  status: SkillStatus
+  /** What the skill gives and when to use it, as the skill itself says. */
+  description: string
+  /** How many builds were given the skill in its present trial, and how many of them passed their checks: counted by the server. */
+  used: number
+  passed: number
+  /** Used enough, and passed once: worth a promotion test. */
+  ready: boolean
+  /** How its newest version came to be: written for a need, taken from a listed source, or corrected from a builder's notes. */
+  from: 'written' | 'internet' | 'rewrite' | null
+}
+
 export interface LibrarySkill {
   id: string
   name: string
@@ -75,6 +92,8 @@ export interface LibrarySkill {
   /** How many runs, other than the one that made it, used the skill: counted by the server. */
   reused: number
   mtime: number | null
+  /** A workflow skill's standing and record; null for a skill of rules. */
+  trial: SkillTrial | null
 }
 
 export interface LibraryPage<T> {
@@ -148,6 +167,12 @@ interface WireItem {
   rules?: unknown
   rule_count?: unknown
   functions?: unknown
+  description?: unknown
+  status?: unknown
+  used?: unknown
+  passed?: unknown
+  ready?: unknown
+  from?: unknown
 }
 interface WirePage {
   items?: unknown
@@ -224,7 +249,16 @@ export function mapSkill(raw: WireItem): LibrarySkill | null {
     madeBy: madeByOf(raw.made_by),
     reused: whole(raw.reused, 0),
     mtime: stamp(raw.mtime),
+    trial: trialOf(raw),
   }
+}
+
+/** A workflow skill's standing, only when the server sent one of the two it lists: a skill of rules, or an unknown status, has none. */
+function trialOf(raw: WireItem): SkillTrial | null {
+  if (raw.status !== 'provisional' && raw.status !== 'proven') return null
+  const from = raw.from === 'written' || raw.from === 'internet' || raw.from === 'rewrite' ? raw.from : null
+  const used = whole(raw.used, 0)
+  return { status: raw.status, description: text(raw.description), used, passed: Math.min(whole(raw.passed, 0), used), ready: raw.ready === true, from }
 }
 
 function mapPage<T>(raw: WirePage, fromItem: (r: WireItem) => T | null, asked: { offset: number; limit: number }, filter: string): LibraryPage<T> {
