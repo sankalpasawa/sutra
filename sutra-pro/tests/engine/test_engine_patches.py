@@ -1358,15 +1358,16 @@ def notes_alone(real):
     return [{**sort_proposals(real)[2], "dependencies": []}]
 
 
-def test_p22_a_workflow_without_a_real_run_that_covers_its_item_is_refused_and_the_real_run_workflow_registers(sort_run):
+def test_p22_a_workflow_without_a_real_run_that_covers_its_item_loses_it_and_registers(sort_run):
+    """P188 (D672): the refusal named its only fix, so code takes the item out of covers and says so; nothing is refused."""
     make, real = sort_run
     run = make()
     reg, refused, _ = run._register(sort_proposals(real))
-    assert [w["name"] for w in reg] == ["Build sort_files.py", "Write test_sort_files.py"], refused
+    assert not refused and [w["name"] for w in reg] == ["Build sort_files.py", "Write test_sort_files.py", "Write run_on_sort_me.md"]
     assert reg[0]["real_run"]["checks"] == [3] and reg[0]["covers"] == [1]
-    assert refused == ["Write run_on_sort_me.md (it covers done-when item(s) 3, which the real run of 'Build sort_files.py' "
-                       "checks: a real run's receipt decides such an item, so a workflow without a real run doesn't cover it; "
-                       "take it out of covers)"]
+    assert 3 not in run._covers(reg[2])
+    assert any("Code fixed the plan's form itself" in str(m.get("text")) and "Write run_on_sort_me.md" in str(m.get("text"))
+               for m in run.chat)
 
 
 @pytest.mark.parametrize("status", ["registered", "held"])
@@ -1495,18 +1496,12 @@ def test_p22_a_renamed_proposal_rejected_for_the_same_reason_stops_the_cycle(sor
     assert run.handoff["reason"].startswith("The same failure came back twice in a row: the validator rejected Build the sorter")
 
 
-def test_p22_renaming_the_other_workflow_a_rejection_names_is_still_the_same_rejection(sort_run):
-    """Review R1-2: the repeat compares the rejection's code-set key (its rule and the item numbers), never a name. The run
-    notes are refused for covering item 3, which the real run checks; the refusal names the real-run workflow, and renaming
-    that workflow between two calls changes the words, not the rejection."""
+def test_p22_the_covers_clash_is_never_a_rejection(sort_run):
+    """P188 (D672): the clash that review R1-2's repeat key was about is repaired, so it is never recorded as a rejection."""
     make, real = sort_run
     run = make()
-    script, test, notes = sort_proposals(real)
-    run._register([script, notes])
-    assert [x["workflow"] for x in run.rejections] == ["Write run_on_sort_me.md"] and not run.repeat_rejected
-    run._register([{**script, "name": "Build the sorter"}, notes])
-    assert "'Build the sorter'" in run.rejections[-1]["reason"]
-    assert [x[0] for x in run.repeat_rejected] == ["Write run_on_sort_me.md"], run.rejections
+    run._register(sort_proposals(real))
+    assert not run.rejections and not run.repeat_rejected
 
 
 def test_p22_a_rejection_of_another_kind_is_not_the_same_rejection(sort_run):
@@ -4583,7 +4578,12 @@ def test_p48_under_the_fake_srt_too(j2ft, p48, tmp_path, monkeypatch):
     res = j2ft.real_run(str(out), {"command": [sys.executable, "w.py"], "folder": str(plan)}, 30)
     assert res["exit"] == 0 and "in the sandbox" in res["evidence"], res
     assert (plan / "out.txt").exists() and not (out / "out.txt").exists()
-    assert json.loads((tmp_path / "srt.py.json").read_text()) == {
+    conf = json.loads((tmp_path / "srt.py.json").read_text())
+    tmp = [x for x in conf["filesystem"]["allowWrite"] if ".realrun-tmp-" in x]      # P192 (D676): its own temp folder, removed after
+    assert len(tmp) == 1 and tmp[0] in conf["filesystem"]["allowRead"] and not os.path.exists(tmp[0])
+    for k in ("allowRead", "allowWrite"):
+        conf["filesystem"][k].remove(tmp[0])
+    assert conf == {
         "network": {"allowedDomains": [], "deniedDomains": []},
         "filesystem": {"denyRead": ["~"], "allowRead": [os.path.realpath(out), os.path.realpath(plan)],
                        "allowWrite": [os.path.realpath(plan)], "denyWrite": list(j2ft.SANDBOX_DENY_WRITE)}}
@@ -4726,6 +4726,7 @@ def test_p48_built_files_are_resolved_wherever_they_stand(j2ft, p31, monkeypatch
     """D466: every built file in the command is made absolute, whatever the form's runner; the receipt keeps the plan's."""
     go, real = p31
     monkeypatch.setenv("J2_SANDBOX", "0")
+    monkeypatch.setattr(j2ft, "form_python_env", lambda program="python3": None)      # D642 swaps an old python3 (CI's); not this test's subject
     run = go(P31_OK)
     out = Path(os.path.realpath(run._out_dir()))
     (out / "conf").mkdir()

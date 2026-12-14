@@ -127,7 +127,9 @@ def test_the_dry_run_reads_the_real_data_with_the_guard_and_writes_only_its_own_
     assert json.loads((work / "digest.json").read_text()) == {"read": 2, "key_seen": True, "dry": True} and not (work / "sent.txt").exists()
     call = [json.loads(x) for x in srt.read_text().splitlines()][-1]
     assert call["conf"]["network"]["allowedDomains"] == ["api.made-up.example"]
-    assert call["conf"]["filesystem"]["allowWrite"] == [os.path.realpath(work), os.path.realpath(os.path.join(run.dir, "dry_run", "W-5", "guard"))]
+    writes = call["conf"]["filesystem"]["allowWrite"]
+    assert writes[:2] == [os.path.realpath(work), os.path.realpath(os.path.join(run.dir, "dry_run", "W-5", "guard"))]
+    assert len(writes) == 3 and ".realrun-tmp-" in writes[2]      # P192 (D676): the run's own temp folder
     assert j2ft.DRY_RUN_GUARD in call["conf"]["filesystem"]["allowRead"] and j2ft.DRY_RUN_WRITES in call["conf"]["filesystem"]["allowRead"]
     assert f"PYTHONPATH={j2ft.DRY_RUN_GUARD}" in call["cmd"] and "SUTRA_DRY_RUN_WRITES=" in call["cmd"] and call["cmd"].endswith("--dry-run")
     row = rows(run, "real_data_dry_run")[-1]

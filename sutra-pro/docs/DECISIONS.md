@@ -5068,3 +5068,43 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Decided (P186): Audit's `needs_requester_fact` also covers an item that rests on a builder's "Assumption:" line the brief and the Requester's answers do not settle: Audit says the guess and asks. Identity asks it through the existing fact question (`_fact_question`). No new pause in the middle of a build.
 - Rejected: a builder that pauses its workflow to ask (a new path through Identity, Priority and the scheduler for a case no Pulse run has shown yet).
 
+## D671 — The planner names a real run's program inside the output folder (P187, R-39)
+- Date: 2026-12-14
+- Problem: run j2-20261214-154559-ad04: the planner wrote the real run's command as `python3 "<working folder>/pulse_app/pulse.py"` and then had it read `<working folder>/pulse_app`, where the finished output folder is only copied after a run ends done (D428). The validator refused both ("names a path outside its folders", "is not an existing folder"); the joining workflow and the three that wait on it were held.
+- Decided (P187): the working-folder rule (P161) also says the program a real run starts is the one built in the run's output folder, named by its path inside it ("app.py"), never by a path in the working folder.
+
+## D672 — The validator repairs a covers clash instead of refusing it (P188, validator audit)
+- Date: 2026-12-14
+- Problem: the validator audit (90 runs) found P22's clash, a workflow without a real run covering an item a real run checks, refused 14 times; its refusal text named its only fix ("take it out of covers"), and code already applied that fix to the real-run workflow itself (P156). Run ad04 lost a planning round to it for four workflows.
+- Decided (P188): code takes the item out of the other workflow's covers, records it (_autofix) and says so in one line. Applies to every output type.
+
+## D673 — The date-case check rule is a guess like its siblings (P189, validator audit)
+- Date: 2026-12-14
+- Problem: of the check rules in check_problems, only the date-case rule was not tagged as a guess, so it refused on the general path where its siblings are logged; it fired 15 times with 10 repeats.
+- Decided (P189): it is tagged as a guess (GUESS prefix) like the others: logged on the general path, refused where guesses refuse.
+
+## D674 — A judge's size doubt and a host-tool word match are advice (P190, validator audit)
+- Date: 2026-12-14
+- Problem: a row the judge held below the gate for "size" was refused (7 fires, none settled on resend); host_faults matches tool words anywhere in a row, so a docs row that names PowerShell or Task Scheduler was refused (pulse-slack-10).
+- Decided (P190): a row whose weakest check is size registers; a host-tool word match posts a warning, and the build's own tests decide whether the program runs on this computer. Safety rules (folders, secrets, sends, money) stay hard.
+
+## D675 — A failed test check keeps the end of the test's output (P191, R-41)
+- Date: 2026-12-14
+- Problem: run ad04: W-7's tests/test_no_secrets.py failed in the sandbox on all 3 attempts with only "FAILED (failures=2)" in the receipt; sandbox_rerun captured the output and it was dropped, so the retries and Adaptation could not tell which case failed (Adaptation: "I couldn't open the test file from here").
+- Decided (P191): a failed test-passed check's evidence adds the last 700 characters of the test's output, through the run's redactor.
+
+## D676 — A sandboxed program gets its own temp folder, beside the folder it runs in (P192, R-42)
+- Date: 2026-12-14
+- Problem: run j2-20261214-154559-ad04: W-7's tests/test_no_secrets.py passed on a plain copy but failed 2 of 5 cases in the sandbox on all 3 attempts. The sandbox writes only the folder, so the inherited TMPDIR was not writable and Python's tempfile fell back to the working directory, the folder under test: the test wrote its fake token to "temp" and then found it in the product folder. Every sandboxed test rerun and real run that uses temp files wrote into the folder.
+- Decided (P192): sandbox_rerun and real_run make a temp folder beside the folder (".rerun-tmp-", ".realrun-tmp-"), allow it to be read and written, pass it as TMPDIR, and remove it afterwards. Without a sandbox nothing changes. The sandbox stays on: the owner chose to keep it and remove its friction.
+
+## D677 — An agent folder's web page gets code's own browser checks (P193, R-44)
+- Date: 2026-12-14
+- Problem: run j2-20261214-154559-ad04: W-15 (Pulse's review page) wrote its own browser test. A sandboxed test rerun can't start headless Chrome (it writes ~/Library/Application Support/Google/Chrome and the system temp folder whatever HOME and TMPDIR say: exit 21), and the builder's search missed the macOS app path; the third attempt passed only by falling back to a script-only check. Code's own browser checks (run outside the sandbox) existed only for page outputs.
+- Decided (P193): the agent form also offers element-count, behavior-steps and tap-targets, advisory as for a page; a check names the HTML file the build keeps in the folder ("file"), and code reads it and runs the check outside the sandbox. The agent atom rules say a sandboxed test can't start a browser. The owner chose this (option a) over widening the sandbox.
+
+## D678 — Audit's read-only tool call may spend what the run has left (P194, R-45)
+- Date: 2026-12-14
+- Problem: run ad04 crashed at Audit ("EnvelopeExceededError: Claude stopped at the money limit") at $21.53 of $100, after all 16 workflows were built. Audit's read-only tools (P175, D655) used a builder's per-call cap, J2_AGENT_USD ($2.00); one Audit call with 600,000 characters plus files read with tools costs more.
+- Decided (P194): with a dollar budget, Audit's tool call may spend what the run has left (P51's gate still holds it there); without one, a builder's cap as before. Amends D655.
+

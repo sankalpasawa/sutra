@@ -3090,5 +3090,45 @@
   "id": "D670",
   "label": "a builder's open assumption becomes a question (D670)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D671",
+  "label": "a real run's program is named inside the output folder (D671)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D672",
+  "label": "the validator repairs a covers clash (D672)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D673",
+  "label": "the date-case rule is a guess (D673)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D674",
+  "label": "judge size and host words are advice (D674)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D675",
+  "label": "a failed test keeps its output (D675)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D676",
+  "label": "a sandboxed program gets its own temp folder (D676)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D677",
+  "label": "an agent folder's web page gets code's browser checks (D677)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D678",
+  "label": "Audit's tool call may spend what the run has left (D678)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

@@ -954,13 +954,14 @@ def built_folder_write(output, out_dir):
     return ""
 
 
-def sandbox_settings(folder, reads=()):
+def sandbox_settings(folder, reads=(), tmp=None):      # P192 (D676): tmp, the run's own temp folder (TMPDIR)
     """The sandbox runtime's settings for one test rerun: no network, nothing in the home folder readable but the
     folder (and reads, P42: the environment its python comes from), writes only in the folder.
     P160 (D637): a test may open a server on this computer (allowLocalBinding), as a test of a client does with a stand-in
     for the service it calls; the network beyond this computer stays closed."""
     return {"network": {"allowedDomains": [], "deniedDomains": [], "allowLocalBinding": True},
-            "filesystem": {"denyRead": ["~"], "allowRead": [folder] + list(reads), "allowWrite": [folder],
+            "filesystem": {"denyRead": ["~"], "allowRead": [folder] + list(reads) + ([tmp] if tmp else []),
+                           "allowWrite": [folder] + ([tmp] if tmp else []),
                            "denyWrite": list(SANDBOX_DENY_WRITE)}}
 
 
@@ -1284,16 +1285,20 @@ def real_run(out_dir, rr, timeout, capture=None, guard=None):      # P49 (D464):
     argv0 = rr["command"][:1] + [os.path.join(out_dir, x) if x in built else x for x in rr["command"][1:]]
     argv0 = run_command(argv0, py) if py else argv0      # P163 (D642): what runs, not what the receipt says
     fd, conf = tempfile.mkstemp(prefix=".realrun-", suffix=".json", dir=os.path.dirname(out_dir))
+    tmp = tempfile.mkdtemp(prefix=".realrun-tmp-", dir=os.path.dirname(out_dir)) if cmd else None      # P192 (D676): its own temp folder
     t0, sidecars = time.time(), []      # P96 (D571): the files a Windows launch makes beside the settings file
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump({"network": {"allowedDomains": real_hosts(rr), "deniedDomains": []},      # P46 (D452): the plan's hosts
                        "filesystem": {"denyRead": ["~"], "allowRead": [out_dir, folder] + reads
                                       + list((rr.get("secret_files") or {}).values())      # P41 (D446): the secret files' paths
-                                      + ([guard["dir"], guard["writes"]] if guard else []),      # P80 (D502): the guard and its list
-                                      "allowWrite": [folder] + ([os.path.dirname(guard["log"])] if guard else []),
+                                      + ([guard["dir"], guard["writes"]] if guard else [])      # P80 (D502): the guard and its list
+                                      + ([tmp] if tmp else []),      # P192 (D676): its own temp folder
+                                      "allowWrite": [folder] + ([os.path.dirname(guard["log"])] if guard else []) + ([tmp] if tmp else []),
                                       "denyWrite": list(SANDBOX_DENY_WRITE)}}, f)
         extra = {**(rr.get("settings") or {}), **(rr.get("secret_files") or {})}      # P41 (D446): only what the plan states
+        if tmp:      # P192 (D676): never the folder it runs in; to the program, never to srt (its own socket goes in TMPDIR)
+            extra = {**extra, "TMPDIR": tmp}
         if guard:      # P80 (D502): the guard loads before the program and refuses every write call of the list
             extra = {**extra, "PYTHONPATH": guard["dir"], "SUTRA_DRY_RUN_WRITES": guard["writes"], "SUTRA_DRY_RUN_BLOCKED": guard["log"]}
         if cmd:      # P96 (D571): llm's launch: under srt the names reach the script, never srt (`env NAME=value` in the -c string, on Windows a sidecar)
@@ -1329,6 +1334,8 @@ def real_run(out_dir, rr, timeout, capture=None, guard=None):      # P49 (D464):
                             "and was stopped"}
     finally:
         os.unlink(conf)
+        if tmp:      # P192 (D676)
+            shutil.rmtree(tmp, ignore_errors=True)
         for x in sidecars:      # P96 (D571)
             if os.path.exists(x):
                 os.unlink(x)
@@ -1422,14 +1429,17 @@ def sandbox_rerun(folder, runner, target, timeout):
     as_run = run_command(argv, env)
     parent = os.path.dirname(os.path.realpath(folder))
     copy = tempfile.mkdtemp(prefix=".rerun-", dir=parent)
+    # P192 (D676): the sandbox can't write the system temp folder, so Python's tempfile fell back to the working directory, the
+    # folder under test (run ad04: a test wrote its fake token to "temp" and then found it in the folder). Its own, beside it.
+    tmp = tempfile.mkdtemp(prefix=".rerun-tmp-", dir=parent) if cmd else None
     fd, conf = tempfile.mkstemp(prefix=".rerun-", suffix=".json", dir=parent)
     t0, sidecars = time.time(), []      # P96 (D571)
     try:
         shutil.copytree(folder, copy, dirs_exist_ok=True, symlinks=True)
         with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(sandbox_settings(copy, (env or {}).get("reads") or ()), f)
+            json.dump(sandbox_settings(copy, (env or {}).get("reads") or (), tmp), f)      # P192 (D676)
         if cmd:      # P96 (D571): llm's launch, and a sandbox that could not start is a test that could not be started, not a test that failed
-            launch = llm.sandbox_launch(cmd, conf, as_run, None, cwd=copy, scratch=parent)
+            launch = llm.sandbox_launch(cmd, conf, as_run, {"TMPDIR": tmp}, cwd=copy, scratch=parent)      # P192 (D676): to the test, never to srt
             sidecars += launch.cleanup
             if launch.refused:
                 return {"pass": None, "exit": None, "sha256": sha, "not_run": "could_not_start", "evidence": f"the sandbox could not start: {launch.refused}"}
@@ -1454,6 +1464,8 @@ def sandbox_rerun(folder, runner, target, timeout):
                 "evidence": f"the sandbox could not start: {e}" if cmd else f"the test could not start: {e}"}
     finally:
         shutil.rmtree(copy, ignore_errors=True)
+        if tmp:      # P192 (D676)
+            shutil.rmtree(tmp, ignore_errors=True)
         for x in [conf, *sidecars]:      # P96 (D571)
             try:
                 os.remove(x)
@@ -1772,7 +1784,9 @@ def work_folder_rule():
     """P161 (D640): the planner is told the team's working folder, so a real run's folder is never guessed."""
     w = os.getenv("J2_WORK_FOLDER")
     return (f"\nWORKING FOLDER: the team's working folder is {w}. A real run's \"folder\" may be it or a new folder inside it "
-            "(code makes a missing one, empty, before the run); it need not be named in the brief.") if w and os.path.isabs(w) else ""
+            "(code makes a missing one, empty, before the run); it need not be named in the brief. The program a real run starts is "
+            "the one built in this run's output folder: name its files by their path inside that folder (\"app.py\"), never by a "
+            "path in the working folder, where a finished run's folder is only copied afterwards.") if w and os.path.isabs(w) else ""      # P187 (D671)
 
 
 def dry_run_arg(a, folder, work):
@@ -2171,7 +2185,7 @@ def check_problems(a, source, types=CHECK_TYPES, upstream="", ranges=False, tag=
             str(a.get("date_case") or "").strip() and any(isinstance(c, dict) and c.get("type") in ("test-passed", "named-test")
                                                          for c in checks)):
         # an output with no page: its test must cover the date case (date_case names it), no selector needed
-        out.append("it covers a done-when item whose rule depends on a date: a test check must cover the date case, "
+        out.append(f"{g}it covers a done-when item whose rule depends on a date: a test check must cover the date case, "      # P189 (D673)
                    "named in date_case")
     return out
 
@@ -6573,8 +6587,8 @@ class J2Run:
         the reason, and the second time the Requester is asked (P64). With no host facts (an offline run) nothing is checked."""
         for w in batch:
             bad = j2_realization.host_faults({"workflows": [{**w, "name": w.get("name") or "?"}]}, self.goal or {})
-            if bad:
-                w["judge"] = {"score": 0.0, "weakest": "host", "missing": bad[:1], "rounds": [], "ready": False, "note": "host"}
+            if bad:      # P190 (D674): a word match, so a warning the team sees, never a refusal (a doc that names a tool it avoids)
+                self.post("system", f"Warning: {bad[0]}. Registered; the build's own tests decide whether it runs here.")
         return batch
 
     # ---- P148 (D625): after the charter, Adaptation chooses what is built and writes each done-when item's check
@@ -12299,7 +12313,8 @@ class J2Run:
             except Exception as e:      # a judge that cannot be reached never blocks a fix: recorded, not judged
                 sc, note = None, f"the judge could not score it: {e}"
             j = {"score": sc["score"] if sc else None, "weakest": (sc or {}).get("weakest"), "missing": list((sc or {}).get("missing") or [])[:3],
-                 "rounds": rounds, "ready": (sc["score"] >= gate) if sc else None, "zone": spec.get("certainty"), "stage": spec.get("stage"), "note": note}
+                 "rounds": rounds, "ready": (sc["score"] >= gate or sc.get("weakest") == "size") if sc else None,      # P190 (D674): size is advice
+                 "zone": spec.get("certainty"), "stage": spec.get("stage"), "note": note}
             w["judge"] = seen[key] = seen[row_key()] = j      # P52 (D468): the improved row, checked again after an edit elsewhere, too
             self.calls += s.calls
             self.real.setdefault("late", []).append({"workflow": name, "revises": rv or None, "t": time.strftime("%H:%M:%S"),
@@ -12445,6 +12460,15 @@ class J2Run:
                  and isinstance(x["real_run"].get("checks"), list) for i in x["real_run"]["checks"] if as_int(i) in at0}
         clash = {id(x): sorted(set(self._covers(x)) & set(rr_by)) for x in batch
                  if x.get("real_run") is None and set(self._covers(x)) & set(rr_by)}
+        for x in batch:      # P188 (D672): the refusal named its only fix ("take it out of covers"), so code applies it and says so
+            if id(x) in clash and isinstance(x.get("covers"), list):
+                nums = {n for n, p in at0.items() if p in clash[id(x)]}
+                x["covers"] = [i for i in x["covers"] if as_int(i) not in nums]
+                said = (f"done-when item(s) {', '.join(str(n) for n in sorted(nums))} out of covers (the real run of "
+                        f"{', '.join(sorted({repr(rr_by[p]) for p in clash[id(x)]}))} checks them)")
+                self._autofix(x.get("name") or "?", "real_run_covers_other", said)
+                self.post("system", f"Code fixed the plan's form itself, no refusal: '{x.get('name') or '?'}': {said}.")
+                del clash[id(x)]
         planned = cover_now | {i for x in batch if id(x) not in clash for i in self._covers(x)}    # every item the plan's workflows cover
         refused_at, mark = {}, len(self.rejections)      # P123 (D601): the rejection each row of the batch got, by its position in it
         for nth, w in enumerate(batch):      # P123 (D601): nth, for the rows before w
@@ -14549,8 +14573,12 @@ class J2Run:
         if not llm.tools_on() or not self.folder or (not llm.MOCK and not llm.can_use_tools()):
             return None
         read = ["Read", "Glob", "Grep"]
+        # P194 (D678): one Audit call reads the whole output (run ad04: 600,000 characters and the files read with tools passed a
+        # builder's J2_AGENT_USD, $2, and the run crashed at $21 of $100). With a dollar budget it may spend what is left (P51's gate
+        # holds it there); without one, a builder's cap as before.
+        left = self.usd_limit - self.usd_used if (USD_BUDGET or STEP_USD) else 0.0
         return {"tools": read, "allow": read, "cwd": self._out_dir(), "root": self.dir,
-                "usd": float(agent_setting("J2_AGENT_USD")), "log_chars": int(agent_setting("J2_TOOL_LOG_CHARS")),
+                "usd": max(float(agent_setting("J2_AGENT_USD")), left), "log_chars": int(agent_setting("J2_TOOL_LOG_CHARS")),
                 "max_files": int(agent_setting("J2_AGENT_MAX_FILES")), "max_bytes": int(agent_setting("J2_AGENT_MAX_BYTES"))}
 
     def _audit_text(self, doc, crit, rest=0):
@@ -16136,6 +16164,12 @@ class J2Run:
         def one_check(c):
             if c.get("type") == "file-shape":      # P152 (D628): a template rule, with the pages this run fetched
                 return file_shape.run(c, self._tpl_root(w, folder), self._fetched_urls())
+            if folder and c.get("type") in ("element-count", "behavior-steps", "tap-targets"):      # P193 (D677): code's browser, on the file
+                path = os.path.normpath(os.path.join(folder, str(c.get("file") or "")))
+                if not c.get("file") or not path.startswith(os.path.normpath(folder) + os.sep) or not os.path.isfile(path):
+                    return {"actual": None, "pass": False, "evidence": f"the HTML file {c.get('file')!r} is not in the folder"}
+                with open(path, encoding="utf-8", errors="replace") as f:
+                    return run_check(c, folder, f.read(), False)
             if folder and c.get("type") in ("file-exists", "test-passed", "inside-folder"):
                 if c["type"] == "inside-folder":      # a change outside the folder stops the build before any check
                     return {"actual": True, "pass": True, "evidence": "nothing changed outside the folder"}
@@ -16144,7 +16178,9 @@ class J2Run:
                         return {"actual": None, "pass": None, "evidence": "this output's form names no test runner"}
                     t = c.get("target")
                     rr = sandbox_rerun(folder, self.out["test_runner"], t[0] if isinstance(t, list) else t, builder_timeout())
-                    return {"actual": rr.get("exit"), "pass": rr["pass"], "evidence": rr["evidence"]}
+                    tail = "" if rr["pass"] is not False or not rr.get("output") else (
+                        "; its output ends: " + j2_runout.redactor()(rr["output"][-700:]))      # P191 (D675): which case failed and why
+                    return {"actual": rr.get("exit"), "pass": rr["pass"], "evidence": rr["evidence"] + tail}
                 return run_check(c, folder, page, False)
             if doc and c.get("type") == "file-exists" and self._file_wf(w):      # a file workflow: the file it wrote
                 f = artifact_path(w)

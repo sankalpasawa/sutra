@@ -14944,6 +14944,167 @@ P186_EDITS = (      # D670: a builder's "Assumption:" that decides an item becom
 )
 # END P186_EDITS
 
+# BEGIN P187_EDITS
+P187_EDITS = (      # D671: the planner names the program by its path inside the output folder, never by where it is saved after the run (R-39)
+    Over('P187', 'j2.py', r'''            "(code makes a missing one, empty, before the run); it need not be named in the brief.") if w and os.path.isabs(w) else ""
+''', r'''            "(code makes a missing one, empty, before the run); it need not be named in the brief. The program a real run starts is "
+            "the one built in this run's output folder: name its files by their path inside that folder (\"app.py\"), never by a "
+            "path in the working folder, where a finished run's folder is only copied afterwards.") if w and os.path.isabs(w) else ""      # P187 (D671)
+'''),
+)
+# END P187_EDITS
+
+# BEGIN P188_EDITS
+P188_EDITS = (      # D672: P22's clash is repaired, not refused: code takes another row's real-run items out of its covers (validator audit)
+    Over('P188', 'j2.py', r'''        clash = {id(x): sorted(set(self._covers(x)) & set(rr_by)) for x in batch
+                 if x.get("real_run") is None and set(self._covers(x)) & set(rr_by)}
+''', r'''        clash = {id(x): sorted(set(self._covers(x)) & set(rr_by)) for x in batch
+                 if x.get("real_run") is None and set(self._covers(x)) & set(rr_by)}
+        for x in batch:      # P188 (D672): the refusal named its only fix ("take it out of covers"), so code applies it and says so
+            if id(x) in clash and isinstance(x.get("covers"), list):
+                nums = {n for n, p in at0.items() if p in clash[id(x)]}
+                x["covers"] = [i for i in x["covers"] if as_int(i) not in nums]
+                said = (f"done-when item(s) {', '.join(str(n) for n in sorted(nums))} out of covers (the real run of "
+                        f"{', '.join(sorted({repr(rr_by[p]) for p in clash[id(x)]}))} checks them)")
+                self._autofix(x.get("name") or "?", "real_run_covers_other", said)
+                self.post("system", f"Code fixed the plan's form itself, no refusal: '{x.get('name') or '?'}': {said}.")
+                del clash[id(x)]
+'''),
+)
+# END P188_EDITS
+
+# BEGIN P189_EDITS
+P189_EDITS = (      # D673: the date-case rule is a guess like its sibling check rules: logged on the general path, not refused (validator audit)
+    Over('P189', 'j2.py', r'''        out.append("it covers a done-when item whose rule depends on a date: a test check must cover the date case, "
+                   "named in date_case")
+''', r'''        out.append(f"{g}it covers a done-when item whose rule depends on a date: a test check must cover the date case, "      # P189 (D673)
+                   "named in date_case")
+'''),
+)
+# END P189_EDITS
+
+# BEGIN P190_EDITS
+P190_EDITS = (      # D674: a judge's "size" doubt and a host-tool word match are advice, not refusals (validator audit)
+    Over('P190', 'j2.py', r'''                 "rounds": rounds, "ready": (sc["score"] >= gate) if sc else None, "zone": spec.get("certainty"), "stage": spec.get("stage"), "note": note}
+''', r'''                 "rounds": rounds, "ready": (sc["score"] >= gate or sc.get("weakest") == "size") if sc else None,      # P190 (D674): size is advice
+                 "zone": spec.get("certainty"), "stage": spec.get("stage"), "note": note}
+'''),
+    Over('P190', 'j2.py', r'''            if bad:
+                w["judge"] = {"score": 0.0, "weakest": "host", "missing": bad[:1], "rounds": [], "ready": False, "note": "host"}
+''', r'''            if bad:      # P190 (D674): a word match, so a warning the team sees, never a refusal (a doc that names a tool it avoids)
+                self.post("system", f"Warning: {bad[0]}. Registered; the build's own tests decide whether it runs here.")
+'''),
+)
+# END P190_EDITS
+
+# BEGIN P191_EDITS
+P191_EDITS = (      # D675: a failed test check keeps the end of the test's own output, so a retry and Adaptation see which case failed and why (R-41)
+    Over('P191', 'j2.py', r'''                    return {"actual": rr.get("exit"), "pass": rr["pass"], "evidence": rr["evidence"]}
+''', r'''                    tail = "" if rr["pass"] is not False or not rr.get("output") else (
+                        "; its output ends: " + j2_runout.redactor()(rr["output"][-700:]))      # P191 (D675): which case failed and why
+                    return {"actual": rr.get("exit"), "pass": rr["pass"], "evidence": rr["evidence"] + tail}
+'''),
+)
+# END P191_EDITS
+
+# BEGIN P192_EDITS
+P192_EDITS = (      # D676: a sandboxed program gets its own writable temp folder beside the folder, never inside it (R-42)
+    Over('P192', 'j2.py', r'''def sandbox_settings(folder, reads=()):
+''', r'''def sandbox_settings(folder, reads=(), tmp=None):      # P192 (D676): tmp, the run's own temp folder (TMPDIR)
+'''),
+    Over('P192', 'j2.py', r'''            "filesystem": {"denyRead": ["~"], "allowRead": [folder] + list(reads), "allowWrite": [folder],
+''', r'''            "filesystem": {"denyRead": ["~"], "allowRead": [folder] + list(reads) + ([tmp] if tmp else []),
+                           "allowWrite": [folder] + ([tmp] if tmp else []),
+'''),
+    Over('P192', 'j2.py', r'''    copy = tempfile.mkdtemp(prefix=".rerun-", dir=parent)
+    fd, conf = tempfile.mkstemp(prefix=".rerun-", suffix=".json", dir=parent)
+''', r'''    copy = tempfile.mkdtemp(prefix=".rerun-", dir=parent)
+    # P192 (D676): the sandbox can't write the system temp folder, so Python's tempfile fell back to the working directory, the
+    # folder under test (run ad04: a test wrote its fake token to "temp" and then found it in the folder). Its own, beside it.
+    tmp = tempfile.mkdtemp(prefix=".rerun-tmp-", dir=parent) if cmd else None
+    fd, conf = tempfile.mkstemp(prefix=".rerun-", suffix=".json", dir=parent)
+'''),
+    Over('P192', 'j2.py', r'''            json.dump(sandbox_settings(copy, (env or {}).get("reads") or ()), f)
+''', r'''            json.dump(sandbox_settings(copy, (env or {}).get("reads") or (), tmp), f)      # P192 (D676)
+'''),
+    Over('P192', 'j2.py', r'''            launch = llm.sandbox_launch(cmd, conf, as_run, None, cwd=copy, scratch=parent)
+''', r'''            launch = llm.sandbox_launch(cmd, conf, as_run, {"TMPDIR": tmp}, cwd=copy, scratch=parent)      # P192 (D676): to the test, never to srt
+'''),
+    Over('P192', 'j2.py', r'''    finally:
+        shutil.rmtree(copy, ignore_errors=True)
+''', r'''    finally:
+        shutil.rmtree(copy, ignore_errors=True)
+        if tmp:      # P192 (D676)
+            shutil.rmtree(tmp, ignore_errors=True)
+'''),
+    Over('P192', 'j2.py', r'''    fd, conf = tempfile.mkstemp(prefix=".realrun-", suffix=".json", dir=os.path.dirname(out_dir))
+''', r'''    fd, conf = tempfile.mkstemp(prefix=".realrun-", suffix=".json", dir=os.path.dirname(out_dir))
+    tmp = tempfile.mkdtemp(prefix=".realrun-tmp-", dir=os.path.dirname(out_dir)) if cmd else None      # P192 (D676): its own temp folder
+'''),
+    Over('P192', 'j2.py', r'''                                      + ([guard["dir"], guard["writes"]] if guard else []),      # P80 (D502): the guard and its list
+''', r'''                                      + ([guard["dir"], guard["writes"]] if guard else [])      # P80 (D502): the guard and its list
+                                      + ([tmp] if tmp else []),      # P192 (D676): its own temp folder
+''', supersedes=('P80',)),
+    Over('P192', 'j2.py', r'''                                      "allowWrite": [folder] + ([os.path.dirname(guard["log"])] if guard else []),
+''', r'''                                      "allowWrite": [folder] + ([os.path.dirname(guard["log"])] if guard else []) + ([tmp] if tmp else []),
+''', supersedes=('P80',)),
+    Over('P192', 'j2.py', r'''        extra = {**(rr.get("settings") or {}), **(rr.get("secret_files") or {})}      # P41 (D446): only what the plan states
+''', r'''        extra = {**(rr.get("settings") or {}), **(rr.get("secret_files") or {})}      # P41 (D446): only what the plan states
+        if tmp:      # P192 (D676): never the folder it runs in; to the program, never to srt (its own socket goes in TMPDIR)
+            extra = {**extra, "TMPDIR": tmp}
+''', supersedes=('P80',)),
+    Over('P192', 'j2.py', r'''    finally:
+        os.unlink(conf)
+        for x in sidecars:      # P96 (D571)
+''', r'''    finally:
+        os.unlink(conf)
+        if tmp:      # P192 (D676)
+            shutil.rmtree(tmp, ignore_errors=True)
+        for x in sidecars:      # P96 (D571)
+'''),
+)
+# END P192_EDITS
+
+# BEGIN P193_EDITS
+BROWSER_ON_FILE_NOTE = (" A test the sandbox reruns can't start a browser. Browser checks, run by code outside the sandbox on an HTML file "
+                        "the build keeps in the folder (\"file\": its path; a sample the program rendered from test data is enough): "
+                        "element-count (target: a CSS selector; expect: the count), behavior-steps (target: the steps), tap-targets "
+                        "(target: a CSS selector). They are advice: a failure is a warning, never a gate.")
+P193_EDITS = (      # D677: a folder output that makes a web page checks it with code's own browser checks, on a file it names (R-44)
+    Over('P193', 'artifacts/types.json', r'''      "check_types": ["file-exists", "test-passed", "inside-folder", "facts-present"],
+      "intake": "templates/agent/intake.md",''', r'''      "check_types": ["file-exists", "test-passed", "inside-folder", "facts-present", "element-count", "behavior-steps", "tap-targets"],
+      "advisory_checks": ["element-count", "behavior-steps", "tap-targets"],
+      "intake": "templates/agent/intake.md",'''),
+    Over('P193', 'templates/agent/atom_rules.md', r'''in the folder's files; expect true). No browser checks.''',
+         r'''in the folder's files; expect true).''' + BROWSER_ON_FILE_NOTE),
+    Over('P193', 'j2.py', r'''            if folder and c.get("type") in ("file-exists", "test-passed", "inside-folder"):
+''', r'''            if folder and c.get("type") in ("element-count", "behavior-steps", "tap-targets"):      # P193 (D677): code's browser, on the file
+                path = os.path.normpath(os.path.join(folder, str(c.get("file") or "")))
+                if not c.get("file") or not path.startswith(os.path.normpath(folder) + os.sep) or not os.path.isfile(path):
+                    return {"actual": None, "pass": False, "evidence": f"the HTML file {c.get('file')!r} is not in the folder"}
+                with open(path, encoding="utf-8", errors="replace") as f:
+                    return run_check(c, folder, f.read(), False)
+            if folder and c.get("type") in ("file-exists", "test-passed", "inside-folder"):
+''', supersedes=('P152',)),
+)
+# END P193_EDITS
+
+# BEGIN P194_EDITS
+P194_EDITS = (      # D678: Audit's read-only tool call may spend what the run has left, not a builder's per-call cap (R-45)
+    Over('P194', 'j2.py', r'''        read = ["Read", "Glob", "Grep"]
+        return {"tools": read, "allow": read, "cwd": self._out_dir(), "root": self.dir,
+                "usd": float(agent_setting("J2_AGENT_USD")), "log_chars": int(agent_setting("J2_TOOL_LOG_CHARS")),
+''', r'''        read = ["Read", "Glob", "Grep"]
+        # P194 (D678): one Audit call reads the whole output (run ad04: 600,000 characters and the files read with tools passed a
+        # builder's J2_AGENT_USD, $2, and the run crashed at $21 of $100). With a dollar budget it may spend what is left (P51's gate
+        # holds it there); without one, a builder's cap as before.
+        left = self.usd_limit - self.usd_used if (USD_BUDGET or STEP_USD) else 0.0
+        return {"tools": read, "allow": read, "cwd": self._out_dir(), "root": self.dir,
+                "usd": max(float(agent_setting("J2_AGENT_USD")), left), "log_chars": int(agent_setting("J2_TOOL_LOG_CHARS")),
+''', supersedes=('P175',)),
+)
+# END P194_EDITS
+
 TEMPLATE_EDITS = (      # D628: Adaptation writes a template for every workflow; code lints it and the judge asks TP1 and TP2 (P152)
     Over("P152", "j2_realization.py", r'''from . import j2_types
 from . import llm
@@ -15630,7 +15791,7 @@ from . import wf_template, file_shape      # P152 (D628): Sutra's own modules, t
 # END TEMPLATE_EDITS
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
     "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",
@@ -15640,6 +15801,14 @@ PATCH_NOTES = {
     "P157": "(D634, SUT-79) `_usd_add`'s line \"Budget raised on the Requester's approval\" carries `usd_raise: {from, to}`; the host's say event passes it on and the server raises the project's own dollars (`projects.budget_usd`) by the same amount, so a raise approved in a project's step is not stopped by the project's older limit",
     "P158": "(D635, SUT-82) `stated_usd` reads a bare number (\"80\", \"+20\", \"12.50\") as dollars; a single digit 1 to 9 stays an option's number (ONLY_PICK). `_usd_add` says every approved raise back to the Requester: \"Adding $80: new limit $X (API price).\" A project step (J2_STEP_USD, no J2_USD_BUDGET) names its question's amounts in dollars: the option's `[adds $Z]` tail and the \"So far\" line, never work credits",
     "P159": "(D636; amends D447's \"never with another python\" for a test rerun only) `sandbox_rerun` reruns a test while the folder's packages are not installed when its runner is a python and every top-level import of the test file resolves in that python (`runenv.missing_imports` gives []); it runs as written, with the form's python. Else it is not rerun, as before (`env_not_installed`)",
+    "P193": "(D677) an agent folder's HTML file gets code's own browser checks (element-count, behavior-steps, tap-targets; advisory), naming it in file.",
+    "P194": "(D678) Audit's read-only tool call may spend what the run has left, not a builder's J2_AGENT_USD.",
+    "P192": "(D676) a sandboxed test rerun or real run gets its own writable TMPDIR beside the folder, removed afterwards.",
+    "P191": "(D675) a failed test check keeps the end of the test's output (redacted) in its evidence.",
+    "P188": "(D672) P22 covers clash: code takes another row's real-run items out of its covers instead of refusing it.",
+    "P189": "(D673) the date-case check rule is a guess like its siblings: logged on the general path, not refused.",
+    "P190": "(D674) a judge's size doubt registers the row; a host-tool word match is a warning, not a refusal.",
+    "P187": "(D671) work_folder_rule: a real run's program is named by its path inside the output folder, never by the working folder copy.",
     "P186": "(D670) Audit asks, through needs_requester_fact, when an item rests on a builder's Assumption: line the brief and answers do not settle.",
     "P185": "(D669) a limit question's say opens with why the team stopped (the part, what was found missing), never good news first.",
     "P184": "(D668) `_named_makers`: a late-judged row refused on inputs that names registered workflows gets them as dependencies and is judged once more.",
