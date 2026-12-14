@@ -5721,9 +5721,32 @@ class J2Run:
                 "max_files": int(agent_setting("J2_AGENT_MAX_FILES")), "max_bytes": int(agent_setting("J2_AGENT_MAX_BYTES")),
                 "extra": [d] if (d := self._input_copies()) else []}      # P170 (D650)
 
+    def _work_copy_dest(self):
+        """P172 (D652): where a finished output folder goes: the team's working folder (J2_WORK_FOLDER), under the output
+        folder's own name. None without a working folder."""
+        w = os.getenv("J2_WORK_FOLDER")
+        return os.path.join(w, os.path.basename(self._out_dir())) if self.out and w and os.path.isabs(w) else None
+
+    def _copy_to_work_folder(self):
+        """P172 (D652): a run that ended done copies its output folder into the team's working folder, so the owner finds it
+        there (Pulse 13 to 17: the folders stayed empty, the product only in the run folder). Files there are replaced, others
+        kept. The place, or None when there is none or the copy failed (the event says why; the run folder keeps its copy)."""
+        src, dest = (self._out_dir() if self.out else None), self._work_copy_dest()
+        if not (src and dest and os.path.isdir(src)):
+            return None
+        try:
+            shutil.copytree(src, dest, dirs_exist_ok=True)
+        except (OSError, shutil.Error) as e:
+            self._event("system", "work copy", f"not copied to {dest}: {e}")
+            return None
+        self._event("system", "work copy", f"copied {self._out_rel()}/ to {dest}")
+        return dest
+
     def _input_copies(self):
-        """P170 (D650): the run's inputs/ folder, holding copies of the files the brief names (named_paths; a named folder's files,
-        but never the team's working folder, the run folder, the home folder or /), so a builder can read the real data's shape.
+        """P170 (D650): the run's inputs/ folder, holding copies of the files the brief names one by one (named_paths), so a builder
+        can read the real data's shape. A named folder's files are never copied: a brief names ~/keys or ~/Library/LaunchAgents
+        as places, not as data (run e754 copied ~/keys/fake_secret.txt and Google's plists). Nothing in the run folder or the team's
+        working folder is copied.
         A file that holds a credential shape (the egress scan) is never copied: a key file stays out. At most J2_AGENT_MAX_FILES
         files and J2_AGENT_MAX_BYTES bytes; a file that cannot be read is skipped. Made once per run. None when nothing was copied."""
         dest = os.path.join(self.dir, "inputs")
@@ -5733,17 +5756,14 @@ class J2Run:
             from sutra_app.connectors.egress import scan      # lazily: the engine runs without the connector layer, and then copies nothing
         except ImportError:
             return None
-        home, skip = os.path.realpath(os.path.expanduser("~")), {os.path.realpath(self.dir)}
+        skip = {os.path.realpath(self.dir)}
         if os.getenv("J2_WORK_FOLDER"):
             skip.add(os.path.realpath(os.path.expanduser(os.environ["J2_WORK_FOLDER"])))
         found = []
         for p in named_paths(self.request):
             p = os.path.realpath(os.path.expanduser(p))
-            if os.path.isfile(p):
+            if os.path.isfile(p) and not any(llm.inside(p, s) for s in skip):      # a file the brief names itself: never a folder's other files
                 found.append((p, os.path.basename(p)))
-            elif os.path.isdir(p) and p not in (home, "/") and not any(p == s or llm.inside(p, s) or llm.inside(s, p) for s in skip):
-                for root, _, names in os.walk(p):
-                    found += [(os.path.join(root, n), os.path.join(os.path.basename(p), os.path.relpath(os.path.join(root, n), p))) for n in sorted(names)]
         files, room = int(agent_setting("J2_AGENT_MAX_FILES")), int(agent_setting("J2_AGENT_MAX_BYTES"))
         copied = 0
         for src, rel in found:
@@ -6274,8 +6294,10 @@ class J2Run:
             self._export()
         if self.run_documents and not self.paused:      # P56 (D472): each named document gets its .docx beside it
             self._export_documents()
+        copied = self._copy_to_work_folder() if not self.paused and (self.outcome or "").startswith("Done") else None      # P172 (D652)
         noun = (self.out["noun"] if self.doc else self.out["noun"][:1].upper() + self.out["noun"][1:]) if self.out else None
         where = " " if not noun or (self.folder and self.paused) else \
+            f" The {self.out['noun']} is in {copied}. " if copied else \
             f" The {self.out['noun']} is in {self.out['folder']}/ in the run folder. " if self.folder else \
             f" {noun} v{len(self.sites)} is in the preview. "
         waits = self.paused and self.paused["handoff"].get("budget_stop")      # P51 (D467): stopped but not over: the question says why
@@ -6316,7 +6338,8 @@ class J2Run:
                    '"done_when": [str] (one outcome per item: one thing the site shows or lets a visitor do, that '
                    'passes or fails on its own; two features, or a feature and a separate rule, are two items; a '
                    'form\'s field list, an exact list of facts for one section, and the placeholder rule for a missing '
-                   'fact stay inside their item; each item names its subject, never "it" or "this"), '
+                   'fact stay inside their item; each item names its subject, never "it" or "this"; '
+                   f'at most {ITEM_MAX} characters: a longer one is split into several items), '      # P173 (D653)
                    '"core": [bool] (one per done-when item, same order: true for the business '
                    'name and location, contact details, prices, hours, ordering and the no-errors check; these are '
                    'never left out for budget), "business_type": str (one or two words, e.g. "florist"), "visitor_needs": [str] '
@@ -6331,7 +6354,8 @@ class J2Run:
                         'for), "audience": str, "standards": [str], "rules": [str], '
                         '"done_when": [str] (one outcome per item: one thing what is delivered shows or does, that passes '
                         'or fails on its own; never a step of the process; two features, or a feature and a separate rule, '
-                        'are two items; each item names its subject, never "it" or "this"), '
+                        'are two items; each item names its subject, never "it" or "this"; '
+                        f'at most {ITEM_MAX} characters: a longer one is split into several items), '      # P173 (D653)
                         '"core": [bool] (one per done-when item, same order: true for the brief\'s core facts and behaviours, '
                         'such as names, contact details, prices, dates and what it must do; these are never left out for '
                         'budget), "business_type": str (one or two words for the kind of business or project), '
@@ -14652,6 +14676,8 @@ class J2Run:
                  + (f" COPIES of the input files the brief names are in {os.path.relpath(tools['extra'][0], cwd)}/ (a file that holds a key or "
                     "token is left out): read them to see the real data's shape. Your program still reads the real paths, and your tests "
                     "use made-up data shaped like them." if tools.get("extra") else "")      # P170 (D650)
+                 + (f" When the run ends, code copies this output folder to {d}: docs, schedule files and HANDOFF name paths "
+                    "there, not in the run folder." if (d := self._work_copy_dest()) else "")      # P172 (D652)
                  + (SCRIPT_MACHINE_PATH_RULE + self._machine_facts() if runner else "")      # P155 (D632)
                  + f"\nCHARTER: {json.dumps(self.goal or {}, ensure_ascii=False)}"
                  + ("\nRUBRIC (Audit judges the result against it):\n" + "\n".join(f"{i} {t}" for i, t in self.out["rubric"]))

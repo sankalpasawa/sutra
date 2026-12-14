@@ -4961,6 +4961,7 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Not changed: asking the Requester from a builder (the other half of R-24) is left for later.
 - Tests: `tests/engine/test_input_copies_d650.py` (new); `tests/engine/test_engine_vendor.py` (P170).
 - Diagram: band DEPARTMENT RUNTIME; label "builders read copies of the brief's inputs (D650)".
+- Amended the same day (run j2-20261214-111441-e754): a named folder's files are no longer copied, only files the brief names one by one. The brief named ~/keys and ~/Library/LaunchAgents as places; the first version copied ~/keys/fake_secret.txt (no credential shape, so the scan let it through) and three Google plists.
 
 ## D651 — Code wires an input the judge names by a workflow's name (P171)
 - Sources: in run j2-20261214-061735-8948 the judge held `build_email_tracker` at 0.60, weakest "inputs": "operating_design and build_sample_data are not in inputs_from". Both were workflows of the plan; the gap was wiring code could fix, and the held workflow held its dependents. Problem R-8 in docs/RUN-FIXES.md.
@@ -4968,3 +4969,15 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Not changed: the gate (0.80) and the near-gate second look; a gap that is not a named workflow still goes to Adaptation's revision.
 - Tests: `tests/engine/test_judge_wires_inputs_d651.py` (new); `tests/engine/test_engine_vendor.py` (P171).
 - Diagram: band ORCHESTRATION; label "code wires an input the judge names (D651)".
+
+## D652 — A finished run's output folder is copied into the team's working folder (P172, R-27)
+- Date: 2026-12-14
+- Problem: the team's working folder (Documents/Sutra Pro/<team>) stayed empty: Pulse 13, 14, 16 and 17 have 0 files there. The product stayed in the run folder inside Sutra's data, and HANDOFF.md and the schedule files pointed there.
+- Decided (P172): a run that ends "Done" copies its output folder to J2_WORK_FOLDER/<output folder name> (files there replaced, others kept; a failed copy is an event, the run folder keeps its copy). Builders are told that place, so docs and schedule files name paths there. The closing line names it.
+- Not chosen: building straight into the working folder. A stopped run would leave half-written files where the owner looks, and every builder's write fence would change.
+
+## D653 — The charter's format states the done-when item limit (P173, R-28)
+- Date: 2026-12-14
+- Problem: run j2-20261214-111441-e754: Identity wrote item 18 (HANDOFF's seven points) longer than MAX_ITEM_CHARS (600). Code cut it after "expired or…", so points 6 and 7 were lost and the judge held the HANDOFF workflow (0.64, inputs). Identity was never told the limit.
+- Decided (P173): CHARTER_FMT and OPEN_CHARTER_FMT say each item is at most MAX_ITEM_CHARS characters and a longer one is split into several items. The number is the library's own limit, read, not repeated. Code's cut (P119) stays the last resort.
+

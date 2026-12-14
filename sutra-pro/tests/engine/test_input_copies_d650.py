@@ -19,8 +19,17 @@ def test_named_inputs_are_copied_and_key_files_are_not(inbox_run, tmp_path, monk
     dest = inbox_run._input_copies()
     assert dest == os.path.join(inbox_run.dir, "inputs")
     got = sorted(os.path.relpath(os.path.join(r, n), dest) for r, _, ns in os.walk(dest) for n in ns)
-    assert got == ["members.csv", "pulse-inputs/members.csv"]
+    assert got == ["members.csv"]      # a named folder's files are never copied: leaked.txt stays out (run e754 copied ~/keys/fake_secret.txt)
     assert TOKEN not in "".join(open(os.path.join(dest, g)).read() for g in got)
+
+
+def test_a_named_folder_is_a_place_not_data(inbox_run, tmp_path, monkeypatch):
+    monkeypatch.delenv("J2_WORK_FOLDER", raising=False)
+    keys = tmp_path / "keys"
+    keys.mkdir()
+    (keys / "fake_secret.txt").write_text("not-a-real-secret\n")      # no credential shape: the scan alone would let it through
+    inbox_run.request = f"Do not read other files in {keys}."
+    assert inbox_run._input_copies() is None
 
 
 def test_a_brief_that_names_no_file_copies_nothing(inbox_run, monkeypatch):

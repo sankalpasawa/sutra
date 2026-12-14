@@ -3000,5 +3000,15 @@
   "id": "D651",
   "label": "code wires an input the judge names (D651)",
   "anchor": "band:ORCHESTRATION"
+ },
+ {
+  "id": "D652",
+  "label": "a done run's output is copied to the team's folder (D652)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D653",
+  "label": "the charter format states the item limit (D653)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]
