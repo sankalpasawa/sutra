@@ -9,8 +9,12 @@ dropped. A tie follows the setting `promotion.tie` ("drop" or "keep").
 
 It runs only when someone asks, because it spends model calls:
 
-    python -m sutra_app.engine.wf_skills_promote <skill> --data-dir <the app's data folder>
-    python -m sutra_app.engine.wf_skills_promote --list --data-dir <the app's data folder>
+    python -m sutra_app.engine.wf_skills_promote <skill> --data-dir <the app's data folder>          run its test
+    python -m sutra_app.engine.wf_skills_promote --list --data-dir <the app's data folder>           every skill, and which are ready
+    python -m sutra_app.engine.wf_skills_promote <skill> --show --data-dir <the app's data folder>   its record, uses and last test
+    python -m sutra_app.engine.wf_skills_promote <skill> --drop "<why>" --data-dir <...>            drop it by hand
+
+Only the first spends anything.
 
 `promote(name, build=..., judge=...)` takes the two model calls as functions, so the rule is tested without a model.
 Python 3.9 syntax throughout.
@@ -197,14 +201,40 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("skill", nargs="?", help="the skill's name")
     ap.add_argument("--data-dir", required=True, help="the app's data folder (its library is <data>/library)")
     ap.add_argument("--list", action="store_true", help="list the skills and which are ready to test; nothing is spent")
+    ap.add_argument("--show", action="store_true", help="show one skill's record, its uses and its last test; nothing is spent")
+    ap.add_argument("--drop", metavar="WHY", help="drop the skill by hand, with the reason; nothing is spent")
     a = ap.parse_args(argv)
     lib = os.path.join(os.path.abspath(a.data_dir), "library")
     cfg = S.settings(lib)
     if a.list or not a.skill:
-        for n in S.names(lib):
-            v = S.view(n, lib, cfg) or {}
-            print(f"{n}  v{v.get('version')}  {v.get('status')}  used {v.get('used')}, passed {v.get('passed')}"
+        rows = [S.view(n, lib, cfg) or {} for n in S.names(lib)]
+        if not rows:
+            print("The library holds no skill yet. A run writes one when workflow skills are on (the engine setting workflow_skills).")
+        wide = max((len(str(v.get("name"))) for v in rows), default=0)
+        for v in rows:
+            print(f"{str(v.get('name')).ljust(wide)}  v{v.get('version')}  {str(v.get('status')).ljust(11)}  used in {v.get('used')} builds, {v.get('passed')} passed"
                   + ("  ready to test" if v.get("ready") else ""))
+        return 0
+    if a.show or a.drop:
+        v = S.view(a.skill, lib, cfg)
+        if v is None:
+            print(f"There is no skill named {S.slug(a.skill)}.")
+            return 1
+        if a.drop:
+            done = S.drop(a.skill, a.drop, lib=lib)
+            print(f"{v['name']} is dropped: no builder is given it any more." if done else f"{v['name']} was dropped already.")
+            return 0
+        print(f"{v['name']}  v{v['version']}  {v['status']}" + (f"  ({v['why']})" if v.get("why") else ""))
+        print(f"  when to use: {v['description']}")
+        print(f"  builds: used in {v['used']}, {v['passed']} passed their checks" + ("; ready to test" if v.get("ready") else ""))
+        for u in S.uses(a.skill, lib):
+            print(f"    v{u.get('version')}  {'passed' if u.get('passed') else 'failed'}  {u.get('run') or '-'} {u.get('workflow') or ''}".rstrip()
+                  + "".join(f"\n      note: {n}" for n in u.get("notes") or []))
+        t = v.get("test")
+        if isinstance(t, dict):
+            print(f"  last test: {t.get('winner')} won, on version {t.get('version')}")
+            for tr in t.get("trials") or []:
+                print(f"    trial {tr.get('trial')}: {tr.get('winner')} (judge: {tr.get('judge')}; {tr.get('why') or 'no reason given'})")
         return 0
     from sutra_app.connectors.engine_port import make_port
     from . import llm

@@ -186,4 +186,22 @@ def test_what_the_judge_reads_is_cut_to_the_limit(tmp_path):
 def test_the_command_lists_the_skills_without_spending(used, lib, capsys):
     S.record_use("paged-services", 1, True)
     assert P.main(["--list", "--data-dir", str(lib.parent)]) == 0
-    assert "paged-services  v1  provisional  used 2, passed 2  ready to test" in capsys.readouterr().out
+    assert "paged-services  v1  provisional  used in 2 builds, 2 passed  ready to test" in capsys.readouterr().out
+
+
+def test_the_command_shows_one_skill_and_drops_it_by_hand_without_spending(used, lib, capsys):
+    S.record_use("paged-services", 1, False, run="run-2", workflow="W-4", notes=["Say that the token can expire."])
+    assert P.main(["paged-services", "--show", "--data-dir", str(lib.parent)]) == 0
+    out = capsys.readouterr().out
+    assert "paged-services  v1  provisional" in out and "when to use: " + DESC in out and "used in 2, 1 passed their checks" in out
+    assert "v1  failed  run-2 W-4" in out and "note: Say that the token can expire." in out
+    assert P.main(["paged-services", "--drop", "the owner no longer wants it", "--data-dir", str(lib.parent)]) == 0
+    assert "is dropped" in capsys.readouterr().out and S.read("paged-services")["why"] == "the owner no longer wants it"
+    assert P.main(["paged-services", "--show", "--data-dir", str(lib.parent)]) == 0
+    assert "dropped  (the owner no longer wants it)" in capsys.readouterr().out
+    assert P.main(["nothing-here", "--show", "--data-dir", str(lib.parent)]) == 1
+
+
+def test_the_list_of_an_empty_library_says_how_a_skill_gets_there(lib, capsys):
+    assert P.main(["--list", "--data-dir", str(lib.parent)]) == 0
+    assert "holds no skill yet" in capsys.readouterr().out

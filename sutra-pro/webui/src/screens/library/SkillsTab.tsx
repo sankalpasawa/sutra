@@ -36,7 +36,9 @@ export function functionPill(fns: readonly string[]): string {
 /** A workflow skill's record in plain words: how many builds were given it, and how many of those passed their checks. */
 export function recordLine(t: SkillTrial): string {
   if (t.used === 0) return 'Not used in a build yet'
-  return `Used in ${t.used} build${t.used === 1 ? '' : 's'}; ${t.passed} passed ${t.passed === 1 ? 'its' : 'their'} checks`
+  if (t.used === 1) return `1 build used it. It ${t.passed === 1 ? 'passed' : 'failed'} its checks.`
+  const share = t.passed === 0 ? 'None' : t.passed === t.used ? 'All' : String(t.passed)
+  return `${t.used} builds used it. ${share} passed their checks.`
 }
 
 /** Where a skill's text came from, with the source's own name when it was taken from one. */
@@ -54,7 +56,7 @@ export function testCommand(name: string): string {
 const STANDING: Record<SkillTrial['status'], { word: string; pill: string; title: string }> = {
   provisional: { word: 'On trial', pill: 'pill-amber', title: 'It is used, and is on trial until a test proves it.' },
   proven: { word: 'Proven', pill: 'pill-passed', title: 'It won a test against building without it.' },
-  dropped: { word: 'Dropped', pill: 'pill-neutral', title: 'No builder is given it any more.' },
+  dropped: { word: 'Dropped', pill: 'pill-neutral', title: 'No builder gets it any more.' },
 }
 
 const FROM_WORDS: Record<NonNullable<SkillTrial['from']>, string> = {
@@ -76,7 +78,7 @@ function TrialCard({ s, t, selected }: { s: LibrarySkill; t: SkillTrial; selecte
         </span>
         {s.version && <span className="ver">{s.version}</span>}
       </div>
-      <Link className="cname tight clamp-2 skill-open" title={`Read ${s.name}: what a builder is given`} to={`/vault?note=${encodeURIComponent(s.id)}`}>
+      <Link className="cname tight clamp-2 skill-open" title={`Read ${s.name}: the text a builder gets`} to={`/vault?note=${encodeURIComponent(s.id)}`}>
         {s.name}
       </Link>
       {t.description && (
@@ -104,7 +106,7 @@ function TrialCard({ s, t, selected }: { s: LibrarySkill; t: SkillTrial; selecte
         {t.status === 'dropped' && (
           <div className="rule">
             <span className="rule-tag never">dropped</span>
-            <span className="rule-text">{t.why ? `Because ${t.why}.` : 'No builder is given it any more.'}</span>
+            <span className="rule-text">{t.why ? `Because ${t.why}.` : 'No builder gets it any more.'}</span>
           </div>
         )}
         {t.status === 'provisional' && (
@@ -199,7 +201,7 @@ export function SkillsTab(): ReactElement {
           <h2 className="bric" tabIndex={-1} ref={heading}>
             Skills
           </h2>
-          <span className="desc">what a builder reads before it works; each is on trial until a test proves it</span>
+          <span className="desc">what a builder reads before it works, on trial until a test proves it</span>
         </div>
 
         {items.status === 'loading' && (

@@ -194,12 +194,12 @@ describe('Skills tab: a workflow skill is shown with where it stands and its rec
     await screen.findByText('skill-1')
     const proven = cardOf('skill-1')
     expect(within(proven).getByText('Proven')).toHaveClass('pill', 'pill-passed')
-    expect(within(proven).getByText('Used in 3 builds; 2 passed their checks')).toBeInTheDocument()
+    expect(within(proven).getByText('3 builds used it. 2 passed their checks.')).toBeInTheDocument()
     expect(within(proven).getByText('It did better than a build without it')).toBeInTheDocument()
     expect(within(proven).getByText('Taken from a listed source: team-skills')).toBeInTheDocument()
     expect(within(proven).queryByText(/Ready for its test|On trial until/)).toBeNull()
-    expect(proven.querySelector('.foot-row .by')?.textContent).toBe('Run j2-2026-skill-1 · W-3')
-    expect(within(cardOf('skill-2')).getByText('Used in 1 build; 1 passed its checks')).toBeInTheDocument()
+    expect(proven.querySelector('.foot-row .by')?.textContent).toBe('W-3 · Run j2-2026-skill-1')
+    expect(within(cardOf('skill-2')).getByText('1 build used it. It passed its checks.')).toBeInTheDocument()
     expect(within(cardOf('skill-2')).getByText('Corrected from a builder’s notes')).toBeInTheDocument()
     expect(within(cardOf('skill-2')).queryByText('It did better than a build without it')).toBeNull()
     expect(within(cardOf('skill-3')).getByText('Taken from a listed source')).toBeInTheDocument()
@@ -222,7 +222,7 @@ describe('Skills tab: a workflow skill is shown with where it stands and its rec
     expect(within(cardOf('skill-1')).getByText('Because it failed 3 uses and passed none.')).toBeInTheDocument()
     expect(within(cardOf('skill-1')).queryByText(/Ready for its test|On trial until/)).toBeNull()
     expect(cardOf('skill-1').querySelector('code')).toBeNull()
-    expect(within(cardOf('skill-2')).getByText('No builder is given it any more.')).toBeInTheDocument()
+    expect(within(cardOf('skill-2')).getByText('No builder gets it any more.')).toBeInTheDocument()
   })
 
   it('never shows more passes than uses, and a status it does not know is no trial: the skill is drawn as a skill of rules', async () => {
@@ -230,7 +230,7 @@ describe('Skills tab: a workflow skill is shown with where it stands and its rec
       [S]: libraryPage('skill', [trial(1, { used: 2, passed: 9 }), trial(2, { status: 'retired' }), trial(3, { status: undefined })], 3, 0, 12, { agent: 3 }),
     })
     await screen.findByText('skill-1')
-    expect(within(cardOf('skill-1')).getByText('Used in 2 builds; 2 passed their checks')).toBeInTheDocument()
+    expect(within(cardOf('skill-1')).getByText('2 builds used it. All passed their checks.')).toBeInTheDocument()
     for (const name of ['skill-2', 'skill-3']) {
       expect(within(cardOf(name)).getByText('No rules are listed on this skill.')).toBeInTheDocument()
       expect(within(cardOf(name)).queryByText('On trial')).toBeNull()
