@@ -2,6 +2,7 @@
 the folder under test (run j2-20261214-154559-ad04: W-7's tests/test_no_secrets.py wrote its fake token to a temp folder and then
 found it in the product folder, failing 3 attempts). A sandboxed program gets its own writable temp folder beside the folder."""
 import os
+import sys
 
 import pytest
 
@@ -15,7 +16,8 @@ def test_the_settings_let_the_run_read_and_write_its_own_temp_folder(tmp_path):
     assert j2.sandbox_settings(folder)["filesystem"]["allowWrite"] == [folder]      # no temp folder: as before
 
 
-@pytest.mark.skipif(not llm.sandbox_cmd(), reason="no sandbox runtime on this computer")
+@pytest.mark.skipif(sys.platform != "darwin" or llm.bundled_srt()[1] is not None,
+                    reason="needs the bundled srt on macOS (Linux CI lacks its rg and socat)")
 def test_a_sandboxed_test_gets_a_temp_folder_outside_the_folder(tmp_path, monkeypatch):
     monkeypatch.setenv("J2_SANDBOX", "1")
     folder = tmp_path / "app"
