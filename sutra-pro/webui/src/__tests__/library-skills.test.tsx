@@ -12,7 +12,8 @@ describe('Skills tab', () => {
   it('shows the exact empty state when the server lists no skill, and no skill card', async () => {
     await mountLibrary('/library?tab=skills', { [S]: libraryPage('skill', [], 0, 0, 12) })
     expect(await screen.findByText('No skills yet.')).toBeInTheDocument()
-    expect(screen.getByText('A skill appears here when an agent writes one. Nothing is shown that an agent did not make.')).toBeInTheDocument()
+    expect(screen.getByText('A skill appears here when a run writes one for its builders, or takes one from a source you listed.')).toBeInTheDocument()
+    expect(screen.getByText('Turn on Workflow skills in a team’s settings to let its runs do that.')).toBeInTheDocument()
     expect(document.querySelectorAll('.card')).toHaveLength(0)
     expect(screen.queryByText('Money movement')).toBeNull()
     expect(screen.queryByText('Product build')).toBeNull()
@@ -92,7 +93,7 @@ describe('Skills tab', () => {
     expect(panel.querySelectorAll('.lib-step')).toHaveLength(3)
     expect([...panel.querySelectorAll('.lib-how-tag')].map((p) => p.textContent)).toEqual([
       'Templates and skills fill the library the same way \u2014 reuse first, create last.',
-      'A skill is listed only when an agent wrote it; nothing is shown that an agent did not make.',
+      'A skill is listed only when a run wrote it or took it from a source you listed; nothing else is shown.',
     ])
   })
 

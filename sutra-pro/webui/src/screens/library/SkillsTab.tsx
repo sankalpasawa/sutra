@@ -65,7 +65,7 @@ function TrialCard({ s, t, selected }: { s: LibrarySkill; t: SkillTrial; selecte
         </span>
         {s.version && <span className="ver">{s.version}</span>}
       </div>
-      <div className="cname clamp-2" title={s.name}>
+      <div className="cname tight clamp-2" title={s.name}>
         {s.name}
       </div>
       {t.description && (
@@ -163,13 +163,13 @@ export function SkillsTab(): ReactElement {
       <LibrarySearch label="skills" value={q} onCommit={onSearch} />
 
       <div className="lib-scroll">
-        <LibraryHow>A skill is listed only when an agent wrote it; nothing is shown that an agent did not make.</LibraryHow>
+        <LibraryHow>A skill is listed only when a run wrote it or took it from a source you listed; nothing else is shown.</LibraryHow>
 
         <div className="grouphd">
           <h2 className="bric" tabIndex={-1} ref={heading}>
             Skills
           </h2>
-          <span className="desc">the rules a function follows: always, ask, never</span>
+          <span className="desc">what a builder reads before it works; each is on trial until a test proves it</span>
         </div>
 
         {items.status === 'loading' && (
@@ -192,7 +192,8 @@ export function SkillsTab(): ReactElement {
             ) : (
               <>
                 <p className="lib-empty-head">No skills yet.</p>
-                <p>A skill appears here when an agent writes one. Nothing is shown that an agent did not make.</p>
+                <p>A skill appears here when a run writes one for its builders, or takes one from a source you listed.</p>
+                <p>Turn on Workflow skills in a team’s settings to let its runs do that.</p>
                 <button type="button" className="btn ghost" onClick={toRules}>
                   Practice packs you can pick for a team are under Rules
                 </button>
