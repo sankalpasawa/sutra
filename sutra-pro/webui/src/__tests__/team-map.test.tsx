@@ -1,8 +1,9 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { parseRunMap } from '../api/runMap'
-import { buildSystemMap, connectionsOf, filterMap, layoutMap, readableName } from '../screens/team/map/systemMap'
-import type { MapLayout } from '../screens/team/map/systemMap'
+import { layoutMap } from '../screens/team/map/mapLayout'
+import type { MapLayout } from '../screens/team/map/mapLayout'
+import { buildSystemMap, connectionsOf, filterMap, neighbourhood, readableName } from '../screens/team/map/systemMap'
 import { MAP_POLL_MS, MapTab } from '../screens/team/MapTab'
 
 /** D638: the Map tab. The run's map/1 (GET /api/map) read as Artifact -> Workflow -> Artifact with the agents that run the workflows. Every
@@ -99,12 +100,14 @@ describe('the system map model: built from the run map only', () => {
     expect(m.edges[2].source).toBe('workflows.json · W-4 · dependencies · product-scope')
   })
 
-  it('has artifacts, workflows and agents as three kinds, each from its own record', () => {
+  it('has artifacts, workflows, agents and system functions as four kinds, each from its own record', () => {
     const m = sysMap()
     const ids = (k: string) => m.nodes.filter((n) => n.kind === k).map((n) => n.id)
     expect(ids('artifact')).toEqual(['work:charter', 'work:W-3', 'work:W-4'])
     expect(ids('workflow')).toEqual(['wf:W-1', 'wf:W-3', 'wf:W-4'])
-    expect(ids('agent')).toEqual(['person:requester', 'fn:identity', 'fn:adaptation', 'team:Product Manager', 'team:Design Lead'])
+    expect(ids('agent')).toEqual(['person:requester', 'team:Product Manager', 'team:Design Lead'])
+    expect(ids('function')).toEqual(['fn:identity', 'fn:adaptation'])
+    expect(m.nodes.find((n) => n.id === 'fn:identity')?.role).toBe('System function')
     expect(m.nodes.find((n) => n.id === 'wf:W-3')?.label).toBe('Product scope')
     expect(m.nodes.some((n) => n.id.startsWith('step:'))).toBe(false)
   })
@@ -138,9 +141,9 @@ describe('the system map model: built from the run map only', () => {
     ])
   })
 
-  it('lays the flow out left to right, the teams above their workflows, the agents above that; the same map draws the same', () => {
+  it('Flow lays the work out left to right, the teams above their workflows, the functions above that; the same map draws the same', () => {
     const m = sysMap()
-    const l = layoutMap(m)
+    const l = layoutMap(m, 'flow')
     const at = (id: string) => l.placed.find((p) => p.node.id === id)!
     expect(at('work:charter').x).toBeLessThan(at('wf:W-3').x)
     expect(at('wf:W-3').x).toBeLessThan(at('work:W-3').x)
@@ -149,7 +152,29 @@ describe('the system map model: built from the run map only', () => {
     expect(at('team:Design Lead').y).toBeLessThan(at('wf:W-4').y)
     expect(at('fn:identity').y).toBeLessThan(at('team:Design Lead').y)
     expect(l.routed).toHaveLength(m.edges.length)
+    expect(layoutMap(m, 'flow')).toEqual(l)
+  })
+
+  it('Network (the default) keeps the reading order, gathers the functions above the work as a core, overlaps nothing, and is deterministic', () => {
+    const m = sysMap()
+    const l = layoutMap(m)
+    const at = (id: string) => l.placed.find((p) => p.node.id === id)!
+    expect(at('work:charter').x).toBeLessThan(at('work:W-3').x)
+    expect(at('work:W-3').x).toBeLessThan(at('work:W-4').x)
+    const flowTop = Math.min(...l.placed.filter((p) => p.node.kind === 'artifact' || p.node.kind === 'workflow').map((p) => p.y))
+    for (const id of ['fn:identity', 'fn:adaptation']) expect(at(id).y).toBeLessThan(flowTop)
+    for (const [i, a] of l.placed.entries())
+      for (const b of l.placed.slice(i + 1)) expect(Math.abs(a.x - b.x) >= (a.w + b.w) / 2 || Math.abs(a.y - b.y) >= (a.h + b.h) / 2, `${a.node.id} / ${b.node.id}`).toBe(true)
+    for (const r of l.routed) expect(r.points.length).toBeGreaterThan(2)
     expect(layoutMap(m)).toEqual(l)
+    expect(layoutMap(m)).not.toEqual(layoutMap(m, 'flow'))
+  })
+
+  it('Focus keeps a node and what is one line away from it', () => {
+    const f = neighbourhood(sysMap(), 'wf:W-4')
+    expect(f.nodes.map((n) => n.id).sort()).toEqual(['team:Design Lead', 'wf:W-1', 'wf:W-4', 'work:W-3', 'work:W-4'])
+    expect(f.edges.every((e) => e.from === 'wf:W-4' || e.to === 'wf:W-4')).toBe(true)
+    expect(neighbourhood(sysMap(), 'nope').nodes).toHaveLength(sysMap().nodes.length)
   })
 
   it('survives a recorded cycle and a hidden kind', () => {
@@ -163,7 +188,7 @@ describe('the system map model: built from the run map only', () => {
     const l = layoutMap(buildSystemMap(cyc))
     expect(l.placed.length).toBeGreaterThan(0)
     const flowOnly = filterMap(sysMap(), new Set(['artifact', 'workflow']))
-    expect(flowOnly.nodes.some((n) => n.kind === 'agent')).toBe(false)
+    expect(flowOnly.nodes.some((n) => n.kind === 'agent' || n.kind === 'function')).toBe(false)
     expect(flowOnly.edges.every((e) => e.kind === 'input' || e.kind === 'output' || e.kind === 'reads')).toBe(true)
     expect(layoutMap({ nodes: [], edges: [], notRecorded: [] })).toMatchObject({ placed: [], width: 0 })
   })
@@ -181,7 +206,7 @@ describe('the Map tab', () => {
     expect(net.urls).toEqual(['/api/map?dept=nova%20f&run=j2-1'])
     expect(net.methods.every((m) => m === 'GET')).toBe(true)
     expect(screen.getAllByTestId('line')).toHaveLength(10)
-    expect(screen.getByText('3 artifacts, 3 workflows, 5 agents and 10 recorded lines · Done')).toBeTruthy()
+    expect(screen.getByText('3 artifacts, 3 workflows, 3 agents, 2 system functions and 10 recorded lines · Done')).toBeTruthy()
   })
 
   it('reads the live run without a run id', async () => {
@@ -205,8 +230,9 @@ describe('the Map tab', () => {
   it('hides a kind, finds a node by name, and has a list view', async () => {
     render(<MapTab dept="nova" run="r" live={false} />)
     await screen.findByTestId('scene')
-    fireEvent.click(screen.getByRole('button', { name: 'Agents 5' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Agents 3' }))
     expect(screen.queryAllByRole('button', { name: /^card / }).map((b) => b.getAttribute('data-kind'))).not.toContain('agent')
+    expect(screen.queryAllByRole('button', { name: /^card / }).map((b) => b.getAttribute('data-kind'))).toContain('function')
     fireEvent.change(screen.getByRole('searchbox', { name: 'Find a node by name' }), { target: { value: 'charter' } })
     fireEvent.submit(screen.getByRole('search'))
     expect(screen.getByRole('complementary', { name: 'Artifact: Charter' })).toBeTruthy()
@@ -214,6 +240,33 @@ describe('the Map tab', () => {
     expect(screen.queryByTestId('scene')).toBeNull()
     expect(screen.getByRole('region', { name: 'Workflows' })).toBeTruthy()
     expect(screen.queryByRole('region', { name: 'Agents' })).toBeNull()
+  })
+
+  it('Focus shows only the selected node and its links, and Show the whole system brings everything back', async () => {
+    render(<MapTab dept="nova" run="r" live={false} />)
+    fireEvent.click(await screen.findByText('card Design guide', { selector: '[data-kind="workflow"]' }))
+    expect(screen.getAllByRole('button', { name: /^card / })).toHaveLength(11)
+    fireEvent.click(screen.getByRole('button', { name: 'Focus: only this and its links' }))
+    expect(screen.getAllByRole('button', { name: /^card / }).map((b) => b.textContent).sort()).toEqual(
+      ['card Design Lead', 'card Design guide', 'card Design guide', 'card Image research', 'card Product plan'].sort(),
+    )
+    // walk the graph: a neighbour from the panel becomes the new centre of the focus
+    fireEvent.click(within(screen.getByRole('complementary')).getByRole('button', { name: 'Product plan' }))
+    expect(screen.getAllByRole('button', { name: /^card / }).map((b) => b.textContent)).toContain('card Product scope')
+    fireEvent.click(screen.getByRole('button', { name: 'Show the whole system' }))
+    expect(screen.getAllByRole('button', { name: /^card / })).toHaveLength(11)
+  })
+
+  it('switches between the Network, Flow and List views', async () => {
+    render(<MapTab dept="nova" run="r" live={false} />)
+    await screen.findByTestId('scene')
+    expect(screen.getByRole('button', { name: 'Network' }).getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: 'Flow' }))
+    expect(screen.getByRole('button', { name: 'Flow' }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByTestId('scene')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'List' }))
+    expect(screen.queryByTestId('scene')).toBeNull()
+    expect(screen.getByRole('region', { name: 'System functions' })).toBeTruthy()
   })
 
   it('says so when there is nothing to map yet', async () => {

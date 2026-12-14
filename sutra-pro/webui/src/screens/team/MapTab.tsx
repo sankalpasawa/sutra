@@ -3,7 +3,9 @@ import type { ReactElement } from 'react'
 import { fetchRunMap } from '../../api/runMap'
 import type { RunMap } from '../../api/runMap'
 import { WebGLBoundary } from '../../three/WebGLBoundary'
-import { buildSystemMap, connectionsOf, EDGE_LABEL, filterMap, KIND_LABEL, layoutMap } from './map/systemMap'
+import { layoutMap } from './map/mapLayout'
+import type { LayoutMode } from './map/mapLayout'
+import { buildSystemMap, connectionsOf, EDGE_LABEL, filterMap, KIND_LABEL, neighbourhood } from './map/systemMap'
 import type { SysEdgeKind, SysKind, SysNode, SystemMap } from './map/systemMap'
 import './map/system-map.css'
 
@@ -47,8 +49,8 @@ export function useRunMap(dept: string, run: string | undefined, live: boolean):
   return { read, reload }
 }
 
-const KINDS: SysKind[] = ['artifact', 'workflow', 'agent']
-const PLURAL: Record<SysKind, string> = { artifact: 'Artifacts', workflow: 'Workflows', agent: 'Agents' }
+const KINDS: SysKind[] = ['artifact', 'workflow', 'agent', 'function']
+const PLURAL: Record<SysKind, string> = { artifact: 'Artifacts', workflow: 'Workflows', agent: 'Agents', function: 'System functions' }
 const EDGE_KINDS: SysEdgeKind[] = ['input', 'output', 'reads', 'runs', 'acts', 'talks']
 
 const count = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`
@@ -63,7 +65,21 @@ function NodeButton({ node, onSelect }: { node: SysNode; onSelect: (id: string) 
 }
 
 /** The selected node: what it is, its status, the facts its record holds, and everything it connects to (each a button to go there). */
-function DetailPanel({ map, node, onSelect, onClose }: { map: SystemMap; node: SysNode; onSelect: (id: string) => void; onClose: () => void }): ReactElement {
+function DetailPanel({
+  map,
+  node,
+  focused,
+  onFocus,
+  onSelect,
+  onClose,
+}: {
+  map: SystemMap
+  node: SysNode
+  focused: boolean
+  onFocus: (on: boolean) => void
+  onSelect: (id: string) => void
+  onClose: () => void
+}): ReactElement {
   const byId = new Map(map.nodes.map((n) => [n.id, n]))
   const groups = connectionsOf(map, node.id)
   const via = map.edges.filter((e) => e.from === node.id || e.to === node.id)
@@ -81,6 +97,9 @@ function DetailPanel({ map, node, onSelect, onClose }: { map: SystemMap; node: S
         {node.statusText}
       </p>
       {node.detail && <p className="smap-detail">{node.detail}</p>}
+      <button type="button" className="smap-focus" aria-pressed={focused} onClick={() => onFocus(!focused)}>
+        {focused ? 'Show the whole system' : 'Focus: only this and its links'}
+      </button>
       {node.facts.length > 0 && (
         <dl className="smap-facts">
           {node.facts.map(([k, v]) => (
@@ -181,19 +200,29 @@ function Legend(): ReactElement {
 export function MapTab({ dept, run, live }: { dept: string; run: string | undefined; live: boolean }): ReactElement {
   const { read, reload } = useRunMap(dept, run, live)
   const [show, setShow] = useState<ReadonlySet<SysKind>>(() => new Set(KINDS))
-  const [view, setView] = useState<'map' | 'list'>('map')
+  const [view, setView] = useState<LayoutMode | 'list'>('network')
+  const [focus, setFocus] = useState(false)
   const [selected, setSelected] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [fitKey, setFitKey] = useState(0)
 
   const full = useMemo(() => (read.status === 'ready' ? buildSystemMap(read.map) : null), [read])
-  const shown = useMemo(() => (full ? filterMap(full, show) : null), [full, show])
-  const layout = useMemo(() => (shown ? layoutMap(shown) : null), [shown])
+  const kinds = useMemo(() => (full ? filterMap(full, show) : null), [full, show])
+  // Focus: the selected node and what is one line away from it (the panel's button turns it on and off)
+  const shown = useMemo(() => (kinds && focus && selected ? neighbourhood(kinds, selected) : kinds), [kinds, focus, selected])
+  const layout = useMemo(() => (shown ? layoutMap(shown, view === 'flow' ? 'flow' : 'network') : null), [shown, view])
   const node = shown && selected ? (shown.nodes.find((n) => n.id === selected) ?? null) : null
+  const close = (): void => {
+    setSelected(null)
+    setFocus(false)
+  }
 
   useEffect(() => {
     const esc = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') setSelected(null)
+      if (e.key === 'Escape') {
+        setSelected(null)
+        setFocus(false)
+      }
     }
     window.addEventListener('keydown', esc)
     return () => window.removeEventListener('keydown', esc)
@@ -216,7 +245,7 @@ export function MapTab({ dept, run, live }: { dept: string; run: string | undefi
       </div>
     )
   }
-  const flowCount = full.nodes.filter((n) => n.kind !== 'agent').length
+  const flowCount = full.nodes.filter((n) => n.kind === 'artifact' || n.kind === 'workflow').length
   if (flowCount === 0) {
     return (
       <div className="smap-empty" role="status">
@@ -237,7 +266,7 @@ export function MapTab({ dept, run, live }: { dept: string; run: string | undefi
     const hit = shown.nodes.find((x) => x.label.toLowerCase().includes(q) || x.role.toLowerCase().includes(q))
     setSelected(hit ? hit.id : null)
   }
-  const summary = `${count(n('artifact'), 'artifact')}, ${count(n('workflow'), 'workflow')}, ${count(n('agent'), 'agent')} and ${count(full.edges.length, 'recorded line')}`
+  const summary = `${count(n('artifact'), 'artifact')}, ${count(n('workflow'), 'workflow')}, ${count(n('agent'), 'agent')}, ${count(n('function'), 'system function')} and ${count(full.edges.length, 'recorded line')}`
   const list = <MapList map={shown} onSelect={setSelected} selected={selected} />
 
   return (
@@ -268,16 +297,19 @@ export function MapTab({ dept, run, live }: { dept: string; run: string | undefi
             <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a node" aria-label="Find a node by name" />
           </form>
           <div className="smap-seg" role="group" aria-label="View">
-            <button type="button" className={view === 'map' ? 'on' : ''} aria-pressed={view === 'map'} onClick={() => setView('map')}>
-              Map
+            <button type="button" className={view === 'network' ? 'on' : ''} aria-pressed={view === 'network'} onClick={() => setView('network')}>
+              Network
+            </button>
+            <button type="button" className={view === 'flow' ? 'on' : ''} aria-pressed={view === 'flow'} onClick={() => setView('flow')}>
+              Flow
             </button>
             <button type="button" className={view === 'list' ? 'on' : ''} aria-pressed={view === 'list'} onClick={() => setView('list')}>
               List
             </button>
           </div>
-          {view === 'map' && (
+          {view !== 'list' && (
             <button type="button" className="smap-fit" onClick={() => setFitKey((k) => k + 1)}>
-              Fit
+              Fit all
             </button>
           )}
         </div>
@@ -292,13 +324,13 @@ export function MapTab({ dept, run, live }: { dept: string; run: string | undefi
           ) : (
             <WebGLBoundary fallback={list}>
               <Suspense fallback={<div className="graph-loading">Drawing the map…</div>}>
-                <SystemMapScene layout={layout} selected={selected} fitKey={fitKey} label={`System map: ${summary}`} onSelect={setSelected} />
+                <SystemMapScene layout={layout} selected={selected} fitKey={fitKey} mode={view === 'flow' ? 'flow' : 'network'} label={`System map: ${summary}`} onSelect={(id) => (id ? setSelected(id) : close())} />
               </Suspense>
-              <p className="smap-hint">Drag to pan, scroll or pinch to zoom, click a card for its details. Esc closes them.</p>
+              <p className="smap-hint">Drag to pan, scroll or pinch to zoom. Hover a card to see what flows in and out of it; click it for its details. Esc closes them.</p>
             </WebGLBoundary>
           )}
         </div>
-        {node && <DetailPanel map={shown} node={node} onSelect={setSelected} onClose={() => setSelected(null)} />}
+        {node && <DetailPanel map={shown} node={node} focused={focus} onFocus={setFocus} onSelect={setSelected} onClose={close} />}
       </div>
 
       <Legend />

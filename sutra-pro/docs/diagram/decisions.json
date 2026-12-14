@@ -2933,7 +2933,7 @@
  },
  {
   "id": "D638",
-  "label": "the team page's Map tab: artifact -> workflow -> artifact, with agents",
+  "label": "the team page's Map tab: artifacts, workflows, agents and system functions as a graph",
   "anchor": "band:EXPERIENCE"
  }
 ]

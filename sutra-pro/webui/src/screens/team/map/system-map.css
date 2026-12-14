@@ -71,6 +71,11 @@
   background: var(--amber);
   border-radius: 50%;
 }
+.smap-toggle.k-function.on::before,
+.smap-swatch.k-function {
+  background: var(--ink-soft);
+  transform: rotate(45deg) scale(0.8);
+}
 .smap-seg {
   display: inline-flex;
 }
@@ -156,6 +161,24 @@
 }
 .smap-kind.k-agent {
   color: var(--amber);
+}
+.smap-kind.k-function {
+  color: var(--ink-soft);
+}
+.smap-focus {
+  margin: 0 0 var(--space-2);
+  padding: 4px 10px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.smap-focus[aria-pressed='true'] {
+  border-color: var(--accent);
 }
 .smap-close {
   width: 26px;
@@ -303,6 +326,9 @@
 }
 .smap-stroke.e-runs {
   border-top-color: var(--amber);
+}
+.smap-stroke.e-acts {
+  border-top-color: var(--ink-soft);
 }
 .smap-stroke.e-reads,
 .smap-stroke.e-acts {

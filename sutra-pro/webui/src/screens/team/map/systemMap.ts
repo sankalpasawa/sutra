@@ -4,18 +4,19 @@
  *
  *   artifact  a map node of kind `work` (the Charter, a document, a spec, the site, a send)
  *   workflow  an entry of the map's `workflows` (W-n): what it reads, what it made, the artifact it sits on
- *   agent     the Requester (`person`), the five engine agents (`function`), and each team persona that ran a step (`engine.persona`)
+ *   agent     the Requester (`person`) and each team persona that ran a step (`engine.persona`): who executes the work
+ *   function  the five system functions of the engine (Identity, Adaptation, Priority, Coordination, Audit): Sutra's own core
  *
  *   input   artifact -> workflow    a read recorded into a team's step (`readers`), or a workflow's `reads` of a workflow that made an artifact
  *   output  workflow -> artifact    the workflow's `out`, else the artifact it sits on (`box`)
  *   reads   workflow -> workflow    a recorded read of a workflow that made no artifact on the map
  *   runs    agent -> workflow       the team persona of a step and the step's workflows
- *   acts    agent -> artifact       a `speaks_to` line from an agent to an artifact (wrote the charter, calls, audits)
- *   talks   agent -> agent          a `speaks_to` line between agents (message counts)
+ *   acts    function -> artifact    a `speaks_to` line from a function to an artifact (wrote the charter, calls, audits)
+ *   talks   agent/function <-> ...  a `speaks_to` line between the Requester and the functions (message counts)
  */
 import type { MapNode, MapWorkflow, RunMap } from '../../../api/runMap'
 
-export type SysKind = 'artifact' | 'workflow' | 'agent'
+export type SysKind = 'artifact' | 'workflow' | 'agent' | 'function'
 export type SysEdgeKind = 'input' | 'output' | 'reads' | 'runs' | 'acts' | 'talks'
 /** The status as the map paints it. */
 export type Tone = 'done' | 'running' | 'waiting' | 'warn' | 'fault' | 'planned' | 'idle'
@@ -23,7 +24,7 @@ export type Tone = 'done' | 'running' | 'waiting' | 'warn' | 'fault' | 'planned'
 export interface SysNode {
   id: string
   kind: SysKind
-  /** artifact: its tag (Charter, PRD, Spec, Site, Send); workflow: its W-n; agent: Requester, Engine agent or Team. */
+  /** artifact: its tag (Charter, PRD, Spec, Site, Send); workflow: its W-n; agent: Requester or Team; function: System function. */
   role: string
   label: string
   status: string
@@ -49,14 +50,14 @@ export interface SystemMap {
   notRecorded: string[]
 }
 
-export const KIND_LABEL: Record<SysKind, string> = { artifact: 'Artifact', workflow: 'Workflow', agent: 'Agent' }
+export const KIND_LABEL: Record<SysKind, string> = { artifact: 'Artifact', workflow: 'Workflow', agent: 'Agent', function: 'System function' }
 export const EDGE_LABEL: Record<SysEdgeKind, string> = {
   input: 'artifact read by a workflow',
   output: 'workflow makes an artifact',
   reads: 'workflow reads a workflow (no artifact recorded)',
   runs: 'agent runs a workflow',
-  acts: 'agent works on an artifact',
-  talks: 'agents message each other',
+  acts: 'system function works on an artifact',
+  talks: 'messages between you and the functions',
 }
 
 const TONE_OF: Record<string, Tone> = {
@@ -140,8 +141,8 @@ function agentNode(n: MapNode): SysNode {
   if (n.waitOn) facts.push(['Waiting on', n.waitOn])
   return {
     id: n.id,
-    kind: 'agent',
-    role: n.kind === 'person' ? 'Requester' : 'Engine agent',
+    kind: n.kind === 'person' ? 'agent' : 'function',
+    role: n.kind === 'person' ? 'Requester' : 'System function',
     label: n.label,
     status: n.status,
     tone: toneOf(n.status),
@@ -274,173 +275,15 @@ export function connectionsOf(m: SystemMap, id: string): Array<{ title: string; 
     .filter((g) => g.ids.length > 0)
 }
 
-/* ---------------------------------------------------------------- layout */
 
-export const NODE_SIZE: Record<SysKind, { w: number; h: number }> = {
-  artifact: { w: 184, h: 58 },
-  workflow: { w: 184, h: 46 },
-  agent: { w: 168, h: 50 },
-}
-const COL = 264
-const ROW = 84
-const BAND = 120
-
-export interface Placed {
-  node: SysNode
-  /** Centre of the box, in layout pixels (y down). */
-  x: number
-  y: number
-  w: number
-  h: number
-}
-
-export interface Routed {
-  edge: SysEdge
-  points: Array<[number, number]>
-}
-
-export interface MapLayout {
-  placed: Placed[]
-  routed: Routed[]
-  width: number
-  height: number
-  /** Top-left corner of the drawing, so (minX, minY) .. (minX + width, minY + height) holds every box. */
-  minX: number
-  minY: number
-}
-
-const FLOW: ReadonlySet<SysEdgeKind> = new Set(['input', 'output', 'reads'])
-
-/** Each flow node's column: the longest chain of reads and makes before it (a cycle is cut where a depth-first walk meets it again). */
-function columns(flow: SysNode[], edges: SysEdge[]): Map<string, number> {
-  const out = new Map<string, string[]>()
-  for (const e of edges) if (FLOW.has(e.kind)) out.set(e.from, [...(out.get(e.from) ?? []), e.to])
-  const state = new Map<string, 0 | 1 | 2>()
-  const order: string[] = []
-  const keep = new Set<string>()
-  const visit = (id: string): void => {
-    state.set(id, 1)
-    for (const t of out.get(id) ?? []) {
-      const s = state.get(t) ?? 0
-      if (s === 1) continue // a back edge: cut for the ranking only
-      keep.add(`${id}>${t}`)
-      if (s === 0) visit(t)
-    }
-    state.set(id, 2)
-    order.push(id)
-  }
-  for (const n of flow) if (!state.get(n.id)) visit(n.id)
-  const col = new Map<string, number>(flow.map((n) => [n.id, 0]))
-  for (const id of order.reverse()) for (const t of out.get(id) ?? []) if (keep.has(`${id}>${t}`)) col.set(t, Math.max(col.get(t) ?? 0, (col.get(id) ?? 0) + 1))
-  return col
-}
-
-/** Spread `xs` (sorted centres) so neighbours are at least `gap` apart, keeping their mean. */
-function spread(xs: number[], gap: number): number[] {
-  const out = [...xs]
-  for (let i = 1; i < out.length; i++) out[i] = Math.max(out[i], out[i - 1] + gap)
-  const shift = (xs.reduce((a, b) => a + b, 0) - out.reduce((a, b) => a + b, 0)) / Math.max(1, out.length)
-  return out.map((x) => x + shift)
-}
-
-function curve(a: [number, number], b: [number, number], c1: [number, number], c2: [number, number], steps = 18): Array<[number, number]> {
-  const pts: Array<[number, number]> = []
-  for (let i = 0; i <= steps; i++) {
-    const t = i / steps
-    const u = 1 - t
-    pts.push([
-      u * u * u * a[0] + 3 * u * u * t * c1[0] + 3 * u * t * t * c2[0] + t * t * t * b[0],
-      u * u * u * a[1] + 3 * u * u * t * c1[1] + 3 * u * t * t * c2[1] + t * t * t * b[1],
-    ])
-  }
-  return pts
-}
-
-/** The layout: artifacts and workflows left to right in the order work flows (what a workflow reads is to its left, what it makes to its
- *  right), each column ordered to cross few lines; the teams in a band above, each over the workflows it runs; the Requester and the engine
- *  agents in a band above that. Deterministic: the same map always draws the same. */
-export function layoutMap(m: SystemMap): MapLayout {
-  const flow = m.nodes.filter((n) => n.kind !== 'agent')
-  const col = columns(flow, m.edges)
-  const cols: string[][] = []
-  for (const n of flow) (cols[col.get(n.id) ?? 0] ??= []).push(n.id)
-  for (let i = 0; i < cols.length; i++) cols[i] ??= []
-  const nbr = new Map<string, string[]>()
+/** A node and everything one line away from it, with the lines among them: the Focus view. An unknown id gives the map unchanged. */
+export function neighbourhood(m: SystemMap, id: string): SystemMap {
+  if (!m.nodes.some((n) => n.id === id)) return m
+  const keep = new Set([id])
   for (const e of m.edges) {
-    if (!FLOW.has(e.kind)) continue
-    nbr.set(e.from, [...(nbr.get(e.from) ?? []), e.to])
-    nbr.set(e.to, [...(nbr.get(e.to) ?? []), e.from])
+    if (e.from === id) keep.add(e.to)
+    if (e.to === id) keep.add(e.from)
   }
-  const pos = new Map<string, number>()
-  const index = (): void => cols.forEach((c) => c.forEach((id, i) => pos.set(id, i - (c.length - 1) / 2)))
-  index()
-  for (let sweep = 0; sweep < 6; sweep++) {
-    const range = sweep % 2 === 0 ? cols.map((_, i) => i) : cols.map((_, i) => cols.length - 1 - i)
-    for (const i of range) {
-      const bary = (id: string): number => {
-        const ns = (nbr.get(id) ?? []).filter((x) => pos.has(x) && (col.get(x) ?? 0) !== i)
-        return ns.length ? ns.reduce((a, x) => a + (pos.get(x) ?? 0), 0) / ns.length : (pos.get(id) ?? 0)
-      }
-      const b = new Map(cols[i].map((id) => [id, bary(id)]))
-      cols[i].sort((p, q) => (b.get(p) ?? 0) - (b.get(q) ?? 0) || p.localeCompare(q, undefined, { numeric: true }))
-      index()
-    }
-  }
-  const byId = new Map(m.nodes.map((n) => [n.id, n]))
-  const placed = new Map<string, Placed>()
-  const at = (n: SysNode, x: number, y: number): void => {
-    placed.set(n.id, { node: n, x, y, ...NODE_SIZE[n.kind] })
-  }
-  cols.forEach((c, i) => c.forEach((id) => at(byId.get(id) as SysNode, i * COL, (pos.get(id) ?? 0) * ROW)))
-  const flowTop = Math.min(0, ...[...placed.values()].map((p) => p.y - p.h / 2))
-
-  // the teams: over the workflows they run
-  const agents = m.nodes.filter((n) => n.kind === 'agent')
-  const teams = agents.filter((n) => n.role === 'Team')
-  const others = agents.filter((n) => n.role !== 'Team')
-  const meanX = (id: string): number => {
-    const xs = m.edges.filter((e) => e.from === id && placed.has(e.to)).map((e) => (placed.get(e.to) as Placed).x)
-    return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0
-  }
-  const teamY = flowTop - BAND
-  const tx = teams.map((t) => ({ t, x: meanX(t.id) })).sort((a, b) => a.x - b.x || a.t.label.localeCompare(b.t.label))
-  spread(tx.map((a) => a.x), NODE_SIZE.agent.w + 24).forEach((x, i) => at(tx[i].t, x, teamY))
-  // the Requester and the engine agents: one row, centred over the drawing
-  const xsNow = [...placed.values()].map((p) => p.x)
-  const mid = xsNow.length ? (Math.min(...xsNow) + Math.max(...xsNow)) / 2 : 0
-  const agentY = (teams.length ? teamY : flowTop) - BAND
-  const step = NODE_SIZE.agent.w + 40
-  others.forEach((n, i) => at(n, mid + (i - (others.length - 1) / 2) * step, agentY))
-
-  const routed: Routed[] = []
-  for (const e of m.edges) {
-    const a = placed.get(e.from)
-    const b = placed.get(e.to)
-    if (!a || !b) continue
-    if (a.node.kind === 'agent' && b.node.kind === 'agent') {
-      // agent to agent: an arc over the row
-      const s: [number, number] = [a.x, a.y - a.h / 2]
-      const t: [number, number] = [b.x, b.y - b.h / 2]
-      const lift = 30 + Math.abs(a.x - b.x) * 0.18 + (a.x > b.x ? 14 : 0)
-      routed.push({ edge: e, points: curve(s, t, [s[0], s[1] - lift], [t[0], t[1] - lift]) })
-    } else if (a.node.kind === 'agent') {
-      const s: [number, number] = [a.x, a.y + a.h / 2]
-      const t: [number, number] = [b.x, b.y - b.h / 2]
-      const dy = Math.max(40, (t[1] - s[1]) / 2)
-      routed.push({ edge: e, points: curve(s, t, [s[0], s[1] + dy], [t[0], t[1] - dy]) })
-    } else {
-      const s: [number, number] = [a.x + a.w / 2, a.y]
-      const t: [number, number] = [b.x - b.w / 2, b.y]
-      const dx = Math.max(60, Math.abs(t[0] - s[0]) / 2)
-      routed.push({ edge: e, points: curve(s, t, [s[0] + dx, s[1]], [t[0] - dx, t[1]]) })
-    }
-  }
-  const all = [...placed.values()]
-  if (!all.length) return { placed: [], routed, width: 0, height: 0, minX: 0, minY: 0 }
-  const pts = routed.flatMap((r) => r.points)
-  const minX = Math.min(...all.map((p) => p.x - p.w / 2), ...pts.map((p) => p[0]))
-  const maxX = Math.max(...all.map((p) => p.x + p.w / 2), ...pts.map((p) => p[0]))
-  const minY = Math.min(...all.map((p) => p.y - p.h / 2), ...pts.map((p) => p[1]))
-  const maxY = Math.max(...all.map((p) => p.y + p.h / 2), ...pts.map((p) => p[1]))
-  return { placed: all, routed, width: maxX - minX, height: maxY - minY, minX, minY }
+  const nodes = m.nodes.filter((n) => keep.has(n.id))
+  return { nodes, edges: m.edges.filter((e) => keep.has(e.from) && keep.has(e.to)), notRecorded: m.notRecorded }
 }
