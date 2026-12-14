@@ -2155,13 +2155,13 @@ def test_a_working_log_and_a_step_are_read_only_and_an_unknown_chat_is_gone(fake
 
 BODY_MESSAGE = "the body is {text, choice?, budget?, usd_budget?}"
 USD_MESSAGE = "usd_budget must be dollars from 1 to 10000"      # D423
-TEXT_MESSAGE = "text must be 1 to 8000 characters"
+TEXT_MESSAGE = "text must be 1 to 200000 characters"
 CHOICE_MESSAGE = "choice is {message_id, option}"
 
 
 @pytest.mark.parametrize("body,path,message", [
     ({}, "text", TEXT_MESSAGE), ({"text": ""}, "text", TEXT_MESSAGE), ({"text": "   \n"}, "text", TEXT_MESSAGE), ({"text": 5}, "text", TEXT_MESSAGE),
-    ({"text": "x" * 8001}, "text", TEXT_MESSAGE),
+    ({"text": "x" * 200001}, "text", TEXT_MESSAGE),
     ({"text": "x", "extra": 1}, "", BODY_MESSAGE), ([], "", BODY_MESSAGE), ("text", "", BODY_MESSAGE),
     ({"text": "x", "choice": 5}, "choice", CHOICE_MESSAGE), ({"text": "x", "choice": {"message_id": "1", "option": "Yes"}}, "choice", CHOICE_MESSAGE),
     ({"text": "x", "choice": {"message_id": 1}}, "choice", CHOICE_MESSAGE),
@@ -2170,7 +2170,7 @@ CHOICE_MESSAGE = "choice is {message_id, option}"
     ({"text": "x", "usd_budget": 0.5}, "usd_budget", USD_MESSAGE), ({"text": "x", "usd_budget": 12.345}, "usd_budget", USD_MESSAGE),
     ({"text": "x", "usd_budget": True}, "usd_budget", USD_MESSAGE),
 ])
-def test_a_line_that_is_not_text_of_one_to_8000_characters_is_refused_before_anything_is_stored(fake, body, path, message):
+def test_a_line_that_is_not_text_of_one_to_200000_characters_is_refused_before_anything_is_stored(fake, body, path, message):
     error = error_of(fake.post("/api/chats/cs_org/messages", body), 422, "validation")
     assert error["message"] == message and error["details"]["violations"] == [{"path": path, "code": error["details"]["violations"][0]["code"], "message": message}]
     assert ok(fake, "/api/chats/cs_org/messages")["next_after"] == 1
@@ -2181,7 +2181,7 @@ def test_a_card_button_posts_its_choice_with_the_option_text(fake):
     assert status == 202 and answer["turn"] == "started"
     fake.wait_flows()
     assert ok(fake, "/api/chats/cs_org/messages")["messages"][1]["text"] == "Yes"  # the option's text is the line
-    assert fake.post("/api/chats/cs_org/messages", {"text": "x" * 8000})[0] == 202  # the longest line
+    assert fake.post("/api/chats/cs_org/messages", {"text": "x" * 200000})[0] == 202  # the longest line (D638: was 8000)
 
 
 # ---- the stories under stress -------------------------------------------------------------------------------------------------

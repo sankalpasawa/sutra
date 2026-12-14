@@ -60,7 +60,9 @@ def test_a_folder_builds_plan_format_asks_for_files_and_nothing_of_a_page(j2ft, 
     run = run_of(j2ft, FT)
     assert run.folder and not run.doc
     for fmt in (run.WF_FMT, run.GRANT_FMT):
-        assert not [w for w in PAGE_WORDS if w in fmt], fmt
+        browser = ("element-count", "behavior-steps", "tap-targets")      # P193 (D677): code's browser checks, on an HTML file in the folder
+        assert not [w for w in PAGE_WORDS if w in fmt and w not in browser], fmt
+        assert all(f'"{t}"' in fmt for t in browser)
         assert "naming every file it writes, each a path inside the folder" in fmt
         assert "whose files this one rewrites; null adds new files" in fmt
         assert '"date_case": str|null (when it covers a done-when item whose rule depends on a date: the test case' in fmt

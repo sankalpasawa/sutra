@@ -120,6 +120,16 @@ def _parse(argv) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+def shared_key_files(run) -> list[str]:
+    """D639: the key files the run's real runs use (`secret_files`, each one named in the brief and checked by the engine's _register)."""
+    return sorted({path for w in getattr(run, "workflows", None) or [] for path in ((w.get("real_run") or {}).get("secret_files") or {}).values()})
+
+
+def file_secrets(paths) -> list[str]:
+    from sutra_app.connectors.egress import file_secrets as read      # lazily, as the port is: the engine starts without the connector layer
+    return read(paths)
+
+
 def main(argv=None, *, make_port: Optional[Callable[..., Any]] = None) -> int:
     args = _parse(argv)
     return Host(args, make_port).execute()
@@ -559,6 +569,9 @@ class Host:
         self.hooks = HostHooks(inner, self.publisher, self.context)
         self.run = j2.J2Run(run_dir=str(paths.run_dir), run_id=task.run_id[3:], hooks=self.hooks)
         self.context.run = self.run
+        egress = getattr(getattr(self.port, "router", None), "egress", None)
+        if egress is not None:                                     # D639: a prompt that holds a key file the run uses is a leak
+            egress.known = lambda: file_secrets(shared_key_files(self.run))
         self.publisher.attach(self.run)
         self.hooks.run_started(task.model_dump())
         self.inbox = Inbox(paths.inbox, self.trace)

@@ -63,7 +63,7 @@ test("clearIf forgets the draft only when it is what was sent; a box the owner k
   assert.equal(d.load(A), "");
 });
 
-test("a draft over the cap keeps its first 8000 characters", () => {
+test("a draft over the cap keeps its first MAX_CHARS characters", () => {
   const {d, storage} = rig();
   d.save(A, "x".repeat(MAX_CHARS + 500));
   assert.equal(d.load(A).length, MAX_CHARS);
@@ -142,8 +142,8 @@ test("grow sizes the box to its text, up to the ceiling, and scrolls inside it o
 
 test("QA bug 7: a draft longer than a message can be is kept whole, so a reload does not cut the tail of a pasted log", () => {
   const {d} = rig();
-  const log = "line of a pasted log\n".repeat(425);                    // 8 925 characters: over what Send takes (8000), under what the draft keeps
-  assert.ok(log.length > 8000 && log.length < MAX_CHARS);
+  const log = "line of a pasted log\n".repeat(10000);                  // 210 000 characters: over what Send takes (200000, D638), under what the draft keeps
+  assert.ok(log.length > 200000 && log.length < MAX_CHARS);
   d.save(A, log);
   assert.equal(d.load(A), log);
 });

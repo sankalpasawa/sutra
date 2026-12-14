@@ -1,5 +1,45 @@
 {
   "$defs": {
+    "CodeFact": {
+      "additionalProperties": false,
+      "description": "A fact code adds to the charter, with its kind (D666, R-17): \"host\" (the computer, its Python, its schedulers), \"path\" (a\npath the brief names) or \"deliverable\" (the Requester's pick). Identity's own facts stay plain strings.",
+      "properties": {
+        "fact": {
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Fact",
+          "type": "string"
+        },
+        "kind": {
+          "maxLength": 120,
+          "title": "Kind",
+          "type": "string"
+        },
+        "schedulers": {
+          "default": [],
+          "items": {
+            "maxLength": 120,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 20,
+          "title": "Schedulers",
+          "type": "array"
+        },
+        "system": {
+          "default": "",
+          "maxLength": 120,
+          "title": "System",
+          "type": "string"
+        }
+      },
+      "required": [
+        "fact",
+        "kind"
+      ],
+      "title": "CodeFact",
+      "type": "object"
+    },
     "DocGoal": {
       "additionalProperties": false,
       "description": "The stored document charter. Besides the draft it carries, for an HLD or LLD, `chain`: the earlier documents'\nagent_output and their ids (`stage_goal`, J2:2184).",
@@ -150,9 +190,16 @@
         "facts": {
           "default": [],
           "items": {
-            "maxLength": 300,
-            "minLength": 1,
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "$ref": "#/$defs/CodeFact"
+              }
+            ]
           },
           "maxItems": 60,
           "title": "Facts",
@@ -568,9 +615,16 @@
         "facts": {
           "default": [],
           "items": {
-            "maxLength": 300,
-            "minLength": 1,
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "$ref": "#/$defs/CodeFact"
+              }
+            ]
           },
           "maxItems": 60,
           "title": "Facts",

@@ -17,13 +17,13 @@ import os
 import re
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any, Optional
 
 from sutra_app import oslayer
 
-__all__ = ["SHAPES", "Egress", "scan", "scrubbed"]
+__all__ = ["SHAPES", "Egress", "file_secrets", "scan", "scrubbed"]
 
 log = logging.getLogger(__name__)
 MAX_ROW_BYTES = 8192
@@ -66,6 +66,33 @@ SHAPES: list[tuple[str, "re.Pattern[str]", bool]] = [        # (name, pattern, k
 ]
 
 
+def file_secrets(paths: Iterable[str]) -> list[str]:
+    """D639: the secret texts of key files the owner shared (a run's `secret_files`, each named in the brief): a file's whole text, and in a
+    JSON file (a service account) each string value that has a credential shape, as it is and as JSON writes it. Read on every call, so a
+    changed file is seen; a file that cannot be read gives nothing. Longest first, so a value inside another is replaced after it."""
+    found: set[str] = set()
+    for path in paths:
+        try:
+            text = Path(path).read_text("utf-8").strip()
+        except (OSError, UnicodeDecodeError):
+            continue
+        if text:
+            found.add(text)
+        try:
+            stack = [json.loads(text)]
+        except ValueError:
+            continue
+        while stack:
+            item = stack.pop()
+            if isinstance(item, dict):
+                stack.extend(item.values())
+            elif isinstance(item, list):
+                stack.extend(item)
+            elif isinstance(item, str) and scan(item)[1]:
+                found |= {item, json.dumps(item)[1:-1]}
+    return sorted(found, key=len, reverse=True)
+
+
 def scan(text: str, *, replace: bool = False) -> tuple[str, dict[str, int]]:
     """`(text, {shape: count})`. With `replace` False the text comes back unchanged."""
     counts: dict[str, int] = {}
@@ -90,6 +117,7 @@ class Egress:
     def __init__(self, path: "str | os.PathLike[str]", redactor: Any = None) -> None:
         self.path = Path(path)
         self.redactor = redactor
+        self.known: Optional[Callable[[], Iterable[str]]] = None      # D639: more secret values, read on every call (a run's shared key files)
         self._lock = threading.Lock()
 
     def check(self, text: str, *, session: Optional[str], provider: str, replace: bool, system: str = "", node_id: str = "", node_role: str = "") -> str:
@@ -97,8 +125,8 @@ class Egress:
         given: a call that belongs to no node of a project writes the row it always wrote."""
         counts: dict[str, int] = {}
         out = text
-        if self.redactor is not None:
-            values = self.redactor.secrets()
+        values = [*(self.redactor.secrets() if self.redactor is not None else ()), *(self.known() if self.known is not None else ())]
+        if values:
             hits = sum(out.count(v) for v in values)
             if hits:
                 counts["secret-value"] = hits
