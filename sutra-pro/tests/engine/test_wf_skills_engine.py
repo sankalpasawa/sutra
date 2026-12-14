@@ -12,7 +12,8 @@ from pathlib import Path
 import pytest
 
 from sutra_app.engine import model_choice, wf_skills, wf_skills_run
-from test_engine_patches import FT, j2ft  # noqa: F401
+from sutra_app.engine import rehydrate
+from test_engine_patches import FT, j2ft, sort_proposals, sort_run  # noqa: F401
 from test_pulse_blockers import PROFILE, wf
 
 BODY = ("## Steps\n\n1. Read the service's own page on paging before you write the loop.\n2. Ask for the next page with the token "
@@ -197,3 +198,39 @@ def test_an_error_in_the_skills_never_fails_the_build(j2ft, tmp_path, monkeypatc
     build(run, w)
     assert w["status"] == "done" and "SKILLS FOR YOUR WORKFLOW" not in prompts[0]
     assert any("skills" in str(m.get("text", "")) and m.get("warning") for m in run.chat)
+
+
+def test_registration_asks_once_for_the_batch_and_only_about_builders(sort_run, monkeypatch, on):
+    """Through j2.py's own _register: the script has a real run (no builder's brief to add to) and the run notes are refused, so only
+    the test's workflow is asked about, and it gets a skill."""
+    monkeypatch.setenv("J2_AGENT_TOOLS", "1")
+    wf_skills.save("paged-services", DESC, BODY)
+    make, real = sort_run
+    run, asked = make(), []
+
+    def call(fn, fmt, prompt, mock, **kw):
+        asked.append((fn, fmt, prompt))
+        return {"say": "W-2 gets one.", "workflows": [{"id": "W-2", "needs": [{"need": "paging", "skill": "paged-services"}]},
+                                                      {"id": "W-1", "needs": [{"need": "not asked about", "skill": "paged-services"}]}]}
+    run.call = call
+    reg, refused, _ = run._register(sort_proposals(real))
+    assert [w["id"] for w in reg] == ["W-1", "W-2"] and len(refused) == 1
+    (fn, fmt, prompt), = asked
+    views = json.loads(prompt.split("WORKFLOWS: ", 1)[1].split("\nLIBRARY", 1)[0])
+    assert fn == "adaptation" and fmt == wf_skills.ASSIGN_FMT and [v["id"] for v in views] == ["W-2"]
+    assert sorted(p.name for p in (Path(run.dir) / "workflow_skills").iterdir()) == ["W-2.json"]
+    assert any("Skills for the new workflows. W-2: paged-services v1 (provisional, library)." in str(m.get("text")) for m in run.chat)
+
+
+def test_registration_with_the_switch_off_asks_nothing(sort_run, monkeypatch, lib):
+    monkeypatch.setenv("J2_AGENT_TOOLS", "1")
+    wf_skills.save("paged-services", DESC, BODY, lib=str(lib))
+    make, real = sort_run
+    run = make()
+    run.call = lambda *a, **k: 1 / 0
+    reg, refused, _ = run._register(sort_proposals(real))
+    assert len(reg) == 2 and not (Path(run.dir) / "workflow_skills").exists()
+
+
+def test_a_follow_up_run_keeps_what_its_builders_were_given():
+    assert "workflow_skills" in rehydrate.RUN_TREES
