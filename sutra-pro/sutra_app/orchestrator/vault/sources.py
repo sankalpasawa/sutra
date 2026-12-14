@@ -192,7 +192,7 @@ class _Builder:
         """D638: the workflow skills the engine keeps under `library/skills/` (`engine/wf_skills.py`), each on trial, proven or dropped, with its record. One is an agent's
         when its first version names the run that wrote or took it; a dropped one is listed with why it was dropped (no builder is given it any more); a name a practice
         pack has stays the pack's, and a skill whose text is no longer the recorded version is not listed."""
-        from sutra_app.engine import wf_skills
+        from sutra_app.engine import wf_skills_read as wf_skills
         lib = safe_child(self.data_root, "library")
         if lib is None or not os.path.isdir(lib):
             return
@@ -570,7 +570,7 @@ _STANDING = {"provisional": "On trial", "proven": "Proven", "dropped": "Dropped"
 def _skill_note(text: str, view: dict[str, Any]) -> str:
     """A workflow skill as a note: when to use it, where it stands and its record, then the text a builder gets. The file's own front matter (its name and
     description as raw fields) is not printed twice."""
-    from sutra_app.engine import wf_skills
+    from sutra_app.engine import wf_skills_read as wf_skills
     meta, body = wf_skills.parse(text)
     used, passed = int(view.get("used") or 0), int(view.get("passed") or 0)
     record = "No build has used it yet." if used == 0 else f"{used} build{'s' if used != 1 else ''} used it, and {passed} passed {'its' if used == 1 else 'their'} checks."
