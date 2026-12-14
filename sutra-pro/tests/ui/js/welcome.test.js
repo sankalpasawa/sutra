@@ -32,7 +32,7 @@ test("the four facts are there, numbered, each with a reading", () => {
   assert.match(html, /inside a budget of \$20 \(API price\) for each run/);      // D423: dollars, never credits
   assert.doesNotMatch(html, /credit/i);
   assert.match(welcomeHtml({...FACTS, autonomy: {usd_budget: 12.5, send_mode: "dry-run"}}), /budget of \$12\.50 \(API price\)/);
-  assert.match(html, /drafts only: nothing is sent/);
+  assert.match(html, /Emails Sutra writes are drafts: nothing is sent\. A program a team builds asks you before it sends anything\./);
 });
 
 test("a model that cannot answer shows its reason and the fix line, and is not called Ready", () => {

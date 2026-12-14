@@ -3055,5 +3055,30 @@
   "id": "D662",
   "label": "a step's credits follow its dollars (D662)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D664",
+  "label": "the send line says what send_mode covers (D664)",
+  "anchor": "band:EXPERIENCE"
+ },
+ {
+  "id": "D665",
+  "label": "the planner may write 32,000 tokens (D665)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D666",
+  "label": "code's charter facts are in the schema (D666)",
+  "anchor": "Interface library (Python models)"
+ },
+ {
+  "id": "D667",
+  "label": "the plan judge sees the brief (D667)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D668",
+  "label": "a late judge wires registered inputs it names (D668)",
+  "anchor": "band:ORCHESTRATION"
  }
 ]

@@ -5028,3 +5028,32 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Decided (P181, the owner's choice of 2026-12-14 over "show dollars only" and "dollars only"): `_top_up`, which in dollar mode (P26) adds credits from the dollars left at the run's own rate, also runs for a step (STEP_USD). The dollars stay the hard limit (P51's gate before every call, P70).
 - Amends D489 ("its credits stay its slice") and, for a step with a dollar cap, D320/D294's "nothing raises a slice": the slice is now the starting credits. The project's dollar limit is unchanged.
 - Known limit: the other gap (credits left, dollars nearly gone) is still met only by the dollar gate's raise-or-stop question.
+
+## D664 — The send line says what send_mode covers (R-33)
+- Date: 2026-12-14
+- Problem: starting Pulse_slack_19, the confirmation said "Emails a team writes are drafts: nothing is sent." The owner read it as "Pulse cannot send its digest". send_mode (J2_SEND_MODE) covers only Sutra's own email sends (`j2_send`); a built program's real run that sends has its own question to the Requester (P69, send_approval).
+- Decided: in dry-run the line says "Emails Sutra writes are drafts: nothing is sent. A program a team builds asks you before it sends anything." in the three places that write it (`webui/src/api/newProject.ts`, `webui/src/screens/start/Welcome.tsx`, `sutra_app/ui/static/js/welcome.js`). No engine change, so no patch number.
+
+## D665 — The realization planner may write 32,000 tokens (P182, R-34)
+- Date: 2026-12-14
+- Problem: run j2-20261214-143319-2585 (Pulse_slack_19, a 22-item charter): both realization plan calls returned 22,373 and 24,595 output tokens (7,625 of them reasoning) against `max_tokens=16000`. The JSON was cut off, `extract_json` failed, the plan was read as {} and the run planned 0 workflows after 7 minutes and $1.30.
+- Decided (P182): `Session.ask` gives the planner and its judge 32,000 tokens. The cap is a ceiling, not a price: a short plan costs the same.
+- Known limit: a plan longer than 32,000 tokens is still cut off and read as empty, with only "reply was not JSON" in the log.
+
+## D666 — Code's facts are part of the charter's schema (R-17, rest)
+- Date: 2026-12-14
+- Problem: every run warned "goal.json (saved as written): site.facts.25: Input should be a valid string". Code adds facts with a kind (host: the computer, its Python, its schedulers; path: a path the brief names; deliverable: the Requester's pick), while the library's `Fact` was a plain string.
+- Decided: a charter fact is a string (Identity's) or a `CodeFact` {fact, kind, system, schedulers} (closed: any other key is refused). The schemas were exported again. A refusal of a string fact now names its place `facts.N.constrained-str` (the union's branch).
+- Completes R-17 with D657 (MAX_WORKFLOWS).
+
+## D667 — The plan judge sees the Requester's brief (P183, R-35)
+- Date: 2026-12-14
+- Problem: run j2-20261214-143319-2585: charter item 21 said HANDOFF.md "covers all 7 sections in the brief ... the four failure cases". The judge saw only the charter (`judge_task`), scored "HANDOFF and operating design" 0.00 and wrote "ask: the charter ... never names them". The brief names all four.
+- Decided (P183): `judge_task` shows the brief, when the goal carries `requester_brief`, after the charter, with "never ask for what it says". j2 passes it at both judges: `plan_goal` and the per-workflow judge. The stored charter does not change.
+
+## D668 — A late-judged workflow gets the registered workflows its inputs gap names (P184, R-37)
+- Date: 2026-12-14
+- Problem: run j2-20261214-143319-2585 planned by turns (its whole plan was cut off, R-34). The late judge refused "Run entry point and review view" ("depend on 'Core thread logic', but that workflow is neither in inputs_from …") and "LaunchAgent and installer" ("… Thread tracker state … is not in inputs_from"). Both named workflows were registered. D651 wires a whole plan only; the late judge sent each back to Adaptation, which resent it without the dependency, and both were refused twice and left unbuilt: the run lost its entry point.
+- Decided (P184): `_named_makers`: when a late-judged row's weakest check is inputs, every registered (or held, running, done) workflow whose exact plan name the judge's text names, and which the row does not read yet, is added to its dependencies and inputs_from, unless that would make a loop (a row that reads the row or what it revises). Code says so in the chat, and the row is judged once more.
+- Not changed: the gate; a gap that names no registered workflow still goes back to Adaptation.
+

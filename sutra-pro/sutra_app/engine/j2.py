@@ -10182,7 +10182,7 @@ class J2Run:
         if self.real is None:
             self.post("system", "Realization is on: Adaptation plans by stage and certainty, and a separate judge scores "
                                 "every workflow before anything is built.")
-            r = j2_realization.plan_goal(self.goal, web=llm.tools_on(), log=lambda m: None, extra=self._real_note(),
+            r = j2_realization.plan_goal({**self.goal, "requester_brief": self.request}, web=llm.tools_on(), log=lambda m: None, extra=self._real_note(),      # P183 (D667)
                                          documents=self.run_documents or None)      # P56 (D472)
             self.real, self.real_base = r, copy.deepcopy(self.goal)     # a change is diffed against this charter
             self.calls += r["calls"]
@@ -10393,6 +10393,22 @@ class J2Run:
             out.append(w)
         return {"say": f"@Priority Change {self.change['id']}: the change plan, planning documents first.",
                 "act": "PROPOSE", "next": "Priority", "workflows": out, "left_out": self.change.get("left_out") or []}
+
+    def _named_makers(self, w, spec, sc, src=None):
+        """P184 (D668): the registered workflows (plan name, row) that the judge's "inputs" gap names by their exact plan name and
+        that spec does not read yet, leaving out w itself, what w revises and any row that reads w or what it revises (no loop).
+        Run j2-20261214-143319-2585: "Run entry point" and "LaunchAgent" were refused for missing "Core thread logic" and "Thread
+        tracker state", both registered; D651 wires only a whole plan."""
+        text, have = " ".join(str(m) for m in sc.get("missing") or []), set(spec.get("inputs_from") or [])
+        own = {x for x in (w.get("id"), (src or {}).get("id")) if x}
+        out = []
+        for x in self.workflows:
+            n = self._plan_name(x["name"])
+            if (x["status"] in ("registered", "held", "running", "done") and x is not w and x.get("id") not in own
+                    and n != spec.get("name") and n not in have and not own & set(x.get("dependencies") or [])
+                    and re.search(r"(?<![\w-])" + re.escape(n) + r"(?![\w-])", text)):
+                out.append((n, x))
+        return out
 
     def _wf_any(self, wid):
         return next((w for w in self._all_wfs() if w["id"] == wid), None) if wid else None
@@ -12247,10 +12263,22 @@ class J2Run:
             s = j2_realization.Session(log=lambda m: None)
             rounds, note = [], None
             try:
-                jgoal = {**self.goal, "product_files": product_files_text(self._out_dir(), judge=True)}      # P93 (D562)
+                jgoal = {**self.goal, "product_files": product_files_text(self._out_dir(), judge=True),      # P93 (D562)
+                         "requester_brief": self.request}      # P183 (D667)
                 sc = j2_change.judged(s, jgoal, jplan, checklist, mock, [name]).get(name)
                 if sc:
                     rounds.append(sc["score"])
+                if sc and sc["score"] < gate and sc.get("weakest") == "inputs" and (add := self._named_makers(w, spec, sc, src)):      # P184 (D668)
+                    spec["inputs_from"] += [n for n, _ in add]
+                    w["dependencies"] = [*(w.get("dependencies") or []), *(x["id"] for _, x in add)]
+                    self.post("system", f"Code added {and_list(n for n, _ in add)} to what {name} reads: the judge named "
+                                        f"{'it' if len(add) == 1 else 'them'} as missing inputs, and {'it is' if len(add) == 1 else 'they are'} registered.")
+                    jplan = self._plan_now({**plan, "workflows": j2_change._wfs(plan) + made}, spec, {as_int(i) for i in w.get("covers") or []},
+                                           {x.get("name") for x in batch})
+                    again = j2_change.judged(s, jgoal, jplan, checklist, mock, [name]).get(name)
+                    if again:
+                        rounds.append(again["score"])
+                        sc = again
                 if sc and sc["score"] < gate and sc.get("weakest") != "inputs":      # P63 (D481): another workflow makes a missing input
                     better, lacked = j2_change.improve(s, self.goal, jplan, {name: sc},
                                                        lambda ns: json.dumps({"workflows": [spec], "changes": []}))

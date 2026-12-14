@@ -87,7 +87,7 @@
     const usd = Number.isFinite(x.usd_budget) && x.usd_budget > 0 ? "$" + (Number.isInteger(x.usd_budget) ? x.usd_budget : x.usd_budget.toFixed(2)) : "";
     const budget = usd ? "inside a budget of " + usd + " (API price) for each run" : "inside a budget for each run";
     const mail = x.send_mode === "live" ? "Emails a team writes are sent for real (you can change that in Settings, Engine)."
-      : (x.send_mode === "dry-run" ? "Emails a team writes are drafts only: nothing is sent." : "");
+      : (x.send_mode === "dry-run" ? "Emails Sutra writes are drafts: nothing is sent. A program a team builds asks you before it sends anything." : "");
     return "<p>Teams plan and work by themselves " + esc(budget) + ". When one needs a decision or hits a limit it asks you in the " +
       "<b>Needs you</b> strip and waits; it does not guess." + "</p>" + (mail ? "<p>" + esc(mail) + "</p>" : "");
   }

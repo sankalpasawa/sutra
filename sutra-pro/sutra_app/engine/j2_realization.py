@@ -1042,6 +1042,8 @@ def judge_task(goal, plan, spec, revised, change=None):
                 "for it (charter numbers); judge it as written now. G0 asks whether those items are its job at all:\n"
                 + json.dumps(change))
     return (f"{charter_block(goal, change is not None)}\n\n"
+            + (f"REQUESTER'S BRIEF (what the charter's items point back to; never ask for what it says):\n{goal['requester_brief']}\n\n"
+               if goal.get("requester_brief") else "") +      # P183 (D667)
             f"THE PLAN:\n{json.dumps(plan, ensure_ascii=False)}\n\n"
             f"{real_run_text(goal)}"      # P113 (D596)
             f"QUESTIONS, per workflow (answer every id):\n{json.dumps(qs, ensure_ascii=False)}{rev}"
@@ -1059,7 +1061,7 @@ class Session:
         t0 = time.time()
         purpose = "change" if llm.current_tag().purpose == "change" else ("plan" if who == "adaptation" else "judge")
         with llm.tagged(role="planner" if who == "adaptation" else "judge", purpose=purpose):      # P7
-            raw = llm.ask(system, user, mock, max_tokens=16000, effort="high", json_mode=True)
+            raw = llm.ask(system, user, mock, max_tokens=32000, effort="high", json_mode=True)      # P182 (D665): was 16000
         dt = time.time() - t0
         self.calls += 1
         self.seconds += dt

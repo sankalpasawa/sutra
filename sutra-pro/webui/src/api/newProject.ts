@@ -274,7 +274,7 @@ export function runPromiseLines(p: RunPromises, usd: number | null): string[] {
   else if (p.usd != null) lines.push(`A run stays inside ${fmtUsd(p.usd)} (API price) and asks you before it goes over.`)
   if (p.decideForMe === true) lines.push('Decide for me is on for this team: it answers its own questions with the suggested option.')
   else if (p.decideForMe === false) lines.push('When the team needs a decision or hits a limit, it asks you in Attention and waits.')
-  if (p.send === 'dry-run') lines.push('Emails a team writes are drafts: nothing is sent.')
+  if (p.send === 'dry-run') lines.push('Emails Sutra writes are drafts: nothing is sent. A program a team builds asks you before it sends anything.')      // R-33: send_mode covers Sutra's own emails; a built program's real run has its own send question
   else if (p.send === 'live') lines.push('Emails a team writes are sent for real, because the locked setting send_mode is live.')
   else if (p.send === 'mock') lines.push('Emails a team writes are not sent: send_mode is mock, which only records them.')
   return lines
