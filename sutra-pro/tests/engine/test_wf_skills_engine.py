@@ -270,7 +270,7 @@ def test_a_build_that_reuses_files_without_a_builder_call_records_no_use(j2ft, t
     wf_skills_run.assign(run, [w])
     wf_skills_run.brief(run, w, "TASK", {"tools": ["Write"], "cwd": str(tmp_path)})
     wf_skills_run.settle(run, w, {}, True, 1)      # calls_used did not move
-    assert wf_skills.uses("paged-services") == []
+    assert wf_skills.uses("paged-services") == [] and w["how"]["skills"] == [], "Runs on names no skill no builder read (round 3 F3)"
     w["calls_used"] += 1
     wf_skills_run.settle(run, w, {}, True, 1)
     assert len(wf_skills.uses("paged-services")) == 1

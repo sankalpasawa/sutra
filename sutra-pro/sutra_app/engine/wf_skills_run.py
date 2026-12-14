@@ -240,8 +240,14 @@ def settle(run: Any, w: dict, meta: object, ok: bool, attempts: int = 0) -> None
 def _settle(run: Any, w: dict, meta: object, ok: bool, attempts: int) -> None:
     rec = record(run, w["id"])
     given = [g for g in (rec or {}).get("skills") or [] if isinstance(g, dict) and g.get("given") is True]
-    if not given or int(w.get("calls_used") or 0) <= int(rec.get("calls_at_brief") or 0):
-        return      # no builder call read the skills (a reused build passed on its own files): no use to record
+    if not given:
+        return
+    if int(w.get("calls_used") or 0) <= int(rec.get("calls_at_brief") or 0):      # no builder call read the skills: a reused build passed on its own files
+        if isinstance(w.get("how"), dict):
+            w["how"]["skills"] = []      # "Runs on" never names a skill no builder read
+        rec["reused"] = True
+        _save(run, w["id"], rec)
+        return
     cfg = S.settings()
     notes = S.read_notes(meta, [g["name"] for g in given], cfg)
     used = []

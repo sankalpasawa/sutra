@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import type { ReactElement } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { CopyButton } from '../../components/ui/CopyButton'
@@ -11,6 +11,13 @@ import { addressOf, entryOf, isEntry, libraryParams, queryOf } from './libraryPa
 import { useLibraryPager } from './useLibraryPager'
 
 export const SKILL_SIZES = [12, 24, 48] as const
+
+/** How a skill gets here, in the order a run follows. */
+export const SKILL_STEPS = [
+  { tone: 'reuse', name: 'Reuse', text: 'A part needs know-how. If a skill in the library fits, the planner gives it to the part’s builder.' },
+  { tone: 'extend', name: 'Find', text: 'None fits? The planner looks in the sources you listed and takes a skill as text only.' },
+  { tone: 'create', name: 'Write', text: 'Still none? It writes one for the need. A text close to an existing skill becomes that skill’s next version.' },
+] as const
 const DEFAULT_SIZE = 12
 /** Rules a skill card shows; the rest open in a Disclosure under it. */
 export const RULES_SHOWN = 4
@@ -37,9 +44,18 @@ export function functionPill(fns: readonly string[]): string {
 /** A workflow skill's record in plain words: how many builds were given it, and how many of those passed their checks. */
 export function recordLine(t: SkillTrial): string {
   if (t.used === 0) return 'Not used in a build yet'
-  if (t.used === 1) return `1 build used it. It ${t.passed === 1 ? 'passed' : 'failed'} its checks.`
-  const share = t.passed === 0 ? 'None' : t.passed === t.used ? 'All' : String(t.passed)
-  return `${t.used} builds used it. ${share} passed their checks.`
+  const all =
+    t.used === 1
+      ? `1 build used it. It ${t.passed === 1 ? 'passed' : 'failed'} its checks.`
+      : `${t.used} builds used it. ${t.passed === 0 ? 'None' : t.passed === t.used ? 'All' : String(t.passed)} passed their checks.`
+  if (t.versionUsed === t.used) return all
+  // the trial spans versions: say what the version shown did on its own
+  return `${all} This version: ${t.versionUsed === 0 ? 'not used yet' : `${t.versionUsed} build${t.versionUsed === 1 ? '' : 's'}, ${t.versionPassed} passed`}.`
+}
+
+/** The Vault path of a workflow skill's text: the newest version, or an earlier one by its number. */
+export function skillNote(id: string, name: string, version?: number | null): string {
+  return version ? `library/workflow-skills/${name}/v${version}.md` : id
 }
 
 /** Where a skill's text came from, with the source's own name when it was taken from one. */
@@ -69,8 +85,10 @@ const FROM_WORDS: Record<NonNullable<SkillTrial['from']>, string> = {
 }
 
 /** A workflow skill (D638): where it stands, when to use it, and what its uses showed. It has no rules to list. */
-function TrialCard({ s, t, selected }: { s: LibrarySkill; t: SkillTrial; selected: boolean }): ReactElement {
+function TrialCard({ s, t, selected, used }: { s: LibrarySkill; t: SkillTrial; selected: boolean; used: number | null }): ReactElement {
   const ref = useEntryFocus(selected)
+  const shown = Number((s.version ?? '').replace(/^v/, '')) || null
+  const earlier = used !== null && shown !== null && used < shown ? used : null
   const proven = t.status === 'proven'
   const stand = STANDING[t.status]
   return (
@@ -81,6 +99,12 @@ function TrialCard({ s, t, selected }: { s: LibrarySkill; t: SkillTrial; selecte
         </span>
         {s.version && <span className="ver">{s.version}</span>}
       </div>
+      {earlier !== null && (
+        <p className="skill-arrived" role="note">
+          The run you came from used version {earlier}. This card shows version {shown}.{' '}
+          <Link to={`/vault?note=${encodeURIComponent(skillNote(s.id, s.name, earlier))}`}>Read version {earlier}</Link>
+        </p>
+      )}
       <Link className="cname tight clamp-2 skill-open" title={`Read ${s.name}: the text a builder gets`} to={`/vault?note=${encodeURIComponent(s.id)}`}>
         {s.name}
       </Link>
@@ -117,27 +141,29 @@ function TrialCard({ s, t, selected }: { s: LibrarySkill; t: SkillTrial; selecte
             Read the skill
           </Link>
         </div>
-        {t.status === 'provisional' && !t.ready && <div className="rule-more">On trial until it does better than a build without it.</div>}
+        {t.status === 'provisional' && !t.ready && (
+          <div className="rule-more">On trial until it does better than a build without it. {t.waiting ?? ''}</div>
+        )}
         {t.status === 'provisional' && t.ready && (
           <Disclosure level="row" title="Ready for its test: how to start it">
             <div className="skill-test">
-              <p>One build with it, one without. It stays only if it does better. The test spends model calls, so you start it, from a terminal:</p>
-              <code className="skill-cmd">{t.testCommand ?? testCommand(s.name)}</code>
+              <p>One build with it, one without. It stays only if it does better. The test spends model calls, so you start it: copy the command and run it in a terminal.</p>
               <CopyButton label="command" value={t.testCommand ?? testCommand(s.name)} text="Copy the command" />
+              <code className="skill-cmd">{t.testCommand ?? testCommand(s.name)}</code>
+              <p>This list updates when you come back to the window.</p>
             </div>
           </Disclosure>
         )}
       </div>
       <div className="foot-row card-foot wraps">
         <Maker by={s.madeBy} workflow />
-        <ReuseNote item={s} counted={false} />
       </div>
     </article>
   )
 }
 
-function SkillCard({ s, selected }: { s: LibrarySkill; selected: boolean }): ReactElement {
-  if (s.trial) return <TrialCard s={s} t={s.trial} selected={selected} />
+function SkillCard({ s, selected, used }: { s: LibrarySkill; selected: boolean; used: number | null }): ReactElement {
+  if (s.trial) return <TrialCard s={s} t={s.trial} selected={selected} used={used} />
   return <RulesCard s={s} selected={selected} />
 }
 
@@ -189,21 +215,39 @@ export function SkillsTab(): ReactElement {
 
   const onSearch = useCommitSearch()
   const toRules = (): void => setParams(libraryParams({ tab: 'rules', team: addressOf(params).team }))
+  const toAll = (): void => setParams(libraryParams({ tab: 'skills', team: addressOf(params).team }))
 
   const { list, items } = useLibraryPager('skill', { origins: [], q, defaultSize: DEFAULT_SIZE, sizes: SKILL_SIZES })
   const heading = useRef<HTMLHeadingElement>(null)
   const page = items.page
+  // a test runs in a terminal, outside this window: the standing is read again when the person comes back
+  const reload = items.reload
+  useEffect(() => {
+    const again = (): void => reload()
+    window.addEventListener('focus', again)
+    return () => window.removeEventListener('focus', again)
+  }, [reload])
+  // a workflow skill opened from a part's Runs on is the card of that name, whatever version the card shows now
+  const selectedHere = (s: LibrarySkill): boolean => isEntry(s, entry) || (s.trial !== null && entry !== null && s.name === entry.name)
+  const usedHere = (s: LibrarySkill): number | null => (s.trial !== null && entry !== null && s.name === entry.name ? entry.version : null)
 
   return (
     <div className="lib-tab">
       <LibrarySearch label="skills" value={q} onCommit={onSearch} />
 
       <div className="lib-scroll">
-        <LibraryHow lead>
-          A skill is what a builder reads before it works. When a part of a run needs know-how, the run’s planner picks a skill that fits, takes one from a
-          source you listed, or writes one, and the part’s “Runs on” row names it. Each skill is on trial until it does better than a build without it. You
-          start that test, because it spends model calls.
+        <LibraryHow steps={SKILL_STEPS} tag="A new skill is on trial until it does better than a build without it. You start that test, because it spends model calls.">
+          A skill is what a builder reads before it works. A part’s “Runs on” row names the skills its builder read.
         </LibraryHow>
+
+        {entry && (
+          <p className="skill-arrived" role="note">
+            Showing the skill {entry.name}, as a part’s “Runs on” row named it.{' '}
+            <button type="button" className="linkbtn" onClick={toAll}>
+              All skills
+            </button>
+          </p>
+        )}
 
         <div className="grouphd">
           <h2 className="bric" tabIndex={-1} ref={heading}>
@@ -233,7 +277,11 @@ export function SkillsTab(): ReactElement {
               <>
                 <p className="lib-empty-head">No skills yet.</p>
                 <p>A skill appears here when a run writes one for its builders, or takes one from a source you listed.</p>
-                <p className="lib-empty-head">Turn on Workflow skills in a team’s settings to let its runs do that.</p>
+                <p className="lib-empty-head">Turn on Workflow skills in the engine settings, for every team or for one, to let its runs do that.</p>
+                <p>When it is on, the next run whose parts need know-how makes the first skills here.</p>
+                <Link className="btn" to="/settings?group=engine">
+                  Open the engine settings
+                </Link>
                 <button type="button" className="btn ghost" onClick={toRules}>
                   Practice packs you can pick for a team are under Rules
                 </button>
@@ -244,11 +292,11 @@ export function SkillsTab(): ReactElement {
         {items.status === 'ready' && page && page.items.length > 0 && (
           <div className="grid grid-skl">
             {page.items.map((s) => (
-              <SkillCard key={s.id} s={s} selected={isEntry(s, entry)} />
+              <SkillCard key={s.id} s={s} selected={selectedHere(s)} used={usedHere(s)} />
             ))}
           </div>
         )}
-        {entry && items.status === 'ready' && page && !page.items.some((s) => isEntry(s, entry)) && (
+        {entry && items.status === 'ready' && page && !page.items.some((s) => selectedHere(s)) && (
           <EntryNote entry={entry} what="skill" whole={page.total === page.items.length} />
         )}
       </div>

@@ -1,6 +1,8 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import { Link } from 'react-router-dom'
+import { libraryRoute } from '../../lib/routes'
+import { libraryEntry } from '../library/libraryParams'
 import { ApiError } from '../../api/client'
 import { fetchDeliverableRecord, fetchPartRecord } from '../../api/teamRun'
 import type { DeliverableRecord, PartRecord, RecordLine, StudioPart, TeamState } from '../../api/teamRun'
@@ -52,7 +54,7 @@ export function SkillRef({ text }: { text: string }): ReactElement {
   if (!m) return <>{text}</>
   return (
     <>
-      <Link to={`/library?tab=skills&entry=${encodeURIComponent(m[1])}`} title={`See ${m[1]} in the Library`}>
+      <Link to={libraryRoute({ tab: 'skills', entry: libraryEntry(m[1], m[2]) })} title={`See ${m[1]}, version ${m[2]}, in the Library`}>
         {m[1]}
       </Link>
       {` v${m[2]}, ${m[3] === 'proven' ? 'proven' : 'on trial'}`}

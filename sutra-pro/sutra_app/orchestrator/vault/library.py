@@ -22,11 +22,12 @@ from typing import Any
 from sutra_app.orchestrator.errors import AppError
 from sutra_app.orchestrator.vault.model import Corpus, Note
 
-__all__ = ["BASE", "STARTER", "AGENT", "MOCK", "UNVERIFIED", "PACK", "LISTED", "RULES_SHOWN", "PAGE_DEFAULT", "PAGE_MAX", "SeedKey", "seed_rows", "classify_version", "in_vault",
+__all__ = ["BASE", "STARTER", "AGENT", "MOCK", "UNVERIFIED", "PACK", "VERSION", "LISTED", "RULES_SHOWN", "PAGE_DEFAULT", "PAGE_MAX", "SeedKey", "seed_rows", "classify_version", "in_vault",
            "parse_origins", "library_page", "field_count", "extends_of", "recorded_runs", "reuse_counts"]
 
 BASE, STARTER, AGENT = "base", "starter", "agent"
 MOCK, UNVERIFIED, PACK = "mock", "unverified", "pack"
+VERSION = "version"                                              # D638: an earlier version of a workflow skill: opened by its path, never listed or counted
 LISTED = (BASE, STARTER, AGENT)                                  # what the Library may show; the others are counted, never listed
 _RANK = {BASE: 0, AGENT: 1, STARTER: 2}                          # built-ins first, then what an agent made here, then the shipped examples
 RULES_SHOWN = 12                                                 # the rules of a skill an item carries; `rule_count` is the whole number
@@ -187,6 +188,8 @@ def _workflow_skill(note: Note) -> dict[str, Any]:
             "from_source": _text(source.get("source")) if source.get("kind") == "internet" else None,
             "need": _text(source.get("need")) if source.get("kind") == "written" else None,      # the need it was written for, in the planner's own words
             "test_command": str(view["test_command"])[:_SKILL_TEXT_MAX] if view.get("ready") is True and isinstance(view.get("test_command"), str) else None,
+            "waiting": str(view["waiting"])[:_SKILL_TEXT_MAX] if view.get("status") == "provisional" and isinstance(view.get("waiting"), str) else None,
+            "version_used": int(view.get("version_used") or 0), "version_passed": int(view.get("version_passed") or 0),
             "why": _text(view.get("why")) if view.get("status") == "dropped" else None}
 
 

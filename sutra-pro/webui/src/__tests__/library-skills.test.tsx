@@ -13,7 +13,8 @@ describe('Skills tab', () => {
     await mountLibrary('/library?tab=skills', { [S]: libraryPage('skill', [], 0, 0, 12) })
     expect(await screen.findByText('No skills yet.')).toBeInTheDocument()
     expect(screen.getByText('A skill appears here when a run writes one for its builders, or takes one from a source you listed.')).toBeInTheDocument()
-    expect(screen.getByText('Turn on Workflow skills in a team’s settings to let its runs do that.')).toBeInTheDocument()
+    expect(screen.getByText('Turn on Workflow skills in the engine settings, for every team or for one, to let its runs do that.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Open the engine settings' })).toHaveAttribute('href', '/settings?group=engine')
     expect(document.querySelectorAll('.card')).toHaveLength(0)
     expect(screen.queryByText('Money movement')).toBeNull()
     expect(screen.queryByText('Product build')).toBeNull()
@@ -83,7 +84,7 @@ describe('Skills tab', () => {
     expect(card(3).querySelector('.pill')?.textContent).toBe('Skill')
   })
 
-  it('has the same closed "How the library works" explainer as Templates, with the line about skills', async () => {
+  it('has a closed "How the library works" explainer with the skills’ own steps, in the order a run follows (round 3 F6)', async () => {
     await mountLibrary('/library?tab=skills', { [S]: libraryPage('skill', [], 0, 0, 12) })
     const head = await screen.findByRole('button', { name: 'How the library works' })
     expect(head).toHaveAttribute('aria-expanded', 'false')
@@ -91,9 +92,12 @@ describe('Skills tab', () => {
     fireEvent.click(head)
     const panel = screen.getByRole('region', { name: 'How the library works' })
     expect(panel.querySelectorAll('.lib-step')).toHaveLength(3)
+    expect([...panel.querySelectorAll('.lib-how-text b')].map((b) => b.textContent)).toEqual(['Reuse', 'Find', 'Write'])
+    expect(panel.textContent).toContain('A text close to an existing skill becomes that skill’s next version.')
+    expect(panel.textContent).not.toContain('generic base')
     expect([...panel.querySelectorAll('.lib-how-tag')].map((p) => p.textContent)).toEqual([
-      'A skill is what a builder reads before it works. When a part of a run needs know-how, the run’s planner picks a skill that fits, takes one from a source you listed, or writes one, and the part’s “Runs on” row names it. Each skill is on trial until it does better than a build without it. You start that test, because it spends model calls.',
-      'Templates and skills fill the library the same way \u2014 reuse first, create last.',
+      'A skill is what a builder reads before it works. A part’s “Runs on” row names the skills its builder read.',
+      'A new skill is on trial until it does better than a build without it. You start that test, because it spends model calls.',
     ])
   })
 
@@ -219,7 +223,9 @@ describe('Skills tab: a workflow skill is shown with where it stands and its rec
     expect(head).toHaveAttribute('aria-expanded', 'false')
     expect(card.querySelector('code')).toBeNull()
     fireEvent.click(head)
-    expect(within(card).getByText('One build with it, one without. It stays only if it does better. The test spends model calls, so you start it, from a terminal:')).toBeInTheDocument()
+    expect(within(card).getByText('One build with it, one without. It stays only if it does better. The test spends model calls, so you start it: copy the command and run it in a terminal.')).toBeInTheDocument()
+    const copy = within(card).getByRole('button', { name: /Copy the command/ })
+    expect(copy.compareDocumentPosition(card.querySelector('code') as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(card.querySelector('code')?.textContent).toBe(command)
     expect(within(card).getByRole('button', { name: /Copy the command/ })).toBeInTheDocument()
     fireEvent.click(within(cardOf('skill-2')).getByRole('button', { name: 'Ready for its test: how to start it' }))
@@ -248,5 +254,31 @@ describe('Skills tab: a workflow skill is shown with where it stands and its rec
       expect(within(cardOf(name)).getByText('No rules are listed on this skill.')).toBeInTheDocument()
       expect(within(cardOf(name)).queryByText('On trial')).toBeNull()
     }
+  })
+})
+
+
+describe('Skills tab: the arrival from a part, the waiting reason and the version (round 3)', () => {
+  const trial = (n: number, over: Record<string, unknown> = {}): Record<string, unknown> =>
+    wireSkill(n, 0, { title: `skill-${n}`, path: `library/workflow-skills/skill-${n}.md`, functions: [], version: 2, description: 'd. Use when x.', status: 'provisional', used: 3, passed: 2, version_used: 1, version_passed: 1, ready: false, ...over })
+  const E = 'GET /api/vault/library?kind=skill&q=skill-1&offset=0&limit=12'
+
+  it('opened from a part that used version 1 of a skill now at version 2: says so, links to version 1, and offers all skills', async () => {
+    await mountLibrary('/library?tab=skills&entry=skill-1%401', { [E]: libraryPage('skill', [trial(1, { waiting: 'It needs one build to keep its folder whole.' })], 1, 0, 12, { agent: 1 }) })
+    const card = (await screen.findByText('skill-1')).closest('.card') as HTMLElement
+    expect(card).toHaveAttribute('aria-current', 'true')
+    expect(within(card).getByText(/The run you came from used version 1\. This card shows version 2\./)).toBeInTheDocument()
+    expect(within(card).getByRole('link', { name: 'Read version 1' })).toHaveAttribute('href', '/vault?note=library%2Fworkflow-skills%2Fskill-1%2Fv1.md')
+    expect(screen.getByText(/Showing the skill skill-1, as a part’s “Runs on” row named it\./)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'All skills' }))
+    expect(where()).toBe('/library?tab=skills')
+  })
+
+  it('says what a skill on trial still needs, and what the version shown did on its own', async () => {
+    await mountLibrary('/library?tab=skills', { [S]: libraryPage('skill', [trial(1, { waiting: 'It needs 1 more build to use it before it can be tested.' })], 1, 0, 12, { agent: 1 }) })
+    const card = (await screen.findByText('skill-1')).closest('.card') as HTMLElement
+    expect(within(card).getByText(/It needs 1 more build to use it before it can be tested\./)).toBeInTheDocument()
+    expect(within(card).getByText('3 builds used it. 2 passed their checks. This version: 1 build, 1 passed.')).toBeInTheDocument()
+    expect(card.querySelector('.reuse')).toBeNull()
   })
 })

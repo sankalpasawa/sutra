@@ -219,6 +219,15 @@ def find_replay(rec: dict, lib: Optional[str] = None) -> Optional[dict]:
     return None
 
 
+def version_view(name: object, version: int, lib: Optional[str] = None) -> Optional[dict]:
+    """An earlier version of a skill as a note shows it: its own text and hash, and where the skill stands now. None when it is not
+    an earlier version or its text is not the recorded one."""
+    rec = read(name, lib)
+    if rec is None or not isinstance(version, int) or not 1 <= version < rec["version"] or _text_of(rec, version, lib) is None:
+        return None
+    return {"name": rec["name"], "version": version, "newest": rec["version"], "status": rec["status"], "old": True}
+
+
 def runnable(replay: dict) -> bool:
     """A replay a test can build again: the folder as it stood was kept whole, and its builder had tools."""
     tools = replay.get("tools")
@@ -231,9 +240,26 @@ def view(name: object, lib: Optional[str] = None, cfg: Optional[dict] = None) ->
     if rec is None:
         return None
     e = _entry(rec, None) or {}
+    c, cfg = counts(rec, lib), cfg or settings(lib)
+    mine = [u for u in uses(rec["name"], lib) if u.get("version") == rec["version"]]
+    is_ready = ready(rec, lib, cfg)
     return {"name": rec["name"], "description": rec.get("description", ""), "status": rec["status"], "version": rec["version"],
-            **counts(rec, lib), "ready": ready(rec, lib, cfg), "source": e.get("source"), "made_by": (rec["versions"][0] or {}).get("made_by"),
+            **c, "version_used": len(mine), "version_passed": sum(1 for u in mine if u.get("passed") is True),
+            "ready": is_ready, "waiting": None if is_ready or rec["status"] != PROVISIONAL else waiting(rec, c, lib, cfg),
+            "source": e.get("source"), "made_by": (rec["versions"][0] or {}).get("made_by"),
             "at": e.get("at"), "made_at": (rec["versions"][0] or {}).get("at"), "why": rec.get("why"), "test": rec.get("test")}
+
+
+def waiting(rec: dict, c: Dict[str, int], lib: Optional[str], cfg: dict) -> str:
+    """Why a skill on trial is not ready for its test, in plain words: what it still needs."""
+    need = int((cfg.get("promotion") or {}).get("ready_after_uses", 2))
+    if c["used"] < need:
+        left = need - c["used"]
+        return f"It needs {left} more build{'s' if left != 1 else ''} to use it before it can be tested."
+    if c["passed"] < 1:
+        return "It needs one build that used it to pass its checks before it can be tested."
+    return ("No build that used it kept its folder whole for a test (a build with tools keeps one; a folder over the size limit, "
+            "one with a secret file, or an old one does not). The next build with tools that uses it makes it ready.")
 
 
 def _replay_dir(rid: str, lib: Optional[str]) -> str:

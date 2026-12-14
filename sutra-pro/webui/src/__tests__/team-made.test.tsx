@@ -191,8 +191,8 @@ describe('opening a part or a thing the team made', () => {
     const drawer = await screen.findByRole('dialog', { name: 'Hero copy' })
     const line = (await within(drawer).findByRole('link', { name: 'paged-services' })).closest('p') as HTMLElement
     expect(line.textContent).toBe('Skills: paged-services v2, on trial, slack-message-format v1, proven, by hand')
-    expect(within(line).getByRole('link', { name: 'paged-services' })).toHaveAttribute('href', '/library?tab=skills&entry=paged-services')
-    expect(within(line).getByRole('link', { name: 'slack-message-format' })).toHaveAttribute('href', '/library?tab=skills&entry=slack-message-format')
+    expect(within(line).getByRole('link', { name: 'paged-services' })).toHaveAttribute('href', '/library?entry=paged-services%402&tab=skills')
+    expect(within(line).getByRole('link', { name: 'slack-message-format' })).toHaveAttribute('href', '/library?entry=slack-message-format%401&tab=skills')
     expect(within(line).getAllByRole('link')).toHaveLength(2)
   })
 

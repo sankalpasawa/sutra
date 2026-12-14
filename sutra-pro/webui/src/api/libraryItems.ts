@@ -83,6 +83,11 @@ export interface SkillTrial {
   need: string | null
   /** Why a dropped skill was dropped, in the server's words; null for one that is not dropped. */
   why: string | null
+  /** Why a skill on trial is not ready for its test yet, in the server's words; null when it is ready or not on trial. */
+  waiting: string | null
+  /** How many builds used the version shown, and how many of those passed (the totals above count the whole trial). */
+  versionUsed: number
+  versionPassed: number
   /** The command that starts a ready skill's test on this computer (the server names the data folder); null when it is not ready or the server sent none. */
   testCommand: string | null
 }
@@ -185,6 +190,9 @@ interface WireItem {
   need?: unknown
   why?: unknown
   test_command?: unknown
+  waiting?: unknown
+  version_used?: unknown
+  version_passed?: unknown
 }
 interface WirePage {
   items?: unknown
@@ -282,6 +290,9 @@ function trialOf(raw: WireItem): SkillTrial | null {
     need: from === 'written' ? text(raw.need) || null : null,
     why: dropped ? text(raw.why) || null : null,
     testCommand: raw.ready === true && !dropped ? text(raw.test_command) || null : null,
+    waiting: raw.status === 'provisional' && raw.ready !== true ? text(raw.waiting) || null : null,
+    versionUsed: Math.min(whole(raw.version_used, used), used),
+    versionPassed: Math.min(whole(raw.version_passed, 0), whole(raw.version_used, used)),
   }
 }
 
