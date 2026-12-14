@@ -189,8 +189,9 @@ class _Builder:
         self._workflow_skills()
 
     def _workflow_skills(self) -> None:
-        """D638: the workflow skills the engine keeps under `library/skills/` (`engine/wf_skills.py`), each on trial or proven, with its record. One is an agent's when its
-        first version names the run that wrote or took it; a dropped one is not listed, and a name a practice pack has stays the pack's."""
+        """D638: the workflow skills the engine keeps under `library/skills/` (`engine/wf_skills.py`), each on trial, proven or dropped, with its record. One is an agent's
+        when its first version names the run that wrote or took it; a dropped one is listed with why it was dropped (no builder is given it any more); a name a practice
+        pack has stays the pack's, and a skill whose text is no longer the recorded version is not listed."""
         from sutra_app.engine import wf_skills
         lib = safe_child(self.data_root, "library")
         if lib is None or not os.path.isdir(lib):
@@ -205,8 +206,7 @@ class _Builder:
             try:
                 view = wf_skills.view(name, lib)
                 path = os.path.join(lib, "skills", name, f"v{(view or {}).get('version')}", wf_skills.FILE)
-                if view is None or view["status"] == wf_skills.DROPPED or note_id in taken or not valid_note_id(note_id) or os.path.islink(path) \
-                        or wf_skills.handout(name, lib) is None:
+                if view is None or note_id in taken or not valid_note_id(note_id) or os.path.islink(path) or wf_skills.text(name, None, lib) is None:
                     continue
                 made = view.get("made_by") if isinstance(view.get("made_by"), dict) else {}
                 run = made.get("run") if isinstance(made.get("run"), str) and made.get("run") else None

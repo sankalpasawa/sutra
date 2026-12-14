@@ -183,7 +183,8 @@ def _workflow_skill(note: Note) -> dict[str, Any]:
         return {}
     source = view.get("source") if isinstance(view.get("source"), dict) else {}
     return {"description": str(view.get("description") or "").strip()[:_SKILL_TEXT_MAX], "status": view.get("status"), "used": int(view.get("used") or 0), "passed": int(view.get("passed") or 0),
-            "ready": view.get("ready") is True, "from": source.get("kind") if source.get("kind") in ("written", "internet", "rewrite") else None}
+            "ready": view.get("ready") is True, "from": source.get("kind") if source.get("kind") in ("written", "internet", "rewrite") else None,
+            "why": _text(view.get("why")) if view.get("status") == "dropped" else None}
 
 
 def _sort_key(note: Note) -> tuple[int, str, str, str]:

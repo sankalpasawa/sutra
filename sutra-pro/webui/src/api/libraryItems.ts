@@ -62,8 +62,8 @@ export interface LibrarySkillRule {
   text: string
 }
 
-/** Where a workflow skill stands: on trial (`provisional`) until a with/without test proves it (`proven`). */
-export type SkillStatus = 'provisional' | 'proven'
+/** Where a workflow skill stands: on trial (`provisional`) until a with/without test proves it (`proven`), or `dropped`: no builder is given it any more. */
+export type SkillStatus = 'provisional' | 'proven' | 'dropped'
 
 /** What a workflow skill (D638) carries besides its name: when to use it, where it stands and its record. */
 export interface SkillTrial {
@@ -77,6 +77,8 @@ export interface SkillTrial {
   ready: boolean
   /** How its newest version came to be: written for a need, taken from a listed source, or corrected from a builder's notes. */
   from: 'written' | 'internet' | 'rewrite' | null
+  /** Why a dropped skill was dropped, in the server's words; null for one that is not dropped. */
+  why: string | null
 }
 
 export interface LibrarySkill {
@@ -173,6 +175,7 @@ interface WireItem {
   passed?: unknown
   ready?: unknown
   from?: unknown
+  why?: unknown
 }
 interface WirePage {
   items?: unknown
@@ -253,12 +256,21 @@ export function mapSkill(raw: WireItem): LibrarySkill | null {
   }
 }
 
-/** A workflow skill's standing, only when the server sent one of the two it lists: a skill of rules, or an unknown status, has none. */
+/** A workflow skill's standing, only when the server sent one of the three it lists: a skill of rules, or an unknown status, has none. */
 function trialOf(raw: WireItem): SkillTrial | null {
-  if (raw.status !== 'provisional' && raw.status !== 'proven') return null
+  if (raw.status !== 'provisional' && raw.status !== 'proven' && raw.status !== 'dropped') return null
   const from = raw.from === 'written' || raw.from === 'internet' || raw.from === 'rewrite' ? raw.from : null
   const used = whole(raw.used, 0)
-  return { status: raw.status, description: text(raw.description), used, passed: Math.min(whole(raw.passed, 0), used), ready: raw.ready === true, from }
+  const dropped = raw.status === 'dropped'
+  return {
+    status: raw.status,
+    description: text(raw.description),
+    used,
+    passed: Math.min(whole(raw.passed, 0), used),
+    ready: raw.ready === true && !dropped,
+    from,
+    why: dropped ? text(raw.why) || null : null,
+  }
 }
 
 function mapPage<T>(raw: WirePage, fromItem: (r: WireItem) => T | null, asked: { offset: number; limit: number }, filter: string): LibraryPage<T> {

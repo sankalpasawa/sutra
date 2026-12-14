@@ -39,6 +39,13 @@ export function recordLine(t: SkillTrial): string {
   return `Used ${t.used} time${t.used === 1 ? '' : 's'}, passed ${t.passed}`
 }
 
+/** The pill of each standing: its word, its colour and what it means. */
+const STANDING: Record<SkillTrial['status'], { word: string; pill: string; title: string }> = {
+  provisional: { word: 'On trial', pill: 'pill-amber', title: 'It is used, and is on trial until a test proves it.' },
+  proven: { word: 'Proven', pill: 'pill-passed', title: 'It won a test against building without it.' },
+  dropped: { word: 'Dropped', pill: 'pill-neutral', title: 'No builder is given it any more.' },
+}
+
 const FROM_WORDS: Record<NonNullable<SkillTrial['from']>, string> = {
   written: 'Written for a need',
   internet: 'Taken from a listed source',
@@ -49,14 +56,12 @@ const FROM_WORDS: Record<NonNullable<SkillTrial['from']>, string> = {
 function TrialCard({ s, t, selected }: { s: LibrarySkill; t: SkillTrial; selected: boolean }): ReactElement {
   const ref = useEntryFocus(selected)
   const proven = t.status === 'proven'
+  const stand = STANDING[t.status]
   return (
     <article className="card" ref={ref} tabIndex={selected ? -1 : undefined} aria-current={selected ? 'true' : undefined}>
       <div className="crow">
-        <span
-          className={`pill ${proven ? 'pill-passed' : 'pill-amber'}`}
-          title={proven ? 'It won a test against building without it.' : 'It is used, and is on trial until a test proves it.'}
-        >
-          {proven ? 'Proven' : 'On trial'}
+        <span className={`pill ${stand.pill}`} title={stand.title}>
+          {stand.word}
         </span>
         {s.version && <span className="ver">{s.version}</span>}
       </div>
@@ -77,6 +82,12 @@ function TrialCard({ s, t, selected }: { s: LibrarySkill; t: SkillTrial; selecte
           <div className="rule">
             <span className="rule-tag ask">source</span>
             <span className="rule-text">{FROM_WORDS[t.from]}</span>
+          </div>
+        )}
+        {t.status === 'dropped' && (
+          <div className="rule">
+            <span className="rule-tag never">dropped</span>
+            <span className="rule-text">{t.why ? `Because ${t.why}.` : 'No builder is given it any more.'}</span>
           </div>
         )}
         {t.ready && !proven && <div className="rule-more">Ready to test: it has been used enough to try it against building without it.</div>}

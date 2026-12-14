@@ -192,9 +192,20 @@ describe('Skills tab: a workflow skill is shown with where it stands and its rec
     expect(within(cardOf('skill-1')).getByText('Ready to test: it has been used enough to try it against building without it.')).toBeInTheDocument()
   })
 
+  it('a dropped skill says so and why, and is never called ready to test', async () => {
+    await mountLibrary('/library?tab=skills', {
+      [S]: libraryPage('skill', [trial(1, { status: 'dropped', used: 3, passed: 0, ready: true, why: 'it failed 3 uses and passed none' }), trial(2, { status: 'dropped' })], 2, 0, 12, { agent: 2 }),
+    })
+    await screen.findByText('skill-1')
+    expect(within(cardOf('skill-1')).getByText('Dropped')).toHaveClass('pill', 'pill-neutral')
+    expect(within(cardOf('skill-1')).getByText('Because it failed 3 uses and passed none.')).toBeInTheDocument()
+    expect(within(cardOf('skill-1')).queryByText(/Ready to test/)).toBeNull()
+    expect(within(cardOf('skill-2')).getByText('No builder is given it any more.')).toBeInTheDocument()
+  })
+
   it('never shows more passes than uses, and a status it does not know is no trial: the skill is drawn as a skill of rules', async () => {
     await mountLibrary('/library?tab=skills', {
-      [S]: libraryPage('skill', [trial(1, { used: 2, passed: 9 }), trial(2, { status: 'dropped' }), trial(3, { status: undefined })], 3, 0, 12, { agent: 3 }),
+      [S]: libraryPage('skill', [trial(1, { used: 2, passed: 9 }), trial(2, { status: 'retired' }), trial(3, { status: undefined })], 3, 0, 12, { agent: 3 }),
     })
     await screen.findByText('skill-1')
     expect(within(cardOf('skill-1')).getByText('Used 2 times, passed 2')).toBeInTheDocument()

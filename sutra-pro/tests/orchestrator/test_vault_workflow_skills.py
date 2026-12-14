@@ -1,5 +1,5 @@
 """D638: the Library's Skills tab lists the workflow skills the engine keeps under `library/skills/` (`engine/wf_skills.py`): each with when to use it, whether it is on
-trial or proven, its version and its record. A dropped skill, a skill no run made and a skill whose text was changed on disk are not listed."""
+trial, proven or dropped (and then why), its version and its record. A skill no run made and a skill whose text was changed on disk are not listed."""
 import time
 from pathlib import Path
 
@@ -35,14 +35,15 @@ def test_a_workflow_skill_is_listed_with_its_status_and_its_record(lib):  # noqa
     assert "Ask for the next page with the token" in doc["content"], "its text opens like any note"
 
 
-def test_a_proven_skill_says_so_and_a_dropped_one_is_not_listed(lib):  # noqa: F811
+def test_a_proven_skill_says_so_and_a_dropped_one_says_why(lib):  # noqa: F811
     client, data, _ = lib
     store = str(Path(data) / "library")
     wf_skills.save("paged-services", DESC, BODY, made_by=MADE, lib=store)
     wf_skills.promote("paged-services", {"winner": "skill", "version": 1}, lib=store)
     wf_skills.save("python-start-file", "How to write a start file for a Python package. Use when a scheduler starts it.", BODY, made_by=MADE, lib=store)
     wf_skills.drop("python-start-file", "it did no better than no skill", lib=store)
-    assert [(i["title"], i["status"]) for i in skills(client)["items"]] == [("paged-services", "proven")]
+    assert [(i["title"], i["status"], i["why"]) for i in skills(client)["items"]] == [
+        ("paged-services", "proven", None), ("python-start-file", "dropped", "it did no better than no skill")]
 
 
 def test_a_skill_no_run_made_or_whose_text_was_changed_is_not_listed(lib):  # noqa: F811
