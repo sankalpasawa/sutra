@@ -26,6 +26,7 @@ import random
 import shutil
 import sys
 import time
+import uuid
 from typing import Any, Callable, Dict, List, Optional
 
 from . import wf_skills as S
@@ -42,21 +43,25 @@ def find_replay(rec: dict, lib: Optional[str] = None) -> Optional[dict]:
     return S.find_replay(rec, lib)
 
 
-def run_checks(checks: List[dict], folder: str, types: List[str]) -> Dict[str, int]:
-    """{"passed", "failed", "not_run"} of a workflow's checks on a folder: only the types code can run on a bare folder
-    (`promotion.check_types`); every other check is not run and decides nothing."""
-    out = {"passed": 0, "failed": 0, "not_run": 0}
-    runnable = [c for c in checks or [] if isinstance(c, dict) and c.get("type") in set(types or ())]
-    out["not_run"] = len([c for c in checks or [] if isinstance(c, dict)]) - len(runnable)
-    if runnable:
-        from . import j2
-        for c in runnable:
-            try:
-                ok = j2.run_check(c, folder, "").get("pass") is True
-            except Exception:      # noqa: BLE001  (a check that cannot run decides nothing)
-                out["not_run"] += 1
-                continue
-            out["passed" if ok else "failed"] += 1
+def run_checks(checks: List[dict], folder: str, types: List[str]) -> Dict[str, Any]:
+    """{"passed", "failed", "not_run", "ran"} of a workflow's checks on a folder: only the types code can run on a bare folder
+    (`promotion.check_types`); every other check is not run and decides nothing. `ran` lists the checks that ran, by their place."""
+    out = {"passed": 0, "failed": 0, "not_run": 0, "ran": []}  # type: Dict[str, Any]
+    allowed = set(types or ())
+    for k, c in enumerate(checks or []):
+        if not isinstance(c, dict):
+            continue
+        if c.get("type") not in allowed:
+            out["not_run"] += 1
+            continue
+        try:
+            from . import j2
+            ok = j2.run_check(c, folder, "").get("pass") is True
+        except Exception:      # noqa: BLE001  (a check that cannot run decides nothing)
+            out["not_run"] += 1
+            continue
+        out["passed" if ok else "failed"] += 1
+        out["ran"].append(k)
     return out
 
 
@@ -88,7 +93,7 @@ def gather(folder: str, limit: int, before: Optional[str] = None) -> str:
     parts, left = [], int(limit)
     for rel in changed(folder, before):
         p = os.path.join(folder, rel)
-        name = rel.replace(os.sep, "/")
+        name = rel.replace(os.sep, "/") if S.clean(rel) is not None else "(a file whose name the cleaning check held back)"
         try:
             with open(p, encoding="utf-8") as f:
                 text = f.read()
@@ -105,6 +110,11 @@ def gather(folder: str, limit: int, before: Optional[str] = None) -> str:
 
 
 def judge_task(workflow: dict, a: str, b: str) -> str:
+    """The judge's task. The workflow is sent only through the cleaning check: a field it refuses is held back."""
+    shown = {k: v for k, v in (workflow or {}).items() if S.clean(json.dumps(v, ensure_ascii=False)) is not None}
+    if len(shown) < len(workflow or {}):
+        shown["held_back"] = "fields the cleaning check refused are left out"
+    workflow = shown
     return ("Two builders were given the same workflow. Read what each wrote and say which result meets the workflow better: its "
             "purpose, its outputs, what its atoms ask. Judge only what is written; a longer result is not a better one. Answer "
             "\"same\" when neither is clearly better."
@@ -114,7 +124,8 @@ def judge_task(workflow: dict, a: str, b: str) -> str:
 def decide(with_skill: Dict[str, int], without: Dict[str, int], pick: Optional[str]) -> str:
     """One trial's winner. When both arms ran the same checks, fewer failed checks wins. Otherwise the judge's pick decides: "skill" or
     "baseline", "same" for a tie, and anything else (no answer, an answer that is not one of the three) makes the trial incomplete."""
-    if with_skill["not_run"] == without["not_run"] and with_skill["failed"] != without["failed"]:
+    same = with_skill.get("ran", with_skill["not_run"]) == without.get("ran", without["not_run"])      # the very same checks ran on both
+    if same and with_skill["failed"] != without["failed"]:
         return SKILL if with_skill["failed"] < without["failed"] else BASELINE
     if pick in (SKILL, BASELINE):
         return pick
@@ -138,7 +149,7 @@ def promote(name: object, lib: Optional[str] = None, cfg: Optional[dict] = None,
     cfg = cfg or S.settings(lib)
     c = cfg.get("promotion") or {}
     rec = S.read(name, lib)
-    h = S.handout(name, lib) if rec else None
+    h = S.handout_of(rec, lib) if rec else None      # one read of the record: the version tested is the text given
     if rec is None or h is None:
         return {"ok": False, "why": "there is no such skill to hand out"}
     if rec["status"] != S.PROVISIONAL:
@@ -150,7 +161,9 @@ def promote(name: object, lib: Optional[str] = None, cfg: Optional[dict] = None,
     if build is None or judge is None:
         return {"ok": False, "why": "no model is set up for the test"}
     rng, stamp = rng or random.Random(), int(now if now is not None else time.time())
-    base = os.path.join(S.root(lib), "_tests", f"{rec['name']}-v{rec['version']}-{stamp}")
+    base = os.path.join(S.root(lib), "_tests", f"{rec['name']}-v{rec['version']}-{stamp}-{uuid.uuid4().hex[:6]}")      # two tests never share a folder
+    others = [x for x in replay.get("skills") or [] if isinstance(x, dict) and x.get("name") != rec["name"]]      # the build's other skills: in both arms
+    place = next((i for i, x in enumerate(replay.get("skills") or []) if isinstance(x, dict) and x.get("name") == rec["name"]), len(others))
     trials, winners = [], []
     for t in range(1, max(int(c.get("trials", 1)), 1) + 1):
         arms = [SKILL, BASELINE]
@@ -163,7 +176,8 @@ def promote(name: object, lib: Optional[str] = None, cfg: Optional[dict] = None,
             else:
                 os.makedirs(folder)
             log(f"trial {t}: building result {letter.upper()}")
-            build(replay["task"] + (S.brief_block([h]) if arm == SKILL else ""), folder, replay.get("tools"), base)
+            given = others[:place] + [h] + others[place:] if arm == SKILL else others
+            build(replay["task"] + S.brief_block(given), folder, replay.get("tools"), base)
             shutil.rmtree(os.path.join(folder, ".claude"), ignore_errors=True)
             folders[arm], checks[arm] = folder, run_checks(replay.get("checks") or [], folder, c.get("check_types") or [])
         half = int(c.get("judge_max_chars", 12000)) // 2

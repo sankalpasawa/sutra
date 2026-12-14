@@ -159,9 +159,15 @@ def handout(name: object, lib: Optional[str] = None) -> Optional[dict]:
     """What a builder may be given of a skill: {"name", "version", "status", "description", "body", "sha"} of its newest
     version, or None for a skill that is missing, dropped, or whose text is not the recorded one. Nothing else hands a skill out."""
     rec = read(name, lib)
-    if rec is None or rec["status"] == DROPPED:
+    return handout_of(rec, lib) if rec is not None else None
+
+
+def handout_of(rec: dict, lib: Optional[str] = None) -> Optional[dict]:
+    """The handout of THIS record (read once by the caller): its status, version and text agree. None for a dropped skill or a text
+    that is not the recorded one."""
+    if rec["status"] == DROPPED:
         return None
-    s = _text_of(rec, None, lib)      # one read of the record: status, version and text agree
+    s = _text_of(rec, None, lib)
     if s is None:
         return None
     meta, body = parse(s)

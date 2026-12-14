@@ -283,3 +283,41 @@ def test_a_build_without_tools_keeps_no_replay(j2ft, tmp_path, monkeypatch, on):
     wf_skills_run.assign(run, [w])
     out = wf_skills_run.brief(run, w, "TASK", {"cwd": str(tmp_path), "max_files": 5})
     assert BODY.strip() in out and wf_skills_run.record(run, "W-1")["replay"] is None
+
+
+
+def test_a_source_pick_goes_only_to_the_need_it_was_named_for(j2ft, tmp_path, monkeypatch, on):
+    """Round 2 F5: the reply leaves the first need open and covers the second; the first stays open."""
+    src = tmp_path / "source" / "caption-review"
+    src.mkdir(parents=True)
+    (src / "SKILL.md").write_text(wf_skills.render("caption-review", "How to review captions. Use when a builder writes captions.", BODY), encoding="utf-8")
+    os.makedirs(wf_skills.root(), exist_ok=True)
+    (Path(wf_skills.root()) / "settings.json").write_text(json.dumps({"sources": [{"name": "local", "kind": "folder", "path": str(tmp_path / "source")}],
+                                                                       "draft": {"enabled": False}}), encoding="utf-8")
+    two = {"say": "s", "workflows": [{"id": "W-1", "needs": [{"need": "validate dates", "skill": None}, {"need": "order captions", "skill": None}]}]}
+    picked = {"say": "s", "workflows": [{"id": "W-1", "needs": [{"need": "validate dates", "skill": None}, {"need": "order captions", "skill": "caption-review"}]}]}
+    run, w, prompts, asked = a_run(j2ft, tmp_path, monkeypatch, adaptation={"assign": [two, picked]})
+    wf_skills_run.assign(run, [w])
+    rec = wf_skills_run.record(run, "W-1")
+    assert [(g["need"], g["name"]) for g in rec["skills"]] == [("order captions", "caption-review")] and rec["unmet"] == ["validate dates"]
+
+
+def test_runs_on_names_what_the_builder_was_given(j2ft, tmp_path, monkeypatch, on):
+    """Round 2 F11: v2 arrives after registration; then the skill is dropped."""
+    wf_skills.save("paged-services", DESC, BODY)
+    run, w, prompts, asked = a_run(j2ft, tmp_path, monkeypatch, adaptation={"assign": pick("paged-services")})
+    wf_skills_run.assign(run, [w])
+    wf_skills.save("paged-services", DESC, BODY + "- Another.\n")
+    wf_skills_run.brief(run, w, "TASK", {"tools": ["Write"], "cwd": str(tmp_path)})
+    assert w["how"]["skills"] == ["paged-services v2 (provisional)"]
+    wf_skills.drop("paged-services", "x")
+    wf_skills_run.brief(run, w, "TASK", {"tools": ["Write"], "cwd": str(tmp_path)})
+    assert w["how"]["skills"] == []
+
+
+def test_a_need_the_cleaning_check_refuses_is_held_back(j2ft, tmp_path, monkeypatch, on):
+    """Round 2 F4."""
+    wf_skills.save("paged-services", DESC, BODY)
+    run, w, prompts, asked = a_run(j2ft, tmp_path, monkeypatch, adaptation={"assign": pick("paged-services", need="ask someone@realcompany.io how to page")})
+    wf_skills_run.assign(run, [w])
+    assert wf_skills_run.record(run, "W-1")["skills"][0]["need"] == wf_skills_run.HELD

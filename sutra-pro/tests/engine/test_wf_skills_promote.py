@@ -72,7 +72,7 @@ def test_a_skill_whose_arm_passes_more_checks_is_promoted_whatever_the_judge_say
     res = run(builder("skill"), judge_for("baseline"))
     assert (res["ok"], res["winner"], res["status"]) == (True, "skill", "proven")
     trial, = res["test"]["trials"]
-    assert trial["checks"] == {"skill": {"passed": 1, "failed": 0, "not_run": 1}, "baseline": {"passed": 0, "failed": 1, "not_run": 1}}
+    assert trial["checks"] == {"skill": {"passed": 1, "failed": 0, "not_run": 1, "ran": [0]}, "baseline": {"passed": 0, "failed": 1, "not_run": 1, "ran": [0]}}
     rec = S.read("paged-services")
     assert rec["status"] == "proven" and rec["test"]["winner"] == "skill" and rec["test"]["version"] == 1 and rec["test"]["replay"] == used
 
@@ -175,8 +175,8 @@ def test_only_the_checks_code_can_run_on_a_bare_folder_count(tmp_path):
     (tmp_path / "notes").mkdir()
     (tmp_path / "notes" / "list.md").write_text("x", encoding="utf-8")
     checks = [CHECK, {**CHECK, "target": "notes/missing.md"}, {"type": "test-passed", "target": "tests"}, "junk"]
-    assert P.run_checks(checks, str(tmp_path), ["file-exists"]) == {"passed": 1, "failed": 1, "not_run": 1}
-    assert P.run_checks(checks, str(tmp_path), []) == {"passed": 0, "failed": 0, "not_run": 3}
+    assert P.run_checks(checks, str(tmp_path), ["file-exists"]) == {"passed": 1, "failed": 1, "not_run": 1, "ran": [0, 1]}
+    assert P.run_checks(checks, str(tmp_path), []) == {"passed": 0, "failed": 0, "not_run": 3, "ran": []}
 
 
 def test_what_the_judge_reads_is_cut_to_the_limit(tmp_path):
@@ -229,7 +229,7 @@ def test_only_the_newest_tests_folders_are_kept(used, lib):
     (Path(S.root()) / "settings.json").write_text(json.dumps({"promotion": {"tie": "keep", "keep_tests": 2}}), encoding="utf-8")
     for n in range(4):
         P.promote("paged-services", build=builder("both"), judge=judge_for(None), rng=random.Random(n), now=5000 + n, log=lambda s: None)
-    kept = sorted(p.name for p in (Path(S.root()) / "_tests").iterdir())
+    kept = sorted(p.name.rsplit("-", 1)[0] for p in (Path(S.root()) / "_tests").iterdir())
     assert kept == ["paged-services-v1-5002", "paged-services-v1-5003"]
 
 
@@ -283,3 +283,43 @@ def test_no_test_runs_on_a_replay_that_is_not_whole(lib, tmp_path):
     S.record_use("paged-services", 1, True, replay=rid)
     res = P.promote("paged-services", build=lambda *a: 1 / 0, judge=lambda *a: 1 / 0, log=lambda s: None)
     assert res["ok"] is False and "kept whole" in res["why"]
+
+
+
+def test_the_other_skills_of_the_build_are_in_both_arms(used, lib):
+    """Round 2 F2: the build had a second skill; both arms get it, only one gets the tested skill."""
+    rep = Path(S.read_replay(used)["before"]).parent / "replay.json"
+    data = json.loads(rep.read_text(encoding="utf-8"))
+    data["skills"] = [{"name": "co-skill", "version": 1, "status": "proven", "description": "d", "body": "CO-SKILL-BODY", "sha": "x"},
+                      {"name": "paged-services", "version": 1, "status": "provisional", "description": DESC, "body": BODY, "sha": "y"}]
+    rep.write_text(json.dumps(data), encoding="utf-8")
+    seen = []
+
+    def build(task, folder, tools, root):
+        seen.append(("CO-SKILL-BODY" in task, "--- SKILL paged-services" in task))
+        builder("both")(task, folder, tools, root)
+    run(build, judge_for(None))
+    assert sorted(seen) == [(True, False), (True, True)]
+
+
+def test_different_checks_never_overrule_the_judge(tmp_path):
+    """Round 2 F10: each arm ran a different check: the judge decides."""
+    a = {"passed": 1, "failed": 0, "not_run": 1, "ran": [0]}
+    b = {"passed": 0, "failed": 1, "not_run": 1, "ran": [1]}
+    assert P.decide(a, b, "baseline") == "baseline"
+    assert P.decide(a, {**b, "ran": [0]}, "baseline") == "skill"
+
+
+def test_the_judge_never_reads_a_field_or_a_file_name_the_cleaning_check_refuses(used, lib):
+    """Round 2 F4."""
+    rep = Path(S.read_replay(used)["before"]).parent / "replay.json"
+    data = json.loads(rep.read_text(encoding="utf-8"))
+    data["workflow"] = {**data["workflow"], "purpose": "mail someone@realcompany.io the list"}
+    rep.write_text(json.dumps(data), encoding="utf-8")
+    tasks = []
+
+    def build(task, folder, tools, root):
+        builder("both")(task, folder, tools, root)
+        Path(folder, "someone@realcompany.io.md").write_text("x\n", encoding="utf-8")
+    run(build, judge_for(None, tasks))
+    assert tasks and all("someone@realcompany.io" not in t for t in tasks) and all("held back" in t for t in tasks)

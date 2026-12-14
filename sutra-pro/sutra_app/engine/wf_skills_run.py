@@ -21,6 +21,7 @@ from . import wf_skills as S
 from .run_budget import BudgetReached
 
 NO_SKILL = {"say": "No workflow of this batch needs a skill.", "workflows": []}
+HELD = "(the words of this need were held back: the cleaning check found a secret, a home path or an email in them)"
 
 
 def _mock(run: Any, key: str, default: Any) -> Callable[[], str]:
@@ -92,6 +93,9 @@ def _assign(run: Any, registered: List[dict]) -> None:
     reply = run.call("adaptation", S.ASSIGN_FMT, S.assign_task([_view(w) for w in wfs], idx, [], cfg),
                      _mock(run, "assign", NO_SKILL), max_tokens=3000)
     got = S.read_assignment(reply, [w["id"] for w in wfs], idx, [], cfg)
+    for needs in got.values():      # a need is the planner's own words, kept in the run and the library: one the cleaning check refuses is not kept
+        for n in needs:
+            n["need"] = S.clean(n["need"]) or HELD
     cands = _from_sources(run, wfs, got, cfg)      # only for the needs the library left open, and only when a source is listed
     by_name, left, lines = {c["name"]: c for c in cands}, int(draft.get("max_per_batch", 0)) if draft.get("enabled") else 0, []
     for w in wfs:
@@ -143,12 +147,13 @@ def _from_sources(run: Any, wfs: List[dict], got: Dict[str, List[dict]], cfg: di
         return []
     reply = run.call("adaptation", S.ASSIGN_FMT, S.source_task(open_rows, cands, cfg), _mock(run, "sources", NO_SKILL), max_tokens=3000)
     picked = S.read_assignment(reply, [r["id"] for r in open_rows], [], cands, cfg)
+    key = lambda t: " ".join(str(t).lower().split())      # noqa: E731
     for r in open_rows:
-        found = {n["need"]: n for n in picked.get(r["id"]) or [] if n["skill"]}
+        found = {key(n["need"]): n for n in picked.get(r["id"]) or [] if n["skill"]}
         rows = got[r["id"]]
         for k, n in enumerate(rows):
-            if n["skill"] is None and found:
-                hit = found.pop(n["need"], None) or found.pop(next(iter(found)))
+            hit = found.pop(key(n["need"]), None) if n["skill"] is None else None      # the same need's words only: never another need's pick
+            if hit is not None:
                 rows[k] = {"need": n["need"], "skill": hit["skill"], "from": "source"}
     return cands
 
@@ -162,7 +167,7 @@ def _draft(run: Any, w: dict, need: str, cfg: dict, made_by: dict) -> Optional[s
                                          + "\nFix exactly these and send the whole skill again.")
         r = run.call("adaptation", S.DRAFT_FMT, ask, mock, max_tokens=6000)
         r = r if isinstance(r, dict) else {}
-        res = S.save(r.get("name"), r.get("description"), r.get("body"), source={"kind": "written", "need": need},
+        res = S.save(r.get("name"), r.get("description"), r.get("body"), source={"kind": "written", **({"need": need} if need != HELD else {})},
                      made_by=made_by, cfg=cfg, headings=heads)
         if res["ok"]:
             return res["name"]
@@ -215,9 +220,12 @@ def _brief(run: Any, w: dict, task: str, tools: Optional[dict]) -> str:
     if items and tools and tools.get("tools"):      # a builder with tools: what a promotion test needs to build it again, its task before its skills
         rec["replay"] = S.save_replay(f"{_run_id(run)}-{w['id']}", {
             "task": task, "tools": {k: tools[k] for k in ("tools", "allow", "usd", "log_chars") if k in tools},
+            "skills": [{k: h[k] for k in ("name", "version", "status", "description", "body", "sha")} for h in items],      # every skill it got, in order
             "checks": [c for a in w.get("atoms") or [] if isinstance(a, dict) for c in a.get("verification") or []],
             "workflow": _view(w)}, tools.get("cwd"))      # a plain build (no tools) keeps none: no test can build it again
-    rec["calls_at_brief"] = int(w.get("calls_used") or 0)      # a use counts only when a builder call read this brief (not a reused build)
+    rec["calls_at_brief"] = int(w.get("calls_used") or 0)
+    if isinstance(w.get("how"), dict):      # "Runs on" names what this builder is given now, not what was assigned at registration
+        w["how"]["skills"] = [f"{h['name']} v{h['version']} ({h['status']})" for h in items]      # a use counts only when a builder call read this brief (not a reused build)
     _save(run, w["id"], rec)
     return task + S.brief_block(items)
 

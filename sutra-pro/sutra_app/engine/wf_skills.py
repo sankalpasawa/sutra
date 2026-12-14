@@ -36,7 +36,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from .wf_skills_read import (      # the read-only half, which the Vault may import (it writes nothing)
     DROPPED, FILE, HERE, PROVEN, PROVISIONAL, RUN_DIR, SCHEMA, SETTINGS_FILE, STATUSES, _entry, _load, _replay_dir, _text_of, counts, defaults,
-    find_replay, handout, lib_dir, names, parse, read, read_replay, ready, root, runnable, settings, sha_of, slug, text, uses, view)
+    find_replay, handout, handout_of, lib_dir, names, parse, read, read_replay, ready, root, runnable, settings, sha_of, slug, text, uses, view)
 
 ENV = "J2_WORKFLOW_SKILLS"
 
@@ -110,6 +110,12 @@ def lint(name: object, description: object, body: object, cfg: Optional[dict] = 
     return out
 
 
+def clean(text: object) -> Optional[str]:
+    """`text` when the cleaning check finds nothing in it (no secret, home path or email, no hidden text), else None."""
+    s = str(text or "")
+    return None if _clean(s) or _HIDDEN.search(s) or _COMMENT.search(s) else s
+
+
 def _clean(text: str) -> List[str]:
     """S8: the central library's cleaning check on one text. The finding names the rule and the line, never what was found."""
     from . import shared_clean
@@ -135,6 +141,7 @@ _HELD = threading.local()
 _THREAD_LOCKS = {}  # type: Dict[str, threading.Lock]
 _THREAD_LOCKS_GUARD = threading.Lock()
 LOCK_FILE, LOCK_WAIT_S, LOCK_STALE_S = ".lock", 15.0, 120.0
+CREATE_LOCK = "_create"      # the library-wide lock under which a save chooses its target (names() never lists a name starting with _)
 
 
 @contextlib.contextmanager
@@ -233,9 +240,14 @@ def save(name: object, description: object, body: object, source: Optional[dict]
     faults = lint(nm, desc, body, cfg, headings)
     if faults:
         return {"ok": False, "faults": faults}
-    target = slug(into) if into else similar(nm, desc, lib, cfg)
-    with _locked(target or nm, lib):
-        return _save_locked(target or nm, nm, desc, body, source, made_by, lib, now)
+    if into:
+        target = slug(into) or nm
+        with _locked(target, lib):
+            return _save_locked(target, nm, desc, body, source, made_by, lib, now)
+    with _locked(CREATE_LOCK, lib):      # one at a time chooses a target, so two near-duplicates never become two skills
+        target = similar(nm, desc, lib, cfg) or nm
+        with _locked(target, lib):
+            return _save_locked(target, nm, desc, body, source, made_by, lib, now)
 
 
 def _save_locked(target: str, nm: str, desc: str, body: object, source: Optional[dict], made_by: Optional[dict], lib: Optional[str],
@@ -250,7 +262,7 @@ def _save_locked(target: str, nm: str, desc: str, body: object, source: Optional
         cur = _entry(rec, None) or {}
         if cur.get("sha") == sha_of(s) and rec["status"] != DROPPED:
             return {"ok": True, "name": rec["name"], "version": rec["version"], "status": rec["status"], "new": False, "kept": True}
-        v = _write_version(rec["name"], rec["version"] + 1, s, lib)
+        v = _write_version(rec["name"], rec["version"] + 1, s, lib)      # always the next number: a folder left by an interrupted save is reused
         rec["versions"].append({"version": v, "sha": sha_of(s), **entry})
         rec["version"], rec["description"] = v, desc
         if rec["status"] == DROPPED:
@@ -268,16 +280,15 @@ def _save_locked(target: str, nm: str, desc: str, body: object, source: Optional
 
 
 def _write_version(name: str, v: int, s: str, lib: Optional[str]) -> int:
-    """Write v<N>/SKILL.md once: the folder is made by this call or the number moves on, so a version is never written twice."""
-    while True:
-        d = os.path.join(root(lib), name, f"v{v}")
-        try:
-            os.mkdir(d)
-        except FileExistsError:
-            v += 1
-            continue
-        _write(os.path.join(d, FILE), s)
-        return v
+    """Write v<N>/SKILL.md, called under the skill's lock with N one past the record's newest version. A folder of that number is
+    one an interrupted save left before its record was written (the record does not list it): it is written over, so the versions
+    stay 1..n and no accepted version is ever hidden."""
+    d = os.path.join(root(lib), name, f"v{v}")
+    if os.path.isdir(d):
+        _rmtree(d)
+    os.makedirs(d)
+    _write(os.path.join(d, FILE), s)
+    return v
 
 
 def record_use(name: object, version: int, passed: bool, run: Optional[str] = None, workflow: Optional[str] = None,
@@ -334,14 +345,14 @@ def promote(name: object, test: dict, lib: Optional[str] = None) -> bool:
 
 
 def drop(name: object, why: str, test: Optional[dict] = None, lib: Optional[str] = None, version: Optional[int] = None) -> bool:
-    """A skill leaves every index and every brief. Its files stay, for the record. With `version`, only while that is still its newest
-    version (a test's result never drops a version it did not test)."""
+    """A skill leaves every index and every brief. Its files stay, for the record. With `version` (a test's result), only while that is
+    still its newest version and it is still on trial: a test never drops a version it did not test, nor one another test proved."""
     n = slug(name)
     if not n or read(n, lib) is None:
         return False
     with _locked(n, lib):
         rec = read(n, lib)
-        if rec is None or rec["status"] == DROPPED or (version is not None and rec["version"] != version):
+        if rec is None or rec["status"] == DROPPED or (version is not None and (rec["version"] != version or rec["status"] != PROVISIONAL)):
             return False
         rec.update(status=DROPPED, why=str(why)[:300], **({"test": dict(test)} if test else {}))
         _save_rec(rec, lib)
@@ -355,9 +366,11 @@ def save_replay(rid: object, replay: dict, folder: Optional[str] = None, lib: Op
     """Keep what a workflow's builder was asked, as it was before its skills, so a promotion test can ask it again with and
     without a skill: `_replays/<id>-<n>/replay.json`, and `before/`, a copy of the builder's folder as it stood (plain files only,
     no link, none of the folders `snapshot_skip` names and no secret file by its name). A replay is never written over: each build
-    gets its own number. `snapshot` says what was kept: true (the folder, whole; an empty folder is an empty copy), "too_big" (over
-    the size or file limit: nothing kept) or "none" (no folder). The oldest replays beyond `keep_replays` are removed. Returns the
-    id, or None when it has no usable name."""
+    gets its own number. `snapshot` says what was kept: true (the folder, whole, empty folders too; an empty folder is an empty copy),
+    "left_out" (a link or a secret file by its name was there and is not copied, so the copy would not be the folder the builder
+    had: no test uses it), "too_big" (over the size or file limit), "unreadable" (a file could not be read) or "none" (no folder).
+    The folders `snapshot_skip` names are made again by any build (packages, caches, git) and are not copied. The oldest replays
+    beyond `keep_replays` are removed. Returns the id, or None when it has no usable name."""
     base_id = slug(rid)
     if not base_id:
         return None
@@ -372,15 +385,22 @@ def save_replay(rid: object, replay: dict, folder: Optional[str] = None, lib: Op
         except FileExistsError:
             n += 1
     d = _replay_dir(rid, lib)
-    files = _snapshot_files(folder, c) if folder and os.path.isdir(folder) else None
-    state = True if files is not None else ("too_big" if folder and os.path.isdir(folder) else "none")
-    os.makedirs(os.path.join(d, "before"), exist_ok=True) if files is not None else None
-    if files is not None:
-        for rel in files:
-            dst = os.path.join(d, "before", rel)
-            os.makedirs(os.path.dirname(dst), exist_ok=True)
-            with open(os.path.join(folder, rel), "rb") as a, open(dst, "wb") as b:
-                b.write(a.read())
+    state, files, folders = "none", [], []  # type: object, List[str], List[str]
+    if folder and os.path.isdir(folder):
+        state, files, folders = _snapshot_files(folder, c)
+    if state is True:
+        try:
+            for rel in folders:
+                os.makedirs(os.path.join(d, "before", rel), exist_ok=True)
+            os.makedirs(os.path.join(d, "before"), exist_ok=True)
+            for rel in files:
+                dst = os.path.join(d, "before", rel)
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                with open(os.path.join(folder, rel), "rb") as a, open(dst, "wb") as b:
+                    b.write(a.read())
+        except OSError:
+            state = "unreadable"
+            _rmtree(os.path.join(d, "before"))
     _write(os.path.join(d, "replay.json"), json.dumps({**replay, "snapshot": state, "at": int(time.time())}, ensure_ascii=False) + "\n")
     keep = int(c.get("keep_replays", 20))
     base = os.path.join(root(lib), "_replays")
@@ -392,21 +412,25 @@ def save_replay(rid: object, replay: dict, folder: Optional[str] = None, lib: Op
     return rid
 
 
-def _snapshot_files(folder: str, c: dict) -> Optional[List[str]]:
-    """The plain files of a folder, relative to it, or None when it is over `snapshot_max_files` or `snapshot_max_bytes`."""
+def _snapshot_files(folder: str, c: dict) -> Tuple[object, List[str], List[str]]:
+    """(state, files, folders) of a folder, relative to it: state True when every entry can be copied, "left_out" when a link or a
+    secret file by its name is there (never copied), "too_big" past `snapshot_max_files` or `snapshot_max_bytes`."""
     from .artifact_store import SECRET_NAMES
-    skip, out, size = set(c.get("snapshot_skip") or ()), [], 0
+    skip, out, dirs_out, size = set(c.get("snapshot_skip") or ()), [], [], 0
     for base, dirs, files in os.walk(folder, followlinks=False):
-        dirs[:] = sorted(x for x in dirs if x not in skip and not os.path.islink(os.path.join(base, x)))
+        if any(os.path.islink(os.path.join(base, x)) for x in dirs):
+            return "left_out", [], []
+        dirs[:] = sorted(x for x in dirs if x not in skip)
+        dirs_out += [os.path.relpath(os.path.join(base, x), folder) for x in dirs]
         for n in sorted(files):
             p = os.path.join(base, n)
             if os.path.islink(p) or not os.path.isfile(p) or any(fnmatch.fnmatch(n.lower(), pat) for pat in SECRET_NAMES):
-                continue      # a link, or a key, token or credentials file by its name: never copied
+                return "left_out", [], []      # a link, or a key, token or credentials file: never copied, so no copy is whole
             size += os.path.getsize(p)
             out.append(os.path.relpath(p, folder))
             if len(out) > int(c.get("snapshot_max_files", 400)) or size > int(c.get("snapshot_max_bytes", 2000000)):
-                return None
-    return out
+                return "too_big", [], []
+    return True, out, dirs_out
 
 
 def _rmtree(path: str) -> None:
@@ -496,7 +520,7 @@ def candidates(lib: Optional[str] = None, cfg: Optional[dict] = None, problems: 
         for ref, body in found:
             meta, _ = parse(body)
             n = slug(meta.get("name") or os.path.basename(os.path.dirname(ref)))
-            desc = " ".join(str(meta.get("description") or "").split())[:1024]
+            desc = " ".join(str(meta.get("description") or "").split())[:int((cfg.get("lint") or {}).get("max_description_chars", 1024))]
             if n and n not in have and desc and not _clean(n + "\n" + desc) and not _HIDDEN.search(desc) and not _COMMENT.search(desc):
                 have.add(n)      # only a name and description that pass the cleaning check are ever shown to the planner
                 out.append({"source": sid, "name": n, "description": desc, "ref": ref,
@@ -619,7 +643,7 @@ def read_notes(meta: object, allowed: Iterable[str], cfg: dict) -> Dict[str, Lis
     for r in rows if isinstance(rows, list) else []:
         n = slug(r.get("skill")) if isinstance(r, dict) else None
         note = " ".join(str(r.get("note") or "").split())[:cut] if isinstance(r, dict) else ""
-        if n in known and note and left > 0:
+        if n in known and note and clean(note) and left > 0:      # a note the cleaning check refuses is never kept
             out.setdefault(n, []).append(note)
             left -= 1
     return out

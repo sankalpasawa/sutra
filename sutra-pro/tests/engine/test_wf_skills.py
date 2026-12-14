@@ -284,7 +284,8 @@ def test_each_build_keeps_its_own_replay_and_an_empty_folder_is_a_whole_copy(lib
 
 def test_a_secret_file_is_never_copied_into_a_replay(lib, tmp_path):
     rid = a_replay(tmp_path, "s", files=("README.md", ".env", "api_token.txt"))
-    assert sorted(p.name for p in Path(S.read_replay(rid)["before"]).iterdir()) == ["README.md"]
+    d = Path(S.root()) / "_replays" / rid
+    assert S.read_replay(rid)["snapshot"] == "left_out" and not (d / "before").exists(), "nothing is copied, and no test uses it"
 
 
 def test_the_handout_reads_the_text_of_the_record_it_read(lib):
@@ -461,3 +462,65 @@ def test_notes_are_read_only_for_the_skills_given_and_capped(lib):
     got = S.read_notes(meta, ["paged-services"], {"notes_max": 3, "note_max_chars": 400})
     assert got == {"paged-services": ["one", "y" * 400, "three"]}
     assert S.read_notes({"skill_notes": "no"}, ["paged-services"], {}) == {} and S.read_notes(None, [], {}) == {}
+
+
+
+def test_a_save_interrupted_before_its_record_never_hides_a_version(lib):
+    """Round 2 F1: v2's file was written, its record was not; the next save writes v2 again and the history stays 1..n."""
+    S.save("paged-services", DESC, BODY)
+    d = Path(S.root()) / "paged-services" / "v2"
+    d.mkdir()
+    (d / "SKILL.md").write_text("half written", encoding="utf-8")
+    res = S.save("paged-services", DESC, BODY + "- Another.\n", into="paged-services")
+    rec = S.read("paged-services")
+    assert (res["ok"], res["version"]) == (True, 2) and [e["version"] for e in rec["versions"]] == [1, 2]
+    assert S.handout("paged-services")["version"] == 2 and "Another." in S.handout("paged-services")["body"]
+
+
+def test_near_duplicates_saved_at_the_same_time_become_one_skill(lib):
+    """Round 2 F6: the target is chosen under one library-wide lock."""
+    import threading
+    out, start = [], threading.Barrier(2)
+
+    def one(name, desc):
+        start.wait()
+        out.append(S.save(name, desc, BODY))
+    ts = [threading.Thread(target=one, args=("caption-order", "How to order captions. Use when a builder lists captions.")),
+          threading.Thread(target=one, args=("caption-sequence", "How to order captions in sequence. Use when a builder lists captions."))]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join()
+    assert all(r["ok"] for r in out) and len(S.names()) == 1 and S.read(S.names()[0])["version"] == 2
+
+
+def test_a_replay_that_could_not_copy_everything_is_never_whole(lib, tmp_path):
+    """Round 2 F2: a secret file left out makes the copy not the builder's folder; an empty folder is kept."""
+    rid = a_replay(tmp_path, "s", files=("README.md", ".env.example"))
+    assert S.read_replay(rid)["snapshot"] == "left_out" and S.runnable(S.read_replay(rid)) is False
+    folder = tmp_path / "with-empty"
+    (folder / "data" / "empty").mkdir(parents=True)
+    rid = S.save_replay("e", {"task": "t", "tools": TOOLS}, str(folder))
+    assert (Path(S.read_replay(rid)["before"]) / "data" / "empty").is_dir()
+
+
+def test_a_test_result_never_drops_a_proven_skill(lib):
+    """Round 2 F3: another test proved v1 first; this one's loss for v1 changes nothing."""
+    S.save("paged-services", DESC, BODY)
+    assert S.promote("paged-services", {"winner": "skill", "version": 1})
+    assert S.drop("paged-services", "lost", version=1) is False and S.read("paged-services")["status"] == "proven"
+
+
+def test_a_note_or_a_text_the_cleaning_check_refuses_is_not_kept(lib):
+    """Round 2 F4."""
+    got = S.read_notes({"skill_notes": [{"skill": "a", "note": "ask someone@realcompany.io"}, {"skill": "a", "note": "fine"}]}, ["a"], {})
+    assert got == {"a": ["fine"]} and S.clean("ask someone@realcompany.io") is None and S.clean("fine") == "fine"
+
+
+def test_the_source_description_limit_is_the_lints(lib, tmp_path):
+    """Round 2 F8."""
+    desc = "Use when listing. " + "word " * 300
+    (tmp_path / "src" / "long").mkdir(parents=True)
+    (tmp_path / "src" / "long" / "SKILL.md").write_text(S.render("long", desc, BODY), encoding="utf-8")
+    override(lib, sources=[{"name": "local", "kind": "folder", "path": str(tmp_path / "src")}], lint={"max_description_chars": 1600})
+    assert S.candidates()[0]["description"] == " ".join(desc.split())
