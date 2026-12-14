@@ -55,10 +55,11 @@ describe('canCreate (D426: Create stays disabled until a name is typed)', () => 
     expect(canCreate(form({ editingFolder: true }))).toBe(false)
   })
 
-  // mutation: `brief.length > BRIEF_CHARS` -> `brief.length > BRIEF_CHARS + 1` (the 8001-character case goes green)
-  it('takes a first request of up to 8000 characters, and not while busy', () => {
-    expect(canCreate(form({ brief: 'x'.repeat(8000) }))).toBe(true)
-    expect(canCreate(form({ brief: 'x'.repeat(8001) }))).toBe(false)
+  // mutation: `brief.length > BRIEF_CHARS` -> `brief.length > BRIEF_CHARS + 1` (the 200001-character case goes green)
+  it('takes a first request of up to 200000 characters (D638: was 8000), and not while busy', () => {
+    expect(canCreate(form({ brief: 'x'.repeat(8289) }))).toBe(true) // the Pulse brief that was cut
+    expect(canCreate(form({ brief: 'x'.repeat(200000) }))).toBe(true)
+    expect(canCreate(form({ brief: 'x'.repeat(200001) }))).toBe(false)
     expect(canCreate(form({ brief: '' }))).toBe(true)
     expect(canCreate(form({ busy: true }))).toBe(false)
   })

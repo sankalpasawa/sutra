@@ -308,30 +308,41 @@ def test_a_credential_typed_in_a_direct_chat_is_never_stored(rig):
 
 # ---- QA direct-chat bug 7: a message over the cap is refused in words -------------------------------------------------------------------------------
 
-def test_a_direct_message_over_8000_characters_is_refused_with_a_sentence_that_names_the_limit(rig):
+def test_a_direct_message_over_200000_characters_is_refused_with_a_sentence_that_names_the_limit(rig):
     client, world, chats, bus, services = rig
     sid = world.session_of["web"]
-    r = client.post(f"/api/chats/{sid}/direct", json={"text": "x" * 8500}, headers=H)
+    r = client.post(f"/api/chats/{sid}/direct", json={"text": "x" * 200_500}, headers=H)
     assert r.status_code == 422 and r.json()["error"]["code"] == "validation"
-    assert r.json()["error"]["message"] == "Messages can be up to 8000 characters; this one has 8500."
+    assert r.json()["error"]["message"] == "Messages can be up to 200000 characters; this one has 200500."
     violation = r.json()["error"]["details"]["violations"][0]
-    assert violation["path"] == "text" and "8000" in violation["message"]
+    assert violation["path"] == "text" and "200000" in violation["message"]
     assert chats.messages(sid) == [] and sid not in chat_v2._running               # nothing was stored or started
 
 
 def test_the_cap_counts_characters_not_bytes_and_the_longest_message_is_taken(rig):
     client, world, chats, bus, services = rig
     sid = world.session_of["web"]
-    assert client.post(f"/api/chats/{sid}/direct", json={"text": "é" * 8000}, headers=H).status_code == 202          # 16 000 bytes, 8 000 characters
+    assert client.post(f"/api/chats/{sid}/direct", json={"text": "é" * 200_000}, headers=H).status_code == 202      # 400 000 bytes, 200 000 characters
     assert wait_for(lambda: len(chats.messages(sid)) == 2 and sid not in chat_v2._running)
-    over = client.post(f"/api/chats/{sid}/direct", json={"text": "é" * 8001}, headers=H)
-    assert over.status_code == 422 and over.json()["error"]["message"].endswith("this one has 8001.")
+    over = client.post(f"/api/chats/{sid}/direct", json={"text": "é" * 200_001}, headers=H)
+    assert over.status_code == 422 and over.json()["error"]["message"].endswith("this one has 200001.")
+
+
+def test_d638_a_pasted_brief_of_8289_characters_is_taken_whole(rig):
+    """D638: the Pulse brief of 11 Dec (8,289 characters) was cut to 8,000 by the org chat's box, and its last lines (the key
+    rules and the hosts the real run may reach) never reached the run."""
+    client, world, chats, bus, services = rig
+    sid = world.session_of["web"]
+    brief = ("Build Pulse. " * 700)[:8289]
+    assert client.post(f"/api/chats/{sid}/direct", json={"text": brief}, headers=H).status_code == 202
+    assert wait_for(lambda: len(chats.messages(sid)) == 2 and sid not in chat_v2._running)
+    assert chats.messages(sid)[0].text == brief.strip()
 
 
 def test_a_message_far_over_the_cap_is_still_refused_by_the_model_check(rig):
     client, world, *_ = rig
     sid = world.session_of["web"]
-    assert error_code(client.post(f"/api/chats/{sid}/direct", json={"text": "x" * 250_000}, headers=H), 422) == "validation"
+    assert error_code(client.post(f"/api/chats/{sid}/direct", json={"text": "x" * 450_000}, headers=H), 422) == "validation"
 
 
 # ---- QA direct-chat bug 3: a page that did not start the turn can learn that the chat is answering ---------------------------------------------------

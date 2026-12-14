@@ -4847,3 +4847,16 @@ Why: the project's promise is that its limit is about time spent working; counti
   - Opening the network. A test does not need the internet, and the real run is where the real services are called.
 - Tests: new `tests/engine/test_rerun_local_server_d637.py` (the settings; under the bundled srt, a test that serves and fetches on 127.0.0.1 passes); `tests/engine/test_engine_vendor.py` (the patch list).
 - Diagram: band DEPARTMENT RUNTIME; label "a test rerun may open a server on this computer (P160)".
+
+## D638 — A message or a first request is never cut: one cap, the store's, and the box says so instead of cutting
+- Sources: the Pulse brief of 11 Dec, 8,289 characters. Sent in the org chat, it was saved as 7,999 characters: the composer's textarea had `maxLength={8000}` (`MAX_MESSAGE_CHARS`), which cut the paste without a word, and `strip()` then dropped the space at the cut. Runs j2-20261211-093718-c583 and j2-20261214-044915-c99f never saw the brief's last lines: use no other file in the keys folder, never copy the key or token into any file, and the hosts the real run may reach (oauth2.googleapis.com, gmail.googleapis.com, slack.com). The composer's own "too long" note could never show, because the box never held more than the cap.
+- Decided:
+  - (1) One cap for a message and a first request: the store's `direct_turns.MAX_TEXT`, 200,000 characters. It applies to `chat_v2.MAX_CHARS`, `ChatPost.text`, `POST /api/projects` `text`, and the pages' mirrors: `chat_composer.js` `MAX_MESSAGE`, React `MAX_MESSAGE_CHARS` and `BRIEF_CHARS`. The drafts keep twice that.
+  - (2) No box cuts what is pasted. `maxLength` is gone from the React composer and `maxlength` from the home box. Over the cap, the composer says "Messages can be up to 200000 characters; this one has N." and sends nothing. The server refuses in the same words.
+  - (3) `DirectIn.text` allows up to twice the cap, so the route's sentence is what the owner reads, not pydantic's generic refusal.
+- Why: Sutra is general purpose (docs/RUN-FIXES.md). A brief is as long as the work needs, and a silent cut is worse than any refusal, because nobody knows what was lost.
+- Not changed:
+  - `GET /context?message=`, still at most 8,000. Nothing sends it a message, and a query string is the wrong place for a long text.
+  - `recipes.REQUEST_MAX` (7,900). It is still under the cap.
+- Tests: `tests/orchestrator/test_api_chat_v2.py` (the cap moved; new: an 8,289-character brief is taken whole); `tests/orchestrator/test_records.py`; `tests/ui/fake_backend.py` and `tests/ui/test_fake_backend.py`; `tests/ui/js/chat_composer.test.js` and `chat_draft.test.js`; `webui/src/__tests__/new-project.test.ts`; `webui/src/__tests__/chat-draft.test.tsx` (new: the box has no maxLength and sends an 8,289-character brief whole).
+- Diagram: band EXPERIENCE; label "a message is never cut; one cap, the store's (D638)".

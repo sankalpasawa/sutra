@@ -32,7 +32,7 @@ import { ORG_SESSION_ID } from './orgChat'
 /** A project name, after whitespace is collapsed (team_admin.py:39, clean_name :53-60). */
 export const NAME_CHARS = 80
 /** StartBody.text (api/projects.py:68). */
-export const BRIEF_CHARS = 8000
+export const BRIEF_CHARS = 200000 // D638: as long as a message (was 8000)
 /** The folder field of the old box (create_project.js:72); TeamIn.folder takes up to 1100 (api/teams.py:28). */
 export const FOLDER_CHARS = 1024
 /** One file (connectors/attachments.py:29, its sentence at :117). */
