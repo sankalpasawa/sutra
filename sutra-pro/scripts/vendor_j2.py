@@ -14653,43 +14653,18 @@ def improve_task(goal, plan, low):
 # END P171_EDITS
 
 # BEGIN P172_EDITS
-P172_EDITS = (      # D652: a run that ended done copies its output folder into the team's working folder (R-27)
+P172_EDITS = (      # D652: builders are told where a finished output folder lands in the team's working folder (R-27; the copy itself is the host's export, D428)
     Over('P172', 'j2.py', r'''                    "use made-up data shaped like them." if tools.get("extra") else "")      # P170 (D650)
 ''', r'''                    "use made-up data shaped like them." if tools.get("extra") else "")      # P170 (D650)
-                 + (f" When the run ends, code copies this output folder to {d}: docs, schedule files and HANDOFF name paths "
+                 + (f" When the run ends done, this output folder is saved to {d}: docs, schedule files and HANDOFF name paths "
                     "there, not in the run folder." if (d := self._work_copy_dest()) else "")      # P172 (D652)
 ''', supersedes=("P170",)),
-    Over('P172', 'j2.py', r'''        if self.run_documents and not self.paused:      # P56 (D472): each named document gets its .docx beside it
-            self._export_documents()
-''', r'''        if self.run_documents and not self.paused:      # P56 (D472): each named document gets its .docx beside it
-            self._export_documents()
-        copied = self._copy_to_work_folder() if not self.paused and (self.outcome or "").startswith("Done") else None      # P172 (D652)
-'''),
-    Over('P172', 'j2.py', r'''            f" The {self.out['noun']} is in {self.out['folder']}/ in the run folder. " if self.folder else \
-''', r'''            f" The {self.out['noun']} is in {copied}. " if copied else \
-            f" The {self.out['noun']} is in {self.out['folder']}/ in the run folder. " if self.folder else \
-'''),
     Over('P172', 'j2.py', r'''    def _input_copies(self):
 ''', r'''    def _work_copy_dest(self):
-        """P172 (D652): where a finished output folder goes: the team's working folder (J2_WORK_FOLDER), under the output
-        folder's own name. None without a working folder."""
+        """P172 (D652): where a finished output folder lands: the team's working folder (J2_WORK_FOLDER), under the output folder's
+        own name, as the host's export copies it (engine/host/export.py, D428). None without a working folder."""
         w = os.getenv("J2_WORK_FOLDER")
         return os.path.join(w, os.path.basename(self._out_dir())) if self.out and w and os.path.isabs(w) else None
-
-    def _copy_to_work_folder(self):
-        """P172 (D652): a run that ended done copies its output folder into the team's working folder, so the owner finds it
-        there (Pulse 13 to 17: the folders stayed empty, the product only in the run folder). Files there are replaced, others
-        kept. The place, or None when there is none or the copy failed (the event says why; the run folder keeps its copy)."""
-        src, dest = (self._out_dir() if self.out else None), self._work_copy_dest()
-        if not (src and dest and os.path.isdir(src)):
-            return None
-        try:
-            shutil.copytree(src, dest, dirs_exist_ok=True)
-        except (OSError, shutil.Error) as e:
-            self._event("system", "work copy", f"not copied to {dest}: {e}")
-            return None
-        self._event("system", "work copy", f"copied {self._out_rel()}/ to {dest}")
-        return dest
 
     def _input_copies(self):
 '''),
@@ -14818,6 +14793,67 @@ def only_pick(q, answer):
 '''),
 )
 # END P178_EDITS
+
+# BEGIN P179_EDITS
+P179_EDITS = (      # D660: a real run's judge reads the text files it created when the plan names no single result (R-31)
+    Over('P179', 'j2.py', r'''                      f"ITS RESULT FILE (by code): {j2_runout.audit_result_line(self.dir, extra)}\n"      # P49 (D464)
+''', r'''                      f"ITS RESULT FILE (by code): {j2_runout.audit_result_line(self.dir, extra)}\n"      # P49 (D464)
+                      + (f"THE TEXT FILES IT CREATED (by code, redacted, smallest first; the plan names no single result):\n{t}\n"
+                         if (t := self._created_texts(extra, rr)) else "") +      # P179 (D660)
+'''),
+    Over('P179', 'j2.py', r'''    def _judge_real_run(self, w, res, diff, items, extra=None, dry=False):
+''', r'''    def _created_texts(self, extra, rr):
+        """P179 (D660): the text of the files a real run (or its dry run) created, when its record names no main result: smallest
+        first, redacted (j2_runout.redactor), within audit_preview_bytes in all. A run record or a digest that says what was not read
+        is then before the judge (run e754: the judge saw only file names, said it could not see each mailbox's result, and passed
+        a dry run that read nothing). "" when there is a main result or no text."""
+        rec = j2_runout.load(self.dir, (extra or {}).get("id"))
+        if not rec or rec.get("main_result"):
+            return ""
+        room, folder, redact, out = j2_runout.limits()["audit_preview_bytes"], rec.get("folder") or "", j2_runout.redactor(rr), []
+        for f in sorted((rec.get("files") or {}).get("created") or [], key=lambda x: x.get("size") or 0):
+            if room <= 0:
+                break
+            try:
+                with open(os.path.join(folder, f["path"]), "rb") as fh:
+                    data = fh.read(room)
+            except (OSError, KeyError, TypeError):
+                continue
+            text = j2_runout._text_of(data)
+            if not text or not text.strip():
+                continue
+            text = redact(text)[:room]
+            out.append(f"--- {f['path']} ({f.get('size') or 0:,} bytes{'' if len(data) >= (f.get('size') or 0) else ', its start'}) ---\n{text}")
+            room -= len(text)
+        return "\n".join(out)
+
+    def _judge_real_run(self, w, res, diff, items, extra=None, dry=False):
+'''),
+)
+# END P179_EDITS
+
+# BEGIN P180_EDITS
+P180_EDITS = (      # D661: a builder is not shown its workflow's envelope, so its build budget is not copied into the product (R-32)
+    Over('P180', 'j2.py', r'''        brief = {k: w.get(k) for k in ("id", "name", "purpose", "outputs", "completion_check", "envelope", "revises",
+                                        "covers", "fixes")}
+''', r'''        brief = {k: w.get(k) for k in ("id", "name", "purpose", "outputs", "completion_check", "revises",      # P180 (D661): no envelope
+                                        "covers", "fixes")}
+'''),
+)
+# END P180_EDITS
+
+# BEGIN P181_EDITS
+P181_EDITS = (      # D662: a project step's credits follow its dollars too (R-11; amends D489, the owner's choice of 2026-12-14)
+    Over('P181', 'j2.py', r'''        rate (`_usd_rate`; no question, no cap) and says so. True when `need` credits are free now; always False when off."""
+        if not USD_BUDGET:
+            return False
+''', r'''        rate (`_usd_rate`; no question, no cap) and says so. True when `need` credits are free now; always False when off.
+        P181 (D662): a project step's dollars (STEP_USD) too: its credit slice no longer runs out while its dollars are left."""
+        if not (USD_BUDGET or STEP_USD):
+            return False
+'''),
+)
+# END P181_EDITS
 
 TEMPLATE_EDITS = (      # D628: Adaptation writes a template for every workflow; code lints it and the judge asks TP1 and TP2 (P152)
     Over("P152", "j2_realization.py", r'''from . import j2_types
@@ -15505,7 +15541,7 @@ from . import wf_template, file_shape      # P152 (D628): Sutra's own modules, t
 # END TEMPLATE_EDITS
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
     "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",
@@ -15515,13 +15551,16 @@ PATCH_NOTES = {
     "P157": "(D634, SUT-79) `_usd_add`'s line \"Budget raised on the Requester's approval\" carries `usd_raise: {from, to}`; the host's say event passes it on and the server raises the project's own dollars (`projects.budget_usd`) by the same amount, so a raise approved in a project's step is not stopped by the project's older limit",
     "P158": "(D635, SUT-82) `stated_usd` reads a bare number (\"80\", \"+20\", \"12.50\") as dollars; a single digit 1 to 9 stays an option's number (ONLY_PICK). `_usd_add` says every approved raise back to the Requester: \"Adding $80: new limit $X (API price).\" A project step (J2_STEP_USD, no J2_USD_BUDGET) names its question's amounts in dollars: the option's `[adds $Z]` tail and the \"So far\" line, never work credits",
     "P159": "(D636; amends D447's \"never with another python\" for a test rerun only) `sandbox_rerun` reruns a test while the folder's packages are not installed when its runner is a python and every top-level import of the test file resolves in that python (`runenv.missing_imports` gives []); it runs as written, with the form's python. Else it is not rerun, as before (`env_not_installed`)",
+    "P181": "(D662) `_top_up` also in a project step (STEP_USD): the step's credits follow the dollars left, as in dollar mode.",
+    "P180": "(D661) a builder's brief has no envelope: its build budget (minutes, retries) is not copied into the product as a limit.",
+    "P179": "(D660) `_created_texts`: a real run's judge (and its dry run's) reads the text of the files it created, redacted, smallest first, within audit_preview_bytes, when its record names no main result.",
     "P178": "(D659) `only_pick`: an answer that is one option's own text in full is a pick (any case, an end stop or not); USD_RAISE_TEXT also reads the card's own words \"Raise (the) budget by $N and keep going\". Other free text is still asked again.",
     "P177": "(D658) `relevant_playbooks`: a generic business type (\"business\" or none) matches the team's generic playbooks that share at least one word with the brief, instead of none.",
     "P176": "(D656) adaptation.md planning rule R7 joined: a program built in parts by several workflows gets one workflow that wires them into the entry point and runs the whole program from it.",
     "P175": "(D655) a folder too big for Audit's prompt: Audit gets read-only tools (Read, Glob, Grep) in the output folder and is told to read the files cut or not received before it judges; with tools off, as before.",
     "P174": "(D654) `dry_run_arg`: a dry run's command names the copy of the real run's folder wherever it named the folder or a path inside it (also --opt=path); the real run's command is unchanged.",
     "P173": "(D653) the charter formats (CHARTER_FMT, OPEN_CHARTER_FMT) state the done-when item limit (MAX_ITEM_CHARS), so Identity splits a long item; code's cut stays the last resort.",
-    "P172": "(D652) a run that ended done copies its output folder into the team's working folder (J2_WORK_FOLDER/<folder name>); builders are told that place for paths in docs and schedule files; the closing line names it.",
+    "P172": "(D652) builders are told where a finished output folder lands in the team's working folder (J2_WORK_FOLDER/<folder name>), for paths in docs and schedule files; the host's export (D428) copies it.",
     "P171": "(D651) `wire_inputs` (j2_realization): a workflow whose weakest judge check is inputs gets, in its inputs_from, every other workflow of the plan that the judge's missing text names by its exact name (never one that already reads from it: no loop); the judge then scores those workflows again, after the first judgement and after each revision round",
     "P170": "(D650) `_input_copies`: the run's inputs/ folder holds copies of the files the brief names one by one (never a named folder's files, never a file with a credential shape, nothing in the working folder or the run folder; within J2_AGENT_MAX_FILES and J2_AGENT_MAX_BYTES); it is the builder grant's `extra` folder and the builder is told it is there",
     "P169": "(D648) the Requester's answer to the send question is a receipt row (`send_approval`, with the build), read back by `_send_said`, so a run resumed after a restart does not ask again; a changed build is asked again. Decide for me still never answers it",

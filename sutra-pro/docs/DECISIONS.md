@@ -4970,11 +4970,11 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Tests: `tests/engine/test_judge_wires_inputs_d651.py` (new); `tests/engine/test_engine_vendor.py` (P171).
 - Diagram: band ORCHESTRATION; label "code wires an input the judge names (D651)".
 
-## D652 — A finished run's output folder is copied into the team's working folder (P172, R-27)
+## D652 — Builders are told where the finished output lands in the team's working folder (P172, R-27)
 - Date: 2026-12-14
-- Problem: the team's working folder (Documents/Sutra Pro/<team>) stayed empty: Pulse 13, 14, 16 and 17 have 0 files there. The product stayed in the run folder inside Sutra's data, and HANDOFF.md and the schedule files pointed there.
-- Decided (P172): a run that ends "Done" copies its output folder to J2_WORK_FOLDER/<output folder name> (files there replaced, others kept; a failed copy is an event, the run folder keeps its copy). Builders are told that place, so docs and schedule files name paths there. The closing line names it.
-- Not chosen: building straight into the working folder. A stopped run would leave half-written files where the owner looks, and every builder's write fence would change.
+- Problem: the working folders of Pulse 13 to 17 stayed empty, and HANDOFF.md and the schedule files pointed into the run folder.
+- Found (amended the same day, run j2-20261214-111441-e754): the copy already exists. The host's export (`engine/host/export.py`, D428) copies a run's deliverables into the team's folder when the run ends done or done with open items ("Saved to …/Pulse_slack_18: 59 files"). Pulse 13 to 17 never ended done, so nothing was exported. A first version of P172 copied the folder from the engine too; it was removed, because the export never touches a file it did not write (its manifest) and would have refused every file the engine had copied first.
+- Decided (P172): builders are told the place (J2_WORK_FOLDER/<output folder name>), so docs, schedule files and HANDOFF name paths there. The engine copies nothing.
 
 ## D653 — The charter's format states the done-when item limit (P173, R-28)
 - Date: 2026-12-14
@@ -5011,3 +5011,20 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Problem: slack-4 and e7b9: "Raise the budget by $50 and keep going" and "Stop here" were asked again. Code read a pick only as a number ("1", "option 2") and an amount only as "Add $N"; the card's own option words were not read.
 - Decided (P178): `only_pick` takes an answer that is one option's text in full (any case, an end stop or not); `USD_RAISE_TEXT` also reads the card's own "Raise (the) budget by $N (and keep going)". Free text that says more ("no, don't add $3") is still asked again, never read by a model (P51).
 
+## D660 — A real run's judge reads the text files it created (P179, R-31)
+- Date: 2026-12-14
+- Problem: run j2-20261214-111441-e754, W-23's dry run read 0 threads and 0 messages: every mailbox and Slack stopped on Pulse's own time budget. Its plan named no single result file, so the judge saw only the created files' names; it wrote "I could not see the result for each mailbox" and passed item 1. The send question came next, offering an empty digest and a daily schedule.
+- Decided (P179): when the record names no main result, the judge of a real run and of its dry run is also shown the text of the files the run created, redacted, smallest first, within audit_preview_bytes (16,384) in all. The run record and the digest that say "not checked" are then before it. The judge's rule is unchanged: PASS only when they show the item done.
+
+## D661 — A builder is not shown its workflow's envelope (P180, R-32)
+- Date: 2026-12-14
+- Problem: run j2-20261214-111441-e754, W-13's builder saw its envelope (`time_limit_minutes` 20, `retry_limit` 2) in its brief and made them Pulse's own limits: "The default is 20 minutes, the W-13 envelope value." The dry run's first 30-day read stopped inside the first mailbox (BudgetStopped) and read nothing.
+- Decided (P180): the builder's brief leaves the envelope out. Code still enforces its calls and retries (`_build_start`), and Priority, Coordination and Identity still see it. A product's own limits come from the brief, the charter and the real-run rules (P162: a real run may take an hour, or its plan's timeout).
+- Why not a rule telling builders the envelope is theirs: a number a builder cannot use is a number it can misuse; removing it is one line.
+
+## D662 — A project step's credits follow its dollars (P181, R-11; amends D489)
+- Date: 2026-12-14
+- Problem: e754 (a project step: J2_STEP_USD $99.94, credit slice 100 with cap 100) had used 97 of 100 credits and $39 of its dollars. Adaptation proposed no more rework with "3 left in the budget" while $60 were left. Earlier runs had the other gap (pulse-pilot-2: credits 18%, dollars 83%).
+- Decided (P181, the owner's choice of 2026-12-14 over "show dollars only" and "dollars only"): `_top_up`, which in dollar mode (P26) adds credits from the dollars left at the run's own rate, also runs for a step (STEP_USD). The dollars stay the hard limit (P51's gate before every call, P70).
+- Amends D489 ("its credits stay its slice") and, for a step with a dollar cap, D320/D294's "nothing raises a slice": the slice is now the starting credits. The project's dollar limit is unchanged.
+- Known limit: the other gap (credits left, dollars nearly gone) is still met only by the dollar gate's raise-or-stop question.

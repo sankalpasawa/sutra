@@ -3040,5 +3040,20 @@
   "id": "D659",
   "label": "an option's own text is a pick (D659)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D660",
+  "label": "a real run's judge reads what it created (D660)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D661",
+  "label": "builders don't see their envelope (D661)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D662",
+  "label": "a step's credits follow its dollars (D662)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

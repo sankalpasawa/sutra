@@ -5565,8 +5565,9 @@ class J2Run:
 
     def _top_up(self, need=0):
         """P26 (D422): in dollar mode the credits follow the dollars left: code raises the budget to what they buy at the run's
-        rate (`_usd_rate`; no question, no cap) and says so. True when `need` credits are free now; always False when off."""
-        if not USD_BUDGET:
+        rate (`_usd_rate`; no question, no cap) and says so. True when `need` credits are free now; always False when off.
+        P181 (D662): a project step's dollars (STEP_USD) too: its credit slice no longer runs out while its dollars are left."""
+        if not (USD_BUDGET or STEP_USD):
             return False
         want = self.spent + self._usd_credits(self.usd_limit - self.usd_used)
         if want > self.budget:
@@ -5741,25 +5742,10 @@ class J2Run:
                 "extra": [d] if (d := self._input_copies()) else []}      # P170 (D650)
 
     def _work_copy_dest(self):
-        """P172 (D652): where a finished output folder goes: the team's working folder (J2_WORK_FOLDER), under the output
-        folder's own name. None without a working folder."""
+        """P172 (D652): where a finished output folder lands: the team's working folder (J2_WORK_FOLDER), under the output folder's
+        own name, as the host's export copies it (engine/host/export.py, D428). None without a working folder."""
         w = os.getenv("J2_WORK_FOLDER")
         return os.path.join(w, os.path.basename(self._out_dir())) if self.out and w and os.path.isabs(w) else None
-
-    def _copy_to_work_folder(self):
-        """P172 (D652): a run that ended done copies its output folder into the team's working folder, so the owner finds it
-        there (Pulse 13 to 17: the folders stayed empty, the product only in the run folder). Files there are replaced, others
-        kept. The place, or None when there is none or the copy failed (the event says why; the run folder keeps its copy)."""
-        src, dest = (self._out_dir() if self.out else None), self._work_copy_dest()
-        if not (src and dest and os.path.isdir(src)):
-            return None
-        try:
-            shutil.copytree(src, dest, dirs_exist_ok=True)
-        except (OSError, shutil.Error) as e:
-            self._event("system", "work copy", f"not copied to {dest}: {e}")
-            return None
-        self._event("system", "work copy", f"copied {self._out_rel()}/ to {dest}")
-        return dest
 
     def _input_copies(self):
         """P170 (D650): the run's inputs/ folder, holding copies of the files the brief names one by one (named_paths), so a builder
@@ -6313,10 +6299,8 @@ class J2Run:
             self._export()
         if self.run_documents and not self.paused:      # P56 (D472): each named document gets its .docx beside it
             self._export_documents()
-        copied = self._copy_to_work_folder() if not self.paused and (self.outcome or "").startswith("Done") else None      # P172 (D652)
         noun = (self.out["noun"] if self.doc else self.out["noun"][:1].upper() + self.out["noun"][1:]) if self.out else None
         where = " " if not noun or (self.folder and self.paused) else \
-            f" The {self.out['noun']} is in {copied}. " if copied else \
             f" The {self.out['noun']} is in {self.out['folder']}/ in the run folder. " if self.folder else \
             f" {noun} v{len(self.sites)} is in the preview. "
         waits = self.paused and self.paused["handoff"].get("budget_stop")      # P51 (D467): stopped but not over: the question says why
@@ -8007,6 +7991,31 @@ class J2Run:
             return self._real_run_back(w, back)
         return False
 
+    def _created_texts(self, extra, rr):
+        """P179 (D660): the text of the files a real run (or its dry run) created, when its record names no main result: smallest
+        first, redacted (j2_runout.redactor), within audit_preview_bytes in all. A run record or a digest that says what was not read
+        is then before the judge (run e754: the judge saw only file names, said it could not see each mailbox's result, and passed
+        a dry run that read nothing). "" when there is a main result or no text."""
+        rec = j2_runout.load(self.dir, (extra or {}).get("id"))
+        if not rec or rec.get("main_result"):
+            return ""
+        room, folder, redact, out = j2_runout.limits()["audit_preview_bytes"], rec.get("folder") or "", j2_runout.redactor(rr), []
+        for f in sorted((rec.get("files") or {}).get("created") or [], key=lambda x: x.get("size") or 0):
+            if room <= 0:
+                break
+            try:
+                with open(os.path.join(folder, f["path"]), "rb") as fh:
+                    data = fh.read(room)
+            except (OSError, KeyError, TypeError):
+                continue
+            text = j2_runout._text_of(data)
+            if not text or not text.strip():
+                continue
+            text = redact(text)[:room]
+            out.append(f"--- {f['path']} ({f.get('size') or 0:,} bytes{'' if len(data) >= (f.get('size') or 0) else ', its start'}) ---\n{text}")
+            room -= len(text)
+        return "\n".join(out)
+
     def _judge_real_run(self, w, res, diff, items, extra=None, dry=False):
         """P33 (D436): one Audit call reads a real run's output (exit 0) and what it did to its folder (diff, D452) against
         the Requester's brief, for the items the run decides. {item text: (passed, evidence)}: PASS with evidence passes;
@@ -8021,6 +8030,8 @@ class J2Run:
                       f"COMMAND: {shlex.join(rr['command'])}\n"
                       f"WHAT THE RUN DID TO THE FOLDER: {json.dumps({k: diff.get(k) or [] for k in ('created', 'changed', 'deleted')}, ensure_ascii=False)}\n"
                       f"ITS RESULT FILE (by code): {j2_runout.audit_result_line(self.dir, extra)}\n"      # P49 (D464)
+                      + (f"THE TEXT FILES IT CREATED (by code, redacted, smallest first; the plan names no single result):\n{t}\n"
+                         if (t := self._created_texts(extra, rr)) else "") +      # P179 (D660)
                       f"ITS OUTPUT (the end, by code): {res.get('output') or '(no output)'}\n"
                       + (DRY_RUN_JUDGE_LINE if dry else "") +      # P80 (D502)
                       "Judge each item only from this output, what the run did to the folder and the result file, against the "
@@ -13581,7 +13592,7 @@ class J2Run:
         self.write_lock = fn
         env = w.get("envelope") or {}
         max_calls, max_retries = as_int(env.get("model_call_limit"), 1), as_int(env.get("retry_limit"), 0)
-        brief = {k: w.get(k) for k in ("id", "name", "purpose", "outputs", "completion_check", "envelope", "revises",
+        brief = {k: w.get(k) for k in ("id", "name", "purpose", "outputs", "completion_check", "revises",      # P180 (D661): no envelope
                                         "covers", "fixes")}
         brief["atoms"] = [{k: v for k, v in a.items() if k not in ("results", "status", "attempts")}
                           for a in w.get("atoms") or []]
@@ -14711,7 +14722,7 @@ class J2Run:
                  + (f" COPIES of the input files the brief names are in {os.path.relpath(tools['extra'][0], cwd)}/ (a file that holds a key or "
                     "token is left out): read them to see the real data's shape. Your program still reads the real paths, and your tests "
                     "use made-up data shaped like them." if tools.get("extra") else "")      # P170 (D650)
-                 + (f" When the run ends, code copies this output folder to {d}: docs, schedule files and HANDOFF name paths "
+                 + (f" When the run ends done, this output folder is saved to {d}: docs, schedule files and HANDOFF name paths "
                     "there, not in the run folder." if (d := self._work_copy_dest()) else "")      # P172 (D652)
                  + (SCRIPT_MACHINE_PATH_RULE + self._machine_facts() if runner else "")      # P155 (D632)
                  + f"\nCHARTER: {json.dumps(self.goal or {}, ensure_ascii=False)}"
