@@ -14943,8 +14943,32 @@ from . import wf_template, file_shape      # P152 (D628): Sutra's own modules, t
 )
 # END TEMPLATE_EDITS
 
+# BEGIN P161_EDITS
+P161_EDITS = (      # D638: workflow skills. Three call sites and an import; the feature is Sutra's own wf_skills.py and wf_skills_run.py
+    Over("P161", "j2.py", r'''from . import wf_template, file_shape      # P152 (D628): Sutra's own modules, the workflow template and the check of one file against it
+''', r'''from . import wf_template, file_shape      # P152 (D628): Sutra's own modules, the workflow template and the check of one file against it
+from . import wf_skills_run      # P161 (D638): Sutra's own module, what a run does with workflow skills (while J2_WORKFLOW_SKILLS is on)
+'''),
+    Over("P161", "j2.py", r'''            self.wf_sig[wf["id"]] = work_sig({**sig, "replaces": None}) if sig else None
+        self._recalc_spent()
+''', r'''            self.wf_sig[wf["id"]] = work_sig({**sig, "replaces": None}) if sig else None
+        wf_skills_run.assign(self, registered)      # P161 (D638): Adaptation states each new workflow's needs and names its skills
+        self._recalc_spent()
+'''),
+    Over("P161", "j2.py", r'''        attempt, evidence, r, failed, stop = 0, "", {}, [], None      # D452: no real-path leak check
+''', r'''        task0 = wf_skills_run.brief(self, w, task0, tools)      # P161 (D638): the text of its skills, as the library hands them out now
+        attempt, evidence, r, failed, stop = 0, "", {}, [], None      # D452: no real-path leak check
+'''),
+    Over("P161", "j2.py", r'''        blocked = (str(meta.get("blocked_reason") or "").strip()[:600] or "its builder gave no reason") if meta.get("blocked") is True else ""      # P107 (D594, SUT-57)
+''', r'''        blocked = (str(meta.get("blocked_reason") or "").strip()[:600] or "its builder gave no reason") if meta.get("blocked") is True else ""      # P107 (D594, SUT-57)
+        wf_skills_run.settle(self, w, meta, not (stop or blocked or failed) and bool(built if getattr(self, "wave_member", None) else self.sites),
+                             attempt)      # P161 (D638): each skill's use, with pass or fail and the builder's notes
+''', supersedes=("P107",)),      # it removes nothing: it splits P107's text to insert the call
+)
+# END P161_EDITS
+
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
     "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",

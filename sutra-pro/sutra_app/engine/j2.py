@@ -72,6 +72,7 @@ from . import j2_studio
 from . import j2_template_lib
 from . import j2_types
 from . import wf_template, file_shape      # P152 (D628): Sutra's own modules, the workflow template and the check of one file against it
+from . import wf_skills_run      # P161 (D638): Sutra's own module, what a run does with workflow skills (while J2_WORKFLOW_SKILLS is on)
 from . import llm
 from . import model_choice      # P89 (D558): Sutra's own module, the table that picks a workflow's model and effort
 from . import hooks as _hooks                    # P3, P8: NullHooks, TurnInfo, CallInfo, TurnOutcome
@@ -12441,6 +12442,7 @@ class J2Run:
             registered.append(wf)
             sig = json.loads(self.prop_sig.get(name) or "{}")      # P52 (D468): as proposed, without what it replaces
             self.wf_sig[wf["id"]] = work_sig({**sig, "replaces": None}) if sig else None
+        wf_skills_run.assign(self, registered)      # P161 (D638): Adaptation states each new workflow's needs and names its skills
         self._recalc_spent()
         self.save("workflows.json", self.workflows)
         if batch:      # P123 (D601): the last row's refusal too
@@ -14501,6 +14503,7 @@ class J2Run:
                  + (self._tools_template(w) if self.tpl_lib else "")      # P144 (D624): the router runs on the tools path too
                  + self._artifact_context(w)
                  + self._wave_note(w))      # P150 (D626): only for a member of a wave
+        task0 = wf_skills_run.brief(self, w, task0, tools)      # P161 (D638): the text of its skills, as the library hands them out now
         attempt, evidence, r, failed, stop = 0, "", {}, [], None      # D452: no real-path leak check
         built = False      # P150 (D626): this workflow published a build (a wave member's siblings publish too)
         fault = None      # P28 (D431): the outside-write fault, for the failure's signature
@@ -14576,6 +14579,8 @@ class J2Run:
         self.write_lock = self.atom = None
         meta = r if isinstance(r, dict) else {}
         blocked = (str(meta.get("blocked_reason") or "").strip()[:600] or "its builder gave no reason") if meta.get("blocked") is True else ""      # P107 (D594, SUT-57)
+        wf_skills_run.settle(self, w, meta, not (stop or blocked or failed) and bool(built if getattr(self, "wave_member", None) else self.sites),
+                             attempt)      # P161 (D638): each skill's use, with pass or fail and the builder's notes
         if stop or ((not built) if getattr(self, "wave_member", None) else not self.sites) and not blocked:      # P150 (D626): a wave member's own build
             w["status"] = "failed"
             why = stop or f"no usable build after {attempt} attempt(s)"

@@ -1,0 +1,25 @@
+{
+  "schema": "workflow-skills-settings/1",
+  "max_per_workflow": 2,
+  "index_max": 40,
+  "draft": {"enabled": true, "max_per_batch": 2, "headings": ["Steps", "Check the result", "Gotchas"]},
+  "lint": {
+    "max_name_chars": 64,
+    "max_description_chars": 1024,
+    "description_words": ["when"],
+    "min_body_chars": 200,
+    "max_body_chars": 12000,
+    "max_lines": 500,
+    "min_items": 2,
+    "refuse_file_refs": true
+  },
+  "similar": 0.6,
+  "sources": [],
+  "sources_max_candidates": 30,
+  "source_max_file_bytes": 65536,
+  "notes_max": 3,
+  "note_max_chars": 400,
+  "rewrite_on_notes": true,
+  "drop_after_fails": 3,
+  "promotion": {"ready_after_uses": 2, "trials": 1, "judge_max_chars": 12000, "build_usd": 1.0}
+}
