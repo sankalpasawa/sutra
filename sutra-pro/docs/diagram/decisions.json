@@ -2935,5 +2935,45 @@
   "id": "D638",
   "label": "a message is never cut; one cap, the store's (D638)",
   "anchor": "band:EXPERIENCE"
+ },
+ {
+  "id": "D639",
+  "label": "only a shared key stops a step, at once (D639)",
+  "anchor": "band:CONNECTOR LAYER"
+ },
+ {
+  "id": "D640",
+  "label": "a real run's folder may be new, inside the working folder (D640)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D641",
+  "label": "a real run has its own time limit (D641)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D642",
+  "label": "no bare python3: the engine's interpreter (D642)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D643",
+  "label": "a refusal goes back to the proposer (D643)",
+  "anchor": "band:ORCHESTRATION"
+ },
+ {
+  "id": "D644",
+  "label": "never 'ready' with a required part open (D644)",
+  "anchor": "band:EXPERIENCE"
+ },
+ {
+  "id": "D645",
+  "label": "a limit names the product, not 'the site' (D645)",
+  "anchor": "band:EXPERIENCE"
+ },
+ {
+  "id": "D646",
+  "label": "the plan's checks come from the run's form (D646)",
+  "anchor": "band:ORCHESTRATION"
  }
 ]

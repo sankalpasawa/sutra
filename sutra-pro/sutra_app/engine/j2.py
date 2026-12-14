@@ -900,6 +900,20 @@ def slim():
     return os.environ.get("J2_SLIM") != "0"
 
 
+def real_run_timeout(rr):
+    """P162 (D641): seconds a real run (and its dry run) may take: the plan's real_run.timeout when it is a positive number, else
+    J2_REAL_RUN_TIMEOUT, else 3600 (0 = no limit). Not the AI call's limit (builder_timeout): a first read of a month of
+    mail is a different job from one model call."""
+    t = rr.get("timeout") if isinstance(rr, dict) else None
+    if isinstance(t, (int, float)) and not isinstance(t, bool) and t > 0:
+        return float(t)
+    return float(os.environ.get("J2_REAL_RUN_TIMEOUT") or 3600)
+
+
+REAL_RUN_TIME_RULE = ("\nTIME: a real run may take up to an hour by default. When it needs longer (a first read of much data), give "
+                      "real_run a \"timeout\" in seconds.")      # P162 (D641)
+
+
 def builder_timeout():
     """J2_BUILDER_TIMEOUT: seconds one builder AI call may take (default 600; 0 = no limit). Read per call so tests
     can switch it. Past it the call is stopped and retried once (J2Run.call)."""
@@ -948,6 +962,20 @@ def sandbox_settings(folder, reads=()):
     return {"network": {"allowedDomains": [], "deniedDomains": [], "allowLocalBinding": True},
             "filesystem": {"denyRead": ["~"], "allowRead": [folder] + list(reads), "allowWrite": [folder],
                            "denyWrite": list(SANDBOX_DENY_WRITE)}}
+
+
+def form_python_env(program="python3"):
+    """P163 (D642): with no environment of its own (no requirements.txt), a built folder's python command runs with the interpreter
+    environments are made with (j2_runenv.interpreter(): J2_RUN_PYTHON, else a python3.13 to 3.11 on PATH, else the engine's own)
+    when `program` is a python that is not one of those (a bare `python3` that PATH resolves to macOS's 3.9, while builders are
+    told 3.11). The sandbox may read it: its base and every link on the way to it (D636). None when the command's python is
+    already one of them, when it is no python, or when there is no such interpreter: the command then runs as written."""
+    if not j2_runenv.is_python(program) or j2_runenv.is_interpreter(program):
+        return None
+    d, _ = j2_runenv.interpreter()
+    if not d:
+        return None
+    return {"python": d["python"], "ready": True, "reads": [x for x in [d.get("base")] if x] + j2_runenv.link_chain(d["python"])}
 
 
 def run_command(command, env):
@@ -1108,8 +1136,8 @@ def real_run_problems(rr, source, runner, run_dir, at_fields=None):
         # named whole: a parent of a named folder is not named (the path ends there, or at a space or a sentence's end)
         if not real_run_named(f, source):      # P31 (D434, beta fix; D448: named whole): ~/x too; P65 (D484): or the folder holding a named path
             out.append(f"real_run {what} {f} is not named in the brief or the Requester's answers: ask for it")
-        if not os.path.isdir(p):
-            out.append(f"real_run {what} {f} is not an existing folder")
+        if not os.path.isdir(p) and not (what == "folder" and work_folder_holds(f)):      # P161 (D640): code makes it before the run
+            out.append(f"real_run {what} {f} is not an existing folder" + work_folder_hint())
         elif p in ("/", home) or within(p, repo) or within(p, rd) or any(within(x, p) for x in (home, repo, rd)):
             out.append(f"real_run {what} {f} may not be /, the home folder, the repo, the run folder or a folder holding one")
         if len(out) > n0:      # the last part: the only thing wrong is that nobody named it (the Requester's call)
@@ -1230,8 +1258,11 @@ def real_run(out_dir, rr, timeout, capture=None, guard=None):      # P49 (D464):
         return {"ran": False, "exit": None, "sha256": shas, "evidence": "not run: " + env_missing(env)}
     if not os.path.isdir(folder):      # P48 (D463): it runs there, so a folder gone since the plan is not run, never an error
         return {"ran": False, "exit": None, "sha256": shas, "evidence": f"not run: its folder {folder} is not a folder"}
+    py = None if env else form_python_env(rr["command"][0])      # P163 (D642): no environment, the engine's interpreter runs it
     if env:      # its python runs the command, and the sandbox may read it (P41's lines below take both from here)
         rr, reads = {**rr, "command": run_command(rr["command"], env)}, reads + list(env.get("reads") or [])
+    elif py:      # P163 (D642): the sandbox may read it; the receipt keeps the planned command
+        reads = reads + list(py.get("reads") or [])
     # P48 (D463, D466): what runs: each built file (shas' names) by its absolute path, but never an output the plan's expect
     # names; sha256, evidence and the receipt keep rr["command"] as planned
     # ponytail: expect's literal paths only; a glob ("*.json") would also leave a built input or the script unresolved
@@ -1251,6 +1282,7 @@ def real_run(out_dir, rr, timeout, capture=None, guard=None):      # P49 (D464):
             return {"ran": False, "exit": None, "sha256": shas, "evidence": f"not run: {x} exists in both the build folder and "
                     "the plan folder with different contents; the plan must name which one"}
     argv0 = rr["command"][:1] + [os.path.join(out_dir, x) if x in built else x for x in rr["command"][1:]]
+    argv0 = run_command(argv0, py) if py else argv0      # P163 (D642): what runs, not what the receipt says
     fd, conf = tempfile.mkstemp(prefix=".realrun-", suffix=".json", dir=os.path.dirname(out_dir))
     t0, sidecars = time.time(), []      # P96 (D571): the files a Windows launch makes beside the settings file
     try:
@@ -1386,6 +1418,7 @@ def sandbox_rerun(folder, runner, target, timeout):
             return {"pass": None, "exit": None, "sha256": sha, "not_run": "env_not_installed",      # P59 (D477): a result that did not run names its cause
                     "evidence": "the test was not rerun: " + env_missing(env)}
         env = None      # P159 (D636): run as written, with the form's python
+    env = env or form_python_env(argv[0])      # P163 (D642)
     as_run = run_command(argv, env)
     parent = os.path.dirname(os.path.realpath(folder))
     copy = tempfile.mkdtemp(prefix=".rerun-", dir=parent)
@@ -1727,6 +1760,25 @@ def work_folder_holds(f):
         return False
     p, w = os.path.realpath(os.path.expanduser(f)), os.path.realpath(w)
     return p == w or llm.inside(p, w)
+
+
+def work_folder_hint():
+    """P161 (D640): what a refusal of a real run's folder adds, so the planner can fix it at once: the team's working folder."""
+    w = os.getenv("J2_WORK_FOLDER")
+    return f" (use the team's working folder {w}, or a new folder inside it: code makes it)" if w and os.path.isabs(w) else ""
+
+
+def work_folder_rule():
+    """P161 (D640): the planner is told the team's working folder, so a real run's folder is never guessed."""
+    w = os.getenv("J2_WORK_FOLDER")
+    return (f"\nWORKING FOLDER: the team's working folder is {w}. A real run's \"folder\" may be it or a new folder inside it "
+            "(code makes a missing one, empty, before the run); it need not be named in the brief.") if w and os.path.isabs(w) else ""
+
+
+def make_work_folder(f):
+    """P161 (D640): a real run's folder inside the team's working folder is made, empty, when it is missing."""
+    if work_folder_holds(f) and not os.path.isdir(f):
+        os.makedirs(f, exist_ok=True)
 
 
 def squash(t):
@@ -4760,6 +4812,8 @@ class J2Run:
                 self.ATOM_RULES += "\n" + (j2_types.builder_tools().get("real_run") or "") + REAL_RUN_EXPECT_RULE      # P35 (D438)
                 self.ATOM_RULES += REAL_RUN_ENV_RULE      # P41 (D446)
                 self.ATOM_RULES += REAL_RUN_NET_RULE      # P46 (D452)
+                self.ATOM_RULES += work_folder_rule()      # P161 (D640)
+                self.ATOM_RULES += REAL_RUN_TIME_RULE      # P162 (D641)
                 self.ATOM_RULES += REAL_RUN_SEND_RULE      # P69 (D488)
         self.ATOM_RULES += REAL_DATA_PLAN_RULE + (REAL_DATA_RUN_LINE if self.out.get("test_runner") else "")      # P126 (D603): every form
         if llm.tools_on() and self.out.get("tools") and self.out.get("test_runner"):      # P153 (D630): where a real run can be planned
@@ -6122,7 +6176,7 @@ class J2Run:
                     limit = (f"Cycles {self.cycle - 1} and {self.cycle} both registered nothing, so another cycle would "
                              "repeat the same blocker.")
                 elif self.cycle >= self.cycle_limit:
-                    limit = f"The department used its {MAX_CYCLES} cycles (J2_MAX_CYCLES) and the site isn't workable yet."
+                    limit = f"The department used its {MAX_CYCLES} cycles (J2_MAX_CYCLES) and the {self._noun()} isn't workable yet."      # P166 (D645)
                 elif self.goal and not self._top_up(cheapest) and self.budget - self.spent < cheapest:      # P26: dollars left first
                     self._event("system", "out_of_budget", f"{self.budget - self.spent} left, cheapest part {cheapest}")
                     limit = (f"Out of budget: {self.budget - self.spent} of {self.budget} work credits left, less than the "
@@ -6806,6 +6860,14 @@ class J2Run:
     def _page_ready(self):
         """The done message of a single output: its type's form's own ("Your website is ready.")."""
         return j2_types.info(self.output)["ready"]
+
+    def _ready_or_open(self):
+        """P165 (D644): the done message when Identity wrote none: "ready" only when no required real run and no done-when item is
+        open; else what is still open, never "ready" after a real run that did not pass."""
+        still = self._real_run_open() + self._stage_blocked() + (self._open_items() if self.audits else [])
+        if still:
+            return f"The {self.out['noun']} is not finished yet. Still open: {'; '.join(still).rstrip('.')}."
+        return "Your document is ready." if self.doc else self._page_ready()
 
     def _advance(self, i):
         """Start stage i (a send deed: the one stage with no agents, code does it all in _deed_stage), unless the credits left
@@ -7538,13 +7600,14 @@ class J2Run:
         and no Audit call is made; else Audit reads its output and that diff (P33's _judge_real_run). One real_run row goes
         to receipts.jsonl (the mismatch, or Audit's verdicts, in its audit key), then the items get their verdicts."""
         rr, wid, mm, judged, unjudged = w["real_run"], w["id"], "", {}, ""
+        make_work_folder(rr["folder"])      # P161 (D640)
         folder = os.path.realpath(rr["folder"])
         nums = {as_int(c) for c in rr.get("checks") or []}
         mine = [t for t in (self.goal or {}).get("done_when") or [] if self._no(t) in nums]
         kept = self.real_run_unjudged.pop(wid, None)      # P51 (D467): it ran, the budget refused its Audit call: judged now, never run again
         snap, capture, extra = (None, {}, kept[2]) if kept else (j2_runout.snapshot(folder), {}, {"result": ""})      # P49 (D464): the folder read once, with sizes;
         before, started = None if kept else j2_runout.tree(snap), time.strftime("%Y-%m-%dT%H:%M:%S")      # before is what _tree(folder) gives
-        res = kept[0] if kept else real_run(self._out_dir(), rr, builder_timeout(), capture)      # P49 (D464)
+        res = kept[0] if kept else real_run(self._out_dir(), rr, real_run_timeout(rr), capture)      # P49 (D464), P162 (D641)
         try:      # review R1-3: once the command ran its row is always written, so a follow-up never runs it again
             after = None if kept else j2_runout.snapshot(folder)      # P49 (D464)
             diff = kept[1] if kept else _tree_diff(before, j2_runout.tree(after))
@@ -7781,6 +7844,7 @@ class J2Run:
         shutil.rmtree(base, ignore_errors=True)
         os.makedirs(guard_dir)
         try:
+            make_work_folder(rr["folder"])      # P161 (D640)
             copy_for_dry_run(os.path.realpath(rr["folder"]), work)
         except (OSError, ValueError) as e:
             shutil.rmtree(base, ignore_errors=True)
@@ -7795,7 +7859,7 @@ class J2Run:
         dry = {**rr, "command": cmd, "folder": work, "hosts": dry_run_hosts(rr, dry_run_writes())}
         guard = {"dir": DRY_RUN_GUARD, "writes": DRY_RUN_WRITES, "log": os.path.join(guard_dir, "blocked.jsonl")}
         snap, capture, started = j2_runout.snapshot(work), {}, time.strftime("%Y-%m-%dT%H:%M:%S")
-        res = real_run(out, dry, builder_timeout(), capture, guard=guard)
+        res = real_run(out, dry, real_run_timeout(rr), capture, guard=guard)      # P162 (D641)
         after = j2_runout.snapshot(work)
         diff = _tree_diff(j2_runout.tree(snap), j2_runout.tree(after))
         blocked = blocked_calls(guard["log"])
@@ -8656,7 +8720,7 @@ class J2Run:
                 self._raise_budget(add, f"the Requester's answer: {answer}")
         if decision in ("ship", "stop"):
             rest = and_list(self._sw(k) for k in self.stages[self.stage_i + 1:]) if decision == "stop" else ""
-            self.post("identity", r.get("to_requester") or ("We'll finish the site as it is now." if not self.doc else
+            self.post("identity", r.get("to_requester") or (f"We'll finish the {self._noun()} as it is now." if not self.doc else      # P166 (D645)
                                                             f"We'll finish with what is already written."
                                                             + (f" Not made: {rest}." if rest else "")), to_user=True,
                       next="user", done=True)
@@ -8717,6 +8781,10 @@ class J2Run:
         if text not in orig:
             orig.append(text)
         return orig.index(text) + 1
+
+    def _noun(self):
+        """P166 (D645): what the Requester's messages call the product: its form's noun, "work" before a form is chosen."""
+        return (self.out or {}).get("noun") or "work"
 
     def _requester_noun(self, text):
         """A document run's Requester reads "document", never "site" or "website"."""
@@ -8892,8 +8960,7 @@ class J2Run:
             self.post("system", f"The {self.out['noun']} " + (f"has open items: {rr}." if rr else "is workable: every check passes."))
             if self._next_stage():
                 return
-        self.post("identity", (r.get("to_requester") or r.get("say") or ("Your document is ready." if self.doc else
-                                                                         self._page_ready()))
+        self.post("identity", (r.get("to_requester") or r.get("say") or self._ready_or_open())      # P165 (D644)
                   + "".join(f" {x}." for x in self._parked_lines() if x not in str(r.get("to_requester"))), done=True,      # P52 (D468)
                   to_user=True, next="user")
         self.outcome = self.out["done"]
@@ -8945,7 +9012,7 @@ class J2Run:
         stale = (self.last_limit and self.last_limit["state"] == state and self.last_limit["decision"] == "continue"
                  and not h.get("budget_needed"))
         opts, budget, choices = [], [], []
-        dw = (self.stage_words().get(self.stage_kind) or f"the {self.out['noun']}") if self.doc else None   # a document in plain words
+        dw = (self.stage_words().get(self.stage_kind) or f"the {self._noun()}") if self.doc else f"the {self._noun()}"   # a document in plain words; P166 (D645): any product by its noun
         later = self.stages[self.stage_i + 1:] if self.doc and self.stages else []
         if (not short or (add > 0 if USD_BUDGET else self.budget + add - self.spent >= cheapest)) and not stale \
                 and (add or not (need if USD_BUDGET else h.get("budget_needed"))):      # P26: a dollar raise funds keep going
@@ -9085,8 +9152,8 @@ class J2Run:
                  "keeping going last time changed nothing" if stale else "the work you approved is used up")
         why = f"We've reached a limit: {limit}"
         why += (f", and {'; '.join(core)} can't be paid for and can't be left out, because "
-                f"{'it is' if len(core) == 1 else 'they are'} core to your site." if core else ".")
-        say = to_requester(why + (" So we're finishing the site as it is now." if self.sites else
+                f"{'it is' if len(core) == 1 else 'they are'} core to your {self._noun()}." if core else ".")      # P166 (D645)
+        say = to_requester(why + (f" So we're finishing the {self._noun()} as it is now." if self.sites else      # P166 (D645)
                                   " So we're stopping here; nothing is built yet."), question=False,
                            keep=self._fact_source())
         self.post("identity", "@Requester " + say + gap_list(shown or gaps), to_user=True, next="user", done=True,
@@ -9205,7 +9272,7 @@ class J2Run:
             # Not workable and nothing can be funded: only the Requester's decision moves it (runs/j2-20261008-123848
             # msgs 22 and 48: Identity offered money and "finish as is" in its own question; code applied neither).
             return self._identity_limit({"reason": f"Out of budget: {self.budget - self.spent} of {self.budget} work credits "
-                                                   "left, less than the cheapest rate-card part, and the site isn't "
+                                                   f"left, less than the cheapest rate-card part, and the {self._noun()} isn't "      # P166 (D645)
                                                    "workable yet.", "out_of_budget": True})
 
         def mock():
@@ -9252,7 +9319,7 @@ class J2Run:
                                 "no fix round is started.")
             return self._goal_done({"to_requester": r.get("to_requester") or self._page_ready()})
         if fails and r.get("needs_decision"):
-            return self._identity_limit({"reason": "Identity: the site can't be finished as asked without your "
+            return self._identity_limit({"reason": f"Identity: the {self._noun()} can't be finished as asked without your "      # P166 (D645)
                                                    "decision.", "budget_needed": as_int(r.get("budget_needed")) or None})
         questions = clean_questions(r.get("requester_questions"))
         if code_q := [q for q in questions if q.get("kind") == "fact" and q.get("item") in rr]:
@@ -10037,18 +10104,30 @@ class J2Run:
                 "name, the same covers, and dependencies naming the workflows in after. "
                 + ("A row's writes are among its outputs, by that file name. "
                    if self.run_documents or wf_template.on() else "")      # P152 (D628): a templated row carries writes
-                + "Give each one output in "
-                "outputs: index.html when it builds part of the site, or one file that later workflows read (you "
-                "choose its path, name and type, e.g. a .md or .json path; keep the same path in every reply). A file "
-                "workflow builds no part of the "
-                "site; its work atom's checks run on the file as text, so use only the check types file-exists, "
-                "facts-present, heading-present and section-not-empty (expected_output kinds file, facts and heading). "
-                "Estimate each "
+                + self._real_outputs_rule()      # P167 (D646)
+                + "Estimate each "
                 "workflow's budget yourself in estimated_resources.money: there is no rate card. Every work atom must "
                 "prove its workflow's done_test; an experiment workflow builds only the probe it describes.\n"
                 + json.dumps(rows, ensure_ascii=False)
                 + (f"\nLEAVE OUT these items, in left_out with this reason: {json.dumps(left, ensure_ascii=False)}"
                    if left else ""))
+
+    def _real_outputs_rule(self):
+        """P167 (D646): how the realization plan's rows name outputs and checks. A folder form (an app, an agent, a script):
+        the files each workflow writes in the folder, checked with the form's own check types, code proved by test-passed.
+        Else, as before: index.html for part of the site, or one file read as text."""
+        if not self.folder:
+            return ("Give each one output in "
+                    "outputs: index.html when it builds part of the site, or one file that later workflows read (you "
+                    "choose its path, name and type, e.g. a .md or .json path; keep the same path in every reply). A file "
+                    "workflow builds no part of the "
+                    "site; its work atom's checks run on the file as text, so use only the check types file-exists, "
+                    "facts-present, heading-present and section-not-empty (expected_output kinds file, facts and heading). ")
+        types = ", ".join(self.out["check_types"])
+        return (f"Give each one its outputs: the files it writes in the {self.out['noun']}'s folder, by their paths from "
+                "inside it (keep the same path in every reply). Its work atom's checks use only the check types "
+                f"{types}. A workflow that builds code proves its done_test with test-passed on a test file it writes; "
+                "a workflow that writes a document proves it with file-exists and facts-present. ")
 
     # ---- J2_CHANGE=1: a change after done on a realization website run (j2_change.py; spec
     # docs/superpowers/specs/2026-10-30-charter-change-design.md). Identity updates the charter as with J2_FIXES; code
@@ -11385,6 +11464,7 @@ class J2Run:
         self.bargain = None
         if registered:
             self.feedback = None             # the Requester's change request is now being worked on
+            fix = [] if planning or getattr(self, "repeat_rejected", None) else self._fixable_refusals(refused)      # P164 (D643); a repeat stops the cycle (P22)
             msg = f"Registered {', '.join(w['id'] + ' ' + w['name'] for w in registered)}."
             if refused:
                 msg += f" Rejected: {'; '.join(refused)}."
@@ -11401,7 +11481,7 @@ class J2Run:
             if gap:
                 msg += f" No registered workflow covers charter {items}, whose proposal was rejected: Adaptation proposes it again now."
             self._say("validator", msg + f" Budget: {self.spent}/{self.budget} used.",
-                      "adaptation" if missing or gap else "coordination", register=True,
+                      "adaptation" if missing or gap or fix else "coordination", register=True,      # P164 (D643)
                       charged=sum(w["cost"] for w in registered))
             if left:
                 self._ask_after_audit(left)
@@ -11414,6 +11494,9 @@ class J2Run:
                 {"to": "adaptation", "handoff": {"kind": "propose", "why": (      # P108 (D595, SUT-58)
                     f"Plan gap: no registered workflow covers charter {items} (the validator rejected: {'; '.join(refused)}). "
                     "Propose the workflow(s) that cover it again, fixed for that reason; the rest of the plan is registered.")}} if gap else
+                {"to": "adaptation", "handoff": {"kind": "propose", "why": (      # P164 (D643): Coordination cannot change a proposal
+                    f"The validator rejected: {'; '.join(fix)}. Propose the rejected workflow(s) again, fixed for that "
+                    "reason; the rest of the plan is registered.")}} if fix else
                 {"to": "coordination", "handoff": {"kind": "schedule"}})
             if ask and not missing and not gap:      # P52 (D468); a plan gap goes first: the rejection is asked about when it comes back
                 self.repeat_rejected = []
@@ -11493,6 +11576,13 @@ class J2Run:
                              "goal": str(x.get("goal_gap") or x.get("purpose") or ""), "done_test": str(x.get("completion_check") or ""),
                              "delivers": [], "informs": [], "inputs_from": []})
         return rows
+
+    def _fixable_refusals(self, refused):
+        """P164 (D643): the refusals of this registration that Adaptation can fix: a fault in the row (a field, a path, a
+        real run, the judge's gap), never a scope or money decision (Priority's refusal or cut, the budget, the price),
+        never a row held behind one of those (the engine's own table, NOT_EDITABLE, read through rule_root as P108 reads it)."""
+        recent = self.rejections[-len(refused):] if refused else []
+        return [f"{r['workflow']} ({r['reason']})" for r in recent if not (r.get("key") and rule_root(r["key"]) in NOT_EDITABLE)]
 
     def _reject(self, name, reason, key):
         """A validator rejection: counted, saved for summary.json, and posted as a system note with the exact reason.

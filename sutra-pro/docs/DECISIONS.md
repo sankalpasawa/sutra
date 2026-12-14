@@ -4860,3 +4860,75 @@ Why: the project's promise is that its limit is about time spent working; counti
   - `recipes.REQUEST_MAX` (7,900). It is still under the cap.
 - Tests: `tests/orchestrator/test_api_chat_v2.py` (the cap moved; new: an 8,289-character brief is taken whole); `tests/orchestrator/test_records.py`; `tests/ui/fake_backend.py` and `tests/ui/test_fake_backend.py`; `tests/ui/js/chat_composer.test.js` and `chat_draft.test.js`; `webui/src/__tests__/new-project.test.ts`; `webui/src/__tests__/chat-draft.test.tsx` (new: the box has no maxLength and sends an 8,289-character brief whole).
 - Diagram: band EXPERIENCE; label "a message is never cut; one cap, the store's (D638)".
+
+## D639 — A step is stopped for a secret only when its prompt held a key the owner shared, and then at once
+- Sources: run j2-20261214-061735-8948 (slack-pulse-16) was stopped at 13:22:45 while W-17 (`build_no_secrets_cleanup`) was being built. Its plan quoted one fake Slack token (`xoxb-000000000000-FAKE…`) as test data, and that plan was resent in 3 of the step's prompts (07:50:31, 07:52:30, 07:52:38 UTC). The guard counted 3 rows of a credential shape, reached `SCRUB_LIMIT` (3, D303) and stopped the step. The real token appears in no file of the run. Problem R-5 in docs/RUN-FIXES.md.
+- Decided:
+  - (1) `connectors/egress.file_secrets(paths)`: the secret texts of the key files the owner shared: a file's whole text, and in a JSON file (a service account) each string value that has a credential shape, as it is and as JSON writes it. Read on every call.
+  - (2) `Egress.known`: more secret values for `Egress.check`, beside the app's saved secrets (`redactor`). A hit is logged as `secret-value`, never as the value. The engine host sets it to the key files of the run's real runs (`shared_key_files`: each `secret_files` path, which the engine accepts only when the brief names it).
+  - (3) `budgets.egress_scrubs` counts only rows with `secret-value`, and `SCRUB_LIMIT` is 1: a step that sent a shared key is stopped at once. A text that only has a credential's shape is still logged in `shapes`, but never counted.
+  - (4) The stop's note says which: one of the keys the owner shared (a saved key or a key file named in the brief).
+- Why: a credential's shape cannot tell a real key from a fake one, so any count of shapes either stops projects that test their own secret handling (Pulse, a login, a key store) or needs guesses (word lists, thresholds). The owner's own keys can tell: comparing with them is a fact, and it is stricter for a real leak (the first send, not the third). Two earlier versions were dropped on the owner's rule against hard-coding: a word list of fakes, and a count of different shaped values (3 different fakes still stopped a run).
+- Known gap: a secret the owner never shared (one inside a file a builder read) is logged by shape but does not stop the step. Builders read only what the brief names. If that case is seen, add a question to the owner (ask, do not stop) on top.
+- Not changed: the shapes, the scrub of the app's own chat (replace mode), and the stop ladder.
+- Tests: `tests/connectors/test_egress_shared_keys_d639.py` (new: fakes of any kind and number never stop; a shared key stops at once and is never logged; a service account's private key counts raw or JSON-escaped, its email does not; the key files are the real runs' secret_files; an old row of shapes counts nothing); `tests/orchestrator/test_budget_slices.py`, `tests/orchestrator/test_project_ceiling.py` (the count is of shared secrets).
+- Diagram: band CONNECTOR LAYER; label "only a shared key stops a step, at once (D639)".
+
+## D640 — A real run may use a new folder inside the team's working folder; code makes it, and the planner is told the folder (P161)
+- Sources: in run j2-20261214-061735-8948 the planner gave `build_runner` the real-run folder `/Users/disha/Documents/Sutra Pro/Slack_Pulse_16/pulse_app`. The validator refused it as "not an existing folder", and the runner, the review view, the schedule, the no-secrets check and HANDOFF.md were held behind it for a whole cycle. The team's working folder `.../Slack_Pulse_16` existed and would have passed (P68, D487), but nothing ever told the planner its path. The same refusal appears in 3649, slack-4 and slack-8. Problem R-2 in docs/RUN-FIXES.md.
+- Decided (P161):
+  - (1) `real_run_problems` does not refuse a real run's `folder` as "not an existing folder" when it is the team's working folder (`J2_WORK_FOLDER`) or inside it. `reads` must still exist.
+  - (2) `make_work_folder` makes such a folder, empty, just before the real run (`_real_run_once`) and the dry run (`_dry_run_once`). Checking a plan makes nothing.
+  - (3) The planner's rules name the working folder (`work_folder_rule`, added after REAL_RUN_NET_RULE), and a refusal of a missing folder names it too (`work_folder_hint`).
+- Why: a product that keeps its own state (a digest, a database) needs a folder of its own, and the planner should never have to guess one.
+- Not changed: `/`, the home folder, the repo and the run folder are still refused, and a folder outside the working folder must still exist and be named in the brief. P161 names P80 and P126 in `supersedes`, because it adds a line to text they wrote.
+- Tests: `tests/engine/test_real_run_work_folder_d640.py` (new: accepted and made inside the working folder; refused elsewhere with the folder named; the planner told; the run folder still refused); `tests/engine/test_engine_vendor.py` (P161).
+- Diagram: band DEPARTMENT RUNTIME; label "a real run's folder may be new, inside the working folder (D640)".
+
+## D641 — A real run and its dry run get their own time limit, not the AI call's (P162)
+- Sources: run j2-20261201-061907-2f03 read 1 of 5 mailboxes in its real run (487 s): three mailboxes stopped at their own time limit, which the build had squeezed under the 600 s the real run was given. That 600 s was `builder_timeout()`, the limit of one AI call. slack-4's 30-day dry run was stopped at 1800 s. Problem R-6 in docs/RUN-FIXES.md.
+- Decided (P162): `real_run_timeout(rr)` is the plan's `real_run.timeout` in seconds when it is a positive number, else `J2_REAL_RUN_TIMEOUT`, else 3600 (0 = no limit). `_real_run_once` and `_dry_run_once` use it. The planner is told it may set `timeout` (REAL_RUN_TIME_RULE).
+- Why: a first read of a month of real data is a different job from one model call. A fixed limit sized for one call cuts real work.
+- Not changed: the AI call's own limit, `builder_timeout()`, and the install's limit.
+- Tests: `tests/engine/test_real_run_timeout_d641.py` (new); `tests/engine/test_engine_vendor.py` (P162); `tests/engine/test_engine_patches.py` (the rules' order: P161's and P162's lines after REAL_RUN_NET_RULE).
+- Diagram: band DEPARTMENT RUNTIME; label "a real run has its own time limit (D641)".
+
+## D642 — A python command with no environment runs with the engine's interpreter, never the first python3 on PATH (P163)
+- Sources: in run j2-20261214-044915-c99f a bare `python3` in the sandbox was macOS's 3.9, while builders are told they get 3.11 (j2.py `Built programs run with Python 3.11`). In run j2-20261214-061735-8948 W-9's test failed in the sandbox with "No module named 'pytest'". Problem R-19 in docs/RUN-FIXES.md.
+- Decided (P163): `form_python_env(program)`: when a folder has no environment of its own (no requirements.txt) and its command's python is not one the engine accepts (`j2_runenv.is_interpreter`: a bare `python3` that PATH resolves to macOS's 3.9), the command runs with the interpreter environments are made with (`j2_runenv.interpreter()`: J2_RUN_PYTHON, else a python3.13 to 3.11 on PATH, else the engine's own), and the sandbox may read its base and every link on the way to it (D636). The test rerun swaps it into the command it runs; the real run swaps it into `argv0` only, so its receipt, evidence and messages keep the planned command.
+- Why: the Python a test passes on must be the Python it was written for. One that differs only by what PATH finds first fails good code.
+- Not changed: a folder with a requirements.txt (its environment's python, as before); a command that is not python; no interpreter found (the command runs as written).
+- Tests: `tests/engine/test_form_python_d642.py` (new: the swap; nothing found; a rerun with /usr/bin first on PATH, plainly and in the real srt); `tests/engine/test_engine_vendor.py` (P163).
+- Diagram: band DEPARTMENT RUNTIME; label "no bare python3: the engine's interpreter (D642)".
+
+## D643 — A refused workflow goes back to Adaptation, even when its items are covered elsewhere (P164)
+- Sources: run j2-20261214-061735-8948 at 12:59:57. The validator registered W-15 and W-16 and refused build_runner ("real_run folder ... is not an existing folder"). Because other rows also covered build_runner's items, no item was uncovered, so P108 (D595) sent the message to @Coordination, which cannot change a proposal. Nothing fixed it for 15 minutes; Audit then failed the cycle and the budget ran low. Problem R-9 in docs/RUN-FIXES.md.
+- Decided (P164): in `_agree`, when the validator registers some workflows and refuses others for a fault Adaptation can fix (`_fixable_refusals`: every rule outside the engine's own `NOT_EDITABLE` table, read through `rule_root` as P108 reads it), the message goes to Adaptation, with a propose handoff: "The validator rejected: ... Propose the rejected workflow(s) again, fixed for that reason; the rest of the plan is registered." A scope or money decision (Priority's refusal or cut, the budget, the price) and a row held behind another are not sent back. A repeated refusal still stops the cycle (P22), and a change plan (`planning`, its own resend) is as before.
+- Why: a refusal names a fault only the proposer can fix. Sending it to an agent that cannot fix it costs a cycle.
+- Not changed: nothing refused, or only scope refusals, Coordination schedules as before; a refusal that needs the Requester is still asked first (P52).
+- Tests: `tests/engine/test_refusal_routing_d643.py` (new: a fault goes back; Priority's cut does not; nothing refused schedules); `tests/engine/test_pulse_blockers.py` (two P108 tests amended: a covered item's refused row with a fixable fault now goes back to Adaptation); `tests/engine/test_engine_vendor.py` (P164).
+- Diagram: band ORCHESTRATION; label "a refusal goes back to the proposer (D643)".
+
+## D644 — The done message says "ready" only when nothing required is open (P165)
+- Sources: runs j2-20261127-052007-b13e, j2-20261127-082919-8be2 and j2-20261201-061907-2f03 ended "Done with open items: W-n's real run did not pass", and Identity still told the Requester "Your pulse application is ready." The outcome was right; the message was not. Problem R-20 in docs/RUN-FIXES.md.
+- Decided (P165): when Identity wrote no done message of its own, `_goal_done` posts `_ready_or_open()`: the form's "ready" only when no required real run, blocked stage or open done-when item is left; else "The <noun> is not finished yet. Still open: ...".
+- Why: the Requester acts on that message. "Ready" for a product that did not work misleads more than any wording fault.
+- Not changed: a message Identity wrote; the outcome line.
+- Tests: `tests/engine/test_done_message_d644.py` (new); `tests/engine/test_engine_vendor.py` (P165).
+- Diagram: band EXPERIENCE; label "never 'ready' with a required part open (D644)".
+
+## D645 — What the Requester reads at a limit names the run's own product, never "the site" for an app (P166)
+- Sources: run j2-20261214-061735-8948, the budget question at 13:16:03 about the Pulse application: "Leave out ...: you get the site without them" and "Finish as it is: you get the site as it is now". Problem R-14 in docs/RUN-FIXES.md.
+- Decided (P166): the limit options (`dw`), the finish-as-is message, the core-items reason, the cycle and credit limit reasons and Identity's decision limit use the form's noun through `_noun()`, as documents already did; before a form is chosen it is "work" (a limit can come before the form: `test_batch_6` P85).
+- Why: Sutra builds any product. A question about money and scope must name the product being built.
+- Not changed: a website run, whose noun is "site", reads as before. Other "site" words, in prompts and internal notes, are left for later (RUN-FIXES R-15, R-16).
+- Tests: `tests/engine/test_product_words_d645.py` (new); `tests/engine/test_engine_vendor.py` (P166).
+- Diagram: band EXPERIENCE; label "a limit names the product, not 'the site' (D645)".
+
+## D646 — The realization plan's rule for outputs and checks comes from the run's own form (P167)
+- Sources: every realization run's planner was told "outputs: index.html when it builds part of the site" and to use the document check types heading-present and section-not-empty, which the agent form refuses. It was never told test-passed, the check that proves code. Problem R-15 in docs/RUN-FIXES.md.
+- Decided (P167): `_real_outputs_rule()`. For a folder form (an app, an agent, a script): the files each workflow writes in the folder, checked with the form's own check types (`self.out['check_types']`), code proved by test-passed on a test it writes, a document by file-exists and facts-present. For a page or a document run: the old text.
+- Why: a rule copied from websites makes the planner write checks its own validator refuses, which costs rounds.
+- Not changed: the page and document runs' text.
+- Tests: `tests/engine/test_plan_outputs_rule_d646.py` (new); `tests/engine/test_engine_vendor.py` (P167).
+- Diagram: band ORCHESTRATION; label "the plan's checks come from the run's form (D646)".

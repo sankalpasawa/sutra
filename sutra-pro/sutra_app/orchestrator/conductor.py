@@ -1001,7 +1001,7 @@ class Conductor:
         return out
 
     def _scrubbed_nodes(self, tx: Tx, project_id: str, scrub: list[str], counts: dict[str, int]) -> None:
-        """D303: a node whose prompts were scrubbed `SCRUB_LIMIT` times (rows of `egress.jsonl` that name it and found something) is ended: audit `trigger.egress_scrub`, a plain note, its task
+        """D303, D639: a node whose prompts sent a secret the owner shared `SCRUB_LIMIT` times (rows of `egress.jsonl` that name it with `secret-value`) is ended: audit `trigger.egress_scrub`, a plain note, its task
         through the stop ladder at the end of the tick. Counted from the node's own rows, so a repeat is the same node and never another."""
         live = tx.conn.execute("SELECT n.id AS id, n.role AS role, n.task_id AS task_id FROM agent_nodes n JOIN tasks t ON t.id = n.task_id WHERE n.project_id = ? "
                                "AND n.state IN ('leased','running') AND t.status IN ('starting','running','waiting_user')", (project_id,)).fetchall()
@@ -1013,8 +1013,8 @@ class Conductor:
                 if tx.conn.execute("SELECT 1 FROM node_audit WHERE node_id = ? AND action = 'trigger.egress_scrub'", (row["id"],)).fetchone() is not None:
                     continue                                                         # the row and the note are written once
                 self.store.audit(tx, actor="conductor", action="trigger.egress_scrub", project_id=project_id, node_id=row["id"], role=row["role"], decision="deny",
-                                 reason=f"private words were taken out of its messages {counts[row['id']]} times", ref=row["task_id"])
-                self._note(tx, project_id, "A step was stopped because its prompts held secrets again and again.", f"project:{project_id}#scrub:{row['id']}")
+                                 reason="its messages held a key the owner shared", ref=row["task_id"])
+                self._note(tx, project_id, "A step was stopped because its messages to the AI held one of the keys you shared (a saved key or a key file named in the brief).", f"project:{project_id}#scrub:{row['id']}")
 
     # ---- the reviewer (MAN-11) ------------------------------------------------------------------------------------------------------
 

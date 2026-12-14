@@ -64,13 +64,14 @@ def test_a_node_that_reached_its_cap_is_failed_without_a_retry_with_a_row_and_a_
     assert [r["action"] for r in rig.audit("trigger.cap_reached")] == ["trigger.cap_reached"] and len(notes(rig, reservation.project_id, "cap")) == 1 and rig.audit("node.retry") == []
 
 
-def test_a_node_whose_prompts_were_scrubbed_three_times_is_stopped_and_two_times_is_not(rig, settings):
+def test_a_node_whose_prompt_sent_a_shared_secret_is_stopped_and_one_with_only_shapes_is_not(rig, settings):
+    """D639: one row with a secret the owner shared stops the node; rows of credential shapes alone (a fake test token) never do."""
     reservation, tasks = running(rig, [("a1", "web", []), ("a2", "sales", [])])
     rig.sql("UPDATE tasks SET last_event_at = ?", BASE + 5)
     path = settings.data_dir / "connectors" / "egress.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
     one, two = rig.node_of(tasks["a1"])["id"], rig.node_of(tasks["a2"])["id"]
-    rows = [{"node": one, "shapes": {"api-key": 1}}] * 3 + [{"node": two, "shapes": {"email": 1}}] * 2 + [{"node": one, "shapes": {}}]
+    rows = [{"node": one, "shapes": {"secret-value": 1}}] + [{"node": two, "shapes": {"api-key": 1}}] * 5 + [{"node": one, "shapes": {}}]
     path.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
     tick(rig, 10)
     assert rig.t.status(tasks["a1"]) == "stopped" and rig.t.status(tasks["a2"]) == "running"
@@ -242,7 +243,7 @@ def test_the_egress_file_is_read_before_the_write_transaction_and_the_row_is_wri
     path = settings.data_dir / "connectors" / "egress.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
     node_id = rig.node_of(tasks["a1"])["id"]
-    path.write_text("\n".join(json.dumps({"node": node_id, "shapes": {"api-key": 1}}) for _ in range(3)) + "\n", encoding="utf-8")
+    path.write_text("\n".join(json.dumps({"node": node_id, "shapes": {"secret-value": 1}}) for _ in range(3)) + "\n", encoding="utf-8")
     depths, real = [], conductor.egress_scrubs
     monkeypatch.setattr(conductor, "egress_scrubs", lambda *a, **k: (depths.append(getattr(rig.t.db._local, "depth", 0)), real(*a, **k))[1])
     async def failing(task_id, outcome="x", **kw):

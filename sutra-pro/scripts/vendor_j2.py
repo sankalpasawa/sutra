@@ -14258,6 +14258,233 @@ P160_EDITS = (      # D637: a test rerun may open a server on this computer
 )
 # END P160_EDITS
 
+# BEGIN P161_EDITS
+P161_EDITS = (      # D640: a real run may use a new folder inside the team's working folder; code makes it, and the planner is told the folder
+    Over('P161', 'j2.py', r'''        if not os.path.isdir(p):
+            out.append(f"real_run {what} {f} is not an existing folder")
+''', r'''        if not os.path.isdir(p) and not (what == "folder" and work_folder_holds(f)):      # P161 (D640): code makes it before the run
+            out.append(f"real_run {what} {f} is not an existing folder" + work_folder_hint())
+'''),
+    Over('P161', 'j2.py', r'''    return p == w or llm.inside(p, w)
+
+
+def squash(t):
+''', r'''    return p == w or llm.inside(p, w)
+
+
+def work_folder_hint():
+    """P161 (D640): what a refusal of a real run's folder adds, so the planner can fix it at once: the team's working folder."""
+    w = os.getenv("J2_WORK_FOLDER")
+    return f" (use the team's working folder {w}, or a new folder inside it: code makes it)" if w and os.path.isabs(w) else ""
+
+
+def work_folder_rule():
+    """P161 (D640): the planner is told the team's working folder, so a real run's folder is never guessed."""
+    w = os.getenv("J2_WORK_FOLDER")
+    return (f"\nWORKING FOLDER: the team's working folder is {w}. A real run's \"folder\" may be it or a new folder inside it "
+            "(code makes a missing one, empty, before the run); it need not be named in the brief.") if w and os.path.isabs(w) else ""
+
+
+def make_work_folder(f):
+    """P161 (D640): a real run's folder inside the team's working folder is made, empty, when it is missing."""
+    if work_folder_holds(f) and not os.path.isdir(f):
+        os.makedirs(f, exist_ok=True)
+
+
+def squash(t):
+'''),
+    Over('P161', 'j2.py', r'''                self.ATOM_RULES += REAL_RUN_NET_RULE      # P46 (D452)
+''', r'''                self.ATOM_RULES += REAL_RUN_NET_RULE      # P46 (D452)
+                self.ATOM_RULES += work_folder_rule()      # P161 (D640)
+''', supersedes=("P126",)),
+    Over('P161', 'j2.py', r'''        folder = os.path.realpath(rr["folder"])
+        nums = {as_int(c) for c in rr.get("checks") or []}
+''', r'''        make_work_folder(rr["folder"])      # P161 (D640)
+        folder = os.path.realpath(rr["folder"])
+        nums = {as_int(c) for c in rr.get("checks") or []}
+'''),
+    Over('P161', 'j2.py', r'''            copy_for_dry_run(os.path.realpath(rr["folder"]), work)
+''', r'''            make_work_folder(rr["folder"])      # P161 (D640)
+            copy_for_dry_run(os.path.realpath(rr["folder"]), work)
+''', supersedes=("P80",)),
+)
+# END P161_EDITS
+
+# BEGIN P162_EDITS
+P162_EDITS = (      # D641: a real run and its dry run get their own time limit, not the AI call's
+    Over('P162', 'j2.py', r'''def builder_timeout():
+''', r'''def real_run_timeout(rr):
+    """P162 (D641): seconds a real run (and its dry run) may take: the plan's real_run.timeout when it is a positive number, else
+    J2_REAL_RUN_TIMEOUT, else 3600 (0 = no limit). Not the AI call's limit (builder_timeout): a first read of a month of
+    mail is a different job from one model call."""
+    t = rr.get("timeout") if isinstance(rr, dict) else None
+    if isinstance(t, (int, float)) and not isinstance(t, bool) and t > 0:
+        return float(t)
+    return float(os.environ.get("J2_REAL_RUN_TIMEOUT") or 3600)
+
+
+REAL_RUN_TIME_RULE = ("\nTIME: a real run may take up to an hour by default. When it needs longer (a first read of much data), give "
+                      "real_run a \"timeout\" in seconds.")      # P162 (D641)
+
+
+def builder_timeout():
+'''),
+    Over('P162', 'j2.py', r'''res = kept[0] if kept else real_run(self._out_dir(), rr, builder_timeout(), capture)      # P49 (D464)
+''', r'''res = kept[0] if kept else real_run(self._out_dir(), rr, real_run_timeout(rr), capture)      # P49 (D464), P162 (D641)
+'''),
+    Over('P162', 'j2.py', r'''        res = real_run(out, dry, builder_timeout(), capture, guard=guard)
+''', r'''        res = real_run(out, dry, real_run_timeout(rr), capture, guard=guard)      # P162 (D641)
+''', supersedes=("P80",)),
+    Over('P162', 'j2.py', r'''                self.ATOM_RULES += work_folder_rule()      # P161 (D640)
+''', r'''                self.ATOM_RULES += work_folder_rule()      # P161 (D640)
+                self.ATOM_RULES += REAL_RUN_TIME_RULE      # P162 (D641)
+''', supersedes=("P161",)),
+)
+# END P162_EDITS
+
+# BEGIN P163_EDITS
+P163_EDITS = (      # D642: a python command with no environment runs with the interpreter environments are made with, never the first python3 on PATH
+    Over('P163', 'j2.py', r'''def run_command(command, env):
+''', r'''def form_python_env(program="python3"):
+    """P163 (D642): with no environment of its own (no requirements.txt), a built folder's python command runs with the interpreter
+    environments are made with (j2_runenv.interpreter(): J2_RUN_PYTHON, else a python3.13 to 3.11 on PATH, else the engine's own)
+    when `program` is a python that is not one of those (a bare `python3` that PATH resolves to macOS's 3.9, while builders are
+    told 3.11). The sandbox may read it: its base and every link on the way to it (D636). None when the command's python is
+    already one of them, when it is no python, or when there is no such interpreter: the command then runs as written."""
+    if not j2_runenv.is_python(program) or j2_runenv.is_interpreter(program):
+        return None
+    d, _ = j2_runenv.interpreter()
+    if not d:
+        return None
+    return {"python": d["python"], "ready": True, "reads": [x for x in [d.get("base")] if x] + j2_runenv.link_chain(d["python"])}
+
+
+def run_command(command, env):
+'''),
+    Over('P163', 'j2.py', r'''    if env:      # its python runs the command, and the sandbox may read it (P41's lines below take both from here)
+        rr, reads = {**rr, "command": run_command(rr["command"], env)}, reads + list(env.get("reads") or [])
+''', r'''    py = None if env else form_python_env(rr["command"][0])      # P163 (D642): no environment, the engine's interpreter runs it
+    if env:      # its python runs the command, and the sandbox may read it (P41's lines below take both from here)
+        rr, reads = {**rr, "command": run_command(rr["command"], env)}, reads + list(env.get("reads") or [])
+    elif py:      # P163 (D642): the sandbox may read it; the receipt keeps the planned command
+        reads = reads + list(py.get("reads") or [])
+'''),
+    Over('P163', 'j2.py', r'''    argv0 = rr["command"][:1] + [os.path.join(out_dir, x) if x in built else x for x in rr["command"][1:]]
+''', r'''    argv0 = rr["command"][:1] + [os.path.join(out_dir, x) if x in built else x for x in rr["command"][1:]]
+    argv0 = run_command(argv0, py) if py else argv0      # P163 (D642): what runs, not what the receipt says
+'''),
+    Over('P163', 'j2.py', r'''    as_run = run_command(argv, env)
+''', r'''    env = env or form_python_env(argv[0])      # P163 (D642)
+    as_run = run_command(argv, env)
+''', supersedes=("P159",)),
+)
+# END P163_EDITS
+
+# BEGIN P164_EDITS
+P164_EDITS = (      # D643: a refused workflow whose fault Adaptation can fix goes back to Adaptation, even when its items are covered elsewhere
+    Over('P164', 'j2.py', r'''            msg = f"Registered {', '.join(w['id'] + ' ' + w['name'] for w in registered)}."
+''', r'''            fix = [] if planning or getattr(self, "repeat_rejected", None) else self._fixable_refusals(refused)      # P164 (D643); a repeat stops the cycle (P22)
+            msg = f"Registered {', '.join(w['id'] + ' ' + w['name'] for w in registered)}."
+''', supersedes=("P108",)),
+    Over('P164', 'j2.py', r'''                      "adaptation" if missing or gap else "coordination", register=True,
+''', r'''                      "adaptation" if missing or gap or fix else "coordination", register=True,      # P164 (D643)
+''', supersedes=("P108",)),
+    Over('P164', 'j2.py', r'''                {"to": "coordination", "handoff": {"kind": "schedule"}})
+''', r'''                {"to": "adaptation", "handoff": {"kind": "propose", "why": (      # P164 (D643): Coordination cannot change a proposal
+                    f"The validator rejected: {'; '.join(fix)}. Propose the rejected workflow(s) again, fixed for that "
+                    "reason; the rest of the plan is registered.")}} if fix else
+                {"to": "coordination", "handoff": {"kind": "schedule"}})
+''', supersedes=("P108",)),
+    Over('P164', 'j2.py', r'''    def _reject(self, name, reason, key):
+''', r'''    def _fixable_refusals(self, refused):
+        """P164 (D643): the refusals of this registration that Adaptation can fix: a fault in the row (a field, a path, a
+        real run, the judge's gap), never a scope or money decision (Priority's refusal or cut, the budget, the price),
+        never a row held behind one of those (the engine's own table, NOT_EDITABLE, read through rule_root as P108 reads it)."""
+        recent = self.rejections[-len(refused):] if refused else []
+        return [f"{r['workflow']} ({r['reason']})" for r in recent if not (r.get("key") and rule_root(r["key"]) in NOT_EDITABLE)]
+
+    def _reject(self, name, reason, key):
+'''),
+)
+# END P164_EDITS
+
+# BEGIN P165_EDITS
+P165_EDITS = (      # D644: the done message says "ready" only when nothing required is open
+    Over('P165', 'j2.py', r'''        return j2_types.info(self.output)["ready"]
+''', r'''        return j2_types.info(self.output)["ready"]
+
+    def _ready_or_open(self):
+        """P165 (D644): the done message when Identity wrote none: "ready" only when no required real run and no done-when item is
+        open; else what is still open, never "ready" after a real run that did not pass."""
+        still = self._real_run_open() + self._stage_blocked() + (self._open_items() if self.audits else [])
+        if still:
+            return f"The {self.out['noun']} is not finished yet. Still open: {'; '.join(still).rstrip('.')}."
+        return "Your document is ready." if self.doc else self._page_ready()
+'''),
+    Over('P165', 'j2.py', r'''        self.post("identity", (r.get("to_requester") or r.get("say") or ("Your document is ready." if self.doc else
+                                                                         self._page_ready()))
+''', r'''        self.post("identity", (r.get("to_requester") or r.get("say") or self._ready_or_open())      # P165 (D644)
+''', supersedes=("P137",)),
+)
+# END P165_EDITS
+
+# BEGIN P166_EDITS
+P166_EDITS = (      # D645: what the Requester reads names the run's own product (its form's noun), never "the site" for an app
+    Over('P166', 'j2.py', r'''        dw = (self.stage_words().get(self.stage_kind) or f"the {self.out['noun']}") if self.doc else None   # a document in plain words''',
+         r'''        dw = (self.stage_words().get(self.stage_kind) or f"the {self._noun()}") if self.doc else f"the {self._noun()}"   # a document in plain words; P166 (D645): any product by its noun'''),
+    Over('P166', 'j2.py', r'''            self.post("identity", r.get("to_requester") or ("We'll finish the site as it is now." if not self.doc else''',
+         r'''            self.post("identity", r.get("to_requester") or (f"We'll finish the {self._noun()} as it is now." if not self.doc else      # P166 (D645)'''),
+    Over('P166', 'j2.py', r'''                f"{'it is' if len(core) == 1 else 'they are'} core to your site." if core else ".")''',
+         r'''                f"{'it is' if len(core) == 1 else 'they are'} core to your {self._noun()}." if core else ".")      # P166 (D645)'''),
+    Over('P166', 'j2.py', r'''        say = to_requester(why + (" So we're finishing the site as it is now." if self.sites else''',
+         r'''        say = to_requester(why + (f" So we're finishing the {self._noun()} as it is now." if self.sites else      # P166 (D645)'''),
+    Over('P166', 'j2.py', r'''                    limit = f"The department used its {MAX_CYCLES} cycles (J2_MAX_CYCLES) and the site isn't workable yet."''',
+         r'''                    limit = f"The department used its {MAX_CYCLES} cycles (J2_MAX_CYCLES) and the {self._noun()} isn't workable yet."      # P166 (D645)'''),
+    Over('P166', 'j2.py', r'''                                                   "left, less than the cheapest rate-card part, and the site isn't "''',
+         r'''                                                   f"left, less than the cheapest rate-card part, and the {self._noun()} isn't "      # P166 (D645)'''),
+    Over('P166', 'j2.py', r'''            return self._identity_limit({"reason": "Identity: the site can't be finished as asked without your "''',
+         r'''            return self._identity_limit({"reason": f"Identity: the {self._noun()} can't be finished as asked without your "      # P166 (D645)'''),
+    Over('P166', 'j2.py', r'''    def _requester_noun(self, text):
+''', r'''    def _noun(self):
+        """P166 (D645): what the Requester's messages call the product: its form's noun, "work" before a form is chosen."""
+        return (self.out or {}).get("noun") or "work"
+
+    def _requester_noun(self, text):
+'''),
+)
+# END P166_EDITS
+
+# BEGIN P167_EDITS
+P167_EDITS = (      # D646: the realization plan's output and check rules come from the run's own form, not the website's
+    Over('P167', 'j2.py', r'''                + "Give each one output in "
+                "outputs: index.html when it builds part of the site, or one file that later workflows read (you "
+                "choose its path, name and type, e.g. a .md or .json path; keep the same path in every reply). A file "
+                "workflow builds no part of the "
+                "site; its work atom's checks run on the file as text, so use only the check types file-exists, "
+                "facts-present, heading-present and section-not-empty (expected_output kinds file, facts and heading). "
+                "Estimate each "''', r'''                + self._real_outputs_rule()      # P167 (D646)
+                + "Estimate each "'''),
+    Over('P167', 'j2.py', r'''    # ---- J2_CHANGE=1: a change after done on a realization website run (j2_change.py; spec''', r'''    def _real_outputs_rule(self):
+        """P167 (D646): how the realization plan's rows name outputs and checks. A folder form (an app, an agent, a script):
+        the files each workflow writes in the folder, checked with the form's own check types, code proved by test-passed.
+        Else, as before: index.html for part of the site, or one file read as text."""
+        if not self.folder:
+            return ("Give each one output in "
+                    "outputs: index.html when it builds part of the site, or one file that later workflows read (you "
+                    "choose its path, name and type, e.g. a .md or .json path; keep the same path in every reply). A file "
+                    "workflow builds no part of the "
+                    "site; its work atom's checks run on the file as text, so use only the check types file-exists, "
+                    "facts-present, heading-present and section-not-empty (expected_output kinds file, facts and heading). ")
+        types = ", ".join(self.out["check_types"])
+        return (f"Give each one its outputs: the files it writes in the {self.out['noun']}'s folder, by their paths from "
+                "inside it (keep the same path in every reply). Its work atom's checks use only the check types "
+                f"{types}. A workflow that builds code proves its done_test with test-passed on a test file it writes; "
+                "a workflow that writes a document proves it with file-exists and facts-present. ")
+
+    # ---- J2_CHANGE=1: a change after done on a realization website run (j2_change.py; spec'''),
+)
+# END P167_EDITS
+
 TEMPLATE_EDITS = (      # D628: Adaptation writes a template for every workflow; code lints it and the judge asks TP1 and TP2 (P152)
     Over("P152", "j2_realization.py", r'''from . import j2_types
 from . import llm
@@ -14944,7 +15171,7 @@ from . import wf_template, file_shape      # P152 (D628): Sutra's own modules, t
 # END TEMPLATE_EDITS
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
     "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",
@@ -14954,6 +15181,13 @@ PATCH_NOTES = {
     "P157": "(D634, SUT-79) `_usd_add`'s line \"Budget raised on the Requester's approval\" carries `usd_raise: {from, to}`; the host's say event passes it on and the server raises the project's own dollars (`projects.budget_usd`) by the same amount, so a raise approved in a project's step is not stopped by the project's older limit",
     "P158": "(D635, SUT-82) `stated_usd` reads a bare number (\"80\", \"+20\", \"12.50\") as dollars; a single digit 1 to 9 stays an option's number (ONLY_PICK). `_usd_add` says every approved raise back to the Requester: \"Adding $80: new limit $X (API price).\" A project step (J2_STEP_USD, no J2_USD_BUDGET) names its question's amounts in dollars: the option's `[adds $Z]` tail and the \"So far\" line, never work credits",
     "P159": "(D636; amends D447's \"never with another python\" for a test rerun only) `sandbox_rerun` reruns a test while the folder's packages are not installed when its runner is a python and every top-level import of the test file resolves in that python (`runenv.missing_imports` gives []); it runs as written, with the form's python. Else it is not rerun, as before (`env_not_installed`)",
+    "P167": "(D646) the realization plan's rule for outputs and checks is `_real_outputs_rule()`: for a folder form (an app, an agent, a script) the files each workflow writes in the folder, checked with the form's own check types (`self.out['check_types']`), code proved by test-passed; for a page or a document run, the old text (index.html, or one file read as text)",
+    "P166": "(D645) what the Requester reads at a limit names the run's product by its form's noun (`self.out['noun']`), as documents already did: the limit options (`dw`), finish-as-is, core items, the cycle and credit limits and Identity's decision limit. The page form's noun is \"site\", so a website run reads as before",
+    "P165": "(D644) `_goal_done`'s message when Identity wrote none is `_ready_or_open()`: the form's \"ready\" only when no required real run (`_real_run_open`), blocked stage or open done-when item is left; else \"The <noun> is not finished yet. Still open: ...\". Before, a run whose real run failed still said \"Your pulse application is ready.\"",
+    "P164": "(D643) when the validator registers some workflows and refuses others for a fault Adaptation can fix (`_fixable_refusals`), the refusal goes to Adaptation with a propose handoff (the refused rows again, fixed for the reason), not to Coordination, which cannot change a proposal; before, it went back only when a done-when item was left uncovered (P108). A scope or money refusal, a held row, a repeat (P22) and a change plan are as before",
+    "P163": "(D642) `form_python_env(program)`: with no environment of its own, a built folder's python command whose python is not one the engine accepts (a bare python3 that is macOS 3.9) runs with `j2_runenv.interpreter()` (J2_RUN_PYTHON, else python3.13 to 3.11 on PATH, else the engine's own), and the sandbox may read its base and its link chain; the real run swaps only `argv0`, so its receipt keeps the planned command",
+    "P162": "(D641) a real run and its dry run get their own time limit, `real_run_timeout(rr)`: the plan's `real_run.timeout` (seconds), else J2_REAL_RUN_TIMEOUT, else 3600; no longer the AI call's `builder_timeout()` (600). The planner is told (REAL_RUN_TIME_RULE)",
+    "P161": "(D640) a real run's `folder` may be the team's working folder (J2_WORK_FOLDER) or a new folder inside it: `real_run_problems` no longer refuses it as not an existing folder, `make_work_folder` makes it, empty, before the real run and the dry run, the planner's rules name the folder (`work_folder_rule`), and a refusal names it too (`work_folder_hint`)",
     "P160": "(D637) `sandbox_settings`, the sandbox of a test rerun, sets `network.allowLocalBinding: true`: a test may open a server on this computer (a stand-in for the service the built client calls, on 127.0.0.1). `allowedDomains` stays empty, so the network beyond this computer stays closed",
     "P1": P1_NOTE,
     "P2": "role files: `J2_DIR` (j2.py), `AGENTS` (j2_realization.py) and `AGENTS_DIR` (j2_types.py: a page type's builder is a role file) are `J2_AGENTS_DIR` or the package copy `agents/j2/`; conditions, `artifacts/types.json` and `templates/` stay package-relative; `J2_RUNS_DIR`, `J2_MEMORY_FILE`, `J2_PLAYBOOK_FILE` and `J2_LIBRARY_DIR` were already environment-driven",
