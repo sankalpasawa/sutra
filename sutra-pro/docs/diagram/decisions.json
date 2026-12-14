@@ -3080,5 +3080,15 @@
   "id": "D668",
   "label": "a late judge wires registered inputs it names (D668)",
   "anchor": "band:ORCHESTRATION"
+ },
+ {
+  "id": "D669",
+  "label": "a limit question opens with why the team stopped (D669)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D670",
+  "label": "a builder's open assumption becomes a question (D670)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

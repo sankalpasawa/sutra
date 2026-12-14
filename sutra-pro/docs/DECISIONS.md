@@ -5057,3 +5057,14 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Decided (P184): `_named_makers`: when a late-judged row's weakest check is inputs, every registered (or held, running, done) workflow whose exact plan name the judge's text names, and which the row does not read yet, is added to its dependencies and inputs_from, unless that would make a loop (a row that reads the row or what it revises). Code says so in the chat, and the row is judged once more.
 - Not changed: the gate; a gap that names no registered workflow still goes back to Adaptation.
 
+## D669 — A limit question opens with why the team stopped (P185, R-36)
+- Date: 2026-12-14
+- Problem: run j2-20261214-143319-2585: the question that planning was stuck opened with "The plan for Pulse is in place. The first two parts have been approved", then listed 8 items not right. Identity's `say` was asked for "what has been done so far" first; the reason (the LIMIT) only shaped the question.
+- Decided (P185): Identity's words open, in one plain sentence, with why the team stopped (the LIMIT: the part and what was found missing or wrong), never with good news; then what has been done. The options and the list of what is not right are code's, unchanged.
+
+## D670 — A builder's unsettled "Assumption:" becomes a question to the Requester (P186, R-24 part 2)
+- Date: 2026-12-14
+- Problem: a builder could not ask the Requester; it wrote "Assumption: …" in the code and went on (R-24). D650 gave builders copies of the named inputs (part 1).
+- Decided (P186): Audit's `needs_requester_fact` also covers an item that rests on a builder's "Assumption:" line the brief and the Requester's answers do not settle: Audit says the guess and asks. Identity asks it through the existing fact question (`_fact_question`). No new pause in the middle of a build.
+- Rejected: a builder that pauses its workflow to ask (a new path through Identity, Priority and the scheduler for a case no Pulse run has shown yet).
+

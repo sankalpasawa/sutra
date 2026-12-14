@@ -9202,7 +9202,9 @@ class J2Run:
         self._event("system", "limit", reason)
         plain_missing = f"{dw[0].upper() + dw[1:]} isn't finished yet." if dw else "The site isn't finished yet."
         passed, funded = self._built_and_funded(last)
-        r = {} if usd else self.call("identity", '{"say": str (to the Requester: what has been done so far; don\'t list what is '
+        r = {} if usd else self.call("identity", '{"say": str (to the Requester: first, in one plain sentence, why the team stopped: '      # P185 (D669)
+                      'the LIMIT, naming the part and what was found missing or wrong, never "the plan is in place" or other good news first; '
+                      'then what has been done so far; don\'t list what is '
                       'missing, code adds that list; no question, it is asked below), "question": str (the one '
                       'question asked below your words: why the Requester must decide now, then what they choose '
                       'between, in the order of the options; never an option\'s amount), "built": [int] (the done-when item '
@@ -16467,7 +16469,9 @@ class J2Run:
                       '"NEEDS_REVISION"|"BLOCKED_BY_EVIDENCE"|"POLICY_CONCERN", "severity": "low"|"medium"|"high"|'
                       '"critical", "confidence": "low"|"medium"|"high", "evidence": str (one line: what you observed '
                       'in the code or the mechanical check), "needs_requester_fact": str|null (the fact only the '
-                      'Requester knows that this item needs, e.g. "the business phone number"; null otherwise)}] '
+                      'Requester knows that this item needs, e.g. "the business phone number"; also when the item rests on a '
+                      'builder\'s "Assumption:" line in the code that the brief and the Requester\'s answers do not settle: '      # P186 (D670)
+                      'say the guess and ask; null otherwise)}] '
                       '(exactly one finding per done-when item, plus one per extra issue; a PASS needs evidence), '
                       '"rubric": [{"id": "R-1".."R-7", "verdict": "PASS"|"PASS_WITH_WARNING"|"NEEDS_REVISION", '
                       '"evidence": str (one line: what you saw on the screenshot or in the measurements)}] (exactly '
