@@ -114,7 +114,8 @@ function TrialCard({ s, t, selected }: { s: LibrarySkill; t: SkillTrial; selecte
             {t.ready ? 'Ready for its test: one build with it, one without. It stays only if it does better. ' : 'On trial until it does better than a build without it. '}
             {t.ready && (
               <>
-                The test spends model calls, so you start it, from a terminal: <code>{t.testCommand ?? testCommand(s.name)}</code>
+                The test spends model calls, so you start it, from a terminal:
+                <code className="skill-cmd">{t.testCommand ?? testCommand(s.name)}</code>
               </>
             )}
           </div>
