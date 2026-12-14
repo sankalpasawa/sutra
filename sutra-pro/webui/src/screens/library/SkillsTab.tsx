@@ -1,6 +1,7 @@
 import { useRef } from 'react'
 import type { ReactElement } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { CopyButton } from '../../components/ui/CopyButton'
 import { Disclosure } from '../../components/ui/Disclosure'
 import { Pagination } from '../../components/ui/Pagination'
 import type { LibrarySkill, LibrarySkillRule, SkillTrial } from '../../api/libraryItems'
@@ -44,7 +45,9 @@ export function recordLine(t: SkillTrial): string {
 /** Where a skill's text came from, with the source's own name when it was taken from one. */
 export function sourceLine(t: SkillTrial): string | null {
   if (!t.from) return null
-  return t.from === 'internet' && t.fromSource ? `${FROM_WORDS.internet}: ${t.fromSource}` : FROM_WORDS[t.from]
+  if (t.from === 'internet' && t.fromSource) return `${FROM_WORDS.internet}: ${t.fromSource}`
+  if (t.from === 'written' && t.need) return `Written by a run’s planner for this need: ${t.need}`
+  return FROM_WORDS[t.from]
 }
 
 /** The command that starts a skill's promotion test, when the server did not send the one for this computer: the data folder is left to fill in. */
@@ -60,7 +63,7 @@ const STANDING: Record<SkillTrial['status'], { word: string; pill: string; title
 }
 
 const FROM_WORDS: Record<NonNullable<SkillTrial['from']>, string> = {
-  written: 'Written for a need',
+  written: 'Written by a run’s planner for a need',
   internet: 'Taken from a listed source',
   rewrite: 'Corrected from a builder’s notes',
 }
@@ -109,22 +112,21 @@ function TrialCard({ s, t, selected }: { s: LibrarySkill; t: SkillTrial; selecte
             <span className="rule-text">{t.why ? `No builder gets it any more: ${t.why}.` : 'No builder gets it any more.'}</span>
           </div>
         )}
-        {t.status === 'provisional' && (
-          <div className="rule-more">
-            {t.ready ? 'Ready for its test: one build with it, one without. It stays only if it does better. ' : 'On trial until it does better than a build without it. '}
-            {t.ready && (
-              <>
-                The test spends model calls, so you start it, from a terminal:
-                <code className="skill-cmd">{t.testCommand ?? testCommand(s.name)}</code>
-              </>
-            )}
-          </div>
-        )}
         <div className="rule-more">
           <Link className="skill-read" to={`/vault?note=${encodeURIComponent(s.id)}`}>
             Read the skill
           </Link>
         </div>
+        {t.status === 'provisional' && !t.ready && <div className="rule-more">On trial until it does better than a build without it.</div>}
+        {t.status === 'provisional' && t.ready && (
+          <Disclosure level="row" title="Ready for its test: how to start it">
+            <div className="skill-test">
+              <p>One build with it, one without. It stays only if it does better. The test spends model calls, so you start it, from a terminal:</p>
+              <code className="skill-cmd">{t.testCommand ?? testCommand(s.name)}</code>
+              <CopyButton label="command" value={t.testCommand ?? testCommand(s.name)} text="Copy the command" />
+            </div>
+          </Disclosure>
+        )}
       </div>
       <div className="foot-row card-foot wraps">
         <Maker by={s.madeBy} workflow />
@@ -197,10 +199,10 @@ export function SkillsTab(): ReactElement {
       <LibrarySearch label="skills" value={q} onCommit={onSearch} />
 
       <div className="lib-scroll">
-        <LibraryHow>
-          A skill gets here when a run’s planner needs know-how for a part: it picks a skill that fits (the part’s “Runs on” row names it), takes one from a
-          source you listed, or writes one. Each is on trial until it does better than a build without it; you start that test, because it spends model
-          calls. Nothing else is shown.
+        <LibraryHow lead>
+          A skill is what a builder reads before it works. When a part of a run needs know-how, the run’s planner picks a skill that fits, takes one from a
+          source you listed, or writes one, and the part’s “Runs on” row names it. Each skill is on trial until it does better than a build without it. You
+          start that test, because it spends model calls.
         </LibraryHow>
 
         <div className="grouphd">

@@ -564,6 +564,23 @@ def build_corpus(db: Any, data_dir: str | os.PathLike, projects_dir: str | os.Pa
     return _Builder(db, data_dir, projects_dir, cap if cap is not None else TREE_MAX_DOC_ROWS, today or time.strftime("%Y-%m-%d")).build()
 
 
+_STANDING = {"provisional": "On trial", "proven": "Proven", "dropped": "Dropped"}
+
+
+def _skill_note(text: str, view: dict[str, Any]) -> str:
+    """A workflow skill as a note: when to use it, where it stands and its record, then the text a builder gets. The file's own front matter (its name and
+    description as raw fields) is not printed twice."""
+    from sutra_app.engine import wf_skills
+    meta, body = wf_skills.parse(text)
+    used, passed = int(view.get("used") or 0), int(view.get("passed") or 0)
+    record = "No build has used it yet." if used == 0 else f"{used} build{'s' if used != 1 else ''} used it, and {passed} passed {'its' if used == 1 else 'their'} checks."
+    stand = _STANDING.get(str(view.get("status")), "")
+    head = [str(meta.get("description") or view.get("description") or "").strip(), f"**{stand}**, version {view.get('version')}. {record}" if stand else ""]
+    if view.get("status") == "dropped" and view.get("why"):
+        head.append(f"No builder gets it any more: {view['why']}.")
+    return "\n\n".join([x for x in head if x] + ["---", body])
+
+
 def _shown_dir(path: str) -> str:
     """A folder as a command line shows it: with `/`, the home folder as `~` (the command expands it), and quoted when it holds a space."""
     shown, home = path.replace(os.sep, "/"), os.path.expanduser("~").replace(os.sep, "/")
@@ -594,7 +611,8 @@ def read_note(note: Note, today: str = "") -> tuple[str, bool] | None:
     if src == "pack":
         return R.render_pack(note.handle), False
     if src == "skill":                                       # D638: a workflow skill's own text, read like a file, inside its version folder
-        return _TEXT.get(note.handle[0], lambda p: open_text(p, note.root, MAX_NOTE_BYTES))
+        got = _TEXT.get(note.handle[0], lambda p: open_text(p, note.root, MAX_NOTE_BYTES))
+        return (_skill_note(got[0], note.handle[1]), got[1]) if got else None
     if src == "owner":
         title, items = note.handle
         return R.render_owner(title, items, today or time.strftime("%Y-%m-%d")), False

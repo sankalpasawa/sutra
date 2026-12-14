@@ -8,8 +8,8 @@ import { SEARCH_DELAY_MS, SEARCH_MAX, addressOf, entryWords, libraryParams } fro
 import type { LibraryEntry } from './libraryParams'
 
 /** How the library fills, for templates AND skills (deck 10): reuse first, create last. Closed on mount; the three steps are numbered and coloured
- *  (1 Reuse green, 2 Extend blue, 3 Create amber). `children` is a line about what this tab lists. */
-export function LibraryHow({ children }: { children?: ReactNode }): ReactElement {
+ *  (1 Reuse green, 2 Extend blue, 3 Create amber). `children` is a line about what this tab lists; with `lead` it comes first, before the steps. */
+export function LibraryHow({ children, lead = false }: { children?: ReactNode; lead?: boolean }): ReactElement {
   const steps: ReadonlyArray<{ tone: 'reuse' | 'extend' | 'create'; name: string; text: string }> = [
     { tone: 'reuse', name: 'Reuse', text: 'A job needs a shape or a rule. If one in the library already fits, the agent takes it as-is.' },
     { tone: 'extend', name: 'Extend', text: 'Close but not exact? It copies the nearest one and adds only what’s missing — the original stays intact.' },
@@ -17,6 +17,7 @@ export function LibraryHow({ children }: { children?: ReactNode }): ReactElement
   ]
   return (
     <Disclosure title="How the library works">
+      {lead && children && <p className="lib-how-tag">{children}</p>}
       <ol className="lib-how">
         {steps.map((s, i) => (
           <li key={s.tone}>
@@ -30,7 +31,7 @@ export function LibraryHow({ children }: { children?: ReactNode }): ReactElement
         ))}
       </ol>
       <p className="lib-how-tag">Templates and skills fill the library the same way — reuse first, create last.</p>
-      {children && <p className="lib-how-tag">{children}</p>}
+      {!lead && children && <p className="lib-how-tag">{children}</p>}
     </Disclosure>
   )
 }
@@ -114,7 +115,7 @@ export function Maker({ by, workflow = false }: { by: MadeBy | null; workflow?: 
   const full = [`Run ${by.run}`, by.workflow ? `workflow ${by.workflow}` : '', by.date ?? ''].filter(Boolean).join(' · ')
   return (
     <span className="by mono trunc" title={full}>
-      {workflow && by.workflow ? `${by.workflow} · ${by.run}` : `Run ${by.run}`}
+      {workflow && by.workflow ? `${by.workflow} of run ${by.run}` : `Run ${by.run}`}
     </span>
   )
 }

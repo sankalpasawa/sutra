@@ -79,6 +79,8 @@ export interface SkillTrial {
   from: 'written' | 'internet' | 'rewrite' | null
   /** The name of the listed source a taken skill came from; null for any other. */
   fromSource: string | null
+  /** The need a written skill was written for, in the planner's own words; null for any other. */
+  need: string | null
   /** Why a dropped skill was dropped, in the server's words; null for one that is not dropped. */
   why: string | null
   /** The command that starts a ready skill's test on this computer (the server names the data folder); null when it is not ready or the server sent none. */
@@ -180,6 +182,7 @@ interface WireItem {
   ready?: unknown
   from?: unknown
   from_source?: unknown
+  need?: unknown
   why?: unknown
   test_command?: unknown
 }
@@ -276,6 +279,7 @@ function trialOf(raw: WireItem): SkillTrial | null {
     ready: raw.ready === true && !dropped,
     from,
     fromSource: from === 'internet' ? text(raw.from_source) || null : null,
+    need: from === 'written' ? text(raw.need) || null : null,
     why: dropped ? text(raw.why) || null : null,
     testCommand: raw.ready === true && !dropped ? text(raw.test_command) || null : null,
   }

@@ -33,6 +33,7 @@
     "judge_max_chars": 12000,
     "check_types": ["file-exists", "file-shape"],
     "keep_replays": 20,
+    "keep_tests": 3,
     "snapshot_max_bytes": 2000000,
     "snapshot_max_files": 400,
     "snapshot_skip": [".git", ".venv", "venv", "node_modules", "__pycache__"]

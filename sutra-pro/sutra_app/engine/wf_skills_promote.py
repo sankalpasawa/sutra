@@ -153,6 +153,7 @@ def promote(name: object, lib: Optional[str] = None, cfg: Optional[dict] = None,
         trials.append({"trial": t, "a": arms[0], "b": arms[1], "checks": checks, "judge": better.lower() or "none",
                        "why": str((said or {}).get("why") or "")[:400] if isinstance(said, dict) else "", "winner": winner})
         log(f"trial {t}: {winner}")
+    _prune_tests(os.path.join(S.root(lib), "_tests"), int(c.get("keep_tests", 3)))
     winner = overall(winners)
     test = {"winner": winner, "version": rec["version"], "at": stamp, "replay": replay["id"], "snapshot": bool(replay.get("snapshot")),
             "trials": trials}
@@ -162,6 +163,16 @@ def promote(name: object, lib: Optional[str] = None, cfg: Optional[dict] = None,
         S.drop(rec["name"], "it did no better than no skill in its promotion test" if winner == TIE else
                "the result without it was better in its promotion test", test=test, lib=lib)
     return {"ok": True, "winner": winner, "status": S.read(rec["name"], lib)["status"], "test": test}
+
+
+def _prune_tests(base: str, keep: int) -> None:
+    """Keep the folders of the newest `keep` tests (what each arm wrote, for a person to look at) and remove the older ones."""
+    try:
+        found = sorted((d for d in os.listdir(base) if os.path.isdir(os.path.join(base, d))), key=lambda d: (os.path.getmtime(os.path.join(base, d)), d))
+    except OSError:
+        return
+    for d in found[:-keep] if keep > 0 else found:
+        shutil.rmtree(os.path.join(base, d), ignore_errors=True)
 
 
 # ---- the two model calls, live

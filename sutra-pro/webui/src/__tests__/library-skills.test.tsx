@@ -92,8 +92,8 @@ describe('Skills tab', () => {
     const panel = screen.getByRole('region', { name: 'How the library works' })
     expect(panel.querySelectorAll('.lib-step')).toHaveLength(3)
     expect([...panel.querySelectorAll('.lib-how-tag')].map((p) => p.textContent)).toEqual([
+      'A skill is what a builder reads before it works. When a part of a run needs know-how, the run’s planner picks a skill that fits, takes one from a source you listed, or writes one, and the part’s “Runs on” row names it. Each skill is on trial until it does better than a build without it. You start that test, because it spends model calls.',
       'Templates and skills fill the library the same way \u2014 reuse first, create last.',
-      'A skill gets here when a run’s planner needs know-how for a part: it picks a skill that fits (the part’s “Runs on” row names it), takes one from a source you listed, or writes one. Each is on trial until it does better than a build without it; you start that test, because it spends model calls. Nothing else is shown.',
     ])
   })
 
@@ -167,7 +167,7 @@ describe('Skills tab: a workflow skill is shown with where it stands and its rec
     expect(card.querySelector('.ver')?.textContent).toBe('v1')
     expect(within(card).getByText(WHEN)).toBeInTheDocument()
     expect(within(card).getByText('Not used in a build yet')).toBeInTheDocument()
-    expect(within(card).getByText('Written for a need')).toBeInTheDocument()
+    expect(within(card).getByText('Written by a run’s planner for a need')).toBeInTheDocument()
     expect(within(card).getByText('On trial until it does better than a build without it.')).toBeInTheDocument()
     expect(within(card).queryByText('No rules are listed on this skill.')).toBeNull()
     expect(within(card).queryByText(/Ready for its test/)).toBeNull()
@@ -185,11 +185,12 @@ describe('Skills tab: a workflow skill is shown with where it stands and its rec
           trial(1, { status: 'proven', used: 3, passed: 2, from: 'internet', from_source: 'team-skills', ready: true, made_by: { run: 'j2-2026-skill-1', workflow: 'W-3' } }),
           trial(2, { used: 1, passed: 1, from: 'rewrite' }),
           trial(3, { from: 'internet' }),
+          trial(4, { from: 'written', need: 'how the service pages its lists', made_by: { run: 'j2-2026-skill-4', workflow: 'W-2' } }),
         ],
-        3,
+        4,
         0,
         12,
-        { agent: 3 },
+        { agent: 4 },
       ),
     })
     await screen.findByText('skill-1')
@@ -199,11 +200,12 @@ describe('Skills tab: a workflow skill is shown with where it stands and its rec
     expect(within(proven).getByText('It did better than a build without it')).toBeInTheDocument()
     expect(within(proven).getByText('Taken from a listed source: team-skills')).toBeInTheDocument()
     expect(within(proven).queryByText(/Ready for its test|On trial until/)).toBeNull()
-    expect(proven.querySelector('.foot-row .by')?.textContent).toBe('W-3 · j2-2026-skill-1')
+    expect(proven.querySelector('.foot-row .by')?.textContent).toBe('W-3 of run j2-2026-skill-1')
     expect(within(cardOf('skill-2')).getByText('1 build used it. It passed its checks.')).toBeInTheDocument()
     expect(within(cardOf('skill-2')).getByText('Corrected from a builder’s notes')).toBeInTheDocument()
     expect(within(cardOf('skill-2')).queryByText('It did better than a build without it')).toBeNull()
     expect(within(cardOf('skill-3')).getByText('Taken from a listed source')).toBeInTheDocument()
+    expect(within(cardOf('skill-4')).getByText('Written by a run’s planner for this need: how the service pages its lists')).toBeInTheDocument()
   })
 
   it('a skill on trial that was used enough says it is ready for its test, what the test is, that it spends, and the command the server sent for this computer', async () => {
@@ -213,9 +215,14 @@ describe('Skills tab: a workflow skill is shown with where it stands and its rec
     })
     await screen.findByText('skill-1')
     const card = cardOf('skill-1')
-    expect(within(card).getByText(/Ready for its test: one build with it, one without\. It stays only if it does better\./)).toBeInTheDocument()
-    expect(within(card).getByText(/The test spends model calls, so you start it, from a terminal:/)).toBeInTheDocument()
+    const head = within(card).getByRole('button', { name: 'Ready for its test: how to start it' })
+    expect(head).toHaveAttribute('aria-expanded', 'false')
+    expect(card.querySelector('code')).toBeNull()
+    fireEvent.click(head)
+    expect(within(card).getByText('One build with it, one without. It stays only if it does better. The test spends model calls, so you start it, from a terminal:')).toBeInTheDocument()
     expect(card.querySelector('code')?.textContent).toBe(command)
+    expect(within(card).getByRole('button', { name: /Copy the command/ })).toBeInTheDocument()
+    fireEvent.click(within(cardOf('skill-2')).getByRole('button', { name: 'Ready for its test: how to start it' }))
     expect(cardOf('skill-2').querySelector('code')?.textContent).toBe("python -m sutra_app.engine.wf_skills_promote skill-2 --data-dir <the app's data folder>")
   })
 

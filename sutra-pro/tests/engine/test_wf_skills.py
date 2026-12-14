@@ -115,6 +115,10 @@ def test_a_link_to_the_web_and_a_table_are_fine(lib):
     assert S.lint("paged-services", DESC, body) == []
 
 
+def test_naming_a_folder_of_the_readers_own_project_is_fine(lib):
+    assert S.lint("python-start-file", "How to start a package. Use when a scheduler starts it.", BODY + "\n- The environment's interpreter is bin/python or resources/python.\n") == []
+
+
 def test_a_missing_heading_is_a_fault_only_when_asked_for(lib):
     assert S.lint("paged-services", DESC, BODY, headings=["Rollback"]) == ["S5: the heading 'Rollback' is missing"]
 

@@ -46,7 +46,7 @@ _ROW = re.compile(r"^[ \t]*\|.*\|[ \t]*$", re.M)
 _RULE_ROW = re.compile(r"^[ \t]*\|[ \t:|-]+\|[ \t]*$", re.M)
 _HEADING = re.compile(r"^[ \t]{0,3}#{1,6}[ \t]+(.+?)[ \t#]*$", re.M)
 _LINK = re.compile(r"\]\(([^)\s]+)")
-_FILE_REF = re.compile(r"(?<![\w/.-])(?:scripts|assets|references|resources|bin)/[\w./-]+")
+_FILE_REF = re.compile(r"(?<![\w/.-])(?:scripts|assets|references)/[\w./-]+")      # the three folders a skill's own files sit in, by convention
 _HIDDEN = re.compile("[​-‏‪-‮⁠-⁤﻿]")
 _COMMENT = re.compile(r"<!--")
 _WORD = re.compile(r"[a-z0-9]{4,}")
@@ -410,6 +410,15 @@ def record_use(name: object, version: int, passed: bool, run: Optional[str] = No
             drop(rec["name"], f"it failed {c['failed']} uses and passed none", lib=lib)
             return DROPPED
     return rec["status"]
+
+
+def note_rewrite(name: object, version: int, lib: Optional[str] = None) -> None:
+    """Remember that a correction of this version from its builder's notes was tried, so a correction the lint refused is not asked
+    for again at every pick. The record's own fields stay as they are."""
+    rec = read(name, lib)
+    if rec is not None and rec.get("rewrite_tried") != version:
+        rec["rewrite_tried"] = version
+        _save_rec(rec, lib)
 
 
 def promote(name: object, test: dict, lib: Optional[str] = None) -> bool:

@@ -219,3 +219,11 @@ def test_the_command_reads_the_home_folder_written_as_a_tilde(used, lib, capsys,
 def test_the_list_of_an_empty_library_says_how_a_skill_gets_there(lib, capsys):
     assert P.main(["--list", "--data-dir", str(lib.parent)]) == 0
     assert "holds no skill yet" in capsys.readouterr().out
+
+
+def test_only_the_newest_tests_folders_are_kept(used, lib):
+    (Path(S.root()) / "settings.json").write_text(json.dumps({"promotion": {"tie": "keep", "keep_tests": 2}}), encoding="utf-8")
+    for n in range(4):
+        P.promote("paged-services", build=builder("both"), judge=judge_for(None), rng=random.Random(n), now=5000 + n, log=lambda s: None)
+    kept = sorted(p.name for p in (Path(S.root()) / "_tests").iterdir())
+    assert kept == ["paged-services-v1-5002", "paged-services-v1-5003"]

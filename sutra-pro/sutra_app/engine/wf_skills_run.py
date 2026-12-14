@@ -150,8 +150,8 @@ def _fresh(run: Any, w: dict, name: str, cfg: dict, made_by: dict) -> Optional[d
     """What the library hands out of a skill now. A provisional one with builder's notes against its newest version is
     corrected first (one Adaptation call), so what a run taught is in the text before the next builder reads it."""
     h = S.handout(name)
-    if h is None or h["status"] != S.PROVISIONAL or not cfg.get("rewrite_on_notes"):
-        return h
+    if h is None or h["status"] != S.PROVISIONAL or not cfg.get("rewrite_on_notes") or (S.read(name) or {}).get("rewrite_tried") == h["version"]:
+        return h      # nothing to correct, or a correction of this version was tried already (asked once, not at every pick)
     used = [u for u in S.uses(name) if u.get("version") == h["version"] and u.get("notes")]
     notes = [n for u in used for n in u["notes"]]
     if not notes:
@@ -159,6 +159,7 @@ def _fresh(run: Any, w: dict, name: str, cfg: dict, made_by: dict) -> Optional[d
     r = run.call("adaptation", S.REWRITE_FMT, S.rewrite_task(h, notes, any(u.get("passed") for u in used), _view(w)),
                  _mock(run, "rewrite", {}), max_tokens=6000)
     r = r if isinstance(r, dict) else {}
+    S.note_rewrite(name, h["version"])
     res = S.save(name, r.get("description") or h["description"], r.get("body"), into=name, made_by=made_by, cfg=cfg,
                  source={"kind": "rewrite", "of": h["version"], "changed": str(r.get("changed") or "")[:300]})
     if not res["ok"]:

@@ -237,3 +237,15 @@ def test_registration_with_the_switch_off_asks_nothing(sort_run, monkeypatch, li
 
 def test_a_follow_up_run_keeps_what_its_builders_were_given():
     assert "workflow_skills" in rehydrate.RUN_TREES
+
+
+def test_a_correction_the_lint_refuses_is_asked_for_once_not_at_every_pick(j2ft, tmp_path, monkeypatch, on):
+    wf_skills.save("paged-services", DESC, BODY)
+    wf_skills.record_use("paged-services", 1, True, notes=["Say that the token can expire after an hour."])
+    bad = {"description": DESC, "body": "too short", "changed": "cut it down"}
+    run, w, prompts, asked = a_run(j2ft, tmp_path, monkeypatch, adaptation={"assign": [pick("paged-services"), pick("paged-services")], "rewrite": bad})
+    wf_skills_run.assign(run, [w])
+    assert [f for f, _ in asked] == [wf_skills.ASSIGN_FMT, wf_skills.REWRITE_FMT] and wf_skills.read("paged-services")["version"] == 1
+    assert w["how"]["skills"] == ["paged-services v1 (provisional)"], "the skill is still given, as it was"
+    wf_skills_run.assign(run, [w])
+    assert [f for f, _ in asked] == [wf_skills.ASSIGN_FMT, wf_skills.REWRITE_FMT, wf_skills.ASSIGN_FMT], "no second correction of the same version"

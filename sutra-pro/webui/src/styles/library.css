@@ -156,9 +156,26 @@
   overflow-wrap: anywhere;
 }
 /* a command to copy: on its own line, in a box, and one click selects all of it */
+/* what opens under "Ready for its test": a sentence, the command, a button that copies it */
+.skill-test {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.skill-test p {
+  margin: 0;
+}
+.skill-test code.skill-cmd,
 .rule-more code.skill-cmd {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
   display: block;
-  margin-top: 6px;
+  justify-self: stretch;
+  margin-top: 0;
   padding: 8px 10px;
   background: var(--surface-2);
   border: 1px solid var(--line);

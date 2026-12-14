@@ -38,6 +38,9 @@ def test_a_workflow_skill_is_listed_with_its_status_and_its_record(lib):  # noqa
         "the folder the command names is this app's data folder"
     doc = body(get(client, "/api/vault/doc?path=library/skills/paged-services.md"))
     assert "Ask for the next page with the token" in doc["content"], "its text opens like any note"
+    assert doc["content"].startswith(DESC + "\n\n**On trial**, version 1. 2 builds used it, and 1 passed their checks.\n\n---\n\n## Steps")
+    assert "name: paged-services" not in doc["content"] and "description:" not in doc["content"], "the front matter is not printed as raw fields"
+    assert item["need"] == "paging"
 
 
 def test_a_proven_skill_says_so_and_a_dropped_one_says_why(lib):  # noqa: F811
