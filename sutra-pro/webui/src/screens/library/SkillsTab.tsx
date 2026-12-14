@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import type { ReactElement } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Disclosure } from '../../components/ui/Disclosure'
 import { Pagination } from '../../components/ui/Pagination'
 import type { LibrarySkill, LibrarySkillRule, SkillTrial } from '../../api/libraryItems'
@@ -33,10 +33,21 @@ export function functionPill(fns: readonly string[]): string {
   return fns.length <= 2 ? fns.join(', ') : `${fns.slice(0, 2).join(', ')} +${fns.length - 2}`
 }
 
-/** A workflow skill's record in plain words: "Used 3 times, passed 2", or that no build has used it yet. */
+/** A workflow skill's record in plain words: how many builds were given it, and how many of those passed their checks. */
 export function recordLine(t: SkillTrial): string {
-  if (t.used === 0) return 'Not used by a build yet'
-  return `Used ${t.used} time${t.used === 1 ? '' : 's'}, passed ${t.passed}`
+  if (t.used === 0) return 'Not used in a build yet'
+  return `Used in ${t.used} build${t.used === 1 ? '' : 's'}; ${t.passed} passed ${t.passed === 1 ? 'its' : 'their'} checks`
+}
+
+/** Where a skill's text came from, with the source's own name when it was taken from one. */
+export function sourceLine(t: SkillTrial): string | null {
+  if (!t.from) return null
+  return t.from === 'internet' && t.fromSource ? `${FROM_WORDS.internet}: ${t.fromSource}` : FROM_WORDS[t.from]
+}
+
+/** The command that starts a skill's promotion test: it spends model calls, so the person starts it. */
+export function testCommand(name: string): string {
+  return `python -m sutra_app.engine.wf_skills_promote ${name} --data-dir <your data folder>`
 }
 
 /** The pill of each standing: its word, its colour and what it means. */
@@ -65,9 +76,9 @@ function TrialCard({ s, t, selected }: { s: LibrarySkill; t: SkillTrial; selecte
         </span>
         {s.version && <span className="ver">{s.version}</span>}
       </div>
-      <div className="cname tight clamp-2" title={s.name}>
+      <Link className="cname tight clamp-2 skill-open" title={`Read ${s.name}: what a builder is given`} to={`/vault?note=${encodeURIComponent(s.id)}`}>
         {s.name}
-      </div>
+      </Link>
       {t.description && (
         <p className="cmeta clamp-3" title={t.description}>
           {t.description}
@@ -75,13 +86,19 @@ function TrialCard({ s, t, selected }: { s: LibrarySkill; t: SkillTrial; selecte
       )}
       <div className="rules">
         <div className="rule">
-          <span className={`rule-tag ${t.passed > 0 ? 'always' : 'ask'}`}>record</span>
+          <span className={`rule-tag ${t.passed > 0 ? 'always' : 'ask'}`}>builds</span>
           <span className="rule-text">{recordLine(t)}</span>
         </div>
-        {t.from && (
+        {proven && (
+          <div className="rule">
+            <span className="rule-tag always">test</span>
+            <span className="rule-text">It did better than a build without it</span>
+          </div>
+        )}
+        {sourceLine(t) && (
           <div className="rule">
             <span className="rule-tag ask">source</span>
-            <span className="rule-text">{FROM_WORDS[t.from]}</span>
+            <span className="rule-text">{sourceLine(t)}</span>
           </div>
         )}
         {t.status === 'dropped' && (
@@ -90,10 +107,19 @@ function TrialCard({ s, t, selected }: { s: LibrarySkill; t: SkillTrial; selecte
             <span className="rule-text">{t.why ? `Because ${t.why}.` : 'No builder is given it any more.'}</span>
           </div>
         )}
-        {t.ready && !proven && <div className="rule-more">Ready to test: it has been used enough to try it against building without it.</div>}
+        {t.status === 'provisional' && (
+          <div className="rule-more">
+            {t.ready ? 'Ready for its test: one build with it, one without. It stays only if it does better. ' : 'On trial until it does better than a build without it. '}
+            {t.ready && (
+              <>
+                Start it with <code>{testCommand(s.name)}</code>
+              </>
+            )}
+          </div>
+        )}
       </div>
       <div className="foot-row card-foot">
-        <Maker by={s.madeBy} />
+        <Maker by={s.madeBy} workflow />
         <ReuseNote item={s} counted={false} />
       </div>
     </article>
@@ -163,7 +189,11 @@ export function SkillsTab(): ReactElement {
       <LibrarySearch label="skills" value={q} onCommit={onSearch} />
 
       <div className="lib-scroll">
-        <LibraryHow>A skill is listed only when a run wrote it or took it from a source you listed; nothing else is shown.</LibraryHow>
+        <LibraryHow>
+          A skill gets here when a run’s planner needs know-how for a part: it picks a skill that fits (the part’s “Runs on” row names it), takes one from a
+          source you listed, or writes one. Each is on trial until it does better than a build without it; you start that test, because it spends model
+          calls. Nothing else is shown.
+        </LibraryHow>
 
         <div className="grouphd">
           <h2 className="bric" tabIndex={-1} ref={heading}>
@@ -193,7 +223,7 @@ export function SkillsTab(): ReactElement {
               <>
                 <p className="lib-empty-head">No skills yet.</p>
                 <p>A skill appears here when a run writes one for its builders, or takes one from a source you listed.</p>
-                <p>Turn on Workflow skills in a team’s settings to let its runs do that.</p>
+                <p className="lib-empty-head">Turn on Workflow skills in a team’s settings to let its runs do that.</p>
                 <button type="button" className="btn ghost" onClick={toRules}>
                   Practice packs you can pick for a team are under Rules
                 </button>

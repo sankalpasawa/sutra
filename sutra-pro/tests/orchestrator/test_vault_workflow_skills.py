@@ -31,6 +31,8 @@ def test_a_workflow_skill_is_listed_with_its_status_and_its_record(lib):  # noqa
         "used": 2, "passed": 1, "ready": True, "from": "written", "reused": 1, "rule_count": 0}
     assert item["made_by"] == {"run": MADE["run"], "workflow": "W-2", "date": "2026-12-01"}
     assert skills(client, "paged+web+service")["total"] == 1 and skills(client, "nothing-like-it")["total"] == 0, "found by its description"
+    assert skills(client, "W-2")["total"] == 1 and skills(client, MADE["run"])["total"] == 1, "and by the workflow and the run that made it"
+    assert item["from_source"] is None
     doc = body(get(client, "/api/vault/doc?path=library/skills/paged-services.md"))
     assert "Ask for the next page with the token" in doc["content"], "its text opens like any note"
 

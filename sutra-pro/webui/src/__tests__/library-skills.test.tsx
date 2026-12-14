@@ -93,7 +93,7 @@ describe('Skills tab', () => {
     expect(panel.querySelectorAll('.lib-step')).toHaveLength(3)
     expect([...panel.querySelectorAll('.lib-how-tag')].map((p) => p.textContent)).toEqual([
       'Templates and skills fill the library the same way \u2014 reuse first, create last.',
-      'A skill is listed only when a run wrote it or took it from a source you listed; nothing else is shown.',
+      'A skill gets here when a run’s planner needs know-how for a part: it picks a skill that fits (the part’s “Runs on” row names it), takes one from a source you listed, or writes one. Each is on trial until it does better than a build without it; you start that test, because it spends model calls. Nothing else is shown.',
     ])
   })
 
@@ -166,31 +166,51 @@ describe('Skills tab: a workflow skill is shown with where it stands and its rec
     expect(within(card).getByText('On trial')).toHaveClass('pill', 'pill-amber')
     expect(card.querySelector('.ver')?.textContent).toBe('v1')
     expect(within(card).getByText(WHEN)).toBeInTheDocument()
-    expect(within(card).getByText('Not used by a build yet')).toBeInTheDocument()
+    expect(within(card).getByText('Not used in a build yet')).toBeInTheDocument()
     expect(within(card).getByText('Written for a need')).toBeInTheDocument()
+    expect(within(card).getByText('On trial until it does better than a build without it.')).toBeInTheDocument()
     expect(within(card).queryByText('No rules are listed on this skill.')).toBeNull()
-    expect(within(card).queryByText(/Ready to test/)).toBeNull()
+    expect(within(card).queryByText(/Ready for its test/)).toBeNull()
+    expect(card.querySelector('code')).toBeNull()
     expect(card.querySelector('.foot-row')?.textContent).toContain('j2-2026-skill-1')
+    expect(within(card).getByRole('link', { name: 'skill-1' })).toHaveAttribute('href', '/vault?note=library%2Fskills%2Fskill-1.md')
   })
 
   it('a proven skill says so with its record, and where its text came from', async () => {
     await mountLibrary('/library?tab=skills', {
-      [S]: libraryPage('skill', [trial(1, { status: 'proven', used: 3, passed: 2, from: 'internet', ready: true }), trial(2, { used: 1, passed: 1, from: 'rewrite' })], 2, 0, 12, { agent: 2 }),
+      [S]: libraryPage(
+        'skill',
+        [
+          trial(1, { status: 'proven', used: 3, passed: 2, from: 'internet', from_source: 'team-skills', ready: true, made_by: { run: 'j2-2026-skill-1', workflow: 'W-3' } }),
+          trial(2, { used: 1, passed: 1, from: 'rewrite' }),
+          trial(3, { from: 'internet' }),
+        ],
+        3,
+        0,
+        12,
+        { agent: 3 },
+      ),
     })
     await screen.findByText('skill-1')
     const proven = cardOf('skill-1')
     expect(within(proven).getByText('Proven')).toHaveClass('pill', 'pill-passed')
-    expect(within(proven).getByText('Used 3 times, passed 2')).toBeInTheDocument()
-    expect(within(proven).getByText('Taken from a listed source')).toBeInTheDocument()
-    expect(within(proven).queryByText(/Ready to test/)).toBeNull()
-    expect(within(cardOf('skill-2')).getByText('Used 1 time, passed 1')).toBeInTheDocument()
+    expect(within(proven).getByText('Used in 3 builds; 2 passed their checks')).toBeInTheDocument()
+    expect(within(proven).getByText('It did better than a build without it')).toBeInTheDocument()
+    expect(within(proven).getByText('Taken from a listed source: team-skills')).toBeInTheDocument()
+    expect(within(proven).queryByText(/Ready for its test|On trial until/)).toBeNull()
+    expect(proven.querySelector('.foot-row .by')?.textContent).toBe('Run j2-2026-skill-1 · W-3')
+    expect(within(cardOf('skill-2')).getByText('Used in 1 build; 1 passed its checks')).toBeInTheDocument()
     expect(within(cardOf('skill-2')).getByText('Corrected from a builder’s notes')).toBeInTheDocument()
+    expect(within(cardOf('skill-2')).queryByText('It did better than a build without it')).toBeNull()
+    expect(within(cardOf('skill-3')).getByText('Taken from a listed source')).toBeInTheDocument()
   })
 
-  it('a skill on trial that was used enough says it is ready to test', async () => {
+  it('a skill on trial that was used enough says it is ready for its test, what the test is and the command that starts it', async () => {
     await mountLibrary('/library?tab=skills', { [S]: libraryPage('skill', [trial(1, { used: 2, passed: 1, ready: true })], 1, 0, 12, { agent: 1 }) })
     await screen.findByText('skill-1')
-    expect(within(cardOf('skill-1')).getByText('Ready to test: it has been used enough to try it against building without it.')).toBeInTheDocument()
+    const card = cardOf('skill-1')
+    expect(within(card).getByText(/Ready for its test: one build with it, one without\. It stays only if it does better\./)).toBeInTheDocument()
+    expect(card.querySelector('code')?.textContent).toBe('python -m sutra_app.engine.wf_skills_promote skill-1 --data-dir <your data folder>')
   })
 
   it('a dropped skill says so and why, and is never called ready to test', async () => {
@@ -200,7 +220,8 @@ describe('Skills tab: a workflow skill is shown with where it stands and its rec
     await screen.findByText('skill-1')
     expect(within(cardOf('skill-1')).getByText('Dropped')).toHaveClass('pill', 'pill-neutral')
     expect(within(cardOf('skill-1')).getByText('Because it failed 3 uses and passed none.')).toBeInTheDocument()
-    expect(within(cardOf('skill-1')).queryByText(/Ready to test/)).toBeNull()
+    expect(within(cardOf('skill-1')).queryByText(/Ready for its test|On trial until/)).toBeNull()
+    expect(cardOf('skill-1').querySelector('code')).toBeNull()
     expect(within(cardOf('skill-2')).getByText('No builder is given it any more.')).toBeInTheDocument()
   })
 
@@ -209,7 +230,7 @@ describe('Skills tab: a workflow skill is shown with where it stands and its rec
       [S]: libraryPage('skill', [trial(1, { used: 2, passed: 9 }), trial(2, { status: 'retired' }), trial(3, { status: undefined })], 3, 0, 12, { agent: 3 }),
     })
     await screen.findByText('skill-1')
-    expect(within(cardOf('skill-1')).getByText('Used 2 times, passed 2')).toBeInTheDocument()
+    expect(within(cardOf('skill-1')).getByText('Used in 2 builds; 2 passed their checks')).toBeInTheDocument()
     for (const name of ['skill-2', 'skill-3']) {
       expect(within(cardOf(name)).getByText('No rules are listed on this skill.')).toBeInTheDocument()
       expect(within(cardOf(name)).queryByText('On trial')).toBeNull()

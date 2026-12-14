@@ -77,6 +77,8 @@ export interface SkillTrial {
   ready: boolean
   /** How its newest version came to be: written for a need, taken from a listed source, or corrected from a builder's notes. */
   from: 'written' | 'internet' | 'rewrite' | null
+  /** The name of the listed source a taken skill came from; null for any other. */
+  fromSource: string | null
   /** Why a dropped skill was dropped, in the server's words; null for one that is not dropped. */
   why: string | null
 }
@@ -175,6 +177,7 @@ interface WireItem {
   passed?: unknown
   ready?: unknown
   from?: unknown
+  from_source?: unknown
   why?: unknown
 }
 interface WirePage {
@@ -269,6 +272,7 @@ function trialOf(raw: WireItem): SkillTrial | null {
     passed: Math.min(whole(raw.passed, 0), used),
     ready: raw.ready === true && !dropped,
     from,
+    fromSource: from === 'internet' ? text(raw.from_source) || null : null,
     why: dropped ? text(raw.why) || null : null,
   }
 }

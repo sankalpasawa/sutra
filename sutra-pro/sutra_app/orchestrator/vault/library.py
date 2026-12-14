@@ -184,6 +184,7 @@ def _workflow_skill(note: Note) -> dict[str, Any]:
     source = view.get("source") if isinstance(view.get("source"), dict) else {}
     return {"description": str(view.get("description") or "").strip()[:_SKILL_TEXT_MAX], "status": view.get("status"), "used": int(view.get("used") or 0), "passed": int(view.get("passed") or 0),
             "ready": view.get("ready") is True, "from": source.get("kind") if source.get("kind") in ("written", "internet", "rewrite") else None,
+            "from_source": _text(source.get("source")) if source.get("kind") == "internet" else None,
             "why": _text(view.get("why")) if view.get("status") == "dropped" else None}
 
 
@@ -194,7 +195,8 @@ def _sort_key(note: Note) -> tuple[int, str, str, str]:
 def _matches(note: Note, needle: str, kind: str) -> bool:
     fields: Iterable[str] = (note.title, note.artifact or "", note.type_label or "", note.section or "")
     if kind == "skill":
-        fields = [*fields, *(r["text"] for r in _rules(note)), str(_workflow_skill(note).get("description") or "")]
+        made = note.made_by or {}      # a workflow skill is also found by the run and the workflow that made it
+        fields = [*fields, *(r["text"] for r in _rules(note)), str(_workflow_skill(note).get("description") or ""), str(made.get("run") or ""), str(made.get("workflow") or "")]
     return any(needle in f.lower() for f in fields)
 
 
