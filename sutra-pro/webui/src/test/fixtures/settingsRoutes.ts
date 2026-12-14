@@ -30,7 +30,7 @@ const wireSetup = { ready: true, ready_providers: ['claude'], providers: { claud
 export function settingsRoutes(over: RouteTable = {}): RouteTable {
   return {
     'GET /api/connectors/status': { mode: 'live', providers: wireConnectors },
-    'GET /api/connectors/setup?refresh=true': wireSetup, // the Set-up-a-model group (D636): a model is ready
+    'GET /api/connectors/setup?refresh=true': wireSetup, // the Set-up-a-model group (D638): a model is ready
     'GET /api/connectors/policy': wirePolicy,
     'GET /api/connectors/models': { models: wireModels },
     'GET /api/connectors/workdir': wireWorkdir,

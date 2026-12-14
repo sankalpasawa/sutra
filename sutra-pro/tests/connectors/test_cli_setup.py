@@ -1,4 +1,4 @@
-"""cli_setup.py (D636): the guided install of a model CLI, with the network, the installer and the router faked."""
+"""cli_setup.py (D638): the guided install of a model CLI, with the network, the installer and the router faked."""
 from __future__ import annotations
 
 import os

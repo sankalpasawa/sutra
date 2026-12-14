@@ -251,7 +251,7 @@ def build_api_router(*, router: Router, write_guard: Callable[..., Any], mediate
     def get_mediated() -> dict:
         return mediated_connectors().snapshot()
 
-    @api.get("/setup", summary="Is a model installed and signed in, and how Sutra Pro could install one (D636)")
+    @api.get("/setup", summary="Is a model installed and signed in, and how Sutra Pro could install one (D638)")
     def get_setup(refresh: bool = False) -> dict:
         return setup().status(refresh=refresh)
 

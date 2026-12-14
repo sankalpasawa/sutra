@@ -32,7 +32,7 @@ vi.mock('../three/OrgChartScene', () => ({ default: () => <div data-testid="scen
 
 /** Every screen reads these four through the shell (the sidebar's teams, sections, open questions and plans). */
 const SHELL = ['/api/sections', '/api/departments', '/api/needs-you', '/api/projects', '/api/engine/sandbox']
-/** A page where a chat starts also asks whether a model is set up (D636), and Settings reads the setup group. */
+/** A page where a chat starts also asks whether a model is set up (D638), and Settings reads the setup group. */
 const gate = (path: string): string[] => {
   const at = path.split('?')[0]
   return CHAT_ROUTE.test(at) || at === '/settings' ? ['/api/connectors/setup?refresh=true'] : []

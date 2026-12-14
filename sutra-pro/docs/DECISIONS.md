@@ -4824,7 +4824,31 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Numbering: P152 and D628 are named by the template-per-workflow plan on main. The open pull requests for SUT-76, -81, -77, -80 and -79 take P153 to P157 and D630 to D634.
 - Diagram: band DEPARTMENT RUNTIME; label "a bare number is dollars; the raise is said back (P158)".
 
-## D636 — Sutra Pro installs Claude Code or Codex for the owner, only after a yes, and asks where a chat would otherwise fail (amends D34)
+## D636 — The install sandbox may read the links to the environment's python; a test that needs no package is rerun while the install has failed (P159)
+- Sources: run j2-20261211-093718-c583 (slack-pulse-15, beta dae9687). Every install failed with `installing the packages exited 126 (/bin/bash: .../envs/<hash>/bin/python: Operation not permitted)`, so W-9 to W-17 and W-21 ended `done_unchecked`. After Audit asked for standard-library tests, every test was still "not rerun: its packages are not installed yet", because `requirements.txt` still named `cryptography`. Both Audit cycles gave 19 failures, and the rework spent the whole budget for nothing. The same install failure is in pulse-slack-12, pulse-slack-8, pulse-main-prompt3 and mailtoslack.
+- Cause: a venv's `bin/python3.11` is a link to uv's `~/.local/share/uv/python/cpython-3.11-macos-aarch64-none/...`, which is itself a link to `cpython-3.11.17-...`. The sandbox denies `~` and allowed only the real folder (`base`), so it could not follow the first link. This was reproduced with srt: allowing the link as well lets the python start.
+- Decided:
+  - (1) `runenv.link_chain(path)`: every symlink met on the way from a path to its file, each by its own path. `install()` adds those of the environment's python to `allowRead`. `plan()` adds them to a ready environment's `reads`, which the real run and the test rerun pass to their sandbox. This is a change to Sutra's own `runenv.py`, not to a vendored file.
+  - (2) P159: `sandbox_rerun` reruns a test while the packages are not installed, but only when its runner is a python and every top-level import of the test file resolves in that python. It runs as written, with the form's python. Otherwise the test is not rerun, as before (`env_not_installed`).
+- Why: a sandbox fault is not the build's fault, and it cost the run all its tests. A test that imports nothing from the missing packages proves something with the form's python, and skipping it left Audit with no evidence.
+- Rejected:
+  - Retrying a failed install in the same run. With (1), the failure seen does not happen, and a pip failure caused by a bad pin would only repeat.
+  - Allowing all of `~/.local`. That is wider than the links need.
+- Limit: only the test file's own imports are looked up. A built module it imports that needs a package fails the test with ModuleNotFoundError, and that error is in the output the builder reads.
+- Tests: new `tests/engine/test_runenv_links_d636.py` (`link_chain` follows a two-step chain; a ready environment's `reads` carry the links; a test that needs no package is rerun while the install has failed, and one that imports a missing package is not); `tests/engine/test_engine_vendor.py` (the patch list); `tests/engine/test_engine_patches.py` (`P42_D636`: runenv.py's three places that differ from J2's j2_runenv.py).
+- Diagram: band DEPARTMENT RUNTIME; label "the sandbox reads the links to the env's python; a test needing no package reruns (P159)".
+
+## D637 — A test rerun may open a server on this computer (P160)
+- Sources: run j2-20261214-044915-c99f (slack-pulse-15). The tests for the Slack reader (W-7), the Google sign-in (W-5) and the Gmail reader (W-6) each start a stand-in server on 127.0.0.1, to test the client without calling the real service. In the rerun sandbox, `socket.bind` failed with `PermissionError: [Errno 1] Operation not permitted`. W-5 and W-7 failed all 3 attempts and were ESCALATED as BUILD_WRONG, although their tests pass outside the sandbox. Rerun on a copy of `pulse_app` with `allowLocalBinding: true`: `test_google_auth.py`, `test_slack_reader.py` and `test_slack_scopes.py` pass. `test_gmail_reader.py` keeps 2 real failures, which it also has outside the sandbox.
+- Decided: P160. `sandbox_settings`, the sandbox of a test rerun, sets `network.allowLocalBinding: true`. `allowedDomains` stays empty, so the network beyond this computer stays closed. The real run's sandbox is unchanged.
+- Why: Sutra is general purpose (docs/RUN-FIXES.md). A stand-in server is the usual way to test any client of any service, and a sandbox that refuses it fails good code and spends the budget on rework that cannot succeed.
+- Rejected:
+  - Telling builders not to use sockets in tests. That puts a restriction on the work instead of fixing the sandbox.
+  - Opening the network. A test does not need the internet, and the real run is where the real services are called.
+- Tests: new `tests/engine/test_rerun_local_server_d637.py` (the settings; under the bundled srt, a test that serves and fetches on 127.0.0.1 passes); `tests/engine/test_engine_vendor.py` (the patch list).
+- Diagram: band DEPARTMENT RUNTIME; label "a test rerun may open a server on this computer (P160)".
+
+## D638 — Sutra Pro installs Claude Code or Codex for the owner, only after a yes, and asks where a chat would otherwise fail (amends D34)
 - Sources: owner request, 2026-12-12. Screenshot: Attention showed "Instagram app ran into a problem ... No model is available: Claude Desktop is installed, but Sutra needs Claude Code ... Codex: CLI not found on PATH". A new owner has to leave the app, find the command, install it in Terminal and come back.
 - Decided: D34's "Sutra never installs a CLI" is replaced by "Sutra installs a CLI only when the owner pressed the button".
   - (1) `sutra_app/connectors/cli_setup.py` and `GET /api/connectors/setup`, `POST /api/connectors/setup/{provider}/install`, `GET` and `DELETE /api/connectors/setup/jobs/{id}`. The POST and DELETE are behind the write guard; offline mode refuses them.

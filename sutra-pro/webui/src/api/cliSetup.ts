@@ -1,4 +1,4 @@
-/** The guided install of a model CLI (D636): GET /api/connectors/setup, POST /setup/{provider}/install, GET and DELETE /setup/jobs/{id}.
+/** The guided install of a model CLI (D638): GET /api/connectors/setup, POST /setup/{provider}/install, GET and DELETE /setup/jobs/{id}.
  *  Nothing here is sample data: every field is read from the server, and a missing one reads as "not known", never as ready. */
 import { api } from './client'
 import { clean } from './settings'

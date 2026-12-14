@@ -2923,6 +2923,16 @@
  },
  {
   "id": "D636",
+  "label": "the sandbox reads the links to the env's python; a test needing no package reruns (P159)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D637",
+  "label": "a test rerun may open a server on this computer (P160)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D638",
   "label": "the app can install Claude Code or Codex for the owner, only after a yes",
   "anchor": "band:CONNECTOR LAYER"
  }
