@@ -4794,7 +4794,39 @@ def test_p42_runenv_is_j2s_module_below_its_docstring():
     for mine, js in P42_D591:      # D591: the engine has one test for what a python is
         assert undone.count(mine) == 1, f"D591's place, once: {mine[:60]!r}"
         undone = undone.replace(mine, js)
-    assert code(theirs) == undone, "but for D469's argument, D474's block and docstring line, D571's places and D591's python test, the code is J2's"
+    for mine, js in P42_D636:      # D636: the sandbox may read the links on the way to the environment's python
+        assert undone.count(mine) == 1, f"D636's place, once: {mine[:60]!r}"
+        undone = undone.replace(mine, js)
+    assert code(theirs) == undone, "but for D469's argument, D474's block and docstring line, D571's places, D591's python test and D636's links, the code is J2's"
+
+
+# D636's differences from J2's j2_runenv.py: each (what ours has, what J2 has)
+P42_D636 = [(
+    'def link_chain(path, limit=40):\n'
+    '    """D636: every symlink met on the way from path to the file it names, each by its own path. A sandbox that may read\n'
+    "    only the real interpreter can't follow them: a venv's bin/python names uv's cpython-3.11-... link, not the\n"
+    '    cpython-3.11.17-... folder it points to, and the run is refused with "Operation not permitted" (exit 126)."""\n'
+    '    path, out = os.path.abspath(path), []\n'
+    '    for _ in range(limit):\n'
+    '        head, rest = os.sep, path.strip(os.sep).split(os.sep)\n'
+    '        for i, part in enumerate(rest):\n'
+    '            here = os.path.join(head, part)\n'
+    '            if os.path.islink(here):\n'
+    '                out.append(here)\n'
+    '                path = os.path.normpath(os.path.join(head, os.readlink(here), *rest[i + 1:]))\n'
+    '                break\n'
+    '            head = here\n'
+    '        else:\n'
+    '            break\n'
+    '    return list(dict.fromkeys(out))\n'
+    '\n'
+    '\n', ''), (
+    '                "installed": rec.get("installed") or {},\n'
+    '                "reads": [env_dir] + [x for x in [rec.get("base")] if x] + link_chain(env_python(env_dir))}      # D636\n',
+    '                "installed": rec.get("installed") or {}, "reads": [env_dir] + [x for x in [rec.get("base")] if x]}\n'), (
+    '                                       "allowRead": [env_dir, os.path.dirname(p["requirements"]), base["base"]]\n'
+    '                                                    + link_chain(py)}}      # D636: the links on the way to the interpreter\n',
+    '                                       "allowRead": [env_dir, os.path.dirname(p["requirements"]), base["base"]]}}\n')]
 
 
 # D571's differences from J2's j2_runenv.py: each (what ours has, what J2 has)

@@ -165,6 +165,25 @@ def env_python(env_dir):
     return os.path.join(env_dir, "Scripts", "python.exe") if os.name == "nt" else os.path.join(env_dir, "bin", "python")
 
 
+def link_chain(path, limit=40):
+    """D636: every symlink met on the way from path to the file it names, each by its own path. A sandbox that may read
+    only the real interpreter can't follow them: a venv's bin/python names uv's cpython-3.11-... link, not the
+    cpython-3.11.17-... folder it points to, and the run is refused with "Operation not permitted" (exit 126)."""
+    path, out = os.path.abspath(path), []
+    for _ in range(limit):
+        head, rest = os.sep, path.strip(os.sep).split(os.sep)
+        for i, part in enumerate(rest):
+            here = os.path.join(head, part)
+            if os.path.islink(here):
+                out.append(here)
+                path = os.path.normpath(os.path.join(head, os.readlink(here), *rest[i + 1:]))
+                break
+            head = here
+        else:
+            break
+    return list(dict.fromkeys(out))
+
+
 def plan(folder):
     """None when the built folder has no requirements.txt. Else what code needs to know before it asks or runs:
     {"hash" (sha256 of the file), "packages", "bad" (lines for the builder to fix), "requirements" (its path), "dir"
@@ -192,7 +211,8 @@ def plan(folder):
         rec = None
     if rec and rec.get("requirements_sha256") == digest and os.path.isfile(env_python(env_dir)):
         return {**out, "ready": True, "python": env_python(env_dir), "python_version": rec.get("python_version"),
-                "installed": rec.get("installed") or {}, "reads": [env_dir] + [x for x in [rec.get("base")] if x]}
+                "installed": rec.get("installed") or {},
+                "reads": [env_dir] + [x for x in [rec.get("base")] if x] + link_chain(env_python(env_dir))}      # D636
     if bad:
         return {**out, "problem": "requirements.txt has lines code will not install: " + "; ".join(bad)}
     base, why = interpreter()
@@ -248,7 +268,8 @@ def install(p, timeout, sandbox=None, env=None):
         if sandbox:
             settings = {"network": {"allowedDomains": list(PYPI_HOSTS), "deniedDomains": []},
                         "filesystem": {"denyRead": ["~"], "allowWrite": [env_dir], "denyWrite": [],
-                                       "allowRead": [env_dir, os.path.dirname(p["requirements"]), base["base"]]}}
+                                       "allowRead": [env_dir, os.path.dirname(p["requirements"]), base["base"]]
+                                                    + link_chain(py)}}      # D636: the links on the way to the interpreter
             fd, conf = tempfile.mkstemp(prefix=".install-", suffix=".json", dir=os.path.dirname(env_dir))
             with os.fdopen(fd, "w", encoding="utf-8") as f:
                 json.dump(settings, f)

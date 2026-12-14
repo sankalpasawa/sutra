@@ -2920,5 +2920,10 @@
   "id": "D635",
   "label": "a bare number is dollars; the raise is said back (P158)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D636",
+  "label": "the sandbox reads the links to the env's python; a test needing no package reruns (P159)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]
