@@ -1,0 +1,189 @@
+"""D638 (P161): the promotion test of a provisional skill (wf_skills_promote.py). The two model calls are functions here: no
+model, no network. The planted cases: a skill whose arm does better is promoted, one whose arm does worse is dropped, and the
+judge is never told which result had the skill."""
+import json
+import os
+import random
+from pathlib import Path
+
+import pytest
+
+from sutra_app.engine import wf_skills as S
+from sutra_app.engine import wf_skills_promote as P
+
+BODY = ("## Steps\n\n1. Read the service's own page on paging before you write the loop.\n2. Ask for the next page with the token "
+        "the last reply gave, until a reply gives none.\n\n## Check the result\n\n- Count the items you hold against the total the "
+        "service reports.\n\n## Gotchas\n\n- A page may come back empty while a token is still given: go on.\n")
+DESC = "How to read every page of a paged web service. Use when a builder lists more items than one reply holds."
+CHECK = {"type": "file-exists", "target": "notes/list.md", "expect": True, "text": "the list exists"}
+WORKFLOW = {"id": "W-1", "name": "List every message", "purpose": "a full list", "outputs": ["notes/list.md"], "atoms": []}
+
+
+@pytest.fixture
+def lib(tmp_path, monkeypatch):
+    monkeypatch.setenv("J2_LIBRARY_DIR", str(tmp_path / "library"))
+    return tmp_path / "library"
+
+
+@pytest.fixture
+def used(lib, tmp_path):
+    """A provisional skill, used once in a workflow whose replay is kept (its folder held one file before the build)."""
+    S.save("paged-services", DESC, BODY)
+    before = tmp_path / "out"
+    before.mkdir()
+    (before / "README.md").write_text("as the workflows before left it\n", encoding="utf-8")
+    rid = S.save_replay("run-1-W-1", {"task": "YOUR WORKFLOW: list every message.", "tools": {"tools": ["Write"], "allow": ["Write"], "usd": 2.0},
+                                      "checks": [CHECK, {"type": "test-passed", "target": "tests"}], "workflow": WORKFLOW}, str(before))
+    S.record_use("paged-services", 1, True, run="run-1", workflow="W-1", replay=rid)
+    return rid
+
+
+def builder(good_when, seen=None):
+    """A build that writes the list only in the arm `good_when` names ("skill", "baseline", "both" or "neither"), and a line that
+    says which arm it was, for the scripted judge below."""
+    def build(task, folder, tools, root):
+        arm = "skill" if "SKILLS FOR YOUR WORKFLOW" in task else "baseline"
+        if seen is not None:
+            seen.append((arm, sorted(os.listdir(folder)), tools))
+        if good_when in (arm, "both"):
+            os.makedirs(os.path.join(folder, "notes"), exist_ok=True)
+            Path(folder, "notes", "list.md").write_text(f"every message, built by the {arm} arm\n", encoding="utf-8")
+        Path(folder, "say.txt").write_text(f"arm:{arm}\n", encoding="utf-8")
+    return build
+
+
+def judge_for(side, tasks=None):
+    """A judge that prefers the result of `side` ("skill", "baseline" or None for "same"); it finds it by the builder's line."""
+    def judge(task):
+        if tasks is not None:
+            tasks.append(task)
+        a, b = task.split("RESULT A:\n", 1)[1].split("RESULT B:\n", 1)
+        if side is None:
+            return {"better": "same", "why": "no difference"}
+        return {"better": "A" if f"arm:{side}" in a else "B", "why": "it lists more"}
+    return judge
+
+
+def run(build, judge, **kw):
+    return P.promote("paged-services", build=build, judge=judge, rng=random.Random(7), now=1000, log=lambda s: None, **kw)
+
+
+def test_a_skill_whose_arm_passes_more_checks_is_promoted_whatever_the_judge_says(used):
+    res = run(builder("skill"), judge_for("baseline"))
+    assert (res["ok"], res["winner"], res["status"]) == (True, "skill", "proven")
+    trial, = res["test"]["trials"]
+    assert trial["checks"] == {"skill": {"passed": 1, "failed": 0, "not_run": 1}, "baseline": {"passed": 0, "failed": 1, "not_run": 1}}
+    rec = S.read("paged-services")
+    assert rec["status"] == "proven" and rec["test"]["winner"] == "skill" and rec["test"]["version"] == 1 and rec["test"]["replay"] == used
+
+
+def test_a_skill_whose_arm_passes_fewer_checks_is_dropped_whatever_the_judge_says(used):
+    res = run(builder("baseline"), judge_for("skill"))
+    assert (res["winner"], res["status"]) == ("baseline", "dropped")
+    rec = S.read("paged-services")
+    assert "without it was better" in rec["why"] and rec["test"]["winner"] == "baseline" and S.handout("paged-services") is None
+
+
+def test_on_equal_checks_the_judge_decides(used):
+    assert run(builder("both"), judge_for("skill"))["status"] == "proven"
+
+
+def test_on_equal_checks_a_judge_for_the_baseline_drops_the_skill(used):
+    assert run(builder("both"), judge_for("baseline"))["status"] == "dropped"
+
+
+def test_a_tie_drops_the_skill_unless_the_setting_keeps_it(used, lib):
+    res = run(builder("both"), judge_for(None))
+    assert (res["winner"], res["status"]) == ("tie", "dropped") and "no better than no skill" in S.read("paged-services")["why"]
+
+
+def test_a_tie_keeps_the_skill_on_trial_when_the_setting_says_keep(used, lib):
+    (Path(S.root()) / "settings.json").write_text(json.dumps({"promotion": {"tie": "keep"}}), encoding="utf-8")
+    res = run(builder("both"), judge_for(None))
+    assert (res["winner"], res["status"]) == ("tie", "provisional") and S.read("paged-services")["test"] is None
+
+
+def test_the_judge_is_never_told_which_result_had_the_skill(used):
+    tasks, sides = [], set()
+    for seed in range(12):
+        S.read("paged-services")      # the skill is promoted by the first run; each later run is refused, so make it fresh
+        res = P.promote("paged-services", build=builder("both"), judge=judge_for(None, tasks), rng=random.Random(seed), now=2000 + seed,
+                        log=lambda s: None, cfg={**S.settings(), "promotion": {**S.settings()["promotion"], "tie": "keep"}})
+        sides.add(res["test"]["trials"][0]["a"])
+    assert sides == {"skill", "baseline"}, "which side is A is drawn, so A is sometimes the skill and sometimes not"
+    for task in tasks:
+        head = task.split("RESULT A:", 1)[0]
+        assert "paged-services" not in task.replace("arm:", "") and BODY.strip() not in task and "SKILLS FOR YOUR WORKFLOW" not in task
+        assert "skill" not in head.lower() and "baseline" not in head.lower()
+
+
+def test_each_arm_starts_from_the_folder_as_it_stood_and_only_the_skill_arm_gets_the_text(used):
+    seen = []
+    run(builder("both", seen), judge_for("skill"))
+    assert sorted(a for a, _, _ in seen) == ["baseline", "skill"]
+    assert all(files == ["README.md"] and tools["tools"] == ["Write"] for _, files, tools in seen)
+
+
+def test_more_trials_go_by_the_majority(used, lib):
+    (Path(S.root()) / "settings.json").write_text(json.dumps({"promotion": {"trials": 3}}), encoding="utf-8")
+    calls = []
+
+    def judge(task):      # the skill's result wins twice, loses once
+        calls.append(1)
+        a, b = task.split("RESULT A:\n", 1)[1].split("RESULT B:\n", 1)
+        side = "baseline" if len(calls) == 2 else "skill"
+        return {"better": "A" if f"arm:{side}" in a else "B"}
+    res = run(builder("both"), judge)
+    assert [t["winner"] for t in res["test"]["trials"]] == ["skill", "baseline", "skill"] and res["status"] == "proven"
+
+
+@pytest.mark.parametrize("prepare, why", [
+    (lambda: None, "no such skill"),
+    (lambda: (S.save("paged-services", DESC, BODY), S.promote("paged-services", {"winner": "skill", "version": 1})), "is proven"),
+    (lambda: (S.save("paged-services", DESC, BODY), S.drop("paged-services", "x")), "no such skill"),
+    (lambda: S.save("paged-services", DESC, BODY), "no workflow it was used in"),
+    (lambda: (S.save("paged-services", DESC, BODY), S.record_use("paged-services", 1, True, replay="gone")), "no workflow it was used in"),
+])
+def test_no_test_runs_without_a_provisional_skill_and_a_kept_workflow(lib, prepare, why):
+    prepare()
+    before = (S.read("paged-services") or {}).get("status")
+    res = P.promote("paged-services", build=lambda *a: 1 / 0, judge=lambda *a: 1 / 0, log=lambda s: None)
+    assert res["ok"] is False and why in res["why"] and (S.read("paged-services") or {}).get("status") == before
+
+
+def test_a_replay_of_an_older_trial_is_not_used(used):
+    S.drop("paged-services", "an owner dropped it")
+    S.save("paged-services", DESC, BODY + "- A better trap.\n")      # dropped, then written again: on trial from version 2
+    assert S.read("paged-services")["since"] == 2
+    assert P.promote("paged-services", build=lambda *a: 1 / 0, judge=lambda *a: 1 / 0, log=lambda s: None)["ok"] is False
+
+
+def test_the_rule_of_one_trial_and_of_the_whole_test():
+    c = lambda failed: {"passed": 0, "failed": failed, "not_run": 0}      # noqa: E731
+    assert P.decide(c(0), c(1), "baseline") == "skill" and P.decide(c(2), c(1), "skill") == "baseline"
+    assert P.decide(c(1), c(1), "skill") == "skill" and P.decide(c(1), c(1), "baseline") == "baseline"
+    assert P.decide(c(0), c(0), None) == "tie" and P.decide(c(0), c(0), "A") == "tie"
+    assert P.overall(["skill", "tie", "baseline"]) == "tie" and P.overall(["skill", "tie"]) == "skill"
+    assert P.overall(["baseline", "baseline", "skill"]) == "baseline" and P.overall([]) == "tie"
+
+
+def test_only_the_checks_code_can_run_on_a_bare_folder_count(tmp_path):
+    (tmp_path / "notes").mkdir()
+    (tmp_path / "notes" / "list.md").write_text("x", encoding="utf-8")
+    checks = [CHECK, {**CHECK, "target": "notes/missing.md"}, {"type": "test-passed", "target": "tests"}, "junk"]
+    assert P.run_checks(checks, str(tmp_path), ["file-exists"]) == {"passed": 1, "failed": 1, "not_run": 1}
+    assert P.run_checks(checks, str(tmp_path), []) == {"passed": 0, "failed": 0, "not_run": 3}
+
+
+def test_what_the_judge_reads_is_cut_to_the_limit(tmp_path):
+    (tmp_path / "a.md").write_text("a" * 500, encoding="utf-8")
+    (tmp_path / "b.bin").write_bytes(b"\xff\xfe\x00")
+    got = P.gather(str(tmp_path), 120)
+    assert got.startswith("--- a.md ---\n") and got.endswith("(the rest is cut)") and len(got) < 160
+    assert "(not text, 3 bytes)" in P.gather(str(tmp_path), 5000) and P.gather(str(tmp_path / "none"), 100) == "(no file was written)"
+
+
+def test_the_command_lists_the_skills_without_spending(used, lib, capsys):
+    S.record_use("paged-services", 1, True)
+    assert P.main(["--list", "--data-dir", str(lib.parent)]) == 0
+    assert "paged-services  v1  provisional  used 2, passed 2  ready to test" in capsys.readouterr().out

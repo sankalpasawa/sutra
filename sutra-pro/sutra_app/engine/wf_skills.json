@@ -21,5 +21,17 @@
   "note_max_chars": 400,
   "rewrite_on_notes": true,
   "drop_after_fails": 3,
-  "promotion": {"ready_after_uses": 2, "trials": 1, "judge_max_chars": 12000, "build_usd": 1.0}
+  "promotion": {
+    "ready_after_uses": 2,
+    "trials": 1,
+    "tie": "drop",
+    "build_usd": 1.0,
+    "build_timeout": 600,
+    "judge_max_chars": 12000,
+    "check_types": ["file-exists", "file-shape"],
+    "keep_replays": 20,
+    "snapshot_max_bytes": 2000000,
+    "snapshot_max_files": 400,
+    "snapshot_skip": [".git", ".venv", "venv", "node_modules", "__pycache__"]
+  }
 }

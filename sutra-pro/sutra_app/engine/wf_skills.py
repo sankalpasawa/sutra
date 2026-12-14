@@ -13,6 +13,8 @@ The library, under `<J2_LIBRARY_DIR>/skills/`:
     <name>/uses.jsonl       one line per use: the version, the run and workflow, passed or not, the cost, the builder's notes
     settings.json           the owner's settings (optional)
     _sources/<id>/          a copy of a listed git source, never checked out: its files are read as text only
+    _replays/<id>/          what one workflow's builder was asked, before its skills, and its folder as it stood: the
+                            material of a promotion test. It holds a run's own text, so it stays on this computer
     _tests/<id>/            the folders of a promotion test (wf_skills_promote.py)
 
 A skill is `provisional` (on trial: usable, rewritten from what a run taught), `proven` (it won a with/without test; its
@@ -391,14 +393,15 @@ def _write_version(name: str, v: int, s: str, lib: Optional[str]) -> int:
 
 def record_use(name: object, version: int, passed: bool, run: Optional[str] = None, workflow: Optional[str] = None,
                cost: object = None, attempts: object = None, notes: Iterable[str] = (), lib: Optional[str] = None,
-               cfg: Optional[dict] = None, now: Optional[float] = None) -> Optional[str]:
+               cfg: Optional[dict] = None, now: Optional[float] = None, replay: Optional[str] = None) -> Optional[str]:
     """One use of a version, appended to the skill's uses.jsonl. A provisional skill that has now failed `drop_after_fails`
     uses of its present trial without one pass is dropped. Returns its status, or None when the skill or the version is not there."""
     rec = read(name, lib)
     if rec is None or _entry(rec, version) is None:
         return None
     row = {"at": int(now if now is not None else time.time()), "version": version, "passed": passed is True, "run": run,
-           "workflow": workflow, "cost": cost, "attempts": attempts, "notes": [str(x) for x in notes or ()]}
+           "workflow": workflow, "cost": cost, "attempts": attempts, "notes": [str(x) for x in notes or ()],
+           **({"replay": replay} if replay else {})}
     with open(os.path.join(root(lib), rec["name"], "uses.jsonl"), "a", encoding="utf-8", newline="\n") as f:
         f.write(json.dumps(row, ensure_ascii=False) + "\n")
     if rec["status"] == PROVISIONAL:
@@ -428,6 +431,75 @@ def drop(name: object, why: str, test: Optional[dict] = None, lib: Optional[str]
     rec.update(status=DROPPED, why=str(why)[:300], **({"test": dict(test)} if test else {}))
     _save_rec(rec, lib)
     return True
+
+
+# ---- replays: what a promotion test needs to build a workflow again
+
+def _replay_dir(rid: str, lib: Optional[str]) -> str:
+    return os.path.join(root(lib), "_replays", rid)
+
+
+def save_replay(rid: object, replay: dict, folder: Optional[str] = None, lib: Optional[str] = None, cfg: Optional[dict] = None) -> Optional[str]:
+    """Keep what a workflow's builder was asked, as it was before its skills, so a promotion test can ask it again with and
+    without a skill: `_replays/<id>/replay.json`, and `before/`, a copy of the builder's folder as it stood (plain files only,
+    no link, none of the folders `snapshot_skip` names; left out whole when it is over the size or file limit, and the replay
+    says so). The oldest replays beyond `keep_replays` are removed. Returns the id, or None when it has no usable name."""
+    rid = slug(rid)
+    if not rid:
+        return None
+    c = (cfg or settings(lib)).get("promotion") or {}
+    d = _replay_dir(rid, lib)
+    if os.path.isdir(d):
+        _rmtree(d)
+    os.makedirs(d)
+    files = _snapshot_files(folder, c) if folder and os.path.isdir(folder) else None
+    if files is not None:
+        for rel in files:
+            dst = os.path.join(d, "before", rel)
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            with open(os.path.join(folder, rel), "rb") as a, open(dst, "wb") as b:
+                b.write(a.read())
+    _write(os.path.join(d, "replay.json"), json.dumps({**replay, "snapshot": files is not None, "at": int(time.time())}, ensure_ascii=False) + "\n")
+    keep = int(c.get("keep_replays", 20))
+    base = os.path.join(root(lib), "_replays")
+    old = sorted((n for n in os.listdir(base) if os.path.isfile(os.path.join(base, n, "replay.json"))),
+                 key=lambda n: (os.path.getmtime(os.path.join(base, n, "replay.json")), n))
+    for n in old[:-keep] if keep > 0 else []:
+        if n != rid:
+            _rmtree(os.path.join(base, n))
+    return rid
+
+
+def _snapshot_files(folder: str, c: dict) -> Optional[List[str]]:
+    """The plain files of a folder, relative to it, or None when it is over `snapshot_max_files` or `snapshot_max_bytes`."""
+    skip, out, size = set(c.get("snapshot_skip") or ()), [], 0
+    for base, dirs, files in os.walk(folder, followlinks=False):
+        dirs[:] = sorted(x for x in dirs if x not in skip and not os.path.islink(os.path.join(base, x)))
+        for n in sorted(files):
+            p = os.path.join(base, n)
+            if os.path.islink(p) or not os.path.isfile(p):
+                continue
+            size += os.path.getsize(p)
+            out.append(os.path.relpath(p, folder))
+            if len(out) > int(c.get("snapshot_max_files", 400)) or size > int(c.get("snapshot_max_bytes", 2000000)):
+                return None
+    return out
+
+
+def _rmtree(path: str) -> None:
+    import shutil
+    shutil.rmtree(path, ignore_errors=True)
+
+
+def read_replay(rid: object, lib: Optional[str] = None) -> Optional[dict]:
+    """A kept replay: {"task", "tools", "checks", "workflow", "snapshot", "before": its folder or None}, or None."""
+    rid = slug(rid)
+    d = _replay_dir(rid, lib) if rid else None
+    rec = _load(os.path.join(d, "replay.json")) if d else None
+    if rec is None or not isinstance(rec.get("task"), str):
+        return None
+    before = os.path.join(d, "before")
+    return {**rec, "id": rid, "before": before if rec.get("snapshot") and os.path.isdir(before) else None}
 
 
 # ---- the internet sources: text only

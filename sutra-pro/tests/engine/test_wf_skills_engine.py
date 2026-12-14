@@ -100,7 +100,10 @@ def test_a_library_skill_goes_into_the_brief_and_its_use_is_recorded(j2ft, tmp_p
     assert (use["version"], use["passed"], use["workflow"], use["notes"]) == (1, True, "W-1", [note["skill_notes"][0]["note"]])
     rec = json.loads((Path(run.dir) / "workflow_skills" / "W-1.json").read_text(encoding="utf-8"))
     assert rec["skills"][0]["given"] is True and rec["uses"][0]["passed"] is True
-    assert rec["replay"]["task"] in prompts[0] and "SKILLS FOR YOUR WORKFLOW" not in rec["replay"]["task"]
+    replay = wf_skills.read_replay(rec["replay"])
+    assert use["replay"] == rec["replay"] == "j2-20261214-120000-5c11-w-1"
+    assert replay["task"] in prompts[0] and "SKILLS FOR YOUR WORKFLOW" not in replay["task"], "the task as it was before its skills"
+    assert replay["checks"] == w["atoms"][0]["verification"] and replay["tools"]["tools"] and replay["snapshot"] is True
 
 
 def test_a_workflow_that_needs_nothing_gets_nothing(j2ft, tmp_path, monkeypatch, on):

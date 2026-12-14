@@ -186,10 +186,11 @@ def _brief(run: Any, w: dict, task: str, tools: Optional[dict]) -> str:
             items.append(h)
         elif isinstance(g, dict):
             g["given"] = False
-    # what a promotion test needs to build this workflow again with and without a skill: the task as it was before the skills
-    rec["replay"] = {"task": task, "tools": {k: (tools or {}).get(k) for k in ("tools", "allow", "usd", "log_chars") if tools and k in tools},
-                     "checks": [c for a in w.get("atoms") or [] if isinstance(a, dict) for c in a.get("verification") or []],
-                     "workflow": _view(w)}
+    if items:      # what a promotion test needs to build this workflow again with and without a skill: the task before its skills
+        rec["replay"] = S.save_replay(f"{_run_id(run)}-{w['id']}", {
+            "task": task, "tools": {k: tools[k] for k in ("tools", "allow", "usd", "log_chars") if k in tools} if tools else None,
+            "checks": [c for a in w.get("atoms") or [] if isinstance(a, dict) for c in a.get("verification") or []],
+            "workflow": _view(w)}, (tools or {}).get("cwd"))
     _save(run, w["id"], rec)
     return task + S.brief_block(items)
 
@@ -211,7 +212,7 @@ def _settle(run: Any, w: dict, meta: object, ok: bool, attempts: int) -> None:
     used = []
     for g in given:
         status = S.record_use(g["name"], g["version"], ok, run=_run_id(run), workflow=w["id"], cost=w.get("cost"), attempts=attempts,
-                              notes=notes.get(g["name"], ()), cfg=cfg)
+                              notes=notes.get(g["name"], ()), cfg=cfg, replay=rec.get("replay"))
         used.append({"name": g["name"], "version": g["version"], "passed": bool(ok), "notes": notes.get(g["name"], []), "status": status})
         if status == S.DROPPED:
             run.post("system", f"The skill {g['name']} is dropped: it failed every use of its trial.")

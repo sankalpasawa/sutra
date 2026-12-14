@@ -1,0 +1,223 @@
+"""wf_skills_promote: the promotion test of a provisional skill (D638, P161). Sutra's own module, not a vendored file.
+
+A skill is on trial until a test shows that a builder does better with it than without it. The test takes a workflow the
+skill was used in (its replay: the builder's task as it was before its skills, and its folder as it stood) and builds it
+twice, once with the skill's text added and once without. Code runs the checks it can run on both folders, and a judge is
+shown the two results as A and B, in an order drawn at random, never told which had the skill. The skill wins a trial when
+fewer of its checks fail, or, on equal checks, when the judge picks its result. Won: the skill is proven. Lost: it is
+dropped. A tie follows the setting `promotion.tie` ("drop" or "keep").
+
+It runs only when someone asks, because it spends model calls:
+
+    python -m sutra_app.engine.wf_skills_promote <skill> --data-dir <the app's data folder>
+    python -m sutra_app.engine.wf_skills_promote --list --data-dir <the app's data folder>
+
+`promote(name, build=..., judge=...)` takes the two model calls as functions, so the rule is tested without a model.
+Python 3.9 syntax throughout.
+"""
+import argparse
+import json
+import os
+import random
+import shutil
+import sys
+import time
+from typing import Any, Callable, Dict, List, Optional
+
+from . import wf_skills as S
+
+JUDGE_FMT = '{"better": "A"|"B"|"same", "why": str (one or two sentences: what decided it)}'
+SKILL, BASELINE, TIE = "skill", "baseline", "tie"
+
+
+def find_replay(rec: dict, lib: Optional[str] = None) -> Optional[dict]:
+    """The newest kept replay of a use of the skill's present trial, a passed use before a failed one."""
+    since = rec.get("since") if isinstance(rec.get("since"), int) else 1
+    mine = [u for u in S.uses(rec["name"], lib) if u.get("replay") and isinstance(u.get("version"), int) and u["version"] >= since]
+    for u in sorted(mine, key=lambda u: (u.get("passed") is True, u.get("at") or 0), reverse=True):
+        r = S.read_replay(u["replay"], lib)
+        if r is not None:
+            return r
+    return None
+
+
+def run_checks(checks: List[dict], folder: str, types: List[str]) -> Dict[str, int]:
+    """{"passed", "failed", "not_run"} of a workflow's checks on a folder: only the types code can run on a bare folder
+    (`promotion.check_types`); every other check is not run and decides nothing."""
+    out = {"passed": 0, "failed": 0, "not_run": 0}
+    runnable = [c for c in checks or [] if isinstance(c, dict) and c.get("type") in set(types or ())]
+    out["not_run"] = len([c for c in checks or [] if isinstance(c, dict)]) - len(runnable)
+    if runnable:
+        from . import j2
+        for c in runnable:
+            try:
+                ok = j2.run_check(c, folder, "").get("pass") is True
+            except Exception:      # noqa: BLE001  (a check that cannot run decides nothing)
+                out["not_run"] += 1
+                continue
+            out["passed" if ok else "failed"] += 1
+    return out
+
+
+def gather(folder: str, limit: int) -> str:
+    """A folder as a judge reads it: each file's path and text, the whole cut to `limit` characters. A file that is not text
+    is named with its size."""
+    parts, left = [], int(limit)
+    for base, dirs, files in os.walk(folder, followlinks=False):
+        dirs[:] = sorted(d for d in dirs if d[:1] != "." and d != "__pycache__")
+        for n in sorted(files):
+            p = os.path.join(base, n)
+            rel = os.path.relpath(p, folder).replace(os.sep, "/")
+            try:
+                with open(p, encoding="utf-8") as f:
+                    text = f.read()
+            except (OSError, UnicodeDecodeError):
+                text = f"(not text, {os.path.getsize(p) if os.path.isfile(p) else 0} bytes)"
+            piece = f"--- {rel} ---\n{text}\n"
+            parts.append(piece[:max(left, 0)])
+            left -= len(piece)
+            if left <= 0:
+                return "".join(parts) + "\n(the rest is cut)"
+    return "".join(parts) or "(no file was written)"
+
+
+def judge_task(workflow: dict, a: str, b: str) -> str:
+    return ("Two builders were given the same workflow. Read what each wrote and say which result meets the workflow better: its "
+            "purpose, its outputs, what its atoms ask. Judge only what is written; a longer result is not a better one. Answer "
+            "\"same\" when neither is clearly better."
+            f"\nTHE WORKFLOW: {json.dumps(workflow, ensure_ascii=False)}\nRESULT A:\n{a}\nRESULT B:\n{b}")
+
+
+def decide(with_skill: Dict[str, int], without: Dict[str, int], pick: Optional[str]) -> str:
+    """One trial's winner. Fewer failed checks wins; on equal checks the judge's pick decides (`pick` is "skill", "baseline" or
+    anything else for no preference)."""
+    if with_skill["failed"] != without["failed"]:
+        return SKILL if with_skill["failed"] < without["failed"] else BASELINE
+    return pick if pick in (SKILL, BASELINE) else TIE
+
+
+def overall(winners: List[str]) -> str:
+    """The test's winner: the side that won more trials; equal is a tie."""
+    a, b = winners.count(SKILL), winners.count(BASELINE)
+    return SKILL if a > b else BASELINE if b > a else TIE
+
+
+def promote(name: object, lib: Optional[str] = None, cfg: Optional[dict] = None, build: Optional[Callable[..., Any]] = None,
+            judge: Optional[Callable[..., Any]] = None, rng: Optional[random.Random] = None, now: Optional[float] = None,
+            log: Callable[[str], None] = print) -> dict:
+    """Run the promotion test of a provisional skill and apply its result. `build(task, folder, tools, root)` makes one builder
+    call that writes into `folder`; `judge(task)` answers JUDGE_FMT as a dict. Returns {"ok", "why"} when no test could run, else
+    {"ok": True, "winner", "status", "test"}."""
+    cfg = cfg or S.settings(lib)
+    c = cfg.get("promotion") or {}
+    rec = S.read(name, lib)
+    h = S.handout(name, lib) if rec else None
+    if rec is None or h is None:
+        return {"ok": False, "why": "there is no such skill to hand out"}
+    if rec["status"] != S.PROVISIONAL:
+        return {"ok": False, "why": f"the skill is {rec['status']}, not provisional"}
+    replay = find_replay(rec, lib)
+    if replay is None:
+        return {"ok": False, "why": "no workflow it was used in is kept to build again (it must be used in a run first)"}
+    if build is None or judge is None:
+        return {"ok": False, "why": "no model is set up for the test"}
+    rng, stamp = rng or random.Random(), int(now if now is not None else time.time())
+    base = os.path.join(S.root(lib), "_tests", f"{rec['name']}-v{rec['version']}-{stamp}")
+    trials, winners = [], []
+    for t in range(1, max(int(c.get("trials", 1)), 1) + 1):
+        arms = [SKILL, BASELINE]
+        rng.shuffle(arms)      # which side is A: drawn, and kept from the judge
+        folders, checks = {}, {}
+        for letter, arm in zip("ab", arms):
+            folder = os.path.join(base, f"t{t}", letter)
+            if replay["before"]:
+                shutil.copytree(replay["before"], folder)
+            else:
+                os.makedirs(folder)
+            log(f"trial {t}: building result {letter.upper()}")
+            build(replay["task"] + (S.brief_block([h]) if arm == SKILL else ""), folder, replay.get("tools"), base)
+            shutil.rmtree(os.path.join(folder, ".claude"), ignore_errors=True)
+            folders[arm], checks[arm] = folder, run_checks(replay.get("checks") or [], folder, c.get("check_types") or [])
+        half = int(c.get("judge_max_chars", 12000)) // 2
+        said = judge(judge_task(replay.get("workflow") or {}, gather(folders[arms[0]], half), gather(folders[arms[1]], half)))
+        better = str((said or {}).get("better") or "").strip().upper() if isinstance(said, dict) else ""
+        pick = arms[0] if better == "A" else arms[1] if better == "B" else None
+        winner = decide(checks[SKILL], checks[BASELINE], pick)
+        winners.append(winner)
+        trials.append({"trial": t, "a": arms[0], "b": arms[1], "checks": checks, "judge": better.lower() or "none",
+                       "why": str((said or {}).get("why") or "")[:400] if isinstance(said, dict) else "", "winner": winner})
+        log(f"trial {t}: {winner}")
+    winner = overall(winners)
+    test = {"winner": winner, "version": rec["version"], "at": stamp, "replay": replay["id"], "snapshot": bool(replay.get("snapshot")),
+            "trials": trials}
+    if winner == SKILL:
+        S.promote(rec["name"], test, lib)
+    elif winner == BASELINE or c.get("tie", "drop") == "drop":
+        S.drop(rec["name"], "it did no better than no skill in its promotion test" if winner == TIE else
+               "the result without it was better in its promotion test", test=test, lib=lib)
+    return {"ok": True, "winner": winner, "status": S.read(rec["name"], lib)["status"], "test": test}
+
+
+# ---- the two model calls, live
+
+def live_build(cfg: dict) -> Callable[..., Any]:
+    from . import llm
+    c = cfg.get("promotion") or {}
+
+    def build(task: str, folder: str, tools: Optional[dict], root: str) -> None:
+        if not tools or not tools.get("tools"):
+            raise RuntimeError("the workflow's builder had no tools, so it cannot be built again here")
+        grant = {"tools": list(tools["tools"]), "allow": list(tools.get("allow") or []), "cwd": folder, "root": root,
+                 "usd": min(float(tools.get("usd") or c.get("build_usd", 1.0)), float(c.get("build_usd", 1.0))),
+                 "log_chars": int(tools.get("log_chars") or 2000)}
+        with llm.tagged(role="builder", purpose="skill_test"):
+            llm.ask("You are a builder in J2. Do the workflow you are given by writing its files in your working directory. Reply "
+                    'with one JSON object: {"say": str (one line: what you wrote)}.', task, lambda: "{}", max_tokens=4000,
+                    effort="medium", json_mode=True, timeout=float(c.get("build_timeout", 600)), tools=grant)
+    return build
+
+
+def live_judge(cfg: dict) -> Callable[..., Any]:
+    from . import llm
+
+    def judge(task: str) -> dict:
+        with llm.tagged(role="judge", purpose="skill_test"):
+            raw = llm.ask("You are a judge in J2. Reply with one JSON object and nothing else: " + JUDGE_FMT, task, lambda: "{}",
+                          max_tokens=600, effort="high", json_mode=True)
+        try:
+            return llm.extract_json(raw)
+        except ValueError:
+            return {}
+    return judge
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    ap = argparse.ArgumentParser(prog="python -m sutra_app.engine.wf_skills_promote",
+                                 description="Test a provisional skill: build a workflow it was used in with and without it, and promote or drop it.")
+    ap.add_argument("skill", nargs="?", help="the skill's name")
+    ap.add_argument("--data-dir", required=True, help="the app's data folder (its library is <data>/library)")
+    ap.add_argument("--list", action="store_true", help="list the skills and which are ready to test; nothing is spent")
+    a = ap.parse_args(argv)
+    lib = os.path.join(os.path.abspath(a.data_dir), "library")
+    cfg = S.settings(lib)
+    if a.list or not a.skill:
+        for n in S.names(lib):
+            v = S.view(n, lib, cfg) or {}
+            print(f"{n}  v{v.get('version')}  {v.get('status')}  used {v.get('used')}, passed {v.get('passed')}"
+                  + ("  ready to test" if v.get("ready") else ""))
+        return 0
+    from sutra_app.connectors.engine_port import make_port
+    from . import llm
+    from .port import PortSpec
+    port = make_port(PortSpec(mock=False, run_id=f"skill-test-{int(time.time())}", dept_id="skills", data_dir=os.path.abspath(a.data_dir)))
+    llm.configure(port)
+    res = promote(a.skill, lib=lib, cfg=cfg, build=live_build(cfg), judge=live_judge(cfg))
+    if not res["ok"]:
+        print(f"No test was run: {res['why']}.")
+        return 1
+    print(f"{S.slug(a.skill)}: {res['winner']} won, so the skill is now {res['status']}.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
