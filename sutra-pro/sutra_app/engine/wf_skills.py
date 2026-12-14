@@ -297,7 +297,7 @@ def view(name: object, lib: Optional[str] = None, cfg: Optional[dict] = None) ->
     e = _entry(rec, None) or {}
     return {"name": rec["name"], "description": rec.get("description", ""), "status": rec["status"], "version": rec["version"],
             **counts(rec, lib), "ready": ready(rec, lib, cfg), "source": e.get("source"), "made_by": (rec["versions"][0] or {}).get("made_by"),
-            "at": e.get("at"), "why": rec.get("why"), "test": rec.get("test")}
+            "at": e.get("at"), "made_at": (rec["versions"][0] or {}).get("at"), "why": rec.get("why"), "test": rec.get("test")}
 
 
 def index(lib: Optional[str] = None, cfg: Optional[dict] = None) -> List[dict]:

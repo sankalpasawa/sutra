@@ -33,6 +33,7 @@ RULES_SHOWN = 12                                                 # the rules of 
 PAGE_DEFAULT = 24
 PAGE_MAX = 100
 _TEXT_MAX = 200
+_SKILL_TEXT_MAX = 1024                                           # a workflow skill's description says when to use it: shown whole (the engine's lint holds it to this length)
 
 SeedKey = tuple[str, str, str, int]                              # (artifact, section slug, slug, version)
 
@@ -169,9 +170,20 @@ def _item(note: Note, kind: str) -> dict[str, Any]:
                             "reused": note.reused}
     if kind == "skill":
         rules = _rules(note)
-        return {**base, "version": note.version, "rules": rules[:RULES_SHOWN], "rule_count": len(rules), "functions": sorted({r["function"] for r in rules if r["function"]})}
+        return {**base, "version": note.version, "rules": rules[:RULES_SHOWN], "rule_count": len(rules), "functions": sorted({r["function"] for r in rules if r["function"]}),
+                **_workflow_skill(note)}
     return {**base, "artifact": note.artifact, "type_label": note.type_label, "section": note.section, "version": note.version, "template_kind": note.template_kind,
             "business": note.business, "fields": note.fields, "extends": note.extends}
+
+
+def _workflow_skill(note: Note) -> dict[str, Any]:
+    """What a workflow skill (D638, `engine/wf_skills.py`) adds to its item: when to use it, whether it is on trial or proven, and its record. {} for any other skill."""
+    view = note.handle[1] if note.source == "skill" and isinstance(note.handle, tuple) and len(note.handle) == 2 and isinstance(note.handle[1], dict) else None
+    if view is None:
+        return {}
+    source = view.get("source") if isinstance(view.get("source"), dict) else {}
+    return {"description": str(view.get("description") or "").strip()[:_SKILL_TEXT_MAX], "status": view.get("status"), "used": int(view.get("used") or 0), "passed": int(view.get("passed") or 0),
+            "ready": view.get("ready") is True, "from": source.get("kind") if source.get("kind") in ("written", "internet", "rewrite") else None}
 
 
 def _sort_key(note: Note) -> tuple[int, str, str, str]:
@@ -181,7 +193,7 @@ def _sort_key(note: Note) -> tuple[int, str, str, str]:
 def _matches(note: Note, needle: str, kind: str) -> bool:
     fields: Iterable[str] = (note.title, note.artifact or "", note.type_label or "", note.section or "")
     if kind == "skill":
-        fields = [*fields, *(r["text"] for r in _rules(note))]
+        fields = [*fields, *(r["text"] for r in _rules(note)), str(_workflow_skill(note).get("description") or "")]
     return any(needle in f.lower() for f in fields)
 
 

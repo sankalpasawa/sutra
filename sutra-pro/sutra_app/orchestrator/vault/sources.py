@@ -186,6 +186,42 @@ class _Builder:
         for pack in packs:
             self.corpus.skills.append(Note(id=f"{SKILL_PREFIX}{pack.id}.md", kind="skill", title=pack.name, mtime=stamp, dept=None, source="pack", handle=pack,
                                            origin=LIB.PACK))          # a packaged pick, not agent output: readable and linkable, never listed as a skill
+        self._workflow_skills()
+
+    def _workflow_skills(self) -> None:
+        """D638: the workflow skills the engine keeps under `library/skills/` (`engine/wf_skills.py`), each on trial or proven, with its record. One is an agent's when its
+        first version names the run that wrote or took it; a dropped one is not listed, and a name a practice pack has stays the pack's."""
+        from sutra_app.engine import wf_skills
+        lib = safe_child(self.data_root, "library")
+        if lib is None or not os.path.isdir(lib):
+            return
+        taken = {n.id for n in self.corpus.skills}
+        try:
+            names = wf_skills.names(lib)
+        except Exception:                                    # noqa: BLE001  (a damaged library must not take the Vault down)
+            return
+        for name in names:
+            note_id = f"{SKILL_PREFIX}{name}.md"
+            try:
+                view = wf_skills.view(name, lib)
+                path = os.path.join(lib, "skills", name, f"v{(view or {}).get('version')}", wf_skills.FILE)
+                if view is None or view["status"] == wf_skills.DROPPED or note_id in taken or not valid_note_id(note_id) or os.path.islink(path) \
+                        or wf_skills.handout(name, lib) is None:
+                    continue
+                made = view.get("made_by") if isinstance(view.get("made_by"), dict) else {}
+                run = made.get("run") if isinstance(made.get("run"), str) and made.get("run") else None
+                made_by = None
+                if run:
+                    made_by = {"run": run, **({"workflow": str(made["workflow"])} if made.get("workflow") else {})}
+                    if isinstance(view.get("made_at"), int):
+                        made_by["date"] = time.strftime("%Y-%m-%d", time.gmtime(view["made_at"]))
+                others = {u.get("run") for u in wf_skills.uses(name, lib) if isinstance(u.get("run"), str) and u.get("run")} - {run}
+                st = os.stat(path)
+            except (OSError, ValueError, TypeError):
+                continue
+            self.corpus.skills.append(Note(id=note_id, kind="skill", title=name, mtime=int(st.st_mtime), size=st.st_size, version=view["version"], source="skill",
+                                           root=os.path.realpath(os.path.dirname(path)), handle=(path, view), origin=LIB.AGENT if made_by else LIB.UNVERIFIED,
+                                           made_by=made_by, reused=len(others)))
 
     def _team_packs(self, rows: list[Any]) -> dict[str, str]:
         known = {n.id for n in self.corpus.skills}
@@ -547,6 +583,8 @@ def read_note(note: Note, today: str = "") -> tuple[str, bool] | None:
         return (R.render_generic(doc, artifact=note.artifact or ""), False) if isinstance(doc, dict) else None
     if src == "pack":
         return R.render_pack(note.handle), False
+    if src == "skill":                                       # D638: a workflow skill's own text, read like a file, inside its version folder
+        return _TEXT.get(note.handle[0], lambda p: open_text(p, note.root, MAX_NOTE_BYTES))
     if src == "owner":
         title, items = note.handle
         return R.render_owner(title, items, today or time.strftime("%Y-%m-%d")), False
