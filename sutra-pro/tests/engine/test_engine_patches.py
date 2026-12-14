@@ -2926,6 +2926,11 @@ def test_p46_no_done_without_the_required_real_run(p31, case):
         assert run._real_run_next({}) is True and run.workflows[0]["failure"][0] == "real_run_setup"
         run.sites = ["v1"]
         run.outcome = run._ship_outcome("on the Requester's decision")
+    elif case in ("exit_1", "mismatch"):      # P168 (D647): a real run that ran and failed goes to the fix round, never to the end
+        run._real_run_next({})
+        assert run.outcome is None and run.turn == "adaptation" and "NEEDS_REVISION" in run.handoff["why"], run.handoff
+        run.sites = ["v1"]
+        run.outcome = run._ship_outcome("on the Requester's decision")      # finished as it is later: still never "Done:"
     else:
         run._real_run_next({})
     out = str(run.outcome)
@@ -3001,7 +3006,9 @@ def test_p46_a_passing_real_run_ends_done_and_a_replacement_that_passed_too(p31)
     run = go()      # P31_FAIL, then a replacement whose real run passes
     p31_audit(run)
     run._real_run_next({})
-    assert str(run.outcome).startswith("Done with open items: W-1's real run did not pass")
+    assert run.outcome is None and run.turn == "adaptation" and run.handoff["kind"] == "propose" \
+        and "NEEDS_REVISION" in run.handoff["why"], run.handoff      # P168 (D647): it ran and failed: the fix round, not the end
+    assert run._real_run_open() and run._real_run_open()[0].startswith("W-1's real run did not pass"), run._real_run_open()
     reg, refused, _ = run._register([{**sort_proposals(real, fix=True)[0], "revises": "W-1", "parts": ["fix"]}])
     assert len(reg) == 1 and not refused, refused
     reg[0]["status"] = "done"
@@ -3104,7 +3111,7 @@ def test_p33_exit_0_with_audit_needs_revision_leaves_the_item_open(p33, monkeypa
     run, real, calls = p33
     monkeypatch.setattr(run, "call", lambda fn, *a, **k: calls.append((fn, a[1])) or {"say": "x", "findings": [finding] if finding else []})
     run._real_run_next({})
-    assert [fn for fn, _ in calls] == ["audit"]
+    assert [fn for fn, _ in calls] == ["audit", "identity"]      # P168 (D647): one Audit call on the output, then the fix round's Identity
     row, r = p33_row(run), p31_receipts(run)[-1]
     assert r["ran"] and r["exit"] == 0      # it ran and exited 0 ...
     assert row["pass"] is False and row["verdict"] == "NEEDS_REVISION"      # ... and that alone does not pass the item
@@ -3114,6 +3121,10 @@ def test_p33_exit_0_with_audit_needs_revision_leaves_the_item_open(p33, monkeypa
     assert run.real_runs_done == {"W-1": True} and run._real_run_receipt(run.goal["done_when"][2]) == (r, False)      # D470: the row decides
     assert run._run_item_check(run.goal["done_when"][2], {"type": "real-run"}, "", {}) == {
         "pass": False, "evidence": "its real run did not pass"}
+    assert run.outcome is None and run.turn == "adaptation" and run.handoff["kind"] == "propose" \
+        and "F-3 NEEDS_REVISION" in run.handoff["why"], run.handoff      # P168 (D647): it ran: the fix round, not the end
+    run.sites = run.sites or ["v1"]
+    run.outcome = run._ship_outcome("on the Requester's decision")      # P168 (D647): finished as it is: still open
     assert str(run.outcome).startswith("Done with open items"), run.outcome
 
 
@@ -3124,8 +3135,17 @@ def test_p33_no_judge_call_when_the_run_did_not_pass(p33, j2ft, monkeypatch, ran
     monkeypatch.setattr(j2ft, "real_run", lambda *a, **k: dict(ran))
     run._real_run_next({})
     r = p31_receipts(run)[-1]
-    assert calls == [] and "audit" not in r and p33_row(run)["verdict"] == "NEEDS_REVISION" and p33_row(run)["pass"] is False and run.real_runs_done == {"W-1": False}
-    assert "Audit read" not in p33_row(run)["note"] and str(run.outcome).startswith("Done with open items")
+    assert "audit" not in [fn for fn, _ in calls]      # no judge call
+    assert "audit" not in r and p33_row(run)["verdict"] == "NEEDS_REVISION" and p33_row(run)["pass"] is False and run.real_runs_done == {"W-1": False}
+    assert "Audit read" not in p33_row(run)["note"]
+    if ran["ran"]:      # P168 (D647): it ran and failed: the fix round (its Identity call), not the end
+        assert [fn for fn, _ in calls] == ["identity"] and run.outcome is None and run.turn == "adaptation" \
+            and "F-3 NEEDS_REVISION" in run.handoff["why"], (calls, run.handoff)
+        run.sites = run.sites or ["v1"]
+        run.outcome = run._ship_outcome("on the Requester's decision")
+    else:      # it never started: the run ends as before, with no AI call
+        assert calls == []
+    assert str(run.outcome).startswith("Done with open items"), run.outcome
 
 
 def test_p33_mixed_verdicts_leave_the_passed_item_passing(p33, monkeypatch):
@@ -3215,8 +3235,8 @@ def test_p30_a_blocked_item_does_not_hold_back_the_real_run_and_the_run_ends_don
 
 
 def test_p30_a_real_run_item_a_builder_set_blocked_is_still_decided_by_its_real_run(p31):
-    """Review R3-1: a fix workflow of F-3 owns real-run item 3 and its builder sets it blocked. The real run fails: the run
-    ends "Done with open items" naming the real run, never "Done:"."""
+    """Review R3-1: a fix workflow of F-3 owns real-run item 3 and its builder sets it blocked. The real run fails: P168 (D647)
+    the fix round starts; finished as it is, the run ends "Done with open items" naming the real run, never "Done:"."""
     go, _ = p31
     run = go()      # P31_FAIL
     crit = run.goal["done_when"]
@@ -3232,8 +3252,12 @@ def test_p30_a_real_run_item_a_builder_set_blocked_is_still_decided_by_its_real_
                                 "verdict": "PASS" if i < 3 else "NEEDS_REVISION", "note": "x"} for i, c in enumerate(crit, 1)]}]
     assert crit[2] in run._owned_items(run.workflows[-1])
     run._identity_audit({})
+    assert run.real_runs_done == {"W-1": False} and run.outcome is None and run.turn == "adaptation" \
+        and run.handoff["kind"] == "propose" and "F-3 NEEDS_REVISION" in run.handoff["why"], run.handoff      # P168 (D647): the fix round
+    run.sites = run.sites or ["v1"]
+    run.outcome = run._ship_outcome("on the Requester's decision")      # P168 (D647): finished as it is
     out = str(run.outcome)
-    assert run.real_runs_done == {"W-1": False} and out.startswith("Done with open items: W-1's real run did not pass: "), out
+    assert out.startswith("Done with open items: ") and "W-1's real run did not pass: " in out, out
     assert out.count("done-when item 3") == 1, out
     assert run._blocked_items() == []      # a builder's status never decides a real-run item
 
@@ -3340,10 +3364,13 @@ def test_p30_a_blocked_item_beside_an_open_one_does_not_end_the_run(sort_run, mo
 
 @pytest.mark.parametrize("status", [{"status": "not_built", "reason": "the builder set no status"},
                                     {"status": "built", "reason": ""}])      # Audit failed it: built alone never passes
-def test_p30_an_item_that_is_not_blocked_still_holds_back_the_real_run(p31, status):
+def test_p30_an_item_that_is_not_blocked_no_longer_holds_back_the_real_run_and_goes_to_a_fix_round(p31, status):
+    # P168 (D647): W-1's own checks pass, so its real run runs now even though item 2 is held; item 2 then goes to the fix round
     run = blocked_run(p31, status)
     run._identity_audit({})
-    assert not run._ran_real_run("W-1") and p31_receipts(run) == []
+    assert run._ran_real_run("W-1") and [(r["ran"], r["exit"]) for r in p31_receipts(run)] == [(True, 0)]
+    assert run.real_runs_done == {"W-1": True} and run.outcome is None and run.turn == "adaptation" \
+        and run.handoff["kind"] == "propose" and "done-when item 2 (F-2 NEEDS_REVISION)" in run.handoff["why"], run.handoff
 
 
 # ---- beta fix, P30 amended (D433): a follow-up to a run with a to-be-confirmed item goes through Identity's intake ---------
@@ -3545,16 +3572,22 @@ P55_CASES = pytest.mark.parametrize("script,done", [("import sys\nsys.exit(1)\n"
 @P55_CASES
 def test_p55_a_failed_real_run_before_the_last_stage_is_named_when_the_chain_ends(p31, monkeypatch, script, done):
     run = app_then_send(p31, monkeypatch, script)
-    assert run._real_run_next({}) is True and len(p31_receipts(run)) == 1      # it runs once, then the chain goes on to the email
-    assert run.stage_kind == "send_email" and [x["kind"] for x in run.deed_log] == ["send_email"], (run.stage_kind, run.deed_log)
-    out = str(run.outcome)
-    if done:
+    assert run._real_run_next({}) is True and len(p31_receipts(run)) == 1      # it runs once
+    if done:      # then the chain goes on to the email
+        assert run.stage_kind == "send_email" and [x["kind"] for x in run.deed_log] == ["send_email"], (run.stage_kind, run.deed_log)
+        out = str(run.outcome)
         assert out.startswith("Done: ") and "real run" not in out and p46_summary_status(run) == "done", out
         assert "blocked" not in run.stage_archive[0]
-    else:
-        assert out.startswith("Done with open items:") and out.count(P55_LINE + "did not pass: python3 sort_files.py") == 1, out
+    else:      # P168 (D647): it ran and failed: the stage's fix round; the chain never moves on to the email
+        assert run.stage_i == 0 and run.deed_log == [] and run.stage_archive == [], (run.stage_i, run.deed_log)
+        assert run.outcome is None and run.turn == "adaptation" and run.handoff["kind"] == "propose" \
+            and "F-3 NEEDS_REVISION" in run.handoff["why"], run.handoff
+        assert not (Path(run.dir) / f"stage-{FT}.json").exists()      # P168 (D647): the stage is not archived while its fix round runs
+        run.sites = run.sites or ["v1"]
+        run.outcome = run._ship_outcome("on the Requester's decision")      # P168 (D647): the chain ends there, finished as it is
+        out = str(run.outcome)
+        assert out.startswith("Done with open items:") and out.count("W-1's real run did not pass: python3 sort_files.py") == 1, out
         assert p46_summary_status(run) == "done_with_open_items"
-        assert "did not pass" in json.loads((Path(run.dir) / f"stage-{FT}.json").read_text())["blocked"][0]      # a follow-up reads it there
 
 
 @P55_CASES
@@ -3562,8 +3595,11 @@ def test_p55_the_net_of_the_loop_names_the_earlier_stages_failed_real_run(p31, m
     """An ending that writes "Done: ..." itself after the chain: the loop's net names the earlier stage's line, once."""
     run = app_then_send(p31, monkeypatch, script)
     run._real_run_next({})
+    if not done:      # P168 (D647): it ran and failed: the stage's fix round, so the stage is still the current one, not an earlier one
+        assert run.stage_i == 0 and run.outcome is None and run.turn == "adaptation" and "F-3 NEEDS_REVISION" in run.handoff["why"], run.handoff
     out = change_ends(run)
-    assert out.count(P55_LINE) == (0 if done else 1) and out.startswith("Done with open items:") is not done, out
+    assert out.count(P55_LINE) == 0 and out.count("W-1's real run did not pass") == (0 if done else 1) \
+        and out.startswith("Done with open items:") is not done, out      # P168 (D647): named once, as the current stage's
 
 
 def test_p55_a_real_run_that_never_started_or_was_not_judged_is_named(p31, monkeypatch):
@@ -3599,9 +3635,11 @@ def test_p55_an_ending_at_the_stage_itself_names_its_real_run_once(p31, monkeypa
     else:
         monkeypatch.setattr(run, "_stage_gate", lambda i, started=False: True)
         run._real_run_next({})
-        run.decisions.append({"kind": "stage"})
-        run._read_decision = lambda *a, **k: {"decision": ending[5:], "drop_items": [1]}
-        run._stage_decision({"answer": "x", "choices": ["continue", "drop", "ship"], "stage_i": 1, "asked": [{"question": "q"}]})
+        # P168 (D647): it ran and failed, so the stage gate is never reached: the stage's fix round, and the Requester finishes
+        # as it is from there (the stage gate's "drop" after a failed real run that ran is no longer a path)
+        assert run.stage_i == 0 and run.outcome is None and run.turn == "adaptation" and "F-3 NEEDS_REVISION" in run.handoff["why"], run.handoff
+        run.sites = run.sites or ["v1"]
+        run.outcome = run._ship_outcome("on the Requester's decision")
     out = str(run.outcome)
     assert out.startswith("Done with open items:") and out.count("W-1's real run did not pass") == 1, out
 
@@ -3631,9 +3669,11 @@ def test_p55_the_chat_says_workable_at_a_stages_end_only_when_its_real_run_passe
     said = [m["text"] for m in run.chat if m["who"] == "system" and ("workable" in m["text"] or "has open items" in m["text"])]
     if case == "passes":
         assert said == [f"The {noun} is workable: every check passes."], said
+    elif case in ("exit 1", "Audit says no"):      # P168 (D647): it ran and failed: the stage does not end (no line), its fix round starts
+        assert said == [] and run.stage_i == 0 and run.outcome is None and run.turn == "adaptation" \
+            and "F-3 NEEDS_REVISION" in run.handoff["why"], (said, run.handoff)
     else:
-        line = {"exit 1": why + "python3 sort_files.py", "did not start": why + "nothing was run", "Audit says no": why + "The log is empty",
-                "not judged": why + "python3 sort_files.py", "sent back": "W-1's real run has not run"}[case]
+        line = {"did not start": why + "nothing was run", "not judged": why + "python3 sort_files.py", "sent back": "W-1's real run has not run"}[case]
         assert len(said) == 1 and said[0].startswith(f"The {noun} has open items: {line}"), said
         assert said[0].endswith(".") and not said[0].endswith(".."), said
 
@@ -3656,8 +3696,16 @@ def app_with_a_blocked_item(p31, monkeypatch, script, reason="a channel token"):
 def test_p55_a_failed_real_run_and_a_blocked_item_of_one_earlier_stage_are_both_named(p31, monkeypatch, ending):
     """review R2-3: the real run's line joins the stage's blocked lines, it never takes their place."""
     run, item = app_with_a_blocked_item(p31, monkeypatch, P31_FAIL)
-    out = change_ends(run) if ending == "change" else str(run.outcome)
-    assert out.startswith("Done with open items:") and out.count(P55_LINE + "did not pass") == 1 and out.count(item) == 1, out
+    # P168 (D647): it ran and failed: the stage's fix round; the stage is never archived, so both are named as the current stage's
+    assert run.stage_i == 0 and run.outcome is None and run.turn == "adaptation" and "F-3 NEEDS_REVISION" in run.handoff["why"], run.handoff
+    if ending == "change":
+        out = change_ends(run)
+    else:      # P168 (D647): the chain ends where it is, finished as it is
+        run.sites = run.sites or ["v1"]
+        out = run.outcome = run._ship_outcome("on the Requester's decision")
+    assert out.startswith("Done with open items:") and out.count(P55_LINE) == 0 and out.count("W-1's real run did not pass") == 1, out
+    if ending == "chain":      # the blocked item is named beside it, once, with the current stage's hint
+        assert out.count(item.removeprefix(f"{FT.upper()} ").replace(NEW_RUN, FOLLOW_UP)) == 1, out
 
 
 @pytest.mark.parametrize("script", [P31_OK, P31_FAIL], ids=["passes", "fails"])
@@ -3665,7 +3713,10 @@ def test_p55_the_net_of_every_ending_never_doubles_the_full_stop(p31, monkeypatc
     """review R2-4 (R4-3's rule): an earlier stage's line ends in "." already."""
     run, item = app_with_a_blocked_item(p31, monkeypatch, script)
     out = change_ends(run)
-    assert out.endswith(item) and ".." not in out, out
+    if script == P31_FAIL:      # P168 (D647): it ran and failed, so the stage is still the current one: its real run's line ends the outcome
+        assert "W-1's real run did not pass" in out and out.endswith(".") and ".." not in out, out
+    else:
+        assert out.endswith(item) and ".." not in out, out
 
 
 # ---- beta fix, P31 amended (D434): a folder the brief names as ~/x is the same folder as its expanded form ------------------
@@ -3814,7 +3865,9 @@ def test_p46_an_expect_mismatch_fails_its_items_without_audit(p35, j2ft, monkeyp
     calls, runs = p35_ran(run, monkeypatch, j2ft)
     mm = "not what it said it would do: created: unexpected report.txt"
     r = p31_receipts(run)[-1]
-    assert calls == [] and len(runs) == 1 and r["ran"] and r["exit"] == 0, (calls, r)
+    assert "audit" not in calls and len(runs) == 1 and r["ran"] and r["exit"] == 0, (calls, r)
+    assert calls == ["identity"] and run.outcome is None and run.turn == "adaptation" \
+        and "F-3 NEEDS_REVISION" in run.handoff["why"], (calls, run.handoff)      # P168 (D647): no Audit call; the fix round's Identity
     assert r["audit"] == {"3": {"verdict": "NEEDS_REVISION", "evidence": mm}}
     assert (r["created"], r["changed"], r["deleted"], r["result"]) == (["a.txt", "b.txt", "report.txt"], [], [], "")
     row = next(x for x in run.audits[-1]["results"] if x["item"] == 3)

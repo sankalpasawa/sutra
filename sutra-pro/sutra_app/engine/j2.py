@@ -5718,7 +5718,51 @@ class J2Run:
         os.makedirs(cwd, exist_ok=True)
         return {"tools": list(self.out["tools"]), "allow": list(self.out["allow"]), "cwd": cwd, "root": self.dir,
                 "usd": float(agent_setting("J2_AGENT_USD")), "log_chars": int(agent_setting("J2_TOOL_LOG_CHARS")),
-                "max_files": int(agent_setting("J2_AGENT_MAX_FILES")), "max_bytes": int(agent_setting("J2_AGENT_MAX_BYTES"))}
+                "max_files": int(agent_setting("J2_AGENT_MAX_FILES")), "max_bytes": int(agent_setting("J2_AGENT_MAX_BYTES")),
+                "extra": [d] if (d := self._input_copies()) else []}      # P170 (D650)
+
+    def _input_copies(self):
+        """P170 (D650): the run's inputs/ folder, holding copies of the files the brief names (named_paths; a named folder's files,
+        but never the team's working folder, the run folder, the home folder or /), so a builder can read the real data's shape.
+        A file that holds a credential shape (the egress scan) is never copied: a key file stays out. At most J2_AGENT_MAX_FILES
+        files and J2_AGENT_MAX_BYTES bytes; a file that cannot be read is skipped. Made once per run. None when nothing was copied."""
+        dest = os.path.join(self.dir, "inputs")
+        if os.path.isdir(dest):
+            return dest
+        try:
+            from sutra_app.connectors.egress import scan      # lazily: the engine runs without the connector layer, and then copies nothing
+        except ImportError:
+            return None
+        home, skip = os.path.realpath(os.path.expanduser("~")), {os.path.realpath(self.dir)}
+        if os.getenv("J2_WORK_FOLDER"):
+            skip.add(os.path.realpath(os.path.expanduser(os.environ["J2_WORK_FOLDER"])))
+        found = []
+        for p in named_paths(self.request):
+            p = os.path.realpath(os.path.expanduser(p))
+            if os.path.isfile(p):
+                found.append((p, os.path.basename(p)))
+            elif os.path.isdir(p) and p not in (home, "/") and not any(p == s or llm.inside(p, s) or llm.inside(s, p) for s in skip):
+                for root, _, names in os.walk(p):
+                    found += [(os.path.join(root, n), os.path.join(os.path.basename(p), os.path.relpath(os.path.join(root, n), p))) for n in sorted(names)]
+        files, room = int(agent_setting("J2_AGENT_MAX_FILES")), int(agent_setting("J2_AGENT_MAX_BYTES"))
+        copied = 0
+        for src, rel in found:
+            try:
+                if copied >= files or os.path.getsize(src) > room:
+                    continue
+                with open(src, "rb") as f:
+                    data = f.read()
+            except OSError:
+                continue
+            if scan(data.decode("utf-8", "ignore"))[1]:
+                continue      # it holds a key or a token
+            os.makedirs(os.path.dirname(os.path.join(dest, rel)), exist_ok=True)
+            with open(os.path.join(dest, rel), "wb") as f:
+                f.write(data)
+            copied, room = copied + 1, room - len(data)
+        if copied:
+            self._event("code", "inputs", f"{copied} input file(s) copied for the builders")
+        return dest if copied else None
 
     def _tool_start(self):
         """The run folder's files before a tools call; J2's own writes are counted from here."""
@@ -7578,6 +7622,7 @@ class J2Run:
             return False
         w = next((x for x in self.workflows if x.get("real_run") and x["status"] == "done"
                   and (x["id"] in self.real_run_unjudged or (not self._ran_real_run(x["id"]) and not self._checks_open(x)
+                                                             and not self._own_checks_failing(x)      # P168 (D647): it now runs while other items are held
                                                              and not self._real_run_retired(x)))), None)      # P154 (D631)      # P135 (D613)
         if w is None:
             return False
@@ -7592,6 +7637,14 @@ class J2Run:
         self._real_run_once(w)
         self._goal_done(r)
         return True
+
+    def _own_checks_failing(self, w):
+        """P168 (D647): an item w's real run checks has a check of its own (a test, a file, facts: _own_check) that fails in the
+        latest audit, so the real run waits for it, as it did when it ran only with nothing held. A fresh audit after the fix
+        round says whether it passes now."""
+        nums = {as_int(c) for c in w["real_run"].get("checks") or []}
+        rows = (self.audits[-1].get("results") if self.audits else None) or []
+        return any(self._no(r["criterion"]) in nums and self._own_check(r["criterion"]) and not r.get("pass") for r in rows)
 
     def _real_run_once(self, w):
         """P46 (D452): w's real run, once, on the folder itself (no copies). Code records every file under its folder (path
@@ -7641,6 +7694,7 @@ class J2Run:
         self.post("system", ("Ran for real: " if res.get("ran") else "") + res["evidence"] + "."
                   + (f" Not what it said it would do: {mm}." if mm else ""), warning=bool(res.get("ran") and res.get("exit") != 0 or mm))
         ran_ok = self.real_runs_done[wid] = ran_ok and not mm      # the receipt
+        self.real_run_recheck = bool(res.get("ran"))      # P168 (D647): it ran, so code can fix it: _goal_done audits again before the run can end
         if not (ran_ok and all(v[0] for v in judged.values())):      # FR-40: why, for the run's outcome (_real_run_open)
             self.real_run_why[wid] = ("not what it said it would do: " + mm if mm else res["evidence"] if not ran_ok
                                       else next(v[1] for v in judged.values() if not v[0]))
@@ -7737,6 +7791,12 @@ class J2Run:
                 return [x for x in (json.loads(line) for line in f if f'"{kind}"' in line) if isinstance(x, dict) and x.get("type") == kind]
         except (OSError, ValueError):
             return []
+
+    def _send_said(self, wid):
+        """P169 (D648): the Requester's last answer to wid's send question on this build ("yes", "no"), or None: a changed build is
+        asked again. From receipts.jsonl, so a run that resumed after the app restarted reads the same answer."""
+        rows = [x for x in self._receipt_rows("send_approval") if x.get("workflow") == wid and x.get("build") == self._build()]
+        return rows[-1].get("answer") if rows else None
 
     def _dry_run_row(self, wid, build):
         """The last dry-run row of wid on this build, or None."""
@@ -8896,7 +8956,7 @@ class J2Run:
         rr, wid, out = w["real_run"], w["id"], self._out_dir()
         if not (rr.get("sends") is True or (not dry_flag(rr["command"]) and send_marks(rr, [out]))):
             return False
-        said = self.__dict__.setdefault("send_answers", {}).get(wid)
+        said = self.__dict__.setdefault("send_answers", {}).get(wid) or self._send_said(wid)      # P169 (D648)
         if said == "yes":
             return False
         if said == "no":
@@ -8931,6 +8991,9 @@ class J2Run:
         i = option_picked(q, answer) if ONLY_PICK.fullmatch(answer) else None
         yes = i == 0 if i is not None else bool(re.match(r"\s*yes\b", answer, re.I))
         self.__dict__.setdefault("send_answers", {})[h["send_approval"]] = "yes" if yes else "no"
+        with open(os.path.join(self.dir, "receipts.jsonl"), "a", encoding="utf-8") as f:      # P169 (D648): kept, as the read answer is
+            f.write(json.dumps({"type": "send_approval", "workflow": h["send_approval"], "build": self._build(), "answer": "yes" if yes else "no",
+                                "t": time.strftime("%Y-%m-%dT%H:%M:%S"), "by": "requester"}, ensure_ascii=False) + "\n")
         self._event("requester", "send_approval", f"{h['send_approval']}: {'yes' if yes else 'no'}")
         self._goal_done(h.get("r") or {})
 
@@ -8955,6 +9018,9 @@ class J2Run:
             return
         if self._real_data_recheck():      # P91 (D560): what waited for the real runs is audited again on their output
             return
+        if self.__dict__.pop("real_run_recheck", False) and self.audits and workable(
+                {**self.audits[-1], "accepted": list(self.audits[-1].get("accepted") or []) + self._blocked_items()}):
+            return self._identity_audit({})      # P168 (D647): a real run ran and items still fail: the fix round, never the end
         if self.stages:                    # a design-document run: the next stage starts, or the last one is recorded
             rr = "; ".join(self._real_run_open() + self._unchecked()).rstrip(".")      # P55 (D471): workable is said only when every required real run passed; P59 (D477): and every check ran
             self.post("system", f"The {self.out['noun']} " + (f"has open items: {rr}." if rr else "is workable: every check passes."))
@@ -9216,7 +9282,7 @@ class J2Run:
                                              "budget_needed": need if need > 0 else None})
         tbc = {t["criterion"] for t in (self.goal or {}).get("to_be_confirmed") or []}
         held = workable({**last, "accepted": list(last.get("accepted") or []) + self._blocked_items()}) if last else fails
-        if not held and self._real_run_next({}):     # step 7: the rest is workable, so the planned run runs now (D452:
+        if self._real_run_next({}):     # step 7: P168 (D647): a done workflow whose own checks pass runs its real run now, whatever else is held (D452:
             return                                    # unasked), without waiting on Identity's done (runs/j2-20261114-123619)
         if fails and not held and (blocked := self._blocked_items()) and not self._open_items(skip=blocked) \
                 and not self._real_run_pending():
@@ -14583,6 +14649,9 @@ class J2Run:
                  + (SCRIPT_SEND_RULE if runner else "")      # P69 (D488)
                  + (SCRIPT_DRY_RUN_RULE if runner else "")      # P80 (D502)
                  + (SCRIPT_SAMPLE_DATA_RULE if runner else "")      # P126 (D603)
+                 + (f" COPIES of the input files the brief names are in {os.path.relpath(tools['extra'][0], cwd)}/ (a file that holds a key or "
+                    "token is left out): read them to see the real data's shape. Your program still reads the real paths, and your tests "
+                    "use made-up data shaped like them." if tools.get("extra") else "")      # P170 (D650)
                  + (SCRIPT_MACHINE_PATH_RULE + self._machine_facts() if runner else "")      # P155 (D632)
                  + f"\nCHARTER: {json.dumps(self.goal or {}, ensure_ascii=False)}"
                  + ("\nRUBRIC (Audit judges the result against it):\n" + "\n".join(f"{i} {t}" for i, t in self.out["rubric"]))

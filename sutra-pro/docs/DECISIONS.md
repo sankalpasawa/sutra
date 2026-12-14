@@ -4932,3 +4932,39 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Not changed: the page and document runs' text.
 - Tests: `tests/engine/test_plan_outputs_rule_d646.py` (new); `tests/engine/test_engine_vendor.py` (P167).
 - Diagram: band ORCHESTRATION; label "the plan's checks come from the run's form (D646)".
+
+## D647 — A real run runs once its own workflow passes, and a real run that fails gets the fix round (P168)
+- Sources: in run j2-20261214-061735-8948 and earlier Pulse runs the real run ran only when every other item was workable (`_identity_audit`: `if not held`), so one unrelated failing item (the schedule file, the review view) meant it never ran; and a real run that ran and failed ended the run "Done with open items" with no fix round. Problems R-3 and R-4 in docs/RUN-FIXES.md.
+- Decided (P168): (1) `_identity_audit` calls `_real_run_next` whatever else is held: a done workflow whose own checks pass runs its real run now, unless an item it checks has a check of its own (a test, a file) that fails in the latest audit (`_own_checks_failing`: the real run never goes before its program's own test passes, P54, FR-65; found by the review of the first version). (2) `_real_run_once` sets `real_run_recheck` when the command ran. (3) `_goal_done`, after the real runs and their follow-ups, sends a run whose items still fail back to `_identity_audit` once, so a failed real run goes to the normal fix round (Adaptation revises the workflow; its replacement, a new id, runs its own real run).
+- Why: a live product is the goal; a real run is the evidence. Holding it behind unrelated items, or ending on its first failure, stops Sutra where a plain Claude session would fix and run again.
+- Bounds: the repeat stop (P22, the same failure twice), the cycle and budget limits, and the Requester's "finish as it is" (which ends the run directly) still stop it. A real run that never started (no sandbox, refused) is as before: code cannot fix it.
+- Tests: `tests/engine/test_engine_patches.py`, `tests/engine/test_run_blockers.py` (tests that pinned "a failed real run ends the run or the stage" now pin the fix round, and the naming of the failed run when the run is finished as it is); `tests/engine/test_engine_vendor.py` (P168).
+- Diagram: band DEPARTMENT RUNTIME; label "a failed real run gets a fix round, and runs early (D647)".
+
+## D648 — The answer to the send question is kept as a receipt (P169)
+- Sources: the send answer lived only in memory (`send_answers`), so a run resumed after the app restarted asked again, while the read answer was already a receipt row. Problem R-21 in docs/RUN-FIXES.md.
+- Decided (P169): `_send_answer` writes a `send_approval` row (workflow, build, answer) to receipts.jsonl; `_send_held` reads it through `_send_said` when memory has none. It holds for that build only: a changed build is asked again. Decide for me still never answers it (P69).
+- Also: with D647 the real run, and so its read and send questions, comes as soon as its workflow passes, not at the very end.
+- Tests: `tests/engine/test_send_answer_kept_d648.py` (new); `tests/engine/test_engine_vendor.py` (P169).
+- Diagram: band EXPERIENCE; label "the send answer is kept, per build (D648)".
+
+## D649 — A step's builder keeps the shell and the web inside a ready sandbox
+- Sources: a project step's builder got only Read, Write, Edit, Glob and Grep (`orchestrator/builder_rights.py`: "Bash never in version 1"), while its prompt says "run the test". Every product type's builder asks for Bash, WebSearch and WebFetch (`artifacts/types.json`). An ordinary run already kept them with the sandbox on and ready (D604). Problems R-1 and R-13 in docs/RUN-FIXES.md. Approved by the owner (Batch C), 2026-12-14.
+- Decided: the router (`Router.tools_for`) gives a step's builder J2's whole list when the grant's sandbox is on and ready, as for any run: the Claude program's own sandbox then keeps writes in the step's folder, fences reads (home folder and the app's stores denied) and fails closed when it cannot start. Without a ready sandbox the rights table's file tools, as before. The grant line says "own folder; shell and web sandboxed".
+- Not changed: the dollar cap of a step's builder call; tier 4 (GitHub read) still travels the tool-profile path.
+- Tests: `tests/connectors/test_node_sandbox_tools_d649.py` (new); `tests/connectors/test_node_builder_tools.py`, `tests/orchestrator/test_grants.py` (the grant words).
+- Diagram: band CONNECTOR LAYER; label "a step's builder runs commands inside the sandbox (D649)".
+
+## D650 — Builders read copies of the input files the brief names (P170)
+- Sources: builders could not read the input paths the brief names (`~/pulse-inputs/*.csv`), so they built against guesses. Problem R-24 in docs/RUN-FIXES.md. Approved by the owner (Batch C), 2026-12-14.
+- Decided (P170): `_input_copies` makes the run's `inputs/` folder once: copies of the files the brief names (`named_paths`), and of a named folder's files, never the team's working folder, the run folder, the home folder or `/`, within J2_AGENT_MAX_FILES and J2_AGENT_MAX_BYTES. A file that holds a credential shape (the egress scan) is never copied, so a key file stays out. The folder is the builder grant's `extra`, and the builder is told it is there; its program still reads the real paths.
+- Not changed: asking the Requester from a builder (the other half of R-24) is left for later.
+- Tests: `tests/engine/test_input_copies_d650.py` (new); `tests/engine/test_engine_vendor.py` (P170).
+- Diagram: band DEPARTMENT RUNTIME; label "builders read copies of the brief's inputs (D650)".
+
+## D651 — Code wires an input the judge names by a workflow's name (P171)
+- Sources: in run j2-20261214-061735-8948 the judge held `build_email_tracker` at 0.60, weakest "inputs": "operating_design and build_sample_data are not in inputs_from". Both were workflows of the plan; the gap was wiring code could fix, and the held workflow held its dependents. Problem R-8 in docs/RUN-FIXES.md.
+- Decided (P171): `j2_realization.wire_inputs`: for a workflow whose weakest check is inputs, every other workflow of the plan that the judge's missing text names by its exact name, and that is not in its inputs_from, is added, unless it already reads from this one (no loop). The judge then scores those workflows again, after the first judgement and after each revision round. Only the plan's own names are read.
+- Not changed: the gate (0.80) and the near-gate second look; a gap that is not a named workflow still goes to Adaptation's revision.
+- Tests: `tests/engine/test_judge_wires_inputs_d651.py` (new); `tests/engine/test_engine_vendor.py` (P171).
+- Diagram: band ORCHESTRATION; label "code wires an input the judge names (D651)".

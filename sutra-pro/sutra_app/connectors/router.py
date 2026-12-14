@@ -900,7 +900,9 @@ class Router:
             return grant
         if not (getattr(tag, "node_id", "") or self.node_rights is not None):    # a router made for a step's process (`node_rights` set from its task file) narrows even a call whose tag lost the node
             return grant if (grant.sandbox and grant.sandbox_ready) else narrow_tools(grant, NARROWEST)
-        narrowed = narrow_tools(grant, self.node_rights or NARROWEST)
+        # D649 (R-1): a step is fenced as any other run is: with the sandbox on AND ready, J2's whole list (a shell and the web, inside the CLI's own sandbox:
+        # writes only in its folder, reads out of the home folder and the app's stores, a start that fails closed); without it, the rights table's file tools
+        narrowed = grant if (grant.sandbox and grant.sandbox_ready) else narrow_tools(grant, self.node_rights or NARROWEST)
         left = getattr(allowance, "max_usd", None)
         live = None
         if self.live_cap is not None:

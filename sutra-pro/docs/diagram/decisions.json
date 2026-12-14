@@ -2975,5 +2975,30 @@
   "id": "D646",
   "label": "the plan's checks come from the run's form (D646)",
   "anchor": "band:ORCHESTRATION"
+ },
+ {
+  "id": "D647",
+  "label": "a failed real run gets a fix round, and runs early (D647)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D648",
+  "label": "the send answer is kept, per build (D648)",
+  "anchor": "band:EXPERIENCE"
+ },
+ {
+  "id": "D649",
+  "label": "a step's builder runs commands inside the sandbox (D649)",
+  "anchor": "band:CONNECTOR LAYER"
+ },
+ {
+  "id": "D650",
+  "label": "builders read copies of the brief's inputs (D650)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D651",
+  "label": "code wires an input the judge names (D651)",
+  "anchor": "band:ORCHESTRATION"
  }
 ]

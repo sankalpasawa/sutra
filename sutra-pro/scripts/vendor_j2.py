@@ -14485,6 +14485,174 @@ P167_EDITS = (      # D646: the realization plan's output and check rules come f
 )
 # END P167_EDITS
 
+# BEGIN P168_EDITS
+P168_EDITS = (      # D647: a real run runs once its own workflow's checks pass, and a real run that leaves items failing goes on to the fix round
+    Over('P168', 'j2.py', r'''        if not held and self._real_run_next({}):     # step 7: the rest is workable, so the planned run runs now (D452:
+''', r'''        if self._real_run_next({}):     # step 7: P168 (D647): a done workflow whose own checks pass runs its real run now, whatever else is held (D452:
+'''),
+    Over('P168', 'j2.py', r'''        ran_ok = self.real_runs_done[wid] = ran_ok and not mm      # the receipt
+''', r'''        ran_ok = self.real_runs_done[wid] = ran_ok and not mm      # the receipt
+        self.real_run_recheck = bool(res.get("ran"))      # P168 (D647): it ran, so code can fix it: _goal_done audits again before the run can end
+'''),
+    Over('P168', 'j2.py', r'''        if self._real_data_recheck():      # P91 (D560): what waited for the real runs is audited again on their output
+            return
+''', r'''        if self._real_data_recheck():      # P91 (D560): what waited for the real runs is audited again on their output
+            return
+        if self.__dict__.pop("real_run_recheck", False) and self.audits and workable(
+                {**self.audits[-1], "accepted": list(self.audits[-1].get("accepted") or []) + self._blocked_items()}):
+            return self._identity_audit({})      # P168 (D647): a real run ran and items still fail: the fix round, never the end
+'''),
+    Over('P168', 'j2.py', r'''                  and (x["id"] in self.real_run_unjudged or (not self._ran_real_run(x["id"]) and not self._checks_open(x)
+''', r'''                  and (x["id"] in self.real_run_unjudged or (not self._ran_real_run(x["id"]) and not self._checks_open(x)
+                                                             and not self._own_checks_failing(x)      # P168 (D647): it now runs while other items are held
+''', supersedes=("P154",)),
+    Over('P168', 'j2.py', r'''    def _real_run_once(self, w):
+''', r'''    def _own_checks_failing(self, w):
+        """P168 (D647): an item w's real run checks has a check of its own (a test, a file, facts: _own_check) that fails in the
+        latest audit, so the real run waits for it, as it did when it ran only with nothing held. A fresh audit after the fix
+        round says whether it passes now."""
+        nums = {as_int(c) for c in w["real_run"].get("checks") or []}
+        rows = (self.audits[-1].get("results") if self.audits else None) or []
+        return any(self._no(r["criterion"]) in nums and self._own_check(r["criterion"]) and not r.get("pass") for r in rows)
+
+    def _real_run_once(self, w):
+'''),
+)
+# END P168_EDITS
+
+# BEGIN P169_EDITS
+P169_EDITS = (      # D648: the Requester's answer to the send question is a receipt row, so a resumed run reads it; it holds for that build only
+    Over('P169', 'j2.py', r'''        self.__dict__.setdefault("send_answers", {})[h["send_approval"]] = "yes" if yes else "no"
+''', r'''        self.__dict__.setdefault("send_answers", {})[h["send_approval"]] = "yes" if yes else "no"
+        with open(os.path.join(self.dir, "receipts.jsonl"), "a", encoding="utf-8") as f:      # P169 (D648): kept, as the read answer is
+            f.write(json.dumps({"type": "send_approval", "workflow": h["send_approval"], "build": self._build(), "answer": "yes" if yes else "no",
+                                "t": time.strftime("%Y-%m-%dT%H:%M:%S"), "by": "requester"}, ensure_ascii=False) + "\n")
+'''),
+    Over('P169', 'j2.py', r'''        said = self.__dict__.setdefault("send_answers", {}).get(wid)
+''', r'''        said = self.__dict__.setdefault("send_answers", {}).get(wid) or self._send_said(wid)      # P169 (D648)
+'''),
+    Over('P169', 'j2.py', r'''    def _dry_run_row(self, wid, build):
+''', r'''    def _send_said(self, wid):
+        """P169 (D648): the Requester's last answer to wid's send question on this build ("yes", "no"), or None: a changed build is
+        asked again. From receipts.jsonl, so a run that resumed after the app restarted reads the same answer."""
+        rows = [x for x in self._receipt_rows("send_approval") if x.get("workflow") == wid and x.get("build") == self._build()]
+        return rows[-1].get("answer") if rows else None
+
+    def _dry_run_row(self, wid, build):
+'''),
+)
+# END P169_EDITS
+
+# BEGIN P170_EDITS
+P170_EDITS = (      # D650: a builder reads copies of the input files the brief names (never one that holds a key), in the run's inputs/ folder
+    Over('P170', 'j2.py', r'''                "usd": float(agent_setting("J2_AGENT_USD")), "log_chars": int(agent_setting("J2_TOOL_LOG_CHARS")),
+                "max_files": int(agent_setting("J2_AGENT_MAX_FILES")), "max_bytes": int(agent_setting("J2_AGENT_MAX_BYTES"))}
+''', r'''                "usd": float(agent_setting("J2_AGENT_USD")), "log_chars": int(agent_setting("J2_TOOL_LOG_CHARS")),
+                "max_files": int(agent_setting("J2_AGENT_MAX_FILES")), "max_bytes": int(agent_setting("J2_AGENT_MAX_BYTES")),
+                "extra": [d] if (d := self._input_copies()) else []}      # P170 (D650)
+'''),
+    Over('P170', 'j2.py', r'''                 + (SCRIPT_SAMPLE_DATA_RULE if runner else "")      # P126 (D603)
+''', r'''                 + (SCRIPT_SAMPLE_DATA_RULE if runner else "")      # P126 (D603)
+                 + (f" COPIES of the input files the brief names are in {os.path.relpath(tools['extra'][0], cwd)}/ (a file that holds a key or "
+                    "token is left out): read them to see the real data's shape. Your program still reads the real paths, and your tests "
+                    "use made-up data shaped like them." if tools.get("extra") else "")      # P170 (D650)
+''', supersedes=("P155",)),
+    Over('P170', 'j2.py', r'''    def _tool_start(self):
+''', r'''    def _input_copies(self):
+        """P170 (D650): the run's inputs/ folder, holding copies of the files the brief names (named_paths; a named folder's files,
+        but never the team's working folder, the run folder, the home folder or /), so a builder can read the real data's shape.
+        A file that holds a credential shape (the egress scan) is never copied: a key file stays out. At most J2_AGENT_MAX_FILES
+        files and J2_AGENT_MAX_BYTES bytes; a file that cannot be read is skipped. Made once per run. None when nothing was copied."""
+        dest = os.path.join(self.dir, "inputs")
+        if os.path.isdir(dest):
+            return dest
+        try:
+            from sutra_app.connectors.egress import scan      # lazily: the engine runs without the connector layer, and then copies nothing
+        except ImportError:
+            return None
+        home, skip = os.path.realpath(os.path.expanduser("~")), {os.path.realpath(self.dir)}
+        if os.getenv("J2_WORK_FOLDER"):
+            skip.add(os.path.realpath(os.path.expanduser(os.environ["J2_WORK_FOLDER"])))
+        found = []
+        for p in named_paths(self.request):
+            p = os.path.realpath(os.path.expanduser(p))
+            if os.path.isfile(p):
+                found.append((p, os.path.basename(p)))
+            elif os.path.isdir(p) and p not in (home, "/") and not any(p == s or llm.inside(p, s) or llm.inside(s, p) for s in skip):
+                for root, _, names in os.walk(p):
+                    found += [(os.path.join(root, n), os.path.join(os.path.basename(p), os.path.relpath(os.path.join(root, n), p))) for n in sorted(names)]
+        files, room = int(agent_setting("J2_AGENT_MAX_FILES")), int(agent_setting("J2_AGENT_MAX_BYTES"))
+        copied = 0
+        for src, rel in found:
+            try:
+                if copied >= files or os.path.getsize(src) > room:
+                    continue
+                with open(src, "rb") as f:
+                    data = f.read()
+            except OSError:
+                continue
+            if scan(data.decode("utf-8", "ignore"))[1]:
+                continue      # it holds a key or a token
+            os.makedirs(os.path.dirname(os.path.join(dest, rel)), exist_ok=True)
+            with open(os.path.join(dest, rel), "wb") as f:
+                f.write(data)
+            copied, room = copied + 1, room - len(data)
+        if copied:
+            self._event("code", "inputs", f"{copied} input file(s) copied for the builders")
+        return dest if copied else None
+
+    def _tool_start(self):
+'''),
+)
+# END P170_EDITS
+
+# BEGIN P171_EDITS
+P171_EDITS = (      # D651: a gap the judge names on inputs, by another workflow's name in the plan, is wired by code, then judged again
+    Over('P171', 'j2_realization.py', r'''def improve_task(goal, plan, low):
+''', r'''def wire_inputs(plan, scores):
+    """P171 (D651): for each workflow whose weakest check is "inputs", every other workflow of this plan that the judge's missing
+    text names by its exact name, and that is not in its inputs_from yet, is added there, unless that workflow reads from it
+    already (no loop). Only the plan's own names are read, never a word list. Returns the names whose inputs_from changed."""
+    wfs = {w["name"]: w for w in lst(plan.get("workflows")) if isinstance(w, dict) and isinstance(w.get("name"), str) and w["name"]}
+
+    def reads(n, seen):
+        for d in lst((wfs.get(n) or {}).get("inputs_from")):
+            if d not in seen:
+                seen.add(d)
+                reads(d, seen)
+        return seen
+    wired = []
+    for n, sc in scores.items():
+        if (sc or {}).get("weakest") != "inputs" or n not in wfs:
+            continue
+        text, have = " ".join(str(m) for m in sc.get("missing") or []), set(lst(wfs[n].get("inputs_from")))
+        add = [m for m in wfs if m != n and m not in have and n not in reads(m, set())
+               and re.search(r"(?<![\w-])" + re.escape(m) + r"(?![\w-])", text)]
+        if add:
+            wfs[n]["inputs_from"] = [*lst(wfs[n].get("inputs_from")), *add]
+            wired.append(n)
+    return wired
+
+
+def improve_task(goal, plan, low):
+'''),
+    Over('P171', 'j2_realization.py', r'''    rounds[0].update(scores=scores, judge_faults=jf)
+''', r'''    if wired := wire_inputs(plan, scores):      # P171 (D651): code wires what the judge named, then it looks again at those
+        log(f"  inputs wired by code: {', '.join(wired)}")
+        scores = {**scores, **s.judge(goal, plan, checklist, lambda spec: mocks["judge"](0, plan, spec), names=wired, types=types, templates=True)[0]}
+    rounds[0].update(scores=scores, judge_faults=jf)
+'''),
+    Over('P171', 'j2_realization.py', r'''        scores, jf = s.judge(goal, plan, checklist, lambda spec: mocks["judge"](rnd, plan, spec), previous, types=types,
+                             templates=True)      # P152 (D628)
+''', r'''        scores, jf = s.judge(goal, plan, checklist, lambda spec: mocks["judge"](rnd, plan, spec), previous, types=types,
+                             templates=True)      # P152 (D628)
+        if wired := wire_inputs(plan, scores):      # P171 (D651)
+            log(f"  inputs wired by code: {', '.join(wired)}")
+            scores = {**scores, **s.judge(goal, plan, checklist, lambda spec: mocks["judge"](rnd, plan, spec), names=wired, types=types, templates=True)[0]}
+'''),
+)
+# END P171_EDITS
+
 TEMPLATE_EDITS = (      # D628: Adaptation writes a template for every workflow; code lints it and the judge asks TP1 and TP2 (P152)
     Over("P152", "j2_realization.py", r'''from . import j2_types
 from . import llm
@@ -15171,7 +15339,7 @@ from . import wf_template, file_shape      # P152 (D628): Sutra's own modules, t
 # END TEMPLATE_EDITS
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
     "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",
@@ -15181,6 +15349,10 @@ PATCH_NOTES = {
     "P157": "(D634, SUT-79) `_usd_add`'s line \"Budget raised on the Requester's approval\" carries `usd_raise: {from, to}`; the host's say event passes it on and the server raises the project's own dollars (`projects.budget_usd`) by the same amount, so a raise approved in a project's step is not stopped by the project's older limit",
     "P158": "(D635, SUT-82) `stated_usd` reads a bare number (\"80\", \"+20\", \"12.50\") as dollars; a single digit 1 to 9 stays an option's number (ONLY_PICK). `_usd_add` says every approved raise back to the Requester: \"Adding $80: new limit $X (API price).\" A project step (J2_STEP_USD, no J2_USD_BUDGET) names its question's amounts in dollars: the option's `[adds $Z]` tail and the \"So far\" line, never work credits",
     "P159": "(D636; amends D447's \"never with another python\" for a test rerun only) `sandbox_rerun` reruns a test while the folder's packages are not installed when its runner is a python and every top-level import of the test file resolves in that python (`runenv.missing_imports` gives []); it runs as written, with the form's python. Else it is not rerun, as before (`env_not_installed`)",
+    "P171": "(D651) `wire_inputs` (j2_realization): a workflow whose weakest judge check is inputs gets, in its inputs_from, every other workflow of the plan that the judge's missing text names by its exact name (never one that already reads from it: no loop); the judge then scores those workflows again, after the first judgement and after each revision round",
+    "P170": "(D650) `_input_copies`: the run's inputs/ folder holds copies of the files the brief names (never a file with a credential shape, never the working folder, the run folder, home or /; within J2_AGENT_MAX_FILES and J2_AGENT_MAX_BYTES); it is the builder grant's `extra` folder and the builder is told it is there",
+    "P169": "(D648) the Requester's answer to the send question is a receipt row (`send_approval`, with the build), read back by `_send_said`, so a run resumed after a restart does not ask again; a changed build is asked again. Decide for me still never answers it",
+    "P168": "(D647) a done workflow whose own checks pass runs its real run from the audit step even while other items are held (it waited for everything before), and after any real run `_goal_done` sends a run whose items still fail back to the audit step (`real_run_recheck`), so a failed real run gets the fix round, bounded by the repeat stop and the limits, instead of ending the run",
     "P167": "(D646) the realization plan's rule for outputs and checks is `_real_outputs_rule()`: for a folder form (an app, an agent, a script) the files each workflow writes in the folder, checked with the form's own check types (`self.out['check_types']`), code proved by test-passed; for a page or a document run, the old text (index.html, or one file read as text)",
     "P166": "(D645) what the Requester reads at a limit names the run's product by its form's noun (`self.out['noun']`), as documents already did: the limit options (`dw`), finish-as-is, core items, the cycle and credit limits and Identity's decision limit. The page form's noun is \"site\", so a website run reads as before",
     "P165": "(D644) `_goal_done`'s message when Identity wrote none is `_ready_or_open()`: the form's \"ready\" only when no required real run (`_real_run_open`), blocked stage or open done-when item is left; else \"The <noun> is not finished yet. Still open: ...\". Before, a run whose real run failed still said \"Your pulse application is ready.\"",
