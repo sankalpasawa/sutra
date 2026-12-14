@@ -174,10 +174,14 @@ def live_build(cfg: dict) -> Callable[..., Any]:
         grant = {"tools": list(tools["tools"]), "allow": list(tools.get("allow") or []), "cwd": folder, "root": root,
                  "usd": min(float(tools.get("usd") or c.get("build_usd", 1.0)), float(c.get("build_usd", 1.0))),
                  "log_chars": int(tools.get("log_chars") or 2000)}
-        with llm.tagged(role="builder", purpose="skill_test"):
+        with llm.tagged(function="W-1", role="builder", purpose="agent_turn"):      # routed as any builder's turn is
             llm.ask("You are a builder in J2. Do the workflow you are given by writing its files in your working directory. Reply "
                     'with one JSON object: {"say": str (one line: what you wrote)}.', task, lambda: "{}", max_tokens=4000,
-                    effort="medium", json_mode=True, timeout=float(c.get("build_timeout", 600)), tools=grant)
+                    effort=str(c.get("effort") or "medium"), json_mode=True, timeout=float(c.get("build_timeout", 600)), tools=grant,
+                    **_pick(c))
+        spent[0] += float(llm.LAST_META.get("usd") or 0)
+        spent[1] += 1
+    spent = build.spent = [0.0, 0]      # dollars the port reported, and calls made
     return build
 
 
@@ -185,14 +189,23 @@ def live_judge(cfg: dict) -> Callable[..., Any]:
     from . import llm
 
     def judge(task: str) -> dict:
-        with llm.tagged(role="judge", purpose="skill_test"):
+        with llm.tagged(function="adaptation", role="judge", purpose="judge"):      # routed as the plan's judge is
             raw = llm.ask("You are a judge in J2. Reply with one JSON object and nothing else: " + JUDGE_FMT, task, lambda: "{}",
-                          max_tokens=600, effort="high", json_mode=True)
+                          max_tokens=600, effort="high", json_mode=True, **_pick(c))
+        spent[0] += float(llm.LAST_META.get("usd") or 0)
+        spent[1] += 1
         try:
             return llm.extract_json(raw)
         except ValueError:
             return {}
+    c = cfg.get("promotion") or {}
+    spent = judge.spent = [0.0, 0]
     return judge
+
+
+def _pick(c: dict) -> dict:
+    """The provider and model the test's calls ask for (`promotion.provider`, `promotion.model`); none set: the router's own choice."""
+    return {k: c[k] for k in ("provider", "model") if isinstance(c.get(k), str) and c[k]}
 
 
 def main(argv: Optional[List[str]] = None) -> int:
@@ -241,11 +254,15 @@ def main(argv: Optional[List[str]] = None) -> int:
     from .port import PortSpec
     port = make_port(PortSpec(mock=False, run_id=f"skill-test-{int(time.time())}", dept_id="skills", data_dir=os.path.abspath(a.data_dir)))
     llm.configure(port)
-    res = promote(a.skill, lib=lib, cfg=cfg, build=live_build(cfg), judge=live_judge(cfg))
+    build, judge = live_build(cfg), live_judge(cfg)
+    res = promote(a.skill, lib=lib, cfg=cfg, build=build, judge=judge)
     if not res["ok"]:
         print(f"No test was run: {res['why']}.")
         return 1
-    print(f"{S.slug(a.skill)}: {res['winner']} won, so the skill is now {res['status']}.")
+    words = {SKILL: "the build with the skill did better", BASELINE: "the build without the skill did better", TIE: "neither build did better"}
+    usd, calls = build.spent[0] + judge.spent[0], build.spent[1] + judge.spent[1]
+    print(f"{S.slug(a.skill)}: {words[res['winner']]}, so the skill is now {res['status']}. The test made {calls} model calls"
+          + (f", about ${usd:.2f} at API prices." if usd > 0 else "; the connector reported no price for them."))
     return 0
 
 
