@@ -174,6 +174,7 @@ describe('Skills tab: a workflow skill is shown with where it stands and its rec
     expect(card.querySelector('code')).toBeNull()
     expect(card.querySelector('.foot-row')?.textContent).toContain('j2-2026-skill-1')
     expect(within(card).getByRole('link', { name: 'skill-1' })).toHaveAttribute('href', '/vault?note=library%2Fskills%2Fskill-1.md')
+    expect(within(card).getByRole('link', { name: 'Read the skill' })).toHaveAttribute('href', '/vault?note=library%2Fskills%2Fskill-1.md')
   })
 
   it('a proven skill says so with its record, and where its text came from', async () => {
@@ -205,12 +206,17 @@ describe('Skills tab: a workflow skill is shown with where it stands and its rec
     expect(within(cardOf('skill-3')).getByText('Taken from a listed source')).toBeInTheDocument()
   })
 
-  it('a skill on trial that was used enough says it is ready for its test, what the test is and the command that starts it', async () => {
-    await mountLibrary('/library?tab=skills', { [S]: libraryPage('skill', [trial(1, { used: 2, passed: 1, ready: true })], 1, 0, 12, { agent: 1 }) })
+  it('a skill on trial that was used enough says it is ready for its test, what the test is, that it spends, and the command the server sent for this computer', async () => {
+    const command = 'python -m sutra_app.engine.wf_skills_promote skill-1 --data-dir ~/.sutra-pro-beta'
+    await mountLibrary('/library?tab=skills', {
+      [S]: libraryPage('skill', [trial(1, { used: 2, passed: 1, ready: true, test_command: command }), trial(2, { used: 2, passed: 1, ready: true })], 2, 0, 12, { agent: 2 }),
+    })
     await screen.findByText('skill-1')
     const card = cardOf('skill-1')
     expect(within(card).getByText(/Ready for its test: one build with it, one without\. It stays only if it does better\./)).toBeInTheDocument()
-    expect(card.querySelector('code')?.textContent).toBe('python -m sutra_app.engine.wf_skills_promote skill-1 --data-dir <your data folder>')
+    expect(within(card).getByText(/The test spends model calls, so you start it, from a terminal:/)).toBeInTheDocument()
+    expect(card.querySelector('code')?.textContent).toBe(command)
+    expect(cardOf('skill-2').querySelector('code')?.textContent).toBe("python -m sutra_app.engine.wf_skills_promote skill-2 --data-dir <the app's data folder>")
   })
 
   it('a dropped skill says so and why, and is never called ready to test', async () => {
@@ -219,7 +225,7 @@ describe('Skills tab: a workflow skill is shown with where it stands and its rec
     })
     await screen.findByText('skill-1')
     expect(within(cardOf('skill-1')).getByText('Dropped')).toHaveClass('pill', 'pill-neutral')
-    expect(within(cardOf('skill-1')).getByText('Because it failed 3 uses and passed none.')).toBeInTheDocument()
+    expect(within(cardOf('skill-1')).getByText('No builder gets it any more: it failed 3 uses and passed none.')).toBeInTheDocument()
     expect(within(cardOf('skill-1')).queryByText(/Ready for its test|On trial until/)).toBeNull()
     expect(cardOf('skill-1').querySelector('code')).toBeNull()
     expect(within(cardOf('skill-2')).getByText('No builder gets it any more.')).toBeInTheDocument()

@@ -216,6 +216,8 @@ class _Builder:
                     if isinstance(view.get("made_at"), int):
                         made_by["date"] = time.strftime("%Y-%m-%d", time.gmtime(view["made_at"]))
                 others = {u.get("run") for u in wf_skills.uses(name, lib) if isinstance(u.get("run"), str) and u.get("run")} - {run}
+                if view.get("ready"):                        # the command that starts its promotion test here: the person runs it, for it spends model calls
+                    view["test_command"] = f"python -m sutra_app.engine.wf_skills_promote {name} --data-dir {_shown_dir(self.data_root)}"
                 st = os.stat(path)
             except (OSError, ValueError, TypeError):
                 continue
@@ -560,6 +562,14 @@ def build_corpus(db: Any, data_dir: str | os.PathLike, projects_dir: str | os.Pa
     """The Vault corpus: read-only over `db` (SELECT only) and the folders under `data_dir`. `projects_dir` is Claude's projects folder; None leaves
     transcripts out. `cap` is the most file-backed notes kept (default `TREE_MAX_DOC_ROWS`); `today` the owner's local date, for expired notes."""
     return _Builder(db, data_dir, projects_dir, cap if cap is not None else TREE_MAX_DOC_ROWS, today or time.strftime("%Y-%m-%d")).build()
+
+
+def _shown_dir(path: str) -> str:
+    """A folder as a command line shows it: with `/`, the home folder as `~` (the command expands it), and quoted when it holds a space."""
+    shown, home = path.replace(os.sep, "/"), os.path.expanduser("~").replace(os.sep, "/")
+    if home not in ("", "~") and (shown == home or shown.startswith(home.rstrip("/") + "/")):
+        shown = "~" + shown[len(home.rstrip("/")):]
+    return f'"{shown}"' if " " in shown else shown
 
 
 def read_note(note: Note, today: str = "") -> tuple[str, bool] | None:

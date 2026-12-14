@@ -33,6 +33,9 @@ def test_a_workflow_skill_is_listed_with_its_status_and_its_record(lib):  # noqa
     assert skills(client, "paged+web+service")["total"] == 1 and skills(client, "nothing-like-it")["total"] == 0, "found by its description"
     assert skills(client, "W-2")["total"] == 1 and skills(client, MADE["run"])["total"] == 1, "and by the workflow and the run that made it"
     assert item["from_source"] is None
+    assert item["test_command"].startswith("python -m sutra_app.engine.wf_skills_promote paged-services --data-dir ") and "\\" not in item["test_command"]
+    assert wf_skills.read("paged-services", str(Path(item["test_command"].split("--data-dir ", 1)[1].strip('"')).expanduser() / "library")) is not None, \
+        "the folder the command names is this app's data folder"
     doc = body(get(client, "/api/vault/doc?path=library/skills/paged-services.md"))
     assert "Ask for the next page with the token" in doc["content"], "its text opens like any note"
 

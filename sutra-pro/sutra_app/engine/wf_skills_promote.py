@@ -32,6 +32,8 @@ from . import wf_skills as S
 
 JUDGE_FMT = '{"better": "A"|"B"|"same", "why": str (one or two sentences: what decided it)}'
 SKILL, BASELINE, TIE = "skill", "baseline", "tie"
+WORDS = {S.PROVISIONAL: "on trial", S.PROVEN: "proven", S.DROPPED: "dropped"}      # a status as the Library's cards say it
+OUTCOME = {SKILL: "the build with the skill did better", BASELINE: "the build without the skill did better", TIE: "neither build did better"}
 
 
 def find_replay(rec: dict, lib: Optional[str] = None) -> Optional[dict]:
@@ -217,7 +219,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--show", action="store_true", help="show one skill's record, its uses and its last test; nothing is spent")
     ap.add_argument("--drop", metavar="WHY", help="drop the skill by hand, with the reason; nothing is spent")
     a = ap.parse_args(argv)
-    lib = os.path.join(os.path.abspath(a.data_dir), "library")
+    a.data_dir = os.path.abspath(os.path.expanduser(a.data_dir))      # `~` is the home folder, as the Library writes the command
+    lib = os.path.join(a.data_dir, "library")
     cfg = S.settings(lib)
     if a.list or not a.skill:
         rows = [S.view(n, lib, cfg) or {} for n in S.names(lib)]
@@ -225,7 +228,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             print("The library holds no skill yet. A run writes one when workflow skills are on (the engine setting workflow_skills).")
         wide = max((len(str(v.get("name"))) for v in rows), default=0)
         for v in rows:
-            print(f"{str(v.get('name')).ljust(wide)}  v{v.get('version')}  {str(v.get('status')).ljust(11)}  used in {v.get('used')} builds, {v.get('passed')} passed"
+            print(f"{str(v.get('name')).ljust(wide)}  v{v.get('version')}  {WORDS.get(v.get('status'), str(v.get('status'))).ljust(8)}  used in {v.get('used')} builds, {v.get('passed')} passed"
                   + ("  ready to test" if v.get("ready") else ""))
         return 0
     if a.show or a.drop:
@@ -237,7 +240,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             done = S.drop(a.skill, a.drop, lib=lib)
             print(f"{v['name']} is dropped: no builder is given it any more." if done else f"{v['name']} was dropped already.")
             return 0
-        print(f"{v['name']}  v{v['version']}  {v['status']}" + (f"  ({v['why']})" if v.get("why") else ""))
+        print(f"{v['name']}  v{v['version']}  {WORDS.get(v['status'], v['status'])}" + (f"  ({v['why']})" if v.get("why") else ""))
         print(f"  when to use: {v['description']}")
         print(f"  builds: used in {v['used']}, {v['passed']} passed their checks" + ("; ready to test" if v.get("ready") else ""))
         for u in S.uses(a.skill, lib):
@@ -245,9 +248,15 @@ def main(argv: Optional[List[str]] = None) -> int:
                   + "".join(f"\n      note: {n}" for n in u.get("notes") or []))
         t = v.get("test")
         if isinstance(t, dict):
-            print(f"  last test: {t.get('winner')} won, on version {t.get('version')}")
+            when = time.strftime("%Y-%m-%d", time.localtime(t["at"])) if isinstance(t.get("at"), (int, float)) else "no date kept"
+            print(f"  last test ({when}), of version {t.get('version')}: {OUTCOME.get(t.get('winner'), str(t.get('winner')))}")
             for tr in t.get("trials") or []:
-                print(f"    trial {tr.get('trial')}: {tr.get('winner')} (judge: {tr.get('judge')}; {tr.get('why') or 'no reason given'})")
+                ch = tr.get("checks") if isinstance(tr.get("checks"), dict) else {}
+                with_it, without = ch.get(SKILL) or {}, ch.get(BASELINE) or {}
+                picked = {"a": tr.get("a"), "b": tr.get("b")}.get(tr.get("judge"))
+                print(f"    trial {tr.get('trial')}: checks failed with the skill {with_it.get('failed', '?')}, without it {without.get('failed', '?')}; the judge "
+                      + (f"picked the build {'with' if picked == SKILL else 'without'} the skill" if picked else "saw no difference")
+                      + (f" ({tr['why']})" if tr.get("why") else ""))
         return 0
     from sutra_app.connectors.engine_port import make_port
     from . import llm
@@ -259,9 +268,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     if not res["ok"]:
         print(f"No test was run: {res['why']}.")
         return 1
-    words = {SKILL: "the build with the skill did better", BASELINE: "the build without the skill did better", TIE: "neither build did better"}
     usd, calls = build.spent[0] + judge.spent[0], build.spent[1] + judge.spent[1]
-    print(f"{S.slug(a.skill)}: {words[res['winner']]}, so the skill is now {res['status']}. The test made {calls} model calls"
+    print(f"{S.slug(a.skill)}: {OUTCOME[res['winner']]}, so the skill is now {WORDS.get(res['status'], res['status'])}. The test made {calls} model calls"
           + (f", about ${usd:.2f} at API prices." if usd > 0 else "; the connector reported no price for them."))
     return 0
 

@@ -185,6 +185,7 @@ def _workflow_skill(note: Note) -> dict[str, Any]:
     return {"description": str(view.get("description") or "").strip()[:_SKILL_TEXT_MAX], "status": view.get("status"), "used": int(view.get("used") or 0), "passed": int(view.get("passed") or 0),
             "ready": view.get("ready") is True, "from": source.get("kind") if source.get("kind") in ("written", "internet", "rewrite") else None,
             "from_source": _text(source.get("source")) if source.get("kind") == "internet" else None,
+            "test_command": str(view["test_command"])[:_SKILL_TEXT_MAX] if view.get("ready") is True and isinstance(view.get("test_command"), str) else None,
             "why": _text(view.get("why")) if view.get("status") == "dropped" else None}
 
 

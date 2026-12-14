@@ -136,6 +136,20 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+/* the link that opens a skill's text: it looks like a link at rest */
+.rule-more .skill-read {
+  color: var(--blue-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* a footer whose maker line may be long (a workflow and a run id): it wraps onto a second line, it is never cut */
+.card-foot.wraps {
+  flex-wrap: wrap;
+}
+.card-foot.wraps .by {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .rule-more code {
   font-family: var(--font-mono);
   font-size: 12px;

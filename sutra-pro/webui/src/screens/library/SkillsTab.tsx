@@ -47,9 +47,9 @@ export function sourceLine(t: SkillTrial): string | null {
   return t.from === 'internet' && t.fromSource ? `${FROM_WORDS.internet}: ${t.fromSource}` : FROM_WORDS[t.from]
 }
 
-/** The command that starts a skill's promotion test: it spends model calls, so the person starts it. */
+/** The command that starts a skill's promotion test, when the server did not send the one for this computer: the data folder is left to fill in. */
 export function testCommand(name: string): string {
-  return `python -m sutra_app.engine.wf_skills_promote ${name} --data-dir <your data folder>`
+  return `python -m sutra_app.engine.wf_skills_promote ${name} --data-dir <the app's data folder>`
 }
 
 /** The pill of each standing: its word, its colour and what it means. */
@@ -106,7 +106,7 @@ function TrialCard({ s, t, selected }: { s: LibrarySkill; t: SkillTrial; selecte
         {t.status === 'dropped' && (
           <div className="rule">
             <span className="rule-tag never">dropped</span>
-            <span className="rule-text">{t.why ? `Because ${t.why}.` : 'No builder gets it any more.'}</span>
+            <span className="rule-text">{t.why ? `No builder gets it any more: ${t.why}.` : 'No builder gets it any more.'}</span>
           </div>
         )}
         {t.status === 'provisional' && (
@@ -114,13 +114,18 @@ function TrialCard({ s, t, selected }: { s: LibrarySkill; t: SkillTrial; selecte
             {t.ready ? 'Ready for its test: one build with it, one without. It stays only if it does better. ' : 'On trial until it does better than a build without it. '}
             {t.ready && (
               <>
-                Start it with <code>{testCommand(s.name)}</code>
+                The test spends model calls, so you start it, from a terminal: <code>{t.testCommand ?? testCommand(s.name)}</code>
               </>
             )}
           </div>
         )}
+        <div className="rule-more">
+          <Link className="skill-read" to={`/vault?note=${encodeURIComponent(s.id)}`}>
+            Read the skill
+          </Link>
+        </div>
       </div>
-      <div className="foot-row card-foot">
+      <div className="foot-row card-foot wraps">
         <Maker by={s.madeBy} workflow />
         <ReuseNote item={s} counted={false} />
       </div>

@@ -81,6 +81,8 @@ export interface SkillTrial {
   fromSource: string | null
   /** Why a dropped skill was dropped, in the server's words; null for one that is not dropped. */
   why: string | null
+  /** The command that starts a ready skill's test on this computer (the server names the data folder); null when it is not ready or the server sent none. */
+  testCommand: string | null
 }
 
 export interface LibrarySkill {
@@ -179,6 +181,7 @@ interface WireItem {
   from?: unknown
   from_source?: unknown
   why?: unknown
+  test_command?: unknown
 }
 interface WirePage {
   items?: unknown
@@ -274,6 +277,7 @@ function trialOf(raw: WireItem): SkillTrial | null {
     from,
     fromSource: from === 'internet' ? text(raw.from_source) || null : null,
     why: dropped ? text(raw.why) || null : null,
+    testCommand: raw.ready === true && !dropped ? text(raw.test_command) || null : null,
   }
 }
 

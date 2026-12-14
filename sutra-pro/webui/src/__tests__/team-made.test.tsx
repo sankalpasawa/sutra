@@ -175,6 +175,27 @@ describe('opening a part or a thing the team made', () => {
     expect(within(drawer).getByText('Settings are given')).toBeInTheDocument()
   })
 
+  it('a part names the skills its builder read: each opens in the Library and says where it stands (D638)', async () => {
+    h = routeFetch({
+      'GET /api/departments/web-design': DEPT,
+      [STATE]: withParts(THREE),
+      [ARTS]: EMPTY_ARTS,
+      'GET /api/record?dept=web-design&sec=hero': {
+        goal: 'Say what the bakery sells.',
+        how: [{ workflow: 'W-1', model: 'sonnet', effort: 'high', template: 'none', skills: ['paged-services v2 (provisional)', 'slack-message-format v1 (proven)', 'by hand'], reason: 'r' }],
+        history: [{ name: 'Hero copy', fix: false, status: 'done' }],
+      },
+    })
+    mount()
+    fireEvent.click(await within(await screen.findByRole('tabpanel')).findByRole('button', { name: /Hero copy/ }))
+    const drawer = await screen.findByRole('dialog', { name: 'Hero copy' })
+    const line = (await within(drawer).findByRole('link', { name: 'paged-services' })).closest('p') as HTMLElement
+    expect(line.textContent).toBe('Skills: paged-services v2, on trial, slack-message-format v1, proven, by hand')
+    expect(within(line).getByRole('link', { name: 'paged-services' })).toHaveAttribute('href', '/library?tab=skills&entry=paged-services')
+    expect(within(line).getByRole('link', { name: 'slack-message-format' })).toHaveAttribute('href', '/library?tab=skills&entry=slack-message-format')
+    expect(within(line).getAllByRole('link')).toHaveLength(2)
+  })
+
   it('a part the engine has no record of says so (404 no such part)', async () => {
     h = routeFetch({
       'GET /api/departments/web-design': DEPT,
