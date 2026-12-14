@@ -31,20 +31,15 @@ from typing import Any, Callable, Dict, List, Optional
 from . import wf_skills as S
 
 JUDGE_FMT = '{"better": "A"|"B"|"same", "why": str (one or two sentences: what decided it)}'
-SKILL, BASELINE, TIE = "skill", "baseline", "tie"
+SKILL, BASELINE, TIE, NONE = "skill", "baseline", "tie", "incomplete"
 WORDS = {S.PROVISIONAL: "on trial", S.PROVEN: "proven", S.DROPPED: "dropped"}      # a status as the Library's cards say it
-OUTCOME = {SKILL: "the build with the skill did better", BASELINE: "the build without the skill did better", TIE: "neither build did better"}
+OUTCOME = {SKILL: "the build with the skill did better", BASELINE: "the build without the skill did better", TIE: "neither build did better",
+           NONE: "the test could not decide (the judge gave no usable answer, and the checks did not decide)"}
 
 
 def find_replay(rec: dict, lib: Optional[str] = None) -> Optional[dict]:
-    """The newest kept replay of a use of the skill's present trial, a passed use before a failed one."""
-    since = rec.get("since") if isinstance(rec.get("since"), int) else 1
-    mine = [u for u in S.uses(rec["name"], lib) if u.get("replay") and isinstance(u.get("version"), int) and u["version"] >= since]
-    for u in sorted(mine, key=lambda u: (u.get("passed") is True, u.get("at") or 0), reverse=True):
-        r = S.read_replay(u["replay"], lib)
-        if r is not None:
-            return r
-    return None
+    """The newest runnable replay of the skill's present trial (wf_skills.find_replay)."""
+    return S.find_replay(rec, lib)
 
 
 def run_checks(checks: List[dict], folder: str, types: List[str]) -> Dict[str, int]:
@@ -65,25 +60,47 @@ def run_checks(checks: List[dict], folder: str, types: List[str]) -> Dict[str, i
     return out
 
 
-def gather(folder: str, limit: int) -> str:
-    """A folder as a judge reads it: each file's path and text, the whole cut to `limit` characters. A file that is not text
-    is named with its size."""
-    parts, left = [], int(limit)
+def changed(folder: str, before: Optional[str]) -> List[str]:
+    """The files of `folder` that the build wrote: new, or not byte for byte what `before` held. Relative paths, sorted."""
+    out = []
     for base, dirs, files in os.walk(folder, followlinks=False):
         dirs[:] = sorted(d for d in dirs if d[:1] != "." and d != "__pycache__")
         for n in sorted(files):
             p = os.path.join(base, n)
-            rel = os.path.relpath(p, folder).replace(os.sep, "/")
+            rel = os.path.relpath(p, folder)
+            old = os.path.join(before, rel) if before else None
             try:
-                with open(p, encoding="utf-8") as f:
-                    text = f.read()
-            except (OSError, UnicodeDecodeError):
-                text = f"(not text, {os.path.getsize(p) if os.path.isfile(p) else 0} bytes)"
-            piece = f"--- {rel} ---\n{text}\n"
-            parts.append(piece[:max(left, 0)])
-            left -= len(piece)
-            if left <= 0:
-                return "".join(parts) + "\n(the rest is cut)"
+                if old is None or not os.path.isfile(old):
+                    out.append(rel)
+                    continue
+                with open(p, "rb") as a, open(old, "rb") as b:
+                    if a.read() != b.read():
+                        out.append(rel)
+            except OSError:
+                continue
+    return out
+
+
+def gather(folder: str, limit: int, before: Optional[str] = None) -> str:
+    """What a build wrote, as a judge reads it: each changed file's path and text, the whole cut to `limit` characters. A file the
+    build did not change is not sent; a file that is not text is named with its size; a file the cleaning check finds a secret, a
+    home path or an email in is named and held back."""
+    parts, left = [], int(limit)
+    for rel in changed(folder, before):
+        p = os.path.join(folder, rel)
+        name = rel.replace(os.sep, "/")
+        try:
+            with open(p, encoding="utf-8") as f:
+                text = f.read()
+            if S._clean(text):
+                text = "(held back: the cleaning check found a secret, a home path or an email in it)"
+        except (OSError, UnicodeDecodeError):
+            text = f"(not text, {os.path.getsize(p) if os.path.isfile(p) else 0} bytes)"
+        piece = f"--- {name} ---\n{text}\n"
+        parts.append(piece[:max(left, 0)])
+        left -= len(piece)
+        if left <= 0:
+            return "".join(parts) + "\n(the rest is cut)"
     return "".join(parts) or "(no file was written)"
 
 
@@ -95,15 +112,19 @@ def judge_task(workflow: dict, a: str, b: str) -> str:
 
 
 def decide(with_skill: Dict[str, int], without: Dict[str, int], pick: Optional[str]) -> str:
-    """One trial's winner. Fewer failed checks wins; on equal checks the judge's pick decides (`pick` is "skill", "baseline" or
-    anything else for no preference)."""
-    if with_skill["failed"] != without["failed"]:
+    """One trial's winner. When both arms ran the same checks, fewer failed checks wins. Otherwise the judge's pick decides: "skill" or
+    "baseline", "same" for a tie, and anything else (no answer, an answer that is not one of the three) makes the trial incomplete."""
+    if with_skill["not_run"] == without["not_run"] and with_skill["failed"] != without["failed"]:
         return SKILL if with_skill["failed"] < without["failed"] else BASELINE
-    return pick if pick in (SKILL, BASELINE) else TIE
+    if pick in (SKILL, BASELINE):
+        return pick
+    return TIE if pick == "same" else NONE
 
 
 def overall(winners: List[str]) -> str:
-    """The test's winner: the side that won more trials; equal is a tie."""
+    """The test's winner: the side that won more trials; equal is a tie. A test with an incomplete trial decides nothing."""
+    if NONE in winners or not winners:
+        return NONE
     a, b = winners.count(SKILL), winners.count(BASELINE)
     return SKILL if a > b else BASELINE if b > a else TIE
 
@@ -124,7 +145,8 @@ def promote(name: object, lib: Optional[str] = None, cfg: Optional[dict] = None,
         return {"ok": False, "why": f"the skill is {rec['status']}, not provisional"}
     replay = find_replay(rec, lib)
     if replay is None:
-        return {"ok": False, "why": "no workflow it was used in is kept to build again (it must be used in a run first)"}
+        return {"ok": False, "why": "no workflow it was used in is kept whole to build again (a builder with tools must use it in a run first; "
+                                    "a folder over the size limit, or a replay older than the ones kept, cannot be used)"}
     if build is None or judge is None:
         return {"ok": False, "why": "no model is set up for the test"}
     rng, stamp = rng or random.Random(), int(now if now is not None else time.time())
@@ -145,9 +167,14 @@ def promote(name: object, lib: Optional[str] = None, cfg: Optional[dict] = None,
             shutil.rmtree(os.path.join(folder, ".claude"), ignore_errors=True)
             folders[arm], checks[arm] = folder, run_checks(replay.get("checks") or [], folder, c.get("check_types") or [])
         half = int(c.get("judge_max_chars", 12000)) // 2
-        said = judge(judge_task(replay.get("workflow") or {}, gather(folders[arms[0]], half), gather(folders[arms[1]], half)))
+        try:
+            said = judge(judge_task(replay.get("workflow") or {}, gather(folders[arms[0]], half, replay["before"]),
+                                    gather(folders[arms[1]], half, replay["before"])))
+        except Exception as e:      # noqa: BLE001  (a failed judge call is no answer)
+            log(f"trial {t}: the judge's call failed ({type(e).__name__})")
+            said = None
         better = str((said or {}).get("better") or "").strip().upper() if isinstance(said, dict) else ""
-        pick = arms[0] if better == "A" else arms[1] if better == "B" else None
+        pick = arms[0] if better == "A" else arms[1] if better == "B" else "same" if better == "SAME" else None
         winner = decide(checks[SKILL], checks[BASELINE], pick)
         winners.append(winner)
         trials.append({"trial": t, "a": arms[0], "b": arms[1], "checks": checks, "judge": better.lower() or "none",
@@ -157,12 +184,17 @@ def promote(name: object, lib: Optional[str] = None, cfg: Optional[dict] = None,
     winner = overall(winners)
     test = {"winner": winner, "version": rec["version"], "at": stamp, "replay": replay["id"], "snapshot": bool(replay.get("snapshot")),
             "trials": trials}
+    applied = False
     if winner == SKILL:
-        S.promote(rec["name"], test, lib)
-    elif winner == BASELINE or c.get("tie", "drop") == "drop":
-        S.drop(rec["name"], "it did no better than no skill in its promotion test" if winner == TIE else
-               "the result without it was better in its promotion test", test=test, lib=lib)
-    return {"ok": True, "winner": winner, "status": S.read(rec["name"], lib)["status"], "test": test}
+        applied = S.promote(rec["name"], test, lib)
+    elif winner == BASELINE or (winner == TIE and c.get("tie", "drop") == "drop"):
+        applied = S.drop(rec["name"], "it did no better than no skill in its promotion test" if winner == TIE else
+                         "the result without it was better in its promotion test", test=test, lib=lib, version=rec["version"])
+    now_rec = S.read(rec["name"], lib) or {}
+    stale = winner != NONE and not applied and (now_rec.get("version") != rec["version"] or now_rec.get("status") != S.PROVISIONAL)
+    return {"ok": True, "winner": winner, "status": now_rec.get("status"), "test": test, "applied": applied,
+            **({"stale": f"the skill changed while it was tested (now v{now_rec.get('version')}, {now_rec.get('status')}): nothing was changed"}
+               if stale else {})}
 
 
 def _prune_tests(base: str, keep: int) -> None:
@@ -278,6 +310,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     res = promote(a.skill, lib=lib, cfg=cfg, build=build, judge=judge)
     if not res["ok"]:
         print(f"No test was run: {res['why']}.")
+        return 1
+    if res.get("stale"):
+        print(f"{S.slug(a.skill)}: {OUTCOME[res['winner']]}, but {res['stale']}.")
         return 1
     usd, calls = build.spent[0] + judge.spent[0], build.spent[1] + judge.spent[1]
     print(f"{S.slug(a.skill)}: {OUTCOME[res['winner']]}, so the skill is now {WORDS.get(res['status'], res['status'])}. The test made {calls} model calls"

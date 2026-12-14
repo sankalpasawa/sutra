@@ -219,7 +219,7 @@ class _Builder:
                 if view.get("ready"):                        # the command that starts its promotion test here: the person runs it, for it spends model calls
                     view["test_command"] = f"python -m sutra_app.engine.wf_skills_promote {name} --data-dir {_shown_dir(self.data_root)}"
                 st = os.stat(path)
-            except (OSError, ValueError, TypeError):
+            except Exception:                                # noqa: BLE001  (one damaged skill must not take the listing down)
                 continue
             self.corpus.skills.append(Note(id=note_id, kind="skill", title=name, mtime=int(st.st_mtime), size=st.st_size, version=view["version"], source="skill",
                                            root=os.path.realpath(os.path.dirname(path)), handle=(path, view), origin=LIB.AGENT if made_by else LIB.UNVERIFIED,

@@ -23,11 +23,15 @@ the stored text of a version that is not dropped and whose sha256 still matches.
 
 Python 3.9 syntax throughout. Standard library only, but for the cleaning check (shared_clean.py), imported when a text is linted.
 """
+import contextlib
+import fnmatch
 import hashlib
 import json
 import os
 import re
+import threading
 import time
+import uuid
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -193,10 +197,56 @@ def _load(path: str) -> Optional[dict]:
 
 
 def _write(path: str, text: str) -> None:
-    tmp = f"{path}.tmp-{os.getpid()}"
+    tmp = f"{path}.tmp-{os.getpid()}-{threading.get_ident()}-{uuid.uuid4().hex[:8]}"      # never shared by two writers
     with open(tmp, "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
     os.replace(tmp, path)
+
+
+_HELD = threading.local()
+_THREAD_LOCKS = {}  # type: Dict[str, threading.Lock]
+_THREAD_LOCKS_GUARD = threading.Lock()
+LOCK_FILE, LOCK_WAIT_S, LOCK_STALE_S = ".lock", 15.0, 120.0
+
+
+@contextlib.contextmanager
+def _locked(name: str, lib: Optional[str]):
+    """One writer at a time for a skill's record, in this process and across processes: every read-modify-write of skill.json and
+    uses.jsonl holds it. Re-entrant in one thread. A lock file older than LOCK_STALE_S is a writer that died, and is taken over."""
+    folder = os.path.join(root(lib), name)
+    key = os.path.realpath(folder)
+    held = getattr(_HELD, "keys", None)
+    if held is None:
+        held = _HELD.keys = set()
+    if key in held:
+        yield
+        return
+    with _THREAD_LOCKS_GUARD:
+        tl = _THREAD_LOCKS.setdefault(key, threading.Lock())
+    with tl:
+        os.makedirs(folder, exist_ok=True)
+        path, deadline = os.path.join(folder, LOCK_FILE), time.time() + LOCK_WAIT_S
+        while True:
+            try:
+                os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+                break
+            except FileExistsError:
+                try:
+                    if time.time() - os.path.getmtime(path) > LOCK_STALE_S:
+                        os.remove(path)
+                        continue
+                except OSError:
+                    continue
+                if time.time() > deadline:
+                    raise TimeoutError(f"the skill {name} is being written by another process")
+                time.sleep(0.02)
+        held.add(key)
+        try:
+            yield
+        finally:
+            held.discard(key)
+            with contextlib.suppress(OSError):
+                os.remove(path)
 
 
 def _save_rec(rec: dict, lib: Optional[str]) -> None:
@@ -220,6 +270,9 @@ def read(name: object, lib: Optional[str] = None) -> Optional[dict]:
     if rec is None or rec.get("schema") != SCHEMA or rec.get("name") != n or rec.get("status") not in STATUSES \
             or not isinstance(rec.get("versions"), list) or not isinstance(rec.get("version"), int):
         return None
+    got = [e.get("version") for e in rec["versions"] if isinstance(e, dict) and isinstance(e.get("sha"), str)]
+    if got != list(range(1, len(rec["versions"]) + 1)) or rec["version"] != len(got) or not got:
+        return None      # versions 1..n, each with its hash, and the newest is n: anything else is a damaged record
     return rec
 
 
@@ -232,7 +285,12 @@ def text(name: object, version: Optional[int] = None, lib: Optional[str] = None)
     """The stored SKILL.md of a version (the newest by default), or None when it is missing or no longer has the sha256 the
     record holds: a version's text never changes, so a changed file is not that version."""
     rec = read(name, lib)
-    e = _entry(rec, version) if rec else None
+    return _text_of(rec, version, lib) if rec else None
+
+
+def _text_of(rec: dict, version: Optional[int], lib: Optional[str]) -> Optional[str]:
+    """The stored text of a version of THIS record (it is never read again, so the version, its hash and its text agree)."""
+    e = _entry(rec, version)
     if e is None:
         return None
     try:
@@ -249,7 +307,7 @@ def handout(name: object, lib: Optional[str] = None) -> Optional[dict]:
     rec = read(name, lib)
     if rec is None or rec["status"] == DROPPED:
         return None
-    s = text(rec["name"], None, lib)
+    s = _text_of(rec, None, lib)      # one read of the record: status, version and text agree
     if s is None:
         return None
     meta, body = parse(s)
@@ -286,7 +344,25 @@ def ready(rec: dict, lib: Optional[str] = None, cfg: Optional[dict] = None) -> b
     """A provisional skill that has been used enough, and passed once, to be worth a promotion test."""
     c = counts(rec, lib)
     need = int(((cfg or settings(lib)).get("promotion") or {}).get("ready_after_uses", 2))
-    return rec["status"] == PROVISIONAL and c["used"] >= need and c["passed"] >= 1
+    return rec["status"] == PROVISIONAL and c["used"] >= need and c["passed"] >= 1 and find_replay(rec, lib) is not None
+
+
+def find_replay(rec: dict, lib: Optional[str] = None) -> Optional[dict]:
+    """The newest runnable replay of a use of the skill's present trial (a passed use before a failed one), or None: without one there
+    is no workflow to build again, so no test."""
+    since = rec.get("since") if isinstance(rec.get("since"), int) else 1
+    mine = [u for u in uses(rec["name"], lib) if u.get("replay") and isinstance(u.get("version"), int) and u["version"] >= since]
+    for u in sorted(mine, key=lambda u: (u.get("passed") is True, u.get("at") or 0), reverse=True):
+        r = read_replay(u["replay"], lib)
+        if r is not None and runnable(r):
+            return r
+    return None
+
+
+def runnable(replay: dict) -> bool:
+    """A replay a test can build again: the folder as it stood was kept whole, and its builder had tools."""
+    tools = replay.get("tools")
+    return replay.get("snapshot") is True and replay.get("before") is not None and isinstance(tools, dict) and bool(tools.get("tools"))
 
 
 def view(name: object, lib: Optional[str] = None, cfg: Optional[dict] = None) -> Optional[dict]:
@@ -344,7 +420,8 @@ def save(name: object, description: object, body: object, source: Optional[dict]
     """Take a text into the library. It must pass the lint (else {"ok": False, "faults"} and nothing is written). A skill that
     already covers it (`into`, else `similar`) gets it as its next version while it is provisional or dropped (a dropped one is
     on trial again from that version); a proven one is kept as it is and named, for its text won a test. Otherwise it is a new
-    provisional skill, version 1. Returns {"ok", "name", "version", "status", "new", "kept"}."""
+    provisional skill, version 1. The record is read and written under the skill's lock. Returns {"ok", "name", "version",
+    "status", "new", "kept"}."""
     cfg = cfg or settings(lib)
     nm = slug(name) or ""
     desc = " ".join(str(description or "").split())
@@ -352,7 +429,13 @@ def save(name: object, description: object, body: object, source: Optional[dict]
     if faults:
         return {"ok": False, "faults": faults}
     target = slug(into) if into else similar(nm, desc, lib, cfg)
-    rec = read(target, lib) if target else None
+    with _locked(target or nm, lib):
+        return _save_locked(target or nm, nm, desc, body, source, made_by, lib, now)
+
+
+def _save_locked(target: str, nm: str, desc: str, body: object, source: Optional[dict], made_by: Optional[dict], lib: Optional[str],
+                 now: Optional[float]) -> dict:
+    rec = read(target, lib)
     stamp = int(now if now is not None else time.time())
     entry = {"source": dict(source or {}), "made_by": dict(made_by) if made_by else None, "at": stamp}
     if rec is not None:
@@ -369,13 +452,14 @@ def save(name: object, description: object, body: object, source: Optional[dict]
             rec.update(status=PROVISIONAL, since=v, why=None, test=None)
         _save_rec(rec, lib)
         return {"ok": True, "name": rec["name"], "version": v, "status": rec["status"], "new": False, "kept": False}
-    s = render(nm, desc, str(body))
-    os.makedirs(os.path.join(root(lib), nm), exist_ok=True)
-    v = _write_version(nm, 1, s, lib)
-    rec = {"schema": SCHEMA, "name": nm, "description": desc, "status": PROVISIONAL, "version": v, "since": v,
+    if os.path.isfile(os.path.join(root(lib), target, "skill.json")):
+        return {"ok": False, "faults": [f"S9: the record of {target} is damaged, so nothing was written to it"]}
+    s = render(target, desc, str(body))
+    v = _write_version(target, 1, s, lib)
+    rec = {"schema": SCHEMA, "name": target, "description": desc, "status": PROVISIONAL, "version": v, "since": v,
            "versions": [{"version": v, "sha": sha_of(s), **entry}], "test": None, "why": None}
     _save_rec(rec, lib)
-    return {"ok": True, "name": nm, "version": v, "status": PROVISIONAL, "new": True, "kept": False}
+    return {"ok": True, "name": target, "version": v, "status": PROVISIONAL, "new": True, "kept": False}
 
 
 def _write_version(name: str, v: int, s: str, lib: Optional[str]) -> int:
@@ -396,50 +480,67 @@ def record_use(name: object, version: int, passed: bool, run: Optional[str] = No
                cfg: Optional[dict] = None, now: Optional[float] = None, replay: Optional[str] = None) -> Optional[str]:
     """One use of a version, appended to the skill's uses.jsonl. A provisional skill that has now failed `drop_after_fails`
     uses of its present trial without one pass is dropped. Returns its status, or None when the skill or the version is not there."""
-    rec = read(name, lib)
-    if rec is None or _entry(rec, version) is None:
+    n = slug(name)
+    if not n or read(n, lib) is None:
         return None
-    row = {"at": int(now if now is not None else time.time()), "version": version, "passed": passed is True, "run": run,
-           "workflow": workflow, "cost": cost, "attempts": attempts, "notes": [str(x) for x in notes or ()],
-           **({"replay": replay} if replay else {})}
-    with open(os.path.join(root(lib), rec["name"], "uses.jsonl"), "a", encoding="utf-8", newline="\n") as f:
-        f.write(json.dumps(row, ensure_ascii=False) + "\n")
-    if rec["status"] == PROVISIONAL:
-        c, limit = counts(rec, lib), int((cfg or settings(lib)).get("drop_after_fails", 3))
-        if c["passed"] == 0 and c["failed"] >= limit:
-            drop(rec["name"], f"it failed {c['failed']} uses and passed none", lib=lib)
-            return DROPPED
-    return rec["status"]
+    with _locked(n, lib):
+        rec = read(n, lib)
+        if rec is None or _entry(rec, version) is None:
+            return None
+        row = {"at": int(now if now is not None else time.time()), "version": version, "passed": passed is True, "run": run,
+               "workflow": workflow, "cost": cost, "attempts": attempts, "notes": [str(x) for x in notes or ()],
+               **({"replay": replay} if replay else {})}
+        with open(os.path.join(root(lib), rec["name"], "uses.jsonl"), "a", encoding="utf-8", newline="\n") as f:
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+        if rec["status"] == PROVISIONAL:
+            c, limit = counts(rec, lib), int((cfg or settings(lib)).get("drop_after_fails", 3))
+            if c["passed"] == 0 and c["failed"] >= limit:
+                drop(rec["name"], f"it failed {c['failed']} uses and passed none", lib=lib)
+                return DROPPED
+        return rec["status"]
 
 
 def note_rewrite(name: object, version: int, lib: Optional[str] = None) -> None:
     """Remember that a correction of this version from its builder's notes was tried, so a correction the lint refused is not asked
     for again at every pick. The record's own fields stay as they are."""
-    rec = read(name, lib)
-    if rec is not None and rec.get("rewrite_tried") != version:
-        rec["rewrite_tried"] = version
-        _save_rec(rec, lib)
+    n = slug(name)
+    if not n or read(n, lib) is None:
+        return
+    with _locked(n, lib):
+        rec = read(n, lib)
+        if rec is not None and rec.get("rewrite_tried") != version:
+            rec["rewrite_tried"] = version
+            _save_rec(rec, lib)
 
 
 def promote(name: object, test: dict, lib: Optional[str] = None) -> bool:
     """A provisional skill becomes proven, on a test of its newest version that the skill won. Anything else: False, nothing changes."""
-    rec = read(name, lib)
-    if rec is None or rec["status"] != PROVISIONAL or not isinstance(test, dict) or test.get("winner") != "skill" \
-            or test.get("version") != rec["version"]:
+    n = slug(name)
+    if not n or read(n, lib) is None:
         return False
-    rec.update(status=PROVEN, test=dict(test), why=None)
-    _save_rec(rec, lib)
-    return True
+    with _locked(n, lib):
+        rec = read(n, lib)
+        if rec is None or rec["status"] != PROVISIONAL or not isinstance(test, dict) or test.get("winner") != "skill" \
+                or test.get("version") != rec["version"]:
+            return False
+        rec.update(status=PROVEN, test=dict(test), why=None)
+        _save_rec(rec, lib)
+        return True
 
 
-def drop(name: object, why: str, test: Optional[dict] = None, lib: Optional[str] = None) -> bool:
-    """A skill leaves every index and every brief. Its files stay, for the record."""
-    rec = read(name, lib)
-    if rec is None or rec["status"] == DROPPED:
+def drop(name: object, why: str, test: Optional[dict] = None, lib: Optional[str] = None, version: Optional[int] = None) -> bool:
+    """A skill leaves every index and every brief. Its files stay, for the record. With `version`, only while that is still its newest
+    version (a test's result never drops a version it did not test)."""
+    n = slug(name)
+    if not n or read(n, lib) is None:
         return False
-    rec.update(status=DROPPED, why=str(why)[:300], **({"test": dict(test)} if test else {}))
-    _save_rec(rec, lib)
-    return True
+    with _locked(n, lib):
+        rec = read(n, lib)
+        if rec is None or rec["status"] == DROPPED or (version is not None and rec["version"] != version):
+            return False
+        rec.update(status=DROPPED, why=str(why)[:300], **({"test": dict(test)} if test else {}))
+        _save_rec(rec, lib)
+        return True
 
 
 # ---- replays: what a promotion test needs to build a workflow again
@@ -450,25 +551,35 @@ def _replay_dir(rid: str, lib: Optional[str]) -> str:
 
 def save_replay(rid: object, replay: dict, folder: Optional[str] = None, lib: Optional[str] = None, cfg: Optional[dict] = None) -> Optional[str]:
     """Keep what a workflow's builder was asked, as it was before its skills, so a promotion test can ask it again with and
-    without a skill: `_replays/<id>/replay.json`, and `before/`, a copy of the builder's folder as it stood (plain files only,
-    no link, none of the folders `snapshot_skip` names; left out whole when it is over the size or file limit, and the replay
-    says so). The oldest replays beyond `keep_replays` are removed. Returns the id, or None when it has no usable name."""
-    rid = slug(rid)
-    if not rid:
+    without a skill: `_replays/<id>-<n>/replay.json`, and `before/`, a copy of the builder's folder as it stood (plain files only,
+    no link, none of the folders `snapshot_skip` names and no secret file by its name). A replay is never written over: each build
+    gets its own number. `snapshot` says what was kept: true (the folder, whole; an empty folder is an empty copy), "too_big" (over
+    the size or file limit: nothing kept) or "none" (no folder). The oldest replays beyond `keep_replays` are removed. Returns the
+    id, or None when it has no usable name."""
+    base_id = slug(rid)
+    if not base_id:
         return None
     c = (cfg or settings(lib)).get("promotion") or {}
+    os.makedirs(os.path.join(root(lib), "_replays"), exist_ok=True)
+    n = 1
+    while True:      # mkdir is the claim: two builds never share a replay
+        rid = f"{base_id}-{n}"
+        try:
+            os.mkdir(_replay_dir(rid, lib))
+            break
+        except FileExistsError:
+            n += 1
     d = _replay_dir(rid, lib)
-    if os.path.isdir(d):
-        _rmtree(d)
-    os.makedirs(d)
     files = _snapshot_files(folder, c) if folder and os.path.isdir(folder) else None
+    state = True if files is not None else ("too_big" if folder and os.path.isdir(folder) else "none")
+    os.makedirs(os.path.join(d, "before"), exist_ok=True) if files is not None else None
     if files is not None:
         for rel in files:
             dst = os.path.join(d, "before", rel)
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             with open(os.path.join(folder, rel), "rb") as a, open(dst, "wb") as b:
                 b.write(a.read())
-    _write(os.path.join(d, "replay.json"), json.dumps({**replay, "snapshot": files is not None, "at": int(time.time())}, ensure_ascii=False) + "\n")
+    _write(os.path.join(d, "replay.json"), json.dumps({**replay, "snapshot": state, "at": int(time.time())}, ensure_ascii=False) + "\n")
     keep = int(c.get("keep_replays", 20))
     base = os.path.join(root(lib), "_replays")
     old = sorted((n for n in os.listdir(base) if os.path.isfile(os.path.join(base, n, "replay.json"))),
@@ -481,13 +592,14 @@ def save_replay(rid: object, replay: dict, folder: Optional[str] = None, lib: Op
 
 def _snapshot_files(folder: str, c: dict) -> Optional[List[str]]:
     """The plain files of a folder, relative to it, or None when it is over `snapshot_max_files` or `snapshot_max_bytes`."""
+    from .artifact_store import SECRET_NAMES
     skip, out, size = set(c.get("snapshot_skip") or ()), [], 0
     for base, dirs, files in os.walk(folder, followlinks=False):
         dirs[:] = sorted(x for x in dirs if x not in skip and not os.path.islink(os.path.join(base, x)))
         for n in sorted(files):
             p = os.path.join(base, n)
-            if os.path.islink(p) or not os.path.isfile(p):
-                continue
+            if os.path.islink(p) or not os.path.isfile(p) or any(fnmatch.fnmatch(n.lower(), pat) for pat in SECRET_NAMES):
+                continue      # a link, or a key, token or credentials file by its name: never copied
             size += os.path.getsize(p)
             out.append(os.path.relpath(p, folder))
             if len(out) > int(c.get("snapshot_max_files", 400)) or size > int(c.get("snapshot_max_bytes", 2000000)):
@@ -508,7 +620,7 @@ def read_replay(rid: object, lib: Optional[str] = None) -> Optional[dict]:
     if rec is None or not isinstance(rec.get("task"), str):
         return None
     before = os.path.join(d, "before")
-    return {**rec, "id": rid, "before": before if rec.get("snapshot") and os.path.isdir(before) else None}
+    return {**rec, "id": rid, "before": before if rec.get("snapshot") is True and os.path.isdir(before) else None}
 
 
 # ---- the internet sources: text only
@@ -593,9 +705,10 @@ def candidates(lib: Optional[str] = None, cfg: Optional[dict] = None, problems: 
         for ref, body in found:
             meta, _ = parse(body)
             n = slug(meta.get("name") or os.path.basename(os.path.dirname(ref)))
-            if n and n not in have and meta.get("description"):
-                have.add(n)
-                out.append({"source": sid, "name": n, "description": " ".join(meta["description"].split())[:1024], "ref": ref,
+            desc = " ".join(str(meta.get("description") or "").split())[:1024]
+            if n and n not in have and desc and not _clean(n + "\n" + desc) and not _HIDDEN.search(desc) and not _COMMENT.search(desc):
+                have.add(n)      # only a name and description that pass the cleaning check are ever shown to the planner
+                out.append({"source": sid, "name": n, "description": desc, "ref": ref,
                             "commit": src.get("commit") if kind == "git" else None, "_text": body})
     return out[:int(cfg.get("sources_max_candidates", 30))]
 
@@ -633,6 +746,16 @@ def assign_task(workflows: Sequence[dict], idx: Sequence[dict], cands: Sequence[
             f"the need. At most {int(cfg.get('max_per_workflow', 2))} needs for one workflow."
             f"\nWORKFLOWS: {json.dumps(list(workflows), ensure_ascii=False)}"
             f"\nLIBRARY (the skills this computer has; provisional = on trial, proven = tested): {json.dumps(list(idx), ensure_ascii=False)}"
+            f"\nSOURCES (skills of the listed internet sources, not yet in the library): {json.dumps(shown, ensure_ascii=False)}")
+
+
+def source_task(rows: Sequence[dict], cands: Sequence[dict], cfg: dict) -> str:
+    """Adaptation's task for the needs no library skill covers: name, for each, the one skill of the listed sources that gives it."""
+    shown = [{k: c[k] for k in ("source", "name", "description")} for c in cands]
+    return ("SKILLS FROM SOURCES: no skill of the library covers the needs below. For each need, name the one skill from SOURCES that "
+            "gives it, decided from that skill's own description. A skill that only half fits is not named: write null, and a skill is "
+            "written for the need. Keep each need's words as they are."
+            f"\nOPEN NEEDS: {json.dumps(list(rows), ensure_ascii=False)}"
             f"\nSOURCES (skills of the listed internet sources, not yet in the library): {json.dumps(shown, ensure_ascii=False)}")
 
 

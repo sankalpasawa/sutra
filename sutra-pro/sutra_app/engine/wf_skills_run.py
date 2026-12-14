@@ -85,16 +85,14 @@ def _assign(run: Any, registered: List[dict]) -> None:
     wfs = [w for w in registered if isinstance(w, dict) and eligible(run, w)]
     if not wfs:
         return
-    cfg, problems = S.settings(), []  # type: dict, List[str]
-    idx, cands = S.index(cfg=cfg), S.candidates(cfg=cfg, problems=problems)
-    for p in problems:
-        _warn(run, p + ".")
-    draft = cfg.get("draft") or {}
-    if not idx and not cands and not draft.get("enabled"):
+    cfg = S.settings()
+    idx, draft = S.index(cfg=cfg), cfg.get("draft") or {}
+    if not idx and not cfg.get("sources") and not draft.get("enabled"):
         return      # nothing to offer and nothing may be written: no call
-    reply = run.call("adaptation", S.ASSIGN_FMT, S.assign_task([_view(w) for w in wfs], idx, cands, cfg),
+    reply = run.call("adaptation", S.ASSIGN_FMT, S.assign_task([_view(w) for w in wfs], idx, [], cfg),
                      _mock(run, "assign", NO_SKILL), max_tokens=3000)
-    got = S.read_assignment(reply, [w["id"] for w in wfs], idx, cands, cfg)
+    got = S.read_assignment(reply, [w["id"] for w in wfs], idx, [], cfg)
+    cands = _from_sources(run, wfs, got, cfg)      # only for the needs the library left open, and only when a source is listed
     by_name, left, lines = {c["name"]: c for c in cands}, int(draft.get("max_per_batch", 0)) if draft.get("enabled") else 0, []
     for w in wfs:
         made_by = {"run": _run_id(run), "workflow": w["id"]}
@@ -127,6 +125,32 @@ def _assign(run: Any, registered: List[dict]) -> None:
                      + (f"; {len(unmet)} need(s) left without a skill" if unmet else ""))
     if lines:
         run.post("system", "Skills for the new workflows. " + " ".join(x + "." for x in lines))
+
+
+def _from_sources(run: Any, wfs: List[dict], got: Dict[str, List[dict]], cfg: dict) -> List[dict]:
+    """The needs no library skill covers, offered against the listed sources' skills in a second call: the sources are read only now,
+    when a need is open and a source is listed. `got` is changed in place: an open need the reply covers names the source's skill.
+    Returns the candidates that were offered."""
+    open_rows = [{"id": w["id"], "name": w.get("name"), "needs": [n["need"] for n in got.get(w["id"]) or [] if n["skill"] is None]} for w in wfs]
+    open_rows = [r for r in open_rows if r["needs"]]
+    if not open_rows or not cfg.get("sources"):
+        return []
+    problems = []  # type: List[str]
+    cands = S.candidates(cfg=cfg, problems=problems)
+    for p in problems:
+        _warn(run, p + ".")
+    if not cands:
+        return []
+    reply = run.call("adaptation", S.ASSIGN_FMT, S.source_task(open_rows, cands, cfg), _mock(run, "sources", NO_SKILL), max_tokens=3000)
+    picked = S.read_assignment(reply, [r["id"] for r in open_rows], [], cands, cfg)
+    for r in open_rows:
+        found = {n["need"]: n for n in picked.get(r["id"]) or [] if n["skill"]}
+        rows = got[r["id"]]
+        for k, n in enumerate(rows):
+            if n["skill"] is None and found:
+                hit = found.pop(n["need"], None) or found.pop(next(iter(found)))
+                rows[k] = {"need": n["need"], "skill": hit["skill"], "from": "source"}
+    return cands
 
 
 def _draft(run: Any, w: dict, need: str, cfg: dict, made_by: dict) -> Optional[str]:
@@ -187,11 +211,13 @@ def _brief(run: Any, w: dict, task: str, tools: Optional[dict]) -> str:
             items.append(h)
         elif isinstance(g, dict):
             g["given"] = False
-    if items:      # what a promotion test needs to build this workflow again with and without a skill: the task before its skills
+    rec["replay"] = None
+    if items and tools and tools.get("tools"):      # a builder with tools: what a promotion test needs to build it again, its task before its skills
         rec["replay"] = S.save_replay(f"{_run_id(run)}-{w['id']}", {
-            "task": task, "tools": {k: tools[k] for k in ("tools", "allow", "usd", "log_chars") if k in tools} if tools else None,
+            "task": task, "tools": {k: tools[k] for k in ("tools", "allow", "usd", "log_chars") if k in tools},
             "checks": [c for a in w.get("atoms") or [] if isinstance(a, dict) for c in a.get("verification") or []],
-            "workflow": _view(w)}, (tools or {}).get("cwd"))
+            "workflow": _view(w)}, tools.get("cwd"))      # a plain build (no tools) keeps none: no test can build it again
+    rec["calls_at_brief"] = int(w.get("calls_used") or 0)      # a use counts only when a builder call read this brief (not a reused build)
     _save(run, w["id"], rec)
     return task + S.brief_block(items)
 
@@ -206,8 +232,8 @@ def settle(run: Any, w: dict, meta: object, ok: bool, attempts: int = 0) -> None
 def _settle(run: Any, w: dict, meta: object, ok: bool, attempts: int) -> None:
     rec = record(run, w["id"])
     given = [g for g in (rec or {}).get("skills") or [] if isinstance(g, dict) and g.get("given") is True]
-    if not given:
-        return
+    if not given or int(w.get("calls_used") or 0) <= int(rec.get("calls_at_brief") or 0):
+        return      # no builder call read the skills (a reused build passed on its own files): no use to record
     cfg = S.settings()
     notes = S.read_notes(meta, [g["name"] for g in given], cfg)
     used = []

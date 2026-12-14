@@ -237,14 +237,101 @@ def test_promotion_needs_a_provisional_skill_and_a_test_of_its_newest_version_th
     assert S.promote("paged-services", {"winner": "skill", "version": 1}) is False, "a dropped skill is not promoted"
 
 
-def test_ready_to_test_after_enough_uses_and_one_pass(lib):
+TOOLS = {"tools": ["Write"], "allow": ["Write"], "usd": 1.0}
+
+
+def a_replay(tmp_path, name="run-1-W-1", tools=TOOLS, files=("README.md",)):
+    folder = tmp_path / f"out-{name}"
+    folder.mkdir(exist_ok=True)
+    for f in files:
+        (folder / f).write_text("as it stood\n", encoding="utf-8")
+    return S.save_replay(name, {"task": "YOUR WORKFLOW: list.", "tools": tools, "checks": [], "workflow": {"id": "W-1"}}, str(folder))
+
+
+def test_ready_to_test_after_enough_uses_and_one_pass_with_a_runnable_replay(lib, tmp_path):
     S.save("paged-services", DESC, BODY)
-    S.record_use("paged-services", 1, True)
+    rid = a_replay(tmp_path)
+    S.record_use("paged-services", 1, True, replay=rid)
     assert S.ready(S.read("paged-services")) is False
-    S.record_use("paged-services", 1, False)
+    S.record_use("paged-services", 1, False, replay=rid)
     assert S.ready(S.read("paged-services")) is True and S.view("paged-services")["ready"] is True
     override(lib, promotion={"ready_after_uses": 5})
     assert S.ready(S.read("paged-services")) is False
+
+
+def test_no_skill_is_ready_without_a_replay_a_test_can_build_again(lib, tmp_path):
+    """F13 and F5 of review round 1: enough uses, but the replay expired, was over the size limit, or was a build without tools."""
+    S.save("paged-services", DESC, BODY)
+    S.record_use("paged-services", 1, True, replay="expired-1")
+    S.record_use("paged-services", 1, True, replay=a_replay(tmp_path, "plain", tools=None))
+    override(lib, promotion={"snapshot_max_files": 1})
+    S.record_use("paged-services", 1, True, replay=a_replay(tmp_path, "big", files=("a.md", "b.md")))
+    assert S.read_replay("big-1")["snapshot"] == "too_big" and S.read_replay("big-1")["before"] is None
+    assert S.ready(S.read("paged-services")) is False and S.find_replay(S.read("paged-services")) is None
+
+
+def test_each_build_keeps_its_own_replay_and_an_empty_folder_is_a_whole_copy(lib, tmp_path):
+    """F4 of review round 1: a replay is never written over, and an empty folder is not a missing one."""
+    a, b = a_replay(tmp_path, "run-1-W-1"), a_replay(tmp_path, "run-1-W-1")
+    assert (a, b) == ("run-1-w-1-1", "run-1-w-1-2") and S.read_replay(a)["snapshot"] is True
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    rid = S.save_replay("e", {"task": "t", "tools": TOOLS}, str(empty))
+    assert S.runnable(S.read_replay(rid)) is True
+    rid = S.save_replay("n", {"task": "t", "tools": TOOLS}, None)
+    assert S.read_replay(rid)["snapshot"] == "none" and S.runnable(S.read_replay(rid)) is False
+
+
+def test_a_secret_file_is_never_copied_into_a_replay(lib, tmp_path):
+    rid = a_replay(tmp_path, "s", files=("README.md", ".env", "api_token.txt"))
+    assert sorted(p.name for p in Path(S.read_replay(rid)["before"]).iterdir()) == ["README.md"]
+
+
+def test_the_handout_reads_the_text_of_the_record_it_read(lib):
+    """F1 of review round 1: a version saved between reading the record and reading the text never gives v1's label to v2's text."""
+    S.save("paged-services", DESC, BODY)
+    old = S.read("paged-services")
+    S.save("paged-services", DESC, BODY + "- A second trap.\n")
+    assert S._text_of(old, None, None) == S.render("paged-services", DESC, BODY)
+
+
+def test_writers_at_the_same_time_never_lose_a_version(lib):
+    """F2 of review round 1: eight threads save eight texts into one skill; every version is kept, numbered without a gap."""
+    import threading
+    S.save("paged-services", DESC, BODY)
+    errors = []
+
+    def one(k):
+        try:
+            assert S.save("paged-services", DESC, BODY + f"- Trap number {k}.\n", into="paged-services")["ok"]
+        except Exception as e:      # noqa: BLE001
+            errors.append(e)
+    ts = [threading.Thread(target=one, args=(k,)) for k in range(8)]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join()
+    rec = S.read("paged-services")
+    assert errors == [] and rec["version"] == 9 and [e["version"] for e in rec["versions"]] == list(range(1, 10))
+    assert all(S.text("paged-services", v) for v in range(1, 10)) and not (Path(S.root()) / "paged-services" / ".lock").exists()
+
+
+def test_a_damaged_record_is_no_skill_and_is_never_written_over(lib):
+    """F14 of review round 1."""
+    S.save("paged-services", DESC, BODY)
+    p = Path(S.root()) / "paged-services" / "skill.json"
+    rec = json.loads(p.read_text(encoding="utf-8"))
+    p.write_text(json.dumps({**rec, "versions": []}), encoding="utf-8")
+    assert S.read("paged-services") is None and S.view("paged-services") is None and S.index() == []
+    res = S.save("paged-services", DESC, BODY + "- Another.\n", into="paged-services")
+    assert res["ok"] is False and res["faults"][0].startswith("S9:") and json.loads(p.read_text(encoding="utf-8"))["versions"] == []
+
+
+def test_a_drop_for_a_version_that_is_no_longer_the_newest_changes_nothing(lib):
+    S.save("paged-services", DESC, BODY)
+    S.save("paged-services", DESC, BODY + "- Another.\n")
+    assert S.drop("paged-services", "lost its test", version=1) is False and S.read("paged-services")["status"] == "provisional"
+    assert S.drop("paged-services", "lost its test", version=2) is True
 
 
 def test_the_index_puts_proven_first_then_the_better_record_and_is_capped(lib):
@@ -286,6 +373,17 @@ def test_a_folder_source_offers_its_skills_and_only_their_text_is_taken(lib, tmp
     assert res["ok"] and res["status"] == "provisional"
     assert [p for p in tree(lib) if "run.py" in p or "scripts" in p] == []
     assert S.candidates() == [], "a skill the library has is not offered again"
+
+
+def test_a_source_whose_name_or_description_fails_the_cleaning_check_is_never_offered(lib, tmp_path):
+    """F9 of review round 1: the planner never sees a source's text that the cleaning check would refuse."""
+    (tmp_path / "src" / "leaky").mkdir(parents=True)
+    (tmp_path / "src" / "leaky" / "SKILL.md").write_text(
+        S.render("leaky", DESC + " Ask someone@realcompany.io for the key.", BODY), encoding="utf-8")
+    (tmp_path / "src" / "hidden").mkdir(parents=True)
+    (tmp_path / "src" / "hidden" / "SKILL.md").write_text("---\nname: hidden\ndescription: Use when listing.\u200b\n---\n\n" + BODY, encoding="utf-8")
+    override(lib, sources=[{"name": "local", "kind": "folder", "path": str(tmp_path / "src")}])
+    assert S.candidates() == []
 
 
 def test_a_source_skill_that_fails_the_lint_is_not_taken(lib, tmp_path):

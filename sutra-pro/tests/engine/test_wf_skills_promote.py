@@ -162,9 +162,13 @@ def test_the_rule_of_one_trial_and_of_the_whole_test():
     c = lambda failed: {"passed": 0, "failed": failed, "not_run": 0}      # noqa: E731
     assert P.decide(c(0), c(1), "baseline") == "skill" and P.decide(c(2), c(1), "skill") == "baseline"
     assert P.decide(c(1), c(1), "skill") == "skill" and P.decide(c(1), c(1), "baseline") == "baseline"
-    assert P.decide(c(0), c(0), None) == "tie" and P.decide(c(0), c(0), "A") == "tie"
+    assert P.decide(c(0), c(0), "same") == "tie"
+    assert P.decide(c(0), c(0), None) == "incomplete" and P.decide(c(0), c(0), "A") == "incomplete", "no usable answer is no result"
+    skipped = {"passed": 1, "failed": 0, "not_run": 2}
+    assert P.decide(skipped, {"passed": 2, "failed": 1, "not_run": 0}, "baseline") == "baseline", "checks decide only when both ran the same ones"
     assert P.overall(["skill", "tie", "baseline"]) == "tie" and P.overall(["skill", "tie"]) == "skill"
-    assert P.overall(["baseline", "baseline", "skill"]) == "baseline" and P.overall([]) == "tie"
+    assert P.overall(["baseline", "baseline", "skill"]) == "baseline" and P.overall([]) == "incomplete"
+    assert P.overall(["skill", "incomplete"]) == "incomplete"
 
 
 def test_only_the_checks_code_can_run_on_a_bare_folder_count(tmp_path):
@@ -227,3 +231,55 @@ def test_only_the_newest_tests_folders_are_kept(used, lib):
         P.promote("paged-services", build=builder("both"), judge=judge_for(None), rng=random.Random(n), now=5000 + n, log=lambda s: None)
     kept = sorted(p.name for p in (Path(S.root()) / "_tests").iterdir())
     assert kept == ["paged-services-v1-5002", "paged-services-v1-5003"]
+
+
+
+@pytest.mark.parametrize("answer", [{}, {"better": "maybe"}, None, "boom"])
+def test_a_judge_that_gives_no_usable_answer_changes_nothing(used, answer):
+    """F7 of review round 1: equal checks and an empty, unknown or failed answer: the test is incomplete and the skill stays on trial."""
+    def judge(task):
+        if answer == "boom":
+            raise RuntimeError("the call failed")
+        return answer
+    res = run(builder("both"), judge)
+    assert (res["winner"], res["status"], res["applied"]) == ("incomplete", "provisional", False) and S.read("paged-services")["test"] is None
+
+
+def test_a_result_is_never_applied_to_a_version_that_was_not_tested(used):
+    """F6 of review round 1: a new version arrives while v1 is tested; v1 loses; v2 stays on trial."""
+    def build(task, folder, tools, root):
+        if not S.read("paged-services")["version"] == 2:
+            S.save("paged-services", DESC, BODY + "- A newer trap.\n")
+        return builder("baseline")(task, folder, tools, root)
+    res = run(build, judge_for("baseline"))
+    assert res["winner"] == "baseline" and res["applied"] is False and "changed while it was tested" in res["stale"]
+    rec = S.read("paged-services")
+    assert (rec["version"], rec["status"]) == (2, "provisional")
+
+
+def test_the_judge_reads_only_what_each_build_wrote_and_never_a_secret(used, lib):
+    """F10 of review round 1: a file the build did not change is not sent; a file with a secret is held back."""
+    replay = S.read_replay(used)
+    Path(replay["before"], "private-notes.md").write_text("PRIVATE-MARKER that no build touched\n", encoding="utf-8")
+    tasks = []
+
+    def build(task, folder, tools, root):
+        builder("both")(task, folder, tools, root)
+        Path(folder, "leak.md").write_text("- write to someone@realcompany.io\n", encoding="utf-8")
+    run(build, judge_for(None, tasks))
+    assert tasks and all("PRIVATE-MARKER" not in t and "README.md" not in t for t in tasks)
+    assert all("someone@realcompany.io" not in t and "leak.md ---\n(held back" in t for t in tasks)
+    assert all("notes/list.md" in t for t in tasks)
+
+
+def test_no_test_runs_on_a_replay_that_is_not_whole(lib, tmp_path):
+    """F4 of review round 1: a replay whose folder was over the size limit is never built again."""
+    S.save("paged-services", DESC, BODY)
+    (Path(S.root()) / "settings.json").write_text(json.dumps({"promotion": {"snapshot_max_files": 0}}), encoding="utf-8")
+    folder = tmp_path / "big"
+    folder.mkdir()
+    (folder / "a.md").write_text("x", encoding="utf-8")
+    rid = S.save_replay("big", {"task": "t", "tools": {"tools": ["Write"]}}, str(folder))
+    S.record_use("paged-services", 1, True, replay=rid)
+    res = P.promote("paged-services", build=lambda *a: 1 / 0, judge=lambda *a: 1 / 0, log=lambda s: None)
+    assert res["ok"] is False and "kept whole" in res["why"]

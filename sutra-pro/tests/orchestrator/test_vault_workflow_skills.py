@@ -21,7 +21,10 @@ def test_a_workflow_skill_is_listed_with_its_status_and_its_record(lib):  # noqa
     client, data, _ = lib
     store = str(Path(data) / "library")
     wf_skills.save("paged-services", DESC, BODY, source={"kind": "written", "need": "paging"}, made_by=MADE, lib=store, now=1796119200)
-    wf_skills.record_use("paged-services", 1, True, run=MADE["run"], workflow="W-2", lib=store)
+    before = Path(data) / "replay-folder"
+    before.mkdir()
+    rid = wf_skills.save_replay("r", {"task": "t", "tools": {"tools": ["Write"]}}, str(before), lib=store)
+    wf_skills.record_use("paged-services", 1, True, run=MADE["run"], workflow="W-2", lib=store, replay=rid)
     wf_skills.record_use("paged-services", 1, False, run="j2-20261202-100000-2", workflow="W-1", lib=store)
     answer = skills(client)
     item, = answer["items"]

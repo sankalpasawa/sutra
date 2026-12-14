@@ -101,7 +101,7 @@ def test_a_library_skill_goes_into_the_brief_and_its_use_is_recorded(j2ft, tmp_p
     rec = json.loads((Path(run.dir) / "workflow_skills" / "W-1.json").read_text(encoding="utf-8"))
     assert rec["skills"][0]["given"] is True and rec["uses"][0]["passed"] is True
     replay = wf_skills.read_replay(rec["replay"])
-    assert use["replay"] == rec["replay"] == "j2-20261214-120000-5c11-w-1"
+    assert use["replay"] == rec["replay"] == "j2-20261214-120000-5c11-w-1-1"
     assert replay["task"] in prompts[0] and "SKILLS FOR YOUR WORKFLOW" not in replay["task"], "the task as it was before its skills"
     assert replay["checks"] == w["atoms"][0]["verification"] and replay["tools"]["tools"] and replay["snapshot"] is True
 
@@ -148,9 +148,10 @@ def test_a_source_skill_is_taken_as_text_only(j2ft, tmp_path, monkeypatch, on):
     os.makedirs(wf_skills.root())
     (Path(wf_skills.root()) / "settings.json").write_text(json.dumps(
         {"sources": [{"name": "local", "kind": "folder", "path": str(tmp_path / "source")}]}), encoding="utf-8")
-    run, w, prompts, asked = a_run(j2ft, tmp_path, monkeypatch, adaptation={"assign": pick("paged-services")})
+    run, w, prompts, asked = a_run(j2ft, tmp_path, monkeypatch, adaptation={"assign": [pick("paged-services"), pick("paged-services")]})
     wf_skills_run.assign(run, [w])
-    assert '"source": "local"' in asked[0][1], "the candidate is offered under SOURCES"
+    assert '"source": "local"' not in asked[0][1] and '"source": "local"' in asked[1][1], "the sources come second, for the open needs only"
+    assert "OPEN NEEDS" in asked[1][1]
     rec = wf_skills.read("paged-services")
     assert rec["status"] == "provisional" and rec["versions"][0]["source"] == {"kind": "internet", "source": "local",
                                                                                "ref": "paged-services/SKILL.md", "commit": None}
@@ -249,3 +250,36 @@ def test_a_correction_the_lint_refuses_is_asked_for_once_not_at_every_pick(j2ft,
     assert w["how"]["skills"] == ["paged-services v1 (provisional)"], "the skill is still given, as it was"
     wf_skills_run.assign(run, [w])
     assert [f for f, _ in asked] == [wf_skills.ASSIGN_FMT, wf_skills.REWRITE_FMT, wf_skills.ASSIGN_FMT], "no second correction of the same version"
+
+
+def test_the_sources_are_not_read_when_the_library_covers_every_need(j2ft, tmp_path, monkeypatch, on):
+    """F11 of review round 1."""
+    wf_skills.save("paged-services", DESC, BODY)
+    os.makedirs(wf_skills.root(), exist_ok=True)
+    (Path(wf_skills.root()) / "settings.json").write_text(json.dumps({"sources": [{"name": "local", "kind": "folder", "path": "x"}]}), encoding="utf-8")
+    monkeypatch.setattr(wf_skills, "candidates", lambda *a, **k: 1 / 0)
+    run, w, prompts, asked = a_run(j2ft, tmp_path, monkeypatch, adaptation={"assign": pick("paged-services")})
+    wf_skills_run.assign(run, [w])
+    assert len(asked) == 1 and w["how"]["skills"] == ["paged-services v1 (provisional)"]
+
+
+def test_a_build_that_reuses_files_without_a_builder_call_records_no_use(j2ft, tmp_path, monkeypatch, on):
+    """F3 of review round 1: the brief was made, but no builder read it."""
+    wf_skills.save("paged-services", DESC, BODY)
+    run, w, prompts, asked = a_run(j2ft, tmp_path, monkeypatch, adaptation={"assign": pick("paged-services")})
+    wf_skills_run.assign(run, [w])
+    wf_skills_run.brief(run, w, "TASK", {"tools": ["Write"], "cwd": str(tmp_path)})
+    wf_skills_run.settle(run, w, {}, True, 1)      # calls_used did not move
+    assert wf_skills.uses("paged-services") == []
+    w["calls_used"] += 1
+    wf_skills_run.settle(run, w, {}, True, 1)
+    assert len(wf_skills.uses("paged-services")) == 1
+
+
+def test_a_build_without_tools_keeps_no_replay(j2ft, tmp_path, monkeypatch, on):
+    """F5 of review round 1: a plain build cannot be built again by a test, so it leaves none."""
+    wf_skills.save("paged-services", DESC, BODY)
+    run, w, prompts, asked = a_run(j2ft, tmp_path, monkeypatch, adaptation={"assign": pick("paged-services")})
+    wf_skills_run.assign(run, [w])
+    out = wf_skills_run.brief(run, w, "TASK", {"cwd": str(tmp_path), "max_files": 5})
+    assert BODY.strip() in out and wf_skills_run.record(run, "W-1")["replay"] is None
