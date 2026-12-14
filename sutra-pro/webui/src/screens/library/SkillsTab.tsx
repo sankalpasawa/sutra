@@ -145,7 +145,7 @@ function TrialCard({ s, t, selected, used }: { s: LibrarySkill; t: SkillTrial; s
           <div className="rule-more">On trial until it does better than a build without it. {t.waiting ?? ''}</div>
         )}
         {t.status === 'provisional' && t.ready && (
-          <Disclosure level="row" title="Ready for its test: how to start it">
+          <Disclosure level="row" title="Start its test">
             <div className="skill-test">
               <p>One build with it, one without. It stays only if it does better. The test spends model calls, so you start it: copy the command and run it in a terminal.</p>
               <CopyButton label="command" value={t.testCommand ?? testCommand(s.name)} text="Copy the command" />

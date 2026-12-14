@@ -219,7 +219,7 @@ describe('Skills tab: a workflow skill is shown with where it stands and its rec
     })
     await screen.findByText('skill-1')
     const card = cardOf('skill-1')
-    const head = within(card).getByRole('button', { name: 'Ready for its test: how to start it' })
+    const head = within(card).getByRole('button', { name: 'Start its test' })
     expect(head).toHaveAttribute('aria-expanded', 'false')
     expect(card.querySelector('code')).toBeNull()
     fireEvent.click(head)
@@ -228,7 +228,7 @@ describe('Skills tab: a workflow skill is shown with where it stands and its rec
     expect(copy.compareDocumentPosition(card.querySelector('code') as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(card.querySelector('code')?.textContent).toBe(command)
     expect(within(card).getByRole('button', { name: /Copy the command/ })).toBeInTheDocument()
-    fireEvent.click(within(cardOf('skill-2')).getByRole('button', { name: 'Ready for its test: how to start it' }))
+    fireEvent.click(within(cardOf('skill-2')).getByRole('button', { name: 'Start its test' }))
     expect(cardOf('skill-2').querySelector('code')?.textContent).toBe("python -m sutra_app.engine.wf_skills_promote skill-2 --data-dir <the app's data folder>")
   })
 
