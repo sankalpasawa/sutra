@@ -23,6 +23,7 @@ import logging
 import os
 import platform
 import re
+import socket
 import subprocess
 import sys
 import tempfile
@@ -83,11 +84,14 @@ class Probe:
 
 _CACHE: dict[str, tuple[float, Probe]] = {}
 _CACHE_LOCK = threading.Lock()
+_LOOPBACK_OK: set[str] = set()      # srt-win.exe paths whose installed loopback mode is the one a test rerun asks for (open): asked once per process
+LOOPBACK_MISMATCH_EXIT = 19      # `srt-win wfp verify`: the installed loopback mode is not the one `--allow-loopback` names
 
 
 def reset_cache() -> None:
     with _CACHE_LOCK:
         _CACHE.clear()
+        _LOOPBACK_OK.clear()
 
 
 def srt_win_exe(srt_dir: Path, package: str, machine: Optional[str] = None) -> Path:
@@ -167,10 +171,42 @@ def _probe(exe: Optional[Path], runner: Callable[..., Any]) -> Probe:
         except OSError as exc:
             return Probe(BROKEN, f"srt-win.exe could not be started ({exc.strerror or exc})", False, {"srt_win": str(exe)})
         if done.returncode == 0 and (got := parse_status(done.stdout or "", form=form)) is not None:
+            if got.state == READY and (hint := loopback_mismatch(exe, form, runner)):      # the sandbox user is there, but its network rules are the old ones
+                return Probe(NEEDS_SETUP, "the sandbox was set up before a test rerun could open a server on this PC, so it needs its setup once more"
+                             f" ({hint})", True, {**got.facts, "srt_win": str(exe), "loopback_mismatch": True})
             return Probe(got.state, got.reason, got.setup_possible, {**got.facts, "srt_win": str(exe)})
         failure = (f"srt-win.exe user status exited {done.returncode}" + (f" ({_last_line(done.stderr)[:160]})" if _last_line(done.stderr) else "")
                    if done.returncode != 0 else "srt-win.exe user status printed something that is not its status")
     return Probe(BROKEN, failure, False, {"srt_win": str(exe)})
+
+
+def loopback_mismatch(exe: Path, form: tuple[str, ...], runner: Callable[..., Any]) -> str:
+    """P160 (D637) sets `network.allowLocalBinding` for a test rerun, so srt refuses every launch on a PC whose network rules were installed with
+    loopback closed (`windows-install` without `--allow-loopback`, as this app ran it before D680). `srt-win wfp verify --allow-loopback` compares
+    the installed mode first, needs no elevation, and exits LOOPBACK_MISMATCH_EXIT with `allow_loopback_mismatch: true` when they differ: then
+    the hint it gives, else "". When the modes match it goes on to probe as the sandbox user; that is not waited for (a timeout means the
+    comparison passed). A match is remembered for the process, so the probe is made once."""
+    key = str(exe)
+    if key in _LOOPBACK_OK:
+        return ""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:      # the target the probe connects to: a listener of our own on loopback
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(1)
+        try:
+            done = runner([str(exe), *form, "wfp", "verify", "--allow-loopback", "--target", f"127.0.0.1:{listener.getsockname()[1]}"],
+                          capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=STATUS_TIMEOUT, creationflags=NO_WINDOW)
+        except (subprocess.TimeoutExpired, OSError):
+            done = None
+    if done is not None and done.returncode == LOOPBACK_MISMATCH_EXIT:
+        for line in (done.stdout or "").splitlines():
+            try:
+                doc = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(doc, dict) and doc.get("allow_loopback_mismatch") is True:
+                return str(doc.get("hint") or "its network rules keep local servers closed")[:300]
+    _LOOPBACK_OK.add(key)
+    return ""
 
 
 # ---- the command line cmd.exe reads -----------------------------------------------------------------------------------------------
@@ -325,6 +361,7 @@ REFUSAL_PREFIXES: tuple[tuple[str, str], ...] = (
     ("srt-win: error: ", "Windows would not let the sandbox change who may read folders this run needs"),
     ("Error: WFP egress fence could not be verified", "the sandbox could not check its network fence on this PC"),
     ("Error: verifyWindowsWfpEgress: ", "the sandbox could not prepare the check of its network fence on this PC"),      # srt's own check found no free port outside the proxy's range (D462 S3)
+    ("Error: WFP filters under sublayer", "the sandbox was set up before a test rerun could open a server on this PC; run its setup once more in Settings"),      # D680: loopback closed, P160 asks it open
 )
 
 

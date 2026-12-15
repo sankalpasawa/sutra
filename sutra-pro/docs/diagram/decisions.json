@@ -3135,5 +3135,10 @@
   "id": "D679",
   "label": "workflow skills: needs, a skill from the library, a source or written, on trial until proven (P195)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D680",
+  "label": "the Windows sandbox is set up with loopback open; an old setup is asked again (D680)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

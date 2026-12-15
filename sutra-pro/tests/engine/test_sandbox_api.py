@@ -162,7 +162,7 @@ def test_the_setup_is_started_by_the_click_once_runs_windows_install_and_never_b
         body = wait_for(client, "done")
     assert len(calls) == 1
     argv, env = calls[0]
-    assert argv == [r"C:\Sutra Pro\Sutra Pro.exe", r"C:\srt\srt.mjs", "windows-install"] and env["ELECTRON_RUN_AS_NODE"] == "1"
+    assert argv == [r"C:\Sutra Pro\Sutra Pro.exe", r"C:\srt\srt.mjs", "windows-install", "--allow-loopback", "--force"] and env["ELECTRON_RUN_AS_NODE"] == "1"
     assert body["setup"] == {"phase": "done", "sentence": "The sandbox is set up. Windows asked for permission once and will not ask again.", "exit": 0}
     assert body["state"] == "ready"
 
