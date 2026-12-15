@@ -30,6 +30,7 @@ from typing import Any, Iterable, Iterator
 
 __all__ = ["SCHEMA", "analyse", "overview_row", "group_issues", "status_label", "cached_analyse", "STAGES"]
 
+_CRASHED = re.compile(r"^Crashed:\s*")
 SCHEMA = "sutra.run-health/1"
 MAX_LINES = 60_000            # lines read from one jsonl file
 MAX_ROWS = 3_000              # rows of one kind kept in the answer (turns, events, calls, checks)
@@ -625,7 +626,7 @@ def _findings(*, d, status, live, end_row, end_line, trace_kinds, inbox, wf_rows
         out.append(_finding(
             fingerprint="run-crashed:" + _norm(re.sub(r"^crashed:\s*", "", msg, flags=re.I)), rule="run-crashed", severity=100,
             title="The run crashed", plain_title="The run crashed before it finished",
-            plain_summary=f"Sutra stopped this run with an error: {_s(re.sub(r'^Crashed:\s*', '', msg), 180)}", stage="Run end",
+            plain_summary="Sutra stopped this run with an error: " + _s(_CRASHED.sub("", msg), 180), stage="Run end",
             expected="The run reaches a decision at J2.h and ends done or done with open items.", actual=msg,
             cause=_s(errs[-1].get("message"), 300) if errs else "The record names no cause beyond the outcome.",
             effect=(f"{_plural(len(not_done), 'planned task')} did not finish: {', '.join(w['id'] for w in not_done[:12])}." if not_done
