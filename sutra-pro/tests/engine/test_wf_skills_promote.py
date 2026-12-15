@@ -323,3 +323,14 @@ def test_the_judge_never_reads_a_field_or_a_file_name_the_cleaning_check_refuses
         Path(folder, "someone@realcompany.io.md").write_text("x\n", encoding="utf-8")
     run(build, judge_for(None, tasks))
     assert tasks and all("someone@realcompany.io" not in t for t in tasks) and all("held back" in t for t in tasks)
+
+
+
+def test_a_command_for_one_version_spends_nothing_once_the_skill_moved_on(used):
+    """Round 4 F3: the Library's command names the version it tests."""
+    S.record_use("paged-services", 1, True, run="run-2", workflow="W-1")      # a second use, so the skill is ready for its test
+    S.save("paged-services", DESC, BODY + "- A newer trap.\n", into="paged-services")
+    res = P.promote("paged-services", build=lambda *a: 1 / 0, judge=lambda *a: 1 / 0, log=lambda s: None, expect=1)
+    assert res["ok"] is False and "version 2 now, not version 1" in res["why"]
+    rec = S.read("paged-services")
+    assert S.view("paged-services")["replay_version"] == 1 and rec["version"] == 2, "the build kept for the test used version 1"

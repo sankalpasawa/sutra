@@ -223,7 +223,7 @@ describe('Skills tab: a workflow skill is shown with where it stands and its rec
     expect(head).toHaveAttribute('aria-expanded', 'false')
     expect(card.querySelector('code')).toBeNull()
     fireEvent.click(head)
-    expect(within(card).getByText('One build with it, one without. It stays only if it does better. The test spends model calls, so you start it: copy the command and run it in a terminal.')).toBeInTheDocument()
+    expect(within(card).getByText(/It tests version 1: one build with it, one without, on the folder of an earlier build\. It stays only if it does better\. The test spends model calls, so you start it: run the command in a terminal\. If the skill changes first, the command stops before it spends anything\./)).toBeInTheDocument()
     const copy = within(card).getByRole('button', { name: /Copy the command/ })
     expect(copy.compareDocumentPosition(card.querySelector('code') as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(card.querySelector('code')?.textContent).toBe(command)
@@ -267,8 +267,9 @@ describe('Skills tab: the arrival from a part, the waiting reason and the versio
     await mountLibrary('/library?tab=skills&entry=skill-1%401', { [E]: libraryPage('skill', [trial(1, { waiting: 'It needs one build to keep its folder whole.' })], 1, 0, 12, { agent: 1 }) })
     const card = (await screen.findByText('skill-1')).closest('.card') as HTMLElement
     expect(card).toHaveAttribute('aria-current', 'true')
-    expect(within(card).getByText(/The run you came from used version 1\. This card shows version 2\./)).toBeInTheDocument()
-    expect(within(card).getByRole('link', { name: 'Read version 1' })).toHaveAttribute('href', '/vault?note=library%2Fworkflow-skills%2Fskill-1%2Fv1.md')
+    expect(within(card).getByText('Used in this part: version 1')).toBeInTheDocument()
+    expect(within(card).getByText('The rest of this card is the newest, version 2.')).toBeInTheDocument()
+    expect(within(card).getByRole('link', { name: 'Read version 1, as its builder read it' })).toHaveAttribute('href', '/vault?note=library%2Fworkflow-skills%2Fskill-1%2Fv1.md')
     expect(screen.getByText(/Showing the skill skill-1, as a part’s “Runs on” row named it\./)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'All skills' }))
     expect(where()).toBe('/library?tab=skills')
@@ -278,7 +279,21 @@ describe('Skills tab: the arrival from a part, the waiting reason and the versio
     await mountLibrary('/library?tab=skills', { [S]: libraryPage('skill', [trial(1, { waiting: 'It needs 1 more build to use it before it can be tested.' })], 1, 0, 12, { agent: 1 }) })
     const card = (await screen.findByText('skill-1')).closest('.card') as HTMLElement
     expect(within(card).getByText(/It needs 1 more build to use it before it can be tested\./)).toBeInTheDocument()
-    expect(within(card).getByText('3 builds used it. 2 passed their checks. This version: 1 build, 1 passed.')).toBeInTheDocument()
+    expect(within(card).getByText('This version: 1 build, 1 passed. Across its trial: 3 builds used it. 2 passed their checks.')).toBeInTheDocument()
     expect(card.querySelector('.reuse')).toBeNull()
+  })
+})
+
+
+describe('Skills tab: the test names the version it tests and the shell (round 4)', () => {
+  it('on Windows it says to open PowerShell, and names the earlier version the kept build used', async () => {
+    const t = wireSkill(1, 0, { title: 'skill-1', functions: [], version: 2, description: 'd. Use when x.', status: 'provisional', used: 2, passed: 2, version_used: 0, ready: true,
+      replay_version: 1, test_shell: 'PowerShell', test_command: '& "C:/py/python.exe" -m sutra_app.engine.wf_skills_promote skill-1 --version 2 --data-dir "C:/data"' })
+    await mountLibrary('/library?tab=skills', { [S]: libraryPage('skill', [t], 1, 0, 12, { agent: 1 }) })
+    const card = (await screen.findByText('skill-1')).closest('.card') as HTMLElement
+    fireEvent.click(within(card).getByRole('button', { name: 'Start its test' }))
+    expect(within(card).getByText(/It tests version 2: one build with it, one without, on the folder of an earlier build that used version 1\./)).toBeInTheDocument()
+    expect(within(card).getByText(/open PowerShell and run the command\./)).toBeInTheDocument()
+    expect(card.querySelector('code')?.textContent).toContain('--version 2')
   })
 })

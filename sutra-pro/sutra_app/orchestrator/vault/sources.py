@@ -218,7 +218,8 @@ class _Builder:
                         made_by["date"] = time.strftime("%Y-%m-%d", time.gmtime(view["made_at"]))
                 others = {u.get("run") for u in wf_skills.uses(name, lib) if isinstance(u.get("run"), str) and u.get("run")} - {run}
                 if view.get("ready"):                        # the command that starts its promotion test here: the person runs it, for it spends model calls
-                    view["test_command"] = test_command(name, self.data_root)
+                    view["test_command"] = test_command(name, self.data_root, view.get("version"))
+                    view["test_shell"] = "PowerShell" if os.name == "nt" else "a terminal"
                 st = os.stat(path)
             except Exception:                                # noqa: BLE001  (one damaged skill must not take the listing down)
                 continue
@@ -583,7 +584,10 @@ def _skill_note(text: str, view: dict[str, Any]) -> str:
     from sutra_app.engine import wf_skills_read as wf_skills
     meta, body = wf_skills.parse(text)
     used, passed = int(view.get("used") or 0), int(view.get("passed") or 0)
-    record = "No build has used it yet." if used == 0 else f"{used} build{'s' if used != 1 else ''} used it, and {passed} passed {'its' if used == 1 else 'their'} checks."
+    vu, vp = int(view.get("version_used") or 0), int(view.get("version_passed") or 0)
+    trial = "No build has used it yet." if used == 0 else f"{used} build{'s' if used != 1 else ''} used it, and {passed} passed {'its' if used == 1 else 'their'} checks."
+    record = trial if vu == used else (("This version: no build has used it yet." if vu == 0 else
+                                        f"This version: {vu} build{'s' if vu != 1 else ''} used it, and {vp} passed.") + f" Across its trial: {trial[0].lower()}{trial[1:]}")
     stand = _STANDING.get(str(view.get("status")), "")
     if view.get("old"):      # an earlier version: what a builder read then, and where the skill is now
         return "\n\n".join([str(meta.get("description") or "").strip(), f"**Version {view.get('version')}**, an earlier version of this skill. The newest is "
@@ -594,16 +598,17 @@ def _skill_note(text: str, view: dict[str, Any]) -> str:
     return "\n\n".join([x for x in head if x] + ["---", body])
 
 
-def test_command(name: str, data_root: str) -> str:
+def test_command(name: str, data_root: str, version: Any = None) -> str:
     """The command that starts a skill's test on this computer: this server's own Python (the app's bundled one in the desktop app), and the
     data folder, each quoted for the shell this computer has (PowerShell on Windows)."""
     import shlex
     import sys
     exe, data = sys.executable, _shown_dir(data_root).strip('"')
+    v = f" --version {int(version)}" if isinstance(version, int) else ""      # the version it tests: a newer one makes the command stop before it spends
     if os.name == "nt":
         q = lambda s: '"' + s.replace('"', '`"') + '"'      # noqa: E731  (PowerShell: a quoted program is run with &)
-        return f"& {q(exe)} -m sutra_app.engine.wf_skills_promote {name} --data-dir {q(data)}"
-    return f"{shlex.quote(exe)} -m sutra_app.engine.wf_skills_promote {name} --data-dir {shlex.quote(data)}"
+        return f"& {q(exe)} -m sutra_app.engine.wf_skills_promote {name}{v} --data-dir {q(data)}"
+    return f"{shlex.quote(exe)} -m sutra_app.engine.wf_skills_promote {name}{v} --data-dir {shlex.quote(data)}"
 
 
 def _shown_dir(path: str) -> str:

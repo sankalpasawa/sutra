@@ -49,8 +49,9 @@ export function recordLine(t: SkillTrial): string {
       ? `1 build used it. It ${t.passed === 1 ? 'passed' : 'failed'} its checks.`
       : `${t.used} builds used it. ${t.passed === 0 ? 'None' : t.passed === t.used ? 'All' : String(t.passed)} passed their checks.`
   if (t.versionUsed === t.used) return all
-  // the trial spans versions: say what the version shown did on its own
-  return `${all} This version: ${t.versionUsed === 0 ? 'not used yet' : `${t.versionUsed} build${t.versionUsed === 1 ? '' : 's'}, ${t.versionPassed} passed`}.`
+  // the trial spans versions: the version shown comes first, the trial's totals after
+  const mine = t.versionUsed === 0 ? 'This version: not used in a build yet.' : `This version: ${t.versionUsed} build${t.versionUsed === 1 ? '' : 's'}, ${t.versionPassed} passed.`
+  return `${mine} Across its trial: ${all.charAt(0).toLowerCase()}${all.slice(1)}`
 }
 
 /** The Vault path of a workflow skill's text: the newest version, or an earlier one by its number. */
@@ -100,16 +101,19 @@ function TrialCard({ s, t, selected, used }: { s: LibrarySkill; t: SkillTrial; s
         {s.version && <span className="ver">{s.version}</span>}
       </div>
       {earlier !== null && (
-        <p className="skill-arrived" role="note">
-          The run you came from used version {earlier}. This card shows version {shown}.{' '}
-          <Link to={`/vault?note=${encodeURIComponent(skillNote(s.id, s.name, earlier))}`}>Read version {earlier}</Link>
-        </p>
+        <div className="skill-used" role="note">
+          <p className="skill-used-head">Used in this part: version {earlier}</p>
+          <Link className="btn" to={`/vault?note=${encodeURIComponent(skillNote(s.id, s.name, earlier))}`}>
+            Read version {earlier}, as its builder read it
+          </Link>
+          <p className="skill-used-rest">The rest of this card is the newest, version {shown}.</p>
+        </div>
       )}
       <Link className="cname tight clamp-2 skill-open" title={`Read ${s.name}: the text a builder gets`} to={`/vault?note=${encodeURIComponent(s.id)}`}>
         {s.name}
       </Link>
       {t.description && (
-        <p className="cmeta clamp-3" title={t.description}>
+        <p className="cmeta" title={t.description}>
           {t.description}
         </p>
       )}
@@ -146,12 +150,7 @@ function TrialCard({ s, t, selected, used }: { s: LibrarySkill; t: SkillTrial; s
         )}
         {t.status === 'provisional' && t.ready && (
           <Disclosure level="row" title="Start its test">
-            <div className="skill-test">
-              <p>One build with it, one without. It stays only if it does better. The test spends model calls, so you start it: copy the command and run it in a terminal.</p>
-              <CopyButton label="command" value={t.testCommand ?? testCommand(s.name)} text="Copy the command" />
-              <code className="skill-cmd">{t.testCommand ?? testCommand(s.name)}</code>
-              <p>This list updates when you come back to the window.</p>
-            </div>
+            <SkillTest name={s.name} version={shown} t={t} />
           </Disclosure>
         )}
       </div>
@@ -159,6 +158,30 @@ function TrialCard({ s, t, selected, used }: { s: LibrarySkill; t: SkillTrial; s
         <Maker by={s.madeBy} workflow />
       </div>
     </article>
+  )
+}
+
+/** What opens under "Start its test": the copy button first (brought into view as it opens), then which version is tested on which build. */
+function SkillTest({ name, version, t }: { name: string; version: number | null; t: SkillTrial }): ReactElement {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    ref.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [])
+  const command = t.testCommand ?? testCommand(name)
+  const shell = t.testShell ?? 'a terminal'
+  return (
+    <div className="skill-test" ref={ref}>
+      <CopyButton label="command" value={command} text="Copy the command" />
+      <p>
+        {`It tests version ${version ?? '?'}: one build with it, one without, on the folder of an earlier build`}
+        {t.replayVersion !== null && t.replayVersion !== version ? ` that used version ${t.replayVersion}` : ''}
+        {'. It stays only if it does better. The test spends model calls, so you start it: '}
+        {shell === 'PowerShell' ? 'open PowerShell and run the command.' : `run the command in ${shell}.`}
+        {' If the skill changes first, the command stops before it spends anything.'}
+      </p>
+      <code className="skill-cmd">{command}</code>
+      <p>This list updates when you come back to the window.</p>
+    </div>
   )
 }
 

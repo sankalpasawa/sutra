@@ -215,7 +215,7 @@ def find_replay(rec: dict, lib: Optional[str] = None) -> Optional[dict]:
     for u in sorted(mine, key=lambda u: (u.get("passed") is True, u.get("at") or 0), reverse=True):
         r = read_replay(u["replay"], lib)
         if r is not None and runnable(r):
-            return r
+            return {**r, "used_version": u.get("version")}      # the version that build was given
     return None
 
 
@@ -243,9 +243,10 @@ def view(name: object, lib: Optional[str] = None, cfg: Optional[dict] = None) ->
     c, cfg = counts(rec, lib), cfg or settings(lib)
     mine = [u for u in uses(rec["name"], lib) if u.get("version") == rec["version"]]
     is_ready = ready(rec, lib, cfg)
+    rp = find_replay(rec, lib) if is_ready else None
     return {"name": rec["name"], "description": rec.get("description", ""), "status": rec["status"], "version": rec["version"],
             **c, "version_used": len(mine), "version_passed": sum(1 for u in mine if u.get("passed") is True),
-            "ready": is_ready, "waiting": None if is_ready or rec["status"] != PROVISIONAL else waiting(rec, c, lib, cfg),
+            "ready": is_ready, "replay_version": rp.get("used_version") if rp else None, "waiting": None if is_ready or rec["status"] != PROVISIONAL else waiting(rec, c, lib, cfg),
             "source": e.get("source"), "made_by": (rec["versions"][0] or {}).get("made_by"),
             "at": e.get("at"), "made_at": (rec["versions"][0] or {}).get("at"), "why": rec.get("why"), "test": rec.get("test")}
 

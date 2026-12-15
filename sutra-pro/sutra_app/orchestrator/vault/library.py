@@ -190,6 +190,8 @@ def _workflow_skill(note: Note) -> dict[str, Any]:
             "test_command": str(view["test_command"])[:_SKILL_TEXT_MAX] if view.get("ready") is True and isinstance(view.get("test_command"), str) else None,
             "waiting": str(view["waiting"])[:_SKILL_TEXT_MAX] if view.get("status") == "provisional" and isinstance(view.get("waiting"), str) else None,
             "version_used": int(view.get("version_used") or 0), "version_passed": int(view.get("version_passed") or 0),
+            "replay_version": view.get("replay_version") if view.get("ready") is True else None,
+            "test_shell": _text(view.get("test_shell")) if view.get("ready") is True else None,
             "why": _text(view.get("why")) if view.get("status") == "dropped" else None}
 
 

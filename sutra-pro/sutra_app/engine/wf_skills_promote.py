@@ -142,7 +142,7 @@ def overall(winners: List[str]) -> str:
 
 def promote(name: object, lib: Optional[str] = None, cfg: Optional[dict] = None, build: Optional[Callable[..., Any]] = None,
             judge: Optional[Callable[..., Any]] = None, rng: Optional[random.Random] = None, now: Optional[float] = None,
-            log: Callable[[str], None] = print) -> dict:
+            log: Callable[[str], None] = print, expect: Optional[int] = None) -> dict:
     """Run the promotion test of a provisional skill and apply its result. `build(task, folder, tools, root)` makes one builder
     call that writes into `folder`; `judge(task)` answers JUDGE_FMT as a dict. Returns {"ok", "why"} when no test could run, else
     {"ok": True, "winner", "status", "test"}."""
@@ -154,6 +154,8 @@ def promote(name: object, lib: Optional[str] = None, cfg: Optional[dict] = None,
         return {"ok": False, "why": "there is no such skill to hand out"}
     if rec["status"] != S.PROVISIONAL:
         return {"ok": False, "why": f"the skill is {rec['status']}, not provisional"}
+    if expect is not None and rec["version"] != expect:      # the command named a version: nothing is spent on another one
+        return {"ok": False, "why": f"the skill is at version {rec['version']} now, not version {expect}: copy the command again from the Library"}
     replay = find_replay(rec, lib)
     if replay is None:
         return {"ok": False, "why": "no workflow it was used in is kept whole to build again (a builder with tools must use it in a run first; "
@@ -275,6 +277,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--list", action="store_true", help="list the skills and which are ready to test; nothing is spent")
     ap.add_argument("--show", action="store_true", help="show one skill's record, its uses and its last test; nothing is spent")
     ap.add_argument("--drop", metavar="WHY", help="drop the skill by hand, with the reason; nothing is spent")
+    ap.add_argument("--version", type=int, help="the version to test: when the skill has moved on, nothing is spent")
     a = ap.parse_args(argv)
     a.data_dir = os.path.abspath(os.path.expanduser(a.data_dir))      # `~` is the home folder, as the Library writes the command
     lib = os.path.join(a.data_dir, "library")
@@ -321,7 +324,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     port = make_port(PortSpec(mock=False, run_id=f"skill-test-{int(time.time())}", dept_id="skills", data_dir=os.path.abspath(a.data_dir)))
     llm.configure(port)
     build, judge = live_build(cfg), live_judge(cfg)
-    res = promote(a.skill, lib=lib, cfg=cfg, build=build, judge=judge)
+    res = promote(a.skill, lib=lib, cfg=cfg, build=build, judge=judge, expect=a.version)
     if not res["ok"]:
         print(f"No test was run: {res['why']}.")
         return 1

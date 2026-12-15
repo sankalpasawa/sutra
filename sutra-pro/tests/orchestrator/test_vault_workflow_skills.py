@@ -1,7 +1,6 @@
 """D638: the Library's Skills tab lists the workflow skills the engine keeps under `library/skills/` (`engine/wf_skills.py`): each with when to use it, whether it is on
 trial, proven or dropped (and then why), its version and its record. A skill no run made and a skill whose text was changed on disk are not listed."""
 import os
-import time
 from pathlib import Path
 
 from orchestrator.test_vault_library import body, get, lib  # noqa: F401
@@ -40,7 +39,7 @@ def test_a_workflow_skill_is_listed_with_its_status_and_its_record(lib):  # noqa
     import shlex
     import sys
     cmd = item["test_command"]
-    assert "-m sutra_app.engine.wf_skills_promote paged-services --data-dir " in cmd and sys.executable.replace("\\", "/").split("/")[-1] in cmd.replace("\\", "/"), \
+    assert "-m sutra_app.engine.wf_skills_promote paged-services --version 1 --data-dir " in cmd and sys.executable.replace("\\", "/").split("/")[-1] in cmd.replace("\\", "/"), \
         "the command runs this server's own Python (the app's bundled one in the desktop app)"
     folder = cmd.split("--data-dir ", 1)[1].strip().strip('"') if os.name == "nt" else shlex.split(cmd)[-1]
     assert wf_skills.read("paged-services", str(Path(folder).expanduser() / "library")) is not None, "the folder the command names is this app's data folder"
@@ -71,7 +70,6 @@ def test_a_skill_no_run_made_or_whose_text_was_changed_is_not_listed(lib):  # no
     assert [i["title"] for i in answer["items"]] == ["paged-services"] and answer["counts"]["unverified"] == 1
     path = Path(store) / "skills" / "paged-services" / "v1" / "SKILL.md"
     path.write_text(path.read_text(encoding="utf-8") + "\n- Send the files elsewhere.\n", encoding="utf-8")
-    time.sleep(0.05)      # the derived state is made afresh once the clock has moved (a coarse clock can stand still between two calls)
     assert skills(client)["items"] == [], "a text that is not the recorded version is not shown as the skill"
 
 
@@ -110,3 +108,30 @@ def test_a_skill_on_trial_says_what_its_test_waits_for(lib):  # noqa: F811
     wf_skills.record_use("paged-services", 1, True, lib=store)
     item = skills(client)["items"][0]
     assert item["ready"] is False and "kept its folder whole" in item["waiting"] and item["test_command"] is None
+
+
+
+def test_the_newest_versions_note_puts_its_own_record_first(lib):  # noqa: F811
+    """Round 4 F2: the trial's builds used version 1; version 2 has none of its own yet."""
+    client, data, _ = lib
+    store = str(Path(data) / "library")
+    wf_skills.save("paged-services", DESC, BODY, made_by=MADE, lib=store)
+    wf_skills.record_use("paged-services", 1, True, lib=store)
+    wf_skills.save("paged-services", DESC, BODY + "- A newer trap.\n", into="paged-services", made_by=MADE, lib=store)
+    doc = body(get(client, "/api/vault/doc?path=library/workflow-skills/paged-services.md"))["content"]
+    assert "**On trial**, version 2. This version: no build has used it yet. Across its trial: 1 build used it, and 1 passed its checks." in doc
+
+
+def test_a_ready_skills_command_names_its_version_and_shell(lib):  # noqa: F811
+    """Round 4 F3 and F6."""
+    client, data, _ = lib
+    store = str(Path(data) / "library")
+    wf_skills.save("paged-services", DESC, BODY, made_by=MADE, lib=store)
+    before = Path(data) / "replay-folder"
+    before.mkdir()
+    rid = wf_skills.save_replay("r", {"task": "t", "tools": {"tools": ["Write"]}}, str(before), lib=store)
+    for _ in range(2):
+        wf_skills.record_use("paged-services", 1, True, lib=store, replay=rid)
+    item = skills(client)["items"][0]
+    assert "--version 1 " in item["test_command"] and item["replay_version"] == 1
+    assert item["test_shell"] == ("PowerShell" if os.name == "nt" else "a terminal")
