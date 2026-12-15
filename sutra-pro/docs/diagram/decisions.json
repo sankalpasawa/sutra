@@ -3155,5 +3155,10 @@
   "id": "D683",
   "label": "opened this run could not run without WebFetch (P196)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D684",
+  "label": "a Windows builder keeps the web tools, never the shell (D684)",
+  "anchor": "band:CONNECTOR LAYER"
  }
 ]
