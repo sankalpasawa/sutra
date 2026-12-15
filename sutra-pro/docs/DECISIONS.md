@@ -5183,3 +5183,8 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Decided (P202): `real_run` launches through `run_progress`, which runs subprocess.run as before in a thread and calls back every five minutes while it runs; the engine posts "<The dry run on the real data | The real run> is still running: N minute(s) of its M-minute limit. Nothing is sent while it runs."
 - Rejected: posting the program's output while it runs (it would need the redactor on a live stream; the time line is enough to tell working from stuck).
 
+## D688 — A product's real or dry run does not use up the run's working time (R-53)
+- Date: 2026-12-15
+- Problem: run e3d7 was stopped at its 5 hours of working time (D610) in the middle of a dry run that the plan had given 2 hours to read; about 3 of the 5 hours were the product reading real mail. The two limits contradicted each other and the read was lost.
+- Decided: `NodeMeter.hold()` (llm.py) stops the working-time clock while it is held, as a wait for the Requester already does; nested holds count once. `run_progress` (P202) holds the process's meter (`llm.meter_hold()`) while the real or dry run runs. The read keeps its own limit (`real_run_timeout`).
+- Rejected: raising the 5-hour cap (the next long read hits it again); removing it (owner asked for that as separate later work, with a resume feature).

@@ -54,6 +54,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable, Iterator, Mapping
+import contextlib
 from contextlib import contextmanager
 from dataclasses import dataclass
 from contextvars import ContextVar
@@ -75,7 +76,7 @@ __all__ = [
     "ask", "call_models", "audit_limit", "CallTimeout", "can_read_files", "tools_on", "can_use_tools", "keep_sessions_on", "kept_session", "sandbox_on", "sandbox_status", "sandbox_state", "SandboxState", "grant_sandbox_flags", "sandbox_cmd", "bundled_srt",
     "sandbox_launch", "sandbox_setup_command", "launch_failure", "real_run_refusal", "REAL_RUN_REFUSAL_MARK", "BYPASS_STATES", "bypass_possible", "sandbox_bypass", "COULD_NOT_START_EXIT", "inside", "TOOLS", "configure", "tagged", "current_tag", "bind_atom", "bound_atom", "env_mock", "step_label", "ScriptedPort",
     "EmptyReply", "extract_json", "close_json", "extract_html", "partial_html", "LAST_META", "MOCK", "PROVIDER", "MODEL",
-    "MOCK_ENV", "TAG_HOOKS", "PROGRESS_HOOKS", "NodeMeter", "NodeCapReached", "CAP_WORDS", "CAP_STOP", "cap_outcome", "cap_reached", "BudgetReached", "RunBudget", "set_budget",
+    "MOCK_ENV", "TAG_HOOKS", "PROGRESS_HOOKS", "NodeMeter", "NodeCapReached", "meter_hold", "CAP_WORDS", "CAP_STOP", "cap_outcome", "cap_reached", "BudgetReached", "RunBudget", "set_budget",
     "RUN_PASS_NAMES", "RUN_LOADER_NAMES", "run_env", "is_loader_name", "login_homes",
 ]
 
@@ -664,6 +665,7 @@ class NodeMeter:
         self.reached: Optional[str] = None
         self._paused_at: Optional[float] = None                  # while the run waits for the Requester (D610): when the wait began
         self._paused_total = 0.0                                 # the seconds of finished waits: working time is wall time minus these
+        self._held, self._held_at = 0, None                      # D688: real or dry runs reading now, and when the first of them began
         self._lock = threading.Lock()
 
     def _deadline(self) -> Optional[float]:
@@ -671,7 +673,8 @@ class NodeMeter:
         if self.wall_s is None:
             return None
         waiting = max(0.0, self._clock() - self._paused_at) if self._paused_at is not None else 0.0
-        return self.started + self.wall_s + self._paused_total + waiting
+        reading = max(0.0, self._clock() - self._held_at) if self._held_at is not None else 0.0
+        return self.started + self.wall_s + self._paused_total + waiting + reading
 
     def pause(self) -> None:
         """The run now waits for the Requester: the wall clock stops counting. Idempotent."""
@@ -688,6 +691,23 @@ class NodeMeter:
         if self._paused_at is not None:
             self._paused_total += max(0.0, self._clock() - self._paused_at)
             self._paused_at = None
+
+    @contextmanager
+    def hold(self):
+        """D688: while the product's own real or dry run reads, the working time does not run out. That run has its own time limit
+        (`real_run_timeout`), so a long first read is not stopped twice (run e3d7 was stopped mid-read at 5 hours). Nested holds count once."""
+        with self._lock:
+            self._held += 1
+            if self._held == 1:
+                self._held_at = self._clock()
+        try:
+            yield
+        finally:
+            with self._lock:
+                self._held -= 1
+                if self._held == 0 and self._held_at is not None:
+                    self._paused_total += max(0.0, self._clock() - self._held_at)
+                    self._held_at = None
 
     @property
     def paused(self) -> bool:
@@ -747,6 +767,11 @@ class NodeMeter:
         """Add what a finished call cost (the call itself was counted by `begin`)."""
         with self._lock:
             self.usd += float(usd or 0.0)
+
+
+def meter_hold():
+    """D688: `NodeMeter.hold` of this process's meter, or nothing to hold when the run is not a node."""
+    return _METER.hold() if _METER is not None else contextlib.nullcontext()
 
 
 def configure(port: Optional[ModelPort] = None, *, mock: Optional[bool] = None,

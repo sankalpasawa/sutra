@@ -15222,7 +15222,8 @@ P202_EDITS = (      # D687: a real or dry run says it is still running every few
          r'''def run_progress(argv, cwd, timeout, env, progress=None, every=300):
     """P202 (D687): subprocess.run(capture_output, text, timeout) in a thread, calling progress(seconds so far) every `every` seconds
     while it runs, so a long real or dry run is seen to be running (run e3d7's dry run was silent for an hour). Its result, or the
-    TimeoutExpired it raised with what was printed, as subprocess.run's own."""
+    TimeoutExpired it raised with what was printed, as subprocess.run's own. D688: the run's working time does not run out while it
+    reads (llm.meter_hold); the read has its own time limit."""
     box, t0 = {}, time.time()
 
     def go():
@@ -15231,13 +15232,14 @@ P202_EDITS = (      # D687: a real or dry run says it is still running every few
         except BaseException as e:  # noqa: BLE001  raised again below, in the caller's thread
             box["e"] = e
     th = threading.Thread(target=go, daemon=True)
-    th.start()
-    while True:
-        th.join(every)
-        if not th.is_alive():
-            break
-        if progress:
-            progress(time.time() - t0)
+    with llm.meter_hold():
+        th.start()
+        while True:
+            th.join(every)
+            if not th.is_alive():
+                break
+            if progress:
+                progress(time.time() - t0)
     if "e" in box:
         raise box["e"]
     return box["p"]

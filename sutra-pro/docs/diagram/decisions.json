@@ -3175,5 +3175,10 @@
   "id": "D687",
   "label": "a real or dry run says it is still running (D687)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D688",
+  "label": "a real or dry run does not use up working time (D688)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]
