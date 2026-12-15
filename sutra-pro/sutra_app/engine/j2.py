@@ -12060,6 +12060,10 @@ class J2Run:
         if bt is None or "WebFetch" not in (bt.get("tools") or []) \
                 or not any(str(x).split("(", 1)[0] == "WebFetch" for x in bt.get("allow") or []):
             return None
+        offered = [r["tools"]["offered"] for r in self.call_log or [] if isinstance(r, dict) and isinstance(r.get("tools"), dict)
+                   and isinstance(r["tools"].get("offered"), list)]
+        if offered and not any("WebFetch" in o for o in offered):      # P196 (D683): no builder call was given WebFetch (the router narrows a grant no sandbox fences: native Windows, D604)
+            return None
         out = set()
         for row in self.call_log or []:
             tools = row.get("tools") if isinstance(row, dict) else None
