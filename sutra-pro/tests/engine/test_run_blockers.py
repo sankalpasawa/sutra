@@ -683,7 +683,13 @@ def test_p54_run_receipt_not_passing(folder_run, j2ft, monkeypatch, case):
         run._identity_audit({})
         row = next(x for x in run.audits[-1]["results"] if x["criterion"] == TEST)
         assert row["pass"] is False and "real run receipt (W-2)" in row["note"], row
-        assert str(run.outcome).startswith("Done with open items: W-2's real run did not pass"), run.outcome
+        if RUN_RESULTS.get(case, {"ran": True})["ran"]:      # P168 (D647): it ran and failed: the fix round, then finished as it is
+            assert run.outcome is None and run.turn == "adaptation" and run.handoff["kind"] == "propose" \
+                and "F-2 NEEDS_REVISION" in run.handoff["why"], run.handoff
+            run.outcome = run._ship_outcome("on the Requester's decision")
+            assert str(run.outcome).startswith("Done with open items:") and "W-2's real run did not pass" in run.outcome, run.outcome
+        else:      # it never started: the run ends as before
+            assert str(run.outcome).startswith("Done with open items: W-2's real run did not pass"), run.outcome
     again = audited(run)[TEST]      # the next audit does not restore it: the test still passes, the receipt does not
     assert again["verdict"] == "BLOCKED_BY_EVIDENCE" and "its own check passed, but the latest real run that checks it (W-2) did not pass" in again["note"], again
     assert audited(run)[FILE]["verdict"] == "PASS" and run._real_run_open()
@@ -766,7 +772,11 @@ def test_p54_run_a_later_failure_is_not_hidden(p31, j2ft, monkeypatch):
     assert run._real_run_next({})
     verdict, lines = blocked_row(run)
     assert verdict == "BLOCKED_BY_EVIDENCE" and len(lines) == 1 and lines[0].startswith("W-2's real run did not pass"), (verdict, lines)
-    assert str(run.outcome).startswith("Done with open items: W-2's real run did not pass"), run.outcome
+    # P168 (D647): W-2 ran and failed: the fix round (run.outcome still holds W-1's earlier ending, this test's direct calls)
+    assert run.turn == "adaptation" and run.handoff["kind"] == "propose" and "F-3 NEEDS_REVISION" in run.handoff["why"], run.handoff
+    run.sites = run.sites or ["v1"]
+    run.outcome = run._ship_outcome("on the Requester's decision")      # P168 (D647): finished as it is: W-2's failure is named
+    assert str(run.outcome).startswith("Done with open items:") and "W-2's real run did not pass" in run.outcome, run.outcome
 
 
 def test_p54_run_a_later_run_not_judged_is_not_hidden(p31, j2ft, monkeypatch):
@@ -1071,6 +1081,10 @@ def test_p54_item_message_242(folder_run, j2ft, monkeypatch, ok):
     audited(run, failing=[LIVE])
     assert run._real_run_pending()
     run._identity_audit({})
+    if not ok:      # P168 (D647): it ran and failed: the fix round, then finished as it is
+        assert len(receipts(run)) == 1 and run.outcome is None and run.turn == "adaptation" \
+            and "F-3 NEEDS_REVISION" in run.handoff["why"], run.handoff
+        run.outcome = run._ship_outcome("on the Requester's decision")
     assert len(receipts(run)) == 1 and str(run.outcome).startswith("Done:" if ok else "Done with open items:"), run.outcome
     assert audited(run)[LIVE]["pass"] is ok
 

@@ -30,7 +30,7 @@ from pydantic_core import InitErrorDetails, core_schema
 
 from .atom import Check
 from .base import Record, Value
-from .goal import DocGoalDraft, ExactFactMark, KindName, Question, SiteGoalDraft, TbcAnswer, goal_kind
+from .goal import MAX_WORKFLOWS, DocGoalDraft, ExactFactMark, KindName, Question, SiteGoalDraft, TbcAnswer, goal_kind
 from .registry import record
 from .replies import tolerate
 from .types import AtomId, FindingId, FunctionName, JsonObject, WorkflowId
@@ -109,7 +109,7 @@ class _ReplyWorkflows:
 
     @classmethod
     def __get_pydantic_core_schema__(cls, source: Any, handler: Any) -> Any:
-        inner = handler.generate_schema(Annotated[list[ProposedWorkflow], Field(max_length=20)])
+        inner = handler.generate_schema(Annotated[list[ProposedWorkflow], Field(max_length=MAX_WORKFLOWS)])
         return core_schema.no_info_before_validator_function(_read_workflows, inner)
 
 
@@ -423,7 +423,7 @@ class Ruling(IdentityReply):
     facts: Annotated[list[Line300], Field(max_length=20)] = []
     resolved: bool
     ruling: Line40 | None = None            # one of the two parties (a function name), or "split" for a proposal
-    workflows: Annotated[list[Line300], Field(max_length=20)] = []
+    workflows: Annotated[list[Line300], Field(max_length=MAX_WORKFLOWS)] = []
     instruction: Text600 = ""
     user_question: Question | None = None
 
@@ -649,7 +649,7 @@ class Price(PriorityReply):
 
     kind: Literal["price"] = "price"
     decision: Literal["GRANT", "COUNTER", "REFUSE"]
-    workflows: Annotated[list[PricedWorkflow], Field(max_length=20)] = []
+    workflows: Annotated[list[PricedWorkflow], Field(max_length=MAX_WORKFLOWS)] = []
     next: Literal["Adaptation", "Identity"]
 
     @model_validator(mode="after")
@@ -838,12 +838,12 @@ class Conflict(Record):
     # set by code as the conflict goes on (J2:4955-4970, 5058, 6319-6423, 6483, 6726, 6814)
     attempts_before_escalation: Whole | None = None
     attempts_used: Whole | None = None
-    adaptation_final: Annotated[list[JsonObject], Field(max_length=20)] = []
-    priority_final: Annotated[list[JsonObject], Field(max_length=20)] = []
-    registered: Annotated[list[Annotated[str, StringConstraints(max_length=200)]], Field(max_length=20)] = []
+    adaptation_final: Annotated[list[JsonObject], Field(max_length=MAX_WORKFLOWS)] = []
+    priority_final: Annotated[list[JsonObject], Field(max_length=MAX_WORKFLOWS)] = []
+    registered: Annotated[list[Annotated[str, StringConstraints(max_length=200)]], Field(max_length=MAX_WORKFLOWS)] = []
     repriced: bool | None = None
     pending_winner: Annotated[str, StringConstraints(max_length=40)] | None = None
-    ruled_wfs: Annotated[list[JsonObject], Field(max_length=20)] = []
+    ruled_wfs: Annotated[list[JsonObject], Field(max_length=MAX_WORKFLOWS)] = []
     repricing: JsonObject | None = None
     cut: Annotated[list[Annotated[str, StringConstraints(max_length=200)]], Field(max_length=40)] = []
     resend: Annotated[list[Annotated[str, StringConstraints(max_length=200)]], Field(max_length=40)] = []

@@ -34,7 +34,8 @@
       "about": "a folder of files a builder writes and runs with its tools (code, scripts, configs), with a test it runs",
       "output": "folder", "min_done_when": 1, "folder": "{name}", "file": "{name}/*", "builder": "templates/agent/builder.md", "preview": "folder", "export": null,
       "test_runner": ["python3", "{target}"], "tests": true,
-      "check_types": ["file-exists", "test-passed", "inside-folder", "facts-present"],
+      "check_types": ["file-exists", "test-passed", "inside-folder", "facts-present", "element-count", "behavior-steps", "tap-targets"],
+      "advisory_checks": ["element-count", "behavior-steps", "tap-targets"],
       "intake": "templates/agent/intake.md", "charter_format": "templates/agent/charter.txt", "atom_rules": "templates/agent/atom_rules.md", "conditions": "agent.json",
       "rubric": [
         {"id": "A-1", "text": "The {lower} does the one job the charter names, and nothing else"},

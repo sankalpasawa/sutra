@@ -62,6 +62,42 @@ export interface LibrarySkillRule {
   text: string
 }
 
+/** Where a workflow skill stands: on trial (`provisional`) until a with/without test proves it (`proven`), or `dropped`: no builder is given it any more. */
+export type SkillStatus = 'provisional' | 'proven' | 'dropped'
+
+/** What a workflow skill (D679) carries besides its name: when to use it, where it stands and its record. */
+export interface SkillTrial {
+  status: SkillStatus
+  /** What the skill gives and when to use it, as the skill itself says. */
+  description: string
+  /** How many builds were given the skill in its present trial, and how many of them passed their checks: counted by the server. */
+  used: number
+  passed: number
+  /** Used enough, and passed once: worth a promotion test. */
+  ready: boolean
+  /** How its newest version came to be: written for a need, taken from a listed source, or corrected from a builder's notes. */
+  from: 'written' | 'internet' | 'rewrite' | null
+  /** The name of the listed source a taken skill came from; null for any other. */
+  fromSource: string | null
+  /** The need a written skill was written for, in the planner's own words; null for any other. */
+  need: string | null
+  /** Why a dropped skill was dropped, in the server's words; null for one that is not dropped. */
+  why: string | null
+  /** Why a skill on trial is not ready for its test yet, in the server's words; null when it is ready or not on trial. */
+  waiting: string | null
+  /** How many builds used the version shown, and how many of those passed (the totals above count the whole trial). */
+  versionUsed: number
+  versionPassed: number
+  /** The version a build kept for the test was given (it can be older than the version tested); null when not ready. */
+  replayVersion: number | null
+  /** The name of the workflow whose kept build the test runs again; null when not ready or not sent. */
+  replayWorkflow: string | null
+  /** The shell the test command is written for ("PowerShell" on Windows); null when the server sent none. */
+  testShell: string | null
+  /** The command that starts a ready skill's test on this computer (the server names the data folder); null when it is not ready or the server sent none. */
+  testCommand: string | null
+}
+
 export interface LibrarySkill {
   id: string
   name: string
@@ -75,6 +111,8 @@ export interface LibrarySkill {
   /** How many runs, other than the one that made it, used the skill: counted by the server. */
   reused: number
   mtime: number | null
+  /** A workflow skill's standing and record; null for a skill of rules. */
+  trial: SkillTrial | null
 }
 
 export interface LibraryPage<T> {
@@ -148,6 +186,22 @@ interface WireItem {
   rules?: unknown
   rule_count?: unknown
   functions?: unknown
+  description?: unknown
+  status?: unknown
+  used?: unknown
+  passed?: unknown
+  ready?: unknown
+  from?: unknown
+  from_source?: unknown
+  need?: unknown
+  why?: unknown
+  test_command?: unknown
+  waiting?: unknown
+  version_used?: unknown
+  version_passed?: unknown
+  replay_version?: unknown
+  replay_workflow?: unknown
+  test_shell?: unknown
 }
 interface WirePage {
   items?: unknown
@@ -224,6 +278,33 @@ export function mapSkill(raw: WireItem): LibrarySkill | null {
     madeBy: madeByOf(raw.made_by),
     reused: whole(raw.reused, 0),
     mtime: stamp(raw.mtime),
+    trial: trialOf(raw),
+  }
+}
+
+/** A workflow skill's standing, only when the server sent one of the three it lists: a skill of rules, or an unknown status, has none. */
+function trialOf(raw: WireItem): SkillTrial | null {
+  if (raw.status !== 'provisional' && raw.status !== 'proven' && raw.status !== 'dropped') return null
+  const from = raw.from === 'written' || raw.from === 'internet' || raw.from === 'rewrite' ? raw.from : null
+  const used = whole(raw.used, 0)
+  const dropped = raw.status === 'dropped'
+  return {
+    status: raw.status,
+    description: text(raw.description),
+    used,
+    passed: Math.min(whole(raw.passed, 0), used),
+    ready: raw.ready === true && !dropped,
+    from,
+    fromSource: from === 'internet' ? text(raw.from_source) || null : null,
+    need: from === 'written' ? text(raw.need) || null : null,
+    why: dropped ? text(raw.why) || null : null,
+    testCommand: raw.ready === true && !dropped ? text(raw.test_command) || null : null,
+    waiting: raw.status === 'provisional' && raw.ready !== true ? text(raw.waiting) || null : null,
+    versionUsed: Math.min(whole(raw.version_used, used), used),
+    versionPassed: Math.min(whole(raw.version_passed, 0), whole(raw.version_used, used)),
+    replayVersion: raw.ready === true && whole(raw.replay_version, 0) >= 1 ? whole(raw.replay_version, 0) : null,
+    replayWorkflow: raw.ready === true ? text(raw.replay_workflow) || null : null,
+    testShell: raw.ready === true ? text(raw.test_shell) || null : null,
   }
 }
 

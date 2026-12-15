@@ -43,6 +43,10 @@ const FIELD_TEXT: Record<string, [string, string]> = {
     'Workflow templates',
     'For each part that builds with tools or writes one file, the planner writes the shape of its files, and code checks each file against it after every attempt.',
   ],
+  workflow_skills: [
+    'Workflow skills',
+    'The planner says what know-how each part needs and picks a skill for it from the Library, a listed source, or writes one. The builder reads the skill before it works, and each use is recorded.',
+  ],
   builder_timeout: ['Builder time limit (seconds)', 'A builder’s AI call that runs longer is stopped and tried once more; 0 means no limit.'],
   fixes: ['Fix pass', 'Let a run make a second pass to repair what the checks refused.'],
   usd_budget: [

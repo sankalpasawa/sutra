@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { framing, OPENING } from '../three/SystemMapScene'
 
-/** D638: how the Map frames a run. jsdom has no WebGL, so only the framing arithmetic is tested; r3f and drei are stand-ins. */
+/** D680: how the Map frames a run. jsdom has no WebGL, so only the framing arithmetic is tested; r3f and drei are stand-ins. */
 vi.mock('@react-three/fiber', () => ({ Canvas: () => null, useThree: () => null, useFrame: () => undefined }))
 vi.mock('@react-three/drei', () => ({ Line: () => null, MapControls: () => null }))
 

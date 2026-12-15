@@ -8,15 +8,31 @@ import { SEARCH_DELAY_MS, SEARCH_MAX, addressOf, entryWords, libraryParams } fro
 import type { LibraryEntry } from './libraryParams'
 
 /** How the library fills, for templates AND skills (deck 10): reuse first, create last. Closed on mount; the three steps are numbered and coloured
- *  (1 Reuse green, 2 Extend blue, 3 Create amber). `children` is a line about what this tab lists. */
-export function LibraryHow({ children }: { children?: ReactNode }): ReactElement {
-  const steps: ReadonlyArray<{ tone: 'reuse' | 'extend' | 'create'; name: string; text: string }> = [
+ *  (1 Reuse green, 2 Extend blue, 3 Create amber). `children` is a line about what this tab lists; with `lead` it comes first, before the steps. */
+type HowStep = { tone: 'reuse' | 'extend' | 'create'; name: string; text: string }
+
+export function LibraryHow({
+  children,
+  lead = false,
+  steps: own,
+  tag,
+}: {
+  children?: ReactNode
+  lead?: boolean
+  /** The tab's own steps (Skills), in place of the templates' three. */
+  steps?: ReadonlyArray<HowStep>
+  /** The line under the steps, in place of the shared one. */
+  tag?: string
+}): ReactElement {
+  const shared: ReadonlyArray<HowStep> = [
     { tone: 'reuse', name: 'Reuse', text: 'A job needs a shape or a rule. If one in the library already fits, the agent takes it as-is.' },
     { tone: 'extend', name: 'Extend', text: 'Close but not exact? It copies the nearest one and adds only what’s missing — the original stays intact.' },
     { tone: 'create', name: 'Create', text: 'Nothing fits? It writes a new one from the generic base, checks it, and saves it as v1.' },
   ]
+  const steps = own ?? shared
   return (
     <Disclosure title="How the library works">
+      {(lead || own) && children && <p className="lib-how-tag">{children}</p>}
       <ol className="lib-how">
         {steps.map((s, i) => (
           <li key={s.tone}>
@@ -29,8 +45,8 @@ export function LibraryHow({ children }: { children?: ReactNode }): ReactElement
           </li>
         ))}
       </ol>
-      <p className="lib-how-tag">Templates and skills fill the library the same way — reuse first, create last.</p>
-      {children && <p className="lib-how-tag">{children}</p>}
+      <p className="lib-how-tag">{tag ?? 'Templates and skills fill the library the same way — reuse first, create last.'}</p>
+      {!lead && !own && children && <p className="lib-how-tag">{children}</p>}
     </Disclosure>
   )
 }
@@ -59,13 +75,13 @@ export function EntryNote({ entry, what, whole }: { entry: LibraryEntry; what: '
 }
 
 /** Brings the card of the entry the address named into view and puts focus on it, once, when it appears. */
-export function useEntryFocus(selected: boolean): RefObject<HTMLElement> {
+export function useEntryFocus(selected: boolean, block: ScrollLogicalPosition = 'center'): RefObject<HTMLElement> {
   const ref = useRef<HTMLElement>(null)
   useEffect(() => {
     if (!selected) return
-    ref.current?.scrollIntoView?.({ block: 'center' })
+    ref.current?.scrollIntoView?.({ block })
     ref.current?.focus({ preventScroll: true })
-  }, [selected])
+  }, [selected, block])
   return ref
 }
 
@@ -109,12 +125,12 @@ export function LibrarySearch({
 }
 
 /** Who made an item: "Run <id>" in mono, one line, the whole id in the tooltip. Nothing for a built-in: `mapTemplate` keeps a maker only for an agent-made template. */
-export function Maker({ by }: { by: MadeBy | null }): ReactElement | null {
+export function Maker({ by, workflow = false }: { by: MadeBy | null; workflow?: boolean }): ReactElement | null {
   if (!by) return null
   const full = [`Run ${by.run}`, by.workflow ? `workflow ${by.workflow}` : '', by.date ?? ''].filter(Boolean).join(' · ')
   return (
     <span className="by mono trunc" title={full}>
-      Run {by.run}
+      {workflow && by.workflow ? `${by.workflow} of run ${by.run}` : `Run ${by.run}`}
     </span>
   )
 }

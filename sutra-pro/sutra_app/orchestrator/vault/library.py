@@ -22,17 +22,19 @@ from typing import Any
 from sutra_app.orchestrator.errors import AppError
 from sutra_app.orchestrator.vault.model import Corpus, Note
 
-__all__ = ["BASE", "STARTER", "AGENT", "MOCK", "UNVERIFIED", "PACK", "LISTED", "RULES_SHOWN", "PAGE_DEFAULT", "PAGE_MAX", "SeedKey", "seed_rows", "classify_version", "in_vault",
+__all__ = ["BASE", "STARTER", "AGENT", "MOCK", "UNVERIFIED", "PACK", "VERSION", "LISTED", "RULES_SHOWN", "PAGE_DEFAULT", "PAGE_MAX", "SeedKey", "seed_rows", "classify_version", "in_vault",
            "parse_origins", "library_page", "field_count", "extends_of", "recorded_runs", "reuse_counts"]
 
 BASE, STARTER, AGENT = "base", "starter", "agent"
 MOCK, UNVERIFIED, PACK = "mock", "unverified", "pack"
+VERSION = "version"                                              # D679: an earlier version of a workflow skill: opened by its path, never listed or counted
 LISTED = (BASE, STARTER, AGENT)                                  # what the Library may show; the others are counted, never listed
 _RANK = {BASE: 0, AGENT: 1, STARTER: 2}                          # built-ins first, then what an agent made here, then the shipped examples
 RULES_SHOWN = 12                                                 # the rules of a skill an item carries; `rule_count` is the whole number
 PAGE_DEFAULT = 24
 PAGE_MAX = 100
 _TEXT_MAX = 200
+_SKILL_TEXT_MAX = 1024                                           # a workflow skill's description says when to use it: shown whole (the engine's lint holds it to this length)
 
 SeedKey = tuple[str, str, str, int]                              # (artifact, section slug, slug, version)
 
@@ -169,9 +171,29 @@ def _item(note: Note, kind: str) -> dict[str, Any]:
                             "reused": note.reused}
     if kind == "skill":
         rules = _rules(note)
-        return {**base, "version": note.version, "rules": rules[:RULES_SHOWN], "rule_count": len(rules), "functions": sorted({r["function"] for r in rules if r["function"]})}
+        return {**base, "version": note.version, "rules": rules[:RULES_SHOWN], "rule_count": len(rules), "functions": sorted({r["function"] for r in rules if r["function"]}),
+                **_workflow_skill(note)}
     return {**base, "artifact": note.artifact, "type_label": note.type_label, "section": note.section, "version": note.version, "template_kind": note.template_kind,
             "business": note.business, "fields": note.fields, "extends": note.extends}
+
+
+def _workflow_skill(note: Note) -> dict[str, Any]:
+    """What a workflow skill (D679, `engine/wf_skills.py`) adds to its item: when to use it, whether it is on trial or proven, and its record. {} for any other skill."""
+    view = note.handle[1] if note.source == "skill" and isinstance(note.handle, tuple) and len(note.handle) == 2 and isinstance(note.handle[1], dict) else None
+    if view is None:
+        return {}
+    source = view.get("source") if isinstance(view.get("source"), dict) else {}
+    return {"description": str(view.get("description") or "").strip()[:_SKILL_TEXT_MAX], "status": view.get("status"), "used": int(view.get("used") or 0), "passed": int(view.get("passed") or 0),
+            "ready": view.get("ready") is True, "from": source.get("kind") if source.get("kind") in ("written", "internet", "rewrite") else None,
+            "from_source": _text(source.get("source")) if source.get("kind") == "internet" else None,
+            "need": _text(source.get("need")) if source.get("kind") == "written" else None,      # the need it was written for, in the planner's own words
+            "test_command": str(view["test_command"])[:_SKILL_TEXT_MAX] if view.get("ready") is True and isinstance(view.get("test_command"), str) else None,
+            "waiting": str(view["waiting"])[:_SKILL_TEXT_MAX] if view.get("status") == "provisional" and isinstance(view.get("waiting"), str) else None,
+            "version_used": int(view.get("version_used") or 0), "version_passed": int(view.get("version_passed") or 0),
+            "replay_version": view.get("replay_version") if view.get("ready") is True else None,
+            "replay_workflow": view.get("replay_workflow") if view.get("ready") is True else None,
+            "test_shell": _text(view.get("test_shell")) if view.get("ready") is True else None,
+            "why": _text(view.get("why")) if view.get("status") == "dropped" else None}
 
 
 def _sort_key(note: Note) -> tuple[int, str, str, str]:
@@ -181,7 +203,8 @@ def _sort_key(note: Note) -> tuple[int, str, str, str]:
 def _matches(note: Note, needle: str, kind: str) -> bool:
     fields: Iterable[str] = (note.title, note.artifact or "", note.type_label or "", note.section or "")
     if kind == "skill":
-        fields = [*fields, *(r["text"] for r in _rules(note))]
+        made = note.made_by or {}      # a workflow skill is also found by the run and the workflow that made it
+        fields = [*fields, *(r["text"] for r in _rules(note)), str(_workflow_skill(note).get("description") or ""), str(made.get("run") or ""), str(made.get("workflow") or "")]
     return any(needle in f.lower() for f in fields)
 
 

@@ -245,10 +245,10 @@ def test_node_detail_and_atom_out_use_the_wire_key_schema():
 
 def test_chat_post_and_answers():
     assert models.ChatPost(text="  hi  ", choice=None).text == "hi"
-    for text in ("", "   ", "x" * 8001):
+    for text in ("", "   ", "x" * 200_001):
         with pytest.raises(ValidationError):
             models.ChatPost(text=text)
-    assert models.ChatPost(text="x" * 8000).text and models.ChatPost.model_validate({"text": "Yes", "choice": {"message_id": 3, "option": "approve"}})
+    assert models.ChatPost(text="x" * 200_000).text and models.ChatPost.model_validate({"text": "Yes", "choice": {"message_id": 3, "option": "approve"}})
     assert models.Accepted(message_id=1, turn="queued").turn == "queued"
     with pytest.raises(ValidationError):
         models.Delivery(message_id=1, delivered="queued", task_id=TASK)

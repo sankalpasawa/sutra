@@ -1,4 +1,4 @@
-/* Where the system map's nodes sit (D638). Two layouts of the same graph, both deterministic (the same map always draws the same):
+/* Where the system map's nodes sit (D680). Two layouts of the same graph, both deterministic (the same map always draws the same):
  *
  *   network  the default: a force-directed graph. Lines pull what they join together, nodes push each other apart, each artifact and
  *            workflow drifts toward its place in the order work flows (what a workflow reads to its left, what it makes to its right), the

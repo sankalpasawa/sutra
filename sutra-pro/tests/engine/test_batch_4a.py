@@ -233,8 +233,8 @@ def test_p82_a_plan_that_uses_a_scheduler_the_computer_lacks_is_refused(j2ft, tm
     run = fresh(j2ft, tmp_path, "x")
     run.goal = goal
     batch = run._host_judge([{"name": "Schedule the digest", "goal_gap": windows["goal"]}, {"name": "Mac one", "goal_gap": mac["goal"]}])
-    assert batch[0]["judge"]["ready"] is False and batch[0]["judge"]["weakest"] == "host" and "Task Scheduler" in batch[0]["judge"]["missing"][0]
-    assert "judge" not in batch[1]
+    assert "judge" not in batch[0] and "judge" not in batch[1]      # P190 (D674): a word match warns, never refuses
+    assert any("Warning:" in str(m.get("text")) and "Task Scheduler" in str(m.get("text")) for m in run.chat)
 
 
 # ---- D505: the repo's hooks are found from the project folder, wherever Claude Code starts
