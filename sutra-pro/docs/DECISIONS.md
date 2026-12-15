@@ -5144,3 +5144,26 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Limits: the owner still has to run the setup once more on a PC set up before; nothing elevates by itself.
 - Tests: `tests/engine/test_windows_sandbox.py` (the mismatch reads needs_setup with setup offered; a match or a slow verify stays ready and is asked once; srt's refusal line is a sandbox that could not start; the setup command), `tests/engine/test_sandbox_api.py` (the setup command).
 - Diagram: band DEPARTMENT RUNTIME; label "the Windows sandbox is set up with loopback open; an old setup is asked again (D680)".
+
+## D681 — The agent rules give the browser checks' file and step grammar (P196, R-46)
+- Date: 2026-12-15
+- Problem: run j2-20261215-052902-f788: the planner used D677's browser checks for Pulse's review page but wrote a step "open samples/review.html", then a behavior item without its page; build_review_view was refused three times and fell back to a Python test. The agent rules (P193) said "behavior-steps (target: the steps)" without the step words, that "file" names the page, or that selectors are "#id" or ".class" (P193's note said a CSS selector, which code does not match). An expected item's "file" was also not carried into its check.
+- Decided (P196): the agent rules give the expected-output kinds (element, behavior, tap) and checks with "file", the step words the page rules give, and the selector rule; expected_check keeps an item's "file".
+
+## D682 — Code moves a real run's path from the working-folder copy into the output folder (P197, R-39 made sturdy)
+- Date: 2026-12-15
+- Problem: D671 told the planner to name a real run's program inside the output folder; an instruction can still be missed (run ad04 named "<working folder>/pulse_app/pulse.py" and read that folder, refused twice).
+- Decided (P197): in _form_fixes, a real_run command argument (also as --opt=path) that names where the output folder is copied after the run (_work_copy_dest), or a path inside it, is replaced by its path inside the output folder, and such a "reads" entry is dropped; said in the "Code fixed the plan's form itself" line. Paths only, for any output.
+
+## D683 — A real run waits only on an item check code itself ran and saw fail (P198, R-49)
+- Date: 2026-12-15
+- Problem: run j2-20261215-052902-f788: P168's `_own_checks_failing` read Audit's verdict on the items a real run checks. Audit holds a real-data item as NEEDS_REVISION until the real run's receipt exists, and code never runs an item's own check on a row Audit failed, so the real run waited on itself. Items 1-7 and 11 had passing tests; the real run never started, each audit ended in a "stuck" question, and the run looped from $40 to $53 until stopped.
+- Decided (P198): `_item_check_gate` marks a row `code_check_failed` when code ran the item's own check and it failed; `_own_checks_failing` reads only that mark. A real run whose items Audit doubts runs (its dry run first, as before), and its receipt settles them; a failing real run goes back to the fix round (P168).
+- Rejected: waiting on Audit's verdict (the deadlock); running every own check again before each real run (more cost, same answer as the build's checks).
+
+## D684 — A folder condition with nothing to check is met (P199, R-48)
+- Date: 2026-12-15
+- Problem: run f788's charter listed no files and named no test, so C1 ("the charter lists no files") and C2 ("the test '' is not a file in the folder") were unmet in every audit; P29 then called the run stuck and asked the Requester to keep going, drop the real-data items or finish, three times.
+- Decided (P199): `_folder_condition` returns met, with the plain reason, when the charter lists no files (charter-files-present) or names no test (test-passed). Each build's own tests are still rerun by code at build time.
+- Rejected: asking Identity to invent a files list or a test name to satisfy the condition.
+

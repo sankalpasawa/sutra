@@ -1790,6 +1790,21 @@ def work_folder_rule():
             "path in the working folder, where a finished run's folder is only copied afterwards.") if w and os.path.isabs(w) else ""      # P187 (D671)
 
 
+def work_copy_arg(a, dest, out):
+    """P197 (D682): a real run's argument (also as --opt=path) that names where the finished output folder is copied after the
+    run (_work_copy_dest), or a path inside it, named by its path inside the output folder instead: the relative path (P48
+    makes a built file absolute), or `out` for the folder itself. None when it names no such path. Paths only, no names."""
+    if not isinstance(a, str) or not dest:
+        return None
+    key, sep, val = a.partition("=") if a.startswith("-") and "=" in a else ("", "", a)
+    v = os.path.expanduser(val).rstrip(os.sep)
+    for d in {dest.rstrip(os.sep), os.path.realpath(dest).rstrip(os.sep)}:
+        if v == d or v.startswith(d + os.sep):
+            rel = os.path.relpath(v, d)
+            return key + sep + (out if rel == "." else rel)
+    return None
+
+
 def dry_run_arg(a, folder, work):
     """P174 (D654): a dry run runs in a copy of the real run's folder, so an argument that names that folder, or a path inside it
     (also as --opt=path), names the copy (run e754: --home <the folder> wrote to the real folder and the sandbox refused it).
@@ -2433,6 +2448,7 @@ def expected_check(item, n):
     expect = (as_int(item.get("count"), 1) if t == "element-count" else
               as_int(item.get("count"), j2_check.TAP_MIN) if t == "tap-targets" else True)
     return {"text": str(item.get("text") or ""), "type": t, "expect": expect, "item": n,
+            **({"file": str(item["file"])} if item.get("file") else {}),      # P196 (D681): the HTML file in a folder it is checked on
             "target": heading_target(target) if t in HEADING_CHECKS else target}
 
 
@@ -7686,7 +7702,9 @@ class J2Run:
         round says whether it passes now."""
         nums = {as_int(c) for c in w["real_run"].get("checks") or []}
         rows = (self.audits[-1].get("results") if self.audits else None) or []
-        return any(self._no(r["criterion"]) in nums and self._own_check(r["criterion"]) and not r.get("pass") for r in rows)
+        # P198 (D683): code's own failure (_item_check_gate's code_check_failed), never Audit's verdict: Audit holds a real-data item
+        # until the real run's receipt exists, so waiting on its verdict never started the run (run f788 looped)
+        return any(self._no(r["criterion"]) in nums and self._own_check(r["criterion"]) and r.get("code_check_failed") for r in rows)
 
     def _real_run_once(self, w):
         """P46 (D452): w's real run, once, on the folder itself (no copies). Code records every file under its folder (path
@@ -11779,6 +11797,17 @@ class J2Run:
                 continue
             name, rr = x.get("name") or "?", x.get("real_run") if isinstance(x.get("real_run"), dict) else None
             fixed = []
+            dest = self._work_copy_dest() if rr else None      # P197 (D682): where the output is only copied after the run
+            if dest and isinstance(rr.get("command"), list) and (
+                    moved := [work_copy_arg(a, dest, self._out_dir()) or a for a in rr["command"]]) != rr["command"]:
+                rr["command"] = moved
+                fixed.append(("real_run_work_copy", "real_run command names the program inside the output folder, not where the "
+                                                    "folder is copied after the run"))
+            if dest and isinstance(rr.get("reads"), list) and (
+                    kept := [r for r in rr["reads"] if work_copy_arg(r, dest, "") is None]) != rr["reads"]:
+                rr["reads"] = kept
+                fixed.append(("real_run_work_copy_reads", "real_run reads drop where the output folder is copied after the run (the "
+                                                          "program's own folder is read already)"))
             if rr and (new := python_command(rr.get("command"), runner)):
                 fixed.append(("real_run_command", f"real_run command starts with {runner[0]}: {shown_args(new)}"))
                 rr["command"] = new
@@ -15156,7 +15185,7 @@ class J2Run:
             ran = res.get("pass") is not None      # P59 (D477): None is a check that did not run, with its cause (check_error without one)
             if not ran:
                 mech.setdefault("not_run", {})[row["id"]] = res.get("not_run") or {"cause": "check_error"}
-            results[i] = {**row, "verdict": "BLOCKED_BY_EVIDENCE", "pass": False,
+            results[i] = {**row, "verdict": "BLOCKED_BY_EVIDENCE", "pass": False, **({"code_check_failed": True} if ran else {}),      # P198 (D683)
                           "note": f"Code {'ran' if ran else 'could not run'} this item's check ({(chk or {}).get('type', 'none')}): {res['evidence']}. "
                                   f"(Audit's own note: {row.get('note') or 'none'})"}
             self._event("validator", "item_check", f"{row['id']} item {row['item']}: {res['evidence']}")
@@ -16600,11 +16629,15 @@ class J2Run:
             miss = [f for f in want if not (llm.inside(os.path.join(folder, f), folder)
                                             and (charter_folder_has_file(os.path.join(folder, f)) if f.endswith(("/", "\\"))
                                                  else os.path.isfile(os.path.join(folder, f))))]
+            if not want:      # P199 (D684): nothing listed, nothing to check: met, said plainly (it stopped run f788 as "stuck" three times)
+                return True, f"the charter lists no {cond.get('charter_field')}, so there is nothing to check"
             return (bool(want) and not miss, (f"missing: {', '.join(miss)}" if miss else
                                               f"all {len(want)} files are in the folder") if want else
                     f"the charter lists no {cond.get('charter_field')}")
         if k == "test-passed":
             t = (charter_list(g, cond.get("charter_field")) or [""])[0]
+            if not t:      # P199 (D684): no test named, none to rerun: met; each build's own tests were rerun by code already
+                return True, f"the charter names no {cond.get('charter_field')}, so there is no test to rerun"
             if not t:      # P29 (D431): the charter names no test: building can't change it
                 c["from_charter"] = True
             rr = sandbox_rerun(folder, self.out.get("test_runner") or (), t, builder_timeout())

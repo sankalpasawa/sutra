@@ -2333,22 +2333,20 @@ def pulse_audit(run, cycle, failing):
                          "note": ""} for i, c in enumerate(PULSE_DONE_WHEN, 1)]}
 
 
-def test_p29_replay_3429_the_same_unmet_condition_twice_in_a_row_asks_the_requester(pulse_run):
+def test_p29_replay_3429_a_charter_that_lists_nothing_leaves_nothing_unmet(pulse_run):
+    """P199 (D684), amending P29: run 3429's and run f788's charters listed no files and named no test; C1 and C2 were unmet
+    in every audit and the run asked the Requester as stuck. Nothing to check is met, said plainly, and never asks."""
     run = pulse_run()
     first = pulse_audit(run, 1, [PULSE_DONE_WHEN[1]])
-    assert {c["id"]: c["evidence"] for c in first["conditions"] if not c["met"]} == {
-        "C1": "the charter lists no files",
-        "C2": "code reran the test itself, on a copy of the folder, not the builder's own run: the test '' is not a file in the folder"}
+    got = {c["id"]: (c["met"], c["evidence"]) for c in first["conditions"] if c["id"] in ("C1", "C2")}
+    assert got == {"C1": (True, "the charter lists no files, so there is nothing to check"),
+                   "C2": (True, "the charter names no test, so there is no test to rerun")}, got
     run.audits = [first]
     run._identity_audit({})
-    assert run.turn == "adaptation" and not run.paused                   # once is not twice
-    run.audits.append(pulse_audit(run, 2, [PULSE_DONE_WHEN[0]]))          # the done-when results moved; C1 and C2 did not
+    assert run.turn == "adaptation" and not run.paused
+    run.audits.append(pulse_audit(run, 2, [PULSE_DONE_WHEN[0]]))
     run._identity_audit({})
-    assert run.paused and run.paused["kind"] == "limit", (run.turn, run.handoff)
-    assert run.paused["handoff"]["limit"] == ("This condition comes from the charter, and building can't change it. The charter "
-                                              "needs fixing.")
-    run.auto = True
-    assert run._auto_pick() is None and run.snapshot()["paused"]["auto_waits"] is True      # Addition A: it waits for the Requester
+    assert not (run.paused and run.paused["kind"] == "limit"), run.paused
 
 
 def test_p29_the_same_condition_with_another_reason_is_not_the_same_failure(pulse_run):

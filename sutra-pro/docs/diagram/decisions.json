@@ -3140,5 +3140,25 @@
   "id": "D680",
   "label": "the Windows sandbox is set up with loopback open; an old setup is asked again (D680)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D681",
+  "label": "agent rules give the browser checks' file and step grammar (D681)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D682",
+  "label": "code moves a real run's path into the output folder (D682)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D683",
+  "label": "a real run waits only on code's own failed item check (D683)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D684",
+  "label": "a folder condition with nothing to check is met (D684)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]
