@@ -98,14 +98,14 @@ describe('WEB-PAGE: the Page tab', () => {
   it('is the first tab of a team that builds a page, and it is not there for a team that builds none', async () => {
     boot({}, '/team/web-design?tab=page')
     await screen.findByRole('tab', { name: 'Page' })
-    expect(tabs()).toEqual(['Page', 'Result', 'Files', 'How it was made'])
+    expect(tabs()).toEqual(['Page', 'Result', 'Files', 'How it was made', 'Map'])
     expect(screen.getByRole('tab', { name: 'Page' })).toHaveAttribute('aria-selected', 'true')
     cleanup()
     h!.restore()
     // no page type on the run and no page among what it made: no tab, and ?tab=page is no tab either (it falls back to How it was made)
     boot({}, '/team/web-design?tab=page', state({ page: '' }), { deliverables: [], records: [] })
     await screen.findByRole('tab', { name: 'How it was made' })
-    expect(tabs()).toEqual(['Result', 'Files', 'How it was made'])
+    expect(tabs()).toEqual(['Result', 'Files', 'How it was made', 'Map'])
     expect(screen.getByRole('tab', { name: 'How it was made' })).toHaveAttribute('aria-selected', 'true')
   })
 
