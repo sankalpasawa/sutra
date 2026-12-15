@@ -3160,5 +3160,20 @@
   "id": "D684",
   "label": "a folder condition with nothing to check is met (D684)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D685",
+  "label": "the time rule also asks for a read that fits (D685)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D686",
+  "label": "Adaptation reads the built folder in a fix round (D686)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D687",
+  "label": "a real or dry run says it is still running (D687)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

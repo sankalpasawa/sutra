@@ -912,7 +912,8 @@ def real_run_timeout(rr):
 
 
 REAL_RUN_TIME_RULE = ("\nTIME: a real run may take up to an hour by default. When it needs longer (a first read of much data), give "
-                      "real_run a \"timeout\" in seconds.")      # P162 (D641)
+                      "real_run a \"timeout\" in seconds, and have its builder read in parallel or in batches where the source "
+                      "allows, so the run ends well inside it.")      # P162 (D641); P200 (D685): run e3d7 read a month thread by thread past the hour
 
 
 def builder_timeout():
@@ -1236,7 +1237,31 @@ def real_run_env_problems(rr, source, run_dir):
     return out
 
 
-def real_run(out_dir, rr, timeout, capture=None, guard=None):      # P49 (D464): capture, a dict, is given all it printed (stdout, stderr); P80 (D502): guard, a dry run's
+def run_progress(argv, cwd, timeout, env, progress=None, every=300):
+    """P202 (D687): subprocess.run(capture_output, text, timeout) in a thread, calling progress(seconds so far) every `every` seconds
+    while it runs, so a long real or dry run is seen to be running (run e3d7's dry run was silent for an hour). Its result, or the
+    TimeoutExpired it raised with what was printed, as subprocess.run's own."""
+    box, t0 = {}, time.time()
+
+    def go():
+        try:
+            box["p"] = subprocess.run(argv, cwd=cwd, capture_output=True, text=True, timeout=timeout, env=env)
+        except BaseException as e:  # noqa: BLE001  raised again below, in the caller's thread
+            box["e"] = e
+    th = threading.Thread(target=go, daemon=True)
+    th.start()
+    while True:
+        th.join(every)
+        if not th.is_alive():
+            break
+        if progress:
+            progress(time.time() - t0)
+    if "e" in box:
+        raise box["e"]
+    return box["p"]
+
+
+def real_run(out_dir, rr, timeout, capture=None, guard=None, progress=None):      # P49 (D464): capture, a dict, is given all it printed (stdout, stderr); P80 (D502): guard, a dry run's
     """Run a planned real run once, in the plan's folder (its working directory; P48, D463, D466: every argument
     that names a built file, but for the outputs its expect names, is that file's absolute path), within the builder's time limit. With J2_SANDBOX=1 inside the
     sandbox runtime (J2_SANDBOX_CMD): only the plan's hosts (P46); reads the built folder, the stated folder and its
@@ -1310,8 +1335,7 @@ def real_run(out_dir, rr, timeout, capture=None, guard=None):      # P49 (D464):
             argv, penv = launch.argv, launch.env
         else:
             argv, penv = argv0, llm.run_env(extra)      # P41 (D446): a clean environment
-        p = subprocess.run(argv, cwd=folder, capture_output=True, text=True, timeout=timeout,      # P48 (D463): the plan's folder
-                           env=penv)
+        p = run_progress(argv, folder, timeout, penv, progress)      # P48 (D463): the plan's folder; P202 (D687): said while it runs
         if cmd and (why := llm.launch_failure(p.returncode, p.stderr or "")):      # P96 (D571): the sandbox could not start: the program never ran, nothing failed
             return {"ran": False, "exit": None, "sha256": shas, "evidence": f"not run: the sandbox could not start: {why}"}
         out = ((p.stdout or "") + (p.stderr or ""))[-1500:]
@@ -7706,6 +7730,11 @@ class J2Run:
         # until the real run's receipt exists, so waiting on its verdict never started the run (run f788 looped)
         return any(self._no(r["criterion"]) in nums and self._own_check(r["criterion"]) and r.get("code_check_failed") for r in rows)
 
+    def _run_progress(self, what, limit):
+        """P202 (D687): the line a long real or dry run posts every few minutes: how long so far, of what limit."""
+        cap = f" of its {round(limit / 60)}-minute limit" if limit else ""
+        return lambda s: self.post("system", f"{what} is still running: {round(s / 60)} minute(s){cap}. Nothing is sent while it runs.")
+
     def _real_run_once(self, w):
         """P46 (D452): w's real run, once, on the folder itself (no copies). Code records every file under its folder (path
         and sha256; reads are not recorded) before and after the command; when it exited 0 and what it created, changed and
@@ -7720,7 +7749,8 @@ class J2Run:
         kept = self.real_run_unjudged.pop(wid, None)      # P51 (D467): it ran, the budget refused its Audit call: judged now, never run again
         snap, capture, extra = (None, {}, kept[2]) if kept else (j2_runout.snapshot(folder), {}, {"result": ""})      # P49 (D464): the folder read once, with sizes;
         before, started = None if kept else j2_runout.tree(snap), time.strftime("%Y-%m-%dT%H:%M:%S")      # before is what _tree(folder) gives
-        res = kept[0] if kept else real_run(self._out_dir(), rr, real_run_timeout(rr), capture)      # P49 (D464), P162 (D641)
+        res = kept[0] if kept else real_run(self._out_dir(), rr, real_run_timeout(rr), capture,      # P49 (D464), P162 (D641)
+                                            progress=self._run_progress("The real run", real_run_timeout(rr)))      # P202 (D687)
         try:      # review R1-3: once the command ran its row is always written, so a follow-up never runs it again
             after = None if kept else j2_runout.snapshot(folder)      # P49 (D464)
             diff = kept[1] if kept else _tree_diff(before, j2_runout.tree(after))
@@ -7979,7 +8009,8 @@ class J2Run:
         dry = {**rr, "command": cmd, "folder": work, "hosts": dry_run_hosts(rr, dry_run_writes())}
         guard = {"dir": DRY_RUN_GUARD, "writes": DRY_RUN_WRITES, "log": os.path.join(guard_dir, "blocked.jsonl")}
         snap, capture, started = j2_runout.snapshot(work), {}, time.strftime("%Y-%m-%dT%H:%M:%S")
-        res = real_run(out, dry, real_run_timeout(rr), capture, guard=guard)      # P162 (D641)
+        res = real_run(out, dry, real_run_timeout(rr), capture, guard=guard,      # P162 (D641)
+                       progress=self._run_progress("The dry run on the real data", real_run_timeout(rr)))      # P202 (D687)
         after = j2_runout.snapshot(work)
         diff = _tree_diff(j2_runout.tree(snap), j2_runout.tree(after))
         blocked = blocked_calls(guard["log"])
@@ -10040,7 +10071,14 @@ class J2Run:
         elif changing:
             task += self._change_text()
         # A proposal that follows the realization plan carries more workflows and atoms than the 900-token default
-        r = self.call("adaptation", fmt, task, mock, **({"max_tokens": 8000} if real or changing else {}))
+        # P201 (D686): after an audit, Adaptation plans the fix with the built folder readable (Read, Glob, Grep, as Audit has), at a
+        # builder's cap: run e3d7's Adaptation had no tools and planned two fix rounds from the error text alone (R-50)
+        reads = {**t, "usd": float(agent_setting("J2_AGENT_USD"))} if self.audits and (t := self._audit_tools()) else None
+        if reads:
+            task += ("\nTHE BUILT FOLDER: you can read it with Read, Glob and Grep (read only). Before you propose a fix, read the "
+                     "files the findings and the failed checks name, so the fix is planned on the code as it is.")
+        r = self.call("adaptation", fmt, task, mock, **({"max_tokens": 8000} if real or changing else {}),
+                      **({"tools": reads} if reads else {}))
         if str(r.get("act", "")).upper() == "POLICY_QUESTION" and str(r.get("about") or "").lower() not in ("budget", "charter"):
             # a question must say what it is about: asked once more; still unsaid, it goes to Identity as a charter question
             self._event("adaptation", "invalid_move", "POLICY_QUESTION without about")

@@ -15190,6 +15190,83 @@ P199_EDITS = (      # D684: a folder condition with nothing to check (the charte
 )
 # END P199_EDITS
 
+# BEGIN P200_EDITS
+P200_EDITS = (      # D685: the time rule (D641) also asks for a read that fits the limit (R-51)
+    Over('P200', 'j2.py', r'''                      "real_run a \"timeout\" in seconds.")      # P162 (D641)
+''', r'''                      "real_run a \"timeout\" in seconds, and have its builder read in parallel or in batches where the source "
+                      "allows, so the run ends well inside it.")      # P162 (D641); P200 (D685): run e3d7 read a month thread by thread past the hour
+''', supersedes=('P162',)),
+)
+# END P200_EDITS
+
+# BEGIN P201_EDITS
+P201_EDITS = (      # D686: in a fix round Adaptation reads the built folder with Audit's read-only tools (R-50)
+    Over('P201', 'j2.py', r'''        r = self.call("adaptation", fmt, task, mock, **({"max_tokens": 8000} if real or changing else {}))
+        if str(r.get("act", "")).upper() == "POLICY_QUESTION" and str(r.get("about") or "").lower() not in ("budget", "charter"):
+''', r'''        # P201 (D686): after an audit, Adaptation plans the fix with the built folder readable (Read, Glob, Grep, as Audit has), at a
+        # builder's cap: run e3d7's Adaptation had no tools and planned two fix rounds from the error text alone (R-50)
+        reads = {**t, "usd": float(agent_setting("J2_AGENT_USD"))} if self.audits and (t := self._audit_tools()) else None
+        if reads:
+            task += ("\nTHE BUILT FOLDER: you can read it with Read, Glob and Grep (read only). Before you propose a fix, read the "
+                     "files the findings and the failed checks name, so the fix is planned on the code as it is.")
+        r = self.call("adaptation", fmt, task, mock, **({"max_tokens": 8000} if real or changing else {}),
+                      **({"tools": reads} if reads else {}))
+        if str(r.get("act", "")).upper() == "POLICY_QUESTION" and str(r.get("about") or "").lower() not in ("budget", "charter"):
+'''),
+)
+# END P201_EDITS
+
+# BEGIN P202_EDITS
+P202_EDITS = (      # D687: a real or dry run says it is still running every few minutes (R-52)
+    Over('P202', 'j2.py', r'''def real_run(out_dir, rr, timeout, capture=None, guard=None):''',
+         r'''def run_progress(argv, cwd, timeout, env, progress=None, every=300):
+    """P202 (D687): subprocess.run(capture_output, text, timeout) in a thread, calling progress(seconds so far) every `every` seconds
+    while it runs, so a long real or dry run is seen to be running (run e3d7's dry run was silent for an hour). Its result, or the
+    TimeoutExpired it raised with what was printed, as subprocess.run's own."""
+    box, t0 = {}, time.time()
+
+    def go():
+        try:
+            box["p"] = subprocess.run(argv, cwd=cwd, capture_output=True, text=True, timeout=timeout, env=env)
+        except BaseException as e:  # noqa: BLE001  raised again below, in the caller's thread
+            box["e"] = e
+    th = threading.Thread(target=go, daemon=True)
+    th.start()
+    while True:
+        th.join(every)
+        if not th.is_alive():
+            break
+        if progress:
+            progress(time.time() - t0)
+    if "e" in box:
+        raise box["e"]
+    return box["p"]
+
+
+def real_run(out_dir, rr, timeout, capture=None, guard=None, progress=None):''', supersedes=('P80',)),
+    Over('P202', 'j2.py', r'''        p = subprocess.run(argv, cwd=folder, capture_output=True, text=True, timeout=timeout,      # P48 (D463): the plan's folder
+                           env=penv)
+''', r'''        p = run_progress(argv, folder, timeout, penv, progress)      # P48 (D463): the plan's folder; P202 (D687): said while it runs
+'''),
+    Over('P202', 'j2.py', r'''        res = real_run(out, dry, real_run_timeout(rr), capture, guard=guard)      # P162 (D641)
+''', r'''        res = real_run(out, dry, real_run_timeout(rr), capture, guard=guard,      # P162 (D641)
+                       progress=self._run_progress("The dry run on the real data", real_run_timeout(rr)))      # P202 (D687)
+''', supersedes=('P162',)),
+    Over('P202', 'j2.py', r'''        res = kept[0] if kept else real_run(self._out_dir(), rr, real_run_timeout(rr), capture)      # P49 (D464), P162 (D641)
+''', r'''        res = kept[0] if kept else real_run(self._out_dir(), rr, real_run_timeout(rr), capture,      # P49 (D464), P162 (D641)
+                                            progress=self._run_progress("The real run", real_run_timeout(rr)))      # P202 (D687)
+''', supersedes=('P162',)),
+    Over('P202', 'j2.py', r'''    def _real_run_once(self, w):
+''', r'''    def _run_progress(self, what, limit):
+        """P202 (D687): the line a long real or dry run posts every few minutes: how long so far, of what limit."""
+        cap = f" of its {round(limit / 60)}-minute limit" if limit else ""
+        return lambda s: self.post("system", f"{what} is still running: {round(s / 60)} minute(s){cap}. Nothing is sent while it runs.")
+
+    def _real_run_once(self, w):
+'''),
+)
+# END P202_EDITS
+
 TEMPLATE_EDITS = (      # D628: Adaptation writes a template for every workflow; code lints it and the judge asks TP1 and TP2 (P152)
     Over("P152", "j2_realization.py", r'''from . import j2_types
 from . import llm
@@ -15900,7 +15977,7 @@ from . import wf_skills_run      # P195 (D679): Sutra's own module, what a run d
 # END P195_EDITS
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
     "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",
@@ -15945,6 +16022,9 @@ PATCH_NOTES = {
     "P162": "(D641) a real run and its dry run get their own time limit, `real_run_timeout(rr)`: the plan's `real_run.timeout` (seconds), else J2_REAL_RUN_TIMEOUT, else 3600; no longer the AI call's `builder_timeout()` (600). The planner is told (REAL_RUN_TIME_RULE)",
     "P161": "(D640) a real run's `folder` may be the team's working folder (J2_WORK_FOLDER) or a new folder inside it: `real_run_problems` no longer refuses it as not an existing folder, `make_work_folder` makes it, empty, before the real run and the dry run, the planner's rules name the folder (`work_folder_rule`), and a refusal names it too (`work_folder_hint`)",
     "P160": "(D637) `sandbox_settings`, the sandbox of a test rerun, sets `network.allowLocalBinding: true`: a test may open a server on this computer (a stand-in for the service the built client calls, on 127.0.0.1). `allowedDomains` stays empty, so the network beyond this computer stays closed",
+    "P202": "(D687) a real or dry run says it is still running every few minutes.",
+    "P200": "(D685) the planner is told a real run's time limit and how to set its own.",
+    "P201": "(D686) in a fix round Adaptation reads the built folder with Audit's read-only tools.",
     "P198": "(D683) a real run waits only on an item check code itself ran and saw fail, never on Audit's verdict.",
     "P199": "(D684) a folder condition with nothing to check (no files listed, no test named) is met, never stuck.",
     "P196": "(D681) the agent rules give the browser checks' file and step grammar; an expected item keeps its file.",

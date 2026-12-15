@@ -25,6 +25,6 @@ def test_p162_the_setting_moves_the_default(monkeypatch):
 
 
 def test_p162_the_real_run_and_the_dry_run_use_it_and_the_planner_is_told():
-    assert "real_run(self._out_dir(), rr, real_run_timeout(rr), capture)" in inspect.getsource(j2.J2Run._real_run_once)
-    assert "real_run(out, dry, real_run_timeout(rr), capture, guard=guard)" in inspect.getsource(j2.J2Run._dry_run_once)
+    assert "real_run(self._out_dir(), rr, real_run_timeout(rr), capture," in inspect.getsource(j2.J2Run._real_run_once)      # P202 (D687): and progress
+    assert "real_run(out, dry, real_run_timeout(rr), capture, guard=guard," in inspect.getsource(j2.J2Run._dry_run_once)
     assert '"timeout"' in j2.REAL_RUN_TIME_RULE

@@ -5167,3 +5167,19 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Decided (P199): `_folder_condition` returns met, with the plain reason, when the charter lists no files (charter-files-present) or names no test (test-passed). Each build's own tests are still rerun by code at build time.
 - Rejected: asking Identity to invent a files list or a test name to satisfy the condition.
 
+## D685 — The time rule also asks for a read that fits the limit (P200, R-51)
+- Date: 2026-12-15
+- Problem: run j2-20261215-080322-e3d7's dry run read 30 days of five mailboxes one thread at a time and was stopped at the one-hour limit. D641's REAL_RUN_TIME_RULE told the planner it could give real_run a "timeout"; none of the three real runs set one, and nothing asked the build to read in a way that fits.
+- Decided (P200): REAL_RUN_TIME_RULE adds that the builder reads in parallel or in batches where the source allows, so the run ends well inside the limit. One sentence on the existing rule; no new rule.
+
+## D686 — In a fix round Adaptation reads the built folder (P201, R-50)
+- Date: 2026-12-15
+- Problem: e3d7's Adaptation calls had no tools (calls.jsonl: none of its 15 calls offered any); it planned two fix rounds, the Gmail timeout included, from the dry-run error and Audit's notes alone, and said it "searched the working folder".
+- Decided (P201): once an audit exists, Adaptation's planning call gets Audit's read-only tools on the output folder (`_audit_tools`: Read, Glob, Grep), capped at a builder's J2_AGENT_USD, and one line telling it to read the files the findings and failed checks name before it proposes a fix. Planning before any audit is unchanged (no tools, no extra cost).
+
+## D687 — A real or dry run says it is still running (P202, R-52)
+- Date: 2026-12-15
+- Problem: e3d7's dry run read real mail for 50+ minutes with nothing in the chat; the owner could not tell working from stuck.
+- Decided (P202): `real_run` launches through `run_progress`, which runs subprocess.run as before in a thread and calls back every five minutes while it runs; the engine posts "<The dry run on the real data | The real run> is still running: N minute(s) of its M-minute limit. Nothing is sent while it runs."
+- Rejected: posting the program's output while it runs (it would need the redactor on a live stream; the time line is enough to tell working from stuck).
+
