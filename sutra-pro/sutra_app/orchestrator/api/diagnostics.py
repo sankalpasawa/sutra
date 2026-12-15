@@ -1,4 +1,4 @@
-"""Run health routes for Settings > System overview and Agent diagnostics (D683). Both are reads: no token, and nothing is changed.
+"""Run health routes for Settings > System overview and Agent diagnostics (D684). Both are reads: no token, and nothing is changed.
 
     GET /api/diagnostics/overview               -> {projects: [{id, name, runs: [run row]}], totals, top_issues: [<= 3 groups], issue_groups}
     GET /api/diagnostics/run?dept=<id>&run=<id> -> the full reading of one run (sutra_app.orchestrator.run_health.analyse), each finding

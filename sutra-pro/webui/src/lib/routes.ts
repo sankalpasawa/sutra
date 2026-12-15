@@ -109,7 +109,7 @@ export interface SystemHealthRouteOpts {
   run?: string
 }
 
-/** `/settings/analytics` — Settings & logs > System overview, or Agent diagnostics for one run (D683). */
+/** `/settings/analytics` — Settings & logs > System overview, or Agent diagnostics for one run (D684). */
 export function systemHealthRoute(o: SystemHealthRouteOpts = {}): string {
   return `/settings/analytics${query({ dept: o.dept, run: o.run, view: o.view })}`
 }

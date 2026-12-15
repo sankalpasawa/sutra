@@ -22,7 +22,7 @@ const RECORDS: [string, string][] = [
   ['summary.json', 'run summary and budget'],
 ]
 
-/** Agent diagnostics (D683): one run's recorded event sequence and the evidence behind every finding. Reads only. */
+/** Agent diagnostics (D684): one run's recorded event sequence and the evidence behind every finding. Reads only. */
 export function AgentView({ data }: { data: RunDiagnostic }): ReactElement {
   const c = data.counts
   const present = new Set(data.sources.present)

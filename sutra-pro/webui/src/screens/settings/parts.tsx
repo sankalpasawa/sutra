@@ -115,7 +115,7 @@ export function SettingsTop(): ReactElement {
   )
 }
 
-/** The foot of the Settings index: System overview and Agent diagnostics (D683), a screen of its own. */
+/** The foot of the Settings index: System overview and Agent diagnostics (D684), a screen of its own. */
 export function HealthIndexLink({ current = false }: { current?: boolean }): ReactElement {
   return (
     <Link to={systemHealthRoute()} className="sg-index-health" aria-current={current ? 'true' : undefined}>

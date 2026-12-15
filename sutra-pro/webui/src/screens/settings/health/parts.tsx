@@ -2,7 +2,7 @@ import type { ReactElement, ReactNode } from 'react'
 import { useState } from 'react'
 import type { FindingKind, Life, Tone, Verify } from '../../../api/diagnostics'
 
-/** Small pieces shared by System overview and Agent diagnostics (D683). Nothing here reads or writes anything. */
+/** Small pieces shared by System overview and Agent diagnostics (D684). Nothing here reads or writes anything. */
 
 export const NOT_RECORDED = 'Not recorded'
 

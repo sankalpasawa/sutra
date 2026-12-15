@@ -5,7 +5,7 @@ import type { Overview, RunRow } from '../../../api/diagnostics'
 import { systemHealthRoute, teamRoute } from '../../../lib/routes'
 import { Badge, IssueBadge, fmtDate, fmtDur } from './parts'
 
-/** System overview (D683): run health across every project in plain words. The three most important open issues first, then each
+/** System overview (D684): run health across every project in plain words. The three most important open issues first, then each
  *  project with its runs and each run's own issues. Technical detail is one click away, in Agent diagnostics. Reads only. */
 export function OverviewView({ data }: { data: Overview }): ReactElement {
   const projectsRef = useRef<HTMLElement>(null)

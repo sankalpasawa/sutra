@@ -714,7 +714,7 @@ export default {
     { selector: '.orgcards', reason: 'the Agent Org team strip is ONE horizontal row of team cards by design (workflow-graph.css)' },
     { selector: '.pw-graph', reason: 'the step graph is wider than a narrow pane and scrolls inside its own box' },
     { selector: '.sg-index', reason: 'the settings index becomes one sideways row of links under 900px' },
-    { selector: '.an-page .tablewrap', reason: 'System overview / Agent diagnostics (D683): an evidence table keeps its columns (min-width) and scrolls sideways inside its own wrapper, like the logs table' },
+    { selector: '.an-page .tablewrap', reason: 'System overview / Agent diagnostics (D684): an evidence table keeps its columns (min-width) and scrolls sideways inside its own wrapper, like the logs table' },
   ],
 
   /** R4: what counts as a control. A label inside one of these never wraps when it fits in 40 characters, whatever its word count (a

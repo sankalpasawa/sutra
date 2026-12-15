@@ -12,7 +12,7 @@ import { OverviewView } from './settings/health/OverviewView'
 import { fmtDate } from './settings/health/parts'
 import type { Overview } from '../api/diagnostics'
 
-/** Settings & logs > System overview and Agent diagnostics (D683): run health across every project, and one run's recorded evidence.
+/** Settings & logs > System overview and Agent diagnostics (D684): run health across every project, and one run's recorded evidence.
  *  It shows and explains; it never starts, stops or changes Sutra work (both routes it reads are GETs). `/settings/analytics` is the
  *  overview; `?view=agent&dept=&run=` is Agent diagnostics for one run (the newest run with an open issue when none is named). */
 export function SystemHealthScreen(): ReactElement {

@@ -2,7 +2,7 @@ import type { ReactElement } from 'react'
 import type { RunDiagnostic } from '../../../api/diagnostics'
 import { Badge, Dive, KindBadge, LifeCell, NOT_RECORDED, Table, VerifyBadge, fmtDate, fmtDur, fmtK, fmtN, fmtTime, fmtUsd, list, orNot } from './parts'
 
-/** The six "Open details" sections at the foot of Agent diagnostics (D683), each drawn only once opened. Every value is the run's own. */
+/** The six "Open details" sections at the foot of Agent diagnostics (D684), each drawn only once opened. Every value is the run's own. */
 
 const LIFE_COLS = [
   ['planned', 'Planned', 'The plan or a workflow lists it'],
