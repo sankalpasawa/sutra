@@ -90,6 +90,8 @@ export interface SkillTrial {
   versionPassed: number
   /** The version a build kept for the test was given (it can be older than the version tested); null when not ready. */
   replayVersion: number | null
+  /** The name of the workflow whose kept build the test runs again; null when not ready or not sent. */
+  replayWorkflow: string | null
   /** The shell the test command is written for ("PowerShell" on Windows); null when the server sent none. */
   testShell: string | null
   /** The command that starts a ready skill's test on this computer (the server names the data folder); null when it is not ready or the server sent none. */
@@ -198,6 +200,7 @@ interface WireItem {
   version_used?: unknown
   version_passed?: unknown
   replay_version?: unknown
+  replay_workflow?: unknown
   test_shell?: unknown
 }
 interface WirePage {
@@ -300,6 +303,7 @@ function trialOf(raw: WireItem): SkillTrial | null {
     versionUsed: Math.min(whole(raw.version_used, used), used),
     versionPassed: Math.min(whole(raw.version_passed, 0), whole(raw.version_used, used)),
     replayVersion: raw.ready === true && whole(raw.replay_version, 0) >= 1 ? whole(raw.replay_version, 0) : null,
+    replayWorkflow: raw.ready === true ? text(raw.replay_workflow) || null : null,
     testShell: raw.ready === true ? text(raw.test_shell) || null : null,
   }
 }

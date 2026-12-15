@@ -223,7 +223,7 @@ describe('Skills tab: a workflow skill is shown with where it stands and its rec
     expect(head).toHaveAttribute('aria-expanded', 'false')
     expect(card.querySelector('code')).toBeNull()
     fireEvent.click(head)
-    expect(within(card).getByText(/It tests version 1: one build with it, one without, on the folder of an earlier build\. It stays only if it does better\. The test spends model calls, so you start it: run the command in a terminal\. If the skill changes first, the command stops before it spends anything\./)).toBeInTheDocument()
+    expect(within(card).getByText(/It tests version 1: one build with it, one without, on the folder of an earlier build\. It stays only if it does better\. The test spends model calls, so you start it: run the command in a terminal\. If the skill or that build changes first, the command stops before it spends anything\./)).toBeInTheDocument()
     const copy = within(card).getByRole('button', { name: /Copy the command/ })
     expect(copy.compareDocumentPosition(card.querySelector('code') as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(card.querySelector('code')?.textContent).toBe(command)
@@ -288,11 +288,11 @@ describe('Skills tab: the arrival from a part, the waiting reason and the versio
 describe('Skills tab: the test names the version it tests and the shell (round 4)', () => {
   it('on Windows it says to open PowerShell, and names the earlier version the kept build used', async () => {
     const t = wireSkill(1, 0, { title: 'skill-1', functions: [], version: 2, description: 'd. Use when x.', status: 'provisional', used: 2, passed: 2, version_used: 0, ready: true,
-      replay_version: 1, test_shell: 'PowerShell', test_command: '& "C:/py/python.exe" -m sutra_app.engine.wf_skills_promote skill-1 --version 2 --data-dir "C:/data"' })
+      replay_version: 1, replay_workflow: 'List every message', test_shell: 'PowerShell', test_command: '& "C:/py/python.exe" -m sutra_app.engine.wf_skills_promote skill-1 --version 2 --replay r-1 --data-dir "C:/data"' })
     await mountLibrary('/library?tab=skills', { [S]: libraryPage('skill', [t], 1, 0, 12, { agent: 1 }) })
     const card = (await screen.findByText('skill-1')).closest('.card') as HTMLElement
     fireEvent.click(within(card).getByRole('button', { name: 'Start its test' }))
-    expect(within(card).getByText(/It tests version 2: one build with it, one without, on the folder of an earlier build that used version 1\./)).toBeInTheDocument()
+    expect(within(card).getByText(/It tests version 2: one build with it, one without, on the folder of an earlier build of the workflow “List every message” that used version 1\./)).toBeInTheDocument()
     expect(within(card).getByText(/open PowerShell and run the command\./)).toBeInTheDocument()
     expect(card.querySelector('code')?.textContent).toContain('--version 2')
   })

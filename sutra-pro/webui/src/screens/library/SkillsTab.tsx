@@ -87,7 +87,7 @@ const FROM_WORDS: Record<NonNullable<SkillTrial['from']>, string> = {
 
 /** A workflow skill (D679): where it stands, when to use it, and what its uses showed. It has no rules to list. */
 function TrialCard({ s, t, selected, used }: { s: LibrarySkill; t: SkillTrial; selected: boolean; used: number | null }): ReactElement {
-  const ref = useEntryFocus(selected)
+  const ref = useEntryFocus(selected, 'nearest')      // the least scroll, so the line that says why this card is shown, and "All skills", stay in view
   const shown = Number((s.version ?? '').replace(/^v/, '')) || null
   const earlier = used !== null && shown !== null && used < shown ? used : null
   const proven = t.status === 'proven'
@@ -165,7 +165,7 @@ function TrialCard({ s, t, selected, used }: { s: LibrarySkill; t: SkillTrial; s
 function SkillTest({ name, version, t }: { name: string; version: number | null; t: SkillTrial }): ReactElement {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    ref.current?.scrollIntoView?.({ block: 'nearest' })
+    ref.current?.firstElementChild?.scrollIntoView?.({ block: 'nearest' })      // the copy button, whole, with room below it (scroll-margin)
   }, [])
   const command = t.testCommand ?? testCommand(name)
   const shell = t.testShell ?? 'a terminal'
@@ -174,10 +174,11 @@ function SkillTest({ name, version, t }: { name: string; version: number | null;
       <CopyButton label="command" value={command} text="Copy the command" />
       <p>
         {`It tests version ${version ?? '?'}: one build with it, one without, on the folder of an earlier build`}
+        {t.replayWorkflow ? ` of the workflow “${t.replayWorkflow}”` : ''}
         {t.replayVersion !== null && t.replayVersion !== version ? ` that used version ${t.replayVersion}` : ''}
         {'. It stays only if it does better. The test spends model calls, so you start it: '}
         {shell === 'PowerShell' ? 'open PowerShell and run the command.' : `run the command in ${shell}.`}
-        {' If the skill changes first, the command stops before it spends anything.'}
+        {' If the skill or that build changes first, the command stops before it spends anything.'}
       </p>
       <code className="skill-cmd">{command}</code>
       <p>This list updates when you come back to the window.</p>

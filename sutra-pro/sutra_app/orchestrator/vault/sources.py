@@ -218,7 +218,7 @@ class _Builder:
                         made_by["date"] = time.strftime("%Y-%m-%d", time.gmtime(view["made_at"]))
                 others = {u.get("run") for u in wf_skills.uses(name, lib) if isinstance(u.get("run"), str) and u.get("run")} - {run}
                 if view.get("ready"):                        # the command that starts its promotion test here: the person runs it, for it spends model calls
-                    view["test_command"] = test_command(name, self.data_root, view.get("version"))
+                    view["test_command"] = test_command(name, self.data_root, view.get("version"), view.get("replay_id"))
                     view["test_shell"] = "PowerShell" if os.name == "nt" else "a terminal"
                 st = os.stat(path)
             except Exception:                                # noqa: BLE001  (one damaged skill must not take the listing down)
@@ -598,13 +598,16 @@ def _skill_note(text: str, view: dict[str, Any]) -> str:
     return "\n\n".join([x for x in head if x] + ["---", body])
 
 
-def test_command(name: str, data_root: str, version: Any = None) -> str:
+def test_command(name: str, data_root: str, version: Any = None, replay: Any = None) -> str:
     """The command that starts a skill's test on this computer: this server's own Python (the app's bundled one in the desktop app), and the
     data folder, each quoted for the shell this computer has (PowerShell on Windows)."""
     import shlex
     import sys
     exe, data = sys.executable, _shown_dir(data_root).strip('"')
     v = f" --version {int(version)}" if isinstance(version, int) else ""      # the version it tests: a newer one makes the command stop before it spends
+    from sutra_app.engine.wf_skills_read import slug
+    rid = slug(replay) if replay else None
+    v += f" --replay {rid}" if rid else ""      # and the kept build it replays: when another is kept, it stops too
     if os.name == "nt":
         q = lambda s: '"' + s.replace('"', '`"') + '"'      # noqa: E731  (PowerShell: a quoted program is run with &)
         return f"& {q(exe)} -m sutra_app.engine.wf_skills_promote {name}{v} --data-dir {q(data)}"

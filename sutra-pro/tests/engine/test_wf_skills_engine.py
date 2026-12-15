@@ -57,6 +57,10 @@ def a_run(j2ft, tmp_path, monkeypatch, replies=None, adaptation=None):
                 r = r.pop(0) if r else None
             return r if r is not None else json.loads(mock())
         prompts.append(prompt)
+        if isinstance(replies[min(len(prompts), len(replies)) - 1], Exception):
+            raise replies[min(len(prompts), len(replies)) - 1]      # a call that never answered is never logged, as in `call`
+        run.calls += 1
+        run.call_log.append({"id": run.calls, "fn": fn})      # an answered call is logged, as `call` logs it
         (Path(run._out_dir()) / "notes").mkdir(exist_ok=True)
         (Path(run._out_dir()) / "notes" / "W-1.md").write_text("# Messages\n")
         return {"say": "@Coordination done", "human_output": "I wrote it.", "atom_human_output": "The list.", "blocked": False,
@@ -269,9 +273,14 @@ def test_a_build_that_reuses_files_without_a_builder_call_records_no_use(j2ft, t
     run, w, prompts, asked = a_run(j2ft, tmp_path, monkeypatch, adaptation={"assign": pick("paged-services")})
     wf_skills_run.assign(run, [w])
     wf_skills_run.brief(run, w, "TASK", {"tools": ["Write"], "cwd": str(tmp_path)})
-    wf_skills_run.settle(run, w, {}, True, 1)      # calls_used did not move
+    wf_skills_run.settle(run, w, {}, True, 1)      # no builder call came back after the brief
     assert wf_skills.uses("paged-services") == [] and w["how"]["skills"] == [], "Runs on names no skill no builder read (round 3 F3)"
-    w["calls_used"] += 1
+    run.calls += 1
+    run.call_log.append({"id": run.calls, "fn": "adaptation"})      # another function's call is not the builder's
+    wf_skills_run.settle(run, w, {}, True, 1)
+    assert wf_skills.uses("paged-services") == []
+    run.calls += 1
+    run.call_log.append({"id": run.calls, "fn": "W-1"})      # W-1's builder answered
     wf_skills_run.settle(run, w, {}, True, 1)
     assert len(wf_skills.uses("paged-services")) == 1
 
@@ -321,3 +330,70 @@ def test_a_need_the_cleaning_check_refuses_is_held_back(j2ft, tmp_path, monkeypa
     run, w, prompts, asked = a_run(j2ft, tmp_path, monkeypatch, adaptation={"assign": pick("paged-services", need="ask someone@realcompany.io how to page")})
     wf_skills_run.assign(run, [w])
     assert wf_skills_run.record(run, "W-1")["skills"][0]["need"] == wf_skills_run.HELD
+
+
+def test_a_builder_call_that_never_answered_is_no_use(j2ft, tmp_path, monkeypatch, on):
+    """Round 5 F2: the connector refused every builder call, so no builder read the skill: the trial records nothing."""
+    wf_skills.save("paged-services", DESC, BODY)
+    run, w, prompts, asked = a_run(j2ft, tmp_path, monkeypatch, replies=[RuntimeError("the connector refused the request")],
+                                   adaptation={"assign": pick("paged-services")})
+    wf_skills_run.assign(run, [w])
+    build(run, w)
+    assert w["status"] == "failed" and prompts, "the builder was asked and never answered"
+    assert wf_skills.uses("paged-services") == [] and wf_skills.read("paged-services")["status"] == wf_skills.PROVISIONAL
+    assert w["how"]["skills"] == [], "Runs on names no skill a builder never read"
+
+
+def test_one_answered_call_after_a_refused_one_is_a_use(j2ft, tmp_path, monkeypatch, on):
+    wf_skills.save("paged-services", DESC, BODY)
+    run, w, prompts, asked = a_run(j2ft, tmp_path, monkeypatch, replies=[RuntimeError("stopped"), {}],
+                                   adaptation={"assign": pick("paged-services")})
+    wf_skills_run.assign(run, [w])
+    build(run, w)
+    use, = wf_skills.uses("paged-services")
+    assert w["status"] == "done" and use["passed"] is True and len(prompts) == 2
+
+
+def test_the_replay_keeps_the_input_copies_where_the_builder_read_them(j2ft, tmp_path, monkeypatch, on):
+    """Round 5 F1: the builder is given the run's inputs/ folder beside its own; the replay keeps it, and each arm of the test finds it
+    at the same place relative to its folder."""
+    from sutra_app.engine import wf_skills_promote as P
+    wf_skills.save("paged-services", DESC, BODY)
+    run, w, prompts, asked = a_run(j2ft, tmp_path, monkeypatch, adaptation={"assign": pick("paged-services")})
+    inputs = Path(run.dir) / "inputs"
+    inputs.mkdir(parents=True, exist_ok=True)
+    (inputs / "mail.csv").write_text("id,subject\n1,hello\n", encoding="utf-8")
+    monkeypatch.setattr(run, "_input_copies", lambda: str(inputs))
+    wf_skills_run.assign(run, [w])
+    build(run, w)
+    assert f"{os.path.relpath(str(inputs), run._out_dir())}/" in prompts[0], "the builder's task names the copies by their place relative to its folder"
+    rel = os.path.relpath(str(inputs), run._out_dir()).replace(os.sep, "/")
+    use, = wf_skills.uses("paged-services")
+    replay = wf_skills.read_replay(use["replay"])
+    assert [r for r, _ in replay["extras"]] == [rel] and replay["before"] is not None
+    wf_skills.record_use("paged-services", 1, True)      # ready: two uses
+    seen = []
+
+    def arm(task, folder, tools, root):
+        seen.append([os.path.normpath(os.path.join(folder, rel)) == os.path.normpath(x) and (Path(x) / "mail.csv").is_file()
+                     for x in tools["extra"]])
+        (Path(folder) / "notes").mkdir(exist_ok=True)
+        (Path(folder) / "notes" / "W-1.md").write_text("# Messages\n")
+    P.promote("paged-services", build=arm, judge=lambda t: {"better": "same"}, log=lambda s: None)
+    assert seen == [[True], [True]], "both arms read the same input copies, at the place the task names"
+
+
+def test_the_replay_is_the_folder_the_first_builder_call_saw_after_a_reuse(j2ft, tmp_path, monkeypatch, on):
+    """Round 5 F1: a reused build whose checks fail is fixed by a builder call; the replay keeps the reused files that builder saw."""
+    wf_skills.save("paged-services", DESC, BODY)
+    run, w, prompts, asked = a_run(j2ft, tmp_path, monkeypatch, adaptation={"assign": pick("paged-services")})
+
+    def reuse(wf, cwd):
+        Path(cwd, "reused.txt").write_text("from an earlier run\n", encoding="utf-8")
+        return "j2-20261201-100000-1"
+    monkeypatch.setattr(run, "_reuse_folder", reuse)
+    monkeypatch.setattr(run, "_env_install", lambda *a: None)
+    wf_skills_run.assign(run, [w])
+    build(run, w)
+    use, = wf_skills.uses("paged-services")
+    assert (Path(wf_skills.read_replay(use["replay"])["before"]) / "reused.txt").is_file()

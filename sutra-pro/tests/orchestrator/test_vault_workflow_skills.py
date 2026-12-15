@@ -39,7 +39,7 @@ def test_a_workflow_skill_is_listed_with_its_status_and_its_record(lib):  # noqa
     import shlex
     import sys
     cmd = item["test_command"]
-    assert "-m sutra_app.engine.wf_skills_promote paged-services --version 1 --data-dir " in cmd and sys.executable.replace("\\", "/").split("/")[-1] in cmd.replace("\\", "/"), \
+    assert "-m sutra_app.engine.wf_skills_promote paged-services --version 1 --replay r-1 --data-dir " in cmd and sys.executable.replace("\\", "/").split("/")[-1] in cmd.replace("\\", "/"), \
         "the command runs this server's own Python (the app's bundled one in the desktop app)"
     folder = cmd.split("--data-dir ", 1)[1].strip().strip('"') if os.name == "nt" else shlex.split(cmd)[-1]
     assert wf_skills.read("paged-services", str(Path(folder).expanduser() / "library")) is not None, "the folder the command names is this app's data folder"

@@ -30,6 +30,7 @@ import uuid
 from typing import Any, Callable, Dict, List, Optional
 
 from . import wf_skills as S
+from .run_budget import BudgetReached
 
 JUDGE_FMT = '{"better": "A"|"B"|"same", "why": str (one or two sentences: what decided it)}'
 SKILL, BASELINE, TIE, NONE = "skill", "baseline", "tie", "incomplete"
@@ -142,10 +143,11 @@ def overall(winners: List[str]) -> str:
 
 def promote(name: object, lib: Optional[str] = None, cfg: Optional[dict] = None, build: Optional[Callable[..., Any]] = None,
             judge: Optional[Callable[..., Any]] = None, rng: Optional[random.Random] = None, now: Optional[float] = None,
-            log: Callable[[str], None] = print, expect: Optional[int] = None) -> dict:
+            log: Callable[[str], None] = print, expect: Optional[int] = None, expect_replay: Optional[str] = None) -> dict:
     """Run the promotion test of a provisional skill and apply its result. `build(task, folder, tools, root)` makes one builder
     call that writes into `folder`; `judge(task)` answers JUDGE_FMT as a dict. Returns {"ok", "why"} when no test could run, else
-    {"ok": True, "winner", "status", "test"}."""
+    {"ok": True, "winner", "status", "test"}. A build that fails ends the test with {"ok": False, "incomplete": True}: nothing changes.
+    `expect` and `expect_replay` are the version and the kept build the Library's command names: when either moved on, nothing is spent."""
     cfg = cfg or S.settings(lib)
     c = cfg.get("promotion") or {}
     rec = S.read(name, lib)
@@ -160,6 +162,11 @@ def promote(name: object, lib: Optional[str] = None, cfg: Optional[dict] = None,
     if replay is None:
         return {"ok": False, "why": "no workflow it was used in is kept whole to build again (a builder with tools must use it in a run first; "
                                     "a folder over the size limit, or a replay older than the ones kept, cannot be used)"}
+    if expect_replay is not None and replay["id"] != S.slug(expect_replay):      # the command named the build it replays: no other is built
+        return {"ok": False, "why": "the build this command was made for is no longer the one kept for the test: copy the command again from the Library"}
+    depth = max([_ups(rel) for rel, _ in replay.get("extras") or []] + [0])      # the input folders sit where the builder found them
+    if any(_ups(rel) < 0 for rel, _ in replay.get("extras") or []):
+        return {"ok": False, "why": "an input folder of the kept build cannot be put back where its builder read it"}
     if build is None or judge is None:
         return {"ok": False, "why": "no model is set up for the test"}
     rng, stamp = rng or random.Random(), int(now if now is not None else time.time())
@@ -172,14 +179,28 @@ def promote(name: object, lib: Optional[str] = None, cfg: Optional[dict] = None,
         rng.shuffle(arms)      # which side is A: drawn, and kept from the judge
         folders, checks = {}, {}
         for letter, arm in zip("ab", arms):
-            folder = os.path.join(base, f"t{t}", letter)
+            arm_base = os.path.join(base, f"t{t}", letter)
+            folder = os.path.join(arm_base, *(["work"] * depth))
             if replay["before"]:
                 shutil.copytree(replay["before"], folder)
             else:
                 os.makedirs(folder)
+            inputs = []
+            for rel, kept in replay.get("extras") or []:      # each input copy at the same place, relative to the builder's folder
+                dst = os.path.normpath(os.path.join(folder, rel))
+                shutil.copytree(kept, dst, dirs_exist_ok=True)
+                inputs.append(dst)
             log(f"trial {t}: building result {letter.upper()}")
             given = others[:place] + [h] + others[place:] if arm == SKILL else others
-            build(replay["task"] + S.brief_block(given), folder, replay.get("tools"), base)
+            try:
+                build(replay["task"] + S.brief_block(given), folder, {**(replay.get("tools") or {}), "extra": inputs}, base)
+            except (Exception, BudgetReached) as e:      # noqa: BLE001  (a stopped or refused build: the test is incomplete)
+                log(f"trial {t}: building result {letter.upper()} failed ({type(e).__name__})")
+                _prune_tests(os.path.join(S.root(lib), "_tests"), int(c.get("keep_tests", 3)))
+                return {"ok": False, "incomplete": True,
+                        "why": f"building result {letter.upper()} of trial {t} failed ({type(e).__name__}: {str(e)[:200]}). Nothing was changed "
+                               "and the skill stays on trial. Running the command again starts a new test; if the model's connector refused "
+                               "the call or ran out of budget, fix that first"}
             shutil.rmtree(os.path.join(folder, ".claude"), ignore_errors=True)
             folders[arm], checks[arm] = folder, run_checks(replay.get("checks") or [], folder, c.get("check_types") or [])
         half = int(c.get("judge_max_chars", 12000)) // 2
@@ -213,6 +234,18 @@ def promote(name: object, lib: Optional[str] = None, cfg: Optional[dict] = None,
                if stale else {})}
 
 
+def _ups(rel: str) -> int:
+    """How many folders above the builder's folder a kept input folder sits; -1 when it cannot be put back there (an absolute path,
+    or a path that goes up again after going down)."""
+    parts = os.path.normpath(str(rel)).replace("\\", "/").split("/")
+    if os.path.isabs(str(rel)) or not parts:
+        return -1
+    ups = 0
+    while ups < len(parts) and parts[ups] == "..":
+        ups += 1
+    return -1 if ".." in parts[ups:] else ups
+
+
 def _prune_tests(base: str, keep: int) -> None:
     """Keep the folders of the newest `keep` tests (what each arm wrote, for a person to look at) and remove the older ones."""
     try:
@@ -234,7 +267,7 @@ def live_build(cfg: dict) -> Callable[..., Any]:
             raise RuntimeError("the workflow's builder had no tools, so it cannot be built again here")
         grant = {"tools": list(tools["tools"]), "allow": list(tools.get("allow") or []), "cwd": folder, "root": root,
                  "usd": min(float(tools.get("usd") or c.get("build_usd", 1.0)), float(c.get("build_usd", 1.0))),
-                 "log_chars": int(tools.get("log_chars") or 2000)}
+                 "log_chars": int(tools.get("log_chars") or 2000), "extra": list(tools.get("extra") or [])}
         with llm.tagged(function="W-1", role="builder", purpose="agent_turn"):      # routed as any builder's turn is
             llm.ask("You are a builder in J2. Do the workflow you are given by writing its files in your working directory. Reply "
                     'with one JSON object: {"say": str (one line: what you wrote)}.', task, lambda: "{}", max_tokens=4000,
@@ -278,6 +311,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--show", action="store_true", help="show one skill's record, its uses and its last test; nothing is spent")
     ap.add_argument("--drop", metavar="WHY", help="drop the skill by hand, with the reason; nothing is spent")
     ap.add_argument("--version", type=int, help="the version to test: when the skill has moved on, nothing is spent")
+    ap.add_argument("--replay", help="the kept build to test it on: when another build is kept for the test, nothing is spent")
     a = ap.parse_args(argv)
     a.data_dir = os.path.abspath(os.path.expanduser(a.data_dir))      # `~` is the home folder, as the Library writes the command
     lib = os.path.join(a.data_dir, "library")
@@ -324,14 +358,17 @@ def main(argv: Optional[List[str]] = None) -> int:
     port = make_port(PortSpec(mock=False, run_id=f"skill-test-{int(time.time())}", dept_id="skills", data_dir=os.path.abspath(a.data_dir)))
     llm.configure(port)
     build, judge = live_build(cfg), live_judge(cfg)
-    res = promote(a.skill, lib=lib, cfg=cfg, build=build, judge=judge, expect=a.version)
+    res = promote(a.skill, lib=lib, cfg=cfg, build=build, judge=judge, expect=a.version, expect_replay=a.replay)
+    usd, calls = build.spent[0] + judge.spent[0], build.spent[1] + judge.spent[1]
     if not res["ok"]:
-        print(f"No test was run: {res['why']}.")
+        print(f"The test did not finish: {res['why']}." if res.get("incomplete") else f"No test was run: {res['why']}.")
+        if res.get("incomplete"):
+            print(f"Before it stopped, the test made {calls} model calls that finished"
+                  + (f", about ${usd:.2f} at API prices; the failed call may have cost more." if usd > 0 else "; the connector reported no price for them."))
         return 1
     if res.get("stale"):
         print(f"{S.slug(a.skill)}: {OUTCOME[res['winner']]}, but {res['stale']}.")
         return 1
-    usd, calls = build.spent[0] + judge.spent[0], build.spent[1] + judge.spent[1]
     print(f"{S.slug(a.skill)}: {OUTCOME[res['winner']]}, so the skill is now {WORDS.get(res['status'], res['status'])}. The test made {calls} model calls"
           + (f", about ${usd:.2f} at API prices." if usd > 0 else "; the connector reported no price for them."))
     return 0

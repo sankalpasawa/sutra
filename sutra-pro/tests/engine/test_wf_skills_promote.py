@@ -334,3 +334,47 @@ def test_a_command_for_one_version_spends_nothing_once_the_skill_moved_on(used):
     assert res["ok"] is False and "version 2 now, not version 1" in res["why"]
     rec = S.read("paged-services")
     assert S.view("paged-services")["replay_version"] == 1 and rec["version"] == 2, "the build kept for the test used version 1"
+
+
+def test_a_command_for_one_kept_build_spends_nothing_once_another_is_kept(used, tmp_path):
+    """Round 5 F3: the command names the kept build too; a newer passing use keeps another, and the old command stops."""
+    S.record_use("paged-services", 1, True, run="run-2", workflow="W-1")
+    first = S.view("paged-services")["replay_id"]
+    assert first == used and S.view("paged-services")["replay_workflow"]
+    later = tmp_path / "later"
+    later.mkdir()
+    rid = S.save_replay("run-3-W-4", {"task": "YOUR WORKFLOW: another.", "tools": {"tools": ["Write"]}, "checks": [CHECK],
+                                      "workflow": {**WORKFLOW, "name": "Another workflow"}}, str(later))
+    S.record_use("paged-services", 1, True, run="run-3", workflow="W-4", replay=rid, now=4102444800)      # a later use
+    assert S.view("paged-services")["replay_id"] == rid != first
+    res = P.promote("paged-services", build=lambda *a: 1 / 0, judge=lambda *a: 1 / 0, log=lambda s: None, expect=1, expect_replay=first)
+    assert res["ok"] is False and "no longer the one kept" in res["why"] and S.read("paged-services")["status"] == S.PROVISIONAL
+
+
+def test_a_build_that_fails_ends_the_test_incomplete_and_changes_nothing(used):
+    """Round 5 F4: arm A built, arm B's call was refused: no result, the skill stays on trial, and the owner is told why."""
+    S.record_use("paged-services", 1, True, run="run-2", workflow="W-1")
+    calls = []
+
+    def build(task, folder, tools, root):
+        calls.append(task)
+        if len(calls) == 2:
+            raise RuntimeError("the connector refused the request")
+        builder("both")(task, folder, tools, root)
+    res = run(build, lambda t: 1 / 0)
+    assert res["ok"] is False and res["incomplete"] is True and "result B of trial 1 failed (RuntimeError" in res["why"]
+    rec = S.read("paged-services")
+    assert rec["status"] == S.PROVISIONAL and rec.get("test") is None and len(calls) == 2
+
+
+def test_the_command_line_says_an_incomplete_test_and_what_it_spent(used, lib, monkeypatch, capsys):
+    S.record_use("paged-services", 1, True, run="run-2", workflow="W-1")
+    data = lib.parent
+    monkeypatch.setattr(P, "promote", lambda *a, **k: {"ok": False, "incomplete": True, "why": "building result B of trial 1 failed (X: y)"})
+    import sutra_app.connectors.engine_port as EP
+    monkeypatch.setattr(EP, "make_port", lambda spec: None)
+    from sutra_app.engine import llm
+    monkeypatch.setattr(llm, "configure", lambda port: None)
+    assert P.main(["paged-services", "--data-dir", str(data)]) == 1
+    out = capsys.readouterr().out
+    assert "The test did not finish: building result B" in out and "made 0 model calls that finished" in out

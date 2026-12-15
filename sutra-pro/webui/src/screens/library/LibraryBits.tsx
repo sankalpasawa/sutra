@@ -75,13 +75,13 @@ export function EntryNote({ entry, what, whole }: { entry: LibraryEntry; what: '
 }
 
 /** Brings the card of the entry the address named into view and puts focus on it, once, when it appears. */
-export function useEntryFocus(selected: boolean): RefObject<HTMLElement> {
+export function useEntryFocus(selected: boolean, block: ScrollLogicalPosition = 'center'): RefObject<HTMLElement> {
   const ref = useRef<HTMLElement>(null)
   useEffect(() => {
     if (!selected) return
-    ref.current?.scrollIntoView?.({ block: 'center' })
+    ref.current?.scrollIntoView?.({ block })
     ref.current?.focus({ preventScroll: true })
-  }, [selected])
+  }, [selected, block])
   return ref
 }
 

@@ -362,7 +362,8 @@ def drop(name: object, why: str, test: Optional[dict] = None, lib: Optional[str]
 # ---- replays: what a promotion test needs to build a workflow again
 
 
-def save_replay(rid: object, replay: dict, folder: Optional[str] = None, lib: Optional[str] = None, cfg: Optional[dict] = None) -> Optional[str]:
+def save_replay(rid: object, replay: dict, folder: Optional[str] = None, lib: Optional[str] = None, cfg: Optional[dict] = None,
+                extras: Sequence[Tuple[str, str]] = ()) -> Optional[str]:
     """Keep what a workflow's builder was asked, as it was before its skills, so a promotion test can ask it again with and
     without a skill: `_replays/<id>-<n>/replay.json`, and `before/`, a copy of the builder's folder as it stood (plain files only,
     no link, none of the folders `snapshot_skip` names and no secret file by its name). A replay is never written over: each build
@@ -370,7 +371,9 @@ def save_replay(rid: object, replay: dict, folder: Optional[str] = None, lib: Op
     "left_out" (a link or a secret file by its name was there and is not copied, so the copy would not be the folder the builder
     had: no test uses it), "too_big" (over the size or file limit), "unreadable" (a file could not be read) or "none" (no folder).
     The folders `snapshot_skip` names are made again by any build (packages, caches, git) and are not copied. The oldest replays
-    beyond `keep_replays` are removed. Returns the id, or None when it has no usable name."""
+    beyond `keep_replays` are removed. `extras` are the other folders the builder was given to read, each (its path relative to the
+    builder's folder, the folder): each is kept as `extra/<n>/` by the same rule, and when one cannot be kept whole, neither is the
+    replay. Returns the id, or None when it has no usable name."""
     base_id = slug(rid)
     if not base_id:
         return None
@@ -385,23 +388,22 @@ def save_replay(rid: object, replay: dict, folder: Optional[str] = None, lib: Op
         except FileExistsError:
             n += 1
     d = _replay_dir(rid, lib)
-    state, files, folders = "none", [], []  # type: object, List[str], List[str]
-    if folder and os.path.isdir(folder):
-        state, files, folders = _snapshot_files(folder, c)
-    if state is True:
-        try:
-            for rel in folders:
-                os.makedirs(os.path.join(d, "before", rel), exist_ok=True)
-            os.makedirs(os.path.join(d, "before"), exist_ok=True)
-            for rel in files:
-                dst = os.path.join(d, "before", rel)
-                os.makedirs(os.path.dirname(dst), exist_ok=True)
-                with open(os.path.join(folder, rel), "rb") as a, open(dst, "wb") as b:
-                    b.write(a.read())
-        except OSError:
-            state = "unreadable"
-            _rmtree(os.path.join(d, "before"))
-    _write(os.path.join(d, "replay.json"), json.dumps({**replay, "snapshot": state, "at": int(time.time())}, ensure_ascii=False) + "\n")
+    state = _keep_folder(folder, os.path.join(d, "before"), c) if folder and os.path.isdir(folder) else "none"
+    rels = []
+    for n, (rel, src) in enumerate(extras):
+        rel = str(rel).replace(os.sep, "/")
+        if state is not True:
+            break
+        if os.path.isabs(rel) or not os.path.isdir(src):
+            state = "left_out"      # an input folder that cannot be put back where the builder found it: no copy is whole
+            break
+        state = _keep_folder(src, os.path.join(d, "extra", str(n)), c)
+        rels.append(rel)
+    if state is not True:
+        _rmtree(os.path.join(d, "before"))
+        _rmtree(os.path.join(d, "extra"))
+    _write(os.path.join(d, "replay.json"), json.dumps({**replay, "extra": rels if state is True else [], "snapshot": state,
+                                                       "at": int(time.time())}, ensure_ascii=False) + "\n")
     keep = int(c.get("keep_replays", 20))
     base = os.path.join(root(lib), "_replays")
     old = sorted((n for n in os.listdir(base) if os.path.isfile(os.path.join(base, n, "replay.json"))),
@@ -410,6 +412,26 @@ def save_replay(rid: object, replay: dict, folder: Optional[str] = None, lib: Op
         if n != rid:
             _rmtree(os.path.join(base, n))
     return rid
+
+
+def _keep_folder(folder: str, dst: str, c: dict) -> object:
+    """Copy a folder whole to `dst` by `_snapshot_files`' rule: True, or why it was not (and then nothing is left at `dst`)."""
+    state, files, folders = _snapshot_files(folder, c)
+    if state is not True:
+        return state
+    try:
+        os.makedirs(dst, exist_ok=True)
+        for rel in folders:
+            os.makedirs(os.path.join(dst, rel), exist_ok=True)
+        for rel in files:
+            out = os.path.join(dst, rel)
+            os.makedirs(os.path.dirname(out), exist_ok=True)
+            with open(os.path.join(folder, rel), "rb") as a, open(out, "wb") as b:
+                b.write(a.read())
+    except OSError:
+        _rmtree(dst)
+        return "unreadable"
+    return True
 
 
 def _snapshot_files(folder: str, c: dict) -> Tuple[object, List[str], List[str]]:

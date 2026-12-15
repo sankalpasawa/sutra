@@ -14792,7 +14792,6 @@ class J2Run:
                  + (self._tools_template(w) if self.tpl_lib else "")      # P144 (D624): the router runs on the tools path too
                  + self._artifact_context(w)
                  + self._wave_note(w))      # P150 (D626): only for a member of a wave
-        task0 = wf_skills_run.brief(self, w, task0, tools)      # P195 (D679): the text of its skills, as the library hands them out now
         attempt, evidence, r, failed, stop = 0, "", {}, [], None      # D452: no real-path leak check
         built = False      # P150 (D626): this workflow published a build (a wave member's siblings publish too)
         fault = None      # P28 (D431): the outside-write fault, for the failure's signature
@@ -14811,6 +14810,7 @@ class J2Run:
                  "human_output": f"I reused the files of {reused} instead of building them again.",
                  "atom_human_output": "This part comes from an earlier run that made the same thing."}
             evidence = "\n".join(f"- {x['check']} ({x['type']} {x['target']}, expect {x['expect']}): {x['evidence']}" for x in failed)
+        task0 = wf_skills_run.brief(self, w, task0, tools)      # P195 (D679): its skills' text, and its replay of the folder the first builder call sees (after a reuse)
         self.tools_builder = None if plain else j2_types.builder_tools().get("builder")
         try:
             while (not reused or failed) and attempt < MAX_CHECK_ATTEMPTS and w["calls_used"] < max_calls + attempt:

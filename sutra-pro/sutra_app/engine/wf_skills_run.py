@@ -222,8 +222,9 @@ def _brief(run: Any, w: dict, task: str, tools: Optional[dict]) -> str:
             "task": task, "tools": {k: tools[k] for k in ("tools", "allow", "usd", "log_chars") if k in tools},
             "skills": [{k: h[k] for k in ("name", "version", "status", "description", "body", "sha")} for h in items],      # every skill it got, in order
             "checks": [c for a in w.get("atoms") or [] if isinstance(a, dict) for c in a.get("verification") or []],
-            "workflow": _view(w)}, tools.get("cwd"))      # a plain build (no tools) keeps none: no test can build it again
-    rec["calls_at_brief"] = int(w.get("calls_used") or 0)
+            "workflow": _view(w)}, tools.get("cwd"),      # a plain build (no tools) keeps none: no test can build it again
+            extras=[(os.path.relpath(x, tools["cwd"]), x) for x in tools.get("extra") or [] if tools.get("cwd")])      # the input copies it reads, where it reads them
+    rec["call_at_brief"] = int(getattr(run, "calls", 0) or 0)      # the number of the run's last AI call before this brief
     if isinstance(w.get("how"), dict):      # "Runs on" names what this builder is given now, not what was assigned at registration
         w["how"]["skills"] = [f"{h['name']} v{h['version']} ({h['status']})" for h in items]      # a use counts only when a builder call read this brief (not a reused build)
     _save(run, w["id"], rec)
@@ -237,12 +238,22 @@ def settle(run: Any, w: dict, meta: object, ok: bool, attempts: int = 0) -> None
         _guarded(run, "recording the skills' use", lambda: _settle(run, w, meta, ok, attempts))
 
 
+def read_by_builder(run: Any, w: dict, rec: dict) -> bool:
+    """Whether a builder call of this workflow came back after its brief: only a call that answered is logged (`call_log`), so a
+    reused build that passed on its own files, a request the connector refused and a call stopped at its time limit are not a use."""
+    since = rec.get("call_at_brief")
+    if not isinstance(since, int):
+        return False
+    return any(isinstance(c, dict) and c.get("fn") == w["id"] and isinstance(c.get("id"), int) and c["id"] > since
+               for c in getattr(run, "call_log", None) or [])
+
+
 def _settle(run: Any, w: dict, meta: object, ok: bool, attempts: int) -> None:
     rec = record(run, w["id"])
     given = [g for g in (rec or {}).get("skills") or [] if isinstance(g, dict) and g.get("given") is True]
     if not given:
         return
-    if int(w.get("calls_used") or 0) <= int(rec.get("calls_at_brief") or 0):      # no builder call read the skills: a reused build passed on its own files
+    if not read_by_builder(run, w, rec):      # no builder call that read the skills came back: a reused build, or a call refused or stopped
         if isinstance(w.get("how"), dict):
             w["how"]["skills"] = []      # "Runs on" never names a skill no builder read
         rec["reused"] = True

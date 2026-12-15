@@ -219,6 +219,13 @@ def find_replay(rec: dict, lib: Optional[str] = None) -> Optional[dict]:
     return None
 
 
+def _workflow_name(replay: dict) -> Optional[str]:
+    """The kept build's workflow as a person knows it: its name, else its id."""
+    w = replay.get("workflow") if isinstance(replay.get("workflow"), dict) else {}
+    name = w.get("name") or w.get("id")
+    return str(name)[:120] if name else None
+
+
 def version_view(name: object, version: int, lib: Optional[str] = None) -> Optional[dict]:
     """An earlier version of a skill as a note shows it: its own text and hash, and where the skill stands now. None when it is not
     an earlier version or its text is not the recorded one."""
@@ -246,7 +253,8 @@ def view(name: object, lib: Optional[str] = None, cfg: Optional[dict] = None) ->
     rp = find_replay(rec, lib) if is_ready else None
     return {"name": rec["name"], "description": rec.get("description", ""), "status": rec["status"], "version": rec["version"],
             **c, "version_used": len(mine), "version_passed": sum(1 for u in mine if u.get("passed") is True),
-            "ready": is_ready, "replay_version": rp.get("used_version") if rp else None, "waiting": None if is_ready or rec["status"] != PROVISIONAL else waiting(rec, c, lib, cfg),
+            "ready": is_ready, "replay_version": rp.get("used_version") if rp else None,
+            "replay_id": rp.get("id") if rp else None, "replay_workflow": _workflow_name(rp) if rp else None, "waiting": None if is_ready or rec["status"] != PROVISIONAL else waiting(rec, c, lib, cfg),
             "source": e.get("source"), "made_by": (rec["versions"][0] or {}).get("made_by"),
             "at": e.get("at"), "made_at": (rec["versions"][0] or {}).get("at"), "why": rec.get("why"), "test": rec.get("test")}
 
@@ -268,11 +276,15 @@ def _replay_dir(rid: str, lib: Optional[str]) -> str:
 
 
 def read_replay(rid: object, lib: Optional[str] = None) -> Optional[dict]:
-    """A kept replay: {"task", "tools", "checks", "workflow", "snapshot", "before": its folder or None}, or None."""
+    """A kept replay: {"task", "tools", "checks", "workflow", "snapshot", "before": its folder or None, "extras": [(where the builder
+    found it, relative to its folder; the kept copy)]}, or None. A kept input folder that is missing leaves no folder to build in."""
     rid = slug(rid)
     d = _replay_dir(rid, lib) if rid else None
     rec = _load(os.path.join(d, "replay.json")) if d else None
     if rec is None or not isinstance(rec.get("task"), str):
         return None
     before = os.path.join(d, "before")
-    return {**rec, "id": rid, "before": before if rec.get("snapshot") is True and os.path.isdir(before) else None}
+    rels = rec.get("extra") if isinstance(rec.get("extra"), list) else []
+    extras = [(str(r), os.path.join(d, "extra", str(n))) for n, r in enumerate(rels)]
+    whole = rec.get("snapshot") is True and os.path.isdir(before) and all(os.path.isdir(p) for _, p in extras)
+    return {**rec, "id": rid, "before": before if whole else None, "extras": extras if whole else []}
