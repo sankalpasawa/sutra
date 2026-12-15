@@ -750,3 +750,14 @@ def test_m7_a_fix_checked_only_against_another_template_names_its_label(j2, tmp_
     assert fix["how"]["template"] == "none"
     run._attach_template(fix, {})                                   # no plan row: W-1's template checks its file
     assert fix["how"]["template"] == "W-1 template v1"
+
+
+def test_p196_builders_offered_no_webfetch_make_opened_this_run_could_not_run(j2, tmp_path, on):
+    """D683: beta run j2-20261215-071251-66c6 on Windows: the form names WebFetch, but the router gave every builder only the file tools
+    (no sandbox fences them there, D604), so "each opened this run" failed W-1 and W-2 for pages no builder could open. It could not run."""
+    run, wf, row = general_run_with_w1(j2, tmp_path)
+    run.call_log.append({"fn": "W-1", "tools": {"offered": ["Read", "Write", "Edit", "Glob", "Grep"], "calls": []}})
+    assert run._fetched_urls() is None
+    run.call_log.append({"fn": "W-2", "tools": {"offered": ["Read", "WebFetch"], "calls": [
+        {"name": "WebFetch", "input": {"url": "https://docs.slack.dev/a"}, "ok": True}]}})
+    assert run._fetched_urls() == {"https://docs.slack.dev/a"}, "a builder that was given WebFetch: the run's own fetches, as before"
