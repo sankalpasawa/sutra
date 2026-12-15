@@ -9,7 +9,7 @@ import { colourResolver } from './scenePaint'
 import type { MapLayout, Placed } from '../screens/team/map/mapLayout'
 import type { SysEdgeKind, SysKind, Tone } from '../screens/team/map/systemMap'
 
-/** The run's system map (D680) as a Three.js scene. Four kinds of card, each its own shape: an artifact is a document with a folded
+/** The run's system map (D681) as a Three.js scene. Four kinds of card, each its own shape: an artifact is a document with a folded
  *  corner, a workflow a hexagon with a play mark, an agent a capsule with an avatar, a system function a chamfered card with a double
  *  edge and a diamond. Every recorded line has an arrowhead at its consumer. Hover or select a card: its lines light up and, unless the
  *  viewer prefers reduced motion, dashes flow along them from producer to consumer while the rest fades. Pan (drag) and zoom (wheel,

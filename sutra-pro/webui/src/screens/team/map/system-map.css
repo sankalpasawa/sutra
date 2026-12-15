@@ -1,4 +1,4 @@
-/* The Map tab (D680): toolbar, the scene, the details panel, the list view and the legend. Colours are tokens only. */
+/* The Map tab (D681): toolbar, the scene, the details panel, the list view and the legend. Colours are tokens only. */
 .smap {
   display: flex;
   flex-direction: column;

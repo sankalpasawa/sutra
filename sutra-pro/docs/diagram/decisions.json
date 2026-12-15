@@ -3138,6 +3138,11 @@
  },
  {
   "id": "D680",
+  "label": "the Windows sandbox is set up with loopback open; an old setup is asked again (D680)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D681",
   "label": "the team page's Map tab: artifacts, workflows, agents and system functions as a graph",
   "anchor": "band:EXPERIENCE"
  }

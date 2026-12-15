@@ -195,7 +195,7 @@ function Legend(): ReactElement {
   )
 }
 
-/** The Map tab (D680): the run's system as Artifact -> Workflow -> Artifact, with the agents that run the workflows, drawn from the run's
+/** The Map tab (D681): the run's system as Artifact -> Workflow -> Artifact, with the agents that run the workflows, drawn from the run's
  *  own records (GET /api/map). Read only: it reads the map and draws it; it starts, stops and changes nothing. */
 export function MapTab({ dept, run, live }: { dept: string; run: string | undefined; live: boolean }): ReactElement {
   const { read, reload } = useRunMap(dept, run, live)

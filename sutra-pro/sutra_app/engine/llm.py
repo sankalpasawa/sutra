@@ -401,7 +401,7 @@ def sandbox_setup_command(environ: Optional[Mapping[str, str]] = None) -> tuple[
     argv, problem, _ = bundled_srt(environ)
     if problem:
         return problem
-    return [*argv, "windows-install"], node_env(environ)
+    return [*argv, "windows-install", "--allow-loopback", "--force"], node_env(environ)      # D680: loopback open, as P160's test rerun asks; --force replaces a setup made with it closed
 
 
 def sandbox_state(mock: Optional[bool] = None, environ: Optional[Mapping[str, str]] = None) -> SandboxState:
