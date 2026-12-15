@@ -13,7 +13,7 @@ describe('Skills tab', () => {
     await mountLibrary('/library?tab=skills', { [S]: libraryPage('skill', [], 0, 0, 12) })
     expect(await screen.findByText('No skills yet.')).toBeInTheDocument()
     expect(screen.getByText('A skill appears here when a run writes one for its builders, or takes one from a source you listed.')).toBeInTheDocument()
-    expect(screen.getByText('Turn on Workflow skills in the engine settings, for every team or for one, to let its runs do that.')).toBeInTheDocument()
+    expect(screen.getByText('Workflow skills are on by default: the next run whose parts need know-how makes the first skills here.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Open the engine settings' })).toHaveAttribute('href', '/settings?group=engine')
     expect(document.querySelectorAll('.card')).toHaveLength(0)
     expect(screen.queryByText('Money movement')).toBeNull()

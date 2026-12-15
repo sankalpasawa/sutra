@@ -301,8 +301,8 @@ export function SkillsTab(): ReactElement {
               <>
                 <p className="lib-empty-head">No skills yet.</p>
                 <p>A skill appears here when a run writes one for its builders, or takes one from a source you listed.</p>
-                <p className="lib-empty-head">Turn on Workflow skills in the engine settings, for every team or for one, to let its runs do that.</p>
-                <p>When it is on, the next run whose parts need know-how makes the first skills here.</p>
+                <p className="lib-empty-head">Workflow skills are on by default: the next run whose parts need know-how makes the first skills here.</p>
+                <p>To turn them off, for every team or for one, use the engine settings.</p>
                 <Link className="btn" to="/settings?group=engine">
                   Open the engine settings
                 </Link>
