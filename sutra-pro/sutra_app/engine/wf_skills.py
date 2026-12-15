@@ -563,7 +563,7 @@ def take(cand: dict, made_by: Optional[dict] = None, lib: Optional[str] = None, 
 
 ASSIGN_FMT = ('{"say": str (one line for the team: which workflows got a skill, or that none needs one), "workflows": [{"id": str (a workflow '
               'id from WORKFLOWS), "needs": [{"need": str (in your own words: the know-how this workflow\'s builder lacks, that a written '
-              'skill could give it), "skill": str|null (the name of the one skill from LIBRARY or SOURCES that gives it; null when none does)}] '
+              'skill could give it), "skill": str|null (the name of the one skill from LIBRARY or SOURCES that gives it; null when none does, and then one is written)}] '
               '([] when its builder needs no skill)}]}')
 DRAFT_FMT = ('{"name": str (lower-case words joined by hyphens: what the skill is about, never this run), "description": str (one or two '
              'sentences: what the skill gives and when to use it), "body": str (markdown)}')
@@ -575,12 +575,14 @@ def assign_task(workflows: Sequence[dict], idx: Sequence[dict], cands: Sequence[
     """Adaptation's task for one batch of registered workflows: state each one's needs, and name the skill for each need."""
     shown = [{k: c[k] for k in ("source", "name", "description")} for c in cands]
     return ("SKILLS: decide which of the workflows below need a skill. A skill is a short written piece of know-how (a method, a "
-            "reference, the traps of a tool or a service) that a builder reads before it works. For each workflow, write each need in "
-            "your own words. Most workflows need none: write a need only where the builder would likely get something wrong, or spend "
-            "effort finding out what a skill could simply tell it. Then name, for each need, the one skill that covers it. Decide from "
-            "each skill's own description; prefer a proven skill, then the one with the better record (used, passed); take one from "
-            "SOURCES only when nothing in LIBRARY fits. A skill that only half fits is not named: write null, and a skill is written for "
-            f"the need. At most {int(cfg.get('max_per_workflow', 2))} needs for one workflow."
+            "reference, the traps of a tool or a service) that a builder reads before it works. First, for each workflow, write each "
+            "need in your own words, whatever LIBRARY and SOURCES hold: a need is about the work, not about the skills that exist. "
+            "Most workflows need none: write a need only where the builder would likely get something wrong, or spend effort finding "
+            "out what a skill could simply tell it (an outside service's API and its limits, a file format, a method with known traps). "
+            "Then name, for each need, the one skill that covers it. Decide from each skill's own description; prefer a proven skill, "
+            "then the one with the better record (used, passed); take one from SOURCES only when nothing in LIBRARY fits. When no skill "
+            "fits, or LIBRARY and SOURCES are empty, keep the need and write null: a skill is written for it. A skill that only half "
+            f"fits is not named. At most {int(cfg.get('max_per_workflow', 2))} needs for one workflow."
             f"\nWORKFLOWS: {json.dumps(list(workflows), ensure_ascii=False)}"
             f"\nLIBRARY (the skills this computer has; provisional = on trial, proven = tested): {json.dumps(list(idx), ensure_ascii=False)}"
             f"\nSOURCES (skills of the listed internet sources, not yet in the library): {json.dumps(shown, ensure_ascii=False)}")

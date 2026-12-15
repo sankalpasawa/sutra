@@ -524,3 +524,12 @@ def test_the_source_description_limit_is_the_lints(lib, tmp_path):
     (tmp_path / "src" / "long" / "SKILL.md").write_text(S.render("long", desc, BODY), encoding="utf-8")
     override(lib, sources=[{"name": "local", "kind": "folder", "path": str(tmp_path / "src")}], lint={"max_description_chars": 1600})
     assert S.candidates()[0]["description"] == " ".join(desc.split())
+
+
+def test_an_empty_library_does_not_stop_the_needs_being_stated(lib):
+    """Beta run j2-20261215-041011-8430: with LIBRARY and SOURCES empty, Adaptation answered "no skill to name" for 40 workflows,
+    so nothing was ever written. The task says a need is about the work, and an empty list still gets its needs, with null."""
+    task = S.assign_task([{"id": "W-1", "name": "Build Gmail source"}], [], [], S.settings())
+    head = task.split("\nWORKFLOWS: ")[0]
+    assert "whatever LIBRARY and SOURCES hold" in head and "LIBRARY and SOURCES are empty, keep the need and write null" in head
+    assert "a skill is written for it" in head and "then one is written" in S.ASSIGN_FMT
