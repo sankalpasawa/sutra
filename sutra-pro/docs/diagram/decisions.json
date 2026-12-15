@@ -3143,6 +3143,11 @@
  },
  {
   "id": "D681",
+  "label": "a Windows test rerun no longer denies the whole home folder when srt's grant guards it (D681)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D682",
   "label": "the team page's Map tab: artifacts, workflows, agents and system functions as a graph",
   "anchor": "band:EXPERIENCE"
  }

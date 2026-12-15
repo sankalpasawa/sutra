@@ -6,7 +6,7 @@ import type { MapLayout } from '../screens/team/map/mapLayout'
 import { buildSystemMap, connectionsOf, filterMap, neighbourhood, readableName } from '../screens/team/map/systemMap'
 import { MAP_POLL_MS, MapTab } from '../screens/team/MapTab'
 
-/** D681: the Map tab. The run's map/1 (GET /api/map) read as Artifact -> Workflow -> Artifact with the agents that run the workflows. Every
+/** D682: the Map tab. The run's map/1 (GET /api/map) read as Artifact -> Workflow -> Artifact with the agents that run the workflows. Every
  *  node and line comes from the map's records; nothing is invented; the tab only reads. jsdom has no WebGL: the scene is a stand-in that
  *  lists what it was given to draw and lets a test click a card. */
 

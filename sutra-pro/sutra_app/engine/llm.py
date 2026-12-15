@@ -392,7 +392,9 @@ def sandbox_launch(cmd: str, conf: str, run: list[str], extra: Optional[Mapping[
     prefix = shlex.split(cmd)
     if not override and _windows_problem()[0]:
         return winsandbox.Launch([*prefix, "-s", conf, "-c", "refused"], node_env())      # `cmd` is already the stand-in: it prints why and exits COULD_NOT_START_EXIT
-    return winsandbox.windows_launch(prefix, conf, run, extra, cwd=cwd, scratch=scratch, base_env=run_env() if override else node_env())
+    guarded = False if override else winsandbox.profile_guarded(winsandbox.srt_win_exe(SRT_DIR, SRT_PACKAGE))      # D681: srt's own profile grant holds
+    return winsandbox.windows_launch(prefix, conf, run, extra, cwd=cwd, scratch=scratch, base_env=run_env() if override else node_env(),
+                                     home_guarded=guarded)
 
 
 def sandbox_setup_command(environ: Optional[Mapping[str, str]] = None) -> tuple[list[str], dict[str, str]] | str:

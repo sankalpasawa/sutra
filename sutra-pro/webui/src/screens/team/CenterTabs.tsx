@@ -35,7 +35,7 @@ export function resolveTab(param: string | null, hasPage = false): TeamTab {
 }
 
 /** What the strip shows for a run that wrote `docs` and, when it has ended, a summary: the Page tab (a team that builds a page), Result, then one tab
- *  per document the run wrote, then the Digest, Files, How it was made and the Map (D681). A tab appears only for what exists. The fixed tabs are looked up by key. */
+ *  per document the run wrote, then the Digest, Files, How it was made and the Map (D682). A tab appears only for what exists. The fixed tabs are looked up by key. */
 export function tabsFor(docs: readonly DocRow[], digest: boolean, hasPage = false): Array<{ key: TeamTab; label: string }> {
   const fixed = (key: TeamTab): { key: TeamTab; label: string } => CENTER_TABS.find((t) => t.key === key) as { key: TeamTab; label: string }
   const own = documentRows(docs).map((d) => ({ key: docTabKey(d.id), label: d.tag || d.id.toUpperCase() }))
