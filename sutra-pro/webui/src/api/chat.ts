@@ -151,7 +151,7 @@ export function fetchChatTurn(sid: string): Promise<TurnSnapshot> {
 /* ---------------- write (WIRED, never invoked against a live server — RULE 7) ---------------- */
 
 /** The longest line the composer and the store accept (ChatPost.text, models.py:566). */
-export const MAX_MESSAGE_CHARS = 8000
+export const MAX_MESSAGE_CHARS = 200000 // D638: direct_turns.MAX_TEXT, what the store holds (was 8000)
 
 /** POST /api/chats/{sid}/messages {text}. Returns the stored id of the owner's line
  *  (Accepted for the org chat, Delivery for a team chat). */

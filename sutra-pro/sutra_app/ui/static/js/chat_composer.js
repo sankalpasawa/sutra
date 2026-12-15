@@ -86,7 +86,7 @@
   const {size, kindOf, chips, filesOf, hasFiles, nameFor, REMOVE_FAILED, WAIT_UPLOAD, IMAGE_EXT} = AB;
   const searchOf = () => need("ChatSearch");
   const MAX_FILES = AB.MAX_FILES;
-  const MAX_MESSAGE = 8000;            // the longest message POST /direct takes (chat_v2.MAX_CHARS), counted in characters
+  const MAX_MESSAGE = 200000;          // the longest message POST /direct takes (chat_v2.MAX_CHARS), counted in characters (D638: was 8000)
 
   const idle = () => ({active: false, stopping: false, text: "", messageId: null});
 

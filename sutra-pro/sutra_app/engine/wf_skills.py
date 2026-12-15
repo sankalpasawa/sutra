@@ -1,4 +1,4 @@
-"""wf_skills: workflow skills (D638, P161). Sutra's own module, not a vendored file.
+"""wf_skills: workflow skills (D679, P195). Sutra's own module, not a vendored file.
 
 A skill is one markdown text of know-how with a name and a description that says when to use it. Adaptation states, in its own
 words, what each workflow's builder needs, and names the skill that covers each need; a need no skill covers is met from a

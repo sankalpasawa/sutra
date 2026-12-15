@@ -65,7 +65,7 @@ export interface LibrarySkillRule {
 /** Where a workflow skill stands: on trial (`provisional`) until a with/without test proves it (`proven`), or `dropped`: no builder is given it any more. */
 export type SkillStatus = 'provisional' | 'proven' | 'dropped'
 
-/** What a workflow skill (D638) carries besides its name: when to use it, where it stands and its record. */
+/** What a workflow skill (D679) carries besides its name: when to use it, where it stands and its record. */
 export interface SkillTrial {
   status: SkillStatus
   /** What the skill gives and when to use it, as the skill itself says. */

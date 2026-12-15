@@ -18,7 +18,7 @@ from sutra_app.orchestrator.vault.service import VaultService
 PACKAGE = Path(vault_pkg.__file__).parent
 SOURCES = sorted(PACKAGE.glob("*.py")) + [Path(vault_api.__file__)]
 PURE = {"sutra_app.engine.spec", "sutra_app.library.practice", "sutra_app.orchestrator.errors",          # ids, the practice packs, the error types
-        "sutra_app.engine.wf_skills_read"}                                                                    # D638: the workflow skills, read only (scanned below)
+        "sutra_app.engine.wf_skills_read"}                                                                    # D679: the workflow skills, read only (scanned below)
 ROUTES_ONLY = {"sutra_app.orchestrator.api.deps", "sutra_app.orchestrator.db"}                            # the response class and `run_blocking`
 WRITERS = {"write_text", "write_bytes", "mkdir", "makedirs", "unlink", "remove", "rmdir", "rmtree", "rename", "renames", "symlink", "link", "chmod", "chown", "utime", "truncate",
            "touch", "copy", "copy2", "copyfile", "copytree", "move", "mkstemp", "mkdtemp", "executescript", "tx", "checkpoint", "commit", "rollback", "executemany"}
@@ -140,6 +140,6 @@ def test_the_snapshot_itself_notices_a_change(db, settings, tmp_path):
 
 
 def test_the_workflow_skills_the_vault_reads_come_from_a_module_that_only_reads():
-    """D638: `sutra_app.engine.wf_skills_read` is on the allowed list because it writes nothing: the same scanner says so."""
+    """D679: `sutra_app.engine.wf_skills_read` is on the allowed list because it writes nothing: the same scanner says so."""
     from sutra_app.engine import wf_skills_read
     assert violations(Path(wf_skills_read.__file__).read_text(encoding="utf-8")) == []

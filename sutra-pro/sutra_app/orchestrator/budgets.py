@@ -17,7 +17,7 @@ from pathlib import Path
 __all__ = ["DEFAULT_SLICE", "SCRUB_LIMIT", "make_slices", "slice_left", "chain_spend", "project_spend", "project_cost", "egress_scrubs"]
 
 DEFAULT_SLICE = 100                      # the work credits a step's run starts with when nobody said otherwise (J2_BUDGET's default; D300)
-SCRUB_LIMIT = 3                          # the same node's prompts scrubbed this many times end the node (D303)
+SCRUB_LIMIT = 1                          # a node that sent a secret the owner shared is ended at once (D303; D639: was 3 rows of any shape)
 _TAIL_BYTES = 2 * 1024 * 1024            # how much of the end of egress.jsonl is read
 
 
@@ -74,8 +74,10 @@ def slice_left(slice_credits: int, spent_calls: int) -> int:
 
 
 def egress_scrubs(path: str | Path, node_ids: Sequence[str] | None = None) -> dict[str, int]:
-    """Per node id, how many rows of the egress audit file say something was scrubbed (`shapes` is not empty). Only the end of the file is read; a line that is not a row is skipped; a node that has
-    none is absent. `node_ids` limits the answer to those nodes."""
+    """Per node id, how many rows of the egress audit file sent a secret the owner shared (`secret-value`: the app's saved secrets, a run's
+    key files, D639). A text that only has a credential's shape (a plan's fake test token) is logged in `shapes` but never counted: shape
+    cannot tell a real key from a fake one, and the owner's own values can. Only the end of the file is read; a line that is not a row is
+    skipped; a node that has none is absent. `node_ids` limits the answer to those nodes."""
     wanted = set(node_ids) if node_ids is not None else None
     counts: dict[str, int] = {}
     try:
@@ -91,6 +93,7 @@ def egress_scrubs(path: str | Path, node_ids: Sequence[str] | None = None) -> di
         except ValueError:
             continue
         node = row.get("node") if isinstance(row, dict) else None
-        if isinstance(node, str) and row.get("shapes") and (wanted is None or node in wanted):
+        shapes = row.get("shapes") if isinstance(row, dict) else None
+        if isinstance(node, str) and isinstance(shapes, dict) and shapes.get("secret-value") and (wanted is None or node in wanted):
             counts[node] = counts.get(node, 0) + 1
     return counts

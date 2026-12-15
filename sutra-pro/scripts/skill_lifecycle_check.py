@@ -1,4 +1,4 @@
-"""The skill lifecycle, checked on every reachable state of a small model (D638). Standard library and the engine's own modules only.
+"""The skill lifecycle, checked on every reachable state of a small model (D679). Standard library and the engine's own modules only.
 
     python scripts/skill_lifecycle_check.py [--only state|transition|precondition|postcondition|invariant|liveness]
 

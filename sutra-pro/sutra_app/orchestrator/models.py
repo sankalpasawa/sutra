@@ -20,6 +20,7 @@ from sutra_app.engine.spec import (
     DEPT_ID_RE, OUTPUT_NAME_RE, RUN_ID_RE, RUN_TEMPLATE_ID_RE, RUN_TEMPLATE_WORKFLOWS_MAX, TASK_SCHEMA, TASK_SETTING_KEYS, run_template_keys,
 )
 from sutra_app.library.chat import ChatBlock
+from sutra_app.orchestrator.direct_turns import MAX_TEXT      # D638: the one cap on a message's text
 from sutra_app.library.base import Value, nested_models, unwrap_annotation
 from sutra_app.library.node import GraphNodeId, NodeState
 from sutra_app.library.types import (
@@ -577,7 +578,7 @@ def known_output(value: str | None) -> str | None:
 
 
 class ChatPost(Value):
-    text: Annotated[str, StringConstraints(min_length=1, max_length=8000)]
+    text: Annotated[str, StringConstraints(min_length=1, max_length=MAX_TEXT)]      # D638: as long as a direct message (was 8000)
     choice: ChatChoice | None = None
     # D252: the home screen's "Budget (work credits)" for a new request in the org chat; None: the team's own budget. The limits are
     # J2_BUDGET's (TaskSettings, EngineSettings.budget).

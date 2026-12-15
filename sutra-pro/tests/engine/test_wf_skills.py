@@ -1,4 +1,4 @@
-"""D638 (P161): the skill library, its lint, its sources and its prompts (wf_skills.py). No model, no network: a git source is a
+"""D679 (P195): the skill library, its lint, its sources and its prompts (wf_skills.py). No model, no network: a git source is a
 repository made in a temporary folder."""
 import json
 import os

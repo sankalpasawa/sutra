@@ -1,4 +1,4 @@
-"""D638 (P161): the promotion test of a provisional skill (wf_skills_promote.py). The two model calls are functions here: no
+"""D679 (P195): the promotion test of a provisional skill (wf_skills_promote.py). The two model calls are functions here: no
 model, no network. The planted cases: a skill whose arm does better is promoted, one whose arm does worse is dropped, and the
 judge is never told which result had the skill."""
 import json

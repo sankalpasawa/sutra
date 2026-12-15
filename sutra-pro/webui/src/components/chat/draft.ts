@@ -5,7 +5,7 @@
  */
 const PREFIX = 'sutra:draft:'
 const MODE_PREFIX = 'sutra:mode:'
-const MAX_CHARS = 32000
+const MAX_CHARS = 400000 // D638: longer than a message can be (MAX_MESSAGE_CHARS), so Send can say why an over-long one cannot go
 const MAX_CHATS = 30
 const TTL_MS = 14 * 24 * 60 * 60 * 1000
 const SID = /^[A-Za-z0-9_-]{1,64}$/

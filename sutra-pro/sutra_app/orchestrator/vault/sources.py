@@ -43,7 +43,7 @@ RUN_WALK_FACTOR = 4                   # one run folder is listed (stat only) up 
 LIBRARY_VERSIONS_CAP = 2000           # template versions listed; more are left out and the corpus says so (`truncated`)
 RUN_DEPTH = 4                         # folders below `artifacts/` that are walked
 SKILL_PREFIX = "library/skills/"
-WF_SKILL_PREFIX = "library/workflow-skills/"      # D638: a workflow skill's note; its earlier versions are `<name>/v<N>.md` under it, never listed
+WF_SKILL_PREFIX = "library/workflow-skills/"      # D679: a workflow skill's note; its earlier versions are `<name>/v<N>.md` under it, never listed
 GENERIC_SUFFIX = "/generic.md"
 LINKABLE_KINDS = ("artifact", "file", "template", "skill", "note")      # what a bare `[[name]]` or a search may reach; a transcript is reached by path or by its run
 OWNER_GROUPS = {"about-you": "About you", "work": "Your work", "preferences": "How you like things done"}
@@ -190,7 +190,7 @@ class _Builder:
         self._workflow_skills()
 
     def _workflow_skills(self) -> None:
-        """D638: the workflow skills the engine keeps under `library/skills/` (`engine/wf_skills.py`), each on trial, proven or dropped, with its record. One is an agent's
+        """D679: the workflow skills the engine keeps under `library/skills/` (`engine/wf_skills.py`), each on trial, proven or dropped, with its record. One is an agent's
         when its first version names the run that wrote or took it; a dropped one is listed with why it was dropped (no builder is given it any more); a name a practice
         pack never shares its path (they live under their own prefix), and a skill whose text is no longer the recorded version is not listed. Each
         earlier version is a note too, opened by its own path (a part's Runs on names the version its builder read) and never listed."""
@@ -640,7 +640,7 @@ def read_note(note: Note, today: str = "") -> tuple[str, bool] | None:
         return (R.render_generic(doc, artifact=note.artifact or ""), False) if isinstance(doc, dict) else None
     if src == "pack":
         return R.render_pack(note.handle), False
-    if src == "skill":                                       # D638: a workflow skill's own text, read like a file, inside its version folder
+    if src == "skill":                                       # D679: a workflow skill's own text, read like a file, inside its version folder
         got = _TEXT.get(note.handle[0], lambda p: open_text(p, note.root, MAX_NOTE_BYTES))
         return (_skill_note(got[0], note.handle[1]), got[1]) if got else None
     if src == "owner":

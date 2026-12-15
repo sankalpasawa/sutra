@@ -175,7 +175,7 @@ describe('opening a part or a thing the team made', () => {
     expect(within(drawer).getByText('Settings are given')).toBeInTheDocument()
   })
 
-  it('a part names the skills its builder read: each opens in the Library and says where it stands (D638)', async () => {
+  it('a part names the skills its builder read: each opens in the Library and says where it stands (D679)', async () => {
     h = routeFetch({
       'GET /api/departments/web-design': DEPT,
       [STATE]: withParts(THREE),

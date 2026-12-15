@@ -2933,7 +2933,207 @@
  },
  {
   "id": "D638",
-  "label": "workflow skills: needs, a skill from the library, a source or written, on trial until proven (P161)",
+  "label": "a message is never cut; one cap, the store's (D638)",
+  "anchor": "band:EXPERIENCE"
+ },
+ {
+  "id": "D639",
+  "label": "only a shared key stops a step, at once (D639)",
+  "anchor": "band:CONNECTOR LAYER"
+ },
+ {
+  "id": "D640",
+  "label": "a real run's folder may be new, inside the working folder (D640)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D641",
+  "label": "a real run has its own time limit (D641)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D642",
+  "label": "no bare python3: the engine's interpreter (D642)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D643",
+  "label": "a refusal goes back to the proposer (D643)",
+  "anchor": "band:ORCHESTRATION"
+ },
+ {
+  "id": "D644",
+  "label": "never 'ready' with a required part open (D644)",
+  "anchor": "band:EXPERIENCE"
+ },
+ {
+  "id": "D645",
+  "label": "a limit names the product, not 'the site' (D645)",
+  "anchor": "band:EXPERIENCE"
+ },
+ {
+  "id": "D646",
+  "label": "the plan's checks come from the run's form (D646)",
+  "anchor": "band:ORCHESTRATION"
+ },
+ {
+  "id": "D647",
+  "label": "a failed real run gets a fix round, and runs early (D647)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D648",
+  "label": "the send answer is kept, per build (D648)",
+  "anchor": "band:EXPERIENCE"
+ },
+ {
+  "id": "D649",
+  "label": "a step's builder runs commands inside the sandbox (D649)",
+  "anchor": "band:CONNECTOR LAYER"
+ },
+ {
+  "id": "D650",
+  "label": "builders read copies of the brief's inputs (D650)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D651",
+  "label": "code wires an input the judge names (D651)",
+  "anchor": "band:ORCHESTRATION"
+ },
+ {
+  "id": "D652",
+  "label": "a done run's output is copied to the team's folder (D652)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D653",
+  "label": "the charter format states the item limit (D653)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D654",
+  "label": "a dry run's command names the folder's copy (D654)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D655",
+  "label": "Audit reads files that did not fit, read-only (D655)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D656",
+  "label": "a program built in parts gets a joining workflow (D656)",
+  "anchor": "band:ORCHESTRATION"
+ },
+ {
+  "id": "D657",
+  "label": "one limit for per-run workflow lists (D657)",
+  "anchor": "Interface library (Python models)"
+ },
+ {
+  "id": "D658",
+  "label": "a generic type's playbooks are reused in its team (D658)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D659",
+  "label": "an option's own text is a pick (D659)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D660",
+  "label": "a real run's judge reads what it created (D660)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D661",
+  "label": "builders don't see their envelope (D661)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D662",
+  "label": "a step's credits follow its dollars (D662)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D664",
+  "label": "the send line says what send_mode covers (D664)",
+  "anchor": "band:EXPERIENCE"
+ },
+ {
+  "id": "D665",
+  "label": "the planner may write 32,000 tokens (D665)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D666",
+  "label": "code's charter facts are in the schema (D666)",
+  "anchor": "Interface library (Python models)"
+ },
+ {
+  "id": "D667",
+  "label": "the plan judge sees the brief (D667)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D668",
+  "label": "a late judge wires registered inputs it names (D668)",
+  "anchor": "band:ORCHESTRATION"
+ },
+ {
+  "id": "D669",
+  "label": "a limit question opens with why the team stopped (D669)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D670",
+  "label": "a builder's open assumption becomes a question (D670)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D671",
+  "label": "a real run's program is named inside the output folder (D671)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D672",
+  "label": "the validator repairs a covers clash (D672)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D673",
+  "label": "the date-case rule is a guess (D673)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D674",
+  "label": "judge size and host words are advice (D674)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D675",
+  "label": "a failed test keeps its output (D675)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D676",
+  "label": "a sandboxed program gets its own temp folder (D676)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D677",
+  "label": "an agent folder's web page gets code's browser checks (D677)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D678",
+  "label": "Audit's tool call may spend what the run has left (D678)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D679",
+  "label": "workflow skills: needs, a skill from the library, a source or written, on trial until proven (P195)",
   "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

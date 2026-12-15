@@ -3,8 +3,8 @@
 
     Read, Glob, Grep       always
     Write, Edit            only inside the step's own working folder
-    a shell (Bash)         never in version 1, whatever the grant holds (tier 3 is the four git reads of the owner's folder, not a shell)
-    WebSearch, WebFetch    never in version 1, whatever the grant holds (D386): tier 4 is "Read GitHub, read only" and it travels the separate tool-profile path, not the builder call
+    a shell (Bash)         only inside the Claude program's own sandbox, on and ready (D649, as D604 for any run): writes in the folder, reads fenced, a start that fails closed
+    WebSearch, WebFetch    the same (D649); without a ready sandbox neither is offered (D386). Tier 4 ("Read GitHub, read only") still travels the tool-profile path
 
 The table is the same for every step. `NodeRights` carries the grant's tiers and commands level to the router so that a router that was made for a node knows it is one (and narrows every builder call of
 it, whatever its tag says), and so that a later, deliberate level has somewhere to be read; nothing in it opens a tool today. There is no shell level in the code: adding one is a decision, with its own
@@ -41,4 +41,4 @@ def allowed_tools(rights: NodeRights) -> tuple[str, ...]:
 
 def words(rights: NodeRights) -> str:
     """The short, plain part of the grant line that says what the builder tools of the step may do (short: the audit line is cut at 200 characters, D387)."""
-    return "own folder only; no commands or web"
+    return "own folder; shell and web sandboxed"      # D649 (R-1): the router keeps them only then

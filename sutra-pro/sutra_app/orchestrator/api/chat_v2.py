@@ -69,7 +69,7 @@ __all__ = ["router", "build_router", "ChoiceIn", "UploadIn", "DirectIn", "RetryI
 
 log = logging.getLogger(__name__)
 PARTIAL_EVERY_CHARS = 60
-MAX_CHARS = 8000                                                      # the longest message the owner can send (the page's box says the same: chat_composer.js)
+MAX_CHARS = MAX_TEXT                                                  # D638: the longest message the owner can send is what the store holds (was 8000, which cut a pasted brief)
 _running = direct_running.RUNNING                                   # the chats with a direct turn answering: one at a time (a Busy for the next), shared with the team route
 _running_lock = direct_running.LOCK
 _background: set[Any] = set()                                       # the tasks that stop a process in the background (kept so none is collected before it ends)
@@ -90,7 +90,7 @@ class UploadIn(Value):
 class DirectIn(Value):
     # the model only bounds what the store could hold; the cap of MAX_CHARS is checked in the route so that the refusal can say what it is (a pydantic
     # refusal is the generic "The request was refused")
-    text: Annotated[str, StringConstraints(min_length=1, max_length=MAX_TEXT)]
+    text: Annotated[str, StringConstraints(min_length=1, max_length=MAX_TEXT * 2)]      # D638: above MAX_CHARS, so the route's sentence is what the owner reads
     attachments: Annotated[list[Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]], Field(max_length=MAX_PER_MESSAGE)] = []
     # the owner's names of the attachments, in order: only for the record on the owner's line (GAP-chat-comfort); the model's input is unchanged
     names: Annotated[list[Annotated[str, StringConstraints(max_length=200)]], Field(max_length=MAX_PER_MESSAGE)] = []

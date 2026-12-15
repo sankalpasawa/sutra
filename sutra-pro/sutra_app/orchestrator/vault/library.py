@@ -27,7 +27,7 @@ __all__ = ["BASE", "STARTER", "AGENT", "MOCK", "UNVERIFIED", "PACK", "VERSION", 
 
 BASE, STARTER, AGENT = "base", "starter", "agent"
 MOCK, UNVERIFIED, PACK = "mock", "unverified", "pack"
-VERSION = "version"                                              # D638: an earlier version of a workflow skill: opened by its path, never listed or counted
+VERSION = "version"                                              # D679: an earlier version of a workflow skill: opened by its path, never listed or counted
 LISTED = (BASE, STARTER, AGENT)                                  # what the Library may show; the others are counted, never listed
 _RANK = {BASE: 0, AGENT: 1, STARTER: 2}                          # built-ins first, then what an agent made here, then the shipped examples
 RULES_SHOWN = 12                                                 # the rules of a skill an item carries; `rule_count` is the whole number
@@ -178,7 +178,7 @@ def _item(note: Note, kind: str) -> dict[str, Any]:
 
 
 def _workflow_skill(note: Note) -> dict[str, Any]:
-    """What a workflow skill (D638, `engine/wf_skills.py`) adds to its item: when to use it, whether it is on trial or proven, and its record. {} for any other skill."""
+    """What a workflow skill (D679, `engine/wf_skills.py`) adds to its item: when to use it, whether it is on trial or proven, and its record. {} for any other skill."""
     view = note.handle[1] if note.source == "skill" and isinstance(note.handle, tuple) and len(note.handle) == 2 and isinstance(note.handle[1], dict) else None
     if view is None:
         return {}

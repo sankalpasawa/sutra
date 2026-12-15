@@ -125,7 +125,8 @@ def test_bad_bodies_and_unknown_chats(renv, auth):
     with TestClient(make_app(renv), base_url="http://127.0.0.1:8780") as client:
         error_of(client.post("/api/chats/cs_org/messages", json={"text": ""}, headers=auth), 422, "validation")
         error_of(client.post("/api/chats/cs_org/messages", json={"text": "x", "extra": 1}, headers=auth), 422, "validation")
-        error_of(client.post("/api/chats/cs_org/messages", json={"text": "x" * 8001}, headers=auth), 422, "validation")
+        from sutra_app.orchestrator.direct_turns import MAX_TEXT      # D638: the one cap on a message (was 8000)
+        error_of(client.post("/api/chats/cs_org/messages", json={"text": "x" * (MAX_TEXT + 1)}, headers=auth), 422, "validation")
         error_of(post(client, "cs_nothere0000", "hi", auth), 404, "not_found")
         error_of(post(client, "bad id", "hi", auth), 422, "validation")
         error_of(client.post("/api/chats/cs_org/messages", json={"text": "x", "choice": {"message_id": 1, "option": "a"}}, headers=auth), 422, "validation")

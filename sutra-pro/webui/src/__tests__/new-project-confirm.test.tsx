@@ -76,7 +76,7 @@ describe('the confirmation after a first request', () => {
     expect(promises()).toEqual([
       'A run stays inside $20 (API price) and asks you before it goes over.',
       'When the team needs a decision or hits a limit, it asks you in Attention and waits.',
-      'Emails a team writes are drafts: nothing is sent.',
+      'Emails Sutra writes are drafts: nothing is sent. A program a team builds asks you before it sends anything.',
     ])
     expect(net.calls().filter((c) => c.url.startsWith('/api/engine/settings?'))).toEqual([{ method: 'GET', url: '/api/engine/settings?dept=pulse' }])
   })

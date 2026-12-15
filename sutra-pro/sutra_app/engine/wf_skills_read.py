@@ -1,4 +1,4 @@
-"""wf_skills_read: the read-only half of the workflow skill library (D638, P161). Sutra's own module, not a vendored file.
+"""wf_skills_read: the read-only half of the workflow skill library (D679, P195). Sutra's own module, not a vendored file.
 
 Everything here only reads: the settings, a skill's record, the text of a version (checked against its hash), its uses, its replays,
 and what a list shows of it. `wf_skills` holds the writes and imports these; the Vault imports this module alone, for it may import

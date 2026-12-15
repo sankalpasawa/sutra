@@ -158,7 +158,7 @@ describe('Skills tab: the card is the shared primitive', () => {
   })
 })
 
-describe('Skills tab: a workflow skill is shown with where it stands and its record (D638)', () => {
+describe('Skills tab: a workflow skill is shown with where it stands and its record (D679)', () => {
   const WHEN = 'How to read every page of a paged web service. Use when a builder lists more items than one reply holds.'
   const trial = (n: number, over: Record<string, unknown> = {}): Record<string, unknown> =>
     wireSkill(n, 0, { title: `skill-${n}`, functions: [], version: 1, description: WHEN, status: 'provisional', used: 0, passed: 0, ready: false, from: 'written', ...over })

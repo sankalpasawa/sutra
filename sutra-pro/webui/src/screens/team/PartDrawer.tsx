@@ -47,7 +47,7 @@ function Row({ n, title, children }: { n: string | number; title: string; childr
   )
 }
 
-/** One skill of a workflow, as the engine names it ("paged-services v1 (provisional)", D638): its name opens it in the Library's Skills tab,
+/** One skill of a workflow, as the engine names it ("paged-services v1 (provisional)", D679): its name opens it in the Library's Skills tab,
  *  and the words after it say where it stands. Any other text is shown as it is. */
 export function SkillRef({ text }: { text: string }): ReactElement {
   const m = /^([a-z0-9][a-z0-9-]*) v(\d+) \((provisional|proven)\)$/.exec(text)

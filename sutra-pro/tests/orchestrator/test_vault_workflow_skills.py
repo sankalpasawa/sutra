@@ -1,4 +1,4 @@
-"""D638: the Library's Skills tab lists the workflow skills the engine keeps under `library/skills/` (`engine/wf_skills.py`): each with when to use it, whether it is on
+"""D679: the Library's Skills tab lists the workflow skills the engine keeps under `library/skills/` (`engine/wf_skills.py`): each with when to use it, whether it is on
 trial, proven or dropped (and then why), its version and its record. A skill no run made and a skill whose text was changed on disk are not listed."""
 import os
 from pathlib import Path

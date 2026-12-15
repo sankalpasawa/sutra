@@ -179,8 +179,8 @@ def test_d489_a_step_stops_at_its_dollars_before_the_call_and_keeps_its_credit_s
         say(run, "hmm, what happened?")      # no amount and no stop: asked again, with no call
         assert len(seen) == n and run.paused["handoff"].get("budget_stop")
     with fresh_j2(tmp_path / "credits", J2_STEP_USD="10000", J2_BUDGET="1", J2_BUDGET_CAP="1") as j2:
-        run = start(j2, tmp_path, name="j2-20261130-100002-7f3b")      # the slice runs out first: its own question, not the dollars'
-        assert run.paused and not run.paused["handoff"].get("budget_stop") and run.budget == 1, run.outcome
+        run = start(j2, tmp_path, name="j2-20261130-100002-7f3b")      # D662 (P181, amends D489): the slice is the start; credits follow the dollars left
+        assert run.budget > 1 and any(r.get("code") for r in run.raises), run.outcome
 
 
 def test_d489_the_reviewer_step_passes_the_same_gate_before_its_call(tmp_path):

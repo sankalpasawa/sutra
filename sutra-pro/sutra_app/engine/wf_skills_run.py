@@ -1,6 +1,6 @@
-"""wf_skills_run: what a run does with skills (D638, P161). Sutra's own module, not a vendored file.
+"""wf_skills_run: what a run does with skills (D679, P195). Sutra's own module, not a vendored file.
 
-j2.py calls three functions here and holds nothing else of the feature (the call sites are P161's overlays). Each returns at
+j2.py calls three functions here and holds nothing else of the feature (the call sites are P195's overlays). Each returns at
 once while J2_WORKFLOW_SKILLS is off, and none may fail a run: an error here is a warning, and the workflow builds without a skill.
 
     assign(run, registered)        after a batch of workflows is registered: Adaptation states each one's needs and names a skill

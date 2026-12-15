@@ -51,7 +51,7 @@ HOST_FILES = ("task.json", "settings.json", "snapshot.json", "live.json", "event
               "choices.json", "node_context.json",           # the server's notes to a run's agents (D131, D132): plumbing, never a follow-up's seed
               "deliverable.json",                             # what the host recorded at the end of a run for the team's chat (D135)
               "agent_live.json")                              # the live view of an agent's call (D133); also kept out of a builder's writes (P21, D245)
-RUN_TREES = ("site", "artifacts", "workflow_templates", "workflow_skills")      # P152 (D628): a workflow template is kept on disk only; P161 (D638): so is what a builder was given of its skills
+RUN_TREES = ("site", "artifacts", "workflow_templates", "workflow_skills")      # P152 (D628): a workflow template is kept on disk only; P195 (D679): so is what a builder was given of its skills
 RESTORED = ("chat", "goal", "stamped", "workflows", "conflicts", "audits", "sections", "style", "sites", "request", "calls",
             "cycle", "spent", "budget", "receipts", "decisions", "done", "status", "outcome")
 RESTORED_REALIZATION = ("real", "real_base", "real_summary", "real_asked")

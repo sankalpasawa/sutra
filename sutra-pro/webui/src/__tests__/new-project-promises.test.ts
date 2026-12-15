@@ -32,7 +32,7 @@ describe('runPromiseLines: one sentence per setting that was read, in order', ()
     expect(runPromiseLines(all(), null)).toEqual([
       'A run stays inside $20 (API price) and asks you before it goes over.',
       'When the team needs a decision or hits a limit, it asks you in Attention and waits.',
-      'Emails a team writes are drafts: nothing is sent.',
+      'Emails Sutra writes are drafts: nothing is sent. A program a team builds asks you before it sends anything.',
     ])
   })
 

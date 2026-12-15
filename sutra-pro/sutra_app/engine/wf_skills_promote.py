@@ -1,4 +1,4 @@
-"""wf_skills_promote: the promotion test of a provisional skill (D638, P161). Sutra's own module, not a vendored file.
+"""wf_skills_promote: the promotion test of a provisional skill (D679, P195). Sutra's own module, not a vendored file.
 
 A skill is on trial until a test shows that a builder does better with it than without it. The test takes a workflow the
 skill was used in (its replay: the builder's task as it was before its skills, and its folder as it stood) and builds it

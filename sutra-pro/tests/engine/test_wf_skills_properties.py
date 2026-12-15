@@ -1,4 +1,4 @@
-"""D638: the skill lifecycle's properties, checked on every reachable state of a small model (scripts/skill_lifecycle_check.py), and the
+"""D679: the skill lifecycle's properties, checked on every reachable state of a small model (scripts/skill_lifecycle_check.py), and the
 check shown to fail: with a defect planted in the engine's own gate, the checker says FAIL and names the kind."""
 import importlib.util
 from pathlib import Path

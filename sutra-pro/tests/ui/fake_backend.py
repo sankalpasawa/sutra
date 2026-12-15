@@ -1700,8 +1700,8 @@ def _check_post(body: Any) -> list[dict]:
     if budget is not None and (isinstance(budget, bool) or not isinstance(budget, int) or not 1 <= budget <= 100000):
         return [violation("budget", "bad_budget", "budget must be a whole number from 1 to 100000")]
     text = body.get("text")
-    if not isinstance(text, str) or not 1 <= len(text.strip()) <= 8000:
-        return [violation("text", "bad_text", "text must be 1 to 8000 characters")]
+    if not isinstance(text, str) or not 1 <= len(text.strip()) <= 200000:      # D638: ChatPost.text, the store's cap (was 8000)
+        return [violation("text", "bad_text", "text must be 1 to 200000 characters")]
     choice = body.get("choice")
     if choice is not None and not (isinstance(choice, dict) and set(choice) == {"message_id", "option"}
                                    and isinstance(choice["message_id"], int) and isinstance(choice["option"], str)):

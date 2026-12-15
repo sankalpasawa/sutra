@@ -85,7 +85,7 @@ const FROM_WORDS: Record<NonNullable<SkillTrial['from']>, string> = {
   rewrite: 'Corrected from a builder’s notes',
 }
 
-/** A workflow skill (D638): where it stands, when to use it, and what its uses showed. It has no rules to list. */
+/** A workflow skill (D679): where it stands, when to use it, and what its uses showed. It has no rules to list. */
 function TrialCard({ s, t, selected, used }: { s: LibrarySkill; t: SkillTrial; selected: boolean; used: number | null }): ReactElement {
   const ref = useEntryFocus(selected)
   const shown = Number((s.version ?? '').replace(/^v/, '')) || null
@@ -228,7 +228,7 @@ function RulesCard({ s, selected }: { s: LibrarySkill; selected: boolean }): Rea
 }
 
 /** The Skills tab: a skill is listed only when the server proved a run made it (`GET /api/vault/library?kind=skill`). With workflow skills
- *  on (D638) a run writes or takes the skills its builders read, and each is shown with where it stands (on trial, proven) and its
+ *  on (D679) a run writes or takes the skills its builders read, and each is shown with where it stands (on trial, proven) and its
  *  record; with none made the tab says so. The packaged practice packs are not skills: they are picked for a team under Rules. */
 export function SkillsTab(): ReactElement {
   const [params, setParams] = useSearchParams()
