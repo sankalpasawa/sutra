@@ -1,0 +1,26 @@
+{
+ "/api/diagnostics/overview": {
+  "schema": "sutra.run-health/1",
+  "generated_at": "2026-12-05T09:00:00Z",
+  "read_only": true,
+  "projects": [
+   {
+    "id": "web-design",
+    "name": "Web Design",
+    "runs": [],
+    "attention_runs": 0,
+    "open_issues": 0
+   }
+  ],
+  "top_issues": [],
+  "issue_groups": 0,
+  "totals": {
+   "projects": 1,
+   "projects_with_runs": 0,
+   "runs": 0,
+   "completed": 0,
+   "attention": 0,
+   "running": 0
+  }
+ }
+}

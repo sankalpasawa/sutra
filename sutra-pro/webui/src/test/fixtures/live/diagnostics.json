@@ -1,0 +1,2705 @@
+{
+ "/api/diagnostics/overview": {
+  "schema": "sutra.run-health/1",
+  "generated_at": "2026-12-05T09:00:00Z",
+  "read_only": true,
+  "projects": [
+   {
+    "id": "web-design",
+    "name": "Web Design",
+    "runs": [
+     {
+      "run_id": "j2-20261203-100000-cccc",
+      "dept_id": "web-design",
+      "project": "Web Design",
+      "status": "done_with_open_items",
+      "status_label": "Finished with open items",
+      "tone": "warn",
+      "live": false,
+      "started_at": "2026-12-03T10:00:00Z",
+      "ended_at": "2026-12-02T10:05:00Z",
+      "wall_seconds": 0.0,
+      "summary": "The run finished with some work still open. 1 of 1 planned task finished. 4 issues need a look.",
+      "issues": [
+       {
+        "fingerprint": "run-open-items",
+        "kind": "confirmed",
+        "severity": 70,
+        "title": "The run finished, but some work is still open",
+        "summary": "Done with open items: not every done-when item is built.",
+        "status_label": "Needs attention"
+       },
+       {
+        "fingerprint": "audit-failed",
+        "kind": "confirmed",
+        "severity": 68,
+        "title": "The final review found work that does not pass",
+        "summary": "1 done-when item did not pass the review: A Start button begins the countdown.",
+        "status_label": "Needs attention"
+       },
+       {
+        "fingerprint": "audit-unconfirmed",
+        "kind": "unknown",
+        "severity": 42,
+        "title": "The review could not confirm some items",
+        "summary": "1 item lacked the evidence the review needed; they were not shown to fail or to pass.",
+        "status_label": "Could not confirm"
+       },
+       {
+        "fingerprint": "output-unconfirmed",
+        "kind": "unknown",
+        "severity": 34,
+        "title": "Some files could not be confirmed",
+        "summary": "1 file were listed by finished tasks, but the record has no write for them.",
+        "status_label": "Could not confirm"
+       },
+       {
+        "fingerprint": "check-retried",
+        "kind": "recovered",
+        "severity": 10,
+        "title": "Some checks failed on the first try and then passed",
+        "summary": "1 check passed after a retry.",
+        "status_label": "Resolved"
+       }
+      ],
+      "open_issues": 4
+     },
+     {
+      "run_id": "j2-20261202-100000-bbbb",
+      "dept_id": "web-design",
+      "project": "Web Design",
+      "status": "done",
+      "status_label": "Completed",
+      "tone": "ok",
+      "live": false,
+      "started_at": "2026-12-02T10:00:00Z",
+      "ended_at": "2026-12-02T10:05:00Z",
+      "wall_seconds": 300.0,
+      "summary": "The run finished. 1 of 1 planned task finished. No open issues were found in its records.",
+      "issues": [
+       {
+        "fingerprint": "check-retried",
+        "kind": "recovered",
+        "severity": 10,
+        "title": "Some checks failed on the first try and then passed",
+        "summary": "1 check passed after a retry.",
+        "status_label": "Resolved"
+       }
+      ],
+      "open_issues": 0
+     },
+     {
+      "run_id": "j2-20261201-100000-aaaa",
+      "dept_id": "web-design",
+      "project": "Web Design",
+      "status": "crashed",
+      "status_label": "Crashed",
+      "tone": "bad",
+      "live": false,
+      "started_at": "2026-12-01T10:00:00Z",
+      "ended_at": "2026-12-01T10:04:00Z",
+      "wall_seconds": 240.0,
+      "summary": "The run ended with an error before it finished. 1 of 3 planned tasks finished. 5 issues need a look.",
+      "issues": [
+       {
+        "fingerprint": "run-crashed:valueerror-web_app-missing-conditions-n",
+        "kind": "confirmed",
+        "severity": 100,
+        "title": "The run crashed before it finished",
+        "summary": "Sutra stopped this run with an error: ValueError: web_app: missing conditions 3",
+        "status_label": "Needs attention"
+       },
+       {
+        "fingerprint": "task-failed",
+        "kind": "confirmed",
+        "severity": 82,
+        "title": "A planned task failed",
+        "summary": "W-2 Build store did not finish; the tasks that depend on it were affected: W-3.",
+        "status_label": "Needs attention"
+       },
+       {
+        "fingerprint": "output-not-created",
+        "kind": "confirmed",
+        "severity": 74,
+        "title": "Some planned files were never made",
+        "summary": "2 planned files had no recorded write.",
+        "status_label": "Needs attention"
+       },
+       {
+        "fingerprint": "task-not-run",
+        "kind": "confirmed",
+        "severity": 60,
+        "title": "Some planned tasks never ran",
+        "summary": "1 task were planned but did not run before the run ended.",
+        "status_label": "Needs attention"
+       },
+       {
+        "fingerprint": "model-call-unfinished",
+        "kind": "unknown",
+        "severity": 38,
+        "title": "Some AI requests did not finish",
+        "summary": "1 request ended without an answer; the record does not show whether that caused harm.",
+        "status_label": "Could not confirm"
+       }
+      ],
+      "open_issues": 5
+     }
+    ],
+    "attention_runs": 2,
+    "open_issues": 9
+   },
+   {
+    "id": "studio-docs",
+    "name": "Studio Docs",
+    "runs": [
+     {
+      "run_id": "j2-20261204-100000-dddd",
+      "dept_id": "studio-docs",
+      "project": "Studio Docs",
+      "status": "crashed",
+      "status_label": "Crashed",
+      "tone": "bad",
+      "live": false,
+      "started_at": "2026-12-04T10:00:00Z",
+      "ended_at": "2026-12-01T10:04:00Z",
+      "wall_seconds": 0.0,
+      "summary": "The run ended with an error before it finished. 1 of 3 planned tasks finished. 5 issues need a look.",
+      "issues": [
+       {
+        "fingerprint": "run-crashed:valueerror-web_app-missing-conditions-n",
+        "kind": "confirmed",
+        "severity": 100,
+        "title": "The run crashed before it finished",
+        "summary": "Sutra stopped this run with an error: ValueError: web_app: missing conditions 7",
+        "status_label": "Needs attention"
+       },
+       {
+        "fingerprint": "task-failed",
+        "kind": "confirmed",
+        "severity": 82,
+        "title": "A planned task failed",
+        "summary": "W-2 Build store did not finish; the tasks that depend on it were affected: W-3.",
+        "status_label": "Needs attention"
+       },
+       {
+        "fingerprint": "output-not-created",
+        "kind": "confirmed",
+        "severity": 74,
+        "title": "Some planned files were never made",
+        "summary": "2 planned files had no recorded write.",
+        "status_label": "Needs attention"
+       },
+       {
+        "fingerprint": "task-not-run",
+        "kind": "confirmed",
+        "severity": 60,
+        "title": "Some planned tasks never ran",
+        "summary": "1 task were planned but did not run before the run ended.",
+        "status_label": "Needs attention"
+       },
+       {
+        "fingerprint": "model-call-unfinished",
+        "kind": "unknown",
+        "severity": 38,
+        "title": "Some AI requests did not finish",
+        "summary": "1 request ended without an answer; the record does not show whether that caused harm.",
+        "status_label": "Could not confirm"
+       }
+      ],
+      "open_issues": 5
+     }
+    ],
+    "attention_runs": 1,
+    "open_issues": 5
+   }
+  ],
+  "top_issues": [
+   {
+    "fingerprint": "run-crashed:valueerror-web_app-missing-conditions-n",
+    "kind": "confirmed",
+    "severity": 100,
+    "title": "The run crashed before it finished",
+    "summary": "Sutra stopped this run with an error: ValueError: web_app: missing conditions 7",
+    "status_label": "Needs attention",
+    "runs": [
+     {
+      "dept_id": "studio-docs",
+      "project": "Studio Docs",
+      "run_id": "j2-20261204-100000-dddd",
+      "started_at": "2026-12-04T10:00:00Z",
+      "summary": "Sutra stopped this run with an error: ValueError: web_app: missing conditions 7"
+     },
+     {
+      "dept_id": "web-design",
+      "project": "Web Design",
+      "run_id": "j2-20261201-100000-aaaa",
+      "started_at": "2026-12-01T10:00:00Z",
+      "summary": "Sutra stopped this run with an error: ValueError: web_app: missing conditions 3"
+     }
+    ],
+    "latest": "2026-12-04T10:00:00Z"
+   },
+   {
+    "fingerprint": "task-failed",
+    "kind": "confirmed",
+    "severity": 82,
+    "title": "A planned task failed",
+    "summary": "W-2 Build store did not finish; the tasks that depend on it were affected: W-3.",
+    "status_label": "Needs attention",
+    "runs": [
+     {
+      "dept_id": "studio-docs",
+      "project": "Studio Docs",
+      "run_id": "j2-20261204-100000-dddd",
+      "started_at": "2026-12-04T10:00:00Z",
+      "summary": "W-2 Build store did not finish; the tasks that depend on it were affected: W-3."
+     },
+     {
+      "dept_id": "web-design",
+      "project": "Web Design",
+      "run_id": "j2-20261201-100000-aaaa",
+      "started_at": "2026-12-01T10:00:00Z",
+      "summary": "W-2 Build store did not finish; the tasks that depend on it were affected: W-3."
+     }
+    ],
+    "latest": "2026-12-04T10:00:00Z"
+   },
+   {
+    "fingerprint": "output-not-created",
+    "kind": "confirmed",
+    "severity": 74,
+    "title": "Some planned files were never made",
+    "summary": "2 planned files had no recorded write.",
+    "status_label": "Needs attention",
+    "runs": [
+     {
+      "dept_id": "studio-docs",
+      "project": "Studio Docs",
+      "run_id": "j2-20261204-100000-dddd",
+      "started_at": "2026-12-04T10:00:00Z",
+      "summary": "2 planned files had no recorded write."
+     },
+     {
+      "dept_id": "web-design",
+      "project": "Web Design",
+      "run_id": "j2-20261201-100000-aaaa",
+      "started_at": "2026-12-01T10:00:00Z",
+      "summary": "2 planned files had no recorded write."
+     }
+    ],
+    "latest": "2026-12-04T10:00:00Z"
+   }
+  ],
+  "issue_groups": 9,
+  "totals": {
+   "projects": 2,
+   "projects_with_runs": 2,
+   "runs": 4,
+   "completed": 2,
+   "attention": 3,
+   "running": 0
+  }
+ },
+ "/api/diagnostics/run?dept=web-design&run=j2-20261201-100000-aaaa": {
+  "schema": "sutra.run-health/1",
+  "run_id": "j2-20261201-100000-aaaa",
+  "dept_id": "web-design",
+  "project": "Web Design",
+  "status": "crashed",
+  "status_label": "Crashed",
+  "tone": "bad",
+  "live": false,
+  "started_at": "2026-12-01T10:00:00Z",
+  "ended_at": "2026-12-01T10:04:00Z",
+  "wall_seconds": 240.0,
+  "outcome": "Crashed: ValueError: web_app: missing conditions 3",
+  "summary": "The run ended with an error before it finished. 1 of 3 planned tasks finished. 5 issues need a look.",
+  "counts": {
+   "stages": 1,
+   "turns": 1,
+   "workflows": 3,
+   "workflows_done": 1,
+   "workflows_not_done": 2,
+   "calls": 2,
+   "calls_failed": 1,
+   "messages": 0,
+   "checks": 0,
+   "checks_failed": 0,
+   "gaps": 1,
+   "records_saved": 0,
+   "open_issues": 5
+  },
+  "cost": {
+   "usd": 0.5,
+   "tokens_in": 1000,
+   "tokens_out": 100,
+   "ai_seconds": 3.0
+  },
+  "models": {
+   "assigned": "claude / sonnet",
+   "assigned_source": "chat.jsonl meta",
+   "by_function": [
+    {
+     "function": "builders",
+     "models": [
+      {
+       "model": "claude / claude-sonnet-5-5",
+       "calls": 1
+      }
+     ],
+     "matches_assigned": true
+    },
+    {
+     "function": "identity",
+     "models": [
+      {
+       "model": "claude / claude-sonnet-5-5",
+       "calls": 1
+      }
+     ],
+     "matches_assigned": true
+    }
+   ]
+  },
+  "stages": [
+   {
+    "id": "J2.a",
+    "label": "Enough information to work?",
+    "expected": "Identity reads the Requester's brief: enough information to work? If not, it asks the Requester specific questions and the run waits, then records the charter. It invents nothing.",
+    "source": "engine/j2.py (J2 flow, STEPS)",
+    "observed": "1 turn (1 ok), 1 model call.",
+    "finding": "",
+    "verify": "verified",
+    "turns": 1,
+    "calls": 1,
+    "results": {
+     "ok": 1
+    },
+    "start": "2026-12-01T10:00:05Z",
+    "end": "2026-12-01T10:00:20Z",
+    "functions": [
+     "identity"
+    ],
+    "evidence": [
+     "trace.jsonl seq 1"
+    ]
+   },
+   {
+    "id": "J2.b",
+    "label": "Adaptation proposes workflows",
+    "expected": "Adaptation proposes workflows (or disputes an Audit finding or a Coordination HOLD), using the most relevant lessons from earlier runs.",
+    "source": "engine/j2.py (J2 flow, STEPS)",
+    "observed": "Not reached in this run.",
+    "finding": "",
+    "verify": "notreached",
+    "turns": 0,
+    "calls": 0,
+    "results": {},
+    "start": null,
+    "end": null,
+    "functions": [],
+    "evidence": []
+   },
+   {
+    "id": "J2.c",
+    "label": "Priority prices the proposal",
+    "expected": "Priority prices the proposal: GRANT, COUNTER or REFUSE, bounded by four hops, fifteen minutes and its spend.",
+    "source": "engine/j2.py (J2 flow, STEPS)",
+    "observed": "Not reached in this run.",
+    "finding": "",
+    "verify": "notreached",
+    "turns": 0,
+    "calls": 0,
+    "results": {},
+    "start": null,
+    "end": null,
+    "functions": [],
+    "evidence": []
+   },
+   {
+    "id": "J2.d",
+    "label": "Identity resolves conflict",
+    "expected": "Two agents that disagree get 4 attempts to settle it; then Identity resolves it from the charter or asks the Requester one decision-ready question.",
+    "source": "engine/j2.py (J2 flow, STEPS)",
+    "observed": "No disagreement needed Identity's ruling.",
+    "finding": "",
+    "verify": "na",
+    "turns": 0,
+    "calls": 0,
+    "results": {},
+    "start": null,
+    "end": null,
+    "functions": [],
+    "evidence": []
+   },
+   {
+    "id": "J2.e",
+    "label": "Validator registers workflow",
+    "expected": "The Validator (plain code) checks and registers the agreed workflows; each gets its own workflow agent that owns one section of the output.",
+    "source": "engine/j2.py (J2 flow, STEPS)",
+    "observed": "3 workflows registered.",
+    "finding": "",
+    "verify": "verified",
+    "turns": 0,
+    "calls": 0,
+    "results": {},
+    "start": null,
+    "end": null,
+    "functions": [],
+    "evidence": [
+     "workflows.json"
+    ]
+   },
+   {
+    "id": "J2.f",
+    "label": "Coordination schedules, workflow agents build",
+    "expected": "Coordination schedules; Priority checks each run's envelope; the workflow's agent builds its part, retries within its envelope and reports back.",
+    "source": "engine/j2.py (J2 flow, STEPS)",
+    "observed": "Not reached in this run.",
+    "finding": "",
+    "verify": "notreached",
+    "turns": 0,
+    "calls": 1,
+    "results": {},
+    "start": null,
+    "end": null,
+    "functions": [],
+    "evidence": []
+   },
+   {
+    "id": "J2.g",
+    "label": "Audit checks result",
+    "expected": "Audit checks the result against the charter's done-when list and files its findings to Identity.",
+    "source": "engine/j2.py (J2 flow, STEPS)",
+    "observed": "Not reached in this run.",
+    "finding": "",
+    "verify": "notreached",
+    "turns": 0,
+    "calls": 0,
+    "results": {},
+    "start": null,
+    "end": null,
+    "functions": [],
+    "evidence": []
+   },
+   {
+    "id": "J2.h",
+    "label": "Is the result workable?",
+    "expected": "Identity decides whether the result is workable. Yes: the Requester is told the goal is reached. No: back to J2.b.",
+    "source": "engine/j2.py (J2 flow, STEPS)",
+    "observed": "Not reached in this run.",
+    "finding": "",
+    "verify": "notreached",
+    "turns": 0,
+    "calls": 0,
+    "results": {},
+    "start": null,
+    "end": null,
+    "functions": [],
+    "evidence": []
+   }
+  ],
+  "turns": [
+   {
+    "turn": 1,
+    "function": "identity",
+    "kind": "x",
+    "step": 1,
+    "step_label": "J2.a Enough information to work?",
+    "cycle": 1,
+    "start": "2026-12-01T10:00:05Z",
+    "end": "2026-12-01T10:00:20Z",
+    "result": "ok",
+    "next": null,
+    "calls": [],
+    "messages": [],
+    "seq_start": 1,
+    "seq_end": 2,
+    "stage": "J2.a"
+   }
+  ],
+  "events": [
+   {
+    "seq": 1,
+    "at": "2026-12-01T10:00:05Z",
+    "type": "turn.started",
+    "summary": "Turn 1 · identity · J2.a Enough information to work?"
+   },
+   {
+    "seq": 2,
+    "at": "2026-12-01T10:00:20Z",
+    "type": "turn.finished",
+    "summary": "Turn 1 · identity · ok"
+   },
+   {
+    "seq": 9,
+    "at": "2026-12-01T10:04:00Z",
+    "type": "run.error",
+    "summary": "ValueError: web_app: missing conditions"
+   }
+  ],
+  "calls": [
+   {
+    "n": 1,
+    "at": "2026-12-01T10:00:10Z",
+    "function": "identity",
+    "step": "J2.a",
+    "atom": null,
+    "purpose": "agent_turn",
+    "provider": "claude",
+    "model": "claude-sonnet-5-5",
+    "ok": true,
+    "seconds": 3.0,
+    "usd": 0.5,
+    "tokens_in": 1000.0,
+    "tokens_out": 100.0,
+    "ref": "r:1",
+    "evidence": "events.jsonl:3",
+    "detail": null
+   },
+   {
+    "n": 2,
+    "at": "2026-12-01T10:03:00Z",
+    "function": "W-2",
+    "step": "J2.f",
+    "atom": null,
+    "purpose": "agent_turn",
+    "provider": "claude",
+    "model": "claude-sonnet-5-5",
+    "ok": false,
+    "seconds": 3.0,
+    "usd": 0.5,
+    "tokens_in": 1000.0,
+    "tokens_out": 100.0,
+    "ref": "r:1",
+    "evidence": "events.jsonl:4",
+    "detail": "stopped"
+   }
+  ],
+  "workflows": [
+   {
+    "id": "W-1",
+    "name": "Spec",
+    "purpose": "",
+    "status": "done",
+    "step_status": null,
+    "cycle": null,
+    "kind": null,
+    "dependencies": [],
+    "dependents": [
+     "W-2"
+    ],
+    "outputs": [
+     "spec.md"
+    ],
+    "calls_used": null,
+    "retries_used": null,
+    "completion_check": "",
+    "evidence": "workflows.json W-1"
+   },
+   {
+    "id": "W-2",
+    "name": "Build store",
+    "purpose": "",
+    "status": "failed",
+    "step_status": "fault",
+    "cycle": null,
+    "kind": null,
+    "dependencies": [
+     "W-1"
+    ],
+    "dependents": [
+     "W-3"
+    ],
+    "outputs": [
+     "store.py"
+    ],
+    "calls_used": null,
+    "retries_used": null,
+    "completion_check": "",
+    "evidence": "workflows.json W-2"
+   },
+   {
+    "id": "W-3",
+    "name": "Build app",
+    "purpose": "",
+    "status": "registered",
+    "step_status": null,
+    "cycle": null,
+    "kind": null,
+    "dependencies": [
+     "W-2"
+    ],
+    "dependents": [],
+    "outputs": [
+     "app.py"
+    ],
+    "calls_used": null,
+    "retries_used": null,
+    "completion_check": "",
+    "evidence": "workflows.json W-3"
+   }
+  ],
+  "artifacts": [
+   {
+    "name": "spec.md",
+    "file": "site/spec.md",
+    "workflows": [
+     "W-1"
+    ],
+    "deliverable": false,
+    "versions": 1,
+    "size": 10,
+    "life": {
+     "planned": "ok",
+     "made": "ok",
+     "checked": "miss",
+     "used": "miss",
+     "delivered": "na"
+    },
+    "used_by": [
+     "W-2"
+    ],
+    "evidence": "workflow_artifacts.jsonl"
+   },
+   {
+    "name": "store.py",
+    "file": "store.py",
+    "workflows": [
+     "W-2"
+    ],
+    "deliverable": false,
+    "versions": 0,
+    "size": null,
+    "life": {
+     "planned": "ok",
+     "made": "bad",
+     "checked": "na",
+     "used": "na",
+     "delivered": "na"
+    },
+    "used_by": [
+     "W-3"
+    ],
+    "evidence": "workflows.json W-2 outputs"
+   },
+   {
+    "name": "app.py",
+    "file": "app.py",
+    "workflows": [
+     "W-3"
+    ],
+    "deliverable": false,
+    "versions": 0,
+    "size": null,
+    "life": {
+     "planned": "ok",
+     "made": "bad",
+     "checked": "na",
+     "used": "na",
+     "delivered": "na"
+    },
+    "used_by": [],
+    "evidence": "workflows.json W-3 outputs"
+   }
+  ],
+  "deliverables": null,
+  "checks": [],
+  "audits": [],
+  "timing": null,
+  "findings": [
+   {
+    "fingerprint": "run-crashed:valueerror-web_app-missing-conditions-n",
+    "rule": "run-crashed",
+    "kind": "confirmed",
+    "severity": 100,
+    "title": "The run crashed",
+    "plain_title": "The run crashed before it finished",
+    "plain_summary": "Sutra stopped this run with an error: ValueError: web_app: missing conditions 3",
+    "stage": "Run end",
+    "expected": "The run reaches a decision at J2.h and ends done or done with open items.",
+    "actual": "Crashed: ValueError: web_app: missing conditions 3",
+    "cause": "ValueError: web_app: missing conditions",
+    "effect": "2 planned tasks did not finish: W-2, W-3.",
+    "affected": [],
+    "workflows": [
+     "W-2",
+     "W-3"
+    ],
+    "turns": [],
+    "calls": [],
+    "files": [],
+    "evidence": [
+     "events.jsonl:8 run.ended",
+     "trace.jsonl seq 9 run.error",
+     "run.stderr.log (tail)"
+    ],
+    "at": "2026-12-01T10:04:00Z",
+    "overview": true,
+    "status_label": "Needs attention",
+    "confidence": "Confirmed by the run record",
+    "related": [
+     "output-not-created",
+     "task-failed",
+     "task-not-run"
+    ],
+    "other_runs": [
+     {
+      "dept_id": "studio-docs",
+      "project": "Studio Docs",
+      "run_id": "j2-20261204-100000-dddd",
+      "started_at": "2026-12-04T10:00:00Z",
+      "evidence": [
+       "events.jsonl:8 run.ended",
+       "trace.jsonl seq 9 run.error",
+       "run.stderr.log (tail)"
+      ]
+     }
+    ]
+   },
+   {
+    "fingerprint": "task-failed",
+    "rule": "task-failed",
+    "kind": "confirmed",
+    "severity": 82,
+    "title": "1 workflow failed",
+    "plain_title": "A planned task failed",
+    "plain_summary": "W-2 Build store did not finish; the tasks that depend on it were affected: W-3.",
+    "stage": "J2.f",
+    "expected": "Each registered workflow builds its part and passes its completion check.",
+    "actual": "W-2 Build store: pytest failed: 2 errors",
+    "cause": "pytest failed: 2 errors",
+    "effect": "Tasks that depend on them: W-3.",
+    "affected": [
+     {
+      "id": "W-2",
+      "label": "W-2 Build store",
+      "detail": "pytest failed: 2 errors",
+      "evidence": [
+       "workflows.json W-2",
+       "events.jsonl:6 node fault",
+       "events.jsonl:7 step fault"
+      ],
+      "downstream": [
+       "W-3"
+      ]
+     }
+    ],
+    "workflows": [
+     "W-2",
+     "W-3"
+    ],
+    "turns": [],
+    "calls": [],
+    "files": [],
+    "evidence": [
+     "workflows.json W-2",
+     "events.jsonl:6 node fault",
+     "events.jsonl:7 step fault"
+    ],
+    "at": null,
+    "overview": true,
+    "status_label": "Needs attention",
+    "confidence": "Confirmed by the run record",
+    "related": [
+     "output-not-created",
+     "run-crashed:valueerror-web_app-missing-conditions-n",
+     "task-not-run"
+    ],
+    "other_runs": [
+     {
+      "dept_id": "studio-docs",
+      "project": "Studio Docs",
+      "run_id": "j2-20261204-100000-dddd",
+      "started_at": "2026-12-04T10:00:00Z",
+      "evidence": [
+       "workflows.json W-2",
+       "events.jsonl:6 node fault",
+       "events.jsonl:7 step fault"
+      ]
+     }
+    ]
+   },
+   {
+    "fingerprint": "output-not-created",
+    "rule": "output-not-created",
+    "kind": "confirmed",
+    "severity": 74,
+    "title": "Planned outputs were not created",
+    "plain_title": "Some planned files were never made",
+    "plain_summary": "2 planned files had no recorded write.",
+    "stage": "J2.f",
+    "expected": "Each workflow writes the outputs it lists.",
+    "actual": "store.py (W-2), app.py (W-3)",
+    "cause": "The workflows that should write them did not finish.",
+    "effect": "Tasks that read these files worked without them, or could not run.",
+    "affected": [
+     {
+      "id": "W-2",
+      "label": "store.py · W-2 Build store",
+      "detail": "workflow status failed",
+      "evidence": [
+       "workflows.json W-2"
+      ],
+      "downstream": [
+       "W-3"
+      ]
+     },
+     {
+      "id": "W-3",
+      "label": "app.py · W-3 Build app",
+      "detail": "workflow status registered",
+      "evidence": [
+       "workflows.json W-3"
+      ],
+      "downstream": []
+     }
+    ],
+    "workflows": [
+     "W-2",
+     "W-3"
+    ],
+    "turns": [],
+    "calls": [],
+    "files": [
+     "store.py",
+     "app.py"
+    ],
+    "evidence": [],
+    "at": null,
+    "overview": true,
+    "status_label": "Needs attention",
+    "confidence": "Confirmed by the run record",
+    "related": [
+     "run-crashed:valueerror-web_app-missing-conditions-n",
+     "task-failed",
+     "task-not-run"
+    ],
+    "other_runs": [
+     {
+      "dept_id": "studio-docs",
+      "project": "Studio Docs",
+      "run_id": "j2-20261204-100000-dddd",
+      "started_at": "2026-12-04T10:00:00Z",
+      "evidence": []
+     }
+    ]
+   },
+   {
+    "fingerprint": "task-not-run",
+    "rule": "task-not-run",
+    "kind": "confirmed",
+    "severity": 60,
+    "title": "Registered workflows did not run to the end",
+    "plain_title": "Some planned tasks never ran",
+    "plain_summary": "1 task were planned but did not run before the run ended.",
+    "stage": "J2.f",
+    "expected": "Every registered workflow runs, or the record says why it was held.",
+    "actual": "W-3 Build app: registered",
+    "cause": "The run ended first.",
+    "effect": "Anything that depends on them is incomplete.",
+    "affected": [
+     {
+      "id": "W-3",
+      "label": "W-3 Build app",
+      "detail": "status registered",
+      "evidence": [
+       "workflows.json W-3"
+      ],
+      "downstream": []
+     }
+    ],
+    "workflows": [
+     "W-3"
+    ],
+    "turns": [],
+    "calls": [],
+    "files": [],
+    "evidence": [],
+    "at": null,
+    "overview": true,
+    "status_label": "Needs attention",
+    "confidence": "Confirmed by the run record",
+    "related": [
+     "output-not-created",
+     "run-crashed:valueerror-web_app-missing-conditions-n",
+     "task-failed"
+    ],
+    "other_runs": [
+     {
+      "dept_id": "studio-docs",
+      "project": "Studio Docs",
+      "run_id": "j2-20261204-100000-dddd",
+      "started_at": "2026-12-04T10:00:00Z",
+      "evidence": []
+     }
+    ]
+   },
+   {
+    "fingerprint": "model-call-unfinished",
+    "rule": "model-call-unfinished",
+    "kind": "unknown",
+    "severity": 38,
+    "title": "1 model call did not finish",
+    "plain_title": "Some AI requests did not finish",
+    "plain_summary": "1 request ended without an answer; the record does not show whether that caused harm.",
+    "stage": "Model calls",
+    "expected": "Each model call finishes or records why it stopped.",
+    "actual": "call 2 · W-2 · claude-sonnet-5-5 · stopped",
+    "cause": "Often the run was stopped during the call; the record does not always say.",
+    "effect": "The step that made the call may have incomplete results.",
+    "affected": [],
+    "workflows": [],
+    "turns": [],
+    "calls": [
+     2
+    ],
+    "files": [],
+    "evidence": [
+     "events.jsonl:4"
+    ],
+    "at": null,
+    "overview": true,
+    "status_label": "Could not confirm",
+    "confidence": "Could not be confirmed from the record",
+    "related": [],
+    "other_runs": [
+     {
+      "dept_id": "studio-docs",
+      "project": "Studio Docs",
+      "run_id": "j2-20261204-100000-dddd",
+      "started_at": "2026-12-04T10:00:00Z",
+      "evidence": [
+       "events.jsonl:4"
+      ]
+     }
+    ]
+   },
+   {
+    "fingerprint": "record-gaps",
+    "rule": "record-gaps",
+    "kind": "unknown",
+    "severity": 5,
+    "title": "1 record gap",
+    "plain_title": "Some actions cannot be confirmed from the saved records",
+    "plain_summary": "Parts of this run are not in its records.",
+    "stage": "Records",
+    "expected": "Every decision and action has a linked record.",
+    "actual": "Model-call ledger: calls.jsonl is missing; model calls are known only from the usage events.",
+    "cause": "",
+    "effect": "Treat conclusions touching these gaps as unknown until the evidence is available.",
+    "affected": [],
+    "workflows": [],
+    "turns": [],
+    "calls": [],
+    "files": [],
+    "evidence": [
+     "run folder listing"
+    ],
+    "at": null,
+    "overview": false,
+    "status_label": "Could not confirm",
+    "confidence": "Could not be confirmed from the record",
+    "related": [],
+    "other_runs": []
+   }
+  ],
+  "gaps": [
+   {
+    "category": "notrecorded",
+    "area": "Model-call ledger",
+    "detail": "calls.jsonl is missing; model calls are known only from the usage events.",
+    "evidence": "run folder listing"
+   }
+  ],
+  "coverage": {
+   "dimensions": [
+    "Turns",
+    "Model calls",
+    "Checks",
+    "Files",
+    "Timing"
+   ],
+   "rows": [
+    {
+     "component": "J2.a Enough information to work?",
+     "cells": [
+      "ok",
+      "ok",
+      "na",
+      "na",
+      "ok"
+     ],
+     "note": ""
+    },
+    {
+     "component": "J2.b Adaptation proposes workflows",
+     "cells": [
+      "na",
+      "na",
+      "na",
+      "na",
+      "na"
+     ],
+     "note": ""
+    },
+    {
+     "component": "J2.c Priority prices the proposal",
+     "cells": [
+      "na",
+      "na",
+      "na",
+      "na",
+      "na"
+     ],
+     "note": ""
+    },
+    {
+     "component": "J2.d Identity resolves conflict",
+     "cells": [
+      "na",
+      "na",
+      "na",
+      "na",
+      "na"
+     ],
+     "note": ""
+    },
+    {
+     "component": "J2.e Validator registers workflow",
+     "cells": [
+      "na",
+      "na",
+      "na",
+      "na",
+      "miss"
+     ],
+     "note": "The validator is plain code; it leaves registered workflows, not turns."
+    },
+    {
+     "component": "J2.f Coordination schedules, workflow agents build",
+     "cells": [
+      "na",
+      "na",
+      "na",
+      "na",
+      "na"
+     ],
+     "note": ""
+    },
+    {
+     "component": "J2.g Audit checks result",
+     "cells": [
+      "na",
+      "na",
+      "na",
+      "na",
+      "na"
+     ],
+     "note": ""
+    },
+    {
+     "component": "J2.h Is the result workable?",
+     "cells": [
+      "na",
+      "na",
+      "na",
+      "na",
+      "na"
+     ],
+     "note": ""
+    }
+   ]
+  },
+  "sources": {
+   "present": [
+    "chat.jsonl",
+    "events.jsonl",
+    "run.stderr.log",
+    "trace.jsonl",
+    "workflow_artifacts.jsonl",
+    "workflows.json"
+   ],
+   "stderr_tail": [
+    "Traceback",
+    "ValueError: boom"
+   ]
+  },
+  "read_only": true
+ },
+ "/api/diagnostics/run?dept=web-design&run=j2-20261203-100000-cccc": {
+  "schema": "sutra.run-health/1",
+  "run_id": "j2-20261203-100000-cccc",
+  "dept_id": "web-design",
+  "project": "Web Design",
+  "status": "done_with_open_items",
+  "status_label": "Finished with open items",
+  "tone": "warn",
+  "live": false,
+  "started_at": "2026-12-03T10:00:00Z",
+  "ended_at": "2026-12-02T10:05:00Z",
+  "wall_seconds": 0.0,
+  "outcome": "Done with open items: not every done-when item is built.",
+  "summary": "The run finished with some work still open. 1 of 1 planned task finished. 4 issues need a look.",
+  "counts": {
+   "stages": 1,
+   "turns": 1,
+   "workflows": 1,
+   "workflows_done": 1,
+   "workflows_not_done": 0,
+   "calls": 1,
+   "calls_failed": 0,
+   "messages": 0,
+   "checks": 4,
+   "checks_failed": 1,
+   "gaps": 1,
+   "records_saved": 0,
+   "open_issues": 4
+  },
+  "cost": {
+   "usd": 0.5,
+   "tokens_in": 1000,
+   "tokens_out": 100,
+   "ai_seconds": 3.0
+  },
+  "models": {
+   "assigned": "claude / sonnet",
+   "assigned_source": "chat.jsonl meta",
+   "by_function": [
+    {
+     "function": "builders",
+     "models": [
+      {
+       "model": "claude / claude-sonnet-5-5",
+       "calls": 1
+      }
+     ],
+     "matches_assigned": true
+    }
+   ]
+  },
+  "stages": [
+   {
+    "id": "J2.a",
+    "label": "Enough information to work?",
+    "expected": "Identity reads the Requester's brief: enough information to work? If not, it asks the Requester specific questions and the run waits, then records the charter. It invents nothing.",
+    "source": "engine/j2.py (J2 flow, STEPS)",
+    "observed": "A later stage ran, but this stage has no recorded turn.",
+    "finding": "",
+    "verify": "evidence",
+    "turns": 0,
+    "calls": 0,
+    "results": {},
+    "start": null,
+    "end": null,
+    "functions": [],
+    "evidence": []
+   },
+   {
+    "id": "J2.b",
+    "label": "Adaptation proposes workflows",
+    "expected": "Adaptation proposes workflows (or disputes an Audit finding or a Coordination HOLD), using the most relevant lessons from earlier runs.",
+    "source": "engine/j2.py (J2 flow, STEPS)",
+    "observed": "A later stage ran, but this stage has no recorded turn.",
+    "finding": "",
+    "verify": "evidence",
+    "turns": 0,
+    "calls": 0,
+    "results": {},
+    "start": null,
+    "end": null,
+    "functions": [],
+    "evidence": []
+   },
+   {
+    "id": "J2.c",
+    "label": "Priority prices the proposal",
+    "expected": "Priority prices the proposal: GRANT, COUNTER or REFUSE, bounded by four hops, fifteen minutes and its spend.",
+    "source": "engine/j2.py (J2 flow, STEPS)",
+    "observed": "A later stage ran, but this stage has no recorded turn.",
+    "finding": "",
+    "verify": "evidence",
+    "turns": 0,
+    "calls": 0,
+    "results": {},
+    "start": null,
+    "end": null,
+    "functions": [],
+    "evidence": []
+   },
+   {
+    "id": "J2.d",
+    "label": "Identity resolves conflict",
+    "expected": "Two agents that disagree get 4 attempts to settle it; then Identity resolves it from the charter or asks the Requester one decision-ready question.",
+    "source": "engine/j2.py (J2 flow, STEPS)",
+    "observed": "No disagreement needed Identity's ruling.",
+    "finding": "",
+    "verify": "na",
+    "turns": 0,
+    "calls": 0,
+    "results": {},
+    "start": null,
+    "end": null,
+    "functions": [],
+    "evidence": []
+   },
+   {
+    "id": "J2.e",
+    "label": "Validator registers workflow",
+    "expected": "The Validator (plain code) checks and registers the agreed workflows; each gets its own workflow agent that owns one section of the output.",
+    "source": "engine/j2.py (J2 flow, STEPS)",
+    "observed": "1 workflow registered.",
+    "finding": "",
+    "verify": "verified",
+    "turns": 0,
+    "calls": 0,
+    "results": {},
+    "start": null,
+    "end": null,
+    "functions": [],
+    "evidence": [
+     "workflows.json"
+    ]
+   },
+   {
+    "id": "J2.f",
+    "label": "Coordination schedules, workflow agents build",
+    "expected": "Coordination schedules; Priority checks each run's envelope; the workflow's agent builds its part, retries within its envelope and reports back.",
+    "source": "engine/j2.py (J2 flow, STEPS)",
+    "observed": "1 turn (1 ok), 1 model call.",
+    "finding": "",
+    "verify": "verified",
+    "turns": 1,
+    "calls": 1,
+    "results": {
+     "ok": 1
+    },
+    "start": "2026-12-02T10:00:30Z",
+    "end": "2026-12-02T10:02:00Z",
+    "functions": [
+     "W-1"
+    ],
+    "evidence": [
+     "trace.jsonl seq 1"
+    ]
+   },
+   {
+    "id": "J2.g",
+    "label": "Audit checks result",
+    "expected": "Audit checks the result against the charter's done-when list and files its findings to Identity.",
+    "source": "engine/j2.py (J2 flow, STEPS)",
+    "observed": "Not reached in this run.",
+    "finding": "",
+    "verify": "notreached",
+    "turns": 0,
+    "calls": 0,
+    "results": {},
+    "start": null,
+    "end": null,
+    "functions": [],
+    "evidence": []
+   },
+   {
+    "id": "J2.h",
+    "label": "Is the result workable?",
+    "expected": "Identity decides whether the result is workable. Yes: the Requester is told the goal is reached. No: back to J2.b.",
+    "source": "engine/j2.py (J2 flow, STEPS)",
+    "observed": "Not reached in this run.",
+    "finding": "",
+    "verify": "notreached",
+    "turns": 0,
+    "calls": 0,
+    "results": {},
+    "start": null,
+    "end": null,
+    "functions": [],
+    "evidence": []
+   }
+  ],
+  "turns": [
+   {
+    "turn": 1,
+    "function": "W-1",
+    "kind": "x",
+    "step": 1,
+    "step_label": "J2.f Coordination schedules, workflow agents build",
+    "cycle": 1,
+    "start": "2026-12-02T10:00:30Z",
+    "end": "2026-12-02T10:02:00Z",
+    "result": "ok",
+    "next": null,
+    "calls": [],
+    "messages": [],
+    "seq_start": 1,
+    "seq_end": 2,
+    "stage": "J2.f"
+   }
+  ],
+  "events": [
+   {
+    "seq": 1,
+    "at": "2026-12-02T10:00:30Z",
+    "type": "turn.started",
+    "summary": "Turn 1 · W-1 · J2.f Coordination schedules, workflow agents build"
+   },
+   {
+    "seq": 2,
+    "at": "2026-12-02T10:02:00Z",
+    "type": "turn.finished",
+    "summary": "Turn 1 · W-1 · ok"
+   }
+  ],
+  "calls": [
+   {
+    "n": 1,
+    "at": "2026-12-02T10:01:00Z",
+    "function": "W-1",
+    "step": "J2.f",
+    "atom": null,
+    "purpose": "agent_turn",
+    "provider": "claude",
+    "model": "claude-sonnet-5-5",
+    "ok": true,
+    "seconds": 3.0,
+    "usd": 0.5,
+    "tokens_in": 1000.0,
+    "tokens_out": 100.0,
+    "ref": "r:1",
+    "evidence": "events.jsonl:2",
+    "detail": null
+   }
+  ],
+  "workflows": [
+   {
+    "id": "W-1",
+    "name": "Page",
+    "purpose": "",
+    "status": "done",
+    "step_status": null,
+    "cycle": null,
+    "kind": null,
+    "dependencies": [],
+    "dependents": [],
+    "outputs": [
+     "index.html",
+     "notes.md"
+    ],
+    "calls_used": null,
+    "retries_used": null,
+    "completion_check": "",
+    "evidence": "workflows.json W-1"
+   }
+  ],
+  "artifacts": [
+   {
+    "name": "Web page",
+    "file": "site/index.html",
+    "workflows": [
+     "W-1"
+    ],
+    "deliverable": true,
+    "versions": 1,
+    "size": 100,
+    "life": {
+     "planned": "ok",
+     "made": "ok",
+     "checked": "warn",
+     "used": "na",
+     "delivered": "warn"
+    },
+    "used_by": [],
+    "evidence": "artifacts.json"
+   },
+   {
+    "name": "notes.md",
+    "file": "notes.md",
+    "workflows": [
+     "W-1"
+    ],
+    "deliverable": false,
+    "versions": 0,
+    "size": null,
+    "life": {
+     "planned": "ok",
+     "made": "bad",
+     "checked": "na",
+     "used": "na",
+     "delivered": "na"
+    },
+    "used_by": [],
+    "evidence": "workflows.json W-1 outputs"
+   }
+  ],
+  "deliverables": null,
+  "checks": [
+   {
+    "component": "W-1",
+    "check": "page parses",
+    "source": "receipt",
+    "result": "verified",
+    "retried": true,
+    "attempts": 2,
+    "expected": "true",
+    "observed": "ok",
+    "evidence": [
+     "receipts.jsonl:1",
+     "receipts.jsonl:2"
+    ]
+   },
+   {
+    "component": "Audit",
+    "check": "A Start button begins the countdown.",
+    "source": "audit",
+    "result": "deviation",
+    "retried": false,
+    "attempts": 1,
+    "expected": "A Start button begins the countdown.",
+    "observed": "NEEDS_REVISION: The countdown did not move after 2 seconds.",
+    "evidence": [
+     "audits.json cycle 1 F-1"
+    ]
+   },
+   {
+    "component": "Audit",
+    "check": "Sessions are stored locally.",
+    "source": "audit",
+    "result": "evidence",
+    "retried": false,
+    "attempts": 1,
+    "expected": "Sessions are stored locally.",
+    "observed": "BLOCKED_BY_EVIDENCE: No storage check ran.",
+    "evidence": [
+     "audits.json cycle 1 F-2"
+    ]
+   },
+   {
+    "component": "Audit",
+    "check": "Reset returns the full length.",
+    "source": "audit",
+    "result": "verified",
+    "retried": false,
+    "attempts": 1,
+    "expected": "Reset returns the full length.",
+    "observed": "PASS: ok",
+    "evidence": [
+     "audits.json cycle 1 F-3"
+    ]
+   }
+  ],
+  "audits": [
+   {
+    "cycle": 1,
+    "id": "F-1",
+    "criterion": "A Start button begins the countdown.",
+    "verdict": "NEEDS_REVISION",
+    "pass": false,
+    "severity": null,
+    "note": "The countdown did not move after 2 seconds."
+   },
+   {
+    "cycle": 1,
+    "id": "F-2",
+    "criterion": "Sessions are stored locally.",
+    "verdict": "BLOCKED_BY_EVIDENCE",
+    "pass": false,
+    "severity": null,
+    "note": "No storage check ran."
+   },
+   {
+    "cycle": 1,
+    "id": "F-3",
+    "criterion": "Reset returns the full length.",
+    "verdict": "PASS",
+    "pass": true,
+    "severity": null,
+    "note": "ok"
+   }
+  ],
+  "timing": {
+   "wall_seconds": 300.0,
+   "ai_seconds": 3.0,
+   "ai_calls": 1,
+   "tokens_in": 1000,
+   "tokens_out": 100,
+   "checks_seconds": 4.5,
+   "requester_wait_seconds": 0.0,
+   "by_step": [
+    {
+     "name": "J2.f",
+     "seconds": 90.0,
+     "calls": 1
+    }
+   ],
+   "by_agent": [
+    {
+     "name": "W-1",
+     "seconds": 90.0,
+     "calls": 1
+    }
+   ]
+  },
+  "findings": [
+   {
+    "fingerprint": "run-open-items",
+    "rule": "run-open-items",
+    "kind": "confirmed",
+    "severity": 70,
+    "title": "The run ended with open items",
+    "plain_title": "The run finished, but some work is still open",
+    "plain_summary": "Done with open items: not every done-when item is built.",
+    "stage": "J2.h",
+    "expected": "Every done-when item is built and passes the audit.",
+    "actual": "Done with open items: not every done-when item is built.",
+    "cause": "See the audit and check findings of this run.",
+    "effect": "The delivered result is missing or failing some planned items.",
+    "affected": [],
+    "workflows": [],
+    "turns": [],
+    "calls": [],
+    "files": [],
+    "evidence": [
+     "events.jsonl:3 run.ended"
+    ],
+    "at": "2026-12-02T10:05:00Z",
+    "overview": true,
+    "status_label": "Needs attention",
+    "confidence": "Confirmed by the run record",
+    "related": [],
+    "other_runs": []
+   },
+   {
+    "fingerprint": "audit-failed",
+    "rule": "audit-failed",
+    "kind": "confirmed",
+    "severity": 68,
+    "title": "The last audit failed 1 item",
+    "plain_title": "The final review found work that does not pass",
+    "plain_summary": "1 done-when item did not pass the review: A Start button begins the countdown.",
+    "stage": "J2.g",
+    "expected": "Every done-when item passes the audit.",
+    "actual": "F-1 NEEDS_REVISION",
+    "cause": "",
+    "effect": "The result does not meet these items of the charter.",
+    "affected": [
+     {
+      "id": "F-1",
+      "label": "F-1 A Start button begins the countdown.",
+      "detail": "NEEDS_REVISION: The countdown did not move after 2 seconds.",
+      "evidence": [
+       "audits.json cycle 1 F-1"
+      ]
+     }
+    ],
+    "workflows": [],
+    "turns": [],
+    "calls": [],
+    "files": [],
+    "evidence": [
+     "audits.json cycle 1"
+    ],
+    "at": null,
+    "overview": true,
+    "status_label": "Needs attention",
+    "confidence": "Confirmed by the run record",
+    "related": [],
+    "other_runs": []
+   },
+   {
+    "fingerprint": "audit-unconfirmed",
+    "rule": "audit-unconfirmed",
+    "kind": "unknown",
+    "severity": 42,
+    "title": "The last audit could not confirm 1 item",
+    "plain_title": "The review could not confirm some items",
+    "plain_summary": "1 item lacked the evidence the review needed; they were not shown to fail or to pass.",
+    "stage": "J2.g",
+    "expected": "The audit has the evidence to decide each item.",
+    "actual": "F-2 BLOCKED_BY_EVIDENCE",
+    "cause": "",
+    "effect": "These items are unresolved: neither confirmed working nor confirmed broken.",
+    "affected": [
+     {
+      "id": "F-2",
+      "label": "F-2 Sessions are stored locally.",
+      "detail": "BLOCKED_BY_EVIDENCE: No storage check ran.",
+      "evidence": [
+       "audits.json cycle 1 F-2"
+      ]
+     }
+    ],
+    "workflows": [],
+    "turns": [],
+    "calls": [],
+    "files": [],
+    "evidence": [
+     "audits.json cycle 1"
+    ],
+    "at": null,
+    "overview": true,
+    "status_label": "Could not confirm",
+    "confidence": "Could not be confirmed from the record",
+    "related": [],
+    "other_runs": []
+   },
+   {
+    "fingerprint": "output-unconfirmed",
+    "rule": "output-unconfirmed",
+    "kind": "unknown",
+    "severity": 34,
+    "title": "Outputs of finished workflows have no recorded write",
+    "plain_title": "Some files could not be confirmed",
+    "plain_summary": "1 file were listed by finished tasks, but the record has no write for them.",
+    "stage": "J2.f",
+    "expected": "Each output a finished workflow lists has a recorded write.",
+    "actual": "notes.md (W-1)",
+    "cause": "",
+    "effect": "Whether these files exist cannot be confirmed from the record; the step is not shown to have failed.",
+    "affected": [
+     {
+      "id": "W-1",
+      "label": "notes.md · W-1",
+      "detail": "listed output, no write record",
+      "evidence": [
+       "workflows.json W-1",
+       "workflow_artifacts.jsonl"
+      ]
+     }
+    ],
+    "workflows": [
+     "W-1"
+    ],
+    "turns": [],
+    "calls": [],
+    "files": [
+     "notes.md"
+    ],
+    "evidence": [],
+    "at": null,
+    "overview": true,
+    "status_label": "Could not confirm",
+    "confidence": "Could not be confirmed from the record",
+    "related": [
+     "check-retried"
+    ],
+    "other_runs": []
+   },
+   {
+    "fingerprint": "record-gaps",
+    "rule": "record-gaps",
+    "kind": "unknown",
+    "severity": 5,
+    "title": "1 record gap",
+    "plain_title": "Some actions cannot be confirmed from the saved records",
+    "plain_summary": "Parts of this run are not in its records.",
+    "stage": "Records",
+    "expected": "Every decision and action has a linked record.",
+    "actual": "Model-call ledger: calls.jsonl is missing; model calls are known only from the usage events.",
+    "cause": "",
+    "effect": "Treat conclusions touching these gaps as unknown until the evidence is available.",
+    "affected": [],
+    "workflows": [],
+    "turns": [],
+    "calls": [],
+    "files": [],
+    "evidence": [
+     "run folder listing"
+    ],
+    "at": null,
+    "overview": false,
+    "status_label": "Could not confirm",
+    "confidence": "Could not be confirmed from the record",
+    "related": [],
+    "other_runs": []
+   },
+   {
+    "fingerprint": "check-retried",
+    "rule": "check-retried",
+    "kind": "recovered",
+    "severity": 10,
+    "title": "Build checks failed and passed on a retry",
+    "plain_title": "Some checks failed on the first try and then passed",
+    "plain_summary": "1 check passed after a retry.",
+    "stage": "J2.f",
+    "expected": "Checks pass on the first attempt.",
+    "actual": "W-1.a1 page parses",
+    "cause": "",
+    "effect": "None recorded: the checks passed in the end. Repeated retries cost time and model calls.",
+    "affected": [
+     {
+      "id": "W-1.a1",
+      "label": "W-1.a1 · page parses",
+      "detail": "ok",
+      "evidence": [
+       "receipts.jsonl:1",
+       "receipts.jsonl:2"
+      ]
+     }
+    ],
+    "workflows": [
+     "W-1"
+    ],
+    "turns": [],
+    "calls": [],
+    "files": [],
+    "evidence": [],
+    "at": null,
+    "overview": true,
+    "status_label": "Resolved",
+    "confidence": "Recorded, then put right",
+    "related": [
+     "output-unconfirmed"
+    ],
+    "other_runs": []
+   }
+  ],
+  "gaps": [
+   {
+    "category": "notrecorded",
+    "area": "Model-call ledger",
+    "detail": "calls.jsonl is missing; model calls are known only from the usage events.",
+    "evidence": "run folder listing"
+   }
+  ],
+  "coverage": {
+   "dimensions": [
+    "Turns",
+    "Model calls",
+    "Checks",
+    "Files",
+    "Timing"
+   ],
+   "rows": [
+    {
+     "component": "J2.a Enough information to work?",
+     "cells": [
+      "miss",
+      "na",
+      "na",
+      "na",
+      "miss"
+     ],
+     "note": ""
+    },
+    {
+     "component": "J2.b Adaptation proposes workflows",
+     "cells": [
+      "miss",
+      "na",
+      "na",
+      "na",
+      "miss"
+     ],
+     "note": ""
+    },
+    {
+     "component": "J2.c Priority prices the proposal",
+     "cells": [
+      "miss",
+      "na",
+      "na",
+      "na",
+      "miss"
+     ],
+     "note": ""
+    },
+    {
+     "component": "J2.d Identity resolves conflict",
+     "cells": [
+      "na",
+      "na",
+      "na",
+      "na",
+      "na"
+     ],
+     "note": ""
+    },
+    {
+     "component": "J2.e Validator registers workflow",
+     "cells": [
+      "na",
+      "na",
+      "na",
+      "na",
+      "ok"
+     ],
+     "note": "The validator is plain code; it leaves registered workflows, not turns."
+    },
+    {
+     "component": "J2.f Coordination schedules, workflow agents build",
+     "cells": [
+      "ok",
+      "ok",
+      "ok",
+      "ok",
+      "ok"
+     ],
+     "note": ""
+    },
+    {
+     "component": "J2.g Audit checks result",
+     "cells": [
+      "na",
+      "na",
+      "na",
+      "na",
+      "na"
+     ],
+     "note": ""
+    },
+    {
+     "component": "J2.h Is the result workable?",
+     "cells": [
+      "na",
+      "na",
+      "na",
+      "na",
+      "na"
+     ],
+     "note": ""
+    }
+   ]
+  },
+  "sources": {
+   "present": [
+    "artifacts.json",
+    "audits.json",
+    "chat.jsonl",
+    "events.jsonl",
+    "receipts.jsonl",
+    "timing.json",
+    "trace.jsonl",
+    "workflow_artifacts.jsonl",
+    "workflows.json"
+   ],
+   "stderr_tail": []
+  },
+  "read_only": true
+ },
+ "/api/diagnostics/run?dept=studio-docs&run=j2-20261204-100000-dddd": {
+  "schema": "sutra.run-health/1",
+  "run_id": "j2-20261204-100000-dddd",
+  "dept_id": "studio-docs",
+  "project": "Studio Docs",
+  "status": "crashed",
+  "status_label": "Crashed",
+  "tone": "bad",
+  "live": false,
+  "started_at": "2026-12-04T10:00:00Z",
+  "ended_at": "2026-12-01T10:04:00Z",
+  "wall_seconds": 0.0,
+  "outcome": "Crashed: ValueError: web_app: missing conditions 7",
+  "summary": "The run ended with an error before it finished. 1 of 3 planned tasks finished. 5 issues need a look.",
+  "counts": {
+   "stages": 1,
+   "turns": 1,
+   "workflows": 3,
+   "workflows_done": 1,
+   "workflows_not_done": 2,
+   "calls": 2,
+   "calls_failed": 1,
+   "messages": 0,
+   "checks": 0,
+   "checks_failed": 0,
+   "gaps": 1,
+   "records_saved": 0,
+   "open_issues": 5
+  },
+  "cost": {
+   "usd": 0.5,
+   "tokens_in": 1000,
+   "tokens_out": 100,
+   "ai_seconds": 3.0
+  },
+  "models": {
+   "assigned": "claude / sonnet",
+   "assigned_source": "chat.jsonl meta",
+   "by_function": [
+    {
+     "function": "builders",
+     "models": [
+      {
+       "model": "claude / claude-sonnet-5-5",
+       "calls": 1
+      }
+     ],
+     "matches_assigned": true
+    },
+    {
+     "function": "identity",
+     "models": [
+      {
+       "model": "claude / claude-sonnet-5-5",
+       "calls": 1
+      }
+     ],
+     "matches_assigned": true
+    }
+   ]
+  },
+  "stages": [
+   {
+    "id": "J2.a",
+    "label": "Enough information to work?",
+    "expected": "Identity reads the Requester's brief: enough information to work? If not, it asks the Requester specific questions and the run waits, then records the charter. It invents nothing.",
+    "source": "engine/j2.py (J2 flow, STEPS)",
+    "observed": "1 turn (1 ok), 1 model call.",
+    "finding": "",
+    "verify": "verified",
+    "turns": 1,
+    "calls": 1,
+    "results": {
+     "ok": 1
+    },
+    "start": "2026-12-01T10:00:05Z",
+    "end": "2026-12-01T10:00:20Z",
+    "functions": [
+     "identity"
+    ],
+    "evidence": [
+     "trace.jsonl seq 1"
+    ]
+   },
+   {
+    "id": "J2.b",
+    "label": "Adaptation proposes workflows",
+    "expected": "Adaptation proposes workflows (or disputes an Audit finding or a Coordination HOLD), using the most relevant lessons from earlier runs.",
+    "source": "engine/j2.py (J2 flow, STEPS)",
+    "observed": "Not reached in this run.",
+    "finding": "",
+    "verify": "notreached",
+    "turns": 0,
+    "calls": 0,
+    "results": {},
+    "start": null,
+    "end": null,
+    "functions": [],
+    "evidence": []
+   },
+   {
+    "id": "J2.c",
+    "label": "Priority prices the proposal",
+    "expected": "Priority prices the proposal: GRANT, COUNTER or REFUSE, bounded by four hops, fifteen minutes and its spend.",
+    "source": "engine/j2.py (J2 flow, STEPS)",
+    "observed": "Not reached in this run.",
+    "finding": "",
+    "verify": "notreached",
+    "turns": 0,
+    "calls": 0,
+    "results": {},
+    "start": null,
+    "end": null,
+    "functions": [],
+    "evidence": []
+   },
+   {
+    "id": "J2.d",
+    "label": "Identity resolves conflict",
+    "expected": "Two agents that disagree get 4 attempts to settle it; then Identity resolves it from the charter or asks the Requester one decision-ready question.",
+    "source": "engine/j2.py (J2 flow, STEPS)",
+    "observed": "No disagreement needed Identity's ruling.",
+    "finding": "",
+    "verify": "na",
+    "turns": 0,
+    "calls": 0,
+    "results": {},
+    "start": null,
+    "end": null,
+    "functions": [],
+    "evidence": []
+   },
+   {
+    "id": "J2.e",
+    "label": "Validator registers workflow",
+    "expected": "The Validator (plain code) checks and registers the agreed workflows; each gets its own workflow agent that owns one section of the output.",
+    "source": "engine/j2.py (J2 flow, STEPS)",
+    "observed": "3 workflows registered.",
+    "finding": "",
+    "verify": "verified",
+    "turns": 0,
+    "calls": 0,
+    "results": {},
+    "start": null,
+    "end": null,
+    "functions": [],
+    "evidence": [
+     "workflows.json"
+    ]
+   },
+   {
+    "id": "J2.f",
+    "label": "Coordination schedules, workflow agents build",
+    "expected": "Coordination schedules; Priority checks each run's envelope; the workflow's agent builds its part, retries within its envelope and reports back.",
+    "source": "engine/j2.py (J2 flow, STEPS)",
+    "observed": "Not reached in this run.",
+    "finding": "",
+    "verify": "notreached",
+    "turns": 0,
+    "calls": 1,
+    "results": {},
+    "start": null,
+    "end": null,
+    "functions": [],
+    "evidence": []
+   },
+   {
+    "id": "J2.g",
+    "label": "Audit checks result",
+    "expected": "Audit checks the result against the charter's done-when list and files its findings to Identity.",
+    "source": "engine/j2.py (J2 flow, STEPS)",
+    "observed": "Not reached in this run.",
+    "finding": "",
+    "verify": "notreached",
+    "turns": 0,
+    "calls": 0,
+    "results": {},
+    "start": null,
+    "end": null,
+    "functions": [],
+    "evidence": []
+   },
+   {
+    "id": "J2.h",
+    "label": "Is the result workable?",
+    "expected": "Identity decides whether the result is workable. Yes: the Requester is told the goal is reached. No: back to J2.b.",
+    "source": "engine/j2.py (J2 flow, STEPS)",
+    "observed": "Not reached in this run.",
+    "finding": "",
+    "verify": "notreached",
+    "turns": 0,
+    "calls": 0,
+    "results": {},
+    "start": null,
+    "end": null,
+    "functions": [],
+    "evidence": []
+   }
+  ],
+  "turns": [
+   {
+    "turn": 1,
+    "function": "identity",
+    "kind": "x",
+    "step": 1,
+    "step_label": "J2.a Enough information to work?",
+    "cycle": 1,
+    "start": "2026-12-01T10:00:05Z",
+    "end": "2026-12-01T10:00:20Z",
+    "result": "ok",
+    "next": null,
+    "calls": [],
+    "messages": [],
+    "seq_start": 1,
+    "seq_end": 2,
+    "stage": "J2.a"
+   }
+  ],
+  "events": [
+   {
+    "seq": 1,
+    "at": "2026-12-01T10:00:05Z",
+    "type": "turn.started",
+    "summary": "Turn 1 · identity · J2.a Enough information to work?"
+   },
+   {
+    "seq": 2,
+    "at": "2026-12-01T10:00:20Z",
+    "type": "turn.finished",
+    "summary": "Turn 1 · identity · ok"
+   },
+   {
+    "seq": 9,
+    "at": "2026-12-01T10:04:00Z",
+    "type": "run.error",
+    "summary": "ValueError: web_app: missing conditions"
+   }
+  ],
+  "calls": [
+   {
+    "n": 1,
+    "at": "2026-12-01T10:00:10Z",
+    "function": "identity",
+    "step": "J2.a",
+    "atom": null,
+    "purpose": "agent_turn",
+    "provider": "claude",
+    "model": "claude-sonnet-5-5",
+    "ok": true,
+    "seconds": 3.0,
+    "usd": 0.5,
+    "tokens_in": 1000.0,
+    "tokens_out": 100.0,
+    "ref": "r:1",
+    "evidence": "events.jsonl:3",
+    "detail": null
+   },
+   {
+    "n": 2,
+    "at": "2026-12-01T10:03:00Z",
+    "function": "W-2",
+    "step": "J2.f",
+    "atom": null,
+    "purpose": "agent_turn",
+    "provider": "claude",
+    "model": "claude-sonnet-5-5",
+    "ok": false,
+    "seconds": 3.0,
+    "usd": 0.5,
+    "tokens_in": 1000.0,
+    "tokens_out": 100.0,
+    "ref": "r:1",
+    "evidence": "events.jsonl:4",
+    "detail": "stopped"
+   }
+  ],
+  "workflows": [
+   {
+    "id": "W-1",
+    "name": "Spec",
+    "purpose": "",
+    "status": "done",
+    "step_status": null,
+    "cycle": null,
+    "kind": null,
+    "dependencies": [],
+    "dependents": [
+     "W-2"
+    ],
+    "outputs": [
+     "spec.md"
+    ],
+    "calls_used": null,
+    "retries_used": null,
+    "completion_check": "",
+    "evidence": "workflows.json W-1"
+   },
+   {
+    "id": "W-2",
+    "name": "Build store",
+    "purpose": "",
+    "status": "failed",
+    "step_status": "fault",
+    "cycle": null,
+    "kind": null,
+    "dependencies": [
+     "W-1"
+    ],
+    "dependents": [
+     "W-3"
+    ],
+    "outputs": [
+     "store.py"
+    ],
+    "calls_used": null,
+    "retries_used": null,
+    "completion_check": "",
+    "evidence": "workflows.json W-2"
+   },
+   {
+    "id": "W-3",
+    "name": "Build app",
+    "purpose": "",
+    "status": "registered",
+    "step_status": null,
+    "cycle": null,
+    "kind": null,
+    "dependencies": [
+     "W-2"
+    ],
+    "dependents": [],
+    "outputs": [
+     "app.py"
+    ],
+    "calls_used": null,
+    "retries_used": null,
+    "completion_check": "",
+    "evidence": "workflows.json W-3"
+   }
+  ],
+  "artifacts": [
+   {
+    "name": "spec.md",
+    "file": "site/spec.md",
+    "workflows": [
+     "W-1"
+    ],
+    "deliverable": false,
+    "versions": 1,
+    "size": 10,
+    "life": {
+     "planned": "ok",
+     "made": "ok",
+     "checked": "miss",
+     "used": "miss",
+     "delivered": "na"
+    },
+    "used_by": [
+     "W-2"
+    ],
+    "evidence": "workflow_artifacts.jsonl"
+   },
+   {
+    "name": "store.py",
+    "file": "store.py",
+    "workflows": [
+     "W-2"
+    ],
+    "deliverable": false,
+    "versions": 0,
+    "size": null,
+    "life": {
+     "planned": "ok",
+     "made": "bad",
+     "checked": "na",
+     "used": "na",
+     "delivered": "na"
+    },
+    "used_by": [
+     "W-3"
+    ],
+    "evidence": "workflows.json W-2 outputs"
+   },
+   {
+    "name": "app.py",
+    "file": "app.py",
+    "workflows": [
+     "W-3"
+    ],
+    "deliverable": false,
+    "versions": 0,
+    "size": null,
+    "life": {
+     "planned": "ok",
+     "made": "bad",
+     "checked": "na",
+     "used": "na",
+     "delivered": "na"
+    },
+    "used_by": [],
+    "evidence": "workflows.json W-3 outputs"
+   }
+  ],
+  "deliverables": null,
+  "checks": [],
+  "audits": [],
+  "timing": null,
+  "findings": [
+   {
+    "fingerprint": "run-crashed:valueerror-web_app-missing-conditions-n",
+    "rule": "run-crashed",
+    "kind": "confirmed",
+    "severity": 100,
+    "title": "The run crashed",
+    "plain_title": "The run crashed before it finished",
+    "plain_summary": "Sutra stopped this run with an error: ValueError: web_app: missing conditions 7",
+    "stage": "Run end",
+    "expected": "The run reaches a decision at J2.h and ends done or done with open items.",
+    "actual": "Crashed: ValueError: web_app: missing conditions 7",
+    "cause": "ValueError: web_app: missing conditions",
+    "effect": "2 planned tasks did not finish: W-2, W-3.",
+    "affected": [],
+    "workflows": [
+     "W-2",
+     "W-3"
+    ],
+    "turns": [],
+    "calls": [],
+    "files": [],
+    "evidence": [
+     "events.jsonl:8 run.ended",
+     "trace.jsonl seq 9 run.error",
+     "run.stderr.log (tail)"
+    ],
+    "at": "2026-12-01T10:04:00Z",
+    "overview": true,
+    "status_label": "Needs attention",
+    "confidence": "Confirmed by the run record",
+    "related": [
+     "output-not-created",
+     "task-failed",
+     "task-not-run"
+    ],
+    "other_runs": [
+     {
+      "dept_id": "web-design",
+      "project": "Web Design",
+      "run_id": "j2-20261201-100000-aaaa",
+      "started_at": "2026-12-01T10:00:00Z",
+      "evidence": [
+       "events.jsonl:8 run.ended",
+       "trace.jsonl seq 9 run.error",
+       "run.stderr.log (tail)"
+      ]
+     }
+    ]
+   },
+   {
+    "fingerprint": "task-failed",
+    "rule": "task-failed",
+    "kind": "confirmed",
+    "severity": 82,
+    "title": "1 workflow failed",
+    "plain_title": "A planned task failed",
+    "plain_summary": "W-2 Build store did not finish; the tasks that depend on it were affected: W-3.",
+    "stage": "J2.f",
+    "expected": "Each registered workflow builds its part and passes its completion check.",
+    "actual": "W-2 Build store: pytest failed: 2 errors",
+    "cause": "pytest failed: 2 errors",
+    "effect": "Tasks that depend on them: W-3.",
+    "affected": [
+     {
+      "id": "W-2",
+      "label": "W-2 Build store",
+      "detail": "pytest failed: 2 errors",
+      "evidence": [
+       "workflows.json W-2",
+       "events.jsonl:6 node fault",
+       "events.jsonl:7 step fault"
+      ],
+      "downstream": [
+       "W-3"
+      ]
+     }
+    ],
+    "workflows": [
+     "W-2",
+     "W-3"
+    ],
+    "turns": [],
+    "calls": [],
+    "files": [],
+    "evidence": [
+     "workflows.json W-2",
+     "events.jsonl:6 node fault",
+     "events.jsonl:7 step fault"
+    ],
+    "at": null,
+    "overview": true,
+    "status_label": "Needs attention",
+    "confidence": "Confirmed by the run record",
+    "related": [
+     "output-not-created",
+     "run-crashed:valueerror-web_app-missing-conditions-n",
+     "task-not-run"
+    ],
+    "other_runs": [
+     {
+      "dept_id": "web-design",
+      "project": "Web Design",
+      "run_id": "j2-20261201-100000-aaaa",
+      "started_at": "2026-12-01T10:00:00Z",
+      "evidence": [
+       "workflows.json W-2",
+       "events.jsonl:6 node fault",
+       "events.jsonl:7 step fault"
+      ]
+     }
+    ]
+   },
+   {
+    "fingerprint": "output-not-created",
+    "rule": "output-not-created",
+    "kind": "confirmed",
+    "severity": 74,
+    "title": "Planned outputs were not created",
+    "plain_title": "Some planned files were never made",
+    "plain_summary": "2 planned files had no recorded write.",
+    "stage": "J2.f",
+    "expected": "Each workflow writes the outputs it lists.",
+    "actual": "store.py (W-2), app.py (W-3)",
+    "cause": "The workflows that should write them did not finish.",
+    "effect": "Tasks that read these files worked without them, or could not run.",
+    "affected": [
+     {
+      "id": "W-2",
+      "label": "store.py · W-2 Build store",
+      "detail": "workflow status failed",
+      "evidence": [
+       "workflows.json W-2"
+      ],
+      "downstream": [
+       "W-3"
+      ]
+     },
+     {
+      "id": "W-3",
+      "label": "app.py · W-3 Build app",
+      "detail": "workflow status registered",
+      "evidence": [
+       "workflows.json W-3"
+      ],
+      "downstream": []
+     }
+    ],
+    "workflows": [
+     "W-2",
+     "W-3"
+    ],
+    "turns": [],
+    "calls": [],
+    "files": [
+     "store.py",
+     "app.py"
+    ],
+    "evidence": [],
+    "at": null,
+    "overview": true,
+    "status_label": "Needs attention",
+    "confidence": "Confirmed by the run record",
+    "related": [
+     "run-crashed:valueerror-web_app-missing-conditions-n",
+     "task-failed",
+     "task-not-run"
+    ],
+    "other_runs": [
+     {
+      "dept_id": "web-design",
+      "project": "Web Design",
+      "run_id": "j2-20261201-100000-aaaa",
+      "started_at": "2026-12-01T10:00:00Z",
+      "evidence": []
+     }
+    ]
+   },
+   {
+    "fingerprint": "task-not-run",
+    "rule": "task-not-run",
+    "kind": "confirmed",
+    "severity": 60,
+    "title": "Registered workflows did not run to the end",
+    "plain_title": "Some planned tasks never ran",
+    "plain_summary": "1 task were planned but did not run before the run ended.",
+    "stage": "J2.f",
+    "expected": "Every registered workflow runs, or the record says why it was held.",
+    "actual": "W-3 Build app: registered",
+    "cause": "The run ended first.",
+    "effect": "Anything that depends on them is incomplete.",
+    "affected": [
+     {
+      "id": "W-3",
+      "label": "W-3 Build app",
+      "detail": "status registered",
+      "evidence": [
+       "workflows.json W-3"
+      ],
+      "downstream": []
+     }
+    ],
+    "workflows": [
+     "W-3"
+    ],
+    "turns": [],
+    "calls": [],
+    "files": [],
+    "evidence": [],
+    "at": null,
+    "overview": true,
+    "status_label": "Needs attention",
+    "confidence": "Confirmed by the run record",
+    "related": [
+     "output-not-created",
+     "run-crashed:valueerror-web_app-missing-conditions-n",
+     "task-failed"
+    ],
+    "other_runs": [
+     {
+      "dept_id": "web-design",
+      "project": "Web Design",
+      "run_id": "j2-20261201-100000-aaaa",
+      "started_at": "2026-12-01T10:00:00Z",
+      "evidence": []
+     }
+    ]
+   },
+   {
+    "fingerprint": "model-call-unfinished",
+    "rule": "model-call-unfinished",
+    "kind": "unknown",
+    "severity": 38,
+    "title": "1 model call did not finish",
+    "plain_title": "Some AI requests did not finish",
+    "plain_summary": "1 request ended without an answer; the record does not show whether that caused harm.",
+    "stage": "Model calls",
+    "expected": "Each model call finishes or records why it stopped.",
+    "actual": "call 2 · W-2 · claude-sonnet-5-5 · stopped",
+    "cause": "Often the run was stopped during the call; the record does not always say.",
+    "effect": "The step that made the call may have incomplete results.",
+    "affected": [],
+    "workflows": [],
+    "turns": [],
+    "calls": [
+     2
+    ],
+    "files": [],
+    "evidence": [
+     "events.jsonl:4"
+    ],
+    "at": null,
+    "overview": true,
+    "status_label": "Could not confirm",
+    "confidence": "Could not be confirmed from the record",
+    "related": [],
+    "other_runs": [
+     {
+      "dept_id": "web-design",
+      "project": "Web Design",
+      "run_id": "j2-20261201-100000-aaaa",
+      "started_at": "2026-12-01T10:00:00Z",
+      "evidence": [
+       "events.jsonl:4"
+      ]
+     }
+    ]
+   },
+   {
+    "fingerprint": "record-gaps",
+    "rule": "record-gaps",
+    "kind": "unknown",
+    "severity": 5,
+    "title": "1 record gap",
+    "plain_title": "Some actions cannot be confirmed from the saved records",
+    "plain_summary": "Parts of this run are not in its records.",
+    "stage": "Records",
+    "expected": "Every decision and action has a linked record.",
+    "actual": "Model-call ledger: calls.jsonl is missing; model calls are known only from the usage events.",
+    "cause": "",
+    "effect": "Treat conclusions touching these gaps as unknown until the evidence is available.",
+    "affected": [],
+    "workflows": [],
+    "turns": [],
+    "calls": [],
+    "files": [],
+    "evidence": [
+     "run folder listing"
+    ],
+    "at": null,
+    "overview": false,
+    "status_label": "Could not confirm",
+    "confidence": "Could not be confirmed from the record",
+    "related": [],
+    "other_runs": []
+   }
+  ],
+  "gaps": [
+   {
+    "category": "notrecorded",
+    "area": "Model-call ledger",
+    "detail": "calls.jsonl is missing; model calls are known only from the usage events.",
+    "evidence": "run folder listing"
+   }
+  ],
+  "coverage": {
+   "dimensions": [
+    "Turns",
+    "Model calls",
+    "Checks",
+    "Files",
+    "Timing"
+   ],
+   "rows": [
+    {
+     "component": "J2.a Enough information to work?",
+     "cells": [
+      "ok",
+      "ok",
+      "na",
+      "na",
+      "ok"
+     ],
+     "note": ""
+    },
+    {
+     "component": "J2.b Adaptation proposes workflows",
+     "cells": [
+      "na",
+      "na",
+      "na",
+      "na",
+      "na"
+     ],
+     "note": ""
+    },
+    {
+     "component": "J2.c Priority prices the proposal",
+     "cells": [
+      "na",
+      "na",
+      "na",
+      "na",
+      "na"
+     ],
+     "note": ""
+    },
+    {
+     "component": "J2.d Identity resolves conflict",
+     "cells": [
+      "na",
+      "na",
+      "na",
+      "na",
+      "na"
+     ],
+     "note": ""
+    },
+    {
+     "component": "J2.e Validator registers workflow",
+     "cells": [
+      "na",
+      "na",
+      "na",
+      "na",
+      "miss"
+     ],
+     "note": "The validator is plain code; it leaves registered workflows, not turns."
+    },
+    {
+     "component": "J2.f Coordination schedules, workflow agents build",
+     "cells": [
+      "na",
+      "na",
+      "na",
+      "na",
+      "na"
+     ],
+     "note": ""
+    },
+    {
+     "component": "J2.g Audit checks result",
+     "cells": [
+      "na",
+      "na",
+      "na",
+      "na",
+      "na"
+     ],
+     "note": ""
+    },
+    {
+     "component": "J2.h Is the result workable?",
+     "cells": [
+      "na",
+      "na",
+      "na",
+      "na",
+      "na"
+     ],
+     "note": ""
+    }
+   ]
+  },
+  "sources": {
+   "present": [
+    "chat.jsonl",
+    "events.jsonl",
+    "run.stderr.log",
+    "trace.jsonl",
+    "workflow_artifacts.jsonl",
+    "workflows.json"
+   ],
+   "stderr_tail": [
+    "Traceback",
+    "ValueError: boom"
+   ]
+  },
+  "read_only": true
+ }
+}

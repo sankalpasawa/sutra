@@ -87,6 +87,14 @@ const ROUTE_URLS: RouteCase[] = [
       '/api/config',
     ],
   },
+  // D683: Settings > System overview and Agent diagnostics read run health only
+  { path: '/settings/analytics', heading: 'System overview', shows: 'The run crashed before it finished', urls: ['/api/diagnostics/overview'] },
+  {
+    path: '/settings/analytics?dept=web-design&run=j2-20261201-100000-aaaa&view=agent',
+    heading: 'Agent diagnostics',
+    shows: '1 workflow failed',
+    urls: ['/api/diagnostics/overview', '/api/diagnostics/run?dept=web-design&run=j2-20261201-100000-aaaa'],
+  },
   { path: '/logs', heading: 'Logs & diagnostics', shows: 'the refund email is drafted', urls: ['/api/ops/info', '/api/ops/doctor', '/api/atoms/log?after=0&limit=500'] },
   {
     path: '/raw',

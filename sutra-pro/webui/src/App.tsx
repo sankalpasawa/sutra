@@ -11,6 +11,7 @@ import { NewProjectScreen } from './screens/NewProjectScreen'
 import { AgentOrgScreen } from './screens/AgentOrgScreen'
 import { AttentionScreen } from './screens/AttentionScreen'
 import { SettingsScreen } from './screens/SettingsScreen'
+import { SystemHealthScreen } from './screens/SystemHealthScreen'
 import { LogsScreen } from './screens/LogsScreen'
 import { WorkScreen } from './screens/WorkScreen'
 import { RecipesScreen } from './screens/RecipesScreen'
@@ -33,6 +34,7 @@ export default function App(): ReactElement {
         <Route path="project/:id" element={guard(<ProjectScreen />)} />
         <Route path="team/:deptId" element={guard(<TeamScreen />)} />
         <Route path="settings" element={guard(<SettingsScreen />)} />
+        <Route path="settings/analytics" element={guard(<SystemHealthScreen />)} />
         <Route path="logs" element={guard(<LogsScreen />)} />
         <Route path="work" element={guard(<WorkScreen />)} />
         <Route path="recipes" element={guard(<RecipesScreen />)} />

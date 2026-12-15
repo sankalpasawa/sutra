@@ -1,4 +1,6 @@
 import type { ReactElement, ReactNode } from 'react'
+import { Link } from 'react-router-dom'
+import { systemHealthRoute } from '../../lib/routes'
 import type { Loaded, WriteNote } from '../../hooks/useSettings'
 
 /** The Settings groups, in the order the page shows them; the index on the left jumps to each. */
@@ -92,5 +94,32 @@ export function Switch({
       />
       <span>{label}</span>
     </label>
+  )
+}
+
+/** The top of Settings & logs, shared by the settings groups and System overview / Agent diagnostics. */
+export function SettingsTop(): ReactElement {
+  return (
+    <div className="topbar set-top">
+      <div>
+        <h1 className="bric">Settings &amp; logs</h1>
+        <div className="sub">
+          Your connectors and models, what the agents have spent and may spend, their standing work, and how Sutra Pro is set up on this
+          machine.
+        </div>
+      </div>
+      <Link to="/logs" className="btn">
+        Logs &amp; diagnostics
+      </Link>
+    </div>
+  )
+}
+
+/** The foot of the Settings index: System overview and Agent diagnostics (D683), a screen of its own. */
+export function HealthIndexLink({ current = false }: { current?: boolean }): ReactElement {
+  return (
+    <Link to={systemHealthRoute()} className="sg-index-health" aria-current={current ? 'true' : undefined}>
+      System overview · Agent diagnostics <span aria-hidden="true">→</span>
+    </Link>
   )
 }

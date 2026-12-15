@@ -1,10 +1,11 @@
 import '../styles/settings-groups.css'
 import '../styles/settings-extras.css'
+import '../styles/system-health.css'
 import type { ReactElement } from 'react'
 import { useEffect, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import { useSettings, useTeams } from '../hooks/useSettings'
-import { GROUPS, groupDomId, type GroupId } from './settings/parts'
+import { GROUPS, HealthIndexLink, SettingsTop, groupDomId, type GroupId } from './settings/parts'
 import { ConnectorsGroup } from './settings/ConnectorsGroup'
 import { ModelsGroup } from './settings/ModelsGroup'
 import { WorkdirGroup } from './settings/WorkdirGroup'
@@ -88,18 +89,7 @@ export function SettingsScreen(): ReactElement {
 
   return (
     <div className="set">
-      <div className="topbar set-top">
-        <div>
-          <h1 className="bric">Settings &amp; logs</h1>
-          <div className="sub">
-            Your connectors and models, what the agents have spent and may spend, their standing work, and how Sutra Pro is set up on this
-            machine.
-          </div>
-        </div>
-        <Link to="/logs" className="btn">
-          Logs &amp; diagnostics
-        </Link>
-      </div>
+      <SettingsTop />
 
       <div className="sg-body">
         <nav className="sg-index" aria-label="Settings groups" ref={navRef}>
@@ -108,6 +98,7 @@ export function SettingsScreen(): ReactElement {
               {g.label}
             </button>
           ))}
+          <HealthIndexLink />
         </nav>
 
         <div className="set-scroll sg-scroll" ref={scrollRef} onScroll={onScroll}>

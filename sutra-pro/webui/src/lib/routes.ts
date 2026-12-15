@@ -100,3 +100,16 @@ export function routeOfRef(ref: { projectId?: string | null; deptId?: string | n
   if (isTeamId(ref.deptId)) return teamRoute(ref.deptId)
   return '/'
 }
+
+export interface SystemHealthRouteOpts {
+  /** `agent` opens Agent diagnostics; none is System overview. */
+  view?: 'agent'
+  /** The team and run Agent diagnostics opens on. */
+  dept?: string
+  run?: string
+}
+
+/** `/settings/analytics` — Settings & logs > System overview, or Agent diagnostics for one run (D683). */
+export function systemHealthRoute(o: SystemHealthRouteOpts = {}): string {
+  return `/settings/analytics${query({ dept: o.dept, run: o.run, view: o.view })}`
+}
