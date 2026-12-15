@@ -796,3 +796,41 @@ def test_srt_s_loopback_refusal_is_the_sandbox_not_starting_not_a_failed_test():
             "Re-run the install for this configuration (one UAC prompt):")
     why = winsandbox.launch_failure(1, line + "\n  npx @anthropic-ai/sandbox-runtime windows-install --allow-loopback --force\n")
     assert why.startswith("the sandbox could not start: the sandbox was set up before a test rerun could open a server on this PC")
+
+
+PROFILE_CURRENT = {"state": "current", "same_profile": True, "exclusions": ["\\\\?\\C:\\Users\\me\\.ssh"], "unprotected": [], "not_granted": [],
+                   "unverifiable": [], "inclusions": ["\\\\?\\C:\\Users\\me\\AppData\\Roaming\\npm"]}
+
+
+def test_a_guarded_profile_drops_the_denial_of_the_home_folder_and_keeps_the_rest(tmp_path):
+    """D681: srt's own profile grant keeps the sandbox account out of the profile; denying `~` again walked the whole profile on every launch."""
+    home = tmp_path / "home"
+    (home / "AppData").mkdir(parents=True)
+    settings = {"filesystem": {"denyRead": ["~", str(tmp_path / "secret")], "allowRead": [str(tmp_path / "app")], "allowWrite": [], "denyWrite": []}}
+    guarded = winsandbox.translate_policy(settings, reads=["C:\\py"], home=str(home), home_guarded=True)["filesystem"]
+    assert guarded["denyRead"] == [str(tmp_path / "secret")] and "C:\\py" in guarded["allowRead"]
+    old = winsandbox.translate_policy(settings, reads=["C:\\py"], home=str(home))["filesystem"]
+    assert str(home / "AppData") in old["denyRead"], "without the guard, the denial of `~` is what is inside it, as before"
+
+
+@pytest.mark.parametrize("doc, guarded", [
+    (PROFILE_CURRENT, True),
+    ({**PROFILE_CURRENT, "state": "stale"}, False),
+    ({**PROFILE_CURRENT, "unprotected": ["x"]}, False),
+    ({**PROFILE_CURRENT, "exclusions": []}, False),
+    ({**PROFILE_CURRENT, "same_profile": False}, False),
+])
+def test_the_profile_counts_as_guarded_only_when_srt_says_its_grant_is_current_and_whole(exe, doc, guarded):
+    assert winsandbox.profile_guarded(exe, runner=FakeSrtWin((0, json.dumps(doc), ""))) is guarded
+
+
+def test_no_answer_about_the_profile_keeps_the_old_denial_and_is_asked_again_later(exe):
+    import subprocess
+    now = [0.0]
+    run = FakeSrtWin(subprocess.TimeoutExpired("srt-win", 15))
+    assert winsandbox.profile_guarded(exe, runner=run, clock=lambda: now[0]) is False
+    run.answers = [(0, json.dumps(PROFILE_CURRENT), "")]
+    assert winsandbox.profile_guarded(exe, runner=run, clock=lambda: now[0]) is False, "kept for PROFILE_TTL"
+    now[0] = winsandbox.PROFILE_TTL + 1
+    assert winsandbox.profile_guarded(exe, runner=run, clock=lambda: now[0]) is True
+    assert winsandbox.profile_guarded(None) is False

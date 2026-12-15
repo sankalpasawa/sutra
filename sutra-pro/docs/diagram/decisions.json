@@ -3140,5 +3140,10 @@
   "id": "D680",
   "label": "the Windows sandbox is set up with loopback open; an old setup is asked again (D680)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D681",
+  "label": "a Windows test rerun no longer denies the whole home folder when srt's grant guards it (D681)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]
