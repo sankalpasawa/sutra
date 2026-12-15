@@ -63,6 +63,7 @@ describe('live-empty: what the server sends when there is nothing', () => {
         '/api/chats/cs_org_files/messages?after=0&limit=200',
         '/api/connectors/workdir',
         '/api/decided?limit=20',
+        '/api/diagnostics/overview',
         '/api/departments',
         '/api/graph?level=chart',
         '/api/graph?level=full',
