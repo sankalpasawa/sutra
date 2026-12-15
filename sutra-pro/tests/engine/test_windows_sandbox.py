@@ -809,6 +809,9 @@ def test_a_guarded_profile_drops_the_denial_of_the_home_folder_and_keeps_the_res
     settings = {"filesystem": {"denyRead": ["~", str(tmp_path / "secret")], "allowRead": [str(tmp_path / "app")], "allowWrite": [], "denyWrite": []}}
     guarded = winsandbox.translate_policy(settings, reads=["C:\\py"], home=str(home), home_guarded=True)["filesystem"]
     assert guarded["denyRead"] == [str(tmp_path / "secret")] and "C:\\py" in guarded["allowRead"]
+    alone = winsandbox.translate_policy({"filesystem": {"denyRead": ["~"], "allowRead": ["app"]}}, reads=["C:\\py", "side.json"], home=str(home),
+                                        home_guarded=True)["filesystem"]
+    assert alone["denyRead"] == [] and alone["allowRead"] == ["app", "C:\\py", "side.json"], "the wrapper's own files are still granted with no denial left"
     old = winsandbox.translate_policy(settings, reads=["C:\\py"], home=str(home))["filesystem"]
     assert str(home / "AppData") in old["denyRead"], "without the guard, the denial of `~` is what is inside it, as before"
 

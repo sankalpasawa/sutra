@@ -344,8 +344,9 @@ def translate_policy(settings: Mapping[str, Any], *, reads: Iterable[str] = (), 
         own = home or os.path.expanduser("~")
         fs["denyRead"] = [p for p in fs["denyRead"] if not (str(p).rstrip("/\\") == "~" or
                                                               os.path.normcase(os.path.normpath(str(p))) == os.path.normcase(os.path.normpath(own)))]
-    if fs.get("denyRead"):
+    if fs.get("denyRead") or home_guarded:      # D681 fix: with the denial of `~` left out, what the wrapper needs is still granted, or the sandbox user cannot read it
         fs["allowRead"] = list(dict.fromkeys([*(fs.get("allowRead") or []), *reads]))
+    if fs.get("denyRead"):
         fs["denyRead"] = deny_roots(fs["denyRead"], home)
     return {**settings, "filesystem": fs}
 
