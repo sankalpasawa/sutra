@@ -3185,7 +3185,7 @@ AGENT_CONTENT = re.compile(AGENT_MARK.pattern + r"|\bre-?pric|\b\d+\s*units?\b|\
                            r"rate[- ]card)\b", re.I)
 USER_MARK = re.compile(r"@Requester\b", re.I)
 USER_CONTENT = re.compile(r"@Requester\b|\bthank(?:s| you)\b|\bI(?:'ll| will) start\b|\bwould you like\b|"
-                          r"\bdo you want\b|\byour (?:site|website|shop|store|business|brief)\b", re.I)
+                          r"\bdo you want\b|\byour brief\b", re.I)      # P230 (D733): no site, shop or store nouns
 PLAIN_WORDS = ((r"\bunits\b", "work credits"), (r"\bunit\b", "work credit"), (r"\bbuilding time\b", "work"), (r"\bdone[-_ ]when items?\b", "checklist items"),
                (r"\bdone[-_ ]when\b", "checklist"), (r"\bcycles\b", "rounds"), (r"\bcycle\b", "round"),
                (r"\bcaps?\b", "limit"), (r"\s*\((?:my |a |rough )?estimated?\)", ""), (r"\bestimated\b", "about"),
@@ -3624,9 +3624,8 @@ def doc_atom_for(secs, ids_in):
 # ---- what the department builds: one registry entry per output type. The flow, agents, budget, rulings, receipts
 # and the 3-attempt rule are shared; an entry says what is built and how it is checked. A document type (sections
 # set) is markdown assembled in section order, checked by code with no browser, and exported at the end.
-DOC_NOTE = ("\nOUTPUT TYPE: {label}. The department writes a markdown document, not a website: where a role file says "
-            "site, website, page or HTML, read the document. There is no browser check, style guide or design rubric; "
-            "Audit uses the document rubric and code checks the necessary conditions.")
+DOC_NOTE = ("\nOUTPUT TYPE: {label} ({about}). Where a role file says site, website, page or HTML, read it as this output. "      # P230 (D733)
+            "There is no browser check or style guide; Audit uses this type's rubric and code checks its necessary conditions.")
 # The plan format's check types and expected-output kinds, from the page form (artifacts/types.json); a document's
 # agents get their own in their place. The browser checks are left out of the type list: the atom rules describe them.
 WF_TYPES = "|".join(f'"{t}"' for t in CHECK_TYPES if t not in j2_types.form("page").get("browser_checks", []))
@@ -4070,7 +4069,7 @@ def workable(audit, machine=True):      # P59 (D477): machine=False leaves out w
            if not r["pass"] and r["criterion"] not in ok and keep(r)]
     if not is_page(audit.get("output", LEGACY_OUTPUT)):
         # A document: Audit accepts (every item and document rubric item passes) and every necessary condition is met.
-        return (out + [f"document rubric {r['id']} ({r['verdict']}): {r['criterion']}" for r in audit.get("rubric", [])
+        return (out + [f"rubric {r['id']} ({r['verdict']}): {r['criterion']}" for r in audit.get("rubric", [])      # P231 (D734)
                        if not r["pass"]]
                 + [cond(c) for c in audit.get("conditions") or [] if blocks(c) and keep(c)])      # P59 (D477)
     out += [f"design rubric {r['id']} ({r['verdict']}): {r['criterion']}" for r in audit.get("rubric", [])
@@ -5463,7 +5462,7 @@ class J2Run:
             reply_format = reply_format.rstrip()[:-1] + ", " + self.REASON + "}"
         user = f"{self.context(fn)}\n\nYOUR TURN:\n{task}" + (self.PLAIN_TO_REQUESTER if fn == "identity" else "") \
             + (self._board_context() if board else "") \
-            + (DOC_NOTE.format(label=self.out["label"]) if self.doc else "")
+            + (DOC_NOTE.format(label=self.out["label"], about=self._form_about()) if self.doc else "")      # P230 (D733)
         system = system_prompt(fn, reply_format, self._builder_for(fn))
         if self._observed():      # P9: empty unless a node-context file names text for this function
             addendum = self._hook("system_addendum", fn)
@@ -6929,6 +6928,10 @@ class J2Run:
                                + [str(c) for c in goal.get("done_when") or []]))
         t = k.get("target")
         return all(squash(str(x)) in have for x in (t if isinstance(t, list) else [t]) if str(x or "").strip())
+
+    def _form_about(self):
+        """P230 (D733): what the output's form makes, in types.json's words (its `about`)."""
+        return (j2_types.forms().get(j2_types.info(self.output)["form"]) or {}).get("about") or self.out["label"]
 
     def _page_form(self):
         """P148 (D625): the output is a page (not a document, not a folder): its no-errors item is code's render check."""
@@ -8567,8 +8570,8 @@ class J2Run:
         self._code_facts(goal)      # P81 (D503), P82 (D504): the Requester's choice of deliverable, this computer
         goal.pop("open_inputs", None)
         if self.doc:      # code reads site_name (titles, core facts) and business_type (playbooks) for every output
-            goal.setdefault("site_name", goal.get("product_name") or "Document")
-            goal["business_type"] = self.output
+            goal.setdefault("site_name", goal.get("product_name") or self.out["label"])      # P230 (D733): the model's values are kept
+            goal.setdefault("business_type", self.output)
         # The no-errors gate has fixed wording: Identity can't extend it with features (runs/j2-20261009-133203
         # item 16 added filters and category browsing, so it couldn't pass once those were dropped).
         gate = None if open_ else self._gate()      # P227 (D730)
@@ -10491,11 +10494,12 @@ class J2Run:
         the files each workflow writes in the folder, checked with the form's own check types, code proved by test-passed.
         Else, as before: index.html for part of the site, or one file read as text."""
         if not self.folder:
+            o = self.out or {}      # P231 (D734): the type's entry file and noun; none chosen yet: the page
+            page, noun = os.path.basename(o.get("file") or PAGE_FILE), o.get("noun") or "page"
             return ("Give each one output in "
-                    "outputs: index.html when it builds part of the site, or one file that later workflows read (you "
+                    f"outputs: {page} when it builds part of the {noun}, or one file that later workflows read (you "
                     "choose its path, name and type, e.g. a .md or .json path; keep the same path in every reply). A file "
-                    "workflow builds no part of the "
-                    "site; its work atom's checks run on the file as text, so use only the check types file-exists, "
+                    f"workflow builds no part of the {noun}; its work atom's checks run on the file as text, so use only the check types file-exists, "
                     "facts-present, heading-present and section-not-empty (expected_output kinds file, facts and heading). ")
         types = ", ".join(self.out["check_types"])
         return (f"Give each one its outputs: the files it writes in the {self.out['noun']}'s folder, by their paths from "
@@ -14485,10 +14489,7 @@ class J2Run:
                   workflow=fn, human_output=human, version=len(self.sites), section=sid, workflow_cost=w["cost"],
                   **({"board_read": board_read} if board_read else {}))
         self._built_note(w)      # P117 (D598): after the builder's own line
-        size = len(html_out.encode("utf-8"))
-        if size > SITE_WARN_BYTES:
-            self.post("system", f"Warning: site v{len(self.sites)} is {size / 1000:.0f} KB, over builder.md's ~60 KB "
-                                "single-page rule.", warning=True)
+        # P231 (D734): no fixed ~60 KB single-page warning; what Audit can read is SITE_LIMIT's warning (_audit_site)
         if failed:
             bad = sorted({r["atom"] for r in failed}) or [a["id"] for a in w["atoms"]]
             for a in w["atoms"]:

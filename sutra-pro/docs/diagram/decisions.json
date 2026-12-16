@@ -3395,5 +3395,15 @@
   "id": "D732",
   "label": "pricing, facts, export and seeds follow the type, not page-or-PRD (D732)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D733",
+  "label": "no website words in the document note, charter names or user-facing guess (D733)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D734",
+  "label": "no site or document words in plan rule, size warning or rubric label (D734)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

@@ -16241,6 +16241,57 @@ P229_EDITS = (      # D732: pricing, fact checks and condition text follow the t
 )
 # END P229_EDITS
 
+# BEGIN P230_EDITS
+P230_EDITS = (      # D733: the document note, the charter's names and the user-facing guess carry no website words (H3 rows 20, 25, 31)
+    Over('P230', 'j2.py', r'''DOC_NOTE = ("\nOUTPUT TYPE: {label}. The department writes a markdown document, not a website: where a role file says "
+            "site, website, page or HTML, read the document. There is no browser check, style guide or design rubric; "
+            "Audit uses the document rubric and code checks the necessary conditions.")''',
+         r'''DOC_NOTE = ("\nOUTPUT TYPE: {label} ({about}). Where a role file says site, website, page or HTML, read it as this output. "      # P230 (D733)
+            "There is no browser check or style guide; Audit uses this type's rubric and code checks its necessary conditions.")''', supersedes=('P137',)),
+    Over('P230', 'j2.py', r'''            + (DOC_NOTE.format(label=self.out["label"]) if self.doc else "")''',
+         r'''            + (DOC_NOTE.format(label=self.out["label"], about=self._form_about()) if self.doc else "")      # P230 (D733)'''),
+    Over('P230', 'j2.py', r'''    def _page_form(self):
+''',
+         r'''    def _form_about(self):
+        """P230 (D733): what the output's form makes, in types.json's words (its `about`)."""
+        return (j2_types.forms().get(j2_types.info(self.output)["form"]) or {}).get("about") or self.out["label"]
+
+    def _page_form(self):
+''', supersedes=('P148',)),
+    Over('P230', 'j2.py', r'''            goal.setdefault("site_name", goal.get("product_name") or "Document")
+            goal["business_type"] = self.output''',
+         r'''            goal.setdefault("site_name", goal.get("product_name") or self.out["label"])      # P230 (D733): the model's values are kept
+            goal.setdefault("business_type", self.output)''', supersedes=('P137',)),
+    Over('P230', 'j2.py', r'''r"\bdo you want\b|\byour (?:site|website|shop|store|business|brief)\b", re.I)''',
+         r'''r"\bdo you want\b|\byour brief\b", re.I)      # P230 (D733): no site, shop or store nouns'''),
+)
+# END P230_EDITS
+
+# BEGIN P231_EDITS
+P231_EDITS = (      # D734: plan wording, size warning and rubric label carry no site or document words (H4 rows 19, 23, 24)
+    Over('P231', 'j2.py', r'''            return ("Give each one output in "
+                    "outputs: index.html when it builds part of the site, or one file that later workflows read (you "
+                    "choose its path, name and type, e.g. a .md or .json path; keep the same path in every reply). A file "
+                    "workflow builds no part of the "
+                    "site; its work atom's checks''',
+         r'''            o = self.out or {}      # P231 (D734): the type's entry file and noun; none chosen yet: the page
+            page, noun = os.path.basename(o.get("file") or PAGE_FILE), o.get("noun") or "page"
+            return ("Give each one output in "
+                    f"outputs: {page} when it builds part of the {noun}, or one file that later workflows read (you "
+                    "choose its path, name and type, e.g. a .md or .json path; keep the same path in every reply). A file "
+                    f"workflow builds no part of the {noun}; its work atom's checks''', supersedes=('P167',)),
+    Over('P231', 'j2.py', r'''        size = len(html_out.encode("utf-8"))
+        if size > SITE_WARN_BYTES:
+            self.post("system", f"Warning: site v{len(self.sites)} is {size / 1000:.0f} KB, over builder.md's ~60 KB "
+                                "single-page rule.", warning=True)
+''',
+         r'''        # P231 (D734): no fixed ~60 KB single-page warning; what Audit can read is SITE_LIMIT's warning (_audit_site)
+''', supersedes=('P137',)),
+    Over('P231', 'j2.py', r'''        return (out + [f"document rubric {r['id']} ({r['verdict']}): {r['criterion']}" for r in audit.get("rubric", [])''',
+         r'''        return (out + [f"rubric {r['id']} ({r['verdict']}): {r['criterion']}" for r in audit.get("rubric", [])      # P231 (D734)'''),
+)
+# END P231_EDITS
+
 TEMPLATE_EDITS = (      # D628: Adaptation writes a template for every workflow; code lints it and the judge asks TP1 and TP2 (P152)
     Over("P152", "j2_realization.py", r'''from . import j2_types
 from . import llm
@@ -16966,7 +17017,7 @@ P196_EDITS = (      # D683: "opened this run" cannot run when the builders were 
 # END P196_EDITS
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
     "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",
@@ -17011,6 +17062,8 @@ PATCH_NOTES = {
     "P162": "(D641) a real run and its dry run get their own time limit, `real_run_timeout(rr)`: the plan's `real_run.timeout` (seconds), else J2_REAL_RUN_TIMEOUT, else 3600; no longer the AI call's `builder_timeout()` (600). The planner is told (REAL_RUN_TIME_RULE)",
     "P161": "(D640) a real run's `folder` may be the team's working folder (J2_WORK_FOLDER) or a new folder inside it: `real_run_problems` no longer refuses it as not an existing folder, `make_work_folder` makes it, empty, before the real run and the dry run, the planner's rules name the folder (`work_folder_rule`), and a refusal names it too (`work_folder_hint`)",
     "P160": "(D637) `sandbox_settings`, the sandbox of a test rerun, sets `network.allowLocalBinding: true`: a test may open a server on this computer (a stand-in for the service the built client calls, on 127.0.0.1). `allowedDomains` stays empty, so the network beyond this computer stays closed",
+    "P231": "(D734; prompt-changing per D249: the realization outputs rule) the outputs rule names the type's entry file and noun; no fixed 60 KB warning; a non-page rubric line says rubric, not document rubric.",
+    "P230": "(D733; prompt-changing per D249: the document note) the document note names the type and its form's about; Identity's site_name and business_type are kept; the user-facing guess has no site, shop or store nouns.",
     "P229": "(D732) a stage is priced on its own type's rate card (its essentials, else its sections), never the PRD card; every charter's facts are checked against the brief, a document's too; a folder's build text is never parsed as a page.",
     "P228": "(D731; prompt-changing per D249: the work-atom rules) the planner's rubric sentence names no website ids; website's own (tap-targets on every section, R-6; links-resolve, R-5) is its plan_rules in types.json, added to its atom rules.",
     "P227": "(D730) a page's no-errors item takes the type's own fixed words (website's gate), else the texts of the render checks it counts; the render check counts only the checks the type picked (JS errors always), so a page type is not held to website's 360px and 1280px overflow, links and forms.",

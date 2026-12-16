@@ -223,7 +223,7 @@ def workable_problems(audit: Optional[Mapping]) -> list[str]:
            f"done-when item {num(r)} ({r['id']} {r['verdict']}): {r['criterion']}" for r in audit["results"]
            if not r["pass"] and r["criterion"] not in ok]
     if not _is_page(audit.get("output", _legacy_output())):
-        return (out + [f"document rubric {r['id']} ({r['verdict']}): {r['criterion']}" for r in audit.get("rubric", [])
+        return (out + [f"rubric {r['id']} ({r['verdict']}): {r['criterion']}" for r in audit.get("rubric", [])      # D734: j2's words
                        if not r["pass"]]
                 + [cond(c) for c in audit.get("conditions") or [] if _blocks(c)])
     out += [f"design rubric {r['id']} ({r['verdict']}): {r['criterion']}" for r in audit.get("rubric", [])
