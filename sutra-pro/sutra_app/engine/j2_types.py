@@ -692,6 +692,8 @@ def _check(name, entry):
            "sections": sections(name) if doc else (), "conditions": entry["conditions"],
            "rubric": tuple((r["id"], r["text"].replace("{practice}", fill("{practice}"))) for r in entry["rubric"]),
            "measures": {r["measure"]: r["id"] for r in entry["rubric"] if r.get("measure")},      # P226 (D729)
+           "gate": entry.get("gate"),      # P227 (D730)
+           "plan_rules": entry.get("plan_rules"),      # P228 (D731)
            "rates": entry["cost"]["card"], "recommended_practice": entry.get("recommended_practice") is True,
            "practice": fill("{practice}"),
            "check_types": tuple(entry["check_types"]),

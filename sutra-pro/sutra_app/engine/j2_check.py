@@ -361,12 +361,19 @@ def summary(c):
     return "Mechanical check by code: " + "; ".join(parts) + "."
 
 
+RENDER_CHECKS = ("no-js-errors", "no-overflow", "links-well-formed", "forms-have-destination")      # P227 (D730): what problems() can count
+
+
 def problems(c):
+    """P227 (D730): the render check's problems, of the checks it counts (c["counts"]: the type's picked render checks, set by
+    `_audit_site`); a check saved before D730 has no counts and counts all."""
     if not c.get("available"):
         return []
-    out = [f"{n} overflow {c[n]['overflow_px']}px" for n in WIDTHS if (c.get(n) or {}).get("overflow_px")]
-    return (out + [f"JS error: {e}" for e in c["js_errors"]] + [f"broken link #{a}" for a in c["broken_in_page_links"]]
-            + [form_problem(x) for x in c.get("form_results") or [] if not x["ok"]])
+    k = c.get("counts", RENDER_CHECKS)
+    out = [f"{n} overflow {c[n]['overflow_px']}px" for n in WIDTHS if (c.get(n) or {}).get("overflow_px")] if "no-overflow" in k else []
+    return (out + ([f"JS error: {e}" for e in c["js_errors"]] if "no-js-errors" in k else [])
+            + ([f"broken link #{a}" for a in c["broken_in_page_links"]] if "links-well-formed" in k else [])
+            + ([form_problem(x) for x in c.get("form_results") or [] if not x["ok"]] if "forms-have-destination" in k else []))
 
 
 # ---- behaviour steps: prove the page works, not only that things exist. The interpreter (Python) turns the steps

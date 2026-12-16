@@ -16101,6 +16101,120 @@ def types_text(types):
 )
 # END P226_EDITS
 
+# BEGIN P227_EDITS
+P227_EDITS = (      # D730: the page gate's words and the render check's counts are the type's (H1 rows 5, 6)
+    Over('P227', 'j2_check.py', r'''def problems(c):
+    if not c.get("available"):
+        return []
+    out = [f"{n} overflow {c[n]['overflow_px']}px" for n in WIDTHS if (c.get(n) or {}).get("overflow_px")]
+    return (out + [f"JS error: {e}" for e in c["js_errors"]] + [f"broken link #{a}" for a in c["broken_in_page_links"]]
+            + [form_problem(x) for x in c.get("form_results") or [] if not x["ok"]])''',
+         r'''RENDER_CHECKS = ("no-js-errors", "no-overflow", "links-well-formed", "forms-have-destination")      # P227 (D730): what problems() can count
+
+
+def problems(c):
+    """P227 (D730): the render check's problems, of the checks it counts (c["counts"]: the type's picked render checks, set by
+    `_audit_site`); a check saved before D730 has no counts and counts all."""
+    if not c.get("available"):
+        return []
+    k = c.get("counts", RENDER_CHECKS)
+    out = [f"{n} overflow {c[n]['overflow_px']}px" for n in WIDTHS if (c.get(n) or {}).get("overflow_px")] if "no-overflow" in k else []
+    return (out + ([f"JS error: {e}" for e in c["js_errors"]] if "no-js-errors" in k else [])
+            + ([f"broken link #{a}" for a in c["broken_in_page_links"]] if "links-well-formed" in k else [])
+            + ([form_problem(x) for x in c.get("form_results") or [] if not x["ok"]] if "forms-have-destination" in k else []))'''),
+    Over('P227', 'j2.py', r'''        mech = j2_check.check(site) if site else {"available": False, "note": "no site built yet"}
+''',
+         r'''        mech = j2_check.check(site) if site else {"available": False, "note": "no site built yet"}
+        if mech.get("available"):
+            mech["counts"] = self._render_counts()      # P227 (D730)
+'''),
+    Over('P227', 'artifacts/types.json', r'''      "noun": "site",
+''',
+         r'''      "noun": "site",
+      "gate": "The page has no JavaScript errors, no horizontal overflow at 360px and 1280px, and every in-page link points to an existing section.",
+'''),
+    Over('P227', 'j2_types.py', r'''           "measures": {r["measure"]: r["id"] for r in entry["rubric"] if r.get("measure")},      # P226 (D729)
+''',
+         r'''           "measures": {r["measure"]: r["id"] for r in entry["rubric"] if r.get("measure")},      # P226 (D729)
+           "gate": entry.get("gate"),      # P227 (D730)
+'''),
+    Over('P227', 'j2.py', r'''    def _page_gate(self):
+''',
+         r'''    def _render_counts(self):
+        """P227 (D730): the render checks this page type counts: JS errors always (the gate item names them), and each other one
+        it picked among its necessary conditions."""
+        picked = {c.get("check") for c in load_conditions(self.out["conditions"])}
+        return [k for k in j2_check.RENDER_CHECKS if k == "no-js-errors" or k in picked]
+
+    def _gate(self):
+        """P227 (D730): a page's no-errors item, in fixed words so Identity can't extend it with features (D583): the type's own
+        ("gate": website's is GATE_TEXT), else the texts of the render checks it counts. None when the output is not a page."""
+        if not self._page_form():
+            return None
+        if self.out.get("gate"):
+            return self.out["gate"]
+        c = self.out["conditions"]
+        text = {x.get("check"): x["text"] for x in load_conditions(c["file"] if isinstance(c, dict) else c)}
+        return "; ".join(text[k] for k in self._render_counts() if k in text) + "."
+
+    def _page_gate(self):
+''', supersedes=('P148',)),
+    Over('P227', 'j2.py', r'''        if not self._page_form() or GATE_TEXT in (g.get("done_when") or []) or self._all_wfs():
+''',
+         r'''        gate = self._gate()      # P227 (D730)
+        if not self._page_form() or gate in (g.get("done_when") or []) or self._all_wfs():
+''', supersedes=('P148',)),
+    Over('P227', 'j2.py', r'''        swap = lambda xs: [GATE_TEXT if x == old else x for x in xs]      # noqa: E731''',
+         r'''        swap = lambda xs: [gate if x == old else x for x in xs]      # noqa: E731''', supersedes=('P148',)),
+    Over('P227', 'j2.py', r'''                g[key][GATE_TEXT] = g[key].pop(old)''',
+         r'''                g[key][gate] = g[key].pop(old)''', supersedes=('P148',)),
+    Over('P227', 'j2.py', r'''                    row[f] = GATE_TEXT
+        g.setdefault("item_checks", {})[GATE_TEXT] = {"type": "render-check"}
+        self._event("adaptation", "page_gate", f"item {self._no(GATE_TEXT)} is the page's no-errors gate")''',
+         r'''                    row[f] = gate
+        g.setdefault("item_checks", {})[gate] = {"type": "render-check"}
+        self._event("adaptation", "page_gate", f"item {self._no(gate)} is the page's no-errors gate")''', supersedes=('P148',)),
+    Over('P227', 'j2.py', r'''        if c == GATE_TEXT and k == {"type": "render-check"}:      # a page's own gate only
+            return self._page_form()''',
+         r'''        if k == {"type": "render-check"} and c == self._gate():      # a page's own gate only (P227, D730: None for no page)
+            return True''', supersedes=('P148',)),
+    Over('P227', 'j2.py', r'''        goal["done_when"] = [GATE_TEXT if not (self.doc or self.folder or open_) and NO_ERRORS_GATE.search(str(c)) else''',
+         r'''        gate = None if open_ else self._gate()      # P227 (D730)
+        goal["done_when"] = [gate if gate and NO_ERRORS_GATE.search(str(c)) else''', supersedes=('P148',)),
+    Over('P227', 'j2.py', r'''                                   **({GATE_TEXT: {"type": "render-check"}} if GATE_TEXT in crit else {})}''',
+         r'''                                   **({gate: {"type": "render-check"}} if gate and gate in crit else {})}''', supersedes=('P148',)),
+    Over('P227', 'j2.py', r'''        if limit and gone and not self.sites and not [c for c in crit if c not in gone and c != GATE_TEXT]:''',
+         r'''        if limit and gone and not self.sites and not [c for c in crit if c not in gone and c != self._gate()]:'''),
+    Over('P227', 'j2.py', r'''            named = named if [c for c in crit if c not in cut and c != GATE_TEXT] else []''',
+         r'''            named = named if [c for c in crit if c not in cut and c != self._gate()] else []'''),
+)
+# END P227_EDITS
+
+# BEGIN P228_EDITS
+P228_EDITS = (      # D731: website's planning rules are website's data (H1 row 7)
+    Over('P228', 'j2.py', r'''side by side). DESIGN RUBRIC: also add, as checks of these types, the rubric rules (R-1 to R-6) that apply to "
+                  "the atom's section: tap-targets on every section that holds buttons, links or form fields (R-6); "
+                  "links-resolve for navigation (R-5). Never add a rubric check code can't run "
+                  "(contrast, hierarchy, one main action): Audit checks those. Rules the validator''',
+         r'''side by side). RUBRIC: a rubric item of this type that one of these check types can show also gets that "
+                  "check on the atoms it applies to; an item no check here can show is Audit's to judge, never a check. "      # P228 (D731)
+                  "Rules the validator''', supersedes=('P151',)),
+    Over('P228', 'j2.py', r'''        self.ATOM_RULES = self.out.get("atom_rules") or J2Run.ATOM_RULES
+''',
+         r'''        self.ATOM_RULES = (self.out.get("atom_rules") or J2Run.ATOM_RULES) + (
+            "\n" + self.out["plan_rules"] if self.out.get("plan_rules") else "")      # P228 (D731): the type's own planning rules
+''', supersedes=('P87',)),
+    Over('P228', 'j2_types.py', r'''           "gate": entry.get("gate"),      # P227 (D730)
+''',
+         r'''           "gate": entry.get("gate"),      # P227 (D730)
+           "plan_rules": entry.get("plan_rules"),      # P228 (D731)
+'''),
+    Over('P228', 'artifacts/types.json', r'''      "gate": "The page has''',
+         r'''      "plan_rules": "DESIGN RUBRIC: also add, as checks of these types, the rubric rules (R-1 to R-6) that apply to the atom's section: tap-targets on every section that holds buttons, links or form fields (R-6); links-resolve for navigation (R-5). Never add a rubric check code can't run (contrast, hierarchy, one main action): Audit checks those.",
+      "gate": "The page has''', supersedes=('P227',)),
+)
+# END P228_EDITS
+
 TEMPLATE_EDITS = (      # D628: Adaptation writes a template for every workflow; code lints it and the judge asks TP1 and TP2 (P152)
     Over("P152", "j2_realization.py", r'''from . import j2_types
 from . import llm
@@ -16826,7 +16940,7 @@ P196_EDITS = (      # D683: "opened this run" cannot run when the builders were 
 # END P196_EDITS
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
     "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",
@@ -16871,6 +16985,8 @@ PATCH_NOTES = {
     "P162": "(D641) a real run and its dry run get their own time limit, `real_run_timeout(rr)`: the plan's `real_run.timeout` (seconds), else J2_REAL_RUN_TIMEOUT, else 3600; no longer the AI call's `builder_timeout()` (600). The planner is told (REAL_RUN_TIME_RULE)",
     "P161": "(D640) a real run's `folder` may be the team's working folder (J2_WORK_FOLDER) or a new folder inside it: `real_run_problems` no longer refuses it as not an existing folder, `make_work_folder` makes it, empty, before the real run and the dry run, the planner's rules name the folder (`work_folder_rule`), and a refusal names it too (`work_folder_hint`)",
     "P160": "(D637) `sandbox_settings`, the sandbox of a test rerun, sets `network.allowLocalBinding: true`: a test may open a server on this computer (a stand-in for the service the built client calls, on 127.0.0.1). `allowedDomains` stays empty, so the network beyond this computer stays closed",
+    "P228": "(D731; prompt-changing per D249: the work-atom rules) the planner's rubric sentence names no website ids; website's own (tap-targets on every section, R-6; links-resolve, R-5) is its plan_rules in types.json, added to its atom rules.",
+    "P227": "(D730) a page's no-errors item takes the type's own fixed words (website's gate), else the texts of the render checks it counts; the render check counts only the checks the type picked (JS errors always), so a page type is not held to website's 360px and 1280px overflow, links and forms.",
     "P226": "(D729; prompt-changing per D249: the new-type format asks for rubric and checks, and FORMS lists a form's CHECKS) the page form has its own parts (done, intake, charter format, workflow, cost: templates/page/); a new type of a form that offers conditions carries the rubric the model wrote and the checks it picked from the form's offered list ({\"file\", \"ids\"}), so nothing of website's is copied into it.",
     "P225": "(D728) leftovers of the website and document prototype: the budget fallback plans the type's own file, not index.html; a milestone email is sent for any type, not only a page; code no longer rewrites site to document in the model's messages, nor appends a time-window clause to its fact question.",
     "P224": "(D727; prompt-changing per D249: the grep-count target rule names markup) a grep-count is in the page's own markup only when its check says markup: true; otherwise the whole file is counted. Code reads no file type (replaces P223's .html/.htm rule).",

@@ -5463,3 +5463,16 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Decided (P226, prompt-changing per D249: the FORMS list in Adaptation's prompts names the page checks): the page form gets its own neutral parts, as the agent, document and notes forms have: an intake and a charter text (templates/page/), its done text, workflow and cost. A new type of the page form carries the rubric the model writes for it (1 to 9 qualities, saved as Q-1..Q-n) and the checks it picks from the page checks the harness can run (website.json's N1..N9, listed in the FORMS text as CHECKS). Without them it is refused and the model is asked again. Audit is asked for the type's own rubric ids. Code names a measurement by what it measured (contrast, headings, tap_targets, alt_text); a rubric item ties itself to one with `measure` in the type's data. Website's R-2, R-3, R-6 and R-7 do; a model-written rubric gets the measurements as evidence only.
 - Kept: website's rubric, conditions and parts are unchanged, as website's own data. A page type saved before D729 with no rubric or conditions is still mended from website's, as D572 did; its workflow, cost, done, intake and charter now come from the page form.
 - Test: tests/engine/test_page_type_rules_d729.py; tests/engine/test_types_complete.py was rewritten for the new parts.
+
+## D730 — A page's no-errors item and its render check follow the type's own checks (P227)
+- Date: 2026-12-16
+- Problem: hard-coding audit rows 5 and 6. Code rewrote any page's no-JavaScript-errors item into website's words ("no horizontal overflow at 360px and 1280px, and every in-page link points to an existing section"), and the render check behind it counted overflow at 360px and 1280px, in-page links and forms for every page. A game with a fixed 800px canvas "overflowed" at 360px.
+- Decided (P227): the render check counts JS errors always (the item names them) and each other render check the type picked among its necessary conditions (no-overflow, links-well-formed, forms-have-destination). The item's fixed words (kept fixed so Identity can't add features to it, D583) are the type's own `gate` in types.json; website's is the old text. A type without one gets the texts of the checks it counts, e.g. "No JavaScript errors on load." An audit saved before D730 counts all four, as before.
+- Kept: website's gate, widths and checks are unchanged. The 360px and 1280px widths and the 44px tap size still exist; they count only for a type that picked no-overflow, or wrote a tap-targets check.
+- Test: tests/engine/test_page_gate_counts_d730.py.
+
+## D731 — Website's planning rules are website's data (P228)
+- Date: 2026-12-16
+- Problem: hard-coding audit row 7. The work-atom rules every page planner gets said "DESIGN RUBRIC: also add ... the rubric rules (R-1 to R-6) ...: tap-targets on every section ... (R-6); links-resolve for navigation (R-5)", website's rubric ids, for any page type.
+- Decided (P228, prompt-changing per D249: the work-atom rules): the shared rule says a rubric item that one of the check types can show gets that check, and an item no check can show is Audit's to judge. Website's own sentence is its `plan_rules` in types.json, added to its atom rules.
+- Test: tests/engine/test_page_gate_counts_d730.py (test_websites_planning_rules_are_its_own_data).
