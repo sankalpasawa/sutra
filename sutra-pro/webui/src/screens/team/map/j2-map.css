@@ -1,0 +1,336 @@
+/* The Map tab in the J2 look (D713). Chrome takes the app's tokens; the map's own colours are the --map-* tokens (tokens.css), both themes. */
+.jmap {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px 16px;
+}
+.jmap-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.jmap-head h2 {
+  font-family: var(--font-display);
+  font-size: 17px;
+  margin: 0 6px 0 0;
+}
+.jmap-chip {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 12.5px;
+  background: var(--surface);
+}
+.jmap-chip.ok {
+  border-color: var(--map-ok);
+  color: var(--map-ok);
+}
+.jmap-chip.warn {
+  border-color: var(--map-warn);
+  color: var(--map-warn);
+}
+.jmap-chip.bad {
+  border-color: var(--map-bad);
+  color: var(--map-bad);
+}
+.jmap-grow {
+  flex: 1;
+}
+.jmap-seg {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.jmap-seg button {
+  background: var(--surface);
+  color: var(--ink);
+  border: 0;
+  padding: 3px 13px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12.5px;
+}
+.jmap-seg button[aria-pressed='true'] {
+  background: var(--surface-2);
+  font-weight: 700;
+}
+.jmap-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.jmap-tools .btn,
+.jmap-acts .btn {
+  min-height: 0;
+  padding: 3px 11px;
+  font-size: 13px;
+}
+.jmap-tools input[type='search'] {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 3px 9px;
+  width: 170px;
+  font: inherit;
+}
+.jmap-tools label {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  cursor: pointer;
+}
+.jmap-hint {
+  flex: 1 1 260px;
+  min-width: 200px;
+}
+.jmap-where {
+  font-size: 12.5px;
+  font-weight: 700;
+  margin: 2px 0 6px;
+}
+.jmap-box {
+  position: relative;
+}
+.jmap-stage {
+  position: relative;
+  height: clamp(460px, 66vh, 780px);
+  background:
+    radial-gradient(circle at 13px 17px, color-mix(in srgb, var(--map-star) 34%, transparent) 0.8px, transparent 1.3px) 0 0 / 53px 47px,
+    radial-gradient(circle at 31px 7px, color-mix(in srgb, var(--map-star) 26%, transparent) 0.6px, transparent 1.1px) 0 0 / 71px 61px,
+    radial-gradient(circle at 50% 45%, var(--map-sky0) 0%, var(--map-sky1) 78%);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: inset 0 1px 4px var(--map-shadow);
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.jmap-stage.grabbing {
+  cursor: grabbing;
+}
+.jmap-scene {
+  position: absolute;
+  inset: 0;
+}
+.jmap-panel-wrap {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  width: 300px;
+  max-height: calc(100% - 24px);
+  overflow: auto;
+  background: color-mix(in srgb, var(--surface) 95%, transparent);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+}
+.jmap-panel {
+  padding: 12px 14px;
+  font-size: 13px;
+}
+.jmap-ph {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+.jmap-ph b {
+  font-size: 14.5px;
+  flex: 1;
+}
+.jmap-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--map-acts);
+  text-decoration: underline;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+}
+.jmap-k {
+  color: var(--muted);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  margin-top: 9px;
+}
+.jmap-v {
+  margin-top: 2px;
+}
+.jmap-panel ul {
+  margin: 3px 0 0;
+  padding-left: 17px;
+}
+.jmap-panel li {
+  margin: 1px 0;
+}
+.jmap-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 11px;
+}
+.jmap-acts .btn.primary {
+  border-color: var(--map-acts);
+  background: color-mix(in srgb, var(--map-acts) 12%, var(--surface));
+  color: var(--ink);
+  font-weight: 600;
+}
+.jmap-say {
+  color: var(--muted);
+  font-style: italic;
+}
+.jmap-st {
+  font-size: 12px;
+}
+.jmap-st.ok {
+  color: var(--map-ok);
+}
+.jmap-st.warn {
+  color: var(--map-warn);
+}
+.jmap-st.bad {
+  color: var(--map-bad);
+}
+.jmap-st.idle {
+  color: var(--muted);
+}
+.jmap-legend {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  max-width: min(520px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  overflow: auto;
+  background: color-mix(in srgb, var(--surface) 95%, transparent);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 5px 11px;
+  font-size: 12.5px;
+}
+.jmap-legend summary {
+  cursor: pointer;
+}
+.jmap-legend h4 {
+  margin: 10px 0 2px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--muted);
+}
+.jmap-legend ul {
+  margin: 2px 0 6px;
+  padding-left: 17px;
+  color: var(--muted);
+}
+.jmap-lg {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0;
+}
+.jmap-lg > div {
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  gap: 8px;
+  align-items: center;
+}
+.jmap-icon {
+  width: 28px;
+  height: 26px;
+}
+.jmap-icon.line {
+  height: 10px;
+}
+.jmap-under {
+  margin-top: 10px;
+}
+.jmap-under details {
+  margin: 6px 0;
+}
+.jmap-under summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+.jmap-under table {
+  border-collapse: collapse;
+  margin: 8px 0;
+  font-size: 13px;
+  width: 100%;
+}
+.jmap-under th,
+.jmap-under td {
+  text-align: left;
+  padding: 4px 10px 4px 0;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+.jmap-under th {
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 12px;
+}
+.jmap-notes {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.jmap-list {
+  list-style: none;
+  margin: 0;
+  padding: 12px;
+  display: grid;
+  gap: 4px;
+  max-height: 100%;
+  overflow: auto;
+}
+.jmap-list button {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  width: 100%;
+  text-align: left;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 10px;
+  cursor: pointer;
+  font: inherit;
+}
+.jmap-list button.on {
+  border-color: var(--map-acts);
+}
+.jmap-list small {
+  color: var(--muted);
+}
+.jmap-empty {
+  padding: 24px;
+  text-align: center;
+  color: var(--muted);
+}
+@media (max-width: 760px) {
+  .jmap-panel-wrap {
+    position: static;
+    width: auto;
+    margin-top: 8px;
+    max-height: none;
+  }
+  .jmap-legend {
+    position: static;
+    margin-top: 8px;
+    max-width: none;
+  }
+  .jmap-stage {
+    height: 62vh;
+  }
+}
