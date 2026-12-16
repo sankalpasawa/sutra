@@ -296,24 +296,25 @@ def form_problem(x):
 
 
 def design_problems(c):
-    """Rubric items code can measure: {"R-2" contrast, "R-3" hierarchy, "R-6" tap targets, "R-7" alt text: [problems]}.
-    Audit may not pass an item that has a measured problem. Empty when the render check didn't run."""
+    """What code measured on the page: {"contrast", "headings", "tap_targets", "alt_text": [problems]}. P226 (D729): by measurement,
+    not by rubric id; a type's rubric item names the measurement it rests on ("measure"), and Audit may not pass an item whose
+    measurement has a problem. Empty when the render check didn't run."""
     d, out = c.get("design") or {}, {}
     for n, x in d.items():
         if x["contrast"]["low_count"]:
-            out.setdefault("R-2", []).append(f"{n}: {x['contrast']['low_count']} text element(s) below WCAG AA contrast, "
+            out.setdefault("contrast", []).append(f"{n}: {x['contrast']['low_count']} text element(s) below WCAG AA contrast, "
                                              f"e.g. {'; '.join(x['contrast']['low'][:2])}")
     x = d.get("desktop") or d.get("phone")
     if x and x["headings"]["h1"] != 1:
-        out.setdefault("R-3", []).append(f"{x['headings']['h1']} h1 headings (the page needs exactly one)")
+        out.setdefault("headings", []).append(f"{x['headings']['h1']} h1 headings (the page needs exactly one)")
     if x and x["headings"]["skipped_levels"]:
-        out.setdefault("R-3", []).append(f"heading levels skipped {x['headings']['skipped_levels']} time(s)")
+        out.setdefault("headings", []).append(f"heading levels skipped {x['headings']['skipped_levels']} time(s)")
     t = (d.get("phone") or {}).get("small_tap_targets") or {}
     if t.get("count"):
-        out["R-6"] = [f"{t['count']} tap target(s) under {t['min_px']}x{t['min_px']}px at 360px, e.g. "
+        out["tap_targets"] = [f"{t['count']} tap target(s) under {t['min_px']}x{t['min_px']}px at 360px, e.g. "
                       + "; ".join(t["examples"][:3])]
     if x and x["images_without_alt"]:
-        out["R-7"] = [f"{len(x['images_without_alt'])} image(s) without alt: {', '.join(x['images_without_alt'][:3])}"]
+        out["alt_text"] = [f"{len(x['images_without_alt'])} image(s) without alt: {', '.join(x['images_without_alt'][:3])}"]
     return out
 
 

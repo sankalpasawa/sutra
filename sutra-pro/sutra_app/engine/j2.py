@@ -2803,8 +2803,9 @@ CONDITIONS_DIR = os.path.join(HERE, "conditions")
 def load_conditions(name, practice=""):
     """conditions/<name>'s conditions, "{practice}" in a text filled with the type's practice rule (j2_types
     practice_rule: "" for a strict type); with a rule, the conditions say so ("practice": true)."""
-    with open(os.path.join(CONDITIONS_DIR, name), encoding="utf-8") as f:
-        conds = json.load(f)["conditions"]
+    pick = name.get("ids") if isinstance(name, dict) else None      # P226 (D729): a type's own pick from a form's offered checks
+    with open(os.path.join(CONDITIONS_DIR, name["file"] if isinstance(name, dict) else name), encoding="utf-8") as f:
+        conds = [c for c in json.load(f)["conditions"] if pick is None or c["id"] in pick]
     return [{**c, "text": c["text"].replace("{practice}", practice), **({"practice": True} if practice else {})}
             if "{practice}" in c["text"] or practice else c for c in conds]
 
@@ -6866,7 +6867,7 @@ class J2Run:
                 if name in r["deliverables"] and name not in j2_types.names():
                     try:
                         j2_types.create(name, spec.get("label"), spec.get("sections"), spec.get("file"),
-                                        practice=spec.get("recommended_practice"), form=spec.get("form"))
+                                        practice=spec.get("recommended_practice"), form=spec.get("form"), rules=spec)      # P226 (D729)
                     except ValueError as e:
                         self._event("adaptation", "new_type_refused", str(e))
                         continue
@@ -16747,7 +16748,8 @@ class J2Run:
         if site and not llm.MOCK:
             os.makedirs(os.path.join(self.dir, "site", "shots"), exist_ok=True)
             shot = j2_check.screenshot(site, os.path.join(self.dir, "site", "shots", f"v{len(self.sites)}.png"))
-        measured = j2_check.design_problems(mech)
+        tie = self.out.get("measures") or {}      # P226 (D729): a measurement counts against the rubric item the type ties it to
+        measured = {tie[k]: v for k, v in j2_check.design_problems(mech).items() if k in tie}
         conds = self._conditions(site, mech)
 
         def mock():
@@ -16779,7 +16781,7 @@ class J2Run:
                       'builder\'s "Assumption:" line in the code that the brief and the Requester\'s answers do not settle: '      # P186 (D670)
                       'say the guess and ask; null otherwise)}] '
                       '(exactly one finding per done-when item, plus one per extra issue; a PASS needs evidence), '
-                      '"rubric": [{"id": "R-1".."R-7", "verdict": "PASS"|"PASS_WITH_WARNING"|"NEEDS_REVISION", '
+                      '"rubric": [{"id": ' + "|".join(json.dumps(i) for i, _ in self.out["rubric"]) + ', "verdict": "PASS"|"PASS_WITH_WARNING"|"NEEDS_REVISION", '
                       '"evidence": str (one line: what you saw on the screenshot or in the measurements)}] (exactly '
                       'one per rubric item), '
                       + next_field(("identity",), "Identity: you file every finding to Identity, who decides J2.h") + "}",
@@ -16799,8 +16801,8 @@ class J2Run:
                       f"{json.dumps(dict(self.out['rubric']), ensure_ascii=False)}"
                       f"\nDESIGN MEASUREMENTS (code, both widths): {json.dumps(mech.get('design'), ensure_ascii=False)}\n"
                       f"MEASURED PROBLEMS (code; you can't PASS these items): {json.dumps(measured, ensure_ascii=False)}\n"
-                      + ("SCREENSHOT ATTACHED: the first screen at 360px (left) and 1280px (right). Judge R-1 to R-5 on "
-                         "what you see.\n" if shot else "No screenshot this time: judge from the code and the measurements.\n")
+                      + ("SCREENSHOT ATTACHED: the first screen at 360px (left) and 1280px (right). Judge each rubric item "
+                         "the screen can show on what you see.\n" if shot else "No screenshot this time: judge from the code and the measurements.\n")
                       + f"SITE v{len(self.sites)}:\n{site[:SITE_LIMIT]}", mock,
                       max_tokens=1600, images=[shot] if shot else None,
                       **({'tools': t} if self._page_files() and (t := self._audit_tools()) else {}))      # P216 (D715)
