@@ -882,11 +882,12 @@ class Conductor:
     def _project_limit(self, tx: Tx, project_id: str, now: int, created_at: int, caps: dict[str, Any]) -> bool:
         """The project's own limits (MAN-9): wall time (`project_wall_s`, from the project's own caps) and dollars (`budget_usd`, when the owner set one). Past either the project is stopped by the system (the ladders
         run at the end of the tick), with an audit row `trigger.project_wall` or `trigger.project_usd` and a plain note. True when it was stopped."""
-        wall = int(caps.get("project_wall_s") or NODE_DEFAULT_CAPS["project_wall_s"] or 7200)
+        wall = caps.get("project_wall_s") or NODE_DEFAULT_CAPS["project_wall_s"]
+        wall = int(wall) if wall else None      # D693: None, no wall-time limit
         reason = action = ""
         began = tx.conn.execute("SELECT MIN(t.started_at) FROM tasks t JOIN agent_nodes n ON n.task_id = t.id WHERE n.project_id = ? AND t.started_at IS NOT NULL", (project_id,)).fetchone()[0]
         # the wall time counts from the first node's start (a project that waits for an answer is not running, D321 b) and leaves out the time it was paused, slept, or had only questions open (D610)
-        if began is not None and now - int(began) - self._paused_seconds(tx, project_id, now, int(began)) > wall:
+        if wall and began is not None and now - int(began) - self._paused_seconds(tx, project_id, now, int(began)) > wall:
             reason, action = f"the project ran longer than {wall // 60} minutes", "trigger.project_wall"
         else:
             month_left = self.service.month_left(tx.conn, now)                    # D381: the owner's monthly allowance is the project's own limit as well, between two ticks and for every step

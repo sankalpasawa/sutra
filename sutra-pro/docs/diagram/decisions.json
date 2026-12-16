@@ -3200,5 +3200,10 @@
   "id": "D692",
   "label": "a real or dry run does not use up working time (D692)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D693",
+  "label": "no wall-time limit on a step or a plan by default (D693)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

@@ -5228,3 +5228,10 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Problem: run e3d7 was stopped at its 5 hours of working time (D610) in the middle of a dry run that the plan had given 2 hours to read; about 3 of the 5 hours were the product reading real mail. The two limits contradicted each other and the read was lost.
 - Decided: `NodeMeter.hold()` (llm.py) stops the working-time clock while it is held, as a wait for the Requester already does; nested holds count once. `run_progress` (P203) holds the process's meter (`llm.meter_hold()`) while the real or dry run runs. The read keeps its own limit (`real_run_timeout`).
 - Rejected: raising the 5-hour cap (the next long read hits it again); removing it (owner asked for that as separate later work, with a resume feature).
+
+## D693 — No wall-time limit on a step or a plan by default
+- Date: 2026-12-16
+- Problem: a one-step plan holds a whole team run, and a step stopped at 5 hours of wall time (`node_wall_s`) and a plan at 6 (`project_wall_s`). Run e3d7 (Pulse) was stopped at 5 hours with the work nearly done; nothing could continue it. The owner asked for the time limit to go.
+- Decided: `node_wall_s` and `project_wall_s` default to None: no wall-time limit. `NodeCaps.wall_s` (models.py) and the node block's `wall_s` (spec.py) may be None; the grant line says `wall none`; the Conductor checks a project's wall time only when one is set. An owner can still set one in a project's caps.
+- What still guards a run: its dollar budget, the 400-call cap of a step, the 90-second lease (a silent step is stopped and retried once), and a real or dry run's own time limit.
+- Rejected: a longer limit (the next long run hits it again; the dollar budget already bounds what a run can cost).

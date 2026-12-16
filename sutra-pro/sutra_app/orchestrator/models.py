@@ -785,7 +785,7 @@ class NodeCaps(Value):
 
     calls: Annotated[int, Field(ge=1, le=10_000)] = 60
     usd: Annotated[float, Field(gt=0, le=100_000)] | None = None
-    wall_s: Annotated[int, Field(ge=1, le=86_400)] = 1800
+    wall_s: Annotated[int, Field(ge=1, le=86_400)] | None = None      # D693: None, no wall-time limit
 
 
 class NodeBlock(Value):
