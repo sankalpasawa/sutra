@@ -1898,6 +1898,22 @@ def make_work_folder(f):
         os.makedirs(f, exist_ok=True)
 
 
+def side_text(folder, skip=(".html", ".htm")):
+    "P216 (D715, R-68): the text of every text file of an output folder but its pages (a page is read through PageScan): a fact in the guide or the code a page ships with is in the output; dot folders are skipped, as _out_files skips them."
+    out = []
+    for root, dirs, files in os.walk(folder or ""):
+        dirs[:] = sorted(x for x in dirs if not x.startswith("."))
+        for name in sorted(files):
+            if name.lower().endswith(skip):
+                continue
+            try:
+                with open(os.path.join(root, name), encoding="utf-8") as f:
+                    out.append(f.read())
+            except (OSError, UnicodeDecodeError):
+                pass
+    return "\n".join(out)
+
+
 def squash(t):
     """Case-insensitive, whitespace collapsed; no other rewriting."""
     return re.sub(r"\s+", " ", str(t)).strip().lower()
@@ -2402,7 +2418,7 @@ def run_check(c, site_dir, page, doc=False):
                                  f"{size} at 360px: {', '.join(r['small'])}" if r["small_count"] else
                                  f"all {r['checked']} tap target(s) in {target!r}{shown} at least {size} at 360px")}
         if t == "facts-present":
-            text = squash(" ".join(scan.text))
+            text = squash(" ".join(scan.text) + " " + side_text(site_dir))      # P216 (D715): and the page's other files
             facts = target if isinstance(target, list) else [target]
             missing = [f for f in facts if squash(f) not in text]
             return {"actual": {"missing": missing}, "pass": not missing,
@@ -2845,7 +2861,7 @@ def doc_assumptions(doc):
     return [m.group(1).strip() for ln in strip_md(body).splitlines() if (m := ASSUMPTION.search(ln))]
 
 
-def condition_met(cond, doc, goal, source, sections, page=None, mech=None):
+def condition_met(cond, doc, goal, source, sections, page=None, mech=None, extra=""):      # P216 (D715): extra, the page's other files' text
     """(met, evidence) for one necessary condition, checked by code. doc: the document, or a website's visible text;
     page: a website's HTML; mech: its render check (j2_check.check). source: the charter and the Requester's own
     words, squashed; sections: the output's required section headings."""
@@ -2853,7 +2869,7 @@ def condition_met(cond, doc, goal, source, sections, page=None, mech=None):
     if why := cond_skip(cond, goal):
         return True, f"does not apply: {why}"
     if isinstance(k, list):             # several checks, all must hold
-        rs = [condition_met({**cond, "check": x}, doc, goal, source, sections, page, mech) for x in k]
+        rs = [condition_met({**cond, "check": x}, doc, goal, source, sections, page, mech, extra) for x in k]
         return all(m for m, _ in rs), "; ".join(e for _, e in rs)
     if k in WEB_CONDITIONS:
         return WEB_CONDITIONS[k](cond, page or "", mech or {})
@@ -2865,7 +2881,7 @@ def condition_met(cond, doc, goal, source, sections, page=None, mech=None):
     if k == "facts-present-all":
         # only the facts Identity marked exact (exact_facts): code never decides which facts must appear as written
         facts = [str(f.get("fact")) for f in g.get("exact_facts") or [] if isinstance(f, dict) and str(f.get("fact") or "").strip()]
-        text = squash(strip_md(doc))
+        text = squash(strip_md(doc) + " " + extra)      # P216 (D715): a fact may be in the guide or the code the page ships with
         missing = [f for f in facts if squash(strip_md(f)) not in text]
         if not facts:
             return True, "the charter marks no facts that must appear exactly"
@@ -2895,11 +2911,11 @@ FOLDER_CHECKS = ("charter-files-present", "test-passed", "inside-folder", "chart
 CODE_FLAGS = j2_studio.UNSETTLED      # P115 (D597), P117 (D598), P136 (D614): keys code stamps on a workflow row (one tuple, j2_studio's); no agent's state of the workflows shows them
 
 
-def check_conditions(conds, doc, goal, source, sections, page=None, mech=None):
+def check_conditions(conds, doc, goal, source, sections, page=None, mech=None, extra=""):
     """Each condition's result. "severity": "warn" in the conditions file: shown, never blocks workable(). P4 with
     "names" also lists the document's Assumption: lines."""
     return [{"id": c["id"], "text": c["text"], "check": c["check"],
-             **dict(zip(("met", "evidence"), condition_met(c, doc, goal, source, sections, page, mech))),
+             **dict(zip(("met", "evidence"), condition_met(c, doc, goal, source, sections, page, mech, extra))),
              **({"severity": "warn"} if c.get("severity") == "warn" else {})} for c in conds]
 
 
@@ -9850,7 +9866,9 @@ class J2Run:
                   "the Requester's answers or the values the steps set, e.g. 500*0.9+2*250; never a total you worked "
                   "out yourself), \"expect-changed <selector>\" (its text differs from before the last wait), "
                   "\"expect-style-changed <selector> <css property>\" (computed value differs from before the last "
-                  "click), \"expect-class <selector> <class>\". Selectors: only \"#id\" or \".class\" names the "
+                  "click), \"expect-class <selector> <class>\", \"press <key>\" (one key by its name, e.g. Space, Enter, Escape, "
+                  "ArrowLeft, F1 or a letter: a key pressed on the page; a browser can't start in the builder's sandbox, so keys are "
+                  "pressed with this step). Selectors: only \"#id\" or \".class\" names the "
                   "atom's how.steps tells the builder to create. A rule that depends on a date (an early-bird price) "
                   "needs a control the atom creates to set the date (e.g. #reg-date), and the steps set it; never "
                   "rely on today's date). Every goal that describes an action (calculate, show/hide, validate, update, "
@@ -14681,6 +14699,13 @@ class J2Run:
         """The output folder, relative to the run folder, with forward slashes."""
         return os.path.relpath(self._out_dir(), self.dir).replace(os.sep, "/")
 
+    def _page_files(self):
+        "P216 (D715, R-69): the files of a page's output folder besides the page itself (its code, tests, guide), [] for a folder output or a page alone."
+        if self.folder or self.doc or not self.out:
+            return []
+        m = self._main_file()
+        return [n for n, _, _ in self._out_files() if n != m]
+
     def _main_file(self):
         """The output's main file in the folder (its form's file name), None for a folder of files."""
         f = os.path.basename(str(self.out.get("entry_file") or ""))
@@ -14763,7 +14788,7 @@ class J2Run:
     def _audit_tools(self):
         """P175 (D655): Audit's read-only tools (Read, Glob, Grep) in the output folder, for a folder too big for its prompt; None when
         tools are off or the provider can't give them (then Audit judges what it received, as before). The limits are a builder's."""
-        if not llm.tools_on() or not self.folder or (not llm.MOCK and not llm.can_use_tools()):
+        if not llm.tools_on() or not (self.folder or self._page_files()) or (not llm.MOCK and not llm.can_use_tools()):      # P216 (D715)
             return None
         read = ["Read", "Glob", "Grep"]
         # P194 (D678): one Audit call reads the whole output (run ad04: 600,000 characters and the files read with tools passed a
@@ -16736,6 +16761,9 @@ class J2Run:
                          f"{json.dumps((self.goal or {}).get('dropped_by_requester'), ensure_ascii=False)}\n"
                          if (self.goal or {}).get("dropped_by_requester") else "")
                       + self._real_run_note()
+                      + (f"THE PAGE'S OTHER FILES (code): it ships with {json.dumps(side[:200])}. They are in your working directory, the "
+                         "output folder: read any an item needs with Read, Glob or Grep (read only) before you judge it.\n"
+                         if (side := self._page_files()) and self._audit_tools() else "")      # P216 (D715)
                       + f"MECHANICAL CHECK (run by code in headless Chrome; treat as evidence, and "
                       f"use BLOCKED_BY_EVIDENCE only for what neither it nor the code can show): {json.dumps(mech)}\n"
                       f"NECESSARY CONDITIONS (checked by code on the page; evidence; {WARN_NOTE}): {json.dumps(conds, ensure_ascii=False)}\n"
@@ -16746,7 +16774,8 @@ class J2Run:
                       + ("SCREENSHOT ATTACHED: the first screen at 360px (left) and 1280px (right). Judge R-1 to R-5 on "
                          "what you see.\n" if shot else "No screenshot this time: judge from the code and the measurements.\n")
                       + f"SITE v{len(self.sites)}:\n{site[:SITE_LIMIT]}", mock,
-                      max_tokens=1600, images=[shot] if shot else None)
+                      max_tokens=1600, images=[shot] if shot else None,
+                      **({'tools': t} if self._page_files() and (t := self._audit_tools()) else {}))      # P216 (D715)
         return r, mech, shot, measured, conds
 
     def _rerun_cause(self, rr, folder):
@@ -16843,7 +16872,8 @@ class J2Run:
         page = None if self.doc else built
         text = built if self.doc else " ".join(PageScan(built).visible)
         conds = check_conditions(load_conditions(self.out["conditions"], self.out.get("practice", "")), text, self.goal,
-                                 self._fact_source(), self.out["sections"], page, mech)
+                                 self._fact_source(), self.out["sections"], page, mech,
+                                 "" if self.doc or self.folder else side_text(self._out_dir()))      # P216 (D715)
         if self.folder:      # a folder's own conditions, checked on its files and its test rerun in the sandbox
             for c in conds:
                 if c["check"] in FOLDER_CHECKS:

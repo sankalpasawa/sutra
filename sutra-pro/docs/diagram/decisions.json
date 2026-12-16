@@ -3305,5 +3305,20 @@
   "id": "D714",
   "label": "Asha answers a message written during a run (D714)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D715",
+  "label": "a page's other files count for its checks and its audit (D715)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D716",
+  "label": "browser steps can press a key (D716)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D717",
+  "label": "a run stopped at its budget says so (D717)",
+  "anchor": "band:CONNECTOR LAYER"
  }
 ]

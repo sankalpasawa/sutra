@@ -5370,3 +5370,18 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Problem: D698's quick answer to a message the owner writes while the team works never reached the owner: its scripted reply (ASIDE_MOCK) was a plain string, and a real model call (CompletionRequest.scripted) requires a callable, so every real call failed at once with a ValidationError and the chat said "Asha could not answer just now" (Lantern Drift run b3dd, 17:18). The D698 tests replaced the call itself, so they never built a request.
 - Problem 2 (R-67): when the answer fails, the notice was a system line, and the owner's chat shows only Identity's lines to the owner (the projector files system lines in the run's own log), so the owner saw nothing at all.
 - Decided (P215): ASIDE_MOCK is a callable, like every other scripted reply. A failed answer is said by Identity to the owner ("I couldn't answer just now. Your message went to the team, and everyone reads it at their next step."), so it shows in the owner's chat. The new test runs the aside through llm.ask in mock mode without replacing the call, and fails on the old string.
+
+## D715 — A page that ships other files is judged with them: its fact checks read them, and Audit reads them (P216, R-68, R-69)
+- Date: 2026-12-16
+- Problem: Lantern Drift (run b3dd) was a page output (index.html) that ships game.js, tests/run.js and HANDOFF.md. Its fact checks and the exact-facts condition read only index.html, so "node tests/run.js", which HANDOFF.md holds, was reported missing (two wasted builder attempts and a warning). Audit was sent index.html alone, with no read tools (those were given to folder outputs only), so 16 of 26 items were BLOCKED_BY_EVIDENCE and the team paid for extra verification workflows.
+- Decided (P216, prompt-changing per D249 only for a page that ships other files): a facts-present check and the facts-present-all condition of a page also read the text of the folder's other text files (pages are still read through the page scan; dot folders skipped). Audit of such a page gets the read-only tools (Read, Glob, Grep) it has for a folder, and its prompt names the other files.
+
+## D716 — Behaviour steps can press a key, so a page's keys are checked by code (P217, R-70)
+- Date: 2026-12-16
+- Problem: behaviour steps could set, click, scroll and wait, but not press a key. Lantern Drift's checks needed Space, the arrows, P and M, so the planner wrote its own headless-Chrome script, which cannot start in the builder's sandbox ("Failed to create socket directory"); the verification workflow was blocked and the one after it never ran.
+- Decided (P217, prompt-changing per D249: the step grammar names it): a step "press <key>" takes one key by the browser's own name (Space, Enter, Escape, ArrowLeft, F1, a letter); code's browser sends keydown and keyup to the focused element (bubbling to the document). The agents' step grammar names it and says a browser cannot start in the builder's sandbox. Which keys a page needs is the planner's call; code adds no list of pages or keys.
+
+## D717 — A run stopped at its budget says so on the project page (R-64)
+- Date: 2026-12-16
+- Problem: a run that used its whole budget, after its work and its real run were done (Pulse run 0531), was shown as stopped or cancelled, as if the work had failed.
+- Decided: the project page's line for a stopped run whose outcome is "Stopped: budget reached" reads "The team used its whole budget and stopped. Continue from where it stopped to give it more." Other stops read as before.

@@ -371,7 +371,8 @@ def problems(c):
 # ---- behaviour steps: prove the page works, not only that things exist. The interpreter (Python) turns the steps
 # into ops, a driver runs the ops (headless Chrome here, a fake one in the tests) and reports what it saw, and the
 # interpreter judges the steps from those results, naming the failing step in plain words.
-STEP_ARGS = {"set": 2, "click": 1, "scroll-to": 1, "wait": 1, "expect-visible": 1, "expect-hidden": 1,
+KEY_NAMES = re.compile(r"[A-Za-z0-9]+")      # P217 (D716): one key, by the browser's own name for it (Space, Enter, ArrowLeft, F1, a)
+STEP_ARGS = {"set": 2, "click": 1, "scroll-to": 1, "wait": 1, "press": 1, "expect-visible": 1, "expect-hidden": 1,
              "expect-text": 2, "expect-number": 2, "expect-changed": 1, "expect-style-changed": 2, "expect-class": 2}
 MAX_STEPS, MAX_WAIT = 8, 3
 SETTLE_MS = 150      # after every action, so listeners and observers run before the next step reads the page
@@ -392,6 +393,11 @@ def parse_step(step):
         if not 0 < sec <= MAX_WAIT:
             raise ValueError(f"step {step!r}: wait is at most {MAX_WAIT} seconds")
         return {"verb": verb, "sel": None, "arg": sec}
+    if verb == "press":      # P217 (D716): a key pressed on the page (a game's or a shortcut's keys)
+        key = parts[1].strip() if len(parts) > 1 else ""
+        if not KEY_NAMES.fullmatch(key):
+            raise ValueError(f"step {step!r}: press takes one key by its name, e.g. Space, Enter, Escape, ArrowLeft, F1 or a letter")
+        return {"verb": verb, "sel": None, "arg": key}
     words = parts[1].split() if len(parts) > 1 else []
     # A selector may name an element inside another (".cell-selected .cell-value", "#grid > .cell"): every word after
     # the first that starts with # . [ : or is a combinator belongs to it, so a one-part step takes the whole rest and
@@ -449,6 +455,11 @@ def compile_steps(steps):
                 snaps[("style", s, prop)] = len(ops)
                 ops.append({"read": "style", "sel": s, "prop": prop})
             ops.append({"do": "click", "sel": sel})
+        elif v == "press":      # P217 (D716): like a click, the styles before it are read first
+            for s, prop in styled:
+                snaps[("style", s, prop)] = len(ops)
+                ops.append({"read": "style", "sel": s, "prop": prop})
+            ops.append({"do": "press", "key": arg})
         elif v in ("set", "scroll-to"):
             ops.append({"do": "scroll" if v == "scroll-to" else "set", "sel": sel, "val": arg})
         elif v in ("expect-visible", "expect-hidden"):
@@ -489,8 +500,8 @@ def judge_steps(steps, results):
             why = f"{lead}step {i} ({v} {nm}) could not be done: {r['error']}"
         else:
             got, why = r.get("v"), None
-            if v in ("set", "click", "scroll-to", "wait"):
-                after = f"waiting {arg:g}s" if v == "wait" else {"set": f"choosing {nm} {arg}", "click": f"clicking {nm}",
+            if v in ("set", "click", "scroll-to", "wait", "press"):      # P217 (D716)
+                after = f"waiting {arg:g}s" if v == "wait" else f"pressing {arg}" if v == "press" else {"set": f"choosing {nm} {arg}", "click": f"clicking {nm}",
                                                                  "scroll-to": f"scrolling to {nm}"}[v]
                 continue
             if v == "expect-visible" and not got:
@@ -540,6 +551,11 @@ f.addEventListener('load', () => setTimeout(async () => { const out = [];
     try { const all = [...d.querySelectorAll(o.sel || 'body')], el = all[0];
       if (o.do === 'wait') { await sleep(o.ms); r = {v: true}; }
       else if (o.read === 'count') r = {v: all.length};
+      else if (o.do === 'press') { const sp = o.key === 'Space', k = sp ? ' ' : o.key,
+          c = sp ? 'Space' : /^[a-z]$/i.test(o.key) ? 'Key' + o.key.toUpperCase() : /^[0-9]$/.test(o.key) ? 'Digit' + o.key : o.key,
+          t = d.activeElement || d.body;
+        for (const ty of ['keydown', 'keyup']) t.dispatchEvent(new w.KeyboardEvent(ty, {key: k, code: c, bubbles: true, cancelable: true}));
+        r = {v: true}; await sleep(SETTLE); }
       else if (!el) r = {missing: true};
       else if (o.do === 'set') { const val = String(o.val), lc = val.toLowerCase();
         if (el.tagName === 'SELECT') { const opt = [...el.options].find(x => x.value.toLowerCase() === lc || x.textContent.trim().toLowerCase() === lc);

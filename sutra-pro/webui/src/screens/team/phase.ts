@@ -88,7 +88,12 @@ export const quietWords = (s: TeamState): string => quietFor(s.quietS)
 export function phase(s: TeamState, chat: ChatRow[], asks: TeamAsks = []): string {
   const what = noun(s)
   const open = needsYou(s, chat, asks)
-  if (isFailed(s)) return s.error || /^Crashed/.test(s.outcome) ? 'Something went wrong. You can start over.' : 'The team stopped here. You can start over.'
+  if (isFailed(s)) {
+    if (s.error || /^Crashed/.test(s.outcome)) return 'Something went wrong. You can start over.'
+    // D717 (R-64): a run that used its whole budget is not a failure of the work: say so, with what is built
+    if (/^Stopped: budget reached/.test(s.outcome)) return 'The team used its whole budget and stopped. Continue from where it stopped to give it more.'
+    return 'The team stopped here. You can start over.'
+  }
   if (isReady(s)) {
     return s.docset.length > 1
       ? 'Your design documents are ready'

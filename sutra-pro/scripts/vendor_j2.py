@@ -15566,6 +15566,142 @@ P215_EDITS = (      # D714: the aside's scripted reply is a callable, as every m
 )
 # END P215_EDITS
 
+# BEGIN P216_EDITS
+P216_EDITS = (      # D715: a page's other files count for its fact checks, and Audit reads them (R-68, R-69)
+    Over('P216', 'j2.py', r'''def squash(t):
+''',
+         r'''def side_text(folder, skip=(".html", ".htm")):
+    "P216 (D715, R-68): the text of every text file of an output folder but its pages (a page is read through PageScan): a fact in the guide or the code a page ships with is in the output; dot folders are skipped, as _out_files skips them."
+    out = []
+    for root, dirs, files in os.walk(folder or ""):
+        dirs[:] = sorted(x for x in dirs if not x.startswith("."))
+        for name in sorted(files):
+            if name.lower().endswith(skip):
+                continue
+            try:
+                with open(os.path.join(root, name), encoding="utf-8") as f:
+                    out.append(f.read())
+            except (OSError, UnicodeDecodeError):
+                pass
+    return "\n".join(out)
+
+
+def squash(t):
+'''),
+    Over('P216', 'j2.py', r'''        if t == "facts-present":
+            text = squash(" ".join(scan.text))
+''',
+         r'''        if t == "facts-present":
+            text = squash(" ".join(scan.text) + " " + side_text(site_dir))      # P216 (D715): and the page's other files
+'''),
+    Over('P216', 'j2.py', r'''def condition_met(cond, doc, goal, source, sections, page=None, mech=None):
+''',
+         r'''def condition_met(cond, doc, goal, source, sections, page=None, mech=None, extra=""):      # P216 (D715): extra, the page's other files' text
+'''),
+    Over('P216', 'j2.py', r'''        rs = [condition_met({**cond, "check": x}, doc, goal, source, sections, page, mech) for x in k]
+''',
+         r'''        rs = [condition_met({**cond, "check": x}, doc, goal, source, sections, page, mech, extra) for x in k]
+'''),
+    Over('P216', 'j2.py', r'''        text = squash(strip_md(doc))
+        missing = [f for f in facts if squash(strip_md(f)) not in text]
+''',
+         r'''        text = squash(strip_md(doc) + " " + extra)      # P216 (D715): a fact may be in the guide or the code the page ships with
+        missing = [f for f in facts if squash(strip_md(f)) not in text]
+'''),
+    Over('P216', 'j2.py', r'''def check_conditions(conds, doc, goal, source, sections, page=None, mech=None):
+''',
+         r'''def check_conditions(conds, doc, goal, source, sections, page=None, mech=None, extra=""):
+'''),
+    Over('P216', 'j2.py', r'''             **dict(zip(("met", "evidence"), condition_met(c, doc, goal, source, sections, page, mech))),
+''',
+         r'''             **dict(zip(("met", "evidence"), condition_met(c, doc, goal, source, sections, page, mech, extra))),
+''', supersedes=('P137',)),
+    Over('P216', 'j2.py', r'''                                 self._fact_source(), self.out["sections"], page, mech)
+''',
+         r'''                                 self._fact_source(), self.out["sections"], page, mech,
+                                 "" if self.doc or self.folder else side_text(self._out_dir()))      # P216 (D715)
+''', supersedes=('P137',)),
+    Over('P216', 'j2.py', r'''        if not llm.tools_on() or not self.folder or (not llm.MOCK and not llm.can_use_tools()):
+''',
+         r'''        if not llm.tools_on() or not (self.folder or self._page_files()) or (not llm.MOCK and not llm.can_use_tools()):      # P216 (D715)
+''', supersedes=('P213',)),
+    Over('P216', 'j2.py', r'''    def _main_file(self):
+''',
+         r'''    def _page_files(self):
+        "P216 (D715, R-69): the files of a page's output folder besides the page itself (its code, tests, guide), [] for a folder output or a page alone."
+        if self.folder or self.doc or not self.out:
+            return []
+        m = self._main_file()
+        return [n for n, _, _ in self._out_files() if n != m]
+
+    def _main_file(self):
+'''),
+    Over('P216', 'j2.py', r'''                      + self._real_run_note()
+                      + f"MECHANICAL CHECK (run by code in headless Chrome; treat as evidence, and "
+''',
+         r'''                      + self._real_run_note()
+                      + (f"THE PAGE'S OTHER FILES (code): it ships with {json.dumps(side[:200])}. They are in your working directory, the "
+                         "output folder: read any an item needs with Read, Glob or Grep (read only) before you judge it.\n"
+                         if (side := self._page_files()) and self._audit_tools() else "")      # P216 (D715)
+                      + f"MECHANICAL CHECK (run by code in headless Chrome; treat as evidence, and "
+'''),
+    Over('P216', 'j2.py', r'''                      max_tokens=1600, images=[shot] if shot else None)
+        return r, mech, shot, measured, conds
+''',
+         r'''                      max_tokens=1600, images=[shot] if shot else None,
+                      **({'tools': t} if self._page_files() and (t := self._audit_tools()) else {}))      # P216 (D715)
+        return r, mech, shot, measured, conds
+''', supersedes=('P137',)),
+)
+# END P216_EDITS
+
+# BEGIN P217_EDITS
+P217_EDITS = (      # D716: browser steps can press a key, so a page's keys are checked by code, not by a browser in the sandbox (R-70)
+    Over('P217', 'j2_check.py', r'''STEP_ARGS = {"set": 2, "click": 1, "scroll-to": 1, "wait": 1, "expect-visible": 1, "expect-hidden": 1,''',
+         r'''KEY_NAMES = re.compile(r"[A-Za-z0-9]+")      # P217 (D716): one key, by the browser's own name for it (Space, Enter, ArrowLeft, F1, a)
+STEP_ARGS = {"set": 2, "click": 1, "scroll-to": 1, "wait": 1, "press": 1, "expect-visible": 1, "expect-hidden": 1,'''),
+    Over('P217', 'j2_check.py', r'''        return {"verb": verb, "sel": None, "arg": sec}
+''',
+         r'''        return {"verb": verb, "sel": None, "arg": sec}
+    if verb == "press":      # P217 (D716): a key pressed on the page (a game's or a shortcut's keys)
+        key = parts[1].strip() if len(parts) > 1 else ""
+        if not KEY_NAMES.fullmatch(key):
+            raise ValueError(f"step {step!r}: press takes one key by its name, e.g. Space, Enter, Escape, ArrowLeft, F1 or a letter")
+        return {"verb": verb, "sel": None, "arg": key}
+'''),
+    Over('P217', 'j2_check.py', r'''        elif v in ("set", "scroll-to"):
+            ops.append({"do": "scroll" if v == "scroll-to" else "set", "sel": sel, "val": arg})
+''',
+         r'''        elif v == "press":      # P217 (D716): like a click, the styles before it are read first
+            for s, prop in styled:
+                snaps[("style", s, prop)] = len(ops)
+                ops.append({"read": "style", "sel": s, "prop": prop})
+            ops.append({"do": "press", "key": arg})
+        elif v in ("set", "scroll-to"):
+            ops.append({"do": "scroll" if v == "scroll-to" else "set", "sel": sel, "val": arg})
+'''),
+    Over('P217', 'j2_check.py', r'''            if v in ("set", "click", "scroll-to", "wait"):
+                after = f"waiting {arg:g}s" if v == "wait" else {''',
+         r'''            if v in ("set", "click", "scroll-to", "wait", "press"):      # P217 (D716)
+                after = f"waiting {arg:g}s" if v == "wait" else f"pressing {arg}" if v == "press" else {'''),
+    Over('P217', 'j2_check.py', r'''      else if (o.read === 'count') r = {v: all.length};
+''',
+         r'''      else if (o.read === 'count') r = {v: all.length};
+      else if (o.do === 'press') { const sp = o.key === 'Space', k = sp ? ' ' : o.key,
+          c = sp ? 'Space' : /^[a-z]$/i.test(o.key) ? 'Key' + o.key.toUpperCase() : /^[0-9]$/.test(o.key) ? 'Digit' + o.key : o.key,
+          t = d.activeElement || d.body;
+        for (const ty of ['keydown', 'keyup']) t.dispatchEvent(new w.KeyboardEvent(ty, {key: k, code: c, bubbles: true, cancelable: true}));
+        r = {v: true}; await sleep(SETTLE); }
+'''),
+    Over('P217', 'templates/agent/atom_rules.md', r'''"expect-class <selector> <class>"; selectors only''',
+         r'''"expect-class <selector> <class>", "press <key>" (one key by its name, e.g. Space, Enter, Escape, ArrowLeft, F1 or a letter: a key pressed on the page, for a game's or a shortcut's keys; a browser can't start in your sandbox, so press keys with this step, never with a browser of your own); selectors only''', supersedes=('P197',)),
+    Over('P217', 'j2.py', r'''click), \"expect-class <selector> <class>\". Selectors:''',
+         r'''click), \"expect-class <selector> <class>\", \"press <key>\" (one key by its name, e.g. Space, Enter, Escape, "
+                  "ArrowLeft, F1 or a letter: a key pressed on the page; a browser can't start in the builder's sandbox, so keys are "
+                  "pressed with this step). Selectors:'''),
+)
+# END P217_EDITS
+
 TEMPLATE_EDITS = (      # D628: Adaptation writes a template for every workflow; code lints it and the judge asks TP1 and TP2 (P152)
     Over("P152", "j2_realization.py", r'''from . import j2_types
 from . import llm
@@ -16291,7 +16427,7 @@ P196_EDITS = (      # D683: "opened this run" cannot run when the builders were 
 # END P196_EDITS
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
     "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",
@@ -16336,6 +16472,8 @@ PATCH_NOTES = {
     "P162": "(D641) a real run and its dry run get their own time limit, `real_run_timeout(rr)`: the plan's `real_run.timeout` (seconds), else J2_REAL_RUN_TIMEOUT, else 3600; no longer the AI call's `builder_timeout()` (600). The planner is told (REAL_RUN_TIME_RULE)",
     "P161": "(D640) a real run's `folder` may be the team's working folder (J2_WORK_FOLDER) or a new folder inside it: `real_run_problems` no longer refuses it as not an existing folder, `make_work_folder` makes it, empty, before the real run and the dry run, the planner's rules name the folder (`work_folder_rule`), and a refusal names it too (`work_folder_hint`)",
     "P160": "(D637) `sandbox_settings`, the sandbox of a test rerun, sets `network.allowLocalBinding: true`: a test may open a server on this computer (a stand-in for the service the built client calls, on 127.0.0.1). `allowedDomains` stays empty, so the network beyond this computer stays closed",
+    "P217": "(D716; prompt-changing per D249: the step grammar names press) behaviour steps can press a key on the page (press Space, press ArrowLeft).",
+    "P216": "(D715; prompt-changing per D249 for a page that ships other files: Audit is told of them) a page's fact checks also read its folder's other text files, and Audit reads them with read-only tools.",
     "P215": "(D714) the aside's scripted reply is a callable: a real model call refused the plain string, so Identity never answered a message written during a run; and a failed answer is said by Identity in the owner's chat.",
     "P214": "(D709; prompt-changing per D249: Adaptation's task names the last real run planned) a new real_run keeps the settings and secret files the program still reads.",
     "P213": "(D706; prompt-changing per D249: Adaptation's fix task names the folder) Audit's and Adaptation's read-only tools also reach the newest dry_run/<wid>/work folder.",
