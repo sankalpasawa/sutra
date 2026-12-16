@@ -78,8 +78,9 @@ def test_the_finish_step_writes_it_only_for_a_node_and_a_run_that_is_not_one_wri
 
 def test_a_run_that_did_not_end_well_leaves_no_hand_off_and_a_failure_is_traced_never_raised(tmp_path, monkeypatch):
     folder = run_folder(tmp_path, a__txt="a")
-    for status in ("stopped", "crashed"):
-        assert finish.run_steps(host_for(folder, status=status), status) == [] and not (folder / "handoff.json").exists()
+    assert finish.run_steps(host_for(folder, status="crashed"), "crashed") == [] and not (folder / "handoff.json").exists()
+    stopped = finish.run_steps(host_for(folder, status="stopped"), "stopped")      # D718: the export alone, never the hand-off
+    assert [r["step"] for r in stopped] == ["export"] and not (folder / "handoff.json").exists()
     monkeypatch.setattr(handoff, "write", lambda *a, **k: (_ for _ in ()).throw(OSError("disk full")))
     rows = finish.run_steps(host_for(folder), "done", (("handoff", finish.handoff),))
     assert rows[0]["result"] == "failed" and "disk full" in rows[0]["error"]

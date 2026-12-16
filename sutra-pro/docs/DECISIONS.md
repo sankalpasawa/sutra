@@ -5385,3 +5385,13 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Date: 2026-12-16
 - Problem: a run that used its whole budget, after its work and its real run were done (Pulse run 0531), was shown as stopped or cancelled, as if the work had failed.
 - Decided: the project page's line for a stopped run whose outcome is "Stopped: budget reached" reads "The team used its whole budget and stopped. Continue from where it stopped to give it more." Other stops read as before.
+
+## D718 — A stopped run and a page output deliver their files to the project folder (R-72)
+- Date: 2026-12-16
+- Problem: Lantern Drift (run b3dd) was stopped by the owner once the game worked, and the project folder (edit access) stayed empty. Two rules of D428 blocked it: only a run that ended done or done_with_open_items got the export step, and a page output's files (`out/`) were Sutra's records, so a page never reached the folder at all, finished or not.
+- Decided: a stopped run gets the export step alone (never the agent views, the catalog or a node's hand-off), and it runs even though the process was asked to stop; a crashed run still gets nothing. A page output delivers every file of its output folder `out/` (the page, its code, tests and guide; dot folders left out) to the top of the project folder. The manifest rule is unchanged: a file Sutra did not write, or one the owner changed, is never overwritten.
+
+## D719 — An answer that says finish ends the run, and a fact is asked once (P218, R-71, R-74)
+- Date: 2026-12-16
+- Problem: in run b3dd the owner answered a fact question with "we can stop here". Identity's reply carried decision "ship", but code read a decision only after the budget question, so Audit ran a closing audit ($1.59) and Identity asked again. Each question list also asked Audit's missing facts twice: once in Identity's words, once more by code.
+- Decided (P218): Identity's decision "ship" or "stop" in the answer to any question finishes the run as the budget question's does. Code adds a fact question only for a checklist item Identity did not already ask about.

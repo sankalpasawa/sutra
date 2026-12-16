@@ -3320,5 +3320,15 @@
   "id": "D717",
   "label": "a run stopped at its budget says so (D717)",
   "anchor": "band:CONNECTOR LAYER"
+ },
+ {
+  "id": "D718",
+  "label": "a stopped run and a page output deliver their files to the project folder (D718)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D719",
+  "label": "an answer that says finish ends the run; a fact is asked once (D719)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

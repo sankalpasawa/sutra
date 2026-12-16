@@ -4,7 +4,8 @@
 
 `Host._conclude` calls it once, right after the publisher stopped and before the heartbeat does: the heartbeat still beats while the steps
 work, and the final publish and `run.ended` come after every file they write. A run that ended `done` or `done_with_open_items` gets the
-steps below, in this order (a node's `handoff` first, G1); a stopped or crashed run gets none.
+steps below, in this order (a node's `handoff` first, G1); a stopped run gets only `export` (D718: what it built is the owner's), a
+crashed run none.
 
     agent_views   `j2_agent_views.build(<run folder>, quiet=True)`: the agent-readable JSON (`agent/*.json`, `artifacts/<name>.json`,
                   `site/sections/<id>.json`, the stamped `prd.json`, `hld.json`, `lld.json`, `design.json`) that the Artifacts pane's
@@ -38,7 +39,7 @@ from sutra_app.library.types import clip
 
 from ..events import END_STATUSES
 
-__all__ = ["run_steps", "agent_views", "catalog", "export", "handoff", "Skip", "STEPS", "NODE_STEPS", "ENDED_WELL", "STEP_SECONDS", "TRACE_TYPE"]
+__all__ = ["run_steps", "agent_views", "catalog", "export", "handoff", "Skip", "STEPS", "STOPPED_STEPS", "NODE_STEPS", "ENDED_WELL", "STEP_SECONDS", "TRACE_TYPE"]
 
 ENDED_WELL = END_STATUSES[:2]                      # the `run.ended` statuses that get the steps (`done`, `done_with_open_items`): the statuses have one owner, events.py (D188, R-3)
 STEP_SECONDS = 10.0                                # a step that takes longer ends the rest (D142)
@@ -106,6 +107,7 @@ def export(host) -> dict:
 
 
 STEPS: tuple[tuple[str, Step], ...] = (("agent_views", agent_views), ("export", export), ("catalog", catalog))      # export before the catalog: its lock may wait 30 s (D428)
+STOPPED_STEPS: tuple[tuple[str, Step], ...] = (("export", export),)      # D718 (R-72): a stopped run's files still reach the project folder
 NODE_STEPS: tuple[tuple[str, Step], ...] = (("handoff", handoff),)       # added after `STEPS` for the run of a node only: any other run has the steps (and the trace lines) it always had (MAN-6)
 
 
@@ -115,7 +117,9 @@ def run_steps(host, status: str, steps: Optional[tuple[tuple[str, Step], ...]] =
               clock: Callable[[], float] = time.monotonic) -> list[dict]:
     """Run the steps for a run that ended `status`; returns the data of the `finish.step` lines it wrote (none for a run that did not end
     well). It never raises what a step raises: the caller is the end of a run, which must still be written."""
-    if status not in ENDED_WELL:
+    if status == "stopped":
+        steps = STOPPED_STEPS      # D718: only the export; it runs although the process was asked to stop (a few file copies)
+    elif status not in ENDED_WELL:
         return []
     written: list[dict] = []
     slow: Optional[str] = None                                    # the name of the first step over the limit
@@ -126,7 +130,7 @@ def run_steps(host, status: str, steps: Optional[tuple[tuple[str, Step], ...]] =
         asked_to_stop = getattr(host, "stopping", None)
         if slow is not None:
             row.update(result="skipped", why=f"{slow} took more than {STEP_SECONDS:g} s")
-        elif asked_to_stop is not None and asked_to_stop.is_set():
+        elif asked_to_stop is not None and asked_to_stop.is_set() and status != "stopped":
             row.update(result="skipped", why="the process was asked to stop")
         else:
             started = clock()

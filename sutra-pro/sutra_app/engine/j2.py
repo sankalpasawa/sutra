@@ -8957,6 +8957,8 @@ class J2Run:
                 # for me answers with a bare option number, which always names an option (ONLY_PICK above).
                 return self._reask(*(self._stage_opts(q, h) if heard else (q, h)), ("kind", "limit", "choices", "failing_items", "resume", "drop_texts",
                                           "drop_named", "usd", "confirm_usd", "usd_rate"))
+        elif str(r.get("decision") or "").lower() in ("ship", "stop"):      # P218 (D719, R-71): "we can stop here" to any question ends the run
+            decision = str(r["decision"]).lower()
         confirmed = self._tbc(r.get("confirmed"), crit)
         done_facts = {t["criterion"] for t in confirmed}
         g["confirmed_facts"] = (g.get("confirmed_facts") or []) + confirmed
@@ -9627,7 +9629,8 @@ class J2Run:
             questions = [q for q in questions if q not in code_q]      # whether a real run happened: code's answer
             self.post("system", "Real run, answered by code from receipts.jsonl: " + "; ".join(
                 f"item {a['item']}: {a['receipt']}" for a in map(self._real_run_answer, sorted({q["item"] for q in code_q}))) + ".")
-        questions += [self._fact_question(x) for x in facts]
+        asked = {as_int(q.get("item")) for q in questions if q.get("item") is not None}      # P218 (D719, R-74): Identity asked it already
+        questions += [self._fact_question(x) for x in facts if self._no_at(x.get("item")) not in asked]
         if questions and (facts or r.get("needs_requester")):
             return self._ask_user(r.get("to_requester") or r.get("say", ""), questions, "fact",
                                   handoff={"kind": "requester_answered"}, done=False)
