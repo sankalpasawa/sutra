@@ -3298,7 +3298,12 @@
  },
  {
   "id": "D713",
-  "label": "All projects lists the newest first, every row shown (D713)",
+  "label": "the Map tab in the J2 look: Tree, Line and orbits with the Management layer (D713)",
+  "anchor": "band:EXPERIENCE"
+ },
+ {
+  "id": "D724",
+  "label": "All projects lists the newest first, every row shown (D724)",
   "anchor": "band:CONNECTOR LAYER"
  },
  {

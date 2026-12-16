@@ -60,6 +60,46 @@
   --font-body: 'Figtree', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-display: 'Bricolage Grotesque', 'Figtree', system-ui, sans-serif;
   --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+
+  /* the Map (D713): the J2 map palette, used only by the Map's canvas (three/J2MapScene) and its legend */
+  --map-sky0: #f8f2e8;
+  --map-sky1: #efe6d6;
+  --map-halo: #f3ebdf;
+  --map-star: #7d6230;
+  --map-orbit: #7d6230;
+  --map-spoke: #76674d;
+  --map-sun: #d9922f;
+  --map-sun-ink: #7a4a10;
+  --map-file: #6e52c4;
+  --map-file-ink: #5a3fb0;
+  --map-wf: #456e33;
+  --map-wf-core: #456e33;
+  --map-doc: #6e5426;
+  --map-doc-fill: #fbf3e4;
+  --map-lit: #b86a12;
+  --map-lit-fill: #fbe3b0;
+  --map-lit-ink: #7a4510;
+  --map-team: #8a4d12;
+  --map-edge: #6b6052;
+  --map-ok: #3b6429;
+  --map-warn: #7a5309;
+  --map-bad: #b0392c;
+  --map-flow-in: #80590f;
+  --map-flow-out: #6e52c4;
+  --map-reads: #4d6a8f;
+  --map-makes: #96571a;
+  --map-acts: #6e52c4;
+  --map-fn-identity: #6e52c4;
+  --map-fn-adaptation: #7d6230;
+  --map-fn-priority: #96571a;
+  --map-fn-coordination: #456e33;
+  --map-fn-audit: #a8432c;
+  --map-node: #fffdf9;
+  --map-ink: #1c1814;
+  --map-muted: #4e463c;
+  --map-on: #ffffff;
+  --map-line: #d8ccb8;
+  --map-shadow: rgb(60 40 20 / 0.22);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -99,6 +139,46 @@
 
     --shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
     --shadow-lg: 0 10px 34px rgba(0, 0, 0, 0.55);
+
+    /* the Map (D713): the J2 map palette, used only by the Map's canvas (three/J2MapScene) and its legend */
+    --map-sky0: #24201b;
+    --map-sky1: #100f0d;
+    --map-halo: #141310;
+    --map-star: #f3e6c8;
+    --map-orbit: #c9a96e;
+    --map-spoke: #a8966f;
+    --map-sun: #ffe3a8;
+    --map-sun-ink: #ffe3a8;
+    --map-file: #b49be8;
+    --map-file-ink: #d6ccf5;
+    --map-wf: #9fc08a;
+    --map-wf-core: #eef7e6;
+    --map-doc: #c9a96e;
+    --map-doc-fill: #2a2520;
+    --map-lit: #f2b968;
+    --map-lit-fill: #3d2d16;
+    --map-lit-ink: #ffd9a0;
+    --map-team: #e0a458;
+    --map-edge: #a39786;
+    --map-ok: #9fc08a;
+    --map-warn: #e0b25c;
+    --map-bad: #ef8f7a;
+    --map-flow-in: #e6c36a;
+    --map-flow-out: #c4a6ee;
+    --map-reads: #8fa8c8;
+    --map-makes: #e0a458;
+    --map-acts: #a58be6;
+    --map-fn-identity: #a58be6;
+    --map-fn-adaptation: #c9a96e;
+    --map-fn-priority: #e0a458;
+    --map-fn-coordination: #9fc08a;
+    --map-fn-audit: #d9785f;
+    --map-node: #262420;
+    --map-ink: #f5f0e8;
+    --map-muted: #b9b0a3;
+    --map-on: #161513;
+    --map-line: #423d36;
+    --map-shadow: rgb(0 0 0 / 0.55);
   }
 }
 
@@ -138,6 +218,46 @@
 
   --shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
   --shadow-lg: 0 10px 34px rgba(0, 0, 0, 0.55);
+
+  /* the Map (D713): the J2 map palette, used only by the Map's canvas (three/J2MapScene) and its legend */
+  --map-sky0: #24201b;
+  --map-sky1: #100f0d;
+  --map-halo: #141310;
+  --map-star: #f3e6c8;
+  --map-orbit: #c9a96e;
+  --map-spoke: #a8966f;
+  --map-sun: #ffe3a8;
+  --map-sun-ink: #ffe3a8;
+  --map-file: #b49be8;
+  --map-file-ink: #d6ccf5;
+  --map-wf: #9fc08a;
+  --map-wf-core: #eef7e6;
+  --map-doc: #c9a96e;
+  --map-doc-fill: #2a2520;
+  --map-lit: #f2b968;
+  --map-lit-fill: #3d2d16;
+  --map-lit-ink: #ffd9a0;
+  --map-team: #e0a458;
+  --map-edge: #a39786;
+  --map-ok: #9fc08a;
+  --map-warn: #e0b25c;
+  --map-bad: #ef8f7a;
+  --map-flow-in: #e6c36a;
+  --map-flow-out: #c4a6ee;
+  --map-reads: #8fa8c8;
+  --map-makes: #e0a458;
+  --map-acts: #a58be6;
+  --map-fn-identity: #a58be6;
+  --map-fn-adaptation: #c9a96e;
+  --map-fn-priority: #e0a458;
+  --map-fn-coordination: #9fc08a;
+  --map-fn-audit: #d9785f;
+  --map-node: #262420;
+  --map-ink: #f5f0e8;
+  --map-muted: #b9b0a3;
+  --map-on: #161513;
+  --map-line: #423d36;
+  --map-shadow: rgb(0 0 0 / 0.55);
 }
 
 /*

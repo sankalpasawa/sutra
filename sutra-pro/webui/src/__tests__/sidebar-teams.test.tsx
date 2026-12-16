@@ -131,7 +131,7 @@ describe('the sidebar lists TEAMS, closed, linked to the team page', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
   })
 
-  it('D713: shows every one of 45 projects, newest first, with no cap and no "See all" link', async () => {
+  it('D724: shows every one of 45 projects, newest first, with no cap and no "See all" link', async () => {
     const many = Array.from({ length: 45 }, (_, i) => dept(`team-${String(i).padStart(2, '0')}`, `Team ${i}`))
     h?.restore()
     window.location.hash = ''

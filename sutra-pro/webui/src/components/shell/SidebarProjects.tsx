@@ -709,7 +709,7 @@ interface RowProps {
 function Rows({ teams, ...row }: { teams: TeamRow[] } & RowProps): ReactElement {
   return (
     <div className="sidebar-projects">
-      {teams.map((t) =>      // D713: every row; the sidebar scrolls (a cap hid the newest of 55)
+      {teams.map((t) =>      // D724: every row; the sidebar scrolls (a cap hid the newest of 55)
         row.renamingTeam === t.id ? (
           <div className="projrow projrow-renaming" key={t.id}>
             <StatusDot tone={t.tone} word={t.word} still={t.quietS !== undefined} />
