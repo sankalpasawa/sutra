@@ -25,6 +25,11 @@ export interface MapNode {
   calls: number | null
   /** function nodes: who it waits on. */
   waitOn: string
+  /** function nodes: seconds of AI calls and tokens, 0 when none were recorded. */
+  seconds: number
+  tokens: { input: number; output: number }
+  /** a line the map adds about the node ("Every team reads the charter."), '' when none. */
+  note: string
 }
 
 /** One recorded line of the map: producer -> consumer. `readers` names the workflows that read `from` (a read into a team's step). */
@@ -94,6 +99,9 @@ export function parseRunMap(raw: unknown): RunMap | null {
       persona: str(n.persona) || str(n.team),
       calls: numOr(n.calls, null),
       waitOn: str(n.wait_on),
+      seconds: numOr(n.seconds, 0) ?? 0,
+      tokens: { input: numOr(obj(n.tokens).input, 0) ?? 0, output: numOr(obj(n.tokens).output, 0) ?? 0 },
+      note: str(n.note),
     }))
   const edges: MapEdge[] = list(d.edges)
     .filter((e) => str(e.from) && str(e.to) && str(e.kind))
