@@ -38,4 +38,4 @@ def test_at_done_a_kept_change_becomes_a_change_request_not_the_end(done_run):
     assert done_run.turn == "identity" and done_run.handoff.get("kind") == "intake"
     assert done_run.handoff.get("change") == "easy, normal and hard difficulty" and not done_run.done
     assert "aside_changes" not in done_run.__dict__
-    assert "Now we add what you asked for during the run" in [m for m in done_run.chat if m["who"] == "identity"][-1]["text"]
+    assert not [m for m in done_run.chat if m.get("done")]      # not the end; Identity's J2.a reply speaks to the Requester, code writes no line

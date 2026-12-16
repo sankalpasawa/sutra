@@ -9269,7 +9269,6 @@ class J2Run:
                 return
         if changes := self.__dict__.pop("aside_changes", None):      # P219 (D720, R-75): what the Requester asked during the run, as a change request
             change = "; ".join(changes)
-            self.post("identity", f"What you first asked for is ready. Now we add what you asked for during the run: {change}", to_user=True)
             self.feedback = change
             self._reopen()
             self.cycle_limit = self.cycle + MAX_CYCLES
