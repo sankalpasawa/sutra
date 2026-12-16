@@ -17,6 +17,7 @@
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { CHAT_ROUTE } from '../api/cliSetup'
 import { LIVE_FIXTURES, tableFor } from '../test/liveFixtures'
 import { bootServed, routeFetch, type Harness } from '../test/liveHarness'
 import { junkIn } from '../test/junkText'
@@ -31,6 +32,11 @@ vi.mock('../three/OrgChartScene', () => ({ default: () => <div data-testid="scen
 
 /** Every screen reads these four through the shell (the sidebar's teams, sections, open questions and plans). */
 const SHELL = ['/api/sections', '/api/departments', '/api/needs-you', '/api/projects', '/api/engine/sandbox']
+/** A page where a chat starts also asks whether a model is set up (D685), and Settings reads the setup group. */
+const gate = (path: string): string[] => {
+  const at = path.split('?')[0]
+  return CHAT_ROUTE.test(at) || at === '/settings' ? ['/api/connectors/setup?refresh=true'] : []
+}
 
 const REPORT = 'departments/web/runs/r1/report.md'
 const ENC_REPORT = encodeURIComponent(REPORT)
@@ -190,7 +196,7 @@ async function settle(): Promise<void> {
 
 async function open(c: RouteCase): Promise<Harness> {
   unboot = bootServed()
-  const h = routeFetch(tableFor([...SHELL, ...c.urls]))
+  const h = routeFetch(tableFor([...SHELL, ...gate(c.path), ...c.urls]))
   harness = h
   vi.resetModules()
   const { default: App } = await import('../App')
@@ -207,7 +213,7 @@ const asked = (h: Harness): string[] => [...new Set(h.calls().map((c) => `${c.me
 describe('every route prints no junk, with live-shaped data, asking for exactly the URLs it should', () => {
   it.each(ROUTE_URLS.map((c) => [c.path, c] as const))('%s', async (_path, c) => {
     const h = await open(c)
-    const want = [...SHELL, ...c.urls].map((u) => `GET ${u}`).sort()
+    const want = [...SHELL, ...gate(c.path), ...c.urls].map((u) => `GET ${u}`).sort()
 
     // the route asked for exactly its URLs (a missing read never arrives; an extra one throws below)
     await waitFor(() => expect(asked(h)).toEqual(want))

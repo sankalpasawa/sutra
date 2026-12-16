@@ -2,6 +2,7 @@ import type { ReactElement } from 'react'
 import { useLocation } from 'react-router-dom'
 import { Sidebar } from './Sidebar'
 import { SandboxPrompt } from '../sandbox/SandboxPrompt'
+import { CliSetupGate } from '../setup/CliSetupGate'
 import { AnimatedOutlet } from '../../motion/AnimatedOutlet'
 
 /** The default app frame: the sidebar + animated main pane, and the one up-front question about the Windows sandbox (D571). The Vault is a wide, two-pane page, so there the sidebar starts as
@@ -15,6 +16,7 @@ export function StandardLayout(): ReactElement {
         <AnimatedOutlet />
       </main>
       <SandboxPrompt />
+      <CliSetupGate />
     </div>
   )
 }

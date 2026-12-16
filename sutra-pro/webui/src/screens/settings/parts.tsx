@@ -3,6 +3,7 @@ import type { Loaded, WriteNote } from '../../hooks/useSettings'
 
 /** The Settings groups, in the order the page shows them; the index on the left jumps to each. */
 export const GROUPS = [
+  { id: 'setup', label: 'Set up a model' },
   { id: 'connectors', label: 'Connectors' },
   { id: 'models', label: 'Models' },
   { id: 'workdir', label: 'Working folder' },

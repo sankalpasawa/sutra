@@ -1,0 +1,141 @@
+/* cli-setup.css — the "Set up a model" group of Settings and the question that sends the owner there (D685). Tokens only, both themes. */
+.cs-cards {
+  display: grid;
+  gap: 14px;
+}
+.cs-card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: 14px 16px;
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.cs-card[data-ready='true'] {
+  border-color: var(--dot-ok);
+}
+.cs-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.cs-name {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+}
+.cs-pill {
+  font-size: 0.78rem;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--muted);
+  border: 1px solid var(--line);
+}
+.cs-pill[data-tone='ok'] {
+  background: var(--green-bg);
+  color: var(--green);
+  border-color: transparent;
+}
+.cs-pill[data-tone='warn'] {
+  background: var(--amber-bg);
+  color: var(--amber);
+  border-color: transparent;
+}
+.cs-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.cs-step {
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  gap: 10px;
+  align-items: start;
+}
+.cs-mark {
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  border-radius: 50%;
+  border: 2px solid var(--line-2);
+  display: grid;
+  place-items: center;
+  font-size: 0.7rem;
+  line-height: 1;
+  color: var(--on-color);
+}
+.cs-step[data-state='done'] .cs-mark {
+  background: var(--dot-ok);
+  border-color: var(--dot-ok);
+}
+.cs-step[data-state='skipped'] .cs-mark {
+  background: var(--dot-idle);
+  border-color: var(--dot-idle);
+}
+.cs-step[data-state='failed'] .cs-mark {
+  background: var(--red);
+  border-color: var(--red);
+}
+.cs-step[data-state='running'] .cs-mark,
+.cs-step[data-state='waiting'] .cs-mark {
+  border-color: var(--dot-warn);
+  border-top-color: transparent;
+  animation: cs-spin 0.9s linear infinite;
+}
+.cs-step[data-state='waiting'] .cs-mark {
+  animation-duration: 2.4s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cs-step[data-state='running'] .cs-mark,
+  .cs-step[data-state='waiting'] .cs-mark {
+    animation: none;
+    border-top-color: var(--dot-warn);
+  }
+}
+@keyframes cs-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.cs-label {
+  font-weight: 600;
+}
+.cs-detail {
+  display: block;
+  color: var(--muted);
+  font-size: 0.88rem;
+  overflow-wrap: anywhere;
+}
+.cs-log {
+  margin: 0;
+  max-height: 150px;
+  overflow: auto;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cs-code {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+.cs-fail {
+  color: var(--red);
+  margin: 0;
+}
+.cs-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}

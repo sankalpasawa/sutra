@@ -11,6 +11,7 @@ describe('Settings groups, served', () => {
     const h = await openSettings(settingsRoutes())
     const index = screen.getByRole('navigation', { name: 'Settings groups' })
     expect(within(index).getAllByRole('button').map((b) => b.textContent)).toEqual([
+      'Set up a model',
       'Connectors',
       'Models',
       'Working folder',

@@ -1,0 +1,62 @@
+{
+  "/api/connectors/setup": {
+    "ready": true,
+    "ready_providers": [
+      "claude"
+    ],
+    "providers": {
+      "claude": {
+        "label": "Claude Code",
+        "installed": true,
+        "signed_in": true,
+        "detail": "signed in",
+        "path": "~/.local/bin/claude",
+        "can_install": true,
+        "how": "The installer from claude.ai, run once",
+        "blocker": "",
+        "job": null
+      },
+      "codex": {
+        "label": "Codex",
+        "installed": false,
+        "signed_in": false,
+        "detail": "CLI not found on PATH",
+        "path": null,
+        "can_install": true,
+        "how": "npm, into a folder of Sutra Pro's own",
+        "blocker": "",
+        "job": null
+      }
+    }
+  },
+  "/api/connectors/setup?refresh=true": {
+    "ready": true,
+    "ready_providers": [
+      "claude"
+    ],
+    "providers": {
+      "claude": {
+        "label": "Claude Code",
+        "installed": true,
+        "signed_in": true,
+        "detail": "signed in",
+        "path": "~/.local/bin/claude",
+        "can_install": true,
+        "how": "The installer from claude.ai, run once",
+        "blocker": "",
+        "job": null
+      },
+      "codex": {
+        "label": "Codex",
+        "installed": false,
+        "signed_in": false,
+        "detail": "CLI not found on PATH",
+        "path": null,
+        "can_install": true,
+        "how": "npm, into a folder of Sutra Pro's own",
+        "blocker": "",
+        "job": null
+      }
+    }
+  }
+}

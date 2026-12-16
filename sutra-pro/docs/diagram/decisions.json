@@ -3162,6 +3162,11 @@
   "anchor": "band:CONNECTOR LAYER"
  },
  {
+  "id": "D685",
+  "label": "the app can install Claude Code or Codex for the owner, only after a yes",
+  "anchor": "band:CONNECTOR LAYER"
+ },
+ {
   "id": "D707",
   "label": "agent rules give the browser checks' file and step grammar (D707)",
   "anchor": "band:DEPARTMENT RUNTIME"

@@ -6,6 +6,7 @@
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { CHAT_ROUTE } from '../api/cliSetup'
 import { tableFor } from '../test/liveFixtures'
 import { bootServed, routeFetch, type Harness } from '../test/liveHarness'
 
@@ -17,6 +18,11 @@ vi.mock('../three/WorkflowScene', () => ({ default: () => <div data-testid="scen
 vi.mock('../three/OrgChartScene', () => ({ default: () => <div data-testid="scene" /> }))
 
 const SHELL = ['/api/sections', '/api/departments', '/api/needs-you', '/api/projects', '/api/engine/sandbox']
+/** A page where a chat starts also asks whether a model is set up (D685), and Settings reads the setup group. */
+const gate = (path: string): string[] => {
+  const at = path.split('?')[0]
+  return CHAT_ROUTE.test(at) || at === '/settings' ? ['/api/connectors/setup?refresh=true'] : []
+}
 
 const ROUTES = [
   {
@@ -49,7 +55,7 @@ afterEach(() => {
 describe('the app opens ONE /api/events stream, however many hooks listen', () => {
   it.each(ROUTES.map((r) => [r.path, r] as const))('%s', async (_path, route) => {
     unboot = bootServed()
-    harness = routeFetch(tableFor([...SHELL, ...route.urls]))
+    harness = routeFetch(tableFor([...SHELL, ...gate(route.path), ...route.urls]))
     vi.resetModules()
     const { default: App } = await import('../App')
     render(
