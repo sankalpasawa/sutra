@@ -2394,7 +2394,7 @@ def run_check(c, site_dir, page, doc=False):
             text = open(path, encoding="utf-8").read() if path.startswith(os.path.normpath(site_dir)) \
                 and os.path.isfile(path) else ""
             # the markup only: CSS and JS that name the id or class aren't the element ('#continue-prompt' counted 3)
-            page_file = not str(c.get("file") or PAGE_FILE).lower().endswith((".js", ".mjs", ".css", ".json", ".md", ".txt", ".py"))
+            page_file = str(c.get("file") or PAGE_FILE).lower().endswith((".html", ".htm"))      # P223 (D726): any other file is counted whole
             if page_file:      # P221 (D722): a script, style or text file the check names is counted whole
                 text = re.sub(r"(<(script|style)\b[^>]*>).*?(</\2\s*>)", r"\1\3", text, flags=re.S | re.I)
             n = text.count(str(target).lstrip("#.") if page_file else str(target))

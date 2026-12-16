@@ -3360,5 +3360,10 @@
   "id": "D723",
   "label": "a budget stop after the send or read yes is asked, not a crash (D723)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D726",
+  "label": "a count in any file but a page counts the whole file (D726)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

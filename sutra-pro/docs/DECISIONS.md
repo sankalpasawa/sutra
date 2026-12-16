@@ -5441,3 +5441,8 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Date: 2026-12-16
 - Problem: in Pulse Lite run j2-20261216-094029-0531 the owner said yes to the send. Code ran the real run (exit 0, and Kaivan got the DM), and then Audit's reading of it was refused by the budget ($1.50 left, $1.68 needed). The answer to the send question is handled before the turn loop, outside its budget catch, so the run ended "Stopped: BudgetReached: ..." with no question. Items 17 and 18 were never judged, and the run looked like a failure.
 - Decided (P222): the answer to the send or read question is handled inside the same budget catch as a turn. A budget stop there asks the owner to raise the budget and keep going, as anywhere else; after a raise, the kept unjudged real run is judged (P51).
+
+## D726 — A count in any file but a page counts the whole file (P223, amends D722)
+- Date: 2026-12-16
+- Problem: D722 let a grep-count name its file and counted the file whole for a list of types (.js, .mjs, .css, .json, .md, .txt, .py). Any other type (.ts, .yaml, .go) was counted as page markup, with its script and style blocks taken out, so code there could be missed. The owner asked that nothing be a fixed list.
+- Decided (P223): only a page (.html, .htm) is counted as markup; every other file is counted whole, whatever its type.
