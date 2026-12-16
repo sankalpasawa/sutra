@@ -3285,5 +3285,10 @@
   "id": "D709",
   "label": "a new real run keeps the settings and secret files of the last one (D709)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D712",
+  "label": "every Windows sandbox launch asks loopback open, as the setup installs it (D712)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]
