@@ -51,7 +51,7 @@ function Facts({ facts }: { facts: WelcomeFacts }): ReactElement {
     facts.autonomy.send_mode === 'live'
       ? 'Emails a team writes are sent for real (you can change that in Settings, Engine).'
       : facts.autonomy.send_mode === 'dry-run'
-        ? 'Emails a team writes are drafts only: nothing is sent.'
+        ? 'Emails Sutra writes are drafts: nothing is sent. A program a team builds asks you before it sends anything.'
         : ''
   return (
     <>

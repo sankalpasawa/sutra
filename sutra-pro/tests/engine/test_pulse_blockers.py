@@ -383,14 +383,16 @@ def test_p108_a_rejected_core_proposal_goes_back_to_adaptation_at_registration(s
     assert "charter items 1 and 3 " in run.handoff["why"] and "perl" in run.handoff["why"], run.handoff["why"]
 
 
-def test_p108_a_rejected_proposal_whose_item_another_workflow_covers_goes_to_coordination(sort_run):
+def test_p108_a_rejected_proposal_whose_item_another_workflow_covers_goes_back_to_adaptation_for_its_fault(sort_run):
+    """D643 amends P108: the items are covered, but the refusal is a fault Adaptation can fix (a real run's command), so it goes back to
+    Adaptation to fix, never to Coordination, which cannot change a proposal."""
     make, real = sort_run
     run = make()
     script, test, _ = sort_proposals(real)
     bad = {**script, "real_run": {**script["real_run"], "command": ["perl", "sort_files.py", real]}}
     run._agree([{**script, "name": "Build the sorter"}, bad, {**test, "dependencies": []}])
     assert [w["name"] for w in run.workflows if w["status"] == "registered"] == ["Build the sorter", "Write test_sort_files.py"]
-    assert run.turn == "coordination", run.handoff
+    assert run.turn == "adaptation" and run.handoff["kind"] == "propose" and "perl" in run.handoff["why"], run.handoff
 
 
 # ---- P108 review fixes (D595): the rules the first tests did not pin (mutation-checked, see the decision) --------------------------
@@ -461,7 +463,7 @@ def test_p108_an_item_a_live_workflow_covers_is_not_a_gap(sort_run):
     script, test, _ = sort_proposals(real)
     bad = {**script, "real_run": {**script["real_run"], "command": ["perl", "sort_files.py", real]}}
     run._agree([{**script, "name": "Build the sorter"}, bad])
-    assert run.turn == "coordination", run.handoff
+    assert run.turn == "adaptation" and "No registered workflow covers" not in run.handoff["why"], run.handoff      # D643: its fault, not a gap
 
 
 def test_p108_the_gap_is_named_in_the_validators_message(sort_run):

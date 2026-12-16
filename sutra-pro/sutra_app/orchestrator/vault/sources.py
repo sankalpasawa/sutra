@@ -43,6 +43,7 @@ RUN_WALK_FACTOR = 4                   # one run folder is listed (stat only) up 
 LIBRARY_VERSIONS_CAP = 2000           # template versions listed; more are left out and the corpus says so (`truncated`)
 RUN_DEPTH = 4                         # folders below `artifacts/` that are walked
 SKILL_PREFIX = "library/skills/"
+WF_SKILL_PREFIX = "library/workflow-skills/"      # D679: a workflow skill's note; its earlier versions are `<name>/v<N>.md` under it, never listed
 GENERIC_SUFFIX = "/generic.md"
 LINKABLE_KINDS = ("artifact", "file", "template", "skill", "note")      # what a bare `[[name]]` or a search may reach; a transcript is reached by path or by its run
 OWNER_GROUPS = {"about-you": "About you", "work": "Your work", "preferences": "How you like things done"}
@@ -186,6 +187,54 @@ class _Builder:
         for pack in packs:
             self.corpus.skills.append(Note(id=f"{SKILL_PREFIX}{pack.id}.md", kind="skill", title=pack.name, mtime=stamp, dept=None, source="pack", handle=pack,
                                            origin=LIB.PACK))          # a packaged pick, not agent output: readable and linkable, never listed as a skill
+        self._workflow_skills()
+
+    def _workflow_skills(self) -> None:
+        """D679: the workflow skills the engine keeps under `library/skills/` (`engine/wf_skills.py`), each on trial, proven or dropped, with its record. One is an agent's
+        when its first version names the run that wrote or took it; a dropped one is listed with why it was dropped (no builder is given it any more); a name a practice
+        pack never shares its path (they live under their own prefix), and a skill whose text is no longer the recorded version is not listed. Each
+        earlier version is a note too, opened by its own path (a part's Runs on names the version its builder read) and never listed."""
+        from sutra_app.engine import wf_skills_read as wf_skills
+        lib = safe_child(self.data_root, "library")
+        if lib is None or not os.path.isdir(lib):
+            return
+        try:
+            names = wf_skills.names(lib)
+        except Exception:                                    # noqa: BLE001  (a damaged library must not take the Vault down)
+            return
+        for name in names:
+            note_id = f"{WF_SKILL_PREFIX}{name}.md"
+            try:
+                view = wf_skills.view(name, lib)
+                path = os.path.join(lib, "skills", name, f"v{(view or {}).get('version')}", wf_skills.FILE)
+                if view is None or not valid_note_id(note_id) or os.path.islink(path) or wf_skills.text(name, None, lib) is None:
+                    continue
+                made = view.get("made_by") if isinstance(view.get("made_by"), dict) else {}
+                run = made.get("run") if isinstance(made.get("run"), str) and made.get("run") else None
+                made_by = None
+                if run:
+                    made_by = {"run": run, **({"workflow": str(made["workflow"])} if made.get("workflow") else {})}
+                    if isinstance(view.get("made_at"), int):
+                        made_by["date"] = time.strftime("%Y-%m-%d", time.gmtime(view["made_at"]))
+                others = {u.get("run") for u in wf_skills.uses(name, lib) if isinstance(u.get("run"), str) and u.get("run")} - {run}
+                if view.get("ready"):                        # the command that starts its promotion test here: the person runs it, for it spends model calls
+                    view["test_command"] = test_command(name, self.data_root, view.get("version"), view.get("replay_id"))
+                    view["test_shell"] = "PowerShell" if os.name == "nt" else "a terminal"
+                st = os.stat(path)
+            except Exception:                                # noqa: BLE001  (one damaged skill must not take the listing down)
+                continue
+            self.corpus.skills.append(Note(id=note_id, kind="skill", title=name, mtime=int(st.st_mtime), size=st.st_size, version=view["version"], source="skill",
+                                           root=os.path.realpath(os.path.dirname(path)), handle=(path, view), origin=LIB.AGENT if made_by else LIB.UNVERIFIED,
+                                           made_by=made_by, reused=len(others)))
+            for v in range(1, int(view["version"])):          # the earlier versions: each opens by its own path, none is listed (origin VERSION)
+                old = wf_skills.version_view(name, v, lib)
+                vpath = os.path.join(lib, "skills", name, f"v{v}", wf_skills.FILE)
+                if old is None or os.path.islink(vpath):
+                    continue
+                vst = os.stat(vpath)
+                self.corpus.skills.append(Note(id=f"{WF_SKILL_PREFIX}{name}/v{v}.md", kind="skill", title=f"{name} v{v}", mtime=int(vst.st_mtime), size=vst.st_size,
+                                               version=v, source="skill", root=os.path.realpath(os.path.dirname(vpath)), handle=(vpath, old), origin=LIB.VERSION,
+                                               made_by=made_by))
 
     def _team_packs(self, rows: list[Any]) -> dict[str, str]:
         known = {n.id for n in self.corpus.skills}
@@ -526,6 +575,53 @@ def build_corpus(db: Any, data_dir: str | os.PathLike, projects_dir: str | os.Pa
     return _Builder(db, data_dir, projects_dir, cap if cap is not None else TREE_MAX_DOC_ROWS, today or time.strftime("%Y-%m-%d")).build()
 
 
+_STANDING = {"provisional": "On trial", "proven": "Proven", "dropped": "Dropped"}
+
+
+def _skill_note(text: str, view: dict[str, Any]) -> str:
+    """A workflow skill as a note: when to use it, where it stands and its record, then the text a builder gets. The file's own front matter (its name and
+    description as raw fields) is not printed twice."""
+    from sutra_app.engine import wf_skills_read as wf_skills
+    meta, body = wf_skills.parse(text)
+    used, passed = int(view.get("used") or 0), int(view.get("passed") or 0)
+    vu, vp = int(view.get("version_used") or 0), int(view.get("version_passed") or 0)
+    trial = "No build has used it yet." if used == 0 else f"{used} build{'s' if used != 1 else ''} used it, and {passed} passed {'its' if used == 1 else 'their'} checks."
+    record = trial if vu == used else (("This version: no build has used it yet." if vu == 0 else
+                                        f"This version: {vu} build{'s' if vu != 1 else ''} used it, and {vp} passed.") + f" Across its trial: {trial[0].lower()}{trial[1:]}")
+    stand = _STANDING.get(str(view.get("status")), "")
+    if view.get("old"):      # an earlier version: what a builder read then, and where the skill is now
+        return "\n\n".join([str(meta.get("description") or "").strip(), f"**Version {view.get('version')}**, an earlier version of this skill. The newest is "
+                             f"version {view.get('newest')}, {stand.lower() or view.get('status')}.", "---", body])
+    head = [str(meta.get("description") or view.get("description") or "").strip(), f"**{stand}**, version {view.get('version')}. {record}" if stand else ""]
+    if view.get("status") == "dropped" and view.get("why"):
+        head.append(f"No builder gets it any more: {view['why']}.")
+    return "\n\n".join([x for x in head if x] + ["---", body])
+
+
+def test_command(name: str, data_root: str, version: Any = None, replay: Any = None) -> str:
+    """The command that starts a skill's test on this computer: this server's own Python (the app's bundled one in the desktop app), and the
+    data folder, each quoted for the shell this computer has (PowerShell on Windows)."""
+    import shlex
+    import sys
+    exe, data = sys.executable, _shown_dir(data_root).strip('"')
+    v = f" --version {int(version)}" if isinstance(version, int) else ""      # the version it tests: a newer one makes the command stop before it spends
+    from sutra_app.engine.wf_skills_read import slug
+    rid = slug(replay) if replay else None
+    v += f" --replay {rid}" if rid else ""      # and the kept build it replays: when another is kept, it stops too
+    if os.name == "nt":
+        q = lambda s: '"' + s.replace('"', '`"') + '"'      # noqa: E731  (PowerShell: a quoted program is run with &)
+        return f"& {q(exe)} -m sutra_app.engine.wf_skills_promote {name}{v} --data-dir {q(data)}"
+    return f"{shlex.quote(exe)} -m sutra_app.engine.wf_skills_promote {name}{v} --data-dir {shlex.quote(data)}"
+
+
+def _shown_dir(path: str) -> str:
+    """A folder as a command line shows it: with `/`, the home folder as `~` (the command expands it), and quoted when it holds a space."""
+    shown, home = path.replace(os.sep, "/"), os.path.expanduser("~").replace(os.sep, "/")
+    if home not in ("", "~") and (shown == home or shown.startswith(home.rstrip("/") + "/")):
+        shown = "~" + shown[len(home.rstrip("/")):]
+    return f'"{shown}"' if " " in shown else shown
+
+
 def read_note(note: Note, today: str = "") -> tuple[str, bool] | None:
     """`(text, truncated)` of a note, or None when it is missing or cannot be read. A file note is read from the absolute path the listing built, after its real
     path is checked against the folder it was listed from (V4); a generated note is rendered from its record."""
@@ -547,6 +643,9 @@ def read_note(note: Note, today: str = "") -> tuple[str, bool] | None:
         return (R.render_generic(doc, artifact=note.artifact or ""), False) if isinstance(doc, dict) else None
     if src == "pack":
         return R.render_pack(note.handle), False
+    if src == "skill":                                       # D679: a workflow skill's own text, read like a file, inside its version folder
+        got = _TEXT.get(note.handle[0], lambda p: open_text(p, note.root, MAX_NOTE_BYTES))
+        return (_skill_note(got[0], note.handle[1]), got[1]) if got else None
     if src == "owner":
         title, items = note.handle
         return R.render_owner(title, items, today or time.strftime("%Y-%m-%d")), False

@@ -74,7 +74,7 @@ function Progress({ job }: { job: SetupJob }): ReactElement {
   )
 }
 
-/** Settings > Set up a model (D638): installs the Claude Code or Codex command-line tool for the owner, step by step, then signs it in and checks it
+/** Settings > Set up a model (D685): installs the Claude Code or Codex command-line tool for the owner, step by step, then signs it in and checks it
  *  runs. Reached from the Settings index and from the question the shell asks when a chat has no model (/settings?group=setup&install=<provider>
  *  starts that install once, so the owner lands on the progress, not on a button to press again). */
 export function SetupGroup(): ReactElement {

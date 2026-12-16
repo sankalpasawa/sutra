@@ -44,7 +44,7 @@ def lib(tmp_path, monkeypatch):
         seed_org(services.db, [("web", "Web")])
         add_task(services.db, "t-1", "web", RUN, "Build it", created_at=NOW)
         assert client.get("/api/vault/tree").status_code == 200                                   # the first request makes the service; then every request derives afresh
-        app.state.vault.cache_ttl = 0.0
+        app.state.vault.cache_ttl = -1.0      # below zero, not zero: Windows' monotonic clock ticks every ~16 ms, so two requests in one tick read 0 s apart
         yield client, services.settings.data_dir, tmp_path
 
 

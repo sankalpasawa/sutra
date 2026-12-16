@@ -26,11 +26,12 @@ from .registry import record
 from .types import JsonObject
 
 __all__ = [
-    "MAX_DONE_WHEN", "MAX_ITEM_CHARS", "Question", "TbcAnswer", "ToBeConfirmed", "UserGroup", "DroppedReason",
+    "MAX_DONE_WHEN", "MAX_ITEM_CHARS", "MAX_WORKFLOWS", "Question", "TbcAnswer", "ToBeConfirmed", "UserGroup", "DroppedReason",
     "GoalDraft", "SiteGoalDraft", "DocGoalDraft", "SiteGoal", "DocGoal", "goal_kind",
 ]
 
 MAX_DONE_WHEN: Final = 40          # done-when items in one charter
+MAX_WORKFLOWS: Final = 2 * MAX_DONE_WHEN      # D657 (R-17): workflows in one run's plan and every per-run list of them: one delivers each item, the rest inform
 MAX_ITEM_CHARS: Final = 600        # one done-when item, and every copy of it (charter_items, to_be_confirmed, ...)
 
 Problem = tuple[tuple[str | int, ...], str]       # (place inside the model, what is wrong)
@@ -96,6 +97,16 @@ class ExactFact(Value):
     item: Item | None = None
 
 
+class CodeFact(Value):
+    """A fact code adds to the charter, with its kind (D666, R-17): "host" (the computer, its Python, its schedulers), "path" (a
+    path the brief names) or "deliverable" (the Requester's pick). Identity's own facts stay plain strings."""
+
+    fact: Fact
+    kind: Label
+    system: Label = ""
+    schedulers: Annotated[list[Name], Field(max_length=20)] = []
+
+
 class ItemCheck(Value):
     """D433: the runnable check of one done-when item (`goal.item_checks`, keyed by item text): a check type of the form, or
     `real-run`, or code's own `render-check`; code runs it at every audit."""
@@ -133,7 +144,7 @@ class GoalDraft(Value):
     core: Annotated[list[bool], Field(max_length=MAX_DONE_WHEN)] = []            # one flag per done-when item, or none
     to_be_confirmed: Annotated[list[TbcAnswer], Field(max_length=MAX_DONE_WHEN)] = []
     dropped_from_brief: Annotated[list[Line], Field(max_length=MAX_DONE_WHEN)] = []
-    facts: Annotated[list[Fact], Field(max_length=60)] = []
+    facts: Annotated[list[Fact | CodeFact], Field(max_length=60)] = []      # D666: code's facts too
 
     @model_validator(mode="after")
     def _charter_rules(self) -> Self:

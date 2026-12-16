@@ -101,13 +101,19 @@ def test_with_a_ready_sandbox_a_call_that_is_not_a_step_keeps_jobs_whole_list(fa
     assert record["allowed"] == list(FULL_ALLOW)
 
 
-@pytest.mark.parametrize("sandbox", [False, True])
-def test_a_step_is_narrowed_as_before_with_or_without_the_sandbox(fake, tmp_path, folders, sandbox):
-    argv, record = started(fake, tmp_path, grant(folders, sandbox=sandbox), NODE_TAG, NodeRights((0, 1), "none"))
+def test_a_step_without_a_ready_sandbox_is_narrowed_as_before(fake, tmp_path, folders):
+    argv, record = started(fake, tmp_path, grant(folders, sandbox=False), NODE_TAG, NodeRights((0, 1), "none"))
     allowed = narrowed_allow(folders)
     assert value(argv, "--tools") == "Read,Write,Edit,Glob,Grep"
     assert value(argv, "--allowedTools").split(" ") == allowed
     assert record["allowed"] == allowed
+
+
+def test_a_step_with_a_ready_sandbox_keeps_the_whole_list_as_any_run_does(fake, tmp_path, folders):
+    """D649 (R-1): a step is fenced by the sandbox, as an ordinary run is (D604), not narrowed to the file tools."""
+    argv, record = started(fake, tmp_path, grant(folders, sandbox=True), NODE_TAG, NodeRights((0, 1), "none"))
+    assert value(argv, "--tools") == ",".join(FULL_TOOLS) and record["allowed"] == list(FULL_ALLOW)
+    assert json.loads(value(argv, "--settings"))["sandbox"]["failIfUnavailable"] is True
 
 
 def test_the_router_returns_a_ready_plain_grant_as_the_very_same_object(folders):
@@ -187,11 +193,14 @@ def test_a_call_that_is_not_confined_is_failed_without_a_sandbox_backend_even_wh
 
 
 @pytest.mark.parametrize("tools", [FULL_TOOLS, ("Read", "Bash", "WebFetch"), ("Bash",)])
-def test_the_router_confines_every_grant_it_narrows_and_only_those(folders, tools):
+def test_the_router_confines_every_grant_it_narrows_and_only_those(folders, tools, monkeypatch):
+    from sutra_app.engine import winsandbox
+    monkeypatch.setattr(winsandbox, "is_windows", lambda: False)      # a sandbox that is on but not ready: macOS or Linux (on Windows the web tools stay, D684)
     router = Router({}, policy(), sleep=lambda s: None)
     given = ToolGrant(tools=tools, allow=tools, cwd=folders[0], root=folders[1], usd=0.5, log_chars=10, sandbox=True, sandbox_ready=True)
     assert router.tools_for(PLAIN_TAG, given) is given and given.confined is False               # a ready sandbox keeps the whole list: not confined
-    narrowed = router.tools_for(NODE_TAG, given)
+    assert router.tools_for(NODE_TAG, given) is given                                           # D649: a step too
+    narrowed = router.tools_for(NODE_TAG, given.model_copy(update={"sandbox_ready": False}))
     assert narrowed.confined is True and "Bash" not in narrowed.tools
     assert "failIfUnavailable" not in run_tools_settings(narrowed)["sandbox"]
     unready = router.tools_for(PLAIN_TAG, given.model_copy(update={"sandbox_ready": False}))
@@ -199,7 +208,8 @@ def test_the_router_confines_every_grant_it_narrows_and_only_those(folders, tool
 
 
 def test_a_step_through_the_connector_carries_no_failure_key_and_a_ready_call_does(fake, tmp_path, folders):
-    step, _ = started(fake, tmp_path, grant(folders, sandbox=True), NODE_TAG, NodeRights((0, 1), "none"))
+    unready = grant(folders, sandbox=True).model_copy(update={"sandbox_ready": False})      # D649: a ready step keeps the shell, so it fails closed too
+    step, _ = started(fake, tmp_path, unready, NODE_TAG, NodeRights((0, 1), "none"))
     assert "failIfUnavailable" not in json.loads(value(step, "--settings"))["sandbox"]
 
 

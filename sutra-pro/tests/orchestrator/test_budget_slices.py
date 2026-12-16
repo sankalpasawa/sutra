@@ -73,8 +73,8 @@ def test_the_egress_audit_is_counted_per_node_from_the_rows_where_something_was_
     rows = [{"node": "nd_" + "a" * 12, "shapes": {"api-key": 1}}, {"node": "nd_" + "a" * 12, "shapes": {}}, {"node": "nd_" + "b" * 12, "shapes": {"secret-value": 2}},
             {"node": "nd_" + "a" * 12, "shapes": {"email": 1}}, {"shapes": {"api-key": 1}}]
     path.write_text("\n".join(json.dumps(r) for r in rows) + "\nnot json\n", encoding="utf-8")
-    assert egress_scrubs(path) == {"nd_" + "a" * 12: 2, "nd_" + "b" * 12: 1} and egress_scrubs(path, ["nd_" + "b" * 12]) == {"nd_" + "b" * 12: 1}
-    assert egress_scrubs(tmp_path / "missing.jsonl") == {} and SCRUB_LIMIT == 3
+    assert egress_scrubs(path) == {"nd_" + "b" * 12: 1} and egress_scrubs(path, ["nd_" + "a" * 12]) == {}      # D639: a shared secret counts, a shape does not
+    assert egress_scrubs(tmp_path / "missing.jsonl") == {} and SCRUB_LIMIT == 1
 
 
 def ledger(rig, task_id, calls, usd_each=0.1, provider="claude"):

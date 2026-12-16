@@ -95,7 +95,7 @@ def test_every_write_route_has_the_write_guard_in_its_dependency_tree(client):
     routes = [r for r in client.api.routes if isinstance(r, APIRoute) and r.path.startswith(PREFIX)]
     writes = [r for r in routes if r.methods & {"PUT", "POST", "DELETE", "PATCH"}]
     reads = [r for r in routes if not r.methods & {"PUT", "POST", "DELETE", "PATCH"}]
-    assert len(writes) == 11 and len(reads) == 9         # GAP3-workdir adds GET, PUT and DELETE /workdir; D638 adds GET /setup, GET /setup/jobs/{id}, POST /setup/{p}/install, DELETE /setup/jobs/{id}
+    assert len(writes) == 11 and len(reads) == 9         # GAP3-workdir adds GET, PUT and DELETE /workdir; D685 adds GET /setup, GET /setup/jobs/{id}, POST /setup/{p}/install, DELETE /setup/jobs/{id}
     for route in writes:
         assert require_token in calls(route.dependant), (route.methods, route.path)
     for route in reads:
@@ -512,7 +512,7 @@ def test_every_refusal_has_the_envelope_shape(make, fake):
             error_of(response)
 
 
-# ---- D638: the guided install of a model CLI ---------------------------------------------------------------------------------
+# ---- D685: the guided install of a model CLI ---------------------------------------------------------------------------------
 
 def test_setup_status_lists_both_providers_and_needs_no_token(make):
     body = make().get(f"{PREFIX}/setup").json()

@@ -749,7 +749,7 @@
     "properties": {
      "text": {
       "type": "string",
-      "maxLength": 200000,
+      "maxLength": 400000,
       "minLength": 1,
       "title": "Text"
      },

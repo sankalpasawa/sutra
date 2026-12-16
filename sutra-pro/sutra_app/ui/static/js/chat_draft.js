@@ -26,7 +26,7 @@
 
   const PREFIX = "sutra:draft:";
   const MODE_PREFIX = "sutra:mode:";
-  const MAX_CHARS = 32000;                // longer than a message can be (8000, chat_composer.js): a pasted log over the cap is kept whole, and Send then says why it cannot go
+  const MAX_CHARS = 400000;               // longer than a message can be (200000, chat_composer.js; D638): a pasted log over the cap is kept whole, and Send then says why it cannot go
   const MAX_CHATS = 30;
   const TTL_DAYS = 14;
   const TTL_MS = TTL_DAYS * 24 * 60 * 60 * 1000;

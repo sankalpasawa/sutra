@@ -18,7 +18,7 @@ vi.mock('../three/WorkflowScene', () => ({ default: () => <div data-testid="scen
 vi.mock('../three/OrgChartScene', () => ({ default: () => <div data-testid="scene" /> }))
 
 const SHELL = ['/api/sections', '/api/departments', '/api/needs-you', '/api/projects', '/api/engine/sandbox']
-/** A page where a chat starts also asks whether a model is set up (D638), and Settings reads the setup group. */
+/** A page where a chat starts also asks whether a model is set up (D685), and Settings reads the setup group. */
 const gate = (path: string): string[] => {
   const at = path.split('?')[0]
   return CHAT_ROUTE.test(at) || at === '/settings' ? ['/api/connectors/setup?refresh=true'] : []

@@ -110,6 +110,46 @@
       "title": "ApprovalAsk",
       "type": "object"
     },
+    "CodeFact": {
+      "additionalProperties": false,
+      "description": "A fact code adds to the charter, with its kind (D666, R-17): \"host\" (the computer, its Python, its schedulers), \"path\" (a\npath the brief names) or \"deliverable\" (the Requester's pick). Identity's own facts stay plain strings.",
+      "properties": {
+        "fact": {
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Fact",
+          "type": "string"
+        },
+        "kind": {
+          "maxLength": 120,
+          "title": "Kind",
+          "type": "string"
+        },
+        "schedulers": {
+          "default": [],
+          "items": {
+            "maxLength": 120,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 20,
+          "title": "Schedulers",
+          "type": "array"
+        },
+        "system": {
+          "default": "",
+          "maxLength": 120,
+          "title": "System",
+          "type": "string"
+        }
+      },
+      "required": [
+        "fact",
+        "kind"
+      ],
+      "title": "CodeFact",
+      "type": "object"
+    },
     "DocGoalDraft": {
       "additionalProperties": false,
       "description": "A document charter (PRD, HLD, LLD): PRD_CHARTER_FMT, J2:2258. J2 sets `site_name`, `business_type` and\n`visitor_needs` on the charter of every output (J2:4099, and its mock PRD charter already carries them), so a draft\nmay hold them; the model is not asked for them.",
@@ -171,9 +211,16 @@
         "facts": {
           "default": [],
           "items": {
-            "maxLength": 300,
-            "minLength": 1,
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "$ref": "#/$defs/CodeFact"
+              }
+            ]
           },
           "maxItems": 60,
           "title": "Facts",
@@ -873,7 +920,7 @@
             "minLength": 1,
             "type": "string"
           },
-          "maxItems": 20,
+          "maxItems": 80,
           "title": "Workflows",
           "type": "array"
         }
@@ -935,9 +982,16 @@
         "facts": {
           "default": [],
           "items": {
-            "maxLength": 300,
-            "minLength": 1,
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "$ref": "#/$defs/CodeFact"
+              }
+            ]
           },
           "maxItems": 60,
           "title": "Facts",

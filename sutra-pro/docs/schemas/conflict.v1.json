@@ -203,7 +203,7 @@
         },
         "type": "object"
       },
-      "maxItems": 20,
+      "maxItems": 80,
       "title": "Adaptation Final",
       "type": "array"
     },
@@ -375,7 +375,7 @@
         },
         "type": "object"
       },
-      "maxItems": 20,
+      "maxItems": 80,
       "title": "Priority Final",
       "type": "array"
     },
@@ -385,7 +385,7 @@
         "maxLength": 200,
         "type": "string"
       },
-      "maxItems": 20,
+      "maxItems": 80,
       "title": "Registered",
       "type": "array"
     },
@@ -480,7 +480,7 @@
         },
         "type": "object"
       },
-      "maxItems": 20,
+      "maxItems": 80,
       "title": "Ruled Wfs",
       "type": "array"
     },

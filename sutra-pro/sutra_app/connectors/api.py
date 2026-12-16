@@ -15,7 +15,7 @@ a `ConnectorError` follows its kind: cli_missing, auth and unavailable 503, quot
 Routes (GET unless noted): status, models, policy (GET, PUT), `{provider}/test` (POST), `codex/sign-in` (POST), `codex/sign-in/{id}`
 (GET, DELETE), `sessions/{session_id}/provider` (PUT), tools, mediated (GET), `mediated/refresh` (POST), `workdir` (GET open; PUT and
 DELETE behind the guard: the one folder of the owner's files a chat may read, read-only, GAP3-workdir; the answer is `{path, usable, problem,
-preview}`, the preview being the folder's top-level names only) and `setup` (GET), `setup/{provider}/install` (POST), `setup/jobs/{id}` (GET, DELETE) (D638: the guided install of a model CLI, cli_setup.py), and `{provider}/path` (PUT,
+preview}`, the preview being the folder's top-level names only) and `setup` (GET), `setup/{provider}/install` (POST), `setup/jobs/{id}` (GET, DELETE) (D685: the guided install of a model CLI, cli_setup.py), and `{provider}/path` (PUT,
 GAP-providers: the CLI file the owner chose in Settings, `{"path": "/full/path/to/claude"}` or `{"path": null}` to forget it; checked
 and stored by bins.py, followed at once by the running router through discover.use_cli; answers `{provider, path, installed, signed_in,
 detail}`; a path that cannot be the command is the 422 envelope with the reason).
@@ -251,7 +251,7 @@ def build_api_router(*, router: Router, write_guard: Callable[..., Any], mediate
     def get_mediated() -> dict:
         return mediated_connectors().snapshot()
 
-    @api.get("/setup", summary="Is a model installed and signed in, and how Sutra Pro could install one (D638)")
+    @api.get("/setup", summary="Is a model installed and signed in, and how Sutra Pro could install one (D685)")
     def get_setup(refresh: bool = False) -> dict:
         return setup().status(refresh=refresh)
 

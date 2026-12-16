@@ -1,4 +1,4 @@
-"""Guided setup of a model CLI: download it, install it, point Sutra Pro at it, sign in, check it answers (D638, amends D34).
+"""Guided setup of a model CLI: download it, install it, point Sutra Pro at it, sign in, check it answers (D685, amends D34).
 
 A Mac with neither the Claude Code nor the Codex command-line tool cannot run a chat ("No model is available"). This module is what the
 Settings group "Set up a model" drives, so the owner never has to open Terminal:

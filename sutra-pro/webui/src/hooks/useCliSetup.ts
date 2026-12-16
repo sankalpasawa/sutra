@@ -1,4 +1,4 @@
-/** The Set-up-a-model group's state (D638): ONE read of GET /api/connectors/setup, repeated every POLL_MS while any install runs, so the page shows what
+/** The Set-up-a-model group's state (D685): ONE read of GET /api/connectors/setup, repeated every POLL_MS while any install runs, so the page shows what
  *  the server's jobs are doing even for an install this page did not start (another window, a reload), and the pills flip as soon as a step has
  *  finished. When the last running job ends the CLIs are asked once more (refresh), so "Ready" is what they said, not what the job claimed. */
 import { useCallback, useEffect, useRef, useState } from 'react'

@@ -156,7 +156,8 @@ def test_every_problem_of_a_draft_is_reported_at_its_own_place():
     ({"statement": "s" * 601}, "statement", "string_too_long"),
     ({"standards": ["s"] * 31}, "standards", "too_long"),
     ({"rules": [""]}, "rules.0", "string_too_short"),
-    ({"facts": ["f" * 301]}, "facts.0", "string_too_long"),
+    ({"facts": ["f" * 301]}, "facts.0.constrained-str", "string_too_long"),      # D666: a fact is a string or code's CodeFact
+    ({"facts": [{"fact": "f", "kind": "host", "extra": 1}]}, "facts.0.CodeFact.extra", "extra_forbidden"),
     ({"core": [1] * 7}, "core.0", "bool_type"),
     ({"colour": "red"}, "colour", "extra_forbidden"),
     ({"kind": "doc"}, "kind", "literal_error"),

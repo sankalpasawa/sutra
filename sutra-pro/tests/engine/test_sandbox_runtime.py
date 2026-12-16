@@ -342,7 +342,8 @@ def test_override_warns_once_per_launch(j2, live, monkeypatch, tmp_path, caplog)
     """AC-15: J2_SANDBOX=1 and J2_SANDBOX_CMD = a fake srt: one real run, exactly one WARNING naming it, and the fake ran."""
     fake = live / "fake-srt"
     fake.write_text(f"#!{sys.executable}\nimport shlex, subprocess, sys\na = sys.argv[1:]\nopen(sys.argv[0] + '.ran', 'w').write('1')\n"
-                    "sys.exit(subprocess.run(shlex.split(a[a.index('-c') + 1])).returncode)\n")
+                    "import os\nsys.exit(subprocess.run(['/bin/sh', '-c', a[a.index('-c') + 1]], "
+                    "env={**os.environ, 'PATH': os.pathsep.join(filter(None, [os.environ.get('PATH'), os.defpath]))}).returncode)\n")      # as srt: a shell with a PATH runs -c (P192's `env TMPDIR=`)
     fake.chmod(0o755)
     monkeypatch.setenv("J2_SANDBOX", "1")
     monkeypatch.setenv("J2_SANDBOX_CMD", str(fake))

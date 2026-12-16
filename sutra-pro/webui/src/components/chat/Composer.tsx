@@ -236,7 +236,6 @@ export function Composer(props: ComposerProps): ReactElement {
           className="lc-area"
           rows={1}
           value={text}
-          maxLength={maxChars}
           onChange={onText}
           onKeyDown={onKey}
           placeholder={placeholder}

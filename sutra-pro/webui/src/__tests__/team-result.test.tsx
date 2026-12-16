@@ -424,6 +424,6 @@ describe('the tab is in the address', () => {
     expect(where()).toBe('/team/web-design?tab=result')
     await waitFor(() => expect(screen.getByRole('tab', { name: 'Result' })).toHaveAttribute('aria-selected', 'true'))
     expect(screen.getByRole('tab', { name: 'Files' })).toHaveAttribute('aria-selected', 'false')
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Result', 'Files', 'How it was made'])
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Result', 'Files', 'How it was made', 'Map'])
   })
 })

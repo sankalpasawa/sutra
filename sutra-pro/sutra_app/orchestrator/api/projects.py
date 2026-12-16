@@ -35,6 +35,7 @@ from sutra_app import oslayer
 from sutra_app.engine.spec import DEPT_ID_RE
 from sutra_app.orchestrator.api.deps import RedactedJSONResponse, require_token, services_of
 from sutra_app.orchestrator.db import run_blocking
+from sutra_app.orchestrator.direct_turns import MAX_TEXT
 from sutra_app.orchestrator.errors import AlreadyDecided, AppError, NotFound
 from sutra_app.orchestrator.ids import ORG_SESSION_ID, IdFactory
 from sutra_app.orchestrator.killswitch import REASON_MAX, NodeControl
@@ -71,7 +72,7 @@ class StartBody(BaseModel):
 
     model_config = ConfigDict(extra="forbid", strict=True)
     client_id: str = Field(pattern=r"^[A-Za-z0-9_-]{8,64}$")
-    text: str = Field(min_length=1, max_length=8000)
+    text: str = Field(min_length=1, max_length=MAX_TEXT)      # D638: a first request as long as a message (was 8000)
     budget: int | None = Field(None, ge=1, le=100_000)
     # D516: the Budget chip's dollars (API price) for THIS request, the same field and the same limits as `ChatPost.usd_budget` (D423) and
     # `POST /api/say`. Absent or None: the team's own budget, exactly as before.

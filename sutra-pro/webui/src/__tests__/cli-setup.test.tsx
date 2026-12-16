@@ -1,4 +1,4 @@
-/** The guided install of a model CLI (D638): the question the shell asks when a chat has no model (`CliSetupGate`) and the Settings group that does
+/** The guided install of a model CLI (D685): the question the shell asks when a chat has no model (`CliSetupGate`) and the Settings group that does
  *  the install (`SetupGroup`), against the live harness (exact `METHOD url` keys; a call outside the table fails the test). */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'

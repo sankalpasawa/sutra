@@ -325,7 +325,8 @@ def test_the_probe_reads_ready_from_a_provisioned_user_with_a_saved_password(exe
     run = FakeSrtWin((0, json.dumps(STATUS_READY), ""))
     got = winsandbox.probe(exe, runner=run)
     assert (got.state, got.reason, got.setup_possible) == (winsandbox.READY, "the sandbox user is set up", False)
-    assert run.calls == [[str(exe), "user", "status"]]
+    assert run.calls[0] == [str(exe), "user", "status"] and run.calls[1][1:5] == ["wfp", "verify", "--allow-loopback", "--target"], "then the loopback mode is compared (D680)"
+    assert len(run.calls) == 2
 
 
 @pytest.mark.parametrize("status, reason", [(STATUS_NO_USER, "the sandbox user is not set up on this PC"),
@@ -362,7 +363,8 @@ def test_the_probe_tries_the_dispatch_argument_when_plain_srt_win_does_not_answe
     run = FakeSrtWin((2, "", "unknown command: user"), (0, json.dumps(STATUS_READY), ""))
     got = winsandbox.probe(exe, runner=run)
     assert got.state == winsandbox.READY and got.facts["form"] == ["--srt-win"]
-    assert run.calls == [[str(exe), "user", "status"], [str(exe), "--srt-win", "user", "status"]]
+    assert run.calls[:2] == [[str(exe), "user", "status"], [str(exe), "--srt-win", "user", "status"]]
+    assert run.calls[2][1:6] == ["--srt-win", *["wfp", "verify", "--allow-loopback", "--target"]], "the loopback check goes the same way"
 
 
 def test_the_probe_is_kept_for_thirty_seconds_and_a_forced_check_asks_again(exe):
@@ -373,7 +375,7 @@ def test_the_probe_is_kept_for_thirty_seconds_and_a_forced_check_asks_again(exe)
     now[0] = 129.0
     assert winsandbox.probe(exe, runner=run, clock=clock).state == winsandbox.NEEDS_SETUP and len(run.calls) == 1
     now[0] = 131.0
-    assert winsandbox.probe(exe, runner=run, clock=clock).state == winsandbox.READY and len(run.calls) == 2
+    assert winsandbox.probe(exe, runner=run, clock=clock).state == winsandbox.READY and len(run.calls) == 3      # and the loopback check, once
     run.answers = [(0, json.dumps(STATUS_NO_USER), "")]
     assert winsandbox.probe(exe, runner=run, clock=clock).state == winsandbox.READY
     assert winsandbox.probe(exe, runner=run, clock=clock, force=True).state == winsandbox.NEEDS_SETUP
@@ -721,7 +723,7 @@ def test_the_setup_command_is_the_bundled_srt_s_windows_install_with_the_app_as_
     monkeypatch.setattr(llm, "bundled_srt", lambda environ=None: ([r"C:\Sutra Pro\Sutra Pro.exe", r"C:\srt\srt.mjs"], None, "x"))
     monkeypatch.setenv("SUTRA_ELECTRON_NODE", r"C:\Sutra Pro\Sutra Pro.exe")
     argv, env = llm.sandbox_setup_command()
-    assert argv == [r"C:\Sutra Pro\Sutra Pro.exe", r"C:\srt\srt.mjs", "windows-install"] and env["ELECTRON_RUN_AS_NODE"] == "1"
+    assert argv == [r"C:\Sutra Pro\Sutra Pro.exe", r"C:\srt\srt.mjs", "windows-install", "--allow-loopback", "--force"] and env["ELECTRON_RUN_AS_NODE"] == "1"
     monkeypatch.setattr(llm, "bundled_srt", lambda environ=None: ([], "the bundled sandbox runtime is missing at C:\\srt", ""))
     assert llm.sandbox_setup_command() == "the bundled sandbox runtime is missing at C:\\srt"
 
@@ -759,3 +761,79 @@ def test_what_an_ending_means_is_kept_before_the_ending_is_shown():
     setup.start(["x"], {}, lambda outcome: seen.append((outcome.phase, setup.snapshot()["phase"])))
     setup.wait(10)
     assert seen == [("cancelled", "running")] and setup.snapshot()["phase"] == "cancelled"
+
+
+MISMATCH = json.dumps({"allow_loopback": True, "allow_loopback_mismatch": True, "egress_probe": "not-run",
+                       "hint": "the network fence on this machine does not match this session's loopback mode (installed: closed; configured: open)",
+                       "target": "127.0.0.1:1747"})      # what srt-win printed on the owner's PC on 15 Dec 2026, exit 19
+
+
+def test_a_sandbox_set_up_with_loopback_closed_needs_its_setup_once_more(exe):
+    """D680: P160 asks loopback open for a test rerun; a PC set up before (loopback closed) refuses every rerun. The probe says so, and setup is offered."""
+    run = FakeSrtWin((0, json.dumps(STATUS_READY), ""), (19, MISMATCH + "\n", "srt-win: error: wfp verify: ..."))
+    got = winsandbox.probe(exe, runner=run)
+    assert (got.state, got.setup_possible, got.facts["loopback_mismatch"]) == (winsandbox.NEEDS_SETUP, True, True)
+    assert "set up before a test rerun could open a server" in got.reason and "installed: closed; configured: open" in got.reason
+
+
+def test_a_matching_or_slow_loopback_check_leaves_the_sandbox_ready_and_is_made_once(exe, tmp_path):
+    import subprocess
+    run = FakeSrtWin((0, json.dumps(STATUS_READY), ""), subprocess.TimeoutExpired("srt-win", 15))      # past the comparison: it went on to probe
+    assert winsandbox.probe(exe, runner=run).state == winsandbox.READY
+    calls = len(run.calls)
+    run.answers = [(0, json.dumps(STATUS_READY), "")]
+    assert winsandbox.probe(exe, runner=run, force=True).state == winsandbox.READY and len(run.calls) == calls + 1, "the match is remembered"
+    other = tmp_path / "x" / "srt-win.exe"
+    other.parent.mkdir()
+    other.write_bytes(b"MZ")
+    run2 = FakeSrtWin((0, json.dumps(STATUS_READY), ""), (3, '{"allow_loopback": true}', ""))      # another exit: not a mismatch
+    assert winsandbox.probe(other, runner=run2).state == winsandbox.READY
+
+
+def test_srt_s_loopback_refusal_is_the_sandbox_not_starting_not_a_failed_test():
+    """D680: what every test rerun on the owner's PC printed on 15 Dec 2026, exit 1: the program never ran."""
+    line = ("Error: WFP filters under sublayer (default) do not match network.allowLocalBinding (installed: loopback closed; configured: open). "
+            "Re-run the install for this configuration (one UAC prompt):")
+    why = winsandbox.launch_failure(1, line + "\n  npx @anthropic-ai/sandbox-runtime windows-install --allow-loopback --force\n")
+    assert why.startswith("the sandbox could not start: the sandbox was set up before a test rerun could open a server on this PC")
+
+
+PROFILE_CURRENT = {"state": "current", "same_profile": True, "exclusions": ["\\\\?\\C:\\Users\\me\\.ssh"], "unprotected": [], "not_granted": [],
+                   "unverifiable": [], "inclusions": ["\\\\?\\C:\\Users\\me\\AppData\\Roaming\\npm"]}
+
+
+def test_a_guarded_profile_drops_the_denial_of_the_home_folder_and_keeps_the_rest(tmp_path):
+    """D681: srt's own profile grant keeps the sandbox account out of the profile; denying `~` again walked the whole profile on every launch."""
+    home = tmp_path / "home"
+    (home / "AppData").mkdir(parents=True)
+    settings = {"filesystem": {"denyRead": ["~", str(tmp_path / "secret")], "allowRead": [str(tmp_path / "app")], "allowWrite": [], "denyWrite": []}}
+    guarded = winsandbox.translate_policy(settings, reads=["C:\\py"], home=str(home), home_guarded=True)["filesystem"]
+    assert guarded["denyRead"] == [str(tmp_path / "secret")] and "C:\\py" in guarded["allowRead"]
+    alone = winsandbox.translate_policy({"filesystem": {"denyRead": ["~"], "allowRead": ["app"]}}, reads=["C:\\py", "side.json"], home=str(home),
+                                        home_guarded=True)["filesystem"]
+    assert alone["denyRead"] == [] and alone["allowRead"] == ["app", "C:\\py", "side.json"], "the wrapper's own files are still granted with no denial left"
+    old = winsandbox.translate_policy(settings, reads=["C:\\py"], home=str(home))["filesystem"]
+    assert str(home / "AppData") in old["denyRead"], "without the guard, the denial of `~` is what is inside it, as before"
+
+
+@pytest.mark.parametrize("doc, guarded", [
+    (PROFILE_CURRENT, True),
+    ({**PROFILE_CURRENT, "state": "stale"}, False),
+    ({**PROFILE_CURRENT, "unprotected": ["x"]}, False),
+    ({**PROFILE_CURRENT, "exclusions": []}, False),
+    ({**PROFILE_CURRENT, "same_profile": False}, False),
+])
+def test_the_profile_counts_as_guarded_only_when_srt_says_its_grant_is_current_and_whole(exe, doc, guarded):
+    assert winsandbox.profile_guarded(exe, runner=FakeSrtWin((0, json.dumps(doc), ""))) is guarded
+
+
+def test_no_answer_about_the_profile_keeps_the_old_denial_and_is_asked_again_later(exe):
+    import subprocess
+    now = [0.0]
+    run = FakeSrtWin(subprocess.TimeoutExpired("srt-win", 15))
+    assert winsandbox.profile_guarded(exe, runner=run, clock=lambda: now[0]) is False
+    run.answers = [(0, json.dumps(PROFILE_CURRENT), "")]
+    assert winsandbox.profile_guarded(exe, runner=run, clock=lambda: now[0]) is False, "kept for PROFILE_TTL"
+    now[0] = winsandbox.PROFILE_TTL + 1
+    assert winsandbox.profile_guarded(exe, runner=run, clock=lambda: now[0]) is True
+    assert winsandbox.profile_guarded(None) is False

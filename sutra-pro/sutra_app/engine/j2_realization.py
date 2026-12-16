@@ -949,6 +949,31 @@ def placement_task(goal, plan, items, routes=None, stages=None):
             f"Reply format:\n{PLACE_FMT}")
 
 
+def wire_inputs(plan, scores):
+    """P171 (D651): for each workflow whose weakest check is "inputs", every other workflow of this plan that the judge's missing
+    text names by its exact name, and that is not in its inputs_from yet, is added there, unless that workflow reads from it
+    already (no loop). Only the plan's own names are read, never a word list. Returns the names whose inputs_from changed."""
+    wfs = {w["name"]: w for w in lst(plan.get("workflows")) if isinstance(w, dict) and isinstance(w.get("name"), str) and w["name"]}
+
+    def reads(n, seen):
+        for d in lst((wfs.get(n) or {}).get("inputs_from")):
+            if d not in seen:
+                seen.add(d)
+                reads(d, seen)
+        return seen
+    wired = []
+    for n, sc in scores.items():
+        if (sc or {}).get("weakest") != "inputs" or n not in wfs:
+            continue
+        text, have = " ".join(str(m) for m in sc.get("missing") or []), set(lst(wfs[n].get("inputs_from")))
+        add = [m for m in wfs if m != n and m not in have and n not in reads(m, set())
+               and re.search(r"(?<![\w-])" + re.escape(m) + r"(?![\w-])", text)]
+        if add:
+            wfs[n]["inputs_from"] = [*lst(wfs[n].get("inputs_from")), *add]
+            wired.append(n)
+    return wired
+
+
 def improve_task(goal, plan, low):
     """A change's improvement round: only the workflows in low ({name: the judge's settled result}) are rewritten."""
     lines = [f"- {n}: score {s['score']:.2f}, weakest {s['weakest']}; missing: " + ("; ".join(s["missing"]) or "-")
@@ -1017,6 +1042,8 @@ def judge_task(goal, plan, spec, revised, change=None):
                 "for it (charter numbers); judge it as written now. G0 asks whether those items are its job at all:\n"
                 + json.dumps(change))
     return (f"{charter_block(goal, change is not None)}\n\n"
+            + (f"REQUESTER'S BRIEF (what the charter's items point back to; never ask for what it says):\n{goal['requester_brief']}\n\n"
+               if goal.get("requester_brief") else "") +      # P183 (D667)
             f"THE PLAN:\n{json.dumps(plan, ensure_ascii=False)}\n\n"
             f"{real_run_text(goal)}"      # P113 (D596)
             f"QUESTIONS, per workflow (answer every id):\n{json.dumps(qs, ensure_ascii=False)}{rev}"
@@ -1034,7 +1061,7 @@ class Session:
         t0 = time.time()
         purpose = "change" if llm.current_tag().purpose == "change" else ("plan" if who == "adaptation" else "judge")
         with llm.tagged(role="planner" if who == "adaptation" else "judge", purpose=purpose):      # P7
-            raw = llm.ask(system, user, mock, max_tokens=16000, effort="high", json_mode=True)
+            raw = llm.ask(system, user, mock, max_tokens=32000, effort="high", json_mode=True)      # P182 (D665): was 16000
         dt = time.time() - t0
         self.calls += 1
         self.seconds += dt
@@ -1132,6 +1159,9 @@ def plan_goal(goal, web=True, out_dir=None, log=print, mocks=None, extra="", typ
                           templates=True)      # P152 (D628): the first plan's templates are linted
     rounds = [{"round": 0, "plan": plan, "plan_faults": faults, "changes": []}]
     scores, jf = s.judge(goal, plan, checklist, lambda spec: mocks["judge"](0, plan, spec), types=types, templates=True)      # P152 (D628)
+    if wired := wire_inputs(plan, scores):      # P171 (D651): code wires what the judge named, then it looks again at those
+        log(f"  inputs wired by code: {', '.join(wired)}")
+        scores = {**scores, **s.judge(goal, plan, checklist, lambda spec: mocks["judge"](0, plan, spec), names=wired, types=types, templates=True)[0]}
     rounds[0].update(scores=scores, judge_faults=jf)
     history = {n: [sc["score"]] for n, sc in scores.items()}
     for rnd in range(1, MAX_ROUNDS + 1):
@@ -1152,6 +1182,9 @@ def plan_goal(goal, web=True, out_dir=None, log=print, mocks=None, extra="", typ
         plan = new
         scores, jf = s.judge(goal, plan, checklist, lambda spec: mocks["judge"](rnd, plan, spec), previous, types=types,
                              templates=True)      # P152 (D628)
+        if wired := wire_inputs(plan, scores):      # P171 (D651)
+            log(f"  inputs wired by code: {', '.join(wired)}")
+            scores = {**scores, **s.judge(goal, plan, checklist, lambda spec: mocks["judge"](rnd, plan, spec), names=wired, types=types, templates=True)[0]}
         for n, sc in scores.items():
             history.setdefault(n, []).append(sc["score"])
         rounds.append({"round": rnd, "plan": plan, "plan_faults": faults, "changes": lst(new.get("changes")),

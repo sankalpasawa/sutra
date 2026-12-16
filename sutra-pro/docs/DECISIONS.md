@@ -4848,7 +4848,344 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Tests: new `tests/engine/test_rerun_local_server_d637.py` (the settings; under the bundled srt, a test that serves and fetches on 127.0.0.1 passes); `tests/engine/test_engine_vendor.py` (the patch list).
 - Diagram: band DEPARTMENT RUNTIME; label "a test rerun may open a server on this computer (P160)".
 
-## D638 — Sutra Pro installs Claude Code or Codex for the owner, only after a yes, and asks where a chat would otherwise fail (amends D34)
+## D638 — A message or a first request is never cut: one cap, the store's, and the box says so instead of cutting
+- Sources: the Pulse brief of 11 Dec, 8,289 characters. Sent in the org chat, it was saved as 7,999 characters: the composer's textarea had `maxLength={8000}` (`MAX_MESSAGE_CHARS`), which cut the paste without a word, and `strip()` then dropped the space at the cut. Runs j2-20261211-093718-c583 and j2-20261214-044915-c99f never saw the brief's last lines: use no other file in the keys folder, never copy the key or token into any file, and the hosts the real run may reach (oauth2.googleapis.com, gmail.googleapis.com, slack.com). The composer's own "too long" note could never show, because the box never held more than the cap.
+- Decided:
+  - (1) One cap for a message and a first request: the store's `direct_turns.MAX_TEXT`, 200,000 characters. It applies to `chat_v2.MAX_CHARS`, `ChatPost.text`, `POST /api/projects` `text`, and the pages' mirrors: `chat_composer.js` `MAX_MESSAGE`, React `MAX_MESSAGE_CHARS` and `BRIEF_CHARS`. The drafts keep twice that.
+  - (2) No box cuts what is pasted. `maxLength` is gone from the React composer and `maxlength` from the home box. Over the cap, the composer says "Messages can be up to 200000 characters; this one has N." and sends nothing. The server refuses in the same words.
+  - (3) `DirectIn.text` allows up to twice the cap, so the route's sentence is what the owner reads, not pydantic's generic refusal.
+- Why: Sutra is general purpose (docs/RUN-FIXES.md). A brief is as long as the work needs, and a silent cut is worse than any refusal, because nobody knows what was lost.
+- Not changed:
+  - `GET /context?message=`, still at most 8,000. Nothing sends it a message, and a query string is the wrong place for a long text.
+  - `recipes.REQUEST_MAX` (7,900). It is still under the cap.
+- Tests: `tests/orchestrator/test_api_chat_v2.py` (the cap moved; new: an 8,289-character brief is taken whole); `tests/orchestrator/test_records.py`; `tests/ui/fake_backend.py` and `tests/ui/test_fake_backend.py`; `tests/ui/js/chat_composer.test.js` and `chat_draft.test.js`; `webui/src/__tests__/new-project.test.ts`; `webui/src/__tests__/chat-draft.test.tsx` (new: the box has no maxLength and sends an 8,289-character brief whole).
+- Diagram: band EXPERIENCE; label "a message is never cut; one cap, the store's (D638)".
+
+## D639 — A step is stopped for a secret only when its prompt held a key the owner shared, and then at once
+- Sources: run j2-20261214-061735-8948 (slack-pulse-16) was stopped at 13:22:45 while W-17 (`build_no_secrets_cleanup`) was being built. Its plan quoted one fake Slack token (`xoxb-000000000000-FAKE…`) as test data, and that plan was resent in 3 of the step's prompts (07:50:31, 07:52:30, 07:52:38 UTC). The guard counted 3 rows of a credential shape, reached `SCRUB_LIMIT` (3, D303) and stopped the step. The real token appears in no file of the run. Problem R-5 in docs/RUN-FIXES.md.
+- Decided:
+  - (1) `connectors/egress.file_secrets(paths)`: the secret texts of the key files the owner shared: a file's whole text, and in a JSON file (a service account) each string value that has a credential shape, as it is and as JSON writes it. Read on every call.
+  - (2) `Egress.known`: more secret values for `Egress.check`, beside the app's saved secrets (`redactor`). A hit is logged as `secret-value`, never as the value. The engine host sets it to the key files of the run's real runs (`shared_key_files`: each `secret_files` path, which the engine accepts only when the brief names it).
+  - (3) `budgets.egress_scrubs` counts only rows with `secret-value`, and `SCRUB_LIMIT` is 1: a step that sent a shared key is stopped at once. A text that only has a credential's shape is still logged in `shapes`, but never counted.
+  - (4) The stop's note says which: one of the keys the owner shared (a saved key or a key file named in the brief).
+- Why: a credential's shape cannot tell a real key from a fake one, so any count of shapes either stops projects that test their own secret handling (Pulse, a login, a key store) or needs guesses (word lists, thresholds). The owner's own keys can tell: comparing with them is a fact, and it is stricter for a real leak (the first send, not the third). Two earlier versions were dropped on the owner's rule against hard-coding: a word list of fakes, and a count of different shaped values (3 different fakes still stopped a run).
+- Known gap: a secret the owner never shared (one inside a file a builder read) is logged by shape but does not stop the step. Builders read only what the brief names. If that case is seen, add a question to the owner (ask, do not stop) on top.
+- Not changed: the shapes, the scrub of the app's own chat (replace mode), and the stop ladder.
+- Tests: `tests/connectors/test_egress_shared_keys_d639.py` (new: fakes of any kind and number never stop; a shared key stops at once and is never logged; a service account's private key counts raw or JSON-escaped, its email does not; the key files are the real runs' secret_files; an old row of shapes counts nothing); `tests/orchestrator/test_budget_slices.py`, `tests/orchestrator/test_project_ceiling.py` (the count is of shared secrets).
+- Diagram: band CONNECTOR LAYER; label "only a shared key stops a step, at once (D639)".
+
+## D640 — A real run may use a new folder inside the team's working folder; code makes it, and the planner is told the folder (P161)
+- Sources: in run j2-20261214-061735-8948 the planner gave `build_runner` the real-run folder `/Users/disha/Documents/Sutra Pro/Slack_Pulse_16/pulse_app`. The validator refused it as "not an existing folder", and the runner, the review view, the schedule, the no-secrets check and HANDOFF.md were held behind it for a whole cycle. The team's working folder `.../Slack_Pulse_16` existed and would have passed (P68, D487), but nothing ever told the planner its path. The same refusal appears in 3649, slack-4 and slack-8. Problem R-2 in docs/RUN-FIXES.md.
+- Decided (P161):
+  - (1) `real_run_problems` does not refuse a real run's `folder` as "not an existing folder" when it is the team's working folder (`J2_WORK_FOLDER`) or inside it. `reads` must still exist.
+  - (2) `make_work_folder` makes such a folder, empty, just before the real run (`_real_run_once`) and the dry run (`_dry_run_once`). Checking a plan makes nothing.
+  - (3) The planner's rules name the working folder (`work_folder_rule`, added after REAL_RUN_NET_RULE), and a refusal of a missing folder names it too (`work_folder_hint`).
+- Why: a product that keeps its own state (a digest, a database) needs a folder of its own, and the planner should never have to guess one.
+- Not changed: `/`, the home folder, the repo and the run folder are still refused, and a folder outside the working folder must still exist and be named in the brief. P161 names P80 and P126 in `supersedes`, because it adds a line to text they wrote.
+- Tests: `tests/engine/test_real_run_work_folder_d640.py` (new: accepted and made inside the working folder; refused elsewhere with the folder named; the planner told; the run folder still refused); `tests/engine/test_engine_vendor.py` (P161).
+- Diagram: band DEPARTMENT RUNTIME; label "a real run's folder may be new, inside the working folder (D640)".
+
+## D641 — A real run and its dry run get their own time limit, not the AI call's (P162)
+- Sources: run j2-20261201-061907-2f03 read 1 of 5 mailboxes in its real run (487 s): three mailboxes stopped at their own time limit, which the build had squeezed under the 600 s the real run was given. That 600 s was `builder_timeout()`, the limit of one AI call. slack-4's 30-day dry run was stopped at 1800 s. Problem R-6 in docs/RUN-FIXES.md.
+- Decided (P162): `real_run_timeout(rr)` is the plan's `real_run.timeout` in seconds when it is a positive number, else `J2_REAL_RUN_TIMEOUT`, else 3600 (0 = no limit). `_real_run_once` and `_dry_run_once` use it. The planner is told it may set `timeout` (REAL_RUN_TIME_RULE).
+- Why: a first read of a month of real data is a different job from one model call. A fixed limit sized for one call cuts real work.
+- Not changed: the AI call's own limit, `builder_timeout()`, and the install's limit.
+- Tests: `tests/engine/test_real_run_timeout_d641.py` (new); `tests/engine/test_engine_vendor.py` (P162); `tests/engine/test_engine_patches.py` (the rules' order: P161's and P162's lines after REAL_RUN_NET_RULE).
+- Diagram: band DEPARTMENT RUNTIME; label "a real run has its own time limit (D641)".
+
+## D642 — A python command with no environment runs with the engine's interpreter, never the first python3 on PATH (P163)
+- Sources: in run j2-20261214-044915-c99f a bare `python3` in the sandbox was macOS's 3.9, while builders are told they get 3.11 (j2.py `Built programs run with Python 3.11`). In run j2-20261214-061735-8948 W-9's test failed in the sandbox with "No module named 'pytest'". Problem R-19 in docs/RUN-FIXES.md.
+- Decided (P163): `form_python_env(program)`: when a folder has no environment of its own (no requirements.txt) and its command's python is not one the engine accepts (`j2_runenv.is_interpreter`: a bare `python3` that PATH resolves to macOS's 3.9), the command runs with the interpreter environments are made with (`j2_runenv.interpreter()`: J2_RUN_PYTHON, else a python3.13 to 3.11 on PATH, else the engine's own), and the sandbox may read its base and every link on the way to it (D636). The test rerun swaps it into the command it runs; the real run swaps it into `argv0` only, so its receipt, evidence and messages keep the planned command.
+- Why: the Python a test passes on must be the Python it was written for. One that differs only by what PATH finds first fails good code.
+- Not changed: a folder with a requirements.txt (its environment's python, as before); a command that is not python; no interpreter found (the command runs as written).
+- Tests: `tests/engine/test_form_python_d642.py` (new: the swap; nothing found; a rerun with /usr/bin first on PATH, plainly and in the real srt); `tests/engine/test_engine_vendor.py` (P163).
+- Diagram: band DEPARTMENT RUNTIME; label "no bare python3: the engine's interpreter (D642)".
+
+## D643 — A refused workflow goes back to Adaptation, even when its items are covered elsewhere (P164)
+- Sources: run j2-20261214-061735-8948 at 12:59:57. The validator registered W-15 and W-16 and refused build_runner ("real_run folder ... is not an existing folder"). Because other rows also covered build_runner's items, no item was uncovered, so P108 (D595) sent the message to @Coordination, which cannot change a proposal. Nothing fixed it for 15 minutes; Audit then failed the cycle and the budget ran low. Problem R-9 in docs/RUN-FIXES.md.
+- Decided (P164): in `_agree`, when the validator registers some workflows and refuses others for a fault Adaptation can fix (`_fixable_refusals`: every rule outside the engine's own `NOT_EDITABLE` table, read through `rule_root` as P108 reads it), the message goes to Adaptation, with a propose handoff: "The validator rejected: ... Propose the rejected workflow(s) again, fixed for that reason; the rest of the plan is registered." A scope or money decision (Priority's refusal or cut, the budget, the price) and a row held behind another are not sent back. A repeated refusal still stops the cycle (P22), and a change plan (`planning`, its own resend) is as before.
+- Why: a refusal names a fault only the proposer can fix. Sending it to an agent that cannot fix it costs a cycle.
+- Not changed: nothing refused, or only scope refusals, Coordination schedules as before; a refusal that needs the Requester is still asked first (P52).
+- Tests: `tests/engine/test_refusal_routing_d643.py` (new: a fault goes back; Priority's cut does not; nothing refused schedules); `tests/engine/test_pulse_blockers.py` (two P108 tests amended: a covered item's refused row with a fixable fault now goes back to Adaptation); `tests/engine/test_engine_vendor.py` (P164).
+- Diagram: band ORCHESTRATION; label "a refusal goes back to the proposer (D643)".
+
+## D644 — The done message says "ready" only when nothing required is open (P165)
+- Sources: runs j2-20261127-052007-b13e, j2-20261127-082919-8be2 and j2-20261201-061907-2f03 ended "Done with open items: W-n's real run did not pass", and Identity still told the Requester "Your pulse application is ready." The outcome was right; the message was not. Problem R-20 in docs/RUN-FIXES.md.
+- Decided (P165): when Identity wrote no done message of its own, `_goal_done` posts `_ready_or_open()`: the form's "ready" only when no required real run, blocked stage or open done-when item is left; else "The <noun> is not finished yet. Still open: ...".
+- Why: the Requester acts on that message. "Ready" for a product that did not work misleads more than any wording fault.
+- Not changed: a message Identity wrote; the outcome line.
+- Tests: `tests/engine/test_done_message_d644.py` (new); `tests/engine/test_engine_vendor.py` (P165).
+- Diagram: band EXPERIENCE; label "never 'ready' with a required part open (D644)".
+
+## D645 — What the Requester reads at a limit names the run's own product, never "the site" for an app (P166)
+- Sources: run j2-20261214-061735-8948, the budget question at 13:16:03 about the Pulse application: "Leave out ...: you get the site without them" and "Finish as it is: you get the site as it is now". Problem R-14 in docs/RUN-FIXES.md.
+- Decided (P166): the limit options (`dw`), the finish-as-is message, the core-items reason, the cycle and credit limit reasons and Identity's decision limit use the form's noun through `_noun()`, as documents already did; before a form is chosen it is "work" (a limit can come before the form: `test_batch_6` P85).
+- Why: Sutra builds any product. A question about money and scope must name the product being built.
+- Not changed: a website run, whose noun is "site", reads as before. Other "site" words, in prompts and internal notes, are left for later (RUN-FIXES R-15, R-16).
+- Tests: `tests/engine/test_product_words_d645.py` (new); `tests/engine/test_engine_vendor.py` (P166).
+- Diagram: band EXPERIENCE; label "a limit names the product, not 'the site' (D645)".
+
+## D646 — The realization plan's rule for outputs and checks comes from the run's own form (P167)
+- Sources: every realization run's planner was told "outputs: index.html when it builds part of the site" and to use the document check types heading-present and section-not-empty, which the agent form refuses. It was never told test-passed, the check that proves code. Problem R-15 in docs/RUN-FIXES.md.
+- Decided (P167): `_real_outputs_rule()`. For a folder form (an app, an agent, a script): the files each workflow writes in the folder, checked with the form's own check types (`self.out['check_types']`), code proved by test-passed on a test it writes, a document by file-exists and facts-present. For a page or a document run: the old text.
+- Why: a rule copied from websites makes the planner write checks its own validator refuses, which costs rounds.
+- Not changed: the page and document runs' text.
+- Tests: `tests/engine/test_plan_outputs_rule_d646.py` (new); `tests/engine/test_engine_vendor.py` (P167).
+- Diagram: band ORCHESTRATION; label "the plan's checks come from the run's form (D646)".
+
+## D647 — A real run runs once its own workflow passes, and a real run that fails gets the fix round (P168)
+- Sources: in run j2-20261214-061735-8948 and earlier Pulse runs the real run ran only when every other item was workable (`_identity_audit`: `if not held`), so one unrelated failing item (the schedule file, the review view) meant it never ran; and a real run that ran and failed ended the run "Done with open items" with no fix round. Problems R-3 and R-4 in docs/RUN-FIXES.md.
+- Decided (P168): (1) `_identity_audit` calls `_real_run_next` whatever else is held: a done workflow whose own checks pass runs its real run now, unless an item it checks has a check of its own (a test, a file) that fails in the latest audit (`_own_checks_failing`: the real run never goes before its program's own test passes, P54, FR-65; found by the review of the first version). (2) `_real_run_once` sets `real_run_recheck` when the command ran. (3) `_goal_done`, after the real runs and their follow-ups, sends a run whose items still fail back to `_identity_audit` once, so a failed real run goes to the normal fix round (Adaptation revises the workflow; its replacement, a new id, runs its own real run).
+- Why: a live product is the goal; a real run is the evidence. Holding it behind unrelated items, or ending on its first failure, stops Sutra where a plain Claude session would fix and run again.
+- Bounds: the repeat stop (P22, the same failure twice), the cycle and budget limits, and the Requester's "finish as it is" (which ends the run directly) still stop it. A real run that never started (no sandbox, refused) is as before: code cannot fix it.
+- Tests: `tests/engine/test_engine_patches.py`, `tests/engine/test_run_blockers.py` (tests that pinned "a failed real run ends the run or the stage" now pin the fix round, and the naming of the failed run when the run is finished as it is); `tests/engine/test_engine_vendor.py` (P168).
+- Diagram: band DEPARTMENT RUNTIME; label "a failed real run gets a fix round, and runs early (D647)".
+
+## D648 — The answer to the send question is kept as a receipt (P169)
+- Sources: the send answer lived only in memory (`send_answers`), so a run resumed after the app restarted asked again, while the read answer was already a receipt row. Problem R-21 in docs/RUN-FIXES.md.
+- Decided (P169): `_send_answer` writes a `send_approval` row (workflow, build, answer) to receipts.jsonl; `_send_held` reads it through `_send_said` when memory has none. It holds for that build only: a changed build is asked again. Decide for me still never answers it (P69).
+- Also: with D647 the real run, and so its read and send questions, comes as soon as its workflow passes, not at the very end.
+- Tests: `tests/engine/test_send_answer_kept_d648.py` (new); `tests/engine/test_engine_vendor.py` (P169).
+- Diagram: band EXPERIENCE; label "the send answer is kept, per build (D648)".
+
+## D649 — A step's builder keeps the shell and the web inside a ready sandbox
+- Sources: a project step's builder got only Read, Write, Edit, Glob and Grep (`orchestrator/builder_rights.py`: "Bash never in version 1"), while its prompt says "run the test". Every product type's builder asks for Bash, WebSearch and WebFetch (`artifacts/types.json`). An ordinary run already kept them with the sandbox on and ready (D604). Problems R-1 and R-13 in docs/RUN-FIXES.md. Approved by the owner (Batch C), 2026-12-14.
+- Decided: the router (`Router.tools_for`) gives a step's builder J2's whole list when the grant's sandbox is on and ready, as for any run: the Claude program's own sandbox then keeps writes in the step's folder, fences reads (home folder and the app's stores denied) and fails closed when it cannot start. Without a ready sandbox the rights table's file tools, as before. The grant line says "own folder; shell and web sandboxed".
+- Not changed: the dollar cap of a step's builder call; tier 4 (GitHub read) still travels the tool-profile path.
+- Tests: `tests/connectors/test_node_sandbox_tools_d649.py` (new); `tests/connectors/test_node_builder_tools.py`, `tests/orchestrator/test_grants.py` (the grant words).
+- Diagram: band CONNECTOR LAYER; label "a step's builder runs commands inside the sandbox (D649)".
+
+## D650 — Builders read copies of the input files the brief names (P170)
+- Sources: builders could not read the input paths the brief names (`~/pulse-inputs/*.csv`), so they built against guesses. Problem R-24 in docs/RUN-FIXES.md. Approved by the owner (Batch C), 2026-12-14.
+- Decided (P170): `_input_copies` makes the run's `inputs/` folder once: copies of the files the brief names (`named_paths`), and of a named folder's files, never the team's working folder, the run folder, the home folder or `/`, within J2_AGENT_MAX_FILES and J2_AGENT_MAX_BYTES. A file that holds a credential shape (the egress scan) is never copied, so a key file stays out. The folder is the builder grant's `extra`, and the builder is told it is there; its program still reads the real paths.
+- Not changed: asking the Requester from a builder (the other half of R-24) is left for later.
+- Tests: `tests/engine/test_input_copies_d650.py` (new); `tests/engine/test_engine_vendor.py` (P170).
+- Diagram: band DEPARTMENT RUNTIME; label "builders read copies of the brief's inputs (D650)".
+- Amended the same day (run j2-20261214-111441-e754): a named folder's files are no longer copied, only files the brief names one by one. The brief named ~/keys and ~/Library/LaunchAgents as places; the first version copied ~/keys/fake_secret.txt (no credential shape, so the scan let it through) and three Google plists.
+
+## D651 — Code wires an input the judge names by a workflow's name (P171)
+- Sources: in run j2-20261214-061735-8948 the judge held `build_email_tracker` at 0.60, weakest "inputs": "operating_design and build_sample_data are not in inputs_from". Both were workflows of the plan; the gap was wiring code could fix, and the held workflow held its dependents. Problem R-8 in docs/RUN-FIXES.md.
+- Decided (P171): `j2_realization.wire_inputs`: for a workflow whose weakest check is inputs, every other workflow of the plan that the judge's missing text names by its exact name, and that is not in its inputs_from, is added, unless it already reads from this one (no loop). The judge then scores those workflows again, after the first judgement and after each revision round. Only the plan's own names are read.
+- Not changed: the gate (0.80) and the near-gate second look; a gap that is not a named workflow still goes to Adaptation's revision.
+- Tests: `tests/engine/test_judge_wires_inputs_d651.py` (new); `tests/engine/test_engine_vendor.py` (P171).
+- Diagram: band ORCHESTRATION; label "code wires an input the judge names (D651)".
+
+## D652 — Builders are told where the finished output lands in the team's working folder (P172, R-27)
+- Date: 2026-12-14
+- Problem: the working folders of Pulse 13 to 17 stayed empty, and HANDOFF.md and the schedule files pointed into the run folder.
+- Found (amended the same day, run j2-20261214-111441-e754): the copy already exists. The host's export (`engine/host/export.py`, D428) copies a run's deliverables into the team's folder when the run ends done or done with open items ("Saved to …/Pulse_slack_18: 59 files"). Pulse 13 to 17 never ended done, so nothing was exported. A first version of P172 copied the folder from the engine too; it was removed, because the export never touches a file it did not write (its manifest) and would have refused every file the engine had copied first.
+- Decided (P172): builders are told the place (J2_WORK_FOLDER/<output folder name>), so docs, schedule files and HANDOFF name paths there. The engine copies nothing.
+
+## D653 — The charter's format states the done-when item limit (P173, R-28)
+- Date: 2026-12-14
+- Problem: run j2-20261214-111441-e754: Identity wrote item 18 (HANDOFF's seven points) longer than MAX_ITEM_CHARS (600). Code cut it after "expired or…", so points 6 and 7 were lost and the judge held the HANDOFF workflow (0.64, inputs). Identity was never told the limit.
+- Decided (P173): CHARTER_FMT and OPEN_CHARTER_FMT say each item is at most MAX_ITEM_CHARS characters and a longer one is split into several items. The number is the library's own limit, read, not repeated. Code's cut (P119) stays the last resort.
+
+## D654 — A dry run's command names the copy of the folder (P174, R-30)
+- Date: 2026-12-14
+- Problem: run j2-20261214-111441-e754, W-22: the dry run copied the real run's folder to dry_run/W-22/work and ran there, but kept the command as planned: `--home '<the real folder>'`. The program wrote to the real folder, and the sandbox refused it (PermissionError). The builder cannot fix it: the command is right for the real run.
+- Decided (P174): `dry_run_arg` maps every argument that names the real run's folder, or a path inside it (also `--opt=path`), to the copy. The real run's command is unchanged.
+
+## D655 — Audit reads the files that did not fit its prompt (P175, R-12)
+- Date: 2026-12-14
+- Problem: run j2-20261214-111441-e754 v26 was 794,148 characters; Audit's room (P125, from the model's context) was 600,000, so 15 files were not received (pulse/store.py, most tests) and items that need them could only be BLOCKED_BY_EVIDENCE. The room is the model's, not a number to raise.
+- Decided (P175): when a folder is packed with files cut or not received, Audit's call gets read-only tools (Read, Glob, Grep) in the output folder and is told to read what an item needs before judging it. A folder that fits, and a run with tools off, are unchanged.
+
+## D656 — A program built in parts gets a workflow that joins them (P176, R-29)
+- Date: 2026-12-14
+- Problem: run j2-20261214-111441-e754 planned 21 workflows; each built and tested one part of Pulse, and none wired them into run_pulse.py. Audit found it only after all 21 were done; the fix round (W-22) joined them, at the cost of a cycle and most of the reserve.
+- Decided (P176): adaptation.md's planning rules gain R7 joined: when several workflows each build a part of one program, one workflow wires every part into the program's entry point, names them in `inputs_from`, and its `done_test` runs the whole program from its entry point on sample data. The judge checks it like R4 and R5; code checks it not.
+
+## D657 — One limit for every per-run list of workflows (R-17)
+- Date: 2026-12-14
+- Problem: Pulse plans reached 21 to 23 workflows; the records that list a run's workflows (proposed workflows, the priced list, a conflict's adaptation_final, priority_final, registered and ruled_wfs, a coordination order) allowed 20, a number no rule of the engine sets. Each run logged record_warning lines ("saved as written").
+- Decided: `library/goal.py` `MAX_WORKFLOWS = 2 * MAX_DONE_WHEN` (80): a plan delivers each done-when item with one workflow, and the rest inform; every per-run workflow list in `library/functions.py` uses it. Lists of one workflow's own fields (its dependencies, outputs, fixes) keep their limits.
+
+## D658 — A playbook of a generic type is reused in its team (P177, R-25)
+- Date: 2026-12-14
+- Problem: `relevant_playbooks` returned nothing for the business type "business" (or none), so the 17 playbooks the beta's teams saved under it, all 6 Pulse teams' among them, were never read again, even by their own team.
+- Decided (P177): a generic type matches the team's generic playbooks that share at least one word with the brief, best first; a named type matches only its own type, as before. Playbooks stay per team: a new project is its own world (D564), so another team's playbooks are never read.
+
+## D659 — A typed answer that is an option's own text is read by code (P178, R-22)
+- Date: 2026-12-14
+- Problem: slack-4 and e7b9: "Raise the budget by $50 and keep going" and "Stop here" were asked again. Code read a pick only as a number ("1", "option 2") and an amount only as "Add $N"; the card's own option words were not read.
+- Decided (P178): `only_pick` takes an answer that is one option's text in full (any case, an end stop or not); `USD_RAISE_TEXT` also reads the card's own "Raise (the) budget by $N (and keep going)". Free text that says more ("no, don't add $3") is still asked again, never read by a model (P51).
+
+## D660 — A real run's judge reads the text files it created (P179, R-31)
+- Date: 2026-12-14
+- Problem: run j2-20261214-111441-e754, W-23's dry run read 0 threads and 0 messages: every mailbox and Slack stopped on Pulse's own time budget. Its plan named no single result file, so the judge saw only the created files' names; it wrote "I could not see the result for each mailbox" and passed item 1. The send question came next, offering an empty digest and a daily schedule.
+- Decided (P179): when the record names no main result, the judge of a real run and of its dry run is also shown the text of the files the run created, redacted, smallest first, within audit_preview_bytes (16,384) in all. The run record and the digest that say "not checked" are then before it. The judge's rule is unchanged: PASS only when they show the item done.
+
+## D661 — A builder is not shown its workflow's envelope (P180, R-32)
+- Date: 2026-12-14
+- Problem: run j2-20261214-111441-e754, W-13's builder saw its envelope (`time_limit_minutes` 20, `retry_limit` 2) in its brief and made them Pulse's own limits: "The default is 20 minutes, the W-13 envelope value." The dry run's first 30-day read stopped inside the first mailbox (BudgetStopped) and read nothing.
+- Decided (P180): the builder's brief leaves the envelope out. Code still enforces its calls and retries (`_build_start`), and Priority, Coordination and Identity still see it. A product's own limits come from the brief, the charter and the real-run rules (P162: a real run may take an hour, or its plan's timeout).
+- Why not a rule telling builders the envelope is theirs: a number a builder cannot use is a number it can misuse; removing it is one line.
+
+## D662 — A project step's credits follow its dollars (P181, R-11; amends D489)
+- Date: 2026-12-14
+- Problem: e754 (a project step: J2_STEP_USD $99.94, credit slice 100 with cap 100) had used 97 of 100 credits and $39 of its dollars. Adaptation proposed no more rework with "3 left in the budget" while $60 were left. Earlier runs had the other gap (pulse-pilot-2: credits 18%, dollars 83%).
+- Decided (P181, the owner's choice of 2026-12-14 over "show dollars only" and "dollars only"): `_top_up`, which in dollar mode (P26) adds credits from the dollars left at the run's own rate, also runs for a step (STEP_USD). The dollars stay the hard limit (P51's gate before every call, P70).
+- Amends D489 ("its credits stay its slice") and, for a step with a dollar cap, D320/D294's "nothing raises a slice": the slice is now the starting credits. The project's dollar limit is unchanged.
+- Known limit: the other gap (credits left, dollars nearly gone) is still met only by the dollar gate's raise-or-stop question.
+
+## D664 — The send line says what send_mode covers (R-33)
+- Date: 2026-12-14
+- Problem: starting Pulse_slack_19, the confirmation said "Emails a team writes are drafts: nothing is sent." The owner read it as "Pulse cannot send its digest". send_mode (J2_SEND_MODE) covers only Sutra's own email sends (`j2_send`); a built program's real run that sends has its own question to the Requester (P69, send_approval).
+- Decided: in dry-run the line says "Emails Sutra writes are drafts: nothing is sent. A program a team builds asks you before it sends anything." in the three places that write it (`webui/src/api/newProject.ts`, `webui/src/screens/start/Welcome.tsx`, `sutra_app/ui/static/js/welcome.js`). No engine change, so no patch number.
+
+## D665 — The realization planner may write 32,000 tokens (P182, R-34)
+- Date: 2026-12-14
+- Problem: run j2-20261214-143319-2585 (Pulse_slack_19, a 22-item charter): both realization plan calls returned 22,373 and 24,595 output tokens (7,625 of them reasoning) against `max_tokens=16000`. The JSON was cut off, `extract_json` failed, the plan was read as {} and the run planned 0 workflows after 7 minutes and $1.30.
+- Decided (P182): `Session.ask` gives the planner and its judge 32,000 tokens. The cap is a ceiling, not a price: a short plan costs the same.
+- Known limit: a plan longer than 32,000 tokens is still cut off and read as empty, with only "reply was not JSON" in the log.
+
+## D666 — Code's facts are part of the charter's schema (R-17, rest)
+- Date: 2026-12-14
+- Problem: every run warned "goal.json (saved as written): site.facts.25: Input should be a valid string". Code adds facts with a kind (host: the computer, its Python, its schedulers; path: a path the brief names; deliverable: the Requester's pick), while the library's `Fact` was a plain string.
+- Decided: a charter fact is a string (Identity's) or a `CodeFact` {fact, kind, system, schedulers} (closed: any other key is refused). The schemas were exported again. A refusal of a string fact now names its place `facts.N.constrained-str` (the union's branch).
+- Completes R-17 with D657 (MAX_WORKFLOWS).
+
+## D667 — The plan judge sees the Requester's brief (P183, R-35)
+- Date: 2026-12-14
+- Problem: run j2-20261214-143319-2585: charter item 21 said HANDOFF.md "covers all 7 sections in the brief ... the four failure cases". The judge saw only the charter (`judge_task`), scored "HANDOFF and operating design" 0.00 and wrote "ask: the charter ... never names them". The brief names all four.
+- Decided (P183): `judge_task` shows the brief, when the goal carries `requester_brief`, after the charter, with "never ask for what it says". j2 passes it at both judges: `plan_goal` and the per-workflow judge. The stored charter does not change.
+
+## D668 — A late-judged workflow gets the registered workflows its inputs gap names (P184, R-37)
+- Date: 2026-12-14
+- Problem: run j2-20261214-143319-2585 planned by turns (its whole plan was cut off, R-34). The late judge refused "Run entry point and review view" ("depend on 'Core thread logic', but that workflow is neither in inputs_from …") and "LaunchAgent and installer" ("… Thread tracker state … is not in inputs_from"). Both named workflows were registered. D651 wires a whole plan only; the late judge sent each back to Adaptation, which resent it without the dependency, and both were refused twice and left unbuilt: the run lost its entry point.
+- Decided (P184): `_named_makers`: when a late-judged row's weakest check is inputs, every registered (or held, running, done) workflow whose exact plan name the judge's text names, and which the row does not read yet, is added to its dependencies and inputs_from, unless that would make a loop (a row that reads the row or what it revises). Code says so in the chat, and the row is judged once more.
+- Not changed: the gate; a gap that names no registered workflow still goes back to Adaptation.
+
+## D669 — A limit question opens with why the team stopped (P185, R-36)
+- Date: 2026-12-14
+- Problem: run j2-20261214-143319-2585: the question that planning was stuck opened with "The plan for Pulse is in place. The first two parts have been approved", then listed 8 items not right. Identity's `say` was asked for "what has been done so far" first; the reason (the LIMIT) only shaped the question.
+- Decided (P185): Identity's words open, in one plain sentence, with why the team stopped (the LIMIT: the part and what was found missing or wrong), never with good news; then what has been done. The options and the list of what is not right are code's, unchanged.
+
+## D670 — A builder's unsettled "Assumption:" becomes a question to the Requester (P186, R-24 part 2)
+- Date: 2026-12-14
+- Problem: a builder could not ask the Requester; it wrote "Assumption: …" in the code and went on (R-24). D650 gave builders copies of the named inputs (part 1).
+- Decided (P186): Audit's `needs_requester_fact` also covers an item that rests on a builder's "Assumption:" line the brief and the Requester's answers do not settle: Audit says the guess and asks. Identity asks it through the existing fact question (`_fact_question`). No new pause in the middle of a build.
+- Rejected: a builder that pauses its workflow to ask (a new path through Identity, Priority and the scheduler for a case no Pulse run has shown yet).
+
+## D671 — The planner names a real run's program inside the output folder (P187, R-39)
+- Date: 2026-12-14
+- Problem: run j2-20261214-154559-ad04: the planner wrote the real run's command as `python3 "<working folder>/pulse_app/pulse.py"` and then had it read `<working folder>/pulse_app`, where the finished output folder is only copied after a run ends done (D428). The validator refused both ("names a path outside its folders", "is not an existing folder"); the joining workflow and the three that wait on it were held.
+- Decided (P187): the working-folder rule (P161) also says the program a real run starts is the one built in the run's output folder, named by its path inside it ("app.py"), never by a path in the working folder.
+
+## D672 — The validator repairs a covers clash instead of refusing it (P188, validator audit)
+- Date: 2026-12-14
+- Problem: the validator audit (90 runs) found P22's clash, a workflow without a real run covering an item a real run checks, refused 14 times; its refusal text named its only fix ("take it out of covers"), and code already applied that fix to the real-run workflow itself (P156). Run ad04 lost a planning round to it for four workflows.
+- Decided (P188): code takes the item out of the other workflow's covers, records it (_autofix) and says so in one line. Applies to every output type.
+
+## D673 — The date-case check rule is a guess like its siblings (P189, validator audit)
+- Date: 2026-12-14
+- Problem: of the check rules in check_problems, only the date-case rule was not tagged as a guess, so it refused on the general path where its siblings are logged; it fired 15 times with 10 repeats.
+- Decided (P189): it is tagged as a guess (GUESS prefix) like the others: logged on the general path, refused where guesses refuse.
+
+## D674 — A judge's size doubt and a host-tool word match are advice (P190, validator audit)
+- Date: 2026-12-14
+- Problem: a row the judge held below the gate for "size" was refused (7 fires, none settled on resend); host_faults matches tool words anywhere in a row, so a docs row that names PowerShell or Task Scheduler was refused (pulse-slack-10).
+- Decided (P190): a row whose weakest check is size registers; a host-tool word match posts a warning, and the build's own tests decide whether the program runs on this computer. Safety rules (folders, secrets, sends, money) stay hard.
+
+## D675 — A failed test check keeps the end of the test's output (P191, R-41)
+- Date: 2026-12-14
+- Problem: run ad04: W-7's tests/test_no_secrets.py failed in the sandbox on all 3 attempts with only "FAILED (failures=2)" in the receipt; sandbox_rerun captured the output and it was dropped, so the retries and Adaptation could not tell which case failed (Adaptation: "I couldn't open the test file from here").
+- Decided (P191): a failed test-passed check's evidence adds the last 700 characters of the test's output, through the run's redactor.
+
+## D676 — A sandboxed program gets its own temp folder, beside the folder it runs in (P192, R-42)
+- Date: 2026-12-14
+- Problem: run j2-20261214-154559-ad04: W-7's tests/test_no_secrets.py passed on a plain copy but failed 2 of 5 cases in the sandbox on all 3 attempts. The sandbox writes only the folder, so the inherited TMPDIR was not writable and Python's tempfile fell back to the working directory, the folder under test: the test wrote its fake token to "temp" and then found it in the product folder. Every sandboxed test rerun and real run that uses temp files wrote into the folder.
+- Decided (P192): sandbox_rerun and real_run make a temp folder beside the folder (".rerun-tmp-", ".realrun-tmp-"), allow it to be read and written, pass it as TMPDIR, and remove it afterwards. Without a sandbox nothing changes. The sandbox stays on: the owner chose to keep it and remove its friction.
+
+## D677 — An agent folder's web page gets code's own browser checks (P193, R-44)
+- Date: 2026-12-14
+- Problem: run j2-20261214-154559-ad04: W-15 (Pulse's review page) wrote its own browser test. A sandboxed test rerun can't start headless Chrome (it writes ~/Library/Application Support/Google/Chrome and the system temp folder whatever HOME and TMPDIR say: exit 21), and the builder's search missed the macOS app path; the third attempt passed only by falling back to a script-only check. Code's own browser checks (run outside the sandbox) existed only for page outputs.
+- Decided (P193): the agent form also offers element-count, behavior-steps and tap-targets, advisory as for a page; a check names the HTML file the build keeps in the folder ("file"), and code reads it and runs the check outside the sandbox. The agent atom rules say a sandboxed test can't start a browser. The owner chose this (option a) over widening the sandbox.
+
+## D678 — Audit's read-only tool call may spend what the run has left (P194, R-45)
+- Date: 2026-12-14
+- Problem: run ad04 crashed at Audit ("EnvelopeExceededError: Claude stopped at the money limit") at $21.53 of $100, after all 16 workflows were built. Audit's read-only tools (P175, D655) used a builder's per-call cap, J2_AGENT_USD ($2.00); one Audit call with 600,000 characters plus files read with tools costs more.
+- Decided (P194): with a dollar budget, Audit's tool call may spend what the run has left (P51's gate still holds it there); without one, a builder's cap as before. Amends D655.
+
+## D679 — Workflow skills: Adaptation says what each workflow needs, a skill comes from the library, a listed source or is written, and stays on trial until a test proves it (P195)
+- Sources: the owner, 14 Dec 2026: decide which workflows need a skill; when one does, take it from the library, fetch it from a genuine internet source, or build one for the goal; hardcode nothing. Then: read how Uber and others run skills and redesign from their practice. What was read: Uber's account of evaluating its agent skills (a skill is proven by building with and without it and a blind judge; a lint; friction notes from the workers; the version logged on every use), Vercel and LangChain (an agent left to choose often never opens its skill, so the planner assigns it and the worker gets the text), SkillsBench (two or three focused skills help most; a skill written before the work does not help until it is corrected), and two security studies of public skills (a quarter to a third are flawed, the ones with scripts more often). Measured here before the build: under the builder's own flags the Claude CLI loads no native skill (0 of 3), while a skill's text in the brief was followed 15 of 15 times.
+- Decided: P195, behind the engine setting `workflow_skills` (`J2_WORKFLOW_SKILLS`). On by default in the app since 15 Dec 2026, the owner's word ("keep the skills enabled in engine"); the engine alone, with the variable unset, stays off, so the goldens do not move. A team turns it off with `"workflow_skills": false` in its `engine.json`.
+  - **Needs and picks.** After a batch of workflows is registered, one Adaptation call states in its own words what know-how each builder lacks ("nothing" is an answer) and names, for each need, the one skill that covers it. It decides from each skill's own description, its status and its record. Only workflows whose builder reads a brief on the general path are asked about. The needs are stated first and whatever the library holds: in beta run j2-20261215-041011-8430 an empty library made Adaptation answer "no skill to name" for all 40 workflows, so no skill was ever written; the task now says an empty library keeps its needs, each with null, and a skill is written for each.
+  - **Where a skill comes from, in this order.** The library (`<library>/skills/`). Else, only for the needs the library left open and only when a source is listed, a second call offers the sources' skills: a folder, or a git repository at a full commit id, read with `git show` and never checked out. Only `SKILL.md` is read, as text: no script is copied or run, and a source's name or description that fails the cleaning check is never shown to the planner. Else Adaptation writes one for the need (sent back once with the lint's faults).
+  - **The lint.** A text becomes a skill only when it passes: a slug name, a description that says when to use it, a size, enough concrete items, the headings asked of a written skill, no file it leans on that is not taken, no hidden text (an HTML comment, an invisible character), and the central library's cleaning check (a secret, a home path, an email). A refused text changes nothing in the library.
+  - **One skill, not two.** A text that an existing skill already covers (the same name, or a share of words at or over `similar`) becomes that skill's next version while it is on trial. A proven skill is kept as it is.
+  - **The builder gets the text.** The skill's whole text is added to the builder's task. The builder chooses nothing and loads nothing. What is handed out is the stored text of a version whose sha256 still matches; a dropped skill is never handed out, even when it was assigned earlier in the run.
+  - **On trial.** Every new skill is `provisional`. Each use is recorded with its version, pass or fail, the cost and the builder's notes (`skill_notes` in its reply), and only when a builder call of that workflow answered after the brief (a logged call): a build that reused earlier files and passed, a request the connector refused and a call stopped at its time limit record no use. Every read and write of a skill's record holds that skill's lock, so two writers never lose a version. A provisional skill with notes is corrected (one Adaptation call) the next time it is picked, before it is handed out again. One that fails `drop_after_fails` uses without a pass is dropped.
+  - **The promotion test.** `python -m sutra_app.engine.wf_skills_promote <skill> --data-dir <data>` builds a workflow the skill was used in twice, with and without it, from the task as it was and the folder as it stood. Code runs the checks it can run on a bare folder, and a judge sees what each build wrote (only the files it changed, each through the cleaning check) as A and B in a drawn order. When both ran the same checks, fewer failed checks wins; otherwise the judge decides. A judge that gives no usable answer makes the test incomplete, and nothing changes. Won: `proven`. Lost or tied: `dropped` (`promotion.tie: "keep"` keeps a tie on trial). The result applies only while the tested version is still the newest. A test needs a whole replay: each build keeps its own, taken after a reuse of earlier files and before the first builder call, with the builder's folder copied whole (empty folders too), the input copies it was given to read (the run's `inputs/`, put back at the same place relative to each arm's folder) and every skill the build got, so both arms get the build's other skills; a build without tools, a folder over the size limit, or a folder holding a link or a secret file by its name keeps none that a test can use. A test's result never changes a skill another test already proved. It runs only when asked, because it spends model calls; the library says when a skill is ready for it and shows the command with this computer's data folder the version it tests (`--version N`) and the kept build it replays (`--replay <id>`): when the skill has moved to a newer version, or another build is kept for the test, the command stops before any model call and asks for a fresh copy. A kept build may come from an earlier version of the same trial; the library then says which, and names its workflow. A build of either arm that fails (a refused request, a timeout, the budget) ends the test incomplete: nothing changes, and the command prints what the finished calls cost. `promotion.model` and `promotion.provider` name the model of the test's calls (none set: the router's choice). The same command with `--list`, `<skill> --show` or `<skill> --drop "<why>"` lists the skills, shows one with its uses and its last test, or drops one by hand, and spends nothing.
+  - **Nothing hardcoded.** No kind of work and no skill is named in code. Limits, sources and thresholds are `sutra_app/engine/wf_skills.json`, overridden key by key by `<library>/skills/settings.json`. The list of sources ships empty: trusting a source is the owner's choice.
+  - **Where it shows.** `how.skills` on the workflow ("Runs on" in the part drawer: the skills and versions its builder read, none when the build reused earlier files; each name opens its card at that version, and an earlier version's text opens by its own path, `library/workflow-skills/<name>/v<N>.md`), a system line when skills are assigned, and the Library's Skills tab (`GET /api/vault/library?kind=skill`): each skill with where it stands (on trial, proven, or dropped and why), what its test still waits for, when to use it, its version, how many builds used it and how many of those passed (and the version shown on its own), where its text came from, a link to the text itself in the Vault, and, when it is ready, the command that starts its test with this computer's own Python and data folder, the version it tests and the shell that runs it (PowerShell on Windows). Opened from a part, the card leads with the version that part used and a link to that version's text, and the Vault note of a skill gives the shown version's own record before the trial's. Workflow skills have their own Vault paths, `library/workflow-skills/`, apart from the practice packs.
+- Why: a skill is the cheapest way to hand a builder what an earlier run learned, and the evidence says the two ways it goes wrong are a worker that never reads it and a skill nobody tested. So the planner assigns it, the text goes into the brief, and a skill is trusted only after a comparison it won.
+- Rejected:
+  - A table of kinds of work and the skills each gets. The owner ruled it out twice: it is hardcoding.
+  - The Claude CLI's own skill loading. It needs two of the builder's locks opened (`--disable-slash-commands`, `--safe-mode`) and cost 25 to 75% more input in the measurement.
+  - Taking a source's scripts. A script from the internet would run with the builder's rights.
+  - A promotion test that starts by itself. It builds a workflow twice; spending is the owner's word. It is one setting away when the owner wants it.
+  - A model call from inside a build to correct a skill. Builders run together in waves; the correction waits for the next pick.
+- Limits: the lint cannot tell a harmful instruction from a helpful one, so a fetched skill is only as safe as its source. A build whose checks fail is recorded as a failed use even when Adaptation later rules that the check was wrong. Skills are given on the general path only; a single-file workflow and a page section get none yet, and a plain build (documents with builder tools off) gets its skills but cannot be tested. Skills do not travel through the shared library (D501) yet; a replay holds a run's own text and stays on this computer.
+- To try it: it is on by default (turn it off with `"workflow_skills": false` in a team's `engine.json`); run a goal, and look at a part's "Runs on" row and at Library, Skills. To add a source: `{"sources": [{"name": "...", "kind": "git", "url": "https://...", "commit": "<40 characters>", "path": "skills"}]}` in `<data>/library/skills/settings.json`.
+- Proof: one real promotion test on the cheapest model, in a scratch library, on a made-up house format for a report. Without the skill the builder's report failed the format check (1 of 2 checks passed); with it both passed, and the judge, shown the two as A and B, picked the one with the skill. Three model calls.
+- Tests: new `tests/engine/test_wf_skills.py` (the library, the lint, the sources, the prompts), `tests/engine/test_wf_skills_engine.py` (the run: assign, brief, settle, through `_register` and `_run_tools`; the switch off changes nothing), `tests/engine/test_wf_skills_promote.py` (the promotion test's rule, its blindness, the command), `tests/engine/test_wf_skills_properties.py` with `scripts/skill_lifecycle_check.py` (every reachable state of a small library, 205 states and 2166 steps, checked for six kinds of property with the engine's own functions; it fails on a planted defect), `tests/orchestrator/test_vault_workflow_skills.py` (the list), `webui/src/__tests__/library-skills.test.tsx` (the card), `webui/src/__tests__/team-made.test.tsx` (the Runs on row); `tests/engine/test_engine_spec.py` (the setting), `tests/engine/test_engine_vendor.py` (the patch list).
+- Diagram: band DEPARTMENT RUNTIME; label "workflow skills: needs, a skill from the library, a source or written, on trial until proven (P195)".
+
+## D680 — On Windows the sandbox is set up with loopback open, and a PC set up before is asked to set it up once more
+- Sources: beta run j2-20261215-051634-c8c2 (the Pulse brief, 15 Dec 2026). Every test rerun exited 1 in the sandbox before the test ran: `Error: WFP filters under sublayer (default) do not match network.allowLocalBinding (installed: loopback closed; configured: open)`. W-8, W-9 and W-10 failed all three attempts on it, 12 more parts were parked behind them, and W-8's skill use was recorded as a fail. Cause: D637 (P160) made a test rerun ask `network.allowLocalBinding: true`, but the app's one-time setup ran `windows-install` without `--allow-loopback`, so the Windows network rules it installed keep local servers closed, and srt refuses every launch whose settings differ. Every Windows PC set up before this decision is in that state since P160 landed (606b45ac).
+- Decided:
+  - The setup runs `windows-install --allow-loopback --force` (`llm.sandbox_setup_command`): loopback open, as P160 asks; `--force` replaces rules installed with loopback closed.
+  - The ready check compares the installed loopback mode with `srt-win wfp verify --allow-loopback` (no elevation; it compares first and exits 19 with `allow_loopback_mismatch: true` when they differ). A mismatch reads `needs_setup` with the reason in plain words, so Settings offers the setup again (one Windows prompt). A match is remembered for the process; a verify that runs past the comparison and times out is a match (`winsandbox.loopback_mismatch`).
+  - srt's refusal line `Error: WFP filters under sublayer ...` is a sandbox that could not start (`winsandbox.REFUSAL_PREFIXES`): the check is `not_run` (`could_not_start`), so neither the build nor a skill is blamed for it.
+- Why: the fix P160 needed was on both sides of the same setting; the setup side was missed, and the failure looked like the builders' tests failing.
+- Rejected: turning `allowLocalBinding` off again (it is what lets a test start a stand-in server, D637); asking the owner to run the npx command by hand (the app already owns the setup and its one prompt).
+- Limits: the owner still has to run the setup once more on a PC set up before; nothing elevates by itself.
+- Tests: `tests/engine/test_windows_sandbox.py` (the mismatch reads needs_setup with setup offered; a match or a slow verify stays ready and is asked once; srt's refusal line is a sandbox that could not start; the setup command), `tests/engine/test_sandbox_api.py` (the setup command).
+- Diagram: band DEPARTMENT RUNTIME; label "the Windows sandbox is set up with loopback open; an old setup is asked again (D680)".
+
+## D681 — On Windows a test rerun no longer denies the whole home folder when srt's own profile grant already keeps the sandbox account out
+- Sources: the owner's PC, 15 Dec 2026, after D680. Every sandboxed launch, even a test that only prints, ran past 60, 120 and 900 seconds and was stopped: `srt-win acl grant --persistent` was busy the whole time (4.6 CPU seconds in 5). The settings denied reading `~`, which `deny_roots` (D573) makes into a denial of every entry of the profile (68 of them, `AppData` and `Documents` among them), and srt-win writes that denial into every file below each one. D573 measured 7 to 19 seconds for it on GitHub's runners, whose profiles are nearly empty; a real profile takes many minutes.
+- Decided: `winsandbox.profile_guarded` asks `srt-win profile status` (no elevation, kept 5 minutes). When srt's profile grant is `current` for this profile, with its exclusions listed and nothing `unprotected`, `not_granted` or `unverifiable`, `translate_policy` leaves the denial of `~` out (`home_guarded`); any other answer, or none, keeps the denial exactly as before. Other denials are kept.
+- Why: the sandbox account is a Windows user of its own. It reads nothing of the profile but the tool folders `windows-install` granted (40 on this PC: `AppData\Local\Programs`, `npm`, `.bun`, ...), and srt keeps the secret folders out of them (`.ssh`, `.aws`, `.claude`, `.config\gh`, ...). Denying `~` again bought nothing that holds and cost minutes per launch.
+- Proof, on the owner's PC with the beta's Python and the bundled srt: a print-only test passed in 122.8 s the first time (the one-time grant of the Python folder) and 1.9 s after; D637's local-server test passed in 2.4 s. From inside the sandbox `keys`, the Slack token file, `.ssh`, `.claude`, `.sutra-pro`, `.sutra-pro-beta` and `Documents` were refused; nothing under `AppData\Local\Google` or `AppData\Roaming\Mozilla` could be read.
+- Limits: readable now, as srt grants or as Windows leaves them: `.gitconfig` (srt grants it for git), the names in `AppData\Roaming` and `AppData\Local`, OneDrive's own program folder under `AppData\Local\Microsoft`, and WinGet. The first launch after the setup still takes about two minutes.
+- Rejected: denying only the granted tool folders (they hold programs, and denying them breaks tools); a longer time limit (every launch would still walk the profile).
+- Amended the same day: with the denial of `~` left out, `translate_policy` still adds what the wrapper needs (the Python, winwrap.py, the sidecar) to `allowRead`; without it the sandbox user could not read a sidecar in a run folder under the profile ("sutra-sandbox-wrapper: could not read its settings: Permission denied"), found while testing builder commands through srt-win.
+- Tests: `tests/engine/test_windows_sandbox.py` (a guarded profile drops only the denial of `~`; guarded only on a current, whole grant; no answer keeps the old denial and is asked again after PROFILE_TTL).
+- Diagram: band DEPARTMENT RUNTIME; label "a Windows test rerun no longer denies the whole home folder when srt's grant guards it (D681)".
+
+## D682 — The team page has a Map tab: Sutra's system as a graph of artifacts, workflows, agents and system functions
+- Sources: the owner asked for a Map beside "How it was made" that shows how artifacts move through Sutra, which workflows read and make them, and which agents run the workflows, built from the real records like the J2 prototype's Map (`prototypes/j2/j2_map.py`, `docs/map-schema.md`). Sutra Pro already serves that builder's output, read only, at `GET /api/map` (engine/views.py `map`, `j2_map.build`): on a real run (nova-f) it gave 4 artifacts, 15 workflows (11 not placed on an artifact), 5 engine agents and 4 team personas. The owner then asked for it to look less like a linear workflow diagram and more like the system's architecture, with system functions distinct from agents.
+- Decided: a `Map` tab after "How it was made" (`?tab=map`). `webui/src/api/runMap.ts` parses map/1; `screens/team/map/systemMap.ts` turns it into four node kinds (artifact: a `work` node; workflow: an entry of `workflows`; agent: the Requester and each step's team persona; system function: Identity, Adaptation, Priority, Coordination, Audit) and six line kinds (artifact -> workflow from a step's recorded `readers` or a workflow's `reads`; workflow -> artifact from `out`/`box`; workflow -> workflow when the read workflow made no artifact; team -> workflow; function -> artifact and Requester/function messages from `speaks_to`). `screens/team/map/mapLayout.ts` lays it out two ways, both deterministic: Network (the default), a force-directed graph seeded with the reading order, where each artifact and workflow keeps drifting left to right in the order work flows, the teams settle beside the workflows they run and the functions hold a ring of their own (the system core); and Flow, columns left to right with the agents in bands above. Each kind has its own shape in the Three.js scene (`three/SystemMapScene.tsx`, lazy, in `WebGLBoundary` with the List view as fallback): a document, a hexagon, a capsule with an avatar, a chamfered double-edged card. Hover or select a card: its lines light up and dashes flow along them from producer to consumer (static with reduced motion); pan, zoom, Fit all; a selected card off screen is brought to the middle; the side panel lists its record and neighbours, and Focus shows only it and its links, so the graph can be walked. A live run is read again every 5 s. The tab only reads: no engine, route or record changes.
+- Why: the existing tabs show parts and files, not how the outputs of one workflow become the inputs of the next or who ran them. The map the engine already builds holds exactly those records, so the tab adds a view and no new data path.
+- Rejected:
+  - A new server route or a change to `j2_map`. The read the owner asked for exists; the tab must not change business logic.
+  - Drawing the J2 Tree/Line views as SVG. Graph views are Three.js here (AGENTS.md).
+  - Inferring lines from run order. A line exists only where a record says so (the map's own rule).
+  - Laying the Network out with a random force simulation (d3-force or similar). It adds a dependency and draws a different picture each time; this one is seeded with the reading order and has no randomness.
+- Opening view: Network opens on the whole system, centred, so the core of system functions and the work under it are seen together; when that is too small to read (nova-f: 2696 px wide) it opens at zoom 0.45, still centred. Flow opens at 0.8 at the start of the flow (nova-f in Flow: 15 workflows in one chain, 4144 px wide). Fit all always shows everything.
+- Tests: new `webui/src/__tests__/team-map.test.tsx` (model, four kinds, Network and Flow layouts, Focus, exact URL, read only, details, filters, views, empty, error, live polling) and `system-map-scene.test.tsx` (framing); `team-page-tab.test.tsx`, `team-docs-viewer.test.tsx`, `team-result.test.tsx` (the tab list).
+- Diagram: band EXPERIENCE; label "the team page's Map tab: artifacts, workflows, agents and system functions as a graph".
+
+## D683 — "Opened this run" could not run when no builder was given WebFetch (P196)
+- Sources: beta run j2-20261215-071251-66c6 (the Pulse brief, skills and templates on, Windows, 15 Dec 2026). W-1's template asked that every URL in research.md be "opened this run"; its builder was offered Read, Write, Edit, Glob and Grep only, answered blocked ("I have no web fetch, web search, browser or shell, so I can't open any URL"), and 14 parts were parked behind it; W-2 failed the same rule on every attempt. The form names WebFetch, so `_fetched_urls` (P152) thought fetches could be checked, but the router narrows a builder grant to the file tools wherever no sandbox fences it (native Windows, D604).
+- Decided: P196. `_fetched_urls` is also None when the call log records what the builder calls were offered (`tools.offered`) and none was offered WebFetch; the `urls` rule with `opened_this_run` then could not run (pass None), as D628 meant for a run without a fetch tool. A call log without `offered` is read as before.
+- Why: a check no builder can ever pass fails good work and parks everything behind it.
+- Not done here: the planner is still not told that builders on this PC cannot fetch, so it may plan web research a builder cannot do; the research is then written from what the builder knows, and the check says it could not run.
+- Tests: `tests/engine/test_wf_template_engine.py` (`test_p196_builders_offered_no_webfetch_make_opened_this_run_could_not_run`); `tests/engine/test_engine_vendor.py` (P196).
+- Diagram: band DEPARTMENT RUNTIME; label "opened this run could not run without WebFetch (P196)".
+
+## D684 — On native Windows a builder keeps the web tools; the shell stays out
+- Sources: the owner, 15 Dec 2026 ("give builders web tools on windows"), after beta runs j2-20261215-071251-66c6 and j2-20261215-080638-7ba6: every builder call was offered Read, Write, Edit, Glob and Grep only, so the research workflows could open no page (D683). The product type's builder list asks for Bash, WebSearch and WebFetch (`artifacts/types.json`); on macOS and Linux a ready sandbox keeps all of them (D604, D649); on native Windows the Claude program has no sandbox (D571), so the router gave the file tools only.
+- Decided: `Router.tools_for` narrows a grant the sandbox cannot fence as before, and on native Windows puts back the web tools J2 asked for (`node_tools.keep_web`): WebSearch, WebFetch and their own allow rules, `WebFetch(domain:*)` among them. Such a grant is no longer `confined` (D619). The shell is never put back. On macOS and Linux a sandbox that is on but not ready still gives the file tools only.
+- Why: the web tools run no command and write no file, and research without them is written from memory.
+- The risk, said plainly (as D604 point 7 says for a ready sandbox): a builder that reads a page can be steered to fetch any domain, and may put what it read in its folder into the address it fetches. Its folder holds the run's files and the input copies (D650), never the key files (a file that holds a key is not copied). The owner chose this.
+- Tests: new `tests/connectors/test_windows_builder_web_d684.py` (a Windows builder keeps the web and never the shell, as a run and as a step; a grant without web tools gets none; off Windows an unready sandbox gives the file tools only); `tests/connectors/test_unfenced_builder_tools.py` (its unready-sandbox case is pinned to macOS and Linux).
+- Diagram: band CONNECTOR LAYER; label "a Windows builder keeps the web tools, never the shell (D684)".
+
+## D685 — Sutra Pro installs Claude Code or Codex for the owner, only after a yes, and asks where a chat would otherwise fail (amends D34)
 - Sources: owner request, 2026-12-12. Screenshot: Attention showed "Instagram app ran into a problem ... No model is available: Claude Desktop is installed, but Sutra needs Claude Code ... Codex: CLI not found on PATH". A new owner has to leave the app, find the command, install it in Terminal and come back.
 - Decided: D34's "Sutra never installs a CLI" is replaced by "Sutra installs a CLI only when the owner pressed the button".
   - (1) `sutra_app/connectors/cli_setup.py` and `GET /api/connectors/setup`, `POST /api/connectors/setup/{provider}/install`, `GET` and `DELETE /api/connectors/setup/jobs/{id}`. The POST and DELETE are behind the write guard; offline mode refuses them.

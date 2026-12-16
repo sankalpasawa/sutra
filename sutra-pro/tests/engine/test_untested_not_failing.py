@@ -69,6 +69,8 @@ def fake_plan(monkeypatch, j2ft, tmp_path, bad=(), problem=""):
             "dir": str(tmp_path / "env"), "base": {"python": "python3", "python_version": "3.12.0", "base": str(tmp_path)},
             "problem": problem or ("requirements.txt has lines code will not install: " + "; ".join(bad) if bad else "")}
     monkeypatch.setattr(j2ft.j2_runenv, "plan", lambda folder: dict(plan))
+    # P159 (D636) reruns a test whose imports all resolve without the packages; the test here needs the package that is not installed
+    monkeypatch.setattr(j2ft.j2_runenv, "missing_imports", lambda python, script, timeout=60: ["requests"])
     return plan
 
 

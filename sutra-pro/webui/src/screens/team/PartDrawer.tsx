@@ -1,5 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
+import { Link } from 'react-router-dom'
+import { libraryRoute } from '../../lib/routes'
+import { libraryEntry } from '../library/libraryParams'
 import { ApiError } from '../../api/client'
 import { fetchDeliverableRecord, fetchPartRecord } from '../../api/teamRun'
 import type { DeliverableRecord, PartRecord, RecordLine, StudioPart, TeamState } from '../../api/teamRun'
@@ -44,6 +47,21 @@ function Row({ n, title, children }: { n: string | number; title: string; childr
   )
 }
 
+/** One skill of a workflow, as the engine names it ("paged-services v1 (provisional)", D679): its name opens it in the Library's Skills tab,
+ *  and the words after it say where it stands. Any other text is shown as it is. */
+export function SkillRef({ text }: { text: string }): ReactElement {
+  const m = /^([a-z0-9][a-z0-9-]*) v(\d+) \((provisional|proven)\)$/.exec(text)
+  if (!m) return <>{text}</>
+  return (
+    <>
+      <Link to={libraryRoute({ tab: 'skills', entry: libraryEntry(m[1], m[2]) })} title={`See ${m[1]}, version ${m[2]}, in the Library`}>
+        {m[1]}
+      </Link>
+      {` v${m[2]}, ${m[3] === 'proven' ? 'proven' : 'on trial'}`}
+    </>
+  )
+}
+
 function PartBody({ part, state, record }: { part: StudioPart; state: TeamState; record: PartRecord }): ReactElement {
   const who = PERSONAS[part.person]
   const runsOn = record.how.length > 0
@@ -61,7 +79,17 @@ function PartBody({ part, state, record }: { part: StudioPart; state: TeamState;
             <div key={h.workflow}>
               <p className="team-mono">{`${record.how.length > 1 ? `${h.workflow}: ` : ''}${h.model} · ${h.effort}`}</p>
               <p>{`Template: ${h.template || 'none'}`}</p>
-              <p>{`Skills: ${h.skills.join(', ') || 'none'}`}</p>
+              <p>
+                {'Skills: '}
+                {h.skills.length === 0
+                  ? 'none'
+                  : h.skills.map((s, i) => (
+                      <Fragment key={s}>
+                        {i > 0 ? ', ' : ''}
+                        <SkillRef text={s} />
+                      </Fragment>
+                    ))}
+              </p>
               {h.reason ? <p>{plain(h.reason)}</p> : <></>}
             </div>
           ))}

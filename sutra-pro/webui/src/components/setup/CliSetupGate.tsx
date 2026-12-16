@@ -10,7 +10,7 @@ export const GATE_WHY =
   'Chats and projects run on the Claude Code or the Codex command-line tool, and neither is set up on this computer yet. Sutra Pro can download and install one for you, sign you in and check that it works. It takes a few minutes.'
 export const GATE_SIGN_IN = 'A model is installed but not signed in yet. Sutra Pro can walk you through signing in.'
 
-/** The question the shell asks (D638) when the owner opens a chat, a project or a team and no model can run: "Should I download it or not?"
+/** The question the shell asks (D685) when the owner opens a chat, a project or a team and no model can run: "Should I download it or not?"
  *  Yes goes to Settings > Set up a model and starts that install there, so the progress is on screen; "Not now" closes it (it asks again the next
  *  time a chat is opened, never twice for the same page). It asks the CLIs themselves (a status command, no model call), so a CLI installed in Terminal a minute ago counts; it says nothing while an install is already
  *  running, and says nothing when the read fails: a broken read must never lock the owner out of a chat. */

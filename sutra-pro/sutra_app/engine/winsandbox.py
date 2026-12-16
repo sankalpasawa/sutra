@@ -23,6 +23,7 @@ import logging
 import os
 import platform
 import re
+import socket
 import subprocess
 import sys
 import tempfile
@@ -83,11 +84,17 @@ class Probe:
 
 _CACHE: dict[str, tuple[float, Probe]] = {}
 _CACHE_LOCK = threading.Lock()
+_PROFILE: dict[str, tuple[float, bool]] = {}      # srt-win.exe path -> (when asked, is the profile guarded by srt's own grant)
+PROFILE_TTL = 300.0
+_LOOPBACK_OK: set[str] = set()      # srt-win.exe paths whose installed loopback mode is the one a test rerun asks for (open): asked once per process
+LOOPBACK_MISMATCH_EXIT = 19      # `srt-win wfp verify`: the installed loopback mode is not the one `--allow-loopback` names
 
 
 def reset_cache() -> None:
     with _CACHE_LOCK:
         _CACHE.clear()
+        _LOOPBACK_OK.clear()
+        _PROFILE.clear()
 
 
 def srt_win_exe(srt_dir: Path, package: str, machine: Optional[str] = None) -> Path:
@@ -167,10 +174,74 @@ def _probe(exe: Optional[Path], runner: Callable[..., Any]) -> Probe:
         except OSError as exc:
             return Probe(BROKEN, f"srt-win.exe could not be started ({exc.strerror or exc})", False, {"srt_win": str(exe)})
         if done.returncode == 0 and (got := parse_status(done.stdout or "", form=form)) is not None:
+            if got.state == READY and (hint := loopback_mismatch(exe, form, runner)):      # the sandbox user is there, but its network rules are the old ones
+                return Probe(NEEDS_SETUP, "the sandbox was set up before a test rerun could open a server on this PC, so it needs its setup once more"
+                             f" ({hint})", True, {**got.facts, "srt_win": str(exe), "loopback_mismatch": True})
             return Probe(got.state, got.reason, got.setup_possible, {**got.facts, "srt_win": str(exe)})
         failure = (f"srt-win.exe user status exited {done.returncode}" + (f" ({_last_line(done.stderr)[:160]})" if _last_line(done.stderr) else "")
                    if done.returncode != 0 else "srt-win.exe user status printed something that is not its status")
     return Probe(BROKEN, failure, False, {"srt_win": str(exe)})
+
+
+def profile_guarded(exe: Optional[Path], runner: Callable[..., Any] = subprocess.run, clock: Callable[[], float] = time.monotonic) -> bool:
+    """D681: is the profile guarded by srt's own grant? `srt-win profile status` says `state: "current"` for this profile (`same_profile`), with
+    its exclusions listed and nothing `unprotected`, `not_granted` or `unverifiable`. Then the sandbox account reads only the granted tool folders.
+    Any doubt (no srt-win, no answer, another state) is False, and the old denial of `~` stays. Kept PROFILE_TTL seconds per exe. Never raises."""
+    if exe is None or not Path(exe).is_file():
+        return False
+    key = str(exe)
+    with _CACHE_LOCK:
+        hit = _PROFILE.get(key)
+    if hit is not None and clock() - hit[0] < PROFILE_TTL:
+        return hit[1]
+    guarded = False
+    for form in PROBE_FORMS:
+        try:
+            done = runner([str(exe), *form, "profile", "status"], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                          timeout=STATUS_TIMEOUT, creationflags=NO_WINDOW)
+        except (subprocess.TimeoutExpired, OSError):
+            break
+        if done.returncode != 0:
+            continue
+        try:
+            doc = json.loads(next((x for x in (done.stdout or "").splitlines() if x.strip().startswith("{")), ""))
+        except ValueError:
+            continue
+        guarded = (isinstance(doc, dict) and doc.get("state") == "current" and doc.get("same_profile") is True and bool(doc.get("exclusions"))
+                   and not any(doc.get(k) for k in ("unprotected", "not_granted", "unverifiable")))
+        break
+    with _CACHE_LOCK:
+        _PROFILE[key] = (clock(), guarded)
+    return guarded
+
+
+def loopback_mismatch(exe: Path, form: tuple[str, ...], runner: Callable[..., Any]) -> str:
+    """P160 (D637) sets `network.allowLocalBinding` for a test rerun, so srt refuses every launch on a PC whose network rules were installed with
+    loopback closed (`windows-install` without `--allow-loopback`, as this app ran it before D680). `srt-win wfp verify --allow-loopback` compares
+    the installed mode first, needs no elevation, and exits LOOPBACK_MISMATCH_EXIT with `allow_loopback_mismatch: true` when they differ: then
+    the hint it gives, else "". When the modes match it goes on to probe as the sandbox user; that is not waited for (a timeout means the
+    comparison passed). A match is remembered for the process, so the probe is made once."""
+    key = str(exe)
+    if key in _LOOPBACK_OK:
+        return ""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:      # the target the probe connects to: a listener of our own on loopback
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(1)
+        try:
+            done = runner([str(exe), *form, "wfp", "verify", "--allow-loopback", "--target", f"127.0.0.1:{listener.getsockname()[1]}"],
+                          capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=STATUS_TIMEOUT, creationflags=NO_WINDOW)
+        except (subprocess.TimeoutExpired, OSError):
+            done = None
+    if done is not None and done.returncode == LOOPBACK_MISMATCH_EXIT:
+        for line in (done.stdout or "").splitlines():
+            try:
+                doc = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(doc, dict) and doc.get("allow_loopback_mismatch") is True:
+                return str(doc.get("hint") or "its network rules keep local servers closed")[:300]
+    _LOOPBACK_OK.add(key)
+    return ""
 
 
 # ---- the command line cmd.exe reads -----------------------------------------------------------------------------------------------
@@ -259,21 +330,29 @@ def deny_roots(deny: Iterable[str], home: Optional[str] = None) -> list[str]:
     return list(dict.fromkeys(out))
 
 
-def translate_policy(settings: Mapping[str, Any], *, reads: Iterable[str] = (), home: Optional[str] = None) -> dict[str, Any]:
+def translate_policy(settings: Mapping[str, Any], *, reads: Iterable[str] = (), home: Optional[str] = None, home_guarded: bool = False) -> dict[str, Any]:
     """The shared settings schema, fixed for Windows: the POSIX-only write denials (/tmp/claude) are dropped (no such path), and the files and
     folders the sandboxed Python needs (its home, the wrapper, the sidecar: `reads`) are allowed to be read next to what the plan allows, when
     the policy denies reading the home folder (the allow-list form: `denyRead: ["~"]` plus allowRead, as on macOS and Linux), and the denial of `~`
-    is made of what is inside it (`deny_roots`, `home` is the profile folder: the user's own unless a test names one)."""
+    is made of what is inside it (`deny_roots`, `home` is the profile folder: the user's own unless a test names one).
+    D681: with `home_guarded` (srt's own profile grant is current: `profile_guarded`) the denial of `~` is left out. The sandbox account is a
+    user of its own, which reads nothing of the profile but the tool folders `windows-install` granted, and srt keeps the secret folders out of
+    those; denying `~` again made srt-win walk the whole profile on every launch (minutes on a real profile)."""
     fs = dict(settings.get("filesystem") or {})
     fs["denyWrite"] = [p for p in fs.get("denyWrite") or [] if not _posix_only(str(p))]
-    if fs.get("denyRead"):
+    if home_guarded and fs.get("denyRead"):
+        own = home or os.path.expanduser("~")
+        fs["denyRead"] = [p for p in fs["denyRead"] if not (str(p).rstrip("/\\") == "~" or
+                                                              os.path.normcase(os.path.normpath(str(p))) == os.path.normcase(os.path.normpath(own)))]
+    if fs.get("denyRead") or home_guarded:      # D681 fix: with the denial of `~` left out, what the wrapper needs is still granted, or the sandbox user cannot read it
         fs["allowRead"] = list(dict.fromkeys([*(fs.get("allowRead") or []), *reads]))
+    if fs.get("denyRead"):
         fs["denyRead"] = deny_roots(fs["denyRead"], home)
     return {**settings, "filesystem": fs}
 
 
 def windows_launch(prefix: list[str], conf: str, run: list[str], extra: Optional[Mapping[str, str]], *, cwd: str, scratch: str,
-                   base_env: Mapping[str, str], python: Optional[str] = None, wrapper: Optional[str] = None) -> Launch:
+                   base_env: Mapping[str, str], python: Optional[str] = None, wrapper: Optional[str] = None, home_guarded: bool = False) -> Launch:
     """The launch of `run` (the program and its arguments) in the sandbox on Windows. `prefix` is the argv of the bundled srt, `conf` its
     settings file (rewritten here for Windows), `extra` the plan's settings and secret-file paths, `cwd` where the program starts, `scratch` the
     folder the sidecar is made in, `base_env` the environment srt itself starts with (never the program's). The program's argv and
@@ -293,7 +372,7 @@ def windows_launch(prefix: list[str], conf: str, run: list[str], extra: Optional
         with open(conf, encoding="utf-8") as f:
             settings = json.load(f)
         with open(conf, "w", encoding="utf-8") as f:
-            json.dump(translate_policy(settings, reads=python_homes([wrapper, sidecar])), f)
+            json.dump(translate_policy(settings, reads=python_homes([wrapper, sidecar]), home_guarded=home_guarded), f)
     except (OSError, ValueError) as exc:
         try:
             os.unlink(sidecar)
@@ -325,6 +404,7 @@ REFUSAL_PREFIXES: tuple[tuple[str, str], ...] = (
     ("srt-win: error: ", "Windows would not let the sandbox change who may read folders this run needs"),
     ("Error: WFP egress fence could not be verified", "the sandbox could not check its network fence on this PC"),
     ("Error: verifyWindowsWfpEgress: ", "the sandbox could not prepare the check of its network fence on this PC"),      # srt's own check found no free port outside the proxy's range (D462 S3)
+    ("Error: WFP filters under sublayer", "the sandbox was set up before a test rerun could open a server on this PC; run its setup once more in Settings"),      # D680: loopback closed, P160 asks it open
 )
 
 

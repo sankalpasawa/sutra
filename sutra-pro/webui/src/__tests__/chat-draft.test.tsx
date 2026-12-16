@@ -166,6 +166,16 @@ describe('Composer draft persistence', () => {
     expect((screen.getByLabelText('Message Pulse') as HTMLTextAreaElement).value).toBe('half a thought')
   })
 
+  it('D638: never cuts a pasted brief: the box has no maxLength, and an 8,289-character brief is sent whole', () => {
+    const { onSendTeam } = composer('cs_x')
+    const area = screen.getByLabelText('Message Pulse') as HTMLTextAreaElement
+    expect(area.hasAttribute('maxlength')).toBe(false)
+    const brief = 'Build Pulse. '.repeat(700).slice(0, 8289)
+    fireEvent.change(area, { target: { value: brief } })
+    fireEvent.keyDown(area, { key: 'Enter' })
+    expect(onSendTeam).toHaveBeenCalledWith(brief.trim())
+  })
+
   it('clears the draft once the line is sent', () => {
     const { onSendTeam } = composer('cs_x')
     const area = screen.getByLabelText('Message Pulse')
