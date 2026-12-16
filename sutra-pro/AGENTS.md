@@ -15,6 +15,8 @@ the next one) and every person. `CLAUDE.md` and the pointer files at the reposit
 
 "Push to GitHub" is part of the job: do not stop at a local commit. The owner's standing instruction is to make the change and push it. Pull first: other people
 and agents land changes on `main` all day, so `git fetch origin` and merge `origin/main` into your branch before step 2 and again before step 4 when it moved.
+Before each such merge run `scripts/py scripts/check_ids.py`: it lists the decision (Dnnn) and patch (Pnnn) numbers your branch added that `main` also
+uses, and the next free numbers; renumber yours before you merge.
 
 ## Two apps on one Mac
 

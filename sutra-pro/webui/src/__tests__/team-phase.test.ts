@@ -158,7 +158,7 @@ describe('the chat column under Asha: progress, the box\'s hint, the address tex
   it.each([
     ['a question open', { status: 'waiting', paused: ASK }, 'Or type your answer here…'],
     ['ready', { status: 'waiting', step: 8, outcome: 'Done' }, 'Ask for a change…'],
-    ['working', { status: 'running', step: 6 }, 'The team is working…'],
+    ['working', { status: 'running', step: 6 }, 'Ask Asha anything, or tell the team a change…'],      // D698: the box stays open while the team works
     ['nothing under way', { status: 'waiting', step: 1 }, 'Write a message…'],
     ['a saved run keeps the chat\'s own hint', { status: 'saved', saved: 'j2-1' }, undefined],
   ])('the hint when %s', (_n, over, words) => {
@@ -269,8 +269,9 @@ describe('D611: a live run with nothing active says Waiting, never Working', () 
     expect(phase(st(running), chatOf())).toBe('Building your website')
     expect(workedWords([], true, 7380)).toBe('Waiting')
     expect(workedWords([], true)).toBe('Working')
-    expect(chatPlaceholder(st({ ...running, ...quiet }), [])).toBe('The team is waiting…')
-    expect(chatPlaceholder(st(running), [])).toBe('The team is working…')
+    // D698: the box's hint invites a message whether the team is busy or quiet; the sentence and the log head still say Waiting
+    expect(chatPlaceholder(st({ ...running, ...quiet }), [])).toBe('Ask Asha anything, or tell the team a change…')
+    expect(chatPlaceholder(st(running), [])).toBe('Ask Asha anything, or tell the team a change…')
   })
 
   it('a run that is not running is not changed by a quiet key', () => {

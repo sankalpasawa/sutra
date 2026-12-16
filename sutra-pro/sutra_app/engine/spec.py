@@ -88,7 +88,7 @@ class NodeCapsSpec(BaseModel):
 
     calls: int = Field(60, ge=1, le=10_000)
     usd: Optional[float] = Field(None, gt=0, le=100_000, allow_inf_nan=False)
-    wall_s: int = Field(1800, ge=1, le=86_400)
+    wall_s: Optional[int] = Field(None, ge=1, le=86_400)      # D693: None, no wall-time limit
 
 
 class NodeSpec(BaseModel):

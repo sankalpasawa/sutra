@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { ReactElement } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ProgressBar } from '../../components/ui/ProgressBar'
-import { actionRefusal, setDecideForMe } from '../../api/teamActions'
+import { actionRefusal, continueTask, setDecideForMe } from '../../api/teamActions'
 import { fileHref } from '../../api/teamRun'
 import type { ChatRow, TeamState } from '../../api/teamRun'
 import type { TeamRow } from '../../api/orgTeams'
@@ -91,6 +91,7 @@ export function TeamHeader({
   fileCount,
   archived,
   liveTaskId,
+  continueTaskId,
   chatOpen,
   agentsOpen,
   onChat,
@@ -113,6 +114,8 @@ export function TeamHeader({
   fileCount: number
   archived: boolean
   liveTaskId: string | null
+  /** D699: the stopped task "Continue from where it stopped" continues; null shows no button. */
+  continueTaskId: string | null
   chatOpen: boolean
   agentsOpen: boolean
   onChat: () => void
@@ -120,6 +123,20 @@ export function TeamHeader({
   onReset: () => void
 }): ReactElement {
   const [note, setNote] = useState('')
+  const [continuing, setContinuing] = useState(false)
+  async function onContinue(taskId: string): Promise<void> {
+    setContinuing(true)
+    setNote('')
+    try {
+      await continueTask(taskId)
+      setNote('Continuing from where it stopped.')
+      onReset()
+    } catch (err) {
+      setNote(actionRefusal('continue', err))
+    } finally {
+      setContinuing(false)
+    }
+  }
   const navigate = useNavigate()
   const attention = useNeedsYouCount()
   const decisions = useTeamDecisions(deptId)
@@ -144,6 +161,11 @@ export function TeamHeader({
         </div>
       )}
       <div className="team-actions tb">
+        {continueTaskId && !frozen && !isRunning(state) && (
+          <button type="button" className="btn primary ctl" disabled={continuing} onClick={() => void onContinue(continueTaskId)}>
+            <span className="lbl">Continue from where it stopped</span>
+          </button>
+        )}
         <DecideSwitch deptId={deptId} value={state.decideForMe} disabled={frozen} onNote={setNote} />
         <button
           type="button"

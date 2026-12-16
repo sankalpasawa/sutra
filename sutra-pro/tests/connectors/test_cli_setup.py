@@ -281,7 +281,7 @@ def test_the_download_refuses_a_redirect_to_http_and_a_page_that_is_not_a_script
     assert _HttpsOnly().redirect_request(urllib.request.Request("https://a.test/"), None, 302, "Found", {}, "https://b.test/x") is not None
 
 
-# ---- Windows (D686): the same guided install, PowerShell for Claude Code, the file stored because Windows has no folder discovery ----------------------
+# ---- Windows (D711, first numbered D686): the same guided install, PowerShell for Claude Code, the file stored because Windows has no folder discovery ----------------------
 
 @pytest.fixture
 def on_windows(monkeypatch):

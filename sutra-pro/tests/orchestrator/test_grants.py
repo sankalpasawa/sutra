@@ -254,7 +254,7 @@ def test_a_grant_round_trips_through_json_and_a_stored_wider_one_is_refused():
 
 
 def test_the_default_caps_are_the_configured_ones():
-    assert intersect("worker", None, "edit", "edit").caps == NodeCaps(calls=400, usd=None, wall_s=18000)
+    assert intersect("worker", None, "edit", "edit").caps == NodeCaps(calls=400, usd=None, wall_s=None)
     assert intersect("worker", None, "edit", "edit", caps=NodeCaps(calls=5)).caps.calls == 5
 
 
@@ -413,7 +413,7 @@ def test_no_grant_line_is_cut_in_the_middle_of_a_word_even_the_longest(monkeypat
             grant = intersect("worker", StepRequest(scope=scope, wants=wants, tool_profile=profile), "edit", "edit", approved={4})
             for output in ("", "auto"):
                 line = grant.describe(output=output)
-                assert len(line) <= 200 and line.endswith("wall 5h" if not output else "(decided in the run)"), line
+                assert len(line) <= 200 and line.endswith("wall none" if not output else "(decided in the run)"), line
 
 
 @pytest.mark.parametrize("wall_s, words", [(18000, "wall 5h"), (5400, "wall 90m"), (1800, "wall 30m"), (45, "wall 45s")])

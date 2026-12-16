@@ -276,11 +276,12 @@ def test_the_models_calls_carry_the_request_overhead_key(convo):
 
 # ============================================ 3. the team asks ===============================================================
 
-def test_a_write_while_the_team_works_is_busy(convo):
+def test_a_write_while_the_team_works_is_an_aside(convo):
+    """D698 (was: 409 busy): the line goes to the working run as an aside, which Identity answers while the team goes on."""
     task = new_team(convo)
     convo.until("the task to run", lambda: convo.task_status(task) == "running")
     response = convo.post(convo.session_of("web"), "hello?")
-    assert response.status_code == 409 and response.json()["error"]["code"] == "busy"
+    assert response.status_code == 200 and (response.json()["delivered"], response.json()["task_id"]) == ("aside", task)
 
 
 def test_the_question_reaches_needs_you_the_department_chat_and_the_org_chat(convo):

@@ -41,12 +41,13 @@ from sutra_app.connectors.agent_picks import CHOICES_FILE, build_choices, write_
 from sutra_app.connectors.attachments import AttachmentStore
 from sutra_app.connectors.egress import scan, scrubbed
 from sutra_app.connectors.models import Pick
+from sutra_app.engine.hooks import OWNER_NOTES_KEY
 from sutra_app.engine.paths import DataPaths
 from sutra_app.library.gate import GATE, Checked, GateError
 from sutra_app.library.node import StructuralNode, step_node_id
 from sutra_app.library.types import FUNCTIONS, clip, function_node_id, violation, violations_from_validation_error
 from sutra_app.orchestrator import attempts
-from sutra_app.orchestrator.agent_sessions import AgentSessions
+from sutra_app.orchestrator.agent_sessions import CONTEXT_FILE, AgentSessions, write_note
 from sutra_app.orchestrator.attempts import ATTEMPT_KEY
 from sutra_app.orchestrator.chat_v2 import ChatChoices
 from sutra_app.orchestrator.records import WorkTask
@@ -945,6 +946,8 @@ class TaskService:
                 result = self._answer(tx, live, sid, said, {"kind": "user", "text": said}, answered=True)
             elif answer_only:
                 raise Busy("That question is not open any more")                  # an answer is never turned into a new task (D415)
+            elif live is not None and live.status == "running" and live.run_id is not None and not snapshot:
+                result = self._aside(tx, live, sid, said)      # D698: the owner talks to Identity while the team works
             elif live is not None:
                 raise Busy()
             elif tx.conn.execute("SELECT 1 FROM tasks WHERE dept_id = ? AND status IN ('blocked','queued') LIMIT 1", (dept_id,)).fetchone():
@@ -1009,6 +1012,17 @@ class TaskService:
         self.taskgraph.sync(tx, row)
         self.graph.aggregate(tx)
         return Delivery(message_id=posted.id, delivered="answer", task_id=live.id)
+
+    def _aside(self, tx: Tx, live: TaskRow, sid: str, said: str) -> Delivery:
+        """D698: the owner writes while the team works. The owner's line in the team's chat; the inbox line `aside`, which the engine host hands
+        to the run at once (Identity answers it on its own thread, `J2Run.owner_aside`); and the words in the run's node-context file under
+        "*owner", which every agent reads from its next call (`hooks.system_addendum`). Nothing waits and nothing is stopped."""
+        posted = self._post(tx, sid, role="user", who="user", kind="text", text=said, task_id=live.id)
+        run_dir = self.store.run_dir_of(live)
+        write_note(Path(run_dir) / CONTEXT_FILE, OWNER_NOTES_KEY, said)
+        n = self.launcher.send(run_dir, {"kind": "aside", "text": said, "at": iso_z(tx.now())})
+        self.store.update(tx, live.id, inbox_seq=n)
+        return Delivery(message_id=posted.id, delivered="aside", task_id=live.id)
 
     @staticmethod
     def _open_questions(conn: sqlite3.Connection, sid: str, task_id: str) -> list[sqlite3.Row]:
@@ -1189,19 +1203,19 @@ class TaskService:
         await self.start_ready()
         return await run_blocking(self.store.get, task_id)
 
-    async def retry(self, task_id: str) -> TaskOut:
+    async def retry(self, task_id: str, *, resume: bool = False) -> TaskOut:
         """A new task with the same words, department, scope and settings; `parent_task_id` = the old task. It starts fresh
         (`parent_run_id` only, never `seed_from`). Only a task that ended badly can be retried. Its framing is the first attempt's own
         framing plus the brief of every earlier attempt (`attempts.brief`: how each ended, what its audit had met, what it left), and it
         carries its attempt number."""
         def make() -> str:
             with self.db.tx() as tx:
-                return self.retry_in(tx, task_id).id
+                return self.retry_in(tx, task_id, resume=resume).id      # D699: resume continues the stopped run with its work kept (D694)
         new_id = await run_blocking(make)
         await self.start_ready()
         return await run_blocking(self.store.get, new_id)
 
-    def retry_in(self, tx: Tx, task_id: str, *, force: bool = False) -> TaskRow:
+    def retry_in(self, tx: Tx, task_id: str, *, force: bool = False, resume: bool = False) -> TaskRow:
         """The retry of `retry`, inside the caller's transaction: a new queued task with the same words, team, scope and settings, `parent_task_id` = the old task, the earlier attempts' brief in
         its framing and its attempt number. `force` (the project service, for a node: MAN-7) also allows an old task that ended `done`, because the node's hand-off was refused, and keeps the old task's `depends_on`."""
         old = self.store.row_in(tx.conn, task_id)
@@ -1219,7 +1233,7 @@ class TaskService:
         framing = f"{clip(base, 20_000 - len(note) - 2)}\n\n{note}" if base else note          # the brief is never the part cut
         return self._insert(
             tx, dept_id=old.dept_id, text=old.user_text, title=old.title, scope_id=old.scope_node_id, framing=framing, depends_on=old.depends_on if force else (),
-            follows=None, request=old.request_id, change_id=old.change_id, settings=old.settings, seed_run=None, parent_task_id=old.id,
+            follows=None, request=old.request_id, change_id=old.change_id, settings=old.settings, seed_run=old.run_id if resume else None, parent_task_id=old.id,
             attempt=number, input_files=old.input_files)         # a node's retry (`force`) keeps what the node waited for, so the new attempt is given the same upstream (G4, D310); the owner's own retry stays as it was
 
     # ---- reads the engine plug-in needs ---------------------------------------------------------------------------------------

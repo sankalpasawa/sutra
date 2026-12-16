@@ -98,6 +98,7 @@ class Finding(Value):
     audit_id: Annotated[str, StringConstraints(min_length=1, max_length=80)] | None = None
     forced_test: bool | None = None                                          # J2_FORCE_AUDIT_FAIL: humans only (J2:9222)
     real_verdict: Annotated[str, StringConstraints(max_length=2100)] | None = None
+    code_check_failed: bool | None = None                                    # D687: code ran the item's own check and it failed
 
     @model_validator(mode="after")
     def _finding_rules(self) -> Self:

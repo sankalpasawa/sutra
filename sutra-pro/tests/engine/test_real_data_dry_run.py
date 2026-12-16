@@ -51,6 +51,7 @@ def world(j2ft, inbox_run, tmp_path, monkeypatch):
     key file, the stand-in sandbox on."""
     srt = tmp_path / "srt.py"
     srt.write_text(SRT, encoding="utf-8")
+    monkeypatch.setattr(j2ft, "planned_options_unknown", lambda out, rr: [])      # D697's --help check has its own tests; these count the dry run's runs
     monkeypatch.setenv("J2_SANDBOX", "1")
     monkeypatch.setenv("J2_SANDBOX_CMD", f"python3 {srt}")
     folder, keys = tmp_path / "work", tmp_path / "keys"

@@ -157,6 +157,11 @@ def build_router() -> APIRouter:
     async def retry_task(request: Request, task_id: str = Path(pattern=ID_PATTERN)) -> RedactedJSONResponse:
         return _json(request, _dump(await _service(request).retry(task_id)), 201)
 
+    @router.post("/tasks/{task_id}/continue", summary="Continue a stopped task from where it stopped, its work kept", dependencies=[Depends(require_token)], status_code=201)
+    async def continue_task(request: Request, task_id: str = Path(pattern=ID_PATTERN)) -> RedactedJSONResponse:
+        """D699: the team page's "Continue from where it stopped": a new attempt seeded from the stopped run (D694's resume), not fresh."""
+        return _json(request, _dump(await _service(request).retry(task_id, resume=True)), 201)
+
     return router
 
 

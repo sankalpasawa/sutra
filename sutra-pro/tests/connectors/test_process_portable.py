@@ -97,6 +97,15 @@ def test_a_silent_child_is_ended_by_the_idle_timeout(tmp_path):
     assert info.reason == "idle_timeout"
 
 
+def test_a_child_waiting_on_a_tool_is_not_ended_by_the_idle_timeout_while_the_tool_is_open(tmp_path):      # D695
+    runner = ProcessRunner(ladder=FAST)
+    with runner.start(command("import time; time.sleep(2.5); print('done', flush=True)", tmp_path), idle_timeout_s=1.0) as proc:
+        proc.hold_idle(True)                          # a tool call the model made has not answered yet
+        lines = list(proc.lines())
+        info = proc.wait()
+    assert info.reason == "exit" and b"done" in b"".join(x if isinstance(x, bytes) else str(x).encode() for x in lines)
+
+
 def test_stop_all_ends_every_live_child(tmp_path):
     runner = ProcessRunner(ladder=FAST)
     proc = runner.start(command("import time; time.sleep(60)", tmp_path))

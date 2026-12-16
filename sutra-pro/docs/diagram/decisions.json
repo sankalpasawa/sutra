@@ -3167,13 +3167,128 @@
   "anchor": "band:CONNECTOR LAYER"
  },
  {
+  "id": "D707",
+  "label": "agent rules give the browser checks' file and step grammar (D707)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
   "id": "D686",
-  "label": "on Windows the app installs Claude Code with PowerShell; a stuck sandbox setup says what to do (D686)",
-  "anchor": "band:CONNECTOR LAYER"
+  "label": "code moves a real run's path into the output folder (D686)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  },
  {
   "id": "D687",
-  "label": "every Windows sandbox launch asks loopback open, as the setup installs it (D687)",
+  "label": "a real run waits only on code's own failed item check (D687)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D688",
+  "label": "a folder condition with nothing to check is met (D688)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D689",
+  "label": "the time rule also asks for a read that fits (D689)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D690",
+  "label": "Adaptation reads the built folder in a fix round (D690)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D691",
+  "label": "a real or dry run says it is still running (D691)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D692",
+  "label": "a real or dry run does not use up working time (D692)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D693",
+  "label": "no wall-time limit on a step or a plan by default (D693)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D694",
+  "label": "Continue a stopped project from where its runs stopped (D694)",
+  "anchor": "band:EXPERIENCE"
+ },
+ {
+  "id": "D695",
+  "label": "the idle limit waits while a tool is working (D695)",
+  "anchor": "band:CONNECTOR LAYER"
+ },
+ {
+  "id": "D696",
+  "label": "a stopped AI call says why (D696)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D697",
+  "label": "a planned run's options are checked against its --help (D697)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D698",
+  "label": "talk to Asha while the team works (D698)",
+  "anchor": "band:EXPERIENCE"
+ },
+ {
+  "id": "D699",
+  "label": "Continue from where it stopped, on the team page (D699)",
+  "anchor": "band:EXPERIENCE"
+ },
+ {
+  "id": "D700",
+  "label": "a dollar run says dollars, not credits (D700)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D701",
+  "label": "Audit sees the program's code before its tests (D701)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D702",
+  "label": "planning says how it goes (D702)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D703",
+  "label": "no third identical try (D703)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D704",
+  "label": "a program counts its data before it reads it all (D704)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D705",
+  "label": "no raise of zero or less (D705)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D706",
+  "label": "agents read the last dry run (D706)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D711",
+  "label": "on Windows the app installs Claude Code with PowerShell; a stuck sandbox setup says what to do (D711)",
+  "anchor": "band:CONNECTOR LAYER"
+ },
+ {
+  "id": "D709",
+  "label": "a new real run keeps the settings and secret files of the last one (D709)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D712",
+  "label": "every Windows sandbox launch asks loopback open, as the setup installs it (D712)",
   "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

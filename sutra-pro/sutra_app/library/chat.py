@@ -131,6 +131,8 @@ with warnings.catch_warnings():
         reader: MetaValue = None
         affected: MetaValue = None
         board_read: MetaValue = None
+        # D698 (P206): a line the Requester wrote while the team works, and Identity's answer to it
+        aside: MetaValue = None
         # memory: the lessons and playbooks Adaptation was offered and used
         lessons: MetaValue = None
         lessons_offered: MetaValue = None
