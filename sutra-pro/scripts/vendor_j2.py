@@ -15326,6 +15326,176 @@ def real_run_hosts_problems(rr):'''),
 )
 # END P205_EDITS
 
+# BEGIN P206_EDITS
+P206_EDITS = (      # D698: the Requester talks to Identity while the team works
+    Over('P206', 'j2.py', r'''    def post(self, who, text, **meta):
+        if who == "identity" and meta.get("to_user") and meta.get("act") != "ASK_REQUESTER" and not meta.get("shaped"):''',
+         r'''    def post(self, who, text, **meta):      # P206 (D698): one line at a time: Identity's aside reply posts from its own thread
+        with ASIDE_POST_LOCK:
+            return self._post_line(who, text, **meta)
+
+    def _post_line(self, who, text, **meta):
+        if who == "identity" and meta.get("to_user") and meta.get("act") != "ASK_REQUESTER" and not meta.get("shaped"):'''),
+    Over('P206', 'j2.py', r'''    def apply_override(self, cmd):''',
+         r'''    def owner_aside(self, text):
+        """P206 (D698): the Requester writes while the team works. Nothing waits and nothing stops: the line is posted, and Identity, the
+        one agent that talks to the Requester, answers it at once on a thread of its own (`_aside_reply`), as a wave's builder call runs
+        (`_ask`, booked to the run). The team reads the words from its next call (the host's node-context file; the server writes it)."""
+        text = str(text or "").strip()
+        if text:
+            self.post("user", text, aside=True)
+            threading.Thread(target=self._aside_reply, args=(text,), daemon=True, name="identity-aside").start()
+        return True
+
+    def _aside_reply(self, text):
+        state = "; ".join(f"{w.get('id')} {w.get('name')}: {w.get('status')}" for w in list(self.workflows)) or "no workflows yet"
+        task = (ASIDE_TASK + f"\n\nTHE RUN NOW: step {self.step}, cycle {self.cycle}, status {self.status}; workflows: {state}"
+                + f"\n\nTHE REQUESTER WROTE:\n{text}")
+        try:
+            user = f"{self.context('identity')}\n\nYOUR TURN:\n{task}{self.PLAIN_TO_REQUESTER}"
+            raw = _ask(self._ask_tag("identity", "aside"), system_prompt("identity", ASIDE_FMT, self._builder_for("identity")), user, ASIDE_MOCK,
+                       max_tokens=600, effort="low", json_mode=True)
+            say = str((llm.extract_json(raw) or {}).get("say") or "").strip()
+            if not say:
+                raise ValueError("the reply was empty")
+            self._event("identity", "aside", f"answered the Requester while the team works ({len(say)} characters)")
+            self.post("identity", say, to_user=True, aside=True)
+        except Exception as e:  # noqa: BLE001  the run goes on; the Requester is told plainly
+            self._event("identity", "aside", f"no answer: {type(e).__name__}: {str(e)[:200]}")
+            self.post("system", "Asha could not answer just now. Your message was passed to the team, and every agent reads it from "
+                                "its next step.", warning=True)
+
+    def apply_override(self, cmd):'''),
+    Over('P206', 'j2.py', r'''def _ask(tag, *args, **kw):''',
+         r'''ASIDE_POST_LOCK = threading.RLock()      # P206 (D698)
+ASIDE_FMT = '{"say": str (to the Requester)}'
+ASIDE_MOCK = '{"say": "The team is still working. I passed your message on, and everyone will read it at their next step."}'
+ASIDE_TASK = ("The Requester wrote to you while the team works. The run goes on; nothing is paused. Reply now as yourself, in two to five "
+              "short, plain, friendly sentences, the way you would talk to someone who is not technical: say what the team is doing and "
+              "how far it is, from the context above and the run's state below, and say plainly what you do not know. Name a piece of work "
+              "by what it does, not by its id. If they ask the team to change something, say you passed it to the team and that every "
+              "agent reads it from its next step; never say it is already done. Ask nothing back unless you cannot understand them.")
+
+
+def _ask(tag, *args, **kw):'''),
+)
+# END P206_EDITS
+
+# BEGIN P207_EDITS
+P207_EDITS = (      # D700: the owner sees dollars, never work credits (R-40)
+    Over('P207', 'j2.py', r'''f"Envelope check for {w['id']}: within limits (money {w['cost']}, model calls "
+                                  f"{w['calls_used']}/{calls}, retries {w['retries_used']}/{as_int(env.get('retry_limit'))}"
+                                  f"). Budget {self.spent}/{self.budget} used. Runs now."''',
+         r'''f"Envelope check for {w['id']}: within limits ({self._money_of(w)}model calls "      # P207 (D700): dollars when the run has them
+                                  f"{w['calls_used']}/{calls}, retries {w['retries_used']}/{as_int(env.get('retry_limit'))}"
+                                  f"). {self._spent_words()}. Runs now."''', supersedes=('P150',)),
+    Over('P207', 'j2.py', r'''f"Envelope check for {w['id']}: within limits (money {w['cost']}, model calls "
+                              f"{w['calls_used']}/{calls}, retries {w['retries_used']}/{as_int(env.get('retry_limit'))}"
+                              f"). Budget {self.spent}/{self.budget} used. Runs now."''',
+         r'''f"Envelope check for {w['id']}: within limits ({self._money_of(w)}model calls "      # P207 (D700)
+                              f"{w['calls_used']}/{calls}, retries {w['retries_used']}/{as_int(env.get('retry_limit'))}"
+                              f"). {self._spent_words()}. Runs now."'''),
+    Over('P207', 'j2.py', r'''            self.post("system", f"Code added {want - old} work credits from the dollars left.")
+        return self.budget - self.spent >= need
+''',
+         r'''        return self.budget - self.spent >= need      # P207 (D700): the top-up is code's bookkeeping, an event only: the owner sees dollars
+
+    def _dollars(self):
+        """P207 (D700): True when the run counts dollars (the owner's budget is dollars)."""
+        return bool(USD_BUDGET or STEP_USD)
+
+    def _spent_words(self):
+        """P207 (D700): what is spent, as the owner counts it: "Spent $55.63 of $99.93" in dollars, else the credits as before."""
+        return (f"Spent {fmt_usd(self.usd_used)} of {fmt_usd(self.usd_limit)}" if self._dollars()
+                else f"Budget {self.spent}/{self.budget} used")
+
+    def _money_of(self, w):
+        """P207 (D700): a workflow's credits ("money N, ") only when the run counts credits; in dollars they mean nothing to the owner."""
+        return "" if self._dollars() else f"money {w['cost']}, "
+'''),
+)
+# END P207_EDITS
+
+# BEGIN P208_EDITS
+P208_EDITS = (      # D701: Audit's first view takes the program's code before its tests and samples (R-58)
+    Over('P208', 'j2.py', r'''        for x in [x for x in named if x[0] in first] + [x for x in named if x[0] not in first]:''',
+         r'''        rest = sorted((x for x in named if x[0] not in first), key=lambda x: support_file(x[0]))      # P208 (D701): the program's code before its tests and samples
+        for x in [x for x in named if x[0] in first] + rest:'''),
+    Over('P208', 'j2.py', r'''def system_prompt(fn, reply_format, builder="builder.md"):''',
+         r'''SUPPORT_PARTS = {"test", "tests", "spec", "specs", "__tests__", "sample", "samples", "fixture", "fixtures", "example", "examples",
+                 "testdata", "test_data", "mocks", "__mocks__"}      # P208 (D701)
+
+
+def support_file(name):
+    """P208 (D701): a file that supports a program rather than being it: under a tests, samples, fixtures or examples folder, or named
+    test_*, *_test.*, *.test.* or *.spec.*. Audit's first view takes the program's own files before these (it reads the rest with its
+    tools, P175); the order within each group is kept."""
+    parts = name.replace(os.sep, "/").lower().split("/")
+    base = parts[-1]
+    return (any(p in SUPPORT_PARTS for p in parts[:-1]) or base.startswith("test_") or "_test." in base
+            or ".test." in base or ".spec." in base)
+
+
+def system_prompt(fn, reply_format, builder="builder.md"):'''),
+)
+# END P208_EDITS
+
+# BEGIN P209_EDITS
+P209_EDITS = (      # D702: planning says how it goes (improvement 7)
+    Over('P209', 'j2.py', r'''            r = j2_realization.plan_goal({**self.goal, "requester_brief": self.request}, web=llm.tools_on(), log=lambda m: None, extra=self._real_note(),''',
+         r'''            self.plan_t0 = time.time()      # P209 (D702): planning says how it goes, in plain words
+            r = j2_realization.plan_goal({**self.goal, "requester_brief": self.request}, web=llm.tools_on(), log=self._plan_progress, extra=self._real_note(),''', supersedes=('P183',)),
+    Over('P209', 'j2.py', r'''    def _realization_plan(self, h):''',
+         r'''    def _plan_progress(self, m):
+        """P209 (D702): planning's own notes (j2_realization's log: each call, each round) as a plain line in the chat, so a planning of many
+        minutes is never silent. Notes the owner has no use for (inputs wired, faults sent back) stay out."""
+        m = str(m).strip()
+        what = ("a draft of the plan is written" if m.startswith("adaptation:") else "the plan was checked, part by part" if m.startswith("judge:")
+                else "some parts scored low and are being rewritten" if m.startswith("round ") else None)
+        if what:
+            mins = round((time.time() - getattr(self, "plan_t0", time.time())) / 60)
+            self.post("system", f"Planning: {what} ({mins} minute(s) so far).")
+
+    def _realization_plan(self, h):'''),
+)
+# END P209_EDITS
+
+# BEGIN P210_EDITS
+P210_EDITS = (      # D703: a part that fails the same way twice goes to Adaptation, no third identical try (improvement 6)
+    Over('P210', 'j2.py', r'''            while (not reused or failed) and attempt < MAX_CHECK_ATTEMPTS and w["calls_used"] < max_calls + attempt:
+                attempt += 1''',
+         r'''            last_sig = None      # P210 (D703): the last attempt's failed checks and their evidence
+            while (not reused or failed) and attempt < MAX_CHECK_ATTEMPTS and w["calls_used"] < max_calls + attempt:
+                attempt += 1'''),
+    Over('P210', 'j2.py', r'''                failed = self._run_checks(w, attempt, text, folder=cwd)
+                if not failed:
+                    break
+                evidence = "\n".join(''',
+         r'''                failed = self._run_checks(w, attempt, text, folder=cwd)
+                if not failed:
+                    break
+                sig = sorted((str(x.get("check")), str(x.get("evidence"))) for x in failed)      # P210 (D703)
+                if sig == last_sig and attempt < MAX_CHECK_ATTEMPTS:
+                    self.post("system", f"{fn} failed the same checks in the same way on attempts {attempt - 1} and {attempt}. Another try "
+                                        "would most likely do the same, so it goes to Adaptation now instead.")
+                    self._event(fn, "same_failure", f"{fn}: attempts {attempt - 1} and {attempt} failed alike; no attempt {attempt + 1}")
+                    break
+                last_sig = sig
+                evidence = "\n".join('''),
+)
+# END P210_EDITS
+
+# BEGIN P211_EDITS
+P211_EDITS = (      # D704: a program that reads the Requester's accounts counts first and sizes its reading (improvement 3)
+    Over('P211', 'j2.py', r'''                      "allows, so the run ends well inside it.")      # P162 (D641); P201 (D689): run e3d7 read a month thread by thread past the hour''',
+         r'''                      "allows, so the run ends well inside it."
+                      "\nSIZE: when a real run reads the Requester's accounts or services, its program first counts what it will read "
+                      "(how many messages, threads, channels, files or rows each source holds in the window, and how long one read takes), "
+                      "writes those counts in its run record, and sizes its reading from them (in parallel, in batches, keeping what it "
+                      "read when a source is too large to finish, a smaller window) so the dry run shows the sizes before the real run.")      # P162 (D641); P201 (D689); P211 (D704): run e3d7's akash@ held 2,259 threads''', supersedes=('P201',)),
+)
+# END P211_EDITS
+
 TEMPLATE_EDITS = (      # D628: Adaptation writes a template for every workflow; code lints it and the judge asks TP1 and TP2 (P152)
     Over("P152", "j2_realization.py", r'''from . import j2_types
 from . import llm
@@ -16051,7 +16221,7 @@ P196_EDITS = (      # D683: "opened this run" cannot run when the builders were 
 # END P196_EDITS
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
     "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",
@@ -16096,6 +16266,12 @@ PATCH_NOTES = {
     "P162": "(D641) a real run and its dry run get their own time limit, `real_run_timeout(rr)`: the plan's `real_run.timeout` (seconds), else J2_REAL_RUN_TIMEOUT, else 3600; no longer the AI call's `builder_timeout()` (600). The planner is told (REAL_RUN_TIME_RULE)",
     "P161": "(D640) a real run's `folder` may be the team's working folder (J2_WORK_FOLDER) or a new folder inside it: `real_run_problems` no longer refuses it as not an existing folder, `make_work_folder` makes it, empty, before the real run and the dry run, the planner's rules name the folder (`work_folder_rule`), and a refusal names it too (`work_folder_hint`)",
     "P160": "(D637) `sandbox_settings`, the sandbox of a test rerun, sets `network.allowLocalBinding: true`: a test may open a server on this computer (a stand-in for the service the built client calls, on 127.0.0.1). `allowedDomains` stays empty, so the network beyond this computer stays closed",
+    "P211": "(D704; prompt-changing per D249: the builders' atom rules when a real run is planned) a real run that reads the Requester's accounts counts what it will read first, records the counts and sizes its reading from them.",
+    "P210": "(D703) a folder build whose checks fail the same way on two attempts in a row goes to Adaptation without a third attempt.",
+    "P209": "(D702) the first plan's notes (each draft, check and rewrite round) are plain progress lines in the chat.",
+    "P208": "(D701) Audit's packed view: the files its checks name, then the program's own files, then tests, samples and fixtures.",
+    "P207": "(D700) a run counted in dollars says dollars to the owner: Priority's line, and no work-credit top-up line in the chat.",
+    "P206": "(D698) the Requester writes while the team works: Identity answers at once on its own thread; chat lines post one at a time.",
     "P205": "(D697) a planned real run's options are checked against its program's --help before the read question and the dry run.",
     "P204": "(D696) a stopped AI call says the connector's own reason (a stop for silence is not the total limit).",
     "P203": "(D691) a real or dry run says it is still running every few minutes.",

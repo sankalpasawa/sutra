@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import type { ReactElement } from 'react'
+import { continuableTask } from '../api/teamActions'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import type { DepartmentWire } from '../api/orgTeams'
 import { isPersonKey } from '../api/teamRun'
@@ -243,6 +244,7 @@ function TeamRunView({
         fileCount={(artifacts.list?.deliverables.length ?? 0) + (artifacts.list?.records ?? 0)}
         archived={archived.archived}
         liveTaskId={typeof dept.live_task_id === 'string' ? dept.live_task_id : null}
+        continueTaskId={continuableTask(dept)}
         chatOpen={openChat}
         agentsOpen={openAgents}
         onChat={() => (openChat ? closeSide() : onSide({ chat: true, agent: null }))}

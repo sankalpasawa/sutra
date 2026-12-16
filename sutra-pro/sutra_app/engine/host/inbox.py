@@ -27,7 +27,7 @@ from typing import Any, Optional
 
 __all__ = ["InboxLine", "InboxTailer", "Inbox", "KINDS"]
 
-KINDS = ("user", "override", "stop", "setting")
+KINDS = ("user", "override", "stop", "setting", "aside")      # D698: "aside", the owner writes while the run works
 MAX_LINE_BYTES = 1_000_000
 Trace = Callable[[str, dict], Any]
 
@@ -56,14 +56,14 @@ def _parse(raw: bytes) -> InboxLine:
     if kind not in KINDS:
         raise ValueError(f"unknown kind {str(kind)[:40]!r}")
     text, cmd, at = data.get("text"), data.get("cmd"), data.get("at")
-    if kind == "user" and (not isinstance(text, str) or not text.strip()):
-        raise ValueError("a user line needs text")
+    if kind in ("user", "aside") and (not isinstance(text, str) or not text.strip()):
+        raise ValueError(f"a {kind} line needs text")
     if kind == "override" and (not isinstance(cmd, str) or not cmd.strip()):
         raise ValueError("an override line needs cmd")
     decide = data.get("decide_for_me")
     if kind == "setting" and not isinstance(decide, bool):
         raise ValueError("a setting line needs decide_for_me, true or false")
-    return InboxLine(n=n, kind=kind, text=text if kind == "user" else None, cmd=cmd if kind == "override" else None,
+    return InboxLine(n=n, kind=kind, text=text if kind in ("user", "aside") else None, cmd=cmd if kind == "override" else None,
                      at=at if isinstance(at, str) else None, decide_for_me=decide if kind == "setting" else None)
 
 
@@ -149,8 +149,12 @@ class Inbox:
                 del self.fifo[i]
                 run.set_auto(bool(line.decide_for_me))
                 return True
+            if line.kind == "aside" and run.status == "running" and hasattr(run, "owner_aside"):      # D698: Identity answers it at once, the run goes on
+                del self.fifo[i]
+                run.owner_aside(line.text)
+                return True
         head = self.fifo[0]
-        if head.kind == "user":
+        if head.kind in ("user", "aside"):      # D698: an aside that finds the run waiting is the owner's next message
             taken = run.status == "waiting" and bool(run.user_says(head.text))
         else:
             taken = bool(run.apply_override(head.cmd))

@@ -128,7 +128,7 @@ export function chatPlaceholder(s: TeamState, chat: ChatRow[], asks: TeamAsks = 
   if (s.saved) return undefined
   if (isAsking(s, chat, asks)) return 'Or type your answer here…'
   if (isReady(s)) return 'Ask for a change…'
-  return s.status === 'running' ? (s.quietS !== null ? 'The team is waiting…' : 'The team is working…') : 'Write a message…'
+  return s.status === 'running' ? 'Ask Asha anything, or tell the team a change…' : 'Write a message…'      // D698: the box stays open while the team works
 }
 
 /* ---- the plan ---- */

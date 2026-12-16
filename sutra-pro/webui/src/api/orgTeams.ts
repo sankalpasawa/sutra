@@ -38,6 +38,8 @@ export interface DepartmentWire {
   node_status?: NodeState
   live_task_id?: string | null
   last_status?: string | null
+  /** D699: the newest task, the one "Continue from where it stopped" continues. */
+  last_task_id?: string | null
   session_id?: string | null
   functions?: FunctionChipWire[]
 }

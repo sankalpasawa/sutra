@@ -3225,5 +3225,40 @@
   "id": "D697",
   "label": "a planned run's options are checked against its --help (D697)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D698",
+  "label": "talk to Asha while the team works (D698)",
+  "anchor": "band:EXPERIENCE"
+ },
+ {
+  "id": "D699",
+  "label": "Continue from where it stopped, on the team page (D699)",
+  "anchor": "band:EXPERIENCE"
+ },
+ {
+  "id": "D700",
+  "label": "a dollar run says dollars, not credits (D700)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D701",
+  "label": "Audit sees the program's code before its tests (D701)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D702",
+  "label": "planning says how it goes (D702)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D703",
+  "label": "no third identical try (D703)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D704",
+  "label": "a program counts its data before it reads it all (D704)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

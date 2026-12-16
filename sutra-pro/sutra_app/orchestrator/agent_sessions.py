@@ -11,11 +11,17 @@ then the policy default.
 """
 from __future__ import annotations
 
+import json
+import os
 import sqlite3
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
+from sutra_app import oslayer
+from sutra_app.connectors.base import write_private_file
 from sutra_app.connectors.models import Pick
 from sutra_app.library.gate import GATE
 from sutra_app.library.types import FUNCTIONS, clip
@@ -267,3 +273,23 @@ def compose_notes(old: str, note: str) -> str:
     while len(lines) > 1 and len("\n".join(lines)) > NOTE_CHARS:
         lines.pop(0)
     return "\n".join(lines)[-NOTE_CHARS:]
+
+
+def write_note(path: Path, agent: str, note: str) -> None:
+    """Add the note to `<run>/node_context.json[agent]` (D132; D698: the key "*owner" is the team's, read by every agent) (atomic, 0600). The engine re-reads the file on every call; the other agents' entries stay."""
+    try:
+        body = json.loads(path.read_text(encoding="utf-8"))
+        body = dict(body) if isinstance(body, dict) else {}
+    except (OSError, ValueError):
+        body = {}
+    old = body.get(agent)
+    body[agent] = compose_notes(old if isinstance(old, str) else "", note)
+    tmp = path.parent / f".{path.name}.{uuid.uuid4().hex[:8]}.tmp"
+    try:
+        write_private_file(tmp, json.dumps(body, ensure_ascii=False, indent=2) + "\n")
+        oslayer.replace(tmp, path)
+    finally:
+        try:
+            os.unlink(tmp)
+        except FileNotFoundError:
+            pass

@@ -36,7 +36,7 @@ def line(n, kind, **fields):
 
 # ---- reading the line --------------------------------------------------------------------------------------------------------
 def test_a_setting_is_a_kind_of_inbox_line_with_a_yes_or_a_no(tmp_path):
-    assert KINDS == ("user", "override", "stop", "setting")
+    assert KINDS == ("user", "override", "stop", "setting", "aside")      # D698: "aside", the owner writes while the run works
     path = tmp_path / "inbox.jsonl"
     seen = []
     tailer = InboxTailer(path, lambda type, data: seen.append((type, data)))

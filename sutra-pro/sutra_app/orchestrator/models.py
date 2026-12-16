@@ -614,7 +614,7 @@ class Accepted(Value):
 
 class Delivery(Value):
     message_id: Annotated[int, Field(ge=1)]
-    delivered: Literal["answer", "follow_up"]
+    delivered: Literal["answer", "follow_up", "aside"]      # D698: "aside", the owner wrote while the team works
     task_id: TaskId
 
 
@@ -662,6 +662,7 @@ class DepartmentOut(Value):
     node_status: NodeState
     live_task_id: TaskId | None = None
     last_status: TaskStatus | None = None          # the newest task's status: a team whose last run is done shows Done once it is idle again
+    last_task_id: TaskId | None = None             # D699: the newest task, the one "Continue from where it stopped" continues
     session_id: SessionId | None = None
     functions: Annotated[list[FunctionChip], Field(max_length=5)] = []
 

@@ -25,6 +25,10 @@
       "$ref": "#/$defs/JsonValue",
       "default": null
     },
+    "aside": {
+      "$ref": "#/$defs/JsonValue",
+      "default": null
+    },
     "atom": {
       "$ref": "#/$defs/JsonValue",
       "default": null

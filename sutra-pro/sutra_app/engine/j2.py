@@ -255,6 +255,16 @@ def turn_step(fn, kind, current):
     return steps.get(kind, steps[None])
 
 
+ASIDE_POST_LOCK = threading.RLock()      # P206 (D698)
+ASIDE_FMT = '{"say": str (to the Requester)}'
+ASIDE_MOCK = '{"say": "The team is still working. I passed your message on, and everyone will read it at their next step."}'
+ASIDE_TASK = ("The Requester wrote to you while the team works. The run goes on; nothing is paused. Reply now as yourself, in two to five "
+              "short, plain, friendly sentences, the way you would talk to someone who is not technical: say what the team is doing and "
+              "how far it is, from the context above and the run's state below, and say plainly what you do not know. Name a piece of work "
+              "by what it does, not by its id. If they ask the team to change something, say you passed it to the team and that every "
+              "agent reads it from its next step; never say it is already done. Ask nothing back unless you cannot understand them.")
+
+
 def _ask(tag, *args, **kw):
     """P7: llm.ask inside a tagged block. Run, department and task come from the base tag the host set (llm.configure)."""
     with llm.tagged(**tag):
@@ -331,6 +341,20 @@ def mock_item_check(out):
 
 
 STAGE_SKILLS = {s["id"]: s["skill"] for s in j2_realization.load_stages() if s.get("skill")}      # stage -> persona file
+
+
+SUPPORT_PARTS = {"test", "tests", "spec", "specs", "__tests__", "sample", "samples", "fixture", "fixtures", "example", "examples",
+                 "testdata", "test_data", "mocks", "__mocks__"}      # P208 (D701)
+
+
+def support_file(name):
+    """P208 (D701): a file that supports a program rather than being it: under a tests, samples, fixtures or examples folder, or named
+    test_*, *_test.*, *.test.* or *.spec.*. Audit's first view takes the program's own files before these (it reads the rest with its
+    tools, P175); the order within each group is kept."""
+    parts = name.replace(os.sep, "/").lower().split("/")
+    base = parts[-1]
+    return (any(p in SUPPORT_PARTS for p in parts[:-1]) or base.startswith("test_") or "_test." in base
+            or ".test." in base or ".spec." in base)
 
 
 def system_prompt(fn, reply_format, builder="builder.md"):
@@ -913,7 +937,11 @@ def real_run_timeout(rr):
 
 REAL_RUN_TIME_RULE = ("\nTIME: a real run may take up to an hour by default. When it needs longer (a first read of much data), give "
                       "real_run a \"timeout\" in seconds, and have its builder read in parallel or in batches where the source "
-                      "allows, so the run ends well inside it.")      # P162 (D641); P201 (D689): run e3d7 read a month thread by thread past the hour
+                      "allows, so the run ends well inside it."
+                      "\nSIZE: when a real run reads the Requester's accounts or services, its program first counts what it will read "
+                      "(how many messages, threads, channels, files or rows each source holds in the window, and how long one read takes), "
+                      "writes those counts in its run record, and sizes its reading from them (in parallel, in batches, keeping what it "
+                      "read when a source is too large to finish, a smaller window) so the dry run shows the sizes before the real run.")      # P162 (D641); P201 (D689); P211 (D704): run e3d7's akash@ held 2,259 threads
 
 
 def builder_timeout():
@@ -5156,7 +5184,11 @@ class J2Run:
         return "So far: " + " + ".join(str(x) for x in [start, *adds]) + (f" = {self.budget}" if adds else "") + \
             " work credits approved."
 
-    def post(self, who, text, **meta):
+    def post(self, who, text, **meta):      # P206 (D698): one line at a time: Identity's aside reply posts from its own thread
+        with ASIDE_POST_LOCK:
+            return self._post_line(who, text, **meta)
+
+    def _post_line(self, who, text, **meta):
         if who == "identity" and meta.get("to_user") and meta.get("act") != "ASK_REQUESTER" and not meta.get("shaped"):
             if re.match(r"\s*@(?!Requester\b)\w", str(text or "")):
                 # Addressed to an agent but sent to the Requester: never re-tag it, record it (call() should have
@@ -5651,8 +5683,20 @@ class J2Run:
             self.raises.append({"cycle": self.cycle, "asked": want - old, "from": old, "to": want,
                                 "why": "code top-up from dollars left", "code": True})
             self._event("system", "budget_raise", f"{old} -> {want} (code top-up from dollars left)")
-            self.post("system", f"Code added {want - old} work credits from the dollars left.")
-        return self.budget - self.spent >= need
+        return self.budget - self.spent >= need      # P207 (D700): the top-up is code's bookkeeping, an event only: the owner sees dollars
+
+    def _dollars(self):
+        """P207 (D700): True when the run counts dollars (the owner's budget is dollars)."""
+        return bool(USD_BUDGET or STEP_USD)
+
+    def _spent_words(self):
+        """P207 (D700): what is spent, as the owner counts it: "Spent $55.63 of $99.93" in dollars, else the credits as before."""
+        return (f"Spent {fmt_usd(self.usd_used)} of {fmt_usd(self.usd_limit)}" if self._dollars()
+                else f"Budget {self.spent}/{self.budget} used")
+
+    def _money_of(self, w):
+        """P207 (D700): a workflow's credits ("money N, ") only when the run counts credits; in dollars they mean nothing to the owner."""
+        return "" if self._dollars() else f"money {w['cost']}, "
 
     def _usd_raise(self, budget_needed=None, rate=None):
         """P26 (D422): the dollars the raise question suggests: the credits needed at `rate` (the run's, `_usd_rate`), else
@@ -6065,6 +6109,34 @@ class J2Run:
             return True
         finally:
             self.lock.release()
+
+    def owner_aside(self, text):
+        """P206 (D698): the Requester writes while the team works. Nothing waits and nothing stops: the line is posted, and Identity, the
+        one agent that talks to the Requester, answers it at once on a thread of its own (`_aside_reply`), as a wave's builder call runs
+        (`_ask`, booked to the run). The team reads the words from its next call (the host's node-context file; the server writes it)."""
+        text = str(text or "").strip()
+        if text:
+            self.post("user", text, aside=True)
+            threading.Thread(target=self._aside_reply, args=(text,), daemon=True, name="identity-aside").start()
+        return True
+
+    def _aside_reply(self, text):
+        state = "; ".join(f"{w.get('id')} {w.get('name')}: {w.get('status')}" for w in list(self.workflows)) or "no workflows yet"
+        task = (ASIDE_TASK + f"\n\nTHE RUN NOW: step {self.step}, cycle {self.cycle}, status {self.status}; workflows: {state}"
+                + f"\n\nTHE REQUESTER WROTE:\n{text}")
+        try:
+            user = f"{self.context('identity')}\n\nYOUR TURN:\n{task}{self.PLAIN_TO_REQUESTER}"
+            raw = _ask(self._ask_tag("identity", "aside"), system_prompt("identity", ASIDE_FMT, self._builder_for("identity")), user, ASIDE_MOCK,
+                       max_tokens=600, effort="low", json_mode=True)
+            say = str((llm.extract_json(raw) or {}).get("say") or "").strip()
+            if not say:
+                raise ValueError("the reply was empty")
+            self._event("identity", "aside", f"answered the Requester while the team works ({len(say)} characters)")
+            self.post("identity", say, to_user=True, aside=True)
+        except Exception as e:  # noqa: BLE001  the run goes on; the Requester is told plainly
+            self._event("identity", "aside", f"no answer: {type(e).__name__}: {str(e)[:200]}")
+            self.post("system", "Asha could not answer just now. Your message was passed to the team, and every agent reads it from "
+                                "its next step.", warning=True)
 
     def apply_override(self, cmd):
         """P4: the owner's override command (budget +N, ship, drop <item>) without the key: the server checked the key and
@@ -10272,6 +10344,16 @@ class J2Run:
         return (self.realization and self.goal and not self.doc
                 and (self.real_replan or (not self.feedback and not self._all_wfs())))
 
+    def _plan_progress(self, m):
+        """P209 (D702): planning's own notes (j2_realization's log: each call, each round) as a plain line in the chat, so a planning of many
+        minutes is never silent. Notes the owner has no use for (inputs wired, faults sent back) stay out."""
+        m = str(m).strip()
+        what = ("a draft of the plan is written" if m.startswith("adaptation:") else "the plan was checked, part by part" if m.startswith("judge:")
+                else "some parts scored low and are being rewritten" if m.startswith("round ") else None)
+        if what:
+            mins = round((time.time() - getattr(self, "plan_t0", time.time())) / 60)
+            self.post("system", f"Planning: {what} ({mins} minute(s) so far).")
+
     def _realization_plan(self, h):
         """Adaptation's first plan through the realization axis (j2_realization): factors, stages, workflows with a
         certainty zone each, checked by code; a separate judge scores every workflow and Adaptation revises below 0.80.
@@ -10282,7 +10364,8 @@ class J2Run:
         if self.real is None:
             self.post("system", "Realization is on: Adaptation plans by stage and certainty, and a separate judge scores "
                                 "every workflow before anything is built.")
-            r = j2_realization.plan_goal({**self.goal, "requester_brief": self.request}, web=llm.tools_on(), log=lambda m: None, extra=self._real_note(),      # P183 (D667)
+            self.plan_t0 = time.time()      # P209 (D702): planning says how it goes, in plain words
+            r = j2_realization.plan_goal({**self.goal, "requester_brief": self.request}, web=llm.tools_on(), log=self._plan_progress, extra=self._real_note(),      # P183 (D667)
                                          documents=self.run_documents or None)      # P56 (D472)
             self.real, self.real_base = r, copy.deepcopy(self.goal)     # a change is diffed against this charter
             self.calls += r["calls"]
@@ -13700,9 +13783,9 @@ class J2Run:
             if not w.get("charged"):
                 w["charged"], recharged = True, w["cost"]
                 self._recalc_spent()
-            self._say("priority", f"Envelope check for {w['id']}: within limits (money {w['cost']}, model calls "
+            self._say("priority", f"Envelope check for {w['id']}: within limits ({self._money_of(w)}model calls "      # P207 (D700): dollars when the run has them
                                   f"{w['calls_used']}/{calls}, retries {w['retries_used']}/{as_int(env.get('retry_limit'))}"
-                                  f"). Budget {self.spent}/{self.budget} used. Runs now.", w["id"], None,
+                                  f"). {self._spent_words()}. Runs now.", w["id"], None,
                       auto=True, envelope="allowed", charged=recharged)
             wave = [w["id"]] + [i for i in h.get("wave") or [] if i != w["id"] and self._wave_envelope(self._wf(i))]      # P150 (D626)
             return self._handoff(w["id"], kind="build", wid=w["id"], **({"wave": wave} if len(wave) > 1 else {}))
@@ -13804,9 +13887,9 @@ class J2Run:
         if not w.get("charged"):
             w["charged"], recharged = True, w["cost"]
             self._recalc_spent()
-        self._say("priority", f"Envelope check for {w['id']}: within limits (money {w['cost']}, model calls "
+        self._say("priority", f"Envelope check for {w['id']}: within limits ({self._money_of(w)}model calls "      # P207 (D700)
                               f"{w['calls_used']}/{calls}, retries {w['retries_used']}/{as_int(env.get('retry_limit'))}"
-                              f"). Budget {self.spent}/{self.budget} used. Runs now.", w["id"], None,
+                              f"). {self._spent_words()}. Runs now.", w["id"], None,
                   auto=True, envelope="allowed", charged=recharged)
         return True
 
@@ -14628,7 +14711,8 @@ class J2Run:
         left out. A name has forward slashes; chars is the block's length. The text is never longer than limit."""
         named = [(p.replace(os.sep, "/"), b, t) for p, b, t in files]
         sent, size, left = [], 0, []
-        for x in [x for x in named if x[0] in first] + [x for x in named if x[0] not in first]:
+        rest = sorted((x for x in named if x[0] not in first), key=lambda x: support_file(x[0]))      # P208 (D701): the program's code before its tests and samples
+        for x in [x for x in named if x[0] in first] + rest:
             need = len(x[1]) + bool(sent)
             if size + need <= limit:
                 sent.append(x[1])
@@ -14911,6 +14995,7 @@ class J2Run:
         task0 = wf_skills_run.brief(self, w, task0, tools)      # P195 (D679): its skills' text, and its replay of the folder the first builder call sees (after a reuse)
         self.tools_builder = None if plain else j2_types.builder_tools().get("builder")
         try:
+            last_sig = None      # P210 (D703): the last attempt's failed checks and their evidence
             while (not reused or failed) and attempt < MAX_CHECK_ATTEMPTS and w["calls_used"] < max_calls + attempt:
                 attempt += 1
                 w["calls_used"] += 1
@@ -14957,6 +15042,13 @@ class J2Run:
                 failed = self._run_checks(w, attempt, text, folder=cwd)
                 if not failed:
                     break
+                sig = sorted((str(x.get("check")), str(x.get("evidence"))) for x in failed)      # P210 (D703)
+                if sig == last_sig and attempt < MAX_CHECK_ATTEMPTS:
+                    self.post("system", f"{fn} failed the same checks in the same way on attempts {attempt - 1} and {attempt}. Another try "
+                                        "would most likely do the same, so it goes to Adaptation now instead.")
+                    self._event(fn, "same_failure", f"{fn}: attempts {attempt - 1} and {attempt} failed alike; no attempt {attempt + 1}")
+                    break
+                last_sig = sig
                 evidence = "\n".join(f"- {x['check']} ({x['type']} {x['target']}, expect {x['expect']}): "
                                      f"{x['evidence']}" for x in failed)
         finally:

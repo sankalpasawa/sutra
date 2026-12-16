@@ -181,7 +181,7 @@ describe('TEAM-6: the address text under the tab strip', () => {
 
 describe('TEAM-11: Asha\'s chat shows the progress and a hint that follows the run', () => {
   it.each([
-    ['working', { status: 'running', step: 6 }, [], 'The team is working…'],
+    ['working', { status: 'running', step: 6 }, [], 'Ask Asha anything, or tell the team a change…'],      // D698
     ['a question open', { status: 'waiting', step: 1 }, [NEED], 'Or type your answer here…'],
     ['ready', { status: 'waiting', step: 8, outcome: 'Done' }, [], 'Ask for a change…'],
     ['nothing under way', { status: 'waiting', step: 1 }, [], 'Write a message…'],

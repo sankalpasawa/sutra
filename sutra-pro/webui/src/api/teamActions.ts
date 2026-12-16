@@ -4,6 +4,7 @@
  *        the Decide for me switch; the answer says what the switch is NOW (the server's value wins over a click)
  *    POST /api/reset?dept=<d>      (no body)              -> {ok}                  views.py:1087; 409 = a run is going on
  *    POST /api/tasks/<tsk_...>/stop  {}                   -> TaskOut               orchestrator/api/tasks.py:126; 409 = it has ended
+ *    POST /api/tasks/<tsk_...>/continue {}                -> TaskOut               orchestrator/api/tasks.py (D699); 409 = it did not stop
  *
  *  None of these starts a run or a model call, but each changes a live team: they are wired here and reached only by the owner's
  *  click in the served app. Tests stub `fetch`; nothing here is ever called against a live server by a test. */
@@ -32,7 +33,20 @@ export async function stopTask(taskId: string): Promise<void> {
   await api.post(`/api/tasks/${taskId}/stop`, {})
 }
 
-export type TeamAction = 'decide' | 'reset' | 'stop'
+/** D699: the task "Continue from where it stopped" continues: the team's newest task, when it stopped, crashed or ended with items open and
+ *  nothing runs now; null otherwise. */
+export function continuableTask(dept: { live_task_id?: string | null; last_status?: string | null; last_task_id?: string | null }): string | null {
+  const ended = ['stopped', 'crashed', 'done_with_open_items'].includes(dept.last_status ?? '')
+  return ended && !dept.live_task_id && isTaskId(dept.last_task_id) ? dept.last_task_id : null
+}
+
+/** D699: continue a stopped task from where it stopped, its work kept (a new attempt seeded from its run). The owner's click only. */
+export async function continueTask(taskId: string): Promise<void> {
+  if (!isTaskId(taskId)) throw new Error('That run cannot be continued from here.')
+  await api.post(`/api/tasks/${taskId}/continue`, {})
+}
+
+export type TeamAction = 'decide' | 'reset' | 'stop' | 'continue'
 
 /** The sentence a refused action says, in plain words: what the engine meant, not the route that failed. */
 export function actionRefusal(action: TeamAction, err: unknown): string {
@@ -40,6 +54,7 @@ export function actionRefusal(action: TeamAction, err: unknown): string {
     if (err.status === 409) {
       if (action === 'reset') return 'A run is going on.'
       if (action === 'stop') return 'That run has already ended.'
+      if (action === 'continue') return 'That run cannot be continued: it did not stop, or it is part of a plan.'
     }
     if (err.status === 403) return 'This project was deleted. It cannot be changed.'
     return action === 'decide' ? 'The setting did not change. Try again.' : 'That did not work. Try again.'

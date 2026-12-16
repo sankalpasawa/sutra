@@ -1838,7 +1838,7 @@ def test_p26_top_up_follows_the_dollars_left_without_a_question(usd_j2, tmp_path
     assert run._top_up(5) is True and run.budget == 15                      # $0.10 left buys 5 credits at $0.0187
     assert run.raises[-1] == {"cycle": 0, "asked": 5, "from": 10, "to": 15, "why": "code top-up from dollars left", "code": True}
     assert run._top_up(6) is False and run.budget == 15 and run.paused is None
-    assert "Code added 5 work credits from the dollars left." in [m["text"] for m in run.chat]
+    assert not any("work credits" in str(m["text"]) for m in run.chat), "D700 (P207): a top-up is an event, not a chat line in credits"
 
 
 def test_p26_approval_is_funded_by_code(usd_j2, tmp_path, monkeypatch):

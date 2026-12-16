@@ -7,11 +7,11 @@ import { MemoryRouter } from 'react-router-dom'
 vi.mock('../api/events', () => ({ subscribeEvents: () => vi.fn() }))
 
 import { ProjectHeader } from '../screens/project/ProjectHeader'
-import type { ProjectSnapshot } from '../api/project'
+import type { ProjectSnapshot, ProjectStatusWire } from '../api/project'
 
 const PROJECT = 'prj_0a1b2c3d4e5f'
 
-const snapshot = (status: string): ProjectSnapshot => ({
+const snapshot = (status: ProjectStatusWire): ProjectSnapshot => ({
   project: { id: PROJECT, title: 'Build Pulse', status },
   nodes: [],
   edges: [],
@@ -49,7 +49,7 @@ describe('Continue from where it stopped', () => {
     await waitFor(() => expect(posts).toEqual([{ url: `/api/projects/${PROJECT}/continue`, body: {} }]))
   })
 
-  it.each(['running', 'done'])('is not offered on a project that is %s', async (status) => {
+  it.each<ProjectStatusWire>(['running', 'done'])('is not offered on a project that is %s', async (status) => {
     render(<MemoryRouter><ProjectHeader snapshot={snapshot(status)} reload={vi.fn()} /></MemoryRouter>)
     await screen.findAllByRole('button')
     expect(screen.queryByRole('button', { name: 'Continue from where it stopped' })).toBeNull()

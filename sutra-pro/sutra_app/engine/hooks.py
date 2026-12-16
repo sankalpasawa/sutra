@@ -37,6 +37,9 @@ __all__ = [
 AGENT_PURPOSES = ("agent_turn", "plan", "judge")
 ADDENDUM_HEADING = "\n\n## Node context\n"
 PROJECT_ADDENDUM_HEADING = "\n\n## Project context\n"       # D451: the node-context file's `"*"` entry, for every agent call (a builder's too)
+OWNER_NOTES_KEY = "*owner"      # D698: what the owner wrote to the team while its run works, for every agent call
+OWNER_NOTES_HEADING = ("\n\n## The owner wrote this while the team works\n"
+                       "Read it at this call. Follow it when it asks for a change; a question needs no action, it was answered in the chat.\n")
 DEFAULT_RECORDS_HOOK = "sutra_app.library.records:gate_record"
 RECORD_MODES = ("log", "strict")
 _TARGET_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_.]*:[A-Za-z_][A-Za-z0-9_]*")
@@ -242,6 +245,9 @@ class EventHooks(NullHooks):
         found = ADDENDUM_HEADING + text if isinstance(text, str) and text.strip() else ""
         if isinstance(every, str) and every.strip():      # D451: the project's block and the request's files, for EVERY agent call: a function agent also reads the chat, but a builder in a real run does not (T2)
             found += PROJECT_ADDENDUM_HEADING + every
+        owner = texts.get(OWNER_NOTES_KEY)
+        if isinstance(owner, str) and owner.strip():      # D698
+            found += OWNER_NOTES_HEADING + owner
         return found
 
     def review_enabled(self) -> bool:
