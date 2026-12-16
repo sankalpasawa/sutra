@@ -17,7 +17,7 @@ const confirmation = (body) => `(() => {
   ${body}
 })()`
 
-/** The steps that make a project with a first request: the name, the request, Create. The scopes of the interaction answer the two writes this makes (POST /api/teams, POST /api/projects). */
+/** The steps that make a project with a first request: the name, the request, Create. The scopes of the interaction answer the two writes this makes (POST /api/teams, POST /api/say: the request goes to the team that was just made, D708). */
 const MAKE_WITH_REQUEST = [
   { type: { into: { role: 'textbox', name: 'Untitled project' }, text: 'Pilates studio' } },
   { type: { into: { role: 'textbox', name: 'What should we make first?' }, text: 'Plan the autumn class timetable and a gentle pricing page.' } },
@@ -246,69 +246,30 @@ export default {
       ],
     },
     // ---- New project AFTER Create: the "Project made" card in each state it can be in. The only pages of the audit that write: each names the scopes
-    //      (src/test/fixtures/layout-scopes) that answer POST /api/teams and POST /api/projects; no other write is allowed on them or anywhere else (steps.mjs).
+    //      (src/test/fixtures/layout-scopes) that answer POST /api/teams and POST /api/say; no other write is allowed on them or anywhere else (steps.mjs).
     //      Empty state only: the card does not depend on the data around it, a first project is made on an empty server, and the full-state shards are already the long ones
     {
-      name: 'made: request sent and the plan is being drafted',
+      name: 'made: request sent',
       route: '/new',
       states: ['empty'],
       scopes: ['new-project-made', 'new-project-sent'],
       steps: MAKE_WITH_REQUEST,
       assertions: [
         {
-          name: 'the card waits for the plan: Open the project is a real disabled button with its reason beside it, and no project is offered yet',
+          name: 'the card opens the project at once: Open the project is enabled, there is no hint under the buttons, and Agent Org is not offered',
           expr: confirmation(`
-            if (!open.disabled) return 'Open the project is enabled while the plan is being drafted'
-            if (open.getAttribute('aria-describedby') !== 'npf-open-why') return 'the disabled button does not point at its reason'
-            if (text('#npf-open-why') !== 'Plan is being drafted. This opens the project when it is made.') return 'the hint says ' + JSON.stringify(text('#npf-open-why'))
-            if (org) return 'See it in Agent Org is offered before a project exists'
+            if (open.disabled) return 'Open the project is disabled although the request went to the team'
+            if (card.querySelector('#npf-open-why')) return 'a hint is shown: ' + JSON.stringify(text('#npf-open-why'))
+            if (org) return 'See it in Agent Org is offered (multi-team plans were removed, D708)'
             return true`),
         },
         {
-          name: 'the card echoes the request, says a plan is being drafted, and lists what Sutra does on its own for this project (three settings)',
+          name: 'the card echoes the request, says the team has started on it, and lists what Sutra does on its own for this project (three settings)',
           expr: confirmation(`
             if (!text('.npf-echo blockquote').includes('Plan the autumn class timetable')) return 'the request is not echoed back: ' + JSON.stringify(text('.npf-echo'))
-            if (!text('.npf-said').startsWith('Got it. A plan for Pilates studio is being drafted.')) return 'the status line says ' + JSON.stringify(text('.npf-said'))
+            if (text('.npf-said') !== 'Got it. Pilates studio has started on your request. Its page shows the work as it happens.') return 'the status line says ' + JSON.stringify(text('.npf-said'))
             const promises = card.querySelectorAll('.npf-promises li').length
             return promises === 3 ? true : promises + ' promise line(s), not the 3 the settings of this project give'`),
-        },
-      ],
-    },
-    {
-      name: 'made: the project is found',
-      route: '/new',
-      states: ['empty'],
-      scopes: ['new-project-made', 'new-project-sent', 'new-project-found'],
-      steps: MAKE_WITH_REQUEST,
-      assertions: [
-        {
-          name: 'the card opens the project it found: Open the project is enabled, says so, and See it in Agent Org is offered',
-          expr: confirmation(`
-            if (open.disabled) return 'Open the project is disabled although the project exists'
-            if (text('#npf-open-why') !== 'The plan is made. This opens the project.') return 'the hint says ' + JSON.stringify(text('#npf-open-why'))
-            if (!org) return 'See it in Agent Org is not offered for a project that exists'
-            if (!text('.npf-said').endsWith('The project is in the sidebar.')) return 'the status line says ' + JSON.stringify(text('.npf-said'))
-            return true`),
-        },
-      ],
-    },
-    {
-      name: 'made: the plan could not be made',
-      route: '/new',
-      states: ['empty'],
-      scopes: ['new-project-made', 'new-project-sent', 'new-project-failed'],
-      steps: MAKE_WITH_REQUEST,
-      assertions: [
-        {
-          name: 'the card says the plan could not be made in the words the server gave, as an alert, and Open the project opens the team page now',
-          expr: confirmation(`
-            const said = card.querySelector('.npf-said')
-            if (!said || said.getAttribute('role') !== 'alert') return 'the failure is not an alert: ' + JSON.stringify(text('.npf-said'))
-            if (text('.npf-said') !== 'The plan could not be made: The planner could not read the folder, so no plan was made.') return 'the status line says ' + JSON.stringify(text('.npf-said'))
-            if (open.disabled) return 'Open the project still waits for a plan that failed'
-            if (text('#npf-open-why') !== 'No project was made, so this opens the team page.') return 'the hint says ' + JSON.stringify(text('#npf-open-why'))
-            if (org) return 'See it in Agent Org is offered with no project'
-            return true`),
         },
       ],
     },

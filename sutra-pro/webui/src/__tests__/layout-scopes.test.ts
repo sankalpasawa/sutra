@@ -1,6 +1,6 @@
 import config from '../../scripts/layout/config.mjs'
 import { loadScope, scopedRead } from '../../scripts/layout/fixture-server.mjs'
-import { fetchPlanFailure, fetchRunPromises, findStartedProject, mapStartAccepted, mapTeamMade, runPromiseLines } from '../api/newProject'
+import { fetchRunPromises, mapTeamMade, runPromiseLines } from '../api/newProject'
 
 // The webui has no @types/node, so the Node built-ins are loaded untyped (as the other layout tests do).
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -9,7 +9,7 @@ const { readdirSync } = await load('node:fs')
 const { join } = await load('node:path')
 const { cwd } = await load('node:process')
 
-/** The scopes of the layout audit (src/test/fixtures/layout-scopes, scripts/layout/steps.mjs): the answers to the two writes the New project box makes and the reads
+/** The scopes of the layout audit (src/test/fixtures/layout-scopes, scripts/layout/steps.mjs): the answers to the two writes the New project box makes (the team, then the first request to it) and the reads
  *  that differ after them. The audit draws the confirmation from THESE answers, so they must be the ones the app understands and the URLs it really asks. */
 
 const dir = join(cwd(), 'src', 'test', 'fixtures', config.scopeDir)
@@ -42,17 +42,15 @@ describe('the scope files', () => {
     expect([...named].sort()).toEqual(files.sort())
   })
 
-  it('allow exactly the two writes Create makes, and no other: POST /api/teams and POST /api/projects', () => {
+  it('allow exactly the two writes Create makes, and no other: POST /api/teams and POST /api/say (D708)', () => {
     const keys = new Set<string>()
     for (const it of scoped) for (const k of scope(...it.scopes!).writes.keys()) keys.add(k)
-    expect([...keys].sort()).toEqual(['POST /api/projects', 'POST /api/teams'])
+    expect([...keys].sort()).toEqual(['POST /api/say', 'POST /api/teams'])
   })
 
   it('a project made with a request is answered both writes; one made with none, only the team', () => {
     const writes = (name: string) => [...scope(...scoped.find((it) => it.name === name)!.scopes!).writes.keys()].sort()
-    expect(writes('made: request sent and the plan is being drafted')).toEqual(['POST /api/projects', 'POST /api/teams'])
-    expect(writes('made: the project is found')).toEqual(['POST /api/projects', 'POST /api/teams'])
-    expect(writes('made: the plan could not be made')).toEqual(['POST /api/projects', 'POST /api/teams'])
+    expect(writes('made: request sent')).toEqual(['POST /api/say', 'POST /api/teams'])
     expect(writes('made: no first request')).toEqual(['POST /api/teams'])
   })
 })
@@ -74,11 +72,11 @@ describe('how the run uses a scope', () => {
 describe('what the app makes of the answers', () => {
   const made = scope('new-project-made', 'new-project-sent')
 
-  it('POST /api/teams answers the team the card names, in the folder it shows, and POST /api/projects the line the plan is waited for on', () => {
+  it('POST /api/teams answers the team the card names, in the folder it shows, and POST /api/say the plain {ok} the app takes as sent', () => {
     expect(mapTeamMade(made.writes.get('POST /api/teams')!.body, 'Pilates studio')).toEqual({ id: 'pilates-studio', name: 'Pilates studio', folder: '~/Documents/Sutra Pro/Pilates studio', access: 'edit' })
     expect(made.writes.get('POST /api/teams')!.status).toBe(201)
-    expect(mapStartAccepted(made.writes.get('POST /api/projects')!.body)).toEqual({ duplicate: false, turn: 'started', messageId: 7 })
-    expect(made.writes.get('POST /api/projects')!.status).toBe(202)
+    expect(made.writes.get('POST /api/say')!.body).toEqual({ ok: true })
+    expect(made.writes.get('POST /api/say')!.status).toBe(200)
   })
 
   it('the settings of the made team are read at the URL the app asks, and give the three promises the card lists', async () => {
@@ -90,21 +88,5 @@ describe('what the app makes of the answers', () => {
       'When the team needs a decision or hits a limit, it asks you in Attention and waits.',
       'Emails Sutra writes are drafts: nothing is sent. A program a team builds asks you before it sends anything.',
     ])
-  })
-
-  it('while the plan is drafted no project exists and its line has not failed; once found, the project is the one the card opens', async () => {
-    let asked = answerFrom(made.reads)
-    expect(await findStartedProject('client-made-up-by-the-page')).toBeNull()
-    expect(await fetchPlanFailure(7)).toBeNull()
-    expect(asked).toEqual(['/api/projects?client_id=client-made-up-by-the-page', '/api/chats/cs_org/messages?after=6&limit=200'])
-    asked = answerFrom(scope('new-project-made', 'new-project-sent', 'new-project-found').reads)
-    expect(await findStartedProject('client-made-up-by-the-page')).toBe('prj_5a6b7c8d9e0f')
-    expect(asked).toEqual(['/api/projects?client_id=client-made-up-by-the-page'])
-  })
-
-  it('a plan that could not be made is the owner line turned error and the server sentence after it', async () => {
-    answerFrom(scope('new-project-made', 'new-project-sent', 'new-project-failed').reads)
-    expect(await fetchPlanFailure(7)).toBe('The planner could not read the folder, so no plan was made')
-    expect(await findStartedProject('client-made-up-by-the-page')).toBeNull()
   })
 })

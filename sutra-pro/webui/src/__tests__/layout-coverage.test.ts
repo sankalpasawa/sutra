@@ -71,9 +71,7 @@ const REQUIRED_INTERACTIONS = [
 const REQUIRED_EMPTY_INTERACTIONS = [
   '/ [company chat session, no session yet]',
   // New project AFTER Create: the "Project made" card in each state it can be in (the only pages that write: layout-scopes)
-  '/new [made: request sent and the plan is being drafted]',
-  '/new [made: the project is found]',
-  '/new [made: the plan could not be made]',
+  '/new [made: request sent]',
   '/new [made: no first request]',
 ]
 
@@ -103,8 +101,8 @@ describe('the layout audit visits the screens the owner complained about', () =>
     for (const l of REQUIRED_EMPTY_INTERACTIONS) expect(labels('full'), l).not.toContain(l)
   })
 
-  it('audits the New project confirmation after Create in each of its four states, in the empty state (the card does not depend on the data around it, and the full-state shards are the long ones)', () => {
-    expect(labels('empty').filter((l) => l.startsWith('/new [made: '))).toHaveLength(4)
+  it('audits the New project confirmation after Create in each of its two states (request sent, no request), in the empty state (the card does not depend on the data around it, and the full-state shards are the long ones)', () => {
+    expect(labels('empty').filter((l) => l.startsWith('/new [made: '))).toHaveLength(2)
     expect(labels('full').filter((l) => l.startsWith('/new [made: '))).toEqual([])
   })
 

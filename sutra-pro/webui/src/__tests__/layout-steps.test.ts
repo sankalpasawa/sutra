@@ -205,7 +205,7 @@ describe('the real config.mjs', () => {
 
   it('an interaction that names scopes clicks exactly one control that writes: Create (the only write the audit makes), and every other interaction names none', () => {
     const scoped = config.interactions.filter((it) => it.scopes?.length)
-    expect(scoped.map((it) => it.name)).toEqual(['made: request sent and the plan is being drafted', 'made: the project is found', 'made: the plan could not be made', 'made: no first request'])
+    expect(scoped.map((it) => it.name)).toEqual(['made: request sent', 'made: no first request'])
     for (const it of scoped) {
       const writes = clicked(it.steps).filter((n) => writers.includes(n))
       expect([it.name, writes.length, ['Create and start', 'Create project'].includes(writes[0]!)]).toEqual([it.name, 1, true])

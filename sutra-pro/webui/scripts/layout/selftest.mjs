@@ -290,13 +290,13 @@ async function proveConfirmation(chrome) {
   }
   const brief = (r) => r.findings.map((f) => `${f.rule} ${f.selector}`).slice(0, 4).join('; ') + (r.problems.length ? ` | ${r.problems.map((p) => p.selector + ': ' + p.detail).join('; ')}` : '')
   try {
-    const waiting = pageOf('made: request sent and the plan is being drafted')
-    const found = pageOf('made: the project is found')
-    check('the confirmation pages exist in the empty state and each names scopes', Boolean(waiting && found && waiting.scopes.length && found.scopes.length))
+    const waiting = pageOf('made: request sent')
+    const none = pageOf('made: no first request')
+    check('the confirmation pages exist in the empty state and each names scopes', Boolean(waiting && none && waiting.scopes.length && none.scopes.length))
 
-    // 6a. the page is the state AFTER Create: both writes were made once, the card is drawn, nothing is wrong with it
+    // 6a. the page is the state AFTER Create: both writes (the team, the request to it) were made once, the card is drawn, nothing is wrong with it
     const good = await run(waiting)
-    check('the drafting state: both writes made once, no first-paint finding, no layout finding', good.log.allowed.length === 2 && good.problems.length === 0 && good.findings.length === 0 && good.writes.length === 0 && good.log.unmapped.length === 0, `${JSON.stringify(good.log)} | ${brief(good)}`)
+    check('the request-sent state: both writes made once, no first-paint finding, no layout finding', good.log.allowed.length === 2 && good.problems.length === 0 && good.findings.length === 0 && good.writes.length === 0 && good.log.unmapped.length === 0, `${JSON.stringify(good.log)} | ${brief(good)}`)
 
     // 6b. a seeded offender in the text of the card (a 400-character name that cannot wrap) is a finding; the real answer puts it right again
     const real = loadScope(scopesDir, waiting.scopes)
@@ -310,25 +310,20 @@ async function proveConfirmation(chrome) {
     const restored = await run(waiting)
     check('and the real answer restored, the same page is clean again', restored.findings.length === 0 && restored.problems.length === 0, brief(restored))
 
-    // 6c. the assertions read the state: the "found" page with a scope in which the project never turns up fails on what it asserts
-    const never = loadScope(scopesDir, waiting.scopes)
-    const missing = await run(found, never)
-    check('the project-found page fails its assertions when no project is found (the page measures the state it names)', missing.problems.some((p) => p.rule === 'first-paint' && /Open the project is disabled/.test(p.detail)), brief(missing))
-
-    // 6d. a write the scope does not name is refused: without POST /api/projects in its scope the page cannot send its first request
+    // 6c. a write the scope does not name is refused: without POST /api/say in its scope the page cannot send its first request
     const onlyTeam = scopeOf({ 'POST /api/teams': real.writes.get('POST /api/teams') }, Object.fromEntries(real.reads))
     const refused = await run(waiting, onlyTeam)
-    check('a write outside the scope is failed in the browser and reported (POST /api/projects), and the server never answered it', urls(refused.writes).join() === 'POST /api/projects' && refused.log.allowed.length === 1 && refused.log.writes.length === 0, `${JSON.stringify(refused.writes)} | ${JSON.stringify(refused.log)}`)
-    check('and the page is not the drafting state any more (its assertions fail)', refused.problems.length > 0, brief(refused))
+    check('a write outside the scope is failed in the browser and reported (POST /api/say), and the server never answered it', urls(refused.writes).join() === 'POST /api/say' && refused.log.allowed.length === 1 && refused.log.writes.length === 0, `${JSON.stringify(refused.writes)} | ${JSON.stringify(refused.log)}`)
+    check('and the page is not the request-sent state any more (its assertions fail)', refused.problems.length > 0, brief(refused))
 
-    // 6e. the whole CLI over the real config: the four confirmation pages are walked, write what their scopes allow, and the run is clean
+    // 6d. the whole CLI over the real config: the two confirmation pages are walked, write what their scopes allow, and the run is clean
     const outDir = mkdtempSync(join(tmpdir(), 'sutra-layout-selftest-made-'))
     try {
       const cli = await runCli({ LAYOUT_STATE: 'empty', LAYOUT_ROUTES: '/new', LAYOUT_ONLY: 'interactions', LAYOUT_WIDTHS: '1280', LAYOUT_THEMES: 'dark', LAYOUT_OUT: outDir, LAYOUT_REQUIRE: '1' })
       const rows = cli.out.split('\n').filter((l) => /^\/new \[made: /.test(l))
       check(
-        'the CLI walks the four confirmation pages and the run exits 0 with no finding (each page made its writes once)',
-        cli.code === 0 && rows.length === 4 && rows.every((l) => /\s0\s+0\s*$/.test(l)) && /0 finding\(s\) beyond the baseline/.test(cli.out),
+        'the CLI walks the two confirmation pages and the run exits 0 with no finding (each page made its writes once)',
+        cli.code === 0 && rows.length === 2 && rows.every((l) => /\s0\s+0\s*$/.test(l)) && /0 finding\(s\) beyond the baseline/.test(cli.out),
         `exit ${cli.code}: ${cli.out.split('\n').slice(-8).join(' | ')}`,
       )
     } finally {

@@ -2,7 +2,7 @@ The SCOPES of the layout audit: the only place the audit lets a page write. Test
 
 The audit is read-only: the Chrome guard (`scripts/layout/cdp.mjs`) fails every non-GET request to `/api/*` and the fixture server (`scripts/layout/fixture-server.mjs`)
 answers it 405, and either one is a finding. One thing a screen shows cannot be reached that way: what it draws AFTER a write. The New project box draws its
-"Project made" card once `POST /api/teams` has answered (and, with a first request, `POST /api/projects`). A scope is how an audited page gets that, and nothing more.
+"Project made" card once `POST /api/teams` has answered (and, with a first request, `POST /api/say?dept=<team>`: D708, multi-team plans were removed). A scope is how an audited page gets that, and nothing more.
 
 A scope file is `{ "writes": { "<METHOD> /api/<path>": { "status": 2xx, "body": ... } }, "reads": { "<url>": body } }` (`validateScope`, `scripts/layout/steps.mjs`):
 
@@ -25,9 +25,7 @@ The files here:
 | File | Holds |
 |---|---|
 | `new-project-made.json` | `POST /api/teams` -> the team `pilates-studio` (201), and its engine settings (what the card promises) |
-| `new-project-sent.json` | `POST /api/projects` -> 202 with the owner's line 7, no project yet, and that line still pending: the plan is being drafted |
-| `new-project-found.json` | the project of that request exists (`/api/projects?client_id=*`) |
-| `new-project-failed.json` | the plan could not be made: line 7 turned `error` and the server's sentence after it |
+| `new-project-sent.json` | `POST /api/say` -> 200 `{ok: true}`: the first request went to the team that was made |
 
 `__tests__/layout-scopes.test.ts` runs the app's own functions (`mapTeamMade`, `fetchPlanFailure`, `findStartedProject`, `fetchRunPromises`) against these answers, so a URL or a
 shape the app stops using fails a test instead of drawing a different card.
