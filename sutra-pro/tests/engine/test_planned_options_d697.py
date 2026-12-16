@@ -17,7 +17,7 @@ p.parse_args()
 
 @pytest.fixture
 def built(tmp_path, monkeypatch):
-    monkeypatch.delenv("J2_SANDBOX", raising=False)          # a plain process, as a real run is without the sandbox
+    monkeypatch.setenv("J2_SANDBOX", "0")          # a plain process, as a real run is without the sandbox: said outright, so a CI machine whose sandbox is on but not ready cannot refuse the launch and make the check read nothing
     (tmp_path / "pulse.py").write_text(PROGRAM)
     return tmp_path
 
@@ -35,6 +35,6 @@ def test_a_command_whose_options_the_program_takes_passes(built):
 
 
 def test_a_program_with_no_help_checks_nothing(tmp_path, monkeypatch):
-    monkeypatch.delenv("J2_SANDBOX", raising=False)
+    monkeypatch.setenv("J2_SANDBOX", "0")
     (tmp_path / "pulse.py").write_text("import sys; sys.exit(3)\n")
     assert j2.planned_options_unknown(str(tmp_path), rr(tmp_path, "--data-dir", "x")) == []

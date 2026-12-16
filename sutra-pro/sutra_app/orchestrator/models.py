@@ -958,6 +958,7 @@ class RunSpec(Value):
     framing: Annotated[str, StringConstraints(max_length=20_000)] = ""
     parent_run_id: RunId | None = None
     seed_from: RunId | None = None
+    resume: bool = False      # D694, D713: see engine.spec.TaskSpec
     upstream: Annotated[list[UpstreamRef], Field(max_length=10)] = []
     settings: TaskSettings = TaskSettings()
     connector: Literal["auto", "claude", "codex", "stub"] = "auto"
@@ -972,6 +973,8 @@ class RunSpec(Value):
             data.pop("node", None)
         if not data.get("inputs"):
             data.pop("inputs", None)
+        if not data.get("resume"):      # D713: the key is there only for the owner's Continue, so task.json of every other run is as it always was
+            data.pop("resume", None)
         return data
 
 
