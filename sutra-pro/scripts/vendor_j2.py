@@ -15874,6 +15874,42 @@ P222_EDITS = (      # D723: a budget stop after the owner's send or read yes is 
 )
 # END P222_EDITS
 
+# BEGIN P223_EDITS
+P223_EDITS = (      # D726: a count in any file but a page counts the whole file (no list of file types)
+    Over('P223', 'j2.py', r'''            page_file = not str(c.get("file") or PAGE_FILE).lower().endswith((".js", ".mjs", ".css", ".json", ".md", ".txt", ".py"))
+''',
+         r'''            page_file = str(c.get("file") or PAGE_FILE).lower().endswith((".html", ".htm"))      # P223 (D726): any other file is counted whole
+''', supersedes=('P221',)),
+)
+# END P223_EDITS
+
+# BEGIN P224_EDITS
+P224_EDITS = (      # D727: the check says whether a count is in the page's markup only; code reads no file type
+    Over('P224', 'j2.py', r'''            # the markup only: CSS and JS that name the id or class aren't the element ('#continue-prompt' counted 3)
+            page_file = str(c.get("file") or PAGE_FILE).lower().endswith((".html", ".htm"))      # P223 (D726): any other file is counted whole
+            if page_file:      # P221 (D722): a script, style or text file the check names is counted whole
+''',
+         r'''            # P224 (D727): the check says whether to count in the page's own markup only (CSS and JS that name an id or class aren't the
+            # element: '#continue-prompt' counted 3), by its markup field; code reads no file type. Otherwise the whole file
+            page_file = c.get("markup") is True
+            if page_file:
+''', supersedes=('P221', 'P223',)),
+    Over('P224', 'j2.py', r'''    "grep-count": "target is the text to look for, such as a section id; expect is the exact count, a number of 0 or more; file "
+                  "(optional): the file to count in, a path inside the output folder, when it is not the page (code in a script file "
+                  "of its own, a guide)",      # P221 (D722, R-78)
+''',
+         r'''    "grep-count": "target is the text to look for, such as a section id; expect is the exact count, a number of 0 or more; file "
+                  "(optional): the file to count in, a path inside the output folder, when it is not the page (code in a script file "
+                  "of its own, a guide); markup (optional): true to count only in the page's own markup, leaving out the text of its "
+                  "scripts and styles (an id or class the page shows), otherwise the whole file is counted",      # P221 (D722, R-78); P224 (D727)
+''', supersedes=('P221',)),
+    Over('P224', 'j2.py', r'''        out = {c: {k: x[k] for k in ("type", "target", "expect", "file") if k in x} for c, x in zip(crit, raw)      # P221 (D722): file, for a count
+''',
+         r'''        out = {c: {k: x[k] for k in ("type", "target", "expect", "file", "markup") if k in x} for c, x in zip(crit, raw)      # P221 (D722), P224 (D727)
+''', supersedes=('P221',)),
+)
+# END P224_EDITS
+
 TEMPLATE_EDITS = (      # D628: Adaptation writes a template for every workflow; code lints it and the judge asks TP1 and TP2 (P152)
     Over("P152", "j2_realization.py", r'''from . import j2_types
 from . import llm
@@ -16599,7 +16635,7 @@ P196_EDITS = (      # D683: "opened this run" cannot run when the builders were 
 # END P196_EDITS
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
     "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",
@@ -16644,6 +16680,8 @@ PATCH_NOTES = {
     "P162": "(D641) a real run and its dry run get their own time limit, `real_run_timeout(rr)`: the plan's `real_run.timeout` (seconds), else J2_REAL_RUN_TIMEOUT, else 3600; no longer the AI call's `builder_timeout()` (600). The planner is told (REAL_RUN_TIME_RULE)",
     "P161": "(D640) a real run's `folder` may be the team's working folder (J2_WORK_FOLDER) or a new folder inside it: `real_run_problems` no longer refuses it as not an existing folder, `make_work_folder` makes it, empty, before the real run and the dry run, the planner's rules name the folder (`work_folder_rule`), and a refusal names it too (`work_folder_hint`)",
     "P160": "(D637) `sandbox_settings`, the sandbox of a test rerun, sets `network.allowLocalBinding: true`: a test may open a server on this computer (a stand-in for the service the built client calls, on 127.0.0.1). `allowedDomains` stays empty, so the network beyond this computer stays closed",
+    "P224": "(D727; prompt-changing per D249: the grep-count target rule names markup) a grep-count is in the page's own markup only when its check says markup: true; otherwise the whole file is counted. Code reads no file type (replaces P223's .html/.htm rule).",
+    "P223": "(D726) a grep-count in a named file counts the page's markup only for an .html or .htm file; any other file (a script, a style, data, a guide, of any type) is counted whole, where P221 named a list of types.",
     "P222": "(D723) the Requester's answer to the send or read question is taken inside the budget stop, as a turn is: a budget reached while the real run is judged asks to raise the budget, instead of ending the run.",
     "P221": "(D722; prompt-changing per D249: the grep-count target rule names file) the browser checks load a page that links its own scripts and styles with a <base> naming its folder; a grep-count may name the file it counts in, counted whole when it is not a page.",
     "P220": "(D721) a check of a page output's page, run before the page file exists, could not run (pass null) instead of failing on the folder's other files.",

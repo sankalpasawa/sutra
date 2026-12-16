@@ -57,6 +57,6 @@ def test_the_driver_runs_animation_frames_on_a_timer():
 def test_a_text_count_may_name_the_file_it_counts_in(site):
     r = j2.run_check({"type": "grep-count", "target": "POINTS_PER_PASS", "file": "game.js", "expect": 2}, str(site), PAGE)
     assert r["pass"] is True and "in the markup" not in r["evidence"], r
-    r = j2.run_check({"type": "grep-count", "target": "POINTS_PER_PASS", "expect": 0}, str(site), PAGE)
-    assert r["pass"] is True and "in the markup" in r["evidence"]      # the page's own markup, as before
+    r = j2.run_check({"type": "grep-count", "target": "POINTS_PER_PASS", "expect": 0, "markup": True}, str(site), PAGE)
+    assert r["pass"] is True and "in the markup" in r["evidence"]      # the page's own markup, when the check says so (P224, D727)
     assert "file (optional): the file to count in" in j2.TARGET_NEEDS["grep-count"]

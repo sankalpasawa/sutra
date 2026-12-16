@@ -2153,7 +2153,8 @@ TARGET_NEEDS = {
     "test-passed": "target is one test file's path inside the output folder",
     "grep-count": "target is the text to look for, such as a section id; expect is the exact count, a number of 0 or more; file "
                   "(optional): the file to count in, a path inside the output folder, when it is not the page (code in a script file "
-                  "of its own, a guide)",      # P221 (D722, R-78)
+                  "of its own, a guide); markup (optional): true to count only in the page's own markup, leaving out the text of its "
+                  "scripts and styles (an id or class the page shows), otherwise the whole file is counted",      # P221 (D722, R-78); P224 (D727)
     "element-count": "target is one id or class; expect is the exact count, a number of 0 or more",
     "named-test": "target is one of " + ", ".join(NAMED_TESTS),
     "tap-targets": "target is one id or class; expect is the minimum size in px",
@@ -2393,9 +2394,10 @@ def run_check(c, site_dir, page, doc=False):
             path = os.path.normpath(os.path.join(site_dir, str(c.get("file") or PAGE_FILE)))
             text = open(path, encoding="utf-8").read() if path.startswith(os.path.normpath(site_dir)) \
                 and os.path.isfile(path) else ""
-            # the markup only: CSS and JS that name the id or class aren't the element ('#continue-prompt' counted 3)
-            page_file = not str(c.get("file") or PAGE_FILE).lower().endswith((".js", ".mjs", ".css", ".json", ".md", ".txt", ".py"))
-            if page_file:      # P221 (D722): a script, style or text file the check names is counted whole
+            # P224 (D727): the check says whether to count in the page's own markup only (CSS and JS that name an id or class aren't the
+            # element: '#continue-prompt' counted 3), by its markup field; code reads no file type. Otherwise the whole file
+            page_file = c.get("markup") is True
+            if page_file:
                 text = re.sub(r"(<(script|style)\b[^>]*>).*?(</\2\s*>)", r"\1\3", text, flags=re.S | re.I)
             n = text.count(str(target).lstrip("#.") if page_file else str(target))
             return {"actual": n, "pass": n == as_int(expect, -1),
@@ -15212,7 +15214,7 @@ class J2Run:
         allowed = set(self._item_check_types())
         if len(raw) != len(crit):
             return {}
-        out = {c: {k: x[k] for k in ("type", "target", "expect", "file") if k in x} for c, x in zip(crit, raw)      # P221 (D722): file, for a count
+        out = {c: {k: x[k] for k in ("type", "target", "expect", "file", "markup") if k in x} for c, x in zip(crit, raw)      # P221 (D722), P224 (D727)
                if isinstance(x, dict) and x.get("type") in allowed}
         for t, c in out.items():      # P54 (D470): a target with one certain reading is recorded as it was meant
             fix = repaired_checks(c, self.output)
