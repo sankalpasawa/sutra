@@ -2522,7 +2522,7 @@ def expected_check(item, n):
     expect = (as_int(item.get("count"), 1) if t == "element-count" else
               as_int(item.get("count"), j2_check.TAP_MIN) if t == "tap-targets" else True)
     return {"text": str(item.get("text") or ""), "type": t, "expect": expect, "item": n,
-            **({"file": str(item["file"])} if item.get("file") else {}),      # P197 (D685): the HTML file in a folder it is checked on
+            **({"file": str(item["file"])} if item.get("file") else {}),      # P197 (D707): the HTML file in a folder it is checked on
             "target": heading_target(target) if t in HEADING_CHECKS else target}
 
 

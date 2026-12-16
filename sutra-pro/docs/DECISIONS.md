@@ -5185,7 +5185,7 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Tests: new `tests/connectors/test_windows_builder_web_d684.py` (a Windows builder keeps the web and never the shell, as a run and as a step; a grant without web tools gets none; off Windows an unready sandbox gives the file tools only); `tests/connectors/test_unfenced_builder_tools.py` (its unready-sandbox case is pinned to macOS and Linux).
 - Diagram: band CONNECTOR LAYER; label "a Windows builder keeps the web tools, never the shell (D684)".
 
-## D685 — The agent rules give the browser checks' file and step grammar (P197, R-46)
+## D707 — The agent rules give the browser checks' file and step grammar (P197, R-46)
 - Date: 2026-12-15
 - Problem: run j2-20261215-052902-f788: the planner used D677's browser checks for Pulse's review page but wrote a step "open samples/review.html", then a behavior item without its page; build_review_view was refused three times and fell back to a Python test. The agent rules (P193) said "behavior-steps (target: the steps)" without the step words, that "file" names the page, or that selectors are "#id" or ".class" (P193's note said a CSS selector, which code does not match). An expected item's "file" was also not carried into its check.
 - Decided (P197): the agent rules give the expected-output kinds (element, behavior, tap) and checks with "file", the step words the page rules give, and the selector rule; expected_check keeps an item's "file".

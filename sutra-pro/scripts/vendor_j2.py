@@ -15116,11 +15116,11 @@ BROWSER_ON_FILE_NOTE_2 = (" A test the sandbox reruns can't start a browser. For
                           "\"expect-text <selector> <string>\", \"expect-number <selector> <expression>\", \"expect-changed <selector>\", "
                           "\"expect-style-changed <selector> <css property>\", \"expect-class <selector> <class>\"; selectors only \"#id\" "
                           "or \".class\". They are advice: a failure is a warning, never a gate.")
-P197_EDITS = (      # D685: the agent rules give the browser checks' file and step grammar, and an expected item keeps its file (R-46)
+P197_EDITS = (      # D707: the agent rules give the browser checks' file and step grammar, and an expected item keeps its file (R-46)
     Over('P197', 'templates/agent/atom_rules.md', BROWSER_ON_FILE_NOTE, BROWSER_ON_FILE_NOTE_2, supersedes=('P193',)),
     Over('P197', 'j2.py', r'''    return {"text": str(item.get("text") or ""), "type": t, "expect": expect, "item": n,
 ''', r'''    return {"text": str(item.get("text") or ""), "type": t, "expect": expect, "item": n,
-            **({"file": str(item["file"])} if item.get("file") else {}),      # P197 (D685): the HTML file in a folder it is checked on
+            **({"file": str(item["file"])} if item.get("file") else {}),      # P197 (D707): the HTML file in a folder it is checked on
 '''),
 )
 # END P197_EDITS
@@ -16315,7 +16315,7 @@ PATCH_NOTES = {
     "P202": "(D690) in a fix round Adaptation reads the built folder with Audit's read-only tools.",
     "P199": "(D687) a real run waits only on an item check code itself ran and saw fail, never on Audit's verdict.",
     "P200": "(D688) a folder condition with nothing to check (no files listed, no test named) is met, never stuck.",
-    "P197": "(D685) the agent rules give the browser checks' file and step grammar; an expected item keeps its file.",
+    "P197": "(D707) the agent rules give the browser checks' file and step grammar; an expected item keeps its file.",
     "P198": "(D686) code moves a real run's path from where the output is copied after the run into the output folder.",
     "P196": "(D683) `_fetched_urls` is None also when the call log records what each builder call was offered (`tools.offered`) and no call was offered WebFetch: the router narrows a builder grant to the file tools where no sandbox fences it (native Windows, D604), so a template's `urls` rule with `opened_this_run` could not run (pass None) instead of failing every research workflow",
     "P195": "(D679; prompt-changing per D249 only while J2_WORKFLOW_SKILLS=1, which no golden scenario sets: one more Adaptation call after a batch is registered, and a builder's task gains the text of its skills) workflow skills. The feature is Sutra's own `wf_skills.py` (the library under `<library>/skills/`, the lint, the sources, the prompts), `wf_skills_run.py` (what a run does) and `wf_skills_promote.py` (the promotion test), imported, not vendored. `j2.py` holds an import and three call sites, each an `Over` entry in `P195_EDITS`, each returning at once while the switch is off: `_register` calls `wf_skills_run.assign(self, registered)` after its loop (Adaptation states each new workflow's needs and names its skills; a source skill is taken, a need no skill covers gets one written; `workflow_skills/<wid>.json` and `how.skills`); `_run_tools_steps` calls `wf_skills_run.brief(self, w, task0, tools)` after a reuse of earlier files and before its first attempt (the task with the text of its skills, as the library hands them out then, and the replay of the folder the first builder call sees; it supersedes P146's line there) and `wf_skills_run.settle(...)` after the builder's last reply is read (each skill's use, with pass or fail and the builder's `skill_notes`). The settle overlay sits inside P107's text and is marked `supersedes=('P107',)`, though it removes nothing. Sutra's own files: `rehydrate.RUN_TREES` gains `workflow_skills`, `records.ROUTES` a `workflow_skills/<wid>.json` route (`run_file.object`), `spec.EngineSettings.workflow_skills`. With the switch off no call is made and no key, folder or prompt byte changes",
