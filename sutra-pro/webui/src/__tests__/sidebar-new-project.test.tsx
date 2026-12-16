@@ -20,7 +20,6 @@ async function openAt(path: string): Promise<HTMLElement> {
     'GET /api/departments': [],
     'GET /api/needs-you': [],
     'GET /api/sections': { version: 1, sections: [] },
-    'GET /api/projects': [],
   })
   render(
     <MemoryRouter initialEntries={[path]}>
@@ -28,7 +27,7 @@ async function openAt(path: string): Promise<HTMLElement> {
     </MemoryRouter>,
   )
   const button = screen.getByRole('link', { name: 'New project' })
-  await waitFor(() => expect(net.calls().map((c) => `${c.method} ${c.url}`)).toContain('GET /api/projects'))
+  await waitFor(() => expect(net.calls().map((c) => `${c.method} ${c.url}`)).toContain('GET /api/sections'))
   return button
 }
 

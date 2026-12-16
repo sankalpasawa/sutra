@@ -24,21 +24,18 @@ describe('StartScreen submit routing (served app)', () => {
   })
   afterEach(() => vi.unstubAllGlobals())
 
-  it('sends a picked-project brief to POST /api/say?dept {text}', async () => {
+  it('with no project picked sends nothing and asks for a project (multi-team plans were removed)', async () => {
     render(
       <MemoryRouter>
         <StartScreen />
       </MemoryRouter>,
     )
-    // useProjects has no projects live until the SSE fills it; seed it by reading GET /api/projects
-    // is async — the picker only shows the control once projects arrive. Force a project via mock:
-    // the list endpoint returns [], so instead drive the org path check below.
     fireEvent.change(await screen.findByRole('textbox', { name: /describe what to make/i }), {
       target: { value: 'build a landing page' },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Start' }))
-    // with no project picked and no files, an org-level brief starts a project (POST /api/projects)
-    await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.url === '/api/projects')).toBe(true))
+    expect(await screen.findByText('Pick a project for this request, or make a New project.')).toBeInTheDocument()
+    expect(calls.filter((c) => c.method === 'POST')).toEqual([])
   })
 
   it('routes to a picked project when one is chosen from the picker', async () => {

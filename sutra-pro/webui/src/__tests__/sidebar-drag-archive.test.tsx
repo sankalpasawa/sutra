@@ -23,15 +23,12 @@ let h: Harness
 let store: { settled: () => Promise<void> }
 let kept: object
 
-const PLAN = { id: 'prj_0123456789ab', title: 'Launch', status: 'running', paused: false, created_at: '2026-12-01T09:00:00Z' }
-
-async function mount(doc: object = START, entry = '/', plans: object[] = []): Promise<void> {
+async function mount(doc: object = START, entry = '/'): Promise<void> {
   h?.restore()
   kept = JSON.parse(JSON.stringify(doc))
   h = routeFetch({
     'GET /api/departments': TEAMS,
     'GET /api/needs-you': [],
-    'GET /api/projects': plans,
     'GET /api/sections': () => kept,
     'PUT /api/sections': ({ body }) => {
       kept = JSON.parse(String(body)) as object
@@ -189,7 +186,6 @@ describe('dragging a project row', () => {
     h = routeFetch({
       'GET /api/departments': TEAMS,
       'GET /api/needs-you': [],
-      'GET /api/projects': [],
       'GET /api/sections': () => kept,
       'PUT /api/sections': () => new Response(JSON.stringify({ error: { code: 'validation', message: 'The sections were refused' } }), { status: 422, headers: { 'Content-Type': 'application/json' } }),
     })
@@ -276,12 +272,12 @@ describe('archiving a section', () => {
   })
 
   it('the Archived group is closed until the owner opens it, and is last in the list', async () => {
-    await mount(wire([sec(CLIENTS, 'Clients', ['p2'])], ['p3']), '/', [PLAN])
+    await mount(wire([sec(CLIENTS, 'Clients', ['p2'])], ['p3']))
     const archived = await screen.findByRole('button', { name: 'Archived' })
     expect(archived).toHaveAttribute('aria-expanded', 'false')
     expect(screen.queryByText('Hiring plan')).not.toBeInTheDocument()
     const order = [...document.querySelectorAll('.sb-projects > .sb-sec')].map((g) => g.querySelector('.sb-secname')?.textContent)
-    expect(order).toEqual(['Clients', 'All projects', 'Multi-team plans', 'Archived'])
+    expect(order).toEqual(['Clients', 'All projects', 'Archived'])
     fireEvent.click(archived)
     expect(await screen.findByText('Hiring plan')).toBeInTheDocument()
   })

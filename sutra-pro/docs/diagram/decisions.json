@@ -3290,5 +3290,10 @@
   "id": "D712",
   "label": "every Windows sandbox launch asks loopback open, as the setup installs it (D712)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D708",
+  "label": "multi-team plans removed: one project per request (D708)",
+  "anchor": "band:CONNECTOR LAYER"
  }
 ]

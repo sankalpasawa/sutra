@@ -3,6 +3,9 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { NewProjectScreen } from '../screens/NewProjectScreen'
 import { chooseOwnFolder } from '../test/newProjectDriver'
 
+// The served New project box against a stubbed fetch. Multi-team plans were removed: the first request goes to the team that was
+// just made (POST /api/say?dept=<team>, with `usd_budget` only when the owner set an amount); no plan is made, looked for or waited on.
+
 interface Call {
   method: string
   url: string
@@ -46,6 +49,8 @@ const chipDefault = (c: Call): Response | undefined =>
   c.method === 'GET' && c.url.startsWith(BUDGET_READ) ? json(200, { output_types: [], effective: { usd_budget: 20 } }) : undefined
 /** The calls that are the page's own work: the chip's default read is not one of them. */
 const writes = (): Call[] => calls.filter((c) => !c.url.startsWith(BUDGET_READ))
+const SAY = '/api/say?dept=pulse'
+const STARTED = 'Got it. Pulse has started on your request. Its page shows the work as it happens.'
 
 describe('NewProjectScreen in the served app', () => {
   it('shows a refusal under the field it names and sends nothing more', async () => {
@@ -64,13 +69,11 @@ describe('NewProjectScreen in the served app', () => {
     expect(screen.queryByText('A project called Pulse already exists')).not.toBeInTheDocument()
   })
 
-  it('makes the project, adds its files, sends the first request with the default budget, then finds the project', async () => {
+  it('makes the project, adds its files, and sends the first request to it with the default budget', async () => {
     answer = (c) => {
       if (c.url === '/api/teams') return json(201, MADE)
       if (c.url === '/api/teams/pulse/files') return json(201, { id: 'pf_0123456789ab', name: 'brief.md', kind: 'text', size: 7, chars: 7, enabled: true })
-      if (c.method === 'POST' && c.url === '/api/projects') return json(202, { message_id: 4, turn: 'started', duplicate: false, client_id: (c.body as { client_id: string }).client_id })
-      if (c.method === 'GET' && c.url.startsWith('/api/projects?client_id=')) return json(200, [{ id: 'prj_9', title: 'Landing page', status: 'planning' }])
-      if (c.method === 'GET' && c.url === '/api/chats/cs_org/messages?after=3&limit=200') return json(200, { messages: [], next_after: 3 })
+      if (c.method === 'POST' && c.url === SAY) return json(200, { ok: true })
       return chipDefault(c)
     }
     const { container } = render(
@@ -87,24 +90,14 @@ describe('NewProjectScreen in the served app', () => {
     expect(screen.getByRole('heading', { name: 'Pulse', level: 1 })).toBeInTheDocument()
     expect(screen.getByText('~/Documents/Sutra Pro/Pulse')).toBeInTheDocument()
     expect(screen.getByText('1 added')).toBeInTheDocument()
-    expect(await screen.findByText('Got it. A plan for Pulse is being drafted. The project is in the sidebar.')).toBeInTheDocument()
+    expect(await screen.findByText(STARTED)).toBeInTheDocument()
 
     const sent = writes()
-    expect(sent.map((c) => `${c.method} ${c.url.split('?')[0]}`)).toEqual([
-      'POST /api/teams',
-      'POST /api/teams/pulse/files',
-      'POST /api/projects',
-      'GET /api/projects',
-      'GET /api/chats/cs_org/messages', // the owner's line of the request, read to learn whether its plan could be made
-    ])
+    expect(sent.map((c) => `${c.method} ${c.url}`)).toEqual(['POST /api/teams', 'POST /api/teams/pulse/files', `POST ${SAY}`])
     expect(sent[0].body).toEqual({ name: 'Pulse' })
     expect(sent[1].body).toEqual({ name: 'brief.md', content_b64: btoa('# Brief') })
-    const start = sent[2].body as { client_id: string; text: string; team_id: string }
-    // no budget of either kind: credits are never asked for (D423) and the chip was left on the default (D516); the request names the team POST /api/teams made
-    expect(start).toEqual({ client_id: start.client_id, text: 'A landing page', team_id: 'pulse' })
-    expect(start).not.toHaveProperty('usd_budget')
-    expect(start.client_id).toMatch(/^[A-Za-z0-9_-]{8,64}$/)
-    expect(sent[3].url).toBe(`/api/projects?client_id=${start.client_id}`)
+    // no budget of either kind: credits are never asked for (D423) and the chip was left on the default (D516); the request goes to the team POST /api/teams made
+    expect(sent[2].body).toEqual({ text: 'A landing page' })
   })
 
   /* ---------------- the dollar budget on the first request (D516, D423) ---------------- */
@@ -117,11 +110,10 @@ describe('NewProjectScreen in the served app', () => {
     expect(await screen.findByRole('button', { name: '$20 budget, default, API price' })).toBeInTheDocument()
   })
 
-  it('puts the owner’s dollars on POST /api/projects as usd_budget, and nothing else changes', async () => {
+  it('puts the owner’s dollars on POST /api/say as usd_budget, and nothing else changes', async () => {
     answer = (c) => {
       if (c.url === '/api/teams') return json(201, MADE)
-      if (c.method === 'POST' && c.url === '/api/projects') return json(202, { message_id: 7, turn: 'started', duplicate: false })
-      if (c.method === 'GET') return json(200, [])
+      if (c.method === 'POST' && c.url === SAY) return json(200, { ok: true })
       return chipDefault(c)
     }
     fill('Pulse', 'A landing page')
@@ -130,17 +122,14 @@ describe('NewProjectScreen in the served app', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Another amount, in dollars' }), { target: { value: '12.50' } })
     fireEvent.click(screen.getByRole('button', { name: 'Create and start' }))
 
-    expect(await screen.findByText(/A plan for Pulse is being drafted\./)).toBeInTheDocument()
-    const start = writes().find((c) => c.method === 'POST' && c.url === '/api/projects')
-    const body = start?.body as { client_id: string; text: string; team_id: string; usd_budget?: number }
-    expect(body).toEqual({ client_id: body.client_id, text: 'A landing page', team_id: 'pulse', usd_budget: 12.5 })
+    expect(await screen.findByText(STARTED)).toBeInTheDocument()
+    expect(writes().find((c) => c.method === 'POST' && c.url === SAY)?.body).toEqual({ text: 'A landing page', usd_budget: 12.5 })
   })
 
   it('sends no dollars when the owner picks the default back', async () => {
     answer = (c) => {
       if (c.url === '/api/teams') return json(201, MADE)
-      if (c.method === 'POST' && c.url === '/api/projects') return json(202, { message_id: 8, turn: 'started', duplicate: false })
-      if (c.method === 'GET') return json(200, [])
+      if (c.method === 'POST' && c.url === SAY) return json(200, { ok: true })
       return chipDefault(c)
     }
     fill('Pulse', 'A landing page')
@@ -151,8 +140,8 @@ describe('NewProjectScreen in the served app', () => {
     fireEvent.click(screen.getByRole('button', { name: /^\$20/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Create and start' }))
 
-    expect(await screen.findByText(/A plan for Pulse is being drafted\./)).toBeInTheDocument()
-    expect(writes().find((c) => c.method === 'POST' && c.url === '/api/projects')?.body).not.toHaveProperty('usd_budget')
+    expect(await screen.findByText(STARTED)).toBeInTheDocument()
+    expect(writes().find((c) => c.method === 'POST' && c.url === SAY)?.body).toEqual({ text: 'A landing page' })
   })
 
   it('makes a project with no first request without starting anything', async () => {
@@ -176,9 +165,8 @@ describe('NewProjectScreen in the served app', () => {
       // a kind the box lets through (.docx), refused by the store for its bytes (attachments.py:141-142)
       if (c.url === '/api/teams/pulse/files')
         return json(422, { error: { code: 'validation', message: 'notes.docx could not be read as a Word file', details: {} } })
-      if (c.method === 'POST' && c.url === '/api/projects') return json(202, { message_id: 5, turn: 'queued', duplicate: false })
-      if (c.method === 'GET') return json(200, [])
-      return undefined
+      if (c.method === 'POST' && c.url === SAY) return json(200, { ok: true })
+      return chipDefault(c)
     }
     const { container } = render(
       <MemoryRouter>
@@ -192,36 +180,34 @@ describe('NewProjectScreen in the served app', () => {
 
     expect(await screen.findByRole('button', { name: 'Send it anyway' })).toBeInTheDocument()
     expect(screen.getByText('notes.docx could not be read as a Word file')).toBeInTheDocument()
-    expect(calls.some((c) => c.url === '/api/projects')).toBe(false)
+    expect(calls.some((c) => c.url === SAY)).toBe(false)
 
     fireEvent.click(screen.getByRole('button', { name: 'Send it anyway' }))
-    expect(await screen.findByText(/It is queued behind another request\./)).toBeInTheDocument()
-    expect(calls.filter((c) => c.method === 'POST' && c.url === '/api/projects')).toHaveLength(1)
+    expect(await screen.findByText(STARTED)).toBeInTheDocument()
+    expect(calls.filter((c) => c.method === 'POST' && c.url === SAY)).toHaveLength(1)
   })
 
-  it('says why the first request was not sent, and tries again with the same client_id', async () => {
+  it('says why the first request was not sent, and tries again with the same request', async () => {
     let starts = 0
     answer = (c) => {
       if (c.url === '/api/teams') return json(201, MADE)
-      if (c.method === 'POST' && c.url === '/api/projects') {
+      if (c.method === 'POST' && c.url === SAY) {
         starts += 1
         return starts === 1
           ? json(503, { error: { code: 'provider_unavailable', message: 'No provider is ready. Sign in to one in Settings.', details: {} } })
-          : json(200, { duplicate: true, message_id: 6 })
+          : json(200, { ok: true })
       }
-      if (c.method === 'GET') return json(200, [])
-      return undefined
+      return chipDefault(c)
     }
     fill('Pulse', 'A landing page')
     fireEvent.click(screen.getByRole('button', { name: 'Create and start' }))
 
     expect(await screen.findByText('Your first request could not be sent: No provider is ready. Sign in to one in Settings.')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
-    expect(await screen.findByText(/A plan for Pulse is being drafted\./)).toBeInTheDocument()
+    expect(await screen.findByText(STARTED)).toBeInTheDocument()
 
-    const sent = calls.filter((c) => c.method === 'POST' && c.url === '/api/projects').map((c) => (c.body as { client_id: string }).client_id)
-    expect(sent).toHaveLength(2)
-    expect(sent[0]).toBe(sent[1])
+    const sent = calls.filter((c) => c.method === 'POST' && c.url === SAY).map((c) => c.body)
+    expect(sent).toEqual([{ text: 'A landing page' }, { text: 'A landing page' }])
   })
 
   /* ---------------- a kind the store will not take never reaches it ---------------- */
@@ -290,8 +276,8 @@ describe('NewProjectScreen in the served app', () => {
     expect(await screen.findByRole('button', { name: 'Adding files…' })).toBeInTheDocument()
     await answer(1, json(201, { id: 'pf_0123456789ab', name: 'brief.md', kind: 'text', size: 7, chars: 7, enabled: true }))
     expect(await screen.findByRole('button', { name: 'Sending your request…' })).toBeInTheDocument()
-    await answer(2, json(202, { message_id: 9, turn: 'started', duplicate: false }))
-    expect(await screen.findByText(/A plan for Pulse is being drafted\./)).toBeInTheDocument()
+    await answer(2, json(200, { ok: true }))
+    expect(await screen.findByText(STARTED)).toBeInTheDocument()
   })
 
   /* ---------------- the made project can always be opened ---------------- */
@@ -320,6 +306,6 @@ describe('NewProjectScreen in the served app', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open the project' }))
     expect(screen.getByText('The team page')).toBeInTheDocument() // the team's own page, not a generic one
     expect(screen.queryByText('Agent Org')).not.toBeInTheDocument()
-    expect(calls.some((c) => c.url === '/api/projects')).toBe(false) // nothing was started on the way out
+    expect(calls.some((c) => c.url.startsWith('/api/say'))).toBe(false) // nothing was started on the way out
   })
 })

@@ -1,19 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { subscribeEvents } from '../api/events'
-import { ORG_SESSION_ID } from '../api/orgChat'
+import { sendToProjectWithBudget } from '../api/runBudget'
 import {
   FAILED,
-  PLAN_WAIT_MS,
   RefusedError,
   addProjectFile,
   createTeam,
-  fetchPlanFailure,
   fileLine,
-  findStartedProject,
   newClientId,
   readBase64,
   startBody,
-  startFirstRequest,
   teamBody,
 } from '../api/newProject'
 import type { Access, StartIn, TeamMade } from '../api/newProject'
@@ -49,9 +44,9 @@ export interface NewProjectResult {
   start: StartState
   turn: 'started' | 'queued' | null
   startError: string
-  /** The client_id of the first request, kept so a retry starts nothing twice (D326). */
+  /** The client_id of the first request (unused since D708: POST /api/say takes none; removed with the plan code, stage 3). */
   clientId: string | null
-  /** The started project, once GET /api/projects?client_id= finds it. */
+  /** Always null since D708 (no plan is made); removed with the plan code, stage 3. */
   projectId: string | null
   /** The owner's line of that request in the org chat (from the 202), where the server says whether its plan could be made; null when none was sent. */
   messageId: number | null
@@ -71,11 +66,6 @@ export type NewProjectState =
   | { phase: 'working'; step: 'project' | 'files' | 'start' }
   | { phase: 'done'; sending: boolean; result: NewProjectResult }
 
-/** The route exists only with SUTRA_NODES_V1 on: with it off, POST /api/projects answers the guard's own bare `NotFound("that")` (api/projects.py `nodes_enabled`;
- *  errors.py NotFound). Any OTHER 404 is the server saying what it did not find, a `team_id` it refuses for one, and its sentence is the page's, as for every refusal. */
-const ROUTE_OFF = 'that was not found'
-const START_OFF = 'This version of Sutra Pro cannot start a request from this page.'
-
 function formErrorOf(err: unknown): FormError {
   if (err instanceof RefusedError) {
     const field = err.field === 'name' ? 'name' : err.field === 'folder' || err.field === 'access' ? 'folder' : 'form'
@@ -84,21 +74,16 @@ function formErrorOf(err: unknown): FormError {
   return { field: 'form', message: FAILED }
 }
 
-/** The chat a `chat.message` frame is about (`{session_id, message}`, runner.py `_set_state`), '' for a frame that does not say. */
-function sessionOf(data: unknown): string {
-  return typeof data === 'object' && data !== null && typeof (data as { session_id?: unknown }).session_id === 'string'
-    ? (data as { session_id: string }).session_id
-    : ''
-}
-
 type Outcome = Pick<NewProjectResult, 'start' | 'turn' | 'startError' | 'messageId' | 'planError' | 'overdue'>
 
+/** The first request goes to the team that was just made, as any message to a team does (POST /api/say?dept=, with the Budget chip's
+ *  dollars): it runs as that team's task and shows on its page. No multi-team plan is made (multi-team plans were removed). */
 async function sendFirst(start: StartIn): Promise<Outcome> {
   try {
-    const accepted = await startFirstRequest(start)
-    return { start: 'sent', turn: accepted.turn, startError: '', messageId: accepted.messageId, planError: null, overdue: false }
+    await sendToProjectWithBudget(start.team_id, start.text, [], start.usd_budget ?? null)
+    return { start: 'sent', turn: 'started', startError: '', messageId: null, planError: null, overdue: false }
   } catch (err) {
-    const message = err instanceof RefusedError ? (err.status === 404 && err.message.trim().toLowerCase() === ROUTE_OFF ? START_OFF : err.message) : FAILED
+    const message = err instanceof Error && err.message ? err.message : FAILED
     return { start: 'failed', turn: null, startError: message, messageId: null, planError: null, overdue: false }
   }
 }
@@ -118,12 +103,10 @@ async function uploadAll(teamId: string, files: File[]): Promise<{ added: number
   return { added, failed }
 }
 
-/** The New project box. POST /api/teams makes the project (no model call), each
- *  file goes to POST /api/teams/{id}/files, and a written first request goes to POST /api/projects naming the team that was just made
- *  (`team_id`) and carrying the Budget chip's dollars (D423, D516), sent only when the owner set an amount; a refusal shows under the field it names, and nothing is ever made up. When a file could not be
- *  added the first request waits for the owner. After a send it looks for the started project
- *  (GET /api/projects?client_id=) on each project event, and for the word that its plan could not be made (its line in the org chat turns
- *  `error`), and stops waiting after PLAN_WAIT_MS whatever it has heard. */
+/** The New project box. POST /api/teams makes the project (a team, listed under All projects; no model call), each
+ *  file goes to POST /api/teams/{id}/files, and a written first request goes to that team (POST /api/say?dept=) with the Budget chip's
+ *  dollars (D423, D516) when the owner set an amount; a refusal shows under the field it names, and nothing is ever made up. When a file could not be
+ *  added the first request waits for the owner. */
 export function useNewProject(): {
   state: NewProjectState
   create: (req: CreateRequest) => void
@@ -199,7 +182,8 @@ export function useNewProject(): {
     [put],
   )
 
-  /** "Send it anyway" (held) and "Try again" (failed): the same client_id, so a request that did land starts nothing twice. */
+  /** "Send it anyway" (held) and "Try again" (failed): the same request again. A send that reached the team before its answer was lost
+   *  would reach the team twice; a team that is already working never starts a second run for it. */
   const sendStart = useCallback((): void => {
     const start = pending.current
     if (state.phase !== 'done' || !start || busy.current) return
@@ -222,64 +206,6 @@ export function useNewProject(): {
     pending.current = null
     setState({ phase: 'editing', error: null })
   }, [])
-
-  // After a send the page waits for what the first request becomes. Three things end the wait, and each is the server's word or a bound, never a guess:
-  //  1. the started project shows up once its plan is made (D334): look on each project event until it is there (GET /api/projects?client_id=, this
-  //     request's own id, so no other request's project is ever taken);
-  //  2. the plan cannot be made: the owner's line of this request in the org chat turns `error` (planFailureOf), with the server's sentence;
-  //  3. PLAN_WAIT_MS pass with neither, so a stuck plan or a dropped stream never leaves the button disabled for ever.
-  // The project wins over the other two: one that turns up later (a retry from elsewhere) is still the page to open.
-  const waiting = state.phase === 'done' && state.result.start === 'sent' && !state.result.projectId
-  const lookFor = waiting ? state.result.clientId : null
-  const lineOf = waiting ? state.result.messageId : null
-  useEffect(() => {
-    if (!lookFor) return
-    let on = true
-    const look = (): void => {
-      findStartedProject(lookFor)
-        .then((id) => {
-          if (!on || !id) return
-          setState((prev) =>
-            prev.phase === 'done' && prev.result.clientId === lookFor && !prev.result.projectId
-              ? { ...prev, result: { ...prev.result, projectId: id } }
-              : prev,
-          )
-        })
-        .catch(() => {})
-    }
-    const lookPlan = (): void => {
-      if (lineOf === null) return
-      fetchPlanFailure(lineOf)
-        .then((why) => {
-          if (!on) return
-          setState((prev) =>
-            prev.phase === 'done' && prev.result.clientId === lookFor && !prev.result.projectId && prev.result.planError !== why
-              ? { ...prev, result: { ...prev.result, planError: why } }
-              : prev,
-          )
-        })
-        .catch(() => {})
-    }
-    look()
-    lookPlan()
-    const off = subscribeEvents((e) => {
-      if (e.type === 'project.created' || e.type === 'project.updated') look()
-      else if (e.type === 'chat.message' && sessionOf(e.data) === ORG_SESSION_ID) lookPlan()
-    }, ['project', 'chat'])
-    const bound = setTimeout(() => {
-      if (!on) return
-      setState((prev) =>
-        prev.phase === 'done' && prev.result.clientId === lookFor && !prev.result.projectId && !prev.result.overdue
-          ? { ...prev, result: { ...prev.result, overdue: true } }
-          : prev,
-      )
-    }, PLAN_WAIT_MS)
-    return () => {
-      on = false
-      clearTimeout(bound)
-      off()
-    }
-  }, [lookFor, lineOf])
 
   return { state, create, sendStart, dismissError, reset }
 }

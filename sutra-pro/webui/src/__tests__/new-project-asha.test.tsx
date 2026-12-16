@@ -1,8 +1,8 @@
 /** New project as a conversation with Asha (N08-ASHA, deck 08).
  *
  *  A script, not a model: nothing is called until Create, and Create sends exactly what the form sends
- *  (POST /api/teams, one POST /api/teams/{id}/files per file, POST /api/projects for a written request).
- *  Served path, `fetch` answered by exact `METHOD /path?query` keys (liveHarness).
+ *  (POST /api/teams, one POST /api/teams/{id}/files per file, POST /api/say?dept=<team> for a written request; multi-team plans were
+ *  removed, so there is no POST /api/projects and no plan). Served path, `fetch` answered by exact `METHOD /path?query` keys (liveHarness).
  */
 import { render, screen, fireEvent, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
@@ -12,7 +12,6 @@ import type { NewProjectStyle } from '../screens/new/newProjectStyle'
 import { routeFetch, jsonResponse, type Call, type Harness, type RouteTable } from '../test/liveHarness'
 import { installMemoryStorage } from '../test/memoryStorage'
 
-const CLIENT_ID = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
 const MADE = { team: { id: 'pulse', name: 'Pulse', purpose: '', node_status: 'idle', functions: [] }, folder: '~/Documents/Sutra Pro/Pulse', access: 'edit' }
 const FILE_OK = { id: 'pf_0123456789ab', name: 'brief.md', kind: 'text', size: 7, chars: 7, enabled: true }
 
@@ -25,9 +24,7 @@ function table(extra: RouteTable = {}): RouteTable {
     'GET /api/engine/settings?dept=pulse': { effective: { usd_budget: 20, send_mode: 'dry-run', decide_for_me: false } },
     'POST /api/teams': MADE,
     'POST /api/teams/pulse/files': FILE_OK,
-    'POST /api/projects': { message_id: 4, turn: 'started', duplicate: false, client_id: CLIENT_ID },
-    [`GET /api/projects?client_id=${CLIENT_ID}`]: [],
-    'GET /api/chats/cs_org/messages?after=3&limit=200': { messages: [], next_after: 3 }, // the owner's line of the request (message 4)
+    'POST /api/say?dept=pulse': { ok: true },
     ...extra,
   }
 }
@@ -43,7 +40,6 @@ function open(style: NewProjectStyle): ReturnType<typeof render> {
 
 beforeEach(() => {
   mem = installMemoryStorage()
-  vi.spyOn(crypto, 'randomUUID').mockReturnValue(CLIENT_ID)
   net = routeFetch(table())
 })
 afterEach(() => {
@@ -259,7 +255,7 @@ async function conversationRun(): Promise<Call[]> {
 }
 
 describe('the same calls as the form', () => {
-  it('a name and a request: POST /api/teams {name}, then POST /api/projects {client_id, text, team_id}, then the made project', async () => {
+  it('a name and a request: POST /api/teams {name}, then POST /api/say?dept=<team> {text}, then the made project', async () => {
     open('conversation')
     say('Project name', 'Pulse')
     press('Next')
@@ -273,7 +269,7 @@ describe('the same calls as the form', () => {
     expect(screen.getByText('Your request').closest('figure')?.querySelector('blockquote')).toHaveTextContent('A landing page')
     expect(writes()).toEqual([
       { method: 'POST', url: '/api/teams', body: { name: 'Pulse' } },
-      { method: 'POST', url: '/api/projects', body: { client_id: CLIENT_ID, text: 'A landing page', team_id: 'pulse' } },
+      { method: 'POST', url: '/api/say?dept=pulse', body: { text: 'A landing page' } },
     ])
   })
 
@@ -282,14 +278,14 @@ describe('the same calls as the form', () => {
     expect(asked).toEqual([
       { method: 'POST', url: '/api/teams', body: { name: 'Pulse', folder: '~/work/pulse', access: 'read' } },
       { method: 'POST', url: '/api/teams/pulse/files', body: { name: 'brief.md', content_b64: btoa('# Brief') } },
-      { method: 'POST', url: '/api/projects', body: { client_id: CLIENT_ID, text: 'A landing page', team_id: 'pulse', usd_budget: 12.5 } },
+      { method: 'POST', url: '/api/say?dept=pulse', body: { text: 'A landing page', usd_budget: 12.5 } },
     ])
     net.restore()
     net = routeFetch(table())
     expect(await formRun()).toEqual(asked)
   })
 
-  it('no request: only POST /api/teams, and no plan is said to be coming', async () => {
+  it('no request: only POST /api/teams, and nothing is said to have started', async () => {
     open('conversation')
     say('Project name', 'Pulse')
     press('Next')
@@ -300,7 +296,7 @@ describe('the same calls as the form', () => {
     expect(await screen.findByText('Project made')).toBeInTheDocument()
     expect(writes()).toEqual([{ method: 'POST', url: '/api/teams', body: { name: 'Pulse' } }])
     expect(net.calls().filter((c) => c.method === 'GET' && c.url.startsWith('/api/engine/settings?'))).toEqual([])
-    expect(document.body).not.toHaveTextContent(/being drafted/)
+    expect(document.body).not.toHaveTextContent(/has started on your request/)
   })
 
   it('a refusal of the name goes back to the name question with the server’s sentence under it, and sends nothing more', async () => {
