@@ -3,8 +3,6 @@ import type { DragEvent, ClipboardEvent, ReactElement } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Icon } from '../components/ui/Icon'
 import { ApiError } from '../api/client'
-import { createProject } from '../api/live'
-import { sendOrgMessage } from '../api/orgChat'
 import { projectSendRefusal } from '../api/compose'
 import { sendToProjectWithBudget } from '../api/runBudget'
 import { BudgetChip } from '../components/ui/BudgetChip'
@@ -50,8 +48,7 @@ export const ALL_PROJECTS = 'All projects'
 /** Start — the chat-first landing (deck screens 02 "Combined", 05 "Calm", 06 "Asha"; the owner picks one in Settings, Appearance, kept in this
  *  browser: lib/startPrefs.ts). Combined is every control and the whole page; Calm is the heading, the box, the budget and one line when questions
  *  wait; Asha is Combined with Asha greeting above the heading and the words of deck 06. A project picker in the heading
- *  decides where a prompt goes: with none picked it goes to the org chat, with one picked it goes
- *  straight to that project. The composer carries files (paperclip, chips, drag/drop/paste, "Add to
+ *  decides where a prompt goes: straight to the picked project; with none picked the owner is asked to pick one (D708). The composer carries files (paperclip, chips, drag/drop/paste, "Add to
  *  project"), an output-type pick and the scope chip, which files the picked project under one of
  *  the owner's sidebar sections (PUT /api/sections). The first-run welcome card and the ongoing
  *  org conversation mount here too. The whole page takes a drop: files attach, and a folder starts the folder-first flow on
@@ -63,17 +60,12 @@ export function StartScreen(): ReactElement {
   /** What the picked project's next run should make. The value is the engine's own: a change goes
    *  to POST /api/output?dept {type} inside <OutputPick>, which writes the team's
    *  `page.next_settings.J2_OUTPUT` (commands.py:155-163) — the run that POST /api/say?dept starts
-   *  below reads it. With no project picked the choice rides the brief itself (`picked` below) and is
-   *  also held, then stored on the one picked next instead. */
+   *  below reads it. With no project picked the choice is held (`picked` below), then stored on the one picked next. */
   const [output, setOutput] = useState(AUTO_VALUE)
   /** D517: the output type the OWNER chose with no project picked, `null` for none chosen (the default the
-   *  picker reads from the engine is not a choice and is never sent). It rides the brief on whichever route
-   *  the brief takes (POST /api/projects, or POST /api/chats/cs_org/messages with files or a budget) and the
-   *  planner gives it to every step the brief fans out to. Per request, like the Budget chip: it is dropped
-   *  when a project is picked (that pick is pinned on the team instead) and after a send. */
+   *  picker reads from the engine is not a choice). A request needs a picked project (D708), so the choice is
+   *  pinned on the project picked next. */
   const [picked, setPicked] = useState<string | null>(null)
-  /** Bumped after an org send: the picker is drawn fresh, back on what the engine says, with the box it rode with. */
-  const [outputSeq, setOutputSeq] = useState(0)
   /** true while that pin is in flight: send waits, so the brief can never overtake the choice. */
   const [pinning, setPinning] = useState(false)
   /** D423: the Budget chip's dollars for the NEXT request only; null = the team default rides. */
@@ -85,8 +77,6 @@ export function StartScreen(): ReactElement {
    *  projects", `undefined` for "nothing chosen". Held, like the output pick above, and written on
    *  the project picked next. */
   const [heldScope, setHeldScope] = useState<string | null | undefined>(undefined)
-  /** The Decide for me switch as the engine holds it for the scope; `decide_for_me: true` rides a brief for the org chat (api/startDecide.ts). */
-  const [decide, setDecide] = useState(false)
   /** The projects picked lately (this browser's memory), newest first: the picker's RECENT group. */
   const [recent, setRecent] = useState<string[]>(() => readIds(RECENT_KEY))
   const [sending, setSending] = useState(false)
@@ -202,31 +192,8 @@ export function StartScreen(): ReactElement {
       return
     }
 
-    // no project: the brief goes to the org chat (cs_org), which plans it into projects.
-    setSending(true)
-    try {
-      // D423: a chosen budget rides with the request through the org chat's own route
-      // (POST /api/chats/cs_org/messages {usd_budget}), which is also the only one that takes the
-      // composer's files. With no amount and no files the plain project start stays. (POST
-      // /api/projects carries `usd_budget` too since D516; the New project form is what uses it.)
-      // D517: the owner's output pick rides BOTH routes (StartBody.output, ChatPost.output); with
-      // none chosen, or `auto`, no key is sent.
-      if (refs.length > 0 || usd !== null) {
-        await sendOrgMessage(brief, refs, usd, picked, decide)
-      } else {
-        await createProject(brief, picked, decide)
-      }
-      attach.reset()
-      setText('')
-      resetBudget()
-      setPicked(null)
-      setOutput(AUTO_VALUE)
-      setOutputSeq((n) => n + 1)
-    } catch (err) {
-      setError(err instanceof Error && err.message ? err.message : 'That did not work. Try again.')
-    } finally {
-      setSending(false)
-    }
+    // no project picked: a request belongs to one project (multi-team plans were removed), so the owner picks one or makes a new one.
+    setError('Pick a project for this request, or make a New project.')
   }
 
   /** A drag that carries files is the page's (without this the browser opens the file). A folder is promised only where one can be
@@ -336,7 +303,6 @@ export function StartScreen(): ReactElement {
 
             {!calm && (
               <OutputPick
-                key={`output-${outputSeq}`}
                 dept={pick}
                 value={output}
                 onChange={setOutput}
@@ -357,7 +323,7 @@ export function StartScreen(): ReactElement {
             />
 
             {/* Decide for me: the team picks the suggested answer and keeps going; money and approvals still come to the owner. */}
-            {!calm && <DecideForMe dept={pick} onChange={setDecide} />}
+            {!calm && <DecideForMe dept={pick} />}
 
             {/* Where this project lives: the sidebar section the project is filed under. The rows are
                 the owner's own sections (GET /api/sections), and a pick is a real write —

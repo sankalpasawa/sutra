@@ -6,7 +6,6 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { Icon } from '../ui/Icon'
 import { Fold } from '../ui/Fold'
 import { StatusDot } from './StatusDot'
-import type { Project } from '../../api/types'
 import {
   MAX_SECTIONS,
   SECTION_NAME_CHARS,
@@ -17,7 +16,6 @@ import {
   groupProjects,
   isArchivedOnItsOwn,
   isArchivedTeam,
-  nameMatches,
   sectionOfTeam,
 } from '../../api/sections'
 import type { GroupedProjects, SectionEntry, SectionsDoc } from '../../api/sections'
@@ -36,14 +34,13 @@ import {
   renameTeam,
   teamNameProblem,
 } from '../../api/teams'
-import { projectRoute, teamRoute } from '../../lib/routes'
+import { teamRoute } from '../../lib/routes'
 
 /** How a name box was left: Enter keeps the name, Escape drops it, leaving the box keeps a typed name. */
 type Finish = 'enter' | 'escape' | 'blur'
 
 /** The groups that are not one of the owner's sections. */
 const ALL = 'all'
-const PLANS = 'plans'
 const ARCHIVED = 'archived'
 /** The sidebar is navigation, not a paged list: a group shows at most this many rows, then a link to Work. */
 export const ROW_CAP = 30
@@ -54,9 +51,9 @@ const DRAG_TYPE = 'application/x-sutra-project'
 const movedWords = (project: string, where: string): string => `Moved ${project} to ${where}.`
 
 /** The groups that hold what the route shows (the Archived group and the archived section both, for a project in one), or
- *  none when that is not known yet (the team or the sections are still being read) or the route shows no team or plan of the
+ *  none when that is not known yet (the team or the sections are still being read) or the route shows no team of the
  *  sidebar. Derived, never saved: it only opens groups, for this visit. */
-function groupsOfRoute(pathname: string, doc: SectionsDoc, teams: TeamRow[], plans: Project[], ready: boolean): string[] {
+function groupsOfRoute(pathname: string, doc: SectionsDoc, teams: TeamRow[], ready: boolean): string[] {
   const team = /^\/team\/([^/]+)/.exec(pathname)
   if (team) {
     const id = decodeURIComponent(team[1])
@@ -66,19 +63,17 @@ function groupsOfRoute(pathname: string, doc: SectionsDoc, teams: TeamRow[], pla
     if (sid === null) return [ALL]
     return doc.sections.find((s) => s.id === sid)?.archived ? [ARCHIVED, sid] : [sid]
   }
-  const plan = /^\/project\/([^/]+)/.exec(pathname)
-  return plan && plans.some((p) => p.id === decodeURIComponent(plan[1])) ? [PLANS] : []
+  return []
 }
 
 /** The projects part of the sidebar. A "project" is a TEAM (a department, page `/team/<id>`): the rows come from the one
- *  shared team list, never from the plans (`prj_…`), so rename, delete and the owner's sections all speak team ids.
+ *  shared team list, so rename, delete and the owner's sections all speak team ids.
  *
  *    [Find a project]             filters the sidebar live AND searches the whole org (name/purpose/transcripts)
  *    MY SECTIONS  +               the owner's own groups (GET/PUT /api/sections): + names a new one
  *      > Clients (2)  ...         every group starts CLOSED; ... renames or deletes the section
  *          * a project  ...       each project's own ... menu: Open, Rename, Move to section, Delete
  *      > All projects (3)         every project in no section
- *      > Multi-team plans (1)     the orchestrator's plans (only when there is one): a plan is not a team, so no menu
  *
  *  A group opens only on the owner's click, on a search that matches it, or to show the page that is open (a reveal: kept in
  *  this visit only, never written to the sections document). A section the owner left open on purpose stays open. */
@@ -86,12 +81,10 @@ export function SidebarProjects({
   teams,
   teamsStatus,
   reload,
-  plans,
 }: {
   teams: TeamRow[]
   teamsStatus: TeamListStatus
   reload?: () => void
-  plans: Project[]
 }): ReactElement {
   const snap = useSectionsStore()
   const find = useFind()
@@ -110,7 +103,7 @@ export function SidebarProjects({
   const addButton = useRef<HTMLButtonElement>(null)
 
   // the groups opened in this visit (a reveal or a click); a section's own saved fold is `collapsed`
-  const routeGroups = groupsOfRoute(location.pathname, snap.doc, teams, plans, snap.status === 'ready' && teamsStatus === 'ready')
+  const routeGroups = groupsOfRoute(location.pathname, snap.doc, teams, snap.status === 'ready' && teamsStatus === 'ready')
   const routeKey = routeGroups.join(' ')
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set(routeGroups))
   const open = (key: string): void => setOpened((prev) => (prev.has(key) ? prev : new Set(prev).add(key)))
@@ -132,11 +125,10 @@ export function SidebarProjects({
   const finding = words.length > 0
   const grouped = useMemo(() => groupProjects(snap.doc, teams), [snap.doc, teams])
   const shown = useMemo(() => filterGrouped(grouped, words), [grouped, words])
-  const shownPlans = useMemo(() => (finding ? plans.filter((p) => nameMatches(p.name, words)) : plans), [plans, finding, words])
   const archivedCount = shown.archivedProjects.length + shown.archivedSections.reduce((n, g) => n + g.projects.length, 0)
   const anyArchived = grouped.archivedProjects.length + grouped.archivedSections.length > 0
   const nothing =
-    finding && shown.sections.length === 0 && shown.rest.length === 0 && shownPlans.length === 0 && shown.archivedSections.length === 0 && shown.archivedProjects.length === 0
+    finding && shown.sections.length === 0 && shown.rest.length === 0 && shown.archivedSections.length === 0 && shown.archivedProjects.length === 0
 
   // the projects already shown in the sidebar, so the cross-org panel only adds what the sidebar does not hold
   const visibleIds = useMemo(() => {
@@ -516,7 +508,7 @@ export function SidebarProjects({
       {adding && <NameBox initial="" label="Name of the new section" onDone={finishAdding} />}
 
       <p className={nothing && !showOrgPanel ? 'sb-none' : 'sr-only'} role="status">
-        {finding ? foundText(shown, shownPlans.length) : ''}
+        {finding ? foundText(shown) : ''}
       </p>
 
       {shown.sections.map((group) => renderSection(group, false))}
@@ -538,31 +530,6 @@ export function SidebarProjects({
             ) : (
               ready && <p className="sb-empty">{teams.length > 0 ? 'Every project is in a section.' : 'No projects yet. Start one with New project.'}</p>
             )}
-          </Fold>
-        </div>
-      )}
-
-      {shownPlans.length > 0 && (
-        <div className="sb-sec sb-plans">
-          <div className="sb-secrow">
-            <GroupHead
-              name="Multi-team plans"
-              count={shownPlans.length}
-              open={finding || opened.has(PLANS)}
-              fixed={finding}
-              onToggle={() => toggleLocal(PLANS)}
-            />
-          </div>
-          <Fold open={finding || opened.has(PLANS)}>
-            <div className="sidebar-projects">
-              {shownPlans.slice(0, ROW_CAP).map((p) => (
-                <NavLink key={p.id} to={projectRoute(p.id)} className={({ isActive }) => `projrow${isActive ? ' sel' : ''}`}>
-                  <StatusDot status={p.status} />
-                  <span className="label">{p.name}</span>
-                </NavLink>
-              ))}
-              <MoreInWork total={shownPlans.length} />
-            </div>
           </Fold>
         </div>
       )}
@@ -722,9 +689,9 @@ function OrgFindPanel({
 }
 
 /** What the find box found, for the status line ("Nothing found." is the only part shown on screen). */
-function foundText(shown: GroupedProjects<TeamRow>, plans: number): string {
+function foundText(shown: GroupedProjects<TeamRow>): string {
   const sections = shown.sections.length
-  const projects = shown.sections.reduce((n, g) => n + g.projects.length, 0) + shown.rest.length + plans
+  const projects = shown.sections.reduce((n, g) => n + g.projects.length, 0) + shown.rest.length
   if (sections === 0 && projects === 0) return 'Nothing found.'
   const parts: string[] = []
   if (sections > 0) parts.push(`${sections} ${sections === 1 ? 'section' : 'sections'}`)

@@ -39,7 +39,7 @@ const ASK: Record<Step, string> = {
  *  form has, one at a time, in the chat's own look. She is a script, not a model: nothing is called and no quota is spent until Create.
  *
  *  Create is `useNewProject().create` with the same request the form builds, so the two send the same calls
- *  (POST /api/teams, one POST /api/teams/{id}/files per file, then POST /api/projects for a written request). Back, and Change on an
+ *  (POST /api/teams, one POST /api/teams/{id}/files per file, then POST /api/say?dept= to the new team for a written request, D708). Back, and Change on an
  *  earlier answer, edit what was said; nothing is made until the owner says to on the last card. */
 export function AshaDialogue({
   seed,

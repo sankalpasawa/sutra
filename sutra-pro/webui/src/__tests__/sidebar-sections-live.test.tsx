@@ -6,8 +6,6 @@ import { sectionsStore } from '../hooks/useSections'
 /** GET /api/departments rows (DepartmentOut): the teams, which are the sidebar's projects. Ids are department ids. */
 const dept = (id: string, name: string) => ({ id, name, purpose: '', node_status: 'idle', live_task_id: null, last_status: null, session_id: null, functions: [] })
 const TEAMS = [dept('web-development', 'Café website'), dept('prd', 'Inbox digest agent'), dept('hiring', 'Hiring plan')]
-/** GET /api/projects rows (ProjectOut, sutra_app/orchestrator/models.py:787-803): the multi-team plans, ids prj_<12 hex>. */
-const PLANS = [{ id: 'prj_0a1b2c3d4e5f', title: 'Launch plan', status: 'running', paused: false, created_at: '2026-12-01T09:00:00Z' }]
 /** GET /api/sections once the owner made two (sections.py:8-14): the teams are department ids. */
 const DOC = {
   version: 1,
@@ -34,7 +32,6 @@ function serve(opts: { putStatus?: number; failRead?: boolean } = {}) {
       const body: unknown = init.body ? JSON.parse(String(init.body)) : undefined
       server.calls.push({ path, method, body, token: new Headers(init.headers).get('X-Sutra-Token') })
       if (path === '/api/departments') return reply(200, TEAMS)
-      if (path === '/api/projects') return reply(200, PLANS)
       if (path === '/api/needs-you') return reply(200, [])
       if (path === '/api/sections' && method === 'GET') return server.failRead ? reply(500, {}) : reply(200, server.doc)
       if (path === '/api/sections' && method === 'PUT') {
@@ -83,7 +80,7 @@ afterEach(async () => {
 
 describe('Sidebar sections (served app)', () => {
   it('draws the sections the server keeps, folded as saved — and never the sample section', async () => {
-    serve()
+    const server = serve()
     renderSidebar()
     expect(screen.queryByText('People & HR')).not.toBeInTheDocument()
     expect(await screen.findByRole('button', { name: 'Clients' })).toHaveAttribute('aria-expanded', 'true')
@@ -100,9 +97,9 @@ describe('Sidebar sections (served app)', () => {
     fireEvent.click(all)
     expect(await screen.findByText('Hiring plan')).toBeInTheDocument()
 
-    // a plan (prj_…) is never one of a section's teams: it has its own closed group
-    expect(screen.getByRole('button', { name: 'Multi-team plans' })).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.queryByText('Launch plan')).not.toBeInTheDocument()
+    // multi-team plans were removed: no such group, and the plans are never asked for
+    expect(screen.queryByRole('button', { name: 'Multi-team plans' })).not.toBeInTheDocument()
+    expect(server.calls.some((c) => c.path === '/api/projects')).toBe(false)
   })
 
   it('names a new section: PUTs the WHOLE document with the token, then shows it', async () => {

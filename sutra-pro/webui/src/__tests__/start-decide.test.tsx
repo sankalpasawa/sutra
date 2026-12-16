@@ -1,6 +1,6 @@
 /** Decide for me on the Start composer (S02-DECIDE): the switch beside the budget reads the engine's value, a click keeps it where the team switch keeps
- *  it (POST /api/settings?dept) or, with no project, as the owner's default (PUT /api/engine/settings), and `decide_for_me: true` rides the briefs that
- *  go to the org chat. Every request is by exact method, path, query and body; the stub stands in for the server, so no run starts and no quota is spent. */
+ *  it (POST /api/settings?dept) or, with no project, as the owner's default (PUT /api/engine/settings). Multi-team plans were removed, so Start sends no
+ *  brief to the org chat any more: a brief needs a picked project, and the team's saved switch is what its run reads. Every request is by exact method, path, query and body; the stub stands in for the server, so no run starts and no quota is spent. */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { StartScreen } from '../screens/StartScreen'
@@ -88,33 +88,14 @@ describe('the Decide for me switch on Start', () => {
   })
 
   // mutation: make saveDecideDefault('') send {set: {decide_for_me: false}} (or a different route) -> the exact PUT is not seen and this goes red
-  it('keeps the owner default with no project picked: PUT /api/engine/settings, and the brief carries decide_for_me', async () => {
-    await mount({ 'PUT /api/engine/settings': settings(true), 'POST /api/projects': { message_id: 'm1', duplicate: false } })
+  it('keeps the owner default with no project picked: PUT /api/engine/settings, and a brief with no project is not sent', async () => {
+    await mount({ 'PUT /api/engine/settings': settings(true) })
     fireEvent.click(screen.getByRole('switch', { name: 'Decide for me' }))
     await waitFor(() => expect(screen.getByRole('switch', { name: 'Decide for me' })).toHaveAttribute('aria-checked', 'true'))
     expect(posts()).toEqual([{ method: 'PUT', url: '/api/engine/settings', body: { set: { decide_for_me: true }, unset: [] } }])
     brief('a cafe site')
-    await waitFor(() => expect(posts()).toHaveLength(2))
-    // mutation: drop `decide` from createProject's call in StartScreen.submit -> the key is missing and this goes red
-    expect(posts()[1]).toEqual({ method: 'POST', url: '/api/projects', body: { client_id: CLIENT_ID, text: 'a cafe site', decide_for_me: true } })
-  })
-
-  // mutation: make decideBody return {decide_for_me: false} when off -> an ordinary brief changes and this goes red
-  it('sends nothing extra while it is off', async () => {
-    await mount({ 'POST /api/projects': { message_id: 'm1', duplicate: false } })
-    brief('a cafe site')
-    await waitFor(() => expect(posts()).toHaveLength(1))
-    expect(posts()[0]).toEqual({ method: 'POST', url: '/api/projects', body: { client_id: CLIENT_ID, text: 'a cafe site' } })
-  })
-
-  // mutation: drop `decide` from sendOrgMessage's call in StartScreen.submit -> the org-chat route loses the key and this goes red
-  it('rides the org-chat route too, the one a budget or files take', async () => {
-    await mount({ [GLOBAL]: settings(true), 'POST /api/chats/cs_org/messages': { message_id: 3, turn: 1 } })
-    fireEvent.click(screen.getByRole('button', { name: /budget, default, API price/ }))
-    fireEvent.click(screen.getByRole('button', { name: /^\$40/ }))
-    brief('a cafe site')
-    await waitFor(() => expect(posts()).toHaveLength(1))
-    expect(posts()[0]).toEqual({ method: 'POST', url: '/api/chats/cs_org/messages', body: { text: 'a cafe site', usd_budget: 40, decide_for_me: true } })
+    expect(await screen.findByText('Pick a project for this request, or make a New project.')).toBeInTheDocument()
+    expect(posts()).toHaveLength(1)
   })
 
   // mutation: make a refused save keep the new value (drop `setOn(!next)`) -> the switch says on while the engine says off and this goes red

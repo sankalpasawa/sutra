@@ -6,7 +6,6 @@ import { BadgeAnchor } from '../ui/BadgeAnchor'
 import { primaryNav } from './nav'
 import { SidebarProjects } from './SidebarProjects'
 import { ThemeToggle } from './ThemeToggle'
-import { useProjects } from '../../hooks/useProjects'
 import { useTeamList } from '../../hooks/useTeamList'
 import { useNeedsYouCount } from '../../hooks/useNeedsYouCount'
 import { applyAvatarStyle, bootAvatarStyle } from '../../api/appearance'
@@ -18,7 +17,7 @@ export const PEEK_CLOSE_MS = 280
 export const PEEK_EDGE_PX = 14
 
 /** The full 264px sidebar (deck screen 10): brand, New project, primary nav, then the
- *  projects (SidebarProjects: the Find a project box, the owner's sections, All projects, the multi-team plans, the Archived group),
+ *  projects (SidebarProjects: the Find a project box, the owner's sections, All projects, the Archived group),
  *  and the footer with the one theme toggle.
  *
  *  `compact` is the 68px icon rail, one grid for every icon and badge; the owner's own click on the collapse button wins
@@ -31,7 +30,6 @@ export function Sidebar({ compact = false }: { compact?: boolean }): ReactElemen
   const collapsed = userCollapsed ?? compact
   const [peeking, setPeeking] = useState(false)
   const teams = useTeamList()
-  const { projects: plans } = useProjects()
   const counts = { attention: useNeedsYouCount() }
   const location = useLocation()
   const rail = useRef<HTMLElement>(null)
@@ -106,7 +104,7 @@ export function Sidebar({ compact = false }: { compact?: boolean }): ReactElemen
           </NavLink>
         ))}
 
-        <SidebarProjects teams={teams.teams} teamsStatus={teams.status} reload={teams.reload} plans={plans} />
+        <SidebarProjects teams={teams.teams} teamsStatus={teams.status} reload={teams.reload} />
       </div>
 
       <div className="sidebar-foot">

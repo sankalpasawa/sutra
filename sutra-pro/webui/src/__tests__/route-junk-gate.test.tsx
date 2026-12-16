@@ -30,8 +30,9 @@ vi.mock('../three/SolarSystem', () => ({ default: () => <div data-testid="scene"
 vi.mock('../three/WorkflowScene', () => ({ default: () => <div data-testid="scene" /> }))
 vi.mock('../three/OrgChartScene', () => ({ default: () => <div data-testid="scene" /> }))
 
-/** Every screen reads these four through the shell (the sidebar's teams, sections, open questions and plans). */
-const SHELL = ['/api/sections', '/api/departments', '/api/needs-you', '/api/projects', '/api/engine/sandbox']
+/** Every screen reads these through the shell (the sidebar's teams, sections and open questions, and the sandbox). Multi-team plans
+ *  were removed from the sidebar, so the shell no longer reads GET /api/projects. */
+const SHELL = ['/api/sections', '/api/departments', '/api/needs-you', '/api/engine/sandbox']
 /** A page where a chat starts also asks whether a model is set up (D685), and Settings reads the setup group. */
 const gate = (path: string): string[] => {
   const at = path.split('?')[0]

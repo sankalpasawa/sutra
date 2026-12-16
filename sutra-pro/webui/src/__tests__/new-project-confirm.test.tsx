@@ -1,6 +1,7 @@
 /** New project: what the confirmation says after Create (N07-CONFIRM, deck 07/08/09).
  *
- *  It echoes the request as written, says a plan is being drafted, and then only what THIS project's settings say
+ *  It echoes the request as written, says the project has started on it (the first request goes to the new team, POST /api/say?dept=;
+ *  multi-team plans were removed, so no plan is drafted or waited for), and then only what THIS project's settings say
  *  (GET /api/engine/settings?dept=<id>, read once the first request has gone). D452: a planned real run goes without approval,
  *  so no variant says "nothing runs until you say yes". Served path, `fetch` answered by exact `METHOD /path?query` keys.
  */
@@ -9,7 +10,6 @@ import { MemoryRouter } from 'react-router-dom'
 import { NewProjectScreen } from '../screens/NewProjectScreen'
 import { routeFetch, errorEnvelope, type Harness, type RouteTable } from '../test/liveHarness'
 
-const CLIENT_ID = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
 const MADE = { team: { id: 'pulse', name: 'Pulse', purpose: '', node_status: 'idle', functions: [] }, folder: '~/Documents/Sutra Pro/Pulse', access: 'edit' }
 const SETTINGS = 'GET /api/engine/settings?dept=pulse'
 
@@ -19,10 +19,7 @@ function table(settings: unknown, extra: RouteTable = {}): RouteTable {
   return {
     'GET /api/engine/settings': { output_types: [], effective: { usd_budget: 20 } }, // the Budget chip's default
     'POST /api/teams': MADE,
-    'POST /api/projects': { message_id: 4, turn: 'started', duplicate: false, client_id: CLIENT_ID },
-    [`GET /api/projects?client_id=${CLIENT_ID}`]: [],
-    // the owner's line of the request (message 4) and what follows it: the page asks whether the plan could be made
-    'GET /api/chats/cs_org/messages?after=3&limit=200': { messages: [], next_after: 3 },
+    'POST /api/say?dept=pulse': { ok: true },
     [SETTINGS]: settings as RouteTable[string],
     ...extra,
   }
@@ -52,9 +49,8 @@ const promises = (): string[] =>
     .getAllByRole('listitem')
     .map((li) => li.textContent ?? '')
 
-beforeEach(() => {
-  vi.spyOn(crypto, 'randomUUID').mockReturnValue(CLIENT_ID)
-})
+const STARTED = 'Got it. Pulse has started on your request. Its page shows the work as it happens.'
+
 afterEach(() => {
   const stray = net.unmatched()
   net.restore()
@@ -65,13 +61,14 @@ afterEach(() => {
 })
 
 describe('the confirmation after a first request', () => {
-  it('echoes the request as written, says a plan is being drafted, and states the project’s own settings (dry-run, the team asks)', async () => {
+  it('echoes the request as written, says the project has started on it, and states the project’s own settings (dry-run, the team asks)', async () => {
     net = routeFetch(table({ effective: { usd_budget: 20, send_mode: 'dry-run', decide_for_me: false } }))
     await createWith('  A landing page for the cafe  ')
 
     const echo = screen.getByText('Your request').closest('figure') as HTMLElement
     expect(echo.querySelector('blockquote')).toHaveTextContent(/^A landing page for the cafe$/)
-    expect(await screen.findByText('Got it. A plan for Pulse is being drafted. The project shows in the sidebar when its plan is made.')).toBeInTheDocument()
+    expect(await screen.findByText(STARTED)).toBeInTheDocument()
+    expect(document.body).not.toHaveTextContent(/plan/i)
     await waitFor(() => expect(promises()).toHaveLength(3))
     expect(promises()).toEqual([
       'A run stays inside $20 (API price) and asks you before it goes over.',
@@ -117,7 +114,7 @@ describe('the confirmation after a first request', () => {
   it('a settings read that fails draws no promise at all, and the rest of the confirmation stands', async () => {
     net = routeFetch(table(() => errorEnvelope(500, 'internal', 'boom')))
     await createWith('A landing page')
-    expect(await screen.findByText(/A plan for Pulse is being drafted\./)).toBeInTheDocument()
+    expect(await screen.findByText(STARTED)).toBeInTheDocument()
     await waitFor(() => expect(net.calls().some((c) => c.url === '/api/engine/settings?dept=pulse')).toBe(true))
     expect(screen.queryByRole('list', { name: /What Sutra does on its own/ })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Open the project' })).toBeInTheDocument()
@@ -130,16 +127,16 @@ describe('the confirmation after a first request', () => {
     expect(screen.queryByRole('list', { name: /What Sutra does on its own/ })).not.toBeInTheDocument()
   })
 
-  it('a project made with no request has no plan coming, no echo, and reads no settings', async () => {
+  it('a project made with no request says nothing has started, has no echo, and reads no settings', async () => {
     net = routeFetch(table({ effective: { usd_budget: 20, send_mode: 'dry-run', decide_for_me: false } }))
     await createWith('')
     expect(screen.queryByText('Your request')).not.toBeInTheDocument()
-    expect(document.body).not.toHaveTextContent(/being drafted/)
+    expect(document.body).not.toHaveTextContent(/has started on your request/)
     expect(screen.queryByRole('list', { name: /What Sutra does on its own/ })).not.toBeInTheDocument()
     expect(net.calls().map((c) => `${c.method} ${c.url}`)).toEqual(['POST /api/teams'])
   })
 
-  it('a request held back because a file could not be added is not said to be a plan in the making', async () => {
+  it('a request held back because a file could not be added is not said to have started', async () => {
     net = routeFetch(
       table(
         {},
@@ -159,9 +156,9 @@ describe('the confirmation after a first request', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create and start' }))
 
     expect(await screen.findByText('Your first request has not been sent, because some files could not be added.')).toBeInTheDocument()
-    // still echoed, so the owner sees what is waiting to go; nothing says a plan is being drafted, and no setting is read yet
+    // still echoed, so the owner sees what is waiting to go; nothing says it has started, and no setting is read yet
     expect(screen.getByText('Your request').closest('figure')?.querySelector('blockquote')).toHaveTextContent('A landing page')
-    expect(document.body).not.toHaveTextContent(/being drafted/)
+    expect(document.body).not.toHaveTextContent(/has started on your request/)
     expect(net.calls().some((c) => c.url.startsWith('/api/engine/settings?'))).toBe(false)
   })
 

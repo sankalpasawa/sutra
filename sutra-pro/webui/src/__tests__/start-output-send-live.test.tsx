@@ -1,12 +1,12 @@
-/** D517 — the Start screen's "What should we make?" rides the owner's FIRST brief.
+/** D517 — the Start screen's "What should we make?" and the output type.
  *
- *  The screen has two send paths for a brief with no project picked (StartScreen.submit):
+ *  The two wire functions still carry the owner's pick when it is a real type:
  *    POST /api/projects               {client_id, text, output?}                         StartBody.output
  *    POST /api/chats/cs_org/messages  {text, files?, usd_budget?, output?}               ChatPost.output
- *  (files or a Budget amount switch it to the second). The pick goes only when the OWNER chose a real type:
- *  `auto`, no choice, and the default the picker reads from the engine all leave the key out, so an ordinary
- *  brief's body is what it was before. With a project picked the pick is pinned on its team (POST /api/output)
- *  and POST /api/say carries no `output`.
+ *  `auto`, no choice, and the default the picker reads from the engine all leave the key out. Multi-team plans
+ *  were removed, so the Start screen no longer sends a brief with no project picked on either route: it asks
+ *  for a project instead. With a project picked the pick is pinned on its team (POST /api/output) and
+ *  POST /api/say carries no `output`.
  *
  *  Every send is driven with a stubbed fetch (RULE 5): nothing reaches a server, no run starts.
  *  Every test names the mutation that turns it red.
@@ -123,84 +123,19 @@ describe('the two wire functions', () => {
   })
 })
 
-describe('StartScreen — the pick rides the brief on both send paths', () => {
-  // mutation: in StartScreen.submit call `createProject(brief)` instead of `createProject(brief, picked)` -> the body has no `output` and this goes red
-  it('plain brief: POST /api/projects carries the type, and the picker says so', async () => {
-    stub()
-    renderScreen()
-    const sel = await picker()
-    fireEvent.change(sel, { target: { value: 'website' } })
-    expect(await screen.findByText(/sent with this request: every step makes a website/i)).toBeInTheDocument()
-    say('a cafe site')
-    start()
-    await waitFor(() => expect(posts()).toHaveLength(1))
-    expect(posts()[0]).toEqual({ method: 'POST', url: '/api/projects', body: { client_id: CLIENT_ID, text: 'a cafe site', output: 'website' } })
-  })
-
-  // mutation: in StartScreen.submit call `sendOrgMessage(brief, refs, usd)` without `picked` -> the body has no `output` and this goes red
-  it('a Budget amount switches the send to the org chat route, which carries the same field', async () => {
-    stub()
-    renderScreen()
-    fireEvent.change(await picker(), { target: { value: 'documents' } })
-    fireEvent.click(await screen.findByRole('button', { name: /budget, default, API price/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Custom' }))
-    fireEvent.change(screen.getByRole('textbox', { name: 'Another amount, in dollars' }), { target: { value: '25' } })
-    say('quarterly notes')
-    start()
-    await waitFor(() => expect(posts()).toHaveLength(1))
-    expect(posts()[0]).toEqual({ method: 'POST', url: '/api/chats/cs_org/messages', body: { text: 'quarterly notes', usd_budget: 25, output: 'documents' } })
-  })
-
-  // mutation: as above for sendOrgMessage(brief, refs, usd, picked) -> the files body has no `output` and this goes red
-  it('files switch it too: the body carries the files and the type together', async () => {
+describe('StartScreen — the output pick and where a brief goes', () => {
+  // mutation: in StartScreen.submit send a brief with no project picked anywhere (POST /api/projects or the org chat) -> a POST is seen and this goes red
+  it('with no project picked, a brief with a type chosen is not sent: the owner is asked for a project', async () => {
     stub()
     renderScreen()
     fireEvent.change(await picker(), { target: { value: 'website' } })
-    const input = screen.getByLabelText('Choose files to attach') as HTMLInputElement
-    const file = new File(['hello'], 'brief.txt', { type: 'text/plain' })
-    // jsdom's File has no arrayBuffer(); the app reads the bytes with it for the upload body
-    Object.defineProperty(file, 'arrayBuffer', { value: async () => new TextEncoder().encode('hello').buffer })
-    fireEvent.change(input, { target: { files: [file] } })
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Remove brief.txt' })).toBeInTheDocument())
-    say('use my brief')
-    const go = screen.getByRole('button', { name: 'Start' })
-    await waitFor(() => expect(go).not.toBeDisabled())
-    fireEvent.click(go)
-    await waitFor(() => expect(posts().some((c) => c.url === '/api/chats/cs_org/messages')).toBe(true))
-    expect(posts().filter((c) => c.url === '/api/chats/cs_org/messages')).toEqual([
-      { method: 'POST', url: '/api/chats/cs_org/messages', body: { text: 'use my brief', files: [{ id: 'f1', name: 'brief.txt' }], output: 'website' } },
-    ])
-  })
-
-  // mutation: in outputBody (api/output.ts) drop `|| v === AUTO_VALUE` -> POST /api/projects carries `output: 'auto'` and this goes red
-  it('picking "Let the team decide" again sends no field (auto is never sent)', async () => {
-    stub()
-    renderScreen()
-    const sel = await picker()
-    fireEvent.change(sel, { target: { value: 'website' } })
-    fireEvent.change(sel, { target: { value: 'auto' } })
-    expect(await screen.findByText(/not sent with this request/i)).toBeInTheDocument()
     say('a cafe site')
     start()
-    await waitFor(() => expect(posts()).toHaveLength(1))
-    expect(posts()[0].body).toEqual({ client_id: CLIENT_ID, text: 'a cafe site' })
-    expect(Object.keys(posts()[0].body as object)).toEqual(['client_id', 'text'])
+    expect(await screen.findByText('Pick a project for this request, or make a New project.')).toBeInTheDocument()
+    expect(posts()).toEqual([])
   })
 
-  // mutation: make StartScreen's `picked` start as AUTO_VALUE-or-`output` (send the shown value, not the owner's pick) -> the default 'website' is sent and this goes red
-  it('the default the picker READS from the engine is not a pick: nothing is sent', async () => {
-    stub({ effective: 'website' })
-    renderScreen()
-    const sel = await picker()
-    await waitFor(() => expect(sel.value).toBe('website')) // what the engine says is shown
-    expect(await screen.findByText(/not sent with this request/i)).toBeInTheDocument()
-    say('a cafe site')
-    start()
-    await waitFor(() => expect(posts()).toHaveLength(1))
-    expect(posts()[0]).toEqual({ method: 'POST', url: '/api/projects', body: { client_id: CLIENT_ID, text: 'a cafe site' } })
-  })
-
-  // mutation: delete `setPicked(null)` from StartScreen.choosePick -> the pick made for the org brief is sent after the project pick is dropped again and this goes red
+  // mutation: delete `setPicked(null)` from StartScreen.choosePick -> the pick made with no project comes back (still "sent with this request") after the project pick is dropped again and this goes red
   it('a pick made for the org brief is dropped when a project is picked and does not come back with it', async () => {
     stub({ projects: [{ id: 'landing', name: 'Landing page', node_status: 'idle' }] })
     renderScreen()
@@ -213,10 +148,7 @@ describe('StartScreen — the pick rides the brief on both send paths', () => {
     fireEvent.click(await screen.findByRole('button', { name: /landing page/i }))
     fireEvent.click(within(screen.getByRole('menu', { name: /where this goes/i })).getByRole('menuitem', { name: /^no project/i }))
     await waitFor(() => expect(screen.queryByText(/^sent with this request/i)).not.toBeInTheDocument())
-    say('another one')
-    start()
-    await waitFor(() => expect(posts()).toHaveLength(2))
-    expect(posts()[1]).toEqual({ method: 'POST', url: '/api/projects', body: { client_id: CLIENT_ID, text: 'another one' } })
+    expect(posts().map((c) => c.url)).toEqual(['/api/output?dept=landing'])
   })
 
   // mutation: in StartScreen.submit send a picked project's brief with `sendOrgMessage(brief, refs, usd, picked)` -> the second POST is /api/chats/cs_org/messages with `output` and this goes red
@@ -234,23 +166,5 @@ describe('StartScreen — the pick rides the brief on both send paths', () => {
     fireEvent.click(go)
     await waitFor(() => expect(posts()).toHaveLength(2))
     expect(posts()[1]).toEqual({ method: 'POST', url: '/api/say?dept=landing', body: { text: 'ship it' } })
-  })
-
-  // mutation: delete `setPicked(null)` after the send in StartScreen.submit -> the next brief carries the old type and this goes red
-  it('the pick is for ONE request: after a send the picker is back on the default and the next brief carries nothing', async () => {
-    stub()
-    renderScreen()
-    fireEvent.change(await picker(), { target: { value: 'website' } })
-    say('first')
-    start()
-    await waitFor(() => expect(posts()).toHaveLength(1))
-    await waitFor(() => expect(screen.getByRole('textbox', { name: /describe what to make/i })).toHaveValue(''))
-    await waitFor(async () => expect((await picker()).value).toBe('auto'))
-    expect(await screen.findByText(/not sent with this request/i)).toBeInTheDocument()
-    say('second')
-    start()
-    await waitFor(() => expect(posts()).toHaveLength(2))
-    expect(posts()[0].body).toEqual({ client_id: CLIENT_ID, text: 'first', output: 'website' })
-    expect(posts()[1].body).toEqual({ client_id: CLIENT_ID, text: 'second' })
   })
 })

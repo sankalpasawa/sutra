@@ -8,7 +8,7 @@ import '../styles/new-project-chips.css'
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, DragEvent, KeyboardEvent, MouseEvent, ReactElement } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { agentOrgRoute, projectRoute, teamRoute } from '../lib/routes'
+import { teamRoute } from '../lib/routes'
 import { Icon } from '../components/ui/Icon'
 import { BudgetChip } from '../components/ui/BudgetChip'
 import { FileChipMarks } from '../components/FileChipMarks'
@@ -123,9 +123,7 @@ export function NewProjectScreen(): ReactElement {
         result={state.result}
         sending={state.sending}
         onSend={sendStart}
-        onOpen={(id) => navigate(projectRoute(id))}
         onTeam={() => navigate(teamRoute(state.result.id))}
-        onOrg={() => navigate(agentOrgRoute({ node: state.result.id }))}
         onNew={() => {
           reset()
           clearForm()

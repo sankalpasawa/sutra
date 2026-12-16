@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { fetchDecideDefault, saveDecideDefault } from '../../api/startDecide'
 import { actionRefusal } from '../../api/teamActions'
 
@@ -8,14 +8,11 @@ export const DECIDE_HINT = 'The team picks the suggested answer and keeps going.
 
 /** Decide for me, on the composer beside the budget. It reads the switch for the project picked (GET /api/engine/settings?dept=, the team's own
  *  choice) or, with none picked, the owner's default for every team (GET /api/engine/settings), and a click KEEPS it where the engine reads it
- *  (api/startDecide.ts): the team's switch for a picked project, the engine default otherwise. `onChange` hands the composer what the request
- *  carries (`decide_for_me: true` on a brief for the org chat). It is not drawn until the engine has answered, so it never shows a guess. */
-export function DecideForMe({ dept, onChange }: { dept: string; onChange: (on: boolean) => void }): ReactElement | null {
+ *  (api/startDecide.ts): the team's switch for a picked project, the engine default otherwise. It is not drawn until the engine has answered, so it never shows a guess. */
+export function DecideForMe({ dept }: { dept: string }): ReactElement | null {
   const [on, setOn] = useState<boolean | null>(null)
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState('')
-  const handed = useRef(onChange)
-  handed.current = onChange
 
   useEffect(() => {
     let alive = true
@@ -29,10 +26,6 @@ export function DecideForMe({ dept, onChange }: { dept: string; onChange: (on: b
       alive = false
     }
   }, [dept])
-
-  useEffect(() => {
-    if (on !== null) handed.current(on)
-  }, [on])
 
   if (on === null) return null
 

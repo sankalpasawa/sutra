@@ -1,5 +1,5 @@
 /** The sidebar's "projects" are TEAMS (departments, page /team/<id>), read from the one shared team list: GET /api/departments +
- *  GET /api/needs-you. The plans (GET /api/projects, `prj_…`) are a separate group. Every id the sidebar sends to the server
+ *  GET /api/needs-you. Multi-team plans were removed: the sidebar has no plans group and never asks GET /api/projects. Every id the sidebar sends to the server
  *  (rename, delete, sections) is a team id, and every link it draws is built by lib/routes.ts.
  *
  *  The served app is stubbed with the live harness: a URL that is not in a test's table is a failure (never a silent 404), so a
@@ -27,18 +27,16 @@ const dept = (id: string, name: string, extra: Record<string, unknown> = {}): De
   ...extra,
 })
 
-/** What the owner's own machine answers today: one team, "sutra-pulse" (id web-design), no plan. */
+/** What the owner's own machine answers today: one team, "sutra-pulse" (id web-design). */
 const PULSE = dept('web-design', 'sutra-pulse')
 const NO_SECTIONS = { version: 1, sections: [] }
 const SEC_CLIENTS = 'sec_ab12cd'
 const SEC_INTERNAL = 'sec_ef34gh'
-const PLAN = { id: 'prj_0123456789ab', title: 'Landing', status: 'running', paused: false, created_at: '2026-12-01T09:00:00Z' }
 
 interface Setup {
   depts?: Dept[]
   needs?: unknown[]
   sections?: unknown
-  plans?: unknown[] | 'fail'
   extra?: RouteTable
 }
 
@@ -53,7 +51,6 @@ async function mount(setup: Setup = {}, entry = '/', opts: { compact?: boolean }
     'GET /api/needs-you': setup.needs ?? [],
     'GET /api/sections': setup.sections ?? NO_SECTIONS,
     'PUT /api/sections': ({ body }) => JSON.parse(String(body)) as object,
-    'GET /api/projects': () => (setup.plans === 'fail' ? new Response('{}', { status: 500 }) : (setup.plans ?? [])),
     ...setup.extra,
   })
   vi.resetModules()
@@ -142,7 +139,6 @@ describe('the sidebar lists TEAMS, closed, linked to the team page', () => {
       'GET /api/departments': many,
       'GET /api/needs-you': [],
       'GET /api/sections': NO_SECTIONS,
-      'GET /api/projects': [],
     })
     vi.resetModules()
     const { Sidebar } = await import('../components/shell/Sidebar')
@@ -160,37 +156,14 @@ describe('the sidebar lists TEAMS, closed, linked to the team page', () => {
   })
 })
 
-describe('the multi-team plans are their own group', () => {
-  it('is absent when there is no plan, and a plan fetch failure leaves the team list whole', async () => {
-    await mount({ plans: 'fail' })
+describe('multi-team plans were removed', () => {
+  it('there is no plans group, and the sidebar never asks for GET /api/projects', async () => {
+    await mount()
     fireEvent.click(await screen.findByRole('button', { name: 'All projects' }))
     expect(await screen.findByText('sutra-pulse')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Multi-team plans' })).not.toBeInTheDocument()
-  })
-
-  it('counts ALL the plans past the first 50: the group says 60 and "See all 60 in Work" says 60, not 50', async () => {
-    const plan = (n: number) => ({ id: `prj_${String(n).padStart(12, '0')}`, title: `Plan ${n}`, status: 'running', paused: false, created_at: '2026-12-01T09:00:00Z' })
-    const newestFirst = Array.from({ length: 60 }, (_, i) => plan(60 - i))
-    await mount({ plans: newestFirst.slice(0, 50), extra: { 'GET /api/projects?limit=200&offset=50': newestFirst.slice(50) } })
-    const head = await screen.findByRole('button', { name: 'Multi-team plans' })
-    await waitFor(() => expect(within(head.closest('.sb-secrow') as HTMLElement).getByText('(60)')).toBeInTheDocument())
-    fireEvent.click(head)
-    expect(await screen.findByText('See all 60 in Work')).toBeInTheDocument()
-    expect(h.calls().filter((c) => c.url.startsWith('/api/projects')).map((c) => c.url)).toEqual(['/api/projects', '/api/projects?limit=200&offset=50'])
+    expect(h.calls().filter((c) => c.url.startsWith('/api/projects'))).toEqual([])
     expect(h.unmatched()).toEqual([])
-  })
-
-  it('is closed, links /project/<prj>, and has no rename/move/delete menu (a plan is not a team)', async () => {
-    await mount({ plans: [PLAN] })
-    const plans = await screen.findByRole('button', { name: 'Multi-team plans' })
-    expect(plans).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.queryByText('Landing')).not.toBeInTheDocument()
-    fireEvent.click(plans)
-    expect(await screen.findByText('Landing')).toBeInTheDocument()
-    expect(rowLink('Landing').getAttribute('href')).toBe('/project/prj_0123456789ab')
-    expect(screen.queryByRole('button', { name: /^More for / })).not.toBeInTheDocument()
-    // the plan is never listed with the teams
-    expect(screen.getByRole('button', { name: 'All projects' })).toHaveAttribute('aria-expanded', 'false')
   })
 })
 
@@ -206,19 +179,18 @@ describe('every group starts closed; the page that is open is shown, for this vi
   const expanded = (name: string): string | null => group(name).getAttribute('aria-expanded')
 
   it('draws every group closed on a page that shows no team', async () => {
-    await mount({ depts: TWO, sections: DOC, plans: [PLAN] })
+    await mount({ depts: TWO, sections: DOC })
     await screen.findByRole('button', { name: 'Clients' })
-    for (const g of ['Clients', 'Internal', 'All projects', 'Multi-team plans']) expect(expanded(g)).toBe('false')
+    for (const g of ['Clients', 'Internal', 'All projects']) expect(expanded(g)).toBe('false')
     expect(screen.queryByText('One')).not.toBeInTheDocument()
     expect(screen.queryByText('Two')).not.toBeInTheDocument()
   })
 
   it('/team/p2 opens only the section that holds p2, and saves nothing', async () => {
-    await mount({ depts: TWO, sections: DOC, plans: [PLAN] }, '/team/p2')
+    await mount({ depts: TWO, sections: DOC }, '/team/p2')
     await waitFor(() => expect(expanded('Clients')).toBe('true'))
     expect(expanded('Internal')).toBe('false')
     expect(expanded('All projects')).toBe('false')
-    expect(expanded('Multi-team plans')).toBe('false')
     expect(await screen.findByText('Two')).toBeInTheDocument()
     await act(() => store.settled())
     expect(puts()).toEqual([]) // a reveal is for this visit: never a PUT
@@ -232,12 +204,6 @@ describe('every group starts closed; the page that is open is shown, for this vi
     expect(puts()).toEqual([])
   })
 
-  it('/project/<plan> opens only the plans group', async () => {
-    await mount({ depts: TWO, sections: DOC, plans: [PLAN] }, '/project/prj_0123456789ab')
-    await waitFor(() => expect(expanded('Multi-team plans')).toBe('true'))
-    expect(expanded('All projects')).toBe('false')
-    expect(expanded('Clients')).toBe('false')
-  })
 
   it('a revealed group the owner closes stays closed, with no save', async () => {
     await mount({ depts: TWO, sections: DOC }, '/team/p2')
@@ -266,7 +232,7 @@ describe('rename, delete and sections speak TEAM ids', () => {
   }
 
   it('rename PATCHes /api/teams/web-design with {"name":"Pulse"} (never a plan id)', async () => {
-    await mount({ plans: [PLAN], extra: { 'PATCH /api/teams/web-design': dept('web-design', 'Pulse') } }, '/team/web-design')
+    await mount({ extra: { 'PATCH /api/teams/web-design': dept('web-design', 'Pulse') } }, '/team/web-design')
     fireEvent.click(within(await openMenu('sutra-pulse')).getByRole('menuitem', { name: 'Rename' }))
     const box = screen.getByRole('textbox', { name: 'New name for sutra-pulse' })
     fireEvent.change(box, { target: { value: 'Pulse' } })
@@ -426,7 +392,7 @@ describe('the footer and the collapsed rail', () => {
 
   it('StandardLayout asks for the rail on /vault and for the full sidebar elsewhere', async () => {
     h?.restore()
-    h = routeFetch({ 'GET /api/departments': [], 'GET /api/needs-you': [], 'GET /api/sections': NO_SECTIONS, 'GET /api/projects': [], 'GET /api/engine/sandbox': SANDBOX_MAC })
+    h = routeFetch({ 'GET /api/departments': [], 'GET /api/needs-you': [], 'GET /api/sections': NO_SECTIONS, 'GET /api/engine/sandbox': SANDBOX_MAC })
     vi.resetModules()
     const { StandardLayout } = await import('../components/shell/StandardLayout')
     store = (await import('../hooks/useSections')).sectionsStore

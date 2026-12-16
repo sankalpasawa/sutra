@@ -1,15 +1,15 @@
 import type { ReactElement } from 'react'
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { render, screen, fireEvent, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom'
 import { NewProjectScreen } from '../screens/NewProjectScreen'
 import { chooseOwnFolder, useSutraFolder } from '../test/newProjectDriver'
 import { routeFetch, type Harness } from '../test/liveHarness'
 
 // The served app's path, with `fetch` answered by exact `METHOD /path?query` keys (liveHarness): a read or write that is not in the
-// table fails the test (afterEach), and nothing here reaches a server.
+// table fails the test (afterEach), and nothing here reaches a server. Multi-team plans were removed: the first request goes to the
+// team that was just made (POST /api/say?dept=), and "Open the project" always opens that team's page.
 
-const CLIENT_ID = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
-const STARTED = 'prj_0123456789ab'
+const STARTED = 'Got it. Pulse has started on your request. Its page shows the work as it happens.'
 const MADE = { team: { id: 'pulse', name: 'Pulse', purpose: '', node_status: 'idle', functions: [] }, folder: '~/Documents/Sutra Pro/Pulse', access: 'edit' }
 
 let net: Harness
@@ -20,11 +20,6 @@ function renderScreen(): ReturnType<typeof render> {
       <NewProjectScreen />
     </MemoryRouter>,
   )
-}
-
-/** The project page, as far as this test cares: which id the box sent it to. */
-function ProjectHere(): ReactElement {
-  return <p>project page {useParams().id}</p>
 }
 
 /** The team's own page, as far as this test cares: which id the box sent it to. */
@@ -41,7 +36,7 @@ function renderInApp(entries: string[] = ['/', '/new'], index = entries.length -
         <Route path="/new" element={<NewProjectScreen />} />
         <Route path="/agent-org" element={<p>Agent Org</p>} />
         <Route path="/team/:id" element={<TeamHere />} />
-        <Route path="/project/:id" element={<ProjectHere />} />
+        <Route path="/project/:id" element={<p>a project page</p>} />
       </Routes>
     </MemoryRouter>,
   )
@@ -66,17 +61,13 @@ const carrying = (...files: File[]): { dataTransfer: { types: string[]; files: F
 
 describe('NewProjectScreen (served)', () => {
   beforeEach(() => {
-    vi.spyOn(crypto, 'randomUUID').mockReturnValue(CLIENT_ID)
     net = routeFetch({
       // the Budget chip's default, read once a first request is being written
       'GET /api/engine/settings': { output_types: [], effective: { usd_budget: 20 } },
       // what a run of the made project will do on its own, read once the first request has gone (the confirmation's promises)
       'GET /api/engine/settings?dept=pulse': { effective: { usd_budget: 20, send_mode: 'dry-run', decide_for_me: false } },
       'POST /api/teams': MADE,
-      'POST /api/projects': { message_id: 4, turn: 'started', duplicate: false, client_id: CLIENT_ID },
-      [`GET /api/projects?client_id=${CLIENT_ID}`]: [{ id: STARTED, title: 'Landing page', status: 'planning' }],
-      // the owner's line of the request (message 4): whether its plan could be made is read from the org chat
-      'GET /api/chats/cs_org/messages?after=3&limit=200': { messages: [], next_after: 3 },
+      'POST /api/say?dept=pulse': { ok: true },
     })
   })
   afterEach(() => {
@@ -181,12 +172,12 @@ describe('NewProjectScreen (served)', () => {
 
     expect(await screen.findByRole('heading', { name: 'Pulse', level: 1 })).toBeInTheDocument()
     expect(screen.getByText('Project made')).toBeInTheDocument()
-    expect(await screen.findByText(/A plan for Pulse is being drafted\./)).toBeInTheDocument()
+    expect(await screen.findByText(STARTED)).toBeInTheDocument()
     expect(await screen.findByRole('button', { name: 'Open the project' })).toBeInTheDocument()
     const writes = net.calls().filter((c) => c.method !== 'GET')
     expect(writes).toEqual([
       { method: 'POST', url: '/api/teams', body: { name: 'Pulse' } },
-      { method: 'POST', url: '/api/projects', body: { client_id: CLIENT_ID, text: 'A landing page', team_id: 'pulse' } },
+      { method: 'POST', url: '/api/say?dept=pulse', body: { text: 'A landing page' } },
     ])
 
     fireEvent.click(screen.getByRole('button', { name: 'New project' }))
@@ -292,14 +283,14 @@ describe('NewProjectScreen (served)', () => {
       fireEvent.change(nameBox(), { target: { value: 'Pulse' } })
       fireEvent.change(briefBox(), { target: { value: 'A landing page' } })
       fireEvent.keyDown(briefBox(), { key: 'Enter', ...key })
-      expect(await screen.findByText(/A plan for Pulse is being drafted\./)).toBeInTheDocument()
+      expect(await screen.findByText(STARTED)).toBeInTheDocument()
       view.unmount()
     }
     expect(net.calls().filter((c) => c.method === 'POST').map((c) => c.url)).toEqual([
       '/api/teams',
-      '/api/projects',
+      '/api/say?dept=pulse',
       '/api/teams',
-      '/api/projects',
+      '/api/say?dept=pulse',
     ])
   })
 
@@ -324,18 +315,18 @@ describe('NewProjectScreen (served)', () => {
     expect(screen.queryByText('Agent Org')).not.toBeInTheDocument()
   })
 
-  it('opens the project page once the first request made one', async () => {
+  it('opens the team page once the first request went to it, never a plan page', async () => {
     renderInApp()
     fireEvent.change(nameBox(), { target: { value: 'Pulse' } })
     fireEvent.change(briefBox(), { target: { value: 'A landing page' } })
     fireEvent.click(screen.getByRole('button', { name: 'Create and start' }))
-    // the started project is found by GET /api/projects?client_id=, so the button is the one for the plan
-    await waitFor(() => expect(net.calls().map((c) => `${c.method} ${c.url}`)).toContain(`GET /api/projects?client_id=${CLIENT_ID}`))
-    // the button waits for the project, then opens it
-    const open = await screen.findByRole('button', { name: 'Open the project' })
-    await waitFor(() => expect(open).toBeEnabled())
+    expect(await screen.findByText(STARTED)).toBeInTheDocument()
+    const open = screen.getByRole('button', { name: 'Open the project' })
+    expect(open).toBeEnabled()
     fireEvent.click(open)
-    // the plan route (lib/routes projectRoute), with the id the server's answer named, whole
-    expect(await screen.findByText(`project page ${STARTED}`)).toBeInTheDocument()
+    // the team route (lib/routes teamRoute), with the id the server's answer named, whole
+    expect(await screen.findByText('team page pulse')).toBeInTheDocument()
+    expect(screen.queryByText('a project page')).not.toBeInTheDocument()
+    expect(net.calls().some((c) => c.url.startsWith('/api/projects'))).toBe(false)
   })
 })

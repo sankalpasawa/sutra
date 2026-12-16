@@ -1,15 +1,13 @@
 /** D423 — the Budget chip on the Start composer: what ONE run may spend, in dollars (API price).
  *
  *  The old Home drew the chip beside Go and sent the owner's pick with that one request
- *  (home.js mountChip:1001-1010, sendFront:1014-1043, sendToProject:275-279). Both destinations of
- *  the composer take it:
+ *  (home.js mountChip:1001-1010, sendFront:1014-1043, sendToProject:275-279). The composer has one
+ *  destination, the picked project (multi-team plans were removed, so a brief with no project picked
+ *  is not sent and never goes to the org chat):
  *
  *    picked project  POST /api/say?dept=<dept> {text, usd_budget}
  *                    checked in sutra_app/engine/views.py:959-972, applied as this delivery's
  *                    J2_USD_BUDGET (engine/api/commands.py:101-113)
- *    the org chat     POST /api/chats/cs_org/messages {text, usd_budget}
- *                    ChatPost.usd_budget models.py:574-579, route agent.py:86-88 (a budget goes
- *                    with a NEW request in the org chat only)
  *
  *  Nothing is sent for the default, so an ordinary request's body is unchanged and the team's own
  *  budget applies. The default itself is read from GET /api/engine/settings effective.usd_budget.
@@ -61,34 +59,10 @@ describe('the Budget chip on the Start composer (served app)', () => {
   }
   const posts = () => calls.filter((c) => c.method === 'POST')
 
-  /** Open the chip and type a custom amount, as the owner does. */
-  async function chooseUsd(amount: string): Promise<void> {
-    fireEvent.click(await screen.findByRole('button', { name: /budget, default, API price/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Custom' }))
-    fireEvent.change(screen.getByRole('textbox', { name: 'Another amount, in dollars' }), { target: { value: amount } })
-  }
-
   it('is mounted beside Start, showing the default it read from the engine', async () => {
     stub([])
     renderScreen()
     expect(await screen.findByRole('button', { name: '$20 budget, default, API price' })).toBeInTheDocument()
-  })
-
-  it('puts the owner’s dollars on the org-chat request (and nothing else changes)', async () => {
-    stub([])
-    renderScreen()
-    await chooseUsd('25')
-    fireEvent.change(screen.getByRole('textbox', { name: /describe what to make/i }), {
-      target: { value: 'build a landing page' },
-    })
-    fireEvent.click(screen.getByRole('button', { name: 'Start' }))
-
-    await waitFor(() => expect(posts()).toHaveLength(1))
-    expect(posts()[0]).toEqual({
-      method: 'POST',
-      url: '/api/chats/cs_org/messages',
-      body: { text: 'build a landing page', usd_budget: 25 },
-    })
   })
 
   it('puts them on a picked project’s request', async () => {
@@ -125,18 +99,20 @@ describe('the Budget chip on the Start composer (served app)', () => {
   })
 
   it('picking the default back drops the amount again', async () => {
-    stub([])
+    stub([{ id: 'landing', name: 'Landing page', node_status: 'idle' }])
     renderScreen()
-    await chooseUsd('25')
+    fireEvent.click(await screen.findByRole('button', { name: /pick a project/i }))
+    fireEvent.click(within(screen.getByRole('menu', { name: /where this goes/i })).getByRole('menuitemradio', { name: 'Landing page' }))
+    fireEvent.click(await screen.findByRole('button', { name: /budget, team default, API price/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Custom' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Another amount, in dollars' }), { target: { value: '25' } })
     // the middle preset IS the default, so choosing it sends nothing
     fireEvent.click(screen.getByRole('button', { name: /^\$20/ }))
     fireEvent.change(screen.getByRole('textbox', { name: /describe what to make/i }), { target: { value: 'go' } })
     fireEvent.click(screen.getByRole('button', { name: 'Start' }))
 
     await waitFor(() => expect(posts()).toHaveLength(1))
-    // no dollars chosen and no files: the plain project start, with no budget key anywhere
-    expect(posts()[0].url).toBe('/api/projects')
-    expect(posts()[0].body).toEqual(expect.objectContaining({ text: 'go' }))
-    expect(posts()[0].body).not.toHaveProperty('usd_budget')
+    // no dollars chosen and no files: the plain request to the project, with no budget key anywhere
+    expect(posts()[0]).toEqual({ method: 'POST', url: '/api/say?dept=landing', body: { text: 'go' } })
   })
 })
