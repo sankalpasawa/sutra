@@ -1,6 +1,6 @@
-"""D685 (P200, R-51): run j2-20261215-080322-e3d7's dry run read 30 days of five mailboxes one thread at a time past the one-hour
+"""D689 (P201, R-51): run j2-20261215-080322-e3d7's dry run read 30 days of five mailboxes one thread at a time past the one-hour
 limit; D641's time rule told the planner it could set a "timeout", and now also asks for a read that fits it.
-D686 (P201, R-50): the same run's Adaptation had no tools and planned two fix rounds from the error text alone; after an audit it
+D690 (P202, R-50): the same run's Adaptation had no tools and planned two fix rounds from the error text alone; after an audit it
 now reads the built folder with Audit's read-only tools, at a builder's cap."""
 import inspect
 

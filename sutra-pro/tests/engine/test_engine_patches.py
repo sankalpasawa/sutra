@@ -2334,7 +2334,7 @@ def pulse_audit(run, cycle, failing):
 
 
 def test_p29_replay_3429_a_charter_that_lists_nothing_leaves_nothing_unmet(pulse_run):
-    """P199 (D684), amending P29: run 3429's and run f788's charters listed no files and named no test; C1 and C2 were unmet
+    """P200 (D688), amending P29: run 3429's and run f788's charters listed no files and named no test; C1 and C2 were unmet
     in every audit and the run asked the Requester as stuck. Nothing to check is met, said plainly, and never asks."""
     run = pulse_run()
     first = pulse_audit(run, 1, [PULSE_DONE_WHEN[1]])

@@ -665,7 +665,7 @@ class NodeMeter:
         self.reached: Optional[str] = None
         self._paused_at: Optional[float] = None                  # while the run waits for the Requester (D610): when the wait began
         self._paused_total = 0.0                                 # the seconds of finished waits: working time is wall time minus these
-        self._held, self._held_at = 0, None                      # D688: real or dry runs reading now, and when the first of them began
+        self._held, self._held_at = 0, None                      # D692: real or dry runs reading now, and when the first of them began
         self._lock = threading.Lock()
 
     def _deadline(self) -> Optional[float]:
@@ -694,7 +694,7 @@ class NodeMeter:
 
     @contextmanager
     def hold(self):
-        """D688: while the product's own real or dry run reads, the working time does not run out. That run has its own time limit
+        """D692: while the product's own real or dry run reads, the working time does not run out. That run has its own time limit
         (`real_run_timeout`), so a long first read is not stopped twice (run e3d7 was stopped mid-read at 5 hours). Nested holds count once."""
         with self._lock:
             self._held += 1
@@ -770,7 +770,7 @@ class NodeMeter:
 
 
 def meter_hold():
-    """D688: `NodeMeter.hold` of this process's meter, or nothing to hold when the run is not a node."""
+    """D692: `NodeMeter.hold` of this process's meter, or nothing to hold when the run is not a node."""
     return _METER.hold() if _METER is not None else contextlib.nullcontext()
 
 

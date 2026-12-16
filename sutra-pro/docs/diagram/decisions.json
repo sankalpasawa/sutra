@@ -3142,43 +3142,43 @@
   "anchor": "band:DEPARTMENT RUNTIME"
  },
  {
-  "id": "D681",
-  "label": "agent rules give the browser checks' file and step grammar (D681)",
-  "anchor": "band:DEPARTMENT RUNTIME"
- },
- {
-  "id": "D682",
-  "label": "code moves a real run's path into the output folder (D682)",
-  "anchor": "band:DEPARTMENT RUNTIME"
- },
- {
-  "id": "D683",
-  "label": "a real run waits only on code's own failed item check (D683)",
-  "anchor": "band:DEPARTMENT RUNTIME"
- },
- {
-  "id": "D684",
-  "label": "a folder condition with nothing to check is met (D684)",
-  "anchor": "band:DEPARTMENT RUNTIME"
- },
- {
   "id": "D685",
-  "label": "the time rule also asks for a read that fits (D685)",
+  "label": "agent rules give the browser checks' file and step grammar (D685)",
   "anchor": "band:DEPARTMENT RUNTIME"
  },
  {
   "id": "D686",
-  "label": "Adaptation reads the built folder in a fix round (D686)",
+  "label": "code moves a real run's path into the output folder (D686)",
   "anchor": "band:DEPARTMENT RUNTIME"
  },
  {
   "id": "D687",
-  "label": "a real or dry run says it is still running (D687)",
+  "label": "a real run waits only on code's own failed item check (D687)",
   "anchor": "band:DEPARTMENT RUNTIME"
  },
  {
   "id": "D688",
-  "label": "a real or dry run does not use up working time (D688)",
+  "label": "a folder condition with nothing to check is met (D688)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D689",
+  "label": "the time rule also asks for a read that fits (D689)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D690",
+  "label": "Adaptation reads the built folder in a fix round (D690)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D691",
+  "label": "a real or dry run says it is still running (D691)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D692",
+  "label": "a real or dry run does not use up working time (D692)",
   "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

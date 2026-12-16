@@ -5145,46 +5145,46 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Tests: `tests/engine/test_windows_sandbox.py` (the mismatch reads needs_setup with setup offered; a match or a slow verify stays ready and is asked once; srt's refusal line is a sandbox that could not start; the setup command), `tests/engine/test_sandbox_api.py` (the setup command).
 - Diagram: band DEPARTMENT RUNTIME; label "the Windows sandbox is set up with loopback open; an old setup is asked again (D680)".
 
-## D681 — The agent rules give the browser checks' file and step grammar (P196, R-46)
+## D685 — The agent rules give the browser checks' file and step grammar (P197, R-46)
 - Date: 2026-12-15
 - Problem: run j2-20261215-052902-f788: the planner used D677's browser checks for Pulse's review page but wrote a step "open samples/review.html", then a behavior item without its page; build_review_view was refused three times and fell back to a Python test. The agent rules (P193) said "behavior-steps (target: the steps)" without the step words, that "file" names the page, or that selectors are "#id" or ".class" (P193's note said a CSS selector, which code does not match). An expected item's "file" was also not carried into its check.
-- Decided (P196): the agent rules give the expected-output kinds (element, behavior, tap) and checks with "file", the step words the page rules give, and the selector rule; expected_check keeps an item's "file".
+- Decided (P197): the agent rules give the expected-output kinds (element, behavior, tap) and checks with "file", the step words the page rules give, and the selector rule; expected_check keeps an item's "file".
 
-## D682 — Code moves a real run's path from the working-folder copy into the output folder (P197, R-39 made sturdy)
+## D686 — Code moves a real run's path from the working-folder copy into the output folder (P198, R-39 made sturdy)
 - Date: 2026-12-15
 - Problem: D671 told the planner to name a real run's program inside the output folder; an instruction can still be missed (run ad04 named "<working folder>/pulse_app/pulse.py" and read that folder, refused twice).
-- Decided (P197): in _form_fixes, a real_run command argument (also as --opt=path) that names where the output folder is copied after the run (_work_copy_dest), or a path inside it, is replaced by its path inside the output folder, and such a "reads" entry is dropped; said in the "Code fixed the plan's form itself" line. Paths only, for any output.
+- Decided (P198): in _form_fixes, a real_run command argument (also as --opt=path) that names where the output folder is copied after the run (_work_copy_dest), or a path inside it, is replaced by its path inside the output folder, and such a "reads" entry is dropped; said in the "Code fixed the plan's form itself" line. Paths only, for any output.
 
-## D683 — A real run waits only on an item check code itself ran and saw fail (P198, R-49)
+## D687 — A real run waits only on an item check code itself ran and saw fail (P199, R-49)
 - Date: 2026-12-15
 - Problem: run j2-20261215-052902-f788: P168's `_own_checks_failing` read Audit's verdict on the items a real run checks. Audit holds a real-data item as NEEDS_REVISION until the real run's receipt exists, and code never runs an item's own check on a row Audit failed, so the real run waited on itself. Items 1-7 and 11 had passing tests; the real run never started, each audit ended in a "stuck" question, and the run looped from $40 to $53 until stopped.
-- Decided (P198): `_item_check_gate` marks a row `code_check_failed` when code ran the item's own check and it failed; `_own_checks_failing` reads only that mark. A real run whose items Audit doubts runs (its dry run first, as before), and its receipt settles them; a failing real run goes back to the fix round (P168).
+- Decided (P199): `_item_check_gate` marks a row `code_check_failed` when code ran the item's own check and it failed; `_own_checks_failing` reads only that mark. A real run whose items Audit doubts runs (its dry run first, as before), and its receipt settles them; a failing real run goes back to the fix round (P168).
 - Rejected: waiting on Audit's verdict (the deadlock); running every own check again before each real run (more cost, same answer as the build's checks).
 
-## D684 — A folder condition with nothing to check is met (P199, R-48)
+## D688 — A folder condition with nothing to check is met (P200, R-48)
 - Date: 2026-12-15
 - Problem: run f788's charter listed no files and named no test, so C1 ("the charter lists no files") and C2 ("the test '' is not a file in the folder") were unmet in every audit; P29 then called the run stuck and asked the Requester to keep going, drop the real-data items or finish, three times.
-- Decided (P199): `_folder_condition` returns met, with the plain reason, when the charter lists no files (charter-files-present) or names no test (test-passed). Each build's own tests are still rerun by code at build time.
+- Decided (P200): `_folder_condition` returns met, with the plain reason, when the charter lists no files (charter-files-present) or names no test (test-passed). Each build's own tests are still rerun by code at build time.
 - Rejected: asking Identity to invent a files list or a test name to satisfy the condition.
 
-## D685 — The time rule also asks for a read that fits the limit (P200, R-51)
+## D689 — The time rule also asks for a read that fits the limit (P201, R-51)
 - Date: 2026-12-15
 - Problem: run j2-20261215-080322-e3d7's dry run read 30 days of five mailboxes one thread at a time and was stopped at the one-hour limit. D641's REAL_RUN_TIME_RULE told the planner it could give real_run a "timeout"; none of the three real runs set one, and nothing asked the build to read in a way that fits.
-- Decided (P200): REAL_RUN_TIME_RULE adds that the builder reads in parallel or in batches where the source allows, so the run ends well inside the limit. One sentence on the existing rule; no new rule.
+- Decided (P201): REAL_RUN_TIME_RULE adds that the builder reads in parallel or in batches where the source allows, so the run ends well inside the limit. One sentence on the existing rule; no new rule.
 
-## D686 — In a fix round Adaptation reads the built folder (P201, R-50)
+## D690 — In a fix round Adaptation reads the built folder (P202, R-50)
 - Date: 2026-12-15
 - Problem: e3d7's Adaptation calls had no tools (calls.jsonl: none of its 15 calls offered any); it planned two fix rounds, the Gmail timeout included, from the dry-run error and Audit's notes alone, and said it "searched the working folder".
-- Decided (P201): once an audit exists, Adaptation's planning call gets Audit's read-only tools on the output folder (`_audit_tools`: Read, Glob, Grep), capped at a builder's J2_AGENT_USD, and one line telling it to read the files the findings and failed checks name before it proposes a fix. Planning before any audit is unchanged (no tools, no extra cost).
+- Decided (P202): once an audit exists, Adaptation's planning call gets Audit's read-only tools on the output folder (`_audit_tools`: Read, Glob, Grep), capped at a builder's J2_AGENT_USD, and one line telling it to read the files the findings and failed checks name before it proposes a fix. Planning before any audit is unchanged (no tools, no extra cost).
 
-## D687 — A real or dry run says it is still running (P202, R-52)
+## D691 — A real or dry run says it is still running (P203, R-52)
 - Date: 2026-12-15
 - Problem: e3d7's dry run read real mail for 50+ minutes with nothing in the chat; the owner could not tell working from stuck.
-- Decided (P202): `real_run` launches through `run_progress`, which runs subprocess.run as before in a thread and calls back every five minutes while it runs; the engine posts "<The dry run on the real data | The real run> is still running: N minute(s) of its M-minute limit. Nothing is sent while it runs."
+- Decided (P203): `real_run` launches through `run_progress`, which runs subprocess.run as before in a thread and calls back every five minutes while it runs; the engine posts "<The dry run on the real data | The real run> is still running: N minute(s) of its M-minute limit. Nothing is sent while it runs."
 - Rejected: posting the program's output while it runs (it would need the redactor on a live stream; the time line is enough to tell working from stuck).
 
-## D688 — A product's real or dry run does not use up the run's working time (R-53)
+## D692 — A product's real or dry run does not use up the run's working time (R-53)
 - Date: 2026-12-15
 - Problem: run e3d7 was stopped at its 5 hours of working time (D610) in the middle of a dry run that the plan had given 2 hours to read; about 3 of the 5 hours were the product reading real mail. The two limits contradicted each other and the read was lost.
-- Decided: `NodeMeter.hold()` (llm.py) stops the working-time clock while it is held, as a wait for the Requester already does; nested holds count once. `run_progress` (P202) holds the process's meter (`llm.meter_hold()`) while the real or dry run runs. The read keeps its own limit (`real_run_timeout`).
+- Decided: `NodeMeter.hold()` (llm.py) stops the working-time clock while it is held, as a wait for the Requester already does; nested holds count once. `run_progress` (P203) holds the process's meter (`llm.meter_hold()`) while the real or dry run runs. The read keeps its own limit (`real_run_timeout`).
 - Rejected: raising the 5-hour cap (the next long read hits it again); removing it (owner asked for that as separate later work, with a resume feature).

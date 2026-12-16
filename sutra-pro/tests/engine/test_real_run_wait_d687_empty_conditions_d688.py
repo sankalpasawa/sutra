@@ -1,6 +1,6 @@
-"""D683 (P198, R-49): run j2-20261215-052902-f788's real run waited on items 1-7 and 11 that Audit held as NEEDS_REVISION
+"""D687 (P199, R-49): run j2-20261215-052902-f788's real run waited on items 1-7 and 11 that Audit held as NEEDS_REVISION
 until the real run's receipt existed, while their own tests passed: it never started, and each audit ended in a "stuck"
-question. A real run now waits only on an item check code itself ran and saw fail. D684 (P199, R-48): a folder condition
+question. A real run now waits only on an item check code itself ran and saw fail. D688 (P200, R-48): a folder condition
 with nothing to check (the charter lists no files, names no test) is met, so it never stops a run as stuck."""
 from sutra_app.engine import j2
 

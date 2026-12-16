@@ -1,4 +1,4 @@
-"""D688 (R-53): a product's real or dry run reading does not use up the run's working time.
+"""D692 (R-53): a product's real or dry run reading does not use up the run's working time.
 
 Run e3d7 was stopped at 5 hours of working time in the middle of a dry run that Sutra itself had given 2 hours to read.
 """

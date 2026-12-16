@@ -1,6 +1,6 @@
-"""D681 (P196, R-46): run j2-20261215-052902-f788's planner wrote a behavior step "open samples/review.html" and then a
+"""D685 (P197, R-46): run j2-20261215-052902-f788's planner wrote a behavior step "open samples/review.html" and then a
 behavior item without the page: the agent rules now give the step grammar and that "file" names the page; an expected
-item keeps its file. D682 (P197): run j2-20261214-154559-ad04's planner named the real run's program where the output
+item keeps its file. D686 (P198): run j2-20261214-154559-ad04's planner named the real run's program where the output
 folder is copied after the run; code now moves such a path into the output folder itself, for any program."""
 from sutra_app.engine import j2
 
