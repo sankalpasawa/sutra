@@ -587,7 +587,7 @@ class Host:
         if source.is_symlink() or not source.is_dir() or source == paths.run_dir:
             self.trace("seed.skipped", {"seed_from": task.seed_from, "reason": "not a run of this department"})
             return "fresh", []
-        resume = bool(task.resume)      # D694, D713: the owner's Continue (a later attempt that seeds from its own earlier attempt) continues that run, stopped or not; a follow-up also seeds from its parent's run and is not one
+        resume = bool(task.resume)      # D694, D714: the owner's Continue (a later attempt that seeds from its own earlier attempt) continues that run, stopped or not; a follow-up also seeds from its parent's run and is not one
         try:
             rh.rehydrate(self.run, str(source), resume=True) if resume else self.run.rehydrate(str(source))
         except rh.RehydrateRefused as refused:
