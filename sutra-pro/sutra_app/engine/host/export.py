@@ -82,6 +82,13 @@ def destination(rel: str) -> str:
     return rel[len(PAGE_TOP) + 1:] if rel.startswith(PAGE_TOP + "/") else rel
 
 
+def _folder_form(form: Optional[str]) -> bool:
+    """D732: the form's output is a folder (types.json `output`), read from the data, never from its name. Imported here: the host sets
+    J2_TYPES_DIR before the engine reads it."""
+    from .. import j2_types
+    return bool(form) and (j2_types.forms().get(form) or {}).get("output") == "folder"
+
+
 def deliverable_files(run_dir: Path, rows: list[dict]) -> list[str]:
     """The run's deliverables as relative paths with `/`, sorted: each row's file that is not a record, the `.docx` beside a document, and
     the whole folder of a folder output (form `agent`). The record rules (`*.json`, `site/`, `out/`) are the run's top level only: inside an
@@ -90,10 +97,11 @@ def deliverable_files(run_dir: Path, rows: list[dict]) -> list[str]:
     out: set[str] = set()
     for row in rows or []:
         rel = str((row or {}).get("file") or "").replace("\\", "/").lstrip("/")
-        if (row or {}).get("form") == "page" and (run_dir / PAGE_TOP).is_dir():      # D718: a page ships with its folder (its code, tests, guide)
+        folder = _folder_form((row or {}).get("form"))
+        if not folder and rel.split("/")[0] in ("site", PAGE_TOP) and (run_dir / PAGE_TOP).is_dir():      # D718: a page ships with its folder (its code, tests, guide); D732: by its path, not its form's name
             out |= _walk(run_dir, PAGE_TOP)
             continue
-        if (row or {}).get("form") in ("agent", "notes"):      # a folder output (D472: notes, a folder of written files)
+        if folder:      # a folder output (D472: notes, a folder of written files); D732: any form whose output is a folder
             top = rel.split("/")[0]
             if top and not top.startswith(".") and top not in _RECORD_TOPS and ".." not in rel.split("/") and ":" not in top:
                 out |= _walk(run_dir, top)

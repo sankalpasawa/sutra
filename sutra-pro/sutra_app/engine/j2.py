@@ -6555,9 +6555,7 @@ class J2Run:
 
     def _fact_problems(self, goal, change=None):
         """Charter facts that aren't a substring of the brief or the Requester's answers (case and spacing ignored):
-        paraphrased or invented. A website charter only; a PRD keeps its own rules."""
-        if self.doc:
-            return []
+        paraphrased or invented. Every output's (P229, D732: a document's too)."""
         src = squash(" ".join([self.request, str(change or "")] + [x["answer"] for x in self.intake]
                               + [m["text"] for m in self.chat if m["who"] == "user"]
                               + [d["picked"] for d in self.decisions if d.get("picked")]))      # P43 (D448)
@@ -7100,11 +7098,12 @@ class J2Run:
         site's essentials (a scaffold, three sections, a form). 0 when the rate card is off."""
         if kind in j2_send.DEEDS:
             return RATES_DEED().get(kind, 0)
-        if is_page(kind):      # the parts the page needs first (cost.parts in artifacts/types.json)
-            r = _rate_card(output_def(kind)["rates"])
-            return sum(r.get(k, 0) for k in output_def(kind)["essentials"])
-        r, n = RATES_DOC(), len(output_def(kind)["sections"])
-        return r.get("doc_section", 0) * (n - 1) + r.get("requirements_section", 0)
+        o = output_def(kind)      # P229 (D732): every type on its own card (cost.card in artifacts/types.json)
+        r = _rate_card(o["rates"])
+        if o.get("essentials"):      # the parts it needs first (cost.parts)
+            return sum(r.get(k, 0) for k in o["essentials"])
+        n = len(o["sections"])
+        return r.get("doc_section", 0) * (n - 1) + r.get("requirements_section", 0) if n else 0
 
     @staticmethod
     def stage_words():
@@ -16920,8 +16919,8 @@ class J2Run:
     def _conditions(self, built, mech=None):
         """Code checks the output's necessary conditions on the latest build, saves conditions.json and posts the list.
         A website is checked on its HTML (visible text for the facts) and its render check."""
-        page = None if self.doc else built
-        text = built if self.doc else " ".join(PageScan(built).visible)
+        page = None if self.doc or self.folder else built      # P229 (D732): a folder's build is not a page
+        text = built if self.doc or self.folder else " ".join(PageScan(built).visible)
         conds = check_conditions(load_conditions(self.out["conditions"], self.out.get("practice", "")), text, self.goal,
                                  self._fact_source(), self.out["sections"], page, mech,
                                  "" if self.doc or self.folder else side_text(self._out_dir()))      # P216 (D715)

@@ -3390,5 +3390,10 @@
   "id": "D731",
   "label": "website's planning rules are its own data, not every page's (D731)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D732",
+  "label": "pricing, facts, export and seeds follow the type, not page-or-PRD (D732)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

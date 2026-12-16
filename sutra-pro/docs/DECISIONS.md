@@ -5476,3 +5476,9 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Problem: hard-coding audit row 7. The work-atom rules every page planner gets said "DESIGN RUBRIC: also add ... the rubric rules (R-1 to R-6) ...: tap-targets on every section ... (R-6); links-resolve for navigation (R-5)", website's rubric ids, for any page type.
 - Decided (P228, prompt-changing per D249: the work-atom rules): the shared rule says a rubric item that one of the check types can show gets that check, and an item no check can show is Audit's to judge. Website's own sentence is its `plan_rules` in types.json, added to its atom rules.
 - Test: tests/engine/test_page_gate_counts_d730.py (test_websites_planning_rules_are_its_own_data).
+
+## D732 — Pricing, fact checks, condition text, export and follow-up seeds follow the type, not "page or PRD" (P229)
+- Date: 2026-12-16
+- Problem: hard-coding audit rows 12 to 15 and 17. Code split outputs into a page and a PRD. A non-page stage was priced on the PRD card (row 12). A document charter's facts were never checked against the brief (row 13). A follow-up run was seeded only with site/, artifacts/ and .md/.docx files, so an agent's folder or a page's out/ never reached it (row 14). The export branched on the form names page, agent and notes (row 15). A folder's build text was parsed as HTML for its conditions (row 17).
+- Decided (P229 for the engine; host files edited directly): a stage is priced on its own type's card, its essentials, else its sections. Every charter's facts are checked against the brief and answers. A folder's build is read as text. The export asks the form's data whether its output is a folder (types.json `output`), and ships a page's out/ when the row's file is in the page folder. A follow-up seed also takes the earlier run's deliverables, the same list the export ships.
+- Test: tests/engine/test_hardcoding_h2_d732.py.
