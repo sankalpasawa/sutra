@@ -1389,6 +1389,26 @@ def host_entry_ok(h):
     return bool(HOST_ENTRY.fullmatch(h)) and not (":" in h and int(h.rpartition(":")[2]) > 65535)
 
 
+def planned_options_unknown(out_dir, rr):
+    """P205 (D697, R-47): the options a planned real run passes (its --options, and DRY_RUN_FLAG) that its own program's --help does not
+    list, so a mismatch goes back to the build before the Requester is asked to approve reading real data and before a dry run is spent
+    (run e3d7's --members, run 5fef's --data-dir). The program's --help runs as a real run does (in the sandbox when it is on), with no
+    host and no key file. [] when nothing is missing, or when no help could be read (no --help, or it failed): then it is as before."""
+    cmd = [str(a) for a in rr["command"]]
+    planned = list(dict.fromkeys([a.split("=", 1)[0] for a in cmd[1:] if a.startswith("--") and len(a) > 2] + [DRY_RUN_FLAG]))
+    first = 3 if len(cmd) > 2 and cmd[1] == "-m" else 1      # `python -m pkg`: the interpreter's own flag is not the program's
+    cut = next((k for k in range(first, len(cmd)) if cmd[k].startswith("-")), len(cmd))
+    capture = {}
+    try:
+        res = real_run(out_dir, {**rr, "command": cmd[:cut] + ["--help"], "hosts": [], "secret_files": {}}, 60, capture)
+    except Exception:  # noqa: BLE001  a help that cannot be read checks nothing
+        return []
+    if not res.get("ran") or res.get("exit") != 0:
+        return []
+    known = set(re.findall(r"(?<![\w-])(--[A-Za-z0-9][\w-]*)", f"{capture.get('stdout') or ''}\n{capture.get('stderr') or ''}"))
+    return [o for o in planned if o not in known] if known else []
+
+
 def real_run_hosts_problems(rr):
     """P46 (D452): why a planned real run's hosts are not usable ([] when usable or none): a list of strings, each an srt
     allowedDomains entry of HOST_ENTRY's narrow form (no scheme, path, address, localhost, * or *.com). Syntax only."""
@@ -7936,6 +7956,12 @@ class J2Run:
         if not any(DRY_RUN_FLAG in t for _, t in _texts_under([out], CODE_SUFFIXES)):
             return self._real_run_back(w, f"{wid}'s real run reads real data, so its program must take {DRY_RUN_FLAG}: it then reads the "
                                           "real data as usual, sends and posts nothing, and writes only in the folder it runs in")
+        seen = self.__dict__.setdefault("options_checked", {})      # P205 (D697): once per build
+        if seen.get(wid) != build:
+            seen[wid] = build
+            if unknown := planned_options_unknown(out, rr):
+                return self._real_run_back(w, f"{wid}'s planned command passes {', '.join(unknown)}, which its program's --help does not list; "
+                                              "give the program these options, or plan the command with the options it has")
         need = self._read_need(rr)
         said = self._read_said(need)
         if said == "no":

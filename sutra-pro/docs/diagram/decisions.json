@@ -3220,5 +3220,10 @@
   "id": "D696",
   "label": "a stopped AI call says why (D696)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D697",
+  "label": "a planned run's options are checked against its --help (D697)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

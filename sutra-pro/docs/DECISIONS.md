@@ -5253,3 +5253,9 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Date: 2026-12-16
 - Problem: the chat said "W-9's AI call ran past its 3600s limit" when the call was stopped after 120 s of silence; the trace held the true reason.
 - Decided (P204, supersedes P148's text): the line says the connector's own reason ("W-9's AI call was stopped: Claude did not answer within 120 s: it sent no output for that long, so it was stopped. Nothing from it is used. It is tried once more."); the total limit is named only when the connector gave no reason.
+
+## D697 — A planned real run's options are checked against its program's --help (P205, R-47)
+- Date: 2026-12-16
+- Problem: the plan writes the real run's command and a builder writes the program, and they did not always agree: run e3d7 planned `--members` and run 5fef `--data-dir`, which the built program did not take. Each dry run failed at once ("unrecognized arguments") after the Requester had approved reading real data, and cost a fix round.
+- Decided (P205): before the read question (and so before any dry run), once per build, `planned_options_unknown` runs the program's own `--help` the way a real run runs (the sandbox when on, no host, no key file) and compares the command's `--options` and `--dry-run` with the options the help lists. A missing one goes back to the build with the names. No help (none, or it failed) checks nothing: the run goes on as before. General: no program, flag or product is named.
+- Not caught: a wrong value of an option, or a subcommand the help does not list.

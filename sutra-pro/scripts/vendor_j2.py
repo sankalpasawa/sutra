@@ -15287,6 +15287,45 @@ P204_EDITS = (      # D696: a stopped AI call says why it was stopped (R-55)
 )
 # END P204_EDITS
 
+# BEGIN P205_EDITS
+P205_EDITS = (      # D697: a planned real run's options are checked against its program's --help (R-47)
+    Over('P205', 'j2.py', r'''def real_run_hosts_problems(rr):''',
+         r'''def planned_options_unknown(out_dir, rr):
+    """P205 (D697, R-47): the options a planned real run passes (its --options, and DRY_RUN_FLAG) that its own program's --help does not
+    list, so a mismatch goes back to the build before the Requester is asked to approve reading real data and before a dry run is spent
+    (run e3d7's --members, run 5fef's --data-dir). The program's --help runs as a real run does (in the sandbox when it is on), with no
+    host and no key file. [] when nothing is missing, or when no help could be read (no --help, or it failed): then it is as before."""
+    cmd = [str(a) for a in rr["command"]]
+    planned = list(dict.fromkeys([a.split("=", 1)[0] for a in cmd[1:] if a.startswith("--") and len(a) > 2] + [DRY_RUN_FLAG]))
+    first = 3 if len(cmd) > 2 and cmd[1] == "-m" else 1      # `python -m pkg`: the interpreter's own flag is not the program's
+    cut = next((k for k in range(first, len(cmd)) if cmd[k].startswith("-")), len(cmd))
+    capture = {}
+    try:
+        res = real_run(out_dir, {**rr, "command": cmd[:cut] + ["--help"], "hosts": [], "secret_files": {}}, 60, capture)
+    except Exception:  # noqa: BLE001  a help that cannot be read checks nothing
+        return []
+    if not res.get("ran") or res.get("exit") != 0:
+        return []
+    known = set(re.findall(r"(?<![\w-])(--[A-Za-z0-9][\w-]*)", f"{capture.get('stdout') or ''}\n{capture.get('stderr') or ''}"))
+    return [o for o in planned if o not in known] if known else []
+
+
+def real_run_hosts_problems(rr):'''),
+    Over('P205', 'j2.py', r'''        need = self._read_need(rr)
+        said = self._read_said(need)
+        if said == "no":''',
+         r'''        seen = self.__dict__.setdefault("options_checked", {})      # P205 (D697): once per build
+        if seen.get(wid) != build:
+            seen[wid] = build
+            if unknown := planned_options_unknown(out, rr):
+                return self._real_run_back(w, f"{wid}'s planned command passes {', '.join(unknown)}, which its program's --help does not list; "
+                                              "give the program these options, or plan the command with the options it has")
+        need = self._read_need(rr)
+        said = self._read_said(need)
+        if said == "no":'''),
+)
+# END P205_EDITS
+
 TEMPLATE_EDITS = (      # D628: Adaptation writes a template for every workflow; code lints it and the judge asks TP1 and TP2 (P152)
     Over("P152", "j2_realization.py", r'''from . import j2_types
 from . import llm
@@ -16012,7 +16051,7 @@ P196_EDITS = (      # D683: "opened this run" cannot run when the builders were 
 # END P196_EDITS
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
     "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",
@@ -16057,6 +16096,7 @@ PATCH_NOTES = {
     "P162": "(D641) a real run and its dry run get their own time limit, `real_run_timeout(rr)`: the plan's `real_run.timeout` (seconds), else J2_REAL_RUN_TIMEOUT, else 3600; no longer the AI call's `builder_timeout()` (600). The planner is told (REAL_RUN_TIME_RULE)",
     "P161": "(D640) a real run's `folder` may be the team's working folder (J2_WORK_FOLDER) or a new folder inside it: `real_run_problems` no longer refuses it as not an existing folder, `make_work_folder` makes it, empty, before the real run and the dry run, the planner's rules name the folder (`work_folder_rule`), and a refusal names it too (`work_folder_hint`)",
     "P160": "(D637) `sandbox_settings`, the sandbox of a test rerun, sets `network.allowLocalBinding: true`: a test may open a server on this computer (a stand-in for the service the built client calls, on 127.0.0.1). `allowedDomains` stays empty, so the network beyond this computer stays closed",
+    "P205": "(D697) a planned real run's options are checked against its program's --help before the read question and the dry run.",
     "P204": "(D696) a stopped AI call says the connector's own reason (a stop for silence is not the total limit).",
     "P203": "(D691) a real or dry run says it is still running every few minutes.",
     "P201": "(D689) the planner is told a real run's time limit and how to set its own.",
