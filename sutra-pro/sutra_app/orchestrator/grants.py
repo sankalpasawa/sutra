@@ -319,7 +319,7 @@ class Grant:
         built = f" ({builder_rights.words(builder_rights.NodeRights(self.tiers, self.commands))})" if self.run_tools == "engine" else ""      # D380: true, because the host narrows the tools to exactly this
         apps = f"tools {self.tool_profile}; " if self.tool_profile != "none" else ""                 # "tools none" next to the run tools read as if the step had none (D394)
         s = self.caps.wall_s
-        wall = f"{s // 3600}h" if s % 3600 == 0 else f"{s // 60}m" if s % 60 == 0 else f"{s}s"        # 5h, 90m, 45s: short, so the longest line still fits in 200
+        wall = "none" if s is None else f"{s // 3600}h" if s % 3600 == 0 else f"{s // 60}m" if s % 60 == 0 else f"{s}s"        # 5h, 90m, 45s: short, so the longest line still fits in 200
         line = (f"tiers {','.join(str(t) for t in self.tiers)}; folder {self.folder}; scope {scope}; {apps}commands {self.commands}; run_tools {self.run_tools}{built}; "
                 f"calls {self.caps.calls}; wall {wall}")
         if output == "auto":
@@ -356,7 +356,7 @@ class Grant:
 
 
 def _default_caps() -> NodeCaps:
-    return NodeCaps(calls=int(NODE_DEFAULT_CAPS["node_calls"] or 60), usd=NODE_DEFAULT_CAPS["node_usd"], wall_s=int(NODE_DEFAULT_CAPS["node_wall_s"] or 1800))
+    return NodeCaps(calls=int(NODE_DEFAULT_CAPS["node_calls"] or 60), usd=NODE_DEFAULT_CAPS["node_usd"], wall_s=NODE_DEFAULT_CAPS["node_wall_s"])
 
 
 @dataclass(frozen=True)

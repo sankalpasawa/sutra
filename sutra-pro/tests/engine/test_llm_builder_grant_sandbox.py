@@ -87,14 +87,15 @@ def routed(grant):
     return Router({}, policy(), sleep=lambda s: None).tools_for(CallTag(function="W-1", role="builder"), grant)
 
 
-def test_on_windows_the_grant_says_no_sandbox_and_the_router_takes_the_shell_and_web_away(capture, monkeypatch):
-    """F2: the whole Windows guarantee is this clause in `llm.ask`. A sandbox state that says ready changes nothing there."""
+def test_on_windows_the_grant_says_no_sandbox_and_the_router_takes_the_shell_away_but_keeps_the_web(capture, monkeypatch):
+    """F2: the whole Windows guarantee is this clause in `llm.ask`. A sandbox state that says ready changes nothing there. D684: the web tools stay, the shell never does."""
     seen, tools = capture
     set_world(monkeypatch, "ready", True, windows=True)
     llm.ask("s", "u", None, tools=tools)
     grant = seen[-1]
     assert (grant.sandbox, grant.sandbox_ready) == (False, False)
-    assert "Bash" not in routed(grant).tools and "WebFetch" not in routed(grant).tools
+    assert "Bash" not in routed(grant).tools
+    assert "WebFetch" in routed(grant).tools and "WebSearch" in routed(grant).tools
 
 
 def test_a_sandbox_that_is_on_but_broken_gets_the_same_list_as_no_sandbox(capture, monkeypatch):

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import type { ReactElement } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { deptOf, pauseProject, stopProject, type AuditRow, type ProjectSnapshot } from '../../api/project'
+import { continueProject, deptOf, pauseProject, stopProject, type AuditRow, type ProjectSnapshot } from '../../api/project'
 import { saveAsRecipe } from '../../api/recipes'
 import { BadgeAnchor } from '../../components/ui/BadgeAnchor'
 import { Pill } from '../../components/ui/Pill'
@@ -174,6 +174,17 @@ export function ProjectHeader({
             onClick={() => run('stop', () => stopProject(p.id))}
           >
             {busy === 'stop' ? 'Stopping…' : 'Stop everything'}
+          </button>
+        )}
+        {(p.status === 'stopped' || p.status === 'failed' || p.status === 'done_with_open_items') && (
+          // D694: the steps that did not finish go on from where their runs stopped, with their charter, workflows and files
+          <button
+            type="button"
+            className="btn"
+            disabled={busy !== null}
+            onClick={() => run('continue', () => continueProject(p.id))}
+          >
+            {busy === 'continue' ? 'Sending…' : 'Continue from where it stopped'}
           </button>
         )}
         {final && (

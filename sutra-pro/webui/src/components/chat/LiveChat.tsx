@@ -296,10 +296,12 @@ export interface LiveChatProps {
   children?: ReactNode
   /** A control that sits just above the message box (Pause, Stop), outside the scrolling transcript. */
   controls?: ReactNode
+  /** D698: the team's run is working (the team page): the box writes to the run, where Asha (Identity) answers at once. */
+  teamWorking?: boolean
 }
 
 export function LiveChat(props: LiveChatProps): ReactElement {
-  const { sid, variant = 'team', who = 'Sutra', blurb = '', deptId, fallback = [], onClose, onOpenChat, focusMessageId, showSwitcher = false, placeholder, draftSeed, children, controls } = props
+  const { sid, variant = 'team', who = 'Sutra', blurb = '', deptId, fallback = [], onClose, onOpenChat, focusMessageId, showSwitcher = false, placeholder, draftSeed, children, controls, teamWorking } = props
   const chat = useLiveChat(sid, fallback)
   const [panel, setPanel] = useState<'none' | 'search' | 'model' | 'agents' | 'session'>('none')
   const [wide, setWide] = useState(false)
@@ -501,6 +503,7 @@ export function LiveChat(props: LiveChatProps): ReactElement {
             canSend={chat.canSend}
             canAskModel={chat.canAskModel}
             isAgentChat={chat.isAgentChat}
+            teamWorking={teamWorking}
             replying={chat.replying}
             onSendTeam={chat.sendToTeam}
             onAskModel={(t, o) => chat.askModel(t, o)}

@@ -115,6 +115,34 @@ describe('Decide for me', () => {
   })
 })
 
+describe('Continue from where it stopped (D699)', () => {
+  const STOPPED = { ...DEPT, node_status: 'idle', live_task_id: null, last_status: 'stopped', last_task_id: TASK }
+  const CONTINUE = `POST /api/tasks/${TASK}/continue`
+  const button = () => screen.queryByRole('button', { name: 'Continue from where it stopped' })
+
+  it('a stopped run shows it; a click posts POST /api/tasks/<task>/continue {} and says so', async () => {
+    h = routeFetch({ ...READS, [DEPT_URL]: STOPPED, [STATE]: { ...fixture, status: 'waiting' }, [CONTINUE]: { id: 'tsk_0123456789ac' } })
+    mount()
+    await heading()
+    fireEvent.click(await screen.findByRole('button', { name: 'Continue from where it stopped' }))
+    await waitFor(() => expect(posts()).toEqual([{ method: 'POST', url: `/api/tasks/${TASK}/continue`, body: {} }]))
+    expect(await screen.findByText('Continuing from where it stopped.')).toBeInTheDocument()
+  })
+
+  it('a running team, or one whose last run finished well, shows none', async () => {
+    h = routeFetch(READS)
+    mount()
+    await heading()
+    expect(button()).toBeNull()
+    cleanup()
+    h.restore()
+    h = routeFetch({ ...READS, [DEPT_URL]: { ...STOPPED, last_status: 'done' }, [STATE]: { ...fixture, status: 'waiting' } })
+    mount()
+    await heading()
+    expect(button()).toBeNull()
+  })
+})
+
 describe('the "..." menu', () => {
   const open = async () => {
     await heading()

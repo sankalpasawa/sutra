@@ -170,6 +170,18 @@
           "default": null,
           "title": "Audit Id"
         },
+        "code_check_failed": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Code Check Failed"
+        },
         "confidence": {
           "anyOf": [
             {

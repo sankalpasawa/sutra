@@ -19,6 +19,7 @@
     GET  /api/projects/{id}       -> snapshot: project, nodes, edges, caps, spend, open approvals, last_message_seq
     POST /api/projects/{id}/stop  {}                       -> {stopped: n}                  the project is stopped, its agents go through the stop ladder together
     POST /api/projects/{id}/pause {resume?: bool}          -> ProjectOut
+    POST /api/projects/{id}/continue {}                    -> ProjectOut                    (D694: a stopped project's unfinished steps continue their runs from where they stopped)
     POST /api/projects/{id}/system/{item}/check {}          -> snapshot                      (MAN-15: the probe runs again; allowed: the steps that waited go on)
     POST /api/projects/{id}/system/{item}/skip  {}          -> snapshot                      (only the steps that need that permission are cancelled)
     POST /api/projects/{id}/approvals/{aid} {decision}     -> snapshot                      (MAN-8: allow_once | allow_project | deny; the plan is evaluated again and, when nothing is left to ask, the project starts)
@@ -233,6 +234,10 @@ def build_router() -> APIRouter:
     @router.post("/api/projects/{project_id}/pause", summary="Pause or resume one project: no agent of it starts while it is paused", dependencies=[Depends(require_token)])
     async def pause_project(request: Request, project_id: str, body: PauseBody) -> RedactedJSONResponse:
         return _json(request, (await _projects(request).pause(project_id, resume=body.resume)).model_dump(mode="json"))
+
+    @router.post("/api/projects/{project_id}/continue", summary="Continue a project that stopped: each unfinished step goes on from where its run stopped", dependencies=[Depends(require_token)])
+    async def continue_project(request: Request, project_id: str, body: EmptyBody) -> RedactedJSONResponse:
+        return _json(request, (await _projects(request).continue_project(project_id)).model_dump(mode="json"))
 
     return router
 

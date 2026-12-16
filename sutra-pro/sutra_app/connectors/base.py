@@ -584,8 +584,13 @@ class ModelConnector(ABC):
                 if plan.cancel is not None:
                     plan.cancel.bind(proc)           # a Stop that arrived before this point cancels the process now
                 try:
+                    open_tools: set = set()                  # D695: the tool calls that have not answered yet
                     for line in proc.lines():
                         for event in parser.feed(line):
+                            if event.kind in ("tool_call", "tool_result") and hasattr(proc, "hold_idle"):
+                                tool_id = (event.data or {}).get("id" if event.kind == "tool_call" else "tool_use_id")
+                                (open_tools.add if event.kind == "tool_call" else open_tools.discard)(tool_id)
+                                proc.hold_idle(bool(open_tools))
                             if event.kind == "quota":
                                 hooks.on_quota(self.name, Quota.model_validate(event.data))
                             yield event

@@ -399,6 +399,9 @@ class ProjectService:
     async def pause(self, project_id: str, *, resume: bool = False) -> ProjectOut:
         return await self.conductor.pause(project_id, resume=resume)
 
+    async def continue_project(self, project_id: str) -> ProjectOut:
+        return await self.conductor.continue_project(project_id)
+
     # ---- stopping the planner -------------------------------------------------------------------------------------------------------
 
     async def stop_planner_node(self, node_id: str) -> bool:

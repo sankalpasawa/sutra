@@ -5198,6 +5198,160 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Tests: `tests/connectors/test_cli_setup.py`, `tests/connectors/test_api.py` (the three setup routes, the guard), `webui/src/__tests__/cli-setup.test.tsx`; `route-junk-gate` and `events-one-stream` now expect the setup read on a chat page.
 - Diagram: band CONNECTOR LAYER; label "the app can install Claude Code or Codex for the owner, only after a yes".
 
+## D707 — The agent rules give the browser checks' file and step grammar (P197, R-46)
+- Date: 2026-12-15
+- Problem: run j2-20261215-052902-f788: the planner used D677's browser checks for Pulse's review page but wrote a step "open samples/review.html", then a behavior item without its page; build_review_view was refused three times and fell back to a Python test. The agent rules (P193) said "behavior-steps (target: the steps)" without the step words, that "file" names the page, or that selectors are "#id" or ".class" (P193's note said a CSS selector, which code does not match). An expected item's "file" was also not carried into its check.
+- Decided (P197): the agent rules give the expected-output kinds (element, behavior, tap) and checks with "file", the step words the page rules give, and the selector rule; expected_check keeps an item's "file".
+
+## D686 — Code moves a real run's path from the working-folder copy into the output folder (P198, R-39 made sturdy)
+- Date: 2026-12-15
+- Problem: D671 told the planner to name a real run's program inside the output folder; an instruction can still be missed (run ad04 named "<working folder>/pulse_app/pulse.py" and read that folder, refused twice).
+- Decided (P198): in _form_fixes, a real_run command argument (also as --opt=path) that names where the output folder is copied after the run (_work_copy_dest), or a path inside it, is replaced by its path inside the output folder, and such a "reads" entry is dropped; said in the "Code fixed the plan's form itself" line. Paths only, for any output.
+
+## D687 — A real run waits only on an item check code itself ran and saw fail (P199, R-49)
+- Date: 2026-12-15
+- Problem: run j2-20261215-052902-f788: P168's `_own_checks_failing` read Audit's verdict on the items a real run checks. Audit holds a real-data item as NEEDS_REVISION until the real run's receipt exists, and code never runs an item's own check on a row Audit failed, so the real run waited on itself. Items 1-7 and 11 had passing tests; the real run never started, each audit ended in a "stuck" question, and the run looped from $40 to $53 until stopped.
+- Decided (P199): `_item_check_gate` marks a row `code_check_failed` when code ran the item's own check and it failed; `_own_checks_failing` reads only that mark. A real run whose items Audit doubts runs (its dry run first, as before), and its receipt settles them; a failing real run goes back to the fix round (P168).
+- Rejected: waiting on Audit's verdict (the deadlock); running every own check again before each real run (more cost, same answer as the build's checks).
+
+## D688 — A folder condition with nothing to check is met (P200, R-48)
+- Date: 2026-12-15
+- Problem: run f788's charter listed no files and named no test, so C1 ("the charter lists no files") and C2 ("the test '' is not a file in the folder") were unmet in every audit; P29 then called the run stuck and asked the Requester to keep going, drop the real-data items or finish, three times.
+- Decided (P200): `_folder_condition` returns met, with the plain reason, when the charter lists no files (charter-files-present) or names no test (test-passed). Each build's own tests are still rerun by code at build time.
+- Rejected: asking Identity to invent a files list or a test name to satisfy the condition.
+
+## D689 — The time rule also asks for a read that fits the limit (P201, R-51)
+- Date: 2026-12-15
+- Problem: run j2-20261215-080322-e3d7's dry run read 30 days of five mailboxes one thread at a time and was stopped at the one-hour limit. D641's REAL_RUN_TIME_RULE told the planner it could give real_run a "timeout"; none of the three real runs set one, and nothing asked the build to read in a way that fits.
+- Decided (P201): REAL_RUN_TIME_RULE adds that the builder reads in parallel or in batches where the source allows, so the run ends well inside the limit. One sentence on the existing rule; no new rule.
+
+## D690 — In a fix round Adaptation reads the built folder (P202, R-50)
+- Date: 2026-12-15
+- Problem: e3d7's Adaptation calls had no tools (calls.jsonl: none of its 15 calls offered any); it planned two fix rounds, the Gmail timeout included, from the dry-run error and Audit's notes alone, and said it "searched the working folder".
+- Decided (P202): once an audit exists, Adaptation's planning call gets Audit's read-only tools on the output folder (`_audit_tools`: Read, Glob, Grep), capped at a builder's J2_AGENT_USD, and one line telling it to read the files the findings and failed checks name before it proposes a fix. Planning before any audit is unchanged (no tools, no extra cost).
+
+## D691 — A real or dry run says it is still running (P203, R-52)
+- Date: 2026-12-15
+- Problem: e3d7's dry run read real mail for 50+ minutes with nothing in the chat; the owner could not tell working from stuck.
+- Decided (P203): `real_run` launches through `run_progress`, which runs subprocess.run as before in a thread and calls back every five minutes while it runs; the engine posts "<The dry run on the real data | The real run> is still running: N minute(s) of its M-minute limit. Nothing is sent while it runs."
+- Rejected: posting the program's output while it runs (it would need the redactor on a live stream; the time line is enough to tell working from stuck).
+
+## D692 — A product's real or dry run does not use up the run's working time (R-53)
+- Date: 2026-12-15
+- Problem: run e3d7 was stopped at its 5 hours of working time (D610) in the middle of a dry run that the plan had given 2 hours to read; about 3 of the 5 hours were the product reading real mail. The two limits contradicted each other and the read was lost.
+- Decided: `NodeMeter.hold()` (llm.py) stops the working-time clock while it is held, as a wait for the Requester already does; nested holds count once. `run_progress` (P203) holds the process's meter (`llm.meter_hold()`) while the real or dry run runs. The read keeps its own limit (`real_run_timeout`).
+- Rejected: raising the 5-hour cap (the next long read hits it again); removing it (owner asked for that as separate later work, with a resume feature).
+
+## D693 — No wall-time limit on a step or a plan by default
+- Date: 2026-12-16
+- Problem: a one-step plan holds a whole team run, and a step stopped at 5 hours of wall time (`node_wall_s`) and a plan at 6 (`project_wall_s`). Run e3d7 (Pulse) was stopped at 5 hours with the work nearly done; nothing could continue it. The owner asked for the time limit to go.
+- Decided: `node_wall_s` and `project_wall_s` default to None: no wall-time limit. `NodeCaps.wall_s` (models.py) and the node block's `wall_s` (spec.py) may be None; the grant line says `wall none`; the Conductor checks a project's wall time only when one is set. An owner can still set one in a project's caps.
+- What still guards a run: its dollar budget, the 400-call cap of a step, the 90-second lease (a silent step is stopped and retried once), and a real or dry run's own time limit.
+- Rejected: a longer limit (the next long run hits it again; the dollar budget already bounds what a run can cost).
+
+## D694 — Continue a project that stopped, from where its runs stopped
+- Date: 2026-12-16
+- Problem: a stopped or crashed run could not be continued. Run e3d7 (Pulse) stopped at $59 with 30 workflows built and only its real run left; the only way on was a fresh run at about the same cost. A follow-up on a stopped run started fresh by design (the old files under `upstream/`).
+- Decided: the project page shows "Continue from where it stopped" on a project that is stopped, failed or done with a step that did not finish. `POST /api/projects/{id}/continue` (`Conductor.continue_project`) sets the project running again and gives each step that did not finish a new attempt through `_retry(resume=True)`: `TasksService.retry_in(resume=True)` seeds the new task from the old attempt's run (`seed_from` = the old run, which is also its `parent_run_id`). The host sees `seed_from == parent_run_id` and calls `rehydrate(resume=True)`, which accepts a run that stopped or crashed; the run keeps its charter, workflows, findings and files, and the first message goes to the team as a change request. A run that cannot be continued (no charter yet) starts fresh with its files beside it, as a follow-up does.
+- Not changed: an ordinary follow-up on a stopped run still starts fresh; only Continue resumes. The automatic retry of a failed or silent step still starts fresh.
+- Rejected: resuming every retry (a retry after a failure caused by the run's own state would repeat it); a new field on the task spec (the seed and the parent being the same run already says it).
+
+## D695 — The idle limit waits while a tool the model ran is working (R-54)
+- Date: 2026-12-16
+- Problem: a call that streams is stopped after 120 s with no output (`idle_timeout_s`). While a builder's tool runs (its test suite, a long command) Claude sends nothing, so the call was stopped partway and its work thrown away: run e3d7's W-30 at 716 s, run 5fef's W-9 at 570 s, each about $0.15 and ten minutes plus the retry.
+- Decided: `RunningProcess.hold_idle(held)` (process.py) stops the idle limit while held and restarts its count when released. The connector's read loop (base.py) holds it while any `tool_call` has no `tool_result` yet. The total limit (3600 s) still ends a call that is truly stuck.
+- Rejected: a longer idle limit for every call (a stuck stream would wait longer for nothing).
+
+## D696 — A stopped AI call says why it was stopped (P204, R-55)
+- Date: 2026-12-16
+- Problem: the chat said "W-9's AI call ran past its 3600s limit" when the call was stopped after 120 s of silence; the trace held the true reason.
+- Decided (P204, supersedes P148's text): the line says the connector's own reason ("W-9's AI call was stopped: Claude did not answer within 120 s: it sent no output for that long, so it was stopped. Nothing from it is used. It is tried once more."); the total limit is named only when the connector gave no reason.
+
+## D697 — A planned real run's options are checked against its program's --help (P205, R-47)
+- Date: 2026-12-16
+- Problem: the plan writes the real run's command and a builder writes the program, and they did not always agree: run e3d7 planned `--members` and run 5fef `--data-dir`, which the built program did not take. Each dry run failed at once ("unrecognized arguments") after the Requester had approved reading real data, and cost a fix round.
+- Decided (P205): before the read question (and so before any dry run), once per build, `planned_options_unknown` runs the program's own `--help` the way a real run runs (the sandbox when on, no host, no key file) and compares the command's `--options` and `--dry-run` with the options the help lists. A missing one goes back to the build with the names. No help (none, or it failed) checks nothing: the run goes on as before. General: no program, flag or product is named.
+- Not caught: a wrong value of an option, or a subcommand the help does not list.
+
+## D698 — The owner talks to Asha (Identity) while the team works (P206, R-56)
+- Date: 2026-12-16
+- Problem: while a team's run worked, its chat refused the owner ("<team> is working. Wait for it or stop it."): `POST /api/say` and `POST /chats/{sid}/messages` were 409 for a working team, and the engine takes one message at a time (`J2Run.user_says` is False while running). In run 5fef the owner could not ask what was happening, or tell the team a change, for hours.
+- Decided: as with Claude Code while it works, and Identity stays the one agent that talks to the owner (other functions already ask the owner only through Identity, `_ask_user`). A line to a team whose run is running (`TaskService._aside`): the owner's line in the team's chat; the inbox line `aside`, which the engine host hands to the run at once, ahead of the queue (`Inbox.deliver`); and the words in `<run>/node_context.json["*owner"]` (`agent_sessions.write_note`, moved from the D132 route), which `hooks.system_addendum` gives every agent, functions and builders, from its next AI call. P206: `J2Run.owner_aside` posts the line and Identity answers it on a thread of its own (`_aside_reply`): one call through `_ask`, as a wave's builder call runs, booked to the run, with Identity's own system prompt and context, the run's state now, and the plain-words rule; two to five short friendly sentences; a change is "passed to the team", never "done". Chat lines post one at a time (`ASIDE_POST_LOCK`). A failed answer says "Asha could not answer just now" and the run goes on. An aside that finds the run waiting is its next message, as a user line is. The team chat's box has no "Ask the model / Tell the team" choice while the team works; its hint says "Ask Asha anything, or tell the team a change…".
+- Rejected: a stand-in chat model answering as Asha (built first, removed: only Identity talks to the owner); a new inbox kind that interrupts a running call (D132's reason holds); letting `user_says` start a second turn mid-run (two turns would race on one run).
+- Not done: a note stays in the agents' prompts for the rest of the run (at most 2,000 characters, oldest first out); Identity is not told when an agent acted on a note.
+
+## D699 — Continue from where it stopped, on the team page
+- Date: 2026-12-16
+- Problem: D694's Continue was on the multi-team plan page only, and the plan page is to be removed. The team page had only "Start over" for a run that stopped, and the Heads-up "Try again" starts fresh (it tells the new run how the old one ended, but none of its work is kept).
+- Decided: the team page's header shows "Continue from where it stopped" when the team's newest task stopped, crashed or ended with items open and nothing runs now (`continuableTask`; `DepartmentOut.last_task_id` names the task). A click posts `POST /api/tasks/{id}/continue`, which is `TaskService.retry(id, resume=True)`: a new attempt seeded from the stopped run (D694's rehydrate with resume), its files, finished parts and chat kept. A step of a plan is still continued by its plan (D398).
+- Kept: "Try again" (fresh) on the Heads-up screen and "Start over" in the menu, for a start without the old work.
+
+## D700 — A run counted in dollars says dollars to the owner (P207, R-40)
+- Date: 2026-12-16
+- Problem: a run with a dollar budget keeps work credits underneath (P26), and the chat showed them: "Code added 12360 work credits from the dollars left" and Priority's "Budget 6260/22453 used" (run 5fef), numbers that mean nothing to the owner.
+- Decided (P207, supersedes P150's text of Priority's line): when the run counts dollars (`USD_BUDGET` or `STEP_USD`), Priority's envelope line says "Spent $55.63 of $99.93" and drops the workflow's credits ("money N"); code's top-up of credits from the dollars left is an event only, no chat line. A run counted in credits says what it said before.
+
+## D701 — Audit's first view takes the program's code before its tests and samples (P208, R-58)
+- Date: 2026-12-16
+- Problem: Audit is sent at most its limit (600,000 characters in run 5fef) of a folder; the files its checks name go first, then the rest in folder order. Pulse v24 was 748,042 characters and its own `pulse/tracker.py` was cut to 360 of 21,276 while test files took the room. Audit is told what it did not get and reads it with read-only tools (P175, D655), so nothing was judged unseen, but its first view was the wrong part.
+- Decided (P208): after the files the checks name, the program's own files go before supporting files (`support_file`: under a tests, specs, samples, fixtures, examples or mocks folder, or named test_*, *_test.*, *.test.*, *.spec.*), the order within each group kept. General: no program or language is named.
+
+## D702 — Planning says how it goes, in plain words (P209); a check for clashing numbers before a merge
+- Date: 2026-12-16
+- Problem: (a) the first plan (j2_realization's drafts, checks and rewrite rounds) takes many minutes and the chat said nothing while it ran: `_realization_plan` passed `log=lambda m: None`, so planning's own notes were thrown away. (b) Two branches that each take the next free decision or patch number clash at merge time (D681 to D688 were renumbered by hand to D685 to D692; main took D685 again since).
+- Decided: (a) P209: those notes become plain chat lines ("Planning: a draft of the plan is written (3 minute(s) so far)", "the plan was checked, part by part", "some parts scored low and are being rewritten"); notes the owner has no use for (inputs wired, faults sent back) stay out. Like the dry run's "still running" lines, they are chat lines every agent reads, so the realization and agent_answer prompt goldens were recorded again (`record_engine_golden.py --engine`, D249): every call after the planning differs only by those lines. (b) `scripts/check_ids.py` reports the Dnnn and Pnnn numbers a branch added that the other branch uses for something else, and the next free numbers; AGENTS.md asks for it before each merge of `main`. It renames nothing: renumbering touches test files.
+
+## D703 — A part that fails the same way twice gets no third identical try (P210)
+- Date: 2026-12-16
+- Problem: a folder build gets up to MAX_CHECK_ATTEMPTS (3) builder calls. When attempts 1 and 2 fail the same checks with the same evidence, the third call is told the same thing and most likely fails the same way: a builder call of money and minutes for nothing, before Adaptation (which decides whether the check or the build is wrong, `_adaptation_atom_failed`) sees it.
+- Decided (P210): when an attempt's failed checks and their evidence are exactly those of the attempt before it, the loop stops and the part goes to Adaptation as after its last attempt, with a plain line ("W-1 failed the same checks in the same way on attempts 1 and 2. Another try would most likely do the same, so it goes to Adaptation now instead.") and a `same_failure` event. A builder that says it is blocked (P155) still uses its attempts; evidence that changes between attempts (progress) still gets the next one.
+
+## D704 — A program that reads the Requester's accounts counts first and sizes its reading (P211)
+- Date: 2026-12-16
+- Problem: the plan is made before anyone knows how much data there is. Run e3d7's akash@ mailbox held 2,259 threads and one Slack channel was read reply by reply; the run passed its time before Pulse was finished.
+- Decided (P211, prompt-changing per D249: the builders' atom rules while a real run is planned, `REAL_RUN_TIME_RULE`): a program that reads the Requester's accounts or services first counts what it will read (messages, threads, channels, files or rows per source in the window, and how long one read takes), writes the counts in its run record, and sizes its reading from them (in parallel, in batches, keeping what it read when a source is too large to finish, a smaller window), so the dry run shows the sizes before the real run. General: no source or product is named.
+- Not done: the planner does not see the counts before it plans; they arrive with the first dry run, and a plan that does not fit them is fixed in the next round.
+
+## D705 — A money question never offers a raise of zero or less; keep going names the dollars left (P212, R-59)
+- Date: 2026-12-16
+- Problem: run 5fef was a project step (J2_STEP_USD, with J2_BUDGET = J2_BUDGET_CAP = 100). P181 (D662) tops a step's credits up from its dollars, so they reached 22,453, past the cap; `budget_room` (cap minus credits) was -22,353, and `_identity_limit` offered "Add -22353 work credits (the most allowed) ... [adds $0]". The owner chose it, believing money was added; nothing was.
+- Decided (P212): the raise is `max(0, ...)`, so a raise of 0 or less is never an option; in dollar mode (`_dollars()`: J2_USD_BUDGET or J2_STEP_USD) the keep-going option reads "Keep going with the $X left: ...". A step's dollars stay the project's (D381): the host meter holds the step at what the project and month have left, so no in-run dollar raise is offered for a step.
+
+## D706 — Audit and Adaptation read the last dry run's folder (P213, R-60)
+- Date: 2026-12-16
+- Problem: a dry run's own record (run record, logs, state in `dry_run/<wid>/work`) is the evidence of what the program did on the real data, but Audit's and Adaptation's read-only tools reached only the built folder. In run 5fef the program recorded which rule kept each wrong thread open; Adaptation said "My tools can only read the product folder and can't reach that file", and four fixes in a row were planned without it until the stop-loss ended the run.
+- Decided (P213, prompt-changing per D249): `_audit_tools` adds the newest `dry_run/<wid>/work` folder as an extra read-only folder (the tools are Read, Glob and Grep; the sandbox's deny list still applies), and Adaptation's fix task names it and asks that a failed dry run's record is read before a fix is proposed. General: any program a run dry-runs, whatever it reads.
+
+## D709 — Adaptation is shown the last real run planned, so a new one keeps the settings and secret files the program still reads (P214, R-63)
+- Date: 2026-12-16
+- Problem: a real_run a workflow proposes replaces the last one whole. In run 0531 the fix round's W-17 planned `python3 run.py --send` without W-15's secret_files; the sandbox refused both key files, the program could check neither source, and its dry run exited 1. Adaptation found the cause only by reading the dry run's record (D706), and one more fix round (W-18) put the files back.
+- Decided (P214, prompt-changing per D249): Adaptation's task names the newest registered workflow's real_run (its command, settings and secret_files: paths only, never a file's contents) and says that a real_run it proposes replaces it whole, so it carries over every setting and secret file the program still reads. Code adds nothing to a plan and checks no names: what to keep is Adaptation's call.
+- Not changed (R-62, same run): a builder that answers blocked while all its checks pass is still sent back while attempts are left (P155, D632). A placeholder file passes a file check when the work was not done (P107, D594), so the builder's own word outranks passing checks.
+
+## D711 — On Windows the guided model install runs the vendor's PowerShell installer, and a sandbox setup nobody can approve says what to do (amends D685; first numbered D686 on main, renumbered when fix/r46-path-repair merged, whose D686 came first)
+- Sources: owner request, 2026-12-16, after screenshots from a Windows PC (Settings, Engine: "The sandbox is ready"; a project with 8 of 27 parts built). The owner asked why Windows and Mac differ and how to make Windows as seamless as the Mac.
+- Decided:
+  - (1) Claude Code on Windows: `https://claude.ai/install.ps1` is downloaded over https to the private folder (at most 2 MB; it must be text that names `downloads.claude.ai`, not a page) and run with `powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File install.ps1`. Bypass is for that one process and that one script; the PC's policy is not changed. The installer gets only the profile and temp variables (`WIN_ENV_KEYS`) and PATH, never a key.
+  - (2) Windows has no folder discovery and the installer's PATH change is not in the running app, so after an install the file is stored in `bins.json`: `~/.local/bin/claude.exe` for Claude Code, `<data>/cli/codex/codex.cmd` for Codex (npm puts its shim in the prefix on Windows, not in `bin/`).
+  - (3) The sandbox setup (D571) keeps its one Windows prompt. When it is still running after 120 seconds, the sentence the page shows changes from "Setting up..." to what to do: ask an administrator to approve, or use "Run without the sandbox" (D574). Before, a standard account sat at "Setting up..." for 35 minutes.
+- Why: D685's Claude route was Mac-only (a `bash` script), so a Windows owner with no model had no button that worked. The first-launch sandbox question already exists (D571); what was missing was the words when nobody can say yes.
+- Rejected: setting the sandbox up inside the installer (the installer is per user with no administrator rights on purpose, D102 and docs/RELEASE-windows.md; asking it for them changes who can install the app); detecting a standard account by token inspection (cannot be tested without a Windows PC, and a wrong answer would hide the setup from an administrator); removing the administrator approval (Windows requires it to create a user and network rules).
+- Limits: not run on a real Windows PC. The tests fake PowerShell, the installer and the Windows flag. That `claude.exe` lands in `~/.local/bin` is from the vendor's documentation and has not been seen here; if it is elsewhere the step says so and the owner chooses the file under Connectors. A cancel ends PowerShell but not a child it started.
+- Tests: `tests/connectors/test_cli_setup.py` (PowerShell argv and environment, the stored file, no PowerShell refused, Codex `codex.cmd`, the `.ps1` download check), `tests/engine/test_windows_sandbox.py` (the stalled setup's words).
+- Diagram: band CONNECTOR LAYER; label "on Windows the app installs Claude Code with PowerShell; a stuck sandbox setup says what to do (D711)".
+
+- Diagram: band CONNECTOR LAYER; label "on Windows the app installs Claude Code with PowerShell; a stuck sandbox setup says what to do (D686)".
+
+## D712 — On Windows every sandboxed launch asks for loopback open, so a real run and a package install are no longer refused (amends D680; first numbered D687 on main, renumbered when fix/r46-path-repair merged)
+- Sources: `sutra-pro-ci` on `main` (commits 73b9fba05 and c492e225b), job `windows-sandbox` on both runners: every check launch exited 1 with `Error: WFP filters under sublayer (default) do not match network.allowLocalBinding (installed: loopback open; configured: closed)`. The owner chose "open" over "closed", 2026-12-16.
+- Decided: `winsandbox.translate_policy`, the one place every Windows launch passes (a real run, a package install, a test rerun, the CI check), sets `network.allowLocalBinding: true`. The setup installs the network rules with loopback open (D680) and srt refuses a launch whose setting differs, so before this only a test rerun (D637) matched.
+- Why: D680 fixed the setup side for test reruns and left real runs (`j2.py` real-run settings, P46) and package installs (`runenv.py`) saying closed. The runner showed it; a Windows PC set up under D680 would have had its real runs and installs refused the same way. Windows keeps one loopback mode per PC.
+- The risk, said plainly: a program in the sandbox can now connect to a server on 127.0.0.1 (Sutra Pro's own local server among them; its write routes need the page's token), as a test rerun already could. The network beyond this computer stays closed and the allowed hosts are unchanged.
+- Rejected: closing loopback for everything (reverses D680 and D637: a test could no longer start a stand-in server); making only the CI check say open (green CI over a product that refuses real runs); patching each caller (`vendor_j2.py` edits to `j2.py` and `runenv.py`) instead of the one Windows-only place.
+- Limits: the Windows launch itself was not run here (a Mac); CI's `windows-sandbox` job is the check. macOS and Linux settings are unchanged.
+- Tests: `tests/engine/test_windows_sandbox.py` (every Windows launch gets `allowLocalBinding: true`, the hosts untouched; the written settings file).
+- Diagram: band DEPARTMENT RUNTIME; label "every Windows sandbox launch asks loopback open, as the setup installs it (D712)".
+
 ## D708 — Multi-team plans are removed from the app, stage 1: every request belongs to one project (amends D564, D531)
 - Date: 2026-12-16
 - Sources: the owner's decision of 2026-12-16 ("we are removing multi team plan"; a "project" is a team under All projects, and the owner's sections already group them); the feature was built by another contributor (D253 to D346 and later), so its removal goes in its own pull request for review.

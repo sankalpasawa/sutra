@@ -190,7 +190,7 @@ def test_the_windows_launch_writes_the_settings_for_windows(tmp_path, profile):
     assert fs["allowRead"][:2] == [r"C:\runs\out", r"C:\work"]
     assert r"C:\app\winwrap.py" in fs["allowRead"] and launch.cleanup[0] in fs["allowRead"]
     assert sys.base_prefix in fs["allowRead"] and sys.prefix in fs["allowRead"]      # the Python that runs the wrapper can be read
-    assert json.loads(conf.read_text())["network"] == {"allowedDomains": ["api.example.com"], "deniedDomains": []}
+    assert json.loads(conf.read_text())["network"] == {"allowedDomains": ["api.example.com"], "deniedDomains": [], "allowLocalBinding": True}      # D712 (first numbered D687)
 
 
 def test_a_policy_without_a_home_deny_gets_no_extra_reads_and_posix_denials_go(profile):
@@ -837,3 +837,37 @@ def test_no_answer_about_the_profile_keeps_the_old_denial_and_is_asked_again_lat
     now[0] = winsandbox.PROFILE_TTL + 1
     assert winsandbox.profile_guarded(exe, runner=run, clock=lambda: now[0]) is True
     assert winsandbox.profile_guarded(None) is False
+
+
+def test_a_setup_that_runs_for_minutes_says_what_to_do_not_setting_up():
+    """D711 (first numbered D686): on a standard account nobody can approve the Windows prompt, so the setup stays running; after STALL_AFTER_S the words change to what to do."""
+    import threading
+    release, now = threading.Event(), [100.0]
+
+    def spawn(argv, env, timeout):
+        release.wait(5)
+        return 0, "", "", False
+
+    setup = winsandbox.Setup(spawn, clock=lambda: now[0])
+    assert setup.start(["x"], {}) is True
+    first = setup.snapshot()
+    assert first["phase"] == "running" and first["sentence"].startswith("Setting up the sandbox")
+    now[0] += winsandbox.STALL_AFTER_S - 1
+    assert setup.snapshot()["sentence"].startswith("Setting up the sandbox")
+    now[0] += 2
+    stalled = setup.snapshot()
+    assert stalled["phase"] == "running" and stalled["sentence"] == winsandbox.STALL_SENTENCE
+    assert "administrator" in stalled["sentence"] and "Run without the sandbox" in stalled["sentence"]
+    release.set()
+    setup.wait(5)
+    assert setup.snapshot()["phase"] == "done"
+
+
+def test_every_windows_launch_asks_loopback_open_whatever_its_own_settings_say():
+    """D712 (first numbered D687): the setup installs loopback open (D680) and srt refuses a launch that says otherwise, so a real run, a package install and the CI check (which
+    never said it) all get `allowLocalBinding: true` from the one place every Windows launch passes. The hosts a launch may reach are untouched."""
+    for network in ({"allowedDomains": ["example.org"], "deniedDomains": []}, {"allowedDomains": [], "deniedDomains": [], "allowLocalBinding": False}, None):
+        settings = {"filesystem": {"denyRead": [], "allowRead": [], "allowWrite": ["C:\\w"], "denyWrite": []}, **({"network": network} if network is not None else {})}
+        got = winsandbox.translate_policy(settings)["network"]
+        assert got["allowLocalBinding"] is True
+        assert got.get("allowedDomains", []) == (network or {}).get("allowedDomains", [])

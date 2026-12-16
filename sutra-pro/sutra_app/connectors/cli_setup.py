@@ -1,4 +1,4 @@
-"""Guided setup of a model CLI: download it, install it, point Sutra Pro at it, sign in, check it answers (D685, amends D34).
+"""Guided setup of a model CLI: download it, install it, point Sutra Pro at it, sign in, check it answers (D685, D711 on Windows, amends D34).
 
 A Mac with neither the Claude Code nor the Codex command-line tool cannot run a chat ("No model is available"). This module is what the
 Settings group "Set up a model" drives, so the owner never has to open Terminal:
@@ -9,8 +9,10 @@ Settings group "Set up a model" drives, so the owner never has to open Terminal:
 
 A job is a list of steps, each `pending | running | done | failed | skipped | waiting`:
 
-    download  fetch the vendor's own installer over https (Claude Code: https://claude.ai/install.sh) into a private temp folder
-    install   run it. Claude Code: `bash install.sh` (the vendor's script; it puts the command in ~/.local/bin and checks its own download).
+    download  fetch the vendor's own installer over https (Claude Code: https://claude.ai/install.sh, on Windows install.ps1) into a private temp folder
+    install   run it. Claude Code: `bash install.sh` (the vendor's script; it puts the command in ~/.local/bin and checks its own download); on Windows
+              `powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1` (Bypass for that one process only; the file goes to ~/.local/bin/claude.exe
+              and the file is stored in bins.json, because Windows has no folder discovery and the installer's PATH change is not in this process).
               Codex: `npm install -g --prefix <data>/cli/codex @openai/codex`, a folder of Sutra's own, so no sudo and no touching the
               owner's global npm. It needs npm; without it the step fails and says so, and Claude Code is the way that needs nothing else.
     locate    find the command (discover.find_cli) and make the running router use it at once (discover.use_cli); Codex's file is stored
@@ -46,7 +48,10 @@ from .errors import ConnectorError
 
 __all__ = ["CliSetup", "Job", "Step", "INSTALL_URLS", "SetupError"]
 
-INSTALL_URLS = {"claude": "https://claude.ai/install.sh"}
+INSTALL_URLS = {"claude": "https://claude.ai/install.sh", "claude_windows": "https://claude.ai/install.ps1"}
+# The variables a Windows installer needs and nothing else (no tokens, no keys): a child started with a bare environment cannot find its profile or temp folder.
+WIN_ENV_KEYS = ("SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA",
+                "PROGRAMFILES", "PROGRAMFILES(X86)", "TEMP", "TMP", "USERNAME", "COMPUTERNAME", "PROCESSOR_ARCHITECTURE", "PROCESSOR_ARCHITEW6432")
 CODEX_PACKAGE = "@openai/codex"
 MAX_SCRIPT_BYTES = 2 * 1024 * 1024
 DOWNLOAD_TIMEOUT_S = 60
@@ -121,7 +126,11 @@ def _download(url: str, dest: Path) -> None:
         raise SetupError(f"Could not download it: {err}. Check the internet connection and try again.") from None
     if not data or len(data) > MAX_SCRIPT_BYTES:
         raise SetupError("The download was empty or far larger than an installer should be, so it was not run.")
-    if not data.startswith(b"#!"):
+    if dest.suffix.lower() == ".ps1":                                    # the Windows installer: PowerShell has no `#!`, so it must be text that names the vendor's own download host
+        text = data.decode("utf-8-sig", errors="replace")
+        if text.lstrip().startswith("<") or "downloads.claude.ai" not in text or "\x00" in text:
+            raise SetupError("The download was not an installer script (a web page, perhaps), so it was not run.")
+    elif not data.startswith(b"#!"):
         raise SetupError("The download was not an installer script (a web page, perhaps), so it was not run.")
     dest.write_bytes(data)
 
@@ -141,7 +150,8 @@ def _stream(argv: list[str], env: Mapping[str, str], job: Job, timeout_s: float,
     """Run a fixed argv; each output line goes to the job's log. A cancel sends SIGTERM and ends the step."""
     try:
         proc = subprocess.Popen(argv, env=dict(env), cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                text=True, errors="replace", start_new_session=not oslayer.IS_WINDOWS)
+                                text=True, errors="replace", start_new_session=not oslayer.IS_WINDOWS,
+                                **({"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)} if oslayer.IS_WINDOWS else {}))
     except OSError as err:
         raise SetupError(f"Could not start {os.path.basename(argv[0])}: {err}") from None
     job.proc = proc
@@ -192,13 +202,30 @@ class CliSetup:
         return shutil.which(name, path=self.environ.get("PATH", "")) or next(
             (os.path.join(d, name) for d in ("/opt/homebrew/bin", "/usr/local/bin") if os.access(os.path.join(d, name), os.X_OK)), None)
 
+    def _powershell(self) -> Optional[str]:
+        """Windows PowerShell (always in Windows 10 and 11) or PowerShell 7: the vendor's installer is a .ps1."""
+        found = self._which("powershell") or self._which("pwsh")
+        if found:
+            return found
+        root = next((v for k, v in self.environ.items() if k.upper() == "SYSTEMROOT"), "")
+        fixed = os.path.join(root, "System32", "WindowsPowerShell", "v1.0", "powershell.exe") if root else ""
+        return fixed if fixed and os.path.isfile(fixed) else None
+
+    def _env(self, path: Optional[str] = None) -> dict[str, str]:
+        """The environment of an installer or a login. POSIX: PATH and HOME only. Windows: PATH and the profile and temp variables, nothing else."""
+        path = self.environ.get("PATH", "") if path is None else path
+        if not oslayer.IS_WINDOWS:
+            return {"PATH": path or "/usr/bin:/bin:/usr/sbin:/sbin", "HOME": self.home, "LANG": "C.UTF-8", "TERM": "dumb"}
+        upper = {k.upper(): v for k, v in self.environ.items()}
+        return {**{k: upper[k] for k in WIN_ENV_KEYS if k in upper}, "PATH": path, "HOME": self.home}
+
     def methods(self) -> dict[str, dict[str, Any]]:
         """How each provider could be installed here, and what is missing when it cannot."""
         windows = oslayer.IS_WINDOWS
-        claude_ok = not windows and bool(self._which("bash"))
+        claude_ok = bool(self._powershell()) if windows else bool(self._which("bash"))
         codex_ok = bool(self._which("npm"))
         return {
-            "claude": {"can_install": claude_ok, "how": "The installer from claude.ai, run once",
+            "claude": {"can_install": claude_ok, "how": "The installer from claude.ai (PowerShell), run once" if windows else "The installer from claude.ai, run once",
                        "blocker": "" if claude_ok else "Automatic install of Claude Code is not available on this computer. Install it from claude.com/claude-code, then press Check again."},
             "codex": {"can_install": codex_ok, "how": "npm, into a folder of Sutra Pro's own",
                       "blocker": "" if codex_ok else "Codex installs through npm, and npm (Node.js) is not on this computer. Claude Code needs nothing else."},
@@ -307,19 +334,26 @@ class CliSetup:
             step.state = "skipped"
             return "npm fetches it in the next step"
         folder = self._tmp(job)
-        script = folder / "install.sh"
-        self._download(INSTALL_URLS["claude"], script)
-        job.log.append(f"Downloaded {INSTALL_URLS['claude']} ({script.stat().st_size} bytes)")
+        windows = oslayer.IS_WINDOWS
+        script, url = folder / ("install.ps1" if windows else "install.sh"), INSTALL_URLS["claude_windows" if windows else "claude"]
+        self._download(url, script)
+        job.log.append(f"Downloaded {url} ({script.stat().st_size} bytes)")
         job.script = script
-        return INSTALL_URLS["claude"]
+        return url
 
     def _s_install(self, job: Job, step: Step) -> str:
         if job.script is None and (job.provider == "claude" or self._installed(job.provider)):
             step.state = "skipped"
             return "Already installed"
-        env = {"PATH": self.environ.get("PATH", "/usr/bin:/bin:/usr/sbin:/sbin"), "HOME": self.home, "LANG": "C.UTF-8", "TERM": "dumb"}
+        env = self._env()
         if job.provider == "claude":
-            code = self._stream(["bash", str(job.script)], env, job, INSTALL_TIMEOUT_S)
+            if oslayer.IS_WINDOWS:     # `-ExecutionPolicy Bypass` is for this one process and this one script (the vendor's, fetched over https just now); the PC's own policy is not changed
+                shell = self._powershell()
+                assert shell
+                argv = [shell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(job.script)]
+            else:
+                argv = ["bash", str(job.script)]
+            code = self._stream(argv, env, job, INSTALL_TIMEOUT_S)
         else:
             npm = self._which("npm")
             assert npm
@@ -335,7 +369,11 @@ class CliSetup:
     def _s_locate(self, job: Job, step: Step) -> str:
         name = job.provider
         stored = BinStore(self.data_dir).load().get(name)
-        if name == "codex":
+        if oslayer.IS_WINDOWS:                                               # no folder discovery on Windows, and the installer's PATH change is not in this process: store the file
+            candidate = (self.data_dir / "cli" / "codex" / "codex.cmd") if name == "codex" else Path(self.home) / ".local" / "bin" / "claude.exe"
+            if candidate.exists():
+                stored = BinStore(self.data_dir).set(name, str(candidate))
+        elif name == "codex":
             candidate = self.data_dir / "cli" / "codex" / "bin" / "codex"
             if candidate.exists():
                 stored = BinStore(self.data_dir).set("codex", str(candidate))
@@ -372,7 +410,7 @@ class CliSetup:
             step.extra = {"url": start.url, "code": start.code}
             sign_id = start.id
         else:
-            env = {"PATH": connector.cfg.extra_env.get("PATH", self.environ.get("PATH", "")), "HOME": self.home}
+            env = self._env(connector.cfg.extra_env.get("PATH", self.environ.get("PATH", "")))
             login["thread"] = threading.Thread(target=self._claude_login, args=(job, connector.cfg.claude_exe, env), daemon=True)
             login["thread"].start()
         step.state = "waiting"

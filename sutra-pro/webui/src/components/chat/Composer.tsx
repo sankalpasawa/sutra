@@ -41,6 +41,8 @@ export interface ComposerProps {
   /** the box's hint, when the caller's is better than the one the mode gives (the team page's follows the run). */
   placeholder?: string
   isAgentChat: boolean
+  /** D698: the team's run is working: the message goes to the team's run (POST /messages), where Asha (Identity) answers it at once and every agent reads it from its next step. No mode choice. */
+  teamWorking?: boolean
   replying: boolean
   onSendTeam: (text: string) => void
   onAskModel: (text: string, opts: { ask: boolean; attachments: string[]; names: string[] }) => void
@@ -49,7 +51,7 @@ export interface ComposerProps {
 }
 
 export function Composer(props: ComposerProps): ReactElement {
-  const { sid, seed, who, canSend, canAskModel, defaultMode, placeholder: given, isAgentChat, replying, onSendTeam, onAskModel, onSteer, onStop } = props
+  const { sid, seed, who, canSend, canAskModel, defaultMode, placeholder: given, isAgentChat, teamWorking = false, replying, onSendTeam, onAskModel, onSteer, onStop } = props
   const opening = defaultMode ?? (canAskModel ? 'direct' : 'team')
   const [text, setText] = useState<string>(() => (sid ? loadDraft(sid) : ''))
   const [mode, setMode] = useState<ComposerMode>(() => {
@@ -102,7 +104,7 @@ export function Composer(props: ComposerProps): ReactElement {
   const tooLong = text.length > maxChars
   const canSubmit = text.trim().length > 0 && !tooLong && (isAgentChat || canSend) && !uploading
 
-  const effectiveMode: ComposerMode | 'steer' = isAgentChat ? 'steer' : mode
+  const effectiveMode: ComposerMode | 'steer' = isAgentChat ? 'steer' : teamWorking ? 'team' : mode
   const placeholder = useMemo(() => {
     if (given) return given
     if (isAgentChat) return `Note to ${who}…`
@@ -186,7 +188,7 @@ export function Composer(props: ComposerProps): ReactElement {
         submit()
       }}
     >
-      {!isAgentChat && canAskModel && (
+      {!isAgentChat && canAskModel && !teamWorking && (
         <div className="lc-modebar" role="group" aria-label="Where this message goes">
           <button type="button" className={`lc-seg${mode === 'direct' ? ' on' : ''}`} aria-pressed={mode === 'direct'} onClick={() => pickMode('direct')}>
             Ask the model

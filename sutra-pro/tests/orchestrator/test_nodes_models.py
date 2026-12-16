@@ -24,7 +24,7 @@ def test_a_node_block_round_trips_and_has_the_documented_keys():
 
 
 def test_the_default_caps_are_the_design_defaults():
-    assert block().caps.model_dump() == {"calls": 60, "usd": None, "wall_s": 1800}
+    assert block().caps.model_dump() == {"calls": 60, "usd": None, "wall_s": None}
 
 
 @pytest.mark.parametrize("over", [

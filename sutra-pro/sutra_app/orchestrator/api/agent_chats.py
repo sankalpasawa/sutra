@@ -16,21 +16,16 @@ The router reads `services.db`, `services.tasks` and, for the policy default of 
 """
 from __future__ import annotations
 
-import json
-import os
 import uuid
-from pathlib import Path as FsPath
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Path, Query, Request
 from pydantic import StringConstraints
 
-from sutra_app import oslayer
-from sutra_app.connectors.base import write_private_file
 from sutra_app.connectors.egress import scan
 from sutra_app.library.base import Value
 from sutra_app.library.gate import GATE
-from sutra_app.orchestrator.agent_sessions import CONTEXT_FILE, NOTE_CHARS, agent_of, compose_notes, team_agents
+from sutra_app.orchestrator.agent_sessions import CONTEXT_FILE, NOTE_CHARS, agent_of, team_agents, write_note
 from sutra_app.orchestrator.api.chat import ID_PATTERN, respond
 from sutra_app.orchestrator.api.deps import RedactedJSONResponse, require_token, services_of
 from sutra_app.orchestrator.chats import STEER_REF
@@ -90,32 +85,11 @@ def build_router() -> APIRouter:
                 posted = chats.post(tx, session_id, GATE.check("chat_message", ChatMessage(
                     kind="text", session_id=session_id, role="user", who="user", text=text, src_ref=f"{STEER_REF}{uuid.uuid4().hex[:16]}",
                     task_id=row.id, at=tx.now()), ctx=tx.ctx))
-                _write_note(tasks.store.run_dir_of(row) / CONTEXT_FILE, ref.agent, text)
+                write_note(tasks.store.run_dir_of(row) / CONTEXT_FILE, ref.agent, text)
                 return {"message_id": posted.id, "session_id": session_id, "applies": "next_call"}
 
         return respond(request, await run_blocking(run))
 
     return router
-
-
-def _write_note(path: FsPath, agent: str, note: str) -> None:
-    """Add the note to `<run>/node_context.json[agent]` (atomic, 0600). The engine re-reads the file on every call; the other agents' entries stay."""
-    try:
-        body = json.loads(path.read_text(encoding="utf-8"))
-        body = dict(body) if isinstance(body, dict) else {}
-    except (OSError, ValueError):
-        body = {}
-    old = body.get(agent)
-    body[agent] = compose_notes(old if isinstance(old, str) else "", note)
-    tmp = path.parent / f".{path.name}.{uuid.uuid4().hex[:8]}.tmp"
-    try:
-        write_private_file(tmp, json.dumps(body, ensure_ascii=False, indent=2) + "\n")
-        oslayer.replace(tmp, path)
-    finally:
-        try:
-            os.unlink(tmp)
-        except FileNotFoundError:
-            pass
-
 
 router = build_router()

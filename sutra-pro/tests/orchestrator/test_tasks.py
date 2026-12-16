@@ -377,12 +377,18 @@ def test_an_answer_goes_to_the_waiting_team_and_the_question_is_answered(tenv):
     assert tenv.chats.needs_you() == []
 
 
-def test_a_working_team_is_409_busy_and_nothing_is_written(tenv):
+def test_a_line_to_a_working_team_is_an_aside_identity_answers_and_every_agent_reads(tenv):
+    """D698 (was: a working team is 409 busy): the owner's line, the inbox line `aside`, and the words under "*owner" in the node-context file."""
     task = tenv.started()
-    before = tenv.one("SELECT count(*) FROM chat_messages")
-    with pytest.raises(Busy):
-        tenv.service.deliver_to_department("web", "hello?")
-    assert tenv.one("SELECT count(*) FROM chat_messages") == before and inbox_line_count(tenv.run_dir(task)) == 0
+    result = tenv.service.deliver_to_department("web", "how far is it?")
+    assert (result.delivered, result.task_id) == ("aside", task)
+    inbox = [json.loads(line) for line in (tenv.run_dir(task) / "inbox.jsonl").read_text().splitlines()]
+    assert [(x["kind"], x["text"]) for x in inbox] == [("aside", "how far is it?")] and tenv.row(task).inbox_seq == 1
+    notes = json.loads((tenv.run_dir(task) / "node_context.json").read_text())
+    assert notes["*owner"] == "Owner's note: how far is it?"
+    line = dept_messages(tenv)[-1]
+    assert (line.id, line.who, line.text, line.task_id) == (result.message_id, "user", "how far is it?", task)
+    assert tenv.row(task).status == "running"
 
 
 def pick(tenv, answer=None):
@@ -519,6 +525,15 @@ def test_a_question_left_open_by_a_reset_is_closed_but_not_carried_into_the_fres
     row = tenv.row(result.task_id)
     assert (row.framing, row.seed_from, row.parent_task_id) == ("", None, None) and calls == []
     assert [m for m in dept_messages(tenv) if m.id == question.id][0].answered_by == result.message_id
+
+
+def test_continue_from_where_it_stopped_is_seeded_from_the_stopped_run(tenv):
+    """D699: the team page's Continue: a retry with resume, seeded from the stopped run (D694), its work kept."""
+    first = tenv.started()
+    tenv.projector.mark_ended(first, "stopped", "stopped by you")
+    new = tenv.run(tenv.service.retry(first, resume=True))
+    row = tenv.row(new.id)
+    assert (row.parent_task_id, row.seed_from) == (first, tenv.row(first).run_id)
 
 
 def test_retry_has_no_seed(tenv):

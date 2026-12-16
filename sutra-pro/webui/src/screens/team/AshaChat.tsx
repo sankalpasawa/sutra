@@ -9,7 +9,7 @@ import { LiveChat } from '../../components/chat/LiveChat'
 import { TeamAsk } from './TeamAsk'
 import { TeamAvatar } from './TeamAvatar'
 import { ashaStatus, progressLines } from './chatStatus'
-import { isRunning } from './phase'
+import { isAsking, isRunning } from './phase'
 import type { AshaProgress } from './phase'
 import type { TeamAskList } from './useTeamAsks'
 import '../../styles/team-chat.css'
@@ -119,6 +119,7 @@ export function AshaChat({
         placeholder={placeholder}
         draftSeed={seed ?? undefined}
         onClose={onClose}
+        teamWorking={canStop && !isAsking(state, chat, asks.items)}
         controls={canStop ? <ChatControls label="Stop" busy={busy} error={error} note={note} onClick={() => void stop()} /> : undefined}
       >
         <TeamAsk asks={asks} disabled={archived} />
