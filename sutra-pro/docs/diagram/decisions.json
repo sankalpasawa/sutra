@@ -3340,5 +3340,10 @@
   "id": "D721",
   "label": "a page check before the page exists could not run (D721)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D722",
+  "label": "browser checks see a page as a browser does; a text count may name its file (D722)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

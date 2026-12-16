@@ -2151,7 +2151,9 @@ TARGET_NEEDS = {
     "facts-present": "target is the fact, or a list of facts, each copied exactly as the result must show it",
     "file-exists": "target is one file's path inside the output folder, such as \"index.html\"",
     "test-passed": "target is one test file's path inside the output folder",
-    "grep-count": "target is the text to look for, such as a section id; expect is the exact count, a number of 0 or more",
+    "grep-count": "target is the text to look for, such as a section id; expect is the exact count, a number of 0 or more; file "
+                  "(optional): the file to count in, a path inside the output folder, when it is not the page (code in a script file "
+                  "of its own, a guide)",      # P221 (D722, R-78)
     "element-count": "target is one id or class; expect is the exact count, a number of 0 or more",
     "named-test": "target is one of " + ", ".join(NAMED_TESTS),
     "tap-targets": "target is one id or class; expect is the minimum size in px",
@@ -2365,10 +2367,16 @@ def with_base(page, folder):
     return page[:m.end()] + tag + page[m.end():] if m else tag + (page or "")
 
 
+OWN_FILES = re.compile(r"""(?:src|href)\s*=\s*["'](?!#|[a-z][a-z0-9+.-]*:|//)[^"']+""", re.I)      # P221 (D722): a page that loads its own files
+
+
 def run_check(c, site_dir, page, doc=False):
     """{actual, pass, evidence} for one check against the built site (doc=True: page is a markdown document). Code
     only."""
     t, target, expect = c.get("type"), c.get("target"), c.get("expect")
+    # P221 (D722, R-77): the browser checks open the page from a temporary file: one that loads its own scripts and styles gets a <base>
+    # naming its folder (as the render check has, with_base), or its code never runs there
+    live = with_base(page, site_dir) if not doc and site_dir and os.path.isdir(site_dir) and OWN_FILES.search(page or "") else page
     if t == "deed-send":      # reads the send receipt in this run's receipts.jsonl; never sends
         return j2_send.check(c, os.path.dirname(site_dir))
     if t == "file-shape":      # P152 (D628): one template rule against one file; no record of fetched pages here (opened_this_run: None)
@@ -2386,25 +2394,27 @@ def run_check(c, site_dir, page, doc=False):
             text = open(path, encoding="utf-8").read() if path.startswith(os.path.normpath(site_dir)) \
                 and os.path.isfile(path) else ""
             # the markup only: CSS and JS that name the id or class aren't the element ('#continue-prompt' counted 3)
-            text = re.sub(r"(<(script|style)\b[^>]*>).*?(</\2\s*>)", r"\1\3", text, flags=re.S | re.I)
-            n = text.count(str(target).lstrip("#."))
+            page_file = not str(c.get("file") or PAGE_FILE).lower().endswith((".js", ".mjs", ".css", ".json", ".md", ".txt", ".py"))
+            if page_file:      # P221 (D722): a script, style or text file the check names is counted whole
+                text = re.sub(r"(<(script|style)\b[^>]*>).*?(</\2\s*>)", r"\1\3", text, flags=re.S | re.I)
+            n = text.count(str(target).lstrip("#.") if page_file else str(target))
             return {"actual": n, "pass": n == as_int(expect, -1),
-                    "evidence": f"{target!r} found {n} time(s) in {c.get('file') or PAGE_FILE} (in the markup, not "
-                                f"CSS/JS), expected {expect}"}
+                    "evidence": f"{target!r} found {n} time(s) in {c.get('file') or PAGE_FILE}"
+                                + (" (in the markup, not CSS/JS)" if page_file else "") + f", expected {expect}"}
         if t == "behavior-steps":
-            return j2_check.run_steps(target if isinstance(target, list) else [], lambda ops: j2_check.behavior(page, ops))
+            return j2_check.run_steps(target if isinstance(target, list) else [], lambda ops: j2_check.behavior(live, ops))
         scan = PageScan(page)
         if t == "element-count":
             n, where = len(scan.matching(target)), ""
             if n < as_int(expect, -1) and re.search(r"<script\b", page or "", re.I):
                 # elements the page's script builds count 0 in the static HTML: counted again once it has run
-                got = j2_check.rendered_count(page, str(target))
+                got = j2_check.rendered_count(live, str(target))
                 if got is not None:
                     n, where = got, " in the rendered page"
             return {"actual": n, "pass": n == as_int(expect, -1),
                     "evidence": f"{n} element(s) match {target!r}{where}, expected {expect}"}
         if t == "tap-targets":
-            r, want = j2_check.tap_targets(page, str(target), as_int(expect, j2_check.TAP_MIN)), as_int(expect, j2_check.TAP_MIN)
+            r, want = j2_check.tap_targets(live, str(target), as_int(expect, j2_check.TAP_MIN)), as_int(expect, j2_check.TAP_MIN)
             if not r.get("available"):      # no browser: the check didn't run, which says nothing about the build
                 return {"actual": None, "pass": None, "evidence": f"could not run: {r.get('note')}"}
             ok = r["roots"] > 0 and r["checked"] > 0 and not r["small_count"]
@@ -15201,7 +15211,7 @@ class J2Run:
         allowed = set(self._item_check_types())
         if len(raw) != len(crit):
             return {}
-        out = {c: {k: x[k] for k in ("type", "target", "expect") if k in x} for c, x in zip(crit, raw)
+        out = {c: {k: x[k] for k in ("type", "target", "expect", "file") if k in x} for c, x in zip(crit, raw)      # P221 (D722): file, for a count
                if isinstance(x, dict) and x.get("type") in allowed}
         for t, c in out.items():      # P54 (D470): a target with one certain reading is recorded as it was meant
             fix = repaired_checks(c, self.output)

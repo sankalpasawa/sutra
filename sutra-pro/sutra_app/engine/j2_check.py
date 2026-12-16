@@ -577,9 +577,21 @@ f.addEventListener('load', () => setTimeout(async () => { const out = [];
 </script></body></html>"""
 
 
+# P221 (D722, R-77): headless Chrome under a virtual-time budget runs one animation frame, so a page that draws or updates its
+# labels in requestAnimationFrame (a game, an animation) looked frozen to the steps; in the driver's copy only, frames run on a 16 ms timer
+RAF_SHIM = ("<script>window.requestAnimationFrame=function(cb){return setTimeout(function(){cb(performance.now())},16)};"
+            "window.cancelAnimationFrame=function(id){clearTimeout(id)};</script>")
+
+
+def with_raf_shim(html):
+    m = re.search(r"<head\b[^>]*>", html or "", re.I)
+    return html[:m.end()] + RAF_SHIM + html[m.end():] if m else RAF_SHIM + (html or "")
+
+
 def behavior(html, ops):
     """Driver for behaviour steps: runs the ops in headless Chrome (1280px frame, virtual time, so waits are fast and
     timers still fire) and returns {available, results}."""
+    html = with_raf_shim(html)      # P221 (D722)
     chrome = find_chrome()
     if not chrome:
         return {"available": False, "note": "Chrome not found (set J2_CHROME)"}
