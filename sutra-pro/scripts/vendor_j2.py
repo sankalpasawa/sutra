@@ -15553,6 +15553,327 @@ P214_EDITS = (      # D709: Adaptation is shown the last real run planned, so a 
 )
 # END P214_EDITS
 
+# BEGIN P215_EDITS
+P215_EDITS = (      # D725: the aside's scripted reply is a callable, as every model call's is (R-66)
+    Over('P215', 'j2.py', r'''ASIDE_MOCK = '{"say": "The team is still working. I passed your message on, and everyone will read it at their next step."}'
+''',
+         r'''ASIDE_MOCK = lambda: '{"say": "The team is still working. I passed your message on, and everyone will read it at their next step."}'      # P215 (D725): a callable, as CompletionRequest.scripted requires
+''', supersedes=('P206',)),
+    Over('P215', 'j2.py', r'''            self.post("system", "Asha could not answer just now. Your message was passed to the team, and every agent reads it from "
+                                "its next step.", warning=True)''',
+         r'''            self.post("identity", "I couldn't answer just now. Your message went to the team, and everyone reads it at their next step.",
+                      to_user=True, aside=True)      # P215 (D725, R-67): said in the owner's chat, where a system line never shows''', supersedes=('P206',)),
+)
+# END P215_EDITS
+
+# BEGIN P216_EDITS
+P216_EDITS = (      # D715: a page's other files count for its fact checks, and Audit reads them (R-68, R-69)
+    Over('P216', 'j2.py', r'''def squash(t):
+''',
+         r'''def side_text(folder, skip=(".html", ".htm")):
+    "P216 (D715, R-68): the text of every text file of an output folder but its pages (a page is read through PageScan): a fact in the guide or the code a page ships with is in the output; dot folders are skipped, as _out_files skips them."
+    out = []
+    for root, dirs, files in os.walk(folder or ""):
+        dirs[:] = sorted(x for x in dirs if not x.startswith("."))
+        for name in sorted(files):
+            if name.lower().endswith(skip):
+                continue
+            try:
+                with open(os.path.join(root, name), encoding="utf-8") as f:
+                    out.append(f.read())
+            except (OSError, UnicodeDecodeError):
+                pass
+    return "\n".join(out)
+
+
+def squash(t):
+'''),
+    Over('P216', 'j2.py', r'''        if t == "facts-present":
+            text = squash(" ".join(scan.text))
+''',
+         r'''        if t == "facts-present":
+            text = squash(" ".join(scan.text) + " " + side_text(site_dir))      # P216 (D715): and the page's other files
+'''),
+    Over('P216', 'j2.py', r'''def condition_met(cond, doc, goal, source, sections, page=None, mech=None):
+''',
+         r'''def condition_met(cond, doc, goal, source, sections, page=None, mech=None, extra=""):      # P216 (D715): extra, the page's other files' text
+'''),
+    Over('P216', 'j2.py', r'''        rs = [condition_met({**cond, "check": x}, doc, goal, source, sections, page, mech) for x in k]
+''',
+         r'''        rs = [condition_met({**cond, "check": x}, doc, goal, source, sections, page, mech, extra) for x in k]
+'''),
+    Over('P216', 'j2.py', r'''        text = squash(strip_md(doc))
+        missing = [f for f in facts if squash(strip_md(f)) not in text]
+''',
+         r'''        text = squash(strip_md(doc) + " " + extra)      # P216 (D715): a fact may be in the guide or the code the page ships with
+        missing = [f for f in facts if squash(strip_md(f)) not in text]
+'''),
+    Over('P216', 'j2.py', r'''def check_conditions(conds, doc, goal, source, sections, page=None, mech=None):
+''',
+         r'''def check_conditions(conds, doc, goal, source, sections, page=None, mech=None, extra=""):
+'''),
+    Over('P216', 'j2.py', r'''             **dict(zip(("met", "evidence"), condition_met(c, doc, goal, source, sections, page, mech))),
+''',
+         r'''             **dict(zip(("met", "evidence"), condition_met(c, doc, goal, source, sections, page, mech, extra))),
+''', supersedes=('P137',)),
+    Over('P216', 'j2.py', r'''                                 self._fact_source(), self.out["sections"], page, mech)
+''',
+         r'''                                 self._fact_source(), self.out["sections"], page, mech,
+                                 "" if self.doc or self.folder else side_text(self._out_dir()))      # P216 (D715)
+''', supersedes=('P137',)),
+    Over('P216', 'j2.py', r'''        if not llm.tools_on() or not self.folder or (not llm.MOCK and not llm.can_use_tools()):
+''',
+         r'''        if not llm.tools_on() or not (self.folder or self._page_files()) or (not llm.MOCK and not llm.can_use_tools()):      # P216 (D715)
+''', supersedes=('P213',)),
+    Over('P216', 'j2.py', r'''    def _main_file(self):
+''',
+         r'''    def _page_files(self):
+        "P216 (D715, R-69): the files of a page's output folder besides the page itself (its code, tests, guide), [] for a folder output or a page alone."
+        if self.folder or self.doc or not self.out:
+            return []
+        m = self._main_file()
+        return [n for n, _, _ in self._out_files() if n != m]
+
+    def _main_file(self):
+'''),
+    Over('P216', 'j2.py', r'''                      + self._real_run_note()
+                      + f"MECHANICAL CHECK (run by code in headless Chrome; treat as evidence, and "
+''',
+         r'''                      + self._real_run_note()
+                      + (f"THE PAGE'S OTHER FILES (code): it ships with {json.dumps(side[:200])}. They are in your working directory, the "
+                         "output folder: read any an item needs with Read, Glob or Grep (read only) before you judge it.\n"
+                         if (side := self._page_files()) and self._audit_tools() else "")      # P216 (D715)
+                      + f"MECHANICAL CHECK (run by code in headless Chrome; treat as evidence, and "
+'''),
+    Over('P216', 'j2.py', r'''                      max_tokens=1600, images=[shot] if shot else None)
+        return r, mech, shot, measured, conds
+''',
+         r'''                      max_tokens=1600, images=[shot] if shot else None,
+                      **({'tools': t} if self._page_files() and (t := self._audit_tools()) else {}))      # P216 (D715)
+        return r, mech, shot, measured, conds
+''', supersedes=('P137',)),
+)
+# END P216_EDITS
+
+# BEGIN P217_EDITS
+P217_EDITS = (      # D716: browser steps can press a key, so a page's keys are checked by code, not by a browser in the sandbox (R-70)
+    Over('P217', 'j2_check.py', r'''STEP_ARGS = {"set": 2, "click": 1, "scroll-to": 1, "wait": 1, "expect-visible": 1, "expect-hidden": 1,''',
+         r'''KEY_NAMES = re.compile(r"[A-Za-z0-9]+")      # P217 (D716): one key, by the browser's own name for it (Space, Enter, ArrowLeft, F1, a)
+STEP_ARGS = {"set": 2, "click": 1, "scroll-to": 1, "wait": 1, "press": 1, "expect-visible": 1, "expect-hidden": 1,'''),
+    Over('P217', 'j2_check.py', r'''        return {"verb": verb, "sel": None, "arg": sec}
+''',
+         r'''        return {"verb": verb, "sel": None, "arg": sec}
+    if verb == "press":      # P217 (D716): a key pressed on the page (a game's or a shortcut's keys)
+        key = parts[1].strip() if len(parts) > 1 else ""
+        if not KEY_NAMES.fullmatch(key):
+            raise ValueError(f"step {step!r}: press takes one key by its name, e.g. Space, Enter, Escape, ArrowLeft, F1 or a letter")
+        return {"verb": verb, "sel": None, "arg": key}
+'''),
+    Over('P217', 'j2_check.py', r'''        elif v in ("set", "scroll-to"):
+            ops.append({"do": "scroll" if v == "scroll-to" else "set", "sel": sel, "val": arg})
+''',
+         r'''        elif v == "press":      # P217 (D716): like a click, the styles before it are read first
+            for s, prop in styled:
+                snaps[("style", s, prop)] = len(ops)
+                ops.append({"read": "style", "sel": s, "prop": prop})
+            ops.append({"do": "press", "key": arg})
+        elif v in ("set", "scroll-to"):
+            ops.append({"do": "scroll" if v == "scroll-to" else "set", "sel": sel, "val": arg})
+'''),
+    Over('P217', 'j2_check.py', r'''            if v in ("set", "click", "scroll-to", "wait"):
+                after = f"waiting {arg:g}s" if v == "wait" else {''',
+         r'''            if v in ("set", "click", "scroll-to", "wait", "press"):      # P217 (D716)
+                after = f"waiting {arg:g}s" if v == "wait" else f"pressing {arg}" if v == "press" else {'''),
+    Over('P217', 'j2_check.py', r'''      else if (o.read === 'count') r = {v: all.length};
+''',
+         r'''      else if (o.read === 'count') r = {v: all.length};
+      else if (o.do === 'press') { const sp = o.key === 'Space', k = sp ? ' ' : o.key,
+          c = sp ? 'Space' : /^[a-z]$/i.test(o.key) ? 'Key' + o.key.toUpperCase() : /^[0-9]$/.test(o.key) ? 'Digit' + o.key : o.key,
+          t = d.activeElement || d.body;
+        for (const ty of ['keydown', 'keyup']) t.dispatchEvent(new w.KeyboardEvent(ty, {key: k, code: c, bubbles: true, cancelable: true}));
+        r = {v: true}; await sleep(SETTLE); }
+'''),
+    Over('P217', 'templates/agent/atom_rules.md', r'''"expect-class <selector> <class>"; selectors only''',
+         r'''"expect-class <selector> <class>", "press <key>" (one key by its name, e.g. Space, Enter, Escape, ArrowLeft, F1 or a letter: a key pressed on the page, for a game's or a shortcut's keys; a browser can't start in your sandbox, so press keys with this step, never with a browser of your own); selectors only''', supersedes=('P197',)),
+    Over('P217', 'j2.py', r'''click), \"expect-class <selector> <class>\". Selectors:''',
+         r'''click), \"expect-class <selector> <class>\", \"press <key>\" (one key by its name, e.g. Space, Enter, Escape, "
+                  "ArrowLeft, F1 or a letter: a key pressed on the page; a browser can't start in the builder's sandbox, so keys are "
+                  "pressed with this step). Selectors:'''),
+)
+# END P217_EDITS
+
+# BEGIN P218_EDITS
+P218_EDITS = (      # D719: an answer that says finish ends the run; a fact Identity asked is not asked again by code (R-71, R-74)
+    Over('P218', 'j2.py', r'''                                          "drop_named", "usd", "confirm_usd", "usd_rate"))
+        confirmed = self._tbc(r.get("confirmed"), crit)
+''',
+         r'''                                          "drop_named", "usd", "confirm_usd", "usd_rate"))
+        elif str(r.get("decision") or "").lower() in ("ship", "stop"):      # P218 (D719, R-71): "we can stop here" to any question ends the run
+            decision = str(r["decision"]).lower()
+        confirmed = self._tbc(r.get("confirmed"), crit)
+'''),
+    Over('P218', 'j2.py', r'''        questions += [self._fact_question(x) for x in facts]
+        if questions and (facts or r.get("needs_requester")):
+''',
+         r'''        asked = {as_int(q.get("item")) for q in questions if q.get("item") is not None}      # P218 (D719, R-74): Identity asked it already
+        questions += [self._fact_question(x) for x in facts if self._no_at(x.get("item")) not in asked]
+        if questions and (facts or r.get("needs_requester")):
+'''),
+)
+# END P218_EDITS
+
+# BEGIN P219_EDITS
+P219_EDITS = (      # D720: a change asked during the run goes on the checklist once the work under way is done (R-75)
+    Over('P219', 'j2.py', r'''ASIDE_FMT = '{"say": str (to the Requester)}'
+''',
+         r'''ASIDE_FMT = ('{"say": str (to the Requester), "change": str|null (what they ask to change or add, in their own words; null for a question '
+             'or a remark)}')      # P219 (D720)
+'''),
+    Over('P219', 'j2.py', r'''"how far it is, from the context above and the run's state below, and say plainly what you do not know. Name a piece of work "
+              "by what it does, not by its id. If they ask the team to change something, say you passed it to the team and that every "
+              "agent reads it from its next step; never say it is already done. Ask nothing back unless you cannot understand them.")''',
+         r'''"how far it is, from the context above and the run's state below, and say plainly what you do not know. Name a piece of work "
+              "by what it does, not by its id. If they ask to change or add something, put it in change and say plainly that it goes on "
+              "the checklist and is built and checked as soon as the work under way is done; never say it is already done. Ask nothing "
+              "back unless you cannot understand them.")      # P219 (D720, R-75)'''),
+    Over('P219', 'j2.py', r'''            say = str((llm.extract_json(raw) or {}).get("say") or "").strip()
+            if not say:
+                raise ValueError("the reply was empty")
+''',
+         r'''            got = llm.extract_json(raw) or {}
+            say = str(got.get("say") or "").strip()
+            if not say:
+                raise ValueError("the reply was empty")
+            if change := str(got.get("change") or "").strip():      # P219 (D720, R-75): kept for the checklist once the work under way is done
+                self.aside_changes = [*self.__dict__.get("aside_changes", []), change]
+                self._event("identity", "aside_change", change[:200])
+'''),
+    Over('P219', 'j2.py', r'''        self.post("identity", (r.get("to_requester") or r.get("say") or self._ready_or_open())      # P165 (D644)
+''',
+         r'''        if changes := self.__dict__.pop("aside_changes", None):      # P219 (D720, R-75): what the Requester asked during the run, as a change request
+            change = "; ".join(changes)
+            self.feedback = change
+            self._reopen()
+            self.cycle_limit = self.cycle + MAX_CYCLES
+            return self._handoff("identity", kind="intake", change=change, mark=len(self.intake))
+        self.post("identity", (r.get("to_requester") or r.get("say") or self._ready_or_open())      # P165 (D644)
+'''),
+)
+# END P219_EDITS
+
+# BEGIN P220_EDITS
+P220_EDITS = (      # D721: a page check before the page exists could not run; it never fails on the other files (R-76)
+    Over('P220', 'j2.py', r'''                res = run_check(c, site_dir, mine, doc)
+                return {**res, "evidence": res["evidence"].replace("in the document",
+                                                                   f"in the sections it owns ({', '.join(owned)})")}
+            return run_check(c, site_dir, page, doc)
+''',
+         r'''                res = run_check(c, site_dir, mine, doc)
+                return {**res, "evidence": res["evidence"].replace("in the document",
+                                                                   f"in the sections it owns ({', '.join(owned)})")}
+            if folder and not doc and (m := self._main_file()) and not os.path.isfile(os.path.join(folder, m)):
+                # P220 (D721, R-76): no page yet (another workflow makes it): the folder's other files glued together are no page
+                return {"actual": None, "pass": None, "evidence": f"{m} is not in the folder yet, so this check of the page could not run"}
+            return run_check(c, site_dir, page, doc)
+'''),
+)
+# END P220_EDITS
+
+# BEGIN P221_EDITS
+P221_EDITS = (      # D722: the browser checks load a page's own files; a text count may name its file (R-77, R-78)
+    Over('P221', 'j2.py', r'''def run_check(c, site_dir, page, doc=False):
+    """{actual, pass, evidence} for one check against the built site (doc=True: page is a markdown document). Code
+    only."""
+    t, target, expect = c.get("type"), c.get("target"), c.get("expect")
+''',
+         r'''OWN_FILES = re.compile(r"""(?:src|href)\s*=\s*["'](?!#|[a-z][a-z0-9+.-]*:|//)[^"']+""", re.I)      # P221 (D722): a page that loads its own files
+
+
+def run_check(c, site_dir, page, doc=False):
+    """{actual, pass, evidence} for one check against the built site (doc=True: page is a markdown document). Code
+    only."""
+    t, target, expect = c.get("type"), c.get("target"), c.get("expect")
+    # P221 (D722, R-77): the browser checks open the page from a temporary file: one that loads its own scripts and styles gets a <base>
+    # naming its folder (as the render check has, with_base), or its code never runs there
+    live = with_base(page, site_dir) if not doc and site_dir and os.path.isdir(site_dir) and OWN_FILES.search(page or "") else page
+'''),
+    Over('P221', 'j2.py', r'''            return j2_check.run_steps(target if isinstance(target, list) else [], lambda ops: j2_check.behavior(page, ops))
+''',
+         r'''            return j2_check.run_steps(target if isinstance(target, list) else [], lambda ops: j2_check.behavior(live, ops))
+'''),
+    Over('P221', 'j2.py', r'''                got = j2_check.rendered_count(page, str(target))
+''',
+         r'''                got = j2_check.rendered_count(live, str(target))
+'''),
+    Over('P221', 'j2.py', r'''            r, want = j2_check.tap_targets(page, str(target), as_int(expect, j2_check.TAP_MIN)), as_int(expect, j2_check.TAP_MIN)
+''',
+         r'''            r, want = j2_check.tap_targets(live, str(target), as_int(expect, j2_check.TAP_MIN)), as_int(expect, j2_check.TAP_MIN)
+'''),
+    Over('P221', 'j2.py', r'''            # the markup only: CSS and JS that name the id or class aren't the element ('#continue-prompt' counted 3)
+            text = re.sub(r"(<(script|style)\b[^>]*>).*?(</\2\s*>)", r"\1\3", text, flags=re.S | re.I)
+            n = text.count(str(target).lstrip("#."))
+            return {"actual": n, "pass": n == as_int(expect, -1),
+                    "evidence": f"{target!r} found {n} time(s) in {c.get('file') or PAGE_FILE} (in the markup, not "
+                                f"CSS/JS), expected {expect}"}
+''',
+         r'''            # the markup only: CSS and JS that name the id or class aren't the element ('#continue-prompt' counted 3)
+            page_file = not str(c.get("file") or PAGE_FILE).lower().endswith((".js", ".mjs", ".css", ".json", ".md", ".txt", ".py"))
+            if page_file:      # P221 (D722): a script, style or text file the check names is counted whole
+                text = re.sub(r"(<(script|style)\b[^>]*>).*?(</\2\s*>)", r"\1\3", text, flags=re.S | re.I)
+            n = text.count(str(target).lstrip("#.") if page_file else str(target))
+            return {"actual": n, "pass": n == as_int(expect, -1),
+                    "evidence": f"{target!r} found {n} time(s) in {c.get('file') or PAGE_FILE}"
+                                + (" (in the markup, not CSS/JS)" if page_file else "") + f", expected {expect}"}
+''', supersedes=('P137',)),
+    Over('P221', 'j2.py', r'''    "grep-count": "target is the text to look for, such as a section id; expect is the exact count, a number of 0 or more",
+''',
+         r'''    "grep-count": "target is the text to look for, such as a section id; expect is the exact count, a number of 0 or more; file "
+                  "(optional): the file to count in, a path inside the output folder, when it is not the page (code in a script file "
+                  "of its own, a guide)",      # P221 (D722, R-78)
+'''),
+    Over('P221', 'j2.py', r'''        out = {c: {k: x[k] for k in ("type", "target", "expect") if k in x} for c, x in zip(crit, raw)
+''',
+         r'''        out = {c: {k: x[k] for k in ("type", "target", "expect", "file") if k in x} for c, x in zip(crit, raw)      # P221 (D722): file, for a count
+'''),
+    Over('P221', 'j2_check.py', r'''def behavior(html, ops):
+    """Driver for behaviour steps: runs the ops in headless Chrome (1280px frame, virtual time, so waits are fast and
+    timers still fire) and returns {available, results}."""
+''',
+         r'''# P221 (D722, R-77): headless Chrome under a virtual-time budget runs one animation frame, so a page that draws or updates its
+# labels in requestAnimationFrame (a game, an animation) looked frozen to the steps; in the driver's copy only, frames run on a 16 ms timer
+RAF_SHIM = ("<script>window.requestAnimationFrame=function(cb){return setTimeout(function(){cb(performance.now())},16)};"
+            "window.cancelAnimationFrame=function(id){clearTimeout(id)};</script>")
+
+
+def with_raf_shim(html):
+    m = re.search(r"<head\b[^>]*>", html or "", re.I)
+    return html[:m.end()] + RAF_SHIM + html[m.end():] if m else RAF_SHIM + (html or "")
+
+
+def behavior(html, ops):
+    """Driver for behaviour steps: runs the ops in headless Chrome (1280px frame, virtual time, so waits are fast and
+    timers still fire) and returns {available, results}."""
+    html = with_raf_shim(html)      # P221 (D722)
+'''),
+)
+# END P221_EDITS
+
+# BEGIN P222_EDITS
+P222_EDITS = (      # D723: a budget stop after the owner's send or read yes is asked, not a crash (R-79)
+    Over('P222', 'j2.py', r'''        elif p and p["handoff"].get("send_approval"):      # P69 (D488)
+            self._send_answer(p["handoff"], p["questions"][0], last_user)
+        elif p and p["handoff"].get(READ_APPROVAL) is not None:      # P80 (D502)
+            self._read_answer(p["handoff"], p["questions"][0], last_user)
+''',
+         r'''        elif p and (p["handoff"].get("send_approval") or p["handoff"].get(READ_APPROVAL) is not None):      # P69 (D488), P80 (D502)
+            try:      # P222 (D723, R-79): the yes runs the real run and Audit's reading of it; a budget stop there is asked, as in a turn
+                (self._send_answer if p["handoff"].get("send_approval") else self._read_answer)(p["handoff"], p["questions"][0], last_user)
+            except llm.BudgetReached as e:
+                self._budget_stop(e)
+''', supersedes=('P80',)),
+)
+# END P222_EDITS
+
 TEMPLATE_EDITS = (      # D628: Adaptation writes a template for every workflow; code lints it and the judge asks TP1 and TP2 (P152)
     Over("P152", "j2_realization.py", r'''from . import j2_types
 from . import llm
@@ -16278,7 +16599,7 @@ P196_EDITS = (      # D683: "opened this run" cannot run when the builders were 
 # END P196_EDITS
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
     "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",
@@ -16323,6 +16644,14 @@ PATCH_NOTES = {
     "P162": "(D641) a real run and its dry run get their own time limit, `real_run_timeout(rr)`: the plan's `real_run.timeout` (seconds), else J2_REAL_RUN_TIMEOUT, else 3600; no longer the AI call's `builder_timeout()` (600). The planner is told (REAL_RUN_TIME_RULE)",
     "P161": "(D640) a real run's `folder` may be the team's working folder (J2_WORK_FOLDER) or a new folder inside it: `real_run_problems` no longer refuses it as not an existing folder, `make_work_folder` makes it, empty, before the real run and the dry run, the planner's rules name the folder (`work_folder_rule`), and a refusal names it too (`work_folder_hint`)",
     "P160": "(D637) `sandbox_settings`, the sandbox of a test rerun, sets `network.allowLocalBinding: true`: a test may open a server on this computer (a stand-in for the service the built client calls, on 127.0.0.1). `allowedDomains` stays empty, so the network beyond this computer stays closed",
+    "P222": "(D723) the Requester's answer to the send or read question is taken inside the budget stop, as a turn is: a budget reached while the real run is judged asks to raise the budget, instead of ending the run.",
+    "P221": "(D722; prompt-changing per D249: the grep-count target rule names file) the browser checks load a page that links its own scripts and styles with a <base> naming its folder; a grep-count may name the file it counts in, counted whole when it is not a page.",
+    "P220": "(D721) a check of a page output's page, run before the page file exists, could not run (pass null) instead of failing on the folder's other files.",
+    "P219": "(D720; prompt-changing per D249: the aside reply names a change) a change the Requester asks for during the run is kept and, once the work under way is done, goes through the change request (J2.a: the checklist, then the build and Audit).",
+    "P218": "(D719) the Requester's answer to any question may finish the run (decision ship or stop); a fact question Identity asked is not added again by code.",
+    "P217": "(D716; prompt-changing per D249: the step grammar names press) behaviour steps can press a key on the page (press Space, press ArrowLeft).",
+    "P216": "(D715; prompt-changing per D249 for a page that ships other files: Audit is told of them) a page's fact checks also read its folder's other text files, and Audit reads them with read-only tools.",
+    "P215": "(D725) the aside's scripted reply is a callable: a real model call refused the plain string, so Identity never answered a message written during a run; and a failed answer is said by Identity in the owner's chat.",
     "P214": "(D709; prompt-changing per D249: Adaptation's task names the last real run planned) a new real_run keeps the settings and secret files the program still reads.",
     "P213": "(D706; prompt-changing per D249: Adaptation's fix task names the folder) Audit's and Adaptation's read-only tools also reach the newest dry_run/<wid>/work folder.",
     "P212": "(D705) the limit question never offers a raise of 0 or less; in dollar mode keep going names the dollars left.",

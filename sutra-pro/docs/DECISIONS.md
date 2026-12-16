@@ -5384,3 +5384,60 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Rejected: reverting D694; a check on the old run's status (Continue also applies to a run that ended `done` with a step that did not finish).
 - Tests: `tests/orchestrator/test_tasks.py` (a follow-up has no `resume`, Continue writes `resume: true`), `tests/e2e/test_scenario_followup.py` (the two that failed), the golden `task.json` tests unchanged.
 - Diagram: band DEPARTMENT RUNTIME; label "only the owner's Continue resumes a run; a follow-up is a follow-up again (D714)".
+
+## D724 — All projects lists the newest project first, and the sidebar shows every project (no 30-row cap) (R-65)
+- Date: 2026-12-16
+- Sources: the owner, 2026-12-16: a new project (lantern Drift) could not be found by scrolling the sidebar; only Find a project found it.
+- Problem: the server lists projects in chart order, oldest first, and each sidebar group showed at most 30 rows, then "See all N in Work". With 55 projects the newest was row 55, never drawn.
+- Decided: the All projects group lists its projects newest first (the server's order reversed; the owner's own sections keep the order they set by dragging), and every row is drawn: the sidebar scrolls. The "See all N in Work" link and its style are removed.
+
+## D725 — The aside's scripted reply is a callable, so Identity answers a message written during a run (P215, R-66; fixes D698)
+- Date: 2026-12-16
+- Problem: D698's quick answer to a message the owner writes while the team works never reached the owner: its scripted reply (ASIDE_MOCK) was a plain string, and a real model call (CompletionRequest.scripted) requires a callable, so every real call failed at once with a ValidationError and the chat said "Asha could not answer just now" (Lantern Drift run b3dd, 17:18). The D698 tests replaced the call itself, so they never built a request.
+- Problem 2 (R-67): when the answer fails, the notice was a system line, and the owner's chat shows only Identity's lines to the owner (the projector files system lines in the run's own log), so the owner saw nothing at all.
+- Decided (P215): ASIDE_MOCK is a callable, like every other scripted reply. A failed answer is said by Identity to the owner ("I couldn't answer just now. Your message went to the team, and everyone reads it at their next step."), so it shows in the owner's chat. The new test runs the aside through llm.ask in mock mode without replacing the call, and fails on the old string.
+
+## D715 — A page that ships other files is judged with them: its fact checks read them, and Audit reads them (P216, R-68, R-69)
+- Date: 2026-12-16
+- Problem: Lantern Drift (run b3dd) was a page output (index.html) that ships game.js, tests/run.js and HANDOFF.md. Its fact checks and the exact-facts condition read only index.html, so "node tests/run.js", which HANDOFF.md holds, was reported missing (two wasted builder attempts and a warning). Audit was sent index.html alone, with no read tools (those were given to folder outputs only), so 16 of 26 items were BLOCKED_BY_EVIDENCE and the team paid for extra verification workflows.
+- Decided (P216, prompt-changing per D249 only for a page that ships other files): a facts-present check and the facts-present-all condition of a page also read the text of the folder's other text files (pages are still read through the page scan; dot folders skipped). Audit of such a page gets the read-only tools (Read, Glob, Grep) it has for a folder, and its prompt names the other files.
+
+## D716 — Behaviour steps can press a key, so a page's keys are checked by code (P217, R-70)
+- Date: 2026-12-16
+- Problem: behaviour steps could set, click, scroll and wait, but not press a key. Lantern Drift's checks needed Space, the arrows, P and M, so the planner wrote its own headless-Chrome script, which cannot start in the builder's sandbox ("Failed to create socket directory"); the verification workflow was blocked and the one after it never ran.
+- Decided (P217, prompt-changing per D249: the step grammar names it): a step "press <key>" takes one key by the browser's own name (Space, Enter, Escape, ArrowLeft, F1, a letter); code's browser sends keydown and keyup to the focused element (bubbling to the document). The agents' step grammar names it and says a browser cannot start in the builder's sandbox. Which keys a page needs is the planner's call; code adds no list of pages or keys.
+
+## D717 — A run stopped at its budget says so on the project page (R-64)
+- Date: 2026-12-16
+- Problem: a run that used its whole budget, after its work and its real run were done (Pulse run 0531), was shown as stopped or cancelled, as if the work had failed.
+- Decided: the project page's line for a stopped run whose outcome is "Stopped: budget reached" reads "The team used its whole budget and stopped. Continue from where it stopped to give it more." Other stops read as before.
+
+## D718 — A stopped run and a page output deliver their files to the project folder (R-72)
+- Date: 2026-12-16
+- Problem: Lantern Drift (run b3dd) was stopped by the owner once the game worked, and the project folder (edit access) stayed empty. Two rules of D428 blocked it: only a run that ended done or done_with_open_items got the export step, and a page output's files (`out/`) were Sutra's records, so a page never reached the folder at all, finished or not.
+- Decided: a stopped run gets the export step alone (never the agent views, the catalog or a node's hand-off), and it runs even though the process was asked to stop; a crashed run still gets nothing. A page output delivers every file of its output folder `out/` (the page, its code, tests and guide; dot folders left out) to the top of the project folder. The manifest rule is unchanged: a file Sutra did not write, or one the owner changed, is never overwritten.
+
+## D719 — An answer that says finish ends the run, and a fact is asked once (P218, R-71, R-74)
+- Date: 2026-12-16
+- Problem: in run b3dd the owner answered a fact question with "we can stop here". Identity's reply carried decision "ship", but code read a decision only after the budget question, so Audit ran a closing audit ($1.59) and Identity asked again. Each question list also asked Audit's missing facts twice: once in Identity's words, once more by code.
+- Decided (P218): Identity's decision "ship" or "stop" in the answer to any question finishes the run as the budget question's does. Code adds a fact question only for a checklist item Identity did not already ask about.
+
+## D720 — A change asked during the run goes on the checklist (P219, R-75)
+- Date: 2026-12-16
+- Problem: in Lantern Drift run 7789 the owner asked during the run to add difficulty levels. Identity's aside reply passed the words to the team, but the checklist never changed: no workflow had to build it and Audit never checked it. A change asked after the run goes through J2.a and gets its own checklist items; one asked during the run did not.
+- Decided (P219, prompt-changing per D249 for the aside reply): the aside reply names a change in `change` (null for a question or a remark), and says plainly that it goes on the checklist once the work under way is done. The run keeps it; when the work under way is done (`_goal_done`), instead of ending, it hands the kept changes to J2.a as a change request, the same path as a change asked after the run; Identity's J2.a reply tells the owner in its own words (code writes no line). Whether a message asks for a change is Identity's judgment, never a list of words. Kept in memory: a run restarted before its work is done loses them (the words are still in the chat).
+
+## D721 — A check of a page before the page exists could not run; it never fails on the other files (P220, R-76)
+- Date: 2026-12-16
+- Problem: in Gate Keeper run 17f7, W-4 built game.js and its tests; index.html was another workflow's and not there yet. With no main file, code read the folder's other files glued together (game.js, the plan's notes) as the page, and "the page parses" failed on tags inside JavaScript strings. W-4's builder was sent back once for a page it does not make.
+- Decided (P220): while a page output's main file is not in the folder, a check of the page (any check other than the file and test checks of the folder) could not run (pass null, "not in the folder yet"), which is never a failed attempt. Once the page exists, it is checked as before.
+
+## D722 — Code's browser checks see a page as a browser does, and a text count may name its file (P221, R-77, R-78)
+- Date: 2026-12-16
+- Problem: in Gate Keeper run 17f7 Audit read the code and passed most items, but code's item checks blocked 11 of 20, and the owner then played the game and it worked. Three causes. The browser checks (key and click steps, rendered counts, tap sizes) opened index.html alone in a temporary folder, so game.js and style.css never loaded: the keys did nothing and the buttons measured 21px. Headless Chrome under a virtual-time budget runs one animation frame, so labels a page updates in requestAnimationFrame never changed. And a text count (grep-count) looked only in the page's markup, while the item named code in game.js, with no way for the check to say so.
+- Decided (P221, prompt-changing per D249: grep-count's target rule names file): a page that loads its own scripts or styles is given a <base> naming its folder for those checks (the render check's with_base); in the behaviour driver's copy only, animation frames run on a 16 ms timer; a grep-count may name `file`, the file it counts in (a script, style or text file is counted whole), and an item check keeps it. Which file to count in is the check writer's choice; code names none.
+
+## D723 — A budget stop after the owner's send or read yes is asked, not a crash (P222, R-79)
+- Date: 2026-12-16
+- Problem: in Pulse Lite run j2-20261216-094029-0531 the owner said yes to the send. Code ran the real run (exit 0, and Kaivan got the DM), and then Audit's reading of it was refused by the budget ($1.50 left, $1.68 needed). The answer to the send question is handled before the turn loop, outside its budget catch, so the run ended "Stopped: BudgetReached: ..." with no question. Items 17 and 18 were never judged, and the run looked like a failure.
+- Decided (P222): the answer to the send or read question is handled inside the same budget catch as a turn. A budget stop there asks the owner to raise the budget and keep going, as anywhere else; after a raise, the kept unjudged real run is judged (P51).

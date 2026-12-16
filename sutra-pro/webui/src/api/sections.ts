@@ -223,7 +223,8 @@ export interface GroupedProjects<P> {
 }
 
 /** Pure: the old sidebar's group() (sections_store.js): each section in order with the sidebar's projects its `teams`
- *  holds, in the sidebar's own order (a project sits in the first section that lists it), then every other project. A
+ *  holds, in the sidebar's own order (a project sits in the first section that lists it), then every other project,
+ *  newest first (D724: a new project was the last of 55 rows, past the group's ROW_CAP, so the owner could not find it). A
  *  team the sidebar does not show is left out of the groups and stays in the document. */
 export function groupProjects<P extends { id: string }>(doc: SectionsDoc, projects: P[]): GroupedProjects<P> {
   const first = new Map<string, P>()
@@ -241,7 +242,7 @@ export function groupProjects<P extends { id: string }>(doc: SectionsDoc, projec
     sections: groups.filter((g) => !g.section.archived),
     archivedSections: groups.filter((g) => g.section.archived),
     archivedProjects: shown.filter((p) => own.has(p.id)),
-    rest: shown.filter((p) => !placed.has(p.id)),
+    rest: shown.filter((p) => !placed.has(p.id)).reverse(),      // D724: newest first (the server lists them in the order they were made)
   }
 }
 

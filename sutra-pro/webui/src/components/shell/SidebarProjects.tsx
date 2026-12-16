@@ -42,8 +42,6 @@ type Finish = 'enter' | 'escape' | 'blur'
 /** The groups that are not one of the owner's sections. */
 const ALL = 'all'
 const ARCHIVED = 'archived'
-/** The sidebar is navigation, not a paged list: a group shows at most this many rows, then a link to Work. */
-export const ROW_CAP = 30
 /** What a dragged project row carries: its team id. */
 const DRAG_TYPE = 'application/x-sutra-project'
 
@@ -614,16 +612,6 @@ function GroupHead({
   )
 }
 
-/** "See all N in Work": a group shows at most ROW_CAP rows; the rest are in Work. */
-function MoreInWork({ total }: { total: number }): ReactElement | null {
-  if (total <= ROW_CAP) return null
-  return (
-    <NavLink to="/work" className="sb-more-work">
-      See all {total} in Work
-    </NavLink>
-  )
-}
-
 /** The cross-org results: teams and divisions found by name, purpose or a task's words, then the chat hits — the part the
  *  sidebar list cannot show because those projects are not in the sidebar (team_find.js html()). */
 function OrgFindPanel({
@@ -721,7 +709,7 @@ interface RowProps {
 function Rows({ teams, ...row }: { teams: TeamRow[] } & RowProps): ReactElement {
   return (
     <div className="sidebar-projects">
-      {teams.slice(0, ROW_CAP).map((t) =>
+      {teams.map((t) =>      // D724: every row; the sidebar scrolls (a cap hid the newest of 55)
         row.renamingTeam === t.id ? (
           <div className="projrow projrow-renaming" key={t.id}>
             <StatusDot tone={t.tone} word={t.word} still={t.quietS !== undefined} />
@@ -742,7 +730,6 @@ function Rows({ teams, ...row }: { teams: TeamRow[] } & RowProps): ReactElement 
           </div>
         ),
       )}
-      <MoreInWork total={teams.length} />
     </div>
   )
 }

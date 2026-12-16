@@ -46,6 +46,7 @@ describe('phase(): one plain sentence for where the run is', () => {
     ['crashed', { status: 'waiting', outcome: 'Crashed: boom' }, 'Something went wrong. You can start over.'],
     ['an error', { status: 'waiting', error: 'The process is gone' }, 'Something went wrong. You can start over.'],
     ['stopped by the owner', { status: 'waiting', outcome: 'Stopped by the requester' }, 'The team stopped here. You can start over.'],
+    ['D717: stopped at the budget', { status: 'waiting', outcome: 'Stopped: budget reached, $28.45 of $29.95.' }, 'The team used its whole budget and stopped. Continue from where it stopped to give it more.'],
     ['nothing running, not saved', { status: 'waiting', step: 1 }, 'Waiting for your message'],
     ['a saved run', { status: 'saved', saved: 'j2-1' }, 'Saved project'],
   ])('%s', (_name, over, words) => {
