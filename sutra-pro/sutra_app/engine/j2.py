@@ -8288,7 +8288,7 @@ class J2Run:
         if os.getenv("J2_MILESTONE_EMAILS", "0") != "1" and first.get("email_updates") is not True:
             return
         kind = self.stage_kind or self.output
-        tag = j2_types.info(kind)["label"] if is_page(kind) else None
+        tag = j2_types.info(kind)["label"] if kind else None      # P225 (D728): any type's milestone, not only a page's
         if not tag or any(x["goal"] == tag for x in self.milestone_log):
             return
         cost = RATES_DEED().get("send_email", 0)
@@ -9101,11 +9101,9 @@ class J2Run:
         return (self.out or {}).get("noun") or "work"
 
     def _requester_noun(self, text):
-        """A document run's Requester reads "document", never "site" or "website"."""
-        if not self.doc or self._page_word():      # a page was asked for as well: it is named as one
-            return text
-        return re.sub(r"\b(?:web)?site(s?)\b", lambda m: ("Document" if m.group(0)[0].isupper() else "document")
-                      + m.group(1), str(text), flags=re.I)
+        """P225 (D728): the model's words as it wrote them. Code rewrote "site" to "document" in a document run's messages, a word
+        swap by code in the model's text; the model is told what it builds (its type's noun) and names it."""
+        return text
 
     def _fact_question(self, x):
         """Identity's question for a fact only the Requester knows (an Audit finding's needs_requester_fact), in the
@@ -9115,8 +9113,7 @@ class J2Run:
         text = crit[as_int(x.get("item")) - 1] if n else None
         ask = requester_words(x["needs_requester_fact"], src).rstrip(" .") or \
             (f"The detail needed for {short(text)}" if text else "The detail this needs")
-        if self.doc and NUMBER_ASK.search(ask) and not re.search(r"over what time|window", ask, re.I):
-            ask += ", and over what time it is measured (for example per week or per term)"   # one question, P8
+        # P225 (D728): the question is Audit's, as it wrote it; code no longer appends a time-window clause
         return {"question": ask + (f" (checklist item {n}: {short(text)})" if n else "")
                 + ". If you can't give it yet, say so and it's marked to be confirmed.", "options": [], "kind": "fact",
                 **({"item": n} if n else {})}
@@ -11415,7 +11412,7 @@ class J2Run:
             wfs.append({"name": f"{'Scaffold and item' if first else 'Build item'} {i}", "kind": "build",
                         **({"sections": self._item_sections(c)} if self.doc and self._item_sections(c) else {}),
                         "goal_gap": c,
-                        "parts": [item_kind(c, self.goal)], "covers": [self._no(c)], "outputs": [PAGE_FILE],
+                        "parts": [item_kind(c, self.goal)], "covers": [self._no(c)], "outputs": [self.out.get("file") or PAGE_FILE],      # P225 (D728)
                         "completion_check": c})
         wfs = with_atoms(wfs, self.out.get("mock_atom"))
         say = f"@Priority The cheapest done-when items that fit the {self.budget - self.spent} left: " + \

@@ -3370,5 +3370,10 @@
   "id": "D727",
   "label": "the check says whether a count is in the page's markup only (D727)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D728",
+  "label": "website and document leftovers removed: fallback, milestone, word rewrites (D728)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]
