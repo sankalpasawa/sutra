@@ -3365,5 +3365,10 @@
   "id": "D726",
   "label": "a count in any file but a page counts the whole file (D726)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D727",
+  "label": "the check says whether a count is in the page's markup only (D727)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

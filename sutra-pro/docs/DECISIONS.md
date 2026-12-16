@@ -5446,3 +5446,8 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Date: 2026-12-16
 - Problem: D722 let a grep-count name its file and counted the file whole for a list of types (.js, .mjs, .css, .json, .md, .txt, .py). Any other type (.ts, .yaml, .go) was counted as page markup, with its script and style blocks taken out, so code there could be missed. The owner asked that nothing be a fixed list.
 - Decided (P223): only a page (.html, .htm) is counted as markup; every other file is counted whole, whatever its type.
+
+## D727 — The check says whether a count is in the page's markup only; code reads no file type (P224, amends D726)
+- Date: 2026-12-16
+- Problem: D726 still had code decide that an .html or .htm file is a page, counted in its markup only. The owner: Sutra carried the J2 prototype's hard-coding for websites and PRD/LLD/HLD documents, and nothing should be hard-coded.
+- Decided (P224, prompt-changing per D249: the grep-count target rule names markup): a grep-count may say `markup: true`, which counts only in the page's own markup, leaving out its scripts' and styles' text. Otherwise the whole file is counted. The check writer decides, and the item check keeps the field. A check written before this, with no field, counts the whole file.
