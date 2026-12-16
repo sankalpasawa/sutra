@@ -16450,6 +16450,9 @@ class J2Run:
                 res = run_check(c, site_dir, mine, doc)
                 return {**res, "evidence": res["evidence"].replace("in the document",
                                                                    f"in the sections it owns ({', '.join(owned)})")}
+            if folder and not doc and (m := self._main_file()) and not os.path.isfile(os.path.join(folder, m)):
+                # P220 (D721, R-76): no page yet (another workflow makes it): the folder's other files glued together are no page
+                return {"actual": None, "pass": None, "evidence": f"{m} is not in the folder yet, so this check of the page could not run"}
             return run_check(c, site_dir, page, doc)
         # A build must keep every section its workflow owns, present and not empty, whatever its atoms check
         # (runs/j2-20261111-191311: W-3 owned Problem, Users and Goals, checked only Problem and dropped the other two).
