@@ -3170,5 +3170,10 @@
   "id": "D686",
   "label": "on Windows the app installs Claude Code with PowerShell; a stuck sandbox setup says what to do (D686)",
   "anchor": "band:CONNECTOR LAYER"
+ },
+ {
+  "id": "D687",
+  "label": "every Windows sandbox launch asks loopback open, as the setup installs it (D687)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

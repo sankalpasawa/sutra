@@ -190,7 +190,7 @@ def test_the_windows_launch_writes_the_settings_for_windows(tmp_path, profile):
     assert fs["allowRead"][:2] == [r"C:\runs\out", r"C:\work"]
     assert r"C:\app\winwrap.py" in fs["allowRead"] and launch.cleanup[0] in fs["allowRead"]
     assert sys.base_prefix in fs["allowRead"] and sys.prefix in fs["allowRead"]      # the Python that runs the wrapper can be read
-    assert json.loads(conf.read_text())["network"] == {"allowedDomains": ["api.example.com"], "deniedDomains": []}
+    assert json.loads(conf.read_text())["network"] == {"allowedDomains": ["api.example.com"], "deniedDomains": [], "allowLocalBinding": True}      # D687
 
 
 def test_a_policy_without_a_home_deny_gets_no_extra_reads_and_posix_denials_go(profile):
@@ -861,3 +861,13 @@ def test_a_setup_that_runs_for_minutes_says_what_to_do_not_setting_up():
     release.set()
     setup.wait(5)
     assert setup.snapshot()["phase"] == "done"
+
+
+def test_every_windows_launch_asks_loopback_open_whatever_its_own_settings_say():
+    """D687: the setup installs loopback open (D680) and srt refuses a launch that says otherwise, so a real run, a package install and the CI check (which
+    never said it) all get `allowLocalBinding: true` from the one place every Windows launch passes. The hosts a launch may reach are untouched."""
+    for network in ({"allowedDomains": ["example.org"], "deniedDomains": []}, {"allowedDomains": [], "deniedDomains": [], "allowLocalBinding": False}, None):
+        settings = {"filesystem": {"denyRead": [], "allowRead": [], "allowWrite": ["C:\\w"], "denyWrite": []}, **({"network": network} if network is not None else {})}
+        got = winsandbox.translate_policy(settings)["network"]
+        assert got["allowLocalBinding"] is True
+        assert got.get("allowedDomains", []) == (network or {}).get("allowedDomains", [])

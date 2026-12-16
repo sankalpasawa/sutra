@@ -340,7 +340,11 @@ def translate_policy(settings: Mapping[str, Any], *, reads: Iterable[str] = (), 
     is made of what is inside it (`deny_roots`, `home` is the profile folder: the user's own unless a test names one).
     D681: with `home_guarded` (srt's own profile grant is current: `profile_guarded`) the denial of `~` is left out. The sandbox account is a
     user of its own, which reads nothing of the profile but the tool folders `windows-install` granted, and srt keeps the secret folders out of
-    those; denying `~` again made srt-win walk the whole profile on every launch (minutes on a real profile)."""
+    those; denying `~` again made srt-win walk the whole profile on every launch (minutes on a real profile).
+    D687: `network.allowLocalBinding` is true in EVERY Windows launch. The setup installs the network rules with loopback open (D680) and srt refuses a launch whose
+    setting differs from what is installed, so a real run or a package install that said closed was refused ("WFP filters ... do not match network.allowLocalBinding"),
+    as was the CI check. Only a test rerun said open (D637). Everything beyond this computer stays closed; what changes is that a program in the sandbox may now
+    reach a server on 127.0.0.1, as a test rerun already could."""
     fs = dict(settings.get("filesystem") or {})
     fs["denyWrite"] = [p for p in fs.get("denyWrite") or [] if not _posix_only(str(p))]
     if home_guarded and fs.get("denyRead"):
@@ -351,7 +355,7 @@ def translate_policy(settings: Mapping[str, Any], *, reads: Iterable[str] = (), 
         fs["allowRead"] = list(dict.fromkeys([*(fs.get("allowRead") or []), *reads]))
     if fs.get("denyRead"):
         fs["denyRead"] = deny_roots(fs["denyRead"], home)
-    return {**settings, "filesystem": fs}
+    return {**settings, "network": {**(settings.get("network") or {}), "allowLocalBinding": True}, "filesystem": fs}
 
 
 def windows_launch(prefix: list[str], conf: str, run: list[str], extra: Optional[Mapping[str, str]], *, cwd: str, scratch: str,
