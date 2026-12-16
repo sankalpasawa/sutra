@@ -3280,5 +3280,10 @@
   "id": "D711",
   "label": "on Windows the app installs Claude Code with PowerShell; a stuck sandbox setup says what to do (D711)",
   "anchor": "band:CONNECTOR LAYER"
+ },
+ {
+  "id": "D709",
+  "label": "a new real run keeps the settings and secret files of the last one (D709)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

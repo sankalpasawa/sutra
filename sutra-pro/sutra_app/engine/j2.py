@@ -10179,6 +10179,12 @@ class J2Run:
                      + (f" The last dry run's folder is readable the same way: {d} (what the program wrote on the real data: its "
                         "run record, logs and state). When a dry run failed, read what it recorded before you propose a fix."
                         if (d := self._last_dry_run()) else ""))      # P213 (D706)
+        if last := self._last_real_run():      # P214 (D709)
+            rr = last["real_run"]
+            task += (f"\nTHE LAST REAL RUN PLANNED ({last['id']}): command {json.dumps(rr.get('command'))}, settings "
+                     f"{json.dumps(rr.get('settings') or {})}, secret_files {json.dumps(rr.get('secret_files') or {})}. "
+                     "A real_run you propose replaces it whole: carry over every setting and secret file the program still reads, "
+                     "or its sandbox refuses them.")
         r = self.call("adaptation", fmt, task, mock, **({"max_tokens": 8000} if real or changing else {}),
                       **({"tools": reads} if reads else {}))
         if str(r.get("act", "")).upper() == "POLICY_QUESTION" and str(r.get("about") or "").lower() not in ("budget", "charter"):
@@ -14776,6 +14782,10 @@ class J2Run:
         base = os.path.join(self.dir, "dry_run")
         runs = [w for d in (os.listdir(base) if os.path.isdir(base) else []) if os.path.isdir(w := os.path.join(base, d, "work"))]
         return max(runs, key=os.path.getmtime) if runs else None
+
+    def _last_real_run(self):
+        "P214 (D709): the newest registered workflow that plans a real_run, else None. Run 0531's fix round planned a new real run without the secret_files the last one had, so the sandbox refused the key files and the dry run failed (R-63)."
+        return next((w for w in reversed(self.workflows) if isinstance(w.get("real_run"), dict)), None)
 
     def _audit_text(self, doc, crit, rest=0):
         """P58 (D476): the end of Audit's prompt. A text within SITE_LIMIT is returned as it is and nothing else
