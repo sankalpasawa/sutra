@@ -5482,3 +5482,16 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Problem: hard-coding audit rows 12 to 15 and 17. Code split outputs into a page and a PRD. A non-page stage was priced on the PRD card (row 12). A document charter's facts were never checked against the brief (row 13). A follow-up run was seeded only with site/, artifacts/ and .md/.docx files, so an agent's folder or a page's out/ never reached it (row 14). The export branched on the form names page, agent and notes (row 15). A folder's build text was parsed as HTML for its conditions (row 17).
 - Decided (P229 for the engine; host files edited directly): a stage is priced on its own type's card, its essentials, else its sections. Every charter's facts are checked against the brief and answers. A folder's build is read as text. The export asks the form's data whether its output is a folder (types.json `output`), and ships a page's out/ when the row's file is in the page folder. A follow-up seed also takes the earlier run's deliverables, the same list the export ships.
 - Test: tests/engine/test_hardcoding_h2_d732.py.
+
+## D733 — The document note, the charter's names and the user-facing guess carry no website words (P230)
+- Date: 2026-12-16
+- Problem: hard-coding audit H3, rows 20, 25 and 31. Code told a document's agents "the department writes a markdown document, not a website". A document run overwrote Identity's business_type with the type name and named the product "Document". "your site", "your website", "your shop", "your store" and "your business" marked a message to the agents as meant for the Requester.
+- Decided (P230, prompt-changing per D249: the document note): the note names the type and its form's own description (types.json `about`). Identity's site_name and business_type are kept; code fills only a missing one, from the type. The user-facing guess keeps the Requester's own markers (@Requester, thanks, would you like, your brief) and drops the website nouns.
+- Not changed: folder outputs still get no such note; their forms carry their own texts.
+
+## D734 — Plan wording, the size warning and the rubric label carry no site or document words (P231)
+- Date: 2026-12-16
+- Problem: hard-coding audit H4, rows 19, 23 and 24. The realization plan rule said "index.html when it builds part of the site" for any page type. Every build over 60 KB got a "single-page rule" warning, website builder guidance. A failing rubric item of any non-page type was listed as "document rubric".
+- Decided (P231, prompt-changing per D249: the realization outputs rule): the rule names the type's own entry file and noun. The fixed 60 KB warning is gone; Audit's own reading limit still warns. A non-page rubric line says "rubric".
+- Not done, on purpose: rows 8 (the plan format text patched by string replace per form) and 9 (the builder without tools writes HTML sections). Both work today, the app runs builders with tools, and rewriting them would change every plan prompt for no change in what runs.
+- Test: tests/engine/test_hardcoding_h3_h4_d733.py.
