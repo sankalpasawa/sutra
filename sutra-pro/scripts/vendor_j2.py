@@ -15910,6 +15910,38 @@ P224_EDITS = (      # D727: the check says whether a count is in the page's mark
 )
 # END P224_EDITS
 
+# BEGIN P225_EDITS
+P225_EDITS = (      # D728: website and document leftovers removed (audit rows 11, 16, 21, 22)
+    Over('P225', 'j2.py', r'''                        "parts": [item_kind(c, self.goal)], "covers": [self._no(c)], "outputs": [PAGE_FILE],
+                        "completion_check": c})
+        wfs = with_atoms(wfs, self.out.get("mock_atom"))
+''',
+         r'''                        "parts": [item_kind(c, self.goal)], "covers": [self._no(c)], "outputs": [self.out.get("file") or PAGE_FILE],      # P225 (D728)
+                        "completion_check": c})
+        wfs = with_atoms(wfs, self.out.get("mock_atom"))
+'''),
+    Over('P225', 'j2.py', r'''        tag = j2_types.info(kind)["label"] if is_page(kind) else None
+''',
+         r'''        tag = j2_types.info(kind)["label"] if kind else None      # P225 (D728): any type's milestone, not only a page's
+''', supersedes=('P137',)),
+    Over('P225', 'j2.py', r'''        """A document run's Requester reads "document", never "site" or "website"."""
+        if not self.doc or self._page_word():      # a page was asked for as well: it is named as one
+            return text
+        return re.sub(r"\b(?:web)?site(s?)\b", lambda m: ("Document" if m.group(0)[0].isupper() else "document")
+                      + m.group(1), str(text), flags=re.I)
+''',
+         r'''        """P225 (D728): the model's words as it wrote them. Code rewrote "site" to "document" in a document run's messages, a word
+        swap by code in the model's text; the model is told what it builds (its type's noun) and names it."""
+        return text
+'''),
+    Over('P225', 'j2.py', r'''        if self.doc and NUMBER_ASK.search(ask) and not re.search(r"over what time|window", ask, re.I):
+            ask += ", and over what time it is measured (for example per week or per term)"   # one question, P8
+''',
+         r'''        # P225 (D728): the question is Audit's, as it wrote it; code no longer appends a time-window clause
+'''),
+)
+# END P225_EDITS
+
 TEMPLATE_EDITS = (      # D628: Adaptation writes a template for every workflow; code lints it and the judge asks TP1 and TP2 (P152)
     Over("P152", "j2_realization.py", r'''from . import j2_types
 from . import llm
@@ -16635,7 +16667,7 @@ P196_EDITS = (      # D683: "opened this run" cannot run when the builders were 
 # END P196_EDITS
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
     "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",
@@ -16680,6 +16712,7 @@ PATCH_NOTES = {
     "P162": "(D641) a real run and its dry run get their own time limit, `real_run_timeout(rr)`: the plan's `real_run.timeout` (seconds), else J2_REAL_RUN_TIMEOUT, else 3600; no longer the AI call's `builder_timeout()` (600). The planner is told (REAL_RUN_TIME_RULE)",
     "P161": "(D640) a real run's `folder` may be the team's working folder (J2_WORK_FOLDER) or a new folder inside it: `real_run_problems` no longer refuses it as not an existing folder, `make_work_folder` makes it, empty, before the real run and the dry run, the planner's rules name the folder (`work_folder_rule`), and a refusal names it too (`work_folder_hint`)",
     "P160": "(D637) `sandbox_settings`, the sandbox of a test rerun, sets `network.allowLocalBinding: true`: a test may open a server on this computer (a stand-in for the service the built client calls, on 127.0.0.1). `allowedDomains` stays empty, so the network beyond this computer stays closed",
+    "P225": "(D728) leftovers of the website and document prototype: the budget fallback plans the type's own file, not index.html; a milestone email is sent for any type, not only a page; code no longer rewrites site to document in the model's messages, nor appends a time-window clause to its fact question.",
     "P224": "(D727; prompt-changing per D249: the grep-count target rule names markup) a grep-count is in the page's own markup only when its check says markup: true; otherwise the whole file is counted. Code reads no file type (replaces P223's .html/.htm rule).",
     "P223": "(D726) a grep-count in a named file counts the page's markup only for an .html or .htm file; any other file (a script, a style, data, a guide, of any type) is counted whole, where P221 named a list of types.",
     "P222": "(D723) the Requester's answer to the send or read question is taken inside the budget stop, as a turn is: a budget reached while the real run is judged asks to raise the budget, instead of ending the run.",
