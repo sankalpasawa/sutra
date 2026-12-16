@@ -28,6 +28,9 @@ DEVELOPER = re.compile(r"form|calculat|filter|search|countdown|timer|toggle|stic
 DESIGNER = re.compile(r"style|styling|layout|\blook|design|hero|gallery|photo|image|visual|theme|colou?r|contrast|banner|logo|portfolio|"
                       r"lookbook|diagram", re.I)
 DONE_NOT = ("done", "failed", "refused", "unfunded")
+# P232 (D735): a part no keyword names takes its kind from the verb the planner named it with ("Build game core logic")
+VERB_KIND = {"build": "developer", "code": "developer", "implement": "developer", "make": "developer", "join": "developer",
+             "wire": "developer", "fix": "developer", "design": "designer", "style": "designer"}
 UNSETTLED = ("awaiting_real_run", "checks_failed")      # P136 (D614): the flags code stamps on a done workflow or part that is not a clean finish (D597, D598)
 FLAG_WORDS = {"checks_failed": "but its checks failed", "awaiting_real_run": "waiting for its real run"}      # P136 (D614): what the activity line says for a flag; one not listed says it is not settled
 OF_ITS_ATOMS = ("checks_failed",)      # P135 (D613, amended): the flags that are about the workflow's own atoms; a done revision's atoms replace them (`taken_over`)
@@ -111,7 +114,8 @@ def kind_of(name, doc):
     """writer, designer or developer: a document by its type, else the part's name."""
     if doc in DOC_KIND:
         return DOC_KIND[doc]
-    return "developer" if DEVELOPER.search(str(name or "")) else "designer" if DESIGNER.search(str(name or "")) else "writer"
+    return ("developer" if DEVELOPER.search(str(name or "")) else "designer" if DESIGNER.search(str(name or ""))
+            else VERB_KIND.get(str(name or "").split(" ", 1)[0].lower(), "writer"))      # P232 (D735)
 
 
 def _open_question(snap):

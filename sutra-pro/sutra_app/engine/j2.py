@@ -16293,7 +16293,7 @@ class J2Run:
                     out["this"][key] = out["this"][key] + value
                 else:
                     out["this"][key] = value
-        for other in (n for n in j2_types.names() if not is_page(n)):      # every document type, in types.json order
+        for other in (n for n in j2_types.names() if j2_types.templated_form(j2_types.info(n)["form"])):      # every document type, in types.json order (P232, D735: not a folder)
             mine = {}
             for data in (self.art_data.get(other) or {}).values():
                 mine.update({k: v for k, v in (data or {}).items() if k != "assumptions"})

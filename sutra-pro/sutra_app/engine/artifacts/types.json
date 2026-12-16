@@ -78,6 +78,7 @@
       "file": "site/index.html",
       "export": null,
       "noun": "site",
+      "persona": "Web Developer",
       "plan_rules": "DESIGN RUBRIC: also add, as checks of these types, the rubric rules (R-1 to R-6) that apply to the atom's section: tap-targets on every section that holds buttons, links or form fields (R-6); links-resolve for navigation (R-5). Never add a rubric check code can't run (contrast, hierarchy, one main action): Audit checks those.",
       "gate": "The page has no JavaScript errors, no horizontal overflow at 360px and 1280px, and every in-page link points to an existing section.",
       "rubric": [

@@ -3405,5 +3405,10 @@
   "id": "D734",
   "label": "no site or document words in plan rule, size warning or rubric label (D734)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D735",
+  "label": "Map persona, Studio part role and reference rules follow the type (D735)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]
