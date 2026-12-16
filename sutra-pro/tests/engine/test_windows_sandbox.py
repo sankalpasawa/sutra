@@ -837,3 +837,27 @@ def test_no_answer_about_the_profile_keeps_the_old_denial_and_is_asked_again_lat
     now[0] = winsandbox.PROFILE_TTL + 1
     assert winsandbox.profile_guarded(exe, runner=run, clock=lambda: now[0]) is True
     assert winsandbox.profile_guarded(None) is False
+
+
+def test_a_setup_that_runs_for_minutes_says_what_to_do_not_setting_up():
+    """D711 (first numbered D686): on a standard account nobody can approve the Windows prompt, so the setup stays running; after STALL_AFTER_S the words change to what to do."""
+    import threading
+    release, now = threading.Event(), [100.0]
+
+    def spawn(argv, env, timeout):
+        release.wait(5)
+        return 0, "", "", False
+
+    setup = winsandbox.Setup(spawn, clock=lambda: now[0])
+    assert setup.start(["x"], {}) is True
+    first = setup.snapshot()
+    assert first["phase"] == "running" and first["sentence"].startswith("Setting up the sandbox")
+    now[0] += winsandbox.STALL_AFTER_S - 1
+    assert setup.snapshot()["sentence"].startswith("Setting up the sandbox")
+    now[0] += 2
+    stalled = setup.snapshot()
+    assert stalled["phase"] == "running" and stalled["sentence"] == winsandbox.STALL_SENTENCE
+    assert "administrator" in stalled["sentence"] and "Run without the sandbox" in stalled["sentence"]
+    release.set()
+    setup.wait(5)
+    assert setup.snapshot()["phase"] == "done"

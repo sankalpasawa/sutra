@@ -3275,5 +3275,10 @@
   "id": "D706",
   "label": "agents read the last dry run (D706)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D711",
+  "label": "on Windows the app installs Claude Code with PowerShell; a stuck sandbox setup says what to do (D711)",
+  "anchor": "band:CONNECTOR LAYER"
  }
 ]

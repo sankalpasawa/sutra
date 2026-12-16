@@ -43,6 +43,9 @@ READY, NEEDS_SETUP, BROKEN = "ready", "needs_setup", "broken"
 WRAPPER = Path(__file__).with_name("winwrap.py")
 PROBE_TTL = 30.0                # seconds a probe answer is kept; "Check again" and a finished setup drop it
 STATUS_TIMEOUT = 15.0
+STALL_AFTER_S = 120.0           # a setup still "running" after this long is most likely waiting for a Windows prompt nobody can approve (D686)
+STALL_SENTENCE = ("Still waiting for the Windows permission prompt. If you do not see one, or this account cannot approve it (a standard account), "
+                  "ask an administrator of this PC to approve it, or choose \"Run without the sandbox\" in Settings, Engine (runs are then not fenced).")
 SETUP_TIMEOUT = 35 * 60.0       # the profile grant may take 30 minutes on a large profile (upstream's own limit), plus the prompt
 PROBE_FORMS: tuple[tuple[str, ...], ...] = ((), ("--srt-win",))      # srt-win.exe itself, then through the dispatch argument upstream's packaged binary uses
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)      # 0 off Windows
@@ -514,21 +517,25 @@ class Setup:
     """The setup, one at a time, on the owner's explicit click: `start` runs it in a background thread and `snapshot` says where it is
     (phase "idle", "running", then the outcome's). The server never waits on it and never starts it by itself."""
 
-    def __init__(self, spawn: Optional[Callable[..., tuple[Optional[int], str, str, bool]]] = None) -> None:
-        self._spawn = spawn
+    def __init__(self, spawn: Optional[Callable[..., tuple[Optional[int], str, str, bool]]] = None, clock: Callable[[], float] = time.monotonic) -> None:
+        self._spawn, self._clock, self._began = spawn, clock, 0.0
         self._lock = threading.Lock()
         self._snap: dict[str, Any] = {"phase": "idle", "sentence": None, "exit": None}
         self._thread: Optional[threading.Thread] = None
 
     def snapshot(self) -> dict[str, Any]:
         with self._lock:
-            return dict(self._snap)
+            snap = dict(self._snap)
+            if snap["phase"] == "running" and self._clock() - self._began > STALL_AFTER_S:     # D711: say what to do, rather than "Setting up..." for 35 minutes
+                snap["sentence"] = STALL_SENTENCE
+            return snap
 
     def start(self, argv: list[str], env: Mapping[str, str], done: Optional[Callable[[SetupOutcome], None]] = None) -> bool:
         """False when a setup is already running (nothing is started); else the thread is started and True is returned."""
         with self._lock:
             if self._snap["phase"] == "running":
                 return False
+            self._began = self._clock()
             self._snap = {"phase": "running", "sentence": "Setting up the sandbox. Windows will ask for permission once; this can take a few minutes.", "exit": None}
             self._thread = threading.Thread(target=self._run, args=(list(argv), dict(env), done), name="sandbox-setup", daemon=True)
         self._thread.start()
