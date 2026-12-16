@@ -131,7 +131,7 @@ describe('the sidebar lists TEAMS, closed, linked to the team page', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
   })
 
-  it('caps a group at 30 rows with a link "See all 45 in Work" to /work', async () => {
+  it('D713: shows every one of 45 projects, newest first, with no cap and no "See all" link', async () => {
     const many = Array.from({ length: 45 }, (_, i) => dept(`team-${String(i).padStart(2, '0')}`, `Team ${i}`))
     h?.restore()
     window.location.hash = ''
@@ -150,9 +150,11 @@ describe('the sidebar lists TEAMS, closed, linked to the team page', () => {
     )
     fireEvent.click(await screen.findByRole('button', { name: 'All projects' }))
     await screen.findByText('Team 0')
-    expect(document.querySelectorAll('.projrow-wrap')).toHaveLength(30)
-    const more = screen.getByText('See all 45 in Work')
-    expect(more.getAttribute('href')).toMatch(/#\/work$/)
+    const rows = document.querySelectorAll('.projrow-wrap')
+    expect(rows).toHaveLength(45)
+    expect(rows[0].textContent).toContain('Team 44')      // the newest (last made) first
+    expect(rows[44].textContent).toContain('Team 0')
+    expect(screen.queryByText(/See all .* in Work/)).toBeNull()
   })
 })
 

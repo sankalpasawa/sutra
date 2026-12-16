@@ -179,23 +179,6 @@
 }
 
 /* "See all N in Work": a group shows at most 30 rows (the sidebar is navigation, not a paged list) */
-.sb-more-work {
-  display: block;
-  min-width: 0;
-  padding: 6px 10px 6px 26px;
-  border-radius: var(--radius-sm);
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.sb-more-work:hover {
-  background: var(--hover);
-  color: var(--ink);
-}
-
 /* The collapsed rail (the Vault's sidebar, or the owner's own collapse): ONE icon grid. Every child of the rail is as wide as
    the rail and centres its glyph, so the brand button, New project, each nav icon, the attention badge and the footer icons
    share one x-centre (audit rule R7). The projects part has no place in 68px: it is hidden, not squeezed. */

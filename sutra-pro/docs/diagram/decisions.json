@@ -3295,5 +3295,10 @@
   "id": "D708",
   "label": "multi-team plans removed: one project per request (D708)",
   "anchor": "band:CONNECTOR LAYER"
+ },
+ {
+  "id": "D713",
+  "label": "All projects lists the newest first, every row shown (D713)",
+  "anchor": "band:CONNECTOR LAYER"
  }
 ]
