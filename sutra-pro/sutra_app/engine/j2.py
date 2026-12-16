@@ -257,7 +257,7 @@ def turn_step(fn, kind, current):
 
 ASIDE_POST_LOCK = threading.RLock()      # P206 (D698)
 ASIDE_FMT = '{"say": str (to the Requester)}'
-ASIDE_MOCK = '{"say": "The team is still working. I passed your message on, and everyone will read it at their next step."}'
+ASIDE_MOCK = lambda: '{"say": "The team is still working. I passed your message on, and everyone will read it at their next step."}'      # P215 (D714): a callable, as CompletionRequest.scripted requires
 ASIDE_TASK = ("The Requester wrote to you while the team works. The run goes on; nothing is paused. Reply now as yourself, in two to five "
               "short, plain, friendly sentences, the way you would talk to someone who is not technical: say what the team is doing and "
               "how far it is, from the context above and the run's state below, and say plainly what you do not know. Name a piece of work "

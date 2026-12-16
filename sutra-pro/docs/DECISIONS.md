@@ -5364,3 +5364,8 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Sources: the owner, 2026-12-16: a new project (lantern Drift) could not be found by scrolling the sidebar; only Find a project found it.
 - Problem: the server lists projects in chart order, oldest first, and each sidebar group showed at most 30 rows, then "See all N in Work". With 55 projects the newest was row 55, never drawn.
 - Decided: the All projects group lists its projects newest first (the server's order reversed; the owner's own sections keep the order they set by dragging), and every row is drawn: the sidebar scrolls. The "See all N in Work" link and its style are removed.
+
+## D714 — The aside's scripted reply is a callable, so Identity answers a message written during a run (P215, R-66; fixes D698)
+- Date: 2026-12-16
+- Problem: D698's quick answer to a message the owner writes while the team works never reached the owner: its scripted reply (ASIDE_MOCK) was a plain string, and a real model call (CompletionRequest.scripted) requires a callable, so every real call failed at once with a ValidationError and the chat said "Asha could not answer just now" (Lantern Drift run b3dd, 17:18). The D698 tests replaced the call itself, so they never built a request.
+- Decided (P215): ASIDE_MOCK is a callable, like every other scripted reply. The new test runs the aside through llm.ask in mock mode without replacing the call, and fails on the old string.
