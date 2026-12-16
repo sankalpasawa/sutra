@@ -5495,3 +5495,10 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Decided (P231, prompt-changing per D249: the realization outputs rule): the rule names the type's own entry file and noun. The fixed 60 KB warning is gone; Audit's own reading limit still warns. A non-page rubric line says "rubric".
 - Not done, on purpose: rows 8 (the plan format text patched by string replace per form) and 9 (the builder without tools writes HTML sections). Both work today, the app runs builders with tools, and rewriting them would change every plan prompt for no change in what runs.
 - Test: tests/engine/test_hardcoding_h3_h4_d733.py.
+
+## D735 — The Map's persona, the Studio's part role and the reference rules follow the type (P232)
+- Date: 2026-12-16
+- Problem: hard-coding audit H5. The Map called every building team "Web Developer" (row 26). The Studio guessed a part's role from web words (hero, nav, carousel) and called any other part a Writer, so "Build game core logic" was a Writer's (row 27). The reference rules read a folder type's data as a document's (row 32).
+- Decided (P232): a building team is its type's `persona` in types.json (website: "Web Developer"), else "<type label> builder". A part no keyword names takes its role from the verb the planner named it with (Build, Make, Join: developer; Design, Style: designer; else writer). The reference rules read the document types only.
+- Left on purpose: row 28 (the document reader draws only what a document's own text says), row 29 (versions are the files code itself writes; a folder keeps no version copies), row 30 (preview file types are mechanics).
+- Test: tests/engine/test_hardcoding_h5_d735.py.

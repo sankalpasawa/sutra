@@ -28,7 +28,7 @@ FN_TAB = {"identity": "charter", "adaptation": "workflows", "priority": "conflic
 # a team's persona when the stage records no role (the realization stages do): from what its step does, else what it makes
 PERSONA_VERB = {"Write": "drafting", "Build": "building", "Send": "sending"}
 PERSONA_TAG = {"PRD": "drafting", "HLD": "drafting", "LLD": "drafting", "Site": "building", "Send": "sending"}
-PERSONA = {"drafting": {"PRD": "Product Analyst", "HLD": "Solution Architect", "LLD": "Technical Designer"}, "building": "Web Developer",
+PERSONA = {"drafting": {"PRD": "Product Analyst", "HLD": "Solution Architect", "LLD": "Technical Designer"}, "building": None,      # P232 (D735): the type's
            "sending": "Messenger"}
 
 
@@ -278,7 +278,7 @@ def build(d, live=None):
         nodes.append({"id": f"work:{r['type']}", "kind": "work", "row": "work", "label": t["label"], "tag": t["tag"], "color": t["color"],
                       "status": _status(mine, ended), "version": r.get("version"),
                       "detail": f"{len(mine)} work atoms" if mine else "no work atoms recorded", "file": r["file"],
-                      "workflows": r["workflows"], "template": t["workflow"]["template"], "_atoms": mine,
+                      "workflows": r["workflows"], "template": t["workflow"]["template"], "_atoms": mine, "_persona": t.get("persona"),      # P232 (D735)
                       "_order": min((_num(w) for w in r["workflows"]), default=10 ** 5)})
         nodes[-1]["_made"] = {"file": "artifacts.json" if saved else "workflows.json", "field": "workflows", "value": r["type"]}
         if r.get("version") is None:
@@ -534,8 +534,11 @@ def build(d, live=None):
     # both read these, so they always agree.
     to = {e["from"]: e["to"] for e in edges if e["kind"] == "step" and e["from"].startswith("step:")}
     for st in steps:
-        tag = (next((n for n in work if n["id"] == to.get(st["id"])), None) or {}).get("tag")
-        p = PERSONA.get(PERSONA_VERB.get(st["label"]) or PERSONA_TAG.get(tag))
+        wn = next((n for n in work if n["id"] == to.get(st["id"])), None) or {}
+        tag, role = wn.get("tag"), PERSONA_VERB.get(st["label"]) or PERSONA_TAG.get(wn.get("tag"))
+        p = PERSONA.get(role)
+        if role == "building":      # P232 (D735): the type's own persona (types.json), else its name
+            p = wn.get("_persona") or (f"{wn['label']} builder" if wn.get("label") else None)
         st["persona"] = st.get("team") or (p if isinstance(p, str) else (p or {}).get(tag) or "Specialist")
     for st in sorted(steps, key=lambda x: -len(x["workflows"])):
         for o in steps:
@@ -559,7 +562,7 @@ def build(d, live=None):
             n["send"] = send_word(n.get("detail"))
     out_nodes = [person] + funcs + order
     for n in out_nodes:
-        for k in ("_atoms", "_order", "template", "_team", "_made"):
+        for k in ("_atoms", "_order", "template", "_team", "_made", "_persona"):      # P232 (D735)
             n.pop(k, None)
     ch = _checks(atoms)
     # presentation only, for the Tree view's circle round a stage and a focused workflow: each workflow's name, status, the box it sits on,
