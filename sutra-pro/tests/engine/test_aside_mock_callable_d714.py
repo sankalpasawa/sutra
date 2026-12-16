@@ -15,4 +15,4 @@ def test_an_aside_answered_through_the_model_call_is_posted(tmp_path, monkeypatc
     run = j2.J2Run(run_dir=tmp_path / "runs" / "j2-20261216-113924-b3dd")
     run._aside_reply("what are you guys doing?")
     said = [m for m in run.chat if m.get("who") == "identity" and m.get("aside")]
-    assert said and "could not answer" not in str(run.chat)
+    assert said and "couldn't answer" not in str(run.chat)

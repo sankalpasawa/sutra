@@ -15559,6 +15559,10 @@ P215_EDITS = (      # D714: the aside's scripted reply is a callable, as every m
 ''',
          r'''ASIDE_MOCK = lambda: '{"say": "The team is still working. I passed your message on, and everyone will read it at their next step."}'      # P215 (D714): a callable, as CompletionRequest.scripted requires
 ''', supersedes=('P206',)),
+    Over('P215', 'j2.py', r'''            self.post("system", "Asha could not answer just now. Your message was passed to the team, and every agent reads it from "
+                                "its next step.", warning=True)''',
+         r'''            self.post("identity", "I couldn't answer just now. Your message went to the team, and everyone reads it at their next step.",
+                      to_user=True, aside=True)      # P215 (D714, R-67): said in the owner's chat, where a system line never shows''', supersedes=('P206',)),
 )
 # END P215_EDITS
 
@@ -16332,7 +16336,7 @@ PATCH_NOTES = {
     "P162": "(D641) a real run and its dry run get their own time limit, `real_run_timeout(rr)`: the plan's `real_run.timeout` (seconds), else J2_REAL_RUN_TIMEOUT, else 3600; no longer the AI call's `builder_timeout()` (600). The planner is told (REAL_RUN_TIME_RULE)",
     "P161": "(D640) a real run's `folder` may be the team's working folder (J2_WORK_FOLDER) or a new folder inside it: `real_run_problems` no longer refuses it as not an existing folder, `make_work_folder` makes it, empty, before the real run and the dry run, the planner's rules name the folder (`work_folder_rule`), and a refusal names it too (`work_folder_hint`)",
     "P160": "(D637) `sandbox_settings`, the sandbox of a test rerun, sets `network.allowLocalBinding: true`: a test may open a server on this computer (a stand-in for the service the built client calls, on 127.0.0.1). `allowedDomains` stays empty, so the network beyond this computer stays closed",
-    "P215": "(D714) the aside's scripted reply is a callable: a real model call refused the plain string, so Identity never answered a message written during a run.",
+    "P215": "(D714) the aside's scripted reply is a callable: a real model call refused the plain string, so Identity never answered a message written during a run; and a failed answer is said by Identity in the owner's chat.",
     "P214": "(D709; prompt-changing per D249: Adaptation's task names the last real run planned) a new real_run keeps the settings and secret files the program still reads.",
     "P213": "(D706; prompt-changing per D249: Adaptation's fix task names the folder) Audit's and Adaptation's read-only tools also reach the newest dry_run/<wid>/work folder.",
     "P212": "(D705) the limit question never offers a raise of 0 or less; in dollar mode keep going names the dollars left.",

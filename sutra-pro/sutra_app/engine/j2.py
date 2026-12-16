@@ -6135,8 +6135,8 @@ class J2Run:
             self.post("identity", say, to_user=True, aside=True)
         except Exception as e:  # noqa: BLE001  the run goes on; the Requester is told plainly
             self._event("identity", "aside", f"no answer: {type(e).__name__}: {str(e)[:200]}")
-            self.post("system", "Asha could not answer just now. Your message was passed to the team, and every agent reads it from "
-                                "its next step.", warning=True)
+            self.post("identity", "I couldn't answer just now. Your message went to the team, and everyone reads it at their next step.",
+                      to_user=True, aside=True)      # P215 (D714, R-67): said in the owner's chat, where a system line never shows
 
     def apply_override(self, cmd):
         """P4: the owner's override command (budget +N, ship, drop <item>) without the key: the server checked the key and
