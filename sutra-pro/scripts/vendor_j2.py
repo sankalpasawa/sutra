@@ -15722,6 +15722,46 @@ P218_EDITS = (      # D719: an answer that says finish ends the run; a fact Iden
 )
 # END P218_EDITS
 
+# BEGIN P219_EDITS
+P219_EDITS = (      # D720: a change asked during the run goes on the checklist once the work under way is done (R-75)
+    Over('P219', 'j2.py', r'''ASIDE_FMT = '{"say": str (to the Requester)}'
+''',
+         r'''ASIDE_FMT = ('{"say": str (to the Requester), "change": str|null (what they ask to change or add, in their own words; null for a question '
+             'or a remark)}')      # P219 (D720)
+'''),
+    Over('P219', 'j2.py', r'''"how far it is, from the context above and the run's state below, and say plainly what you do not know. Name a piece of work "
+              "by what it does, not by its id. If they ask the team to change something, say you passed it to the team and that every "
+              "agent reads it from its next step; never say it is already done. Ask nothing back unless you cannot understand them.")''',
+         r'''"how far it is, from the context above and the run's state below, and say plainly what you do not know. Name a piece of work "
+              "by what it does, not by its id. If they ask to change or add something, put it in change and say plainly that it goes on "
+              "the checklist and is built and checked as soon as the work under way is done; never say it is already done. Ask nothing "
+              "back unless you cannot understand them.")      # P219 (D720, R-75)'''),
+    Over('P219', 'j2.py', r'''            say = str((llm.extract_json(raw) or {}).get("say") or "").strip()
+            if not say:
+                raise ValueError("the reply was empty")
+''',
+         r'''            got = llm.extract_json(raw) or {}
+            say = str(got.get("say") or "").strip()
+            if not say:
+                raise ValueError("the reply was empty")
+            if change := str(got.get("change") or "").strip():      # P219 (D720, R-75): kept for the checklist once the work under way is done
+                self.aside_changes = [*self.__dict__.get("aside_changes", []), change]
+                self._event("identity", "aside_change", change[:200])
+'''),
+    Over('P219', 'j2.py', r'''        self.post("identity", (r.get("to_requester") or r.get("say") or self._ready_or_open())      # P165 (D644)
+''',
+         r'''        if changes := self.__dict__.pop("aside_changes", None):      # P219 (D720, R-75): what the Requester asked during the run, as a change request
+            change = "; ".join(changes)
+            self.post("identity", f"What you first asked for is ready. Now we add what you asked for during the run: {change}", to_user=True)
+            self.feedback = change
+            self._reopen()
+            self.cycle_limit = self.cycle + MAX_CYCLES
+            return self._handoff("identity", kind="intake", change=change, mark=len(self.intake))
+        self.post("identity", (r.get("to_requester") or r.get("say") or self._ready_or_open())      # P165 (D644)
+'''),
+)
+# END P219_EDITS
+
 TEMPLATE_EDITS = (      # D628: Adaptation writes a template for every workflow; code lints it and the judge asks TP1 and TP2 (P152)
     Over("P152", "j2_realization.py", r'''from . import j2_types
 from . import llm
@@ -16447,7 +16487,7 @@ P196_EDITS = (      # D683: "opened this run" cannot run when the builders were 
 # END P196_EDITS
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
     "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",
@@ -16492,6 +16532,7 @@ PATCH_NOTES = {
     "P162": "(D641) a real run and its dry run get their own time limit, `real_run_timeout(rr)`: the plan's `real_run.timeout` (seconds), else J2_REAL_RUN_TIMEOUT, else 3600; no longer the AI call's `builder_timeout()` (600). The planner is told (REAL_RUN_TIME_RULE)",
     "P161": "(D640) a real run's `folder` may be the team's working folder (J2_WORK_FOLDER) or a new folder inside it: `real_run_problems` no longer refuses it as not an existing folder, `make_work_folder` makes it, empty, before the real run and the dry run, the planner's rules name the folder (`work_folder_rule`), and a refusal names it too (`work_folder_hint`)",
     "P160": "(D637) `sandbox_settings`, the sandbox of a test rerun, sets `network.allowLocalBinding: true`: a test may open a server on this computer (a stand-in for the service the built client calls, on 127.0.0.1). `allowedDomains` stays empty, so the network beyond this computer stays closed",
+    "P219": "(D720; prompt-changing per D249: the aside reply names a change) a change the Requester asks for during the run is kept and, once the work under way is done, goes through the change request (J2.a: the checklist, then the build and Audit).",
     "P218": "(D719) the Requester's answer to any question may finish the run (decision ship or stop); a fact question Identity asked is not added again by code.",
     "P217": "(D716; prompt-changing per D249: the step grammar names press) behaviour steps can press a key on the page (press Space, press ArrowLeft).",
     "P216": "(D715; prompt-changing per D249 for a page that ships other files: Audit is told of them) a page's fact checks also read its folder's other text files, and Audit reads them with read-only tools.",

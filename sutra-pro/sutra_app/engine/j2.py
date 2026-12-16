@@ -256,13 +256,15 @@ def turn_step(fn, kind, current):
 
 
 ASIDE_POST_LOCK = threading.RLock()      # P206 (D698)
-ASIDE_FMT = '{"say": str (to the Requester)}'
+ASIDE_FMT = ('{"say": str (to the Requester), "change": str|null (what they ask to change or add, in their own words; null for a question '
+             'or a remark)}')      # P219 (D720)
 ASIDE_MOCK = lambda: '{"say": "The team is still working. I passed your message on, and everyone will read it at their next step."}'      # P215 (D714): a callable, as CompletionRequest.scripted requires
 ASIDE_TASK = ("The Requester wrote to you while the team works. The run goes on; nothing is paused. Reply now as yourself, in two to five "
               "short, plain, friendly sentences, the way you would talk to someone who is not technical: say what the team is doing and "
               "how far it is, from the context above and the run's state below, and say plainly what you do not know. Name a piece of work "
-              "by what it does, not by its id. If they ask the team to change something, say you passed it to the team and that every "
-              "agent reads it from its next step; never say it is already done. Ask nothing back unless you cannot understand them.")
+              "by what it does, not by its id. If they ask to change or add something, put it in change and say plainly that it goes on "
+              "the checklist and is built and checked as soon as the work under way is done; never say it is already done. Ask nothing "
+              "back unless you cannot understand them.")      # P219 (D720, R-75)
 
 
 def _ask(tag, *args, **kw):
@@ -6144,9 +6146,13 @@ class J2Run:
             user = f"{self.context('identity')}\n\nYOUR TURN:\n{task}{self.PLAIN_TO_REQUESTER}"
             raw = _ask(self._ask_tag("identity", "aside"), system_prompt("identity", ASIDE_FMT, self._builder_for("identity")), user, ASIDE_MOCK,
                        max_tokens=600, effort="low", json_mode=True)
-            say = str((llm.extract_json(raw) or {}).get("say") or "").strip()
+            got = llm.extract_json(raw) or {}
+            say = str(got.get("say") or "").strip()
             if not say:
                 raise ValueError("the reply was empty")
+            if change := str(got.get("change") or "").strip():      # P219 (D720, R-75): kept for the checklist once the work under way is done
+                self.aside_changes = [*self.__dict__.get("aside_changes", []), change]
+                self._event("identity", "aside_change", change[:200])
             self._event("identity", "aside", f"answered the Requester while the team works ({len(say)} characters)")
             self.post("identity", say, to_user=True, aside=True)
         except Exception as e:  # noqa: BLE001  the run goes on; the Requester is told plainly
@@ -9261,6 +9267,13 @@ class J2Run:
             self.post("system", f"The {self.out['noun']} " + (f"has open items: {rr}." if rr else "is workable: every check passes."))
             if self._next_stage():
                 return
+        if changes := self.__dict__.pop("aside_changes", None):      # P219 (D720, R-75): what the Requester asked during the run, as a change request
+            change = "; ".join(changes)
+            self.post("identity", f"What you first asked for is ready. Now we add what you asked for during the run: {change}", to_user=True)
+            self.feedback = change
+            self._reopen()
+            self.cycle_limit = self.cycle + MAX_CYCLES
+            return self._handoff("identity", kind="intake", change=change, mark=len(self.intake))
         self.post("identity", (r.get("to_requester") or r.get("say") or self._ready_or_open())      # P165 (D644)
                   + "".join(f" {x}." for x in self._parked_lines() if x not in str(r.get("to_requester"))), done=True,      # P52 (D468)
                   to_user=True, next="user")

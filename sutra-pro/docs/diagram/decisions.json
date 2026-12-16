@@ -3330,5 +3330,10 @@
   "id": "D719",
   "label": "an answer that says finish ends the run; a fact is asked once (D719)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D720",
+  "label": "a change asked during the run goes on the checklist (D720)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

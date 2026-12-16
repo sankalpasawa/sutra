@@ -5395,3 +5395,8 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Date: 2026-12-16
 - Problem: in run b3dd the owner answered a fact question with "we can stop here". Identity's reply carried decision "ship", but code read a decision only after the budget question, so Audit ran a closing audit ($1.59) and Identity asked again. Each question list also asked Audit's missing facts twice: once in Identity's words, once more by code.
 - Decided (P218): Identity's decision "ship" or "stop" in the answer to any question finishes the run as the budget question's does. Code adds a fact question only for a checklist item Identity did not already ask about.
+
+## D720 — A change asked during the run goes on the checklist (P219, R-75)
+- Date: 2026-12-16
+- Problem: in Lantern Drift run 7789 the owner asked during the run to add difficulty levels. Identity's aside reply passed the words to the team, but the checklist never changed: no workflow had to build it and Audit never checked it. A change asked after the run goes through J2.a and gets its own checklist items; one asked during the run did not.
+- Decided (P219, prompt-changing per D249 for the aside reply): the aside reply names a change in `change` (null for a question or a remark), and says plainly that it goes on the checklist once the work under way is done. The run keeps it; when the work under way is done (`_goal_done`), instead of ending, it posts that line to the owner and hands the kept changes to J2.a as a change request, the same path as a change asked after the run. Kept in memory: a run restarted before its work is done loses them (the words are still in the chat).
