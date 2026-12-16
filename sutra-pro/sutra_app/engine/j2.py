@@ -6388,10 +6388,11 @@ class J2Run:
                 self._handoff("adaptation", kind="propose", why="The Requester chose what this run delivers.")
         elif p and p["handoff"].get("budget_stop"):      # P51 (D467)
             self._budget_answer(p["handoff"], p["questions"][0], last_user)
-        elif p and p["handoff"].get("send_approval"):      # P69 (D488)
-            self._send_answer(p["handoff"], p["questions"][0], last_user)
-        elif p and p["handoff"].get(READ_APPROVAL) is not None:      # P80 (D502)
-            self._read_answer(p["handoff"], p["questions"][0], last_user)
+        elif p and (p["handoff"].get("send_approval") or p["handoff"].get(READ_APPROVAL) is not None):      # P69 (D488), P80 (D502)
+            try:      # P222 (D723, R-79): the yes runs the real run and Audit's reading of it; a budget stop there is asked, as in a turn
+                (self._send_answer if p["handoff"].get("send_approval") else self._read_answer)(p["handoff"], p["questions"][0], last_user)
+            except llm.BudgetReached as e:
+                self._budget_stop(e)
         elif p:
             h = dict(p["handoff"])
             if h.get("why"):

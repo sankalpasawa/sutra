@@ -3345,5 +3345,10 @@
   "id": "D722",
   "label": "browser checks see a page as a browser does; a text count may name its file (D722)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D723",
+  "label": "a budget stop after the send or read yes is asked, not a crash (D723)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]
