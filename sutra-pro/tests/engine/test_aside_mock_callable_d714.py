@@ -1,4 +1,4 @@
-"""D714 (P215, R-66): the aside's scripted reply is a callable, as every model call's is. It was a plain string; a real model call
+"""D725 (P215, R-66): the aside's scripted reply is a callable, as every model call's is. It was a plain string; a real model call
 (CompletionRequest.scripted) refused it, so Identity never answered a message the owner wrote during a run (Lantern Drift run b3dd:
 "Asha could not answer just now"). The D698 tests replaced the call itself and did not see it."""
 from sutra_app.engine import j2, llm

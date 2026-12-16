@@ -258,7 +258,7 @@ def turn_step(fn, kind, current):
 ASIDE_POST_LOCK = threading.RLock()      # P206 (D698)
 ASIDE_FMT = ('{"say": str (to the Requester), "change": str|null (what they ask to change or add, in their own words; null for a question '
              'or a remark)}')      # P219 (D720)
-ASIDE_MOCK = lambda: '{"say": "The team is still working. I passed your message on, and everyone will read it at their next step."}'      # P215 (D714): a callable, as CompletionRequest.scripted requires
+ASIDE_MOCK = lambda: '{"say": "The team is still working. I passed your message on, and everyone will read it at their next step."}'      # P215 (D725): a callable, as CompletionRequest.scripted requires
 ASIDE_TASK = ("The Requester wrote to you while the team works. The run goes on; nothing is paused. Reply now as yourself, in two to five "
               "short, plain, friendly sentences, the way you would talk to someone who is not technical: say what the team is doing and "
               "how far it is, from the context above and the run's state below, and say plainly what you do not know. Name a piece of work "
@@ -6168,7 +6168,7 @@ class J2Run:
         except Exception as e:  # noqa: BLE001  the run goes on; the Requester is told plainly
             self._event("identity", "aside", f"no answer: {type(e).__name__}: {str(e)[:200]}")
             self.post("identity", "I couldn't answer just now. Your message went to the team, and everyone reads it at their next step.",
-                      to_user=True, aside=True)      # P215 (D714, R-67): said in the owner's chat, where a system line never shows
+                      to_user=True, aside=True)      # P215 (D725, R-67): said in the owner's chat, where a system line never shows
 
     def apply_override(self, cmd):
         """P4: the owner's override command (budget +N, ship, drop <item>) without the key: the server checked the key and

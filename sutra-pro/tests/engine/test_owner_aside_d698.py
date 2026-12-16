@@ -68,7 +68,7 @@ def test_a_failed_answer_says_so_plainly_and_the_run_goes_on(j2ft, inbox_run, mo
     monkeypatch.setattr(j2ft, "_ask", broken)
     monkeypatch.setattr(j2ft.threading, "Thread", lambda target, args, **kw: SimpleNamespace(start=lambda: target(*args)))
     run.owner_aside("hello")
-    last = run.chat[-1]      # D714 (R-67): said by Identity, to the owner, so it shows in the owner's chat
+    last = run.chat[-1]      # D725 (R-67): said by Identity, to the owner, so it shows in the owner's chat
     assert last["who"] == "identity" and last.get("to_user") and "I couldn't answer just now." in last["text"]
     assert run.status == "running"
 

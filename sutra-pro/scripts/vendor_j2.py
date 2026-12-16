@@ -15554,15 +15554,15 @@ P214_EDITS = (      # D709: Adaptation is shown the last real run planned, so a 
 # END P214_EDITS
 
 # BEGIN P215_EDITS
-P215_EDITS = (      # D714: the aside's scripted reply is a callable, as every model call's is (R-66)
+P215_EDITS = (      # D725: the aside's scripted reply is a callable, as every model call's is (R-66)
     Over('P215', 'j2.py', r'''ASIDE_MOCK = '{"say": "The team is still working. I passed your message on, and everyone will read it at their next step."}'
 ''',
-         r'''ASIDE_MOCK = lambda: '{"say": "The team is still working. I passed your message on, and everyone will read it at their next step."}'      # P215 (D714): a callable, as CompletionRequest.scripted requires
+         r'''ASIDE_MOCK = lambda: '{"say": "The team is still working. I passed your message on, and everyone will read it at their next step."}'      # P215 (D725): a callable, as CompletionRequest.scripted requires
 ''', supersedes=('P206',)),
     Over('P215', 'j2.py', r'''            self.post("system", "Asha could not answer just now. Your message was passed to the team, and every agent reads it from "
                                 "its next step.", warning=True)''',
          r'''            self.post("identity", "I couldn't answer just now. Your message went to the team, and everyone reads it at their next step.",
-                      to_user=True, aside=True)      # P215 (D714, R-67): said in the owner's chat, where a system line never shows''', supersedes=('P206',)),
+                      to_user=True, aside=True)      # P215 (D725, R-67): said in the owner's chat, where a system line never shows''', supersedes=('P206',)),
 )
 # END P215_EDITS
 
@@ -16651,7 +16651,7 @@ PATCH_NOTES = {
     "P218": "(D719) the Requester's answer to any question may finish the run (decision ship or stop); a fact question Identity asked is not added again by code.",
     "P217": "(D716; prompt-changing per D249: the step grammar names press) behaviour steps can press a key on the page (press Space, press ArrowLeft).",
     "P216": "(D715; prompt-changing per D249 for a page that ships other files: Audit is told of them) a page's fact checks also read its folder's other text files, and Audit reads them with read-only tools.",
-    "P215": "(D714) the aside's scripted reply is a callable: a real model call refused the plain string, so Identity never answered a message written during a run; and a failed answer is said by Identity in the owner's chat.",
+    "P215": "(D725) the aside's scripted reply is a callable: a real model call refused the plain string, so Identity never answered a message written during a run; and a failed answer is said by Identity in the owner's chat.",
     "P214": "(D709; prompt-changing per D249: Adaptation's task names the last real run planned) a new real_run keeps the settings and secret files the program still reads.",
     "P213": "(D706; prompt-changing per D249: Adaptation's fix task names the folder) Audit's and Adaptation's read-only tools also reach the newest dry_run/<wid>/work folder.",
     "P212": "(D705) the limit question never offers a raise of 0 or less; in dollar mode keep going names the dollars left.",

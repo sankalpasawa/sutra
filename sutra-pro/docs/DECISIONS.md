@@ -5375,13 +5375,23 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Tests: `webui/src/__tests__/team-map.test.tsx` (the model and its folding, the status rule, the names, each layout, focus, orbits, the panel's buttons and their exact addresses, Line, Find, empty, error, live polling).
 - Diagram: band EXPERIENCE; label "the Map tab in the J2 look: Tree, Line and orbits with the Management layer (D713)".
 
+## D714 — Only the owner's Continue resumes a run; a follow-up on a finished run is a follow-up again (amends D694)
+- Date: 2026-12-16
+- Sources: `sutra-pro-ci` on `main` at 7a18acc82: `tests/e2e/test_scenario_followup.py` (two tests) failed. A follow-up line after a finished run said "Continuing run ..., which stopped before it finished" instead of "Continuing from run ...", and a follow-up on a run made as a chain of documents no longer started fresh (D591).
+- Problem: D694's host decided "this is a Continue" from `seed_from == parent_run_id`. A follow-up has the same two values (it seeds from its parent's run), so every follow-up was resumed: wrong words, and `rehydrate(resume=True)` skips the checks that refuse a run that cannot be continued (D591's chain and stages, a stopped source).
+- Decided: `task.json` carries `resume: true` only for the owner's Continue: a task whose `seed_from` is its parent's run AND whose attempt number is 2 or more (`TasksService._run_spec`, `attempts.attempt_in`). `RunSpec` (writer) and `TaskSpec` (reader) get the field, default false; the writer leaves the key out when false, so `task.json` of every other run is as it always was. The host reads `task.resume`.
+- Not changed: what Continue does (D694, D699); the retry that starts fresh; the follow-up's words and checks.
+- Rejected: reverting D694; a check on the old run's status (Continue also applies to a run that ended `done` with a step that did not finish).
+- Tests: `tests/orchestrator/test_tasks.py` (a follow-up has no `resume`, Continue writes `resume: true`), `tests/e2e/test_scenario_followup.py` (the two that failed), the golden `task.json` tests unchanged.
+- Diagram: band DEPARTMENT RUNTIME; label "only the owner's Continue resumes a run; a follow-up is a follow-up again (D714)".
+
 ## D724 — All projects lists the newest project first, and the sidebar shows every project (no 30-row cap) (R-65)
 - Date: 2026-12-16
 - Sources: the owner, 2026-12-16: a new project (lantern Drift) could not be found by scrolling the sidebar; only Find a project found it.
 - Problem: the server lists projects in chart order, oldest first, and each sidebar group showed at most 30 rows, then "See all N in Work". With 55 projects the newest was row 55, never drawn.
 - Decided: the All projects group lists its projects newest first (the server's order reversed; the owner's own sections keep the order they set by dragging), and every row is drawn: the sidebar scrolls. The "See all N in Work" link and its style are removed.
 
-## D714 — The aside's scripted reply is a callable, so Identity answers a message written during a run (P215, R-66; fixes D698)
+## D725 — The aside's scripted reply is a callable, so Identity answers a message written during a run (P215, R-66; fixes D698)
 - Date: 2026-12-16
 - Problem: D698's quick answer to a message the owner writes while the team works never reached the owner: its scripted reply (ASIDE_MOCK) was a plain string, and a real model call (CompletionRequest.scripted) requires a callable, so every real call failed at once with a ValidationError and the chat said "Asha could not answer just now" (Lantern Drift run b3dd, 17:18). The D698 tests replaced the call itself, so they never built a request.
 - Problem 2 (R-67): when the answer fails, the notice was a system line, and the owner's chat shows only Identity's lines to the owner (the projector files system lines in the run's own log), so the owner saw nothing at all.

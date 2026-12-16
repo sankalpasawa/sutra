@@ -3302,13 +3302,18 @@
   "anchor": "band:EXPERIENCE"
  },
  {
+  "id": "D714",
+  "label": "only the owner's Continue resumes a run; a follow-up is a follow-up again (D714)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
   "id": "D724",
   "label": "All projects lists the newest first, every row shown (D724)",
   "anchor": "band:CONNECTOR LAYER"
  },
  {
-  "id": "D714",
-  "label": "Asha answers a message written during a run (D714)",
+  "id": "D725",
+  "label": "Asha answers a message written during a run (D725)",
   "anchor": "band:DEPARTMENT RUNTIME"
  },
  {

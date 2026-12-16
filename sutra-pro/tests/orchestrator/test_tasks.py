@@ -420,6 +420,7 @@ def test_no_live_task_makes_a_follow_up_that_continues_from_the_old_run(tenv):
     tenv.run(tenv.service.start_ready())
     spec = RunSpec.model_validate_json((tenv.run_dir(new.id) / "task.json").read_text())
     assert (spec.seed_from, spec.parent_run_id) == (tenv.row(first).run_id, tenv.row(first).run_id)
+    assert spec.resume is False and "resume" not in json.loads((tenv.run_dir(new.id) / "task.json").read_text())      # D714: a follow-up seeds from its parent's run too, and is not a Continue
 
 
 def test_a_run_without_a_folder_is_not_a_candidate(tenv):
@@ -534,6 +535,8 @@ def test_continue_from_where_it_stopped_is_seeded_from_the_stopped_run(tenv):
     new = tenv.run(tenv.service.retry(first, resume=True))
     row = tenv.row(new.id)
     assert (row.parent_task_id, row.seed_from) == (first, tenv.row(first).run_id)
+    tenv.run(tenv.service.start_ready())
+    assert RunSpec.model_validate_json((tenv.run_dir(new.id) / "task.json").read_text()).resume is True      # D714: only this one says so
 
 
 def test_retry_has_no_seed(tenv):

@@ -772,6 +772,7 @@ class TaskService:
             scope_id=row.scope_node_id, scope_label=clip(scope["name"], 200) if scope is not None else None, user_text=row.user_text,
             framing=framing_for(conn, row.dept_id, f"{given.pointer}\n\n{row.framing}" if given is not None and given.pointer and row.framing else (given.pointer if given is not None and given.pointer else row.framing)),   # the team's standing rules in front, read now (GAP2 rules-notes); then where the files are (D451)
             parent_run_id=parent.run_id if parent is not None else None, seed_from=row.seed_from, upstream=upstream,
+            resume=bool(row.seed_from and parent is not None and row.seed_from == parent.run_id and attempts.attempt_in(conn, row.id) >= 2),      # D714: only a later attempt that seeds from its own earlier one is the owner's Continue; a follow-up also seeds from its parent's run
             settings=TaskSettings.model_validate(settings), connector=connector, node=node, inputs=list(given.inputs) if given is not None else [])
 
     def _files_of(self, conn: sqlite3.Connection, dep: TaskRow) -> list[str]:

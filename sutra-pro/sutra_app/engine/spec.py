@@ -132,6 +132,7 @@ class TaskSpec(BaseModel):
     framing: str = ""
     parent_run_id: Optional[str] = None
     seed_from: Optional[str] = None
+    resume: bool = False      # D694, D714: true only for the owner's Continue (a later attempt of a step that did not finish); a follow-up seeds from its parent's run too and is not one
     upstream: list[dict] = []
     settings: dict[str, str] = {}
     connector: Literal["auto", "claude", "codex", "stub"] = "auto"
