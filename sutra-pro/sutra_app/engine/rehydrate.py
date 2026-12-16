@@ -43,7 +43,7 @@ from pathlib import Path
 from . import forms
 from .events import END_STATUSES
 
-__all__ = ["RehydrateRefused", "check_source", "rehydrate", "continuing_line", "fresh_line", "HOST_FILES", "RUN_TREES",
+__all__ = ["RehydrateRefused", "check_source", "rehydrate", "continuing_line", "resuming_line", "fresh_line", "HOST_FILES", "RUN_TREES",
            "RESTORED", "RESTORED_REALIZATION", "RESTORED_TYPE", "RESTORED_REUSE", "NOT_RESTORED_REUSE", "CHAIN_REFUSED",
            "STAGES_REFUSED"]
 
@@ -66,6 +66,8 @@ ENDED = END_STATUSES[:2]                # `done`, `done_with_open_items`: a run 
 
 CONTINUING = ("Continuing from run {run_id}: the team keeps its charter, workflows, findings and site and treats your "
               "message as a change request.")
+RESUMING = ("Continuing run {run_id}, which stopped before it finished: the team keeps its charter, workflows, findings and "
+            "files, and finishes what is left.")      # D694: the owner's Continue on a stopped step
 FRESH = "Starting a new run. Your earlier files from run {run_id} are in upstream/{run_id}/ for reference. Reason: {reason}."
 # D591: the two runs that ran in stages are not continued; each says why in words a team can read (no final full stop: FRESH adds it)
 CHAIN_REFUSED = ("a run made as a chain of documents (PRD, HLD, LLD) can no longer be continued: "
@@ -84,6 +86,11 @@ class RehydrateRefused(Exception):
 def continuing_line(run_id: str) -> str:
     """The system line of a continued run (fixed wording, engine design 4.8)."""
     return CONTINUING.format(run_id=run_id)
+
+
+def resuming_line(run_id: str) -> str:
+    """D694: the system line of a stopped run that is continued."""
+    return RESUMING.format(run_id=run_id)
 
 
 def fresh_line(run_id: str, reason: str) -> str:
@@ -212,15 +219,15 @@ def _plain_name(value) -> bool:
     return isinstance(value, str) and bool(value) and value == os.path.basename(value) and value not in (".", "..")
 
 
-def check_source(src_dir) -> dict:
+def check_source(src_dir, *, resume=False) -> dict:
     """Read and check the earlier run's folder. Returns the records `rehydrate` needs; raises `RehydrateRefused` otherwise.
-    Writes nothing."""
+    Writes nothing. `resume` (D694, the owner's Continue on a stopped step): a run that stopped or crashed is continued too."""
     src = Path(src_dir)
     if not src.is_dir() or src.is_symlink():
         raise RehydrateRefused("the earlier run's folder is not there")
     summary = _json(src, "summary.json", "the earlier run left no summary, so it never finished", dict)
     status = summary.get("status")
-    if status not in ENDED:
+    if status not in ENDED and not (resume and status in ("stopped", "crashed")):
         raise RehydrateRefused({"stopped": "the earlier run was stopped before it finished",
                                 "crashed": "the earlier run crashed"}.get(status, f"the earlier run did not finish ({status or 'no status'})"))
     chat = _jsonl(src, "chat.jsonl")
@@ -293,13 +300,13 @@ def restore_documents(run, src_dir) -> None:
         run.run_documents = docs
 
 
-def rehydrate(run, src_dir) -> dict:
+def rehydrate(run, src_dir, *, resume=False) -> dict:
     """Continue the finished run in `src_dir` inside `run`, a fresh `J2Run` whose folder is the new run's. See the module
     docstring. Returns {"source", "files", "messages", "workflows", "sites", "realization"}; raises `RehydrateRefused`
     (nothing changed) when the earlier run cannot be continued, and ValueError when `run` has already started."""
     if run.chat or run.status != "idle" or run.goal or os.path.exists(os.path.join(run.dir, "chat.jsonl")):
         raise ValueError("rehydrate continues a run that has not started: this one already holds a chat")
-    rec = check_source(src_dir)
+    rec = check_source(src_dir, resume=resume)
     src, summary = Path(src_dir), rec["summary"]
     _copy(src, Path(run.dir), rec["files"])
     budget = summary.get("budget") if isinstance(summary.get("budget"), dict) else {}

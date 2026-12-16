@@ -24,9 +24,10 @@ def test_by_default_a_project_has_no_wall_time_limit(rig, monkeypatch):      # D
     from types import MappingProxyType
     from sutra_app.orchestrator import conductor
     monkeypatch.setattr(conductor, "NODE_DEFAULT_CAPS", MappingProxyType({**conductor.NODE_DEFAULT_CAPS, "project_wall_s": None}))
-    reservation, tasks = running(rig, [("a1", "web", [])])
+    reservation, tasks = running(rig, [("a1", "web", []), ("a2", "sales", [])])
     rig.sql("UPDATE tasks SET created_at = ?, started_at = ?, last_event_at = ?", BASE - 40_100, BASE - 40_000, BASE + 5)                # 11 hours ago
     assert tick(rig, 10)["stopped"] == [] and rig.audit("trigger.project_wall") == []
+    assert rig.project(reservation.project_id)["status"] == "running"
 
 
 def running(rig, steps):

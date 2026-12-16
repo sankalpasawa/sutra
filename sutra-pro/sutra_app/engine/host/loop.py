@@ -587,13 +587,14 @@ class Host:
         if source.is_symlink() or not source.is_dir() or source == paths.run_dir:
             self.trace("seed.skipped", {"seed_from": task.seed_from, "reason": "not a run of this department"})
             return "fresh", []
+        resume = task.seed_from == task.parent_run_id      # D694: a retry that seeds from its own earlier attempt continues that run, stopped or not
         try:
-            self.run.rehydrate(str(source))
+            rh.rehydrate(self.run, str(source), resume=True) if resume else self.run.rehydrate(str(source))
         except rh.RehydrateRefused as refused:
             self.trace("seed.refused", {"seed_from": task.seed_from, "reason": refused.reason})
             self._copy_seed_files(source, paths.upstream_dir / task.seed_from)
             return "fresh", [rh.fresh_line(task.seed_from, refused.reason)]
-        return "rehydrated", [rh.continuing_line(task.seed_from)] + self._start_from_folder()
+        return "rehydrated", [(rh.resuming_line if resume else rh.continuing_line)(task.seed_from)] + self._start_from_folder()
 
     def _start_from_folder(self) -> list[str]:
         """Named projects, R2.2: a continued run starts from the files Sutra wrote into the team's own folder (its manifest), so an edit the

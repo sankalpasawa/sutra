@@ -5408,12 +5408,11 @@ class J2Run:
                     self.call_timeouts += 1
                     again = self.call_timeouts == 1
                     limit = f"{timeout:g}s" if isinstance(timeout, (int, float)) else "time"      # P148 (D625): an agent turn has no timeout of its own
-                    self._event(fn, "builder_timeout", f"{fn}: AI call stopped after "
-                                + (limit if limit != "time" else "its time limit") + f" ({e}); "
+                    why = str(e).strip() or f"it ran past its {limit} limit"      # P204 (D696): the connector's own reason; a stop for silence is not the total limit
+                    self._event(fn, "builder_timeout", f"{fn}: AI call stopped ({why}); "
                                 + ("retried once" if again else "not retried again"))
-                    self.post("system", f"{fn}'s AI call ran past its {limit} limit and was stopped; nothing from "
-                                        "it is used. " + ("It is tried once more." if again else
-                                                          "It is not tried again."), warning=True)
+                    self.post("system", f"{fn}'s AI call was stopped: {why}. Nothing from it is used. "
+                                        + ("It is tried once more." if again else "It is not tried again."), warning=True)
                     if not again:
                         raise
         except (Exception, llm.BudgetReached):      # P51 (D467): a builder the budget stopped too

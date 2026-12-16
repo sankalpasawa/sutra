@@ -127,6 +127,7 @@ class RunningProcess:
         self._total_deadline = None if timeout_s is None else self._started + timeout_s
         self._idle_s = idle_timeout_s
         self._last_activity = self._started
+        self._idle_held = False                          # D695: a tool the model ran is working; its silence is not the model's
         self._q: "queue.Queue[object]" = queue.Queue()
         self._stderr = bytearray()
         self._stderr_bytes = 0
@@ -250,6 +251,12 @@ class RunningProcess:
                     continue
             return True
 
+    def hold_idle(self, held: bool) -> None:
+        """D695: while a tool call the model made is open (a test suite, a long command), the idle limit does not run: the
+        model waits for the tool, it is not stuck. The total limit still does. The idle time starts again when it is released."""
+        self._idle_held = bool(held)
+        self._last_activity = self._clock()
+
     def _watch(self) -> None:
         try:
             while True:
@@ -261,7 +268,7 @@ class RunningProcess:
                 now = self._clock()
                 if self._total_deadline is not None and now >= self._total_deadline:
                     self._terminate("total_timeout")
-                elif self._idle_s is not None and now - self._last_activity >= self._idle_s:
+                elif self._idle_s is not None and not self._idle_held and now - self._last_activity >= self._idle_s:
                     self._terminate("idle_timeout")
             self._signal_group(oslayer.SIGKILL)           # whatever the child left in its group dies with it
             if not self._out_done.wait(READER_GRACE_S):   # a grandchild outside the group still holds stdout

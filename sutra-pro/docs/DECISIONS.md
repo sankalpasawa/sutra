@@ -5235,3 +5235,21 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Decided: `node_wall_s` and `project_wall_s` default to None: no wall-time limit. `NodeCaps.wall_s` (models.py) and the node block's `wall_s` (spec.py) may be None; the grant line says `wall none`; the Conductor checks a project's wall time only when one is set. An owner can still set one in a project's caps.
 - What still guards a run: its dollar budget, the 400-call cap of a step, the 90-second lease (a silent step is stopped and retried once), and a real or dry run's own time limit.
 - Rejected: a longer limit (the next long run hits it again; the dollar budget already bounds what a run can cost).
+
+## D694 — Continue a project that stopped, from where its runs stopped
+- Date: 2026-12-16
+- Problem: a stopped or crashed run could not be continued. Run e3d7 (Pulse) stopped at $59 with 30 workflows built and only its real run left; the only way on was a fresh run at about the same cost. A follow-up on a stopped run started fresh by design (the old files under `upstream/`).
+- Decided: the project page shows "Continue from where it stopped" on a project that is stopped, failed or done with a step that did not finish. `POST /api/projects/{id}/continue` (`Conductor.continue_project`) sets the project running again and gives each step that did not finish a new attempt through `_retry(resume=True)`: `TasksService.retry_in(resume=True)` seeds the new task from the old attempt's run (`seed_from` = the old run, which is also its `parent_run_id`). The host sees `seed_from == parent_run_id` and calls `rehydrate(resume=True)`, which accepts a run that stopped or crashed; the run keeps its charter, workflows, findings and files, and the first message goes to the team as a change request. A run that cannot be continued (no charter yet) starts fresh with its files beside it, as a follow-up does.
+- Not changed: an ordinary follow-up on a stopped run still starts fresh; only Continue resumes. The automatic retry of a failed or silent step still starts fresh.
+- Rejected: resuming every retry (a retry after a failure caused by the run's own state would repeat it); a new field on the task spec (the seed and the parent being the same run already says it).
+
+## D695 — The idle limit waits while a tool the model ran is working (R-54)
+- Date: 2026-12-16
+- Problem: a call that streams is stopped after 120 s with no output (`idle_timeout_s`). While a builder's tool runs (its test suite, a long command) Claude sends nothing, so the call was stopped partway and its work thrown away: run e3d7's W-30 at 716 s, run 5fef's W-9 at 570 s, each about $0.15 and ten minutes plus the retry.
+- Decided: `RunningProcess.hold_idle(held)` (process.py) stops the idle limit while held and restarts its count when released. The connector's read loop (base.py) holds it while any `tool_call` has no `tool_result` yet. The total limit (3600 s) still ends a call that is truly stuck.
+- Rejected: a longer idle limit for every call (a stuck stream would wait longer for nothing).
+
+## D696 — A stopped AI call says why it was stopped (P204, R-55)
+- Date: 2026-12-16
+- Problem: the chat said "W-9's AI call ran past its 3600s limit" when the call was stopped after 120 s of silence; the trace held the true reason.
+- Decided (P204, supersedes P148's text): the line says the connector's own reason ("W-9's AI call was stopped: Claude did not answer within 120 s: it sent no output for that long, so it was stopped. Nothing from it is used. It is tried once more."); the total limit is named only when the connector gave no reason.

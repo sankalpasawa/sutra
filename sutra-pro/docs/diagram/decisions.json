@@ -3205,5 +3205,20 @@
   "id": "D693",
   "label": "no wall-time limit on a step or a plan by default (D693)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D694",
+  "label": "Continue a stopped project from where its runs stopped (D694)",
+  "anchor": "band:EXPERIENCE"
+ },
+ {
+  "id": "D695",
+  "label": "the idle limit waits while a tool is working (D695)",
+  "anchor": "band:CONNECTOR LAYER"
+ },
+ {
+  "id": "D696",
+  "label": "a stopped AI call says why (D696)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

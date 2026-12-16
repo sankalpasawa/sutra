@@ -745,13 +745,13 @@ class Conductor:
         """How many times the closing of the app already gave this node a fresh attempt (counted from the audit trail: no column for it)."""
         return int(tx.conn.execute("SELECT count(*) FROM node_audit WHERE node_id = ? AND action = 'node.restarted'", (node_id,)).fetchone()[0])
 
-    def _retry(self, tx: Tx, node: sqlite3.Row, why: str, *, action: str = "node.retry") -> None:
+    def _retry(self, tx: Tx, node: sqlite3.Row, why: str, *, action: str = "node.retry", resume: bool = False) -> None:
         """A new attempt of the node in the transaction that ends the old one (D305c): the node's `task_id` points at the new task, the attempt number goes up, its dependants wait for the new task,
         and the grant is the one it had (frozen). The old task stays in `tasks` as the new one's parent."""
         old_task = node["task_id"]
         if node["slice_credits"] is not None and slice_left(node["slice_credits"], chain_spend(tx.conn, old_task)[0]) <= 0:
             raise AppError("busy", "That step used up all its credits, so it is not tried again")         # never a full fresh slice (D324)
-        new = self.tasks.retry_in(tx, old_task, force=True)
+        new = self.tasks.retry_in(tx, old_task, force=True, resume=resume)      # D694: `resume` continues the old attempt's run from its folder
         tx.conn.execute("UPDATE tasks SET lane = (SELECT lane FROM tasks WHERE id = ?) WHERE id = ?", (old_task, new.id))      # a step keeps its lane for every attempt: a retry, a restart, a send-back (PB-5)
         self._audit_tools(tx, node)                                                 # what the attempt that ended did, before the node points at the new task (MAN-14)
         now = tx.now()
@@ -1393,6 +1393,31 @@ class Conductor:
                 return 0
 
         return sum(await asyncio.gather(*(one(row) for row in rows)))
+
+    async def continue_project(self, project_id: str) -> ProjectOut:
+        """D694: the owner's Continue on a project that stopped or did not finish. Each step that did not finish gets a new attempt that continues its
+        old run from its folder (charter, workflows, findings and files kept), and the project runs again. A step whose run cannot be continued (it
+        never wrote its charter) starts fresh with the old files beside it, as a follow-up does."""
+        def change() -> None:
+            with self.db.tx() as tx:
+                found = tx.conn.execute("SELECT status FROM projects WHERE id = ?", (project_id,)).fetchone()
+                if found is None:
+                    raise NotFound("that project")
+                if found["status"] not in ("stopped", "failed", "done_with_open_items"):
+                    raise AppError("busy", "Only a project that stopped or did not finish can be continued")
+                nodes = tx.conn.execute("SELECT * FROM agent_nodes WHERE project_id = ? AND role = 'worker' AND state IN ('failed', 'cancelled') AND task_id IS NOT NULL "
+                                        "ORDER BY id", (project_id,)).fetchall()
+                if not nodes:
+                    raise AppError("busy", "Every step of this project finished, so there is nothing to continue")
+                tx.conn.execute("UPDATE projects SET status = 'running', ended_at = NULL, stop_reason = '' WHERE id = ?", (project_id,))
+                for node in nodes:
+                    self._retry(tx, node, "continued by you", action="node.continued", resume=True)
+                self.store.audit(tx, actor="owner", action="project.continued", project_id=project_id, decision="n/a", reason=f"{len(nodes)} step(s)")
+                tx.emit("project.updated", {"project_id": project_id, "status": "running"})
+        await run_blocking(change)
+        if self.tasks is not None:
+            await self.tasks.start_ready()
+        return await run_blocking(self.get, project_id)
 
     async def pause(self, project_id: str, *, resume: bool = False) -> ProjectOut:
         """Pause or resume one project: no node of it starts while it is paused; what runs finishes. Resuming lets what waited start."""

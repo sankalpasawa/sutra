@@ -217,6 +217,10 @@ export const fetchProjectMessages = (id: string, after = 0, limit = 200): Promis
 export const pauseProject = (id: string, resume: boolean): Promise<ProjectRow> =>
   api.post<ProjectRow>(`/api/projects/${enc(id)}/pause`, { resume })
 
+/** POST /api/projects/{id}/continue {} — D694: a stopped project's unfinished steps go on from where their runs stopped. */
+export const continueProject = (id: string): Promise<ProjectRow> =>
+  api.post<ProjectRow>(`/api/projects/${enc(id)}/continue`, {})
+
 /** POST /api/projects/{id}/stop {} — the project's agents go through the stop ladder. */
 export const stopProject = (id: string): Promise<{ stopped: number }> =>
   api.post<{ stopped: number }>(`/api/projects/${enc(id)}/stop`, {})
