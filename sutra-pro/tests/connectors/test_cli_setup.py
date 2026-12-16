@@ -279,3 +279,107 @@ def test_the_download_refuses_a_redirect_to_http_and_a_page_that_is_not_a_script
     with pytest.raises(SetupError, match="not https"):
         _HttpsOnly().redirect_request(urllib.request.Request("https://a.test/"), None, 302, "Found", {}, "http://evil.test/x")
     assert _HttpsOnly().redirect_request(urllib.request.Request("https://a.test/"), None, 302, "Found", {}, "https://b.test/x") is not None
+
+
+# ---- Windows (D686): the same guided install, PowerShell for Claude Code, the file stored because Windows has no folder discovery ----------------------
+
+@pytest.fixture
+def on_windows(monkeypatch):
+    """Windows as far as this module can tell (`oslayer.IS_WINDOWS`); the fakes stand in for PowerShell and the installer."""
+    from sutra_app import oslayer
+    monkeypatch.setattr(oslayer, "IS_WINDOWS", True)
+
+
+def windows_setup(tmp_path, home, *, stream, signed=True, powershell=True, download=None):
+    router = FakeRouter(tmp_path)
+    router.signed = signed
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    if powershell:
+        shell = tools / "powershell"
+        shell.write_text("#!/bin/sh\n")
+        shell.chmod(0o755)
+    seen = {}
+
+    def fetch(url, dest):
+        seen["url"], seen["dest"] = url, dest
+        dest.write_text("# fetches https://downloads.claude.ai/claude-code-releases\n")
+
+    environ = {"PATH": str(tools), "SystemRoot": "C:\\Windows", "USERPROFILE": str(home), "LOCALAPPDATA": "C:\\x", "ANTHROPIC_API_KEY": "sk-secret"}
+    setup = CliSetup(router, tmp_path, environ=environ, home=str(home), download=download or fetch, stream=stream, poll_s=0.01, sign_in_timeout_s=1.0)
+    return router, setup, seen, tools
+
+
+def test_on_windows_claude_installs_with_powershell_and_the_file_is_stored(tmp_path, home, on_windows):
+    ran = {}
+
+    def stream(argv, env, job, timeout_s, cwd=None):
+        ran["argv"], ran["env"] = argv, env
+        exe = home / ".local" / "bin" / "claude.exe"
+        exe.parent.mkdir(parents=True)
+        exe.write_text("MZ")
+        exe.chmod(0o755)
+        return 0
+
+    router, setup, seen, tools = windows_setup(tmp_path, home, stream=stream)
+    assert setup.status()["providers"]["claude"]["can_install"] is True
+    job = setup.start("claude")
+    wait(job, "done")
+    assert seen["url"] == "https://claude.ai/install.ps1" and seen["dest"].name == "install.ps1"
+    argv = ran["argv"]
+    assert argv[0] == str(tools / "powershell") and argv[1:6] == ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"]
+    assert argv[6].endswith("install.ps1")
+    assert ran["env"]["SYSTEMROOT"] == "C:\\Windows" and ran["env"]["USERPROFILE"] == str(home)
+    assert "ANTHROPIC_API_KEY" not in ran["env"]                                      # a Windows installer gets the profile and temp variables, never a key
+    claude_exe = str(home / ".local" / "bin" / "claude.exe")
+    assert router.connectors["claude"].cfg.claude_exe == claude_exe
+    assert (tmp_path / "connectors" / "bins.json").read_text().count("claude.exe") == 1     # stored, so the next start finds it without PATH
+
+
+def test_on_windows_without_powershell_claude_cannot_be_started(tmp_path, home, on_windows):
+    _, setup, _, _ = windows_setup(tmp_path, home, stream=lambda *a, **k: 0, powershell=False)
+    assert setup.status()["providers"]["claude"]["can_install"] is False
+    with pytest.raises(SetupError, match="not available"):
+        setup.start("claude")
+
+
+def test_on_windows_codex_is_the_cmd_file_in_sutras_own_folder(tmp_path, home, on_windows):
+    def stream(argv, env, job, timeout_s, cwd=None):
+        shim = Path(argv[argv.index("--prefix") + 1]) / "codex.cmd"                    # npm on Windows puts the shim in the prefix, not in bin/
+        shim.parent.mkdir(parents=True, exist_ok=True)
+        shim.write_text("@echo off\n")
+        shim.chmod(0o755)
+        return 0
+
+    router, setup, _, tools = windows_setup(tmp_path, home, stream=stream)
+    (tools / "npm").write_text("#!/bin/sh\n")
+    (tools / "npm").chmod(0o755)
+    job = setup.start("codex")
+    wait(job, "done")
+    assert router.connectors["codex"].cfg.codex_exe == str(tmp_path / "cli" / "codex" / "codex.cmd")
+
+
+def test_the_powershell_download_must_be_the_vendors_text_not_a_page(tmp_path, monkeypatch):
+    import urllib.request
+    from sutra_app.connectors import cli_setup
+
+    class Opener:
+        def __init__(self, body): self.body = body
+        def open(self, req, timeout=None): return self
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def read(self, n): return self.body
+
+    def serve(body):
+        monkeypatch.setattr(urllib.request, "build_opener", lambda *h: Opener(body))
+
+    serve(b"param([string]$Target)\n$DOWNLOAD_BASE_URL = 'https://downloads.claude.ai/claude-code-releases'\n")
+    cli_setup._download("https://claude.ai/install.ps1", tmp_path / "ok.ps1")
+    assert (tmp_path / "ok.ps1").exists()
+    for body in (b"<!doctype html><html>downloads.claude.ai</html>", b"Write-Host 'hello'\n", b"\x00\x01"):
+        serve(body)
+        with pytest.raises(SetupError, match="not an installer script"):
+            cli_setup._download("https://claude.ai/install.ps1", tmp_path / "bad.ps1")
+    serve(b"Write-Host hi\n")                                                          # the same text is no shell script either
+    with pytest.raises(SetupError, match="not an installer script"):
+        cli_setup._download("https://claude.ai/install.sh", tmp_path / "bad.sh")

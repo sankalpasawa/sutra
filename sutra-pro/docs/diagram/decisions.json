@@ -3165,5 +3165,10 @@
   "id": "D685",
   "label": "the app can install Claude Code or Codex for the owner, only after a yes",
   "anchor": "band:CONNECTOR LAYER"
+ },
+ {
+  "id": "D686",
+  "label": "on Windows the app installs Claude Code with PowerShell; a stuck sandbox setup says what to do (D686)",
+  "anchor": "band:CONNECTOR LAYER"
  }
 ]
