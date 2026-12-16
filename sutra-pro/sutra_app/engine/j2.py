@@ -2803,8 +2803,9 @@ CONDITIONS_DIR = os.path.join(HERE, "conditions")
 def load_conditions(name, practice=""):
     """conditions/<name>'s conditions, "{practice}" in a text filled with the type's practice rule (j2_types
     practice_rule: "" for a strict type); with a rule, the conditions say so ("practice": true)."""
-    with open(os.path.join(CONDITIONS_DIR, name), encoding="utf-8") as f:
-        conds = json.load(f)["conditions"]
+    pick = name.get("ids") if isinstance(name, dict) else None      # P226 (D729): a type's own pick from a form's offered checks
+    with open(os.path.join(CONDITIONS_DIR, name["file"] if isinstance(name, dict) else name), encoding="utf-8") as f:
+        conds = [c for c in json.load(f)["conditions"] if pick is None or c["id"] in pick]
     return [{**c, "text": c["text"].replace("{practice}", practice), **({"practice": True} if practice else {})}
             if "{practice}" in c["text"] or practice else c for c in conds]
 
@@ -4955,7 +4956,8 @@ class J2Run:
         fmt = doc_fmt if self.doc else folder_fmt if self.folder else (lambda f: f)
         self.WF_FMT = fmt(J2Run.WF_FMT)
         self.GRANT_FMT = fmt(J2Run.GRANT_FMT)
-        self.ATOM_RULES = self.out.get("atom_rules") or J2Run.ATOM_RULES
+        self.ATOM_RULES = (self.out.get("atom_rules") or J2Run.ATOM_RULES) + (
+            "\n" + self.out["plan_rules"] if self.out.get("plan_rules") else "")      # P228 (D731): the type's own planning rules
         if self.folder:      # one way to write a path, in the plan and in its checks: from inside the builder's folder
             self.ATOM_RULES += ("\nPATHS: every path in outputs, steps, expected_output and verification is written from inside "
                                 f"the builder's folder, never with the folder's own name in front: \"run.py\", never "
@@ -6866,7 +6868,7 @@ class J2Run:
                 if name in r["deliverables"] and name not in j2_types.names():
                     try:
                         j2_types.create(name, spec.get("label"), spec.get("sections"), spec.get("file"),
-                                        practice=spec.get("recommended_practice"), form=spec.get("form"))
+                                        practice=spec.get("recommended_practice"), form=spec.get("form"), rules=spec)      # P226 (D729)
                     except ValueError as e:
                         self._event("adaptation", "new_type_refused", str(e))
                         continue
@@ -6934,28 +6936,46 @@ class J2Run:
         """P148 (D625): the output is a page (not a document, not a folder): its no-errors item is code's render check."""
         return bool(self.out) and not (self.doc or self.folder)
 
+    def _render_counts(self):
+        """P227 (D730): the render checks this page type counts: JS errors always (the gate item names them), and each other one
+        it picked among its necessary conditions."""
+        picked = {c.get("check") for c in load_conditions(self.out["conditions"])}
+        return [k for k in j2_check.RENDER_CHECKS if k == "no-js-errors" or k in picked]
+
+    def _gate(self):
+        """P227 (D730): a page's no-errors item, in fixed words so Identity can't extend it with features (D583): the type's own
+        ("gate": website's is GATE_TEXT), else the texts of the render checks it counts. None when the output is not a page."""
+        if not self._page_form():
+            return None
+        if self.out.get("gate"):
+            return self.out["gate"]
+        c = self.out["conditions"]
+        text = {x.get("check"): x["text"] for x in load_conditions(c["file"] if isinstance(c, dict) else c)}
+        return "; ".join(text[k] for k in self._render_counts() if k in text) + "."
+
     def _page_gate(self):
         """P148 (D625): once a page is chosen for an open charter, its no-errors item (P104, D583) takes the gate's fixed text
         and code's render check, as a typed page charter does; before any work, so no number or record moves after it."""
         g = self.goal or {}
-        if not self._page_form() or GATE_TEXT in (g.get("done_when") or []) or self._all_wfs():
+        gate = self._gate()      # P227 (D730)
+        if not self._page_form() or gate in (g.get("done_when") or []) or self._all_wfs():
             return
         old = next((c for c in g.get("done_when") or [] if NO_ERRORS_GATE.search(str(c))), None)
         if old is None:
             return
-        swap = lambda xs: [GATE_TEXT if x == old else x for x in xs]      # noqa: E731
+        swap = lambda xs: [gate if x == old else x for x in xs]      # noqa: E731
         for key in ("done_when", "charter_items", "core_items", "date_rules"):
             if isinstance(g.get(key), list):
                 g[key] = swap(g[key])
         for key in ("item_kinds", "item_checks"):
             if isinstance(g.get(key), dict) and old in g[key]:
-                g[key][GATE_TEXT] = g[key].pop(old)
+                g[key][gate] = g[key].pop(old)
         for row in list(g.get("to_be_confirmed") or []) + list(g.get("exact_facts") or []):
             for f in ("criterion", "item"):
                 if isinstance(row, dict) and row.get(f) == old:
-                    row[f] = GATE_TEXT
-        g.setdefault("item_checks", {})[GATE_TEXT] = {"type": "render-check"}
-        self._event("adaptation", "page_gate", f"item {self._no(GATE_TEXT)} is the page's no-errors gate")
+                    row[f] = gate
+        g.setdefault("item_checks", {})[gate] = {"type": "render-check"}
+        self._event("adaptation", "page_gate", f"item {self._no(gate)} is the page's no-errors gate")
         self.save("goal.json", g)
 
     def _open_check_types(self):
@@ -6966,8 +6986,8 @@ class J2Run:
     def _check_ok(self, c, k):
         """P148 (D625): a stored check this output can run: its type is one the form offers and its target can be met (the
         no-errors gate is code's own render check)."""
-        if c == GATE_TEXT and k == {"type": "render-check"}:      # a page's own gate only
-            return self._page_form()
+        if k == {"type": "render-check"} and c == self._gate():      # a page's own gate only (P227, D730: None for no page)
+            return True
         return isinstance(k, dict) and k.get("type") in self._open_check_types() and target_ok(k)
 
     def _checks_missing(self):
@@ -8552,7 +8572,8 @@ class J2Run:
             goal["business_type"] = self.output
         # The no-errors gate has fixed wording: Identity can't extend it with features (runs/j2-20261009-133203
         # item 16 added filters and category browsing, so it couldn't pass once those were dropped).
-        goal["done_when"] = [GATE_TEXT if not (self.doc or self.folder or open_) and NO_ERRORS_GATE.search(str(c)) else      # P104 (D583): a page's gate; P148 (D625): _page_gate
+        gate = None if open_ else self._gate()      # P227 (D730)
+        goal["done_when"] = [gate if gate and NO_ERRORS_GATE.search(str(c)) else      # P104 (D583): a page's gate; P148 (D625): _page_gate
                              (c.get("criterion") or c.get("text") or str(c)) if isinstance(c, dict) else c
                              for c in goal.get("done_when") or []]
         crit, core = goal["done_when"], goal.pop("core", None)
@@ -8586,7 +8607,7 @@ class J2Run:
         else:
             mocked = [mock_item_check(self.out)] * len(crit) if llm.MOCK and not checks else []      # mock only: any mock reply
             goal["item_checks"] = {**kept, **self._item_checks_from(checks or mocked, crit),
-                                   **({GATE_TEXT: {"type": "render-check"}} if GATE_TEXT in crit else {})}
+                                   **({gate: {"type": "render-check"}} if gate and gate in crit else {})}
         # Identity's exact facts and date-rule items, stored by item text (item numbers are charter positions here)
         at = lambda n: crit[as_int(n) - 1] if 1 <= as_int(n) <= len(crit) else None
         old = self.goal or {}
@@ -9001,7 +9022,7 @@ class J2Run:
             if sorted(gone) != sorted(named):
                 self._event("system", "drop_mismatch", f"named {named}, dropping {gone}")
                 gone, names = list(named), and_list(dict.fromkeys(label[c] for c in named))
-        if limit and gone and not self.sites and not [c for c in crit if c not in gone and c != GATE_TEXT]:
+        if limit and gone and not self.sites and not [c for c in crit if c not in gone and c != self._gate()]:
             # P29 (D431): a typed answer that leaves out everything still to build, with nothing built, is a stop, never a
             # finished run with no deliverable: the stop branch below says "Stopped ...: nothing was built"
             decision, gone = "stop", []
@@ -9356,7 +9377,7 @@ class J2Run:
             named = named if len(kept) > 1 else []
         if not self.sites:      # P29 (D431): with nothing built, never a "Leave out" that leaves nothing to build (the gate item isn't)
             cut = {t for r in named for t in r.get("texts", [r["text"]])}
-            named = named if [c for c in crit if c not in cut and c != GATE_TEXT] else []
+            named = named if [c for c in crit if c not in cut and c != self._gate()] else []
         drop = [crit.index(t) + 1 for r in named for t in r.get("texts", [r["text"]])]
         shown = [f"{r['name']} ({r['status']})" for r in rows]      # the list under Identity's words
         if named:
@@ -9912,10 +9933,9 @@ class J2Run:
                   "appear on the page; expect true); tap-targets (target: a section id or class; code measures every "
                   "button, link and field inside it in a headless browser at 360px; expect: the minimum size in px, "
                   "44; code itself allows 24 for the cells or keys of a dense grid or keypad, 9 or more of one control "
-                  "side by side). DESIGN RUBRIC: also add, as checks of these types, the rubric rules (R-1 to R-6) that apply to "
-                  "the atom's section: tap-targets on every section that holds buttons, links or form fields (R-6); "
-                  "links-resolve for navigation (R-5). Never add a rubric check code can't run "
-                  "(contrast, hierarchy, one main action): Audit checks those. Rules the validator enforces: each facts-present string is copied "
+                  "side by side). RUBRIC: a rubric item of this type that one of these check types can show also gets that "
+                  "check on the atoms it applies to; an item no check here can show is Audit's to judge, never a check. "      # P228 (D731)
+                  "Rules the validator enforces: each facts-present string is copied "
                   "exactly from the charter or the Requester's answers (it can't be found otherwise, so no invented "
                   "facts); prefer facts-present over counts for names, times, prices, numbers and emails. grep-count and "
                   "element-count may only target a section id or class name that your how.steps or constraints tells "
@@ -16735,6 +16755,8 @@ class J2Run:
         if site and self._general():      # files beside the page (styles, scripts, images) resolve from site/
             site = with_base(site, os.path.join(self.dir, "site"))
         mech = j2_check.check(site) if site else {"available": False, "note": "no site built yet"}
+        if mech.get("available"):
+            mech["counts"] = self._render_counts()      # P227 (D730)
         if site:
             self.post("system", j2_check.summary(mech) + f" (site v{len(self.sites)})", mechanical=True)
             for p in j2_check.problems(mech):
@@ -16747,7 +16769,8 @@ class J2Run:
         if site and not llm.MOCK:
             os.makedirs(os.path.join(self.dir, "site", "shots"), exist_ok=True)
             shot = j2_check.screenshot(site, os.path.join(self.dir, "site", "shots", f"v{len(self.sites)}.png"))
-        measured = j2_check.design_problems(mech)
+        tie = self.out.get("measures") or {}      # P226 (D729): a measurement counts against the rubric item the type ties it to
+        measured = {tie[k]: v for k, v in j2_check.design_problems(mech).items() if k in tie}
         conds = self._conditions(site, mech)
 
         def mock():
@@ -16779,7 +16802,7 @@ class J2Run:
                       'builder\'s "Assumption:" line in the code that the brief and the Requester\'s answers do not settle: '      # P186 (D670)
                       'say the guess and ask; null otherwise)}] '
                       '(exactly one finding per done-when item, plus one per extra issue; a PASS needs evidence), '
-                      '"rubric": [{"id": "R-1".."R-7", "verdict": "PASS"|"PASS_WITH_WARNING"|"NEEDS_REVISION", '
+                      '"rubric": [{"id": ' + "|".join(json.dumps(i) for i, _ in self.out["rubric"]) + ', "verdict": "PASS"|"PASS_WITH_WARNING"|"NEEDS_REVISION", '
                       '"evidence": str (one line: what you saw on the screenshot or in the measurements)}] (exactly '
                       'one per rubric item), '
                       + next_field(("identity",), "Identity: you file every finding to Identity, who decides J2.h") + "}",
@@ -16799,8 +16822,8 @@ class J2Run:
                       f"{json.dumps(dict(self.out['rubric']), ensure_ascii=False)}"
                       f"\nDESIGN MEASUREMENTS (code, both widths): {json.dumps(mech.get('design'), ensure_ascii=False)}\n"
                       f"MEASURED PROBLEMS (code; you can't PASS these items): {json.dumps(measured, ensure_ascii=False)}\n"
-                      + ("SCREENSHOT ATTACHED: the first screen at 360px (left) and 1280px (right). Judge R-1 to R-5 on "
-                         "what you see.\n" if shot else "No screenshot this time: judge from the code and the measurements.\n")
+                      + ("SCREENSHOT ATTACHED: the first screen at 360px (left) and 1280px (right). Judge each rubric item "
+                         "the screen can show on what you see.\n" if shot else "No screenshot this time: judge from the code and the measurements.\n")
                       + f"SITE v{len(self.sites)}:\n{site[:SITE_LIMIT]}", mock,
                       max_tokens=1600, images=[shot] if shot else None,
                       **({'tools': t} if self._page_files() and (t := self._audit_tools()) else {}))      # P216 (D715)

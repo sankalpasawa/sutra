@@ -3375,5 +3375,20 @@
   "id": "D728",
   "label": "website and document leftovers removed: fallback, milestone, word rewrites (D728)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D729",
+  "label": "a new page type gets the model's own rubric and checks; no copy of website's (D729)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D730",
+  "label": "a page's no-errors item and render check follow the type's own checks (D730)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D731",
+  "label": "website's planning rules are its own data, not every page's (D731)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

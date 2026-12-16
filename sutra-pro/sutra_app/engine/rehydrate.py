@@ -61,6 +61,8 @@ RESTORED_REALIZATION = ("real", "real_base", "real_summary", "real_asked")
 RESTORED_REUSE = ("auto_pick",)
 NOT_RESTORED_REUSE = ("run_tpl",)
 RESTORED_TYPE = ("output", "out", "doc")              # a single page stage when nothing was chosen for the new run: the earlier run's type (no default exists)
+# D731 (P228): restoring the type also sets its atom rules, which carry its own plan_rules (website's)
+RESTORED_TYPE += ("ATOM_RULES",)
 SITE_VERSION = re.compile(r"v(\d+)\.(?:html|md)")
 ENDED = END_STATUSES[:2]                # `done`, `done_with_open_items`: a run that finished its work (the statuses are events.py's)
 
