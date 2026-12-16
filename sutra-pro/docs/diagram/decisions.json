@@ -3260,5 +3260,15 @@
   "id": "D704",
   "label": "a program counts its data before it reads it all (D704)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D705",
+  "label": "no raise of zero or less (D705)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D706",
+  "label": "agents read the last dry run (D706)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

@@ -9278,7 +9278,7 @@ class J2Run:
         room = budget_room(self.budget)
         short = self.budget - self.spent < cheapest       # whatever the limit was, nothing new can be funded
         want = max(as_int(h.get("budget_needed")) or LIMIT_ADD, cheapest)
-        add = min(want, room) if short or h.get("budget_needed") else 0
+        add = max(0, min(want, room)) if short or h.get("budget_needed") else 0      # P212 (D705): a step's credits follow its dollars past the cap (P181), so the room can be below 0; never offered
         usd, need = False, h.get("budget_needed")
         if USD_BUDGET:      # P26 (D422): credits follow the dollars left; a raise is the dollar question, in dollars
             if need and not h.get("usd") and self._top_up(as_int(need)):
@@ -9303,7 +9303,7 @@ class J2Run:
             opts.append((f"Add {fmt_usd(add)} and keep going: {more}. Or type your own amount" if add and USD_BUDGET else      # P26 (D422)
                          f"Add {add} work credits{' (the most allowed)' if add < want else ''} and keep going: {more}. "
                          f"{own_number(room)}" if add else
-                         f"Keep going: {more}")
+                         f"Keep going{f' with the {fmt_usd(max(0.0, self.usd_limit - self.usd_used))} left' if self._dollars() else ''}: {more}")      # P212 (D705)
                         + (" (send the missing details with your answer)" if h.get("tbc") and not usd else ""))      # P51 (D467): code reads a dollar answer: an amount or a pick, never details
             budget.append(add)
             choices.append("continue")
@@ -10175,7 +10175,10 @@ class J2Run:
         reads = {**t, "usd": float(agent_setting("J2_AGENT_USD"))} if self.audits and (t := self._audit_tools()) else None
         if reads:
             task += ("\nTHE BUILT FOLDER: you can read it with Read, Glob and Grep (read only). Before you propose a fix, read the "
-                     "files the findings and the failed checks name, so the fix is planned on the code as it is.")
+                     "files the findings and the failed checks name, so the fix is planned on the code as it is."
+                     + (f" The last dry run's folder is readable the same way: {d} (what the program wrote on the real data: its "
+                        "run record, logs and state). When a dry run failed, read what it recorded before you propose a fix."
+                        if (d := self._last_dry_run()) else ""))      # P213 (D706)
         r = self.call("adaptation", fmt, task, mock, **({"max_tokens": 8000} if real or changing else {}),
                       **({"tools": reads} if reads else {}))
         if str(r.get("act", "")).upper() == "POLICY_QUESTION" and str(r.get("about") or "").lower() not in ("budget", "charter"):
@@ -14763,7 +14766,16 @@ class J2Run:
         left = self.usd_limit - self.usd_used if (USD_BUDGET or STEP_USD) else 0.0
         return {"tools": read, "allow": read, "cwd": self._out_dir(), "root": self.dir,
                 "usd": max(float(agent_setting("J2_AGENT_USD")), left), "log_chars": int(agent_setting("J2_TOOL_LOG_CHARS")),
-                "max_files": int(agent_setting("J2_AGENT_MAX_FILES")), "max_bytes": int(agent_setting("J2_AGENT_MAX_BYTES"))}
+                "max_files": int(agent_setting("J2_AGENT_MAX_FILES")), "max_bytes": int(agent_setting("J2_AGENT_MAX_BYTES")),
+                "extra": [d] if (d := self._last_dry_run()) else []}      # P213 (D706): the last dry run's folder, read like the output
+
+    def _last_dry_run(self):
+        """P213 (D706): the newest dry_run/<wid>/work folder of this run (what the program wrote on the real data: its run record,
+        logs, state), else None. Audit and Adaptation read it with their read-only tools; run 5fef's Adaptation could not, and
+        planned four fixes without the record that named the cause."""
+        base = os.path.join(self.dir, "dry_run")
+        runs = [w for d in (os.listdir(base) if os.path.isdir(base) else []) if os.path.isdir(w := os.path.join(base, d, "work"))]
+        return max(runs, key=os.path.getmtime) if runs else None
 
     def _audit_text(self, doc, crit, rest=0):
         """P58 (D476): the end of Audit's prompt. A text within SITE_LIMIT is returned as it is and nothing else
