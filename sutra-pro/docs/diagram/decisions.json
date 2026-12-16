@@ -3142,6 +3142,26 @@
   "anchor": "band:DEPARTMENT RUNTIME"
  },
  {
+  "id": "D681",
+  "label": "a Windows test rerun no longer denies the whole home folder when srt's grant guards it (D681)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D682",
+  "label": "the team page's Map tab: artifacts, workflows, agents and system functions as a graph",
+  "anchor": "band:EXPERIENCE"
+ },
+ {
+  "id": "D683",
+  "label": "opened this run could not run without WebFetch (P196)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D684",
+  "label": "a Windows builder keeps the web tools, never the shell (D684)",
+  "anchor": "band:CONNECTOR LAYER"
+ },
+ {
   "id": "D685",
   "label": "agent rules give the browser checks' file and step grammar (D685)",
   "anchor": "band:DEPARTMENT RUNTIME"

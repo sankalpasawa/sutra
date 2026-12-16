@@ -1,0 +1,202 @@
+# Sutra Pro — Full Product and Technical Reference
+
+> Source basis: the supplied `sutra-pro` repository snapshot, especially `README.md`, `docs/DESIGN.md`, `docs/GETTING-STARTED.md`, `docs/OPERATIONS.md`, `docs/design/function-nodes.md`, and `desktop/README.md`.
+>
+> This document describes Sutra Pro as implemented or documented in that snapshot. It does not make claims about other Sutra products, hosted services, customer deployments, pricing, certifications, or roadmap commitments.
+
+## Product overview
+
+Sutra Pro is a local application for one owner to manage AI-assisted organisational work. The owner interacts through one chat. A chat agent reads one global organisational chart of departments (also called teams), reuses a suitable department, or changes the chart by adding, rearranging, or merging departments. The work is then assigned to a department.
+
+Each department performs work through a J2 runtime organised around five function nodes:
+
+1. **Identity** — receives and clarifies the request, forms the charter, and checks whether the result is workable.
+2. **Adaptation** — proposes workflows and changes needed to close gaps.
+3. **Priority** — evaluates the proposed work and its resource envelope; documented decisions include `GRANT`, `COUNTER`, and `REFUSE`.
+4. **Coordination** — orders registered workflows and handles dependencies and holds.
+5. **Audit** — evaluates whether declared completion conditions have been met, requiring evidence for findings.
+
+The five functions are part of the department runtime. They should not be confused with the application's broader architectural tiers.
+
+## Runtime and deployment model
+
+Sutra Pro is designed to run locally on the owner's computer. The documented server binds to `127.0.0.1`; the application does not describe itself as a hosted multi-tenant SaaS service. Its React and TypeScript web interface is served locally by the Python application.
+
+The desktop application is an Electron window around the local server. It attaches to a compatible server already serving the same data folder, or starts its own server. The desktop window normally stops the server it started when the window closes.
+
+The default installed data folder is `~/.sutra-pro`. A checkout uses `./data` unless another location is selected with `--data-dir` or `SUTRA_DATA_DIR`.
+
+## Architecture
+
+The design overview describes five architectural tiers:
+
+### 1. Experience
+
+The React and TypeScript interface includes the start experience and organisation chat, Attention, Agent Org workflow graph and organisational chart, Work, Recipes, Library, Vault, raw chat, logs, team and project pages, node drawer, and Settings. The interface is served at `/webui/`.
+
+### 2. Orchestration
+
+The orchestration layer handles the chat agent, organisational chart store and rules, task assignment and run launching, run watching and projection, event bus and server-sent events (SSE), persistence, and HTTP APIs.
+
+The chat agent's documented high-level sequence is:
+- receive the owner's request;
+- interpret the request and consult the global organisational chart;
+- decide whether to reuse or change the chart;
+- assign work to a department;
+- create and launch a task.
+
+### 3. Department runtime
+
+A department run executes in its own process. The runtime contains the J2 loop, workflow builders and validators, function-node layer, run-event stream, and supporting views and APIs.
+
+The function-node layer declares work atoms for function turns and checks their completion using registered verification checks.
+
+### 4. Connector layer
+
+The connector layer provides a common model interface and includes Claude, Codex, and stub connectors, routing and policy, health checks, transcript handling, usage records, and tool support.
+
+The documented setup uses the owner's existing signed-in Claude CLI or Codex CLI account. The getting-started guide says API-key login is refused for this setup. Do not describe Sutra Pro as using a user-pasted API key unless a later authoritative source changes this.
+
+### 5. Server contents and persistence
+
+The server owns SQLite writes and manages run folders, blobs, closed data models, and template-library data. The default data folder is local to the machine.
+
+## Request-to-result flow
+
+The design overview documents this high-level flow:
+
+1. The owner submits a message in the chat.
+2. The chat agent interprets the request through the connector layer.
+3. The organisational chart is reused or changed.
+4. Work is assigned to a department and represented as a task.
+5. The department runtime starts as a separate process for the run.
+6. The runtime produces run files and events.
+7. The watcher and projector update stores, atoms, and usage records.
+8. The event bus and SSE deliver updates to the interface.
+
+The layers communicate through files, closed library models, and a defined model connector interface.
+
+## Work atoms and verification
+
+A work atom is the declared unit of one function turn. The design uses the expression “1 turn = 1 atom.” An atom records the goal, constraints, context, work, outputs, and verification checks.
+
+The function-node design distinguishes:
+- **Goal:** the standing purpose of a function node or the goal of one atom.
+- **Task:** what the node does at its stage.
+- **Context:** the information supplied to a call.
+- **Work atom:** the declared unit of work, including its goal, constraints, context, work, and verification.
+- **Verify:** checks run by code rather than delegated to the model.
+- **Constraints:** what the function is not allowed to do.
+
+Verification checks are registered functions that evaluate evidence. The design says checks have no clock, network access, or write capability. Missing evidence is treated as a failure; a check may be marked not applicable only when the reply establishes that it does not apply.
+
+The Audit function evaluates declared done-when conditions and requires evidence for findings. Code-measured evidence takes precedence where the verification design specifies it.
+
+## Interface and capabilities
+
+The documented interface includes:
+- an organisation chat and start page;
+- a global organisational chart;
+- an Agent Org workflow graph;
+- work and project views;
+- a recipe and template library;
+- a Library and Vault;
+- raw chat and logs;
+- settings and operational controls.
+
+The exact availability of individual features can depend on the version, configuration, and enabled switches. Avoid assuming that every feature is enabled in every installation.
+
+## Connectors and model usage
+
+The documented connector layer includes:
+- Claude connector;
+- Codex connector;
+- stub connector for test or mock paths;
+- connector router and policy;
+- health checks;
+- transcript carry-over;
+- usage recording;
+- engine and orchestration ports;
+- tool support.
+
+The getting-started guide requires at least one supported CLI for real model work. It documents Claude CLI and Codex CLI sign-in checks. Offline mode can be used to inspect the application without a live model connection.
+
+## Desktop application
+
+Sutra Pro's desktop application uses Electron to display the local application. The desktop process either attaches to a compatible local server or starts one for the selected data folder. It waits for the local health endpoint before displaying the application.
+
+The desktop package includes platform-specific builds for macOS and Windows as described in the repository documentation. Consult the release documentation for current supported assets and platform-specific installation instructions.
+
+## Installation and first run
+
+The repository's getting-started guide documents:
+- Python 3.11 environment setup for a source checkout;
+- installation with `uv`;
+- Claude CLI and/or Codex CLI sign-in for real model work;
+- Google Chrome for the documented screenshot-based audit path;
+- starting the application with `sutra-pro` or the repository run script;
+- a `sutra-pro doctor` command to check the local environment.
+
+For exact commands and current prerequisites, use the repository's `docs/GETTING-STARTED.md` and release documentation rather than relying on this summary.
+
+## Operations and data management
+
+The operations guide documents commands including:
+- `sutra-pro doctor`
+- `sutra-pro status`
+- `sutra-pro stop`
+- `sutra-pro open`
+- `sutra-pro config show`
+- `sutra-pro backup`
+- `sutra-pro restore`
+- `sutra-pro prune`
+- `sutra-pro export chart`
+- `sutra-pro import-old-chats`
+- `sutra-pro nodes status`
+
+The application stores its operational data in the selected local data folder. The operations guide covers backups, restore, logs, configuration, run retention, and other maintenance tasks. Consult that guide for exact flags and safety conditions before running maintenance commands.
+
+## Security and data boundaries
+
+The design overview states that the application runs locally and pushes nothing anywhere as part of its normal local application model. The connector layer communicates with model providers through the configured connectors and the owner's signed-in CLI sessions.
+
+The desktop wrapper restricts the pages it can display and the permissions it grants. Its documented clipboard permission is limited to the local application's own page. File opening is restricted to paths inside an authorised run folder or project folder reported by the server, rather than arbitrary paths or URLs.
+
+Do not infer that local execution means model-provider requests never leave the machine: model calls are routed to the configured provider through the connector layer.
+
+## Documentation map
+
+The following repository documents are the primary references for more detail:
+
+- `README.md` — project overview and entry point.
+- `docs/DESIGN.md` — as-built architecture overview and request flow.
+- `docs/GETTING-STARTED.md` — prerequisites, installation, first run, and initial setup.
+- `docs/OPERATIONS.md` — commands, data folder, backup, restore, configuration, and maintenance.
+- `docs/TROUBLESHOOTING.md` — failure symptoms and fixes.
+- `docs/ENVIRONMENT.md` — environment variables and settings.
+- `docs/design/function-nodes.md` — function-node model, work atoms, and verification design.
+- `desktop/README.md` — Electron desktop wrapper, server lifecycle, packaging, and self-test.
+
+## Terminology
+
+| Term | Meaning |
+|---|---|
+| Owner | The person using and directing the local application. |
+| Global organisational chart | The shared chart of departments used to route work. |
+| Department / team | An organisational unit that receives and performs assigned work. |
+| Chat agent | The agent that interprets requests and coordinates chart changes and assignment. |
+| J2 runtime | The department execution loop. |
+| Function node | One of Identity, Adaptation, Priority, Coordination, or Audit. |
+| Work atom | The declared, verifiable unit of a function turn. |
+| Workflow | An organised sequence of work performed to achieve a request. |
+| Connector | The interface between Sutra Pro and a model provider or stub implementation. |
+| Run | An execution of assigned department work. |
+
+## Accuracy notes
+
+- This file is a technical and product summary of the supplied Sutra Pro repository snapshot.
+- Sutra Pro is described here as a local application, not a hosted SaaS product.
+- Do not infer public customer deployments, customer counts, pricing, service-level commitments, certifications, or performance guarantees from the source files.
+- The five J2 function nodes are Identity, Adaptation, Priority, Coordination, and Audit.
+- Keep the distinction between the user interface, orchestration layer, department runtime, connector layer, and server persistence layer.
+- Check the live repository and release notes before publishing version-specific installation instructions.

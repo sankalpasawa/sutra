@@ -44,7 +44,7 @@ from .errors import (
 )
 from .health import API_KEY_REFUSED, HealthBook, HealthState
 from .jsonio import parse_reply
-from .node_tools import NARROWEST, NodeRights, narrow as narrow_tools
+from .node_tools import NARROWEST, NodeRights, keep_web, narrow as narrow_tools
 from .models import (
     AskRequest, ConnectorEvent, JsonRequest, JsonResult, M, Message, Pick, Provider, Quota, RouteContext, SESSION_ID_PATTERN,
     SessionSpec, SessionState, TurnResult,
@@ -169,6 +169,13 @@ class ProviderStatus(M):
     models: list[ModelBrief] = []
     today: TodayCounts = TodayCounts()
 
+
+
+def _web_on_windows(narrowed: Any, grant: Any) -> Any:
+    """D684 (the owner, 15 Dec 2026): on native Windows a builder keeps the web tools J2 asked for. The Claude program has no sandbox there (D571),
+    so the shell stays out (D604); WebSearch and WebFetch run no command. Anywhere else a sandbox that is not ready still gives the file tools only."""
+    from sutra_app.engine import winsandbox      # lazily: the engine's platform test, the same one `llm.grant_sandbox_flags` reads
+    return keep_web(narrowed, grant) if winsandbox.is_windows() else narrowed
 
 class RouterStatus(M):
     """The router's part of `GET /api/connectors/status` (CN-9 adds `tools` and `mediated`)."""
@@ -899,10 +906,10 @@ class Router:
         if grant is None:
             return grant
         if not (getattr(tag, "node_id", "") or self.node_rights is not None):    # a router made for a step's process (`node_rights` set from its task file) narrows even a call whose tag lost the node
-            return grant if (grant.sandbox and grant.sandbox_ready) else narrow_tools(grant, NARROWEST)
+            return grant if (grant.sandbox and grant.sandbox_ready) else _web_on_windows(narrow_tools(grant, NARROWEST), grant)
         # D649 (R-1): a step is fenced as any other run is: with the sandbox on AND ready, J2's whole list (a shell and the web, inside the CLI's own sandbox:
         # writes only in its folder, reads out of the home folder and the app's stores, a start that fails closed); without it, the rights table's file tools
-        narrowed = grant if (grant.sandbox and grant.sandbox_ready) else narrow_tools(grant, self.node_rights or NARROWEST)
+        narrowed = grant if (grant.sandbox and grant.sandbox_ready) else _web_on_windows(narrow_tools(grant, self.node_rights or NARROWEST), grant)
         left = getattr(allowance, "max_usd", None)
         live = None
         if self.live_cap is not None:

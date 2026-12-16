@@ -193,7 +193,9 @@ def test_a_call_that_is_not_confined_is_failed_without_a_sandbox_backend_even_wh
 
 
 @pytest.mark.parametrize("tools", [FULL_TOOLS, ("Read", "Bash", "WebFetch"), ("Bash",)])
-def test_the_router_confines_every_grant_it_narrows_and_only_those(folders, tools):
+def test_the_router_confines_every_grant_it_narrows_and_only_those(folders, tools, monkeypatch):
+    from sutra_app.engine import winsandbox
+    monkeypatch.setattr(winsandbox, "is_windows", lambda: False)      # a sandbox that is on but not ready: macOS or Linux (on Windows the web tools stay, D684)
     router = Router({}, policy(), sleep=lambda s: None)
     given = ToolGrant(tools=tools, allow=tools, cwd=folders[0], root=folders[1], usd=0.5, log_chars=10, sandbox=True, sandbox_ready=True)
     assert router.tools_for(PLAIN_TAG, given) is given and given.confined is False               # a ready sandbox keeps the whole list: not confined

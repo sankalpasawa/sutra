@@ -913,7 +913,7 @@ def real_run_timeout(rr):
 
 REAL_RUN_TIME_RULE = ("\nTIME: a real run may take up to an hour by default. When it needs longer (a first read of much data), give "
                       "real_run a \"timeout\" in seconds, and have its builder read in parallel or in batches where the source "
-                      "allows, so the run ends well inside it.")      # P162 (D641); P200 (D685): run e3d7 read a month thread by thread past the hour
+                      "allows, so the run ends well inside it.")      # P162 (D641); P201 (D689): run e3d7 read a month thread by thread past the hour
 
 
 def builder_timeout():
@@ -1238,9 +1238,9 @@ def real_run_env_problems(rr, source, run_dir):
 
 
 def run_progress(argv, cwd, timeout, env, progress=None, every=300):
-    """P202 (D687): subprocess.run(capture_output, text, timeout) in a thread, calling progress(seconds so far) every `every` seconds
+    """P203 (D691): subprocess.run(capture_output, text, timeout) in a thread, calling progress(seconds so far) every `every` seconds
     while it runs, so a long real or dry run is seen to be running (run e3d7's dry run was silent for an hour). Its result, or the
-    TimeoutExpired it raised with what was printed, as subprocess.run's own. D688: the run's working time does not run out while it
+    TimeoutExpired it raised with what was printed, as subprocess.run's own. D692: the run's working time does not run out while it
     reads (llm.meter_hold); the read has its own time limit."""
     box, t0 = {}, time.time()
 
@@ -1337,7 +1337,7 @@ def real_run(out_dir, rr, timeout, capture=None, guard=None, progress=None):    
             argv, penv = launch.argv, launch.env
         else:
             argv, penv = argv0, llm.run_env(extra)      # P41 (D446): a clean environment
-        p = run_progress(argv, folder, timeout, penv, progress)      # P48 (D463): the plan's folder; P202 (D687): said while it runs
+        p = run_progress(argv, folder, timeout, penv, progress)      # P48 (D463): the plan's folder; P203 (D691): said while it runs
         if cmd and (why := llm.launch_failure(p.returncode, p.stderr or "")):      # P96 (D571): the sandbox could not start: the program never ran, nothing failed
             return {"ran": False, "exit": None, "sha256": shas, "evidence": f"not run: the sandbox could not start: {why}"}
         out = ((p.stdout or "") + (p.stderr or ""))[-1500:]
@@ -1817,7 +1817,7 @@ def work_folder_rule():
 
 
 def work_copy_arg(a, dest, out):
-    """P197 (D682): a real run's argument (also as --opt=path) that names where the finished output folder is copied after the
+    """P198 (D686): a real run's argument (also as --opt=path) that names where the finished output folder is copied after the
     run (_work_copy_dest), or a path inside it, named by its path inside the output folder instead: the relative path (P48
     makes a built file absolute), or `out` for the folder itself. None when it names no such path. Paths only, no names."""
     if not isinstance(a, str) or not dest:
@@ -2474,7 +2474,7 @@ def expected_check(item, n):
     expect = (as_int(item.get("count"), 1) if t == "element-count" else
               as_int(item.get("count"), j2_check.TAP_MIN) if t == "tap-targets" else True)
     return {"text": str(item.get("text") or ""), "type": t, "expect": expect, "item": n,
-            **({"file": str(item["file"])} if item.get("file") else {}),      # P196 (D681): the HTML file in a folder it is checked on
+            **({"file": str(item["file"])} if item.get("file") else {}),      # P197 (D685): the HTML file in a folder it is checked on
             "target": heading_target(target) if t in HEADING_CHECKS else target}
 
 
@@ -7728,12 +7728,12 @@ class J2Run:
         round says whether it passes now."""
         nums = {as_int(c) for c in w["real_run"].get("checks") or []}
         rows = (self.audits[-1].get("results") if self.audits else None) or []
-        # P198 (D683): code's own failure (_item_check_gate's code_check_failed), never Audit's verdict: Audit holds a real-data item
+        # P199 (D687): code's own failure (_item_check_gate's code_check_failed), never Audit's verdict: Audit holds a real-data item
         # until the real run's receipt exists, so waiting on its verdict never started the run (run f788 looped)
         return any(self._no(r["criterion"]) in nums and self._own_check(r["criterion"]) and r.get("code_check_failed") for r in rows)
 
     def _run_progress(self, what, limit):
-        """P202 (D687): the line a long real or dry run posts every few minutes: how long so far, of what limit."""
+        """P203 (D691): the line a long real or dry run posts every few minutes: how long so far, of what limit."""
         cap = f" of its {round(limit / 60)}-minute limit" if limit else ""
         return lambda s: self.post("system", f"{what} is still running: {round(s / 60)} minute(s){cap}. Nothing is sent while it runs.")
 
@@ -7752,7 +7752,7 @@ class J2Run:
         snap, capture, extra = (None, {}, kept[2]) if kept else (j2_runout.snapshot(folder), {}, {"result": ""})      # P49 (D464): the folder read once, with sizes;
         before, started = None if kept else j2_runout.tree(snap), time.strftime("%Y-%m-%dT%H:%M:%S")      # before is what _tree(folder) gives
         res = kept[0] if kept else real_run(self._out_dir(), rr, real_run_timeout(rr), capture,      # P49 (D464), P162 (D641)
-                                            progress=self._run_progress("The real run", real_run_timeout(rr)))      # P202 (D687)
+                                            progress=self._run_progress("The real run", real_run_timeout(rr)))      # P203 (D691)
         try:      # review R1-3: once the command ran its row is always written, so a follow-up never runs it again
             after = None if kept else j2_runout.snapshot(folder)      # P49 (D464)
             diff = kept[1] if kept else _tree_diff(before, j2_runout.tree(after))
@@ -8012,7 +8012,7 @@ class J2Run:
         guard = {"dir": DRY_RUN_GUARD, "writes": DRY_RUN_WRITES, "log": os.path.join(guard_dir, "blocked.jsonl")}
         snap, capture, started = j2_runout.snapshot(work), {}, time.strftime("%Y-%m-%dT%H:%M:%S")
         res = real_run(out, dry, real_run_timeout(rr), capture, guard=guard,      # P162 (D641)
-                       progress=self._run_progress("The dry run on the real data", real_run_timeout(rr)))      # P202 (D687)
+                       progress=self._run_progress("The dry run on the real data", real_run_timeout(rr)))      # P203 (D691)
         after = j2_runout.snapshot(work)
         diff = _tree_diff(j2_runout.tree(snap), j2_runout.tree(after))
         blocked = blocked_calls(guard["log"])
@@ -10073,7 +10073,7 @@ class J2Run:
         elif changing:
             task += self._change_text()
         # A proposal that follows the realization plan carries more workflows and atoms than the 900-token default
-        # P201 (D686): after an audit, Adaptation plans the fix with the built folder readable (Read, Glob, Grep, as Audit has), at a
+        # P202 (D690): after an audit, Adaptation plans the fix with the built folder readable (Read, Glob, Grep, as Audit has), at a
         # builder's cap: run e3d7's Adaptation had no tools and planned two fix rounds from the error text alone (R-50)
         reads = {**t, "usd": float(agent_setting("J2_AGENT_USD"))} if self.audits and (t := self._audit_tools()) else None
         if reads:
@@ -11837,7 +11837,7 @@ class J2Run:
                 continue
             name, rr = x.get("name") or "?", x.get("real_run") if isinstance(x.get("real_run"), dict) else None
             fixed = []
-            dest = self._work_copy_dest() if rr else None      # P197 (D682): where the output is only copied after the run
+            dest = self._work_copy_dest() if rr else None      # P198 (D686): where the output is only copied after the run
             if dest and isinstance(rr.get("command"), list) and (
                     moved := [work_copy_arg(a, dest, self._out_dir()) or a for a in rr["command"]]) != rr["command"]:
                 rr["command"] = moved
@@ -12128,6 +12128,10 @@ class J2Run:
             bt = None
         if bt is None or "WebFetch" not in (bt.get("tools") or []) \
                 or not any(str(x).split("(", 1)[0] == "WebFetch" for x in bt.get("allow") or []):
+            return None
+        offered = [r["tools"]["offered"] for r in self.call_log or [] if isinstance(r, dict) and isinstance(r.get("tools"), dict)
+                   and isinstance(r["tools"].get("offered"), list)]
+        if offered and not any("WebFetch" in o for o in offered):      # P196 (D683): no builder call was given WebFetch (the router narrows a grant no sandbox fences: native Windows, D604)
             return None
         out = set()
         for row in self.call_log or []:
@@ -15225,7 +15229,7 @@ class J2Run:
             ran = res.get("pass") is not None      # P59 (D477): None is a check that did not run, with its cause (check_error without one)
             if not ran:
                 mech.setdefault("not_run", {})[row["id"]] = res.get("not_run") or {"cause": "check_error"}
-            results[i] = {**row, "verdict": "BLOCKED_BY_EVIDENCE", "pass": False, **({"code_check_failed": True} if ran else {}),      # P198 (D683)
+            results[i] = {**row, "verdict": "BLOCKED_BY_EVIDENCE", "pass": False, **({"code_check_failed": True} if ran else {}),      # P199 (D687)
                           "note": f"Code {'ran' if ran else 'could not run'} this item's check ({(chk or {}).get('type', 'none')}): {res['evidence']}. "
                                   f"(Audit's own note: {row.get('note') or 'none'})"}
             self._event("validator", "item_check", f"{row['id']} item {row['item']}: {res['evidence']}")
@@ -16669,14 +16673,14 @@ class J2Run:
             miss = [f for f in want if not (llm.inside(os.path.join(folder, f), folder)
                                             and (charter_folder_has_file(os.path.join(folder, f)) if f.endswith(("/", "\\"))
                                                  else os.path.isfile(os.path.join(folder, f))))]
-            if not want:      # P199 (D684): nothing listed, nothing to check: met, said plainly (it stopped run f788 as "stuck" three times)
+            if not want:      # P200 (D688): nothing listed, nothing to check: met, said plainly (it stopped run f788 as "stuck" three times)
                 return True, f"the charter lists no {cond.get('charter_field')}, so there is nothing to check"
             return (bool(want) and not miss, (f"missing: {', '.join(miss)}" if miss else
                                               f"all {len(want)} files are in the folder") if want else
                     f"the charter lists no {cond.get('charter_field')}")
         if k == "test-passed":
             t = (charter_list(g, cond.get("charter_field")) or [""])[0]
-            if not t:      # P199 (D684): no test named, none to rerun: met; each build's own tests were rerun by code already
+            if not t:      # P200 (D688): no test named, none to rerun: met; each build's own tests were rerun by code already
                 return True, f"the charter names no {cond.get('charter_field')}, so there is no test to rerun"
             if not t:      # P29 (D431): the charter names no test: building can't change it
                 c["from_charter"] = True

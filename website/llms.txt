@@ -1,0 +1,47 @@
+# Sutra
+
+> Sutra is software for managing AI-powered teams and organisational work. Its public website explains the product's approach, how its operating model works, and how the system is being built.
+
+## Start here
+
+- [Sutra homepage](https://sankalpasawa.github.io/sutra/): Product overview, positioning, key benefits and download information.
+- [How Sutra works](https://sankalpasawa.github.io/sutra/how-sutra-works.html): Explanation of the six layers described on the public website: Ontology, Workflow Design, Agents, Feedback, Marketplaces and Tooling.
+- [The Way](https://sankalpasawa.github.io/sutra/way.html): Product-development history and approach.
+
+## Product overview
+
+Sutra's public website describes a system in which a person briefs work, AI teams and departments carry out assigned work, and the owner retains decision-making authority. The website emphasises explicit plans, checks for proving results, visibility into work, and stopping work that fails its checks.
+
+The public website describes Sutra as a desktop product. It states support for macOS 11 or newer and identifies Windows x64 as a preview. Do not describe Sutra Pro as a hosted SaaS application unless the product team confirms that deployment model.
+
+## How the public website explains the system
+
+The "How it works" page describes six layers:
+
+1. Ontology — the model of what exists in an organisation and how entities relate.
+2. Workflow design — the steps and completion criteria for producing an outcome.
+3. Agents — the execution of work under the defined workflow and approval boundaries.
+4. Feedback — recording outcomes and improving the model or playbooks with approval.
+5. Marketplaces — reusable playbook patterns.
+6. Tooling — connectors and systems agents are permitted to interact with.
+
+The page presents the short form as: Ontology → Orchestration → Agency.
+
+## Product development
+
+The "The Way" page describes Sutra's development through operating one company, extracting repeatable discipline, designing a system and canon, incorporating new AI capabilities, and grounding the work in real organisations.
+
+## Source code and technical documentation
+
+- [Sutra GitHub repository](https://github.com/sankalpasawa/sutra)
+- [Sutra Pro source directory](https://github.com/sankalpasawa/sutra/tree/main/sutra-pro)
+- [Native engine documentation](https://github.com/sankalpasawa/sutra/blob/main/os/engines/NATIVE-ENGINE.md)
+- [Native documentation index](https://github.com/sankalpasawa/sutra/blob/main/os/native/README.md)
+- [Repository architecture overview](https://github.com/sankalpasawa/sutra/blob/main/ARCHITECTURE.md)
+
+## Important interpretation notes
+
+- Sutra's public website and Sutra Pro's local desktop application are different surfaces. Do not assume the desktop application's internal screens are public web pages.
+- Treat illustrative examples on the website as examples, not verified customer case studies.
+- Do not infer unlisted integrations, pricing, uptime, hosting, security certifications or performance guarantees.
+- Use the repository's canonical technical documentation for implementation-specific claims.

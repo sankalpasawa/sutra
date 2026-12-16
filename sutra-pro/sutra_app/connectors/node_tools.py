@@ -15,7 +15,9 @@ from sutra_app.orchestrator.builder_rights import (
     NARROWEST, READ_TOOLS, WRITE_TOOLS, NodeRights, allowed_tools, words,
 )
 
-__all__ = ["NodeRights", "READ_TOOLS", "WRITE_TOOLS", "NARROWEST", "allowed_tools", "narrow", "words"]
+__all__ = ["NodeRights", "READ_TOOLS", "WRITE_TOOLS", "NARROWEST", "WEB_TOOLS", "allowed_tools", "narrow", "keep_web", "words"]
+
+WEB_TOOLS = ("WebSearch", "WebFetch")      # D684: the program's own web tools; they run no command
 
 
 _GLOB_OR_SYNTAX = re.compile(r"([\\*?\[\]()])")
@@ -73,3 +75,15 @@ def narrow(grant: ToolGrant, rights: NodeRights) -> ToolGrant:
     if writes:
         rules.extend(confined_rules(grant.cwd))
     return grant.model_copy(update={"tools": tools, "allow": tuple(rules), "confined": True})
+
+
+def keep_web(narrowed: ToolGrant, grant: ToolGrant) -> ToolGrant:
+    """D684: `narrowed` with the web tools `grant` asked for put back (WebSearch, WebFetch and their own allow rules, `WebFetch(domain:*)` among
+    them), for native Windows, where the Claude program has no sandbox (D571) and a builder would otherwise never search or open a page. They run
+    no command and write no file; the shell stays out. The result is no longer `confined` (D619): it holds more than the file tools."""
+    web = tuple(name for name in grant.tools if name in WEB_TOOLS and name not in narrowed.tools)
+    if not web:
+        return narrowed
+    rules = [r for r in grant.allow if r.split("(", 1)[0].strip() in web and r not in narrowed.allow]
+    rules += [name for name in web if not any(r.split("(", 1)[0].strip() == name for r in rules)]
+    return narrowed.model_copy(update={"tools": (*narrowed.tools, *web), "allow": (*narrowed.allow, *rules), "confined": False})
