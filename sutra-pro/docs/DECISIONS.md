@@ -5576,3 +5576,9 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Decided: with J2_ALSO=1 every function's format gets `also: [{to, do}]` and `also_done: [ids]` (`ALSO_FMT`, added in `call` like the board's fields). Code records each request (also.json, A-n), says it in the chat to the function it names, and puts the open ones at the end of that function's prompts (`_also_inbox`) until a reply of that function names the id in also_done. The function acts through its own turn's fields; code maps no request to an action. At the run's end the open ones are one warning and one `also_open` event (`_also_open_note`). Off: no format, prompt or flow changes.
 - Tests: tests/engine/test_also_d747.py.
 
+## D748 — With the board on, a tools builder may ask a question too (patch P243)
+- Date: 2026-12-17
+- Problem: with J2_BOARD=1 a page or document builder's format has the board's question field (a fact another workflow, a function or the Requester knows; a question for the Requester goes to Identity), but a tools builder's (folders, programs: most runs since D617) has only blocked and blocked_reason, so it guesses or stops.
+- Decided: `_tools_fmt` adds the board's question field to TOOLS_FMT when the board is on; the reply's question goes through `_ask_board` as a page builder's does, and an answered one is added to the builder's next attempts' task. Board off: TOOLS_FMT as before. Turning on "builders can ask" is J2_BOARD=1.
+- Tests: tests/engine/test_builder_question_d748.py.
+

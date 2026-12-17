@@ -3470,5 +3470,10 @@
   "id": "D747",
   "label": "A function's reply may hand another function something to act on (D747)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D748",
+  "label": "With the board on, a tools builder may ask a question too (D748)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

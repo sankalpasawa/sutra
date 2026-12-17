@@ -14728,6 +14728,12 @@ class J2Run:
                  'code runs your checks), "blocked_reason": str|null (exactly what stops you; required when blocked is true, else null)'      # P107 (D594)
                  + ITEM_STATUS_FMT + ', "next": "Coordination"}')      # P30 (D433)
 
+    def _tools_fmt(self):
+        """P243 (D748): a tools builder's format, with the board's question field when the board is on (J2_BOARD=1), as a page or document
+        builder's already has: a builder that needs a fact another workflow, a function or the Requester knows asks instead of guessing
+        (a question for the Requester goes to Identity, _ask_board). Board off: TOOLS_FMT as it is."""
+        return self.TOOLS_FMT[:-1] + ", " + self.BOARD_FMT.rstrip(", ") + "}" if j2_board.enabled() else self.TOOLS_FMT
+
     def _general(self):
         """True when builders work with tools (the general path); a provider that can't give tools keeps the old one, but for the documents
         product, whose builders then write through plain replies (P146, D617: _plain_docs)."""
@@ -15200,7 +15206,7 @@ class J2Run:
                     task = task0 + (f"\nATTEMPT {attempt} OF {MAX_CHECK_ATTEMPTS}. THESE CHECKS FAILED ON YOUR LAST ATTEMPT:\n"
                                     f"{evidence}\nFix the files so they pass." if evidence else "")
                     r = (self._plain_build(fn, w, tools, task) if plain else
-                         (yield from self._builder_call(fn, self.TOOLS_FMT, task, lambda: self._mock_tools(w, cwd), max_tokens=4000,
+                         (yield from self._builder_call(fn, self._tools_fmt(), task, lambda: self._mock_tools(w, cwd), max_tokens=4000,
                                                         timeout=builder_timeout(), tools=tools)))      # P150 (D626)
                 except BuilderToolFault as e:
                     if e.kind == "outside":
@@ -15215,6 +15221,10 @@ class J2Run:
                 except RuntimeError as e:      # stopped at the time or cost limit, or the CLI failed
                     evidence = f"- your last call was stopped before it finished: {e}"
                     continue
+                if j2_board.enabled() and isinstance(r, dict) and isinstance(r.get("question"), dict) and r["question"].get("to"):      # P243 (D748)
+                    entry = self._ask_board(w, r["question"], attempt)
+                    if entry and entry["status"] == "answered":      # its next attempts carry the answer
+                        task0 += f"\nTHE ANSWER TO YOUR QUESTION {entry['id']} ({entry['answered_by']}): {entry['answer']}"
                 if isinstance(r, dict) and r.get("blocked") is True:      # P107 (D594): the builder says a retry can't help; only the boolean counts
                     if attempt >= MAX_CHECK_ATTEMPTS or w["calls_used"] >= max_calls + attempt:      # P155 (D632): its last attempt
                         break
