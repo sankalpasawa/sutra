@@ -114,6 +114,8 @@ class ItemCheck(Value):
     type: Annotated[str, StringConstraints(min_length=1, max_length=40)]
     target: JsonValue = None
     expect: JsonValue = None
+    file: Annotated[str, StringConstraints(min_length=1, max_length=300)] | None = None      # D722/D727/D737: the file a count looks in
+    markup: bool | None = None      # D727: count only in a page's own markup
 
 
 class UserGroup(Value):
@@ -213,6 +215,7 @@ class _StoredCharter(Value):
     # the items whose rule depends on a date, and whether the Requester asked for progress updates by email
     item_kinds: dict[Item, KindName] = Field(default_factory=dict)
     item_checks: Annotated[dict[Item, ItemCheck], Field(max_length=200)] = Field(default_factory=dict)      # D433: the runnable check of each item, by text
+    checks_rewritten: Annotated[list[Item], Field(max_length=200)] = []      # D740: items whose check Audit was asked to rewrite (once each)
     exact_facts: Annotated[list[ExactFact], Field(max_length=200)] = []
     date_rules: Annotated[list[Item], Field(max_length=200)] = []
     email_updates: bool | None = None

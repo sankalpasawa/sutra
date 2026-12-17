@@ -524,6 +524,9 @@ def judge_steps(steps, results):
                     why = f"{lead}{nm} showed {str(got)[:80]!r}: could not tell which number is the total"
                 elif abs(nums[0] - want) >= 0.005:
                     why = f"{lead}{nm} showed {str(got)[:80]!r}, expected {want:g} ({arg})"
+            elif v == "expect-changed" and got == seen.get(("text", sel)) and not str(got or "").strip():      # P236 (D739, R-90)
+                return {"actual": {"failed_step": i, "step": steps[i - 1], "unreadable": True}, "pass": None,
+                        "evidence": f"{lead}{nm} showed no text before or after, so this step read nothing"}
             elif v == "expect-changed" and got == seen.get(("text", sel)):
                 why = f"{lead}{nm} still showed {str(got)[:80]!r}"
             elif v == "expect-style-changed" and got == seen.get(("style", sel, arg)):

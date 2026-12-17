@@ -3410,5 +3410,50 @@
   "id": "D735",
   "label": "Map persona, Studio part role and reference rules follow the type (D735)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D736",
+  "label": "A refused item check is sent back with code's own reason (D736)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D737",
+  "label": "Adaptation's item checks keep the file a count looks in (D737)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D738",
+  "label": "A Studio part's role is the planner's, never guessed from its name (D738)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D739",
+  "label": "A behaviour check that read no text cannot block an item Audit passed (D739)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D740",
+  "label": "When Audit passes an item and code's check fails, the check is questioned first (D740)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D741",
+  "label": "A refused steps check names every broken step (D741)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D742",
+  "label": "A wave never blames its builders for J2's own writes during the round (D742)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D743",
+  "label": "The Requester's mid-run changes join the checklist before a fix round (D743)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D744",
+  "label": "The project page names files changed in the project folder since the run saved them (D744)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

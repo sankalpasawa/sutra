@@ -2196,6 +2196,20 @@ def target_ok(c):
     return True
 
 
+def check_refusal(c):
+    """P233 (D736): why code cannot run this check's target, in code's own words ("" when it has none to give), so the
+    model that wrote it is told what to change (run c61b: "wait 300" meant milliseconds, refused twice with no reason)."""
+    if c.get("type") == "behavior-steps" and isinstance(c.get("target"), list):
+        bad = []
+        for s in c["target"]:      # P238 (D741, R-92): every broken step, not the first (run 1551 fixed one and kept the next)
+            try:
+                j2_check.parse_step(s)
+            except ValueError as e:
+                bad.append(str(e))
+        return "; ".join(bad)
+    return ""
+
+
 # P54 (D470): the types whose target is one string, so a list of exactly one string is read as that string
 ONE_TARGET = ("ids-unique", "heading-present", "section-not-empty", "file-exists", "grep-count", "element-count", "named-test", "tap-targets")
 
@@ -5242,6 +5256,7 @@ class J2Run:
         self.chat.append(m)
         os.makedirs(self.dir, exist_ok=True)
         self.wrote.add("chat.jsonl")
+        self.__dict__.setdefault("own_writes", set()).add("chat.jsonl")      # P239 (D742)
         with open(os.path.join(self.dir, "chat.jsonl"), "a", encoding="utf-8") as f:
             if m["id"] == 1:   # first line of the file: which mode and model produced this run
                 f.write(json.dumps({"meta": True, "run": self.run_id, "output": self.output, "j2_fixes": int(self.fixes),
@@ -5266,6 +5281,7 @@ class J2Run:
         if name == "workflows.json" and self.past_workflows:
             data = self.past_workflows + data
         self.wrote.add(os.path.normpath(name))      # J2's own write, never a builder's (_tool_record)
+        self.__dict__.setdefault("own_writes", set()).add(os.path.normpath(name))      # P239 (D742)
         os.makedirs(self.dir, exist_ok=True)
         path = os.path.join(self.dir, name)
         if name == "summary.json":      # P51 (D467): two threads write it (the run's and the reviewer's) and others read it meanwhile
@@ -7012,7 +7028,7 @@ class J2Run:
                + (', "item_kinds": [{"item": int, "kind": str}] (one per item listed: the kind of work it is, one of '
                   + json.dumps(dict(kinds), ensure_ascii=False) + ')' if len(kinds) > 1 else "") + "}")
         allowed, known = set(types), {k for k, _ in kinds}
-        got, tags, why = {}, {}, ""
+        got, tags, why, bad = {}, {}, "", {}      # P233 (D736): bad, code's own reason per refused item
         for attempt in (1, 2):
             miss = [c for c in self._checks_missing() if c not in got]
             if not miss:
@@ -7033,19 +7049,21 @@ class J2Run:
                 n = x.get("item") if isinstance(x, dict) else None
                 c = by_no.get(n) if type(n) is int else None      # an item number is an int, nothing else
                 if c and isinstance(x.get("type"), str) and x["type"] in allowed:
-                    k = {key: x[key] for key in ("type", "target", "expect") if key in x}
+                    k = {key: x[key] for key in ("type", "target", "expect", "file", "markup") if key in x}      # P234 (D737): as Identity's (P221, P224)
                     fix = repaired_checks(k, self.output)      # P54 (D470): a target with one certain reading
                     k = fix[0] if len(fix) == 1 else k
                     if target_ok(k):
                         got[c] = k
+                    else:
+                        bad[c] = check_refusal(k)
             for x in r.get("item_kinds") if isinstance(r.get("item_kinds"), list) else []:
                 n = x.get("item") if isinstance(x, dict) else None
                 c = by_no.get(n) if type(n) is int else None
                 if c and isinstance(x.get("kind"), str) and x["kind"] in known:
                     tags[c] = x["kind"]
             left = [c for c in miss if c not in got]
-            why = "; ".join(f"item {self._no(c)} has no runnable check (one of {types}; " + ", ".join(
-                f"{t}: {TARGET_NEEDS[t]}" for t in types if t in TARGET_NEEDS) + ")" for c in left)
+            why = "; ".join(f"item {self._no(c)}: {bad[c]}" if bad.get(c) else f"item {self._no(c)} has no runnable check (one of {types}; " + ", ".join(
+                f"{t}: {TARGET_NEEDS[t]}" for t in types if t in TARGET_NEEDS) + ")" for c in left)      # P233 (D736)
             if left:
                 self._event("validator", "refused", f"item checks, attempt {attempt}: items {[self._no(c) for c in left]}")
         if tags:
@@ -7448,6 +7466,7 @@ class J2Run:
                 with open(os.path.join(self.dir, "workflow_artifacts.jsonl"), "a", encoding="utf-8") as fh:
                     fh.write(json.dumps(line, ensure_ascii=False) + "\n")
                 self.wrote.add("workflow_artifacts.jsonl")
+                self.__dict__.setdefault("own_writes", set()).add("workflow_artifacts.jsonl")      # P239 (D742)
                 self._store_artifact(line, path, w)
             except Exception as e:  # noqa: BLE001  the record never stops a run
                 self._event("system", "artifact_record", f"{rel}: {type(e).__name__}: {e}")
@@ -9300,12 +9319,8 @@ class J2Run:
             self.post("system", f"The {self.out['noun']} " + (f"has open items: {rr}." if rr else "is workable: every check passes."))
             if self._next_stage():
                 return
-        if changes := self.__dict__.pop("aside_changes", None):      # P219 (D720, R-75): what the Requester asked during the run, as a change request
-            change = "; ".join(changes)
-            self.feedback = change
-            self._reopen()
-            self.cycle_limit = self.cycle + MAX_CYCLES
-            return self._handoff("identity", kind="intake", change=change, mark=len(self.intake))
+        if self.__dict__.get("aside_changes"):      # P219 (D720, R-75): what the Requester asked during the run, as a change request
+            return self._aside_intake()
         self.post("identity", (r.get("to_requester") or r.get("say") or self._ready_or_open())      # P165 (D644)
                   + "".join(f" {x}." for x in self._parked_lines() if x not in str(r.get("to_requester"))), done=True,      # P52 (D468)
                   to_user=True, next="user")
@@ -9552,6 +9567,8 @@ class J2Run:
         fails, findings = workable(last), self._findings(last)
         if self.run_tpl and fails and self._run_tpl_partial_done():      # J2_RUN_TEMPLATES=1: only some workflows were selected
             return self._run_tpl_stage_end()
+        if fails and self.__dict__.get("aside_changes"):      # P240 (D743, R-94): before a fix round, what the Requester asked during the run joins the checklist
+            return self._aside_intake()
         if self.pending_left and not self._waiting_work():
             # The cycle's funded work is built and audited: now Identity asks about what the ruling left out.
             p, self.pending_left = self.pending_left, None
@@ -9875,7 +9892,7 @@ class J2Run:
         self._handoff("adaptation", kind="propose", new_cycle=True, why=f"Nothing was registered last cycle ({why}).")
 
     # ------------------------------------------------------------------ J2.b / J2.c: Adaptation <-> Priority
-    WF_FMT = ('[{"id": str, "name": str, "kind": "build"|"audit", "needs_real_data": bool, "goal_gap": str, "expected_outcome": str, '      # P126 (D603)
+    WF_FMT = ('[{"id": str, "name": str, "kind": "build"|"audit", "role": "writer"|"designer"|"developer" (who on the team makes it: the words, the look, or what works; P235, D738), "needs_real_data": bool, "goal_gap": str, "expected_outcome": str, '      # P126 (D603)
               '"outputs": [str], "completion_check": str, '
               '"check": "code"|"judge" (code: a test that code runs decides pass or fail, so one of its atoms has a verification '
               'of type test-passed, named-test or behavior-steps, or an expected_output of kind test or behavior; judge: only '
@@ -12862,7 +12879,8 @@ class J2Run:
                   "purpose": cap_item(w.get("purpose") or w.get("goal_gap", ""), PURPOSE_MAX), "cost": c, "estimate": w.get("estimate", wf_cost(w)),
                   "envelope": env, "charged": True, "calls_used": 0, "retries_used": 0, "outputs": w.get("outputs"),
                   "completion_check": w.get("completion_check", ""), "dependencies": w.get("dependencies") or [],
-                  "status": "registered", "cycle": self.cycle, "kind": w.get("kind")}
+                  "status": "registered", "cycle": self.cycle, "kind": w.get("kind"),
+                  **({"role": w["role"]} if w.get("role") in ("writer", "designer", "developer") else {})}      # P235 (D738): the planner's own
             if w.get("after_real_run") is True:      # P153 (D630): built only after the planned real runs have run
                 wf["after_real_run"] = True
             if self.folder and isinstance(wf["outputs"], list):      # a folder's files, recorded from the run folder
@@ -13524,6 +13542,16 @@ class J2Run:
             x["id"] in named or items and items <= set(self._left_items(x)) and not items <= built
         return next((x for x in self.workflows if self._is_parked(x) and x["id"] not in self.reopened and (redoes(x) or deps & keys(x))), None)
 
+    def _aside_intake(self):
+        """P219 (D720) and P240 (D743): what the Requester asked during the run goes through J2.a as a change request, so it is on the
+        checklist before any more work is planned (at the end, or before a fix round: runs/j2-20261217-100746-f501 built search and
+        favourites from the Requester's notes, and the validator refused every fix that named them, since the charter never held them)."""
+        change = "; ".join(self.__dict__.pop("aside_changes"))
+        self.feedback = change
+        self._reopen()
+        self.cycle_limit = self.cycle + MAX_CYCLES
+        return self._handoff("identity", kind="intake", change=change, mark=len(self.intake))
+
     def _reopen(self):
         """The Requester spoke about the work itself (a message of their own, or "keep going"): what was left unbuilt may be proposed."""
         self.reopened |= {w["id"] for w in self.workflows if self._is_parked(w)}
@@ -14006,6 +14034,7 @@ class J2Run:
                 rnd += 1
                 self.wave_live = {"wave": no, "round": rnd, "members": ids, "running": [m["id"] for m in together]}
                 self.thinking = together[0]["id"]
+                self.own_writes = set()      # P239 (D742): J2's own writes during this round (a chat reply to the Requester, a record)
                 before = file_states(self.dir)
                 results = self._wave_calls(together)
                 shutil.rmtree(os.path.join(self._out_dir(), ".claude"), ignore_errors=True)      # P34 (D437), once, with no call running
@@ -14139,7 +14168,8 @@ class J2Run:
         said = json.dumps([c.get("input") for r in results.values() for c in r["meta"].get("tool_calls") or [] if isinstance(c, dict)],
                           ensure_ascii=False)
         host = lambda k: (lambda t: t in HOST_FILES and t not in said and os.path.join(self.dir, t) not in said)(temp_target(k) or k)
-        changed = sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k) and not host(k))
+        own = lambda k: os.path.normpath(k) in getattr(self, "own_writes", set()) and k not in said      # P239 (D742, R-93): J2's, as _tool_record's self.wrote
+        changed = sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k) and not host(k) and not own(k))
         mem = [{"id": m["id"], "writes": self._wave_outputs(m["w"]),      # every member's outputs stay claimed until the wave ends
                 "wrote": j2_waves.tool_paths(results[m["id"]]["meta"].get("tool_calls"), root=self.dir, cwd=cwd) if m["id"] in results else set()}
                for m in self.wave_members]
@@ -15422,7 +15452,7 @@ class J2Run:
                     res = self._run_item_check(row["criterion"], c, built, mech)
                     if res.get("pass") is not True:
                         break
-                malformed = malformed and not fix
+                malformed = (malformed and not fix) or isinstance(res.get("actual"), dict) and bool(res["actual"].get("unreadable"))      # P236 (D739, R-90): a step that read nothing cannot block
             else:
                 malformed = False
             rec, good = self._real_run_receipt(row["criterion"]) if (malformed or res.get("pass") is True) and self._own_check(row["criterion"]) else (None, None)
@@ -15435,6 +15465,9 @@ class J2Run:
                 continue
             if res.get("pass") is True:
                 continue
+            if res.get("pass") is False and not (rec and not good) and chk and chk.get("type") not in ("real-run", "render-check") and \
+                    self._rewrite_check(row, chk, res, built, mech):      # P237 (D740): question the check, not the work
+                continue
             ran = res.get("pass") is not None      # P59 (D477): None is a check that did not run, with its cause (check_error without one)
             if not ran:
                 mech.setdefault("not_run", {})[row["id"]] = res.get("not_run") or {"cause": "check_error"}
@@ -15442,6 +15475,44 @@ class J2Run:
                           "note": f"Code {'ran' if ran else 'could not run'} this item's check ({(chk or {}).get('type', 'none')}): {res['evidence']}. "
                                   f"(Audit's own note: {row.get('note') or 'none'})"}
             self._event("validator", "item_check", f"{row['id']} item {row['item']}: {res['evidence']}")
+
+    def _rewrite_check(self, row, chk, res, built, mech):
+        """P237 (D740): Audit passed this item with evidence and code's check of it failed, so the check may be wrong rather than the
+        work (runs c61b and f57e: a count in the wrong file, a step that read a canvas's text; both ended on a safety limit with the work
+        complete). Audit, which read the build, gets one turn per item per run to give a check that tests what the item says; it
+        replaces the old one only if code runs it on this build, unchanged, and it passes. Code's result, never Audit's word, decides.
+        None when there is no replacement or it fails too: the item stays blocked, as before."""
+        g, c = self.goal, row["criterion"]
+        tried = g.setdefault("checks_rewritten", [])
+        if c in tried:
+            return None
+        tried.append(c)
+        types = [t for t in self._open_check_types() if t not in ("real-run", "render-check")]
+        fmt = ('{"say": str, "check": {"type": one of ' + json.dumps(types) + ', "target": str|[str]|null, "expect": any|null, '
+               '"file": str|null, "markup": bool|null} or null (null: the old check is right and the work is missing)'
+               + self._target_rules() + '}')
+        task = (f"{j2_realization.charter_block(g)}\n\nItem {self._no(c)}: {c}\nIts check: {json.dumps(chk, ensure_ascii=False)}\n"
+                f"Code ran it on the current build: {res.get('evidence')}\nYou passed the item: {row.get('note') or 'no note'}\n\n"
+                "You and code's check disagree. If the check does not test what the item says (a wrong file, element, step or count), "
+                "give one that does: code runs it on this build as it is, nothing is rebuilt, and it replaces the old check only if it "
+                "passes. If the old check is right and the work is missing, give null.")
+        r = self.call("audit", fmt, task, lambda: json.dumps({"say": "The check is right.", "check": None}))
+        new = r.get("check") if isinstance(r, dict) and isinstance(r.get("check"), dict) else None
+        if not new or new.get("type") not in types:
+            return None
+        new = {k: new[k] for k in ("type", "target", "expect", "file", "markup") if new.get(k) is not None}
+        if not target_ok(new):
+            return None
+        got = self._run_item_check(c, new, built, mech)
+        self._event("validator", "check_rewritten", f"{row['id']} item {row['item']}: {json.dumps(new, ensure_ascii=False)}: "
+                                                    f"{got.get('pass')}, {got.get('evidence')}")
+        if got.get("pass") is not True:
+            return None
+        g.setdefault("item_checks", {})[c] = new
+        self.save("goal.json", g)
+        self.post("system", f"Item {self._no(c)}: Audit passed it and code's check failed ({res.get('evidence')}). Audit gave a new "
+                            f"check; code ran it on this build and it passed, so it replaces the old one.")
+        return got
 
     def _target_warning(self, row, chk):
         """P54 (D470): the row of an item Audit passed whose check code cannot run because of how it is written: a pass with a

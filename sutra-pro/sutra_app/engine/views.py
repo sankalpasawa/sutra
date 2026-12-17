@@ -374,6 +374,10 @@ def state(ctx: RunCtx, q: dict) -> Reply:
             quiet = _quiet_seconds(ctx, snap)
             if quiet is not None:
                 snap["quiet"] = {"seconds": quiet}      # D611: additive, and only when the run is live and nothing in it is active
+    if snap and (d := _dir(ctx)) and ctx.run_id:      # D744 (R-95): what this run saved in the project folder and was changed there since
+        from .host.export import folder_changed
+        if changed := folder_changed(d, ctx.run_id):
+            snap = {**snap, "folder_changed": changed}
     return _json(snap) if snap else _json({"error": "no such run"}, 404)
 
 

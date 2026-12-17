@@ -74,6 +74,17 @@
           "title": "Charter Items",
           "type": "array"
         },
+        "checks_rewritten": {
+          "default": [],
+          "items": {
+            "maxLength": 600,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 200,
+          "title": "Checks Rewritten",
+          "type": "array"
+        },
         "confirmed_facts": {
           "default": [],
           "items": {
@@ -465,6 +476,32 @@
           "$ref": "#/$defs/JsonValue",
           "default": null
         },
+        "file": {
+          "anyOf": [
+            {
+              "maxLength": 300,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "File"
+        },
+        "markup": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Markup"
+        },
         "target": {
           "$ref": "#/$defs/JsonValue",
           "default": null
@@ -508,6 +545,17 @@
           },
           "maxItems": 200,
           "title": "Charter Items",
+          "type": "array"
+        },
+        "checks_rewritten": {
+          "default": [],
+          "items": {
+            "maxLength": 600,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 200,
+          "title": "Checks Rewritten",
           "type": "array"
         },
         "confirmed_facts": {

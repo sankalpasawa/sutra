@@ -5502,3 +5502,57 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Decided (P232): a building team is its type's `persona` in types.json (website: "Web Developer"), else "<type label> builder". A part no keyword names takes its role from the verb the planner named it with (Build, Make, Join: developer; Design, Style: designer; else writer). The reference rules read the document types only.
 - Left on purpose: row 28 (the document reader draws only what a document's own text says), row 29 (versions are the files code itself writes; a folder keeps no version copies), row 30 (preview file types are mechanics).
 - Test: tests/engine/test_hardcoding_h5_d735.py.
+
+## D736 — A refused item check is sent back with code's own reason (P233)
+- Date: 2026-12-17
+- Problem: R-87. In run comet-herderr (j2-20261217-052246-c61b), Adaptation wrote behaviour checks for items 4-6 with "wait 300" and "wait 400", meaning milliseconds. Code reads a wait in seconds, at most 3, and refused the checks. The refusal sent back only the list of check types, so the model repeated the mistake, and after two refusals the owner was asked how to check "the ship moves with the arrow keys".
+- Decided (P233): `check_refusal(check)` gives code's own reason a check's target cannot run (for behaviour steps, the step parser's message, e.g. "step 'wait 300': wait is at most 3 seconds"). The resend names that reason per item; an item with no reason of its own still gets the list of check types. Code does not guess units: the model is told and rewrites the check.
+- Test: tests/engine/test_refusal_reason_d736.py.
+
+## D737 — Adaptation's item checks keep the file a count looks in (P234)
+- Date: 2026-12-17
+- Problem: R-88. In run comet-herderr (j2-20261217-052246-c61b), Adaptation gave items 7, 8, 9, 10, 14, 19 and 22 counts in game.js ("file": "game.js"), as its prompt allows (P221, D722). Code stored Adaptation's checks with only type, target and expect, so the counts looked in index.html. The game, built in game.js as the owner asked, was blocked on all seven, though Audit found each one in game.js. Identity ruled the checks should search game.js but had no way to change them, and the run stopped on a safety limit at $13.17 of $20.
+- Decided (P234): Adaptation's item checks keep "file" and "markup", the same keys Identity's checks keep (P221, P224).
+- Test: tests/engine/test_adaptation_check_file_d737.py.
+
+## D738 — A Studio part's role is the planner's, never guessed from its name (P235)
+- Date: 2026-12-17
+- Problem: R-89. The owner's rule is that nothing is hard-coded. The Studio guessed each part's role (writer, designer, developer) from word lists: a regex of web words (form, nav, hero, carousel…) and P232's (D735) verb list (build, make, design…). A part's role was code's guess from English words.
+- Decided (P235): the workflow format asks the planner for each workflow's "role" (writer, designer or developer: the words, the look, or what works), and code records it on the workflow. The Studio shows that role. Without one (an older run), a document part keeps its type's role, else Writer. The word lists and P232's verb list are removed.
+- Test: tests/engine/test_hardcoding_h5_d735.py (rewritten); goldens re-recorded (Adaptation's prompt hash, 29 more input tokens).
+
+## D739 — A behaviour check that read no text cannot block an item Audit passed (P236)
+- Date: 2026-12-17
+- Problem: R-90. In run lantern-keeper (j2-20261217-064911-f57e), items 5 and 6 (the arrow keys and A/D turn the beam) were checked with "expect-changed canvas". The step compares an element's text before and after a wait; a canvas has no text, so the reading was empty both times and the check could never pass. Audit passed both items with evidence, the team added a #beam-angle readout whose own check passed, but no agent may replace an item's check, so the run ended twice on a safety limit with a complete game (comet-herderr ended the same way on R-88).
+- Decided (P236): an expect-changed step whose element showed no text before or after read nothing: judge_steps returns pass None with "unreadable", and the item-check gate treats it like a check that cannot run because of how it is written (P54): Audit's pass stands as PASS_WITH_WARNING. A reading that has text and did not change still fails. No list of element types: the empty reading itself is the signal.
+- Test: tests/engine/test_unreadable_check_d739.py.
+
+## D740 — When Audit passes an item and code's check fails, the check is questioned first (P237)
+- Date: 2026-12-17
+- Problem: R-91. Both of today's safety-limit stops (comet-herderr c61b, lantern-keeper f57e) were complete builds whose items Audit passed with line-level evidence, blocked by a code check that was itself wrong (a count in the wrong file; a step that read a canvas's text). Code's check always won, the team rebuilt working code to satisfy it, and no agent could replace an item's check.
+- Decided (P237): when Audit passes an item and its code check runs and fails (not a real-run receipt, not a real-run or render check), Audit, which read the build, gets one turn per item per run to give a check that tests what the item says. Code runs it on the unchanged build; only if it passes does it replace the old check and the item stay passed. Null, a malformed check, or one that fails too leaves the item blocked as before. Code's result decides, never Audit's word. The library's ItemCheck now declares `file` and `markup` (written since D722/D727, never declared) and the stored charter `checks_rewritten`.
+- Test: tests/engine/test_rewrite_check_d740.py.
+
+## D741 — A refused steps check names every broken step (P238)
+- Date: 2026-12-17
+- Problem: R-92. In beta run orchard-drift (j2-20261217-083143-1551), Adaptation's checks for items 15 and 17 had two broken steps each ("wait 200" and "expect-number #score" with no value). D736's refusal named only the first; the model fixed the wait, kept the other, and after two refusals the owner was asked how to check that a score is shown.
+- Decided (P238): check_refusal names every broken step of a behaviour check, joined by "; ".
+- Test: tests/engine/test_refusal_reason_d736.py (test_every_broken_step_is_named_not_only_the_first).
+
+## D742 — A wave never blames its builders for J2's own writes during the round (P239)
+- Date: 2026-12-17
+- Problem: R-93. In beta run field-notes (j2-20261217-092840-2d72), W-1, W-2 and W-3 built together as one wave. The Requester sent a change mid-wave; Identity's reply wrote chat.jsonl. The wave's attribution counted chat.jsonl as a change outside the builders' folder and, since no builder's tool call named it, blamed it on all three: every builder failed ("changed files outside its folder: chat.jsonl") and the run stopped on a safety limit before any page was built. The single-builder path excludes J2's own writes (self.wrote), but in a wave each builder's call resets self.wrote, so J2's write was lost.
+- Decided (P239): J2's own writes (chat, saved records, workflow_artifacts.jsonl) are also kept in own_writes, which only the wave round's start resets; the round's attribution leaves them out, unless a builder's own tool call names the file. A change no one recorded is still blamed as before.
+- Test: tests/engine/test_wave_own_writes_d742.py.
+
+## D743 — The Requester's mid-run changes join the checklist before a fix round (P240)
+- Date: 2026-12-17
+- Problem: R-94. In beta run pantry-notes (j2-20261217-100746-f501) the Requester asked mid-run for a search box, a favourite star with a favourites-only filter, and a Clear search button. P219 (D720) keeps such changes and applies them through J2.a only when the run reaches the end. The builders built search and favourites from the Requester's notes anyway; Audit then found one item to fix (a tap target), and the judge and validator refused every fix workflow that named the new features, because the charter still held only the brief's 17 items. Identity even told Adaptation it was adding items 18 to 20, which no code did. The same refusal twice paused the run: the end the changes waited for could not come.
+- Decided (P240): before a fix round (Audit's result not workable), the kept changes go through J2.a first (_aside_intake, shared with the end), so the checklist holds them before any fix is planned. A run with no kept change goes to its fix round as before.
+- Test: tests/engine/test_aside_change_d720.py (test_before_a_fix_round_a_kept_change_joins_the_checklist_first).
+
+## D744 — The project page says which files were changed in the project folder since the run saved them (R-95)
+- Date: 2026-12-17
+- Problem: R-95. Run orchard-drift (j2-20261217-083143-1551) saved its game to the project folder (D718). The owner then asked the model in chat ("Ask the model") to add a fruit time limit; the model changed game.js, index.html and style.css in the project folder. "Open the site" and the Result tab show the run's own version (site/), so the owner saw no change and no word that the folder's copy differs.
+- Decided: export.folder_changed(run_dir, run_id) compares the folder's files with the export manifest's sha256 (only when this run was the last to save there). GET /api/state adds `folder_changed` {"folder", "files"} when any differ; the project header shows one note naming them and where the changed copy is. Which version opens is unchanged; export already never overwrites a changed file, and a follow-up already starts from the folder.
+- Tests: tests/engine/test_folder_changed_d744.py, webui/src/__tests__/folder-changed.test.ts.

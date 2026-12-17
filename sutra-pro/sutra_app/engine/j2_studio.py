@@ -21,16 +21,9 @@ PEOPLE = {"asha": "Client Lead", "mira": "Writer", "kabir": "Designer", "dev": "
 KIND_PERSON = {"writer": "mira", "designer": "kabir", "developer": "dev"}
 DOC_KIND = {"prd": "writer", "hld": "designer", "lld": "developer"}      # the PRD is written, the HLD designed, the LLD detailed for building
 ROLES = {"adaptation": "Planner", "priority": "Budget lead", "coordination": "Scheduler", "validator": "Gatekeeper"}
-# A part's kind from its name: something that works (a form, a button, a script) is a developer's, the look a designer's, the rest words.
-DEVELOPER = re.compile(r"form|calculat|filter|search|countdown|timer|toggle|sticky|\bnav|navigation|button|order|booking|\bbook\b|cart|"
-                       r"checkout|\bmap\b|script|interactive|slider|carousel|accordion|send|email|subscribe|shell|responsive|loyalty card|"
-                       r"tabs?\b|code|api|data|integration|automation", re.I)
-DESIGNER = re.compile(r"style|styling|layout|\blook|design|hero|gallery|photo|image|visual|theme|colou?r|contrast|banner|logo|portfolio|"
-                      r"lookbook|diagram", re.I)
+# P235 (D738): a part's kind is the role the planner gave it (kind_of), never read from its name
 DONE_NOT = ("done", "failed", "refused", "unfunded")
-# P232 (D735): a part no keyword names takes its kind from the verb the planner named it with ("Build game core logic")
-VERB_KIND = {"build": "developer", "code": "developer", "implement": "developer", "make": "developer", "join": "developer",
-             "wire": "developer", "fix": "developer", "design": "designer", "style": "designer"}
+# P235 (D738): P232's verb list is gone with the keyword lists
 UNSETTLED = ("awaiting_real_run", "checks_failed")      # P136 (D614): the flags code stamps on a done workflow or part that is not a clean finish (D597, D598)
 FLAG_WORDS = {"checks_failed": "but its checks failed", "awaiting_real_run": "waiting for its real run"}      # P136 (D614): what the activity line says for a flag; one not listed says it is not settled
 OF_ITS_ATOMS = ("checks_failed",)      # P135 (D613, amended): the flags that are about the workflow's own atoms; a done revision's atoms replace them (`taken_over`)
@@ -110,12 +103,12 @@ def doc_of(snap, dm, w):
     return k or (snap.get("output") if snap.get("doc") else "site")
 
 
-def kind_of(name, doc):
-    """writer, designer or developer: a document by its type, else the part's name."""
-    if doc in DOC_KIND:
-        return DOC_KIND[doc]
-    return ("developer" if DEVELOPER.search(str(name or "")) else "designer" if DESIGNER.search(str(name or ""))
-            else VERB_KIND.get(str(name or "").split(" ", 1)[0].lower(), "writer"))      # P232 (D735)
+def kind_of(w, doc):
+    """writer, designer or developer: the role the planner gave the part (P235, D738), else a document's by its type, else writer.
+    Never guessed from the part's name."""
+    if (w or {}).get("role") in KIND_PERSON:
+        return w["role"]
+    return DOC_KIND.get(doc, "writer")
 
 
 def _open_question(snap):
@@ -157,7 +150,7 @@ def parts(snap, docs=None):
         st = ("doing" if run else "done" if last.get("status") == "done" else "bad" if last.get("status") in ("failed", "refused") and not done
               else "fix" if done and pend else "next")
         doc = doc_of(snap, dm, base)
-        kind = kind_of(base.get("name"), doc)
+        kind = kind_of(base, doc)      # P235 (D738)
         out.append({"sec": sec, "id": base.get("id"), "name": part_name(base.get("name")), "doc": doc, "kind": kind,
                     "person": KIND_PERSON[kind], "st": "ask" if sec == qsec else st, "fixing": bool(run and run.get("revises")),
                     "fixes": sum(1 for w in ws if w.get("revises")), "workflows": [w.get("id") for w in ws],

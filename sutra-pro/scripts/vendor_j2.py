@@ -16329,6 +16329,227 @@ VERB_KIND = {"build": "developer", "code": "developer", "implement": "developer"
 )
 # END P232_EDITS
 
+# BEGIN P233_EDITS
+P233_EDITS = (      # D736: a refused check is sent back with code's own reason (R-87)
+    Over('P233', 'j2.py', r'''# P54 (D470): the types whose target is one string, so a list of exactly one string is read as that string''',
+         r'''def check_refusal(c):
+    """P233 (D736): why code cannot run this check's target, in code's own words ("" when it has none to give), so the
+    model that wrote it is told what to change (run c61b: "wait 300" meant milliseconds, refused twice with no reason)."""
+    if c.get("type") == "behavior-steps" and isinstance(c.get("target"), list):
+        for s in c["target"]:
+            try:
+                j2_check.parse_step(s)
+            except ValueError as e:
+                return str(e)
+    return ""
+
+
+# P54 (D470): the types whose target is one string, so a list of exactly one string is read as that string'''),
+    Over('P233', 'j2.py', r'''        got, tags, why = {}, {}, ""
+        for attempt in (1, 2):''',
+         r'''        got, tags, why, bad = {}, {}, "", {}      # P233 (D736): bad, code's own reason per refused item
+        for attempt in (1, 2):'''),
+    Over('P233', 'j2.py', r'''                    if target_ok(k):
+                        got[c] = k
+            for x in r.get("item_kinds")''',
+         r'''                    if target_ok(k):
+                        got[c] = k
+                    else:
+                        bad[c] = check_refusal(k)
+            for x in r.get("item_kinds")'''),
+    Over('P233', 'j2.py', r'''            why = "; ".join(f"item {self._no(c)} has no runnable check (one of {types}; " + ", ".join(
+                f"{t}: {TARGET_NEEDS[t]}" for t in types if t in TARGET_NEEDS) + ")" for c in left)''',
+         r'''            why = "; ".join(f"item {self._no(c)}: {bad[c]}" if bad.get(c) else f"item {self._no(c)} has no runnable check (one of {types}; " + ", ".join(
+                f"{t}: {TARGET_NEEDS[t]}" for t in types if t in TARGET_NEEDS) + ")" for c in left)      # P233 (D736)'''),
+)
+# END P233_EDITS
+
+# BEGIN P234_EDITS
+P234_EDITS = (      # D737: Adaptation's item checks keep the file a count looks in (R-88)
+    Over('P234', 'j2.py', r'''                    k = {key: x[key] for key in ("type", "target", "expect") if key in x}''',
+         r'''                    k = {key: x[key] for key in ("type", "target", "expect", "file", "markup") if key in x}      # P234 (D737): as Identity's (P221, P224)'''),
+)
+# END P234_EDITS
+
+# BEGIN P235_EDITS
+P235_EDITS = (      # D738: a Studio part's role is the planner's, never guessed from its name (R-89)
+    Over('P235', 'j2.py', r'''    WF_FMT = ('[{"id": str, "name": str, "kind": "build"|"audit", "needs_real_data": bool,''',
+         r'''    WF_FMT = ('[{"id": str, "name": str, "kind": "build"|"audit", "role": "writer"|"designer"|"developer" (who on the team makes it: the words, the look, or what works; P235, D738), "needs_real_data": bool,''', supersedes=('P89', 'P126',)),
+    Over('P235', 'j2.py', r'''                  "status": "registered", "cycle": self.cycle, "kind": w.get("kind")}''',
+         r'''                  "status": "registered", "cycle": self.cycle, "kind": w.get("kind"),
+                  **({"role": w["role"]} if w.get("role") in ("writer", "designer", "developer") else {})}      # P235 (D738): the planner's own''', supersedes=('P153',)),
+    Over('P235', 'j2_studio.py', r'''# A part's kind from its name: something that works (a form, a button, a script) is a developer's, the look a designer's, the rest words.
+DEVELOPER = re.compile(r"form|calculat|filter|search|countdown|timer|toggle|sticky|\bnav|navigation|button|order|booking|\bbook\b|cart|"
+                       r"checkout|\bmap\b|script|interactive|slider|carousel|accordion|send|email|subscribe|shell|responsive|loyalty card|"
+                       r"tabs?\b|code|api|data|integration|automation", re.I)
+DESIGNER = re.compile(r"style|styling|layout|\blook|design|hero|gallery|photo|image|visual|theme|colou?r|contrast|banner|logo|portfolio|"
+                      r"lookbook|diagram", re.I)
+''',
+         r'''# P235 (D738): a part's kind is the role the planner gave it (kind_of), never read from its name
+'''),
+    Over('P235', 'j2_studio.py', r'''# P232 (D735): a part no keyword names takes its kind from the verb the planner named it with ("Build game core logic")
+VERB_KIND = {"build": "developer", "code": "developer", "implement": "developer", "make": "developer", "join": "developer",
+             "wire": "developer", "fix": "developer", "design": "designer", "style": "designer"}
+''',
+         r'''# P235 (D738): P232's verb list is gone with the keyword lists
+''', supersedes=('P232',)),
+    Over('P235', 'j2_studio.py', r'''def kind_of(name, doc):
+    """writer, designer or developer: a document by its type, else the part's name."""
+    if doc in DOC_KIND:
+        return DOC_KIND[doc]
+    return ("developer" if DEVELOPER.search(str(name or "")) else "designer" if DESIGNER.search(str(name or ""))
+            else VERB_KIND.get(str(name or "").split(" ", 1)[0].lower(), "writer"))      # P232 (D735)''',
+         r'''def kind_of(w, doc):
+    """writer, designer or developer: the role the planner gave the part (P235, D738), else a document's by its type, else writer.
+    Never guessed from the part's name."""
+    if (w or {}).get("role") in KIND_PERSON:
+        return w["role"]
+    return DOC_KIND.get(doc, "writer")''', supersedes=('P232',)),
+    Over('P235', 'j2_studio.py', r'''        kind = kind_of(base.get("name"), doc)''',
+         r'''        kind = kind_of(base, doc)      # P235 (D738)'''),
+)
+# END P235_EDITS
+
+# BEGIN P236_EDITS
+P236_EDITS = (      # D739: a behaviour check that read no text cannot block an item Audit passed (R-90)
+    Over('P236', 'j2_check.py', r'''            elif v == "expect-changed" and got == seen.get(("text", sel)):''',
+         r'''            elif v == "expect-changed" and got == seen.get(("text", sel)) and not str(got or "").strip():      # P236 (D739, R-90)
+                return {"actual": {"failed_step": i, "step": steps[i - 1], "unreadable": True}, "pass": None,
+                        "evidence": f"{lead}{nm} showed no text before or after, so this step read nothing"}
+            elif v == "expect-changed" and got == seen.get(("text", sel)):'''),
+    Over('P236', 'j2.py', r'''                malformed = malformed and not fix''',
+         r'''                malformed = (malformed and not fix) or isinstance(res.get("actual"), dict) and bool(res["actual"].get("unreadable"))      # P236 (D739, R-90): a step that read nothing cannot block'''),
+)
+# END P236_EDITS
+
+# BEGIN P237_EDITS
+P237_EDITS = (      # D740: when Audit passes an item and code's check fails, the check is questioned first (R-91)
+    Over('P237', 'j2.py', r'''            if res.get("pass") is True:
+                continue
+            ran = res.get("pass") is not None''',
+         r'''            if res.get("pass") is True:
+                continue
+            if res.get("pass") is False and not (rec and not good) and chk and chk.get("type") not in ("real-run", "render-check") and \
+                    self._rewrite_check(row, chk, res, built, mech):      # P237 (D740): question the check, not the work
+                continue
+            ran = res.get("pass") is not None'''),
+    Over('P237', 'j2.py', r'''    def _target_warning(self, row, chk):''',
+         r'''    def _rewrite_check(self, row, chk, res, built, mech):
+        """P237 (D740): Audit passed this item with evidence and code's check of it failed, so the check may be wrong rather than the
+        work (runs c61b and f57e: a count in the wrong file, a step that read a canvas's text; both ended on a safety limit with the work
+        complete). Audit, which read the build, gets one turn per item per run to give a check that tests what the item says; it
+        replaces the old one only if code runs it on this build, unchanged, and it passes. Code's result, never Audit's word, decides.
+        None when there is no replacement or it fails too: the item stays blocked, as before."""
+        g, c = self.goal, row["criterion"]
+        tried = g.setdefault("checks_rewritten", [])
+        if c in tried:
+            return None
+        tried.append(c)
+        types = [t for t in self._open_check_types() if t not in ("real-run", "render-check")]
+        fmt = ('{"say": str, "check": {"type": one of ' + json.dumps(types) + ', "target": str|[str]|null, "expect": any|null, '
+               '"file": str|null, "markup": bool|null} or null (null: the old check is right and the work is missing)'
+               + self._target_rules() + '}')
+        task = (f"{j2_realization.charter_block(g)}\n\nItem {self._no(c)}: {c}\nIts check: {json.dumps(chk, ensure_ascii=False)}\n"
+                f"Code ran it on the current build: {res.get('evidence')}\nYou passed the item: {row.get('note') or 'no note'}\n\n"
+                "You and code's check disagree. If the check does not test what the item says (a wrong file, element, step or count), "
+                "give one that does: code runs it on this build as it is, nothing is rebuilt, and it replaces the old check only if it "
+                "passes. If the old check is right and the work is missing, give null.")
+        r = self.call("audit", fmt, task, lambda: json.dumps({"say": "The check is right.", "check": None}))
+        new = r.get("check") if isinstance(r, dict) and isinstance(r.get("check"), dict) else None
+        if not new or new.get("type") not in types:
+            return None
+        new = {k: new[k] for k in ("type", "target", "expect", "file", "markup") if new.get(k) is not None}
+        if not target_ok(new):
+            return None
+        got = self._run_item_check(c, new, built, mech)
+        self._event("validator", "check_rewritten", f"{row['id']} item {row['item']}: {json.dumps(new, ensure_ascii=False)}: "
+                                                    f"{got.get('pass')}, {got.get('evidence')}")
+        if got.get("pass") is not True:
+            return None
+        g.setdefault("item_checks", {})[c] = new
+        self.save("goal.json", g)
+        self.post("system", f"Item {self._no(c)}: Audit passed it and code's check failed ({res.get('evidence')}). Audit gave a new "
+                            f"check; code ran it on this build and it passed, so it replaces the old one.")
+        return got
+
+    def _target_warning(self, row, chk):'''),
+)
+# END P237_EDITS
+
+# BEGIN P238_EDITS
+P238_EDITS = (      # D741: a refused steps check names every broken step (R-92)
+    Over('P238', 'j2.py', r'''    if c.get("type") == "behavior-steps" and isinstance(c.get("target"), list):
+        for s in c["target"]:
+            try:
+                j2_check.parse_step(s)
+            except ValueError as e:
+                return str(e)
+    return ""''',
+         r'''    if c.get("type") == "behavior-steps" and isinstance(c.get("target"), list):
+        bad = []
+        for s in c["target"]:      # P238 (D741, R-92): every broken step, not the first (run 1551 fixed one and kept the next)
+            try:
+                j2_check.parse_step(s)
+            except ValueError as e:
+                bad.append(str(e))
+        return "; ".join(bad)
+    return ""''', supersedes=('P233',)),
+)
+# END P238_EDITS
+
+# BEGIN P239_EDITS
+P239_EDITS = (      # D742: a wave never blames its builders for J2's own writes during the round (R-93)
+    Over('P239', 'j2.py', r'''        self.wrote.add("chat.jsonl")''',
+         r'''        self.wrote.add("chat.jsonl")
+        self.__dict__.setdefault("own_writes", set()).add("chat.jsonl")      # P239 (D742)'''),
+    Over('P239', 'j2.py', r'''        self.wrote.add(os.path.normpath(name))      # J2's own write, never a builder's (_tool_record)''',
+         r'''        self.wrote.add(os.path.normpath(name))      # J2's own write, never a builder's (_tool_record)
+        self.__dict__.setdefault("own_writes", set()).add(os.path.normpath(name))      # P239 (D742)'''),
+    Over('P239', 'j2.py', r'''                self.wrote.add("workflow_artifacts.jsonl")''',
+         r'''                self.wrote.add("workflow_artifacts.jsonl")
+                self.__dict__.setdefault("own_writes", set()).add("workflow_artifacts.jsonl")      # P239 (D742)'''),
+    Over('P239', 'j2.py', r'''                before = file_states(self.dir)
+                results = self._wave_calls(together)''',
+         r'''                self.own_writes = set()      # P239 (D742): J2's own writes during this round (a chat reply to the Requester, a record)
+                before = file_states(self.dir)
+                results = self._wave_calls(together)'''),
+    Over('P239', 'j2.py', r'''        changed = sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k) and not host(k))''',
+         r'''        own = lambda k: os.path.normpath(k) in getattr(self, "own_writes", set()) and k not in said      # P239 (D742, R-93): J2's, as _tool_record's self.wrote
+        changed = sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k) and not host(k) and not own(k))'''),
+)
+# END P239_EDITS
+
+# BEGIN P240_EDITS
+P240_EDITS = (      # D743: the Requester's mid-run changes join the checklist before a fix round (R-94)
+    Over('P240', 'j2.py', r'''        if changes := self.__dict__.pop("aside_changes", None):      # P219 (D720, R-75): what the Requester asked during the run, as a change request
+            change = "; ".join(changes)
+            self.feedback = change
+            self._reopen()
+            self.cycle_limit = self.cycle + MAX_CYCLES
+            return self._handoff("identity", kind="intake", change=change, mark=len(self.intake))''',
+         r'''        if self.__dict__.get("aside_changes"):      # P219 (D720, R-75): what the Requester asked during the run, as a change request
+            return self._aside_intake()''', supersedes=('P219',)),
+    Over('P240', 'j2.py', r'''        if self.run_tpl and fails and self._run_tpl_partial_done():      # J2_RUN_TEMPLATES=1: only some workflows were selected
+            return self._run_tpl_stage_end()''',
+         r'''        if self.run_tpl and fails and self._run_tpl_partial_done():      # J2_RUN_TEMPLATES=1: only some workflows were selected
+            return self._run_tpl_stage_end()
+        if fails and self.__dict__.get("aside_changes"):      # P240 (D743, R-94): before a fix round, what the Requester asked during the run joins the checklist
+            return self._aside_intake()'''),
+    Over('P240', 'j2.py', r'''    def _reopen(self):''',
+         r'''    def _aside_intake(self):
+        """P219 (D720) and P240 (D743): what the Requester asked during the run goes through J2.a as a change request, so it is on the
+        checklist before any more work is planned (at the end, or before a fix round: runs/j2-20261217-100746-f501 built search and
+        favourites from the Requester's notes, and the validator refused every fix that named them, since the charter never held them)."""
+        change = "; ".join(self.__dict__.pop("aside_changes"))
+        self.feedback = change
+        self._reopen()
+        self.cycle_limit = self.cycle + MAX_CYCLES
+        return self._handoff("identity", kind="intake", change=change, mark=len(self.intake))
+
+    def _reopen(self):'''),
+)
+# END P240_EDITS
+
 TEMPLATE_EDITS = (      # D628: Adaptation writes a template for every workflow; code lints it and the judge asks TP1 and TP2 (P152)
     Over("P152", "j2_realization.py", r'''from . import j2_types
 from . import llm
@@ -17054,7 +17275,7 @@ P196_EDITS = (      # D683: "opened this run" cannot run when the builders were 
 # END P196_EDITS
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS + P238_EDITS + P239_EDITS + P240_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
     "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",
@@ -17099,6 +17320,14 @@ PATCH_NOTES = {
     "P162": "(D641) a real run and its dry run get their own time limit, `real_run_timeout(rr)`: the plan's `real_run.timeout` (seconds), else J2_REAL_RUN_TIMEOUT, else 3600; no longer the AI call's `builder_timeout()` (600). The planner is told (REAL_RUN_TIME_RULE)",
     "P161": "(D640) a real run's `folder` may be the team's working folder (J2_WORK_FOLDER) or a new folder inside it: `real_run_problems` no longer refuses it as not an existing folder, `make_work_folder` makes it, empty, before the real run and the dry run, the planner's rules name the folder (`work_folder_rule`), and a refusal names it too (`work_folder_hint`)",
     "P160": "(D637) `sandbox_settings`, the sandbox of a test rerun, sets `network.allowLocalBinding: true`: a test may open a server on this computer (a stand-in for the service the built client calls, on 127.0.0.1). `allowedDomains` stays empty, so the network beyond this computer stays closed",
+    "P240": "(D743) What the Requester asked during the run goes through J2.a (_aside_intake) before a fix round, not only at the end, so a fix that names it is not refused for being off the checklist.",
+    "P239": "(D742) J2's own writes during a wave round (a chat reply, a record) are kept in own_writes, which no builder call resets, and are never counted as a builder's write outside its folder.",
+    "P238": "(D741) check_refusal names every broken step of a behaviour check, not only the first.",
+    "P237": "(D740) Audit passed an item and code's check failed: Audit gives one replacement check per item per run, which replaces the old one only if code runs it on the unchanged build and it passes.",
+    "P236": "(D739) expect-changed on an element with no text before or after read nothing: the check is treated as unrunnable, and Audit's pass stands with a warning (P54).",
+    "P235": "(D738) the planner gives each workflow a role (writer, designer, developer) and the Studio shows it; the keyword lists and P232's verb list are gone.",
+    "P234": "(D737) Adaptation's item checks keep a count's file and markup keys, as Identity's do (P221, P224).",
+    "P233": "(D736) a refused item check is sent back to Adaptation with code's own reason (e.g. a wait is at most 3 seconds), not only the list of check types.",
     "P232": "(D735) a building team on the Map is its type's persona (website: Web Developer), else <type> builder; a Studio part no keyword names takes its kind from its verb; the reference rules read document types only.",
     "P231": "(D734; prompt-changing per D249: the realization outputs rule) the outputs rule names the type's entry file and noun; no fixed 60 KB warning; a non-page rubric line says rubric, not document rubric.",
     "P230": "(D733; prompt-changing per D249: the document note) the document note names the type and its form's about; Identity's site_name and business_type are kept; the user-facing guess has no site, shop or store nouns.",
