@@ -16678,6 +16678,37 @@ P243_EDITS = (      # D748: with the board on, a tools builder may ask a questio
 )
 # END P243_EDITS
 
+# BEGIN P244_EDITS
+P244_EDITS = (      # D749: with J2_EFFORT_CHOICE=1 a function may ask for more effort on its next turn (harness item 11)
+    Over('P244', 'j2.py', r'''        if also and '"also"' not in reply_format:
+            reply_format = reply_format.rstrip()[:-1] + ", " + self.ALSO_FMT + "}"''',
+         r'''        if also and '"also"' not in reply_format:
+            reply_format = reply_format.rstrip()[:-1] + ", " + self.ALSO_FMT + "}"
+        choose = os.getenv("J2_EFFORT_CHOICE") == "1" and json_reply and fn in FUNCTIONS and not answer_only \
+            and reply_format.rstrip().endswith("}")      # P244 (D749)
+        if choose and '"effort_next"' not in reply_format:
+            reply_format = reply_format.rstrip()[:-1] + ", " + self.EFFORT_FMT + "}"'''),
+    Over('P244', 'j2.py', r'''effort=(pick or {}).get("effort") or ("low" if json_reply else "high"),''',
+         r'''effort=(pick or {}).get("effort") or (self.__dict__.setdefault("effort_next", {}).pop(fn, None) if choose else None)
+                            or ("low" if json_reply else "high"),''', supersedes=('P89',)),
+    Over('P244', 'j2.py', r'''        if also and isinstance(reply, dict):      # P242 (D747)
+            self._also_turn(fn, reply)
+        return reply''',
+         r'''        if also and isinstance(reply, dict):      # P242 (D747)
+            self._also_turn(fn, reply)
+        if choose and isinstance(reply, dict) and reply.get("effort_next") in self.EFFORTS:      # P244 (D749)
+            self.__dict__.setdefault("effort_next", {})[fn] = reply["effort_next"]
+            self._event(fn, "effort_next", f"{fn} asks for {reply['effort_next']} effort on its next turn")
+        return reply
+
+    # P244 (D749, J2_EFFORT_CHOICE=1): a function's JSON turn runs at low effort. Its reply may ask for more (or less) on its next turn,
+    # as a person decides how hard to think about what comes next; the budget's gates still hold. One turn only, then the default again.
+    EFFORTS = ("low", "medium", "high", "xhigh", "max")
+    EFFORT_FMT = ('"effort_next": null|"low"|"medium"|"high"|"xhigh"|"max" (optional: how hard your NEXT turn should think; higher '
+                  'thinks longer and costs more; null keeps the default, low)')''', supersedes=('P242',)),
+)
+# END P244_EDITS
+
 TEMPLATE_EDITS = (      # D628: Adaptation writes a template for every workflow; code lints it and the judge asks TP1 and TP2 (P152)
     Over("P152", "j2_realization.py", r'''from . import j2_types
 from . import llm
@@ -17403,7 +17434,7 @@ P196_EDITS = (      # D683: "opened this run" cannot run when the builders were 
 # END P196_EDITS
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS + P238_EDITS + P239_EDITS + P240_EDITS + P241_EDITS + P242_EDITS + P243_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS + P238_EDITS + P239_EDITS + P240_EDITS + P241_EDITS + P242_EDITS + P243_EDITS + P244_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
     "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",
@@ -17448,6 +17479,7 @@ PATCH_NOTES = {
     "P162": "(D641) a real run and its dry run get their own time limit, `real_run_timeout(rr)`: the plan's `real_run.timeout` (seconds), else J2_REAL_RUN_TIMEOUT, else 3600; no longer the AI call's `builder_timeout()` (600). The planner is told (REAL_RUN_TIME_RULE)",
     "P161": "(D640) a real run's `folder` may be the team's working folder (J2_WORK_FOLDER) or a new folder inside it: `real_run_problems` no longer refuses it as not an existing folder, `make_work_folder` makes it, empty, before the real run and the dry run, the planner's rules name the folder (`work_folder_rule`), and a refusal names it too (`work_folder_hint`)",
     "P160": "(D637) `sandbox_settings`, the sandbox of a test rerun, sets `network.allowLocalBinding: true`: a test may open a server on this computer (a stand-in for the service the built client calls, on 127.0.0.1). `allowedDomains` stays empty, so the network beyond this computer stays closed",
+    "P244": "(D749) With J2_EFFORT_CHOICE=1 a function's reply may carry effort_next, the effort of its next turn (one turn, then low again), instead of every JSON turn running at low.",
     "P243": "(D748) With J2_BOARD=1 a tools builder's format gets the board's question field (_tools_fmt), as a page or document builder's has; an answered question is added to its next attempts' task.",
     "P242": "(D747) With J2_ALSO=1 every function's reply may carry also: [{to, do}], what it decided that another function (or itself later) must act on; code hands each to that function's next turns until its also_done names it, and the run's end says which were never acted on.",
     "P241": "(D746) With J2_AUDIT_SHELL=1 Audit gets Bash besides its read tools, in a fresh copy of the output folder (_audit_shell), so it can run the work and judge what it saw without changing the build.",

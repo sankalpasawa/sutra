@@ -5582,3 +5582,9 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Decided: `_tools_fmt` adds the board's question field to TOOLS_FMT when the board is on; the reply's question goes through `_ask_board` as a page builder's does, and an answered one is added to the builder's next attempts' task. Board off: TOOLS_FMT as before. Turning on "builders can ask" is J2_BOARD=1.
 - Tests: tests/engine/test_builder_question_d748.py.
 
+## D749 — A function may ask for more effort on its next turn (J2_EFFORT_CHOICE, off by default; patch P244)
+- Date: 2026-12-17
+- Problem: every JSON turn of the five functions runs at low effort (`call`: "low" if json_reply, unless the workflow's how names one, P89), whatever the turn is about. Normal Claude decides how hard to think.
+- Decided: with J2_EFFORT_CHOICE=1 every function's format gets `effort_next` (low, medium, high, xhigh or max). A valid value is used for that function's next turn only, then low again, and each choice is an `effort_next` event. A workflow's how still wins (P89). The budget's gates are unchanged. Off: no format change, every JSON turn at low.
+- Tests: tests/engine/test_effort_next_d749.py.
+

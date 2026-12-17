@@ -5477,6 +5477,10 @@ class J2Run:
         also = os.getenv("J2_ALSO") == "1" and json_reply and fn in FUNCTIONS and not answer_only and reply_format.rstrip().endswith("}")      # P242 (D747)
         if also and '"also"' not in reply_format:
             reply_format = reply_format.rstrip()[:-1] + ", " + self.ALSO_FMT + "}"
+        choose = os.getenv("J2_EFFORT_CHOICE") == "1" and json_reply and fn in FUNCTIONS and not answer_only \
+            and reply_format.rstrip().endswith("}")      # P244 (D749)
+        if choose and '"effort_next"' not in reply_format:
+            reply_format = reply_format.rstrip()[:-1] + ", " + self.EFFORT_FMT + "}"
         if json_reply and reply_format.rstrip().endswith("}") and '"reason"' not in reply_format:
             reply_format = reply_format.rstrip()[:-1] + ", " + self.REASON + "}"
         user = f"{self.context(fn)}\n\nYOUR TURN:\n{task}" + (self.PLAIN_TO_REQUESTER if fn == "identity" else "") \
@@ -5502,7 +5506,8 @@ class J2Run:
             while True:
                 try:
                     raw = yield _Ask(fn, self._ask_tag(fn, "agent_turn", no, self.atom or None), system, user, mock, dict(
-                        max_tokens=max_tokens, effort=(pick or {}).get("effort") or ("low" if json_reply else "high"),
+                        max_tokens=max_tokens, effort=(pick or {}).get("effort") or (self.__dict__.setdefault("effort_next", {}).pop(fn, None) if choose else None)
+                            or ("low" if json_reply else "high"),
                         json_mode=json_reply, images=images, schema=schema, timeout=timeout, tools=tools,
                         **({"provider": pick["provider"], "model": pick["model"]} if pick else {})))      # P150 (D626)
                     break
@@ -5548,7 +5553,16 @@ class J2Run:
             self._board_turn(fn, reply)
         if also and isinstance(reply, dict):      # P242 (D747)
             self._also_turn(fn, reply)
+        if choose and isinstance(reply, dict) and reply.get("effort_next") in self.EFFORTS:      # P244 (D749)
+            self.__dict__.setdefault("effort_next", {})[fn] = reply["effort_next"]
+            self._event(fn, "effort_next", f"{fn} asks for {reply['effort_next']} effort on its next turn")
         return reply
+
+    # P244 (D749, J2_EFFORT_CHOICE=1): a function's JSON turn runs at low effort. Its reply may ask for more (or less) on its next turn,
+    # as a person decides how hard to think about what comes next; the budget's gates still hold. One turn only, then the default again.
+    EFFORTS = ("low", "medium", "high", "xhigh", "max")
+    EFFORT_FMT = ('"effort_next": null|"low"|"medium"|"high"|"xhigh"|"max" (optional: how hard your NEXT turn should think; higher '
+                  'thinks longer and costs more; null keeps the default, low)')
 
     # P242 (D747, J2_ALSO=1): a function's reply has fields only for what its turn was expected to decide. What it decides beyond them
     # (runs/j2-20261217-100746-f501: Identity told Adaptation it would add items 18 to 20 to the checklist, in a reply with no field for

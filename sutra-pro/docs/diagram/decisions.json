@@ -3475,5 +3475,10 @@
   "id": "D748",
   "label": "With the board on, a tools builder may ask a question too (D748)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D749",
+  "label": "A function may ask for more effort on its next turn (D749)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]
