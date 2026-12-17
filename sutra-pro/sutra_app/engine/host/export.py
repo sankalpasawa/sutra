@@ -1,6 +1,6 @@
 """A finished run's results into its project's folder (named projects, R1.12 and R1.14, D428): the `export` finish step.
 
-    export.step(host)                                   # finish.STEPS: only a run that ended done / done_with_open_items gets here
+    export.step(host)                                   # finish.STEPS, and the one step of a stopped run (D718: what it built is the owner's)
     export.export_run(run_dir, folder, run_id, rows)    # ExportResult(new, updated, unchanged, outside, failed)
 
 The run's deliverables (each deliverable row's file, the `.docx` beside a document, every file of a folder output) are copied into the team's
@@ -28,14 +28,15 @@ from sutra_app import oslayer
 
 from .finish import Skip
 
-__all__ = ["ExportResult", "Manifest", "deliverable_files", "export_run", "import_from_folder", "lines", "step", "MANIFEST_PARTS", "RECORD"]
+__all__ = ["ExportResult", "Manifest", "deliverable_files", "destination", "export_run", "import_from_folder", "lines", "step", "MANIFEST_PARTS", "PAGE_TOP", "RECORD"]
 
 log = logging.getLogger(__name__)
 MANIFEST_PARTS = (".sutra", "manifest.json")
 RECORD = "export.json"
 NAMED = 10                                         # files named one by one in the chat; the rest are counted
 _RECORD_SUFFIXES = (".json", ".jsonl")
-_RECORD_TOPS = ("site", "out", "inputs")             # `inputs/` holds the files the run was GIVEN (D451): the project's and the request's own, never a result
+_RECORD_TOPS = ("site", "out", "inputs")
+PAGE_TOP = "out"                                     # D718: a page's output folder (the page and the files it ships with); its files go to the folder's top             # `inputs/` holds the files the run was GIVEN (D451): the project's and the request's own, never a result
 
 
 @dataclass(frozen=True)
@@ -76,6 +77,18 @@ def _walk(run_dir: Path, top: str) -> set[str]:
     return found
 
 
+def destination(rel: str) -> str:
+    """Where a deliverable goes in the project folder: a page's output folder (`out/`) is the folder's top (D718); anything else keeps its path."""
+    return rel[len(PAGE_TOP) + 1:] if rel.startswith(PAGE_TOP + "/") else rel
+
+
+def _folder_form(form: Optional[str]) -> bool:
+    """D732: the form's output is a folder (types.json `output`), read from the data, never from its name. Imported here: the host sets
+    J2_TYPES_DIR before the engine reads it."""
+    from .. import j2_types
+    return bool(form) and (j2_types.forms().get(form) or {}).get("output") == "folder"
+
+
 def deliverable_files(run_dir: Path, rows: list[dict]) -> list[str]:
     """The run's deliverables as relative paths with `/`, sorted: each row's file that is not a record, the `.docx` beside a document, and
     the whole folder of a folder output (form `agent`). The record rules (`*.json`, `site/`, `out/`) are the run's top level only: inside an
@@ -84,7 +97,11 @@ def deliverable_files(run_dir: Path, rows: list[dict]) -> list[str]:
     out: set[str] = set()
     for row in rows or []:
         rel = str((row or {}).get("file") or "").replace("\\", "/").lstrip("/")
-        if (row or {}).get("form") in ("agent", "notes"):      # a folder output (D472: notes, a folder of written files)
+        folder = _folder_form((row or {}).get("form"))
+        if not folder and rel.split("/")[0] in ("site", PAGE_TOP) and (run_dir / PAGE_TOP).is_dir():      # D718: a page ships with its folder (its code, tests, guide); D732: by its path, not its form's name
+            out |= _walk(run_dir, PAGE_TOP)
+            continue
+        if folder:      # a folder output (D472: notes, a folder of written files); D732: any form whose output is a folder
             top = rel.split("/")[0]
             if top and not top.startswith(".") and top not in _RECORD_TOPS and ".." not in rel.split("/") and ":" not in top:
                 out |= _walk(run_dir, top)
@@ -158,12 +175,13 @@ def export_run(run_dir: Path, folder: Path, run_id: str, rows: list[dict]) -> Ex
     run_dir, folder = Path(run_dir), Path(folder)
     manifest = Manifest.load(folder)
     result = ExportResult()
-    for rel in deliverable_files(run_dir, rows):
+    for src in deliverable_files(run_dir, rows):
+        rel = destination(src)                                   # D718: the path in the project folder
         target = _inside(folder, rel)
         if target is None:
             continue
         try:
-            data = (run_dir / rel).read_bytes()
+            data = (run_dir / src).read_bytes()
         except OSError:
             result.failed.append(rel)
             continue

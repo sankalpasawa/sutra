@@ -70,7 +70,7 @@ def test_a_run_that_ended_well_gets_every_step_in_order_and_one_trace_line_each(
     assert host.lines == [("finish.step", rows[0]), ("finish.step", rows[1])]
 
 
-@pytest.mark.parametrize("status", ["stopped", "crashed", "", "running", "Done"])
+@pytest.mark.parametrize("status", ["crashed", "", "running", "Done"])      # D718: "stopped" gets the export alone (test_export_to_folder)
 def test_a_run_that_did_not_end_well_gets_no_step_and_no_trace_line(status):
     log, host = [], StandInHost()
     assert finish.run_steps(host, status, (step(log, "one"),)) == []
@@ -269,14 +269,15 @@ def test_a_step_over_the_limit_through_the_host_ends_the_rest_and_the_run_still_
     assert lines["slow"]["slow"] is True and lines["never"]["result"] == "skipped" and "slow took more than" in lines["never"]["why"]
 
 
-def test_a_stopped_run_gets_no_step_and_no_file_from_one(j2, make_run_dir):
+def test_a_stopped_run_gets_only_the_export_step(j2, make_run_dir):
+    """D718: a stopped run's files go to the project folder (here none is set, so the step is skipped); no other step runs."""
     run_dir = make_run_dir(user_text=VAGUE[0], settings=QUIET)
     running = Running(run_dir, "--mock")
     wait_until(lambda: [e for e in events(run_dir) if e["t"] == "say" and e.get("act") == "ASK_REQUESTER"], what="the question")
     append_inbox(run_dir, 1, "stop")
     assert running.wait() == 0
     assert events(run_dir)[-1]["status"] == "stopped"
-    assert finish_lines(run_dir) == [] and not (run_dir / "agent").exists()
+    assert [(r["step"], r["result"]) for r in finish_lines(run_dir)] == [("export", "skipped")] and not (run_dir / "agent").exists()
 
 
 def test_a_crashed_run_gets_no_step_and_no_file_from_one(j2, make_run_dir):

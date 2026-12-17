@@ -336,11 +336,38 @@ def _fill(entry, m, d):
     return out, parts, src
 
 
-def _plain(name, label, form, practice):
-    """P98: the entry of a new type of a form without a section template (its form gives the rest): what `_create` saves."""
+def _plain(name, label, form, practice, rules=None, path=None):
+    """P98: the entry of a new type of a form without a section template (its form gives the rest): what `_create` saves. P226 (D729):
+    for a form that offers conditions (conditions_offered), the rubric and the checks the model wrote for this type (rules)."""
+    offered = (forms(path).get(form) or {}).get("conditions_offered")
+    own = {"rubric": [{"id": f"Q-{i}", "text": str(t).strip()} for i, t in enumerate(rules.get("rubric") or [], 1)],
+           "conditions": {"file": offered, "ids": [str(x) for x in rules.get("checks") or []]}} if offered and rules else {}
     return {"name": name, "kind": "type", "label": str(label).strip(), "tag": str(label).strip(), "color": "--other",
             "form": form, "deliverable": True, "triggers": [], "groups": [], "depends_on": [], "made_by": "adaptation",
-            **({"recommended_practice": True} if practice else {})}
+            **({"recommended_practice": True} if practice else {}), **own}
+
+
+def offered_checks(form, path=None):
+    """P226 (D729): [(id, text)] of the checks a new type of this form may pick from (its form's conditions_offered), [] when none."""
+    f = (forms(path).get(form) or {}).get("conditions_offered")
+    if not f:
+        return []
+    with open(os.path.join(CONDITIONS_DIR, f), encoding="utf-8") as fh:
+        return [(c["id"], c["text"]) for c in json.load(fh)["conditions"]]
+
+
+def rules_problems(form, rules, path=None):
+    """P226 (D729): what the rubric and checks of a new type of a form that offers conditions lack ([] when the form offers none)."""
+    ids = [i for i, _ in offered_checks(form, path)]
+    if not ids:
+        return []
+    r = rules if isinstance(rules, dict) else {}
+    rub, chk = r.get("rubric"), r.get("checks")
+    out = [] if isinstance(rub, list) and 1 <= len(rub) <= 9 and all(isinstance(x, str) and x.strip() for x in rub) else \
+        ["it needs its rubric: 1 to 9 qualities, each a sentence, that a reviewer judges this type on, for what it is"]
+    if not (isinstance(chk, list) and all(x in ids for x in chk)):
+        out.append(f"it needs its checks: the ids of the checks it must pass, from {', '.join(ids)} ([] when none applies)")
+    return out
 
 
 def _complete(entry, path=None):
@@ -652,7 +679,8 @@ def _check(name, entry):
         raise ValueError(f"{name}: unknown export {entry['export']!r}")
     # a page's builder is a role file in agents/j2 (workflow.builder); a document's or a folder's is its own text
     own = doc or folder
-    files = {"conditions": os.path.join(CONDITIONS_DIR, entry["conditions"]),
+    cf = entry["conditions"]["file"] if isinstance(entry["conditions"], dict) else entry["conditions"]      # P226 (D729): {"file", "ids"}
+    files = {"conditions": os.path.join(CONDITIONS_DIR, str(cf)),
              "builder": os.path.join(HERE if own else AGENTS_DIR, entry.get("builder") or ""),
              **{k: os.path.join(HERE, entry[k]) for k in TEXTS if entry.get(k)}}
     missing = [k for k, p in files.items() if not os.path.isfile(p)]
@@ -663,6 +691,9 @@ def _check(name, entry):
     out = {"label": entry.get("output_label") or entry["label"], "noun": entry["noun"],
            "sections": sections(name) if doc else (), "conditions": entry["conditions"],
            "rubric": tuple((r["id"], r["text"].replace("{practice}", fill("{practice}"))) for r in entry["rubric"]),
+           "measures": {r["measure"]: r["id"] for r in entry["rubric"] if r.get("measure")},      # P226 (D729)
+           "gate": entry.get("gate"),      # P227 (D730)
+           "plan_rules": entry.get("plan_rules"),      # P228 (D731)
            "rates": entry["cost"]["card"], "recommended_practice": entry.get("recommended_practice") is True,
            "practice": fill("{practice}"),
            "check_types": tuple(entry["check_types"]),
@@ -712,7 +743,7 @@ def template_for(name, label, secs):
                                       {"each": "assumptions", "line": "Assumption: {_}", "after_body": True}]} for x in secs]}
 
 
-def create_problems(name, label, secs, file, path=None, practice=False, form=None):
+def create_problems(name, label, secs, file, path=None, practice=False, form=None, rules=None):
     """What a proposed new type lacks ([] when it can be made): a name, its form from types.json (the planner names
     it; code never picks one), for a form with a section template a section and a .md file name, and
     recommended_practice true or false when given."""
@@ -732,9 +763,10 @@ def create_problems(name, label, secs, file, path=None, practice=False, form=Non
     if not fs[form].get("template"):      # a form without sections: its file and folder come from the form
         out += ([f"recommended_practice {practice!r} must be true or false"]
                 if practice is not None and not isinstance(practice, bool) else [])
+        out += rules_problems(form, rules, path)      # P226 (D729): the model writes the type's rubric and checks
         if not out:      # P98 (D572): the parts the form leaves out are copied in and the finished type loaded, or it is not made
             try:
-                _complete(_plain(name, label, form, practice), path)
+                _complete(_plain(name, label, form, practice, rules, path), path)
             except ValueError as e:
                 out.append(str(e))
         return out
@@ -764,7 +796,7 @@ def _write_template(p, tpl):
         f.write("\n")
 
 
-def create(name, label, secs, file=None, path=None, practice=None, form=None):
+def create(name, label, secs, file=None, path=None, practice=None, form=None, rules=None):
     """P17: `_create` inside an exclusive lock on <store>/.lock (oslayer.try_lock, as P10): the whole read-modify-write is one
     step across runs and processes. Waits TYPES_LOCK_WAIT_S; a busy lock is a ValueError, which J2 already turns into the
     event new_type_refused."""
@@ -779,23 +811,23 @@ def create(name, label, secs, file=None, path=None, practice=None, form=None):
                                  f"(waited {TYPES_LOCK_WAIT_S:g} s)") from None
             time.sleep(0.05)
         try:
-            return _create(name, label, secs, file, path, practice, form)
+            return _create(name, label, secs, file, path, practice, form, rules)
         finally:
             oslayer.unlock(fd)
     finally:
         os.close(fd)
 
 
-def _create(name, label, secs, file=None, path=None, practice=None, form=None):
+def _create(name, label, secs, file=None, path=None, practice=None, form=None, rules=None):
     """Save a new document type, locally: its entry in types.local.json (the document form fills the rest) and its
     template in the local library (library/types/<name>/generic.json), so the next run reuses it; --promote moves it
     into types.json. practice: the type's recommended_practice (kept only when true). ValueError with the reasons
     when it can't be made."""
-    bad = create_problems(name, label, secs, file or f"{name}.md", path, practice, form)
+    bad = create_problems(name, label, secs, file or f"{name}.md", path, practice, form, rules)
     if bad:
         raise ValueError(f"new type {name}: " + "; ".join(bad))
     if not forms(path)[form].get("template"):      # no section template: the form gives the rest
-        entry = _complete(_plain(name, label, form, practice), path)[0]      # P98 (D572): the parts the form leaves out, copied in and proved
+        entry = _complete(_plain(name, label, form, practice, rules, path), path)[0]      # P98 (D572): the parts the form leaves out, copied in and proved
         _write_local(_read_local() + [entry])
         template.cache_clear()
         return entry

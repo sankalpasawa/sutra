@@ -11,7 +11,7 @@
     "_note": "How each form is built and checked, defined once. advisory_checks: check types whose failure is a warning on the result, never a gate (a website's browser checks, a document's section checks). A type names its form; every field it leaves out comes from here ({name}, {label}, {noun} and {sections} are filled from the type; {practice} is the form's practice_rule for a type whose recommended_practice is true, else empty). output: what a form makes, \"file\" (one file) or \"folder\" (a folder of files its builder writes with the tools the form declares: tools is the CLI tool list, allow its permission rules, test_runner the command a test is run with, {target} the test file; J2_AGENT_TOOLS=1 only). browser_checks: the check types code runs in headless Chrome (the plan format lists the others; the atom rules describe these). cost.item_parts: the kinds of done-when item (part: the rate-card part it costs at least; about: what Identity reads to tag each item at J2.a; default: the kind of an untagged item; mock_words: the mock Identity's tagging only). expect_kinds: an expected-output kind -> the check type that verifies it.",
     "page": {"about": "a web page: one HTML entry file, with any style, script or image files beside it, checked in a browser", "output": "file", "min_done_when": 3, "builder": "builder.md", "file": "site/index.html", "preview": "html", "style_guide": "design", "section_template": "templates/website/generic.json", "advisory_checks": ["tap-targets", "behavior-steps", "element-count", "grep-count"],
              "check_types": ["file-exists", "grep-count", "element-count", "named-test", "facts-present", "tap-targets", "behavior-steps"], "ready": "Your {lower} is ready.",
-             "browser_checks": ["tap-targets", "behavior-steps"]},
+             "browser_checks": ["tap-targets", "behavior-steps"], "conditions_offered": "website.json", "done": "Done: the {label} is workable. Every done-when item passes with Audit's evidence and the render check is clean.", "intake": "templates/page/intake.md", "charter_format": "templates/page/charter.txt", "workflow": {"template": "site-parts", "refs": "\\.html?(#|$)"}, "cost": {"card": "rates", "item_parts": [{"part": "page_section", "about": "a part of the page", "default": true}], "parts": {"page_section": 3}}},
     "document": {
       "about": "a written document in markdown, by sections, from a section template",
       "output": "file", "min_done_when": 3, "builder": "templates/document/builder.md", "file": "{name}.md", "template": "templates/{name}/generic.json", "preview": "markdown", "export": "docx",
@@ -78,14 +78,17 @@
       "file": "site/index.html",
       "export": null,
       "noun": "site",
+      "persona": "Web Developer",
+      "plan_rules": "DESIGN RUBRIC: also add, as checks of these types, the rubric rules (R-1 to R-6) that apply to the atom's section: tap-targets on every section that holds buttons, links or form fields (R-6); links-resolve for navigation (R-5). Never add a rubric check code can't run (contrast, hierarchy, one main action): Audit checks those.",
+      "gate": "The page has no JavaScript errors, no horizontal overflow at 360px and 1280px, and every in-page link points to an existing section.",
       "rubric": [
         {"id": "R-1", "text": "Consistent styling: the whole page uses the same fonts, colours, button and card styles throughout"},
-        {"id": "R-2", "text": "Readable contrast: text is easy to read against its background (WCAG AA)"},
-        {"id": "R-3", "text": "Clear hierarchy: one main heading, headings in order, the most important things stand out"},
+        {"id": "R-2", "text": "Readable contrast: text is easy to read against its background (WCAG AA)", "measure": "contrast"},
+        {"id": "R-3", "text": "Clear hierarchy: one main heading, headings in order, the most important things stand out", "measure": "headings"},
         {"id": "R-4", "text": "One obvious main action: a visitor can tell at once what to do next"},
         {"id": "R-5", "text": "Easy navigation: a visitor can reach every section quickly, on a phone too"},
-        {"id": "R-6", "text": "Tap targets are big enough on phones (at least 44x44px; 24x24px for the cells or keys of a dense grid or keypad)"},
-        {"id": "R-7", "text": "Images have alt text"}
+        {"id": "R-6", "text": "Tap targets are big enough on phones (at least 44x44px; 24x24px for the cells or keys of a dense grid or keypad)", "measure": "tap_targets"},
+        {"id": "R-7", "text": "Images have alt text", "measure": "alt_text"}
       ],
       "check_types": ["file-exists", "grep-count", "element-count", "named-test", "facts-present", "tap-targets", "behavior-steps"],
       "done": "Done: the site is workable. Every done-when item passes with Audit's evidence and the render check is clean.",

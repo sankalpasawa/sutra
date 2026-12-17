@@ -296,24 +296,25 @@ def form_problem(x):
 
 
 def design_problems(c):
-    """Rubric items code can measure: {"R-2" contrast, "R-3" hierarchy, "R-6" tap targets, "R-7" alt text: [problems]}.
-    Audit may not pass an item that has a measured problem. Empty when the render check didn't run."""
+    """What code measured on the page: {"contrast", "headings", "tap_targets", "alt_text": [problems]}. P226 (D729): by measurement,
+    not by rubric id; a type's rubric item names the measurement it rests on ("measure"), and Audit may not pass an item whose
+    measurement has a problem. Empty when the render check didn't run."""
     d, out = c.get("design") or {}, {}
     for n, x in d.items():
         if x["contrast"]["low_count"]:
-            out.setdefault("R-2", []).append(f"{n}: {x['contrast']['low_count']} text element(s) below WCAG AA contrast, "
+            out.setdefault("contrast", []).append(f"{n}: {x['contrast']['low_count']} text element(s) below WCAG AA contrast, "
                                              f"e.g. {'; '.join(x['contrast']['low'][:2])}")
     x = d.get("desktop") or d.get("phone")
     if x and x["headings"]["h1"] != 1:
-        out.setdefault("R-3", []).append(f"{x['headings']['h1']} h1 headings (the page needs exactly one)")
+        out.setdefault("headings", []).append(f"{x['headings']['h1']} h1 headings (the page needs exactly one)")
     if x and x["headings"]["skipped_levels"]:
-        out.setdefault("R-3", []).append(f"heading levels skipped {x['headings']['skipped_levels']} time(s)")
+        out.setdefault("headings", []).append(f"heading levels skipped {x['headings']['skipped_levels']} time(s)")
     t = (d.get("phone") or {}).get("small_tap_targets") or {}
     if t.get("count"):
-        out["R-6"] = [f"{t['count']} tap target(s) under {t['min_px']}x{t['min_px']}px at 360px, e.g. "
+        out["tap_targets"] = [f"{t['count']} tap target(s) under {t['min_px']}x{t['min_px']}px at 360px, e.g. "
                       + "; ".join(t["examples"][:3])]
     if x and x["images_without_alt"]:
-        out["R-7"] = [f"{len(x['images_without_alt'])} image(s) without alt: {', '.join(x['images_without_alt'][:3])}"]
+        out["alt_text"] = [f"{len(x['images_without_alt'])} image(s) without alt: {', '.join(x['images_without_alt'][:3])}"]
     return out
 
 
@@ -360,18 +361,26 @@ def summary(c):
     return "Mechanical check by code: " + "; ".join(parts) + "."
 
 
+RENDER_CHECKS = ("no-js-errors", "no-overflow", "links-well-formed", "forms-have-destination")      # P227 (D730): what problems() can count
+
+
 def problems(c):
+    """P227 (D730): the render check's problems, of the checks it counts (c["counts"]: the type's picked render checks, set by
+    `_audit_site`); a check saved before D730 has no counts and counts all."""
     if not c.get("available"):
         return []
-    out = [f"{n} overflow {c[n]['overflow_px']}px" for n in WIDTHS if (c.get(n) or {}).get("overflow_px")]
-    return (out + [f"JS error: {e}" for e in c["js_errors"]] + [f"broken link #{a}" for a in c["broken_in_page_links"]]
-            + [form_problem(x) for x in c.get("form_results") or [] if not x["ok"]])
+    k = c.get("counts", RENDER_CHECKS)
+    out = [f"{n} overflow {c[n]['overflow_px']}px" for n in WIDTHS if (c.get(n) or {}).get("overflow_px")] if "no-overflow" in k else []
+    return (out + ([f"JS error: {e}" for e in c["js_errors"]] if "no-js-errors" in k else [])
+            + ([f"broken link #{a}" for a in c["broken_in_page_links"]] if "links-well-formed" in k else [])
+            + ([form_problem(x) for x in c.get("form_results") or [] if not x["ok"]] if "forms-have-destination" in k else []))
 
 
 # ---- behaviour steps: prove the page works, not only that things exist. The interpreter (Python) turns the steps
 # into ops, a driver runs the ops (headless Chrome here, a fake one in the tests) and reports what it saw, and the
 # interpreter judges the steps from those results, naming the failing step in plain words.
-STEP_ARGS = {"set": 2, "click": 1, "scroll-to": 1, "wait": 1, "expect-visible": 1, "expect-hidden": 1,
+KEY_NAMES = re.compile(r"[A-Za-z0-9]+")      # P217 (D716): one key, by the browser's own name for it (Space, Enter, ArrowLeft, F1, a)
+STEP_ARGS = {"set": 2, "click": 1, "scroll-to": 1, "wait": 1, "press": 1, "expect-visible": 1, "expect-hidden": 1,
              "expect-text": 2, "expect-number": 2, "expect-changed": 1, "expect-style-changed": 2, "expect-class": 2}
 MAX_STEPS, MAX_WAIT = 8, 3
 SETTLE_MS = 150      # after every action, so listeners and observers run before the next step reads the page
@@ -392,6 +401,11 @@ def parse_step(step):
         if not 0 < sec <= MAX_WAIT:
             raise ValueError(f"step {step!r}: wait is at most {MAX_WAIT} seconds")
         return {"verb": verb, "sel": None, "arg": sec}
+    if verb == "press":      # P217 (D716): a key pressed on the page (a game's or a shortcut's keys)
+        key = parts[1].strip() if len(parts) > 1 else ""
+        if not KEY_NAMES.fullmatch(key):
+            raise ValueError(f"step {step!r}: press takes one key by its name, e.g. Space, Enter, Escape, ArrowLeft, F1 or a letter")
+        return {"verb": verb, "sel": None, "arg": key}
     words = parts[1].split() if len(parts) > 1 else []
     # A selector may name an element inside another (".cell-selected .cell-value", "#grid > .cell"): every word after
     # the first that starts with # . [ : or is a combinator belongs to it, so a one-part step takes the whole rest and
@@ -449,6 +463,11 @@ def compile_steps(steps):
                 snaps[("style", s, prop)] = len(ops)
                 ops.append({"read": "style", "sel": s, "prop": prop})
             ops.append({"do": "click", "sel": sel})
+        elif v == "press":      # P217 (D716): like a click, the styles before it are read first
+            for s, prop in styled:
+                snaps[("style", s, prop)] = len(ops)
+                ops.append({"read": "style", "sel": s, "prop": prop})
+            ops.append({"do": "press", "key": arg})
         elif v in ("set", "scroll-to"):
             ops.append({"do": "scroll" if v == "scroll-to" else "set", "sel": sel, "val": arg})
         elif v in ("expect-visible", "expect-hidden"):
@@ -489,8 +508,8 @@ def judge_steps(steps, results):
             why = f"{lead}step {i} ({v} {nm}) could not be done: {r['error']}"
         else:
             got, why = r.get("v"), None
-            if v in ("set", "click", "scroll-to", "wait"):
-                after = f"waiting {arg:g}s" if v == "wait" else {"set": f"choosing {nm} {arg}", "click": f"clicking {nm}",
+            if v in ("set", "click", "scroll-to", "wait", "press"):      # P217 (D716)
+                after = f"waiting {arg:g}s" if v == "wait" else f"pressing {arg}" if v == "press" else {"set": f"choosing {nm} {arg}", "click": f"clicking {nm}",
                                                                  "scroll-to": f"scrolling to {nm}"}[v]
                 continue
             if v == "expect-visible" and not got:
@@ -540,6 +559,11 @@ f.addEventListener('load', () => setTimeout(async () => { const out = [];
     try { const all = [...d.querySelectorAll(o.sel || 'body')], el = all[0];
       if (o.do === 'wait') { await sleep(o.ms); r = {v: true}; }
       else if (o.read === 'count') r = {v: all.length};
+      else if (o.do === 'press') { const sp = o.key === 'Space', k = sp ? ' ' : o.key,
+          c = sp ? 'Space' : /^[a-z]$/i.test(o.key) ? 'Key' + o.key.toUpperCase() : /^[0-9]$/.test(o.key) ? 'Digit' + o.key : o.key,
+          t = d.activeElement || d.body;
+        for (const ty of ['keydown', 'keyup']) t.dispatchEvent(new w.KeyboardEvent(ty, {key: k, code: c, bubbles: true, cancelable: true}));
+        r = {v: true}; await sleep(SETTLE); }
       else if (!el) r = {missing: true};
       else if (o.do === 'set') { const val = String(o.val), lc = val.toLowerCase();
         if (el.tagName === 'SELECT') { const opt = [...el.options].find(x => x.value.toLowerCase() === lc || x.textContent.trim().toLowerCase() === lc);
@@ -561,9 +585,21 @@ f.addEventListener('load', () => setTimeout(async () => { const out = [];
 </script></body></html>"""
 
 
+# P221 (D722, R-77): headless Chrome under a virtual-time budget runs one animation frame, so a page that draws or updates its
+# labels in requestAnimationFrame (a game, an animation) looked frozen to the steps; in the driver's copy only, frames run on a 16 ms timer
+RAF_SHIM = ("<script>window.requestAnimationFrame=function(cb){return setTimeout(function(){cb(performance.now())},16)};"
+            "window.cancelAnimationFrame=function(id){clearTimeout(id)};</script>")
+
+
+def with_raf_shim(html):
+    m = re.search(r"<head\b[^>]*>", html or "", re.I)
+    return html[:m.end()] + RAF_SHIM + html[m.end():] if m else RAF_SHIM + (html or "")
+
+
 def behavior(html, ops):
     """Driver for behaviour steps: runs the ops in headless Chrome (1280px frame, virtual time, so waits are fast and
     timers still fire) and returns {available, results}."""
+    html = with_raf_shim(html)      # P221 (D722)
     chrome = find_chrome()
     if not chrome:
         return {"available": False, "note": "Chrome not found (set J2_CHROME)"}

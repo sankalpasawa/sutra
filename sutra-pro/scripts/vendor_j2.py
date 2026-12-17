@@ -15553,6 +15553,782 @@ P214_EDITS = (      # D709: Adaptation is shown the last real run planned, so a 
 )
 # END P214_EDITS
 
+# BEGIN P215_EDITS
+P215_EDITS = (      # D725: the aside's scripted reply is a callable, as every model call's is (R-66)
+    Over('P215', 'j2.py', r'''ASIDE_MOCK = '{"say": "The team is still working. I passed your message on, and everyone will read it at their next step."}'
+''',
+         r'''ASIDE_MOCK = lambda: '{"say": "The team is still working. I passed your message on, and everyone will read it at their next step."}'      # P215 (D725): a callable, as CompletionRequest.scripted requires
+''', supersedes=('P206',)),
+    Over('P215', 'j2.py', r'''            self.post("system", "Asha could not answer just now. Your message was passed to the team, and every agent reads it from "
+                                "its next step.", warning=True)''',
+         r'''            self.post("identity", "I couldn't answer just now. Your message went to the team, and everyone reads it at their next step.",
+                      to_user=True, aside=True)      # P215 (D725, R-67): said in the owner's chat, where a system line never shows''', supersedes=('P206',)),
+)
+# END P215_EDITS
+
+# BEGIN P216_EDITS
+P216_EDITS = (      # D715: a page's other files count for its fact checks, and Audit reads them (R-68, R-69)
+    Over('P216', 'j2.py', r'''def squash(t):
+''',
+         r'''def side_text(folder, skip=(".html", ".htm")):
+    "P216 (D715, R-68): the text of every text file of an output folder but its pages (a page is read through PageScan): a fact in the guide or the code a page ships with is in the output; dot folders are skipped, as _out_files skips them."
+    out = []
+    for root, dirs, files in os.walk(folder or ""):
+        dirs[:] = sorted(x for x in dirs if not x.startswith("."))
+        for name in sorted(files):
+            if name.lower().endswith(skip):
+                continue
+            try:
+                with open(os.path.join(root, name), encoding="utf-8") as f:
+                    out.append(f.read())
+            except (OSError, UnicodeDecodeError):
+                pass
+    return "\n".join(out)
+
+
+def squash(t):
+'''),
+    Over('P216', 'j2.py', r'''        if t == "facts-present":
+            text = squash(" ".join(scan.text))
+''',
+         r'''        if t == "facts-present":
+            text = squash(" ".join(scan.text) + " " + side_text(site_dir))      # P216 (D715): and the page's other files
+'''),
+    Over('P216', 'j2.py', r'''def condition_met(cond, doc, goal, source, sections, page=None, mech=None):
+''',
+         r'''def condition_met(cond, doc, goal, source, sections, page=None, mech=None, extra=""):      # P216 (D715): extra, the page's other files' text
+'''),
+    Over('P216', 'j2.py', r'''        rs = [condition_met({**cond, "check": x}, doc, goal, source, sections, page, mech) for x in k]
+''',
+         r'''        rs = [condition_met({**cond, "check": x}, doc, goal, source, sections, page, mech, extra) for x in k]
+'''),
+    Over('P216', 'j2.py', r'''        text = squash(strip_md(doc))
+        missing = [f for f in facts if squash(strip_md(f)) not in text]
+''',
+         r'''        text = squash(strip_md(doc) + " " + extra)      # P216 (D715): a fact may be in the guide or the code the page ships with
+        missing = [f for f in facts if squash(strip_md(f)) not in text]
+'''),
+    Over('P216', 'j2.py', r'''def check_conditions(conds, doc, goal, source, sections, page=None, mech=None):
+''',
+         r'''def check_conditions(conds, doc, goal, source, sections, page=None, mech=None, extra=""):
+'''),
+    Over('P216', 'j2.py', r'''             **dict(zip(("met", "evidence"), condition_met(c, doc, goal, source, sections, page, mech))),
+''',
+         r'''             **dict(zip(("met", "evidence"), condition_met(c, doc, goal, source, sections, page, mech, extra))),
+''', supersedes=('P137',)),
+    Over('P216', 'j2.py', r'''                                 self._fact_source(), self.out["sections"], page, mech)
+''',
+         r'''                                 self._fact_source(), self.out["sections"], page, mech,
+                                 "" if self.doc or self.folder else side_text(self._out_dir()))      # P216 (D715)
+''', supersedes=('P137',)),
+    Over('P216', 'j2.py', r'''        if not llm.tools_on() or not self.folder or (not llm.MOCK and not llm.can_use_tools()):
+''',
+         r'''        if not llm.tools_on() or not (self.folder or self._page_files()) or (not llm.MOCK and not llm.can_use_tools()):      # P216 (D715)
+''', supersedes=('P213',)),
+    Over('P216', 'j2.py', r'''    def _main_file(self):
+''',
+         r'''    def _page_files(self):
+        "P216 (D715, R-69): the files of a page's output folder besides the page itself (its code, tests, guide), [] for a folder output or a page alone."
+        if self.folder or self.doc or not self.out:
+            return []
+        m = self._main_file()
+        return [n for n, _, _ in self._out_files() if n != m]
+
+    def _main_file(self):
+'''),
+    Over('P216', 'j2.py', r'''                      + self._real_run_note()
+                      + f"MECHANICAL CHECK (run by code in headless Chrome; treat as evidence, and "
+''',
+         r'''                      + self._real_run_note()
+                      + (f"THE PAGE'S OTHER FILES (code): it ships with {json.dumps(side[:200])}. They are in your working directory, the "
+                         "output folder: read any an item needs with Read, Glob or Grep (read only) before you judge it.\n"
+                         if (side := self._page_files()) and self._audit_tools() else "")      # P216 (D715)
+                      + f"MECHANICAL CHECK (run by code in headless Chrome; treat as evidence, and "
+'''),
+    Over('P216', 'j2.py', r'''                      max_tokens=1600, images=[shot] if shot else None)
+        return r, mech, shot, measured, conds
+''',
+         r'''                      max_tokens=1600, images=[shot] if shot else None,
+                      **({'tools': t} if self._page_files() and (t := self._audit_tools()) else {}))      # P216 (D715)
+        return r, mech, shot, measured, conds
+''', supersedes=('P137',)),
+)
+# END P216_EDITS
+
+# BEGIN P217_EDITS
+P217_EDITS = (      # D716: browser steps can press a key, so a page's keys are checked by code, not by a browser in the sandbox (R-70)
+    Over('P217', 'j2_check.py', r'''STEP_ARGS = {"set": 2, "click": 1, "scroll-to": 1, "wait": 1, "expect-visible": 1, "expect-hidden": 1,''',
+         r'''KEY_NAMES = re.compile(r"[A-Za-z0-9]+")      # P217 (D716): one key, by the browser's own name for it (Space, Enter, ArrowLeft, F1, a)
+STEP_ARGS = {"set": 2, "click": 1, "scroll-to": 1, "wait": 1, "press": 1, "expect-visible": 1, "expect-hidden": 1,'''),
+    Over('P217', 'j2_check.py', r'''        return {"verb": verb, "sel": None, "arg": sec}
+''',
+         r'''        return {"verb": verb, "sel": None, "arg": sec}
+    if verb == "press":      # P217 (D716): a key pressed on the page (a game's or a shortcut's keys)
+        key = parts[1].strip() if len(parts) > 1 else ""
+        if not KEY_NAMES.fullmatch(key):
+            raise ValueError(f"step {step!r}: press takes one key by its name, e.g. Space, Enter, Escape, ArrowLeft, F1 or a letter")
+        return {"verb": verb, "sel": None, "arg": key}
+'''),
+    Over('P217', 'j2_check.py', r'''        elif v in ("set", "scroll-to"):
+            ops.append({"do": "scroll" if v == "scroll-to" else "set", "sel": sel, "val": arg})
+''',
+         r'''        elif v == "press":      # P217 (D716): like a click, the styles before it are read first
+            for s, prop in styled:
+                snaps[("style", s, prop)] = len(ops)
+                ops.append({"read": "style", "sel": s, "prop": prop})
+            ops.append({"do": "press", "key": arg})
+        elif v in ("set", "scroll-to"):
+            ops.append({"do": "scroll" if v == "scroll-to" else "set", "sel": sel, "val": arg})
+'''),
+    Over('P217', 'j2_check.py', r'''            if v in ("set", "click", "scroll-to", "wait"):
+                after = f"waiting {arg:g}s" if v == "wait" else {''',
+         r'''            if v in ("set", "click", "scroll-to", "wait", "press"):      # P217 (D716)
+                after = f"waiting {arg:g}s" if v == "wait" else f"pressing {arg}" if v == "press" else {'''),
+    Over('P217', 'j2_check.py', r'''      else if (o.read === 'count') r = {v: all.length};
+''',
+         r'''      else if (o.read === 'count') r = {v: all.length};
+      else if (o.do === 'press') { const sp = o.key === 'Space', k = sp ? ' ' : o.key,
+          c = sp ? 'Space' : /^[a-z]$/i.test(o.key) ? 'Key' + o.key.toUpperCase() : /^[0-9]$/.test(o.key) ? 'Digit' + o.key : o.key,
+          t = d.activeElement || d.body;
+        for (const ty of ['keydown', 'keyup']) t.dispatchEvent(new w.KeyboardEvent(ty, {key: k, code: c, bubbles: true, cancelable: true}));
+        r = {v: true}; await sleep(SETTLE); }
+'''),
+    Over('P217', 'templates/agent/atom_rules.md', r'''"expect-class <selector> <class>"; selectors only''',
+         r'''"expect-class <selector> <class>", "press <key>" (one key by its name, e.g. Space, Enter, Escape, ArrowLeft, F1 or a letter: a key pressed on the page, for a game's or a shortcut's keys; a browser can't start in your sandbox, so press keys with this step, never with a browser of your own); selectors only''', supersedes=('P197',)),
+    Over('P217', 'j2.py', r'''click), \"expect-class <selector> <class>\". Selectors:''',
+         r'''click), \"expect-class <selector> <class>\", \"press <key>\" (one key by its name, e.g. Space, Enter, Escape, "
+                  "ArrowLeft, F1 or a letter: a key pressed on the page; a browser can't start in the builder's sandbox, so keys are "
+                  "pressed with this step). Selectors:'''),
+)
+# END P217_EDITS
+
+# BEGIN P218_EDITS
+P218_EDITS = (      # D719: an answer that says finish ends the run; a fact Identity asked is not asked again by code (R-71, R-74)
+    Over('P218', 'j2.py', r'''                                          "drop_named", "usd", "confirm_usd", "usd_rate"))
+        confirmed = self._tbc(r.get("confirmed"), crit)
+''',
+         r'''                                          "drop_named", "usd", "confirm_usd", "usd_rate"))
+        elif str(r.get("decision") or "").lower() in ("ship", "stop"):      # P218 (D719, R-71): "we can stop here" to any question ends the run
+            decision = str(r["decision"]).lower()
+        confirmed = self._tbc(r.get("confirmed"), crit)
+'''),
+    Over('P218', 'j2.py', r'''        questions += [self._fact_question(x) for x in facts]
+        if questions and (facts or r.get("needs_requester")):
+''',
+         r'''        asked = {as_int(q.get("item")) for q in questions if q.get("item") is not None}      # P218 (D719, R-74): Identity asked it already
+        questions += [self._fact_question(x) for x in facts if self._no_at(x.get("item")) not in asked]
+        if questions and (facts or r.get("needs_requester")):
+'''),
+)
+# END P218_EDITS
+
+# BEGIN P219_EDITS
+P219_EDITS = (      # D720: a change asked during the run goes on the checklist once the work under way is done (R-75)
+    Over('P219', 'j2.py', r'''ASIDE_FMT = '{"say": str (to the Requester)}'
+''',
+         r'''ASIDE_FMT = ('{"say": str (to the Requester), "change": str|null (what they ask to change or add, in their own words; null for a question '
+             'or a remark)}')      # P219 (D720)
+'''),
+    Over('P219', 'j2.py', r'''"how far it is, from the context above and the run's state below, and say plainly what you do not know. Name a piece of work "
+              "by what it does, not by its id. If they ask the team to change something, say you passed it to the team and that every "
+              "agent reads it from its next step; never say it is already done. Ask nothing back unless you cannot understand them.")''',
+         r'''"how far it is, from the context above and the run's state below, and say plainly what you do not know. Name a piece of work "
+              "by what it does, not by its id. If they ask to change or add something, put it in change and say plainly that it goes on "
+              "the checklist and is built and checked as soon as the work under way is done; never say it is already done. Ask nothing "
+              "back unless you cannot understand them.")      # P219 (D720, R-75)'''),
+    Over('P219', 'j2.py', r'''            say = str((llm.extract_json(raw) or {}).get("say") or "").strip()
+            if not say:
+                raise ValueError("the reply was empty")
+''',
+         r'''            got = llm.extract_json(raw) or {}
+            say = str(got.get("say") or "").strip()
+            if not say:
+                raise ValueError("the reply was empty")
+            if change := str(got.get("change") or "").strip():      # P219 (D720, R-75): kept for the checklist once the work under way is done
+                self.aside_changes = [*self.__dict__.get("aside_changes", []), change]
+                self._event("identity", "aside_change", change[:200])
+'''),
+    Over('P219', 'j2.py', r'''        self.post("identity", (r.get("to_requester") or r.get("say") or self._ready_or_open())      # P165 (D644)
+''',
+         r'''        if changes := self.__dict__.pop("aside_changes", None):      # P219 (D720, R-75): what the Requester asked during the run, as a change request
+            change = "; ".join(changes)
+            self.feedback = change
+            self._reopen()
+            self.cycle_limit = self.cycle + MAX_CYCLES
+            return self._handoff("identity", kind="intake", change=change, mark=len(self.intake))
+        self.post("identity", (r.get("to_requester") or r.get("say") or self._ready_or_open())      # P165 (D644)
+'''),
+)
+# END P219_EDITS
+
+# BEGIN P220_EDITS
+P220_EDITS = (      # D721: a page check before the page exists could not run; it never fails on the other files (R-76)
+    Over('P220', 'j2.py', r'''                res = run_check(c, site_dir, mine, doc)
+                return {**res, "evidence": res["evidence"].replace("in the document",
+                                                                   f"in the sections it owns ({', '.join(owned)})")}
+            return run_check(c, site_dir, page, doc)
+''',
+         r'''                res = run_check(c, site_dir, mine, doc)
+                return {**res, "evidence": res["evidence"].replace("in the document",
+                                                                   f"in the sections it owns ({', '.join(owned)})")}
+            if folder and not doc and (m := self._main_file()) and not os.path.isfile(os.path.join(folder, m)):
+                # P220 (D721, R-76): no page yet (another workflow makes it): the folder's other files glued together are no page
+                return {"actual": None, "pass": None, "evidence": f"{m} is not in the folder yet, so this check of the page could not run"}
+            return run_check(c, site_dir, page, doc)
+'''),
+)
+# END P220_EDITS
+
+# BEGIN P221_EDITS
+P221_EDITS = (      # D722: the browser checks load a page's own files; a text count may name its file (R-77, R-78)
+    Over('P221', 'j2.py', r'''def run_check(c, site_dir, page, doc=False):
+    """{actual, pass, evidence} for one check against the built site (doc=True: page is a markdown document). Code
+    only."""
+    t, target, expect = c.get("type"), c.get("target"), c.get("expect")
+''',
+         r'''OWN_FILES = re.compile(r"""(?:src|href)\s*=\s*["'](?!#|[a-z][a-z0-9+.-]*:|//)[^"']+""", re.I)      # P221 (D722): a page that loads its own files
+
+
+def run_check(c, site_dir, page, doc=False):
+    """{actual, pass, evidence} for one check against the built site (doc=True: page is a markdown document). Code
+    only."""
+    t, target, expect = c.get("type"), c.get("target"), c.get("expect")
+    # P221 (D722, R-77): the browser checks open the page from a temporary file: one that loads its own scripts and styles gets a <base>
+    # naming its folder (as the render check has, with_base), or its code never runs there
+    live = with_base(page, site_dir) if not doc and site_dir and os.path.isdir(site_dir) and OWN_FILES.search(page or "") else page
+'''),
+    Over('P221', 'j2.py', r'''            return j2_check.run_steps(target if isinstance(target, list) else [], lambda ops: j2_check.behavior(page, ops))
+''',
+         r'''            return j2_check.run_steps(target if isinstance(target, list) else [], lambda ops: j2_check.behavior(live, ops))
+'''),
+    Over('P221', 'j2.py', r'''                got = j2_check.rendered_count(page, str(target))
+''',
+         r'''                got = j2_check.rendered_count(live, str(target))
+'''),
+    Over('P221', 'j2.py', r'''            r, want = j2_check.tap_targets(page, str(target), as_int(expect, j2_check.TAP_MIN)), as_int(expect, j2_check.TAP_MIN)
+''',
+         r'''            r, want = j2_check.tap_targets(live, str(target), as_int(expect, j2_check.TAP_MIN)), as_int(expect, j2_check.TAP_MIN)
+'''),
+    Over('P221', 'j2.py', r'''            # the markup only: CSS and JS that name the id or class aren't the element ('#continue-prompt' counted 3)
+            text = re.sub(r"(<(script|style)\b[^>]*>).*?(</\2\s*>)", r"\1\3", text, flags=re.S | re.I)
+            n = text.count(str(target).lstrip("#."))
+            return {"actual": n, "pass": n == as_int(expect, -1),
+                    "evidence": f"{target!r} found {n} time(s) in {c.get('file') or PAGE_FILE} (in the markup, not "
+                                f"CSS/JS), expected {expect}"}
+''',
+         r'''            # the markup only: CSS and JS that name the id or class aren't the element ('#continue-prompt' counted 3)
+            page_file = not str(c.get("file") or PAGE_FILE).lower().endswith((".js", ".mjs", ".css", ".json", ".md", ".txt", ".py"))
+            if page_file:      # P221 (D722): a script, style or text file the check names is counted whole
+                text = re.sub(r"(<(script|style)\b[^>]*>).*?(</\2\s*>)", r"\1\3", text, flags=re.S | re.I)
+            n = text.count(str(target).lstrip("#.") if page_file else str(target))
+            return {"actual": n, "pass": n == as_int(expect, -1),
+                    "evidence": f"{target!r} found {n} time(s) in {c.get('file') or PAGE_FILE}"
+                                + (" (in the markup, not CSS/JS)" if page_file else "") + f", expected {expect}"}
+''', supersedes=('P137',)),
+    Over('P221', 'j2.py', r'''    "grep-count": "target is the text to look for, such as a section id; expect is the exact count, a number of 0 or more",
+''',
+         r'''    "grep-count": "target is the text to look for, such as a section id; expect is the exact count, a number of 0 or more; file "
+                  "(optional): the file to count in, a path inside the output folder, when it is not the page (code in a script file "
+                  "of its own, a guide)",      # P221 (D722, R-78)
+'''),
+    Over('P221', 'j2.py', r'''        out = {c: {k: x[k] for k in ("type", "target", "expect") if k in x} for c, x in zip(crit, raw)
+''',
+         r'''        out = {c: {k: x[k] for k in ("type", "target", "expect", "file") if k in x} for c, x in zip(crit, raw)      # P221 (D722): file, for a count
+'''),
+    Over('P221', 'j2_check.py', r'''def behavior(html, ops):
+    """Driver for behaviour steps: runs the ops in headless Chrome (1280px frame, virtual time, so waits are fast and
+    timers still fire) and returns {available, results}."""
+''',
+         r'''# P221 (D722, R-77): headless Chrome under a virtual-time budget runs one animation frame, so a page that draws or updates its
+# labels in requestAnimationFrame (a game, an animation) looked frozen to the steps; in the driver's copy only, frames run on a 16 ms timer
+RAF_SHIM = ("<script>window.requestAnimationFrame=function(cb){return setTimeout(function(){cb(performance.now())},16)};"
+            "window.cancelAnimationFrame=function(id){clearTimeout(id)};</script>")
+
+
+def with_raf_shim(html):
+    m = re.search(r"<head\b[^>]*>", html or "", re.I)
+    return html[:m.end()] + RAF_SHIM + html[m.end():] if m else RAF_SHIM + (html or "")
+
+
+def behavior(html, ops):
+    """Driver for behaviour steps: runs the ops in headless Chrome (1280px frame, virtual time, so waits are fast and
+    timers still fire) and returns {available, results}."""
+    html = with_raf_shim(html)      # P221 (D722)
+'''),
+)
+# END P221_EDITS
+
+# BEGIN P222_EDITS
+P222_EDITS = (      # D723: a budget stop after the owner's send or read yes is asked, not a crash (R-79)
+    Over('P222', 'j2.py', r'''        elif p and p["handoff"].get("send_approval"):      # P69 (D488)
+            self._send_answer(p["handoff"], p["questions"][0], last_user)
+        elif p and p["handoff"].get(READ_APPROVAL) is not None:      # P80 (D502)
+            self._read_answer(p["handoff"], p["questions"][0], last_user)
+''',
+         r'''        elif p and (p["handoff"].get("send_approval") or p["handoff"].get(READ_APPROVAL) is not None):      # P69 (D488), P80 (D502)
+            try:      # P222 (D723, R-79): the yes runs the real run and Audit's reading of it; a budget stop there is asked, as in a turn
+                (self._send_answer if p["handoff"].get("send_approval") else self._read_answer)(p["handoff"], p["questions"][0], last_user)
+            except llm.BudgetReached as e:
+                self._budget_stop(e)
+''', supersedes=('P80',)),
+)
+# END P222_EDITS
+
+# BEGIN P223_EDITS
+P223_EDITS = (      # D726: a count in any file but a page counts the whole file (no list of file types)
+    Over('P223', 'j2.py', r'''            page_file = not str(c.get("file") or PAGE_FILE).lower().endswith((".js", ".mjs", ".css", ".json", ".md", ".txt", ".py"))
+''',
+         r'''            page_file = str(c.get("file") or PAGE_FILE).lower().endswith((".html", ".htm"))      # P223 (D726): any other file is counted whole
+''', supersedes=('P221',)),
+)
+# END P223_EDITS
+
+# BEGIN P224_EDITS
+P224_EDITS = (      # D727: the check says whether a count is in the page's markup only; code reads no file type
+    Over('P224', 'j2.py', r'''            # the markup only: CSS and JS that name the id or class aren't the element ('#continue-prompt' counted 3)
+            page_file = str(c.get("file") or PAGE_FILE).lower().endswith((".html", ".htm"))      # P223 (D726): any other file is counted whole
+            if page_file:      # P221 (D722): a script, style or text file the check names is counted whole
+''',
+         r'''            # P224 (D727): the check says whether to count in the page's own markup only (CSS and JS that name an id or class aren't the
+            # element: '#continue-prompt' counted 3), by its markup field; code reads no file type. Otherwise the whole file
+            page_file = c.get("markup") is True
+            if page_file:
+''', supersedes=('P221', 'P223',)),
+    Over('P224', 'j2.py', r'''    "grep-count": "target is the text to look for, such as a section id; expect is the exact count, a number of 0 or more; file "
+                  "(optional): the file to count in, a path inside the output folder, when it is not the page (code in a script file "
+                  "of its own, a guide)",      # P221 (D722, R-78)
+''',
+         r'''    "grep-count": "target is the text to look for, such as a section id; expect is the exact count, a number of 0 or more; file "
+                  "(optional): the file to count in, a path inside the output folder, when it is not the page (code in a script file "
+                  "of its own, a guide); markup (optional): true to count only in the page's own markup, leaving out the text of its "
+                  "scripts and styles (an id or class the page shows), otherwise the whole file is counted",      # P221 (D722, R-78); P224 (D727)
+''', supersedes=('P221',)),
+    Over('P224', 'j2.py', r'''        out = {c: {k: x[k] for k in ("type", "target", "expect", "file") if k in x} for c, x in zip(crit, raw)      # P221 (D722): file, for a count
+''',
+         r'''        out = {c: {k: x[k] for k in ("type", "target", "expect", "file", "markup") if k in x} for c, x in zip(crit, raw)      # P221 (D722), P224 (D727)
+''', supersedes=('P221',)),
+)
+# END P224_EDITS
+
+# BEGIN P225_EDITS
+P225_EDITS = (      # D728: website and document leftovers removed (audit rows 11, 16, 21, 22)
+    Over('P225', 'j2.py', r'''                        "parts": [item_kind(c, self.goal)], "covers": [self._no(c)], "outputs": [PAGE_FILE],
+                        "completion_check": c})
+        wfs = with_atoms(wfs, self.out.get("mock_atom"))
+''',
+         r'''                        "parts": [item_kind(c, self.goal)], "covers": [self._no(c)], "outputs": [self.out.get("file") or PAGE_FILE],      # P225 (D728)
+                        "completion_check": c})
+        wfs = with_atoms(wfs, self.out.get("mock_atom"))
+'''),
+    Over('P225', 'j2.py', r'''        tag = j2_types.info(kind)["label"] if is_page(kind) else None
+''',
+         r'''        tag = j2_types.info(kind)["label"] if kind else None      # P225 (D728): any type's milestone, not only a page's
+''', supersedes=('P137',)),
+    Over('P225', 'j2.py', r'''        """A document run's Requester reads "document", never "site" or "website"."""
+        if not self.doc or self._page_word():      # a page was asked for as well: it is named as one
+            return text
+        return re.sub(r"\b(?:web)?site(s?)\b", lambda m: ("Document" if m.group(0)[0].isupper() else "document")
+                      + m.group(1), str(text), flags=re.I)
+''',
+         r'''        """P225 (D728): the model's words as it wrote them. Code rewrote "site" to "document" in a document run's messages, a word
+        swap by code in the model's text; the model is told what it builds (its type's noun) and names it."""
+        return text
+'''),
+    Over('P225', 'j2.py', r'''        if self.doc and NUMBER_ASK.search(ask) and not re.search(r"over what time|window", ask, re.I):
+            ask += ", and over what time it is measured (for example per week or per term)"   # one question, P8
+''',
+         r'''        # P225 (D728): the question is Audit's, as it wrote it; code no longer appends a time-window clause
+'''),
+)
+# END P225_EDITS
+
+# BEGIN P226_EDITS
+P226_EDITS = (      # D729: a new page type's rubric and checks are the model's; the page form has its own parts (H1 row 1)
+    Over('P226', 'artifacts/types.json', r'''"browser_checks": ["tap-targets", "behavior-steps"]}''',
+         r'''"browser_checks": ["tap-targets", "behavior-steps"], "conditions_offered": "website.json", "done": "Done: the {label} is workable. Every done-when item passes with Audit's evidence and the render check is clean.", "intake": "templates/page/intake.md", "charter_format": "templates/page/charter.txt", "workflow": {"template": "site-parts", "refs": "\\.html?(#|$)"}, "cost": {"card": "rates", "item_parts": [{"part": "page_section", "about": "a part of the page", "default": true}], "parts": {"page_section": 3}}}'''),
+    Over('P226', 'j2_types.py', r'''def _plain(name, label, form, practice):
+    """P98: the entry of a new type of a form without a section template (its form gives the rest): what `_create` saves."""
+    return {"name": name, "kind": "type", "label": str(label).strip(), "tag": str(label).strip(), "color": "--other",
+            "form": form, "deliverable": True, "triggers": [], "groups": [], "depends_on": [], "made_by": "adaptation",
+            **({"recommended_practice": True} if practice else {})}
+''',
+         r'''def _plain(name, label, form, practice, rules=None, path=None):
+    """P98: the entry of a new type of a form without a section template (its form gives the rest): what `_create` saves. P226 (D729):
+    for a form that offers conditions (conditions_offered), the rubric and the checks the model wrote for this type (rules)."""
+    offered = (forms(path).get(form) or {}).get("conditions_offered")
+    own = {"rubric": [{"id": f"Q-{i}", "text": str(t).strip()} for i, t in enumerate(rules.get("rubric") or [], 1)],
+           "conditions": {"file": offered, "ids": [str(x) for x in rules.get("checks") or []]}} if offered and rules else {}
+    return {"name": name, "kind": "type", "label": str(label).strip(), "tag": str(label).strip(), "color": "--other",
+            "form": form, "deliverable": True, "triggers": [], "groups": [], "depends_on": [], "made_by": "adaptation",
+            **({"recommended_practice": True} if practice else {}), **own}
+
+
+def offered_checks(form, path=None):
+    """P226 (D729): [(id, text)] of the checks a new type of this form may pick from (its form's conditions_offered), [] when none."""
+    f = (forms(path).get(form) or {}).get("conditions_offered")
+    if not f:
+        return []
+    with open(os.path.join(CONDITIONS_DIR, f), encoding="utf-8") as fh:
+        return [(c["id"], c["text"]) for c in json.load(fh)["conditions"]]
+
+
+def rules_problems(form, rules, path=None):
+    """P226 (D729): what the rubric and checks of a new type of a form that offers conditions lack ([] when the form offers none)."""
+    ids = [i for i, _ in offered_checks(form, path)]
+    if not ids:
+        return []
+    r = rules if isinstance(rules, dict) else {}
+    rub, chk = r.get("rubric"), r.get("checks")
+    out = [] if isinstance(rub, list) and 1 <= len(rub) <= 9 and all(isinstance(x, str) and x.strip() for x in rub) else \
+        ["it needs its rubric: 1 to 9 qualities, each a sentence, that a reviewer judges this type on, for what it is"]
+    if not (isinstance(chk, list) and all(x in ids for x in chk)):
+        out.append(f"it needs its checks: the ids of the checks it must pass, from {', '.join(ids)} ([] when none applies)")
+    return out
+'''),
+    Over('P226', 'j2_types.py', r'''def create_problems(name, label, secs, file, path=None, practice=False, form=None):''',
+         r'''def create_problems(name, label, secs, file, path=None, practice=False, form=None, rules=None):'''),
+    Over('P226', 'j2_types.py', r'''        if not out:      # P98 (D572): the parts the form leaves out are copied in and the finished type loaded, or it is not made
+            try:
+                _complete(_plain(name, label, form, practice), path)
+''',
+         r'''        out += rules_problems(form, rules, path)      # P226 (D729): the model writes the type's rubric and checks
+        if not out:      # P98 (D572): the parts the form leaves out are copied in and the finished type loaded, or it is not made
+            try:
+                _complete(_plain(name, label, form, practice, rules, path), path)
+'''),
+    Over('P226', 'j2_types.py', r'''def create(name, label, secs, file=None, path=None, practice=None, form=None):''',
+         r'''def create(name, label, secs, file=None, path=None, practice=None, form=None, rules=None):'''),
+    Over('P226', 'j2_types.py', r'''            return _create(name, label, secs, file, path, practice, form)''',
+         r'''            return _create(name, label, secs, file, path, practice, form, rules)'''),
+    Over('P226', 'j2_types.py', r'''def _create(name, label, secs, file=None, path=None, practice=None, form=None):''',
+         r'''def _create(name, label, secs, file=None, path=None, practice=None, form=None, rules=None):'''),
+    Over('P226', 'j2_types.py', r'''    bad = create_problems(name, label, secs, file or f"{name}.md", path, practice, form)
+    if bad:
+        raise ValueError(f"new type {name}: " + "; ".join(bad))
+    if not forms(path)[form].get("template"):      # no section template: the form gives the rest
+        entry = _complete(_plain(name, label, form, practice), path)[0]''',
+         r'''    bad = create_problems(name, label, secs, file or f"{name}.md", path, practice, form, rules)
+    if bad:
+        raise ValueError(f"new type {name}: " + "; ".join(bad))
+    if not forms(path)[form].get("template"):      # no section template: the form gives the rest
+        entry = _complete(_plain(name, label, form, practice, rules, path), path)[0]'''),
+    Over('P226', 'j2_types.py', r'''    files = {"conditions": os.path.join(CONDITIONS_DIR, entry["conditions"]),''',
+         r'''    cf = entry["conditions"]["file"] if isinstance(entry["conditions"], dict) else entry["conditions"]      # P226 (D729): {"file", "ids"}
+    files = {"conditions": os.path.join(CONDITIONS_DIR, str(cf)),'''),
+    Over('P226', 'j2.py', r'''    with open(os.path.join(CONDITIONS_DIR, name), encoding="utf-8") as f:
+        conds = json.load(f)["conditions"]
+''',
+         r'''    pick = name.get("ids") if isinstance(name, dict) else None      # P226 (D729): a type's own pick from a form's offered checks
+    with open(os.path.join(CONDITIONS_DIR, name["file"] if isinstance(name, dict) else name), encoding="utf-8") as f:
+        conds = [c for c in json.load(f)["conditions"] if pick is None or c["id"] in pick]
+'''),
+    Over('P226', 'j2.py', r'''                        j2_types.create(name, spec.get("label"), spec.get("sections"), spec.get("file"),
+                                        practice=spec.get("recommended_practice"), form=spec.get("form"))''',
+         r'''                        j2_types.create(name, spec.get("label"), spec.get("sections"), spec.get("file"),
+                                        practice=spec.get("recommended_practice"), form=spec.get("form"), rules=spec)      # P226 (D729)''', supersedes=('P148',)),
+    Over('P226', 'j2_realization.py', r'''            for x in j2_types.create_problems(n, spec.get("label"), spec.get("sections"), spec.get("file"),
+                                              practice=spec.get("recommended_practice"), form=spec.get("form"))]''',
+         r'''            for x in j2_types.create_problems(n, spec.get("label"), spec.get("sections"), spec.get("file"),
+                                              practice=spec.get("recommended_practice"), form=spec.get("form"), rules=spec)]'''),
+    Over('P226', 'j2_realization.py', r'''                    '"new": {"label": str, "form": str (one of FORMS), "recommended_practice": bool (true when the type is guidance '
+                    'people follow, where labelled good-practice lines help)}|null (only for a new type)}] (build order: a '
+''',
+         r'''                    '"new": {"label": str, "form": str (one of FORMS), "recommended_practice": bool (true when the type is guidance '
+                    'people follow, where labelled good-practice lines help), "rubric": [str] (only for a form that lists CHECKS: 1 to 9 '
+                    'qualities, each a sentence, that a reviewer judges this type on, for what it is), "checks": [str] (only for a form '
+                    'that lists CHECKS: the ids of the ones this type must pass, [] when none applies)}|null (only for a new type)}] (build order: a '
+'''),
+    Over('P226', 'j2_realization.py', r'''            "built):\n" + "\n".join(f"{k}: {v.get('about')}" for k, v in j2_types.forms().items()
+''',
+         r'''            "built):\n" + "\n".join(f"{k}: {v.get('about')}{form_checks(k)}" for k, v in j2_types.forms().items()      # P226 (D729)
+''', supersedes=('P148',)),
+    Over('P226', 'j2_realization.py', r'''            + "\n".join(f"{k}: {v.get('about')}" for k, v in j2_types.forms().items()
+''',
+         r'''            + "\n".join(f"{k}: {v.get('about')}{form_checks(k)}" for k, v in j2_types.forms().items()      # P226 (D729)
+'''),
+    Over('P226', 'j2_realization.py', r'''def types_text(types):
+''',
+         r'''def form_checks(form):
+    """P226 (D729): a form's CHECKS, the checks a new type of it may pick (with its own rubric), for the FORMS list; "" for none."""
+    got = j2_types.offered_checks(form)
+    return ("; a new type of this form gives its rubric and picks its checks from CHECKS: "
+            + "; ".join(f"{i}: {t}" for i, t in got)) if got else ""
+
+
+def types_text(types):
+'''),
+    Over('P226', 'j2_check.py', r'''def design_problems(c):
+    """Rubric items code can measure: {"R-2" contrast, "R-3" hierarchy, "R-6" tap targets, "R-7" alt text: [problems]}.
+    Audit may not pass an item that has a measured problem. Empty when the render check didn't run."""''',
+         r'''def design_problems(c):
+    """What code measured on the page: {"contrast", "headings", "tap_targets", "alt_text": [problems]}. P226 (D729): by measurement,
+    not by rubric id; a type's rubric item names the measurement it rests on ("measure"), and Audit may not pass an item whose
+    measurement has a problem. Empty when the render check didn't run."""'''),
+    Over('P226', 'j2_check.py', r'''            out.setdefault("R-2", []).append(''',
+         r'''            out.setdefault("contrast", []).append('''),
+    Over('P226', 'j2_check.py', r'''        out.setdefault("R-3", []).append(f"{x['headings']['h1']}''',
+         r'''        out.setdefault("headings", []).append(f"{x['headings']['h1']}'''),
+    Over('P226', 'j2_check.py', r'''        out.setdefault("R-3", []).append(f"heading levels''',
+         r'''        out.setdefault("headings", []).append(f"heading levels'''),
+    Over('P226', 'j2_check.py', r'''        out["R-6"] = [f"{t['count']}''',
+         r'''        out["tap_targets"] = [f"{t['count']}'''),
+    Over('P226', 'j2_check.py', r'''        out["R-7"] = [f"{len(''',
+         r'''        out["alt_text"] = [f"{len('''),
+    Over('P226', 'artifacts/types.json', r'''against its background (WCAG AA)"},''',
+         r'''against its background (WCAG AA)", "measure": "contrast"},'''),
+    Over('P226', 'artifacts/types.json', r'''the most important things stand out"},''',
+         r'''the most important things stand out", "measure": "headings"},'''),
+    Over('P226', 'artifacts/types.json', r'''dense grid or keypad)"},''',
+         r'''dense grid or keypad)", "measure": "tap_targets"},'''),
+    Over('P226', 'artifacts/types.json', r'''{"id": "R-7", "text": "Images have alt text"}''',
+         r'''{"id": "R-7", "text": "Images have alt text", "measure": "alt_text"}'''),
+    Over('P226', 'j2_types.py', r'''           "rubric": tuple((r["id"], r["text"].replace("{practice}", fill("{practice}"))) for r in entry["rubric"]),
+''',
+         r'''           "rubric": tuple((r["id"], r["text"].replace("{practice}", fill("{practice}"))) for r in entry["rubric"]),
+           "measures": {r["measure"]: r["id"] for r in entry["rubric"] if r.get("measure")},      # P226 (D729)
+'''),
+    Over('P226', 'j2.py', r'''        measured = j2_check.design_problems(mech)
+        conds = self._conditions(site, mech)''',
+         r'''        tie = self.out.get("measures") or {}      # P226 (D729): a measurement counts against the rubric item the type ties it to
+        measured = {tie[k]: v for k, v in j2_check.design_problems(mech).items() if k in tie}
+        conds = self._conditions(site, mech)'''),
+    Over('P226', 'j2.py', r''''"rubric": [{"id": "R-1".."R-7", "verdict": "PASS"|''',
+         r''''"rubric": [{"id": ' + "|".join(json.dumps(i) for i, _ in self.out["rubric"]) + ', "verdict": "PASS"|'''),
+    Over('P226', 'j2.py', r'''Judge R-1 to R-5 on "
+                         "what you see.''',
+         r'''Judge each rubric item "
+                         "the screen can show on what you see.'''),
+)
+# END P226_EDITS
+
+# BEGIN P227_EDITS
+P227_EDITS = (      # D730: the page gate's words and the render check's counts are the type's (H1 rows 5, 6)
+    Over('P227', 'j2_check.py', r'''def problems(c):
+    if not c.get("available"):
+        return []
+    out = [f"{n} overflow {c[n]['overflow_px']}px" for n in WIDTHS if (c.get(n) or {}).get("overflow_px")]
+    return (out + [f"JS error: {e}" for e in c["js_errors"]] + [f"broken link #{a}" for a in c["broken_in_page_links"]]
+            + [form_problem(x) for x in c.get("form_results") or [] if not x["ok"]])''',
+         r'''RENDER_CHECKS = ("no-js-errors", "no-overflow", "links-well-formed", "forms-have-destination")      # P227 (D730): what problems() can count
+
+
+def problems(c):
+    """P227 (D730): the render check's problems, of the checks it counts (c["counts"]: the type's picked render checks, set by
+    `_audit_site`); a check saved before D730 has no counts and counts all."""
+    if not c.get("available"):
+        return []
+    k = c.get("counts", RENDER_CHECKS)
+    out = [f"{n} overflow {c[n]['overflow_px']}px" for n in WIDTHS if (c.get(n) or {}).get("overflow_px")] if "no-overflow" in k else []
+    return (out + ([f"JS error: {e}" for e in c["js_errors"]] if "no-js-errors" in k else [])
+            + ([f"broken link #{a}" for a in c["broken_in_page_links"]] if "links-well-formed" in k else [])
+            + ([form_problem(x) for x in c.get("form_results") or [] if not x["ok"]] if "forms-have-destination" in k else []))'''),
+    Over('P227', 'j2.py', r'''        mech = j2_check.check(site) if site else {"available": False, "note": "no site built yet"}
+''',
+         r'''        mech = j2_check.check(site) if site else {"available": False, "note": "no site built yet"}
+        if mech.get("available"):
+            mech["counts"] = self._render_counts()      # P227 (D730)
+'''),
+    Over('P227', 'artifacts/types.json', r'''      "noun": "site",
+''',
+         r'''      "noun": "site",
+      "gate": "The page has no JavaScript errors, no horizontal overflow at 360px and 1280px, and every in-page link points to an existing section.",
+'''),
+    Over('P227', 'j2_types.py', r'''           "measures": {r["measure"]: r["id"] for r in entry["rubric"] if r.get("measure")},      # P226 (D729)
+''',
+         r'''           "measures": {r["measure"]: r["id"] for r in entry["rubric"] if r.get("measure")},      # P226 (D729)
+           "gate": entry.get("gate"),      # P227 (D730)
+'''),
+    Over('P227', 'j2.py', r'''    def _page_gate(self):
+''',
+         r'''    def _render_counts(self):
+        """P227 (D730): the render checks this page type counts: JS errors always (the gate item names them), and each other one
+        it picked among its necessary conditions."""
+        picked = {c.get("check") for c in load_conditions(self.out["conditions"])}
+        return [k for k in j2_check.RENDER_CHECKS if k == "no-js-errors" or k in picked]
+
+    def _gate(self):
+        """P227 (D730): a page's no-errors item, in fixed words so Identity can't extend it with features (D583): the type's own
+        ("gate": website's is GATE_TEXT), else the texts of the render checks it counts. None when the output is not a page."""
+        if not self._page_form():
+            return None
+        if self.out.get("gate"):
+            return self.out["gate"]
+        c = self.out["conditions"]
+        text = {x.get("check"): x["text"] for x in load_conditions(c["file"] if isinstance(c, dict) else c)}
+        return "; ".join(text[k] for k in self._render_counts() if k in text) + "."
+
+    def _page_gate(self):
+''', supersedes=('P148',)),
+    Over('P227', 'j2.py', r'''        if not self._page_form() or GATE_TEXT in (g.get("done_when") or []) or self._all_wfs():
+''',
+         r'''        gate = self._gate()      # P227 (D730)
+        if not self._page_form() or gate in (g.get("done_when") or []) or self._all_wfs():
+''', supersedes=('P148',)),
+    Over('P227', 'j2.py', r'''        swap = lambda xs: [GATE_TEXT if x == old else x for x in xs]      # noqa: E731''',
+         r'''        swap = lambda xs: [gate if x == old else x for x in xs]      # noqa: E731''', supersedes=('P148',)),
+    Over('P227', 'j2.py', r'''                g[key][GATE_TEXT] = g[key].pop(old)''',
+         r'''                g[key][gate] = g[key].pop(old)''', supersedes=('P148',)),
+    Over('P227', 'j2.py', r'''                    row[f] = GATE_TEXT
+        g.setdefault("item_checks", {})[GATE_TEXT] = {"type": "render-check"}
+        self._event("adaptation", "page_gate", f"item {self._no(GATE_TEXT)} is the page's no-errors gate")''',
+         r'''                    row[f] = gate
+        g.setdefault("item_checks", {})[gate] = {"type": "render-check"}
+        self._event("adaptation", "page_gate", f"item {self._no(gate)} is the page's no-errors gate")''', supersedes=('P148',)),
+    Over('P227', 'j2.py', r'''        if c == GATE_TEXT and k == {"type": "render-check"}:      # a page's own gate only
+            return self._page_form()''',
+         r'''        if k == {"type": "render-check"} and c == self._gate():      # a page's own gate only (P227, D730: None for no page)
+            return True''', supersedes=('P148',)),
+    Over('P227', 'j2.py', r'''        goal["done_when"] = [GATE_TEXT if not (self.doc or self.folder or open_) and NO_ERRORS_GATE.search(str(c)) else''',
+         r'''        gate = None if open_ else self._gate()      # P227 (D730)
+        goal["done_when"] = [gate if gate and NO_ERRORS_GATE.search(str(c)) else''', supersedes=('P148',)),
+    Over('P227', 'j2.py', r'''                                   **({GATE_TEXT: {"type": "render-check"}} if GATE_TEXT in crit else {})}''',
+         r'''                                   **({gate: {"type": "render-check"}} if gate and gate in crit else {})}''', supersedes=('P148',)),
+    Over('P227', 'j2.py', r'''        if limit and gone and not self.sites and not [c for c in crit if c not in gone and c != GATE_TEXT]:''',
+         r'''        if limit and gone and not self.sites and not [c for c in crit if c not in gone and c != self._gate()]:'''),
+    Over('P227', 'j2.py', r'''            named = named if [c for c in crit if c not in cut and c != GATE_TEXT] else []''',
+         r'''            named = named if [c for c in crit if c not in cut and c != self._gate()] else []'''),
+)
+# END P227_EDITS
+
+# BEGIN P228_EDITS
+P228_EDITS = (      # D731: website's planning rules are website's data (H1 row 7)
+    Over('P228', 'j2.py', r'''side by side). DESIGN RUBRIC: also add, as checks of these types, the rubric rules (R-1 to R-6) that apply to "
+                  "the atom's section: tap-targets on every section that holds buttons, links or form fields (R-6); "
+                  "links-resolve for navigation (R-5). Never add a rubric check code can't run "
+                  "(contrast, hierarchy, one main action): Audit checks those. Rules the validator''',
+         r'''side by side). RUBRIC: a rubric item of this type that one of these check types can show also gets that "
+                  "check on the atoms it applies to; an item no check here can show is Audit's to judge, never a check. "      # P228 (D731)
+                  "Rules the validator''', supersedes=('P151',)),
+    Over('P228', 'j2.py', r'''        self.ATOM_RULES = self.out.get("atom_rules") or J2Run.ATOM_RULES
+''',
+         r'''        self.ATOM_RULES = (self.out.get("atom_rules") or J2Run.ATOM_RULES) + (
+            "\n" + self.out["plan_rules"] if self.out.get("plan_rules") else "")      # P228 (D731): the type's own planning rules
+''', supersedes=('P87',)),
+    Over('P228', 'j2_types.py', r'''           "gate": entry.get("gate"),      # P227 (D730)
+''',
+         r'''           "gate": entry.get("gate"),      # P227 (D730)
+           "plan_rules": entry.get("plan_rules"),      # P228 (D731)
+'''),
+    Over('P228', 'artifacts/types.json', r'''      "gate": "The page has''',
+         r'''      "plan_rules": "DESIGN RUBRIC: also add, as checks of these types, the rubric rules (R-1 to R-6) that apply to the atom's section: tap-targets on every section that holds buttons, links or form fields (R-6); links-resolve for navigation (R-5). Never add a rubric check code can't run (contrast, hierarchy, one main action): Audit checks those.",
+      "gate": "The page has''', supersedes=('P227',)),
+)
+# END P228_EDITS
+
+# BEGIN P229_EDITS
+P229_EDITS = (      # D732: pricing, fact checks and condition text follow the type, not page-or-PRD (H2 rows 12, 13, 17)
+    Over('P229', 'j2.py', r'''        if is_page(kind):      # the parts the page needs first (cost.parts in artifacts/types.json)
+            r = _rate_card(output_def(kind)["rates"])
+            return sum(r.get(k, 0) for k in output_def(kind)["essentials"])
+        r, n = RATES_DOC(), len(output_def(kind)["sections"])
+        return r.get("doc_section", 0) * (n - 1) + r.get("requirements_section", 0)''',
+         r'''        o = output_def(kind)      # P229 (D732): every type on its own card (cost.card in artifacts/types.json)
+        r = _rate_card(o["rates"])
+        if o.get("essentials"):      # the parts it needs first (cost.parts)
+            return sum(r.get(k, 0) for k in o["essentials"])
+        n = len(o["sections"])
+        return r.get("doc_section", 0) * (n - 1) + r.get("requirements_section", 0) if n else 0'''),
+    Over('P229', 'j2.py', r'''        paraphrased or invented. A website charter only; a PRD keeps its own rules."""
+        if self.doc:
+            return []
+''',
+         r'''        paraphrased or invented. Every output's (P229, D732: a document's too)."""
+'''),
+    Over('P229', 'j2.py', r'''        page = None if self.doc else built
+        text = built if self.doc else " ".join(PageScan(built).visible)''',
+         r'''        page = None if self.doc or self.folder else built      # P229 (D732): a folder's build is not a page
+        text = built if self.doc or self.folder else " ".join(PageScan(built).visible)'''),
+)
+# END P229_EDITS
+
+# BEGIN P230_EDITS
+P230_EDITS = (      # D733: the document note, the charter's names and the user-facing guess carry no website words (H3 rows 20, 25, 31)
+    Over('P230', 'j2.py', r'''DOC_NOTE = ("\nOUTPUT TYPE: {label}. The department writes a markdown document, not a website: where a role file says "
+            "site, website, page or HTML, read the document. There is no browser check, style guide or design rubric; "
+            "Audit uses the document rubric and code checks the necessary conditions.")''',
+         r'''DOC_NOTE = ("\nOUTPUT TYPE: {label} ({about}). Where a role file says site, website, page or HTML, read it as this output. "      # P230 (D733)
+            "There is no browser check or style guide; Audit uses this type's rubric and code checks its necessary conditions.")''', supersedes=('P137',)),
+    Over('P230', 'j2.py', r'''            + (DOC_NOTE.format(label=self.out["label"]) if self.doc else "")''',
+         r'''            + (DOC_NOTE.format(label=self.out["label"], about=self._form_about()) if self.doc else "")      # P230 (D733)'''),
+    Over('P230', 'j2.py', r'''    def _page_form(self):
+''',
+         r'''    def _form_about(self):
+        """P230 (D733): what the output's form makes, in types.json's words (its `about`)."""
+        return (j2_types.forms().get(j2_types.info(self.output)["form"]) or {}).get("about") or self.out["label"]
+
+    def _page_form(self):
+''', supersedes=('P148',)),
+    Over('P230', 'j2.py', r'''            goal.setdefault("site_name", goal.get("product_name") or "Document")
+            goal["business_type"] = self.output''',
+         r'''            goal.setdefault("site_name", goal.get("product_name") or self.out["label"])      # P230 (D733): the model's values are kept
+            goal.setdefault("business_type", self.output)''', supersedes=('P137',)),
+    Over('P230', 'j2.py', r'''r"\bdo you want\b|\byour (?:site|website|shop|store|business|brief)\b", re.I)''',
+         r'''r"\bdo you want\b|\byour brief\b", re.I)      # P230 (D733): no site, shop or store nouns'''),
+)
+# END P230_EDITS
+
+# BEGIN P231_EDITS
+P231_EDITS = (      # D734: plan wording, size warning and rubric label carry no site or document words (H4 rows 19, 23, 24)
+    Over('P231', 'j2.py', r'''            return ("Give each one output in "
+                    "outputs: index.html when it builds part of the site, or one file that later workflows read (you "
+                    "choose its path, name and type, e.g. a .md or .json path; keep the same path in every reply). A file "
+                    "workflow builds no part of the "
+                    "site; its work atom's checks''',
+         r'''            o = self.out or {}      # P231 (D734): the type's entry file and noun; none chosen yet: the page
+            page, noun = os.path.basename(o.get("file") or PAGE_FILE), o.get("noun") or "page"
+            return ("Give each one output in "
+                    f"outputs: {page} when it builds part of the {noun}, or one file that later workflows read (you "
+                    "choose its path, name and type, e.g. a .md or .json path; keep the same path in every reply). A file "
+                    f"workflow builds no part of the {noun}; its work atom's checks''', supersedes=('P167',)),
+    Over('P231', 'j2.py', r'''        size = len(html_out.encode("utf-8"))
+        if size > SITE_WARN_BYTES:
+            self.post("system", f"Warning: site v{len(self.sites)} is {size / 1000:.0f} KB, over builder.md's ~60 KB "
+                                "single-page rule.", warning=True)
+''',
+         r'''        # P231 (D734): no fixed ~60 KB single-page warning; what Audit can read is SITE_LIMIT's warning (_audit_site)
+''', supersedes=('P137',)),
+    Over('P231', 'j2.py', r'''        return (out + [f"document rubric {r['id']} ({r['verdict']}): {r['criterion']}" for r in audit.get("rubric", [])''',
+         r'''        return (out + [f"rubric {r['id']} ({r['verdict']}): {r['criterion']}" for r in audit.get("rubric", [])      # P231 (D734)'''),
+)
+# END P231_EDITS
+
+# BEGIN P232_EDITS
+P232_EDITS = (      # D735: the Map's persona, the Studio's part kind and the reference rules follow the type (H5 rows 26, 27, 32)
+    Over('P232', 'artifacts/types.json', r'''      "noun": "site",
+''',
+         r'''      "noun": "site",
+      "persona": "Web Developer",
+''', supersedes=('P227',)),
+    Over('P232', 'j2_map.py', r'''PERSONA = {"drafting": {"PRD": "Product Analyst", "HLD": "Solution Architect", "LLD": "Technical Designer"}, "building": "Web Developer",''',
+         r'''PERSONA = {"drafting": {"PRD": "Product Analyst", "HLD": "Solution Architect", "LLD": "Technical Designer"}, "building": None,      # P232 (D735): the type's'''),
+    Over('P232', 'j2_map.py', r'''                      "workflows": r["workflows"], "template": t["workflow"]["template"], "_atoms": mine,
+''',
+         r'''                      "workflows": r["workflows"], "template": t["workflow"]["template"], "_atoms": mine, "_persona": t.get("persona"),      # P232 (D735)
+'''),
+    Over('P232', 'j2_map.py', r'''        tag = (next((n for n in work if n["id"] == to.get(st["id"])), None) or {}).get("tag")
+        p = PERSONA.get(PERSONA_VERB.get(st["label"]) or PERSONA_TAG.get(tag))
+        st["persona"] = st.get("team") or (p if isinstance(p, str) else (p or {}).get(tag) or "Specialist")''',
+         r'''        wn = next((n for n in work if n["id"] == to.get(st["id"])), None) or {}
+        tag, role = wn.get("tag"), PERSONA_VERB.get(st["label"]) or PERSONA_TAG.get(wn.get("tag"))
+        p = PERSONA.get(role)
+        if role == "building":      # P232 (D735): the type's own persona (types.json), else its name
+            p = wn.get("_persona") or (f"{wn['label']} builder" if wn.get("label") else None)
+        st["persona"] = st.get("team") or (p if isinstance(p, str) else (p or {}).get(tag) or "Specialist")'''),
+    Over('P232', 'j2_map.py', r'''        for k in ("_atoms", "_order", "template", "_team", "_made"):''',
+         r'''        for k in ("_atoms", "_order", "template", "_team", "_made", "_persona"):      # P232 (D735)'''),
+    Over('P232', 'j2_studio.py', r'''    return "developer" if DEVELOPER.search(str(name or "")) else "designer" if DESIGNER.search(str(name or "")) else "writer"''',
+         r'''    return ("developer" if DEVELOPER.search(str(name or "")) else "designer" if DESIGNER.search(str(name or ""))
+            else VERB_KIND.get(str(name or "").split(" ", 1)[0].lower(), "writer"))      # P232 (D735)'''),
+    Over('P232', 'j2_studio.py', r'''DONE_NOT = ("done", "failed", "refused", "unfunded")''',
+         r'''DONE_NOT = ("done", "failed", "refused", "unfunded")
+# P232 (D735): a part no keyword names takes its kind from the verb the planner named it with ("Build game core logic")
+VERB_KIND = {"build": "developer", "code": "developer", "implement": "developer", "make": "developer", "join": "developer",
+             "wire": "developer", "fix": "developer", "design": "designer", "style": "designer"}'''),
+    Over('P232', 'j2.py', r'''        for other in (n for n in j2_types.names() if not is_page(n)):      # every document type, in types.json order''',
+         r'''        for other in (n for n in j2_types.names() if j2_types.templated_form(j2_types.info(n)["form"])):      # every document type, in types.json order (P232, D735: not a folder)'''),
+)
+# END P232_EDITS
+
 TEMPLATE_EDITS = (      # D628: Adaptation writes a template for every workflow; code lints it and the judge asks TP1 and TP2 (P152)
     Over("P152", "j2_realization.py", r'''from . import j2_types
 from . import llm
@@ -16278,7 +17054,7 @@ P196_EDITS = (      # D683: "opened this run" cannot run when the builders were 
 # END P196_EDITS
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
     "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",
@@ -16323,6 +17099,24 @@ PATCH_NOTES = {
     "P162": "(D641) a real run and its dry run get their own time limit, `real_run_timeout(rr)`: the plan's `real_run.timeout` (seconds), else J2_REAL_RUN_TIMEOUT, else 3600; no longer the AI call's `builder_timeout()` (600). The planner is told (REAL_RUN_TIME_RULE)",
     "P161": "(D640) a real run's `folder` may be the team's working folder (J2_WORK_FOLDER) or a new folder inside it: `real_run_problems` no longer refuses it as not an existing folder, `make_work_folder` makes it, empty, before the real run and the dry run, the planner's rules name the folder (`work_folder_rule`), and a refusal names it too (`work_folder_hint`)",
     "P160": "(D637) `sandbox_settings`, the sandbox of a test rerun, sets `network.allowLocalBinding: true`: a test may open a server on this computer (a stand-in for the service the built client calls, on 127.0.0.1). `allowedDomains` stays empty, so the network beyond this computer stays closed",
+    "P232": "(D735) a building team on the Map is its type's persona (website: Web Developer), else <type> builder; a Studio part no keyword names takes its kind from its verb; the reference rules read document types only.",
+    "P231": "(D734; prompt-changing per D249: the realization outputs rule) the outputs rule names the type's entry file and noun; no fixed 60 KB warning; a non-page rubric line says rubric, not document rubric.",
+    "P230": "(D733; prompt-changing per D249: the document note) the document note names the type and its form's about; Identity's site_name and business_type are kept; the user-facing guess has no site, shop or store nouns.",
+    "P229": "(D732) a stage is priced on its own type's rate card (its essentials, else its sections), never the PRD card; every charter's facts are checked against the brief, a document's too; a folder's build text is never parsed as a page.",
+    "P228": "(D731; prompt-changing per D249: the work-atom rules) the planner's rubric sentence names no website ids; website's own (tap-targets on every section, R-6; links-resolve, R-5) is its plan_rules in types.json, added to its atom rules.",
+    "P227": "(D730) a page's no-errors item takes the type's own fixed words (website's gate), else the texts of the render checks it counts; the render check counts only the checks the type picked (JS errors always), so a page type is not held to website's 360px and 1280px overflow, links and forms.",
+    "P226": "(D729; prompt-changing per D249: the new-type format asks for rubric and checks, and FORMS lists a form's CHECKS) the page form has its own parts (done, intake, charter format, workflow, cost: templates/page/); a new type of a form that offers conditions carries the rubric the model wrote and the checks it picked from the form's offered list ({\"file\", \"ids\"}), so nothing of website's is copied into it.",
+    "P225": "(D728) leftovers of the website and document prototype: the budget fallback plans the type's own file, not index.html; a milestone email is sent for any type, not only a page; code no longer rewrites site to document in the model's messages, nor appends a time-window clause to its fact question.",
+    "P224": "(D727; prompt-changing per D249: the grep-count target rule names markup) a grep-count is in the page's own markup only when its check says markup: true; otherwise the whole file is counted. Code reads no file type (replaces P223's .html/.htm rule).",
+    "P223": "(D726) a grep-count in a named file counts the page's markup only for an .html or .htm file; any other file (a script, a style, data, a guide, of any type) is counted whole, where P221 named a list of types.",
+    "P222": "(D723) the Requester's answer to the send or read question is taken inside the budget stop, as a turn is: a budget reached while the real run is judged asks to raise the budget, instead of ending the run.",
+    "P221": "(D722; prompt-changing per D249: the grep-count target rule names file) the browser checks load a page that links its own scripts and styles with a <base> naming its folder; a grep-count may name the file it counts in, counted whole when it is not a page.",
+    "P220": "(D721) a check of a page output's page, run before the page file exists, could not run (pass null) instead of failing on the folder's other files.",
+    "P219": "(D720; prompt-changing per D249: the aside reply names a change) a change the Requester asks for during the run is kept and, once the work under way is done, goes through the change request (J2.a: the checklist, then the build and Audit).",
+    "P218": "(D719) the Requester's answer to any question may finish the run (decision ship or stop); a fact question Identity asked is not added again by code.",
+    "P217": "(D716; prompt-changing per D249: the step grammar names press) behaviour steps can press a key on the page (press Space, press ArrowLeft).",
+    "P216": "(D715; prompt-changing per D249 for a page that ships other files: Audit is told of them) a page's fact checks also read its folder's other text files, and Audit reads them with read-only tools.",
+    "P215": "(D725) the aside's scripted reply is a callable: a real model call refused the plain string, so Identity never answered a message written during a run; and a failed answer is said by Identity in the owner's chat.",
     "P214": "(D709; prompt-changing per D249: Adaptation's task names the last real run planned) a new real_run keeps the settings and secret files the program still reads.",
     "P213": "(D706; prompt-changing per D249: Adaptation's fix task names the folder) Audit's and Adaptation's read-only tools also reach the newest dry_run/<wid>/work folder.",
     "P212": "(D705) the limit question never offers a raise of 0 or less; in dollar mode keep going names the dollars left.",
@@ -16465,6 +17259,8 @@ OWN_FILES = {
     "sutra_app/engine/templates/notes/builder.md": "800759c15cf4822227ef5268ba0a4f56cb69a7890c6ec70fe679a4ce1f928bf6",
     "sutra_app/engine/templates/notes/charter.txt": "cb72ae39620b7ed7b9468a73b30328a447d6041ab1b2df1f91a6a0a6c1b6c3b9",
     "sutra_app/engine/templates/notes/intake.md": "5c0176d9b58afc72def9aff26b0cfc008c7e7e9147c3f5a7290bd9d1e4e242b3",
+    "sutra_app/engine/templates/page/charter.txt": "ebc01f5eeb11cbf22bd26c7ce0f73b65013c9506481a413353aec408bf7630c7",
+    "sutra_app/engine/templates/page/intake.md": "7097d7a15af2ad3556f414b5c22776539b8a59fc2bcc98ff5193487f74b709eb",
 }
 
 

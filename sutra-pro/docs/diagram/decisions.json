@@ -3305,5 +3305,110 @@
   "id": "D714",
   "label": "only the owner's Continue resumes a run; a follow-up is a follow-up again (D714)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D724",
+  "label": "All projects lists the newest first, every row shown (D724)",
+  "anchor": "band:CONNECTOR LAYER"
+ },
+ {
+  "id": "D725",
+  "label": "Asha answers a message written during a run (D725)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D715",
+  "label": "a page's other files count for its checks and its audit (D715)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D716",
+  "label": "browser steps can press a key (D716)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D717",
+  "label": "a run stopped at its budget says so (D717)",
+  "anchor": "band:CONNECTOR LAYER"
+ },
+ {
+  "id": "D718",
+  "label": "a stopped run and a page output deliver their files to the project folder (D718)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D719",
+  "label": "an answer that says finish ends the run; a fact is asked once (D719)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D720",
+  "label": "a change asked during the run goes on the checklist (D720)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D721",
+  "label": "a page check before the page exists could not run (D721)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D722",
+  "label": "browser checks see a page as a browser does; a text count may name its file (D722)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D723",
+  "label": "a budget stop after the send or read yes is asked, not a crash (D723)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D726",
+  "label": "a count in any file but a page counts the whole file (D726)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D727",
+  "label": "the check says whether a count is in the page's markup only (D727)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D728",
+  "label": "website and document leftovers removed: fallback, milestone, word rewrites (D728)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D729",
+  "label": "a new page type gets the model's own rubric and checks; no copy of website's (D729)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D730",
+  "label": "a page's no-errors item and render check follow the type's own checks (D730)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D731",
+  "label": "website's planning rules are its own data, not every page's (D731)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D732",
+  "label": "pricing, facts, export and seeds follow the type, not page-or-PRD (D732)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D733",
+  "label": "no website words in the document note, charter names or user-facing guess (D733)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D734",
+  "label": "no site or document words in plan rule, size warning or rubric label (D734)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D735",
+  "label": "Map persona, Studio part role and reference rules follow the type (D735)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

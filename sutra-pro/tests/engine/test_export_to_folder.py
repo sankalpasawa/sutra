@@ -162,13 +162,43 @@ def test_a_team_without_its_own_folder_gets_nothing_even_with_an_app_wide_one(ru
     assert list(folder.iterdir()) == []
 
 
-def test_a_stopped_run_writes_nothing(run, folder, tmp_path, monkeypatch):
+def test_a_crashed_run_writes_nothing(run, folder, tmp_path, monkeypatch):
     monkeypatch.setattr(export, "_rows", lambda run_dir, own=None: ROWS)
     data = tmp_path / "data"
     WorkFolder(data, dept_id="pulse").set(str(folder), access="edit")
-    for status in ("stopped", "crashed"):
-        assert finish.run_steps(host_for(run, data), status, (("export", export.step),)) == []
+    assert finish.run_steps(host_for(run, data), "crashed", (("export", export.step),)) == []
     assert list(folder.iterdir()) == [] and not (run / "export.json").exists()
+
+
+def test_d718_a_stopped_run_delivers_what_it_built_even_when_the_process_was_asked_to_stop(run, folder, tmp_path, monkeypatch):
+    """R-72 (Lantern Drift b3dd): the owner stopped a finished game and the project folder stayed empty."""
+    monkeypatch.setattr(export, "_rows", lambda run_dir, own=None: ROWS)
+    data = tmp_path / "data"
+    WorkFolder(data, dept_id="pulse").set(str(folder), access="edit")
+    host = host_for(run, data)
+    host.stopping = SimpleNamespace(is_set=lambda: True)
+    rows = finish.run_steps(host, "stopped")
+    assert [r["step"] for r in rows] == ["export"] and rows[0]["result"] == "ok"
+    assert (folder / "pulse_app" / "main.py").exists() and (run / "export.json").exists()
+
+
+def test_d718_a_page_ships_its_output_folder_to_the_top_of_the_project_folder(tmp_path, folder):
+    """A page output (a browser game: index.html, game.js, tests/, HANDOFF.md in out/) lands at the folder's top; site/ stays in the run."""
+    run = tmp_path / "game-run"
+    write(run / "out" / "index.html", "<html>game</html>")
+    write(run / "out" / "game.js", "start()")
+    write(run / "out" / "tests" / "run.js", "test()")
+    write(run / "out" / ".cache" / "x", "hidden")
+    write(run / "site" / "index.html", "<html>v16</html>")
+    rows = [{"file": "site/index.html", "form": "page"}]
+    assert export.deliverable_files(run, rows) == ["out/game.js", "out/index.html", "out/tests/run.js"]
+    result = export.export_run(run, folder, "j2-g", rows)
+    assert sorted(result.new) == ["game.js", "index.html", "tests/run.js"]
+    assert (folder / "index.html").read_text(encoding="utf-8") == "<html>game</html>" and not (folder / "out").exists()
+    assert sorted(manifest(folder)["files"]) == ["game.js", "index.html", "tests/run.js"]
+    write(folder / "game.js", "the owner's change")
+    write(run / "out" / "game.js", "start(2)")
+    assert export.export_run(run, folder, "j2-g2", rows).outside == ["game.js"]      # the owner's change is kept
 
 
 def test_export_is_a_finish_step_before_the_catalog():

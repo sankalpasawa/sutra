@@ -223,7 +223,7 @@ def workable_problems(audit: Optional[Mapping]) -> list[str]:
            f"done-when item {num(r)} ({r['id']} {r['verdict']}): {r['criterion']}" for r in audit["results"]
            if not r["pass"] and r["criterion"] not in ok]
     if not _is_page(audit.get("output", _legacy_output())):
-        return (out + [f"document rubric {r['id']} ({r['verdict']}): {r['criterion']}" for r in audit.get("rubric", [])
+        return (out + [f"rubric {r['id']} ({r['verdict']}): {r['criterion']}" for r in audit.get("rubric", [])      # D734: j2's words
                        if not r["pass"]]
                 + [cond(c) for c in audit.get("conditions") or [] if _blocks(c)])
     out += [f"design rubric {r['id']} ({r['verdict']}): {r['criterion']}" for r in audit.get("rubric", [])
@@ -641,6 +641,14 @@ def pass_needs_proof(ev: Evidence, args: tuple[str, ...]) -> Outcome:
     return _ok("; ".join([f"{passes} PASS rows, each with evidence", *downgraded]), changed=tuple(downgraded))
 
 
+def _measures(audit: Mapping) -> dict:
+    """D729: {measurement: rubric id} of the audited type, from its data (j2.py `_audit_site` reads the same); {} for a type the
+    store no longer has or whose rubric names no measurement."""
+    from sutra_app.engine import j2, j2_types
+    output = audit.get("output", _legacy_output())
+    return dict(j2.output_def(output).get("measures") or {}) if output in j2_types.names() else {}
+
+
 def code_measure_wins(ev: Evidence, args: tuple[str, ...]) -> Outcome:
     """Every rubric item that code measured as failing (`j2_check.design_problems`) is NEEDS_REVISION with `Measured by
     code:`, whatever Audit said. Na for a document (no render measurements)."""
@@ -652,7 +660,7 @@ def code_measure_wins(ev: Evidence, args: tuple[str, ...]) -> Outcome:
     mech = audit.get("mechanical")
     if not mech:
         return _na("no render measurements")
-    measured = j2_check.design_problems(mech)
+    measured = {tie[k]: v for k, v in j2_check.design_problems(mech).items() if k in (tie := _measures(audit))}      # D729
     by_id = {str(r.get("id")).upper(): r for r in _rows(audit, "rubric")}
     wrong = []
     for rid in measured:

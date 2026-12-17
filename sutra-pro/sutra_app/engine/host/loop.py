@@ -49,6 +49,7 @@ from ..spec import (
     EngineSettings, is_output_name, is_run_template_id, run_template_keys, SettingsError, TaskSpec, read_settings_file,
 )
 from ..winsandbox import SANDBOX_ENV, UNFENCED_ENV, UNFENCED_LINE
+from .export import deliverable_files
 from .heartbeat import Heartbeat, heartbeat_interval
 from .inbox import Inbox
 from .toollog import ToolLog, log_path
@@ -617,7 +618,7 @@ class Host:
         return [f"Starting from your edits in {grant}: {shown}"]
 
     def _copy_seed_files(self, source: Path, dest: Path) -> None:
-        """The old run's site, documents and key records go to `upstream/<old run id>/` (symbolic links are never followed)."""
+        """The old run's site, documents, deliverables and key records go to `upstream/<old run id>/` (symbolic links are never followed)."""
         def copy(src: Path, rel: str) -> None:
             if src.is_symlink() or not src.is_file() or src.stat().st_size > UPSTREAM_MAX_BYTES:
                 return
@@ -635,6 +636,12 @@ class Host:
                     for sub in sorted(entry.rglob("*")):
                         if not any(part.is_symlink() for part in [sub, *sub.parents][: len(sub.relative_to(entry).parts) + 1]):
                             copy(sub, str(sub.relative_to(source)))
+            try:      # D732: and its deliverables, whatever their type: a page's out/, an agent's folder (what the export ships)
+                rows = json.loads((source / "artifacts.json").read_text(encoding="utf-8")).get("rows") or []
+            except (OSError, ValueError, AttributeError):
+                rows = []
+            for rel in deliverable_files(source, rows):
+                copy(source / rel, rel)
         except OSError as exc:
             self.trace("seed.refused", {"seed_from": self.task.seed_from, "reason": f"files not copied: {exc}"})
 

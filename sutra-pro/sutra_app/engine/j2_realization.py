@@ -393,7 +393,7 @@ def deliverable_faults(p, types, picked=False, workflows=True):
            if n not in by and n not in new]
     out += [f"new type {n}: {x}" for n, spec in new.items() if n not in by
             for x in j2_types.create_problems(n, spec.get("label"), spec.get("sections"), spec.get("file"),
-                                              practice=spec.get("recommended_practice"), form=spec.get("form"))]
+                                              practice=spec.get("recommended_practice"), form=spec.get("form"), rules=spec)]
     out += [f"deliverable {n} appears twice" for n in sorted({n for n in names if names.count(n) > 1})]
     for i, n in enumerate(names):
         for d in by.get(n, {}).get("after", []):
@@ -740,7 +740,9 @@ CHANGES_FMT = ',\n "changes": [{"workflow": str, "weakest": str, "remedy": str, 
 REVISE_FMT = PLAN_FMT[:-2] + CHANGES_FMT
 DELIVERABLES_FMT = (',\n "deliverables": [{"type": str (a type name from TYPES, or a new name), "why": str (one clause), '
                     '"new": {"label": str, "form": str (one of FORMS), "recommended_practice": bool (true when the type is guidance '
-                    'people follow, where labelled good-practice lines help)}|null (only for a new type)}] (build order: a '
+                    'people follow, where labelled good-practice lines help), "rubric": [str] (only for a form that lists CHECKS: 1 to 9 '
+                    'qualities, each a sentence, that a reviewer judges this type on, for what it is), "checks": [str] (only for a form '
+                    'that lists CHECKS: the ids of the ones this type must pass, [] when none applies)}|null (only for a new type)}] (build order: a '
                     'type after every type it reads),\n "documents": [{"file": str (a .md path inside the product\'s folder), '
                     '"why": str (one clause)}] (each written document the brief asks for; [] when none),\n '
                     '"sends": ["send_email"|"send_slack_message"] ([] when none),\n "needs_real_data": bool (true when what this '
@@ -859,8 +861,15 @@ def choose_text(types):
             "when the type is guidance people follow (it may give labelled good practice), else false; J2 makes it in that "
             "form and keeps it for later runs. A written document the charter asks for is a file inside the product, never "
             "a type. Set named to false only when the charter does not say clearly what is delivered.\nFORMS (how a type is "
-            "built):\n" + "\n".join(f"{k}: {v.get('about')}" for k, v in j2_types.forms().items()
+            "built):\n" + "\n".join(f"{k}: {v.get('about')}{form_checks(k)}" for k, v in j2_types.forms().items()      # P226 (D729)
                                     if not j2_types.templated_form(k)))
+
+
+def form_checks(form):
+    """P226 (D729): a form's CHECKS, the checks a new type of it may pick (with its own rubric), for the FORMS list; "" for none."""
+    got = j2_types.offered_checks(form)
+    return ("; a new type of this form gives its rubric and picks its checks from CHECKS: "
+            + "; ".join(f"{i}: {t}" for i, t in got)) if got else ""
 
 
 def types_text(types):
@@ -878,7 +887,7 @@ def types_text(types):
             "type.\nsends: list a send only when the Requester asks that a finished file of this "
             "run be sent to them by email or Slack. What the built product will do is not a send of this run, and a sentence "
             "that forbids sending is not one.\nFORMS (how a type is built):\n"
-            + "\n".join(f"{k}: {v.get('about')}" for k, v in j2_types.forms().items()
+            + "\n".join(f"{k}: {v.get('about')}{form_checks(k)}" for k, v in j2_types.forms().items()      # P226 (D729)
                         if not j2_types.templated_form(k)))      # P56 (D472): a document is a file, never a form to choose
 
 

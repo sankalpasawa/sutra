@@ -110,8 +110,10 @@ REMOVED = {"state": _STYLE_GUIDE | _STYLE_GUIDE_ROW, "state_since": _STYLE_GUIDE
                    "edges[].sources[].field", "edges[].sources[].file", "edges[].sources[].value", "edges[].sources[].workflow",
                    "nodes[].team_reads", "nodes[].team_reads.made_by", "nodes[].team_reads.read_by", "nodes[].team_reads.sources", "nodes[].team_reads.sources[].field", "nodes[].team_reads.sources[].file", "nodes[].team_reads.sources[].value", "nodes[].team_reads.sources[].workflow"},
            "artifacts_tree": {"groups[].*[].read_by"}, "artifacts_groups": {"groups[].*[].made_in", "groups[].*[].read_by"}}
-ADDITIVE = {"state": _CALL_LOG | _LIVE_STATE | _DONE_BUILT | _HOW | _CODE_FLAGS | _SETTLED | _REQUESTER_LINE,
-            "state_since": _CALL_LOG | _LIVE_STATE | _DONE_BUILT | _HOW | _CODE_FLAGS | _SETTLED | _REQUESTER_LINE,
+# D730 (P227): the render checks an audit counted, the type's own pick (an audit saved before has none and counts all)
+_RENDER_COUNTS = {"audits[].mechanical.counts"}
+ADDITIVE = {"state": _CALL_LOG | _LIVE_STATE | _DONE_BUILT | _HOW | _CODE_FLAGS | _SETTLED | _REQUESTER_LINE | _RENDER_COUNTS,
+            "state_since": _CALL_LOG | _LIVE_STATE | _DONE_BUILT | _HOW | _CODE_FLAGS | _SETTLED | _REQUESTER_LINE | _RENDER_COUNTS,
             "call": {"provider", "usd"},
             "artifacts": _WORKFLOW_ROW, "catalog": _LIBRARY_ARTIFACTS | _ARTIFACT_EXTRA, "library_item": _SHELF_VIEW,
             "record_art": {"method[].settled"},
