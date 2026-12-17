@@ -5508,3 +5508,9 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Problem: R-87. In run comet-herderr (j2-20261217-052246-c61b), Adaptation wrote behaviour checks for items 4-6 with "wait 300" and "wait 400", meaning milliseconds. Code reads a wait in seconds, at most 3, and refused the checks. The refusal sent back only the list of check types, so the model repeated the mistake, and after two refusals the owner was asked how to check "the ship moves with the arrow keys".
 - Decided (P233): `check_refusal(check)` gives code's own reason a check's target cannot run (for behaviour steps, the step parser's message, e.g. "step 'wait 300': wait is at most 3 seconds"). The resend names that reason per item; an item with no reason of its own still gets the list of check types. Code does not guess units: the model is told and rewrites the check.
 - Test: tests/engine/test_refusal_reason_d736.py.
+
+## D737 — Adaptation's item checks keep the file a count looks in (P234)
+- Date: 2026-12-17
+- Problem: R-88. In run comet-herderr (j2-20261217-052246-c61b), Adaptation gave items 7, 8, 9, 10, 14, 19 and 22 counts in game.js ("file": "game.js"), as its prompt allows (P221, D722). Code stored Adaptation's checks with only type, target and expect, so the counts looked in index.html. The game, built in game.js as the owner asked, was blocked on all seven, though Audit found each one in game.js. Identity ruled the checks should search game.js but had no way to change them, and the run stopped on a safety limit at $13.17 of $20.
+- Decided (P234): Adaptation's item checks keep "file" and "markup", the same keys Identity's checks keep (P221, P224).
+- Test: tests/engine/test_adaptation_check_file_d737.py.

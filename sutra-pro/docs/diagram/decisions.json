@@ -3415,5 +3415,10 @@
   "id": "D736",
   "label": "A refused item check is sent back with code's own reason (D736)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D737",
+  "label": "Adaptation's item checks keep the file a count looks in (D737)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

@@ -7045,7 +7045,7 @@ class J2Run:
                 n = x.get("item") if isinstance(x, dict) else None
                 c = by_no.get(n) if type(n) is int else None      # an item number is an int, nothing else
                 if c and isinstance(x.get("type"), str) and x["type"] in allowed:
-                    k = {key: x[key] for key in ("type", "target", "expect") if key in x}
+                    k = {key: x[key] for key in ("type", "target", "expect", "file", "markup") if key in x}      # P234 (D737): as Identity's (P221, P224)
                     fix = repaired_checks(k, self.output)      # P54 (D470): a target with one certain reading
                     k = fix[0] if len(fix) == 1 else k
                     if target_ok(k):
