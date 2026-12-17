@@ -5474,10 +5474,13 @@ class J2Run:
         board = j2_board.enabled() and json_reply and fn in FUNCTIONS and not answer_only
         if board and reply_format.rstrip().endswith("}") and '"board_question"' not in reply_format:
             reply_format = reply_format.rstrip()[:-1] + ", " + self.FN_BOARD_FMT + "}"
+        also = os.getenv("J2_ALSO") == "1" and json_reply and fn in FUNCTIONS and not answer_only and reply_format.rstrip().endswith("}")      # P242 (D747)
+        if also and '"also"' not in reply_format:
+            reply_format = reply_format.rstrip()[:-1] + ", " + self.ALSO_FMT + "}"
         if json_reply and reply_format.rstrip().endswith("}") and '"reason"' not in reply_format:
             reply_format = reply_format.rstrip()[:-1] + ", " + self.REASON + "}"
         user = f"{self.context(fn)}\n\nYOUR TURN:\n{task}" + (self.PLAIN_TO_REQUESTER if fn == "identity" else "") \
-            + (self._board_context() if board else "") \
+            + (self._board_context() if board else "") + (self._also_inbox(fn) if also else "") \
             + (DOC_NOTE.format(label=self.out["label"], about=self._form_about()) if self.doc else "")      # P230 (D733)
         system = system_prompt(fn, reply_format, self._builder_for(fn))
         if self._observed():      # P9: empty unless a node-context file names text for this function
@@ -5543,7 +5546,53 @@ class J2Run:
             reply = self._check_audiences(reply, reply_format, task, mock, max_tokens, defaults, _retry)
         if board and isinstance(reply, dict):
             self._board_turn(fn, reply)
+        if also and isinstance(reply, dict):      # P242 (D747)
+            self._also_turn(fn, reply)
         return reply
+
+    # P242 (D747, J2_ALSO=1): a function's reply has fields only for what its turn was expected to decide. What it decides beyond them
+    # (runs/j2-20261217-100746-f501: Identity told Adaptation it would add items 18 to 20 to the checklist, in a reply with no field for
+    # that, so nothing happened and every fix that named them was refused) goes in "also", to the function that can act on it. Code hands
+    # it to that function's next turns until its reply names the id in also_done; the run's end says which were never acted on.
+    ALSO_FMT = ('"also": null|[{"to": "identity"|"adaptation"|"priority"|"coordination"|"audit", "do": str (what must be done, in plain '
+                'words)}] (optional: something you decided or promised in this reply that another function, or you in a later turn, must act '
+                'on, and that no other field of this reply carries out; code hands each one to that function), "also_done": null|[str] '
+                '(optional: the ids, e.g. "A-2", of the REQUESTS FROM THE TEAM you acted on in this reply)')
+
+    def _also_inbox(self, fn):
+        """P242 (D747): the open requests to this function, for the end of its prompt."""
+        mine = [a for a in self.__dict__.get("also_asks", []) if a["to"] == fn and a["status"] == "open"]
+        return ("\nREQUESTS FROM THE TEAM (said by code): act on each in a reply whose fields can carry it out, and name its id in "
+                "also_done; one that this turn's fields cannot carry out stays open for a later turn: "
+                + json.dumps([{"id": a["id"], "from": NAMES.get(a["from"], a["from"]), "do": a["do"]} for a in mine],
+                             ensure_ascii=False)) if mine else ""
+
+    def _also_turn(self, fn, reply):
+        """P242 (D747): the ids this function names in also_done are closed (only its own), then each new also entry is recorded
+        (also.json) and said in the chat to the function it names. An entry naming no function of the five, or no action, is left out."""
+        asks = self.__dict__.setdefault("also_asks", [])
+        done = {str(x) for x in reply.get("also_done") or [] if isinstance(x, (str, int))}
+        for a in asks:
+            if a["id"] in done and a["to"] == fn and a["status"] == "open":
+                a.update(status="done", done_cycle=self.cycle)
+        for x in reply.get("also") or []:
+            to = str(x.get("to") or "").strip().lower().lstrip("@") if isinstance(x, dict) else ""
+            do = str(x.get("do") or "").strip() if isinstance(x, dict) else ""
+            if to not in FUNCTIONS or not do:
+                continue
+            a = {"id": f"A-{len(asks) + 1}", "from": fn, "to": to, "do": do, "cycle": self.cycle, "status": "open"}
+            asks.append(a)
+            self.post(fn, f"@{NAMES.get(to, to)} {a['id']}: {do}")
+        if asks:
+            self.save("also.json", asks)
+
+    def _also_open_note(self):
+        """P242 (D747): at the run's end, the requests between the functions that no reply said were acted on: one warning, one event."""
+        left = [a for a in self.__dict__.get("also_asks", []) if a["status"] == "open"]
+        if left:
+            said = "; ".join(f"{a['id']} ({NAMES.get(a['from'], a['from'])} to {NAMES.get(a['to'], a['to'])}): {a['do']}" for a in left)
+            self._event("system", "also_open", said)
+            self.post("system", f"{len(left)} request(s) between the team's functions were never acted on: {said}", warning=True)
 
     def _check_audiences(self, r, fmt, task, mock, max_tokens, defaults, retried):
         """One message, one addressee: to_requester may not carry agent content (instructions, unit counts, workflow
@@ -6512,6 +6561,7 @@ class J2Run:
         # take minutes or hang, so _make_report writes the report without it (code only) and runs it after, in its
         # own thread; timing.json doesn't count it.
         if not self.paused:
+            self._also_open_note()      # P242 (D747)
             self._write_summary()
             self._save_run_template()      # J2_RUN_TEMPLATES=1: a run that ended workable becomes a run template
         self.feedback = None

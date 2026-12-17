@@ -16584,6 +16584,79 @@ P241_EDITS = (      # D746: with J2_AUDIT_SHELL=1 Audit gets Bash in a copy of t
 )
 # END P241_EDITS
 
+# BEGIN P242_EDITS
+P242_EDITS = (      # D747: with J2_ALSO=1 a function's reply may hand another function something to act on (harness item 8)
+    Over('P242', 'j2.py', r'''        if board and reply_format.rstrip().endswith("}") and '"board_question"' not in reply_format:
+            reply_format = reply_format.rstrip()[:-1] + ", " + self.FN_BOARD_FMT + "}"''',
+         r'''        if board and reply_format.rstrip().endswith("}") and '"board_question"' not in reply_format:
+            reply_format = reply_format.rstrip()[:-1] + ", " + self.FN_BOARD_FMT + "}"
+        also = os.getenv("J2_ALSO") == "1" and json_reply and fn in FUNCTIONS and not answer_only and reply_format.rstrip().endswith("}")      # P242 (D747)
+        if also and '"also"' not in reply_format:
+            reply_format = reply_format.rstrip()[:-1] + ", " + self.ALSO_FMT + "}"'''),
+    Over('P242', 'j2.py', r'''            + (self._board_context() if board else "") \
+            + (DOC_NOTE''',
+         r'''            + (self._board_context() if board else "") + (self._also_inbox(fn) if also else "") \
+            + (DOC_NOTE'''),
+    Over('P242', 'j2.py', r'''        if board and isinstance(reply, dict):
+            self._board_turn(fn, reply)
+        return reply''',
+         r'''        if board and isinstance(reply, dict):
+            self._board_turn(fn, reply)
+        if also and isinstance(reply, dict):      # P242 (D747)
+            self._also_turn(fn, reply)
+        return reply
+
+    # P242 (D747, J2_ALSO=1): a function's reply has fields only for what its turn was expected to decide. What it decides beyond them
+    # (runs/j2-20261217-100746-f501: Identity told Adaptation it would add items 18 to 20 to the checklist, in a reply with no field for
+    # that, so nothing happened and every fix that named them was refused) goes in "also", to the function that can act on it. Code hands
+    # it to that function's next turns until its reply names the id in also_done; the run's end says which were never acted on.
+    ALSO_FMT = ('"also": null|[{"to": "identity"|"adaptation"|"priority"|"coordination"|"audit", "do": str (what must be done, in plain '
+                'words)}] (optional: something you decided or promised in this reply that another function, or you in a later turn, must act '
+                'on, and that no other field of this reply carries out; code hands each one to that function), "also_done": null|[str] '
+                '(optional: the ids, e.g. "A-2", of the REQUESTS FROM THE TEAM you acted on in this reply)')
+
+    def _also_inbox(self, fn):
+        """P242 (D747): the open requests to this function, for the end of its prompt."""
+        mine = [a for a in self.__dict__.get("also_asks", []) if a["to"] == fn and a["status"] == "open"]
+        return ("\nREQUESTS FROM THE TEAM (said by code): act on each in a reply whose fields can carry it out, and name its id in "
+                "also_done; one that this turn's fields cannot carry out stays open for a later turn: "
+                + json.dumps([{"id": a["id"], "from": NAMES.get(a["from"], a["from"]), "do": a["do"]} for a in mine],
+                             ensure_ascii=False)) if mine else ""
+
+    def _also_turn(self, fn, reply):
+        """P242 (D747): the ids this function names in also_done are closed (only its own), then each new also entry is recorded
+        (also.json) and said in the chat to the function it names. An entry naming no function of the five, or no action, is left out."""
+        asks = self.__dict__.setdefault("also_asks", [])
+        done = {str(x) for x in reply.get("also_done") or [] if isinstance(x, (str, int))}
+        for a in asks:
+            if a["id"] in done and a["to"] == fn and a["status"] == "open":
+                a.update(status="done", done_cycle=self.cycle)
+        for x in reply.get("also") or []:
+            to = str(x.get("to") or "").strip().lower().lstrip("@") if isinstance(x, dict) else ""
+            do = str(x.get("do") or "").strip() if isinstance(x, dict) else ""
+            if to not in FUNCTIONS or not do:
+                continue
+            a = {"id": f"A-{len(asks) + 1}", "from": fn, "to": to, "do": do, "cycle": self.cycle, "status": "open"}
+            asks.append(a)
+            self.post(fn, f"@{NAMES.get(to, to)} {a['id']}: {do}")
+        if asks:
+            self.save("also.json", asks)
+
+    def _also_open_note(self):
+        """P242 (D747): at the run's end, the requests between the functions that no reply said were acted on: one warning, one event."""
+        left = [a for a in self.__dict__.get("also_asks", []) if a["status"] == "open"]
+        if left:
+            said = "; ".join(f"{a['id']} ({NAMES.get(a['from'], a['from'])} to {NAMES.get(a['to'], a['to'])}): {a['do']}" for a in left)
+            self._event("system", "also_open", said)
+            self.post("system", f"{len(left)} request(s) between the team's functions were never acted on: {said}", warning=True)'''),
+    Over('P242', 'j2.py', r'''        if not self.paused:
+            self._write_summary()''',
+         r'''        if not self.paused:
+            self._also_open_note()      # P242 (D747)
+            self._write_summary()'''),
+)
+# END P242_EDITS
+
 TEMPLATE_EDITS = (      # D628: Adaptation writes a template for every workflow; code lints it and the judge asks TP1 and TP2 (P152)
     Over("P152", "j2_realization.py", r'''from . import j2_types
 from . import llm
@@ -17309,7 +17382,7 @@ P196_EDITS = (      # D683: "opened this run" cannot run when the builders were 
 # END P196_EDITS
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS + P238_EDITS + P239_EDITS + P240_EDITS + P241_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS + P238_EDITS + P239_EDITS + P240_EDITS + P241_EDITS + P242_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
     "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",
@@ -17354,6 +17427,7 @@ PATCH_NOTES = {
     "P162": "(D641) a real run and its dry run get their own time limit, `real_run_timeout(rr)`: the plan's `real_run.timeout` (seconds), else J2_REAL_RUN_TIMEOUT, else 3600; no longer the AI call's `builder_timeout()` (600). The planner is told (REAL_RUN_TIME_RULE)",
     "P161": "(D640) a real run's `folder` may be the team's working folder (J2_WORK_FOLDER) or a new folder inside it: `real_run_problems` no longer refuses it as not an existing folder, `make_work_folder` makes it, empty, before the real run and the dry run, the planner's rules name the folder (`work_folder_rule`), and a refusal names it too (`work_folder_hint`)",
     "P160": "(D637) `sandbox_settings`, the sandbox of a test rerun, sets `network.allowLocalBinding: true`: a test may open a server on this computer (a stand-in for the service the built client calls, on 127.0.0.1). `allowedDomains` stays empty, so the network beyond this computer stays closed",
+    "P242": "(D747) With J2_ALSO=1 every function's reply may carry also: [{to, do}], what it decided that another function (or itself later) must act on; code hands each to that function's next turns until its also_done names it, and the run's end says which were never acted on.",
     "P241": "(D746) With J2_AUDIT_SHELL=1 Audit gets Bash besides its read tools, in a fresh copy of the output folder (_audit_shell), so it can run the work and judge what it saw without changing the build.",
     "P240": "(D743) What the Requester asked during the run goes through J2.a (_aside_intake) before a fix round, not only at the end, so a fix that names it is not refused for being off the checklist.",
     "P239": "(D742) J2's own writes during a wave round (a chat reply, a record) are kept in own_writes, which no builder call resets, and are never counted as a builder's write outside its folder.",

@@ -5570,3 +5570,9 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Decided: with J2_AUDIT_SHELL=1 every Audit call on a folder or a page with files (`_audit_call`) gets Bash besides its read tools (`_audit_shell`), and a note that says so. Its working directory is a fresh copy of the output folder under the run's `audit_work/` (and of the last dry run's folder, P213), remade for every Audit call and never read back, so Audit cannot change the build. The sandbox, the folder limits and the dollar cap are a builder's (`_audit_tools`, P194). Off: Audit's tools are as before.
 - Tests: tests/engine/test_audit_shell_d746.py.
 
+## D747 — A function's reply may hand another function something to act on (J2_ALSO, off by default; patch P242)
+- Date: 2026-12-17
+- Problem: each of the five functions answers in a fixed JSON shape, with fields only for what its turn was expected to decide. What it decides beyond them lands in free text that code never acts on. Run pantry-notes (j2-20261217-100746-f501): Identity told Adaptation it would add items 18 to 20 to the checklist, in a reply that had no field for it; the checklist stayed at 17 and every fix that named them was refused (R-94 fixed that one path; the gap is general).
+- Decided: with J2_ALSO=1 every function's format gets `also: [{to, do}]` and `also_done: [ids]` (`ALSO_FMT`, added in `call` like the board's fields). Code records each request (also.json, A-n), says it in the chat to the function it names, and puts the open ones at the end of that function's prompts (`_also_inbox`) until a reply of that function names the id in also_done. The function acts through its own turn's fields; code maps no request to an action. At the run's end the open ones are one warning and one `also_open` event (`_also_open_note`). Off: no format, prompt or flow changes.
+- Tests: tests/engine/test_also_d747.py.
+
