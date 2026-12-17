@@ -2200,11 +2200,13 @@ def check_refusal(c):
     """P233 (D736): why code cannot run this check's target, in code's own words ("" when it has none to give), so the
     model that wrote it is told what to change (run c61b: "wait 300" meant milliseconds, refused twice with no reason)."""
     if c.get("type") == "behavior-steps" and isinstance(c.get("target"), list):
-        for s in c["target"]:
+        bad = []
+        for s in c["target"]:      # P238 (D741, R-92): every broken step, not the first (run 1551 fixed one and kept the next)
             try:
                 j2_check.parse_step(s)
             except ValueError as e:
-                return str(e)
+                bad.append(str(e))
+        return "; ".join(bad)
     return ""
 
 

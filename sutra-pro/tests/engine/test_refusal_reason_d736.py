@@ -13,6 +13,12 @@ def test_a_refused_steps_check_names_codes_own_reason(tmp_path):
         assert j2.check_refusal({"type": "grep-count", "target": ""}) == ""      # no reason of its own: the type list is sent
 
 
+def test_every_broken_step_is_named_not_only_the_first(tmp_path):      # D741 (P238), R-92: run 1551 fixed the wait, kept the next error
+    with fresh_j2(tmp_path / "j2", J2_TYPES_DIR=tmp_path / "types") as j2:
+        why = j2.check_refusal({"type": "behavior-steps", "target": ["click #start-btn", "wait 200", "expect-visible #score", "expect-number #score"]})
+        assert "wait is at most 3 seconds" in why and "expect-number takes a selector and a value" in why
+
+
 def test_the_resend_carries_the_reason(tmp_path):
     with fresh_j2(tmp_path / "j2", J2_TYPES_DIR=tmp_path / "types") as j2:
         src = open(j2.__file__, encoding="utf-8").read()

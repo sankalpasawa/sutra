@@ -5532,3 +5532,9 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Problem: R-91. Both of today's safety-limit stops (comet-herderr c61b, lantern-keeper f57e) were complete builds whose items Audit passed with line-level evidence, blocked by a code check that was itself wrong (a count in the wrong file; a step that read a canvas's text). Code's check always won, the team rebuilt working code to satisfy it, and no agent could replace an item's check.
 - Decided (P237): when Audit passes an item and its code check runs and fails (not a real-run receipt, not a real-run or render check), Audit, which read the build, gets one turn per item per run to give a check that tests what the item says. Code runs it on the unchanged build; only if it passes does it replace the old check and the item stay passed. Null, a malformed check, or one that fails too leaves the item blocked as before. Code's result decides, never Audit's word. The library's ItemCheck now declares `file` and `markup` (written since D722/D727, never declared) and the stored charter `checks_rewritten`.
 - Test: tests/engine/test_rewrite_check_d740.py.
+
+## D741 — A refused steps check names every broken step (P238)
+- Date: 2026-12-17
+- Problem: R-92. In beta run orchard-drift (j2-20261217-083143-1551), Adaptation's checks for items 15 and 17 had two broken steps each ("wait 200" and "expect-number #score" with no value). D736's refusal named only the first; the model fixed the wait, kept the other, and after two refusals the owner was asked how to check that a score is shown.
+- Decided (P238): check_refusal names every broken step of a behaviour check, joined by "; ".
+- Test: tests/engine/test_refusal_reason_d736.py (test_every_broken_step_is_named_not_only_the_first).
