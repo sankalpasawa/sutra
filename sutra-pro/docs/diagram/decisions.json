@@ -3460,5 +3460,10 @@
   "id": "D745",
   "label": "A tools call may load the workflow library's skills through --plugin-dir (D745)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D746",
+  "label": "Audit may run commands in a copy of the output folder (D746)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

@@ -16550,6 +16550,40 @@ P240_EDITS = (      # D743: the Requester's mid-run changes join the checklist b
 )
 # END P240_EDITS
 
+# BEGIN P241_EDITS
+P241_EDITS = (      # D746: with J2_AUDIT_SHELL=1 Audit gets Bash in a copy of the output folder (harness item 3)
+    Over('P241', 'j2.py', r'''        tools = self._audit_tools() if self.__dict__.pop("audit_reads", False) else None      # P175 (D655)
+        return self.call("audit", fmt, prefix + text, mock, max_tokens=1600, tools=tools)      # P58 (D476)''',
+         r'''        tools = self._audit_tools() if self.__dict__.pop("audit_reads", False) else None      # P175 (D655)
+        if os.getenv("J2_AUDIT_SHELL") == "1" and (shell := self._audit_shell()):      # P241 (D746): Audit may run commands, on a copy of the output
+            tools, text = shell, text + self.AUDIT_SHELL_NOTE.format(copy=shell["cwd"])
+        return self.call("audit", fmt, prefix + text, mock, max_tokens=1600, tools=tools)      # P58 (D476)
+
+    AUDIT_SHELL_NOTE = ("\n\nYOU CAN RUN COMMANDS (said by code): your working directory, {copy}, is a copy of the output folder made for this "
+                        "audit. Besides Read, Glob and Grep you have Bash there, inside the same sandbox as a builder: run its tests, start "
+                        "the program, open a page in a headless browser, count what an item counts. Judge an item from what you saw, and say "
+                        "in read what you ran. What you change in the copy is thrown away; the build itself never changes.")
+
+    def _audit_shell(self):
+        """P241 (D746, J2_AUDIT_SHELL=1): Audit's tools with Bash, in a fresh copy of the output folder (and of the last dry run's folder), so
+        it can run the work and judge what it saw, as normal Claude would, without changing the build: the copy is remade for every Audit
+        call and its changes are never read back. The sandbox and the limits are a builder's (_audit_tools). None when Audit has no tools
+        or there is no output folder."""
+        t = self._audit_tools()
+        if t is None or not os.path.isdir(self._out_dir()):
+            return None
+        base = os.path.join(self.dir, "audit_work")
+        shutil.rmtree(base, ignore_errors=True)
+        cwd = os.path.join(base, "out")
+        shutil.copytree(self._out_dir(), cwd, symlinks=True)
+        extra = []
+        for i, d in enumerate(t["extra"]):
+            extra.append(os.path.join(base, f"dry_run{i or ''}"))
+            shutil.copytree(d, extra[-1], symlinks=True)
+        return {**t, "tools": t["tools"] + ["Bash"], "allow": t["allow"] + ["Bash"], "cwd": cwd, "extra": extra}'''),
+)
+# END P241_EDITS
+
 TEMPLATE_EDITS = (      # D628: Adaptation writes a template for every workflow; code lints it and the judge asks TP1 and TP2 (P152)
     Over("P152", "j2_realization.py", r'''from . import j2_types
 from . import llm
@@ -17275,7 +17309,7 @@ P196_EDITS = (      # D683: "opened this run" cannot run when the builders were 
 # END P196_EDITS
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS + P238_EDITS + P239_EDITS + P240_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS + P238_EDITS + P239_EDITS + P240_EDITS + P241_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
     "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",
@@ -17320,6 +17354,7 @@ PATCH_NOTES = {
     "P162": "(D641) a real run and its dry run get their own time limit, `real_run_timeout(rr)`: the plan's `real_run.timeout` (seconds), else J2_REAL_RUN_TIMEOUT, else 3600; no longer the AI call's `builder_timeout()` (600). The planner is told (REAL_RUN_TIME_RULE)",
     "P161": "(D640) a real run's `folder` may be the team's working folder (J2_WORK_FOLDER) or a new folder inside it: `real_run_problems` no longer refuses it as not an existing folder, `make_work_folder` makes it, empty, before the real run and the dry run, the planner's rules name the folder (`work_folder_rule`), and a refusal names it too (`work_folder_hint`)",
     "P160": "(D637) `sandbox_settings`, the sandbox of a test rerun, sets `network.allowLocalBinding: true`: a test may open a server on this computer (a stand-in for the service the built client calls, on 127.0.0.1). `allowedDomains` stays empty, so the network beyond this computer stays closed",
+    "P241": "(D746) With J2_AUDIT_SHELL=1 Audit gets Bash besides its read tools, in a fresh copy of the output folder (_audit_shell), so it can run the work and judge what it saw without changing the build.",
     "P240": "(D743) What the Requester asked during the run goes through J2.a (_aside_intake) before a fix round, not only at the end, so a fix that names it is not refused for being off the checklist.",
     "P239": "(D742) J2's own writes during a wave round (a chat reply, a record) are kept in own_writes, which no builder call resets, and are never counted as a builder's write outside its folder.",
     "P238": "(D741) check_refusal names every broken step of a behaviour check, not only the first.",

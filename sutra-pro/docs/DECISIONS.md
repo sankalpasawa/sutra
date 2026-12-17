@@ -5563,3 +5563,10 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Decided: with SUTRA_CLAUDE_SKILLS=1 (read by `discover.connector_config`, carried on `ConnectorConfig.claude_skills`), a call with run tools gets the library's skills as a plugin folder (`ClaudeConnector._library_plugin`): only what `wf_skills_read.handout` hands out (no dropped skill, no changed text), written fresh in a private folder under the work root that the call's commands cannot read. That call gets the Skill tool and runs without `--disable-slash-commands` and `--safe-mode`. `--setting-sources ""`, `--restricted` and ISOLATION_ENV stay, so the owner's own settings, plugins, hooks, CLAUDE.md and memory still stay out (live: only Claude's built-in plugins load). Off, with an empty library, or a call without run tools: the argv is unchanged. The owner's ~/.claude skills are never handed out.
 - Checked live (scratch, 17 Dec): a builder call asked to write a .pptx loaded `sutra-library:python-pptx-clean-deck-writing` with the Skill tool and quoted its first step ($0.05).
 - Tests: tests/connectors/test_claude_library_skills_d745.py.
+
+## D746 — Audit may run commands, in a copy of the output folder (J2_AUDIT_SHELL, off by default; patch P241)
+- Date: 2026-12-17
+- Problem: Audit reads with Read, Glob and Grep only, and only when the output did not fit its prompt (P175, D655). It cannot run a test, start the program or open a page, so it depends on code's own checks and on what builders say they ran. Normal Claude checks work by running it.
+- Decided: with J2_AUDIT_SHELL=1 every Audit call on a folder or a page with files (`_audit_call`) gets Bash besides its read tools (`_audit_shell`), and a note that says so. Its working directory is a fresh copy of the output folder under the run's `audit_work/` (and of the last dry run's folder, P213), remade for every Audit call and never read back, so Audit cannot change the build. The sandbox, the folder limits and the dollar cap are a builder's (`_audit_tools`, P194). Off: Audit's tools are as before.
+- Tests: tests/engine/test_audit_shell_d746.py.
+

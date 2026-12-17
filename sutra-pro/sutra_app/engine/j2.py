@@ -14858,7 +14858,32 @@ class J2Run:
         rest = len(prefix) + (rests["audit"] if "audit" in rests else next(reversed(rests.values()), 0))
         text = self._audit_text(doc, crit, rest)
         tools = self._audit_tools() if self.__dict__.pop("audit_reads", False) else None      # P175 (D655)
+        if os.getenv("J2_AUDIT_SHELL") == "1" and (shell := self._audit_shell()):      # P241 (D746): Audit may run commands, on a copy of the output
+            tools, text = shell, text + self.AUDIT_SHELL_NOTE.format(copy=shell["cwd"])
         return self.call("audit", fmt, prefix + text, mock, max_tokens=1600, tools=tools)      # P58 (D476)
+
+    AUDIT_SHELL_NOTE = ("\n\nYOU CAN RUN COMMANDS (said by code): your working directory, {copy}, is a copy of the output folder made for this "
+                        "audit. Besides Read, Glob and Grep you have Bash there, inside the same sandbox as a builder: run its tests, start "
+                        "the program, open a page in a headless browser, count what an item counts. Judge an item from what you saw, and say "
+                        "in read what you ran. What you change in the copy is thrown away; the build itself never changes.")
+
+    def _audit_shell(self):
+        """P241 (D746, J2_AUDIT_SHELL=1): Audit's tools with Bash, in a fresh copy of the output folder (and of the last dry run's folder), so
+        it can run the work and judge what it saw, as normal Claude would, without changing the build: the copy is remade for every Audit
+        call and its changes are never read back. The sandbox and the limits are a builder's (_audit_tools). None when Audit has no tools
+        or there is no output folder."""
+        t = self._audit_tools()
+        if t is None or not os.path.isdir(self._out_dir()):
+            return None
+        base = os.path.join(self.dir, "audit_work")
+        shutil.rmtree(base, ignore_errors=True)
+        cwd = os.path.join(base, "out")
+        shutil.copytree(self._out_dir(), cwd, symlinks=True)
+        extra = []
+        for i, d in enumerate(t["extra"]):
+            extra.append(os.path.join(base, f"dry_run{i or ''}"))
+            shutil.copytree(d, extra[-1], symlinks=True)
+        return {**t, "tools": t["tools"] + ["Bash"], "allow": t["allow"] + ["Bash"], "cwd": cwd, "extra": extra}
 
     def _audit_tools(self):
         """P175 (D655): Audit's read-only tools (Read, Glob, Grep) in the output folder, for a folder too big for its prompt; None when
