@@ -39,3 +39,15 @@ def test_at_done_a_kept_change_becomes_a_change_request_not_the_end(done_run):
     assert done_run.handoff.get("change") == "easy, normal and hard difficulty" and not done_run.done
     assert "aside_changes" not in done_run.__dict__
     assert not [m for m in done_run.chat if m.get("done")]      # not the end; Identity's J2.a reply speaks to the Requester, code writes no line
+
+
+def test_before_a_fix_round_a_kept_change_joins_the_checklist_first(done_run, monkeypatch):
+    """D743 (P240), R-94: run pantry-notes (j2-20261217-100746-f501) built the Requester's search and favourites from their notes, Audit
+    found one item to fix, and the validator refused every fix that named them: the change waited for the end, which never came."""
+    done_run.audits = [{"results": []}]
+    monkeypatch.setattr(engine, "workable", lambda a: ["item 6 needs revision"])
+    done_run.aside_changes = ["a search box", "a Clear search button"]
+    done_run._identity_audit({})
+    assert done_run.turn == "identity" and done_run.handoff.get("kind") == "intake"
+    assert done_run.handoff.get("change") == "a search box; a Clear search button"
+    assert "aside_changes" not in done_run.__dict__

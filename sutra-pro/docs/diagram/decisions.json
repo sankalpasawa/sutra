@@ -3445,5 +3445,15 @@
   "id": "D742",
   "label": "A wave never blames its builders for J2's own writes during the round (D742)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D743",
+  "label": "The Requester's mid-run changes join the checklist before a fix round (D743)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D744",
+  "label": "The project page names files changed in the project folder since the run saved them (D744)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

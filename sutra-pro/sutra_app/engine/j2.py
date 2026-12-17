@@ -9319,12 +9319,8 @@ class J2Run:
             self.post("system", f"The {self.out['noun']} " + (f"has open items: {rr}." if rr else "is workable: every check passes."))
             if self._next_stage():
                 return
-        if changes := self.__dict__.pop("aside_changes", None):      # P219 (D720, R-75): what the Requester asked during the run, as a change request
-            change = "; ".join(changes)
-            self.feedback = change
-            self._reopen()
-            self.cycle_limit = self.cycle + MAX_CYCLES
-            return self._handoff("identity", kind="intake", change=change, mark=len(self.intake))
+        if self.__dict__.get("aside_changes"):      # P219 (D720, R-75): what the Requester asked during the run, as a change request
+            return self._aside_intake()
         self.post("identity", (r.get("to_requester") or r.get("say") or self._ready_or_open())      # P165 (D644)
                   + "".join(f" {x}." for x in self._parked_lines() if x not in str(r.get("to_requester"))), done=True,      # P52 (D468)
                   to_user=True, next="user")
@@ -9571,6 +9567,8 @@ class J2Run:
         fails, findings = workable(last), self._findings(last)
         if self.run_tpl and fails and self._run_tpl_partial_done():      # J2_RUN_TEMPLATES=1: only some workflows were selected
             return self._run_tpl_stage_end()
+        if fails and self.__dict__.get("aside_changes"):      # P240 (D743, R-94): before a fix round, what the Requester asked during the run joins the checklist
+            return self._aside_intake()
         if self.pending_left and not self._waiting_work():
             # The cycle's funded work is built and audited: now Identity asks about what the ruling left out.
             p, self.pending_left = self.pending_left, None
@@ -13543,6 +13541,16 @@ class J2Run:
         redoes = lambda x: self._same_work(w) == self.refused_rows[x["id"]][1] if x["id"] in self.refused_rows else \
             x["id"] in named or items and items <= set(self._left_items(x)) and not items <= built
         return next((x for x in self.workflows if self._is_parked(x) and x["id"] not in self.reopened and (redoes(x) or deps & keys(x))), None)
+
+    def _aside_intake(self):
+        """P219 (D720) and P240 (D743): what the Requester asked during the run goes through J2.a as a change request, so it is on the
+        checklist before any more work is planned (at the end, or before a fix round: runs/j2-20261217-100746-f501 built search and
+        favourites from the Requester's notes, and the validator refused every fix that named them, since the charter never held them)."""
+        change = "; ".join(self.__dict__.pop("aside_changes"))
+        self.feedback = change
+        self._reopen()
+        self.cycle_limit = self.cycle + MAX_CYCLES
+        return self._handoff("identity", kind="intake", change=change, mark=len(self.intake))
 
     def _reopen(self):
         """The Requester spoke about the work itself (a message of their own, or "keep going"): what was left unbuilt may be proposed."""
