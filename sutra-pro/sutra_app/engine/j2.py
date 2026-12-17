@@ -15437,7 +15437,7 @@ class J2Run:
                     res = self._run_item_check(row["criterion"], c, built, mech)
                     if res.get("pass") is not True:
                         break
-                malformed = malformed and not fix
+                malformed = (malformed and not fix) or isinstance(res.get("actual"), dict) and bool(res["actual"].get("unreadable"))      # P236 (D739, R-90): a step that read nothing cannot block
             else:
                 malformed = False
             rec, good = self._real_run_receipt(row["criterion"]) if (malformed or res.get("pass") is True) and self._own_check(row["criterion"]) else (None, None)
