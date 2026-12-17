@@ -28,7 +28,7 @@ from sutra_app import oslayer
 
 from .finish import Skip
 
-__all__ = ["ExportResult", "Manifest", "deliverable_files", "destination", "export_run", "import_from_folder", "lines", "step", "MANIFEST_PARTS", "PAGE_TOP", "RECORD"]
+__all__ = ["ExportResult", "Manifest", "deliverable_files", "destination", "export_run", "folder_changed", "import_from_folder", "lines", "step", "MANIFEST_PARTS", "PAGE_TOP", "RECORD"]
 
 log = logging.getLogger(__name__)
 MANIFEST_PARTS = (".sutra", "manifest.json")
@@ -209,6 +209,23 @@ def export_run(run_dir: Path, folder: Path, run_id: str, rows: list[dict]) -> Ex
     if result.new or result.updated or not Manifest.path(folder).exists():
         manifest.save(folder)
     return result
+
+
+def folder_changed(run_dir: Path, run_id: str) -> Optional[dict]:
+    """D744 (R-95): the files this run saved into its project folder that were changed there since (a chat with the model, the owner's
+    own edit), by the manifest's sha256, as {"folder", "files"}; None when the run saved nothing, a later run saved there since, or
+    nothing changed. The run's page and "Open the site" show the run's own version, so the page can say the folder's copy differs."""
+    try:
+        folder = json.loads((Path(run_dir) / RECORD).read_text(encoding="utf-8")).get("folder")
+    except (OSError, ValueError, AttributeError):
+        return None
+    if not isinstance(folder, str) or not folder:
+        return None
+    manifest = Manifest.load(Path(folder))
+    if manifest.run_id != run_id:
+        return None
+    changed = sorted(rel for rel, sha in manifest.files.items() if (now := _sha(Path(folder) / rel)) is not None and now != sha)
+    return {"folder": folder, "files": changed} if changed else None
 
 
 def import_from_folder(folder: Path, run_dir: Path, *, rebase: bool) -> list[str]:

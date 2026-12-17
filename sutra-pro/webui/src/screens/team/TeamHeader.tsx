@@ -39,6 +39,13 @@ export function outputLink(s: TeamState, dept: string, run?: string): OutputLink
   return { label: 'Download', href: fileHref(dept, md, run), download: s.doc || s.docset.length > 0 }
 }
 
+/** D744 (R-95): "Open the site" shows the team's version; files changed in the project folder since (a chat with the model, the owner)
+ *  are only there, so the header says which and where. */
+export function folderChangedNote(c: { folder: string; files: string[] }): string {
+  const names = c.files.slice(0, 5).join(', ') + (c.files.length > 5 ? ` and ${c.files.length - 5} more` : '')
+  return `Changed in the project folder since the team's version: ${names}. Open the site shows the team's version; the changed copy is in ${c.folder}.`
+}
+
 /** The Decide for me switch. A click shows at once; the engine's answer then wins, and a refusal puts the old value back and says why. */
 function DecideSwitch({ deptId, value, disabled, onNote }: { deptId: string; value: boolean; disabled: boolean; onNote: (t: string) => void }): ReactElement {
   const [own, setOwn] = useState<boolean | null>(null)
@@ -200,6 +207,11 @@ export function TeamHeader({
           onNote={setNote}
           onReset={onReset}
         />
+        {out && !out.download && state.folderChanged && (
+          <p className="tb-note team-act-note" role="note">
+            {folderChangedNote(state.folderChanged)}
+          </p>
+        )}
         {note && (
           <p className="tb-note team-act-note" role="status">
             {note}

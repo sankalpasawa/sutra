@@ -125,6 +125,8 @@ export interface TeamState {
   decideForMe: boolean
   /** Seconds a live, running run has had nothing active (`quiet.seconds`, D611: nobody thinking, no part under way, no model call, nothing new published for the declared silent time, `config.silent_after_s`); null while anything is active. */
   quietS: number | null
+  /** D744 (R-95): files this run saved in the project folder that were changed there since (`folder_changed`), else null. */
+  folderChanged: { folder: string; files: string[] } | null
 }
 
 export function mapPart(raw: unknown): StudioPart | null {
@@ -217,6 +219,9 @@ export function mapTeamState(raw: unknown): TeamState {
       .sort((a, b) => a.since - b.since),
     total: num(r.total),
     decideForMe: r.decide_for_me === true,
+    folderChanged: isObj(r.folder_changed) && list(r.folder_changed.files).length > 0
+      ? { folder: str(r.folder_changed.folder), files: list(r.folder_changed.files).map(str).filter(Boolean) }
+      : null,
     quietS: isObj(r.quiet) && typeof r.quiet.seconds === 'number' && r.quiet.seconds >= 0 ? r.quiet.seconds : null, // the server sends `quiet` only while nothing is active: a number is the fact, and 0 is one (a sub-second silent time)
   }
 }
