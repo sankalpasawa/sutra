@@ -2196,6 +2196,18 @@ def target_ok(c):
     return True
 
 
+def check_refusal(c):
+    """P233 (D736): why code cannot run this check's target, in code's own words ("" when it has none to give), so the
+    model that wrote it is told what to change (run c61b: "wait 300" meant milliseconds, refused twice with no reason)."""
+    if c.get("type") == "behavior-steps" and isinstance(c.get("target"), list):
+        for s in c["target"]:
+            try:
+                j2_check.parse_step(s)
+            except ValueError as e:
+                return str(e)
+    return ""
+
+
 # P54 (D470): the types whose target is one string, so a list of exactly one string is read as that string
 ONE_TARGET = ("ids-unique", "heading-present", "section-not-empty", "file-exists", "grep-count", "element-count", "named-test", "tap-targets")
 
@@ -7012,7 +7024,7 @@ class J2Run:
                + (', "item_kinds": [{"item": int, "kind": str}] (one per item listed: the kind of work it is, one of '
                   + json.dumps(dict(kinds), ensure_ascii=False) + ')' if len(kinds) > 1 else "") + "}")
         allowed, known = set(types), {k for k, _ in kinds}
-        got, tags, why = {}, {}, ""
+        got, tags, why, bad = {}, {}, "", {}      # P233 (D736): bad, code's own reason per refused item
         for attempt in (1, 2):
             miss = [c for c in self._checks_missing() if c not in got]
             if not miss:
@@ -7038,14 +7050,16 @@ class J2Run:
                     k = fix[0] if len(fix) == 1 else k
                     if target_ok(k):
                         got[c] = k
+                    else:
+                        bad[c] = check_refusal(k)
             for x in r.get("item_kinds") if isinstance(r.get("item_kinds"), list) else []:
                 n = x.get("item") if isinstance(x, dict) else None
                 c = by_no.get(n) if type(n) is int else None
                 if c and isinstance(x.get("kind"), str) and x["kind"] in known:
                     tags[c] = x["kind"]
             left = [c for c in miss if c not in got]
-            why = "; ".join(f"item {self._no(c)} has no runnable check (one of {types}; " + ", ".join(
-                f"{t}: {TARGET_NEEDS[t]}" for t in types if t in TARGET_NEEDS) + ")" for c in left)
+            why = "; ".join(f"item {self._no(c)}: {bad[c]}" if bad.get(c) else f"item {self._no(c)} has no runnable check (one of {types}; " + ", ".join(
+                f"{t}: {TARGET_NEEDS[t]}" for t in types if t in TARGET_NEEDS) + ")" for c in left)      # P233 (D736)
             if left:
                 self._event("validator", "refused", f"item checks, attempt {attempt}: items {[self._no(c) for c in left]}")
         if tags:

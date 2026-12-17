@@ -5502,3 +5502,9 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Decided (P232): a building team is its type's `persona` in types.json (website: "Web Developer"), else "<type label> builder". A part no keyword names takes its role from the verb the planner named it with (Build, Make, Join: developer; Design, Style: designer; else writer). The reference rules read the document types only.
 - Left on purpose: row 28 (the document reader draws only what a document's own text says), row 29 (versions are the files code itself writes; a folder keeps no version copies), row 30 (preview file types are mechanics).
 - Test: tests/engine/test_hardcoding_h5_d735.py.
+
+## D736 — A refused item check is sent back with code's own reason (P233)
+- Date: 2026-12-17
+- Problem: R-87. In run comet-herderr (j2-20261217-052246-c61b), Adaptation wrote behaviour checks for items 4-6 with "wait 300" and "wait 400", meaning milliseconds. Code reads a wait in seconds, at most 3, and refused the checks. The refusal sent back only the list of check types, so the model repeated the mistake, and after two refusals the owner was asked how to check "the ship moves with the arrow keys".
+- Decided (P233): `check_refusal(check)` gives code's own reason a check's target cannot run (for behaviour steps, the step parser's message, e.g. "step 'wait 300': wait is at most 3 seconds"). The resend names that reason per item; an item with no reason of its own still gets the list of check types. Code does not guess units: the model is told and rewrites the check.
+- Test: tests/engine/test_refusal_reason_d736.py.

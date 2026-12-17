@@ -3410,5 +3410,10 @@
   "id": "D735",
   "label": "Map persona, Studio part role and reference rules follow the type (D735)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D736",
+  "label": "A refused item check is sent back with code's own reason (D736)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]
