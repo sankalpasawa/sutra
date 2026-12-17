@@ -146,8 +146,7 @@ def connector_config(data_dir: Path, *, environ: Optional[Mapping[str, str]] = N
     tool-enabled claude worker the same way; a value given in `fields` wins over the environment. Only the claude connector reads
     it, and never on Windows (`ClaudeConnector._worker_sandbox_on`): the field is carried there too, and changes nothing."""
     env = os.environ if environ is None else environ
-    sandbox = {"worker_sandbox": _flag_on(env.get(ENV_NAMES["worker_sandbox"])),
-               "claude_skills": _flag_on(env.get(ENV_NAMES["claude_skills"]))}      # D745
+    sandbox = {"worker_sandbox": _flag_on(env.get(ENV_NAMES["worker_sandbox"]))}
     if oslayer.IS_WINDOWS:
         # No folder discovery on Windows (the installer's PATH is used), but the file the owner chose in Settings is still theirs to keep: it is read
         # here exactly as on a Mac, or the choice the page confirmed ("Using that file.") would be forgotten at the next start.

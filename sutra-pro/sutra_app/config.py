@@ -39,7 +39,7 @@ ENV_NAMES = {
     "live_checkpoint_s": "SUTRA_LIVE_CHECKPOINT_S", "ask_v1": "SUTRA_ASK_V1",
     "nodes_v1": "SUTRA_NODES_V1", "nodes_lanes": "SUTRA_NODES_LANES", "nodes_reviewer": "SUTRA_NODES_REVIEWER", "nodes_slots": "SUTRA_NODES_SLOTS",
     "work_v1": "SUTRA_WORK_V1", "recipes_v1": "SUTRA_RECIPES_V1", "webui": "SUTRA_WEBUI", "vault_v1": "SUTRA_VAULT_V1",
-    "worker_sandbox": "SUTRA_WORKER_SANDBOX", "claude_skills": "SUTRA_CLAUDE_SKILLS",
+    "worker_sandbox": "SUTRA_WORKER_SANDBOX",
 }
 # The default caps of a project and its nodes (multi-agent nodes, D273): data, not code paths. A project row copies them into `caps_json` at plan time, so a later
 # change here never moves a project that is already running. Nothing reads them while SUTRA_NODES_V1 is off.

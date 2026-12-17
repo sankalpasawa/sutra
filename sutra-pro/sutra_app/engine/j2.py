@@ -5474,10 +5474,10 @@ class J2Run:
         board = j2_board.enabled() and json_reply and fn in FUNCTIONS and not answer_only
         if board and reply_format.rstrip().endswith("}") and '"board_question"' not in reply_format:
             reply_format = reply_format.rstrip()[:-1] + ", " + self.FN_BOARD_FMT + "}"
-        also = os.getenv("J2_ALSO") == "1" and json_reply and fn in FUNCTIONS and not answer_only and reply_format.rstrip().endswith("}")      # P242 (D747)
+        also = json_reply and fn in FUNCTIONS and not answer_only and reply_format.rstrip().endswith("}")      # P242 (D747)
         if also and '"also"' not in reply_format:
             reply_format = reply_format.rstrip()[:-1] + ", " + self.ALSO_FMT + "}"
-        choose = os.getenv("J2_EFFORT_CHOICE") == "1" and json_reply and fn in FUNCTIONS and not answer_only \
+        choose = json_reply and fn in FUNCTIONS and not answer_only \
             and reply_format.rstrip().endswith("}")      # P244 (D749)
         if choose and '"effort_next"' not in reply_format:
             reply_format = reply_format.rstrip()[:-1] + ", " + self.EFFORT_FMT + "}"
@@ -5558,13 +5558,13 @@ class J2Run:
             self._event(fn, "effort_next", f"{fn} asks for {reply['effort_next']} effort on its next turn")
         return reply
 
-    # P244 (D749, J2_EFFORT_CHOICE=1): a function's JSON turn runs at low effort. Its reply may ask for more (or less) on its next turn,
+    # P244 (D749): a function's JSON turn runs at low effort. Its reply may ask for more (or less) on its next turn,
     # as a person decides how hard to think about what comes next; the budget's gates still hold. One turn only, then the default again.
     EFFORTS = ("low", "medium", "high", "xhigh", "max")
     EFFORT_FMT = ('"effort_next": null|"low"|"medium"|"high"|"xhigh"|"max" (optional: how hard your NEXT turn should think; higher '
                   'thinks longer and costs more; null keeps the default, low)')
 
-    # P242 (D747, J2_ALSO=1): a function's reply has fields only for what its turn was expected to decide. What it decides beyond them
+    # P242 (D747): a function's reply has fields only for what its turn was expected to decide. What it decides beyond them
     # (runs/j2-20261217-100746-f501: Identity told Adaptation it would add items 18 to 20 to the checklist, in a reply with no field for
     # that, so nothing happened and every fix that named them was refused) goes in "also", to the function that can act on it. Code hands
     # it to that function's next turns until its reply names the id in also_done; the run's end says which were never acted on.
@@ -14743,10 +14743,10 @@ class J2Run:
                  + ITEM_STATUS_FMT + ', "next": "Coordination"}')      # P30 (D433)
 
     def _tools_fmt(self):
-        """P243 (D748): a tools builder's format, with the board's question field when the board is on (J2_BOARD=1), as a page or document
-        builder's already has: a builder that needs a fact another workflow, a function or the Requester knows asks instead of guessing
-        (a question for the Requester goes to Identity, _ask_board). Board off: TOOLS_FMT as it is."""
-        return self.TOOLS_FMT[:-1] + ", " + self.BOARD_FMT.rstrip(", ") + "}" if j2_board.enabled() else self.TOOLS_FMT
+        """P243 (D748): a tools builder's format, with the board's question field, as a page or document builder's has with the board on: a
+        builder that needs a fact another workflow, a function or the Requester knows asks instead of guessing (a question for the Requester
+        goes to Identity, _ask_board). On whether or not the board is (J2_BOARD only decides whether the board is saved and the functions ask)."""
+        return self.TOOLS_FMT[:-1] + ", " + self.BOARD_FMT.rstrip(", ") + "}"
 
     def _general(self):
         """True when builders work with tools (the general path); a provider that can't give tools keeps the old one, but for the documents
@@ -14928,7 +14928,7 @@ class J2Run:
         rest = len(prefix) + (rests["audit"] if "audit" in rests else next(reversed(rests.values()), 0))
         text = self._audit_text(doc, crit, rest)
         tools = self._audit_tools() if self.__dict__.pop("audit_reads", False) else None      # P175 (D655)
-        if os.getenv("J2_AUDIT_SHELL") == "1" and (shell := self._audit_shell()):      # P241 (D746): Audit may run commands, on a copy of the output
+        if shell := self._audit_shell():      # P241 (D746): Audit may run commands, on a copy of the output
             tools, text = shell, text + self.AUDIT_SHELL_NOTE.format(copy=shell["cwd"])
         return self.call("audit", fmt, prefix + text, mock, max_tokens=1600, tools=tools)      # P58 (D476)
 
@@ -14938,7 +14938,7 @@ class J2Run:
                         "in read what you ran. What you change in the copy is thrown away; the build itself never changes.")
 
     def _audit_shell(self):
-        """P241 (D746, J2_AUDIT_SHELL=1): Audit's tools with Bash, in a fresh copy of the output folder (and of the last dry run's folder), so
+        """P241 (D746): Audit's tools with Bash, in a fresh copy of the output folder (and of the last dry run's folder), so
         it can run the work and judge what it saw, as normal Claude would, without changing the build: the copy is remade for every Audit
         call and its changes are never read back. The sandbox and the limits are a builder's (_audit_tools). None when Audit has no tools
         or there is no output folder."""
@@ -15235,7 +15235,7 @@ class J2Run:
                 except RuntimeError as e:      # stopped at the time or cost limit, or the CLI failed
                     evidence = f"- your last call was stopped before it finished: {e}"
                     continue
-                if j2_board.enabled() and isinstance(r, dict) and isinstance(r.get("question"), dict) and r["question"].get("to"):      # P243 (D748)
+                if isinstance(r, dict) and isinstance(r.get("question"), dict) and r["question"].get("to"):      # P243 (D748)
                     entry = self._ask_board(w, r["question"], attempt)
                     if entry and entry["status"] == "answered":      # its next attempts carry the answer
                         task0 += f"\nTHE ANSWER TO YOUR QUESTION {entry['id']} ({entry['answered_by']}): {entry['answer']}"

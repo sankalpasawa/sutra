@@ -16551,11 +16551,11 @@ P240_EDITS = (      # D743: the Requester's mid-run changes join the checklist b
 # END P240_EDITS
 
 # BEGIN P241_EDITS
-P241_EDITS = (      # D746: with J2_AUDIT_SHELL=1 Audit gets Bash in a copy of the output folder (harness item 3)
+P241_EDITS = (      # D746: Audit gets Bash in a copy of the output folder (harness item 3)
     Over('P241', 'j2.py', r'''        tools = self._audit_tools() if self.__dict__.pop("audit_reads", False) else None      # P175 (D655)
         return self.call("audit", fmt, prefix + text, mock, max_tokens=1600, tools=tools)      # P58 (D476)''',
          r'''        tools = self._audit_tools() if self.__dict__.pop("audit_reads", False) else None      # P175 (D655)
-        if os.getenv("J2_AUDIT_SHELL") == "1" and (shell := self._audit_shell()):      # P241 (D746): Audit may run commands, on a copy of the output
+        if shell := self._audit_shell():      # P241 (D746): Audit may run commands, on a copy of the output
             tools, text = shell, text + self.AUDIT_SHELL_NOTE.format(copy=shell["cwd"])
         return self.call("audit", fmt, prefix + text, mock, max_tokens=1600, tools=tools)      # P58 (D476)
 
@@ -16565,7 +16565,7 @@ P241_EDITS = (      # D746: with J2_AUDIT_SHELL=1 Audit gets Bash in a copy of t
                         "in read what you ran. What you change in the copy is thrown away; the build itself never changes.")
 
     def _audit_shell(self):
-        """P241 (D746, J2_AUDIT_SHELL=1): Audit's tools with Bash, in a fresh copy of the output folder (and of the last dry run's folder), so
+        """P241 (D746): Audit's tools with Bash, in a fresh copy of the output folder (and of the last dry run's folder), so
         it can run the work and judge what it saw, as normal Claude would, without changing the build: the copy is remade for every Audit
         call and its changes are never read back. The sandbox and the limits are a builder's (_audit_tools). None when Audit has no tools
         or there is no output folder."""
@@ -16585,12 +16585,12 @@ P241_EDITS = (      # D746: with J2_AUDIT_SHELL=1 Audit gets Bash in a copy of t
 # END P241_EDITS
 
 # BEGIN P242_EDITS
-P242_EDITS = (      # D747: with J2_ALSO=1 a function's reply may hand another function something to act on (harness item 8)
+P242_EDITS = (      # D747: a function's reply may hand another function something to act on (harness item 8)
     Over('P242', 'j2.py', r'''        if board and reply_format.rstrip().endswith("}") and '"board_question"' not in reply_format:
             reply_format = reply_format.rstrip()[:-1] + ", " + self.FN_BOARD_FMT + "}"''',
          r'''        if board and reply_format.rstrip().endswith("}") and '"board_question"' not in reply_format:
             reply_format = reply_format.rstrip()[:-1] + ", " + self.FN_BOARD_FMT + "}"
-        also = os.getenv("J2_ALSO") == "1" and json_reply and fn in FUNCTIONS and not answer_only and reply_format.rstrip().endswith("}")      # P242 (D747)
+        also = json_reply and fn in FUNCTIONS and not answer_only and reply_format.rstrip().endswith("}")      # P242 (D747)
         if also and '"also"' not in reply_format:
             reply_format = reply_format.rstrip()[:-1] + ", " + self.ALSO_FMT + "}"'''),
     Over('P242', 'j2.py', r'''            + (self._board_context() if board else "") \
@@ -16606,7 +16606,7 @@ P242_EDITS = (      # D747: with J2_ALSO=1 a function's reply may hand another f
             self._also_turn(fn, reply)
         return reply
 
-    # P242 (D747, J2_ALSO=1): a function's reply has fields only for what its turn was expected to decide. What it decides beyond them
+    # P242 (D747): a function's reply has fields only for what its turn was expected to decide. What it decides beyond them
     # (runs/j2-20261217-100746-f501: Identity told Adaptation it would add items 18 to 20 to the checklist, in a reply with no field for
     # that, so nothing happened and every fix that named them was refused) goes in "also", to the function that can act on it. Code hands
     # it to that function's next turns until its reply names the id in also_done; the run's end says which were never acted on.
@@ -16658,33 +16658,33 @@ P242_EDITS = (      # D747: with J2_ALSO=1 a function's reply may hand another f
 # END P242_EDITS
 
 # BEGIN P243_EDITS
-P243_EDITS = (      # D748: with the board on, a tools builder may ask a question too (harness item 10)
+P243_EDITS = (      # D748: a tools builder may ask a question too (harness item 10)
     Over('P243', 'j2.py', r'''(yield from self._builder_call(fn, self.TOOLS_FMT, task,''',
          r'''(yield from self._builder_call(fn, self._tools_fmt(), task,''', supersedes=('P146',)),
     Over('P243', 'j2.py', r'''                if isinstance(r, dict) and r.get("blocked") is True:      # P107 (D594)''',
-         r'''                if j2_board.enabled() and isinstance(r, dict) and isinstance(r.get("question"), dict) and r["question"].get("to"):      # P243 (D748)
+         r'''                if isinstance(r, dict) and isinstance(r.get("question"), dict) and r["question"].get("to"):      # P243 (D748)
                     entry = self._ask_board(w, r["question"], attempt)
                     if entry and entry["status"] == "answered":      # its next attempts carry the answer
                         task0 += f"\nTHE ANSWER TO YOUR QUESTION {entry['id']} ({entry['answered_by']}): {entry['answer']}"
                 if isinstance(r, dict) and r.get("blocked") is True:      # P107 (D594)'''),
     Over('P243', 'j2.py', r'''    def _general(self):''',
          r'''    def _tools_fmt(self):
-        """P243 (D748): a tools builder's format, with the board's question field when the board is on (J2_BOARD=1), as a page or document
-        builder's already has: a builder that needs a fact another workflow, a function or the Requester knows asks instead of guessing
-        (a question for the Requester goes to Identity, _ask_board). Board off: TOOLS_FMT as it is."""
-        return self.TOOLS_FMT[:-1] + ", " + self.BOARD_FMT.rstrip(", ") + "}" if j2_board.enabled() else self.TOOLS_FMT
+        """P243 (D748): a tools builder's format, with the board's question field, as a page or document builder's has with the board on: a
+        builder that needs a fact another workflow, a function or the Requester knows asks instead of guessing (a question for the Requester
+        goes to Identity, _ask_board). On whether or not the board is (J2_BOARD only decides whether the board is saved and the functions ask)."""
+        return self.TOOLS_FMT[:-1] + ", " + self.BOARD_FMT.rstrip(", ") + "}"
 
     def _general(self):'''),
 )
 # END P243_EDITS
 
 # BEGIN P244_EDITS
-P244_EDITS = (      # D749: with J2_EFFORT_CHOICE=1 a function may ask for more effort on its next turn (harness item 11)
+P244_EDITS = (      # D749: a function may ask for more effort on its next turn (harness item 11)
     Over('P244', 'j2.py', r'''        if also and '"also"' not in reply_format:
             reply_format = reply_format.rstrip()[:-1] + ", " + self.ALSO_FMT + "}"''',
          r'''        if also and '"also"' not in reply_format:
             reply_format = reply_format.rstrip()[:-1] + ", " + self.ALSO_FMT + "}"
-        choose = os.getenv("J2_EFFORT_CHOICE") == "1" and json_reply and fn in FUNCTIONS and not answer_only \
+        choose = json_reply and fn in FUNCTIONS and not answer_only \
             and reply_format.rstrip().endswith("}")      # P244 (D749)
         if choose and '"effort_next"' not in reply_format:
             reply_format = reply_format.rstrip()[:-1] + ", " + self.EFFORT_FMT + "}"'''),
@@ -16701,7 +16701,7 @@ P244_EDITS = (      # D749: with J2_EFFORT_CHOICE=1 a function may ask for more 
             self._event(fn, "effort_next", f"{fn} asks for {reply['effort_next']} effort on its next turn")
         return reply
 
-    # P244 (D749, J2_EFFORT_CHOICE=1): a function's JSON turn runs at low effort. Its reply may ask for more (or less) on its next turn,
+    # P244 (D749): a function's JSON turn runs at low effort. Its reply may ask for more (or less) on its next turn,
     # as a person decides how hard to think about what comes next; the budget's gates still hold. One turn only, then the default again.
     EFFORTS = ("low", "medium", "high", "xhigh", "max")
     EFFORT_FMT = ('"effort_next": null|"low"|"medium"|"high"|"xhigh"|"max" (optional: how hard your NEXT turn should think; higher '
@@ -17479,10 +17479,10 @@ PATCH_NOTES = {
     "P162": "(D641) a real run and its dry run get their own time limit, `real_run_timeout(rr)`: the plan's `real_run.timeout` (seconds), else J2_REAL_RUN_TIMEOUT, else 3600; no longer the AI call's `builder_timeout()` (600). The planner is told (REAL_RUN_TIME_RULE)",
     "P161": "(D640) a real run's `folder` may be the team's working folder (J2_WORK_FOLDER) or a new folder inside it: `real_run_problems` no longer refuses it as not an existing folder, `make_work_folder` makes it, empty, before the real run and the dry run, the planner's rules name the folder (`work_folder_rule`), and a refusal names it too (`work_folder_hint`)",
     "P160": "(D637) `sandbox_settings`, the sandbox of a test rerun, sets `network.allowLocalBinding: true`: a test may open a server on this computer (a stand-in for the service the built client calls, on 127.0.0.1). `allowedDomains` stays empty, so the network beyond this computer stays closed",
-    "P244": "(D749) With J2_EFFORT_CHOICE=1 a function's reply may carry effort_next, the effort of its next turn (one turn, then low again), instead of every JSON turn running at low.",
-    "P243": "(D748) With J2_BOARD=1 a tools builder's format gets the board's question field (_tools_fmt), as a page or document builder's has; an answered question is added to its next attempts' task.",
-    "P242": "(D747) With J2_ALSO=1 every function's reply may carry also: [{to, do}], what it decided that another function (or itself later) must act on; code hands each to that function's next turns until its also_done names it, and the run's end says which were never acted on.",
-    "P241": "(D746) With J2_AUDIT_SHELL=1 Audit gets Bash besides its read tools, in a fresh copy of the output folder (_audit_shell), so it can run the work and judge what it saw without changing the build.",
+    "P244": "(D749) A function's reply may carry effort_next, the effort of its next turn (one turn, then low again), instead of every JSON turn running at low.",
+    "P243": "(D748) A tools builder's format gets the board's question field (_tools_fmt), as a page or document builder's has; an answered question is added to its next attempts' task.",
+    "P242": "(D747) Every function's reply may carry also: [{to, do}], what it decided that another function (or itself later) must act on; code hands each to that function's next turns until its also_done names it, and the run's end says which were never acted on.",
+    "P241": "(D746) Audit gets Bash besides its read tools, in a fresh copy of the output folder (_audit_shell), so it can run the work and judge what it saw without changing the build.",
     "P240": "(D743) What the Requester asked during the run goes through J2.a (_aside_intake) before a fix round, not only at the end, so a fix that names it is not refused for being off the checklist.",
     "P239": "(D742) J2's own writes during a wave round (a chat reply, a record) are kept in own_writes, which no builder call resets, and are never counted as a builder's write outside its folder.",
     "P238": "(D741) check_refusal names every broken step of a behaviour check, not only the first.",

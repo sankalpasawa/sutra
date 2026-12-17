@@ -614,7 +614,7 @@ class ClaudeConnector(ModelConnector):
         return [*deny_read_paths(self.cfg.data_dir, default_env_file()), str(self.cfg.resolved_work_root())]
 
     def _library_plugin(self, cleanup: list[str]) -> str:
-        """D745 (SUTRA_CLAUDE_SKILLS): the workflow library's skills as a plugin folder for `--plugin-dir`, so a tools call loads one when it needs it
+        """D745: the workflow library's skills as a plugin folder for `--plugin-dir`, so a tools call loads one when it needs it
         (Claude's Skill tool) instead of only the ones Adaptation named being pasted into its brief. Made fresh for each call in a private folder under
         the work root, which the call's own commands cannot read or change (`_withheld`). Only what `wf_skills_read.handout` hands out (no dropped skill,
         no text that is not the recorded one); never the owner's own skills or plugins, which `--setting-sources ""` still leaves out. "" with no skill."""
@@ -652,7 +652,7 @@ class ClaudeConnector(ModelConnector):
             grant = plan.run_tools
             if grant is not None:            # J2's builder tools (D245): only the grant's tools and rules, in its folder (J2 llm._ask_claude_cli)
                 offered = list(grant.tools)
-            plugin = self._library_plugin(cleanup) if grant is not None and self.cfg.claude_skills else ""      # D745
+            plugin = self._library_plugin(cleanup) if grant is not None else ""      # D745
             if plugin:
                 offered.append("Skill")
             argv += ["--tools", ",".join(offered), "--strict-mcp-config"] + ([] if plugin else ["--disable-slash-commands"]) + ["--setting-sources", ""]

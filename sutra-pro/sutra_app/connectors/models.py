@@ -283,7 +283,6 @@ class ConnectorConfig(M):
     python: str = sys.executable
     extra_env: dict[str, str] = {}
     claude_desktop: bool = False
-    claude_skills: bool = False        # D745: SUTRA_CLAUDE_SKILLS, a tools call (a builder, Audit, Adaptation) may load the workflow library's skills (`ClaudeConnector._library_plugin`). Set by `discover.connector_config`
     worker_sandbox: bool = False       # D587: SUTRA_WORKER_SANDBOX, a claude spawn that is offered the owner's folder's tools gets the OS-sandbox `--settings` (macOS/Linux only). Set by `discover.connector_config` from the environment
 
     @field_validator("extra_env")
