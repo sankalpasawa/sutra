@@ -5,13 +5,15 @@ keyword names takes its role from its verb, and the rules read document types on
 from test_engine_patches import fresh_j2
 
 
-def test_the_studio_reads_the_planners_verb(tmp_path):
+def test_the_studio_reads_the_planners_role_never_the_name(tmp_path):      # D738 (P235) replaced P232's verb list
     with fresh_j2(tmp_path / "j2", J2_TYPES_DIR=tmp_path / "types") as j2:
-        k = j2.j2_studio.kind_of
-        assert k("Build game core logic", "site") == "developer"
-        assert k("Design screens and controls spec", "site") == "designer"
-        assert k("Write HANDOFF guide", "site") == "writer"
-        assert k("Build hero section", "site") == "designer"      # a keyword still wins: website's parts are as before
+        k, st = j2.j2_studio.kind_of, j2.j2_studio
+        assert k({"name": "Write HANDOFF guide", "role": "developer"}, "site") == "developer"      # the planner's role, whatever the name says
+        assert k({"name": "Build hero section", "role": "designer"}, "site") == "designer"
+        assert k({"name": "Build game core logic"}, "site") == "writer"      # no role: no guess from the name
+        assert k({"name": "x"}, "hld") == "designer" and k({"name": "x", "role": "nonsense"}, "site") == "writer"
+        assert not any(hasattr(st, n) for n in ("DEVELOPER", "DESIGNER", "VERB_KIND"))
+        assert '"role": "writer"|"designer"|"developer"' in j2.J2Run.WF_FMT
 
 
 def test_a_building_teams_persona_is_its_types(tmp_path):

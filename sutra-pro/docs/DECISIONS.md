@@ -5514,3 +5514,9 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Problem: R-88. In run comet-herderr (j2-20261217-052246-c61b), Adaptation gave items 7, 8, 9, 10, 14, 19 and 22 counts in game.js ("file": "game.js"), as its prompt allows (P221, D722). Code stored Adaptation's checks with only type, target and expect, so the counts looked in index.html. The game, built in game.js as the owner asked, was blocked on all seven, though Audit found each one in game.js. Identity ruled the checks should search game.js but had no way to change them, and the run stopped on a safety limit at $13.17 of $20.
 - Decided (P234): Adaptation's item checks keep "file" and "markup", the same keys Identity's checks keep (P221, P224).
 - Test: tests/engine/test_adaptation_check_file_d737.py.
+
+## D738 — A Studio part's role is the planner's, never guessed from its name (P235)
+- Date: 2026-12-17
+- Problem: R-89. The owner's rule is that nothing is hard-coded. The Studio guessed each part's role (writer, designer, developer) from word lists: a regex of web words (form, nav, hero, carousel…) and P232's (D735) verb list (build, make, design…). A part's role was code's guess from English words.
+- Decided (P235): the workflow format asks the planner for each workflow's "role" (writer, designer or developer: the words, the look, or what works), and code records it on the workflow. The Studio shows that role. Without one (an older run), a document part keeps its type's role, else Writer. The word lists and P232's verb list are removed.
+- Test: tests/engine/test_hardcoding_h5_d735.py (rewritten); goldens re-recorded (Adaptation's prompt hash, 29 more input tokens).

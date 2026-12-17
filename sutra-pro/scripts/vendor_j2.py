@@ -16371,6 +16371,45 @@ P234_EDITS = (      # D737: Adaptation's item checks keep the file a count looks
 )
 # END P234_EDITS
 
+# BEGIN P235_EDITS
+P235_EDITS = (      # D738: a Studio part's role is the planner's, never guessed from its name (R-89)
+    Over('P235', 'j2.py', r'''    WF_FMT = ('[{"id": str, "name": str, "kind": "build"|"audit", "needs_real_data": bool,''',
+         r'''    WF_FMT = ('[{"id": str, "name": str, "kind": "build"|"audit", "role": "writer"|"designer"|"developer" (who on the team makes it: the words, the look, or what works; P235, D738), "needs_real_data": bool,''', supersedes=('P89', 'P126',)),
+    Over('P235', 'j2.py', r'''                  "status": "registered", "cycle": self.cycle, "kind": w.get("kind")}''',
+         r'''                  "status": "registered", "cycle": self.cycle, "kind": w.get("kind"),
+                  **({"role": w["role"]} if w.get("role") in ("writer", "designer", "developer") else {})}      # P235 (D738): the planner's own''', supersedes=('P153',)),
+    Over('P235', 'j2_studio.py', r'''# A part's kind from its name: something that works (a form, a button, a script) is a developer's, the look a designer's, the rest words.
+DEVELOPER = re.compile(r"form|calculat|filter|search|countdown|timer|toggle|sticky|\bnav|navigation|button|order|booking|\bbook\b|cart|"
+                       r"checkout|\bmap\b|script|interactive|slider|carousel|accordion|send|email|subscribe|shell|responsive|loyalty card|"
+                       r"tabs?\b|code|api|data|integration|automation", re.I)
+DESIGNER = re.compile(r"style|styling|layout|\blook|design|hero|gallery|photo|image|visual|theme|colou?r|contrast|banner|logo|portfolio|"
+                      r"lookbook|diagram", re.I)
+''',
+         r'''# P235 (D738): a part's kind is the role the planner gave it (kind_of), never read from its name
+'''),
+    Over('P235', 'j2_studio.py', r'''# P232 (D735): a part no keyword names takes its kind from the verb the planner named it with ("Build game core logic")
+VERB_KIND = {"build": "developer", "code": "developer", "implement": "developer", "make": "developer", "join": "developer",
+             "wire": "developer", "fix": "developer", "design": "designer", "style": "designer"}
+''',
+         r'''# P235 (D738): P232's verb list is gone with the keyword lists
+''', supersedes=('P232',)),
+    Over('P235', 'j2_studio.py', r'''def kind_of(name, doc):
+    """writer, designer or developer: a document by its type, else the part's name."""
+    if doc in DOC_KIND:
+        return DOC_KIND[doc]
+    return ("developer" if DEVELOPER.search(str(name or "")) else "designer" if DESIGNER.search(str(name or ""))
+            else VERB_KIND.get(str(name or "").split(" ", 1)[0].lower(), "writer"))      # P232 (D735)''',
+         r'''def kind_of(w, doc):
+    """writer, designer or developer: the role the planner gave the part (P235, D738), else a document's by its type, else writer.
+    Never guessed from the part's name."""
+    if (w or {}).get("role") in KIND_PERSON:
+        return w["role"]
+    return DOC_KIND.get(doc, "writer")''', supersedes=('P232',)),
+    Over('P235', 'j2_studio.py', r'''        kind = kind_of(base.get("name"), doc)''',
+         r'''        kind = kind_of(base, doc)      # P235 (D738)'''),
+)
+# END P235_EDITS
+
 TEMPLATE_EDITS = (      # D628: Adaptation writes a template for every workflow; code lints it and the judge asks TP1 and TP2 (P152)
     Over("P152", "j2_realization.py", r'''from . import j2_types
 from . import llm
@@ -17096,7 +17135,7 @@ P196_EDITS = (      # D683: "opened this run" cannot run when the builders were 
 # END P196_EDITS
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
     "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",
@@ -17141,6 +17180,7 @@ PATCH_NOTES = {
     "P162": "(D641) a real run and its dry run get their own time limit, `real_run_timeout(rr)`: the plan's `real_run.timeout` (seconds), else J2_REAL_RUN_TIMEOUT, else 3600; no longer the AI call's `builder_timeout()` (600). The planner is told (REAL_RUN_TIME_RULE)",
     "P161": "(D640) a real run's `folder` may be the team's working folder (J2_WORK_FOLDER) or a new folder inside it: `real_run_problems` no longer refuses it as not an existing folder, `make_work_folder` makes it, empty, before the real run and the dry run, the planner's rules name the folder (`work_folder_rule`), and a refusal names it too (`work_folder_hint`)",
     "P160": "(D637) `sandbox_settings`, the sandbox of a test rerun, sets `network.allowLocalBinding: true`: a test may open a server on this computer (a stand-in for the service the built client calls, on 127.0.0.1). `allowedDomains` stays empty, so the network beyond this computer stays closed",
+    "P235": "(D738) the planner gives each workflow a role (writer, designer, developer) and the Studio shows it; the keyword lists and P232's verb list are gone.",
     "P234": "(D737) Adaptation's item checks keep a count's file and markup keys, as Identity's do (P221, P224).",
     "P233": "(D736) a refused item check is sent back to Adaptation with code's own reason (e.g. a wait is at most 3 seconds), not only the list of check types.",
     "P232": "(D735) a building team on the Map is its type's persona (website: Web Developer), else <type> builder; a Studio part no keyword names takes its kind from its verb; the reference rules read document types only.",

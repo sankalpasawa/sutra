@@ -3420,5 +3420,10 @@
   "id": "D737",
   "label": "Adaptation's item checks keep the file a count looks in (D737)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D738",
+  "label": "A Studio part's role is the planner's, never guessed from its name (D738)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

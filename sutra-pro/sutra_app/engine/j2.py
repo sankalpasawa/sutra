@@ -9889,7 +9889,7 @@ class J2Run:
         self._handoff("adaptation", kind="propose", new_cycle=True, why=f"Nothing was registered last cycle ({why}).")
 
     # ------------------------------------------------------------------ J2.b / J2.c: Adaptation <-> Priority
-    WF_FMT = ('[{"id": str, "name": str, "kind": "build"|"audit", "needs_real_data": bool, "goal_gap": str, "expected_outcome": str, '      # P126 (D603)
+    WF_FMT = ('[{"id": str, "name": str, "kind": "build"|"audit", "role": "writer"|"designer"|"developer" (who on the team makes it: the words, the look, or what works; P235, D738), "needs_real_data": bool, "goal_gap": str, "expected_outcome": str, '      # P126 (D603)
               '"outputs": [str], "completion_check": str, '
               '"check": "code"|"judge" (code: a test that code runs decides pass or fail, so one of its atoms has a verification '
               'of type test-passed, named-test or behavior-steps, or an expected_output of kind test or behavior; judge: only '
@@ -12876,7 +12876,8 @@ class J2Run:
                   "purpose": cap_item(w.get("purpose") or w.get("goal_gap", ""), PURPOSE_MAX), "cost": c, "estimate": w.get("estimate", wf_cost(w)),
                   "envelope": env, "charged": True, "calls_used": 0, "retries_used": 0, "outputs": w.get("outputs"),
                   "completion_check": w.get("completion_check", ""), "dependencies": w.get("dependencies") or [],
-                  "status": "registered", "cycle": self.cycle, "kind": w.get("kind")}
+                  "status": "registered", "cycle": self.cycle, "kind": w.get("kind"),
+                  **({"role": w["role"]} if w.get("role") in ("writer", "designer", "developer") else {})}      # P235 (D738): the planner's own
             if w.get("after_real_run") is True:      # P153 (D630): built only after the planned real runs have run
                 wf["after_real_run"] = True
             if self.folder and isinstance(wf["outputs"], list):      # a folder's files, recorded from the run folder
