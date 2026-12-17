@@ -3440,5 +3440,10 @@
   "id": "D741",
   "label": "A refused steps check names every broken step (D741)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D742",
+  "label": "A wave never blames its builders for J2's own writes during the round (D742)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

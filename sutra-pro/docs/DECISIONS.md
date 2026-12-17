@@ -5538,3 +5538,9 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Problem: R-92. In beta run orchard-drift (j2-20261217-083143-1551), Adaptation's checks for items 15 and 17 had two broken steps each ("wait 200" and "expect-number #score" with no value). D736's refusal named only the first; the model fixed the wait, kept the other, and after two refusals the owner was asked how to check that a score is shown.
 - Decided (P238): check_refusal names every broken step of a behaviour check, joined by "; ".
 - Test: tests/engine/test_refusal_reason_d736.py (test_every_broken_step_is_named_not_only_the_first).
+
+## D742 — A wave never blames its builders for J2's own writes during the round (P239)
+- Date: 2026-12-17
+- Problem: R-93. In beta run field-notes (j2-20261217-092840-2d72), W-1, W-2 and W-3 built together as one wave. The Requester sent a change mid-wave; Identity's reply wrote chat.jsonl. The wave's attribution counted chat.jsonl as a change outside the builders' folder and, since no builder's tool call named it, blamed it on all three: every builder failed ("changed files outside its folder: chat.jsonl") and the run stopped on a safety limit before any page was built. The single-builder path excludes J2's own writes (self.wrote), but in a wave each builder's call resets self.wrote, so J2's write was lost.
+- Decided (P239): J2's own writes (chat, saved records, workflow_artifacts.jsonl) are also kept in own_writes, which only the wave round's start resets; the round's attribution leaves them out, unless a builder's own tool call names the file. A change no one recorded is still blamed as before.
+- Test: tests/engine/test_wave_own_writes_d742.py.

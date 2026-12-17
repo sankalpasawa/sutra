@@ -5256,6 +5256,7 @@ class J2Run:
         self.chat.append(m)
         os.makedirs(self.dir, exist_ok=True)
         self.wrote.add("chat.jsonl")
+        self.__dict__.setdefault("own_writes", set()).add("chat.jsonl")      # P239 (D742)
         with open(os.path.join(self.dir, "chat.jsonl"), "a", encoding="utf-8") as f:
             if m["id"] == 1:   # first line of the file: which mode and model produced this run
                 f.write(json.dumps({"meta": True, "run": self.run_id, "output": self.output, "j2_fixes": int(self.fixes),
@@ -5280,6 +5281,7 @@ class J2Run:
         if name == "workflows.json" and self.past_workflows:
             data = self.past_workflows + data
         self.wrote.add(os.path.normpath(name))      # J2's own write, never a builder's (_tool_record)
+        self.__dict__.setdefault("own_writes", set()).add(os.path.normpath(name))      # P239 (D742)
         os.makedirs(self.dir, exist_ok=True)
         path = os.path.join(self.dir, name)
         if name == "summary.json":      # P51 (D467): two threads write it (the run's and the reviewer's) and others read it meanwhile
@@ -7464,6 +7466,7 @@ class J2Run:
                 with open(os.path.join(self.dir, "workflow_artifacts.jsonl"), "a", encoding="utf-8") as fh:
                     fh.write(json.dumps(line, ensure_ascii=False) + "\n")
                 self.wrote.add("workflow_artifacts.jsonl")
+                self.__dict__.setdefault("own_writes", set()).add("workflow_artifacts.jsonl")      # P239 (D742)
                 self._store_artifact(line, path, w)
             except Exception as e:  # noqa: BLE001  the record never stops a run
                 self._event("system", "artifact_record", f"{rel}: {type(e).__name__}: {e}")
@@ -14023,6 +14026,7 @@ class J2Run:
                 rnd += 1
                 self.wave_live = {"wave": no, "round": rnd, "members": ids, "running": [m["id"] for m in together]}
                 self.thinking = together[0]["id"]
+                self.own_writes = set()      # P239 (D742): J2's own writes during this round (a chat reply to the Requester, a record)
                 before = file_states(self.dir)
                 results = self._wave_calls(together)
                 shutil.rmtree(os.path.join(self._out_dir(), ".claude"), ignore_errors=True)      # P34 (D437), once, with no call running
@@ -14156,7 +14160,8 @@ class J2Run:
         said = json.dumps([c.get("input") for r in results.values() for c in r["meta"].get("tool_calls") or [] if isinstance(c, dict)],
                           ensure_ascii=False)
         host = lambda k: (lambda t: t in HOST_FILES and t not in said and os.path.join(self.dir, t) not in said)(temp_target(k) or k)
-        changed = sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k) and not host(k))
+        own = lambda k: os.path.normpath(k) in getattr(self, "own_writes", set()) and k not in said      # P239 (D742, R-93): J2's, as _tool_record's self.wrote
+        changed = sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k) and not host(k) and not own(k))
         mem = [{"id": m["id"], "writes": self._wave_outputs(m["w"]),      # every member's outputs stay claimed until the wave ends
                 "wrote": j2_waves.tool_paths(results[m["id"]]["meta"].get("tool_calls"), root=self.dir, cwd=cwd) if m["id"] in results else set()}
                for m in self.wave_members]
