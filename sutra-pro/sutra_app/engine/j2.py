@@ -15450,6 +15450,9 @@ class J2Run:
                 continue
             if res.get("pass") is True:
                 continue
+            if res.get("pass") is False and not (rec and not good) and chk and chk.get("type") not in ("real-run", "render-check") and \
+                    self._rewrite_check(row, chk, res, built, mech):      # P237 (D740): question the check, not the work
+                continue
             ran = res.get("pass") is not None      # P59 (D477): None is a check that did not run, with its cause (check_error without one)
             if not ran:
                 mech.setdefault("not_run", {})[row["id"]] = res.get("not_run") or {"cause": "check_error"}
@@ -15457,6 +15460,44 @@ class J2Run:
                           "note": f"Code {'ran' if ran else 'could not run'} this item's check ({(chk or {}).get('type', 'none')}): {res['evidence']}. "
                                   f"(Audit's own note: {row.get('note') or 'none'})"}
             self._event("validator", "item_check", f"{row['id']} item {row['item']}: {res['evidence']}")
+
+    def _rewrite_check(self, row, chk, res, built, mech):
+        """P237 (D740): Audit passed this item with evidence and code's check of it failed, so the check may be wrong rather than the
+        work (runs c61b and f57e: a count in the wrong file, a step that read a canvas's text; both ended on a safety limit with the work
+        complete). Audit, which read the build, gets one turn per item per run to give a check that tests what the item says; it
+        replaces the old one only if code runs it on this build, unchanged, and it passes. Code's result, never Audit's word, decides.
+        None when there is no replacement or it fails too: the item stays blocked, as before."""
+        g, c = self.goal, row["criterion"]
+        tried = g.setdefault("checks_rewritten", [])
+        if c in tried:
+            return None
+        tried.append(c)
+        types = [t for t in self._open_check_types() if t not in ("real-run", "render-check")]
+        fmt = ('{"say": str, "check": {"type": one of ' + json.dumps(types) + ', "target": str|[str]|null, "expect": any|null, '
+               '"file": str|null, "markup": bool|null} or null (null: the old check is right and the work is missing)'
+               + self._target_rules() + '}')
+        task = (f"{j2_realization.charter_block(g)}\n\nItem {self._no(c)}: {c}\nIts check: {json.dumps(chk, ensure_ascii=False)}\n"
+                f"Code ran it on the current build: {res.get('evidence')}\nYou passed the item: {row.get('note') or 'no note'}\n\n"
+                "You and code's check disagree. If the check does not test what the item says (a wrong file, element, step or count), "
+                "give one that does: code runs it on this build as it is, nothing is rebuilt, and it replaces the old check only if it "
+                "passes. If the old check is right and the work is missing, give null.")
+        r = self.call("audit", fmt, task, lambda: json.dumps({"say": "The check is right.", "check": None}))
+        new = r.get("check") if isinstance(r, dict) and isinstance(r.get("check"), dict) else None
+        if not new or new.get("type") not in types:
+            return None
+        new = {k: new[k] for k in ("type", "target", "expect", "file", "markup") if new.get(k) is not None}
+        if not target_ok(new):
+            return None
+        got = self._run_item_check(c, new, built, mech)
+        self._event("validator", "check_rewritten", f"{row['id']} item {row['item']}: {json.dumps(new, ensure_ascii=False)}: "
+                                                    f"{got.get('pass')}, {got.get('evidence')}")
+        if got.get("pass") is not True:
+            return None
+        g.setdefault("item_checks", {})[c] = new
+        self.save("goal.json", g)
+        self.post("system", f"Item {self._no(c)}: Audit passed it and code's check failed ({res.get('evidence')}). Audit gave a new "
+                            f"check; code ran it on this build and it passed, so it replaces the old one.")
+        return got
 
     def _target_warning(self, row, chk):
         """P54 (D470): the row of an item Audit passed whose check code cannot run because of how it is written: a pass with a

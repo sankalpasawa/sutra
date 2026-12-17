@@ -16422,6 +16422,60 @@ P236_EDITS = (      # D739: a behaviour check that read no text cannot block an 
 )
 # END P236_EDITS
 
+# BEGIN P237_EDITS
+P237_EDITS = (      # D740: when Audit passes an item and code's check fails, the check is questioned first (R-91)
+    Over('P237', 'j2.py', r'''            if res.get("pass") is True:
+                continue
+            ran = res.get("pass") is not None''',
+         r'''            if res.get("pass") is True:
+                continue
+            if res.get("pass") is False and not (rec and not good) and chk and chk.get("type") not in ("real-run", "render-check") and \
+                    self._rewrite_check(row, chk, res, built, mech):      # P237 (D740): question the check, not the work
+                continue
+            ran = res.get("pass") is not None'''),
+    Over('P237', 'j2.py', r'''    def _target_warning(self, row, chk):''',
+         r'''    def _rewrite_check(self, row, chk, res, built, mech):
+        """P237 (D740): Audit passed this item with evidence and code's check of it failed, so the check may be wrong rather than the
+        work (runs c61b and f57e: a count in the wrong file, a step that read a canvas's text; both ended on a safety limit with the work
+        complete). Audit, which read the build, gets one turn per item per run to give a check that tests what the item says; it
+        replaces the old one only if code runs it on this build, unchanged, and it passes. Code's result, never Audit's word, decides.
+        None when there is no replacement or it fails too: the item stays blocked, as before."""
+        g, c = self.goal, row["criterion"]
+        tried = g.setdefault("checks_rewritten", [])
+        if c in tried:
+            return None
+        tried.append(c)
+        types = [t for t in self._open_check_types() if t not in ("real-run", "render-check")]
+        fmt = ('{"say": str, "check": {"type": one of ' + json.dumps(types) + ', "target": str|[str]|null, "expect": any|null, '
+               '"file": str|null, "markup": bool|null} or null (null: the old check is right and the work is missing)'
+               + self._target_rules() + '}')
+        task = (f"{j2_realization.charter_block(g)}\n\nItem {self._no(c)}: {c}\nIts check: {json.dumps(chk, ensure_ascii=False)}\n"
+                f"Code ran it on the current build: {res.get('evidence')}\nYou passed the item: {row.get('note') or 'no note'}\n\n"
+                "You and code's check disagree. If the check does not test what the item says (a wrong file, element, step or count), "
+                "give one that does: code runs it on this build as it is, nothing is rebuilt, and it replaces the old check only if it "
+                "passes. If the old check is right and the work is missing, give null.")
+        r = self.call("audit", fmt, task, lambda: json.dumps({"say": "The check is right.", "check": None}))
+        new = r.get("check") if isinstance(r, dict) and isinstance(r.get("check"), dict) else None
+        if not new or new.get("type") not in types:
+            return None
+        new = {k: new[k] for k in ("type", "target", "expect", "file", "markup") if new.get(k) is not None}
+        if not target_ok(new):
+            return None
+        got = self._run_item_check(c, new, built, mech)
+        self._event("validator", "check_rewritten", f"{row['id']} item {row['item']}: {json.dumps(new, ensure_ascii=False)}: "
+                                                    f"{got.get('pass')}, {got.get('evidence')}")
+        if got.get("pass") is not True:
+            return None
+        g.setdefault("item_checks", {})[c] = new
+        self.save("goal.json", g)
+        self.post("system", f"Item {self._no(c)}: Audit passed it and code's check failed ({res.get('evidence')}). Audit gave a new "
+                            f"check; code ran it on this build and it passed, so it replaces the old one.")
+        return got
+
+    def _target_warning(self, row, chk):'''),
+)
+# END P237_EDITS
+
 TEMPLATE_EDITS = (      # D628: Adaptation writes a template for every workflow; code lints it and the judge asks TP1 and TP2 (P152)
     Over("P152", "j2_realization.py", r'''from . import j2_types
 from . import llm
@@ -17147,7 +17201,7 @@ P196_EDITS = (      # D683: "opened this run" cannot run when the builders were 
 # END P196_EDITS
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
     "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",
@@ -17192,6 +17246,7 @@ PATCH_NOTES = {
     "P162": "(D641) a real run and its dry run get their own time limit, `real_run_timeout(rr)`: the plan's `real_run.timeout` (seconds), else J2_REAL_RUN_TIMEOUT, else 3600; no longer the AI call's `builder_timeout()` (600). The planner is told (REAL_RUN_TIME_RULE)",
     "P161": "(D640) a real run's `folder` may be the team's working folder (J2_WORK_FOLDER) or a new folder inside it: `real_run_problems` no longer refuses it as not an existing folder, `make_work_folder` makes it, empty, before the real run and the dry run, the planner's rules name the folder (`work_folder_rule`), and a refusal names it too (`work_folder_hint`)",
     "P160": "(D637) `sandbox_settings`, the sandbox of a test rerun, sets `network.allowLocalBinding: true`: a test may open a server on this computer (a stand-in for the service the built client calls, on 127.0.0.1). `allowedDomains` stays empty, so the network beyond this computer stays closed",
+    "P237": "(D740) Audit passed an item and code's check failed: Audit gives one replacement check per item per run, which replaces the old one only if code runs it on the unchanged build and it passes.",
     "P236": "(D739) expect-changed on an element with no text before or after read nothing: the check is treated as unrunnable, and Audit's pass stands with a warning (P54).",
     "P235": "(D738) the planner gives each workflow a role (writer, designer, developer) and the Studio shows it; the keyword lists and P232's verb list are gone.",
     "P234": "(D737) Adaptation's item checks keep a count's file and markup keys, as Identity's do (P221, P224).",

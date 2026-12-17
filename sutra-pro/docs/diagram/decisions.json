@@ -3430,5 +3430,10 @@
   "id": "D739",
   "label": "A behaviour check that read no text cannot block an item Audit passed (D739)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D740",
+  "label": "When Audit passes an item and code's check fails, the check is questioned first (D740)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]
