@@ -58,6 +58,7 @@ PROBED_FLAGS = (
     "--disable-slash-commands", "--setting-sources", "--no-session-persistence", "--session-id", "--resume",
     "--include-partial-messages", "--json-schema", "--input-format", "--mcp-config", "--restricted", "--allowedTools",
     "--permission-mode", "--permission-prompts", "--max-budget-usd", "--disallowedTools", "--safe-mode", "--settings",
+    "--plugin-dir",
 )
 # D564: what the CLI could read BY ITSELF, besides what Sutra hands it. `--setting-sources ""` (on every call) leaves out the user, project and local settings and the CLAUDE.md files that belong to them (read in the
 # shipped CLI: its CLAUDE.md loaders run only for an enabled setting source; `--restricted` and `--safe-mode` close the same door a second time), but the CLI's own auto-memory (`~/.claude/projects/<folder>/memory`,
@@ -612,6 +613,26 @@ class ClaudeConnector(ModelConnector):
         otherwise, so outside the home folder, which the fence's `~/` does not cover). Never the work folder's parent: a configured work root may sit anywhere."""
         return [*deny_read_paths(self.cfg.data_dir, default_env_file()), str(self.cfg.resolved_work_root())]
 
+    def _library_plugin(self, cleanup: list[str]) -> str:
+        """D745 (SUTRA_CLAUDE_SKILLS): the workflow library's skills as a plugin folder for `--plugin-dir`, so a tools call loads one when it needs it
+        (Claude's Skill tool) instead of only the ones Adaptation named being pasted into its brief. Made fresh for each call in a private folder under
+        the work root, which the call's own commands cannot read or change (`_withheld`). Only what `wf_skills_read.handout` hands out (no dropped skill,
+        no text that is not the recorded one); never the owner's own skills or plugins, which `--setting-sources ""` still leaves out. "" with no skill."""
+        from sutra_app.engine import wf_skills_read as library
+        found = [h for h in (library.handout(n) for n in library.names()) if h]
+        if not found:
+            return ""
+        folder = self._private_dir("skills")
+        cleanup.append(str(folder))
+        (folder / ".claude-plugin").mkdir()
+        write_private_file(folder / ".claude-plugin" / "plugin.json",
+                           json.dumps({"name": "sutra-library", "version": "1.0.0", "description": "The skills of this Sutra's workflow library"}))
+        for h in found:
+            (folder / "skills" / h["name"]).mkdir(parents=True)
+            write_private_file(folder / "skills" / h["name"] / "SKILL.md",
+                               f"---\nname: {h['name']}\ndescription: {json.dumps(h['description'], ensure_ascii=False)}\n---\n{h['body']}")
+        return str(folder)
+
     def build_command(self, plan: TurnPlan) -> Command:
         argv = [self.cfg.claude_exe, "-p", "--output-format", "stream-json", "--verbose", "--model", plan.model,
                 "--effort", plan.effort]
@@ -631,7 +652,12 @@ class ClaudeConnector(ModelConnector):
             grant = plan.run_tools
             if grant is not None:            # J2's builder tools (D245): only the grant's tools and rules, in its folder (J2 llm._ask_claude_cli)
                 offered = list(grant.tools)
-            argv += ["--tools", ",".join(offered), "--strict-mcp-config", "--disable-slash-commands", "--setting-sources", ""]
+            plugin = self._library_plugin(cleanup) if grant is not None and self.cfg.claude_skills else ""      # D745
+            if plugin:
+                offered.append("Skill")
+            argv += ["--tools", ",".join(offered), "--strict-mcp-config"] + ([] if plugin else ["--disable-slash-commands"]) + ["--setting-sources", ""]
+            if plugin:
+                argv += ["--plugin-dir", plugin]
             if plan.oneshot and not plan.persist:
                 argv.append("--no-session-persistence")
             elif plan.persist:               # D549: a builder tools call keeps its session file, so its tool results and thinking can be read back
@@ -655,7 +681,9 @@ class ClaudeConnector(ModelConnector):
                 write_private_file(config, json.dumps({"mcpServers": self.mcp_servers(plan.tools)}, ensure_ascii=False))
                 argv += ["--mcp-config", str(config)]
             if grant is not None:
-                argv += ["--allowedTools", " ".join(grant.allow), "--restricted", "--safe-mode", "--permission-mode", "dontAsk",
+                # D745: `--safe-mode` also turns off every plugin, the library's own too, so a call given the library's skills runs without it; the owner's
+                # settings, plugins, hooks and CLAUDE.md stay out by `--setting-sources ""` and ISOLATION_ENV (checked on CLI 2.1: only Claude's built-in plugins load)
+                argv += ["--allowedTools", " ".join(list(grant.allow) + (["Skill"] if plugin else [])), "--restricted"] + ([] if plugin else ["--safe-mode"]) + ["--permission-mode", "dontAsk",
                          "--permission-prompts", "none", "--settings",
                          json.dumps(run_tools_settings(grant, self._withheld()), ensure_ascii=False),
                          "--max-budget-usd", format(float(grant.usd), "g")]

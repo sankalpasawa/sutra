@@ -3455,5 +3455,10 @@
   "id": "D744",
   "label": "The project page names files changed in the project folder since the run saved them (D744)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D745",
+  "label": "A tools call may load the workflow library's skills through --plugin-dir (D745)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]
