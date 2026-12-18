@@ -12,6 +12,7 @@ Where each kind of change in this repository goes, and which gate checks it.
 | You are changing | Read first | Checked by |
 |---|---|---|
 | Sutra Pro, the desktop app (`sutra-pro/`) | [sutra-pro/AGENTS.md](sutra-pro/AGENTS.md): try it in a local beta, push, release only when the owner asks | `sutra-pro/scripts/gate.sh`, `.github/workflows/sutra-pro-ci.yml` |
+| Sutra VSM, the VSM web app (`sutra-vsm/`) | [sutra-vsm/README.md](sutra-vsm/README.md); release by tagging `sutra-vsm-vX.Y.Z` | `.github/workflows/sutra-vsm-ci.yml`, `sutra-vsm-release.yml` |
 | The core plugin (`marketplace/plugin/`) | [marketplace/plugin/README.md](marketplace/plugin/README.md), [VERSIONING.md](marketplace/plugin/VERSIONING.md) | `.github/workflows/plugin-release-gate.yml` |
 | The Native plugin (`marketplace/native/`) | [marketplace/native/README.md](marketplace/native/README.md) | `.github/workflows/test-native.yml` |
 | The website (`website/`) | the page you edit; a push to `main` publishes it | `.github/workflows/deploy-website.yml` |
