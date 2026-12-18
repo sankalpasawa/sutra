@@ -22,7 +22,7 @@ Every workflow gets the fixed questions below. Code also adds:
 
 | Id | Check | Question |
 |---|---|---|
-| I1 | inputs | Everything it needs is in the charter or made by a workflow it lists in `inputs_from` |
+| I1 | inputs | Everything it needs is in the charter, in the Audit findings it lists in `findings_to_fix` (its builder is given each in full), or made by a workflow it lists in `inputs_from` |
 | I2 | inputs | Nothing it needs is a fact only the Requester knows that the plan neither lists in `open_facts` nor writes as an assumption |
 | M1 | method | A known method or pattern, or a decision workflow it reads from, tells it how to make its output |
 | M2 | method | Where several valid approaches exist, the plan has already chosen one |

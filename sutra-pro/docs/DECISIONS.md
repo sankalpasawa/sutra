@@ -5636,3 +5636,9 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Decided: the list names each write method of those families (`chat.postMessage`, `chat.postEphemeral`, `chat.update`, `chat.delete` (which also covers `chat.deleteScheduledMessage`), `chat.scheduleMessage`, `chat.meMessage`, `chat.unfurl`, `reactions.add` and `.remove`, `pins.add` and `.remove`, `stars.add` and `.remove`, `dnd.setSnooze`, `dnd.endSnooze` and `dnd.endDnd`). Their reads pass. The guard's rule is unchanged: by path, whatever the method.
 - Tests: tests/engine/test_dry_run_guard.py (test_a_tunnelled_https_request_is_judged_by_the_host_behind_the_tunnel: the reads pass, the writes are refused).
 
+## D758 — The plan judge reads the Audit findings a fix carries (P251)
+- Date: 2026-12-18
+- Problem: a fix workflow lists the Audit findings it fixes (`fixes`), and code gives its builder each one in full (`findings_to_fix`). The plan judge was never given them, and its rule I1 asked only whether everything is "in the charter or made by a workflow it lists in inputs_from". In pulse-slack-27 (j2-20261218-095820-0ee9), the classifier fix scored 0.60 ("the builder cannot see F-4, F-19 and U-1") and was rejected (R-99).
+- Decided: one helper (`_fix_findings`) gives the findings to both the builder and the spec the judge scores. I1 counts "the Audit findings it lists in findings_to_fix (its builder is given each in full)".
+- Tests: tests/engine/test_fix_findings_judged_d758.py.
+

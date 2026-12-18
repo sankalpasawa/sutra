@@ -3520,5 +3520,10 @@
   "id": "D757",
   "label": "The dry-run guard names each Slack write method (D757)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D758",
+  "label": "The plan judge reads the Audit findings a fix carries (D758)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

@@ -5429,14 +5429,20 @@ class J2Run:
         keep = ("requester_brief", "requester_feedback", "requester_decisions") \
             + (() if self.folder else ("site_sections",)) \
             + (() if self.doc else ("charter",))      # a folder build has no page sections
-        fixes, found = {str(f) for f in w.get("fixes") or []}, {}
-        for a in reversed(self.audits):      # each finding as Audit last wrote it
+        found = self._fix_findings(w)      # P251 (D758)
+        if "charter" in keep:      # P246 (D752): the charter once, each item numbered, and only this workflow's checks
+            s["charter"] = self._builder_charter(w)
+        return json.dumps({**{k: s[k] for k in keep}, "findings_to_fix": found}, ensure_ascii=False)
+
+    def _fix_findings(self, w):
+        """P251 (D758): the Audit findings w fixes, each as Audit last wrote it: what its builder is given (findings_to_fix), and what the
+        plan judge reads of it, so the judge never scores a fix low for missing findings the builder will have."""
+        fixes, found = {str(f) for f in (w or {}).get("fixes") or []}, {}
+        for a in reversed(self.audits):
             for r in a["results"]:
                 if r.get("id") in fixes and r["id"] not in found:
                     found[r["id"]] = {k: r.get(k) for k in ("id", "criterion", "verdict", "severity", "note")}
-        if "charter" in keep:      # P246 (D752): the charter once, each item numbered, and only this workflow's checks
-            s["charter"] = self._builder_charter(w)
-        return json.dumps({**{k: s[k] for k in keep}, "findings_to_fix": list(found.values())}, ensure_ascii=False)
+        return list(found.values())
 
     def _builder_charter(self, w):
         """P246 (D752): the charter a builder builds from. The goal holds each checklist item up to three more times (charter_items, core_items,
@@ -12633,6 +12639,8 @@ class J2Run:
             spec["inputs_from"] = self._stage_inputs(spec, names)      # P62 (D480)
             made = self._made_rows(w, batch, names, spec)      # P63 (D481): what it depends on that the plan never had
             spec["inputs_from"] += [x["name"] for x in made if x["name"] not in spec["inputs_from"]]
+            if (found := self._fix_findings(w)):      # P251 (D758): run pulse-slack-27: a fix judged 0.60, "the builder cannot see F-4"
+                spec["findings_to_fix"] = found
             jplan = self._plan_now({**plan, "workflows": j2_change._wfs(plan) + made}, spec, {as_int(i) for i in w.get("covers") or []},
                                    {x.get("name") for x in batch})
             s = j2_realization.Session(log=lambda m: None)
