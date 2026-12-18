@@ -301,8 +301,10 @@ def test_audit_reading_a_dry_run_is_told_nothing_was_sent(world, j2ft, monkeypat
 def test_the_builder_is_told_every_script_with_a_real_run_takes_dry_run(j2ft):
     import inspect
     rule = j2ft.SCRIPT_DRY_RUN_RULE
-    assert rule == (" A script that has a real run takes --dry-run even when it only reads: it then reads the real data as usual, sends, "
-                    "posts and changes nothing in any service, and writes only in the folder it runs in.")
+    assert rule.startswith(" A script that has a real run takes --dry-run even when it only reads: it then reads the real data as usual, "
+                           "sends, posts and changes nothing in any service, and writes only in the folder it runs in.")
+    # P250 (D756): pulse-slack-25's dry run failed on config.json ("config unreadable"): the builder is told where a real run starts
+    assert "start in their own folder, not in your build folder" in rule and "from the script's own location" in rule
     assert j2ft.REAL_DATA_RULE.endswith("Never set it for an item that the output, the folder or a check already shows done with real data.\n")
     src = inspect.getsource(j2ft.J2Run)
     assert src.index("(SCRIPT_SEND_RULE if runner") < src.index("(SCRIPT_DRY_RUN_RULE if runner"), "after P69's line, only for a script"

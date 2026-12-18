@@ -3510,5 +3510,10 @@
   "id": "D755",
   "label": "A function's request to Identity gives Identity a turn (D755)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D756",
+  "label": "The builder is told where its real run starts (D756)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

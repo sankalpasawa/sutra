@@ -5624,3 +5624,9 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Decided: a request to Identity from another function goes on the queue that builders' questions use (`board_asks`). Identity takes it after the current turn. It rules from the charter or asks the Requester, and closes the request in `also_done`. Then the flow resumes where it was. Requests to the other four functions are unchanged: they get turns often.
 - Tests: tests/engine/test_also_d747.py (test_a_request_to_identity_gives_identity_a_turn_d755).
 
+## D756 — The builder is told where its real run starts (P250)
+- Date: 2026-12-18
+- Problem: a real run and its dry run start in their own folder, and only the built files the command names are given by full path (P48). Nothing told the builder this. In pulse-slack-25 (j2-20261218-083451-f06c), `pulse.py` looked for `config.json` in the folder it ran in. The dry run on the real data stopped with "config unreadable", and a fix workflow had to be planned, judged and built (R-97).
+- Decided: the tools builder's real-run rule (`SCRIPT_DRY_RUN_RULE`) states the fact code applies: the run starts in its own folder, not the build folder. A file the program ships beside its script is found from the script's own location. Code does not change how it runs a program.
+- Tests: tests/engine/test_real_data_dry_run.py (test_the_builder_is_told_every_script_with_a_real_run_takes_dry_run).
+

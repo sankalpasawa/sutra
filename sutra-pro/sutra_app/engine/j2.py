@@ -3869,7 +3869,11 @@ DRY_RUN_JUDGE_LINE = ("THIS WAS A REAL-DATA DRY RUN: the program read the real d
                       "blocked). Judge whether it read and processed the real data as the brief asks. Do not count anything as missing "
                       "because it was not sent.\n")
 SCRIPT_DRY_RUN_RULE = (" A script that has a real run takes --dry-run even when it only reads: it then reads the real data as usual, sends, "
-                       "posts and changes nothing in any service, and writes only in the folder it runs in.")
+                       "posts and changes nothing in any service, and writes only in the folder it runs in."
+                       # P250 (D756): where code runs it (P48), said to the builder, which otherwise learns it from a failed dry run
+                       " Its real run and dry run start in their own folder, not in your build folder: only the files its command "
+                       "names are given by full path, so a file the program ships beside its script (a config, a template, data) "
+                       "is found from the script's own location, never from the folder it runs in.")
 
 
 def blocked_calls(log):
