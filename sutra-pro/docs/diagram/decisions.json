@@ -3530,5 +3530,20 @@
   "id": "D759",
   "label": "A dry run leaves the items only the send shows to the real run (D759)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D760",
+  "label": "Finishing as is sends only when the answer asks for the send (D760)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D761",
+  "label": "No turn starts over an open question (D761)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D762",
+  "label": "The plan judge and a fix's builder read the latest dry run (D762)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

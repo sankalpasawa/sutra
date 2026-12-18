@@ -5648,3 +5648,21 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Decided: in a dry run the judge may answer `ONLY_THE_SEND` (`DRY_RUN_LATER`), with evidence that the run did all it does before sending. Code counts it as not failed and records it with that prefix. The real run judges the item again, and there only PASS passes.
 - Tests: tests/engine/test_real_data_dry_run.py (test_a_dry_run_leaves_an_item_only_the_send_shows_to_the_real_run_d759).
 
+## D760 — Finishing as is sends only when the answer asks for the send (P253)
+- Date: 2026-12-18
+- Problem: in pulse-slack-27 (j2-20261218-095820-0ee9), the Requester chose "finish as it is now, with the send to Disha and Sankalp going ahead". The "ship" decision ended the run at once: a send waiting on its yes, whose dry run had passed, was never asked, and nothing was sent (R-102).
+- Decided: finishing as is does not mean sending. Identity's reading of the answer (`DECISION_FMT`) gains `"send": true|false|null`, true only when the answer asks for a send now waiting on its yes. Only then does code call `_real_run_next` before the end: it asks the send question with its preview, runs it on a yes, and ends with the shipped outcome. A plain finish ends as before, with nothing sent.
+- Tests: tests/engine/test_ship_send_and_open_question_d760.py.
+
+## D761 — No turn starts over an open question (P254)
+- Date: 2026-12-18
+- Problem: in pulse-slack-27, code asked the send question, and in the same loop a board request gave Identity a turn. Identity's own question replaced the open pause, so the Requester's "Option 1" answered Identity's question and the send question was lost (R-103).
+- Decided: while the run waits on the Requester (`self.paused`), no board question or relay starts a turn. They stay queued for after the answer.
+- Tests: tests/engine/test_ship_send_and_open_question_d760.py.
+
+## D762 — The plan judge and a fix's builder read the latest dry run (P255)
+- Date: 2026-12-18
+- Problem: what a real-data dry run created sits in `dry_run/<id>/work`, outside the product folder. In pulse-slack-27, three repairs of two misread threads were rejected at 0.70 for lacking the threads' wording, which only that output held (R-101).
+- Decided: `_last_dry_run_text` gives the text the latest dry run created (redacted and capped, as Audit reads it, via `_created_texts`) to the judge of a later proposal (beside the product files) and to a fix's builder (`last_dry_run`).
+- Tests: tests/engine/test_ship_send_and_open_question_d760.py.
+

@@ -16882,6 +16882,69 @@ DRY_RUN_LATER = "ONLY_THE_SEND"      # P252 (D759): a dry run never sends, so an
 )
 # END P252_EDITS
 
+# BEGIN P253_EDITS
+P253_EDITS = (      # D760
+    Over('P253', 'j2.py', r'''"drop_items": [int] (done-when item numbers they asked to '
+                'leave out)')''',
+         r'''"drop_items": [int] (done-when item numbers they asked to '
+                'leave out), "send": true|false|null (true only when the answer asks for a send now waiting on its yes to go '
+                'ahead; false when it says not to send; null when it does not say)')'''),
+    Over('P253', 'j2.py', r'''            if rest:
+                self.outcome += f" Not made: {rest}."
+            self.turn = None
+            return''',
+         r'''            if rest:
+                self.outcome += f" Not made: {rest}."
+            if decision == "ship" and r.get("send") is True:      # P253 (D760): their own words ask for the waiting send: its question first
+                self.__dict__["ship_outcome"] = self.outcome
+                if self._real_run_next(r):
+                    return
+                self.__dict__.pop("ship_outcome", None)
+            self.turn = None
+            return'''),
+    Over('P253', 'j2.py', r'''        if not self._parked_lines() and self._milestone(r):      # P52 (D468)''',
+         r'''        if (ship := self.__dict__.get("ship_outcome")):      # P253 (D760): finished as is, with the send they asked for: it runs (on a yes), then the end
+            if self._real_run_next(r):
+                return
+            self.__dict__.pop("ship_outcome", None)
+            self.outcome, self.turn = ship, None
+            return
+        if not self._parked_lines() and self._milestone(r):      # P52 (D468)'''),
+)
+# END P253_EDITS
+
+# BEGIN P254_EDITS
+P254_EDITS = (      # D761
+    Over('P254', 'j2.py', r'''            if self.board_asks and self.turn != "identity":''',
+         r'''            if self.board_asks and self.turn != "identity" and not self.paused:      # P254 (D761): never over an open question''', supersedes=('P137',)),
+    Over('P254', 'j2.py', r'''            if self.relay:
+                # An agent addressed''',
+         r'''            if self.relay and not self.paused:      # P254 (D761)
+                # An agent addressed'''),
+)
+# END P254_EDITS
+
+# BEGIN P255_EDITS
+P255_EDITS = (      # D762
+    Over('P255', 'j2.py', r'''    def _judge_real_run(self, w, res, diff, items, extra=None, dry=False):''',
+         r'''    def _last_dry_run_text(self):
+        """P255 (D762): what the latest real-data dry run created, redacted, as Audit read it ("" when none): the plan judge and a fix's
+        builder read it, since it is outside the product folder (dry_run/<id>/work)."""
+        row = next((x for x in reversed(self._receipt_rows(DRY_RUN_TYPE)) if x.get("id")), None)
+        text = self._created_texts(row, (self._wf(row.get("workflow")) or {}).get("real_run") or row) if row else ""
+        return (f"\n\nTHE LATEST DRY RUN ON THE REAL DATA ({row.get('workflow')}, nothing sent) CREATED (by code, redacted; not in the "
+                f"product folder):\n{text}") if text else ""
+
+    def _judge_real_run(self, w, res, diff, items, extra=None, dry=False):''', supersedes=('P179',)),
+    Over('P255', 'j2.py', r'''product_files_text(self._out_dir(), judge=True),      # P93 (D562)''',
+         r'''product_files_text(self._out_dir(), judge=True) + self._last_dry_run_text(),      # P93 (D562); P255 (D762)''', supersedes=('P183',)),
+    Over('P255', 'j2.py', r'''"findings_to_fix": found}, ensure_ascii=False)''',
+         r'''"findings_to_fix": found,
+                           **({"last_dry_run": t.strip()} if (w.get("fixes") or w.get("revises") or w.get("fix_of"))
+                              and (t := self._last_dry_run_text()) else {})}, ensure_ascii=False)      # P255 (D762)''', supersedes=('P251',)),
+)
+# END P255_EDITS
+
 TEMPLATE_EDITS = (      # D628: Adaptation writes a template for every workflow; code lints it and the judge asks TP1 and TP2 (P152)
     Over("P152", "j2_realization.py", r'''from . import j2_types
 from . import llm
@@ -17607,7 +17670,7 @@ P196_EDITS = (      # D683: "opened this run" cannot run when the builders were 
 # END P196_EDITS
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS + P238_EDITS + P239_EDITS + P240_EDITS + P241_EDITS + P242_EDITS + P243_EDITS + P244_EDITS + P245_EDITS + P246_EDITS + P247_EDITS + P248_EDITS + P249_EDITS + P250_EDITS + P251_EDITS + P252_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS + P238_EDITS + P239_EDITS + P240_EDITS + P241_EDITS + P242_EDITS + P243_EDITS + P244_EDITS + P245_EDITS + P246_EDITS + P247_EDITS + P248_EDITS + P249_EDITS + P250_EDITS + P251_EDITS + P252_EDITS + P253_EDITS + P254_EDITS + P255_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
     "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",
@@ -17652,6 +17715,9 @@ PATCH_NOTES = {
     "P162": "(D641) a real run and its dry run get their own time limit, `real_run_timeout(rr)`: the plan's `real_run.timeout` (seconds), else J2_REAL_RUN_TIMEOUT, else 3600; no longer the AI call's `builder_timeout()` (600). The planner is told (REAL_RUN_TIME_RULE)",
     "P161": "(D640) a real run's `folder` may be the team's working folder (J2_WORK_FOLDER) or a new folder inside it: `real_run_problems` no longer refuses it as not an existing folder, `make_work_folder` makes it, empty, before the real run and the dry run, the planner's rules name the folder (`work_folder_rule`), and a refusal names it too (`work_folder_hint`)",
     "P160": "(D637) `sandbox_settings`, the sandbox of a test rerun, sets `network.allowLocalBinding: true`: a test may open a server on this computer (a stand-in for the service the built client calls, on 127.0.0.1). `allowedDomains` stays empty, so the network beyond this computer stays closed",
+    "P253": "(D760) A send waiting on its yes ended unasked when the Requester chose to finish as is (pulse-slack-27: 'finish with the send going ahead' sent nothing). Identity's reading of the answer now says whether it asks for that send (send: true); only then code asks the send question, with its preview, and runs it on a yes before the end. A plain finish sends nothing.",
+    "P254": "(D761) A second question replaced one still open: after code asked the send question, a board request gave Identity a turn in the same loop, and its own question took the pause (pulse-slack-27: the Requester's 'Option 1' answered Identity's question; the send question was lost). While the run waits on the Requester no board question or relay starts a turn; they wait for the answer.",
+    "P255": "(D762) The plan judge and a fix's builder never saw what the real-data dry run produced (it is in dry_run/<id>/work, outside the product folder): in pulse-slack-27 three repairs of two misread threads were rejected for lacking their wording. The text the latest dry run created, redacted as Audit reads it, is given to the judge of a later proposal and to a fix's builder.",
     "P252": "(D759) The dry-run judge had only PASS and NEEDS_REVISION, so an item only the real send can show (a send log) failed every dry run, and the real run never came: pulse-slack-27 failed two clean dry runs on 'no sent-log.json'. In a dry run the judge may answer ONLY_THE_SEND; the real run decides the item.",
     "P251": "(D758) The plan judge was never given the Audit findings a fix workflow carries, though its builder gets each in full (findings_to_fix); its I1 counted only the charter and inputs_from. In pulse-slack-27 the classifier fix scored 0.60 ('the builder cannot see F-4, F-19, U-1'). The judged spec now holds findings_to_fix and I1 counts them.",
     "P250": "(D756) A real run starts in its own folder and only the files its command names get full paths (P48), but the builder was never told: pulse-slack-25's dry run failed on config.json ('config unreadable'), costing a fix round. The tools builder's real-run rule now says so.",

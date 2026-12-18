@@ -3165,7 +3165,8 @@ DECIDE_RULE = ("Never offer adding budget, leaving items out or finishing as is 
                "instead and code asks the Requester with the exact amounts it can apply.")
 DECISION_FMT = ('"decision": "continue"|"drop"|"ship"|"stop"|null (null if the answer doesn\'t say), "add": int|null (work credits the '
                 'Requester asked to add, as they typed it), "drop_items": [int] (done-when item numbers they asked to '
-                'leave out)')
+                'leave out), "send": true|false|null (true only when the answer asks for a send now waiting on its yes to go '
+                'ahead; false when it says not to send; null when it does not say)')
 DECISION_PAUSES = ("limit", "conflict", "ruling_budget", "send_confirm")    # the Requester decides; info/fact/question only inform
 PAUSES["wait"] = "they said something they are doing is still going"      # P83 (D507)
 AUTO_ASK.add("wait")      # P83 (D507): a wait asks nothing, so Decide for me never answers it
@@ -5435,7 +5436,9 @@ class J2Run:
         found = self._fix_findings(w)      # P251 (D758)
         if "charter" in keep:      # P246 (D752): the charter once, each item numbered, and only this workflow's checks
             s["charter"] = self._builder_charter(w)
-        return json.dumps({**{k: s[k] for k in keep}, "findings_to_fix": found}, ensure_ascii=False)
+        return json.dumps({**{k: s[k] for k in keep}, "findings_to_fix": found,
+                           **({"last_dry_run": t.strip()} if (w.get("fixes") or w.get("revises") or w.get("fix_of"))
+                              and (t := self._last_dry_run_text()) else {})}, ensure_ascii=False)      # P255 (D762)
 
     def _fix_findings(self, w):
         """P251 (D758): the Audit findings w fixes, each as Audit last wrote it: what its builder is given (findings_to_fix), and what the
@@ -6566,13 +6569,13 @@ class J2Run:
             except llm.BudgetReached as e:      # P51 (D467): the dollar limit is checked before every call, not between turns
                 self._budget_stop(e)
                 continue
-            if self.board_asks and self.turn != "identity":
+            if self.board_asks and self.turn != "identity" and not self.paused:      # P254 (D761): never over an open question
                 # A board question for the Requester: Identity decides it, on the same path as any question the charter
                 # can't answer, and the flow resumes after it.
                 q = self.board_asks.pop(0)
                 self._handoff("identity", kind="question", frm=q["frm"], question=q["question"],
                               resume={"to": self.turn, "handoff": self.handoff} if self.turn else None)
-            if self.relay:
+            if self.relay and not self.paused:      # P254 (D761)
                 # An agent addressed the Requester: Identity takes it first, then the flow resumes where it was going.
                 r, self.relay = self.relay, None
                 if self.turn != "identity":
@@ -8349,6 +8352,14 @@ class J2Run:
             room -= len(text)
         return "\n".join(out)
 
+    def _last_dry_run_text(self):
+        """P255 (D762): what the latest real-data dry run created, redacted, as Audit read it ("" when none): the plan judge and a fix's
+        builder read it, since it is outside the product folder (dry_run/<id>/work)."""
+        row = next((x for x in reversed(self._receipt_rows(DRY_RUN_TYPE)) if x.get("id")), None)
+        text = self._created_texts(row, (self._wf(row.get("workflow")) or {}).get("real_run") or row) if row else ""
+        return (f"\n\nTHE LATEST DRY RUN ON THE REAL DATA ({row.get('workflow')}, nothing sent) CREATED (by code, redacted; not in the "
+                f"product folder):\n{text}") if text else ""
+
     def _judge_real_run(self, w, res, diff, items, extra=None, dry=False):
         """P33 (D436): one Audit call reads a real run's output (exit 0) and what it did to its folder (diff, D452) against
         the Requester's brief, for the items the run decides. {item text: (passed, evidence)}: PASS with evidence passes;
@@ -9179,6 +9190,11 @@ class J2Run:
             self._accept_open()
             if rest:
                 self.outcome += f" Not made: {rest}."
+            if decision == "ship" and r.get("send") is True:      # P253 (D760): their own words ask for the waiting send: its question first
+                self.__dict__["ship_outcome"] = self.outcome
+                if self._real_run_next(r):
+                    return
+                self.__dict__.pop("ship_outcome", None)
             self.turn = None
             return
         if h.get("after_ruling") and (gone or decision == "drop"):
@@ -9398,6 +9414,12 @@ class J2Run:
     def _goal_done(self, r):
         """The site or a document is workable (r: Identity's reply): its milestone email, then the next stage or the end.
         When the email is the first live send, the run pauses to ask the Requester and the answer comes back here."""
+        if (ship := self.__dict__.get("ship_outcome")):      # P253 (D760): finished as is, with the send they asked for: it runs (on a yes), then the end
+            if self._real_run_next(r):
+                return
+            self.__dict__.pop("ship_outcome", None)
+            self.outcome, self.turn = ship, None
+            return
         if not self._parked_lines() and self._milestone(r):      # P52 (D468)      # a goal reached: its email (when milestone emails are on); never stops the run
             return
         if self._real_run_next(r):             # step 7: a planned real run runs now, unasked (P46, D452)
@@ -12650,7 +12672,7 @@ class J2Run:
             s = j2_realization.Session(log=lambda m: None)
             rounds, note = [], None
             try:
-                jgoal = {**self.goal, "product_files": product_files_text(self._out_dir(), judge=True),      # P93 (D562)
+                jgoal = {**self.goal, "product_files": product_files_text(self._out_dir(), judge=True) + self._last_dry_run_text(),      # P93 (D562); P255 (D762)
                          "requester_brief": self.request}      # P183 (D667)
                 sc = j2_change.judged(s, jgoal, jplan, checklist, mock, [name]).get(name)
                 if sc:
