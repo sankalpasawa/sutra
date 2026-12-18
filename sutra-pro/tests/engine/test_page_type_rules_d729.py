@@ -14,7 +14,8 @@ def test_a_new_page_type_carries_the_rubric_and_checks_the_model_wrote(tmp_path)
                                          "alternatives": [], "sends": [], "needs_real_data": False}, r.type_list(), workflows=False)
         t.create("browser_game", spec["label"], None, form="page", rules=spec)
         game = j2.output_def("browser_game")
-        assert game["rubric"] == (("Q-1", "The game is easy to learn in a minute"), ("Q-2", "Controls answer at once"))
+        assert game["rubric"][:2] == (("Q-1", "The game is easy to learn in a minute"), ("Q-2", "Controls answer at once"))
+        assert [i for i, _ in game["rubric"][2:]] == ["U-1"]      # D754: the quality item after the model's own
         assert [c["id"] for c in j2.load_conditions(game["conditions"])] == ["N1", "N2"]      # no nav and hero rule (N8)
         assert "business" not in open(j2.os.path.join(j2.os.path.dirname(t.__file__), "templates/page/intake.md")).read()
 
@@ -31,7 +32,7 @@ def test_the_model_is_asked_again_without_its_rubric_or_checks(tmp_path):
 def test_website_keeps_its_own_rules(tmp_path):
     with fresh_j2(tmp_path / "j2", J2_TYPES_DIR=tmp_path / "types") as j2:
         site = j2.output_def("website")
-        assert [i for i, _ in site["rubric"]] == [f"R-{n}" for n in range(1, 8)]
+        assert [i for i, _ in site["rubric"]] == [f"R-{n}" for n in range(1, 8)] + ["U-1"]      # D754: every rubric ends with U-1
         assert "N8" in [c["id"] for c in j2.load_conditions(site["conditions"])]
         assert site["measures"] == {"contrast": "R-2", "headings": "R-3", "tap_targets": "R-6", "alt_text": "R-7"}      # its own data
 

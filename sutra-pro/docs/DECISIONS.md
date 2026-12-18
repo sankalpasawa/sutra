@@ -5615,7 +5615,7 @@ Why: the project's promise is that its limit is about time spent working; counti
 ## D754 — Every output is judged in use, not only by its form (P248)
 - Date: 2026-12-18
 - Problem: nothing checked whether a result was right, only its shape: a file is there, a string appears, a test its own builder wrote passes. The Pulse Lite dry run kept tender alerts, Jira mail and relay mail as "waiting on us", and its reasons were greetings and raw Slack IDs. Audit still called it workable. pulse-slack-23 said "Due today: 381".
-- Decided: every output's rubric ends with Q-1. It is judged on the result in use, against the Requester's own words, as a careful expert would deliver it. Audit opens the page, runs the program, or reads what it produced and compares a sample with its source and with the brief's own test. It names the worst flaw, and a flaw that breaks the ask fails the item. Q-1 is a rubric item like the others: a fail or a missing answer fails the audit. A type that declares its own Q-1 keeps it.
+- Decided: every output's rubric ends with U-1. It is judged on the result in use, against the Requester's own words, as a careful expert would deliver it. Audit opens the page, runs the program, or reads what it produced and compares a sample with its source and with the brief's own test. It names the worst flaw, and a flaw that breaks the ask fails the item. U-1 is a rubric item like the others: a fail or a missing answer fails the audit. Its id is U ("in use"): Q- is taken by the rubric of a type made from the model's rules (U-1, Q-2..) and by the board's questions.
 - Tests: tests/engine/test_quality_item_d754.py.
 
 ## D755 — A function's request to Identity gives Identity a turn (P249)

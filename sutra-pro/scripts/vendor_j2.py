@@ -16798,7 +16798,7 @@ P248_EDITS = (      # D754: every output's rubric ends with a quality item judge
     Over('P248', 'j2_types.py', r'''def _check(name, entry):''',
          r'''# P248 (D754): every output's rubric ends with one quality item. The checklist and the code's checks see the form (a file is there, a string
 # appears, a test the builder wrote passes); this item is judged on the result in use, against the Requester's own words, as a person would.
-QUALITY_ID = "Q-1"
+QUALITY_ID = "U-1"      # U: judged in use (Q- is taken: a type made from the model's rules numbers its own Q-1.., and the board its questions)
 QUALITY_ITEM = ("Judged in use, not by its form: it does what the Requester's own words ask, as a careful expert would deliver it. Audit "
                 "looks at it working (opens the page, runs the program, or reads what it produced and compares a sample with its source "
                 "and with the brief's own test) and names its worst flaw; a flaw that breaks what the Requester asked for fails this item.")
@@ -17590,7 +17590,7 @@ PATCH_NOTES = {
     "P161": "(D640) a real run's `folder` may be the team's working folder (J2_WORK_FOLDER) or a new folder inside it: `real_run_problems` no longer refuses it as not an existing folder, `make_work_folder` makes it, empty, before the real run and the dry run, the planner's rules name the folder (`work_folder_rule`), and a refusal names it too (`work_folder_hint`)",
     "P160": "(D637) `sandbox_settings`, the sandbox of a test rerun, sets `network.allowLocalBinding: true`: a test may open a server on this computer (a stand-in for the service the built client calls, on 127.0.0.1). `allowedDomains` stays empty, so the network beyond this computer stays closed",
     "P249": "(D755) A request to Identity in a reply's also field was only posted and saved: Identity has no turn while work is built, so it was never answered (pulse-slack-24 asked four times and held the Slack reader). It now takes the question path builders' questions take: Identity rules or asks the Requester, then the flow resumes.",
-    "P248": "(D754) Every output's rubric ends with Q-1, a quality item judged on the result in use against the Requester's own words (Audit opens it, runs it or reads its real output next to its source, and names its worst flaw), since the checklist and code's checks see only its form.",
+    "P248": "(D754) Every output's rubric ends with U-1, a quality item judged on the result in use against the Requester's own words (Audit opens it, runs it or reads its real output next to its source, and names its worst flaw), since the checklist and code's checks see only its form.",
     "P247": "(D753) Every retry of a tools builder and every fix round was a new Claude session that started from nothing: a retry now continues the builder's own session (--resume) with only the failed checks, and a fix workflow continues the session of the workflow it fixes; a session that cannot be continued is dropped and the next attempt starts afresh.",
     "P246": "(D752) A builder's prompt held the charter's items up to five times (the goal in its task and again in STATE, each with charter_items, core_items and item_checks) and team.md, the five functions' rules: now the items once, numbered, the checks of the items its workflow covers, and its own role file only.",
     "P245": "(D751) A type's rubric (a list) had its {lower} and {noun} placeholders left in: fill now reaches strings inside lists and dicts; Audit's rubric line names the output, not always a document.",

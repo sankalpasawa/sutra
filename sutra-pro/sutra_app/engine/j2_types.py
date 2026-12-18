@@ -661,7 +661,7 @@ def load(name, path=None):
 
 # P248 (D754): every output's rubric ends with one quality item. The checklist and the code's checks see the form (a file is there, a string
 # appears, a test the builder wrote passes); this item is judged on the result in use, against the Requester's own words, as a person would.
-QUALITY_ID = "Q-1"
+QUALITY_ID = "U-1"      # U: judged in use (Q- is taken: a type made from the model's rules numbers its own Q-1.., and the board its questions)
 QUALITY_ITEM = ("Judged in use, not by its form: it does what the Requester's own words ask, as a careful expert would deliver it. Audit "
                 "looks at it working (opens the page, runs the program, or reads what it produced and compares a sample with its source "
                 "and with the brief's own test) and names its worst flaw; a flaw that breaks what the Requester asked for fails this item.")
