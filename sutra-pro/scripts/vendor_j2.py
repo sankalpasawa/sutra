@@ -16709,6 +16709,105 @@ P244_EDITS = (      # D749: a function may ask for more effort on its next turn 
 )
 # END P244_EDITS
 
+# BEGIN P245_EDITS
+P245_EDITS = (      # D751: a type's rubric reaches builders and Audit with its placeholders filled
+    Over('P245', 'j2_types.py', r'''    fill = lambda v: (v.replace("{name}", name).replace("{label}", label).replace("{lower}", label.lower())
+                      .replace("{noun}", noun).replace("{sections}", ", ".join(sections(name)))
+                      .replace("{practice}", rule).replace("{runner}", runner) if isinstance(v, str) else v)''',
+         r'''    def fill(v):      # P245 (D751): strings inside lists and dicts too (a rubric is a list of [id, text] pairs)
+        if isinstance(v, list):
+            return [fill(x) for x in v]
+        if isinstance(v, dict):
+            return {k: fill(x) for k, x in v.items()}
+        return (v.replace("{name}", name).replace("{label}", label).replace("{lower}", label.lower())
+                .replace("{noun}", noun).replace("{sections}", ", ".join(sections(name)))
+                .replace("{practice}", rule).replace("{runner}", runner) if isinstance(v, str) else v)'''),
+    Over('P245', 'j2.py', r'''                      + f"DOCUMENT RUBRIC (judge each item from the text; a failing item is a normal finding): "''',
+         r'''                      + f"RUBRIC OF THE {str(self.out.get('noun') or 'output').upper()} (judge each item from the text; a failing item is a normal finding): "'''),
+)
+# END P245_EDITS
+
+# BEGIN P246_EDITS
+P246_EDITS = (      # D752: a builder's prompt carries the charter once, its own checks only, and no department rules
+    Over('P246', 'j2.py', r'''                 + f"\nCHARTER: {json.dumps(self.goal or {}, ensure_ascii=False)}"''',
+         r'''                 + f"\nCHARTER: {json.dumps(self._builder_charter(w), ensure_ascii=False)}"      # P246 (D752)'''),
+    Over('P246', 'j2.py', r'''        return json.dumps({**{k: s[k] for k in keep}, "findings_to_fix": list(found.values())}, ensure_ascii=False)''',
+         r'''        if "charter" in keep:      # P246 (D752): the charter once, each item numbered, and only this workflow's checks
+            s["charter"] = self._builder_charter(w)
+        return json.dumps({**{k: s[k] for k in keep}, "findings_to_fix": list(found.values())}, ensure_ascii=False)
+
+    def _builder_charter(self, w):
+        """P246 (D752): the charter a builder builds from. The goal holds each checklist item up to three more times (charter_items, core_items,
+        and item_checks keyed by its text): about two fifths of a builder's prompt in run pulse-slack-23. A builder gets the items once, numbered
+        as everyone sees them, and the code checks of the items its workflow covers; the rest of the charter is unchanged."""
+        g = self.goal or {}
+        items = [{"item": self._no(c), "criterion": c} for c in g.get("done_when") or []]
+        covers = {str(i) for i in (w or {}).get("covers") or []}
+        own = {x["criterion"] for x in items if str(x["item"]) in covers}
+        return {**{k: v for k, v in g.items() if k not in ("charter_items", "core_items", "item_checks", "done_when")},
+                "done_when": items, "item_checks": {k: v for k, v in (g.get("item_checks") or {}).items() if k in own}}'''),
+    Over('P246', 'j2.py', r'''    for name in ("team.md", builder if is_wf_agent(fn) else f"{fn}.md"):''',
+         r'''    for name in ((builder,) if is_wf_agent(fn) else ("team.md", f"{fn}.md")):      # P246 (D752): team.md is the five functions' rules, not a builder's'''),
+)
+# END P246_EDITS
+
+# BEGIN P247_EDITS
+P247_EDITS = (      # D753: a builder's retry, and a fix of its workflow, continue its own Claude session
+    Over('P247', 'j2.py', r'''        tool_rec = self._tool_record(tools, before) if tools else None
+        reply = raw''',
+         r'''        tool_rec = self._tool_record(tools, before) if tools else None
+        if tool_rec and tool_rec.get("session") and is_wf_agent(fn):      # P247 (D753): its retries and fixes continue this session
+            self.__dict__.setdefault("builder_sessions", {})[fn] = tool_rec["session"]
+        reply = raw'''),
+    Over('P247', 'j2.py', r'''                    task = task0 + (f"\nATTEMPT {attempt} OF {MAX_CHECK_ATTEMPTS}. THESE CHECKS FAILED ON YOUR LAST ATTEMPT:\n"
+                                    f"{evidence}\nFix the files so they pass." if evidence else "")
+                    r = (self._plain_build(fn, w, tools, task) if plain else
+                         (yield from self._builder_call(fn, self._tools_fmt(), task, lambda: self._mock_tools(w, cwd), max_tokens=4000,
+                                                        timeout=builder_timeout(), tools=tools)))      # P150 (D626)''',
+         r'''                    again = f"\nATTEMPT {attempt} OF {MAX_CHECK_ATTEMPTS}. THESE CHECKS FAILED ON YOUR LAST ATTEMPT:\n" \
+                            f"{evidence}\nFix the files so they pass." if evidence else ""
+                    # P247 (D753): a retry continues this builder's own session (it remembers what it read, ran and wrote) and is sent only
+                    # what is new; a fix workflow continues the session of the workflow it fixes, with its whole task. No session: as before
+                    sessions = self.__dict__.setdefault("builder_sessions", {})
+                    own = sessions.get(fn) if attempt > 1 else None
+                    resume = own or (sessions.get(w.get("fix_of")) if attempt == 1 and w.get("fix_of") else None)
+                    task = ((task0[sent0:] + again).lstrip("\n") or "Continue: finish the workflow.") if own else task0 + again
+                    sent0 = len(task0)      # what the session has already been told (an answer to its question is added to task0 later)
+                    r = (self._plain_build(fn, w, tools, task) if plain else
+                         (yield from self._builder_call(fn, self._tools_fmt(), task, lambda: self._mock_tools(w, cwd), max_tokens=4000,
+                                                        timeout=builder_timeout(), tools={**tools, "resume": resume} if resume else tools)))      # P150 (D626)'''),
+    Over('P247', 'j2.py', r'''                except RuntimeError as e:      # stopped at the time or cost limit, or the CLI failed
+                    evidence = f"- your last call was stopped before it finished: {e}"
+                    continue''',
+         r'''                except RuntimeError as e:      # stopped at the time or cost limit, or the CLI failed
+                    evidence = f"- your last call was stopped before it finished: {e}"
+                    if resume:      # P247 (D753): a session that could not be continued is not tried again: the next attempt starts afresh
+                        self.__dict__.setdefault("builder_sessions", {}).pop(fn, None)
+                    continue'''),
+    Over('P247', 'j2.py', r'''            last_sig = None      # P210 (D703): the last attempt's failed checks and their evidence''',
+         r'''            last_sig = None      # P210 (D703): the last attempt's failed checks and their evidence
+            sent0 = len(task0)      # P247 (D753)''', supersedes=('P210',)),
+)
+# END P247_EDITS
+
+# BEGIN P248_EDITS
+P248_EDITS = (      # D754: every output's rubric ends with a quality item judged on the result in use
+    Over('P248', 'j2_types.py', r'''           "rubric": tuple((r["id"], r["text"].replace("{practice}", fill("{practice}"))) for r in entry["rubric"]),''',
+         r'''           "rubric": tuple((r["id"], r["text"].replace("{practice}", fill("{practice}"))) for r in entry["rubric"])
+           + ((QUALITY_ID, QUALITY_ITEM),) * (QUALITY_ID not in {r["id"] for r in entry["rubric"]}),      # P248 (D754)''', supersedes=('P226',)),
+    Over('P248', 'j2_types.py', r'''def _check(name, entry):''',
+         r'''# P248 (D754): every output's rubric ends with one quality item. The checklist and the code's checks see the form (a file is there, a string
+# appears, a test the builder wrote passes); this item is judged on the result in use, against the Requester's own words, as a person would.
+QUALITY_ID = "Q-1"
+QUALITY_ITEM = ("Judged in use, not by its form: it does what the Requester's own words ask, as a careful expert would deliver it. Audit "
+                "looks at it working (opens the page, runs the program, or reads what it produced and compares a sample with its source "
+                "and with the brief's own test) and names its worst flaw; a flaw that breaks what the Requester asked for fails this item.")
+
+
+def _check(name, entry):'''),
+)
+# END P248_EDITS
+
 TEMPLATE_EDITS = (      # D628: Adaptation writes a template for every workflow; code lints it and the judge asks TP1 and TP2 (P152)
     Over("P152", "j2_realization.py", r'''from . import j2_types
 from . import llm
@@ -17434,7 +17533,7 @@ P196_EDITS = (      # D683: "opened this run" cannot run when the builders were 
 # END P196_EDITS
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS + P238_EDITS + P239_EDITS + P240_EDITS + P241_EDITS + P242_EDITS + P243_EDITS + P244_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS + P238_EDITS + P239_EDITS + P240_EDITS + P241_EDITS + P242_EDITS + P243_EDITS + P244_EDITS + P245_EDITS + P246_EDITS + P247_EDITS + P248_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
     "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",
@@ -17479,6 +17578,10 @@ PATCH_NOTES = {
     "P162": "(D641) a real run and its dry run get their own time limit, `real_run_timeout(rr)`: the plan's `real_run.timeout` (seconds), else J2_REAL_RUN_TIMEOUT, else 3600; no longer the AI call's `builder_timeout()` (600). The planner is told (REAL_RUN_TIME_RULE)",
     "P161": "(D640) a real run's `folder` may be the team's working folder (J2_WORK_FOLDER) or a new folder inside it: `real_run_problems` no longer refuses it as not an existing folder, `make_work_folder` makes it, empty, before the real run and the dry run, the planner's rules name the folder (`work_folder_rule`), and a refusal names it too (`work_folder_hint`)",
     "P160": "(D637) `sandbox_settings`, the sandbox of a test rerun, sets `network.allowLocalBinding: true`: a test may open a server on this computer (a stand-in for the service the built client calls, on 127.0.0.1). `allowedDomains` stays empty, so the network beyond this computer stays closed",
+    "P248": "(D754) Every output's rubric ends with Q-1, a quality item judged on the result in use against the Requester's own words (Audit opens it, runs it or reads its real output next to its source, and names its worst flaw), since the checklist and code's checks see only its form.",
+    "P247": "(D753) Every retry of a tools builder and every fix round was a new Claude session that started from nothing: a retry now continues the builder's own session (--resume) with only the failed checks, and a fix workflow continues the session of the workflow it fixes; a session that cannot be continued is dropped and the next attempt starts afresh.",
+    "P246": "(D752) A builder's prompt held the charter's items up to five times (the goal in its task and again in STATE, each with charter_items, core_items and item_checks) and team.md, the five functions' rules: now the items once, numbered, the checks of the items its workflow covers, and its own role file only.",
+    "P245": "(D751) A type's rubric (a list) had its {lower} and {noun} placeholders left in: fill now reaches strings inside lists and dicts; Audit's rubric line names the output, not always a document.",
     "P244": "(D749) A function's reply may carry effort_next, the effort of its next turn (one turn, then low again), instead of every JSON turn running at low.",
     "P243": "(D748) A tools builder's format gets the board's question field (_tools_fmt), as a page or document builder's has; an answered question is added to its next attempts' task.",
     "P242": "(D747) Every function's reply may carry also: [{to, do}], what it decided that another function (or itself later) must act on; code hands each to that function's next turns until its also_done names it, and the run's end says which were never acted on.",

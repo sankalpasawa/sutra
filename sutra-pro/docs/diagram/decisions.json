@@ -3485,5 +3485,25 @@
   "id": "D750",
   "label": "Builders and Audit can open their pages in a browser (D750)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D751",
+  "label": "Every rubric item is filled for the type it judges (D751)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D752",
+  "label": "A builder's prompt carries its charter once (D752)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D753",
+  "label": "A builder's retry continues its own session (D753)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D754",
+  "label": "Every output is judged in use, not only by its form (D754)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

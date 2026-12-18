@@ -5594,3 +5594,27 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Decided (always on, the owner's choice: no setting): every tools call (a builder; Audit, in its copy of the output, D746) gets `page_check` from a small MCP server of Sutra's own (`connectors/tools/page_tools.py`). The CLI starts it outside the sandbox; it opens only an HTML file inside the call's own folder (a real path, so `..`, an absolute path or a link out of it is refused) and runs code's own checks on it (`j2_check`: the render check, behaviour steps the caller writes, a screenshot returned as an image), with the page's own scripts and styles loading from its folder. Nothing is written to the folder. Its MCP entry is inline in `--mcp-config` and holds two paths, no secret; `--strict-mcp-config` keeps every other server out. A tools call no longer passes `--safe-mode`, which turns every MCP server off; the owner's settings, plugins, hooks and CLAUDE.md stay out by `--setting-sources ""` and ISOLATION_ENV, as D745 already relied on. Checked live on CLI 2.1: a sandboxed call connected to the server, clicked twice, checked the count and received the screenshot.
 - Tests: tests/connectors/test_page_check_d750.py; the builder command lines in test_worker_sandbox.py (decision (d)), test_router_run_tools.py, test_claude_isolation.py, test_node_builder_tools.py and test_unfenced_builder_tools.py.
 
+## D751 — Every rubric item is filled for the type it judges (P245)
+- Date: 2026-12-18
+- Problem: a type made from the agent form kept `{noun}`-style placeholders in its rubric, because the fill only reached top-level strings. Audit judged "the {noun} does the one job". Builders and Audit also saw "DOCUMENT RUBRIC" on outputs that are not documents.
+- Decided: `j2_types` fills placeholders through lists, dicts and strings at any depth. The rubric heading names the output's own noun ("RUBRIC OF THE SLACK DIGEST").
+- Tests: tests/engine/test_rubric_fill_d751.py.
+
+## D752 — A builder's prompt carries its charter once, without the functions' rules (P246)
+- Date: 2026-12-18
+- Problem: the charter was 38% of a 78k-token builder prompt. Each item came three times (done_when, charter_items, core_items), with every item's checks for every workflow. Every builder also got `team.md`, the five functions' department rules, which a builder never follows.
+- Decided: a builder gets one charter: the goal, `done_when` as numbered items, and `item_checks` only for the items its workflow covers. The same charter goes in `builder_state` when it is kept. `team.md` goes only to the five functions.
+- Tests: tests/engine/test_builder_prompt_d752.py.
+
+## D753 — A builder's retry continues its own session (P247)
+- Date: 2026-12-18
+- Problem: each retry of a tools builder was a new Claude session. The session file was kept (`--session-id`, D549) but never continued, so a retry started from nothing: the whole task again plus the failed checks. It had to read again every file it had written and every source it had studied.
+- Decided: the engine keeps each builder's session id from its tool record. Its next attempt passes it as `ToolGrant.resume`. The router plans `--resume <id>` for it, only when the id is a valid session id. The message carries only what is new: the failed checks, plus any answer to its question. A fix workflow (`fix_of`) continues the session of the workflow it fixes, with its whole task. A call whose resume fails drops the session, and the next attempt starts afresh as before.
+- Tests: tests/engine/test_builder_resume_d753.py (the retry's message and session, the fallback, and the CLI's `--resume`).
+
+## D754 — Every output is judged in use, not only by its form (P248)
+- Date: 2026-12-18
+- Problem: nothing checked whether a result was right, only its shape: a file is there, a string appears, a test its own builder wrote passes. The Pulse Lite dry run kept tender alerts, Jira mail and relay mail as "waiting on us", and its reasons were greetings and raw Slack IDs. Audit still called it workable. pulse-slack-23 said "Due today: 381".
+- Decided: every output's rubric ends with Q-1. It is judged on the result in use, against the Requester's own words, as a careful expert would deliver it. Audit opens the page, runs the program, or reads what it produced and compares a sample with its source and with the brief's own test. It names the worst flaw, and a flaw that breaks the ask fails the item. Q-1 is a rubric item like the others: a fail or a missing answer fails the audit. A type that declares its own Q-1 keeps it.
+- Tests: tests/engine/test_quality_item_d754.py.
+

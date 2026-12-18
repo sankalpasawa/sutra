@@ -481,9 +481,14 @@ def _merged(name, path=None, entry=None):
     label = str(entry.get("label") or name)
     rule = practice_rule(entry, form)
     runner = " ".join(map(str, entry.get("test_runner") or form.get("test_runner") or []))
-    fill = lambda v: (v.replace("{name}", name).replace("{label}", label).replace("{lower}", label.lower())
-                      .replace("{noun}", noun).replace("{sections}", ", ".join(sections(name)))
-                      .replace("{practice}", rule).replace("{runner}", runner) if isinstance(v, str) else v)
+    def fill(v):      # P245 (D751): strings inside lists and dicts too (a rubric is a list of [id, text] pairs)
+        if isinstance(v, list):
+            return [fill(x) for x in v]
+        if isinstance(v, dict):
+            return {k: fill(x) for k, x in v.items()}
+        return (v.replace("{name}", name).replace("{label}", label).replace("{lower}", label.lower())
+                .replace("{noun}", noun).replace("{sections}", ", ".join(sections(name)))
+                .replace("{practice}", rule).replace("{runner}", runner) if isinstance(v, str) else v)
     bt = {k: v for k, v in (d.get("builder_tools") or {}).items() if k in ("tools", "allow")}      # every builder's default
     out = {**bt, **{k: fill(v) for k, v in form.items() if k not in ("workflow", "cost")}, **entry, "noun": noun}
     out["workflow"] = {**{k: fill(v) for k, v in (form.get("workflow") or {}).items()}, **(entry.get("workflow") or {})}
@@ -654,6 +659,14 @@ def load(name, path=None):
     return _check(name, _merged(name, path))      # P98 (D572): the checks are `_check`, so a candidate that is not saved yet can be proved
 
 
+# P248 (D754): every output's rubric ends with one quality item. The checklist and the code's checks see the form (a file is there, a string
+# appears, a test the builder wrote passes); this item is judged on the result in use, against the Requester's own words, as a person would.
+QUALITY_ID = "Q-1"
+QUALITY_ITEM = ("Judged in use, not by its form: it does what the Requester's own words ask, as a careful expert would deliver it. Audit "
+                "looks at it working (opens the page, runs the program, or reads what it produced and compares a sample with its source "
+                "and with the brief's own test) and names its worst flaw; a flaw that breaks what the Requester asked for fails this item.")
+
+
 def _check(name, entry):
     fill = entry.pop("_fill")
     doc = entry["form"] == "document"
@@ -690,7 +703,8 @@ def _check(name, entry):
         raise ValueError(f"{name}: every rubric item needs an id and a text")
     out = {"label": entry.get("output_label") or entry["label"], "noun": entry["noun"],
            "sections": sections(name) if doc else (), "conditions": entry["conditions"],
-           "rubric": tuple((r["id"], r["text"].replace("{practice}", fill("{practice}"))) for r in entry["rubric"]),
+           "rubric": tuple((r["id"], r["text"].replace("{practice}", fill("{practice}"))) for r in entry["rubric"])
+           + ((QUALITY_ID, QUALITY_ITEM),) * (QUALITY_ID not in {r["id"] for r in entry["rubric"]}),      # P248 (D754)
            "measures": {r["measure"]: r["id"] for r in entry["rubric"] if r.get("measure")},      # P226 (D729)
            "gate": entry.get("gate"),      # P227 (D730)
            "plan_rules": entry.get("plan_rules"),      # P228 (D731)

@@ -669,7 +669,7 @@ class ClaudeConnector(ModelConnector):
             if plan.oneshot and not plan.persist:
                 argv.append("--no-session-persistence")
             elif plan.persist:               # D549: a builder tools call keeps its session file, so its tool results and thinking can be read back
-                argv += ["--session-id", plan.provider_session_id or ""]
+                argv += ["--resume" if plan.resume else "--session-id", plan.provider_session_id or ""]      # D753: a retry or fix continues its session
             elif plan.resume:
                 argv += ["--resume", plan.provider_session_id or ""]
             else:

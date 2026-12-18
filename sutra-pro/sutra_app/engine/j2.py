@@ -363,7 +363,7 @@ def system_prompt(fn, reply_format, builder="builder.md"):
     """team.md + the function's role file. builder: a workflow agent's role, a file in agents/j2 or the text itself
     (an output type's own builder prompt)."""
     parts = []
-    for name in ("team.md", builder if is_wf_agent(fn) else f"{fn}.md"):
+    for name in ((builder,) if is_wf_agent(fn) else ("team.md", f"{fn}.md")):      # P246 (D752): team.md is the five functions' rules, not a builder's
         path = os.path.join(J2_DIR, name)
         if name.endswith(".md") and os.path.exists(path):
             with open(path, encoding="utf-8") as f:
@@ -5430,7 +5430,20 @@ class J2Run:
             for r in a["results"]:
                 if r.get("id") in fixes and r["id"] not in found:
                     found[r["id"]] = {k: r.get(k) for k in ("id", "criterion", "verdict", "severity", "note")}
+        if "charter" in keep:      # P246 (D752): the charter once, each item numbered, and only this workflow's checks
+            s["charter"] = self._builder_charter(w)
         return json.dumps({**{k: s[k] for k in keep}, "findings_to_fix": list(found.values())}, ensure_ascii=False)
+
+    def _builder_charter(self, w):
+        """P246 (D752): the charter a builder builds from. The goal holds each checklist item up to three more times (charter_items, core_items,
+        and item_checks keyed by its text): about two fifths of a builder's prompt in run pulse-slack-23. A builder gets the items once, numbered
+        as everyone sees them, and the code checks of the items its workflow covers; the rest of the charter is unchanged."""
+        g = self.goal or {}
+        items = [{"item": self._no(c), "criterion": c} for c in g.get("done_when") or []]
+        covers = {str(i) for i in (w or {}).get("covers") or []}
+        own = {x["criterion"] for x in items if str(x["item"]) in covers}
+        return {**{k: v for k, v in g.items() if k not in ("charter_items", "core_items", "item_checks", "done_when")},
+                "done_when": items, "item_checks": {k: v for k, v in (g.get("item_checks") or {}).items() if k in own}}
 
     REASON = '"reason": str (one short sentence: why you decided this)'
     # Every Identity call gets this: anything Identity writes to the Requester must read plainly at the source.
@@ -5531,6 +5544,8 @@ class J2Run:
         finally:
             self.thinking = None
         tool_rec = self._tool_record(tools, before) if tools else None
+        if tool_rec and tool_rec.get("session") and is_wf_agent(fn):      # P247 (D753): its retries and fixes continue this session
+            self.__dict__.setdefault("builder_sessions", {})[fn] = tool_rec["session"]
         reply = raw
         if json_reply:
             try:
@@ -15184,7 +15199,7 @@ class J2Run:
                  + (f" When the run ends done, this output folder is saved to {d}: docs, schedule files and HANDOFF name paths "
                     "there, not in the run folder." if (d := self._work_copy_dest()) else "")      # P172 (D652)
                  + (SCRIPT_MACHINE_PATH_RULE + self._machine_facts() if runner else "")      # P155 (D632)
-                 + f"\nCHARTER: {json.dumps(self.goal or {}, ensure_ascii=False)}"
+                 + f"\nCHARTER: {json.dumps(self._builder_charter(w), ensure_ascii=False)}"      # P246 (D752)
                  + ("\nRUBRIC (Audit judges the result against it):\n" + "\n".join(f"{i} {t}" for i, t in self.out["rubric"]))
                  + (f"\nGUIDANCE FOR A {label.upper()} (where it speaks of a reply's sections or code assembling them, "
                     f"write into the files instead):\n{guide}" if guide else "")
@@ -15213,15 +15228,23 @@ class J2Run:
         self.tools_builder = None if plain else j2_types.builder_tools().get("builder")
         try:
             last_sig = None      # P210 (D703): the last attempt's failed checks and their evidence
+            sent0 = len(task0)      # P247 (D753)
             while (not reused or failed) and attempt < MAX_CHECK_ATTEMPTS and w["calls_used"] < max_calls + attempt:
                 attempt += 1
                 w["calls_used"] += 1
                 try:
-                    task = task0 + (f"\nATTEMPT {attempt} OF {MAX_CHECK_ATTEMPTS}. THESE CHECKS FAILED ON YOUR LAST ATTEMPT:\n"
-                                    f"{evidence}\nFix the files so they pass." if evidence else "")
+                    again = f"\nATTEMPT {attempt} OF {MAX_CHECK_ATTEMPTS}. THESE CHECKS FAILED ON YOUR LAST ATTEMPT:\n" \
+                            f"{evidence}\nFix the files so they pass." if evidence else ""
+                    # P247 (D753): a retry continues this builder's own session (it remembers what it read, ran and wrote) and is sent only
+                    # what is new; a fix workflow continues the session of the workflow it fixes, with its whole task. No session: as before
+                    sessions = self.__dict__.setdefault("builder_sessions", {})
+                    own = sessions.get(fn) if attempt > 1 else None
+                    resume = own or (sessions.get(w.get("fix_of")) if attempt == 1 and w.get("fix_of") else None)
+                    task = ((task0[sent0:] + again).lstrip("\n") or "Continue: finish the workflow.") if own else task0 + again
+                    sent0 = len(task0)      # what the session has already been told (an answer to its question is added to task0 later)
                     r = (self._plain_build(fn, w, tools, task) if plain else
                          (yield from self._builder_call(fn, self._tools_fmt(), task, lambda: self._mock_tools(w, cwd), max_tokens=4000,
-                                                        timeout=builder_timeout(), tools=tools)))      # P150 (D626)
+                                                        timeout=builder_timeout(), tools={**tools, "resume": resume} if resume else tools)))      # P150 (D626)
                 except BuilderToolFault as e:
                     if e.kind == "outside":
                         stop, fault = f"it changed files outside its folder ({e})", e      # P28 (D431)
@@ -15234,6 +15257,8 @@ class J2Run:
                     continue
                 except RuntimeError as e:      # stopped at the time or cost limit, or the CLI failed
                     evidence = f"- your last call was stopped before it finished: {e}"
+                    if resume:      # P247 (D753): a session that could not be continued is not tried again: the next attempt starts afresh
+                        self.__dict__.setdefault("builder_sessions", {}).pop(fn, None)
                     continue
                 if isinstance(r, dict) and isinstance(r.get("question"), dict) and r["question"].get("to"):      # P243 (D748)
                     entry = self._ask_board(w, r["question"], attempt)
@@ -17205,7 +17230,7 @@ class J2Run:
                          "the builders wrote, gathered by code after their sections. No builder wrote it and none can "
                          f"change it; it is not one of the {self.out['noun']}'s sections.\n"
                          if md_section(doc, ASSUMPTIONS_HEADING) is not None else "")
-                      + f"DOCUMENT RUBRIC (judge each item from the text; a failing item is a normal finding): "
+                      + f"RUBRIC OF THE {str(self.out.get('noun') or 'output').upper()} (judge each item from the text; a failing item is a normal finding): "
                       f"{json.dumps(dict(self.out['rubric']), ensure_ascii=False)}\nFACTS FROM THE BRIEF AND THE REQUESTER "
                       f"(anything else stated as fact is invented): {json.dumps(self.request, ensure_ascii=False)} "
                       f"{json.dumps([m['text'] for m in self.chat if m['who'] == 'user'], ensure_ascii=False)}\n"
