@@ -3515,5 +3515,10 @@
   "id": "D756",
   "label": "The builder is told where its real run starts (D756)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D757",
+  "label": "The dry-run guard names each Slack write method (D757)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

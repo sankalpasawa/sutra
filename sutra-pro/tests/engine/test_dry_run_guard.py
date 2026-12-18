@@ -113,6 +113,13 @@ def test_a_tunnelled_https_request_is_judged_by_the_host_behind_the_tunnel():
                        ("gmail.googleapis.com", "/gmail/v1/users/me/messages"), ("gmail.googleapis.com", "/gmail/v1/users/me/messages/m1"),
                        ("api.made-up.example", "/v1/send"), ("notslack.com", "/api/chat.postMessage")):
         assert not guard.blocked(host, path), (host, path)
+    # D757 (R-98): pulse-slack-25's dry run read thread links (chat.getPermalink) and the family prefix /api/chat. refused it as a send
+    for path in ("/api/chat.getPermalink", "/api/chat.scheduledMessages.list", "/api/reactions.get", "/api/reactions.list", "/api/pins.list",
+                 "/api/dnd.info", "/api/dnd.teamInfo"):
+        assert not guard.blocked("slack.com", path), path
+    for path in ("/api/chat.postEphemeral", "/api/chat.delete", "/api/chat.deleteScheduledMessage", "/api/chat.scheduleMessage", "/api/reactions.add",
+                 "/api/pins.add", "/api/dnd.setSnooze"):
+        assert guard.blocked("slack.com", path), path
 
 
 def test_the_guard_does_nothing_unless_it_is_asked_and_refuses_to_run_with_a_list_it_cannot_read(tmp_path, proxy):

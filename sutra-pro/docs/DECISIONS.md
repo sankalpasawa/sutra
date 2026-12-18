@@ -5630,3 +5630,9 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Decided: the tools builder's real-run rule (`SCRIPT_DRY_RUN_RULE`) states the fact code applies: the run starts in its own folder, not the build folder. A file the program ships beside its script is found from the script's own location. Code does not change how it runs a program.
 - Tests: tests/engine/test_real_data_dry_run.py (test_the_builder_is_told_every_script_with_a_real_run_takes_dry_run).
 
+## D757 — The dry-run guard names each Slack write method (no family prefixes)
+- Date: 2026-12-18
+- Problem: `dry_run_writes.json` refused every path under `/api/chat.`, `/api/reactions.`, `/api/pins.`, `/api/stars.` and `/api/dnd.` on slack.com, whatever the method. Slack serves reads in those families too, such as `chat.getPermalink`, `chat.scheduledMessages.list`, `reactions.get`, `pins.list` and `dnd.info`. In pulse-slack-25, a dry run that read thread links was failed as a send, and the team planned a fix (send reads as GET) that the guard would refuse too (R-98).
+- Decided: the list names each write method of those families (`chat.postMessage`, `chat.postEphemeral`, `chat.update`, `chat.delete` (which also covers `chat.deleteScheduledMessage`), `chat.scheduleMessage`, `chat.meMessage`, `chat.unfurl`, `reactions.add` and `.remove`, `pins.add` and `.remove`, `stars.add` and `.remove`, `dnd.setSnooze`, `dnd.endSnooze` and `dnd.endDnd`). Their reads pass. The guard's rule is unchanged: by path, whatever the method.
+- Tests: tests/engine/test_dry_run_guard.py (test_a_tunnelled_https_request_is_judged_by_the_host_behind_the_tunnel: the reads pass, the writes are refused).
+
