@@ -5612,6 +5612,8 @@ class J2Run:
             a = {"id": f"A-{len(asks) + 1}", "from": fn, "to": to, "do": do, "cycle": self.cycle, "status": "open"}
             asks.append(a)
             self.post(fn, f"@{NAMES.get(to, to)} {a['id']}: {do}")
+            if to == "identity" and fn != "identity":      # P249 (D755): Identity has no turn of its own while work is built: the request
+                self.board_asks.append({"frm": fn, "question": f"{a['id']}: {do}"})      # takes the question path, and the flow resumes after it
         if asks:
             self.save("also.json", asks)
 

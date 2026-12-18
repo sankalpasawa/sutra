@@ -3505,5 +3505,10 @@
   "id": "D754",
   "label": "Every output is judged in use, not only by its form (D754)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D755",
+  "label": "A function's request to Identity gives Identity a turn (D755)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

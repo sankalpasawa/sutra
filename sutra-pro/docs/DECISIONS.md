@@ -5618,3 +5618,9 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Decided: every output's rubric ends with Q-1. It is judged on the result in use, against the Requester's own words, as a careful expert would deliver it. Audit opens the page, runs the program, or reads what it produced and compares a sample with its source and with the brief's own test. It names the worst flaw, and a flaw that breaks the ask fails the item. Q-1 is a rubric item like the others: a fail or a missing answer fails the audit. A type that declares its own Q-1 keeps it.
 - Tests: tests/engine/test_quality_item_d754.py.
 
+## D755 — A function's request to Identity gives Identity a turn (P249)
+- Date: 2026-12-18
+- Problem: a request in a reply's `also` field (D747) was only posted and saved. Each function saw its open requests on its next turn, but Identity gets no turn while work is built. In pulse-slack-24 (j2-20261218-070233-1643), Coordination asked Identity four times to rule on a missing Slack scope (A-2 to A-5). Nothing answered, and the Slack reader stayed on hold (R-96).
+- Decided: a request to Identity from another function goes on the queue that builders' questions use (`board_asks`). Identity takes it after the current turn. It rules from the charter or asks the Requester, and closes the request in `also_done`. Then the flow resumes where it was. Requests to the other four functions are unchanged: they get turns often.
+- Tests: tests/engine/test_also_d747.py (test_a_request_to_identity_gives_identity_a_turn_d755).
+

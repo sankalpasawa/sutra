@@ -40,6 +40,16 @@ def test_a_request_reaches_the_function_it_names_until_it_says_it_acted(inbox_ru
     assert asks[0]["status"] == "done" and inbox_run._also_inbox("identity") == ""
 
 
+def test_a_request_to_identity_gives_identity_a_turn_d755(inbox_run):
+    """D755 (P249): Identity has no turn while work is built, so pulse-slack-24's A-2..A-5 to Identity were never answered and W-9 was
+    held. A request to Identity now takes the question path (board_asks): Identity takes it after this turn, then the flow resumes."""
+    ask(inbox_run, "coordination", {"x": 1, "also": [{"to": "identity", "do": "rule on the Slack scope"},
+                                                     {"to": "priority", "do": "price W-9 again"}]})
+    assert inbox_run.board_asks == [{"frm": "coordination", "question": "A-1: rule on the Slack scope"}]
+    ask(inbox_run, "identity", {"x": 1, "also": [{"to": "identity", "do": "check it again next turn"}]})
+    assert len(inbox_run.board_asks) == 1, "Identity's note to itself is not a question to itself"
+
+
 def test_a_reply_without_also_changes_nothing(inbox_run):
     ask(inbox_run, "identity", {"x": 1})
     assert not inbox_run.__dict__.get("also_asks")
