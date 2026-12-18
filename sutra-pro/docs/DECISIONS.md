@@ -5684,3 +5684,9 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Decided: Audit's reading of a dry run is given the first 60 lines of the built script the command runs (`_script_head`). DRY_RUN_JUDGE_LINE says the COMMAND is the real run's own, and that ONLY_THE_SEND holds only when that command sends as it stands; otherwise the item is NEEDS_REVISION, naming what the command lacks. The model judges it from the script; there is no rule about any flag.
 - Tests: tests/engine/test_dry_run_judges_the_real_command_d765.py.
 
+## D766 — A proposal that lacks a fact or a choice is not sent to make a file (P258)
+- Date: 2026-12-18
+- Problem: in the change run after pulse-slack-28 (j2-20261218-130541-60e3), the judge scored the change proposal 0.54, weakest on inputs: it did not say whether item 7's due-date fallback stays. P63 (D481) answered every inputs hold with "propose first a workflow that makes each input it lacks (a file, a key, a flag or a config entry)", and `_inputs_first` refused any later version with no new dependency, even when the judge then passed it (R-107).
+- Decided: the advice adds that a fact or a choice no workflow makes is stated in the proposal as an assumption, or asked of Identity. The no-new-dependency refusal applies only while the judge does not pass the row.
+- Tests: tests/engine/test_inputs_first_allows_a_choice_d766.py.
+

@@ -3560,5 +3560,10 @@
   "id": "D765",
   "label": "A dry run's send is judged against the real command (D765)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D766",
+  "label": "A proposal lacking a fact or a choice is not sent to make a file (D766)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

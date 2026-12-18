@@ -12099,7 +12099,9 @@ class J2Run:
 
     REQUIRED = ("name", "goal_gap", "outputs", "completion_check")
     INPUTS_FIRST = ("; propose first a workflow that makes each input it lacks (a file, a key, a flag or a config entry), then "
-                    "propose this one again with dependencies naming them; do not send it back with only its own fields changed")      # P63 (D481)
+                    "propose this one again with dependencies naming them; do not send it back with only its own fields changed. "
+                    "When what it lacks is a fact or a choice that no workflow makes (what the brief means, which of two rules wins), "
+                    "state it in the proposal as an assumption, or ask Identity, instead")      # P63 (D481); P258 (D766)
 
     def _inputs_first(self, w):
         """P63 (D481): what the judge found missing when it held this line of work back for its inputs, while it comes back with
@@ -12942,7 +12944,7 @@ class J2Run:
                             + (self.INPUTS_FIRST if w['judge'].get('weakest') == "inputs" else ""))      # P63 (D481)
                       if (w.get("judge") or {}).get("ready") is False
                       else (f"the judge held it back for its inputs ({self._inputs_first(w)}) and it came back with no new "
-                            "dependency" + self.INPUTS_FIRST) if self._inputs_first(w)      # P63 (D481)
+                            "dependency" + self.INPUTS_FIRST) if self._inputs_first(w) and not (w.get("judge") or {}).get("ready")      # P63 (D481); P258 (D766): a row the judge now passes is not held back
                       else (f"it writes {len(writes)} sections ({', '.join(writes)}), so it costs at least {sec_min} "
                             f"({' + '.join(parts_of[x] for x in writes)}), not {c}") if c < sec_min
                       else "its cost is 0" if c <= 0
