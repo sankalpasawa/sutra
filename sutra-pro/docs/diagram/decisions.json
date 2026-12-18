@@ -3555,5 +3555,10 @@
   "id": "D764",
   "label": "A refused skill correction is sent back once (D764)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D765",
+  "label": "A dry run's send is judged against the real command (D765)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

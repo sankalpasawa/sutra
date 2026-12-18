@@ -5678,3 +5678,9 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Decided: a correction gets the same second try. It is sent back once with the lint's faults ("YOUR SKILL WAS REFUSED ... fix exactly these"). It is still asked about once per version, never at every pick.
 - Tests: tests/engine/test_wf_skills_engine.py (test_a_refused_correction_sent_back_once_keeps_the_lesson_d764; the once-per-version test now expects the one send-back).
 
+## D765 — A dry run's send is judged against the command that will really run (P257)
+- Date: 2026-12-18
+- Problem: in pulse-slack-28 (j2-20261218-113641-8a1a), the Requester's yes to send was asked for `python3 pulse_lite.py`. The script's own usage said a run with no flag sends nothing. The dry run (that command plus --dry-run) said it would send 2 messages, and Audit gave the send items ONLY_THE_SEND (D759). The real run sent nothing, and a fix round added --send (R-106).
+- Decided: Audit's reading of a dry run is given the first 60 lines of the built script the command runs (`_script_head`). DRY_RUN_JUDGE_LINE says the COMMAND is the real run's own, and that ONLY_THE_SEND holds only when that command sends as it stands; otherwise the item is NEEDS_REVISION, naming what the command lacks. The model judges it from the script; there is no rule about any flag.
+- Tests: tests/engine/test_dry_run_judges_the_real_command_d765.py.
+

@@ -3870,7 +3870,10 @@ DRY_RUN_JUDGE_LINE = ("THIS WAS A REAL-DATA DRY RUN: the program read the real d
                       "blocked). Judge whether it read and processed the real data as the brief asks. Do not count anything as missing "
                       "because it was not sent. An item that only the real send can show (what was sent, who got it, the record "
                       "of the sending) gets the verdict ONLY_THE_SEND, with evidence that the run did all it does before "
-                      "sending; the real run decides it.\n")
+                      "sending; the real run decides it. The COMMAND above is the real run's own; this dry run added --dry-run "
+                      "to it. ONLY_THE_SEND is right only when that command sends as it stands: when the output or the start of "
+                      "its script shows that it sends nothing without another argument, the item is NEEDS_REVISION and the "
+                      "evidence names what the command lacks.\n")      # P257 (D765)
 DRY_RUN_LATER = "ONLY_THE_SEND"      # P252 (D759): a dry run never sends, so an item only the send shows is left to the real run
 SCRIPT_DRY_RUN_RULE = (" A script that has a real run takes --dry-run even when it only reads: it then reads the real data as usual, sends, "
                        "posts and changes nothing in any service, and writes only in the folder it runs in."
@@ -8377,7 +8380,7 @@ class J2Run:
                       + (f"THE TEXT FILES IT CREATED (by code, redacted, smallest first; the plan names no single result):\n{t}\n"
                          if (t := self._created_texts(extra, rr)) else "") +      # P179 (D660)
                       f"ITS OUTPUT (the end, by code): {res.get('output') or '(no output)'}\n"
-                      + (DRY_RUN_JUDGE_LINE if dry else "") +      # P80 (D502)
+                      + (DRY_RUN_JUDGE_LINE + self._script_head(rr) if dry else "") +      # P80 (D502); P257 (D765): and its script's start
                       "Judge each item only from this output, what the run did to the folder and the result file, against the "
                       "brief: PASS only when they show the item done; say what shows it.\n"
                       + (f"Item(s) {', '.join(str(self._no(t)) for t in items if self._own_check(t))} also have a check of their own, and code "
@@ -8400,6 +8403,21 @@ class J2Run:
             out[t] = (f is not None and (f.get("verdict") == "PASS" or later) and bool(ev),
                       (f"{DRY_RUN_LATER}: {ev}" if later and ev else ev) or ("Audit filed no finding" if f is None else "Audit gave no evidence"))
         return out
+
+    def _script_head(self, rr, lines=60):
+        """P257 (D765): the start of the built script a real run's command runs (its usage and flags), for Audit's reading of a dry
+        run: pulse-slack-28 asked the Requester's yes for `python3 pulse_lite.py`, which the script's own text said sends nothing
+        without --send, and the real run sent nothing. "" when the command names no built script."""
+        for x in rr.get("command", [])[1:]:
+            p = x if os.path.isabs(str(x)) else os.path.join(self._out_dir(), str(x))
+            if str(x).endswith(CODE_SUFFIXES) and os.path.isfile(p):
+                try:
+                    with open(p, encoding="utf-8", errors="replace") as f:
+                        head = "".join(f.readline() for _ in range(lines))
+                except OSError:
+                    return ""
+                return f"THE START OF {x}, THE SCRIPT THE COMMAND RUNS (by code, its first {lines} lines):\n{head[:4000]}\n"
+        return ""
 
     def _send_args(self, atom):
         """What j2_send.send needs to send at most once: the run folder (its receipts), the email's key and the answer."""
