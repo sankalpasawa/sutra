@@ -18,7 +18,7 @@ def test_the_judge_reads_the_findings_the_builder_is_given(j2ft, tmp_path):
                     "note": "bid notices from dailybids@ are listed as waiting"}], "the latest of each, only those it fixes"
     assert run._fix_findings({}) == [] and run._fix_findings(None) == []
     src = inspect.getsource(j2ft.J2Run)
-    assert '"findings_to_fix": found}' in src, "the builder's state uses the same findings"
+    assert '"findings_to_fix": found,' in src, "the builder's state uses the same findings"
     assert 'spec["findings_to_fix"] = found' in src, "and so does the spec the judge scores"
 
 
