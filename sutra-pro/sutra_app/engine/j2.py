@@ -363,7 +363,7 @@ def system_prompt(fn, reply_format, builder="builder.md"):
     """team.md + the function's role file. builder: a workflow agent's role, a file in agents/j2 or the text itself
     (an output type's own builder prompt)."""
     parts = []
-    for name in ("team.md", builder if is_wf_agent(fn) else f"{fn}.md"):
+    for name in ((builder,) if is_wf_agent(fn) else ("team.md", f"{fn}.md")):      # P246 (D752): team.md is the five functions' rules, not a builder's
         path = os.path.join(J2_DIR, name)
         if name.endswith(".md") and os.path.exists(path):
             with open(path, encoding="utf-8") as f:
@@ -3165,7 +3165,8 @@ DECIDE_RULE = ("Never offer adding budget, leaving items out or finishing as is 
                "instead and code asks the Requester with the exact amounts it can apply.")
 DECISION_FMT = ('"decision": "continue"|"drop"|"ship"|"stop"|null (null if the answer doesn\'t say), "add": int|null (work credits the '
                 'Requester asked to add, as they typed it), "drop_items": [int] (done-when item numbers they asked to '
-                'leave out)')
+                'leave out), "send": true|false|null (true only when the answer asks for a send now waiting on its yes to go '
+                'ahead; false when it says not to send; null when it does not say)')
 DECISION_PAUSES = ("limit", "conflict", "ruling_budget", "send_confirm")    # the Requester decides; info/fact/question only inform
 PAUSES["wait"] = "they said something they are doing is still going"      # P83 (D507)
 AUTO_ASK.add("wait")      # P83 (D507): a wait asks nothing, so Decide for me never answers it
@@ -3867,9 +3868,19 @@ REAL_DATA_RULE = ("REAL DATA: in each finding, also give \"needs_real_data\": tr
                   "for an item that the output, the folder or a check already shows done with real data.\n")
 DRY_RUN_JUDGE_LINE = ("THIS WAS A REAL-DATA DRY RUN: the program read the real data and sent nothing (its sending was switched off and "
                       "blocked). Judge whether it read and processed the real data as the brief asks. Do not count anything as missing "
-                      "because it was not sent.\n")
+                      "because it was not sent. An item that only the real send can show (what was sent, who got it, the record "
+                      "of the sending) gets the verdict ONLY_THE_SEND, with evidence that the run did all it does before "
+                      "sending; the real run decides it. The COMMAND above is the real run's own; this dry run added --dry-run "
+                      "to it. ONLY_THE_SEND is right only when that command sends as it stands: when the output or the start of "
+                      "its script shows that it sends nothing without another argument, the item is NEEDS_REVISION and the "
+                      "evidence names what the command lacks.\n")      # P257 (D765)
+DRY_RUN_LATER = "ONLY_THE_SEND"      # P252 (D759): a dry run never sends, so an item only the send shows is left to the real run
 SCRIPT_DRY_RUN_RULE = (" A script that has a real run takes --dry-run even when it only reads: it then reads the real data as usual, sends, "
-                       "posts and changes nothing in any service, and writes only in the folder it runs in.")
+                       "posts and changes nothing in any service, and writes only in the folder it runs in."
+                       # P250 (D756): where code runs it (P48), said to the builder, which otherwise learns it from a failed dry run
+                       " Its real run and dry run start in their own folder, not in your build folder: only the files its command "
+                       "names are given by full path, so a file the program ships beside its script (a config, a template, data) "
+                       "is found from the script's own location, never from the folder it runs in.")
 
 
 def blocked_calls(log):
@@ -5425,12 +5436,33 @@ class J2Run:
         keep = ("requester_brief", "requester_feedback", "requester_decisions") \
             + (() if self.folder else ("site_sections",)) \
             + (() if self.doc else ("charter",))      # a folder build has no page sections
-        fixes, found = {str(f) for f in w.get("fixes") or []}, {}
-        for a in reversed(self.audits):      # each finding as Audit last wrote it
+        found = self._fix_findings(w)      # P251 (D758)
+        if "charter" in keep:      # P246 (D752): the charter once, each item numbered, and only this workflow's checks
+            s["charter"] = self._builder_charter(w)
+        return json.dumps({**{k: s[k] for k in keep}, "findings_to_fix": found,
+                           **({"last_dry_run": t.strip()} if (w.get("fixes") or w.get("revises") or w.get("fix_of"))
+                              and (t := self._last_dry_run_text()) else {})}, ensure_ascii=False)      # P255 (D762)
+
+    def _fix_findings(self, w):
+        """P251 (D758): the Audit findings w fixes, each as Audit last wrote it: what its builder is given (findings_to_fix), and what the
+        plan judge reads of it, so the judge never scores a fix low for missing findings the builder will have."""
+        fixes, found = {str(f) for f in (w or {}).get("fixes") or []}, {}
+        for a in reversed(self.audits):
             for r in a["results"]:
                 if r.get("id") in fixes and r["id"] not in found:
                     found[r["id"]] = {k: r.get(k) for k in ("id", "criterion", "verdict", "severity", "note")}
-        return json.dumps({**{k: s[k] for k in keep}, "findings_to_fix": list(found.values())}, ensure_ascii=False)
+        return list(found.values())
+
+    def _builder_charter(self, w):
+        """P246 (D752): the charter a builder builds from. The goal holds each checklist item up to three more times (charter_items, core_items,
+        and item_checks keyed by its text): about two fifths of a builder's prompt in run pulse-slack-23. A builder gets the items once, numbered
+        as everyone sees them, and the code checks of the items its workflow covers; the rest of the charter is unchanged."""
+        g = self.goal or {}
+        items = [{"item": self._no(c), "criterion": c} for c in g.get("done_when") or []]
+        covers = {str(i) for i in (w or {}).get("covers") or []}
+        own = {x["criterion"] for x in items if str(x["item"]) in covers}
+        return {**{k: v for k, v in g.items() if k not in ("charter_items", "core_items", "item_checks", "done_when")},
+                "done_when": items, "item_checks": {k: v for k, v in (g.get("item_checks") or {}).items() if k in own}}
 
     REASON = '"reason": str (one short sentence: why you decided this)'
     # Every Identity call gets this: anything Identity writes to the Requester must read plainly at the source.
@@ -5474,10 +5506,17 @@ class J2Run:
         board = j2_board.enabled() and json_reply and fn in FUNCTIONS and not answer_only
         if board and reply_format.rstrip().endswith("}") and '"board_question"' not in reply_format:
             reply_format = reply_format.rstrip()[:-1] + ", " + self.FN_BOARD_FMT + "}"
+        also = json_reply and fn in FUNCTIONS and not answer_only and reply_format.rstrip().endswith("}")      # P242 (D747)
+        if also and '"also"' not in reply_format:
+            reply_format = reply_format.rstrip()[:-1] + ", " + self.ALSO_FMT + "}"
+        choose = json_reply and fn in FUNCTIONS and not answer_only \
+            and reply_format.rstrip().endswith("}")      # P244 (D749)
+        if choose and '"effort_next"' not in reply_format:
+            reply_format = reply_format.rstrip()[:-1] + ", " + self.EFFORT_FMT + "}"
         if json_reply and reply_format.rstrip().endswith("}") and '"reason"' not in reply_format:
             reply_format = reply_format.rstrip()[:-1] + ", " + self.REASON + "}"
         user = f"{self.context(fn)}\n\nYOUR TURN:\n{task}" + (self.PLAIN_TO_REQUESTER if fn == "identity" else "") \
-            + (self._board_context() if board else "") \
+            + (self._board_context() if board else "") + (self._also_inbox(fn) if also else "") \
             + (DOC_NOTE.format(label=self.out["label"], about=self._form_about()) if self.doc else "")      # P230 (D733)
         system = system_prompt(fn, reply_format, self._builder_for(fn))
         if self._observed():      # P9: empty unless a node-context file names text for this function
@@ -5499,7 +5538,8 @@ class J2Run:
             while True:
                 try:
                     raw = yield _Ask(fn, self._ask_tag(fn, "agent_turn", no, self.atom or None), system, user, mock, dict(
-                        max_tokens=max_tokens, effort=(pick or {}).get("effort") or ("low" if json_reply else "high"),
+                        max_tokens=max_tokens, effort=(pick or {}).get("effort") or (self.__dict__.setdefault("effort_next", {}).pop(fn, None) if choose else None)
+                            or ("low" if json_reply else "high"),
                         json_mode=json_reply, images=images, schema=schema, timeout=timeout, tools=tools,
                         **({"provider": pick["provider"], "model": pick["model"]} if pick else {})))      # P150 (D626)
                     break
@@ -5523,6 +5563,8 @@ class J2Run:
         finally:
             self.thinking = None
         tool_rec = self._tool_record(tools, before) if tools else None
+        if tool_rec and tool_rec.get("session") and is_wf_agent(fn):      # P247 (D753): its retries and fixes continue this session
+            self.__dict__.setdefault("builder_sessions", {})[fn] = tool_rec["session"]
         reply = raw
         if json_reply:
             try:
@@ -5543,7 +5585,64 @@ class J2Run:
             reply = self._check_audiences(reply, reply_format, task, mock, max_tokens, defaults, _retry)
         if board and isinstance(reply, dict):
             self._board_turn(fn, reply)
+        if also and isinstance(reply, dict):      # P242 (D747)
+            self._also_turn(fn, reply)
+        if choose and isinstance(reply, dict) and reply.get("effort_next") in self.EFFORTS:      # P244 (D749)
+            self.__dict__.setdefault("effort_next", {})[fn] = reply["effort_next"]
+            self._event(fn, "effort_next", f"{fn} asks for {reply['effort_next']} effort on its next turn")
         return reply
+
+    # P244 (D749): a function's JSON turn runs at low effort. Its reply may ask for more (or less) on its next turn,
+    # as a person decides how hard to think about what comes next; the budget's gates still hold. One turn only, then the default again.
+    EFFORTS = ("low", "medium", "high", "xhigh", "max")
+    EFFORT_FMT = ('"effort_next": null|"low"|"medium"|"high"|"xhigh"|"max" (optional: how hard your NEXT turn should think; higher '
+                  'thinks longer and costs more; null keeps the default, low)')
+
+    # P242 (D747): a function's reply has fields only for what its turn was expected to decide. What it decides beyond them
+    # (runs/j2-20261217-100746-f501: Identity told Adaptation it would add items 18 to 20 to the checklist, in a reply with no field for
+    # that, so nothing happened and every fix that named them was refused) goes in "also", to the function that can act on it. Code hands
+    # it to that function's next turns until its reply names the id in also_done; the run's end says which were never acted on.
+    ALSO_FMT = ('"also": null|[{"to": "identity"|"adaptation"|"priority"|"coordination"|"audit", "do": str (what must be done, in plain '
+                'words)}] (optional: something you decided or promised in this reply that another function, or you in a later turn, must act '
+                'on, and that no other field of this reply carries out; code hands each one to that function), "also_done": null|[str] '
+                '(optional: the ids, e.g. "A-2", of the REQUESTS FROM THE TEAM you acted on in this reply)')
+
+    def _also_inbox(self, fn):
+        """P242 (D747): the open requests to this function, for the end of its prompt."""
+        mine = [a for a in self.__dict__.get("also_asks", []) if a["to"] == fn and a["status"] == "open"]
+        return ("\nREQUESTS FROM THE TEAM (said by code): act on each in a reply whose fields can carry it out, and name its id in "
+                "also_done; one that this turn's fields cannot carry out stays open for a later turn: "
+                + json.dumps([{"id": a["id"], "from": NAMES.get(a["from"], a["from"]), "do": a["do"]} for a in mine],
+                             ensure_ascii=False)) if mine else ""
+
+    def _also_turn(self, fn, reply):
+        """P242 (D747): the ids this function names in also_done are closed (only its own), then each new also entry is recorded
+        (also.json) and said in the chat to the function it names. An entry naming no function of the five, or no action, is left out."""
+        asks = self.__dict__.setdefault("also_asks", [])
+        done = {str(x) for x in reply.get("also_done") or [] if isinstance(x, (str, int))}
+        for a in asks:
+            if a["id"] in done and a["to"] == fn and a["status"] == "open":
+                a.update(status="done", done_cycle=self.cycle)
+        for x in reply.get("also") or []:
+            to = str(x.get("to") or "").strip().lower().lstrip("@") if isinstance(x, dict) else ""
+            do = str(x.get("do") or "").strip() if isinstance(x, dict) else ""
+            if to not in FUNCTIONS or not do:
+                continue
+            a = {"id": f"A-{len(asks) + 1}", "from": fn, "to": to, "do": do, "cycle": self.cycle, "status": "open"}
+            asks.append(a)
+            self.post(fn, f"@{NAMES.get(to, to)} {a['id']}: {do}")
+            if to == "identity" and fn != "identity":      # P249 (D755): Identity has no turn of its own while work is built: the request
+                self.board_asks.append({"frm": fn, "question": f"{a['id']}: {do}"})      # takes the question path, and the flow resumes after it
+        if asks:
+            self.save("also.json", asks)
+
+    def _also_open_note(self):
+        """P242 (D747): at the run's end, the requests between the functions that no reply said were acted on: one warning, one event."""
+        left = [a for a in self.__dict__.get("also_asks", []) if a["status"] == "open"]
+        if left:
+            said = "; ".join(f"{a['id']} ({NAMES.get(a['from'], a['from'])} to {NAMES.get(a['to'], a['to'])}): {a['do']}" for a in left)
+            self._event("system", "also_open", said)
+            self.post("system", f"{len(left)} request(s) between the team's functions were never acted on: {said}", warning=True)
 
     def _check_audiences(self, r, fmt, task, mock, max_tokens, defaults, retried):
         """One message, one addressee: to_requester may not carry agent content (instructions, unit counts, workflow
@@ -6473,13 +6572,13 @@ class J2Run:
             except llm.BudgetReached as e:      # P51 (D467): the dollar limit is checked before every call, not between turns
                 self._budget_stop(e)
                 continue
-            if self.board_asks and self.turn != "identity":
+            if self.board_asks and self.turn != "identity" and not self.paused:      # P254 (D761): never over an open question
                 # A board question for the Requester: Identity decides it, on the same path as any question the charter
                 # can't answer, and the flow resumes after it.
                 q = self.board_asks.pop(0)
                 self._handoff("identity", kind="question", frm=q["frm"], question=q["question"],
                               resume={"to": self.turn, "handoff": self.handoff} if self.turn else None)
-            if self.relay:
+            if self.relay and not self.paused:      # P254 (D761)
                 # An agent addressed the Requester: Identity takes it first, then the flow resumes where it was going.
                 r, self.relay = self.relay, None
                 if self.turn != "identity":
@@ -6512,6 +6611,7 @@ class J2Run:
         # take minutes or hang, so _make_report writes the report without it (code only) and runs it after, in its
         # own thread; timing.json doesn't count it.
         if not self.paused:
+            self._also_open_note()      # P242 (D747)
             self._write_summary()
             self._save_run_template()      # J2_RUN_TEMPLATES=1: a run that ended workable becomes a run template
         self.feedback = None
@@ -8255,13 +8355,21 @@ class J2Run:
             room -= len(text)
         return "\n".join(out)
 
+    def _last_dry_run_text(self):
+        """P255 (D762): what the latest real-data dry run created, redacted, as Audit read it ("" when none): the plan judge and a fix's
+        builder read it, since it is outside the product folder (dry_run/<id>/work)."""
+        row = next((x for x in reversed(self._receipt_rows(DRY_RUN_TYPE)) if x.get("id")), None)
+        text = self._created_texts(row, (self._wf(row.get("workflow")) or {}).get("real_run") or row) if row else ""
+        return (f"\n\nTHE LATEST DRY RUN ON THE REAL DATA ({row.get('workflow')}, nothing sent) CREATED (by code, redacted; not in the "
+                f"product folder):\n{text}") if text else ""
+
     def _judge_real_run(self, w, res, diff, items, extra=None, dry=False):
         """P33 (D436): one Audit call reads a real run's output (exit 0) and what it did to its folder (diff, D452) against
         the Requester's brief, for the items the run decides. {item text: (passed, evidence)}: PASS with evidence passes;
         anything else, or no finding, does not. Code reads only the verdict field, never the words. A plain call: budget
         and dollar accounting count it like any."""
         rr = w["real_run"]      # P49 (D464, the owner's yes of 2026-11-27): Audit is also shown the result file and writes the summary
-        r = self.call("audit", '{"say": str, "findings": [{"item": int, "verdict": "PASS"|"NEEDS_REVISION", "evidence": str '
+        r = self.call("audit", '{"say": str, "findings": [{"item": int, "verdict": "PASS"|"NEEDS_REVISION"' + (f'|"{DRY_RUN_LATER}"' if dry else "") + ', "evidence": str '
                                '(one line: what in the output, the folder changes or the result file shows it)}] (exactly one per item), '
                                '"summary": str (3 to 5 short plain lines for the Requester on what the result says)}',
                       f"REQUESTER'S BRIEF: {self.request}\n"
@@ -8272,7 +8380,7 @@ class J2Run:
                       + (f"THE TEXT FILES IT CREATED (by code, redacted, smallest first; the plan names no single result):\n{t}\n"
                          if (t := self._created_texts(extra, rr)) else "") +      # P179 (D660)
                       f"ITS OUTPUT (the end, by code): {res.get('output') or '(no output)'}\n"
-                      + (DRY_RUN_JUDGE_LINE if dry else "") +      # P80 (D502)
+                      + (DRY_RUN_JUDGE_LINE + self._script_head(rr) if dry else "") +      # P80 (D502); P257 (D765): and its script's start
                       "Judge each item only from this output, what the run did to the folder and the result file, against the "
                       "brief: PASS only when they show the item done; say what shows it.\n"
                       + (f"Item(s) {', '.join(str(self._no(t)) for t in items if self._own_check(t))} also have a check of their own, and code "
@@ -8291,9 +8399,25 @@ class J2Run:
         for t in items:
             f = got.get(self._no(t))
             ev = str((f or {}).get("evidence") or "").strip()
-            out[t] = (f is not None and f.get("verdict") == "PASS" and bool(ev),
-                      ev or ("Audit filed no finding" if f is None else "Audit gave no evidence"))
+            later = dry and (f or {}).get("verdict") == DRY_RUN_LATER      # P252 (D759): pulse-slack-27 failed each dry run on "no sent-log.json"
+            out[t] = (f is not None and (f.get("verdict") == "PASS" or later) and bool(ev),
+                      (f"{DRY_RUN_LATER}: {ev}" if later and ev else ev) or ("Audit filed no finding" if f is None else "Audit gave no evidence"))
         return out
+
+    def _script_head(self, rr, lines=60):
+        """P257 (D765): the start of the built script a real run's command runs (its usage and flags), for Audit's reading of a dry
+        run: pulse-slack-28 asked the Requester's yes for `python3 pulse_lite.py`, which the script's own text said sends nothing
+        without --send, and the real run sent nothing. "" when the command names no built script."""
+        for x in rr.get("command", [])[1:]:
+            p = x if os.path.isabs(str(x)) else os.path.join(self._out_dir(), str(x))
+            if str(x).endswith(CODE_SUFFIXES) and os.path.isfile(p):
+                try:
+                    with open(p, encoding="utf-8", errors="replace") as f:
+                        head = "".join(f.readline() for _ in range(lines))
+                except OSError:
+                    return ""
+                return f"THE START OF {x}, THE SCRIPT THE COMMAND RUNS (by code, its first {lines} lines):\n{head[:4000]}\n"
+        return ""
 
     def _send_args(self, atom):
         """What j2_send.send needs to send at most once: the run folder (its receipts), the email's key and the answer."""
@@ -9084,6 +9208,11 @@ class J2Run:
             self._accept_open()
             if rest:
                 self.outcome += f" Not made: {rest}."
+            if decision == "ship" and r.get("send") is True:      # P253 (D760): their own words ask for the waiting send: its question first
+                self.__dict__["ship_outcome"] = self.outcome
+                if self._real_run_next(r):
+                    return
+                self.__dict__.pop("ship_outcome", None)
             self.turn = None
             return
         if h.get("after_ruling") and (gone or decision == "drop"):
@@ -9303,6 +9432,12 @@ class J2Run:
     def _goal_done(self, r):
         """The site or a document is workable (r: Identity's reply): its milestone email, then the next stage or the end.
         When the email is the first live send, the run pauses to ask the Requester and the answer comes back here."""
+        if (ship := self.__dict__.get("ship_outcome")):      # P253 (D760): finished as is, with the send they asked for: it runs (on a yes), then the end
+            if self._real_run_next(r):
+                return
+            self.__dict__.pop("ship_outcome", None)
+            self.outcome, self.turn = ship, None
+            return
         if not self._parked_lines() and self._milestone(r):      # P52 (D468)      # a goal reached: its email (when milestone emails are on); never stops the run
             return
         if self._real_run_next(r):             # step 7: a planned real run runs now, unasked (P46, D452)
@@ -11964,7 +12099,9 @@ class J2Run:
 
     REQUIRED = ("name", "goal_gap", "outputs", "completion_check")
     INPUTS_FIRST = ("; propose first a workflow that makes each input it lacks (a file, a key, a flag or a config entry), then "
-                    "propose this one again with dependencies naming them; do not send it back with only its own fields changed")      # P63 (D481)
+                    "propose this one again with dependencies naming them; do not send it back with only its own fields changed. "
+                    "When what it lacks is a fact or a choice that no workflow makes (what the brief means, which of two rules wins), "
+                    "state it in the proposal as an assumption, or ask Identity, instead")      # P63 (D481); P258 (D766)
 
     def _inputs_first(self, w):
         """P63 (D481): what the judge found missing when it held this line of work back for its inputs, while it comes back with
@@ -12524,8 +12661,7 @@ class J2Run:
             rv = str(w.get("revises") or "").upper()
             if name in names and not rv:
                 continue
-            if self._inputs_first(w):      # P63 (D481): the validator refuses it unjudged; its makers come first
-                continue
+            # P258 (D766): a row held back for its inputs is judged again; the validator refuses it only while the judge does not pass it
             seen_with = self._late_context(w)      # P52 (D468): what a rewritten done_test must agree with
             row_key = lambda: json.dumps([name, rv, w.get("goal_gap") or w.get("purpose"), w.get("completion_check"), w.get("dependencies"), w.get("covers"), seen_with], sort_keys=True, default=str)
             key = row_key()
@@ -12548,12 +12684,14 @@ class J2Run:
             spec["inputs_from"] = self._stage_inputs(spec, names)      # P62 (D480)
             made = self._made_rows(w, batch, names, spec)      # P63 (D481): what it depends on that the plan never had
             spec["inputs_from"] += [x["name"] for x in made if x["name"] not in spec["inputs_from"]]
+            if (found := self._fix_findings(w)):      # P251 (D758): run pulse-slack-27: a fix judged 0.60, "the builder cannot see F-4"
+                spec["findings_to_fix"] = found
             jplan = self._plan_now({**plan, "workflows": j2_change._wfs(plan) + made}, spec, {as_int(i) for i in w.get("covers") or []},
                                    {x.get("name") for x in batch})
             s = j2_realization.Session(log=lambda m: None)
             rounds, note = [], None
             try:
-                jgoal = {**self.goal, "product_files": product_files_text(self._out_dir(), judge=True),      # P93 (D562)
+                jgoal = {**self.goal, "product_files": product_files_text(self._out_dir(), judge=True) + self._last_dry_run_text(),      # P93 (D562); P255 (D762)
                          "requester_brief": self.request}      # P183 (D667)
                 sc = j2_change.judged(s, jgoal, jplan, checklist, mock, [name]).get(name)
                 if sc:
@@ -12805,7 +12943,7 @@ class J2Run:
                             + (self.INPUTS_FIRST if w['judge'].get('weakest') == "inputs" else ""))      # P63 (D481)
                       if (w.get("judge") or {}).get("ready") is False
                       else (f"the judge held it back for its inputs ({self._inputs_first(w)}) and it came back with no new "
-                            "dependency" + self.INPUTS_FIRST) if self._inputs_first(w)      # P63 (D481)
+                            "dependency" + self.INPUTS_FIRST) if self._inputs_first(w) and not (w.get("judge") or {}).get("ready")      # P63 (D481); P258 (D766): a row the judge now passes is not held back
                       else (f"it writes {len(writes)} sections ({', '.join(writes)}), so it costs at least {sec_min} "
                             f"({' + '.join(parts_of[x] for x in writes)}), not {c}") if c < sec_min
                       else "its cost is 0" if c <= 0
@@ -12840,7 +12978,7 @@ class J2Run:
                     (("floor",), rc is not None and c < rc),
                     (("judge", (w.get("judge") or {}).get("weakest"), self._plan_name(name)),      # P64 (D482): by workflow and weakest check
                      (w.get("judge") or {}).get("ready") is False),
-                    (("inputs_first",), self._inputs_first(w)),      # P63 (D481)
+                    (("inputs_first",), self._inputs_first(w) and not (w.get("judge") or {}).get("ready")),      # P63 (D481); P258 (D766)
                     (("sections_cost",), c < sec_min),
                     (("cost_zero",), c <= 0),
                     (("dependency_refused", dead_root), dead),      # P123 (D601): the rule that refused what it depends on is in the key
@@ -13934,6 +14072,8 @@ class J2Run:
         max_calls, max_retries = as_int(env.get("model_call_limit"), 1), as_int(env.get("retry_limit"), 0)
         brief = {k: w.get(k) for k in ("id", "name", "purpose", "outputs", "completion_check", "revises",      # P180 (D661): no envelope
                                         "covers", "fixes")}
+        if w.get("known_gaps"):      # P256 (D763): what the plan's judge named as still missing when it passed it: the builder closes it
+            brief["plan_gaps_to_close"] = w["known_gaps"]
         brief["atoms"] = [{k: v for k, v in a.items() if k not in ("results", "status", "attempts")}
                           for a in w.get("atoms") or []]
         brief["covers_items"] = [((self.goal or {}).get("done_when") or [])[i - 1] for i in self._wf_items(w)]
@@ -14678,6 +14818,12 @@ class J2Run:
                  'code runs your checks), "blocked_reason": str|null (exactly what stops you; required when blocked is true, else null)'      # P107 (D594)
                  + ITEM_STATUS_FMT + ', "next": "Coordination"}')      # P30 (D433)
 
+    def _tools_fmt(self):
+        """P243 (D748): a tools builder's format, with the board's question field, as a page or document builder's has with the board on: a
+        builder that needs a fact another workflow, a function or the Requester knows asks instead of guessing (a question for the Requester
+        goes to Identity, _ask_board). On whether or not the board is (J2_BOARD only decides whether the board is saved and the functions ask)."""
+        return self.TOOLS_FMT[:-1] + ", " + self.BOARD_FMT.rstrip(", ") + "}"
+
     def _general(self):
         """True when builders work with tools (the general path); a provider that can't give tools keeps the old one, but for the documents
         product, whose builders then write through plain replies (P146, D617: _plain_docs)."""
@@ -14858,7 +15004,32 @@ class J2Run:
         rest = len(prefix) + (rests["audit"] if "audit" in rests else next(reversed(rests.values()), 0))
         text = self._audit_text(doc, crit, rest)
         tools = self._audit_tools() if self.__dict__.pop("audit_reads", False) else None      # P175 (D655)
+        if shell := self._audit_shell():      # P241 (D746): Audit may run commands, on a copy of the output
+            tools, text = shell, text + self.AUDIT_SHELL_NOTE.format(copy=shell["cwd"])
         return self.call("audit", fmt, prefix + text, mock, max_tokens=1600, tools=tools)      # P58 (D476)
+
+    AUDIT_SHELL_NOTE = ("\n\nYOU CAN RUN COMMANDS (said by code): your working directory, {copy}, is a copy of the output folder made for this "
+                        "audit. Besides Read, Glob and Grep you have Bash there, inside the same sandbox as a builder: run its tests, start "
+                        "the program, open a page in a headless browser, count what an item counts. Judge an item from what you saw, and say "
+                        "in read what you ran. What you change in the copy is thrown away; the build itself never changes.")
+
+    def _audit_shell(self):
+        """P241 (D746): Audit's tools with Bash, in a fresh copy of the output folder (and of the last dry run's folder), so
+        it can run the work and judge what it saw, as normal Claude would, without changing the build: the copy is remade for every Audit
+        call and its changes are never read back. The sandbox and the limits are a builder's (_audit_tools). None when Audit has no tools
+        or there is no output folder."""
+        t = self._audit_tools()
+        if t is None or not os.path.isdir(self._out_dir()):
+            return None
+        base = os.path.join(self.dir, "audit_work")
+        shutil.rmtree(base, ignore_errors=True)
+        cwd = os.path.join(base, "out")
+        shutil.copytree(self._out_dir(), cwd, symlinks=True)
+        extra = []
+        for i, d in enumerate(t["extra"]):
+            extra.append(os.path.join(base, f"dry_run{i or ''}"))
+            shutil.copytree(d, extra[-1], symlinks=True)
+        return {**t, "tools": t["tools"] + ["Bash"], "allow": t["allow"] + ["Bash"], "cwd": cwd, "extra": extra}
 
     def _audit_tools(self):
         """P175 (D655): Audit's read-only tools (Read, Glob, Grep) in the output folder, for a folder too big for its prompt; None when
@@ -15089,7 +15260,7 @@ class J2Run:
                  + (f" When the run ends done, this output folder is saved to {d}: docs, schedule files and HANDOFF name paths "
                     "there, not in the run folder." if (d := self._work_copy_dest()) else "")      # P172 (D652)
                  + (SCRIPT_MACHINE_PATH_RULE + self._machine_facts() if runner else "")      # P155 (D632)
-                 + f"\nCHARTER: {json.dumps(self.goal or {}, ensure_ascii=False)}"
+                 + f"\nCHARTER: {json.dumps(self._builder_charter(w), ensure_ascii=False)}"      # P246 (D752)
                  + ("\nRUBRIC (Audit judges the result against it):\n" + "\n".join(f"{i} {t}" for i, t in self.out["rubric"]))
                  + (f"\nGUIDANCE FOR A {label.upper()} (where it speaks of a reply's sections or code assembling them, "
                     f"write into the files instead):\n{guide}" if guide else "")
@@ -15118,15 +15289,23 @@ class J2Run:
         self.tools_builder = None if plain else j2_types.builder_tools().get("builder")
         try:
             last_sig = None      # P210 (D703): the last attempt's failed checks and their evidence
+            sent0 = len(task0)      # P247 (D753)
             while (not reused or failed) and attempt < MAX_CHECK_ATTEMPTS and w["calls_used"] < max_calls + attempt:
                 attempt += 1
                 w["calls_used"] += 1
                 try:
-                    task = task0 + (f"\nATTEMPT {attempt} OF {MAX_CHECK_ATTEMPTS}. THESE CHECKS FAILED ON YOUR LAST ATTEMPT:\n"
-                                    f"{evidence}\nFix the files so they pass." if evidence else "")
+                    again = f"\nATTEMPT {attempt} OF {MAX_CHECK_ATTEMPTS}. THESE CHECKS FAILED ON YOUR LAST ATTEMPT:\n" \
+                            f"{evidence}\nFix the files so they pass." if evidence else ""
+                    # P247 (D753): a retry continues this builder's own session (it remembers what it read, ran and wrote) and is sent only
+                    # what is new; a fix workflow continues the session of the workflow it fixes, with its whole task. No session: as before
+                    sessions = self.__dict__.setdefault("builder_sessions", {})
+                    own = sessions.get(fn) if attempt > 1 else None
+                    resume = own or (sessions.get(w.get("fix_of")) if attempt == 1 and w.get("fix_of") else None)
+                    task = ((task0[sent0:] + again).lstrip("\n") or "Continue: finish the workflow.") if own else task0 + again
+                    sent0 = len(task0)      # what the session has already been told (an answer to its question is added to task0 later)
                     r = (self._plain_build(fn, w, tools, task) if plain else
-                         (yield from self._builder_call(fn, self.TOOLS_FMT, task, lambda: self._mock_tools(w, cwd), max_tokens=4000,
-                                                        timeout=builder_timeout(), tools=tools)))      # P150 (D626)
+                         (yield from self._builder_call(fn, self._tools_fmt(), task, lambda: self._mock_tools(w, cwd), max_tokens=4000,
+                                                        timeout=builder_timeout(), tools={**tools, "resume": resume} if resume else tools)))      # P150 (D626)
                 except BuilderToolFault as e:
                     if e.kind == "outside":
                         stop, fault = f"it changed files outside its folder ({e})", e      # P28 (D431)
@@ -15139,7 +15318,13 @@ class J2Run:
                     continue
                 except RuntimeError as e:      # stopped at the time or cost limit, or the CLI failed
                     evidence = f"- your last call was stopped before it finished: {e}"
+                    if resume:      # P247 (D753): a session that could not be continued is not tried again: the next attempt starts afresh
+                        self.__dict__.setdefault("builder_sessions", {}).pop(fn, None)
                     continue
+                if isinstance(r, dict) and isinstance(r.get("question"), dict) and r["question"].get("to"):      # P243 (D748)
+                    entry = self._ask_board(w, r["question"], attempt)
+                    if entry and entry["status"] == "answered":      # its next attempts carry the answer
+                        task0 += f"\nTHE ANSWER TO YOUR QUESTION {entry['id']} ({entry['answered_by']}): {entry['answer']}"
                 if isinstance(r, dict) and r.get("blocked") is True:      # P107 (D594): the builder says a retry can't help; only the boolean counts
                     if attempt >= MAX_CHECK_ATTEMPTS or w["calls_used"] >= max_calls + attempt:      # P155 (D632): its last attempt
                         break
@@ -17106,7 +17291,7 @@ class J2Run:
                          "the builders wrote, gathered by code after their sections. No builder wrote it and none can "
                          f"change it; it is not one of the {self.out['noun']}'s sections.\n"
                          if md_section(doc, ASSUMPTIONS_HEADING) is not None else "")
-                      + f"DOCUMENT RUBRIC (judge each item from the text; a failing item is a normal finding): "
+                      + f"RUBRIC OF THE {str(self.out.get('noun') or 'output').upper()} (judge each item from the text; a failing item is a normal finding): "
                       f"{json.dumps(dict(self.out['rubric']), ensure_ascii=False)}\nFACTS FROM THE BRIEF AND THE REQUESTER "
                       f"(anything else stated as fact is invented): {json.dumps(self.request, ensure_ascii=False)} "
                       f"{json.dumps([m['text'] for m in self.chat if m['who'] == 'user'], ensure_ascii=False)}\n"

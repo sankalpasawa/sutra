@@ -16550,6 +16550,461 @@ P240_EDITS = (      # D743: the Requester's mid-run changes join the checklist b
 )
 # END P240_EDITS
 
+# BEGIN P241_EDITS
+P241_EDITS = (      # D746: Audit gets Bash in a copy of the output folder (harness item 3)
+    Over('P241', 'j2.py', r'''        tools = self._audit_tools() if self.__dict__.pop("audit_reads", False) else None      # P175 (D655)
+        return self.call("audit", fmt, prefix + text, mock, max_tokens=1600, tools=tools)      # P58 (D476)''',
+         r'''        tools = self._audit_tools() if self.__dict__.pop("audit_reads", False) else None      # P175 (D655)
+        if shell := self._audit_shell():      # P241 (D746): Audit may run commands, on a copy of the output
+            tools, text = shell, text + self.AUDIT_SHELL_NOTE.format(copy=shell["cwd"])
+        return self.call("audit", fmt, prefix + text, mock, max_tokens=1600, tools=tools)      # P58 (D476)
+
+    AUDIT_SHELL_NOTE = ("\n\nYOU CAN RUN COMMANDS (said by code): your working directory, {copy}, is a copy of the output folder made for this "
+                        "audit. Besides Read, Glob and Grep you have Bash there, inside the same sandbox as a builder: run its tests, start "
+                        "the program, open a page in a headless browser, count what an item counts. Judge an item from what you saw, and say "
+                        "in read what you ran. What you change in the copy is thrown away; the build itself never changes.")
+
+    def _audit_shell(self):
+        """P241 (D746): Audit's tools with Bash, in a fresh copy of the output folder (and of the last dry run's folder), so
+        it can run the work and judge what it saw, as normal Claude would, without changing the build: the copy is remade for every Audit
+        call and its changes are never read back. The sandbox and the limits are a builder's (_audit_tools). None when Audit has no tools
+        or there is no output folder."""
+        t = self._audit_tools()
+        if t is None or not os.path.isdir(self._out_dir()):
+            return None
+        base = os.path.join(self.dir, "audit_work")
+        shutil.rmtree(base, ignore_errors=True)
+        cwd = os.path.join(base, "out")
+        shutil.copytree(self._out_dir(), cwd, symlinks=True)
+        extra = []
+        for i, d in enumerate(t["extra"]):
+            extra.append(os.path.join(base, f"dry_run{i or ''}"))
+            shutil.copytree(d, extra[-1], symlinks=True)
+        return {**t, "tools": t["tools"] + ["Bash"], "allow": t["allow"] + ["Bash"], "cwd": cwd, "extra": extra}'''),
+)
+# END P241_EDITS
+
+# BEGIN P242_EDITS
+P242_EDITS = (      # D747: a function's reply may hand another function something to act on (harness item 8)
+    Over('P242', 'j2.py', r'''        if board and reply_format.rstrip().endswith("}") and '"board_question"' not in reply_format:
+            reply_format = reply_format.rstrip()[:-1] + ", " + self.FN_BOARD_FMT + "}"''',
+         r'''        if board and reply_format.rstrip().endswith("}") and '"board_question"' not in reply_format:
+            reply_format = reply_format.rstrip()[:-1] + ", " + self.FN_BOARD_FMT + "}"
+        also = json_reply and fn in FUNCTIONS and not answer_only and reply_format.rstrip().endswith("}")      # P242 (D747)
+        if also and '"also"' not in reply_format:
+            reply_format = reply_format.rstrip()[:-1] + ", " + self.ALSO_FMT + "}"'''),
+    Over('P242', 'j2.py', r'''            + (self._board_context() if board else "") \
+            + (DOC_NOTE''',
+         r'''            + (self._board_context() if board else "") + (self._also_inbox(fn) if also else "") \
+            + (DOC_NOTE'''),
+    Over('P242', 'j2.py', r'''        if board and isinstance(reply, dict):
+            self._board_turn(fn, reply)
+        return reply''',
+         r'''        if board and isinstance(reply, dict):
+            self._board_turn(fn, reply)
+        if also and isinstance(reply, dict):      # P242 (D747)
+            self._also_turn(fn, reply)
+        return reply
+
+    # P242 (D747): a function's reply has fields only for what its turn was expected to decide. What it decides beyond them
+    # (runs/j2-20261217-100746-f501: Identity told Adaptation it would add items 18 to 20 to the checklist, in a reply with no field for
+    # that, so nothing happened and every fix that named them was refused) goes in "also", to the function that can act on it. Code hands
+    # it to that function's next turns until its reply names the id in also_done; the run's end says which were never acted on.
+    ALSO_FMT = ('"also": null|[{"to": "identity"|"adaptation"|"priority"|"coordination"|"audit", "do": str (what must be done, in plain '
+                'words)}] (optional: something you decided or promised in this reply that another function, or you in a later turn, must act '
+                'on, and that no other field of this reply carries out; code hands each one to that function), "also_done": null|[str] '
+                '(optional: the ids, e.g. "A-2", of the REQUESTS FROM THE TEAM you acted on in this reply)')
+
+    def _also_inbox(self, fn):
+        """P242 (D747): the open requests to this function, for the end of its prompt."""
+        mine = [a for a in self.__dict__.get("also_asks", []) if a["to"] == fn and a["status"] == "open"]
+        return ("\nREQUESTS FROM THE TEAM (said by code): act on each in a reply whose fields can carry it out, and name its id in "
+                "also_done; one that this turn's fields cannot carry out stays open for a later turn: "
+                + json.dumps([{"id": a["id"], "from": NAMES.get(a["from"], a["from"]), "do": a["do"]} for a in mine],
+                             ensure_ascii=False)) if mine else ""
+
+    def _also_turn(self, fn, reply):
+        """P242 (D747): the ids this function names in also_done are closed (only its own), then each new also entry is recorded
+        (also.json) and said in the chat to the function it names. An entry naming no function of the five, or no action, is left out."""
+        asks = self.__dict__.setdefault("also_asks", [])
+        done = {str(x) for x in reply.get("also_done") or [] if isinstance(x, (str, int))}
+        for a in asks:
+            if a["id"] in done and a["to"] == fn and a["status"] == "open":
+                a.update(status="done", done_cycle=self.cycle)
+        for x in reply.get("also") or []:
+            to = str(x.get("to") or "").strip().lower().lstrip("@") if isinstance(x, dict) else ""
+            do = str(x.get("do") or "").strip() if isinstance(x, dict) else ""
+            if to not in FUNCTIONS or not do:
+                continue
+            a = {"id": f"A-{len(asks) + 1}", "from": fn, "to": to, "do": do, "cycle": self.cycle, "status": "open"}
+            asks.append(a)
+            self.post(fn, f"@{NAMES.get(to, to)} {a['id']}: {do}")
+        if asks:
+            self.save("also.json", asks)
+
+    def _also_open_note(self):
+        """P242 (D747): at the run's end, the requests between the functions that no reply said were acted on: one warning, one event."""
+        left = [a for a in self.__dict__.get("also_asks", []) if a["status"] == "open"]
+        if left:
+            said = "; ".join(f"{a['id']} ({NAMES.get(a['from'], a['from'])} to {NAMES.get(a['to'], a['to'])}): {a['do']}" for a in left)
+            self._event("system", "also_open", said)
+            self.post("system", f"{len(left)} request(s) between the team's functions were never acted on: {said}", warning=True)'''),
+    Over('P242', 'j2.py', r'''        if not self.paused:
+            self._write_summary()''',
+         r'''        if not self.paused:
+            self._also_open_note()      # P242 (D747)
+            self._write_summary()'''),
+)
+# END P242_EDITS
+
+# BEGIN P243_EDITS
+P243_EDITS = (      # D748: a tools builder may ask a question too (harness item 10)
+    Over('P243', 'j2.py', r'''(yield from self._builder_call(fn, self.TOOLS_FMT, task,''',
+         r'''(yield from self._builder_call(fn, self._tools_fmt(), task,''', supersedes=('P146',)),
+    Over('P243', 'j2.py', r'''                if isinstance(r, dict) and r.get("blocked") is True:      # P107 (D594)''',
+         r'''                if isinstance(r, dict) and isinstance(r.get("question"), dict) and r["question"].get("to"):      # P243 (D748)
+                    entry = self._ask_board(w, r["question"], attempt)
+                    if entry and entry["status"] == "answered":      # its next attempts carry the answer
+                        task0 += f"\nTHE ANSWER TO YOUR QUESTION {entry['id']} ({entry['answered_by']}): {entry['answer']}"
+                if isinstance(r, dict) and r.get("blocked") is True:      # P107 (D594)'''),
+    Over('P243', 'j2.py', r'''    def _general(self):''',
+         r'''    def _tools_fmt(self):
+        """P243 (D748): a tools builder's format, with the board's question field, as a page or document builder's has with the board on: a
+        builder that needs a fact another workflow, a function or the Requester knows asks instead of guessing (a question for the Requester
+        goes to Identity, _ask_board). On whether or not the board is (J2_BOARD only decides whether the board is saved and the functions ask)."""
+        return self.TOOLS_FMT[:-1] + ", " + self.BOARD_FMT.rstrip(", ") + "}"
+
+    def _general(self):'''),
+)
+# END P243_EDITS
+
+# BEGIN P244_EDITS
+P244_EDITS = (      # D749: a function may ask for more effort on its next turn (harness item 11)
+    Over('P244', 'j2.py', r'''        if also and '"also"' not in reply_format:
+            reply_format = reply_format.rstrip()[:-1] + ", " + self.ALSO_FMT + "}"''',
+         r'''        if also and '"also"' not in reply_format:
+            reply_format = reply_format.rstrip()[:-1] + ", " + self.ALSO_FMT + "}"
+        choose = json_reply and fn in FUNCTIONS and not answer_only \
+            and reply_format.rstrip().endswith("}")      # P244 (D749)
+        if choose and '"effort_next"' not in reply_format:
+            reply_format = reply_format.rstrip()[:-1] + ", " + self.EFFORT_FMT + "}"'''),
+    Over('P244', 'j2.py', r'''effort=(pick or {}).get("effort") or ("low" if json_reply else "high"),''',
+         r'''effort=(pick or {}).get("effort") or (self.__dict__.setdefault("effort_next", {}).pop(fn, None) if choose else None)
+                            or ("low" if json_reply else "high"),''', supersedes=('P89',)),
+    Over('P244', 'j2.py', r'''        if also and isinstance(reply, dict):      # P242 (D747)
+            self._also_turn(fn, reply)
+        return reply''',
+         r'''        if also and isinstance(reply, dict):      # P242 (D747)
+            self._also_turn(fn, reply)
+        if choose and isinstance(reply, dict) and reply.get("effort_next") in self.EFFORTS:      # P244 (D749)
+            self.__dict__.setdefault("effort_next", {})[fn] = reply["effort_next"]
+            self._event(fn, "effort_next", f"{fn} asks for {reply['effort_next']} effort on its next turn")
+        return reply
+
+    # P244 (D749): a function's JSON turn runs at low effort. Its reply may ask for more (or less) on its next turn,
+    # as a person decides how hard to think about what comes next; the budget's gates still hold. One turn only, then the default again.
+    EFFORTS = ("low", "medium", "high", "xhigh", "max")
+    EFFORT_FMT = ('"effort_next": null|"low"|"medium"|"high"|"xhigh"|"max" (optional: how hard your NEXT turn should think; higher '
+                  'thinks longer and costs more; null keeps the default, low)')''', supersedes=('P242',)),
+)
+# END P244_EDITS
+
+# BEGIN P245_EDITS
+P245_EDITS = (      # D751: a type's rubric reaches builders and Audit with its placeholders filled
+    Over('P245', 'j2_types.py', r'''    fill = lambda v: (v.replace("{name}", name).replace("{label}", label).replace("{lower}", label.lower())
+                      .replace("{noun}", noun).replace("{sections}", ", ".join(sections(name)))
+                      .replace("{practice}", rule).replace("{runner}", runner) if isinstance(v, str) else v)''',
+         r'''    def fill(v):      # P245 (D751): strings inside lists and dicts too (a rubric is a list of [id, text] pairs)
+        if isinstance(v, list):
+            return [fill(x) for x in v]
+        if isinstance(v, dict):
+            return {k: fill(x) for k, x in v.items()}
+        return (v.replace("{name}", name).replace("{label}", label).replace("{lower}", label.lower())
+                .replace("{noun}", noun).replace("{sections}", ", ".join(sections(name)))
+                .replace("{practice}", rule).replace("{runner}", runner) if isinstance(v, str) else v)'''),
+    Over('P245', 'j2.py', r'''                      + f"DOCUMENT RUBRIC (judge each item from the text; a failing item is a normal finding): "''',
+         r'''                      + f"RUBRIC OF THE {str(self.out.get('noun') or 'output').upper()} (judge each item from the text; a failing item is a normal finding): "'''),
+)
+# END P245_EDITS
+
+# BEGIN P246_EDITS
+P246_EDITS = (      # D752: a builder's prompt carries the charter once, its own checks only, and no department rules
+    Over('P246', 'j2.py', r'''                 + f"\nCHARTER: {json.dumps(self.goal or {}, ensure_ascii=False)}"''',
+         r'''                 + f"\nCHARTER: {json.dumps(self._builder_charter(w), ensure_ascii=False)}"      # P246 (D752)'''),
+    Over('P246', 'j2.py', r'''        return json.dumps({**{k: s[k] for k in keep}, "findings_to_fix": list(found.values())}, ensure_ascii=False)''',
+         r'''        if "charter" in keep:      # P246 (D752): the charter once, each item numbered, and only this workflow's checks
+            s["charter"] = self._builder_charter(w)
+        return json.dumps({**{k: s[k] for k in keep}, "findings_to_fix": list(found.values())}, ensure_ascii=False)
+
+    def _builder_charter(self, w):
+        """P246 (D752): the charter a builder builds from. The goal holds each checklist item up to three more times (charter_items, core_items,
+        and item_checks keyed by its text): about two fifths of a builder's prompt in run pulse-slack-23. A builder gets the items once, numbered
+        as everyone sees them, and the code checks of the items its workflow covers; the rest of the charter is unchanged."""
+        g = self.goal or {}
+        items = [{"item": self._no(c), "criterion": c} for c in g.get("done_when") or []]
+        covers = {str(i) for i in (w or {}).get("covers") or []}
+        own = {x["criterion"] for x in items if str(x["item"]) in covers}
+        return {**{k: v for k, v in g.items() if k not in ("charter_items", "core_items", "item_checks", "done_when")},
+                "done_when": items, "item_checks": {k: v for k, v in (g.get("item_checks") or {}).items() if k in own}}'''),
+    Over('P246', 'j2.py', r'''    for name in ("team.md", builder if is_wf_agent(fn) else f"{fn}.md"):''',
+         r'''    for name in ((builder,) if is_wf_agent(fn) else ("team.md", f"{fn}.md")):      # P246 (D752): team.md is the five functions' rules, not a builder's'''),
+)
+# END P246_EDITS
+
+# BEGIN P247_EDITS
+P247_EDITS = (      # D753: a builder's retry, and a fix of its workflow, continue its own Claude session
+    Over('P247', 'j2.py', r'''        tool_rec = self._tool_record(tools, before) if tools else None
+        reply = raw''',
+         r'''        tool_rec = self._tool_record(tools, before) if tools else None
+        if tool_rec and tool_rec.get("session") and is_wf_agent(fn):      # P247 (D753): its retries and fixes continue this session
+            self.__dict__.setdefault("builder_sessions", {})[fn] = tool_rec["session"]
+        reply = raw'''),
+    Over('P247', 'j2.py', r'''                    task = task0 + (f"\nATTEMPT {attempt} OF {MAX_CHECK_ATTEMPTS}. THESE CHECKS FAILED ON YOUR LAST ATTEMPT:\n"
+                                    f"{evidence}\nFix the files so they pass." if evidence else "")
+                    r = (self._plain_build(fn, w, tools, task) if plain else
+                         (yield from self._builder_call(fn, self._tools_fmt(), task, lambda: self._mock_tools(w, cwd), max_tokens=4000,
+                                                        timeout=builder_timeout(), tools=tools)))      # P150 (D626)''',
+         r'''                    again = f"\nATTEMPT {attempt} OF {MAX_CHECK_ATTEMPTS}. THESE CHECKS FAILED ON YOUR LAST ATTEMPT:\n" \
+                            f"{evidence}\nFix the files so they pass." if evidence else ""
+                    # P247 (D753): a retry continues this builder's own session (it remembers what it read, ran and wrote) and is sent only
+                    # what is new; a fix workflow continues the session of the workflow it fixes, with its whole task. No session: as before
+                    sessions = self.__dict__.setdefault("builder_sessions", {})
+                    own = sessions.get(fn) if attempt > 1 else None
+                    resume = own or (sessions.get(w.get("fix_of")) if attempt == 1 and w.get("fix_of") else None)
+                    task = ((task0[sent0:] + again).lstrip("\n") or "Continue: finish the workflow.") if own else task0 + again
+                    sent0 = len(task0)      # what the session has already been told (an answer to its question is added to task0 later)
+                    r = (self._plain_build(fn, w, tools, task) if plain else
+                         (yield from self._builder_call(fn, self._tools_fmt(), task, lambda: self._mock_tools(w, cwd), max_tokens=4000,
+                                                        timeout=builder_timeout(), tools={**tools, "resume": resume} if resume else tools)))      # P150 (D626)'''),
+    Over('P247', 'j2.py', r'''                except RuntimeError as e:      # stopped at the time or cost limit, or the CLI failed
+                    evidence = f"- your last call was stopped before it finished: {e}"
+                    continue''',
+         r'''                except RuntimeError as e:      # stopped at the time or cost limit, or the CLI failed
+                    evidence = f"- your last call was stopped before it finished: {e}"
+                    if resume:      # P247 (D753): a session that could not be continued is not tried again: the next attempt starts afresh
+                        self.__dict__.setdefault("builder_sessions", {}).pop(fn, None)
+                    continue'''),
+    Over('P247', 'j2.py', r'''            last_sig = None      # P210 (D703): the last attempt's failed checks and their evidence''',
+         r'''            last_sig = None      # P210 (D703): the last attempt's failed checks and their evidence
+            sent0 = len(task0)      # P247 (D753)''', supersedes=('P210',)),
+)
+# END P247_EDITS
+
+# BEGIN P248_EDITS
+P248_EDITS = (      # D754: every output's rubric ends with a quality item judged on the result in use
+    Over('P248', 'j2_types.py', r'''           "rubric": tuple((r["id"], r["text"].replace("{practice}", fill("{practice}"))) for r in entry["rubric"]),''',
+         r'''           "rubric": tuple((r["id"], r["text"].replace("{practice}", fill("{practice}"))) for r in entry["rubric"])
+           + ((QUALITY_ID, QUALITY_ITEM),) * (QUALITY_ID not in {r["id"] for r in entry["rubric"]}),      # P248 (D754)''', supersedes=('P226',)),
+    Over('P248', 'j2_types.py', r'''def _check(name, entry):''',
+         r'''# P248 (D754): every output's rubric ends with one quality item. The checklist and the code's checks see the form (a file is there, a string
+# appears, a test the builder wrote passes); this item is judged on the result in use, against the Requester's own words, as a person would.
+QUALITY_ID = "U-1"      # U: judged in use (Q- is taken: a type made from the model's rules numbers its own Q-1.., and the board its questions)
+QUALITY_ITEM = ("Judged in use, not by its form: it does what the Requester's own words ask, as a careful expert would deliver it. Audit "
+                "looks at it working (opens the page, runs the program, or reads what it produced and compares a sample with its source "
+                "and with the brief's own test) and names its worst flaw; a flaw that breaks what the Requester asked for fails this item.")
+
+
+def _check(name, entry):'''),
+)
+# END P248_EDITS
+
+# BEGIN P249_EDITS
+P249_EDITS = (      # D755: a function's request to Identity gives Identity a turn
+    Over('P249', 'j2.py', r'''            asks.append(a)
+            self.post(fn, f"@{NAMES.get(to, to)} {a['id']}: {do}")''',
+         r'''            asks.append(a)
+            self.post(fn, f"@{NAMES.get(to, to)} {a['id']}: {do}")
+            if to == "identity" and fn != "identity":      # P249 (D755): Identity has no turn of its own while work is built: the request
+                self.board_asks.append({"frm": fn, "question": f"{a['id']}: {do}"})      # takes the question path, and the flow resumes after it''', supersedes=('P242',)),
+)
+# END P249_EDITS
+
+# BEGIN P250_EDITS
+P250_EDITS = (      # D756: the builder is told where its real run starts
+    Over('P250', 'j2.py', r'''                       "posts and changes nothing in any service, and writes only in the folder it runs in.")''',
+         r'''                       "posts and changes nothing in any service, and writes only in the folder it runs in."
+                       # P250 (D756): where code runs it (P48), said to the builder, which otherwise learns it from a failed dry run
+                       " Its real run and dry run start in their own folder, not in your build folder: only the files its command "
+                       "names are given by full path, so a file the program ships beside its script (a config, a template, data) "
+                       "is found from the script's own location, never from the folder it runs in.")''', supersedes=('P80',)),
+)
+# END P250_EDITS
+
+# BEGIN P251_EDITS
+P251_EDITS = (      # D758: the plan judge reads the findings a fix carries
+    Over('P251', 'j2.py', r'''        fixes, found = {str(f) for f in w.get("fixes") or []}, {}
+        for a in reversed(self.audits):      # each finding as Audit last wrote it
+            for r in a["results"]:
+                if r.get("id") in fixes and r["id"] not in found:
+                    found[r["id"]] = {k: r.get(k) for k in ("id", "criterion", "verdict", "severity", "note")}
+''',
+         r'''        found = self._fix_findings(w)      # P251 (D758)
+''', supersedes=('P87',)),
+    Over('P251', 'j2.py', r'''"findings_to_fix": list(found.values())}, ensure_ascii=False)''',
+         r'''"findings_to_fix": found}, ensure_ascii=False)
+
+    def _fix_findings(self, w):
+        """P251 (D758): the Audit findings w fixes, each as Audit last wrote it: what its builder is given (findings_to_fix), and what the
+        plan judge reads of it, so the judge never scores a fix low for missing findings the builder will have."""
+        fixes, found = {str(f) for f in (w or {}).get("fixes") or []}, {}
+        for a in reversed(self.audits):
+            for r in a["results"]:
+                if r.get("id") in fixes and r["id"] not in found:
+                    found[r["id"]] = {k: r.get(k) for k in ("id", "criterion", "verdict", "severity", "note")}
+        return list(found.values())''', supersedes=('P246',)),
+    Over('P251', 'j2.py', r'''            spec["inputs_from"] += [x["name"] for x in made if x["name"] not in spec["inputs_from"]]
+''',
+         r'''            spec["inputs_from"] += [x["name"] for x in made if x["name"] not in spec["inputs_from"]]
+            if (found := self._fix_findings(w)):      # P251 (D758): run pulse-slack-27: a fix judged 0.60, "the builder cannot see F-4"
+                spec["findings_to_fix"] = found
+'''),
+    Over('P251', 'j2_realization.py', r'''"Everything it needs is in the charter or made by a workflow it lists in inputs_from."''',
+         r'''"Everything it needs is in the charter, in the Audit findings it lists in findings_to_fix (its builder is given each in full), or made by a workflow it lists in inputs_from."'''),
+    Over('P251', 'agents/j2/confidence-judge.md', r'''| I1 | inputs | Everything it needs is in the charter or made by a workflow it lists in `inputs_from` |''',
+         r'''| I1 | inputs | Everything it needs is in the charter, in the Audit findings it lists in `findings_to_fix` (its builder is given each in full), or made by a workflow it lists in `inputs_from` |'''),
+)
+# END P251_EDITS
+
+# BEGIN P252_EDITS
+P252_EDITS = (      # D759: a dry run leaves the items only the send shows to the real run
+    Over('P252', 'j2.py', r'''"because it was not sent.\n")''',
+         r'''"because it was not sent. An item that only the real send can show (what was sent, who got it, the record "
+                      "of the sending) gets the verdict ONLY_THE_SEND, with evidence that the run did all it does before "
+                      "sending; the real run decides it.\n")
+DRY_RUN_LATER = "ONLY_THE_SEND"      # P252 (D759): a dry run never sends, so an item only the send shows is left to the real run''', supersedes=('P80',)),
+    Over('P252', 'j2.py', r'''{"item": int, "verdict": "PASS"|"NEEDS_REVISION", "evidence": str''',
+         r'''{"item": int, "verdict": "PASS"|"NEEDS_REVISION"' + (f'|"{DRY_RUN_LATER}"' if dry else "") + ', "evidence": str'''),
+    Over('P252', 'j2.py', r'''            out[t] = (f is not None and f.get("verdict") == "PASS" and bool(ev),
+                      ev or (''',
+         r'''            later = dry and (f or {}).get("verdict") == DRY_RUN_LATER      # P252 (D759): pulse-slack-27 failed each dry run on "no sent-log.json"
+            out[t] = (f is not None and (f.get("verdict") == "PASS" or later) and bool(ev),
+                      (f"{DRY_RUN_LATER}: {ev}" if later and ev else ev) or ('''),
+)
+# END P252_EDITS
+
+# BEGIN P253_EDITS
+P253_EDITS = (      # D760
+    Over('P253', 'j2.py', r'''"drop_items": [int] (done-when item numbers they asked to '
+                'leave out)')''',
+         r'''"drop_items": [int] (done-when item numbers they asked to '
+                'leave out), "send": true|false|null (true only when the answer asks for a send now waiting on its yes to go '
+                'ahead; false when it says not to send; null when it does not say)')'''),
+    Over('P253', 'j2.py', r'''            if rest:
+                self.outcome += f" Not made: {rest}."
+            self.turn = None
+            return''',
+         r'''            if rest:
+                self.outcome += f" Not made: {rest}."
+            if decision == "ship" and r.get("send") is True:      # P253 (D760): their own words ask for the waiting send: its question first
+                self.__dict__["ship_outcome"] = self.outcome
+                if self._real_run_next(r):
+                    return
+                self.__dict__.pop("ship_outcome", None)
+            self.turn = None
+            return'''),
+    Over('P253', 'j2.py', r'''        if not self._parked_lines() and self._milestone(r):      # P52 (D468)''',
+         r'''        if (ship := self.__dict__.get("ship_outcome")):      # P253 (D760): finished as is, with the send they asked for: it runs (on a yes), then the end
+            if self._real_run_next(r):
+                return
+            self.__dict__.pop("ship_outcome", None)
+            self.outcome, self.turn = ship, None
+            return
+        if not self._parked_lines() and self._milestone(r):      # P52 (D468)'''),
+)
+# END P253_EDITS
+
+# BEGIN P254_EDITS
+P254_EDITS = (      # D761
+    Over('P254', 'j2.py', r'''            if self.board_asks and self.turn != "identity":''',
+         r'''            if self.board_asks and self.turn != "identity" and not self.paused:      # P254 (D761): never over an open question''', supersedes=('P137',)),
+    Over('P254', 'j2.py', r'''            if self.relay:
+                # An agent addressed''',
+         r'''            if self.relay and not self.paused:      # P254 (D761)
+                # An agent addressed'''),
+)
+# END P254_EDITS
+
+# BEGIN P255_EDITS
+P255_EDITS = (      # D762
+    Over('P255', 'j2.py', r'''    def _judge_real_run(self, w, res, diff, items, extra=None, dry=False):''',
+         r'''    def _last_dry_run_text(self):
+        """P255 (D762): what the latest real-data dry run created, redacted, as Audit read it ("" when none): the plan judge and a fix's
+        builder read it, since it is outside the product folder (dry_run/<id>/work)."""
+        row = next((x for x in reversed(self._receipt_rows(DRY_RUN_TYPE)) if x.get("id")), None)
+        text = self._created_texts(row, (self._wf(row.get("workflow")) or {}).get("real_run") or row) if row else ""
+        return (f"\n\nTHE LATEST DRY RUN ON THE REAL DATA ({row.get('workflow')}, nothing sent) CREATED (by code, redacted; not in the "
+                f"product folder):\n{text}") if text else ""
+
+    def _judge_real_run(self, w, res, diff, items, extra=None, dry=False):''', supersedes=('P179',)),
+    Over('P255', 'j2.py', r'''product_files_text(self._out_dir(), judge=True),      # P93 (D562)''',
+         r'''product_files_text(self._out_dir(), judge=True) + self._last_dry_run_text(),      # P93 (D562); P255 (D762)''', supersedes=('P183',)),
+    Over('P255', 'j2.py', r'''"findings_to_fix": found}, ensure_ascii=False)''',
+         r'''"findings_to_fix": found,
+                           **({"last_dry_run": t.strip()} if (w.get("fixes") or w.get("revises") or w.get("fix_of"))
+                              and (t := self._last_dry_run_text()) else {})}, ensure_ascii=False)      # P255 (D762)''', supersedes=('P251',)),
+)
+# END P255_EDITS
+
+# BEGIN P256_EDITS
+P256_EDITS = (      # D763: the builder is given the gaps the judge named when it passed its plan
+    Over('P256', 'j2.py', r'''                                        "covers", "fixes")}
+''',
+         r'''                                        "covers", "fixes")}
+        if w.get("known_gaps"):      # P256 (D763): what the plan's judge named as still missing when it passed it: the builder closes it
+            brief["plan_gaps_to_close"] = w["known_gaps"]
+'''),
+)
+# END P256_EDITS
+
+# BEGIN P257_EDITS
+P257_EDITS = (      # D765: a dry run's send is judged against the command that will really run
+    Over('P257', 'j2.py', r'''                      "sending; the real run decides it.\n")''',
+         r'''                      "sending; the real run decides it. The COMMAND above is the real run's own; this dry run added --dry-run "
+                      "to it. ONLY_THE_SEND is right only when that command sends as it stands: when the output or the start of "
+                      "its script shows that it sends nothing without another argument, the item is NEEDS_REVISION and the "
+                      "evidence names what the command lacks.\n")      # P257 (D765)''', supersedes=('P252',)),
+    Over('P257', 'j2.py', r'''                      + (DRY_RUN_JUDGE_LINE if dry else "") +      # P80 (D502)''',
+         r'''                      + (DRY_RUN_JUDGE_LINE + self._script_head(rr) if dry else "") +      # P80 (D502); P257 (D765): and its script's start''', supersedes=('P80',)),
+    Over('P257', 'j2.py', r'''    def _send_args(self, atom):
+''',
+         r'''    def _script_head(self, rr, lines=60):
+        """P257 (D765): the start of the built script a real run's command runs (its usage and flags), for Audit's reading of a dry
+        run: pulse-slack-28 asked the Requester's yes for `python3 pulse_lite.py`, which the script's own text said sends nothing
+        without --send, and the real run sent nothing. "" when the command names no built script."""
+        for x in rr.get("command", [])[1:]:
+            p = x if os.path.isabs(str(x)) else os.path.join(self._out_dir(), str(x))
+            if str(x).endswith(CODE_SUFFIXES) and os.path.isfile(p):
+                try:
+                    with open(p, encoding="utf-8", errors="replace") as f:
+                        head = "".join(f.readline() for _ in range(lines))
+                except OSError:
+                    return ""
+                return f"THE START OF {x}, THE SCRIPT THE COMMAND RUNS (by code, its first {lines} lines):\n{head[:4000]}\n"
+        return ""
+
+    def _send_args(self, atom):
+'''),
+)
+# END P257_EDITS
+
+# BEGIN P258_EDITS
+P258_EDITS = (      # D766: a proposal that lacks a fact or a choice is not sent to make a file
+    Over('P258', 'j2.py', r'''                    "propose this one again with dependencies naming them; do not send it back with only its own fields changed")      # P63 (D481)''',
+         r'''                    "propose this one again with dependencies naming them; do not send it back with only its own fields changed. "
+                    "When what it lacks is a fact or a choice that no workflow makes (what the brief means, which of two rules wins), "
+                    "state it in the proposal as an assumption, or ask Identity, instead")      # P63 (D481); P258 (D766)''', supersedes=('P63',)),
+    Over('P258', 'j2.py', r'''                            "dependency" + self.INPUTS_FIRST) if self._inputs_first(w)      # P63 (D481)''',
+         r'''                            "dependency" + self.INPUTS_FIRST) if self._inputs_first(w) and not (w.get("judge") or {}).get("ready")      # P63 (D481); P258 (D766): a row the judge now passes is not held back''', supersedes=('P63',)),
+    Over('P258', 'j2.py', r'''            if self._inputs_first(w):      # P63 (D481): the validator refuses it unjudged; its makers come first
+                continue
+''',
+         r'''            # P258 (D766): a row held back for its inputs is judged again; the validator refuses it only while the judge does not pass it
+''', supersedes=('P63',)),
+    Over('P258', 'j2.py', r'''                    (("inputs_first",), self._inputs_first(w)),      # P63 (D481)''',
+         r'''                    (("inputs_first",), self._inputs_first(w) and not (w.get("judge") or {}).get("ready")),      # P63 (D481); P258 (D766)''', supersedes=('P63',)),
+)
+# END P258_EDITS
+
 TEMPLATE_EDITS = (      # D628: Adaptation writes a template for every workflow; code lints it and the judge asks TP1 and TP2 (P152)
     Over("P152", "j2_realization.py", r'''from . import j2_types
 from . import llm
@@ -17275,7 +17730,7 @@ P196_EDITS = (      # D683: "opened this run" cannot run when the builders were 
 # END P196_EDITS
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS + P238_EDITS + P239_EDITS + P240_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS + P238_EDITS + P239_EDITS + P240_EDITS + P241_EDITS + P242_EDITS + P243_EDITS + P244_EDITS + P245_EDITS + P246_EDITS + P247_EDITS + P248_EDITS + P249_EDITS + P250_EDITS + P251_EDITS + P252_EDITS + P253_EDITS + P254_EDITS + P255_EDITS + P256_EDITS + P257_EDITS + P258_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
     "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",
@@ -17320,6 +17775,24 @@ PATCH_NOTES = {
     "P162": "(D641) a real run and its dry run get their own time limit, `real_run_timeout(rr)`: the plan's `real_run.timeout` (seconds), else J2_REAL_RUN_TIMEOUT, else 3600; no longer the AI call's `builder_timeout()` (600). The planner is told (REAL_RUN_TIME_RULE)",
     "P161": "(D640) a real run's `folder` may be the team's working folder (J2_WORK_FOLDER) or a new folder inside it: `real_run_problems` no longer refuses it as not an existing folder, `make_work_folder` makes it, empty, before the real run and the dry run, the planner's rules name the folder (`work_folder_rule`), and a refusal names it too (`work_folder_hint`)",
     "P160": "(D637) `sandbox_settings`, the sandbox of a test rerun, sets `network.allowLocalBinding: true`: a test may open a server on this computer (a stand-in for the service the built client calls, on 127.0.0.1). `allowedDomains` stays empty, so the network beyond this computer stays closed",
+    "P258": "(D766) In the change run after pulse-slack-28, the judge held a proposal back for its inputs: it did not say whether item 7's due-date fallback stays. That is a choice, not a file, but P63 told Adaptation to first propose a workflow that makes a file, a key, a flag or a config entry, and code refused any return without a new dependency even when the judge passed it. The advice now names an assumption or a question to Identity for a fact or a choice, and a row the judge now passes is not held back.",
+    "P257": "(D765) pulse-slack-28 asked the Requester's yes to send with `python3 pulse_lite.py`, whose script said it sends nothing without --send; the dry run (the same command plus --dry-run) said it would send 2 messages, and the real run sent none. Audit's reading of a dry run now sees the start of the script the command runs, and ONLY_THE_SEND holds only when the command sends as it stands.",
+    "P256": "(D763) The plan judge can pass a workflow and still name what it lacks (P62 posts it as a warning, and Audit reads it), but its builder never saw it: in pulse-slack-28 the judge said the planned tags were status tags where the brief asks for a topic tag, and the build went ahead. The builder's brief now carries plan_gaps_to_close.",
+    "P253": "(D760) A send waiting on its yes ended unasked when the Requester chose to finish as is (pulse-slack-27: 'finish with the send going ahead' sent nothing). Identity's reading of the answer now says whether it asks for that send (send: true); only then code asks the send question, with its preview, and runs it on a yes before the end. A plain finish sends nothing.",
+    "P254": "(D761) A second question replaced one still open: after code asked the send question, a board request gave Identity a turn in the same loop, and its own question took the pause (pulse-slack-27: the Requester's 'Option 1' answered Identity's question; the send question was lost). While the run waits on the Requester no board question or relay starts a turn; they wait for the answer.",
+    "P255": "(D762) The plan judge and a fix's builder never saw what the real-data dry run produced (it is in dry_run/<id>/work, outside the product folder): in pulse-slack-27 three repairs of two misread threads were rejected for lacking their wording. The text the latest dry run created, redacted as Audit reads it, is given to the judge of a later proposal and to a fix's builder.",
+    "P252": "(D759) The dry-run judge had only PASS and NEEDS_REVISION, so an item only the real send can show (a send log) failed every dry run, and the real run never came: pulse-slack-27 failed two clean dry runs on 'no sent-log.json'. In a dry run the judge may answer ONLY_THE_SEND; the real run decides the item.",
+    "P251": "(D758) The plan judge was never given the Audit findings a fix workflow carries, though its builder gets each in full (findings_to_fix); its I1 counted only the charter and inputs_from. In pulse-slack-27 the classifier fix scored 0.60 ('the builder cannot see F-4, F-19, U-1'). The judged spec now holds findings_to_fix and I1 counts them.",
+    "P250": "(D756) A real run starts in its own folder and only the files its command names get full paths (P48), but the builder was never told: pulse-slack-25's dry run failed on config.json ('config unreadable'), costing a fix round. The tools builder's real-run rule now says so.",
+    "P249": "(D755) A request to Identity in a reply's also field was only posted and saved: Identity has no turn while work is built, so it was never answered (pulse-slack-24 asked four times and held the Slack reader). It now takes the question path builders' questions take: Identity rules or asks the Requester, then the flow resumes.",
+    "P248": "(D754) Every output's rubric ends with U-1, a quality item judged on the result in use against the Requester's own words (Audit opens it, runs it or reads its real output next to its source, and names its worst flaw), since the checklist and code's checks see only its form.",
+    "P247": "(D753) Every retry of a tools builder and every fix round was a new Claude session that started from nothing: a retry now continues the builder's own session (--resume) with only the failed checks, and a fix workflow continues the session of the workflow it fixes; a session that cannot be continued is dropped and the next attempt starts afresh.",
+    "P246": "(D752) A builder's prompt held the charter's items up to five times (the goal in its task and again in STATE, each with charter_items, core_items and item_checks) and team.md, the five functions' rules: now the items once, numbered, the checks of the items its workflow covers, and its own role file only.",
+    "P245": "(D751) A type's rubric (a list) had its {lower} and {noun} placeholders left in: fill now reaches strings inside lists and dicts; Audit's rubric line names the output, not always a document.",
+    "P244": "(D749) A function's reply may carry effort_next, the effort of its next turn (one turn, then low again), instead of every JSON turn running at low.",
+    "P243": "(D748) A tools builder's format gets the board's question field (_tools_fmt), as a page or document builder's has; an answered question is added to its next attempts' task.",
+    "P242": "(D747) Every function's reply may carry also: [{to, do}], what it decided that another function (or itself later) must act on; code hands each to that function's next turns until its also_done names it, and the run's end says which were never acted on.",
+    "P241": "(D746) Audit gets Bash besides its read tools, in a fresh copy of the output folder (_audit_shell), so it can run the work and judge what it saw without changing the build.",
     "P240": "(D743) What the Requester asked during the run goes through J2.a (_aside_intake) before a fix round, not only at the end, so a fix that names it is not refused for being off the checklist.",
     "P239": "(D742) J2's own writes during a wave round (a chat reply, a record) are kept in own_writes, which no builder call resets, and are never counted as a builder's write outside its folder.",
     "P238": "(D741) check_refusal names every broken step of a behaviour check, not only the first.",

@@ -468,12 +468,14 @@ class ModelConnector(ABC):
         self._check_effort(effort)
         images = self._check_images(images)
         kept = self._keep_cwd(keep, folder, run_tools)      # the real path of the folder a kept call runs in, else None
+        again = getattr(run_tools, "resume", None)      # D753: a builder's retry or fix continues its earlier session
+        again = again if again and self.valid_provider_session_id(again) else None
         return TurnPlan(
             prompt=prompt, ctx=ctx, system=system or "", model=self.resolve_model(model), effort=effort, kind=kind,
             timeout_s=_positive(timeout, "timeout"), idle_timeout_s=self.idle_timeout_s if partials else None,
             partials=partials, schema=schema, images=images, tools=tool_names(tools), folder=folder, run_tools=run_tools,
-            persist=run_tools is not None or kept is not None, workdir=kept or "",
-            provider_session_id=self.new_provider_session_id() if run_tools is not None or kept is not None else None,      # D549: a builder tools call keeps its session; D565: so does a call that asked (`keep`), in the run's folder it named
+            persist=run_tools is not None or kept is not None, workdir=kept or "", resume=again is not None,
+            provider_session_id=again or (self.new_provider_session_id() if run_tools is not None or kept is not None else None),      # D549: a builder tools call keeps its session; D565: so does a call that asked (`keep`), in the run's folder it named
             max_budget_usd=self._budget_left(ctx, spent), cancel=cancel)
 
     def _keep_cwd(self, keep: Any, folder: str, run_tools: Any) -> Optional[str]:

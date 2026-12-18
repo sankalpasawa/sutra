@@ -1,6 +1,6 @@
 """J2's builder tools through the connector layer (D245, superseding D240).
 
-What is proved: a `ToolGrant` goes to the Claude CLI only, with J2's own command line (the grant's tools and rules, `--restricted`, `--safe-mode`,
+What is proved: a `ToolGrant` goes to the Claude CLI only, with J2's own command line (the grant's tools and rules, `--restricted`, page_check (D750),
 `dontAsk`, `--settings` with the CLI sandbox when the grant asks for it, the grant's cost limit), in the grant's folder; the parser reads every tool
 call back in J2's `_tool_meta` shape; the router never plans a tools call on Codex (no fallback: with the Claude CLI unusable the call fails and
 Codex runs nothing); the Codex connector refuses one itself; the engine port reports which provider would take one and returns the record; and the
@@ -100,8 +100,11 @@ def test_a_grant_is_j2s_command_line_in_its_own_folder(tmp_path, folders):
     cmd = command(tmp_path, grant(*folders))
     argv = list(cmd.argv)
     assert cmd.cwd == str(folders[0])
-    assert value(argv, "--tools") == "ToolA,ToolB" and value(argv, "--allowedTools") == "ToolA ToolB(run *)"
-    assert {"--restricted", "--safe-mode", "--no-session-persistence"} <= set(argv) and "--disallowedTools" not in argv
+    assert value(argv, "--tools") == "ToolA,ToolB" and value(argv, "--allowedTools") == "mcp__sutra_page__page_check ToolA ToolB(run *)"
+    # D750: no `--safe-mode`, which would turn page_check's MCP server off; the owner's settings stay out by `--setting-sources ""`
+    assert {"--restricted", "--no-session-persistence"} <= set(argv) and "--safe-mode" not in argv and "--disallowedTools" not in argv
+    assert value(argv, "--setting-sources") == "" and "--strict-mcp-config" in argv
+    assert list(json.loads(value(argv, "--mcp-config"))["mcpServers"]) == ["sutra_page"]
     assert value(argv, "--permission-mode") == "dontAsk" and value(argv, "--permission-prompts") == "none"
     assert value(argv, "--max-budget-usd") == "0.5" and argv.count("--max-budget-usd") == 1
     settings = json.loads(value(argv, "--settings"))

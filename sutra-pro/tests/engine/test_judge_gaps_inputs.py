@@ -71,8 +71,8 @@ def test_p63_a_rejection_on_inputs_brings_the_producing_workflow_first(j2ft, inb
     assert run.rejections[-1]["key"] == ["judge", "inputs", "digest_send_record"] and not improved
     told = run.rejections[-1]["reason"]
     assert MISSING in told and "propose first a workflow that makes each input it lacks" in told
-    run._agree([digest_row()])      # sent back as it was: refused, and not judged again
-    assert run.rejections[-1]["key"] == ["inputs_first"] and judged == ["digest_send_record"]
+    run._agree([digest_row()])      # sent back as it was: refused on the judge's verdict, kept for that row (not judged again)
+    assert run.rejections[-1]["key"] == ["judge", "inputs", "digest_send_record"] and judged == ["digest_send_record"]      # D766
     run._agree([PRODUCER, digest_row(dependencies=["make_config"])])
     got = {w["name"]: w for w in run.workflows}
     assert set(got) == {"make_config", "digest_send_record"}, run.rejections[-2:]

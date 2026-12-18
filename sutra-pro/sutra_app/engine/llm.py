@@ -941,7 +941,8 @@ def ask(system, user, mock, max_tokens=1500, effort="high", on_progress=None, js
         sandbox, ready = grant_sandbox_flags(sandbox_state(), winsandbox.is_windows())      # D571: the Claude CLI has no sandbox on native Windows; D604: and whether it is READY, from the same read
         grant = ToolGrant(tools=tuple(tools["tools"]), allow=tuple(tools["allow"]), cwd=os.path.realpath(tools["cwd"]),
                           root=os.path.realpath(tools["root"]), usd=float(tools["usd"]), log_chars=int(tools["log_chars"]),
-                          extra=tuple(tools.get("extra") or ()), sandbox=sandbox, sandbox_ready=ready)
+                          extra=tuple(tools.get("extra") or ()), sandbox=sandbox, sandbox_ready=ready,
+                          resume=tools.get("resume") or None)      # D753
     images = [p for p in images or [] if p and os.path.exists(p)]
     LAST_META.clear()
     port = _active_port()

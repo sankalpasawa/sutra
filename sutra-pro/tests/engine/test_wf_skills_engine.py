@@ -250,10 +250,25 @@ def test_a_correction_the_lint_refuses_is_asked_for_once_not_at_every_pick(j2ft,
     bad = {"description": DESC, "body": "too short", "changed": "cut it down"}
     run, w, prompts, asked = a_run(j2ft, tmp_path, monkeypatch, adaptation={"assign": [pick("paged-services"), pick("paged-services")], "rewrite": bad})
     wf_skills_run.assign(run, [w])
-    assert [f for f, _ in asked] == [wf_skills.ASSIGN_FMT, wf_skills.REWRITE_FMT] and wf_skills.read("paged-services")["version"] == 1
+    R = wf_skills.REWRITE_FMT      # D764: a refused correction is sent back once with its faults, as a draft is
+    assert [f for f, _ in asked] == [wf_skills.ASSIGN_FMT, R, R] and wf_skills.read("paged-services")["version"] == 1
+    assert "YOUR SKILL WAS REFUSED" in asked[2][1]
     assert w["how"]["skills"] == ["paged-services v1 (provisional)"], "the skill is still given, as it was"
     wf_skills_run.assign(run, [w])
-    assert [f for f, _ in asked] == [wf_skills.ASSIGN_FMT, wf_skills.REWRITE_FMT, wf_skills.ASSIGN_FMT], "no second correction of the same version"
+    assert [f for f, _ in asked] == [wf_skills.ASSIGN_FMT, R, R, wf_skills.ASSIGN_FMT], "no second correction of the same version"
+
+
+def test_a_refused_correction_sent_back_once_keeps_the_lesson_d764(j2ft, tmp_path, monkeypatch, on):
+    """D764 (R-105): pulse-slack-27 and -28 lost a builder's lesson when the correction was over the length limit: it is now sent back once."""
+    wf_skills.save("paged-services", DESC, BODY)
+    wf_skills.record_use("paged-services", 1, True, notes=["Say that the token can expire after an hour."])
+    bad = {"description": DESC, "body": "too short", "changed": "cut it down"}
+    better = {"description": DESC, "body": BODY + "- A token can expire after an hour: start again from the first page.\n",
+              "changed": "added the expiry trap"}
+    run, w, prompts, asked = a_run(j2ft, tmp_path, monkeypatch, adaptation={"assign": pick("paged-services"), "rewrite": [bad, better]})
+    wf_skills_run.assign(run, [w])
+    assert [f for f, _ in asked] == [wf_skills.ASSIGN_FMT, wf_skills.REWRITE_FMT, wf_skills.REWRITE_FMT]
+    assert wf_skills.read("paged-services")["version"] == 2 and w["how"]["skills"] == ["paged-services v2 (provisional)"]
 
 
 def test_the_sources_are_not_read_when_the_library_covers_every_need(j2ft, tmp_path, monkeypatch, on):

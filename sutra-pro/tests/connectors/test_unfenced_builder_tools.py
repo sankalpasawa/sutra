@@ -18,6 +18,7 @@ from sutra_app.connectors.models import AskRequest, ConnectorConfig, RouteContex
 from sutra_app.connectors.node_tools import NodeRights
 from sutra_app.connectors.policy import parse_policy
 from sutra_app.connectors.router import Router
+from sutra_app.connectors.tools.page_tools import TOOL as PAGE_CHECK
 from sutra_app.engine.port import CallTag, CompletionRequest, ToolGrant
 
 FULL_TOOLS = ("Read", "Write", "Edit", "Glob", "Grep", "Bash", "WebSearch", "WebFetch")
@@ -66,6 +67,13 @@ def value(argv, flag):
     return argv[argv.index(flag) + 1]
 
 
+def rules(argv):
+    """The grant's rules on the command line: what follows page_check, which every tools call is given first (D750)."""
+    page_check, *allowed = value(argv, "--allowedTools").split(" ")
+    assert page_check == PAGE_CHECK
+    return allowed
+
+
 NARROWED = ["Read", "Glob", "Grep"]            # then the confined writes, whose rule names the folder
 
 
@@ -78,7 +86,7 @@ def test_a_call_that_is_not_a_step_without_a_ready_sandbox_gets_the_file_tools_o
     """The bug: on main this call was started with Bash and WebFetch(domain:*), unfenced. `on-but-not-ready` is a sandbox that is on and broken (F1)."""
     argv, record = started(fake, tmp_path, grant(folders, sandbox, ready), PLAIN_TAG)
     offered = value(argv, "--tools").split(",")
-    allowed = value(argv, "--allowedTools").split(" ")
+    allowed = rules(argv)
     assert offered == ["Read", "Write", "Edit", "Glob", "Grep"]
     assert allowed == narrowed_allow(folders)
     for tool in SHELL_AND_WEB:
@@ -97,7 +105,7 @@ def test_the_same_call_is_narrowed_exactly_as_a_step_without_the_sandbox(fake, t
 def test_with_a_ready_sandbox_a_call_that_is_not_a_step_keeps_jobs_whole_list(fake, tmp_path, folders):
     argv, record = started(fake, tmp_path, grant(folders, sandbox=True), PLAIN_TAG)
     assert value(argv, "--tools") == ",".join(FULL_TOOLS)
-    assert value(argv, "--allowedTools") == " ".join(FULL_ALLOW)
+    assert rules(argv) == list(FULL_ALLOW)
     assert record["allowed"] == list(FULL_ALLOW)
 
 
@@ -105,7 +113,7 @@ def test_a_step_without_a_ready_sandbox_is_narrowed_as_before(fake, tmp_path, fo
     argv, record = started(fake, tmp_path, grant(folders, sandbox=False), NODE_TAG, NodeRights((0, 1), "none"))
     allowed = narrowed_allow(folders)
     assert value(argv, "--tools") == "Read,Write,Edit,Glob,Grep"
-    assert value(argv, "--allowedTools").split(" ") == allowed
+    assert rules(argv) == allowed
     assert record["allowed"] == allowed
 
 

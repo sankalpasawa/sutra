@@ -19,6 +19,7 @@ from sutra_app.connectors.models import ConnectorConfig
 from sutra_app.connectors.node_tools import NARROWEST, NodeRights
 from sutra_app.connectors.policy import parse_policy
 from sutra_app.connectors.router import Router
+from sutra_app.connectors.tools.page_tools import TOOL as PAGE_CHECK
 from sutra_app.engine.port import CallTag, CompletionRequest, ToolGrant
 
 FULL_TOOLS = ("Read", "Write", "Edit", "Glob", "Grep", "Bash", "WebSearch", "WebFetch")
@@ -77,8 +78,8 @@ def test_a_step_with_the_default_grant_is_started_with_reads_and_writes_in_its_o
     finally:
         router.close()
     assert value(argv, "--tools") == "Read,Write,Edit,Glob,Grep"
-    allowed = value(argv, "--allowedTools").split(" ")
-    assert allowed == ["Read", "Glob", "Grep", f"Edit(/{folders[0]}/**)", "Edit(./**)"]
+    page_check, *allowed = value(argv, "--allowedTools").split(" ")      # D750: every tools call is given page_check first
+    assert page_check == PAGE_CHECK and allowed == ["Read", "Glob", "Grep", f"Edit(/{folders[0]}/**)", "Edit(./**)"]
     for tool in ("Bash", "WebSearch", "WebFetch", "WebFetch(domain:*)"):
         assert tool not in value(argv, "--tools").split(",") and tool not in allowed
     settings = json.loads(value(argv, "--settings"))
@@ -96,7 +97,7 @@ def test_an_ordinary_call_keeps_the_whole_list(fake, tmp_path, folders):
             router.close()
         argv = fake.model_calls("claude")[-1]["argv"]
         assert value(argv, "--tools") == ",".join(FULL_TOOLS)
-        assert value(argv, "--allowedTools") == " ".join(FULL_ALLOW)
+        assert value(argv, "--allowedTools") == " ".join((PAGE_CHECK, *FULL_ALLOW))
         assert json.loads(value(argv, "--settings"))["permissions"]["allow"] == list(FULL_ALLOW)
 
 

@@ -112,8 +112,9 @@ def test_d729_a_new_page_type_has_its_forms_parts_and_the_models_rules(j2local):
     assert not [k for k in FORM_PARTS if k in made]      # nothing copied: the form gives them
     got, form = t.load("web_app"), t.forms()["page"]
     assert (got["label"], got["noun"], got["entry_file"]) == ("Web app", "Web app", "site/index.html")
-    assert got["rubric"] == (("Q-1", RULES["rubric"][0]), ("Q-2", RULES["rubric"][1])) and got["done"] == form["done"].replace("{label}", "Web app")
-    assert [i for i, _ in t.load("website")["rubric"]] == [f"R-{n}" for n in range(1, 8)]      # website keeps its own
+    assert got["rubric"][:2] == (("Q-1", RULES["rubric"][0]), ("Q-2", RULES["rubric"][1])) and got["done"] == form["done"].replace("{label}", "Web app")
+    assert got["rubric"][2:] == ((t.QUALITY_ID, t.QUALITY_ITEM),)      # D754: and the quality item after them
+    assert [i for i, _ in t.load("website")["rubric"]] == [f"R-{n}" for n in range(1, 8)] + ["U-1"]      # website keeps its own
     assert [x["name"] for x in saved(t)] == ["web_app"] and t.take_repairs() == [] and t.refused() == []
 
 
@@ -346,7 +347,7 @@ def test_d729_a_new_page_type_the_planner_names_is_made_with_its_rules_and_the_r
     run = planned_docs(j2local, make_run, monkeypatch, [{"type": "web_app", "new": {"label": "Web app", "form": "page", **RULES}}])
     assert choose(run) is True
     assert run.output == "web_app" and run.out["label"] == "Web app"      # output_def loaded it: no "missing conditions, ..."
-    assert [i for i, _ in run.out["rubric"]] == ["Q-1", "Q-2"]
+    assert [i for i, _ in run.out["rubric"]] == ["Q-1", "Q-2", "U-1"]      # D754: the quality item last
     assert [e["detail"] for e in run.events if e["type"] == "new_type"] == ["web_app: "]
     assert not [e for e in run.events if e["type"] in ("new_type_refused", "type_repaired")]
     assert saved(t)[0]["conditions"] == {"file": "website.json", "ids": ["N1", "N2"]}

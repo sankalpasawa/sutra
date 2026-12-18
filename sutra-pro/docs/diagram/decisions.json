@@ -3455,5 +3455,115 @@
   "id": "D744",
   "label": "The project page names files changed in the project folder since the run saved them (D744)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D745",
+  "label": "A tools call may load the workflow library's skills through --plugin-dir (D745)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D746",
+  "label": "Audit may run commands in a copy of the output folder (D746)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D747",
+  "label": "A function's reply may hand another function something to act on (D747)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D748",
+  "label": "With the board on, a tools builder may ask a question too (D748)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D749",
+  "label": "A function may ask for more effort on its next turn (D749)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D750",
+  "label": "Builders and Audit can open their pages in a browser (D750)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D751",
+  "label": "Every rubric item is filled for the type it judges (D751)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D752",
+  "label": "A builder's prompt carries its charter once (D752)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D753",
+  "label": "A builder's retry continues its own session (D753)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D754",
+  "label": "Every output is judged in use, not only by its form (D754)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D755",
+  "label": "A function's request to Identity gives Identity a turn (D755)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D756",
+  "label": "The builder is told where its real run starts (D756)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D757",
+  "label": "The dry-run guard names each Slack write method (D757)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D758",
+  "label": "The plan judge reads the Audit findings a fix carries (D758)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D759",
+  "label": "A dry run leaves the items only the send shows to the real run (D759)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D760",
+  "label": "Finishing as is sends only when the answer asks for the send (D760)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D761",
+  "label": "No turn starts over an open question (D761)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D762",
+  "label": "The plan judge and a fix's builder read the latest dry run (D762)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D763",
+  "label": "The builder is given the gaps the judge named (D763)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D764",
+  "label": "A refused skill correction is sent back once (D764)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D765",
+  "label": "A dry run's send is judged against the real command (D765)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D766",
+  "label": "A proposal lacking a fact or a choice is not sent to make a file (D766)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

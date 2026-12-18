@@ -100,15 +100,19 @@ class McpServer:
         spec = self.tools.get(params["name"])
         if spec is None:
             return _error(msg_id, INVALID_PARAMS, f"unknown tool: {params['name']}")
+        images: list[dict] = []
         try:
             args = validate_args(spec.input_schema, params.get("arguments"))
-            text, is_error = encode_result(spec.handler(args)), False
+            value = spec.handler(args)
+            if isinstance(value, dict) and value.get("_png"):      # D750: a tool may return a picture (page_check's screenshot)
+                images.append({"type": "image", "data": value.pop("_png"), "mimeType": "image/png"})
+            text, is_error = encode_result(value), False
         except ToolError as exc:
             text, is_error = encode_result({"error": {"code": exc.code, "message": exc.message}}), True
         except Exception as exc:                              # a bug in one tool: the model reads it, the server lives on
             print(f"mcp_server: {spec.name} failed: {type(exc).__name__}: {exc}", file=sys.stderr)
             text, is_error = encode_result({"error": {"code": "internal", "message": f"{spec.name} failed unexpectedly"}}), True
-        return {"jsonrpc": "2.0", "id": msg_id, "result": {"content": [{"type": "text", "text": text}], "isError": is_error}}
+        return {"jsonrpc": "2.0", "id": msg_id, "result": {"content": [{"type": "text", "text": text}, *images], "isError": is_error}}
 
 
 def serve(server: McpServer, stdin: TextIO, stdout: TextIO) -> None:

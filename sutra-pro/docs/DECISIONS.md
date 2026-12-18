@@ -5556,3 +5556,137 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Problem: R-95. Run orchard-drift (j2-20261217-083143-1551) saved its game to the project folder (D718). The owner then asked the model in chat ("Ask the model") to add a fruit time limit; the model changed game.js, index.html and style.css in the project folder. "Open the site" and the Result tab show the run's own version (site/), so the owner saw no change and no word that the folder's copy differs.
 - Decided: export.folder_changed(run_dir, run_id) compares the folder's files with the export manifest's sha256 (only when this run was the last to save there). GET /api/state adds `folder_changed` {"folder", "files"} when any differ; the project header shows one note naming them and where the changed copy is. Which version opens is unchanged; export already never overwrites a changed file, and a follow-up already starts from the folder.
 - Tests: tests/engine/test_folder_changed_d744.py, webui/src/__tests__/folder-changed.test.ts.
+
+## D745 — A tools call may load the workflow library's skills
+- Date: 2026-12-17
+- Problem: every Claude call runs with `--disable-slash-commands`, so a builder, Audit or Adaptation never sees a skill unless Adaptation named it for the workflow and its text was pasted into the brief (P195, D679). Normal Claude Code loads a matching skill by itself when the task needs one. Checked live on CLI 2.1: `--setting-sources ""` (D564) also leaves out a project's `.claude/skills`, a `--plugin-dir` folder still loads, and `--safe-mode` turns every plugin off.
+- Decided (on for every call, the owner's choice: no setting): a call with run tools gets the library's skills as a plugin folder (`ClaudeConnector._library_plugin`): only what `wf_skills_read.handout` hands out (no dropped skill, no changed text), written fresh in a private folder under the work root that the call's commands cannot read. That call gets the Skill tool and runs without `--disable-slash-commands` and `--safe-mode`. `--setting-sources ""`, `--restricted` and ISOLATION_ENV stay, so the owner's own settings, plugins, hooks, CLAUDE.md and memory still stay out (live: only Claude's built-in plugins load). With an empty library, or a call without run tools, the argv is unchanged. The owner's ~/.claude skills are never handed out.
+- Checked live (scratch, 17 Dec): a builder call asked to write a .pptx loaded `sutra-library:python-pptx-clean-deck-writing` with the Skill tool and quoted its first step ($0.05).
+- Tests: tests/connectors/test_claude_library_skills_d745.py.
+
+## D746 — Audit may run commands, in a copy of the output folder (patch P241)
+- Date: 2026-12-17
+- Problem: Audit reads with Read, Glob and Grep only, and only when the output did not fit its prompt (P175, D655). It cannot run a test, start the program or open a page, so it depends on code's own checks and on what builders say they ran. Normal Claude checks work by running it.
+- Decided (always on, the owner's choice: no setting): every Audit call on a folder or a page with files (`_audit_call`) gets Bash besides its read tools (`_audit_shell`), and a note that says so. Its working directory is a fresh copy of the output folder under the run's `audit_work/` (and of the last dry run's folder, P213), remade for every Audit call and never read back, so Audit cannot change the build. The sandbox, the folder limits and the dollar cap are a builder's (`_audit_tools`, P194). Without tools (tools off, or a provider that cannot give them), Audit judges what it received, as before.
+- Tests: tests/engine/test_audit_shell_d746.py.
+
+## D747 — A function's reply may hand another function something to act on (patch P242)
+- Date: 2026-12-17
+- Problem: each of the five functions answers in a fixed JSON shape, with fields only for what its turn was expected to decide. What it decides beyond them lands in free text that code never acts on. Run pantry-notes (j2-20261217-100746-f501): Identity told Adaptation it would add items 18 to 20 to the checklist, in a reply that had no field for it; the checklist stayed at 17 and every fix that named them was refused (R-94 fixed that one path; the gap is general).
+- Decided (always on, the owner's choice: no setting): every function's format gets `also: [{to, do}]` and `also_done: [ids]` (`ALSO_FMT`, added in `call` like the board's fields). Code records each request (also.json, A-n), says it in the chat to the function it names, and puts the open ones at the end of that function's prompts (`_also_inbox`) until a reply of that function names the id in also_done. The function acts through its own turn's fields; code maps no request to an action. At the run's end the open ones are one warning and one `also_open` event (`_also_open_note`). A reply without also changes nothing.
+- Tests: tests/engine/test_also_d747.py.
+
+## D748 — A tools builder may ask a question too (patch P243)
+- Date: 2026-12-17
+- Problem: with J2_BOARD=1 a page or document builder's format has the board's question field (a fact another workflow, a function or the Requester knows; a question for the Requester goes to Identity), but a tools builder's (folders, programs: most runs since D617) has only blocked and blocked_reason, so it guesses or stops.
+- Decided (always on, the owner's choice: no setting): `_tools_fmt` adds the board's question field to TOOLS_FMT, whether or not the board is on (J2_BOARD only decides whether board.json is saved and whether the functions ask); the reply's question goes through `_ask_board` as a page builder's does, and an answered one is added to the builder's next attempts' task. A question for the Requester goes to Identity (board_asks), as a page builder's does.
+- Tests: tests/engine/test_builder_question_d748.py.
+
+## D749 — A function may ask for more effort on its next turn (patch P244)
+- Date: 2026-12-17
+- Problem: every JSON turn of the five functions runs at low effort (`call`: "low" if json_reply, unless the workflow's how names one, P89), whatever the turn is about. Normal Claude decides how hard to think.
+- Decided (always on, the owner's choice: no setting): every function's format gets `effort_next` (low, medium, high, xhigh or max). A valid value is used for that function's next turn only, then low again, and each choice is an `effort_next` event. A workflow's how still wins (P89). The budget's gates are unchanged. A reply without it keeps the next turn at low.
+- Tests: tests/engine/test_effort_next_d749.py.
+
+## D750 — Builders and Audit can open their pages in a browser (page_check)
+- Date: 2026-12-18
+- Problem: a tools call's commands run in the CLI's OS sandbox, where Chrome does not start (checked 18 Dec: crashpad errors and no script run, with or without `--no-sandbox` and a profile folder). A builder hands over a page or game it never saw run ("Chrome won't start in this sandbox", Pantry Notes W-9), and Audit sees only what code's fixed render check chose to look at.
+- Decided (always on, the owner's choice: no setting): every tools call (a builder; Audit, in its copy of the output, D746) gets `page_check` from a small MCP server of Sutra's own (`connectors/tools/page_tools.py`). The CLI starts it outside the sandbox; it opens only an HTML file inside the call's own folder (a real path, so `..`, an absolute path or a link out of it is refused) and runs code's own checks on it (`j2_check`: the render check, behaviour steps the caller writes, a screenshot returned as an image), with the page's own scripts and styles loading from its folder. Nothing is written to the folder. Its MCP entry is inline in `--mcp-config` and holds two paths, no secret; `--strict-mcp-config` keeps every other server out. A tools call no longer passes `--safe-mode`, which turns every MCP server off; the owner's settings, plugins, hooks and CLAUDE.md stay out by `--setting-sources ""` and ISOLATION_ENV, as D745 already relied on. Checked live on CLI 2.1: a sandboxed call connected to the server, clicked twice, checked the count and received the screenshot.
+- Tests: tests/connectors/test_page_check_d750.py; the builder command lines in test_worker_sandbox.py (decision (d)), test_router_run_tools.py, test_claude_isolation.py, test_node_builder_tools.py and test_unfenced_builder_tools.py.
+
+## D751 — Every rubric item is filled for the type it judges (P245)
+- Date: 2026-12-18
+- Problem: a type made from the agent form kept `{noun}`-style placeholders in its rubric, because the fill only reached top-level strings. Audit judged "the {noun} does the one job". Builders and Audit also saw "DOCUMENT RUBRIC" on outputs that are not documents.
+- Decided: `j2_types` fills placeholders through lists, dicts and strings at any depth. The rubric heading names the output's own noun ("RUBRIC OF THE SLACK DIGEST").
+- Tests: tests/engine/test_rubric_fill_d751.py.
+
+## D752 — A builder's prompt carries its charter once, without the functions' rules (P246)
+- Date: 2026-12-18
+- Problem: the charter was 38% of a 78k-token builder prompt. Each item came three times (done_when, charter_items, core_items), with every item's checks for every workflow. Every builder also got `team.md`, the five functions' department rules, which a builder never follows.
+- Decided: a builder gets one charter: the goal, `done_when` as numbered items, and `item_checks` only for the items its workflow covers. The same charter goes in `builder_state` when it is kept. `team.md` goes only to the five functions.
+- Tests: tests/engine/test_builder_prompt_d752.py.
+
+## D753 — A builder's retry continues its own session (P247)
+- Date: 2026-12-18
+- Problem: each retry of a tools builder was a new Claude session. The session file was kept (`--session-id`, D549) but never continued, so a retry started from nothing: the whole task again plus the failed checks. It had to read again every file it had written and every source it had studied.
+- Decided: the engine keeps each builder's session id from its tool record. Its next attempt passes it as `ToolGrant.resume`. The router plans `--resume <id>` for it, only when the id is a valid session id. The message carries only what is new: the failed checks, plus any answer to its question. A fix workflow (`fix_of`) continues the session of the workflow it fixes, with its whole task. A call whose resume fails drops the session, and the next attempt starts afresh as before.
+- Tests: tests/engine/test_builder_resume_d753.py (the retry's message and session, the fallback, and the CLI's `--resume`).
+
+## D754 — Every output is judged in use, not only by its form (P248)
+- Date: 2026-12-18
+- Problem: nothing checked whether a result was right, only its shape: a file is there, a string appears, a test its own builder wrote passes. The Pulse Lite dry run kept tender alerts, Jira mail and relay mail as "waiting on us", and its reasons were greetings and raw Slack IDs. Audit still called it workable. pulse-slack-23 said "Due today: 381".
+- Decided: every output's rubric ends with U-1. It is judged on the result in use, against the Requester's own words, as a careful expert would deliver it. Audit opens the page, runs the program, or reads what it produced and compares a sample with its source and with the brief's own test. It names the worst flaw, and a flaw that breaks the ask fails the item. U-1 is a rubric item like the others: a fail or a missing answer fails the audit. Its id is U ("in use"): Q- is taken by the rubric of a type made from the model's rules (U-1, Q-2..) and by the board's questions.
+- Tests: tests/engine/test_quality_item_d754.py.
+
+## D755 — A function's request to Identity gives Identity a turn (P249)
+- Date: 2026-12-18
+- Problem: a request in a reply's `also` field (D747) was only posted and saved. Each function saw its open requests on its next turn, but Identity gets no turn while work is built. In pulse-slack-24 (j2-20261218-070233-1643), Coordination asked Identity four times to rule on a missing Slack scope (A-2 to A-5). Nothing answered, and the Slack reader stayed on hold (R-96).
+- Decided: a request to Identity from another function goes on the queue that builders' questions use (`board_asks`). Identity takes it after the current turn. It rules from the charter or asks the Requester, and closes the request in `also_done`. Then the flow resumes where it was. Requests to the other four functions are unchanged: they get turns often.
+- Tests: tests/engine/test_also_d747.py (test_a_request_to_identity_gives_identity_a_turn_d755).
+
+## D756 — The builder is told where its real run starts (P250)
+- Date: 2026-12-18
+- Problem: a real run and its dry run start in their own folder, and only the built files the command names are given by full path (P48). Nothing told the builder this. In pulse-slack-25 (j2-20261218-083451-f06c), `pulse.py` looked for `config.json` in the folder it ran in. The dry run on the real data stopped with "config unreadable", and a fix workflow had to be planned, judged and built (R-97).
+- Decided: the tools builder's real-run rule (`SCRIPT_DRY_RUN_RULE`) states the fact code applies: the run starts in its own folder, not the build folder. A file the program ships beside its script is found from the script's own location. Code does not change how it runs a program.
+- Tests: tests/engine/test_real_data_dry_run.py (test_the_builder_is_told_every_script_with_a_real_run_takes_dry_run).
+
+## D757 — The dry-run guard names each Slack write method (no family prefixes)
+- Date: 2026-12-18
+- Problem: `dry_run_writes.json` refused every path under `/api/chat.`, `/api/reactions.`, `/api/pins.`, `/api/stars.` and `/api/dnd.` on slack.com, whatever the method. Slack serves reads in those families too, such as `chat.getPermalink`, `chat.scheduledMessages.list`, `reactions.get`, `pins.list` and `dnd.info`. In pulse-slack-25, a dry run that read thread links was failed as a send, and the team planned a fix (send reads as GET) that the guard would refuse too (R-98).
+- Decided: the list names each write method of those families (`chat.postMessage`, `chat.postEphemeral`, `chat.update`, `chat.delete` (which also covers `chat.deleteScheduledMessage`), `chat.scheduleMessage`, `chat.meMessage`, `chat.unfurl`, `reactions.add` and `.remove`, `pins.add` and `.remove`, `stars.add` and `.remove`, `dnd.setSnooze`, `dnd.endSnooze` and `dnd.endDnd`). Their reads pass. The guard's rule is unchanged: by path, whatever the method.
+- Tests: tests/engine/test_dry_run_guard.py (test_a_tunnelled_https_request_is_judged_by_the_host_behind_the_tunnel: the reads pass, the writes are refused).
+
+## D758 — The plan judge reads the Audit findings a fix carries (P251)
+- Date: 2026-12-18
+- Problem: a fix workflow lists the Audit findings it fixes (`fixes`), and code gives its builder each one in full (`findings_to_fix`). The plan judge was never given them, and its rule I1 asked only whether everything is "in the charter or made by a workflow it lists in inputs_from". In pulse-slack-27 (j2-20261218-095820-0ee9), the classifier fix scored 0.60 ("the builder cannot see F-4, F-19 and U-1") and was rejected (R-99).
+- Decided: one helper (`_fix_findings`) gives the findings to both the builder and the spec the judge scores. I1 counts "the Audit findings it lists in findings_to_fix (its builder is given each in full)".
+- Tests: tests/engine/test_fix_findings_judged_d758.py.
+
+## D759 — A dry run leaves the items only the send shows to the real run (P252)
+- Date: 2026-12-18
+- Problem: a real-data dry run is judged on the items its real run decides, and the judge could answer only PASS or NEEDS_REVISION. An item only the send can show (a send log, who got the message) failed every dry run, though the judge was told not to count what was not sent. In pulse-slack-27 (j2-20261218-095820-0ee9), two clean dry runs went back to the builder for "no sent-log.json", so the real run could never come (R-100).
+- Decided: in a dry run the judge may answer `ONLY_THE_SEND` (`DRY_RUN_LATER`), with evidence that the run did all it does before sending. Code counts it as not failed and records it with that prefix. The real run judges the item again, and there only PASS passes.
+- Tests: tests/engine/test_real_data_dry_run.py (test_a_dry_run_leaves_an_item_only_the_send_shows_to_the_real_run_d759).
+
+## D760 — Finishing as is sends only when the answer asks for the send (P253)
+- Date: 2026-12-18
+- Problem: in pulse-slack-27 (j2-20261218-095820-0ee9), the Requester chose "finish as it is now, with the send to Disha and Sankalp going ahead". The "ship" decision ended the run at once: a send waiting on its yes, whose dry run had passed, was never asked, and nothing was sent (R-102).
+- Decided: finishing as is does not mean sending. Identity's reading of the answer (`DECISION_FMT`) gains `"send": true|false|null`, true only when the answer asks for a send now waiting on its yes. Only then does code call `_real_run_next` before the end: it asks the send question with its preview, runs it on a yes, and ends with the shipped outcome. A plain finish ends as before, with nothing sent.
+- Tests: tests/engine/test_ship_send_and_open_question_d760.py.
+
+## D761 — No turn starts over an open question (P254)
+- Date: 2026-12-18
+- Problem: in pulse-slack-27, code asked the send question, and in the same loop a board request gave Identity a turn. Identity's own question replaced the open pause, so the Requester's "Option 1" answered Identity's question and the send question was lost (R-103).
+- Decided: while the run waits on the Requester (`self.paused`), no board question or relay starts a turn. They stay queued for after the answer.
+- Tests: tests/engine/test_ship_send_and_open_question_d760.py.
+
+## D762 — The plan judge and a fix's builder read the latest dry run (P255)
+- Date: 2026-12-18
+- Problem: what a real-data dry run created sits in `dry_run/<id>/work`, outside the product folder. In pulse-slack-27, three repairs of two misread threads were rejected at 0.70 for lacking the threads' wording, which only that output held (R-101).
+- Decided: `_last_dry_run_text` gives the text the latest dry run created (redacted and capped, as Audit reads it, via `_created_texts`) to the judge of a later proposal (beside the product files) and to a fix's builder (`last_dry_run`).
+- Tests: tests/engine/test_ship_send_and_open_question_d760.py.
+
+## D763 — The builder is given the gaps the judge named (P256)
+- Date: 2026-12-18
+- Problem: the plan judge can pass a workflow (at or above the gate) and still name what it lacks. P62 (D480) posts this as a warning, stores it on the workflow as `known_gaps`, and Audit reads it. The builder's brief left it out. In pulse-slack-28 (j2-20261218-113641-8a1a), the judge said the planned tags were status tags where the brief asks for one topic tag, and the build went ahead without that note (R-104).
+- Decided: the builder's brief carries `plan_gaps_to_close` (the workflow's `known_gaps`) when there are any.
+- Tests: tests/engine/test_plan_gaps_to_builder_d763.py.
+
+## D764 — A refused skill correction is sent back once
+- Date: 2026-12-18
+- Problem: a provisional library skill is corrected from its builders' notes before its next use (`wf_skills_run._fresh`). When the correction failed the lint, for example "S3: the body is over 12000 characters" in pulse-slack-27 (Slack skill) and pulse-slack-28 (Gmail skill), it was dropped after one try and the run's lesson was lost. A new skill's draft already got a second try with its faults (R-105).
+- Decided: a correction gets the same second try. It is sent back once with the lint's faults ("YOUR SKILL WAS REFUSED ... fix exactly these"). It is still asked about once per version, never at every pick.
+- Tests: tests/engine/test_wf_skills_engine.py (test_a_refused_correction_sent_back_once_keeps_the_lesson_d764; the once-per-version test now expects the one send-back).
+
+## D765 — A dry run's send is judged against the command that will really run (P257)
+- Date: 2026-12-18
+- Problem: in pulse-slack-28 (j2-20261218-113641-8a1a), the Requester's yes to send was asked for `python3 pulse_lite.py`. The script's own usage said a run with no flag sends nothing. The dry run (that command plus --dry-run) said it would send 2 messages, and Audit gave the send items ONLY_THE_SEND (D759). The real run sent nothing, and a fix round added --send (R-106).
+- Decided: Audit's reading of a dry run is given the first 60 lines of the built script the command runs (`_script_head`). DRY_RUN_JUDGE_LINE says the COMMAND is the real run's own, and that ONLY_THE_SEND holds only when that command sends as it stands; otherwise the item is NEEDS_REVISION, naming what the command lacks. The model judges it from the script; there is no rule about any flag.
+- Tests: tests/engine/test_dry_run_judges_the_real_command_d765.py.
+
+## D766 — A proposal that lacks a fact or a choice is not sent to make a file (P258)
+- Date: 2026-12-18
+- Problem: in the change run after pulse-slack-28 (j2-20261218-130541-60e3), the judge scored the change proposal 0.54, weakest on inputs: it did not say whether item 7's due-date fallback stays. P63 (D481) answered every inputs hold with "propose first a workflow that makes each input it lacks (a file, a key, a flag or a config entry)", and `_inputs_first` refused any later version with no new dependency, even when the judge then passed it (R-107).
+- Decided: the advice adds that a fact or a choice no workflow makes is stated in the proposal as an assumption, or asked of Identity. A row held back for its inputs is judged again (the same row reuses its kept verdict, so no extra call), and the no-new-dependency refusal applies only while the judge does not pass it; `key_rules` follows. A row sent back unchanged is now refused under the judge's own key, so P64 still asks the Requester the second time.
+- Tests: tests/engine/test_inputs_first_allows_a_choice_d766.py; test_judge_gaps_inputs.py and test_gate_followups_paths.py expect the judge's key for an unchanged resend.
+
