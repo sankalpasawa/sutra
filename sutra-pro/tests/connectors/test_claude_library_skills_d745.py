@@ -63,7 +63,7 @@ def test_a_builder_call_gets_the_library_as_a_plugin_and_the_skill_tool(fake, tm
 
 def test_with_an_empty_library_nothing_changes(fake, tmp_path, library):
     argv = builder_argv(fake, tmp_path)
-    assert "--plugin-dir" not in argv and "--safe-mode" in argv and "--disable-slash-commands" in argv
+    assert "--plugin-dir" not in argv and "--disable-slash-commands" in argv      # (no `--safe-mode` either way since D750: page_check)
     assert "Skill" not in argv[argv.index("--tools") + 1].split(",")
 
 

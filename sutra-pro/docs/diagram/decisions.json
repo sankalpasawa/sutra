@@ -3480,5 +3480,10 @@
   "id": "D749",
   "label": "A function may ask for more effort on its next turn (D749)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D750",
+  "label": "Builders and Audit can open their pages in a browser (D750)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

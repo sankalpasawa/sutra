@@ -41,6 +41,7 @@ from .errors import (
 from .models import AuthStatus, Capabilities, ConnectorEvent, ModelInfo, Quota, SessionState, TurnResult, Usage
 from .process import Command, ExitInfo
 from .quota_windows import windows_from_claude
+from .tools import page_tools
 from .workdir import DOT_GIT_DENY, EDIT_TOOLS, GIT_DENY, GIT_READ, READ_TOOLS
 
 __all__ = ["ClaudeConnector", "ClaudeParser", "CLAUDE_ERROR_MAP", "SYSTEM_FILE_THRESHOLD", "WINDOWS_INLINE_SYSTEM_MAX", "PROBED_FLAGS", "MODEL_ENV_NAMES", "ISOLATION_ENV"]
@@ -599,6 +600,13 @@ class ClaudeConnector(ModelConnector):
                               "args": ["-m", "sutra_app.connectors.tools.mcp_server", "--profile", profile],
                               "env": {"PYTHONPATH": root, "SUTRA_DB_RO": str(Path(self.cfg.data_dir) / DB_FILENAME)}}}
 
+    def _page_server(self, folder: str) -> dict[str, Any]:
+        """D750: the MCP entry of `tools/page_tools.py` for one folder. The CLI starts it outside the sandbox (Chrome does not start inside);
+        it opens only HTML files inside `folder`. Its env holds a path, never a secret."""
+        import sutra_app
+        return {"command": self.cfg.python, "args": ["-m", "sutra_app.connectors.tools.page_tools", "--root", os.path.realpath(folder or ".")],
+                "env": {"PYTHONPATH": str(Path(sutra_app.__file__).resolve().parent.parent)}}
+
     # ---- the four hooks --------------------------------------------------------------------------------------------------------
     def _worker_sandbox_on(self) -> bool:
         """Whether this connector adds the OS-sandbox hardening layer to a tool-enabled spawn (D587): the `SUTRA_WORKER_SANDBOX`
@@ -673,7 +681,9 @@ class ClaudeConnector(ModelConnector):
             if plan.images:
                 argv += ["--input-format", "stream-json"]
                 stdin = self._image_line(plan)
-            if plan.tools:
+            if grant is not None:            # D750: page_check, a browser outside the sandbox that opens only this call's own folder's pages (no secret in it: inline)
+                argv += ["--mcp-config", json.dumps({"mcpServers": {page_tools.SERVER_NAME: self._page_server(grant.cwd)}}, ensure_ascii=False)]
+            elif plan.tools:
                 if not files:
                     files = str(self._private_dir("files"))
                     cleanup.append(files)
@@ -681,9 +691,10 @@ class ClaudeConnector(ModelConnector):
                 write_private_file(config, json.dumps({"mcpServers": self.mcp_servers(plan.tools)}, ensure_ascii=False))
                 argv += ["--mcp-config", str(config)]
             if grant is not None:
-                # D745: `--safe-mode` also turns off every plugin, the library's own too, so a call given the library's skills runs without it; the owner's
-                # settings, plugins, hooks and CLAUDE.md stay out by `--setting-sources ""` and ISOLATION_ENV (checked on CLI 2.1: only Claude's built-in plugins load)
-                argv += ["--allowedTools", " ".join(list(grant.allow) + (["Skill"] if plugin else [])), "--restricted"] + ([] if plugin else ["--safe-mode"]) + ["--permission-mode", "dontAsk",
+                # D745, D750: `--safe-mode` also turns off every plugin and MCP server, the library's skills and page_check too, so a tools call runs
+                # without it; the owner's settings, plugins, hooks and CLAUDE.md stay out by `--setting-sources ""` and ISOLATION_ENV, and other MCP
+                # servers by `--strict-mcp-config` (checked on CLI 2.1: only Claude's built-in plugins load; with --safe-mode no MCP server starts)
+                argv += ["--allowedTools", " ".join([page_tools.TOOL] + list(grant.allow) + (["Skill"] if plugin else [])), "--restricted", "--permission-mode", "dontAsk",
                          "--permission-prompts", "none", "--settings",
                          json.dumps(run_tools_settings(grant, self._withheld()), ensure_ascii=False),
                          "--max-budget-usd", format(float(grant.usd), "g")]

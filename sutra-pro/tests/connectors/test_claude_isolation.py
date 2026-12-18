@@ -4,7 +4,7 @@ Besides the prompt, the CLI can pick up (a) CLAUDE.md files of the user, of the 
 the owner's own Claude Code sessions wrote about other projects). Evidence from the shipped CLI (2.1.308; no model call was made): `--help` says `--setting-sources` lists "the setting sources to load
 (user, project, local)" and `--safe-mode` starts with "all customizations (CLAUDE.md ...) disabled"; the binary's CLAUDE.md loaders (user, project, `.claude/rules`, CLAUDE.local.md) run only for an enabled
 setting source, and its auto-memory switch (`CLAUDE_CODE_DISABLE_AUTO_MEMORY`) is the only one that does not depend on a setting source or on `--restricted`. So: `--setting-sources ""` on EVERY call
-(closes the files), `--restricted` for a call with a folder or tools and `--restricted --safe-mode` for a builder (closes them twice), and the two variables of `ISOLATION_ENV` on every child
+(closes the files), `--restricted` for a call with a folder or tools and for a builder (D750: no longer `--safe-mode`, which turns off page_check's MCP server too), and the two variables of `ISOLATION_ENV` on every child
 (closes auto-memory, and CLAUDE.md for any CLI that no longer honours the flag). The tests pin the argv and the environment of each kind of call against the fake CLI.
 """
 from __future__ import annotations
@@ -89,4 +89,6 @@ def test_a_builder_runs_restricted_and_in_safe_mode_with_the_environment(fake, t
     call, = fake.model_calls("claude")
     argv = call["argv"]
     assert NAMES <= fake.visible_env_keys(call)
-    assert value(argv, "--setting-sources") == "" and "--restricted" in argv and "--safe-mode" in argv      # settings, CLAUDE.md, skills, plugins, hooks: all off
+    # settings, CLAUDE.md, the owner's skills, plugins and hooks: all off. D750: no `--safe-mode`, which also turns off page_check's MCP server; CLAUDE.md
+    # stays closed twice (`--setting-sources ""` and CLAUDE_CODE_DISABLE_CLAUDE_MDS), and other MCP servers by `--strict-mcp-config`
+    assert value(argv, "--setting-sources") == "" and "--restricted" in argv and "--strict-mcp-config" in argv and "--safe-mode" not in argv
