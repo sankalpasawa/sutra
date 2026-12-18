@@ -5687,6 +5687,6 @@ Why: the project's promise is that its limit is about time spent working; counti
 ## D766 — A proposal that lacks a fact or a choice is not sent to make a file (P258)
 - Date: 2026-12-18
 - Problem: in the change run after pulse-slack-28 (j2-20261218-130541-60e3), the judge scored the change proposal 0.54, weakest on inputs: it did not say whether item 7's due-date fallback stays. P63 (D481) answered every inputs hold with "propose first a workflow that makes each input it lacks (a file, a key, a flag or a config entry)", and `_inputs_first` refused any later version with no new dependency, even when the judge then passed it (R-107).
-- Decided: the advice adds that a fact or a choice no workflow makes is stated in the proposal as an assumption, or asked of Identity. The no-new-dependency refusal applies only while the judge does not pass the row.
-- Tests: tests/engine/test_inputs_first_allows_a_choice_d766.py.
+- Decided: the advice adds that a fact or a choice no workflow makes is stated in the proposal as an assumption, or asked of Identity. A row held back for its inputs is judged again (the same row reuses its kept verdict, so no extra call), and the no-new-dependency refusal applies only while the judge does not pass it; `key_rules` follows. A row sent back unchanged is now refused under the judge's own key, so P64 still asks the Requester the second time.
+- Tests: tests/engine/test_inputs_first_allows_a_choice_d766.py; test_judge_gaps_inputs.py and test_gate_followups_paths.py expect the judge's key for an unchanged resend.
 

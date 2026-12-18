@@ -12661,8 +12661,7 @@ class J2Run:
             rv = str(w.get("revises") or "").upper()
             if name in names and not rv:
                 continue
-            if self._inputs_first(w):      # P63 (D481): the validator refuses it unjudged; its makers come first
-                continue
+            # P258 (D766): a row held back for its inputs is judged again; the validator refuses it only while the judge does not pass it
             seen_with = self._late_context(w)      # P52 (D468): what a rewritten done_test must agree with
             row_key = lambda: json.dumps([name, rv, w.get("goal_gap") or w.get("purpose"), w.get("completion_check"), w.get("dependencies"), w.get("covers"), seen_with], sort_keys=True, default=str)
             key = row_key()
@@ -12979,7 +12978,7 @@ class J2Run:
                     (("floor",), rc is not None and c < rc),
                     (("judge", (w.get("judge") or {}).get("weakest"), self._plan_name(name)),      # P64 (D482): by workflow and weakest check
                      (w.get("judge") or {}).get("ready") is False),
-                    (("inputs_first",), self._inputs_first(w)),      # P63 (D481)
+                    (("inputs_first",), self._inputs_first(w) and not (w.get("judge") or {}).get("ready")),      # P63 (D481); P258 (D766)
                     (("sections_cost",), c < sec_min),
                     (("cost_zero",), c <= 0),
                     (("dependency_refused", dead_root), dead),      # P123 (D601): the rule that refused what it depends on is in the key

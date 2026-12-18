@@ -28,8 +28,8 @@ def test_d483_a_resend_with_no_new_dependency_counts_toward_the_judges_key(j2ft,
     Agents(run, monkeypatch, identity=lambda fmt, task: {"edits": [], "why": "", "plain": ""})
     run._agree([digest_row()])
     assert not asked(run)
-    run._agree([digest_row()])      # refused as inputs_first: the second time for this workflow and check
-    assert run.rejections[-1]["key"] == ["inputs_first"] and asked(run), (run.turn, run.handoff)
+    run._agree([digest_row()])      # D766: refused on the judge's kept verdict, the second time for this workflow and check
+    assert run.rejections[-1]["key"] == ["judge", "inputs", "digest_send_record"] and asked(run), (run.turn, run.handoff)
     assert MISSING in run.handoff["reason"]
 
 

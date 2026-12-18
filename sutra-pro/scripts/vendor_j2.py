@@ -16995,6 +16995,13 @@ P258_EDITS = (      # D766: a proposal that lacks a fact or a choice is not sent
                     "state it in the proposal as an assumption, or ask Identity, instead")      # P63 (D481); P258 (D766)''', supersedes=('P63',)),
     Over('P258', 'j2.py', r'''                            "dependency" + self.INPUTS_FIRST) if self._inputs_first(w)      # P63 (D481)''',
          r'''                            "dependency" + self.INPUTS_FIRST) if self._inputs_first(w) and not (w.get("judge") or {}).get("ready")      # P63 (D481); P258 (D766): a row the judge now passes is not held back''', supersedes=('P63',)),
+    Over('P258', 'j2.py', r'''            if self._inputs_first(w):      # P63 (D481): the validator refuses it unjudged; its makers come first
+                continue
+''',
+         r'''            # P258 (D766): a row held back for its inputs is judged again; the validator refuses it only while the judge does not pass it
+''', supersedes=('P63',)),
+    Over('P258', 'j2.py', r'''                    (("inputs_first",), self._inputs_first(w)),      # P63 (D481)''',
+         r'''                    (("inputs_first",), self._inputs_first(w) and not (w.get("judge") or {}).get("ready")),      # P63 (D481); P258 (D766)''', supersedes=('P63',)),
 )
 # END P258_EDITS
 
