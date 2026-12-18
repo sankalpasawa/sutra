@@ -298,6 +298,25 @@ def test_audit_reading_a_dry_run_is_told_nothing_was_sent(world, j2ft, monkeypat
     assert asked[0].index("ITS OUTPUT") < asked[0].index("THIS WAS A REAL-DATA DRY RUN") < asked[0].index("Judge each item")
 
 
+def test_a_dry_run_leaves_an_item_only_the_send_shows_to_the_real_run_d759(world, j2ft, monkeypatch):
+    """D759 (R-100): pulse-slack-27's clean dry runs failed on "no sent-log.json": a dry run never sends, so the real run never came."""
+    import json
+    run, w, folder, srt = world
+    later = j2ft.DRY_RUN_LATER
+    fmts = []
+    reply = lambda verdict: (lambda fn, fmt, task, *a, **k: fmts.append(fmt) or {"say": "read", "summary": "s", "findings": [
+        {"item": run._no(t), "verdict": verdict, "evidence": "read 40 threads; would send 2 DMs"} for t in items]})
+    res, diff, items = {"output": "would send 2"}, {"created": ["digest.json"]}, [run.goal["done_when"][2]]
+    monkeypatch.setattr(run, "call", reply(later))
+    got = run._judge_real_run(w, res, diff, items, {"result": ""}, dry=True)
+    assert got[items[0]] == (True, f"{later}: read 40 threads; would send 2 DMs") and f'"{later}"' in fmts[-1]
+    assert run._judge_real_run(w, res, diff, items, {"result": ""})[items[0]][0] is False, "the real run never takes it"
+    assert f'"{later}"' not in fmts[-1]
+    monkeypatch.setattr(run, "call", reply("NEEDS_REVISION"))
+    assert run._judge_real_run(w, res, diff, items, {"result": ""}, dry=True)[items[0]][0] is False
+    assert later in j2ft.DRY_RUN_JUDGE_LINE and json.dumps(later)
+
+
 def test_the_builder_is_told_every_script_with_a_real_run_takes_dry_run(j2ft):
     import inspect
     rule = j2ft.SCRIPT_DRY_RUN_RULE

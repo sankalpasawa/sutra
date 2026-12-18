@@ -5642,3 +5642,9 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Decided: one helper (`_fix_findings`) gives the findings to both the builder and the spec the judge scores. I1 counts "the Audit findings it lists in findings_to_fix (its builder is given each in full)".
 - Tests: tests/engine/test_fix_findings_judged_d758.py.
 
+## D759 — A dry run leaves the items only the send shows to the real run (P252)
+- Date: 2026-12-18
+- Problem: a real-data dry run is judged on the items its real run decides, and the judge could answer only PASS or NEEDS_REVISION. An item only the send can show (a send log, who got the message) failed every dry run, though the judge was told not to count what was not sent. In pulse-slack-27 (j2-20261218-095820-0ee9), two clean dry runs went back to the builder for "no sent-log.json", so the real run could never come (R-100).
+- Decided: in a dry run the judge may answer `ONLY_THE_SEND` (`DRY_RUN_LATER`), with evidence that the run did all it does before sending. Code counts it as not failed and records it with that prefix. The real run judges the item again, and there only PASS passes.
+- Tests: tests/engine/test_real_data_dry_run.py (test_a_dry_run_leaves_an_item_only_the_send_shows_to_the_real_run_d759).
+

@@ -3867,7 +3867,10 @@ REAL_DATA_RULE = ("REAL DATA: in each finding, also give \"needs_real_data\": tr
                   "for an item that the output, the folder or a check already shows done with real data.\n")
 DRY_RUN_JUDGE_LINE = ("THIS WAS A REAL-DATA DRY RUN: the program read the real data and sent nothing (its sending was switched off and "
                       "blocked). Judge whether it read and processed the real data as the brief asks. Do not count anything as missing "
-                      "because it was not sent.\n")
+                      "because it was not sent. An item that only the real send can show (what was sent, who got it, the record "
+                      "of the sending) gets the verdict ONLY_THE_SEND, with evidence that the run did all it does before "
+                      "sending; the real run decides it.\n")
+DRY_RUN_LATER = "ONLY_THE_SEND"      # P252 (D759): a dry run never sends, so an item only the send shows is left to the real run
 SCRIPT_DRY_RUN_RULE = (" A script that has a real run takes --dry-run even when it only reads: it then reads the real data as usual, sends, "
                        "posts and changes nothing in any service, and writes only in the folder it runs in."
                        # P250 (D756): where code runs it (P48), said to the builder, which otherwise learns it from a failed dry run
@@ -8352,7 +8355,7 @@ class J2Run:
         anything else, or no finding, does not. Code reads only the verdict field, never the words. A plain call: budget
         and dollar accounting count it like any."""
         rr = w["real_run"]      # P49 (D464, the owner's yes of 2026-11-27): Audit is also shown the result file and writes the summary
-        r = self.call("audit", '{"say": str, "findings": [{"item": int, "verdict": "PASS"|"NEEDS_REVISION", "evidence": str '
+        r = self.call("audit", '{"say": str, "findings": [{"item": int, "verdict": "PASS"|"NEEDS_REVISION"' + (f'|"{DRY_RUN_LATER}"' if dry else "") + ', "evidence": str '
                                '(one line: what in the output, the folder changes or the result file shows it)}] (exactly one per item), '
                                '"summary": str (3 to 5 short plain lines for the Requester on what the result says)}',
                       f"REQUESTER'S BRIEF: {self.request}\n"
@@ -8382,8 +8385,9 @@ class J2Run:
         for t in items:
             f = got.get(self._no(t))
             ev = str((f or {}).get("evidence") or "").strip()
-            out[t] = (f is not None and f.get("verdict") == "PASS" and bool(ev),
-                      ev or ("Audit filed no finding" if f is None else "Audit gave no evidence"))
+            later = dry and (f or {}).get("verdict") == DRY_RUN_LATER      # P252 (D759): pulse-slack-27 failed each dry run on "no sent-log.json"
+            out[t] = (f is not None and (f.get("verdict") == "PASS" or later) and bool(ev),
+                      (f"{DRY_RUN_LATER}: {ev}" if later and ev else ev) or ("Audit filed no finding" if f is None else "Audit gave no evidence"))
         return out
 
     def _send_args(self, atom):
