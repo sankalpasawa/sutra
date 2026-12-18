@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+node_modules/
+ui/dist/
+.sutra/
+*.egg-info/
+dist/
+Pasted text.txt
+sutra/api/static/

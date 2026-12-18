@@ -1,0 +1,609 @@
+"""The event catalog. Every fact in a project is one appended event (Q19).
+
+The event log is the source of truth: projections, the UI, the replay scrubber,
+crash recovery and the run report are all built from it. Events are immutable
+and append-only; `seq` is assigned by the event store, strictly increasing per project.
+
+Each event type is a model with a literal `type`; `Event` is the discriminated union.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from enum import StrEnum
+from typing import Annotated, Literal, Union, get_args
+
+from pydantic import Field, TypeAdapter
+
+from sutra.core.documents import (
+    AttachedFile,
+    AuditResult,
+    BoardDecision,
+    ChangeRoute,
+    Conflict,
+    Contract,
+    DeliverableManifest,
+    FailureAnalysis,
+    FollowUpClassification,
+    IdentityStatement,
+    DesignWarning,
+    IntakeQuestions,
+    InterfaceSpec,
+    Policy,
+    RubricVerdict,
+    S4Analysis,
+    SplitProposal,
+    StructureEdit,
+)
+from sutra.core.domain import BudgetBundle, CheckLevel, Model, ProjectStatus, Role, UnitKind, UnitState
+
+
+class EventBase(Model):
+    seq: int = Field(default=0, description="Assigned by the event store on append")
+    ts: datetime
+    project_id: str
+    unit_id: str | None = None
+
+
+# ---------------------------------------------------------------- project lifecycle
+class ProjectCreated(EventBase):
+    type: Literal["project_created"] = "project_created"
+    name: str
+    goal: str
+    workspace: str
+    budget: BudgetBundle
+    goal_brief: Policy
+    organisation_policy: Policy
+
+
+class ProjectStatusChanged(EventBase):
+    type: Literal["project_status_changed"] = "project_status_changed"
+    status: ProjectStatus
+    reason: str = ""
+
+
+class ProjectPaused(EventBase):
+    """unit_id set: only that unit (and its subtree) is paused."""
+
+    type: Literal["project_paused"] = "project_paused"
+
+
+class ProjectResumed(EventBase):
+    type: Literal["project_resumed"] = "project_resumed"
+
+
+class ProjectCancelled(EventBase):
+    type: Literal["project_cancelled"] = "project_cancelled"
+
+
+# ---------------------------------------------------------------- intake (Q26, Q42, Q55)
+class IntakeQuestionsAsked(EventBase):
+    type: Literal["intake_questions_asked"] = "intake_questions_asked"
+    questions: IntakeQuestions
+
+
+class IntakeAnswered(EventBase):
+    type: Literal["intake_answered"] = "intake_answered"
+    answers: list[str] = Field(description="One per question; the engine fills a skipped one with its default")
+    notes: str = Field(default="", description="The user's free notes ('Anything else?')")
+
+
+class AttachmentsAdded(EventBase):
+    """Files the user attached to one message, appended just before the message's own event."""
+
+    type: Literal["attachments_added"] = "attachments_added"
+    message_ref: str = Field(description="goal | intake | follow-up:<follow_up_id> | approval:<approval_id>")
+    files: list[AttachedFile]
+
+
+class IdentityProposed(EventBase):
+    type: Literal["identity_proposed"] = "identity_proposed"
+    identity: IdentityStatement
+
+
+class DesignProposed(EventBase):
+    """The full intake design awaiting the user's approval: S4 analysis + root S3's first structure."""
+
+    type: Literal["design_proposed"] = "design_proposed"
+    analysis: S4Analysis
+    contract: Contract = Field(
+        description="The root contract proposed by root S3 (incl. run report and manifest requirements). "
+        "On approval the engine emits ContractSigned(u-root) with it."
+    )
+    structure: SplitProposal | None = Field(
+        default=None,
+        description="Root S3's first structure. None = the root stays a leaf unit and does the work itself. "
+        "On approval the engine applies the split only when this is set.",
+    )
+    warnings: list[DesignWarning] = Field(default_factory=list,
+                                          description="Feasibility warnings on the user's structure, with quick fixes")
+
+
+class DesignDecided(EventBase):
+    type: Literal["design_decided"] = "design_decided"
+    approved: bool
+    edit_notes: str = Field(default="", description="When the user chose 'edit and redesign'")
+    structure: StructureEdit | None = Field(
+        default=None,
+        description="Set on approval when the user changed the structure. split=False: the root does the work and "
+        "starts at once. split=True: root S3 writes the contracts (StructureWritten), then the split is applied.",
+    )
+    budget: BudgetBundle | None = Field(default=None, description="The new project total after 'raise the budget'")
+    sutra_decides: bool = Field(default=False, description="A redesign where S3 is not bound by the user's structure")
+
+
+class StructureWritten(EventBase):
+    """Root S3's contracts for the user's edited structure (decision 10). The engine signs the root contract
+    (this one, or the design's when None) and applies the split. No second approval."""
+
+    type: Literal["structure_written"] = "structure_written"
+    structure: SplitProposal
+    contract: Contract | None = None
+
+
+# ---------------------------------------------------------------- organisation
+class UnitCreated(EventBase):
+    type: Literal["unit_created"] = "unit_created"
+    parent_id: str | None
+    depth: int
+    title: str
+    path: str
+    policy: Policy
+
+
+class ChildIdentityWritten(EventBase):
+    """The parent's S5 wrote a child's identity (Q11). unit_id is the child.
+
+    The engine replaces the child's provisional policy with this one after re-checking
+    `policy.narrows(parent policy)`, and gates the child's first leaf turn on this event."""
+
+    type: Literal["child_identity_written"] = "child_identity_written"
+    policy: Policy
+    written_by: str = Field(description="The parent unit whose S5 wrote it")
+
+
+class UnitKindChanged(EventBase):
+    """A leaf became a viable system after an approved split (Q10)."""
+
+    type: Literal["unit_kind_changed"] = "unit_kind_changed"
+    kind: UnitKind
+
+
+class ContractSigned(EventBase):
+    type: Literal["contract_signed"] = "contract_signed"
+    contract: Contract
+
+
+class ContractReviewRequested(EventBase):
+    """The parent's S3 is asked to review a child's contract (unit_id = the child)."""
+
+    type: Literal["contract_review_requested"] = "contract_review_requested"
+    parent_unit_id: str
+    criterion_id: str = ""
+    trigger: Literal["repeated_failure", "leaf_blocked", "continues_exhausted", "empty_note"]
+    reason: str
+
+
+class ContractReviewed(EventBase):
+    """The parent's S3 decision on a review (unit_id = the child). `revise` is followed by ContractSigned events."""
+
+    type: Literal["contract_reviewed"] = "contract_reviewed"
+    parent_unit_id: str
+    request_seq: int
+    decision: Literal["revise", "guide", "escalate"]
+    notes: str = ""
+
+
+class UnitHeld(EventBase):
+    """A unit waits on a human: it can't go on, and an empty "continue" changed nothing (unit_id = the unit).
+    Raised once per hold; never again without a UnitReleased in between."""
+
+    type: Literal["unit_held"] = "unit_held"
+    reason: str = Field(description="What it is blocked on, user-facing (the unit's own words)")
+    needs: Literal["note_or_stop"] = "note_or_stop"
+
+
+class UnitReleased(EventBase):
+    """The hold ended (unit_id = the unit): the human sent a note or stopped it, or new work reached it."""
+
+    type: Literal["unit_released"] = "unit_released"
+    by: Literal["note", "stop", "new_work"]
+    note: str = Field(default="", description="The human's note when by == 'note'")
+
+
+class AnalysisRecorded(EventBase):
+    type: Literal["analysis_recorded"] = "analysis_recorded"
+    analysis: S4Analysis
+
+
+class SplitProposed(EventBase):
+    type: Literal["split_proposed"] = "split_proposed"
+    proposal: SplitProposal
+    mid_work: bool = False
+
+
+class SplitDecided(EventBase):
+    type: Literal["split_decided"] = "split_decided"
+    verdict: RubricVerdict
+    decided_by: str = Field(description="The parent unit whose S3 judged it")
+
+
+class UnitStateChanged(EventBase):
+    type: Literal["unit_state_changed"] = "unit_state_changed"
+    state: UnitState
+    reason: str = ""
+
+
+class CheckRecorded(EventBase):
+    type: Literal["check_recorded"] = "check_recorded"
+    level: CheckLevel
+    passed: bool
+
+
+# ---------------------------------------------------------------- coordination (S2)
+class InterfaceRegistered(EventBase):
+    type: Literal["interface_registered"] = "interface_registered"
+    interface: InterfaceSpec
+
+
+class InterfacePublished(EventBase):
+    type: Literal["interface_published"] = "interface_published"
+    interface_id: str
+    path: str
+    valid: bool
+    problems: list[str] = Field(default_factory=list)
+
+
+class UnitBlocked(EventBase):
+    type: Literal["unit_blocked"] = "unit_blocked"
+    waiting_for: list[str] = Field(description="Interface ids not yet published")
+
+
+class UnitUnblocked(EventBase):
+    type: Literal["unit_unblocked"] = "unit_unblocked"
+
+
+class BoardDecisionPosted(EventBase):
+    type: Literal["board_decision_posted"] = "board_decision_posted"
+    decision: BoardDecision
+    board_of: str = Field(description="The unit whose S2 owns this board")
+
+
+class S2MessagePosted(EventBase):
+    type: Literal["s2_message_posted"] = "s2_message_posted"
+    topic: str
+    text: str
+    delivered_to: list[str] = Field(default_factory=list)
+
+
+class ConflictRaised(EventBase):
+    type: Literal["conflict_raised"] = "conflict_raised"
+    conflict: Conflict
+    detected_by: Literal["agent", "auto_check"]
+
+
+class ConflictResolved(EventBase):
+    type: Literal["conflict_resolved"] = "conflict_resolved"
+    conflict_id: str
+    resolution: str
+    escalated_to_s3: bool = False
+    replaces: list[str] = Field(
+        default_factory=list, description="Board decision ids no longer in force; projections drop them"
+    )
+
+
+# ---------------------------------------------------------------- work and audit
+class ProgressReported(EventBase):
+    type: Literal["progress_reported"] = "progress_reported"
+    text: str
+
+
+class DeliverableSubmitted(EventBase):
+    type: Literal["deliverable_submitted"] = "deliverable_submitted"
+    summary: str
+    paths: list[str] = Field(default_factory=list)
+
+
+class AuditCompleted(EventBase):
+    type: Literal["audit_completed"] = "audit_completed"
+    result: AuditResult
+
+
+class ReworkRouted(EventBase):
+    """A rejection travelling one level down (Q32)."""
+
+    type: Literal["rework_routed"] = "rework_routed"
+    from_unit_id: str
+    to_unit_id: str
+    reason: str
+
+
+class IntegrationCompleted(EventBase):
+    type: Literal["integration_completed"] = "integration_completed"
+    summary: str
+
+
+# ---------------------------------------------------------------- budget (Q9, Q24, Q31)
+class BudgetAllocated(EventBase):
+    type: Literal["budget_allocated"] = "budget_allocated"
+    from_unit_id: str | None = Field(description="None for the project's top-level budget")
+    amount: BudgetBundle
+    reserve: BudgetBundle
+
+
+class BudgetConsumed(EventBase):
+    type: Literal["budget_consumed"] = "budget_consumed"
+    role: Role
+    amount: BudgetBundle
+
+
+class BudgetReturned(EventBase):
+    type: Literal["budget_returned"] = "budget_returned"
+    to_unit_id: str
+    amount: BudgetBundle
+
+
+class ReserveDrawn(EventBase):
+    type: Literal["reserve_drawn"] = "reserve_drawn"
+    from_unit_id: str
+    amount: BudgetBundle
+    reason: str
+
+
+class BudgetToppedUp(EventBase):
+    """Budget added to the root: a change request's own budget (Q59), or the human granting the root more turns or
+    seconds when it runs low on them but not on cost (Q-E12; change_request_id is then None)."""
+
+    type: Literal["budget_topped_up"] = "budget_topped_up"
+    amount: BudgetBundle
+    change_request_id: str | None = None
+    reason: str = Field(default="", description="Why, when not a change request (e.g. 'root low on turns: granted')")
+
+
+# ---------------------------------------------------------------- signals and approvals
+class AlgedonicTrigger(StrEnum):
+    LOW_BUDGET = "low_budget"
+    POLICY_VIOLATION = "policy_violation"
+    REPEATED_AUDIT_FAILURE = "repeated_audit_failure"
+    S3_S4_DEADLOCK = "s3_s4_deadlock"
+    LIMIT_EXCEEDED = "limit_exceeded"  # depth cap or root budget
+
+
+class AlgedonicSignalRaised(EventBase):
+    type: Literal["algedonic_signal_raised"] = "algedonic_signal_raised"
+    signal_id: str
+    trigger: AlgedonicTrigger
+    detail: str
+
+
+class ApprovalKind(StrEnum):
+    DESIGN = "design"
+    PERMISSION = "permission"
+    ESCALATION = "escalation"
+    SIGNAL = "signal"
+    CHANGE_REQUEST = "change_request"
+
+
+class ApprovalScope(StrEnum):
+    """For permissions (Q33)."""
+
+    ONCE = "once"
+    UNIT = "unit"
+    RUN = "run"
+
+
+class ApprovalRequested(EventBase):
+    type: Literal["approval_requested"] = "approval_requested"
+    approval_id: str
+    kind: ApprovalKind
+    title: str
+    detail: str
+    tool_name: str | None = None
+    tool_input: dict | None = None
+    options: list[str] = Field(default_factory=list)
+    change_request_id: str | None = Field(default=None, description="Set for kind=change_request")
+    signal_id: str | None = Field(default=None, description="Set for kind=signal")
+
+
+class ApprovalResolved(EventBase):
+    type: Literal["approval_resolved"] = "approval_resolved"
+    approval_id: str
+    approved: bool
+    scope: ApprovalScope | None = None
+    choice: str = ""
+    note: str = ""
+
+
+class PolicyViolationBlocked(EventBase):
+    """The sandbox hook blocked an action outside the workspace (Q22)."""
+
+    type: Literal["policy_violation_blocked"] = "policy_violation_blocked"
+    tool_name: str
+    detail: str
+
+
+# ---------------------------------------------------------------- agent calls (runner)
+class AgentCallStarted(EventBase):
+    type: Literal["agent_call_started"] = "agent_call_started"
+    call_id: str
+    role: Role
+    session_id: str
+    model: str
+    purpose: str
+
+
+class AgentCallFinished(EventBase):
+    type: Literal["agent_call_finished"] = "agent_call_finished"
+    call_id: str
+    role: Role
+    ok: bool
+    cost_usd: float
+    turns: int
+    duration_ms: int
+    error: str = ""
+
+
+class DriverFailed(EventBase):
+    """A role driver raised while handling an event, after the engine's retries. Nothing is running for
+    this (unit, role) until the user retries via POST /api/projects/{id}/units/{uid}/retry."""
+
+    type: Literal["driver_failed"] = "driver_failed"
+    role: Role
+    trigger_seq: int = Field(description="Seq of the event the driver was handling")
+    error: str
+    retryable: bool = True
+
+
+class DriverRetried(EventBase):
+    type: Literal["driver_retried"] = "driver_retried"
+    role: Role
+    failure_seq: int = Field(description="Seq of the DriverFailed being retried")
+
+
+class RateLimitPaused(EventBase):
+    type: Literal["rate_limit_paused"] = "rate_limit_paused"
+    resume_at: datetime | None
+    detail: str
+
+
+class RateLimitResumed(EventBase):
+    type: Literal["rate_limit_resumed"] = "rate_limit_resumed"
+
+
+# ---------------------------------------------------------------- follow-ups (Q57-Q64)
+class FollowUpReceived(EventBase):
+    type: Literal["follow_up_received"] = "follow_up_received"
+    follow_up_id: str
+    text: str
+    budget: BudgetBundle | None = None  # the top-up sent with it (Q59); used if it becomes an approved change request
+
+
+class FollowUpClassified(EventBase):
+    type: Literal["follow_up_classified"] = "follow_up_classified"
+    follow_up_id: str
+    classification: FollowUpClassification
+    overridden_by_user: bool = False
+
+
+class QuestionAnswered(EventBase):
+    type: Literal["question_answered"] = "question_answered"
+    follow_up_id: str
+    answer: str
+
+
+class ChangeRequestQueued(EventBase):
+    type: Literal["change_request_queued"] = "change_request_queued"
+    change_request_id: str
+    follow_up_id: str
+    text: str
+    position: int
+
+
+class ChangeRequestEdited(EventBase):
+    type: Literal["change_request_edited"] = "change_request_edited"
+    change_request_id: str
+    text: str
+
+
+class ChangeRequestWithdrawn(EventBase):
+    type: Literal["change_request_withdrawn"] = "change_request_withdrawn"
+    change_request_id: str
+
+
+class ChangeRequestStarted(EventBase):
+    type: Literal["change_request_started"] = "change_request_started"
+    change_request_id: str
+
+
+class ChangeRouted(EventBase):
+    type: Literal["change_routed"] = "change_routed"
+    change_request_id: str
+    route: ChangeRoute
+
+
+class ChangeRequestCompleted(EventBase):
+    type: Literal["change_request_completed"] = "change_request_completed"
+    change_request_id: str
+
+
+# ---------------------------------------------------------------- workspace and outputs
+class WorkspaceSnapshotted(EventBase):
+    type: Literal["workspace_snapshotted"] = "workspace_snapshotted"
+    commit: str
+    label: str
+
+
+class WorkspaceRolledBack(EventBase):
+    type: Literal["workspace_rolled_back"] = "workspace_rolled_back"
+    to_commit: str
+
+
+class DeliverableManifestWritten(EventBase):
+    type: Literal["deliverable_manifest_written"] = "deliverable_manifest_written"
+    manifest: DeliverableManifest
+
+
+class DeliverableRunStarted(EventBase):
+    """The user clicked Run on a deliverable (Q52). Output lines stream as `run_output` frames, not events."""
+
+    type: Literal["deliverable_run_started"] = "deliverable_run_started"
+    run_id: str
+    index: int
+    command: str
+
+
+class DeliverableRunFinished(EventBase):
+    type: Literal["deliverable_run_finished"] = "deliverable_run_finished"
+    run_id: str
+    exit_code: int | None = Field(description="None if the user stopped it")
+    log_path: str = Field(description="Full output, relative to the workspace (under .sutra/runs/)")
+
+
+class FailureAnalysed(EventBase):
+    type: Literal["failure_analysed"] = "failure_analysed"
+    analysis: FailureAnalysis
+
+
+class RunReportWritten(EventBase):
+    type: Literal["run_report_written"] = "run_report_written"
+    path: str
+
+
+Event = Annotated[
+    Union[
+        ProjectCreated, ProjectStatusChanged, ProjectPaused, ProjectResumed, ProjectCancelled,
+        IntakeQuestionsAsked, IntakeAnswered, AttachmentsAdded, IdentityProposed, DesignProposed, DesignDecided, StructureWritten,
+        UnitCreated, ChildIdentityWritten, UnitKindChanged, ContractSigned, ContractReviewRequested, ContractReviewed, UnitHeld, UnitReleased, AnalysisRecorded, SplitProposed, SplitDecided,
+        UnitStateChanged, CheckRecorded,
+        InterfaceRegistered, InterfacePublished, UnitBlocked, UnitUnblocked, BoardDecisionPosted,
+        S2MessagePosted, ConflictRaised, ConflictResolved,
+        ProgressReported, DeliverableSubmitted, AuditCompleted, ReworkRouted, IntegrationCompleted,
+        BudgetAllocated, BudgetConsumed, BudgetReturned, ReserveDrawn, BudgetToppedUp,
+        AlgedonicSignalRaised, ApprovalRequested, ApprovalResolved, PolicyViolationBlocked,
+        AgentCallStarted, AgentCallFinished, DriverFailed, DriverRetried, RateLimitPaused, RateLimitResumed,
+        FollowUpReceived, FollowUpClassified, QuestionAnswered, ChangeRequestQueued,
+        ChangeRequestEdited, ChangeRequestWithdrawn,
+        ChangeRequestStarted, ChangeRouted, ChangeRequestCompleted,
+        WorkspaceSnapshotted, WorkspaceRolledBack, DeliverableManifestWritten, DeliverableRunStarted,
+        DeliverableRunFinished, FailureAnalysed,
+        RunReportWritten,
+    ],
+    Field(discriminator="type"),
+]
+
+EventAdapter: TypeAdapter[Event] = TypeAdapter(Event)
+
+
+def parse_event(data: dict | str | bytes) -> Event:
+    """Parse one event from a dict or a JSON string."""
+    if isinstance(data, (str, bytes)):
+        return EventAdapter.validate_json(data)
+    return EventAdapter.validate_python(data)
+
+
+def dump_event(event: Event) -> str:
+    return event.model_dump_json()
+
+
+EVENT_CLASSES: tuple[type[EventBase], ...] = get_args(get_args(Event)[0])
+EVENT_TYPES: list[str] = sorted(cls.model_fields["type"].default for cls in EVENT_CLASSES)
