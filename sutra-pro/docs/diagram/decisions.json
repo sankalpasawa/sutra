@@ -3545,5 +3545,15 @@
   "id": "D762",
   "label": "The plan judge and a fix's builder read the latest dry run (D762)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D763",
+  "label": "The builder is given the gaps the judge named (D763)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D764",
+  "label": "A refused skill correction is sent back once (D764)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

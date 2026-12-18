@@ -14053,6 +14053,8 @@ class J2Run:
         max_calls, max_retries = as_int(env.get("model_call_limit"), 1), as_int(env.get("retry_limit"), 0)
         brief = {k: w.get(k) for k in ("id", "name", "purpose", "outputs", "completion_check", "revises",      # P180 (D661): no envelope
                                         "covers", "fixes")}
+        if w.get("known_gaps"):      # P256 (D763): what the plan's judge named as still missing when it passed it: the builder closes it
+            brief["plan_gaps_to_close"] = w["known_gaps"]
         brief["atoms"] = [{k: v for k, v in a.items() if k not in ("results", "status", "attempts")}
                           for a in w.get("atoms") or []]
         brief["covers_items"] = [((self.goal or {}).get("done_when") or [])[i - 1] for i in self._wf_items(w)]

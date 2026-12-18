@@ -185,12 +185,17 @@ def _fresh(run: Any, w: dict, name: str, cfg: dict, made_by: dict) -> Optional[d
     notes = [n for u in used for n in u["notes"]]
     if not notes:
         return h
-    r = run.call("adaptation", S.REWRITE_FMT, S.rewrite_task(h, notes, any(u.get("passed") for u in used), _view(w)),
-                 _mock(run, "rewrite", {}), max_tokens=6000)
-    r = r if isinstance(r, dict) else {}
     S.note_rewrite(name, h["version"])
-    res = S.save(name, r.get("description") or h["description"], r.get("body"), into=name, made_by=made_by, cfg=cfg,
-                 source={"kind": "rewrite", "of": h["version"], "changed": str(r.get("changed") or "")[:300]})
+    task, res = S.rewrite_task(h, notes, any(u.get("passed") for u in used), _view(w)), {"ok": False, "faults": ["no reply"]}
+    for attempt in (1, 2):      # D764 (R-105): sent back once with the lint's faults, as a draft is; a lesson was lost on "over 12000 characters"
+        ask = task if attempt == 1 else (task + "\nYOUR SKILL WAS REFUSED:\n- " + "\n- ".join(res["faults"])
+                                         + "\nFix exactly these and send the whole skill again.")
+        r = run.call("adaptation", S.REWRITE_FMT, ask, _mock(run, "rewrite", {}), max_tokens=6000)
+        r = r if isinstance(r, dict) else {}
+        res = S.save(name, r.get("description") or h["description"], r.get("body"), into=name, made_by=made_by, cfg=cfg,
+                     source={"kind": "rewrite", "of": h["version"], "changed": str(r.get("changed") or "")[:300]})
+        if res["ok"]:
+            break
     if not res["ok"]:
         _warn(run, f"the skill {name} was not corrected from its builder's notes: {res['faults'][0]}.")
     return S.handout(name)

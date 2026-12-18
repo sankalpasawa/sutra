@@ -5666,3 +5666,15 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Decided: `_last_dry_run_text` gives the text the latest dry run created (redacted and capped, as Audit reads it, via `_created_texts`) to the judge of a later proposal (beside the product files) and to a fix's builder (`last_dry_run`).
 - Tests: tests/engine/test_ship_send_and_open_question_d760.py.
 
+## D763 — The builder is given the gaps the judge named (P256)
+- Date: 2026-12-18
+- Problem: the plan judge can pass a workflow (at or above the gate) and still name what it lacks. P62 (D480) posts this as a warning, stores it on the workflow as `known_gaps`, and Audit reads it. The builder's brief left it out. In pulse-slack-28 (j2-20261218-113641-8a1a), the judge said the planned tags were status tags where the brief asks for one topic tag, and the build went ahead without that note (R-104).
+- Decided: the builder's brief carries `plan_gaps_to_close` (the workflow's `known_gaps`) when there are any.
+- Tests: tests/engine/test_plan_gaps_to_builder_d763.py.
+
+## D764 — A refused skill correction is sent back once
+- Date: 2026-12-18
+- Problem: a provisional library skill is corrected from its builders' notes before its next use (`wf_skills_run._fresh`). When the correction failed the lint, for example "S3: the body is over 12000 characters" in pulse-slack-27 (Slack skill) and pulse-slack-28 (Gmail skill), it was dropped after one try and the run's lesson was lost. A new skill's draft already got a second try with its faults (R-105).
+- Decided: a correction gets the same second try. It is sent back once with the lint's faults ("YOUR SKILL WAS REFUSED ... fix exactly these"). It is still asked about once per version, never at every pick.
+- Tests: tests/engine/test_wf_skills_engine.py (test_a_refused_correction_sent_back_once_keeps_the_lesson_d764; the once-per-version test now expects the one send-back).
+
