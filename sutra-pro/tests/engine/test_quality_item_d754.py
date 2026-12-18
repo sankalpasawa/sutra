@@ -7,9 +7,10 @@ from sutra_app.engine import j2_types
 
 
 def test_every_output_type_ends_its_rubric_with_the_quality_item(j2ft):
-    for name in j2_types.names():
+    t = j2ft.j2_types      # the engine's own module: another test may have pointed the global one at its own types
+    for name in t.names():
         rid, text = j2ft.output_def(name)["rubric"][-1]
-        assert rid == j2_types.QUALITY_ID and "Requester's own words" in text and "worst flaw" in text
+        assert rid == t.QUALITY_ID and "Requester's own words" in text and "worst flaw" in text
 
 
 def test_a_failed_quality_item_fails_the_audit_and_a_missing_one_is_blocked(j2ft, tmp_path):
