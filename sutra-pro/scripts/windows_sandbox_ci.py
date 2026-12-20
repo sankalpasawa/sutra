@@ -429,6 +429,39 @@ class Http:
         raise Failed(f"the server did not answer /api/health within {seconds:g} seconds")
 
 
+class HttpAs(Http):
+    """The same, asked by a program that runs as another Windows user: the app answers only programs of the user who started it (D768). `run` starts a .cmd body as that user."""
+
+    def __init__(self, base: str, token: str, folder: Path, run: Callable[[str], None]) -> None:
+        super().__init__(base, token)
+        self.folder, self.run = folder, run
+
+    def call(self, method: str, path: str, body: Optional[dict] = None, *, token: bool = False, timeout: float = 60) -> tuple[int, Any]:
+        asked, answer = self.folder / "ask.json", self.folder / "answer.json"
+        answer.unlink(missing_ok=True)
+        asked.write_text(json.dumps({"base": self.base, "token": self.token, "call": [method, path, body], "send_token": token, "timeout": timeout}), encoding="utf-8")
+        try:
+            self.run(f'"{sys.executable}" "{Path(__file__).resolve()}" --ask "{asked}" "{answer}"')
+            got = json.loads(answer.read_text(encoding="utf-8"))
+        finally:
+            asked.unlink(missing_ok=True)      # it holds the throwaway token
+        if "error" in got:
+            raise urllib.error.URLError(got["error"])
+        return got["status"], got["body"]
+
+
+def ask(asked: Path, answer: Path) -> int:
+    """`--ask`: the other end of `HttpAs`, one request of this program's own user."""
+    want = json.loads(asked.read_text(encoding="utf-8"))
+    try:
+        status, body = Http(want["base"], want["token"]).call(*want["call"], token=want["send_token"], timeout=want["timeout"])
+        got = {"status": status, "body": body}
+    except (urllib.error.URLError, OSError) as exc:
+        got = {"error": str(exc)}
+    answer.write_text(json.dumps(got), encoding="utf-8")
+    return 0
+
+
 class Job:
     """The whole run: the paths, the throwaway server, the standard user and the steps."""
 
@@ -841,9 +874,16 @@ class Job:
         code, pid, error = self.as_standard_user(cmd, self.repo, wait=False, timeout=120)
         expect(not error and pid, f"could not start a server as {STANDARD_USER}: {error}")
         self.std_pids.append(pid)
-        http = Http(f"http://127.0.0.1:{port}", self.token)
+        base = f"http://127.0.0.1:{port}"
+
+        def as_the_user(body: str) -> None:
+            _, _, why = self.as_standard_user(self.standard_cmd("ask", body), self.repo, wait=True, timeout=120)
+            expect(not why, f"could not ask as {STANDARD_USER}: {why}")
+        http = HttpAs(base, self.token, self.out / "std", as_the_user)
         try:
             detail["server_start_seconds"] = http.wait_health(lambda: True, 120)
+            status, refused = Http(base, self.token).call("GET", "/", timeout=30)      # D768: this job's own account is another user, as the sandbox's is
+            expect_eq("the page asked for by another Windows user", (status, refused.get("error", {}).get("code")), (403, "other_user"))
             status, view = http.call("GET", "/api/engine/sandbox")
             self.save("std-state-before-setup.json", view)
             detail["view"] = view
@@ -930,7 +970,10 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="Prove the Windows sandbox on a real Windows machine (every step is an assertion).")
     parser.add_argument("--out", default="windows-sandbox-results", help="the folder results.json, summary.md and the raw answers go to")
     parser.add_argument("--repo", default=str(Path(__file__).resolve().parents[1]), help="the product folder (sutra-pro)")
+    parser.add_argument("--ask", nargs=2, type=Path, metavar=("ASKED", "ANSWER"), help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
+    if args.ask:
+        return ask(*args.ask)
     if not sys.platform.startswith("win"):
         print("This job is for a Windows machine; the sandbox on macOS and Linux is the one srt always had.")
         return 2

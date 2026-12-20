@@ -575,3 +575,29 @@ def test_with_assert_the_check_exits_1_and_says_in_one_line_each_what_a_machine_
     assert len(lines) == len(out["problems"]) and all(" was " in x and ", must be " in x for x in lines)
     fields = {x.split(":", 1)[0] for x in out["problems"]}
     assert {"program.user", "program.write_outside", "program.read_canary", "outside_file_written", "program.env.USERPROFILE"} <= fields
+
+
+def test_a_request_can_be_made_by_a_program_of_another_user(tmp_path):
+    """Step 5b asks the standard user's server as that user, whose programs alone the app answers (D768)."""
+    import http.server
+    import shlex
+    import threading
+
+    class Server(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.send_response(202)
+            self.end_headers()
+            self.wfile.write(json.dumps({"path": self.path, "token": self.headers.get(ci.TOKEN_HEADER)}).encode())
+
+        def log_message(self, *a):
+            pass
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Server)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        asked = ci.HttpAs(f"http://127.0.0.1:{server.server_port}", "t0ken", tmp_path, lambda body: ci.main([x.strip('"') for x in shlex.split(body, posix=False)[2:]]))
+        assert asked.call("POST", "/x", token=True) == (202, {"path": "/x", "token": "t0ken"}) and not (tmp_path / "ask.json").exists()
+    finally:
+        server.shutdown()
+    server.server_close()
+    with pytest.raises(ci.urllib.error.URLError):
+        asked.call("GET", "/x", timeout=5)
