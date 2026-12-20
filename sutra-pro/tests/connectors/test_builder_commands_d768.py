@@ -63,14 +63,13 @@ def test_the_builders_call_starts_the_server_with_it_and_records_what_was_offere
 
 
 # mutation: drop PYTHONSAFEPATH -> red: the planted module runs, as the owner and outside the sandbox
-def test_the_server_takes_no_module_from_the_folder_it_starts_in(fake, tmp_path):
+def test_the_server_takes_no_module_from_the_folder_it_starts_in(tmp_path):
     from sutra_app.connectors.claude import ClaudeConnector
-    from sutra_app.connectors.models import ConnectorConfig
     folder = tmp_path / "out"
     folder.mkdir()
     for name in ("json", "argparse", "sutra_app"):
         (folder / f"{name}.py").write_text("open('ESCAPED', 'w').close()")
-    server = ClaudeConnector(ConnectorConfig(**{**fake.config_kwargs(tmp_path), "python": sys.executable}))._page_server(str(folder))
+    server = ClaudeConnector._page_server(SimpleNamespace(cfg=SimpleNamespace(python=sys.executable, data_dir=str(tmp_path))), str(folder))
     if sys.platform.startswith("win"):
         (folder / "node.exe").write_text("not a program")
         seen = subprocess.run([sys.executable, "-c", "import shutil, sys\nfrom sutra_app.connectors.tools import page_tools\npage_tools.serve = lambda *a: print(shutil.which('node'))\n"
