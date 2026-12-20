@@ -3585,5 +3585,10 @@
   "id": "D770",
   "label": "A row can correct its template's checks (D770)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D771",
+  "label": "A template can check a file that is no text (D771)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

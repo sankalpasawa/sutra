@@ -142,3 +142,28 @@ def test_m4_json_fields_any_name_and_strict_types():
     assert r["pass"] is False and all(k in r["evidence"] for k in ("model_config", "schema", "n:", "on:")) and r["actual"] == 4
     r = fs.check({"rule": "fields", "fields": [{"name": "k", "enum": [1, 2]}]}, "json", '{"k": true}')
     assert r["pass"] is False and "k:" in r["evidence"]
+
+
+# ---- the format binary (D771) -------------------------------------------------------------------------------------------------------------
+
+def test_a_file_that_is_no_text_is_checked_by_how_it_starts_and_its_size(tmp_path):
+    from sutra_app.engine import file_shape, wf_template
+    (tmp_path / "a.woff2").write_bytes(b"wOF2" + b"\xff\xfe" * 60)
+
+    def go(**rule):
+        rule = {"from": "goal", **rule}
+        assert wf_template.rule_faults(rule, "binary") == []
+        return file_shape.run({"target": "a.woff2", "format": "binary", "rule": rule}, str(tmp_path))["pass"]
+    assert go(rule="signature", text="wOF2") is True and go(rule="signature", hex="774f4632") is True and go(rule="signature", hex="89504e47") is False
+    assert go(rule="min_bytes", min=100) is True and go(rule="min_bytes", min=1000) is False
+    as_text = file_shape.run({"target": "a.woff2", "format": "text", "rule": {"rule": "contains_all", "values": ["wOF2"]}}, str(tmp_path))
+    assert as_text["pass"] is False and "format binary" in as_text["evidence"], "the failure says which format it needs"
+
+
+def test_a_binary_rule_that_could_never_run_is_a_fault():
+    from sutra_app.engine import wf_template
+    bad = [{"rule": "contains_all", "values": ["x"]}, {"rule": "signature"}, {"rule": "signature", "text": "a", "hex": "61"}, {"rule": "signature", "hex": "xyz"},
+           {"rule": "signature", "text": "\u00e9"}, {"rule": "min_bytes"}]
+    assert all(wf_template.rule_faults({"from": "goal", **r}, "binary") for r in bad)
+    assert wf_template.rule_faults({"rule": "signature", "text": "x", "from": "goal"}, "text"), "only for the format binary"
+    assert "wOF2" in wf_template.describe({"rule": "signature", "text": "wOF2"}) and "100" in wf_template.describe({"rule": "min_bytes", "min": 100})

@@ -386,19 +386,25 @@ def user_sid() -> str:
     return _USER_SID[0]
 
 
+OWNER_RIGHTS = "S-1-3-4"      # Windows' name for "whoever owns the file", the same in every language
+
+
 def keep_owner(folders: Iterable[str]) -> list[str]:
     """D767: the folders of `folders` (what a launch may write) in which this user keeps full rights on whatever is made there next. A run's folder is private (mode
     0700), which on Windows means "the owner of each file", and the owner of a file the sandbox writes is the sandbox account: the app could not read a
     run's results, copy them or delete them. The right goes to the user who owns the folder already, so the sandbox account gets nothing by it.
     The folder also keeps the rights it has and takes no new ones from above (/inheritance:d): where srt's own profile grant is not in force the home folder is
     denied to the sandbox account for the launch (D573), that denial reached into the run's folder, and Windows refused every private folder there.
+    Whoever makes a file there has full rights on it ("owner rights"), as in a folder of mode 0700. The sandbox account has "modify" from srt, which leaves out setting access rights,
+    and Windows then refuses to make a private folder (Python's `os.mkdir(path, 0o700)`, access denied). `tempfile.mkdtemp` takes that for a name already in use and tries the next one
+    without end: pip stood still for its whole time limit, silent, on one busy core, in every writable folder not below a 0700 one.
     A folder whose rights cannot be changed (no such folder, a disk without rights) is left as it is: the launch is not refused for it."""
     sid, kept = user_sid(), []
     for folder in dict.fromkeys(str(x) for x in folders):
         if not sid or not os.path.isdir(folder):
             continue
         try:
-            done = subprocess.run([system_tool("icacls.exe"), folder, "/grant", f"*{sid}:(OI)(CI)F", "/inheritance:d", "/Q"], capture_output=True, timeout=60, stdin=subprocess.DEVNULL)
+            done = subprocess.run([system_tool("icacls.exe"), folder, "/grant", f"*{sid}:(OI)(CI)F", f"*{OWNER_RIGHTS}:(OI)(CI)F", "/inheritance:d", "/Q"], capture_output=True, timeout=60, stdin=subprocess.DEVNULL)
         except (OSError, subprocess.SubprocessError):
             continue
         if done.returncode == 0:

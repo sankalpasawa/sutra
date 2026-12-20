@@ -5702,9 +5702,13 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Decided (Sutra's own modules, and P259 in j2.py; macOS and Linux unchanged):
   1. `runenv.own_first`: on Windows the engine's own interpreter comes before the PATH, when its version is one the engine accepts. It already runs the wrapper of every launch. `J2_RUN_PYTHON` still wins. `interpreters()` follows, so a command that names a Python of the PATH is swapped too. An environment recorded with another base is made again (`made_here`), and is made from the real file behind a linked base (`base_python`).
   2. `winsandbox.askable_reads`: a folder outside the profile whose rights this user may not change is not asked for. Leaving it out opens nothing.
-  3. `winsandbox.keep_owner`: before a launch the user gets full rights, inherited, on the folders the launch may write. The user owns them already; the sandbox account gets nothing. Those folders also stop taking rights from above: for a user
+  3. `winsandbox.keep_owner`: before a launch the user gets full rights, inherited, on the folders the launch may write. The user owns them already; the sandbox account gets no right on the user's files. Those folders also stop taking rights from above: for a user
      whose own account did not run the setup, srt's profile grant is not in force, the home folder is denied for the launch (D573, D681), and that denial reached into the run's folder, where Windows then
      refused every private folder a program made (the `windows-sandbox` job's standard user, on ARM, where Python is new enough to make them private).
+     Whoever makes a file there also has full rights on that file ("owner rights", what mode 0700 gives): srt gives its account "modify", without the right to set access rights, and Windows then refuses
+     to make a private folder. Python's `tempfile.mkdtemp` takes the refusal for a name in use and tries the next without end, so pip stood still, silent, for its whole time limit in any folder that only
+     inherits its rights from the home folder: an install (600 s, run j2-20261220-134923-aa22) and a builder's own `pip install` (run j2-20261220-145706-29b8). Probes had missed it because they ran below a
+     folder made with `mkdtemp`, which is private. An install that does not end now also writes into its receipt the line pip stood at.
   4. `winwrap.hand_back`: when the program has ended the wrapper, as the sandbox account, resets the rights of what lies in those folders to their parent's, so a folder a program made private is readable. It can change only what that account made. The program's exit status is kept whatever happens.
   4b. `llm.take_back` (P259): a test or a real run stopped at its time limit, and an install, could not hand anything back, so a hung test left a folder in the run folder that its owner could
      neither read nor remove. The host makes one more launch, of a program that does nothing, and its wrapper hands the folders back.
@@ -5733,7 +5737,7 @@ Why: the project's promise is that its limit is about time spent working; counti
      the Python is never made again from what a command left, and the launcher starts in the Windows folder.
 - The risk, said plainly: a command can reach other servers the owner runs on 127.0.0.1, and files on other disks that every account of the PC may read. It can send what is in its folder to any site, as the web tools already can (D684's own note; the owner chose it). The folder holds the run's files and the input copies, never a key file.
 - Rejected, after being built and tried the same day: a tool that takes font files out of npm packages (one registry, a list of file kinds), and a sentence added to a test's output when a browser's crash code is seen. Each fixed one symptom of the missing command line; both were taken out again.
-- Limits: curl and PowerShell's web commands cannot open https in the sandbox (Windows' own TLS refuses its account): Python, node, git, pip and npm can. A command that shares nothing with the next starts in about 4 seconds. What a builder cannot install without an administrator it still cannot.
+- Limits: in git's bash `/tmp` is one folder for all bash programs of the sandbox account that run at the same time, so with two builds at once it can be the other's, and closed; `$TMPDIR` is always the build's own, and the tool says so. Curl and PowerShell's web commands cannot open https in the sandbox (Windows' own TLS refuses its account): Python, node, git, pip and npm can. A command that shares nothing with the next starts in about 4 seconds. What a builder cannot install without an administrator it still cannot.
 - Tests: tests/connectors/test_builder_commands_d768.py (the last one runs real commands). Live builders (Haiku) on the things past builders could not do: see the pull request.
 - Diagram: band CONNECTOR LAYER; label "A builder on Windows has a command line, in the app's own sandbox (D768)".
 
@@ -5756,3 +5760,13 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Rejected: leaving the template out of a workflow that replaces another (the inside of its files would go unchecked, which is the gap D628 closed); letting code guess which rules a ruling made wrong (it would have to read the meaning of the ruling); letting Identity delete checks (a check could vanish with nothing in its place).
 - Tests: tests/engine/test_wf_template_engine.py (the correction is used once, a dropped field is refused, a fix found by its planned name), tests/engine/test_agent_docs.py (the rule is there only with the switch).
 - Diagram: band DEPARTMENT RUNTIME; label "A row can correct its template's checks (D770)".
+
+## D771 — A template can check a file that is no text, and the planner knows that reruns have no internet (P262; amends D628)
+- Date: 2026-12-20
+- Sources: two beta runs of the same day, j2-20261220-145830-5317 (a page with two bundled fonts) and j2-20261220-145833-b360 (a page with figures from a public source).
+- Problem 1: a template must cover every file a workflow writes (lint L2), and its formats were markdown, json, python and text. So the plan gave the font files the format text with "has wOF2", and a font is not UTF-8: a right font failed its check on every attempt.
+- Problem 2: the plan asked for a script that compares the saved figures with a fresh request, and code reruns tests with no internet. The check could not pass, and the page and its test were parked behind it. No rule had told the planner.
+- Decided: the format `binary`, with two rules: `signature` (the bytes a file starts with, as ASCII or hex) and `min_bytes`. They know no kind of file: the plan says which bytes. A text rule on a file that is no text says in its evidence which format it needs. The agent form's atom rules say that the tests and checks code reruns reach only 127.0.0.1, so a check never asks a live site; what was fetched is saved and the file is checked, and what must reach the internet is a real run.
+- Rejected: a list of file endings that count as binary (it would always miss one); skipping a check whose file is no text (an HTML error page saved as a font would pass); opening the internet to test reruns (a test could then pass or fail with someone else's server, and send what is in the folder).
+- Tests: tests/engine/test_file_shape.py; the prompt parts are in scripts/vendor_j2.py (P262).
+- Diagram: band DEPARTMENT RUNTIME; label "A template can check a file that is no text (D771)".

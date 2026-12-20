@@ -350,6 +350,24 @@ def check(rule: dict, fmt: str, text: Optional[str], fetched: Optional[Set[str]]
     return {"actual": actual, "pass": ok, "evidence": ev}
 
 
+def check_binary(rule: Any, path: str) -> dict:
+    """D771: one rule of the format `binary` against a file that is no text: how it starts, or how big it is. Its content is never read as characters, and no size is too big."""
+    from .wf_template import signature_bytes
+    kind = rule.get("rule") if isinstance(rule, dict) else None
+    try:
+        size = os.path.getsize(path)
+        if kind == "min_bytes" and isinstance(rule.get("min"), int):
+            return {"actual": size, "pass": size >= rule["min"], "evidence": f"{size} bytes (at least {rule['min']})"}
+        want = signature_bytes(rule) if kind == "signature" else None
+        if want is None:
+            return _fail(f"rule {kind} does not apply to format binary")
+        with open(path, "rb") as f:
+            got = f.read(len(want))
+    except OSError as e:
+        return _fail(f"file could not be read: {e.__class__.__name__}")
+    return {"actual": got.hex(), "pass": got == want, "evidence": f"starts with {got!r}" + ("" if got == want else f", not {want!r}")}
+
+
 def run(c: dict, root: str, fetched: Optional[Set[str]] = None) -> dict:
     """The file-shape check c: read root/c["target"] and check it. Never raises, never reads outside root."""
     target = str(c.get("target", ""))
@@ -363,6 +381,8 @@ def run(c: dict, root: str, fetched: Optional[Set[str]] = None) -> dict:
         return _fail("path is outside the run folder")
     if not os.path.isfile(path):
         return _fail(f"file not found: {target}")
+    if c.get("format") == "binary":
+        return check_binary(c.get("rule"), path)
     try:
         if os.path.getsize(path) > MAX_BYTES:
             return _fail(f"file is over {MAX_BYTES} bytes")
@@ -374,5 +394,5 @@ def run(c: dict, root: str, fetched: Optional[Set[str]] = None) -> dict:
         return _fail(f"file is over {MAX_BYTES} bytes")
     text = raw.decode("utf-8", errors="replace")
     if "\ufffd" in text:
-        return _fail(f"{target} is not UTF-8")
+        return _fail(f"{target} is not UTF-8: a file that is no text (a font, an image) is checked with the format binary")
     return check(c.get("rule"), c.get("format", "text"), text, fetched)

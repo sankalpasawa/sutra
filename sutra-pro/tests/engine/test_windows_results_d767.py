@@ -121,7 +121,7 @@ def test_the_user_keeps_rights_on_what_is_written_in_the_writable_folders(tools,
     gone = str(tmp_path / "gone")
     assert winsandbox.keep_owner([str(tmp_path), str(tmp_path), gone]) == [str(tmp_path)]
     assert tools.calls == [["whoami.exe", "/user", "/fo", "csv", "/nh"],
-                           ["icacls.exe", str(tmp_path), "/grant", "*S-1-5-21-1-2-3-1001:(OI)(CI)F", "/inheritance:d", "/Q"]]      # the user alone: never the sandbox account, Users or Everyone
+                           ["icacls.exe", str(tmp_path), "/grant", "*S-1-5-21-1-2-3-1001:(OI)(CI)F", "*S-1-3-4:(OI)(CI)F", "/inheritance:d", "/Q"]]      # the user, and whoever makes a file on that file: never the sandbox account on others' files, Users or Everyone
 
 
 def test_rights_that_cannot_be_given_do_not_stop_the_launch(tools, tmp_path, caplog):
@@ -300,3 +300,26 @@ def test_a_pip_that_stands_still_says_where(tmp_path):
     got = pip(1, "install", "slow")
     assert got.returncode == 0 and "__main__.py" in runenv.stood_at(got.stderr) and "line 4" in runenv.stood_at(got.stderr), got.stderr
     assert runenv.stood_at("ERROR: no such package") == ""
+
+
+# mutation: leave OWNER_RIGHTS out of keep_owner -> red: access denied, and mkdtemp never ends
+@pytest.mark.skipif(not sys.platform.startswith("win") or "WindowsApps" in sys.base_prefix or llm.sandbox_state(mock=False, environ={}).state != "ready",
+                    reason="needs a Windows PC whose sandbox is ready, and a Python that is not the Microsoft Store's")
+def test_for_real_a_program_makes_private_folders_in_a_folder_that_is_not_private_itself():
+    """pip's first act is `tempfile.mkdtemp`. Below a folder that only inherits its rights from the home folder it was refused, and tried the next name without end."""
+    import shutil
+    import uuid
+    root = os.path.join(os.path.expanduser("~"), f".sutra-test-{uuid.uuid4().hex[:8]}")
+    out, own = os.path.join(root, "out"), os.path.join(root, "own")
+    os.makedirs(out), os.makedirs(own)      # not mkdtemp: that one is private, and hid this
+    conf = os.path.join(own, "conf.json")
+    try:
+        with open(conf, "w", encoding="utf-8") as f:
+            json.dump({"network": {"allowedDomains": [], "deniedDomains": []}, "filesystem": {"denyRead": ["~"], "allowRead": [out], "allowWrite": [out], "denyWrite": []}}, f)
+        launch = llm.sandbox_launch(llm.sandbox_cmd(), conf, [sys.executable, "-c", "import os; os.mkdir('private', 0o700); open('private/x', 'w').close(); print('made')"], None, cwd=out, scratch=own)
+        done = subprocess.run(launch.argv, cwd=out, env=launch.env, capture_output=True, text=True, timeout=120)
+        assert (done.returncode, done.stdout.strip()) == (0, "made"), done.stderr
+        assert os.listdir(os.path.join(out, "private")) == ["x"], "and the user reads what it made"
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+    assert not os.path.exists(root)
