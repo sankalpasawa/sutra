@@ -5807,3 +5807,12 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Rejected: telling the planner to write selectors (the file's reading, the checks of old runs and the rule's own words all take a bare name).
 - Tests: tests/engine/test_engine_patches.py (test_p265_*).
 - Diagram: band DEPARTMENT RUNTIME; label "A bare name in an element check is an id or a class (D775)".
+
+## D776 — A continued folder run keeps the version it had (amends D699)
+- Date: 2026-12-20
+- Sources: beta runs j2-20261220-163823-6a5a and j2-20261220-165929-1dc4, both "Continue from where it stopped" of a page with its data, library and test in one folder.
+- Problem: rehydrate reads the product's versions from `site/v<n>`, where only a page and a document keep them. A folder output (an app, a tool) has none there, so the continued run had all its files and said version 0. Code's checks read an empty page: the first time the finished page was delivered again for that alone, the second time three right items failed and the owner was asked to drop them.
+- Decided: for a folder output the last version is the folder as it was copied, and the number is the highest one the earlier run's finished parts and summary name. The texts of the versions before are not kept anywhere, so they read the same as the last. When the owner's own edits are taken over from the team's folder, the version is read again.
+- Rejected: writing a copy of the folder for each version (an app's folder can be large, and nothing reads the old ones); counting it as a new version (the numbers in the chat and the audits would no longer match).
+- Tests: tests/engine/test_rehydrate_any_output.py.
+- Diagram: band DEPARTMENT RUNTIME; label "A continued folder run keeps its version (D776)".

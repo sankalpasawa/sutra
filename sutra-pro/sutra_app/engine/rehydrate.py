@@ -302,6 +302,20 @@ def restore_documents(run, src_dir) -> None:
         run.run_documents = docs
 
 
+def folder_version(run, summary=None) -> None:
+    """D776: the versions of a folder output (an app, a tool). Only a page's and a document's versions are files in `site/`; a folder's are the folder itself, so a continued
+    run had every file and version 0: code's checks read an empty page, nothing could pass, and the finished work was built again. The last version is the folder as it is now;
+    of the earlier ones only their number is known, so they read the same. `summary` None: the folder changed since (the owner's own edits), the number stays."""
+    if not run.out or run.out.get("output") != "folder":
+        return
+    count = len(run.sites)
+    if summary is not None and not count:
+        done = [w.get("version") for w in run.workflows if isinstance(w, dict) and w.get("status") == "done"]
+        count = max([n for n in (*done, summary.get("site_versions")) if isinstance(n, int) and not isinstance(n, bool)], default=0)
+    if count and (text := run._out_text()):
+        run.sites = [text] * count
+
+
 def rehydrate(run, src_dir, *, resume=False) -> dict:
     """Continue the finished run in `src_dir` inside `run`, a fresh `J2Run` whose folder is the new run's. See the module
     docstring. Returns {"source", "files", "messages", "workflows", "sites", "realization"}; raises `RehydrateRefused`
@@ -335,5 +349,6 @@ def rehydrate(run, src_dir, *, resume=False) -> dict:
     if run.out is None:                     # a single stage: the run is the earlier run's type (nothing is chosen for it: there is no default type)
         j2, _ = _types()
         run._apply_output(j2.saved_output(str(src)))
+    folder_version(run, summary)      # D776
     return {"source": Path(src_dir).name, "files": len(rec["files"]), "messages": len(run.chat),
             "workflows": len(run.past_workflows) + len(run.workflows), "sites": len(run.sites), "realization": rec["realization"] is not None}

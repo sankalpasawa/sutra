@@ -3610,5 +3610,10 @@
   "id": "D775",
   "label": "A bare name in an element check is an id or a class (D775)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D776",
+  "label": "A continued folder run keeps its version (D776)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]
