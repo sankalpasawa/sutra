@@ -61,6 +61,19 @@ def test_the_builders_call_starts_the_server_with_it_and_records_what_was_offere
     assert "--commands" not in connector._page_server(str(tmp_path))["args"]
 
 
+# mutation: drop PYTHONSAFEPATH -> red: the planted module runs, as the owner and outside the sandbox
+def test_the_server_takes_no_module_from_the_folder_it_starts_in(fake, tmp_path):
+    from sutra_app.connectors.claude import ClaudeConnector
+    from sutra_app.connectors.models import ConnectorConfig
+    folder = tmp_path / "out"
+    folder.mkdir()
+    for name in ("json", "argparse", "sutra_app"):
+        (folder / f"{name}.py").write_text("open('ESCAPED', 'w').close()")
+    server = ClaudeConnector(ConnectorConfig(**{**fake.config_kwargs(tmp_path), "python": sys.executable}))._page_server(str(folder))
+    done = subprocess.run([sys.executable, *server["args"]], cwd=folder, env={**os.environ, **server["env"]}, input="", capture_output=True, text=True, timeout=120)
+    assert done.returncode == 0 and not (folder / "ESCAPED").exists(), done.stderr
+
+
 def test_any_host_is_a_flag_of_the_bundled_launcher_alone(monkeypatch):
     monkeypatch.delenv("J2_SANDBOX_CMD", raising=False)
     monkeypatch.setattr(winsandbox, "is_windows", lambda: False)
@@ -76,9 +89,9 @@ def test_any_host_is_a_flag_of_the_bundled_launcher_alone(monkeypatch):
 @pytest.fixture
 def commands(monkeypatch, tmp_path):
     """A command line whose sandbox is recorded: `state.done` is what the launch gives back."""
-    state = SimpleNamespace(launches=[], done=subprocess.CompletedProcess([], 0, b"out", b""), settings=None, taken=[])
+    state = SimpleNamespace(launches=[], done=(0, b"out", b""), settings=None, taken=[])
     monkeypatch.setattr(shell_tools, "shells", lambda: {"bash": ["bash", "-lc"], "powershell": ["ps", "-Command"]})
-    monkeypatch.setattr(shell_tools.Commands, "_python", lambda self: None)
+    monkeypatch.setattr(shell_tools.Commands, "_python", lambda self: (os.path.join(self.base, "python-1"), ""))
     monkeypatch.setattr(llm, "sandbox_cmd", lambda any_host=False: f"srt any={any_host}")
 
     def launch(cmd, conf, run, extra=None, *, cwd, scratch):
@@ -87,9 +100,12 @@ def commands(monkeypatch, tmp_path):
         return winsandbox.Launch(["srt"], {}, [])
 
     def run(argv, **kw):
-        if isinstance(state.done, Exception):
-            raise state.done
-        return state.done
+        state.started_in = kw["cwd"]
+        code, out, err = state.done
+        kw["stdout"].write(out), kw["stderr"].write(err)
+        if code is None:
+            raise subprocess.TimeoutExpired("x", 5)
+        return subprocess.CompletedProcess(argv, code)
     monkeypatch.setattr(llm, "sandbox_launch", launch)
     monkeypatch.setattr(llm, "take_back", lambda folders, scratch: state.taken.append(folders))
     monkeypatch.setattr(shell_tools.subprocess, "run", run)
@@ -104,12 +120,22 @@ def commands(monkeypatch, tmp_path):
 def test_a_command_may_write_its_folder_and_its_own_tools_and_the_home_folder_stays_closed(commands):
     assert commands.line.run({"command": "ls"}) == {"exit": 0, "seconds": 0.0, "output": "out", "errors": ""}
     fs, net = commands.settings["filesystem"], commands.settings["network"]
-    assert fs["allowWrite"] == fs["allowRead"] == [commands.out, commands.line.base] and fs["denyRead"] == ["~"]
+    base = commands.line.base
+    assert fs["allowWrite"] == fs["allowRead"] == [commands.out, *(os.path.join(base, n) for n in ("temp", "home", "python-1"))] and fs["denyRead"] == ["~"]
     assert net["allowedDomains"] == [] and "192.168.0.0/16" in net["deniedResolvedAddresses"]
     first = commands.launches[0]
     assert first.run == ["bash", "-lc", "ls"] and first.cwd == commands.out and first.cmd == "srt any=True"
     assert all(first.env[n].startswith(commands.line.base) for n in ("TEMP", "TMP", "HOME")), "nothing of it lands in the product"
     assert os.listdir(commands.out) == []
+
+
+# mutation: make the settings file in `base` or `temp`, or start the launcher in `root` -> red
+def test_no_command_can_touch_what_the_next_launch_is_made_from(commands):
+    commands.line.run({"command": "ls"})
+    own, open_to_it = commands.line.own, commands.settings["filesystem"]["allowWrite"]
+    assert commands.launches[0].scratch == own and not any(own.startswith(f) for f in open_to_it)
+    assert not commands.started_in or not any(os.path.realpath(commands.started_in).startswith(f) for f in open_to_it), "the launcher looks for programs where it starts"
+    assert os.listdir(own) == [], "settings and outputs are removed"
 
 
 def test_the_shell_is_chosen_by_name_and_a_command_is_never_empty(commands):
@@ -122,18 +148,18 @@ def test_the_shell_is_chosen_by_name_and_a_command_is_never_empty(commands):
 
 
 def test_a_command_that_fails_is_an_answer_and_a_sandbox_that_does_not_start_is_an_error(commands):
-    commands.done = subprocess.CompletedProcess([], 3, b"", b"no such thing")
+    commands.done = (3, b"", b"no such thing")
     assert commands.line.run({"command": "x"})["exit"] == 3
-    commands.done = subprocess.CompletedProcess([], 1, b"", b"srt-win: error: 1 of 6 path(s) could not be granted")
+    commands.done = (1, b"", b"srt-win: error: 1 of 6 path(s) could not be granted")
     with pytest.raises(ToolError) as e:
         commands.line.run({"command": "x"})
     assert e.value.code == "sandbox" and "not started" in e.value.message
 
 
 def test_a_command_that_does_not_end_is_stopped_says_so_and_its_files_come_back(commands):
-    commands.done = subprocess.TimeoutExpired("x", 5, output=b"half")
+    commands.done = (None, b"half", b"")
     got = commands.line.run({"command": "x", "timeout_seconds": 5})
-    assert got["exit"] is None and "5 seconds" in got["stopped"] and got["output"] == "half" and commands.taken == [[commands.out, commands.line.base]]
+    assert got["exit"] is None and "5 seconds" in got["stopped"] and got["output"] == "half" and commands.taken == [commands.settings["filesystem"]["allowWrite"]]
 
 
 def test_a_long_output_keeps_its_start_and_its_end():
@@ -141,6 +167,58 @@ def test_a_long_output_keeps_its_start_and_its_end():
     short = shell_tools.clip(text)
     assert short.startswith("AAA") and short.endswith("BEND") and "characters left out" in short and len(short) < 31_000
     assert shell_tools.clip("x") == "x"
+
+
+def test_a_huge_output_is_never_read_whole_and_no_character_is_cut(tmp_path):
+    big = tmp_path / "big"
+    big.write_bytes("é".encode() * 400_000 + b"END")
+    kept = shell_tools._kept(str(big))
+    assert kept.startswith("ééé") and kept.endswith("éEND") and "800003 bytes" in kept and "\ufffd" not in kept and len(kept) < 31_000
+
+
+# ---- its Python ------------------------------------------------------------------------------------------------------------------------
+
+@pytest.fixture
+def line(monkeypatch, tmp_path):
+    from sutra_app.engine import runenv
+    made = []
+
+    def run(argv, **kw):
+        made.append(argv[-1])
+        os.makedirs(os.path.join(argv[-1], "Scripts"))
+        open(os.path.join(argv[-1], "Scripts", "python.exe"), "w").close()
+        return subprocess.CompletedProcess(argv, 0)
+    monkeypatch.setattr(runenv, "interpreter", lambda: ({"python": "py", "base": str(tmp_path)}, ""))
+    monkeypatch.setattr(shell_tools.subprocess, "run", run)
+    got = shell_tools.Commands(str(tmp_path / "out"), str(tmp_path / "shell"), any_host=False)
+    os.makedirs(got.own)
+    return SimpleNamespace(commands=got, made=made)
+
+
+def test_the_python_is_made_once_and_never_again_from_what_a_command_left(line):
+    folder, why = line.commands._python()
+    assert (why, len(line.made)) == ("", 1) and os.path.isfile(os.path.join(folder, "Scripts", "python3.exe"))
+    os.unlink(os.path.join(folder, "Scripts", "python3.exe"))      # a command may do anything to it
+    assert line.commands._python() == (folder, "") and len(line.made) == 1
+    assert os.listdir(line.commands.own) == ["python"]
+
+
+def test_of_two_builders_that_make_it_at_once_the_first_named_is_used_by_both(line, monkeypatch):
+    real = shell_tools.shutil.copyfile
+
+    def other_first(a, b):
+        real(a, b)
+        with open(os.path.join(line.commands.own, "python"), "w") as f:
+            f.write("python-theirs")
+    monkeypatch.setattr(shell_tools.shutil, "copyfile", other_first)
+    assert line.commands._python() == (os.path.join(line.commands.base, "python-theirs"), "")
+    assert not os.path.exists(line.made[0]), "the loser's is removed"
+
+
+def test_a_python_that_cannot_be_made_is_said_and_the_command_still_runs(commands, monkeypatch):
+    monkeypatch.setattr(shell_tools.Commands, "_python", lambda self: ("", "no disk space"))
+    got = commands.line.run({"command": "node x.js"})
+    assert got["exit"] == 0 and "no disk space" in got["note"] and "VIRTUAL_ENV" not in commands.launches[0].env
 
 
 def test_the_tools_of_a_build_nobody_used_for_a_week_are_removed(commands, tmp_path):

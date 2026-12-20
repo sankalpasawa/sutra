@@ -49,6 +49,7 @@ from sutra_app.orchestrator.api import agent, agent_chats, appearance, atoms, ch
 from sutra_app.orchestrator.api import events as events_api
 from sutra_app.orchestrator.api.deps import install_error_handlers, redacted_response_class
 from sutra_app.orchestrator.errors import error_body
+from sutra_app.peer import SameUserMiddleware
 from sutra_app.orchestrator.ids import Clock, IdFactory
 from sutra_app.ops import attention_api
 from sutra_app.ops import browser as ops_browser
@@ -253,6 +254,7 @@ def create_app(settings: Settings | None = None, *, connector: Any = None, launc
     app.state.services = services
     app.add_middleware(BodyLimitMiddleware)                      # added first, so it sits behind the Host guard (a bad Host is 400 before any size talk)
     app.add_middleware(LoopbackHostMiddleware)
+    app.add_middleware(SameUserMiddleware)                       # D768: outermost: on Windows another account (the sandbox's) gets no page, and so no token
     install_error_handlers(app, redacted_response_class(services.redact))
     for module in ROUTERS:
         app.include_router(module.build_router())

@@ -18,8 +18,9 @@ import subprocess
 import sys
 import tempfile
 import time
+import uuid
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 from .profiles import ToolError, ToolSpec
 
@@ -28,7 +29,7 @@ DEFAULT_SECONDS, MAX_SECONDS = 120, 600
 HEAD, TAIL = 6_000, 24_000      # characters of a long output that are kept: its start and its end
 PYTHON_SECONDS = 180.0
 STATE_DAYS = 7                  # a build's own tools folder that nobody used for so long is removed
-# the owner's own network (a router, a file server, another computer) is no part of a build; loopback, this PC and cloud metadata addresses srt refuses by itself
+# the owner's own network (a router, a file server, another computer) is no part of a build; this PC and cloud metadata addresses are refused with them (srt, and the any-host switch of srt.mjs)
 PRIVATE_NETWORKS = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "fc00::/7")
 
 
@@ -62,6 +63,8 @@ class Commands:
     def __init__(self, root: str, state: str, *, any_host: bool) -> None:
         self.root, self.any_host = os.path.realpath(root), any_host
         self.base = os.path.join(os.path.realpath(state), hashlib.sha256(os.path.normcase(self.root).encode()).hexdigest()[:12])
+        self.own = os.path.join(self.base, "own")      # what the server itself keeps here: no command may read or change it, so none can change how the next one is started
+        self.temp, self.home = os.path.join(self.base, "temp"), os.path.join(self.base, "home")
         self.shells = shells()
 
     # ---- what a command finds -------------------------------------------------------------------------------------------------
@@ -75,48 +78,47 @@ class Commands:
             except OSError:
                 continue
 
-    def _python(self) -> Optional[str]:
-        """The folder of the build's own Python: an environment made from the interpreter the engine runs built programs with, so `python`, `python3` and `pip install` work and
-        change nothing of the app's or the computer's. Made once; when two builders of one folder ask at the same time the second waits for the first. None when it cannot be made."""
+    def _python(self) -> tuple[str, str]:
+        """(folder, "") of the build's own Python: an environment made from the interpreter the engine runs built programs with, so `python`, `python3` and `pip install` work and
+        change nothing of the app's or the computer's; ("", why) when it cannot be made. It is made once, in a new folder that no command has seen, and then named in a file
+        no command can change: what a command did to its folder is never run or cleared from outside the sandbox. When two builders of one folder make one at the same time, the first to be named is used."""
         from sutra_app.engine import runenv
-        home = os.path.join(self.base, "python")
-        scripts, making = os.path.join(home, "Scripts"), os.path.join(self.base, ".making-python")
-        last = os.path.join(scripts, "python3.exe")      # written last: its presence says the environment is whole
-        until = time.monotonic() + PYTHON_SECONDS
-        while not os.path.isfile(last):
+        mark = os.path.join(self.own, "python")
+        while True:
             try:
-                os.mkdir(making)
+                with open(mark, encoding="utf-8") as f:
+                    return os.path.join(self.base, f.read()), ""
+            except FileNotFoundError:
+                pass
+            found, why = runenv.interpreter()
+            if not found:
+                return "", why
+            name = f"python-{uuid.uuid4().hex[:8]}"
+            folder, scripts = os.path.join(self.base, name), os.path.join(self.base, name, "Scripts")
+            try:
+                subprocess.run([runenv.base_python(found), "-m", "venv", folder], capture_output=True, timeout=PYTHON_SECONDS, stdin=subprocess.DEVNULL, check=True)
+                shutil.copyfile(os.path.join(scripts, "python.exe"), os.path.join(scripts, "python3.exe"))      # `python3` is the name a form's runner and most instructions use
+                with open(f"{mark}-{name}", "w", encoding="utf-8") as f:
+                    f.write(name)
+                os.link(f"{mark}-{name}", mark)      # fails when there is one: the other builder's is used
+                return folder, ""
             except FileExistsError:
-                if time.monotonic() > until:
-                    return None
-                time.sleep(0.5)
-                continue
-            try:
-                found, _ = runenv.interpreter()
-                if not found:
-                    return None
-                subprocess.run([runenv.base_python(found), "-m", "venv", "--clear", home], capture_output=True, timeout=PYTHON_SECONDS, stdin=subprocess.DEVNULL, check=True)
-                shutil.copyfile(os.path.join(scripts, "python.exe"), last)      # `python3` is the name a form's runner and most instructions use
-            except (OSError, subprocess.SubprocessError):
-                return None
+                shutil.rmtree(folder, ignore_errors=True)
+            except (OSError, subprocess.SubprocessError) as exc:
+                shutil.rmtree(folder, ignore_errors=True)
+                return "", f"{type(exc).__name__}: {exc}"
             finally:
-                os.rmdir(making)
-        return scripts
+                _remove(f"{mark}-{name}")
 
-    def _env(self) -> dict[str, str]:
-        temp, home = os.path.join(self.base, "temp"), os.path.join(self.base, "home")
-        for folder in (temp, home):
-            os.makedirs(folder, exist_ok=True)
-        python = self._python()
-        path = os.pathsep.join([*([python] if python else []), os.environ.get("PATH", "")])
-        return {"PATH": path, "TEMP": temp, "TMP": temp, "TMPDIR": temp, "HOME": home, "PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1",
+    def _env(self, python: str) -> dict[str, str]:
+        path = os.pathsep.join([*([os.path.join(python, "Scripts")] if python else []), os.environ.get("PATH", "")])
+        return {"PATH": path, "TEMP": self.temp, "TMP": self.temp, "TMPDIR": self.temp, "HOME": self.home, "PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1",
                 "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never",      # nobody is there to answer
                 "NODE_USE_ENV_PROXY": "1",      # node's own fetch reads the proxy of the sandbox only when told to
-                **({"VIRTUAL_ENV": os.path.dirname(python)} if python else {})}
+                **({"VIRTUAL_ENV": python} if python else {})}
 
-    def settings(self) -> dict:
+    def settings(self, folders: list[str]) -> dict:
         from sutra_app.engine.j2 import SANDBOX_DENY_WRITE      # lazily: j2 is the engine
-        folders = [self.root, self.base]
         return {"network": {"allowedDomains": [], "deniedDomains": [], "deniedResolvedAddresses": list(PRIVATE_NETWORKS)},
                 "filesystem": {"denyRead": ["~"], "allowRead": folders, "allowWrite": folders, "denyWrite": list(SANDBOX_DENY_WRITE)}}
 
@@ -131,37 +133,56 @@ class Commands:
             raise ToolError("invalid_arguments", f"shell must be one of {', '.join(self.shells) or 'none: this computer has no shell'}")
         seconds = max(1, min(seconds, MAX_SECONDS))
         self._sweep()
-        os.makedirs(self.base, exist_ok=True)
-        env = self._env()
-        fd, conf = tempfile.mkstemp(prefix=".command-", suffix=".json", dir=self.base)
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(self.settings(), f)
-        launch, started = None, time.monotonic()
+        for folder in (self.own, self.temp, self.home):
+            os.makedirs(folder, exist_ok=True)
+        python, no_python = self._python()
+        folders = [self.root, self.temp, self.home, *([python] if python else [])]
+        conf, launch, said = "", None, [os.path.join(self.own, f"{n}-{uuid.uuid4().hex}") for n in ("output", "errors")]
         try:
-            launch = llm.sandbox_launch(llm.sandbox_cmd(any_host=self.any_host), conf, [*self.shells[name], command], env, cwd=self.root, scratch=self.base)
+            fd, conf = tempfile.mkstemp(prefix=".command-", suffix=".json", dir=self.own)
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(self.settings(folders), f)
+            launch = llm.sandbox_launch(llm.sandbox_cmd(any_host=self.any_host), conf, [*self.shells[name], command], self._env(python), cwd=self.root, scratch=self.own)
             if launch.refused:
                 raise ToolError("sandbox", f"the command was not started: {launch.refused}")
-            try:
-                done = subprocess.run(launch.argv, cwd=self.root, env=launch.env, capture_output=True, timeout=seconds, stdin=subprocess.DEVNULL)
-            except subprocess.TimeoutExpired as exc:
-                llm.take_back([self.root, self.base], self.base)
-                return {"exit": None, "stopped": f"still running after {seconds} seconds, so it was stopped", "output": clip(_text(exc.stdout)), "errors": clip(_text(exc.stderr))}
-            errors = _text(done.stderr)
-            if why := llm.launch_failure(done.returncode, errors):
+            started, code = time.monotonic(), None
+            with open(said[0], "wb") as out, open(said[1], "wb") as err:      # files, not pipes: an output of any size costs no memory, and nothing a command leaves open is waited for
+                try:
+                    code = subprocess.run(launch.argv, cwd=os.environ.get("SystemRoot") or None, env=launch.env, stdout=out, stderr=err, timeout=seconds, stdin=subprocess.DEVNULL).returncode      # the command itself starts in `root` (the wrapper); the launcher in a folder its account can open and no command can put a program into
+                except subprocess.TimeoutExpired:
+                    pass
+            output, errors = (_kept(path) for path in said)
+            note = {"note": f"`python` and `pip` are the computer's, not this build's own, which could not be made ({no_python})"} if no_python else {}
+            if code is None:
+                llm.take_back(folders, self.own)
+                return {"exit": None, "stopped": f"still running after {seconds} seconds, so it was stopped", "output": output, "errors": errors, **note}
+            if why := llm.launch_failure(code, errors):
                 raise ToolError("sandbox", f"the command was not started: {why}")
-            return {"exit": done.returncode, "seconds": round(time.monotonic() - started, 1), "output": clip(_text(done.stdout)), "errors": clip(errors)}
+            return {"exit": code, "seconds": round(time.monotonic() - started, 1), "output": output, "errors": errors, **note}
         except OSError as exc:
             raise ToolError("sandbox", f"the command was not started: {type(exc).__name__}: {exc}") from None
         finally:
-            for path in [conf, *(launch.cleanup if launch else [])]:
-                try:
-                    os.unlink(path)
-                except OSError:
-                    pass
+            for path in [conf, *said, *(launch.cleanup if launch else [])]:
+                _remove(path)
 
 
-def _text(data: Any) -> str:
-    return data.decode("utf-8", "replace") if isinstance(data, bytes) else str(data or "")
+def _remove(path: str) -> None:
+    try:
+        os.unlink(path)
+    except OSError:
+        pass
+
+
+def _kept(path: str) -> str:
+    """What is kept of an output file: all of a short one, the start and the end of a long one. Four bytes hold any one character."""
+    size = os.path.getsize(path)
+    with open(path, "rb") as f:
+        if size <= 4 * (HEAD + TAIL):
+            return clip(f.read().decode("utf-8", "replace"))
+        start = f.read(4 * HEAD).decode("utf-8", "ignore")[:HEAD]
+        f.seek(size - 4 * TAIL)
+        end = f.read().decode("utf-8", "ignore")[-TAIL:]
+    return f"{start}\n[... the middle of {size} bytes left out ...]\n{end}"
 
 
 def tool_specs(root: str, state: str, *, any_host: bool) -> list[ToolSpec]:
@@ -177,7 +198,7 @@ def tool_specs(root: str, state: str, *, any_host: bool) -> list[ToolSpec]:
         f"install packages, look at files, count, convert, start a server and try it. Shells: {', '.join(names)} (default {names[0]}). `python`, `python3` and `pip` are an environment of this build's own "
         f"(code runs your tests and your program in another one, made from the requirements.txt at the top of your folder: pin there every package you installed that they need), "
         f"and whatever else is on this computer's PATH can be used. {internet}. Each call is a new shell that starts in your folder; a program left in the background ends with the call, so start a "
-        "server and use it in the same command. Everything runs in a sandbox, as another Windows user: it writes only in your folder and temp, and cannot read the owner's files. A program that "
+        "server and use it in the same command. Everything runs in a sandbox, as another Windows user: it writes only in your folder, its own Python, home and temp, and cannot read the owner's home folder or reach this computer's own network. A program that "
         "makes a sandbox of its own (Chrome, Edge) cannot make it inside this one: start it with its own switched off (--no-sandbox) when the environment variable SUTRA_SANDBOXED is set, "
         "which it is here and when code runs your tests. curl and PowerShell's web commands cannot open https here (they use Windows' own TLS, which this user has no access to): download with Python, node, git, pip or npm.",
         {"type": "object", "properties": {
