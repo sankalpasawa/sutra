@@ -3595,5 +3595,10 @@
   "id": "D772",
   "label": "Audit does not read installed packages (D772)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D773",
+  "label": "A call names the app's own file only by its path (D773)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

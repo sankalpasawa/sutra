@@ -1258,6 +1258,30 @@ def test_p21_a_host_file_the_cli_names_and_any_other_file_outside_are_still_stop
         tools_call(j2, run, extra={"notes.txt": "x"})                                         # not a host file: outside its folder
 
 
+def test_p264_a_file_of_the_build_whose_name_holds_the_hosts_is_not_the_hosts(j2, make_run):
+    """Run j2-20261220-161049-63b3: Audit read the build's own source_snapshot.json, the host rewrote its snapshot.json meanwhile, and the run crashed with every part built."""
+    for said, inside in (({"command": "python -c \"import json; json.load(open('source_snapshot.json'))\""}, {"source_snapshot.json": "{}"}),
+                         ({"file_path": "data/snapshot.json"}, {"data/snapshot.json": "{}"}), ({"command": "cat snapshot.json.bak"}, {"snapshot.json.bak": "{}"})):
+        run = make_run()
+        run.post("user", "go")
+        tools_call(j2, run, said=said, inside=inside)
+        assert not [e for e in run.events if e["type"] == "outside_write"], said
+
+
+# mutation: let a path that is no file of the call's own folder pass -> red
+def test_p264_the_hosts_file_is_named_by_any_path_that_is_not_the_builds_own(j2, tmp_path):
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "own.json").write_text("{}")
+    name = lambda text: j2.names_file([{"input": {"command": text}}], str(out), "snapshot.json")      # noqa: E731
+    for text in ("echo x > ../snapshot.json", "cd .. && echo x > snapshot.json", "rm $RUN/snapshot.json", r"del ..\snapshot.json", f"cat '{tmp_path / 'snapshot.json'}'", "open(\"../snapshot.json\",'w')"):
+        assert name(text) is True, text
+    for text in ("cat own.json", "cat source_snapshot.json my-snapshot.json x.snapshot.json snapshot.json5", ""):
+        assert name(text) is False, text
+    (out / "snapshot.json").write_text("{}")
+    assert name("cat snapshot.json ./snapshot.json") is False and name("cat snapshot.json ../snapshot.json") is True
+
+
 @pytest.mark.parametrize("wrote, raised", [("notes.txt", "BuilderToolFault"), ("", "BudgetReached")])
 def test_p51_a_builder_stopped_at_the_budget_still_goes_through_the_outside_write_check(j2, make_run, monkeypatch, wrote, raised):
     """SUT-20 (D467, review R1-3): a change outside its folder wins over the budget's own stop; with none, the stop goes on as it is."""

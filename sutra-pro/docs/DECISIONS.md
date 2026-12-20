@@ -5780,3 +5780,12 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Rejected: deleting the folders from the build (the owner may want to run npm again, and a test may read them); a rule that tells builders to delete them (a model would forget it); a lower limit for Audit (it would cut the team's own files first or last by chance).
 - Tests: tests/engine/test_audit_input_cut.py.
 - Diagram: band DEPARTMENT RUNTIME; label "Audit does not read installed packages (D772)".
+
+## D773 — A call names the app's own file only by its path (P264; amends D245)
+- Date: 2026-12-20
+- Sources: beta run j2-20261220-161049-63b3, crashed at $5.09 with all five parts built and passed: "audit changed files outside its folder (snapshot.json)".
+- Problem: after each tools call code compares the run folder and stops the run when the call changed something outside its folder. The app writes files of its own there meanwhile (`snapshot.json`, `events.jsonl` and others), which are left out unless the call names one (P21). The name was looked for as a piece of text: the build held `source_snapshot.json`, Audit's command read it, and the app's own rewrite of `snapshot.json` was put down to Audit. Since builders on Windows have a command line (D768) a call's text is long, and this can happen more often.
+- Decided: a name counts as a whole, and not when the path it stands in is a file inside the call's own folder. Every other path that ends in it still counts, also one code cannot follow (a variable, a `cd` before it): the check stays on the strict side.
+- Rejected: never counting the app's own files (a call without a sandbox could then change them unseen); reading which files a command really wrote from the sandbox (srt does not say).
+- Tests: tests/engine/test_engine_patches.py (test_p264_*, and test_p21_* as they were).
+- Diagram: band DEPARTMENT RUNTIME; label "A call names the app's own file only by its path (D773)".
