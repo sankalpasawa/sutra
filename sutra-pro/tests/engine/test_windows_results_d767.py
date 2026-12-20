@@ -81,7 +81,7 @@ def recorded(monkeypatch, tmp_path, base):
 
 
 # mutation: drop `and made_here(rec)` from plan() -> red
-@pytest.mark.parametrize("platform, base, ready", [("win32", "/store", False), ("win32", sys.base_prefix, True), ("darwin", "/store", True)])
+@pytest.mark.parametrize("platform, base, ready", [("win32", "/store", False), ("win32", sys.base_prefix, True), ("darwin", "/older", True)])
 def test_an_environment_made_from_another_python_is_made_again_on_windows_only(monkeypatch, tmp_path, platform, base, ready):
     on(monkeypatch, platform)
     plan = recorded(monkeypatch, tmp_path, base)
