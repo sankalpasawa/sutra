@@ -241,7 +241,8 @@ def tool_specs(root: str, state: str, *, any_host: bool) -> list[ToolSpec]:
         + f"and whatever else is on this computer's PATH can be used. {internet}. Each call is a new shell that starts in your folder; a program left in the background ends with the call, so start a "
         "server and use it in the same command. Everything runs in a sandbox, as another Windows user: it writes only in your folder, its own Python, home and temp, and cannot read the owner's home folder. Temporary files go in $TMPDIR, which is this build's own; in bash, /tmp can be another build's and closed to you. A program that "
         "makes a sandbox of its own (Chrome, Edge) cannot make it inside this one: start it with its own switched off (--no-sandbox) when the environment variable SUTRA_SANDBOXED is set, "
-        "which it is here and when code runs your tests. curl and PowerShell's web commands cannot open https here (they use Windows' own TLS, which this user has no access to): download with Python, node, git, pip or npm.",
+        "which it is here and when code runs your tests. A headless browser now and then never finishes a download (about 1 in 50, in any sandbox or none): a test of an export checks the text the page hands over "
+        "(the Blob or the response), or clicks again when no file came in 10 seconds; it is not your page's fault. curl and PowerShell's web commands cannot open https here (they use Windows' own TLS, which this user has no access to): download with Python, node, git, pip or npm.",
         {"type": "object", "properties": {
             "command": {"type": "string", "maxLength": 100_000, "description": "the command, or a script of several lines"},
             "shell": {"type": "string", "enum": names},
