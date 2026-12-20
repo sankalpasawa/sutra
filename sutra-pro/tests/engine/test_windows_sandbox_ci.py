@@ -35,8 +35,14 @@ check = load("windows_sandbox_check")
 ci = load("windows_sandbox_ci")
 
 
+# what the engine's own two launches report when they work (D767). The recorded reports are older than that part of the check, so it is laid over them here.
+ENGINE = {"python": r"C:\py\python.exe", "test": {"pass": True, "evidence": "exited 0 in the sandbox"}, "real_run": {"exit": 0, "evidence": "exited 0 in the sandbox"},
+          "files_read_back": ["1", "2"], "left_behind": [], "removed": True}
+
+
 def recorded(name):
-    return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
+    doc = json.loads((FIXTURES / name).read_text(encoding="utf-8"))
+    return {**doc, "engine": json.loads(json.dumps(ENGINE))} if name.startswith("check_report") else doc
 
 
 # ---------------------------------------------------------------- the shape of srt-win's `user status` (recorded on a real runner)
@@ -122,6 +128,10 @@ def program_env(name, value):
 
 # every field `verify` checks, with the edit of a real report that must make it fail (and fail alone)
 EDITS = {
+    "engine.test": outcome("engine.test.pass", value=None),
+    "engine.real_run": outcome("engine.real_run.exit", value=None),
+    "engine.files_read_back": outcome("engine.files_read_back", value="PermissionError: [WinError 5] Access is denied"),
+    "engine.left_behind": outcome("engine.left_behind", value=[".rerun-x"]),
     "state": outcome("state", value="needs_setup"),
     "launch_with_home_denied.exit": outcome("launch_with_home_denied.exit", value=1),
     "launch_with_home_denied.could_not_start": outcome("launch_with_home_denied.could_not_start", value="the sandbox could not start: x"),
@@ -537,6 +547,7 @@ def fake_srt(monkeypatch, tmp_path):
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setattr(check.os.path, "expanduser", lambda p: str(home) if p == "~" else p)
+    monkeypatch.setattr(check, "engine_paths", lambda: dict(ENGINE))      # the engine's own launches take the bundled srt, never this stand-in
     return home
 
 

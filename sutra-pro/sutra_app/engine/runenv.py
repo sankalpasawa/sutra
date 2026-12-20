@@ -4,7 +4,8 @@ Sutra's own module, not a vendored file: J2's `j2_runenv.py` from the branch `fi
 pinned commit, so the file can't come from the extraction; when a sync moves the pin past it, this copy goes and P42's import
 becomes P1's). Everything below the imports is J2's code unchanged but for two marked places (D469: install() starts pip
 in the environment's folder; in the sandbox pip may not read the engine's own current folder, the run folder, and stopped at
-os.getcwd(). D474: plan() gives None for a requirements.txt that names no package, so nothing is made or installed for it);
+os.getcwd(). D474: plan() gives None for a requirements.txt that names no package, so nothing is made or installed for it;
+D767: on Windows the interpreter is the one this engine runs on, see own_first());
 `tests/engine/test_engine_patches.py` compares the two and allows those two differences.
 
 A built folder that holds a requirements.txt gets a virtual environment of its own, and the test rerun and the real run
@@ -86,7 +87,7 @@ def program_file(program):
 def interpreters(also=()):
     """D620: the files (real paths) of the interpreters the engine itself resolved: the one J2_RUN_PYTHON declares, each of VERSIONS found on PATH (what `interpreter()` looks for), the
     interpreter this engine runs on, and the programs in `also` (a form's own runner). Found by looking, nothing is run."""
-    words = [os.path.expanduser(os.getenv("J2_RUN_PYTHON") or ""), *("python" + v for v in VERSIONS), sys.executable or "", *also]
+    words = [os.path.expanduser(os.getenv("J2_RUN_PYTHON") or ""), *(() if own_first() else ("python" + v for v in VERSIONS)), sys.executable or "", *also]      # D767
     return {real for word in words if (real := program_file(word))}
 
 
@@ -129,12 +130,38 @@ def describe(python):
     return _seen[path]
 
 
+def own_first():
+    """D767: on Windows the engine's own interpreter (in the app, the one inside it) is used before any other on the PATH. The sandbox there is another Windows
+    user, and srt-win must change the access rights of the interpreter's folder to let it in, which only the folder's owner can: the Microsoft Store's Python
+    (C:\\Program Files\\WindowsApps) and every Python installed for all users belong to the system, and each launch was refused ("1 of 6 path(s) could not be
+    granted"). The engine's own already runs the wrapper of every launch, so it asks for no folder that is not granted anyway."""
+    return sys.platform.startswith("win") and bool(sys.executable) and "%d.%d" % sys.version_info[:2] in VERSIONS
+
+
+def base_python(d):
+    """D767: the python an environment is made with. On Windows the real file in the interpreter's base folder: uv's base is a junction, pip resolves the
+    environment's home through it, and the sandbox account may read the folder but not the junction. Elsewhere, and when there is no such file, as described."""
+    real = os.path.join(os.path.realpath(d["base"]), "python.exe") if sys.platform.startswith("win") else ""
+    return real if real and os.path.isfile(real) else d["python"]
+
+
+def made_here(rec):
+    """D767: whether a recorded environment was made from the interpreter in use now. Asked on Windows only: one made earlier from a Python of the system can
+    never start in the sandbox, so it is made again. True elsewhere, and when there is no interpreter to compare with."""
+    if not sys.platform.startswith("win"):
+        return True
+    d, _ = interpreter()
+    return not d or os.path.normcase(os.path.realpath(str(rec.get("base") or ""))) == os.path.normcase(os.path.realpath(d["base"]))
+
+
 def interpreter():
     """(what describe() gives, "") for the interpreter environments are made with, or (None, the plain reason)."""
     named = str(os.getenv("J2_RUN_PYTHON") or "").strip()
     if named:
         d = describe(os.path.expanduser(named))
         return (d, "") if d else (None, f"J2_RUN_PYTHON names {named}, which is not a Python that runs")
+    if own_first() and (d := describe(sys.executable)):      # D767
+        return d, ""
     for v in VERSIONS:
         if d := describe("python" + v):
             return d, ""
@@ -209,7 +236,7 @@ def plan(folder):
             rec = json.load(f)
     except (OSError, ValueError):
         rec = None
-    if rec and rec.get("requirements_sha256") == digest and os.path.isfile(env_python(env_dir)):
+    if rec and rec.get("requirements_sha256") == digest and os.path.isfile(env_python(env_dir)) and made_here(rec):      # D767
         return {**out, "ready": True, "python": env_python(env_dir), "python_version": rec.get("python_version"),
                 "installed": rec.get("installed") or {},
                 "reads": [env_dir] + [x for x in [rec.get("base")] if x] + link_chain(env_python(env_dir))}      # D636
@@ -261,7 +288,7 @@ def install(p, timeout, sandbox=None, env=None):
         return {**out, "seconds": round(time.time() - t0, 2),
                 "evidence": f"{step} {why or 'exited ' + str(out['exit'])} ({last[:200]})"}
     try:
-        made = subprocess.run([base["python"], "-m", "venv", env_dir], capture_output=True, text=True, timeout=timeout)
+        made = subprocess.run([base_python(base), "-m", "venv", env_dir], capture_output=True, text=True, timeout=timeout)
         if made.returncode != 0 or not os.path.isfile(py):
             return failed("making the environment", made)
         argv = cmd

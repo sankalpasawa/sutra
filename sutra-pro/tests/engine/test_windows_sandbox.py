@@ -158,7 +158,7 @@ def test_the_windows_launch_puts_argv_and_environment_in_a_sidecar_and_only_path
     sidecar = Path(launch.cleanup[0])
     assert launch.argv == ["node.exe", "srt.mjs", "-s", str(conf), "-c", f'"C:\\py\\python.exe" -I "C:\\app\\winwrap.py" "{sidecar}"']
     doc = json.loads(sidecar.read_text(encoding="utf-8"))
-    assert doc == {"v": 1, "argv": run, "cwd": r"C:\work",
+    assert doc == {"v": 1, "argv": run, "cwd": r"C:\work", "hand_back": [r"C:\work"],      # D767: what the sandbox may write is handed back
                    "env": {"LANG": "en_US", "TZ": "UTC", **extra}}      # the app's HOME, USERPROFILE and TEMP are not the sandbox account's: never sent
     assert launch.env == base      # what srt itself starts with, never the program's own
     for value in run + list(extra.values()):

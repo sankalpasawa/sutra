@@ -3565,5 +3565,10 @@
   "id": "D766",
   "label": "A proposal lacking a fact or a choice is not sent to make a file (D766)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D767",
+  "label": "On Windows a sandboxed run starts with the engine's own Python and its files come back (D767)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

@@ -4840,6 +4840,9 @@ def test_p42_runenv_is_j2s_module_below_its_docstring():
     assert ours.count(P42_D474) == 1, "D474's one marked block is in plan(), once"
     assert ours.count(P42_D474_DOC) == 1, "D474's one line in plan()'s docstring, once"
     undone = ours.replace(P42_D469, "").replace(P42_D474, "").replace(P42_D474_DOC, "")
+    for mine, js in P42_D767:      # D767: on Windows the engine's own python, and an environment the sandbox can read
+        assert undone.count(mine) == 1, f"D767's place, once: {mine[:60]!r}"
+        undone = undone.replace(mine, js)
     for mine, js in P42_D571:      # D571: the launch is llm's (a sidecar on Windows), a sandbox that cannot start is said so
         assert undone.count(mine) == 1, f"D571's place, once: {mine[:60]!r}"
         undone = undone.replace(mine, js)
@@ -4849,8 +4852,39 @@ def test_p42_runenv_is_j2s_module_below_its_docstring():
     for mine, js in P42_D636:      # D636: the sandbox may read the links on the way to the environment's python
         assert undone.count(mine) == 1, f"D636's place, once: {mine[:60]!r}"
         undone = undone.replace(mine, js)
-    assert code(theirs) == undone, "but for D469's argument, D474's block and docstring line, D571's places, D591's python test and D636's links, the code is J2's"
+    assert code(theirs) == undone, "but for D469's argument, D474's block and docstring line, D571's places, D591's python test, D636's links and D767's Windows interpreter, the code is J2's"
 
+
+# D767's differences: each (what ours has, what it was before: J2's, or D620's line, which P42_D591 then undoes)
+P42_D767 = [(
+    'def own_first():\n'
+    '    """D767: on Windows the engine\'s own interpreter (in the app, the one inside it) is used before any other on the PATH. The sandbox there is another Windows\n'
+    "    user, and srt-win must change the access rights of the interpreter's folder to let it in, which only the folder's owner can: the Microsoft Store's Python\n"
+    '    (C:\\\\Program Files\\\\WindowsApps) and every Python installed for all users belong to the system, and each launch was refused ("1 of 6 path(s) could not be\n'
+    '    granted"). The engine\'s own already runs the wrapper of every launch, so it asks for no folder that is not granted anyway."""\n'
+    '    return sys.platform.startswith("win") and bool(sys.executable) and "%d.%d" % sys.version_info[:2] in VERSIONS\n'
+    '\n'
+    '\n'
+    'def base_python(d):\n'
+    '    """D767: the python an environment is made with. On Windows the real file in the interpreter\'s base folder: uv\'s base is a junction, pip resolves the\n'
+    '    environment\'s home through it, and the sandbox account may read the folder but not the junction. Elsewhere, and when there is no such file, as described."""\n'
+    '    real = os.path.join(os.path.realpath(d["base"]), "python.exe") if sys.platform.startswith("win") else ""\n'
+    '    return real if real and os.path.isfile(real) else d["python"]\n'
+    '\n'
+    '\n'
+    'def made_here(rec):\n'
+    '    """D767: whether a recorded environment was made from the interpreter in use now. Asked on Windows only: one made earlier from a Python of the system can\n'
+    '    never start in the sandbox, so it is made again. True elsewhere, and when there is no interpreter to compare with."""\n'
+    '    if not sys.platform.startswith("win"):\n'
+    '        return True\n'
+    '    d, _ = interpreter()\n'
+    '    return not d or os.path.normcase(os.path.realpath(str(rec.get("base") or ""))) == os.path.normcase(os.path.realpath(d["base"]))\n'
+    '\n'
+    '\n', ''), (
+    '*(() if own_first() else ("python" + v for v in VERSIONS)), sys.executable or "", *also]      # D767\n', '*("python" + v for v in VERSIONS), sys.executable or "", *also]\n'), (
+    '    if own_first() and (d := describe(sys.executable)):      # D767\n        return d, ""\n', ''), (
+    ' and made_here(rec):      # D767\n', ':\n'), (
+    '[base_python(base), "-m", "venv", env_dir]', '[base["python"], "-m", "venv", env_dir]')]
 
 # D636's differences from J2's j2_runenv.py: each (what ours has, what J2 has)
 P42_D636 = [(
