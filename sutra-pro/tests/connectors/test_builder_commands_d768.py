@@ -56,6 +56,7 @@ def test_the_builders_call_starts_the_server_with_it_and_records_what_was_offere
     connector = ClaudeConnector(ConnectorConfig(**fake.config_kwargs(tmp_path)))
     with_it = connector._page_server(str(tmp_path), grant(tmp_path, commands=True))["args"]
     assert "--any-host" in with_it and with_it[with_it.index("--commands") + 1].endswith("shell")
+    assert connector._page_server(str(tmp_path), grant(tmp_path, commands=True))["env"]["J2_DATA_DIR"] == os.path.realpath(str(connector.cfg.data_dir)), "where code keeps the environments it tests in"
     closed = ToolGrant(**{**grant(tmp_path, commands=True).model_dump(), "allow": ASKED})
     assert "--any-host" not in connector._page_server(str(tmp_path), closed)["args"], "no open web in the grant, none for its commands"
     assert "--commands" not in connector._page_server(str(tmp_path))["args"]
@@ -222,6 +223,20 @@ def test_of_two_builders_that_make_it_at_once_the_first_named_is_used_by_both(li
     monkeypatch.setattr(shell_tools.shutil, "copyfile", other_first)
     assert line.commands._python() == (os.path.join(line.commands.base, "python-theirs"), "")
     assert not os.path.exists(line.made[0]), "the loser's is removed"
+
+
+# mutation: give it to a call with the internet too, or leave out "reads" -> red
+@pytest.mark.parametrize("any_host, ready, has_it", [(False, True, True), (False, False, False), (True, True, False)])
+def test_a_call_that_can_install_nothing_gets_the_packages_code_tested_with(commands, monkeypatch, any_host, ready, has_it):
+    """Audit (D746) has no internet: for a tool that needs `requests` it searched the whole disk for a copy, five minutes each time, and ran the tests with another version."""
+    from sutra_app.engine import runenv
+    monkeypatch.setattr(runenv, "plan", lambda folder: {"ready": ready, "reads": ["E:/env", "E:/base"]} if folder == commands.out else None)
+    commands.line.any_host = any_host
+    commands.line.run({"command": "python -m unittest"})
+    env, fs = commands.launches[0].env, commands.settings["filesystem"]
+    assert ("PYTHONPATH" in env) is has_it and ("E:/env" in fs["allowRead"]) is has_it and "E:/env" not in fs["allowWrite"]
+    if has_it:
+        assert env["PYTHONPATH"] == os.path.join("E:/env", "Lib", "site-packages") and env["PATH"].endswith(os.path.join("E:/env", "Scripts"))
 
 
 def test_a_python_that_cannot_be_made_is_said_and_the_command_still_runs(commands, monkeypatch):

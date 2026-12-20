@@ -113,17 +113,25 @@ class Commands:
             finally:
                 _remove(f"{mark}-{name}")
 
-    def _env(self, python: str) -> dict[str, str]:
-        path = os.pathsep.join([*([os.path.join(python, "Scripts")] if python else []), os.environ.get("PATH", "")])
+    def _tested_with(self) -> list[str]:
+        """The folders of the environment code made from this folder's requirements.txt and runs its tests in (`runenv.plan`); [] when there is none. A call without the internet (Audit's) cannot
+        install a package itself, so its Python gets these, and it runs the tests with the very packages code ran them with."""
+        from sutra_app.engine import runenv
+        ready = None if self.any_host else runenv.plan(self.root)
+        return list(ready["reads"]) if ready and ready["ready"] else []
+
+    def _env(self, python: str, tested: list[str]) -> dict[str, str]:
+        path = os.pathsep.join([*([os.path.join(python, "Scripts")] if python else []), os.environ.get("PATH", ""), *([os.path.join(tested[0], "Scripts")] if tested else [])])
         return {"PATH": path, "TEMP": self.temp, "TMP": self.temp, "TMPDIR": self.temp, "HOME": self.home, "PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1",
                 "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never",      # nobody is there to answer
                 "NODE_USE_ENV_PROXY": "1",      # node's own fetch reads the proxy of the sandbox only when told to
+                **({"PYTHONPATH": os.path.join(tested[0], "Lib", "site-packages")} if tested else {}),
                 **({"VIRTUAL_ENV": python} if python else {})}
 
-    def settings(self, folders: list[str]) -> dict:
+    def settings(self, folders: list[str], reads: list[str]) -> dict:
         from sutra_app.engine.j2 import SANDBOX_DENY_WRITE      # lazily: j2 is the engine
         return {"network": {"allowedDomains": [], "deniedDomains": [], "deniedResolvedAddresses": list(PRIVATE_NETWORKS)},
-                "filesystem": {"denyRead": ["~"], "allowRead": folders, "allowWrite": folders, "denyWrite": list(SANDBOX_DENY_WRITE)}}
+                "filesystem": {"denyRead": ["~"], "allowRead": [*folders, *reads], "allowWrite": folders, "denyWrite": list(SANDBOX_DENY_WRITE)}}
 
     # ---- one command ----------------------------------------------------------------------------------------------------------
     def run(self, args: dict) -> dict:
@@ -140,13 +148,14 @@ class Commands:
             os.makedirs(folder, exist_ok=True)
         os.utime(self.base)      # used now: `_sweep` goes by it
         python, no_python = self._python()
+        tested = self._tested_with()
         folders = [self.root, self.temp, self.home, *([python] if python else [])]
         conf, launch, said = "", None, [os.path.join(self.own, f"{n}-{uuid.uuid4().hex}") for n in ("output", "errors")]
         try:
             fd, conf = tempfile.mkstemp(prefix=".command-", suffix=".json", dir=self.own)
             with os.fdopen(fd, "w", encoding="utf-8") as f:
-                json.dump(self.settings(folders), f)
-            launch = llm.sandbox_launch(llm.sandbox_cmd(any_host=self.any_host), conf, [*self.shells[name], command], self._env(python), cwd=self.root, scratch=self.own)
+                json.dump(self.settings(folders, tested), f)
+            launch = llm.sandbox_launch(llm.sandbox_cmd(any_host=self.any_host), conf, [*self.shells[name], command], self._env(python, tested), cwd=self.root, scratch=self.own)
             if launch.refused:
                 raise ToolError("sandbox", f"the command was not started: {launch.refused}")
             started, code = time.monotonic(), None
@@ -200,8 +209,9 @@ def tool_specs(root: str, state: str, *, any_host: bool) -> list[ToolSpec]:
         NAME,
         f"Your command line on this computer: run any command in your folder and get its exit status and output. This is your shell; use it as you would use Bash: run your program and its tests, "
         f"install packages, look at files, count, convert, start a server and try it. Shells: {', '.join(names)} (default {names[0]}). `python`, `python3` and `pip` are an environment of this build's own "
-        f"(code runs your tests and your program in another one, made from the requirements.txt at the top of your folder: pin there every package you installed that they need), "
-        f"and whatever else is on this computer's PATH can be used. {internet}. Each call is a new shell that starts in your folder; a program left in the background ends with the call, so start a "
+        + ("(code runs your tests and your program in another one, made from the requirements.txt at the top of your folder: pin there every package you installed that they need), "
+           if any_host else "(with the packages of the requirements.txt at the top of your folder that code installed to run its tests: nothing can be installed here), ")
+        + f"and whatever else is on this computer's PATH can be used. {internet}. Each call is a new shell that starts in your folder; a program left in the background ends with the call, so start a "
         "server and use it in the same command. Everything runs in a sandbox, as another Windows user: it writes only in your folder, its own Python, home and temp, and cannot read the owner's home folder or reach the other computers of its network. Temporary files go in $TMPDIR, which is this build's own; in bash, /tmp can be another build's and closed to you. A program that "
         "makes a sandbox of its own (Chrome, Edge) cannot make it inside this one: start it with its own switched off (--no-sandbox) when the environment variable SUTRA_SANDBOXED is set, "
         "which it is here and when code runs your tests. curl and PowerShell's web commands cannot open https here (they use Windows' own TLS, which this user has no access to): download with Python, node, git, pip or npm.",

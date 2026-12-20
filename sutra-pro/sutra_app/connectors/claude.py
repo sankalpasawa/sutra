@@ -614,7 +614,8 @@ class ClaudeConnector(ModelConnector):
                          "--root", os.path.realpath(folder or ".")],
                 # D768: the CLI starts this in the builder's own folder, and it runs outside the sandbox: no module is ever taken from there (nor a program: page_tools.main leaves the folder)
                 "env": {"PYTHONPATH": str(Path(sutra_app.__file__).resolve().parent.parent), "PYTHONSAFEPATH": "1",
-                        **({n: os.environ[n] for n in ("SUTRA_ELECTRON_NODE",) if n in os.environ} if commands else {})}}      # the node the sandbox runs on in the packaged app
+                        **({"J2_DATA_DIR": os.path.realpath(str(self.cfg.data_dir)),      # where the environments code tests in are kept (runenv.data_dir)
+                            **{n: os.environ[n] for n in ("SUTRA_ELECTRON_NODE",) if n in os.environ}} if commands else {})}}      # the node the sandbox runs on in the packaged app
 
     # ---- the four hooks --------------------------------------------------------------------------------------------------------
     def _worker_sandbox_on(self) -> bool:
