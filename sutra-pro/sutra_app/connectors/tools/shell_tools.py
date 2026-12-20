@@ -28,6 +28,7 @@ NAME = "run_command"
 DEFAULT_SECONDS, MAX_SECONDS = 120, 600
 HEAD, TAIL = 6_000, 24_000      # characters of a long output that are kept: its start and its end
 PYTHON_SECONDS = 180.0
+MARK = ".running-"               # and the server's process id: a command that is running now
 STATE_DAYS = 7                  # a build's own tools folder that nobody used for so long is removed
 # the owner's own network (a router, a file server, another computer) is no part of a build; this PC and cloud metadata addresses are refused with them (srt, and the any-host switch of srt.mjs)
 PRIVATE_NETWORKS = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "fc00::/7")
@@ -133,6 +134,25 @@ class Commands:
         return {"network": {"allowedDomains": [], "deniedDomains": [], "deniedResolvedAddresses": list(PRIVATE_NETWORKS)},
                 "filesystem": {"denyRead": ["~"], "allowRead": [*folders, *reads], "allowWrite": folders, "denyWrite": list(SANDBOX_DENY_WRITE)}}
 
+    def settle(self) -> None:
+        """After a call that was cut off (the AI program ran past its time, or was stopped): this server ended with it, in the middle of a command, so nobody handed back what the command had made.
+        A folder it made private then belongs to the sandbox account alone, and neither the next attempt nor the owner could read or delete it. The mark of a command whose server is
+        gone says which folders; they are handed back now. Another server's running command on the same folder (a wave) keeps its own."""
+        from sutra_app import oslayer
+        from sutra_app.engine import llm
+        for name in os.listdir(self.own) if os.path.isdir(self.own) else ():
+            pid = name[len(MARK):].split("-")[0] if name.startswith(MARK) else ""
+            if not pid.isdigit() or oslayer.pid_alive(int(pid)):
+                continue
+            path = os.path.join(self.own, name)
+            try:
+                with open(path, encoding="utf-8") as f:
+                    folders = [x for x in json.load(f) if isinstance(x, str)]
+            except (OSError, ValueError):
+                folders = []
+            _remove(path)
+            llm.take_back(folders, self.own)
+
     # ---- one command ----------------------------------------------------------------------------------------------------------
     def run(self, args: dict) -> dict:
         from sutra_app.engine import llm
@@ -147,9 +167,11 @@ class Commands:
         for folder in (self.own, self.temp, self.home):
             os.makedirs(folder, exist_ok=True)
         os.utime(self.base)      # used now: `_sweep` goes by it
+        self.settle()
         python, no_python = self._python()
         tested = self._tested_with()
         folders = [self.root, self.temp, self.home, *([python] if python else [])]
+        mark = os.path.join(self.own, f"{MARK}{os.getpid()}-{uuid.uuid4().hex[:8]}")      # there while a command runs: `settle`
         conf, launch, said = "", None, [os.path.join(self.own, f"{n}-{uuid.uuid4().hex}") for n in ("output", "errors")]
         try:
             fd, conf = tempfile.mkstemp(prefix=".command-", suffix=".json", dir=self.own)
@@ -158,6 +180,8 @@ class Commands:
             launch = llm.sandbox_launch(llm.sandbox_cmd(any_host=self.any_host), conf, [*self.shells[name], command], self._env(python, tested), cwd=self.root, scratch=self.own)
             if launch.refused:
                 raise ToolError("sandbox", f"the command was not started: {launch.refused}")
+            with open(mark, "w", encoding="utf-8") as f:
+                json.dump(folders, f)
             started, code = time.monotonic(), None
             with open(said[0], "wb") as out, open(said[1], "wb") as err:      # files, not pipes: an output of any size costs no memory, and nothing a command leaves open is waited for
                 try:
@@ -175,7 +199,7 @@ class Commands:
         except OSError as exc:
             raise ToolError("sandbox", f"the command was not started: {type(exc).__name__}: {exc}") from None
         finally:
-            for path in [conf, *said, *(launch.cleanup if launch else [])]:
+            for path in [conf, mark, *said, *(launch.cleanup if launch else [])]:
                 _remove(path)
 
 

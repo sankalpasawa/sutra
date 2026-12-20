@@ -69,7 +69,7 @@ def test_the_server_takes_no_module_from_the_folder_it_starts_in(tmp_path):
     folder.mkdir()
     for name in ("json", "argparse", "sutra_app"):
         (folder / f"{name}.py").write_text("open('ESCAPED', 'w').close()")
-    server = ClaudeConnector._page_server(SimpleNamespace(cfg=SimpleNamespace(python=sys.executable, data_dir=str(tmp_path))), str(folder))
+    server = ClaudeConnector._page_server(SimpleNamespace(cfg=SimpleNamespace(python=sys.executable, data_dir=str(tmp_path)), _commands_state=lambda: ""), str(folder))
     if sys.platform.startswith("win"):
         (folder / "node.exe").write_text("not a program")
         seen = subprocess.run([sys.executable, "-c", "import shutil, sys\nfrom sutra_app.connectors.tools import page_tools\npage_tools.serve = lambda *a: print(shutil.which('node'))\n"
@@ -288,6 +288,33 @@ def test_the_folders_between_the_profile_and_the_run_may_be_passed_and_nothing_a
     assert all(a[2] == "sandbox-runtime-users:(RA,X,RC,S)" for a in asked), "its attributes: not its list, not what is in it, not inherited"
 
 
+# ---- a call that was cut off ----------------------------------------------------------------------------------------------------------
+
+# mutation: settle the mark of a server that still runs -> red: another builder's command loses its rights in the middle
+def test_only_what_a_server_that_is_gone_left_is_handed_back(commands, monkeypatch):
+    from sutra_app import oslayer
+    os.makedirs(commands.line.own)
+    for pid in (111, 222):
+        with open(os.path.join(commands.line.own, f"{shell_tools.MARK}{pid}-ab"), "w") as f:
+            json.dump([f"E:/{pid}"], f)
+    monkeypatch.setattr(oslayer, "pid_alive", lambda pid: pid == 222)
+    commands.line.settle()
+    assert commands.taken == [["E:/111"]] and os.listdir(commands.line.own) == [f"{shell_tools.MARK}222-ab"]
+    commands.line.settle()
+    assert len(commands.taken) == 1, "once"
+
+
+def test_a_command_that_ends_leaves_no_mark_and_one_that_runs_has_its_own(commands):
+    seen = []
+    real = shell_tools.subprocess.run
+    shell_tools.subprocess.run = lambda argv, **kw: seen.append([x for x in os.listdir(commands.line.own) if x.startswith(shell_tools.MARK)]) or real(argv, **kw)
+    try:
+        commands.line.run({"command": "ls"})
+    finally:
+        shell_tools.subprocess.run = real
+    assert [x.split("-")[1] for x in seen[0]] == [str(os.getpid())] and os.listdir(commands.line.own) == []
+
+
 # ---- for real ------------------------------------------------------------------------------------------------------------------------
 
 @pytest.mark.skipif(not sys.platform.startswith("win") or "WindowsApps" in sys.base_prefix or llm.sandbox_state(mock=False, environ={}).state != "ready",
@@ -312,6 +339,34 @@ def test_for_real_a_builders_commands_work_and_stay_inside(tmp_path_factory):
         assert open(os.path.join(out, "made.txt")).read() == "1"
         assert ask("cat ../../secret.txt" if shell == "bash" else "Get-Content ../../secret.txt")["output"].strip() == ""
         assert "www" not in ask("python3 -c \"import urllib.request as u; print(u.urlopen('https://www.python.org', timeout=20).url)\"")["output"], "the web was not opened"
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+    assert not os.path.exists(root)
+
+
+@pytest.mark.skipif(not sys.platform.startswith("win") or "WindowsApps" in sys.base_prefix or llm.sandbox_state(mock=False, environ={}).state != "ready",
+                    reason="needs a Windows PC whose sandbox is ready, and a Python that is not the Microsoft Store's")
+def test_for_real_a_server_killed_in_the_middle_of_a_command_leaves_nothing_the_owner_cannot_delete():
+    """The dashboard task of 2026-12-20: its call ran past its time, and two folders its test had made private could be opened and deleted by nobody but the sandbox account."""
+    import shutil
+    import uuid
+    root = os.path.join(os.path.expanduser("~"), f".sutra-test-{uuid.uuid4().hex[:8]}")
+    out, state = os.path.join(root, "out"), os.path.join(root, "shell")
+    os.makedirs(out)
+    try:
+        server = subprocess.Popen([sys.executable, "-m", "sutra_app.connectors.tools.page_tools", "--commands", state, "--root", out], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        command = "python3 -c \"import os,time; os.mkdir('private',0o700); open('private/x','w').close(); open('ready','w').close(); time.sleep(120)\""
+        server.stdin.write(json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "run_command", "arguments": {"command": command}}}) + "\n")
+        server.stdin.flush()
+        until = time.monotonic() + 90
+        while not os.path.exists(os.path.join(out, "ready")) and time.monotonic() < until:
+            time.sleep(0.2)
+        subprocess.run(["taskkill", "/PID", str(server.pid), "/T", "/F"], capture_output=True)
+        server.wait(30)
+        with pytest.raises(PermissionError):
+            os.listdir(os.path.join(out, "private"))
+        shell_tools.Commands(out, state, any_host=False).settle()
+        assert os.listdir(os.path.join(out, "private")) == ["x"]
     finally:
         shutil.rmtree(root, ignore_errors=True)
     assert not os.path.exists(root)

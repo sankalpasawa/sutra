@@ -603,6 +603,19 @@ class ClaudeConnector(ModelConnector):
                               "args": ["-m", "sutra_app.connectors.tools.mcp_server", "--profile", profile],
                               "env": {"PYTHONPATH": root, "SUTRA_DB_RO": str(Path(self.cfg.data_dir) / DB_FILENAME)}}}
 
+    def after_tools_call(self, grant: Any) -> None:
+        """D768: a command that was running when the call was cut off gets its files handed back to the owner (`Commands.settle`)."""
+        if not grant.commands:
+            return
+        from .tools import shell_tools
+        try:
+            shell_tools.Commands(grant.cwd, self._commands_state(), any_host=False).settle()
+        except OSError as exc:
+            log.warning("what a stopped command left could not be handed back: %s", type(exc).__name__)
+
+    def _commands_state(self) -> str:
+        return os.path.join(os.path.realpath(str(self.cfg.data_dir)), "shell")
+
     def _page_server(self, folder: str, commands: Any = None) -> dict[str, Any]:
         """D750: the MCP entry of `tools/page_tools.py` for one folder. The CLI starts it outside the sandbox (Chrome does not start inside);
         it opens only HTML files inside `folder`. Its env holds a path, never a secret. `commands` (D768), a grant the router
@@ -610,7 +623,7 @@ class ClaudeConnector(ModelConnector):
         import sutra_app
         return {"command": self.cfg.python,
                 "args": ["-m", "sutra_app.connectors.tools.page_tools",
-                         *(["--commands", os.path.join(os.path.realpath(str(self.cfg.data_dir)), "shell"), *(["--any-host"] if OPEN_WEB in commands.allow else [])] if commands else []),
+                         *(["--commands", self._commands_state(), *(["--any-host"] if OPEN_WEB in commands.allow else [])] if commands else []),
                          "--root", os.path.realpath(folder or ".")],
                 # D768: the CLI starts this in the builder's own folder, and it runs outside the sandbox: no module is ever taken from there (nor a program: page_tools.main leaves the folder)
                 "env": {"PYTHONPATH": str(Path(sutra_app.__file__).resolve().parent.parent), "PYTHONSAFEPATH": "1",
