@@ -5818,3 +5818,12 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Rejected: writing a copy of the folder for each version (an app's folder can be large, and nothing reads the old ones); counting it as a new version (the numbers in the chat and the audits would no longer match).
 - Tests: tests/engine/test_rehydrate_any_output.py.
 - Diagram: band DEPARTMENT RUNTIME; label "A continued folder run keeps its version (D776)".
+
+## D777 — `python -m package` is a real run like any other (P266; amends D463)
+- Date: 2026-12-20
+- Sources: the owner: "think of different usecases ... run small prompts and check our current app against it. I dont want to run the big pulse again and see it fail". A small program run through the engine's own real run; and the beta runs j2-20261201-023933-7369 and j2-20261201-050819-3795, which had ended the same way unseen.
+- Problem: a real run starts in the plan's folder, and P48 gives a built script by its full path. `python -m pulse run`, the command the Pulse brief itself names, finds its package by name, and the plan's folder does not hold it: the run ended `No module named pulse` before the program's first line.
+- Decided: when the command starts a module the build holds, the built folder is on Python's path for that run, after the dry run's guard. The program still runs in the plan's folder and still cannot write in the built one.
+- Rejected: starting it in the built folder (its results would land there, where it may not write); telling the planner to ask for a script (the brief names the command, and it is the usual way to start a package).
+- Tests: tests/engine/test_engine_patches.py (test_p266_*).
+- Diagram: band DEPARTMENT RUNTIME; label "A real run can start a package (D777)".

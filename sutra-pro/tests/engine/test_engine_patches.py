@@ -1308,6 +1308,36 @@ def test_p264_the_publisher_leaves_the_sum_of_the_very_bytes_it_writes(j2, tmp_p
     assert j2.host_wrote(run, "snapshot.json") is False and j2.host_wrote(run, "live.json") is False
 
 
+# ---- P266 (D777): a real run of `python -m package` -------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("guarded", [False, True])
+def test_p266_a_built_package_runs_as_a_module_in_the_plans_folder(j2, monkeypatch, tmp_path, guarded):
+    """Runs j2-20261201-023933-7369 and -050819-3795: `python -m pulse.main --once` ended `No module named pulse`."""
+    import sys
+    monkeypatch.setenv("J2_SANDBOX", "0")
+    out, folder, guard = tmp_path / "out", tmp_path / "work", None
+    for d in (out / "pulse", folder):
+        d.mkdir(parents=True)
+    (out / "pulse" / "__init__.py").write_text("")
+    (out / "pulse" / "__main__.py").write_text("import os, sys\nopen('ran.txt', 'w').write(' '.join(sys.argv[1:]))\nprint('in', os.path.basename(os.getcwd()))\n")
+    if guarded:
+        (tmp_path / "guard").mkdir()
+        (tmp_path / "guard" / "sitecustomize.py").write_text("print('guard first')\n")
+        guard = {"dir": str(tmp_path / "guard"), "writes": str(tmp_path / "w.json"), "log": str(tmp_path / "blocked.log")}
+    monkeypatch.setattr(j2, "form_python_env", lambda program="python3": None)
+    got = j2.real_run(str(out), {"command": [sys.executable, "-m", "pulse", "run"], "folder": str(folder)}, 60, guard=guard)
+    assert got["exit"] == 0 and "in work" in got["output"], got
+    assert (folder / "ran.txt").read_text() == "run" and ("guard first" in got["output"]) is guarded
+
+
+def test_p266_only_a_module_the_build_holds(j2, tmp_path):
+    (tmp_path / "one.py").write_text("")
+    (tmp_path / "pkg").mkdir()
+    for command, held in ((["python3", "-m", "one"], True), (["python3", "-m", "pkg.sub", "x"], True), (["python3", "-m", "http.server"], False), (["python3", "one.py"], False),
+                          (["python3", "-m"], False), (["node", "-m", "one"], False)):
+        assert j2.built_module(command, str(tmp_path)) is held, command
+
+
 # ---- P265 (D775): a bare name in an element check ------------------------------------------------------------------------------------
 
 def test_p265_a_bare_name_is_an_id_or_a_class_in_the_rendered_page_too(j2, monkeypatch, tmp_path):

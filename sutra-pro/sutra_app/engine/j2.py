@@ -1293,6 +1293,15 @@ def run_progress(argv, cwd, timeout, env, progress=None, every=300):
     return box["p"]
 
 
+def built_module(command, out_dir):
+    """P266 (D777): whether a command starts a module the build holds (`python3 -m pulse run`: a folder pulse or a file pulse.py in it). A
+    script is started by its path; a module is looked for by name, so its run needs the built folder on Python's path."""
+    if not (len(command) > 2 and command[1] == "-m" and j2_runenv.is_python(command[0])):
+        return False
+    top = os.path.join(out_dir, str(command[2]).split(".", 1)[0])
+    return os.path.isdir(top) or os.path.isfile(top + ".py")
+
+
 def real_run(out_dir, rr, timeout, capture=None, guard=None, progress=None):      # P49 (D464): capture, a dict, is given all it printed (stdout, stderr); P80 (D502): guard, a dry run's
     """Run a planned real run once, in the plan's folder (its working directory; P48, D463, D466: every argument
     that names a built file, but for the outputs its expect names, is that file's absolute path), within the builder's time limit. With J2_SANDBOX=1 inside the
@@ -1359,6 +1368,8 @@ def real_run(out_dir, rr, timeout, capture=None, guard=None, progress=None):    
             extra = {**extra, "TMPDIR": tmp}
         if guard:      # P80 (D502): the guard loads before the program and refuses every write call of the list
             extra = {**extra, "PYTHONPATH": guard["dir"], "SUTRA_DRY_RUN_WRITES": guard["writes"], "SUTRA_DRY_RUN_BLOCKED": guard["log"]}
+        if built_module(rr["command"], out_dir):      # P266 (D777): after the guard's folder, which must load first
+            extra = {**extra, "PYTHONPATH": os.pathsep.join(x for x in (extra.get("PYTHONPATH"), out_dir) if x)}
         if cmd:      # P96 (D571): llm's launch: under srt the names reach the script, never srt (`env NAME=value` in the -c string, on Windows a sidecar)
             launch = llm.sandbox_launch(cmd, conf, argv0, extra, cwd=folder, scratch=os.path.dirname(out_dir))
             sidecars += launch.cleanup

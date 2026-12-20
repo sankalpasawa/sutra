@@ -191,6 +191,7 @@ Impact: H = blocks a live Pulse, M = wastes budget or misleads, L = minor. Effor
 | R-116 | **Fixed on branch 100x/windows-sandbox-python (D774, S4), 2026-12-20.** Found 2026-12-20 by the owner: while a project runs, terminal windows open and close over other programs, one for every command in the Windows sandbox of the desktop app. |
 | R-117 | **Fixed on branch 100x/windows-sandbox-python (D775, P265), 2026-12-20.** Found 2026-12-20 in beta run j2-20261220-163823-6a5a: an element check that names a class without a dot, as the rules say, counted 0 on a page whose script makes the elements, so a finished page could not be marked done. |
 | R-118 | **Fixed on branch 100x/windows-sandbox-python (D776), 2026-12-20.** Found 2026-12-20 in beta run j2-20261220-165929-1dc4: "Continue from where it stopped" of an app or a tool started at version 0, so code's checks read an empty page and finished items could not pass. |
+| R-119 | **Fixed on branch 100x/windows-sandbox-python (D777, P266), 2026-12-20.** Found 2026-12-20 with a small program, and before that in beta runs j2-20261201-023933-7369 and j2-20261201-050819-3795: a real run of `python -m package` ended "No module named ...". |
 
 How the four problems seen first in run 8948 map: issue 1 (the judge) is R-8; issue 2 (the folder, the refusal sent to the wrong agent) is R-2 and R-9; issue 3 (budget) is R-10 and R-11; issue 4 (the secret guard) is R-5.
 

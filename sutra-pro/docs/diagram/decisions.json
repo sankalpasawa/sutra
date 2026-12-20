@@ -3615,5 +3615,10 @@
   "id": "D776",
   "label": "A continued folder run keeps its version (D776)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D777",
+  "label": "A real run can start a package (D777)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]
