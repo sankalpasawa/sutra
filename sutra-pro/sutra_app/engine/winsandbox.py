@@ -36,7 +36,7 @@ from typing import Any, Optional
 
 __all__ = ["COULD_NOT_START_EXIT", "READY", "NEEDS_SETUP", "BROKEN", "Probe", "probe", "reset_cache", "srt_win_exe", "parse_status", "cmd_refusal", "cmd_line",
            "Launch", "windows_launch", "translate_policy", "deny_roots", "profile_entries", "launch_failure", "SetupOutcome", "setup_outcome", "install_reason", "log_install", "Setup", "spawn_install", "is_windows",
-           "BUILDER_NOTE", "WORDS", "PORTABLE_NAMES", "CMD_UNSAFE", "WRAPPER", "SETUP", "SANDBOX_ENV", "UNFENCED_ENV", "UNFENCED_LINE"]
+           "builder_note", "WORDS", "PORTABLE_NAMES", "CMD_UNSAFE", "WRAPPER", "SETUP", "SANDBOX_ENV", "UNFENCED_ENV", "UNFENCED_LINE"]
 
 COULD_NOT_START_EXIT = 197      # the exit status of "the sandbox could not start": no test runner uses it (ticket-sandbox-cannot-start); winwrap.py repeats it
 READY, NEEDS_SETUP, BROKEN = "ready", "needs_setup", "broken"
@@ -50,7 +50,13 @@ SETUP_TIMEOUT = 35 * 60.0       # the profile grant may take 30 minutes on a lar
 PROBE_FORMS: tuple[tuple[str, ...], ...] = ((), ("--srt-win",))      # srt-win.exe itself, then through the dispatch argument upstream's packaged binary uses
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)      # 0 off Windows
 log = logging.getLogger(__name__)
-BUILDER_NOTE = "Builder commands on this PC are not fenced."      # D571: the Claude CLI has no sandbox on native Windows and srt does not cover its tools
+
+
+def builder_note(state: str) -> str:
+    """What is true of a builder's commands on Windows in this state of the sandbox (D768): they run in it, and while it is not ready there are none."""
+    return "Builders run their commands in the sandbox too." if state == READY else "Builders run no commands on this PC while the sandbox is not ready."
+
+
 # D574, the owner's switch "run without the sandbox" (Windows, only while the sandbox is not ready): the engine's own bypass is J2_SANDBOX=0 in the ENGINE'S environment,
 # which only the launcher of the server sets (`orchestrator/runs.ProcessLauncher`); UNFENCED_ENV is its companion, said once to the engine host so the run's own feed can
 # say so. Neither name can come from a task's settings, an `extra` of a test or the server's own environment (`runs.child_environment` drops both).
@@ -402,6 +408,32 @@ def keep_owner(folders: Iterable[str]) -> list[str]:
     return kept
 
 
+SANDBOX_GROUP = "sandbox-runtime-users"      # the group srt's setup puts its account in
+_PASSED: set[str] = set()
+
+
+def let_pass(folders: Iterable[str], home: Optional[str] = None) -> list[str]:
+    """D768: every folder between the profile folder and one of `folders` may be passed by the sandbox account: it can ask what the folder is (its attributes), not list it nor read
+    anything in it. A run's folders are private all the way down, and a program that looks at the folders above its own, as git does to make one and PowerShell does to start
+    in one, was refused: `git clone` ended "unable to create directory", and PowerShell started in C:\\. Each is changed once; the rights are of that folder alone, not inherited."""
+    own, passed = os.path.normcase(os.path.realpath(home or os.path.expanduser("~"))), []
+    for folder in folders:
+        parent = os.path.dirname(os.path.realpath(str(folder)))
+        while os.path.normcase(parent).startswith(own + os.sep):
+            key = os.path.normcase(parent)
+            if key not in _PASSED:
+                try:
+                    done = subprocess.run([system_tool("icacls.exe"), parent, "/grant", f"{SANDBOX_GROUP}:(RA,X,RC,S)", "/Q"], capture_output=True, timeout=30, stdin=subprocess.DEVNULL)
+                except (OSError, subprocess.SubprocessError):
+                    break
+                if done.returncode:
+                    break
+                _PASSED.add(key)
+                passed.append(parent)
+            parent = os.path.dirname(parent)
+    return passed
+
+
 def may_change_rights(path: str) -> bool:
     """Whether this user may change the access rights of a file or folder (Windows is asked to open it for that, and nothing is changed)."""
     import ctypes
@@ -458,6 +490,7 @@ def windows_launch(prefix: list[str], conf: str, run: list[str], extra: Optional
         writes = [str(p) for p in (settings.get("filesystem") or {}).get("allowWrite") or []]
         if is_windows():      # D767: the user keeps rights on what the sandbox writes, and the wrapper hands back what a program made private
             keep_owner(writes)
+            let_pass([*writes, cwd])
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump({"v": 1, "argv": [str(x) for x in run], "env": env, "cwd": cwd, "hand_back": writes}, f, ensure_ascii=False)
         policy = translate_policy(settings, reads=python_homes([wrapper, sidecar]), home_guarded=home_guarded)

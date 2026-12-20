@@ -63,7 +63,8 @@ WORDS = {
     "running": "Setting up the sandbox. Windows will ask for permission once; this can take a few minutes.",
     "cancelled": "Setup was cancelled at the Windows prompt. Nothing was changed on this PC.",
     "setup_hint": "Open Settings > Engine and press Set up the sandbox, or turn on Run without the sandbox there for a PC that uses made-up data",
-    "builder_note": "Builder commands on this PC are not fenced.",
+    "builder_note": "Builders run no commands on this PC while the sandbox is not ready.",
+    "builder_note_ready": "Builders run their commands in the sandbox too.",      # D768
 }
 # every sentence a setup can end with (winsandbox.setup_outcome), as a pattern; a sentence that matches none is not plain words
 SETUP_SENTENCES = {
@@ -253,7 +254,7 @@ def view_problems(view: dict, *, state: str, setup_possible: bool, reason: str, 
     """What is wrong with a `GET /api/engine/sandbox` body, for a Windows PC in `state`: the whole body, every field. `bypass` is (available, on): the owner's switch
     "run without the sandbox" (D574) is available while the sandbox is not ready, and is on only after the owner's explicit yes."""
     wanted = {"schema": "engine-sandbox/1", "platform": "win32", "state": state, "reason": reason, "hint": hint, "setup_possible": setup_possible,
-              "prompt": "ask", "builder_note": WORDS["builder_note"], "bypass": {"available": bypass[0], "on": bypass[1]}}
+              "prompt": "ask", "builder_note": WORDS["builder_note_ready" if state == "ready" else "builder_note"], "bypass": {"available": bypass[0], "on": bypass[1]}}
     problems = [f"{k} was {view.get(k)!r}, must be {v!r}" for k, v in wanted.items() if view.get(k) != v]
     if set(view) != set(wanted) | {"setup"}:
         problems.append(f"the body's fields were {sorted(view)}, must be {sorted(set(wanted) | {'setup'})}")
@@ -508,7 +509,7 @@ class Job:
         line = next((x for x in self.log_text(self.server_log).splitlines() if x.startswith("Builder tools:")), "")
         detail["startup_line"] = line
         expect("Sandbox: needs one-time setup on this PC (the sandbox user is not set up on this PC)." in line and line.endswith(WORDS["builder_note"]),
-               f"the server's start-up line did not say the sandbox needs setup and that builder commands are not fenced: {line!r}")
+               f"the server's start-up line did not say the sandbox needs setup and what builders may run: {line!r}")
         expect(local_user(self.out, SANDBOX_USER) is None and local_group(self.out, SANDBOX_GROUP) is None and registry_key(self.out) is None,
                "the runner already has the sandbox user, group or registry key before the setup")
 

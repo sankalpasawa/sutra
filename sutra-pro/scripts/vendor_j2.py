@@ -17021,14 +17021,6 @@ P259_EDITS = (      # D767: what a stopped program left private in the Windows s
             llm.take_back([copy, tmp], parent)
         return {"pass": False, "exit": None, "sha256": sha, "evidence": f"{shlex.join(argv)} ran past {timeout:g}s "
 '''),
-    Over('P259', 'j2.py', r'''        out = ((p.stdout or "") + (p.stderr or ""))[-1500:]
-        last = next((x.strip() for x in reversed(out.splitlines()) if x.strip()), "no output")
-        where =''',
-         r'''        out = ((p.stdout or "") + (p.stderr or ""))[-1500:]
-        last = next((x.strip() for x in reversed(out.splitlines()) if x.strip()), "no output")
-        if cmd and p.returncode and (hint := llm.browser_hint((p.stdout or "") + (p.stderr or ""))):      # P259 (D768): the builder reads why
-            out, last = out + "\n" + hint, hint
-        where ='''),
 )
 # END P259_EDITS
 
@@ -17818,7 +17810,7 @@ PATCH_NOTES = {
     "P161": "(D640) a real run's `folder` may be the team's working folder (J2_WORK_FOLDER) or a new folder inside it: `real_run_problems` no longer refuses it as not an existing folder, `make_work_folder` makes it, empty, before the real run and the dry run, the planner's rules name the folder (`work_folder_rule`), and a refusal names it too (`work_folder_hint`)",
     "P160": "(D637) `sandbox_settings`, the sandbox of a test rerun, sets `network.allowLocalBinding: true`: a test may open a server on this computer (a stand-in for the service the built client calls, on 127.0.0.1). `allowedDomains` stays empty, so the network beyond this computer stays closed",
     "P258": "(D766) In the change run after pulse-slack-28, the judge held a proposal back for its inputs: it did not say whether item 7's due-date fallback stays. That is a choice, not a file, but P63 told Adaptation to first propose a workflow that makes a file, a key, a flag or a config entry, and code refused any return without a new dependency even when the judge passed it. The advice now names an assumption or a question to Identity for a fact or a choice, and a row the judge now passes is not held back.",
-    "P259": "(D767; no model prompt changes; Windows only) a test rerun or a real run stopped at its time limit could not hand back what it had made private (a folder of mode 0700 belongs to the sandbox account), so its copy stayed in the run folder and nobody could remove it: `llm.take_back` hands it back with one more launch before the copy is removed. A failed test whose output holds the status Edge and Chrome end with when they cannot make their own sandbox in this one says so in its output and evidence (`llm.browser_hint`, D768).",
+    "P259": "(D767; no model prompt changes; Windows only) a test rerun or a real run stopped at its time limit could not hand back what it had made private (a folder of mode 0700 belongs to the sandbox account), so its copy stayed in the run folder and nobody could remove it: `llm.take_back` hands it back with one more launch before the copy is removed.",
     "P260": "(D769; prompt-changing per D249: the agent form's atom rules) a builder that answers blocked while attempts are left had its checks run without its packages installed, so a test that needs one failed on every attempt and the builder's reason became true: its requirements.txt is installed first, as for any other attempt. The atom rules say that on Windows a rerun test may start an installed Edge or Chrome (D768).",
     "P257": "(D765) pulse-slack-28 asked the Requester's yes to send with `python3 pulse_lite.py`, whose script said it sends nothing without --send; the dry run (the same command plus --dry-run) said it would send 2 messages, and the real run sent none. Audit's reading of a dry run now sees the start of the script the command runs, and ONLY_THE_SEND holds only when the command sends as it stands.",
     "P256": "(D763) The plan judge can pass a workflow and still name what it lacks (P62 posts it as a warning, and Audit reads it), but its builder never saw it: in pulse-slack-28 the judge said the planned tags were status tags where the brief asks for a topic tag, and the build went ahead. The builder's brief now carries plan_gaps_to_close.",

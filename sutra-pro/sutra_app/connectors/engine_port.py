@@ -61,7 +61,7 @@ def builder_tools_line(router: Optional[Router], *, offline: bool, agent_tools: 
     if windows:      # D571: the live state, in words that name what is true, and the line that says what the sandbox does not cover
         state = llm.sandbox_state(mock=offline, environ={} if sandbox is None else {"J2_SANDBOX": str(int(sandbox))})
         word = {"ready": "ready", "needs_setup": "needs one-time setup on this PC", "broken": "broken", "off": "off"}[state.state]
-        sandbox_text = f"Sandbox: {word} ({state.why}). {winsandbox.BUILDER_NOTE}"
+        sandbox_text = f"Sandbox: {word} ({state.why}). {winsandbox.builder_note(state.state)}"
     elif sandbox is not None:
         on, why = sandbox, f"J2_SANDBOX={int(sandbox)}"
     else:

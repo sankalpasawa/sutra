@@ -41,7 +41,7 @@ from .errors import (
 from .models import AuthStatus, Capabilities, ConnectorEvent, ModelInfo, Quota, SessionState, TurnResult, Usage
 from .process import Command, ExitInfo
 from .quota_windows import windows_from_claude
-from .tools import fetch_tools, page_tools
+from .tools import page_tools
 from .workdir import DOT_GIT_DENY, EDIT_TOOLS, GIT_DENY, GIT_READ, READ_TOOLS
 
 __all__ = ["ClaudeConnector", "ClaudeParser", "CLAUDE_ERROR_MAP", "SYSTEM_FILE_THRESHOLD", "WINDOWS_INLINE_SYSTEM_MAX", "PROBED_FLAGS", "MODEL_ENV_NAMES", "ISOLATION_ENV"]
@@ -477,9 +477,12 @@ class ClaudeParser(LineParser):
         sub = res.get("subtype")
         return {"tool_calls": list(self.tool_calls), "denied": len(res.get("permission_denials") or []), "session": session,
                 "allowed": list(self.plan.run_tools.allow),          # D604: what the program was really started with (after the router narrowed it), for J2's record: the rules,
-                "offered": list(self.plan.run_tools.tools),          # the tools (`--tools`),
+                "offered": [*self.plan.run_tools.tools, *([page_tools.COMMAND_TOOL] if self.plan.run_tools.commands else [])],      # the tools (`--tools`, and D768's command line),
                 "sandboxed": bool(self.plan.run_tools.sandbox),      # and whether the CLI's own sandbox was asked for (`run_tools_settings`)
                 "stop": stop or ("done" if sub == "success" else "budget" if sub == "error_max_budget_usd" else sub or "no result")}
+
+
+OPEN_WEB = "WebFetch(domain:*)"      # the allow rule that also opens the network of a builder's shell (artifacts/types.json, `builder_tools`)
 
 
 def _short(value: Any, limit: int) -> Any:
@@ -600,13 +603,17 @@ class ClaudeConnector(ModelConnector):
                               "args": ["-m", "sutra_app.connectors.tools.mcp_server", "--profile", profile],
                               "env": {"PYTHONPATH": root, "SUTRA_DB_RO": str(Path(self.cfg.data_dir) / DB_FILENAME)}}}
 
-    def _page_server(self, folder: str, fetch: bool = False) -> dict[str, Any]:
+    def _page_server(self, folder: str, commands: Any = None) -> dict[str, Any]:
         """D750: the MCP entry of `tools/page_tools.py` for one folder. The CLI starts it outside the sandbox (Chrome does not start inside);
-        it opens only HTML files inside `folder`. Its env holds a path, never a secret. `fetch` (D768) also gives `package_file`."""
+        it opens only HTML files inside `folder`. Its env holds a path, never a secret. `commands` (D768), a grant the router
+        gave the app's own command line to, adds `run_command`: the folder for its Python and temp files, and whether the internet is open (as for the grant's shell elsewhere)."""
         import sutra_app
         return {"command": self.cfg.python,
-                "args": ["-m", "sutra_app.connectors.tools.page_tools", *(["--fetch"] if fetch else []), "--root", os.path.realpath(folder or ".")],
-                "env": {"PYTHONPATH": str(Path(sutra_app.__file__).resolve().parent.parent)}}
+                "args": ["-m", "sutra_app.connectors.tools.page_tools",
+                         *(["--commands", os.path.join(os.path.realpath(str(self.cfg.data_dir)), "shell"), *(["--any-host"] if OPEN_WEB in commands.allow else [])] if commands else []),
+                         "--root", os.path.realpath(folder or ".")],
+                "env": {"PYTHONPATH": str(Path(sutra_app.__file__).resolve().parent.parent),
+                        **({n: os.environ[n] for n in ("SUTRA_ELECTRON_NODE",) if n in os.environ} if commands else {})}}      # the node the sandbox runs on in the packaged app
 
     # ---- the four hooks --------------------------------------------------------------------------------------------------------
     def _worker_sandbox_on(self) -> bool:
@@ -683,8 +690,7 @@ class ClaudeConnector(ModelConnector):
                 argv += ["--input-format", "stream-json"]
                 stdin = self._image_line(plan)
             if grant is not None:            # D750: page_check, a browser outside the sandbox that opens only this call's own folder's pages (no secret in it: inline)
-                fetch = oslayer.IS_WINDOWS and "Write" in grant.tools and "Bash" not in grant.tools      # D768: a builder with no shell to download with; never a call that only reads
-                argv += ["--mcp-config", json.dumps({"mcpServers": {page_tools.SERVER_NAME: self._page_server(grant.cwd, fetch)}}, ensure_ascii=False)]
+                argv += ["--mcp-config", json.dumps({"mcpServers": {page_tools.SERVER_NAME: self._page_server(grant.cwd, grant if grant.commands else None)}}, ensure_ascii=False)]
             elif plan.tools:
                 if not files:
                     files = str(self._private_dir("files"))
@@ -696,7 +702,7 @@ class ClaudeConnector(ModelConnector):
                 # D745, D750: `--safe-mode` also turns off every plugin and MCP server, the library's skills and page_check too, so a tools call runs
                 # without it; the owner's settings, plugins, hooks and CLAUDE.md stay out by `--setting-sources ""` and ISOLATION_ENV, and other MCP
                 # servers by `--strict-mcp-config` (checked on CLI 2.1: only Claude's built-in plugins load; with --safe-mode no MCP server starts)
-                argv += ["--allowedTools", " ".join([page_tools.TOOL] + ([page_tools.FETCH_TOOL] if fetch else []) + list(grant.allow) + (["Skill"] if plugin else [])), "--restricted", "--permission-mode", "dontAsk",
+                argv += ["--allowedTools", " ".join([page_tools.TOOL] + ([page_tools.COMMAND_TOOL] if grant.commands else []) + list(grant.allow) + (["Skill"] if plugin else [])), "--restricted", "--permission-mode", "dontAsk",
                          "--permission-prompts", "none", "--settings",
                          json.dumps(run_tools_settings(grant, self._withheld()), ensure_ascii=False),
                          "--max-budget-usd", format(float(grant.usd), "g")]

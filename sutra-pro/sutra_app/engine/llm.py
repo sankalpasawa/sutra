@@ -75,7 +75,7 @@ from .run_budget import BudgetReached, CallGate, RunBudget
 
 __all__ = [
     "ask", "call_models", "audit_limit", "CallTimeout", "can_read_files", "tools_on", "can_use_tools", "keep_sessions_on", "kept_session", "sandbox_on", "sandbox_status", "sandbox_state", "SandboxState", "grant_sandbox_flags", "sandbox_cmd", "bundled_srt",
-    "sandbox_launch", "take_back", "browser_hint", "sandbox_setup_command", "launch_failure", "real_run_refusal", "REAL_RUN_REFUSAL_MARK", "BYPASS_STATES", "bypass_possible", "sandbox_bypass", "COULD_NOT_START_EXIT", "inside", "TOOLS", "configure", "tagged", "current_tag", "bind_atom", "bound_atom", "env_mock", "step_label", "ScriptedPort",
+    "sandbox_launch", "take_back", "sandbox_setup_command", "launch_failure", "real_run_refusal", "REAL_RUN_REFUSAL_MARK", "BYPASS_STATES", "bypass_possible", "sandbox_bypass", "COULD_NOT_START_EXIT", "inside", "TOOLS", "configure", "tagged", "current_tag", "bind_atom", "bound_atom", "env_mock", "step_label", "ScriptedPort",
     "EmptyReply", "extract_json", "close_json", "extract_html", "partial_html", "LAST_META", "MOCK", "PROVIDER", "MODEL",
     "MOCK_ENV", "TAG_HOOKS", "PROGRESS_HOOKS", "NodeMeter", "NodeCapReached", "meter_hold", "CAP_WORDS", "CAP_STOP", "cap_outcome", "cap_reached", "BudgetReached", "RunBudget", "set_budget",
     "RUN_PASS_NAMES", "RUN_LOADER_NAMES", "run_env", "is_loader_name", "login_homes",
@@ -361,7 +361,10 @@ def node_env(environ: Optional[Mapping[str, str]] = None) -> dict[str, str]:
     return run_env(({"ELECTRON_RUN_AS_NODE": "1"} if env.get("SUTRA_ELECTRON_NODE") else None), env)
 
 
-def sandbox_cmd() -> str:
+ANY_HOST = "--sutra-any-host"      # D768: srt.mjs reads it: a site no rule names is allowed (srt's own question for such a site, answered yes)
+
+
+def sandbox_cmd(*, any_host: bool = False) -> str:
     """The sandbox command J2 launches (D462): J2_SANDBOX_CMD when set (logged as a WARNING every time: the bundled srt is not used), else
     the bundled srt, else `refusal_cmd`. Never "": an empty command would make the install step run unsandboxed (runenv.install). On Windows the
     bundled srt is used only when `srt-win.exe user status` says the sandbox is set up (D571); else the stand-in says what to do."""
@@ -378,7 +381,7 @@ def sandbox_cmd() -> str:
         return shlex.join(refusal_cmd(problem))
     if winsandbox.is_windows() and (why := _windows_problem())[0]:
         return shlex.join(refusal_cmd(*why))
-    return shlex.join(argv)
+    return shlex.join([*argv, ANY_HOST] if any_host else argv)
 
 
 def sandbox_launch(cmd: str, conf: str, run: list[str], extra: Optional[Mapping[str, str]] = None, *, cwd: str, scratch: str) -> winsandbox.Launch:
@@ -398,20 +401,6 @@ def sandbox_launch(cmd: str, conf: str, run: list[str], extra: Optional[Mapping[
     guarded = False if override else winsandbox.profile_guarded(winsandbox.srt_win_exe(SRT_DIR, SRT_PACKAGE))      # D681: srt's own profile grant holds
     return winsandbox.windows_launch(prefix, conf, run, extra, cwd=cwd, scratch=scratch, base_env=run_env() if override else node_env(),
                                      home_guarded=guarded)
-
-
-# the status Edge and Chrome end with (STATUS_BREAKPOINT), as Python, a signed reading and Windows write it
-BROWSER_CRASH = re.compile(r"(?<!\d)(?:2147483651|-2147483645)(?!\d)|0x80000003", re.I)
-# a test that talks to the browser (its debugging port) may see only the line go dead, never the status
-BROWSER_LOST = re.compile(r"ConnectionResetError|ConnectionRefusedError|ConnectionAbortedError|WinError 100(?:54|61|53)\b")
-BROWSER_NAMED = re.compile(r"browser|chrome|chromium|msedge|playwright|selenium|puppeteer", re.I)
-BROWSER_HINT = "If this starts Edge or Chrome: add --no-sandbox when the environment variable SUTRA_SANDBOXED is set. A browser cannot make its own sandbox inside the app's and ends at once."
-
-
-def browser_hint(output: str) -> str:
-    """D768: what a failed test's output means when a browser it started ended at once in the Windows sandbox, or "" (also on every other system)."""
-    text = output or ""
-    return BROWSER_HINT if winsandbox.is_windows() and (BROWSER_CRASH.search(text) or (BROWSER_LOST.search(text) and BROWSER_NAMED.search(text))) else ""
 
 
 def take_back(folders: list[str], scratch: str) -> None:
@@ -980,9 +969,11 @@ def ask(system, user, mock, max_tokens=1500, effort="high", on_progress=None, js
     if tools is not None and not MOCK:      # mock mode ignores tools, as J2's own mock does
         if bad := _tool_problems(tools):
             raise RuntimeError("; ".join(bad))
-        sandbox, ready = grant_sandbox_flags(sandbox_state(), winsandbox.is_windows())      # D571: the Claude CLI has no sandbox on native Windows; D604: and whether it is READY, from the same read
+        state = sandbox_state()
+        sandbox, ready = grant_sandbox_flags(state, winsandbox.is_windows())      # D571: the Claude CLI has no sandbox on native Windows; D604: and whether it is READY, from the same read
         grant = ToolGrant(tools=tuple(tools["tools"]), allow=tuple(tools["allow"]), cwd=os.path.realpath(tools["cwd"]),
                           root=os.path.realpath(tools["root"]), usd=float(tools["usd"]), log_chars=int(tools["log_chars"]),
+                          own_sandbox=winsandbox.is_windows() and state.state == "ready",      # D768
                           extra=tuple(tools.get("extra") or ()), sandbox=sandbox, sandbox_ready=ready,
                           resume=tools.get("resume") or None)      # D753
     images = [p for p in images or [] if p and os.path.exists(p)]

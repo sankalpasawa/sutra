@@ -48,6 +48,7 @@ HTTP_PROXY = f"node_modules/{SRT}/dist/sandbox/http-proxy.js"
 SOCKS_PROXY = f"node_modules/{SRT}/dist/sandbox/socks-proxy.js"
 WFP_UTILS = f"node_modules/{SRT}/dist/sandbox/windows-sandbox-utils.js"
 CLI = f"node_modules/{SRT}/dist/cli.js"
+INDEX = f"node_modules/{SRT}/dist/index.js"
 _NOTE = ("            // Modified by Sutra (patch {id}, D462): destroy only when the upstream did not end cleanly; after a clean end pipe() has already\n"
          "            // called socket.end(), which flushes the queued bytes (anthropics/sandbox-runtime#606).\n")
 # S3 (D462, amended): srt's egress-fence check binds a loopback port outside the WFP permit range, five times at most, closing each port it was given at
@@ -133,6 +134,15 @@ LAUNCHER = ("// Sutra's launcher for the bundled srt (D462). The desktop app run
             "// argument, so this file's own path became srt's first argument: `windows-install` was never matched and srt ran its default\n"
             "// action. Marking the process as a default app makes commander start at argv[2], as on plain node.\n"
             f"{GUARD}\n"
+            "// D768: `--sutra-any-host` answers srt's question about a site no rule names (its documented ask callback) with yes. srt's own refusals come\n"
+            "// first and stay: denied sites, and addresses of this computer, its network and cloud metadata. The flag is Sutra's, so it is taken out here.\n"
+            "const anyHost = process.argv.indexOf('--sutra-any-host');\n"
+            "if (anyHost > 1) {\n"
+            "    process.argv.splice(anyHost, 1);\n"
+            f"    const {{ SandboxManager }} = await import('./{INDEX}');\n"
+            "    const initialize = SandboxManager.initialize;\n"
+            "    SandboxManager.initialize = (config, ask, ...rest) => initialize(config, ask ?? (async () => true), ...rest);\n"
+            "}\n"
             f"await import('./{CLI}');\n")
 NOTICE = (f"This folder is {SRT} {PINS[0][1]} (Apache-2.0, node_modules/{SRT}/LICENSE) as modified by Sutra:\n"
           f"{HTTP_PROXY} (S1), {SOCKS_PROXY} (S2), {WFP_UTILS} (S3); see VENDORED.md.\n"
@@ -269,9 +279,9 @@ def write(dest: Path) -> None:
         p.write_bytes(data)
         p.chmod(mode)
     for name, text in SUTRA_FILES.items():
-        (dest / name).write_text(text, encoding="utf-8")
+        (dest / name).write_text(text, encoding="utf-8", newline="\n")
     size = sum(len(d) for d, _ in files.values()) + sum(len(t.encode()) for t in SUTRA_FILES.values())
-    (dest / VENDORED_MD).write_text(render_vendored_md(rows, dropped, size), encoding="utf-8")
+    (dest / VENDORED_MD).write_text(render_vendored_md(rows, dropped, size), encoding="utf-8", newline="\n")
 
 
 def check(dest: Path) -> list:

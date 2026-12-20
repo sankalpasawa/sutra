@@ -85,7 +85,7 @@ profile folder); later launches with the home deny 5 to 19, without it 3 to 4. T
 | a working folder on a mapped network drive; SMB and WSL traffic; DNS | not exercised. srt-win exits 16 for a mapped drive and the app says "the run folder is on a mapped network drive, which the sandbox cannot start in" as a refusal to start, never a failed test |
 | a program that runs past its time limit | not exercised: the check's launches end by themselves |
 | a PC that several Windows users share | the sandbox account and the profile grant are one per machine; not exercised |
-| builder commands (Bash, Write, Edit) | not fenced on Windows by design (the Claude CLI has no sandbox there); the app says "Builder commands on this PC are not fenced." |
+| builder commands | run in this sandbox since D768 (`run_command`); tests/connectors/test_builder_commands_d768.py starts real ones on a Windows PC whose sandbox is ready. Without a ready sandbox builders run none |
 
 ## When the setup cannot finish: the way forward (0.16.1, D574)
 

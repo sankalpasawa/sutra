@@ -225,7 +225,7 @@ def test_the_docs_table_lists_every_field_the_check_asserts():
 
 def view(**over):
     base = {"schema": "engine-sandbox/1", "platform": "win32", "state": "needs_setup", "reason": winsandbox.WORDS["needs_setup"], "hint": llm.SETUP_HINT,
-            "setup_possible": True, "setup": {"phase": "idle", "sentence": None, "exit": None}, "prompt": "ask", "builder_note": winsandbox.BUILDER_NOTE,
+            "setup_possible": True, "setup": {"phase": "idle", "sentence": None, "exit": None}, "prompt": "ask", "builder_note": winsandbox.builder_note("needs_setup"),
             "bypass": {"available": True, "on": False}}
     return {**base, **over}
 
@@ -237,7 +237,7 @@ def test_the_words_the_job_expects_are_the_words_the_app_says():
     """The job writes the plain sentences out (a change of wording must be made twice): they are the app's."""
     assert ci.WORDS["needs_setup"] == winsandbox.WORDS["needs_setup"] and ci.WORDS["ready"] == winsandbox.WORDS["ready"]
     assert ci.WORDS["done"] == winsandbox.setup_outcome(0).sentence and ci.WORDS["cancelled"] == winsandbox.CANCELLED
-    assert ci.WORDS["builder_note"] == winsandbox.BUILDER_NOTE and ci.WORDS["setup_hint"] == llm.SETUP_HINT
+    assert (ci.WORDS["builder_note"], ci.WORDS["builder_note_ready"]) == (winsandbox.builder_note("needs_setup"), winsandbox.builder_note("ready")) and ci.WORDS["setup_hint"] == llm.SETUP_HINT
     assert ci.WORDS["running"] == "Setting up the sandbox. Windows will ask for permission once; this can take a few minutes."
     assert (ci.SANDBOX_USER, ci.SANDBOX_GROUP) == ("srt-sandbox", "sandbox-runtime-users") and check.SANDBOX_ACCOUNT == ci.SANDBOX_USER
 
@@ -262,7 +262,7 @@ def test_the_owner_s_switch_is_available_while_the_sandbox_is_not_ready_and_neve
     """D574: `bypass` is (available, on): (true, false) before the setup and after an uninstall, (false, false) once ready (a stored yes is removed then)."""
     assert ci.view_problems(view(), **NEEDS, bypass=(True, False)) == []
     assert ci.view_problems(view(bypass={"available": True, "on": True}), **NEEDS, bypass=(True, True)) == []
-    ready = view(state="ready", reason=winsandbox.WORDS["ready"], hint="", setup_possible=False, bypass={"available": False, "on": False})
+    ready = view(state="ready", builder_note=winsandbox.builder_note("ready"), reason=winsandbox.WORDS["ready"], hint="", setup_possible=False, bypass={"available": False, "on": False})
     assert ci.view_problems(ready, state="ready", setup_possible=False, reason=winsandbox.WORDS["ready"], bypass=(False, False)) == []
     assert any("bypass" in x for x in ci.view_problems(view(bypass={"available": True, "on": True}), **NEEDS, bypass=(False, False))), "a switch still on once ready is a problem"
 

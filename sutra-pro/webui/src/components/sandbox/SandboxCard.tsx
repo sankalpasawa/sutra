@@ -5,9 +5,9 @@ import { useSandbox } from '../../hooks/useSandbox'
 import { Dialog } from '../ui/Dialog'
 import './sandbox.css'
 
-/** What the owner is told about builder commands, on a PC where they are not fenced (D571). The first sentence is the server's (`builder_note`). */
+/** What the owner is told about builder commands, on Windows (D571, D768). The first sentence is the server's (`builder_note`): it says whether they run in the sandbox now. */
 export const BUILDER_EXPLAIN =
-  'The sandbox covers real runs, test reruns and package installs. The commands builders run themselves (Bash, Write, Edit) are not fenced on Windows.'
+  'The sandbox covers real runs, test reruns, package installs and the commands builders run. The files builders write go only into their own folder.'
 
 /** The owner's switch "run without the sandbox" (D574): Windows only, and only while the sandbox is on and not ready. Off by default. Turning it on is a question (the dialog below);
  *  turning it off is one click. The server keeps it, and removes it the moment the sandbox is ready (a ready sandbox is always used), so it is asked again if the sandbox breaks later. */

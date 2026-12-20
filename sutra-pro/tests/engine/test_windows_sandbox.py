@@ -728,16 +728,16 @@ def test_the_setup_command_is_the_bundled_srt_s_windows_install_with_the_app_as_
     assert llm.sandbox_setup_command() == "the bundled sandbox runtime is missing at C:\\srt"
 
 
-def test_the_startup_line_on_windows_says_what_is_true_and_that_builder_commands_are_not_fenced(win, monkeypatch):
+def test_the_startup_line_on_windows_says_what_is_true_and_whether_builders_run_commands(win, monkeypatch):
     from sutra_app.connectors import engine_port
-    note = "Builder commands on this PC are not fenced."
+    note = "Builders run no commands on this PC while the sandbox is not ready."
     tools = "Builder tools: off (J2_AGENT_TOOLS=0): J2 builds through its section path. "
     win(True, reason="the sandbox user is not set up on this PC", state=winsandbox.NEEDS_SETUP)
     assert engine_port.builder_tools_line(None, offline=False, agent_tools=False) == (
         tools + f"Sandbox: needs one-time setup on this PC (the sandbox user is not set up on this PC). {note}")
     win()
     assert engine_port.builder_tools_line(None, offline=False, agent_tools=False) == (
-        tools + f"Sandbox: ready (bundled srt 0.0.83 at C:\\srt, node 24.22.1; the sandbox user is set up). {note}")
+        tools + f"Sandbox: ready (bundled srt 0.0.83 at C:\\srt, node 24.22.1; the sandbox user is set up). Builders run their commands in the sandbox too.")
     win(False, reason="srt-win.exe is missing", state=winsandbox.BROKEN)
     assert engine_port.builder_tools_line(None, offline=False, agent_tools=False).endswith(f"Sandbox: broken (srt-win.exe is missing). {note}")
     assert engine_port.builder_tools_line(None, offline=False, agent_tools=False, sandbox=False) == tools + f"Sandbox: off (J2_SANDBOX=0). {note}"

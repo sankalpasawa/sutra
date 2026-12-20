@@ -1531,8 +1531,6 @@ def sandbox_rerun(folder, runner, target, timeout):
             return {"pass": None, "exit": None, "sha256": sha, "not_run": "could_not_start", "evidence": f"the sandbox could not start: {why}"}
         out = ((p.stdout or "") + (p.stderr or ""))[-1500:]
         last = next((x.strip() for x in reversed(out.splitlines()) if x.strip()), "no output")
-        if cmd and p.returncode and (hint := llm.browser_hint((p.stdout or "") + (p.stderr or ""))):      # P259 (D768): the builder reads why
-            out, last = out + "\n" + hint, hint
         where = "in the sandbox" if cmd else "on a copy, without a sandbox"
         return {"pass": p.returncode == 0, "exit": p.returncode, "sha256": sha, "seconds": round(time.time() - t0, 2),
                 "output": out, "evidence": f"{shlex.join(argv)} exited {p.returncode} {where} ({last[:160]})"}

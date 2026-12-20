@@ -261,6 +261,19 @@ def facts(p):
             "installed": p.get("installed") or {}}
 
 
+# D767: pip started so that it writes where each of its threads stands when it has not ended after STALL_SECONDS. One install stood still in the Windows sandbox for its
+# whole time limit with no connection and no output, so nothing said why; now the receipt does.
+STALL_SECONDS = 240
+PIP = ("import faulthandler, runpy, sys; faulthandler.dump_traceback_later(int(sys.argv.pop(1)), file=sys.stderr); "
+       "runpy.run_module('pip', run_name='__main__', alter_sys=True)")
+
+
+def stood_at(text):
+    """D767: the line pip's main thread stood at, out of the dump PIP asks for (the main thread is its last); "" when there is none."""
+    _, found, last = tail(text).rpartition("(most recent call first):")
+    return next((x.strip() for x in last.splitlines() if x.strip()), "") if found else ""
+
+
 def install(p, timeout, sandbox=None, env=None):
     """Make the environment of a plan and install its packages, from PyPI only (the index is named, pip's own settings
     and environment variables are ignored). sandbox: the sandbox runtime's command (J2_SANDBOX=1), which then runs the
@@ -301,7 +314,8 @@ def install(p, timeout, sandbox=None, env=None):
             with os.fdopen(fd, "w", encoding="utf-8") as f:
                 json.dump(settings, f)
             from . import llm      # D571: the launch is llm's: a sidecar and a quoted command line on Windows, the same string as ever elsewhere
-            launch = llm.sandbox_launch(sandbox, conf, cmd, {"TMPDIR": tmp, "TEMP": tmp, "TMP": tmp} if sys.platform.startswith("win") else None,
+            run = [py, "-c", PIP, str(STALL_SECONDS), *cmd[3:]] if sys.platform.startswith("win") else cmd      # D767
+            launch = llm.sandbox_launch(sandbox, conf, run, {"TMPDIR": tmp, "TEMP": tmp, "TMP": tmp} if sys.platform.startswith("win") else None,
                                         cwd=env_dir, scratch=os.path.dirname(env_dir))      # D571
             sidecars += launch.cleanup      # D571
             if launch.refused:      # D571
@@ -338,7 +352,8 @@ def install(p, timeout, sandbox=None, env=None):
         if sandbox:      # D767: stopped, it handed nothing back, and the folder could not be removed
             from . import llm
             llm.take_back([env_dir], os.path.dirname(env_dir))
-        return failed("the install", why=f"ran past {timeout:g}s and was stopped")
+        at = stood_at(e.stderr)      # D767
+        return failed("the install", why=f"ran past {timeout:g}s and was stopped" + (f"; it stood at {at}" if at else ""))
     except OSError as e:
         return failed("the install", why=f"could not start: {e}")
     finally:

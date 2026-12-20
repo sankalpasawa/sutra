@@ -4886,7 +4886,24 @@ P42_D767 = [(
     ' and made_here(rec):      # D767\n', ':\n'), (
     '        if sandbox:      # D767: stopped, it handed nothing back, and the folder could not be removed\n            from . import llm\n'
     '            llm.take_back([env_dir], os.path.dirname(env_dir))\n', ''), (
-    '[base_python(base), "-m", "venv", env_dir]', '[base["python"], "-m", "venv", env_dir]')]
+    '[base_python(base), "-m", "venv", env_dir]', '[base["python"], "-m", "venv", env_dir]'), (
+    '# D767: pip started so that it writes where each of its threads stands when it has not ended after STALL_SECONDS. One install stood still in the Windows sandbox for its\n'
+    '# whole time limit with no connection and no output, so nothing said why; now the receipt does.\n'
+    'STALL_SECONDS = 240\n'
+    'PIP = ("import faulthandler, runpy, sys; faulthandler.dump_traceback_later(int(sys.argv.pop(1)), file=sys.stderr); "\n'
+    '       "runpy.run_module(\'pip\', run_name=\'__main__\', alter_sys=True)")\n'
+    '\n'
+    '\n'
+    'def stood_at(text):\n'
+    '    """D767: the line pip\'s main thread stood at, out of the dump PIP asks for (the main thread is its last); "" when there is none."""\n'
+    '    _, found, last = tail(text).rpartition("(most recent call first):")\n'
+    '    return next((x.strip() for x in last.splitlines() if x.strip()), "") if found else ""\n'
+    '\n'
+    '\n', ''), (
+    '            run = [py, "-c", PIP, str(STALL_SECONDS), *cmd[3:]] if sys.platform.startswith("win") else cmd      # D767\n', ''), (
+    'llm.sandbox_launch(sandbox, conf, run, {', 'llm.sandbox_launch(sandbox, conf, cmd, {'), (
+    '        at = stood_at(e.stderr)      # D767\n', ''), (
+    ' + (f"; it stood at {at}" if at else ""))', ')')]
 
 # D636's differences from J2's j2_runenv.py: each (what ours has, what J2 has)
 P42_D636 = [(
