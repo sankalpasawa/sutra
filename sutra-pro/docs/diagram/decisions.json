@@ -3580,5 +3580,10 @@
   "id": "D769",
   "label": "A blocked builder's packages are installed before its checks (D769)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D770",
+  "label": "A row can correct its template's checks (D770)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

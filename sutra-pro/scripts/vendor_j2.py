@@ -17039,6 +17039,69 @@ P260_EDITS = (      # D769: a blocked builder's packages are installed before it
 )
 # END P260_EDITS
 
+# BEGIN P261_EDITS
+P261_EDITS = (      # D770: a row that corrects its template's checks is checked against the correction, not against the first plan
+    Over('P261', 'j2.py', r'''            faults = wf_template.lint({**t, "files": files}, src, done_when)
+            if faults:
+                warn(faults[0])
+''', r'''            files, taken = self._row_shapes(wf, fw, t, files, src, done_when)      # P261 (D770): the row's own file-shape checks, when it corrects the plan's
+            faults = wf_template.lint({**t, "files": files}, src, done_when)
+            if faults:
+                warn(faults[0])
+''', supersedes=('P152',)),
+    Over('P261', 'j2.py', r'''                own = [e for e in own if self._tpl_key(e["path"], fw) not in took]
+''', r'''                own = [e for e in own if self._tpl_key(e["path"], fw) not in took - taken]      # P261 (D770)
+''', supersedes=('P152',)),
+    Over('P261', 'j2.py', r'''    def _brief_template(self, w):
+''', r'''    def _row_shapes(self, wf, fw, t, files, src, done_when):
+        """P261 (D770): (the template's files, the keys of the files the row corrects). The plan's template is found by the workflow's name, so
+        a workflow that replaced another got the checks of the first plan again, also when its own steps said otherwise (a file name Identity had ruled on), and
+        nobody could change them: a right build failed. A row that carries file-shape checks of its own for a templated file gives that file's rules: they
+        take the place of the plan's and leave the atom, where the template's checks are put afterwards. The same lint holds them, so a correction can't
+        leave a rule's field unchecked; one that fails it changes nothing, with a warning that says why."""
+        mine = {}
+        for a in wf.get("atoms") or []:
+            for c in (a.get("verification") or []) if isinstance(a, dict) else []:
+                if isinstance(c, dict) and c.get("type") == "file-shape" and isinstance(c.get("target"), str):
+                    mine.setdefault(self._tpl_key(c["target"], fw), []).append(c)
+        keys = {self._tpl_key(e["path"], fw) for e in files if isinstance(e, dict) and isinstance(e.get("path"), str)} & set(mine)
+        if not keys:
+            return files, set()
+        new = [{**e, "format": mine[k][0].get("format"), "rules": [c.get("rule") for c in mine[k]]}
+               if isinstance(e, dict) and (k := self._tpl_key(e.get("path"), fw)) in keys else e for e in files]
+        faults = ["its file-shape checks of one file name more than one format"] if any(len({c.get("format") for c in mine[k]}) > 1 for k in keys) \
+            else wf_template.lint({**t, "files": new}, src, done_when)
+        if faults:
+            self.post("system", f"Warning: {wf['id']}'s own file-shape checks don't replace its template's: {faults[0]}", warning=True)
+            return files, set()
+        gone = {id(c) for k in keys for c in mine[k]}
+        for a in wf["atoms"]:
+            if isinstance(a, dict) and isinstance(a.get("verification"), list):
+                a["verification"] = [c for c in a["verification"] if id(c) not in gone]
+        return new, keys
+
+    def _brief_template(self, w):
+''', supersedes=('P152',)),
+    Over('P261', 'j2.py', r'''            self.ATOM_RULES += REAL_RUN_FORM_RULE
+''', r'''            self.ATOM_RULES += REAL_RUN_FORM_RULE
+        if wf_template.on():      # P261 (D770): how a row corrects the checks its template gives it
+            self.ATOM_RULES += TEMPLATE_ROW_RULE
+''', supersedes=('P156',)),
+    Over('P261', 'j2.py', r'''SHELL_NAMES = ("sh", "bash", "zsh", "dash")      # P156 (D633)
+''', r'''TEMPLATE_ROW_RULE = ('\nTEMPLATE CHECKS: code adds the plan\'s template of a workflow to its checks by the workflow\'s name, also when you '
+                     'propose it again or replace it; they are the file-shape checks with a "tpl" label. When your row tells the builder '
+                     'something those checks contradict (another file name, another exact text), correct them in the row: put every file-shape '
+                     'check of that file in verification, {"text", "type": "file-shape", "target": the file, "format", "rule": the whole rule '
+                     'with its "from"}, changed where the decision changed and copied where it did not. They then are the checks of that file. '
+                     'Each "from" must still have a rule: a correction never drops one. The exact text a file must hold belongs in a file-shape '
+                     'check, not in facts-present.')      # P261 (D770)
+
+
+SHELL_NAMES = ("sh", "bash", "zsh", "dash")      # P156 (D633)
+''', supersedes=('P156',)),
+)
+# END P261_EDITS
+
 TEMPLATE_EDITS = (      # D628: Adaptation writes a template for every workflow; code lints it and the judge asks TP1 and TP2 (P152)
     Over("P152", "j2_realization.py", r'''from . import j2_types
 from . import llm
@@ -17764,7 +17827,7 @@ P196_EDITS = (      # D683: "opened this run" cannot run when the builders were 
 # END P196_EDITS
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS + P238_EDITS + P239_EDITS + P240_EDITS + P241_EDITS + P242_EDITS + P243_EDITS + P244_EDITS + P245_EDITS + P246_EDITS + P247_EDITS + P248_EDITS + P249_EDITS + P250_EDITS + P251_EDITS + P252_EDITS + P253_EDITS + P254_EDITS + P255_EDITS + P256_EDITS + P257_EDITS + P258_EDITS + P259_EDITS + P260_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS + P238_EDITS + P239_EDITS + P240_EDITS + P241_EDITS + P242_EDITS + P243_EDITS + P244_EDITS + P245_EDITS + P246_EDITS + P247_EDITS + P248_EDITS + P249_EDITS + P250_EDITS + P251_EDITS + P252_EDITS + P253_EDITS + P254_EDITS + P255_EDITS + P256_EDITS + P257_EDITS + P258_EDITS + P259_EDITS + P260_EDITS + P261_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
     "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",
@@ -17812,6 +17875,7 @@ PATCH_NOTES = {
     "P258": "(D766) In the change run after pulse-slack-28, the judge held a proposal back for its inputs: it did not say whether item 7's due-date fallback stays. That is a choice, not a file, but P63 told Adaptation to first propose a workflow that makes a file, a key, a flag or a config entry, and code refused any return without a new dependency even when the judge passed it. The advice now names an assumption or a question to Identity for a fact or a choice, and a row the judge now passes is not held back.",
     "P259": "(D767; no model prompt changes; Windows only) a test rerun or a real run stopped at its time limit could not hand back what it had made private (a folder of mode 0700 belongs to the sandbox account), so its copy stayed in the run folder and nobody could remove it: `llm.take_back` hands it back with one more launch before the copy is removed.",
     "P260": "(D769; prompt-changing per D249: the agent form's atom rules) a builder that answers blocked while attempts are left had its checks run without its packages installed, so a test that needs one failed on every attempt and the builder's reason became true: its requirements.txt is installed first, as for any other attempt. The atom rules say that on Windows a rerun test may start an installed Edge or Chrome (D768).",
+    "P261": "(D770; prompt-changing per D249, only while J2_WORKFLOW_TEMPLATES=1) a workflow that replaces another gets the file-shape checks of the plan's template by its name, also when its own row says otherwise, and no agent could change them, so a right build failed them. A row that carries its own file-shape checks for a templated file now gives that file's rules, held by the same lint; Adaptation's atom rules say so.",
     "P257": "(D765) pulse-slack-28 asked the Requester's yes to send with `python3 pulse_lite.py`, whose script said it sends nothing without --send; the dry run (the same command plus --dry-run) said it would send 2 messages, and the real run sent none. Audit's reading of a dry run now sees the start of the script the command runs, and ONLY_THE_SEND holds only when the command sends as it stands.",
     "P256": "(D763) The plan judge can pass a workflow and still name what it lacks (P62 posts it as a warning, and Audit reads it), but its builder never saw it: in pulse-slack-28 the judge said the planned tags were status tags where the brief asks for a topic tag, and the build went ahead. The builder's brief now carries plan_gaps_to_close.",
     "P253": "(D760) A send waiting on its yes ended unasked when the Requester chose to finish as is (pulse-slack-27: 'finish with the send going ahead' sent nothing). Identity's reading of the answer now says whether it asks for that send (send: true); only then code asks the send question, with its preview, and runs it on a yes before the end. A plain finish sends nothing.",

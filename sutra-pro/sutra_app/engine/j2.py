@@ -3317,6 +3317,15 @@ AFTER_REAL_RUN_RULE = ('\nAFTER THE REAL RUN: a workflow that needs what a real 
                        'output does not say it.')      # P153 (D630)
 
 
+TEMPLATE_ROW_RULE = ('\nTEMPLATE CHECKS: code adds the plan\'s template of a workflow to its checks by the workflow\'s name, also when you '
+                     'propose it again or replace it; they are the file-shape checks with a "tpl" label. When your row tells the builder '
+                     'something those checks contradict (another file name, another exact text), correct them in the row: put every file-shape '
+                     'check of that file in verification, {"text", "type": "file-shape", "target": the file, "format", "rule": the whole rule '
+                     'with its "from"}, changed where the decision changed and copied where it did not. They then are the checks of that file. '
+                     'Each "from" must still have a rule: a correction never drops one. The exact text a file must hold belongs in a file-shape '
+                     'check, not in facts-present.')      # P261 (D770)
+
+
 SHELL_NAMES = ("sh", "bash", "zsh", "dash")      # P156 (D633)
 
 
@@ -5004,6 +5013,8 @@ class J2Run:
             self.ATOM_RULES += AFTER_REAL_RUN_RULE
         if llm.tools_on() and self.out.get("tools") and self.out.get("test_runner"):      # P156 (D633): where a real run can be planned
             self.ATOM_RULES += REAL_RUN_FORM_RULE
+        if wf_template.on():      # P261 (D770): how a row corrects the checks its template gives it
+            self.ATOM_RULES += TEMPLATE_ROW_RULE
 
     def _begin_cycle(self, advance=True):
         if advance:
@@ -12397,6 +12408,7 @@ class J2Run:
             for e in t.get("files") if isinstance(t.get("files"), list) else []:
                 k = self._tpl_key(e.get("path"), fw) if isinstance(e, dict) else None
                 files.append(e if k is None else {**e, "path": need.get(k) or wf_template.norm_path(e["path"], "" if fw else self._out_rel())})
+            files, taken = self._row_shapes(wf, fw, t, files, src, done_when)      # P261 (D770): the row's own file-shape checks, when it corrects the plan's
             faults = wf_template.lint({**t, "files": files}, src, done_when)
             if faults:
                 warn(faults[0])
@@ -12411,7 +12423,7 @@ class J2Run:
                     warn("none of its files is one of its outputs")
             if own and named:      # found through the planned name (a fix, a revision): a templated path keeps its newest record
                 took = {self._tpl_key(p, fw) for p in recs}
-                own = [e for e in own if self._tpl_key(e["path"], fw) not in took]
+                own = [e for e in own if self._tpl_key(e["path"], fw) not in took - taken]      # P261 (D770)
         label = f"{wid} template v1"
         checks = wf_template.compile_checks({**t, "files": own}, label) if own else []
         have = {self._tpl_key(e["path"], fw) for e in own}
@@ -12434,6 +12446,33 @@ class J2Run:
                 wf["how"]["template"] = label
         elif checks and isinstance(wf.get("how"), dict):      # checked only against another workflow's template (a fix, a revision)
             wf["how"]["template"] = checks[0]["tpl"]
+
+    def _row_shapes(self, wf, fw, t, files, src, done_when):
+        """P261 (D770): (the template's files, the keys of the files the row corrects). The plan's template is found by the workflow's name, so
+        a workflow that replaced another got the checks of the first plan again, also when its own steps said otherwise (a file name Identity had ruled on), and
+        nobody could change them: a right build failed. A row that carries file-shape checks of its own for a templated file gives that file's rules: they
+        take the place of the plan's and leave the atom, where the template's checks are put afterwards. The same lint holds them, so a correction can't
+        leave a rule's field unchecked; one that fails it changes nothing, with a warning that says why."""
+        mine = {}
+        for a in wf.get("atoms") or []:
+            for c in (a.get("verification") or []) if isinstance(a, dict) else []:
+                if isinstance(c, dict) and c.get("type") == "file-shape" and isinstance(c.get("target"), str):
+                    mine.setdefault(self._tpl_key(c["target"], fw), []).append(c)
+        keys = {self._tpl_key(e["path"], fw) for e in files if isinstance(e, dict) and isinstance(e.get("path"), str)} & set(mine)
+        if not keys:
+            return files, set()
+        new = [{**e, "format": mine[k][0].get("format"), "rules": [c.get("rule") for c in mine[k]]}
+               if isinstance(e, dict) and (k := self._tpl_key(e.get("path"), fw)) in keys else e for e in files]
+        faults = ["its file-shape checks of one file name more than one format"] if any(len({c.get("format") for c in mine[k]}) > 1 for k in keys) \
+            else wf_template.lint({**t, "files": new}, src, done_when)
+        if faults:
+            self.post("system", f"Warning: {wf['id']}'s own file-shape checks don't replace its template's: {faults[0]}", warning=True)
+            return files, set()
+        gone = {id(c) for k in keys for c in mine[k]}
+        for a in wf["atoms"]:
+            if isinstance(a, dict) and isinstance(a.get("verification"), list):
+                a["verification"] = [c for c in a["verification"] if id(c) not in gone]
+        return new, keys
 
     def _brief_template(self, w):
         """P152 (D628): what a builder's brief carries of its templates, rebuilt from its own file-shape checks so the brief and

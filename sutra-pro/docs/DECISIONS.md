@@ -5745,3 +5745,14 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Also: the agent form's atom rules said that a rerun test cannot start a browser (D677). Since D768 that is not so on Windows, and in j2-20261220-132504-2734 the planner and Audit planned around it; the rule now names the system.
 - Tests: tests/engine/test_builder_retry_sut77.py (two cases).
 - Diagram: band DEPARTMENT RUNTIME; label "A blocked builder's packages are installed before its checks (D769)".
+
+## D770 — A row that corrects its template's checks is checked against the correction (P261; amends D628)
+- Date: 2026-12-20
+- Sources: the beta run j2-20261220-132436-30c4 (one page with two bundled fonts), stopped at $5.20 with a right page that failed its checks. The owner, the same day: "Keep testing and fixing till all issues are resolved", "we dont want any kind of temporary workaround".
+- Problem: the plan named the files `Geist-Variable.woff2`; Identity then ruled `Geist.woff2`. Adaptation replaced the workflow twice with the right names, and each time code attached the first plan's template again, because it finds the template by the workflow's name. The checks then asked for the old names. Adaptation, Coordination, Audit and Identity all said the checks were wrong, and none of them could change them.
+- Decided: a proposed row may carry file-shape checks of its own for a templated file. They are that file's rules instead of the plan's, for this workflow, its brief and every later fix of the file. The lint that holds a planned template holds them: every field the plan's rules named must still have a rule, so a correction changes a check and never drops one. A correction that fails the lint changes nothing and a warning says why.
+  Adaptation's atom rules say so, only while J2_WORKFLOW_TEMPLATES is on (prompt change per D249; no golden scenario sets the switch).
+- Why there: Adaptation wrote the template, sees its rules as checks on the registered workflow, and writes the row that departs from the plan, so it alone knows what the new file holds. The row already had a place for checks; it needed no new key.
+- Rejected: leaving the template out of a workflow that replaces another (the inside of its files would go unchecked, which is the gap D628 closed); letting code guess which rules a ruling made wrong (it would have to read the meaning of the ruling); letting Identity delete checks (a check could vanish with nothing in its place).
+- Tests: tests/engine/test_wf_template_engine.py (the correction is used once, a dropped field is refused, a fix found by its planned name), tests/engine/test_agent_docs.py (the rule is there only with the switch).
+- Diagram: band DEPARTMENT RUNTIME; label "A row can correct its template's checks (D770)".

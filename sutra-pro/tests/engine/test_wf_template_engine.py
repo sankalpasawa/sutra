@@ -761,3 +761,56 @@ def test_p196_builders_offered_no_webfetch_make_opened_this_run_could_not_run(j2
     run.call_log.append({"fn": "W-2", "tools": {"offered": ["Read", "WebFetch"], "calls": [
         {"name": "WebFetch", "input": {"url": "https://docs.slack.dev/a"}, "ok": True}]}})
     assert run._fetched_urls() == {"https://docs.slack.dev/a"}, "a builder that was given WebFetch: the run's own fetches, as before"
+
+
+# ---- D770 (P261): a row that corrects its template's checks -----------------------------------------------------------------------------
+
+def corrected(run, wf, row, change):
+    """The file-shape checks W-1's template gives, as Adaptation sees them on the registered workflow, each passed through `change` (None: left out), on a fresh W-1."""
+    from sutra_app.engine import wf_template
+    seen = [c2 for c in wf_template.compile_checks(row["template"], "W-9 template v1") if (c2 := change(copy.deepcopy(c))) is not None]
+    wf["atoms"][0]["verification"] += seen
+    return seen
+
+
+def test_a_row_that_corrects_its_templates_checks_is_checked_against_the_correction(j2, tmp_path, on):
+    """Run j2-20261220-132436-30c4: the page's replacement, with the file names Identity had ruled on, got the first plan's names back as checks, twice, and a right page failed."""
+    run, wf, row = general_run_with_w1(j2, tmp_path)
+
+    def change(c):
+        if c["rule"]["rule"] == "heading":
+            c["rule"]["text"] = "Another heading"
+        if "within" in c["rule"]:
+            c["rule"]["within"] = "Another heading"
+        return c
+    seen = corrected(run, wf, row, change)
+    assert any(c["rule"].get("text") == "Another heading" for c in seen)
+    run._attach_template(wf, row)
+    shape = shape_checks(wf)
+    assert [c["rule"] for c in shape] == [c["rule"] for c in seen], "the row's rules, once, and none of the plan's"
+    assert {c["tpl"] for c in shape} == {"W-1 template v1"} and not any(m.get("warning") for m in run.chat)
+    rec = json.loads((Path(run.dir) / "workflow_templates" / "W-1.json").read_text(encoding="utf-8"))
+    assert rec["template"]["files"][0]["rules"] == [c["rule"] for c in seen], "what a later fix and the builder's brief read"
+    assert [c["type"] for c in wf["atoms"][0]["verification"][:1]] == ["file-exists"], "its other checks stay"
+
+
+def test_a_correction_that_drops_a_field_changes_nothing_and_says_why(j2, tmp_path, on):
+    run, wf, row = general_run_with_w1(j2, tmp_path)
+    corrected(run, wf, row, lambda c: None if c["rule"]["from"] == "done_test" else c)
+    run._attach_template(wf, row)
+    plan = row["template"]["files"][0]["rules"]
+    assert [c["rule"] for c in shape_checks(wf) if c["tpl"] == "W-1 template v1"] == plan
+    assert any("own file-shape checks don't replace" in m["text"] and "done_test" in m["text"] for m in run.chat if m.get("warning"))
+
+
+def test_a_correction_wins_over_the_newest_record_when_the_workflow_is_a_fix_of_a_planned_one(j2, tmp_path, on):
+    run, wf, row = general_run_with_w1(j2, tmp_path)
+    run._attach_template(wf, row)
+    fix = {**copy.deepcopy(wf), "id": "W-5", "name": row["name"] + "-v2", "atoms": [plain_atom("W-5.a1")]}
+    run._plan_name = lambda name: row["name"]
+
+    def change(c):
+        return {**c, "rule": {**c["rule"], **({"text": "Newer"} if c["rule"]["rule"] == "heading" else {}), **({"within": "Newer"} if "within" in c["rule"] else {})}}
+    seen = corrected(run, fix, row, change)
+    run._attach_template(fix, {})
+    assert [c["rule"] for c in shape_checks(fix)] == [c["rule"] for c in seen] and {c["tpl"] for c in shape_checks(fix)} == {"W-5 template v1"}
