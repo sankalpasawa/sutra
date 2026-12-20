@@ -415,7 +415,7 @@ _PASSED: set[str] = set()
 def let_pass(folders: Iterable[str], home: Optional[str] = None) -> list[str]:
     """D768: every folder between the profile folder and one of `folders` may be passed by the sandbox account: it can ask what the folder is (its attributes), not list it nor read
     anything in it. A run's folders are private all the way down, and a program that looks at the folders above its own, as git does to make one and PowerShell does to start
-    in one, was refused: `git clone` ended "unable to create directory", and PowerShell started in C:\\. Each is changed once; the rights are of that folder alone, not inherited."""
+    in one, was refused: `git clone` ended "unable to create directory", and PowerShell started in C:\\. Each is changed once by a process, and keeps the right; it is of that folder alone, not inherited."""
     own, passed = os.path.normcase(os.path.realpath(home or os.path.expanduser("~"))), []
     for folder in folders:
         parent = os.path.dirname(os.path.realpath(str(folder)))

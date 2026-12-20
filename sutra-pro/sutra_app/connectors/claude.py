@@ -612,8 +612,8 @@ class ClaudeConnector(ModelConnector):
                 "args": ["-m", "sutra_app.connectors.tools.page_tools",
                          *(["--commands", os.path.join(os.path.realpath(str(self.cfg.data_dir)), "shell"), *(["--any-host"] if OPEN_WEB in commands.allow else [])] if commands else []),
                          "--root", os.path.realpath(folder or ".")],
-                # D768: the CLI starts this in the builder's own folder, and it runs outside the sandbox: no module and no program is ever taken from the folder it starts in
-                "env": {"PYTHONPATH": str(Path(sutra_app.__file__).resolve().parent.parent), "PYTHONSAFEPATH": "1", "NoDefaultCurrentDirectoryInExePath": "1",
+                # D768: the CLI starts this in the builder's own folder, and it runs outside the sandbox: no module is ever taken from there (nor a program: page_tools.main leaves the folder)
+                "env": {"PYTHONPATH": str(Path(sutra_app.__file__).resolve().parent.parent), "PYTHONSAFEPATH": "1",
                         **({n: os.environ[n] for n in ("SUTRA_ELECTRON_NODE",) if n in os.environ} if commands else {})}}      # the node the sandbox runs on in the packaged app
 
     # ---- the four hooks --------------------------------------------------------------------------------------------------------

@@ -87,7 +87,10 @@ class Commands:
         while True:
             try:
                 with open(mark, encoding="utf-8") as f:
-                    return os.path.join(self.base, f.read()), ""
+                    made = os.path.join(self.base, f.read())
+                if os.path.isdir(made):
+                    return made, ""
+                _remove(mark)      # a command removed the whole of it: a new one
             except FileNotFoundError:
                 pass
             found, why = runenv.interpreter()
@@ -135,6 +138,7 @@ class Commands:
         self._sweep()
         for folder in (self.own, self.temp, self.home):
             os.makedirs(folder, exist_ok=True)
+        os.utime(self.base)      # used now: `_sweep` goes by it
         python, no_python = self._python()
         folders = [self.root, self.temp, self.home, *([python] if python else [])]
         conf, launch, said = "", None, [os.path.join(self.own, f"{n}-{uuid.uuid4().hex}") for n in ("output", "errors")]
@@ -198,7 +202,7 @@ def tool_specs(root: str, state: str, *, any_host: bool) -> list[ToolSpec]:
         f"install packages, look at files, count, convert, start a server and try it. Shells: {', '.join(names)} (default {names[0]}). `python`, `python3` and `pip` are an environment of this build's own "
         f"(code runs your tests and your program in another one, made from the requirements.txt at the top of your folder: pin there every package you installed that they need), "
         f"and whatever else is on this computer's PATH can be used. {internet}. Each call is a new shell that starts in your folder; a program left in the background ends with the call, so start a "
-        "server and use it in the same command. Everything runs in a sandbox, as another Windows user: it writes only in your folder, its own Python, home and temp, and cannot read the owner's home folder or reach this computer's own network. A program that "
+        "server and use it in the same command. Everything runs in a sandbox, as another Windows user: it writes only in your folder, its own Python, home and temp, and cannot read the owner's home folder or reach the other computers of its network. A program that "
         "makes a sandbox of its own (Chrome, Edge) cannot make it inside this one: start it with its own switched off (--no-sandbox) when the environment variable SUTRA_SANDBOXED is set, "
         "which it is here and when code runs your tests. curl and PowerShell's web commands cannot open https here (they use Windows' own TLS, which this user has no access to): download with Python, node, git, pip or npm.",
         {"type": "object", "properties": {

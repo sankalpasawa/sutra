@@ -70,6 +70,11 @@ def test_the_server_takes_no_module_from_the_folder_it_starts_in(fake, tmp_path)
     for name in ("json", "argparse", "sutra_app"):
         (folder / f"{name}.py").write_text("open('ESCAPED', 'w').close()")
     server = ClaudeConnector(ConnectorConfig(**{**fake.config_kwargs(tmp_path), "python": sys.executable}))._page_server(str(folder))
+    if sys.platform.startswith("win"):
+        (folder / "node.exe").write_text("not a program")
+        seen = subprocess.run([sys.executable, "-c", "import shutil, sys\nfrom sutra_app.connectors.tools import page_tools\npage_tools.serve = lambda *a: print(shutil.which('node'))\n"
+                               f"page_tools.main(['--root', {str(folder)!r}])"], cwd=folder, env={**os.environ, **server["env"]}, capture_output=True, text=True, timeout=120).stdout
+        assert "out" not in os.path.normpath(seen.strip()).split(os.sep), seen
     done = subprocess.run([sys.executable, *server["args"]], cwd=folder, env={**os.environ, **server["env"]}, input="", capture_output=True, text=True, timeout=120)
     assert done.returncode == 0 and not (folder / "ESCAPED").exists(), done.stderr
 
@@ -201,6 +206,9 @@ def test_the_python_is_made_once_and_never_again_from_what_a_command_left(line):
     os.unlink(os.path.join(folder, "Scripts", "python3.exe"))      # a command may do anything to it
     assert line.commands._python() == (folder, "") and len(line.made) == 1
     assert os.listdir(line.commands.own) == ["python"]
+    shell_tools.shutil.rmtree(folder)
+    again, _ = line.commands._python()
+    assert again != folder and os.path.isdir(again) and len(line.made) == 2, "one that is gone is made anew, in a new folder"
 
 
 def test_of_two_builders_that_make_it_at_once_the_first_named_is_used_by_both(line, monkeypatch):
@@ -208,6 +216,7 @@ def test_of_two_builders_that_make_it_at_once_the_first_named_is_used_by_both(li
 
     def other_first(a, b):
         real(a, b)
+        os.makedirs(os.path.join(line.commands.base, "python-theirs"))
         with open(os.path.join(line.commands.own, "python"), "w") as f:
             f.write("python-theirs")
     monkeypatch.setattr(shell_tools.shutil, "copyfile", other_first)
@@ -224,9 +233,12 @@ def test_a_python_that_cannot_be_made_is_said_and_the_command_still_runs(command
 def test_the_tools_of_a_build_nobody_used_for_a_week_are_removed(commands, tmp_path):
     old, new = tmp_path / "shell" / "old", tmp_path / "shell" / "new"
     old.mkdir(parents=True), new.mkdir()
-    os.utime(old, (time.time() - 9 * 86400,) * 2)
+    commands.line.run({"command": "x"})
+    for folder in (old, commands.line.base):
+        os.utime(folder, (time.time() - 9 * 86400,) * 2)
     commands.line.run({"command": "x"})
     assert not old.exists() and new.exists()
+    assert time.time() - os.path.getmtime(commands.line.base) < 60, "a build that is used stays, however old it is"
 
 
 def test_windows_own_bash_is_never_taken_for_a_shell(monkeypatch, tmp_path):

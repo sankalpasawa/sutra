@@ -80,6 +80,9 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--commands", metavar="STATE", help="also offer run_command, a command line in the app's Windows sandbox; STATE is the folder for its own files (D768)")
     parser.add_argument("--any-host", action="store_true", help="its commands may reach any site on the internet")
     args = parser.parse_args(argv)
+    args.root = os.path.realpath(args.root)
+    if sys.platform.startswith("win"):      # D768: Windows looks for a program by name in the current folder first, and the CLI starts this in the builder's own
+        os.chdir(os.environ.get("SystemRoot") or r"C:\Windows")
     serve(McpServer(tool_specs(args.root) + (shell_tools.tool_specs(args.root, args.commands, any_host=args.any_host) if args.commands else [])), sys.stdin, sys.stdout)
     return 0
 
