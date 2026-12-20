@@ -193,6 +193,7 @@ Impact: H = blocks a live Pulse, M = wastes budget or misleads, L = minor. Effor
 | R-118 | **Fixed on branch 100x/windows-sandbox-python (D776), 2026-12-20.** Found 2026-12-20 in beta run j2-20261220-165929-1dc4: "Continue from where it stopped" of an app or a tool started at version 0, so code's checks read an empty page and finished items could not pass. |
 | R-119 | **Fixed on branch 100x/windows-sandbox-python (D777, P266), 2026-12-20.** Found 2026-12-20 with a small program, and before that in beta runs j2-20261201-023933-7369 and j2-20261201-050819-3795: a real run of `python -m package` ended "No module named ...". |
 | R-120 | **Fixed on branch 100x/windows-sandbox-python (D778, P267), 2026-12-21.** Found 2026-12-21 in beta run j2-20261220-182003-ee34: a finished agent was sent back because its start file imports its own package, which the engine wanted from PyPI. |
+| R-121 | **Fixed on branch 100x/windows-sandbox-python (D779, P268), 2026-12-21.** Found 2026-12-21 in beta run j2-20261220-182003-ee34: a finished agent closed with two items "not built", a mark an early builder had left before another part wrote their tests. |
 
 How the four problems seen first in run 8948 map: issue 1 (the judge) is R-8; issue 2 (the folder, the refusal sent to the wrong agent) is R-2 and R-9; issue 3 (budget) is R-10 and R-11; issue 4 (the secret guard) is R-5.
 

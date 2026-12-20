@@ -5837,3 +5837,12 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Rejected: putting the built folder on the path of every script (a script that only works that way would fail when the owner starts it).
 - Tests: tests/engine/test_engine_patches.py (test_p267_*).
 - Diagram: band DEPARTMENT RUNTIME; label "The build's own package is no download (D778)".
+
+## D779 — "Not built" ends when a later version passed the item (P268; amends D433)
+- Date: 2026-12-21
+- Sources: beta run j2-20261220-182003-ee34, a small agent whose 66 tests, audit and real run all passed, closed as "Done with open items: not every done-when item is built".
+- Problem: the plan gave two items to the workflow that writes the code and their tests to another. The first builder said truly "not built: its test is not one of my outputs and does not exist yet". The tests were written four versions later, code ran them and they passed, and Audit passed both items; nothing ended the builder's mark, because only a later builder that owns the item could.
+- Decided: the mark speaks of the version that builder left. It ends when the latest audit read a later version and passed the item, which it does only when code's own check of the item passed too (D433). "Blocked" waits for a fact from the Requester and stays, and so does a mark with no later version.
+- Rejected: asking the builder again (a call for something code knows); refusing a plan that gives an item and its test to two workflows (it is a sound way to split work).
+- Tests: tests/engine/test_engine_patches.py (test_p268_*, and test_p30_* as they were).
+- Diagram: band DEPARTMENT RUNTIME; label "Not built ends when a later version passed (D779)".

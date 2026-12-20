@@ -2750,6 +2750,20 @@ def test_p30_done_only_when_every_item_is_built_and_passes(site_run):
     assert run._open_items() == []
 
 
+# mutation: leave out the version, or let "blocked" end too -> red
+@pytest.mark.parametrize("status, left, audited, passed, open_", [
+    ("not_built", 3, 12, True, False), ("not_built", 12, 12, True, True), ("not_built", None, 12, True, True), ("not_built", 3, 12, False, True), ("blocked", 3, 12, True, True)])
+def test_p268_not_built_ends_when_a_later_version_passed_the_item(site_run, status, left, audited, passed, open_):
+    """Run j2-20261220-182003-ee34: two items' tests were another workflow's to write; they were written and passed, Audit passed both items, and the run still closed with them open."""
+    run = site_run
+    morning_goal(run)
+    run.workflows = [{"id": "W-2", "name": "Fetch", "status": "done", "covers_text": list(MORNING), "cycle": 1, **({"version": left} if left else {})}]
+    run._store_item_status(run.workflows[0], {"item_status": [{"item": i, "status": status if i == 1 else "built", "reason": "its test is another's" if i == 1 else ""} for i in (1, 2, 3)]})
+    run.audits = [{"version": audited, "results": [{**r, "pass": passed or r["item"] != 1} for r in passing_rows(MORNING)]}]
+    assert any("done-when item 1" in x for x in run._open_items()) is open_
+    assert not any("done-when item 2" in x for x in run._open_items())
+
+
 def test_p30_a_charter_without_item_checks_behaves_as_before(site_run):
     run = site_run
     morning_goal(run, checks=False)
