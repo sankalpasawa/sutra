@@ -2,13 +2,13 @@
 """Vendor srt (`@anthropic-ai/sandbox-runtime`) and its runtime dependencies into `sutra_app/vendor/srt/` (D462).
 
     scripts/py scripts/vendor_srt.py            # download the pinned tarballs (registry.npmjs.org), verify, patch, write
-    scripts/py scripts/vendor_srt.py --check    # offline: the tree is exactly upstream plus S1, S2 and S3 (exit 1 otherwise)
+    scripts/py scripts/vendor_srt.py --check    # offline: the tree is exactly upstream plus S1 to S4 (exit 1 otherwise)
 
 Write mode downloads the five pinned tarballs, refuses one whose sha512 differs from its pin, extracts regular files only
-(no links, no absolute or `..` paths; paths with a `.`-component are dropped and listed), applies the numbered patches S1, S2
-and S3 as anchored exact-text edits (vendor_j2's `Edit` and `apply_edits`: an anchor that is not there the required number of
+(no links, no absolute or `..` paths; paths with a `.`-component are dropped and listed), applies the numbered patches S1 to
+S4 as anchored exact-text edits (vendor_j2's `Edit` and `apply_edits`: an anchor that is not there the required number of
 times stops the run), and writes the tree, `srt.mjs`, `NOTICE` and `VENDORED.md` (pins, patches, the sha256 of every file
-upstream and vendored). `--check` re-hashes every file, undoes S1, S2 and S3 on the patched files and compares with the recorded
+upstream and vendored). `--check` re-hashes every file, undoes S1 to S4 on the patched files and compares with the recorded
 upstream sha256, and reports missing and extra files. Standard library only.
 """
 import argparse
@@ -114,17 +114,28 @@ S3_NEW = """        const [lo, hi] = opts.proxyPortRange ?? DEFAULT_WINDOWS_PROX
                 `${attempts} attempts (given ports ${given.join(',')})`);
         }
 """
+# S4 (D774): the desktop app runs srt on Electron's own node, a window program, which has no console. A console program started from it without "no window" gets a console
+# of its own, which Windows 11 shows as a Windows Terminal window: one opened and closed over the owner's work for every sandboxed command, test and install.
+S4_OLD = """                const spawned = spawn(argv[0], argv.slice(1), {
+                    shell: false,
+                    stdio: 'inherit',
+                    env,
+"""
+S4_NEW = S4_OLD + """                    windowsHide: true, // Modified by Sutra (patch S4, D774): no window when this node has no console to share
+"""
 EDITS = (
     Edit("S1", HTTP_PROXY, "            upstream.on('close', () => socket.destroy());\n",
          _NOTE.format(id="S1") + "            upstream.on('close', () => { if (!upstream.readableEnded) socket.destroy(); });\n"),
     Edit("S2", SOCKS_PROXY, "            upstream.on('close', () => conn.socket.destroy());\n",
          _NOTE.format(id="S2") + "            upstream.on('close', () => { if (!upstream.readableEnded) conn.socket.destroy(); });\n"),
     Edit("S3", WFP_UTILS, S3_OLD, S3_NEW),
+    Edit("S4", CLI, S4_OLD, S4_NEW),
 )
 PATCH_NOTES = {
     "S1": "the CONNECT tunnel's upstream `close` handler destroys the client socket only when the upstream did not end cleanly, so the bytes still queued after a clean end are flushed",
     "S2": "the same for the SOCKS relay's `conn.socket`",
     "S3": "the egress-fence check tries as many times as the WFP permit range has ports plus one (never fewer than five) to bind a loopback port outside it, keeps a port that is inside the range bound until it finds one, and names the ports it was given, so a Windows machine whose ephemeral ports run through the range no longer fails a launch with `could not bind a loopback listener outside the WFP permit range`",
+    "S4": "the sandboxed command is started with `windowsHide`, as srt's other starts of srt-win are, so no terminal window opens for it when srt runs in a program without a console (the desktop app)",
 }
 
 GUARD = "if (process.versions.electron && !process.defaultApp) process.defaultApp = true;"      # D589: srt.mjs must keep this line (tests/test_vendor_srt.py)
@@ -158,7 +169,7 @@ LAUNCHER = ("// Sutra's launcher for the bundled srt (D462). The desktop app run
             "}\n"
             f"await import('./{CLI}');\n")
 NOTICE = (f"This folder is {SRT} {PINS[0][1]} (Apache-2.0, node_modules/{SRT}/LICENSE) as modified by Sutra:\n"
-          f"{HTTP_PROXY} (S1), {SOCKS_PROXY} (S2), {WFP_UTILS} (S3); see VENDORED.md.\n"
+          f"{HTTP_PROXY} (S1), {SOCKS_PROXY} (S2), {WFP_UTILS} (S3), {CLI} (S4); see VENDORED.md.\n"
           "The dependencies in node_modules/ ship unchanged, each with its own license.\n")
 SUTRA_FILES = {"srt.mjs": LAUNCHER, "NOTICE": NOTICE}       # written by this script, checked byte for byte
 VENDORED_MD = "VENDORED.md"
@@ -235,7 +246,7 @@ def render_vendored_md(rows, dropped, size) -> str:
     return f"""# Vendored srt (D462)
 
 Written by `scripts/vendor_srt.py`; never edit a file here by hand. `scripts/py scripts/vendor_srt.py --check` proves offline that every file below
-is the upstream bytes plus the patches S1, S2 and S3.
+is the upstream bytes plus the patches S1 to S4.
 
 Size: {size} bytes in {len(rows) + len(SUTRA_FILES) + 1} files.
 
@@ -271,7 +282,7 @@ today (tests/test_ownership.py and scripts/ownership-audit.sh match names only);
 
 1. Edit `PINS` in `scripts/vendor_srt.py`: the new srt version and, for each dependency, the newest version inside srt's range, each with its
    `dist.integrity` (`npm view <name>@<version> dist.integrity`).
-2. `scripts/py scripts/vendor_srt.py`. It stops if an anchor of S1, S2 or S3 moved or changed; when upstream ships the fix (#606), drop S1 and S2; drop S3 when upstream's fence check no longer gives up after five binds.
+2. `scripts/py scripts/vendor_srt.py`. It stops if an anchor of S1 to S4 moved or changed; when upstream ships the fix (#606), drop S1 and S2; drop S3 when upstream's fence check no longer gives up after five binds.
 3. Review the diff, then `scripts/py scripts/vendor_srt.py --check` and the real-srt tests (`tests/engine/test_sandbox_runtime.py`).
 
 ## Files

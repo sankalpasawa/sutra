@@ -30,10 +30,11 @@ def tgz(members):
 HTTP = b"a\n            upstream.on('close', () => socket.destroy());\nb\n"
 SOCKS = b"c\n            upstream.on('close', () => conn.socket.destroy());\nd\n"
 WFP = b"e\n" + vendor_srt.S3_OLD.encode() + b"f\n"
+CLI = b"main()\n" + vendor_srt.S4_OLD.encode() + b"g\n"
 
 
 def fake_registry(monkeypatch, http=HTTP):
-    srt = tgz([("package/LICENSE", b"Apache-2.0\n"), ("package/dist/cli.js", b"main()\n", 0o755),
+    srt = tgz([("package/LICENSE", b"Apache-2.0\n"), ("package/dist/cli.js", CLI, 0o755),
                ("package/dist/sandbox/http-proxy.js", http), ("package/dist/sandbox/socks-proxy.js", SOCKS),
                ("package/dist/sandbox/windows-sandbox-utils.js", WFP)])
     dep = tgz([("package/index.js", b"x\n"), ("package/.github/ci.yml", b"y\n")])
@@ -63,6 +64,7 @@ def test_write_then_check_is_clean_and_names_what_changes(tmp_path, monkeypatch)
     assert "`node_modules/dep/.github/ci.yml`" in md and "Home paths in upstream bytes" in md
     assert "if (!upstream.readableEnded) socket.destroy()" in (dest / vendor_srt.HTTP_PROXY).read_text()
     assert "const attempts = Math.max(5, hi - lo + 2);" in (dest / vendor_srt.WFP_UTILS).read_text()
+    assert "windowsHide: true, // Modified by Sutra (patch S4" in (dest / vendor_srt.CLI).read_text(), "D774: no terminal window for each sandboxed command in the desktop app"
     # a changed byte, an extra file, a missing one
     (dest / "node_modules/dep/index.js").write_bytes(b"z\n")
     (dest / "node_modules/dep/extra.js").write_bytes(b"")
@@ -132,3 +134,16 @@ def test_the_launcher_marks_electrons_node_as_a_default_app_before_srt_starts():
 
 def test_vendored_md_states_the_home_path_exemption():
     assert "## Home paths in upstream bytes" in (BUNDLE / "VENDORED.md").read_text()
+
+
+# mutation: drop S4, or start one more program without windowsHide -> red
+def test_every_program_the_bundled_srt_starts_on_windows_is_started_without_a_window():
+    """D774: the desktop app's node is a window program, so a console program it starts plainly gets a terminal window over whatever the owner is doing."""
+    import re
+    utils = (vendor_srt.REPO / vendor_srt.DEST / vendor_srt.WFP_UTILS).read_text(encoding="utf-8")
+    starts = [utils[m.start():m.start() + 400] for m in re.finditer(r"\bspawn(?:Sync)?\(exe, ", utils)]
+    assert len(starts) == 3 and all("windowsHide: true" in x for x in starts)
+    cli = (vendor_srt.REPO / vendor_srt.DEST / vendor_srt.CLI).read_text(encoding="utf-8")
+    at = cli.index("process.platform === 'win32'")
+    at = cli.index("wrapWithSandboxArgv", at)
+    assert "windowsHide: true" in cli[at:at + 1200]

@@ -2400,6 +2400,13 @@ class PageScan(html.parser.HTMLParser):
                 or (kind != "#" and name in a.get("class", "").split())]
 
 
+def named_element(target):
+    """P265 (D775): the selector of the elements whose id or class is the bare name `target` ("" when it is written as a selector: with
+    a mark, a space, an attribute). A plan names "one id or class", and PageScan.matching reads a bare name so; to a browser it is a tag."""
+    t = str(target or "").strip()
+    return f"#{t}, .{t}" if re.fullmatch(r"-?[A-Za-z_][\w-]*", t) else ""
+
+
 def with_base(page, folder):
     """The page with a <base> naming its folder, so a page checked from a temporary file finds its relative files."""
     tag = f'<base href="file://{os.path.realpath(folder)}/">'
@@ -2449,13 +2456,17 @@ def run_check(c, site_dir, page, doc=False):
             n, where = len(scan.matching(target)), ""
             if n < as_int(expect, -1) and re.search(r"<script\b", page or "", re.I):
                 # elements the page's script builds count 0 in the static HTML: counted again once it has run
-                got = j2_check.rendered_count(live, str(target))
+                got = j2_check.rendered_count(live, named_element(target) or str(target))      # P265 (D775)
+                if got == 0 and named_element(target):      # no such id or class: then the name of a tag
+                    got = j2_check.rendered_count(live, str(target))
                 if got is not None:
                     n, where = got, " in the rendered page"
             return {"actual": n, "pass": n == as_int(expect, -1),
                     "evidence": f"{n} element(s) match {target!r}{where}, expected {expect}"}
         if t == "tap-targets":
             r, want = j2_check.tap_targets(live, str(target), as_int(expect, j2_check.TAP_MIN)), as_int(expect, j2_check.TAP_MIN)
+            if r.get("available") and not r["roots"] and (named := named_element(target)):      # P265 (D775)
+                r = j2_check.tap_targets(live, named, want)
             if not r.get("available"):      # no browser: the check didn't run, which says nothing about the build
                 return {"actual": None, "pass": None, "evidence": f"could not run: {r.get('note')}"}
             ok = r["roots"] > 0 and r["checked"] > 0 and not r["small_count"]

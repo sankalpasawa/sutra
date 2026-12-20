@@ -5789,3 +5789,21 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Rejected: never counting the app's own files (a call without a sandbox could then change them unseen); reading which files a command really wrote from the sandbox (srt does not say).
 - Tests: tests/engine/test_engine_patches.py (test_p264_*, and test_p21_* as they were).
 - Diagram: band DEPARTMENT RUNTIME; label "A call names the app's own file only by its path (D773)".
+
+## D774 — No terminal window opens over the owner's work (S4)
+- Date: 2026-12-20
+- Sources: the owner, the same evening: "the terminal is opening and closing, can you make it such that it doesnt interrupt whatever i am doing on my chrome".
+- Problem: in the desktop app srt runs on Electron's own node (D462), a window program without a console. srt started the sandboxed command without `windowsHide` (its other three starts of srt-win have it), so Windows gave each one a console of its own, which Windows 11 shows as a Windows Terminal window that takes the focus. It happened for every sandboxed test, install and real run before; since builders have a command line (D768) it happens many times in a run. A development copy never showed it: plain node has a console to share.
+- Decided: patch S4 of the vendored srt: that start has `windowsHide` too. Measured on the owner's PC with the installed app's own node, on a desktop of its own: two commands opened two terminal windows before, none after.
+- Rejected: starting srt on a console node (the app ships none); giving the engine a hidden console to pass on (a window program does not take it over).
+- Tests: tests/test_vendor_srt.py (every start of a program on Windows in the bundled srt).
+- Diagram: band DEPARTMENT RUNTIME; label "No terminal window opens for a sandboxed command (D774)".
+
+## D775 — A bare name in an element check is an id or a class everywhere (P265)
+- Date: 2026-12-20
+- Sources: beta runs j2-20261220-161049-63b3 and j2-20261220-163823-6a5a (a page with a table its script fills): Audit passed all 12 items and the run could not end, because the recorded check counted 0 of 20.
+- Problem: the rules tell the planner that an element check names "one id or class", and five of the ten such checks recorded on the owner's PC are bare names (`dial`, `code-line`, `country-row`). In the file's own markup code reads a bare name as an id or a class. When a script makes the elements, the count is made in the browser, and there the same name was a selector for a tag.
+- Decided: the browser gets `#name, .name` for a bare name, and the name as a tag only when the page has neither. What is written as a selector goes as it is. The tap-target check, which names its element the same way, does the same.
+- Rejected: telling the planner to write selectors (the file's reading, the checks of old runs and the rule's own words all take a bare name).
+- Tests: tests/engine/test_engine_patches.py (test_p265_*).
+- Diagram: band DEPARTMENT RUNTIME; label "A bare name in an element check is an id or a class (D775)".

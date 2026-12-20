@@ -3600,5 +3600,15 @@
   "id": "D773",
   "label": "A call names the app's own file only by its path (D773)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D774",
+  "label": "No terminal window opens for a sandboxed command (D774)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D775",
+  "label": "A bare name in an element check is an id or a class (D775)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

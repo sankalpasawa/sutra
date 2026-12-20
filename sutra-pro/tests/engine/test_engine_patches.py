@@ -1282,6 +1282,26 @@ def test_p264_the_hosts_file_is_named_by_any_path_that_is_not_the_builds_own(j2,
     assert name("cat snapshot.json ./snapshot.json") is False and name("cat snapshot.json ../snapshot.json") is True
 
 
+# ---- P265 (D775): a bare name in an element check ------------------------------------------------------------------------------------
+
+def test_p265_a_bare_name_is_an_id_or_a_class_in_the_rendered_page_too(j2, monkeypatch, tmp_path):
+    """Run j2-20261220-163823-6a5a: the charter's check named `country-row`, as it was told to; the page's script made 20 of that class, the browser looked for a tag and counted 0."""
+    asked = []
+    there = {"#country-row, .country-row": 20, "main": 1}
+    monkeypatch.setattr(j2.j2_check, "rendered_count", lambda html, sel: asked.append(sel) or there.get(sel, 0))
+    page = "<html><body><main></main><script>make()</script></body></html>"
+    count = lambda target, n: j2.run_check({"type": "element-count", "target": target, "expect": n}, str(tmp_path), page)["pass"]      # noqa: E731
+    assert count("country-row", 20) is True and asked == ["#country-row, .country-row"]
+    assert count("main", 1) is True, "a name that is no id and no class may be a tag"
+    asked.clear()
+    assert count(".country-row", 20) is False and count("#t th", 9) is False and asked == [".country-row", "#t th"], "a selector goes as it is written"
+
+
+@pytest.mark.parametrize("target, selector", [("dial", "#dial, .dial"), ("code-line", "#code-line, .code-line"), (".dial", ""), ("#x", ""), ("[data-a]", ""), ("a b", ""), ("9x", ""), (None, "")])
+def test_p265_only_a_bare_name_is_read_as_one(j2, target, selector):
+    assert j2.named_element(target) == selector
+
+
 @pytest.mark.parametrize("wrote, raised", [("notes.txt", "BuilderToolFault"), ("", "BudgetReached")])
 def test_p51_a_builder_stopped_at_the_budget_still_goes_through_the_outside_write_check(j2, make_run, monkeypatch, wrote, raised):
     """SUT-20 (D467, review R1-3): a change outside its folder wins over the budget's own stop; with none, the stop goes on as it is."""
