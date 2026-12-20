@@ -4884,6 +4884,8 @@ P42_D767 = [(
     '*(() if own_first() else ("python" + v for v in VERSIONS)), sys.executable or "", *also]      # D767\n', '*("python" + v for v in VERSIONS), sys.executable or "", *also]\n'), (
     '    if own_first() and (d := describe(sys.executable)):      # D767\n        return d, ""\n', ''), (
     ' and made_here(rec):      # D767\n', ':\n'), (
+    '        if sandbox:      # D767: stopped, it handed nothing back, and the folder could not be removed\n            from . import llm\n'
+    '            llm.take_back([env_dir], os.path.dirname(env_dir))\n', ''), (
     '[base_python(base), "-m", "venv", env_dir]', '[base["python"], "-m", "venv", env_dir]')]
 
 # D636's differences from J2's j2_runenv.py: each (what ours has, what J2 has)

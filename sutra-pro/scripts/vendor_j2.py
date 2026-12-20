@@ -17005,6 +17005,25 @@ P258_EDITS = (      # D766: a proposal that lacks a fact or a choice is not sent
 )
 # END P258_EDITS
 
+# BEGIN P259_EDITS
+P259_EDITS = (      # D767: what a stopped program left private in the Windows sandbox is taken back
+    Over('P259', 'j2.py', r'''        if capture is not None:      # P49 (D464): what it had printed when it was stopped
+''',
+         r'''        if cmd:      # P259 (D767): stopped, it handed nothing back
+            llm.take_back([folder] + ([tmp] if tmp else []), os.path.dirname(out_dir))
+        if capture is not None:      # P49 (D464): what it had printed when it was stopped
+'''),
+    Over('P259', 'j2.py', r'''    except subprocess.TimeoutExpired:
+        return {"pass": False, "exit": None, "sha256": sha, "evidence": f"{shlex.join(argv)} ran past {timeout:g}s "
+''',
+         r'''    except subprocess.TimeoutExpired:
+        if cmd:      # P259 (D767): stopped, it handed nothing back, and the copy could not be removed
+            llm.take_back([copy, tmp], parent)
+        return {"pass": False, "exit": None, "sha256": sha, "evidence": f"{shlex.join(argv)} ran past {timeout:g}s "
+'''),
+)
+# END P259_EDITS
+
 TEMPLATE_EDITS = (      # D628: Adaptation writes a template for every workflow; code lints it and the judge asks TP1 and TP2 (P152)
     Over("P152", "j2_realization.py", r'''from . import j2_types
 from . import llm
@@ -17730,7 +17749,7 @@ P196_EDITS = (      # D683: "opened this run" cannot run when the builders were 
 # END P196_EDITS
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS + P238_EDITS + P239_EDITS + P240_EDITS + P241_EDITS + P242_EDITS + P243_EDITS + P244_EDITS + P245_EDITS + P246_EDITS + P247_EDITS + P248_EDITS + P249_EDITS + P250_EDITS + P251_EDITS + P252_EDITS + P253_EDITS + P254_EDITS + P255_EDITS + P256_EDITS + P257_EDITS + P258_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS + P238_EDITS + P239_EDITS + P240_EDITS + P241_EDITS + P242_EDITS + P243_EDITS + P244_EDITS + P245_EDITS + P246_EDITS + P247_EDITS + P248_EDITS + P249_EDITS + P250_EDITS + P251_EDITS + P252_EDITS + P253_EDITS + P254_EDITS + P255_EDITS + P256_EDITS + P257_EDITS + P258_EDITS + P259_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
     "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",
@@ -17776,6 +17795,7 @@ PATCH_NOTES = {
     "P161": "(D640) a real run's `folder` may be the team's working folder (J2_WORK_FOLDER) or a new folder inside it: `real_run_problems` no longer refuses it as not an existing folder, `make_work_folder` makes it, empty, before the real run and the dry run, the planner's rules name the folder (`work_folder_rule`), and a refusal names it too (`work_folder_hint`)",
     "P160": "(D637) `sandbox_settings`, the sandbox of a test rerun, sets `network.allowLocalBinding: true`: a test may open a server on this computer (a stand-in for the service the built client calls, on 127.0.0.1). `allowedDomains` stays empty, so the network beyond this computer stays closed",
     "P258": "(D766) In the change run after pulse-slack-28, the judge held a proposal back for its inputs: it did not say whether item 7's due-date fallback stays. That is a choice, not a file, but P63 told Adaptation to first propose a workflow that makes a file, a key, a flag or a config entry, and code refused any return without a new dependency even when the judge passed it. The advice now names an assumption or a question to Identity for a fact or a choice, and a row the judge now passes is not held back.",
+    "P259": "(D767; no model prompt changes; Windows only) a test rerun or a real run stopped at its time limit could not hand back what it had made private (a folder of mode 0700 belongs to the sandbox account), so its copy stayed in the run folder and nobody could remove it: `llm.take_back` hands it back with one more launch before the copy is removed.",
     "P257": "(D765) pulse-slack-28 asked the Requester's yes to send with `python3 pulse_lite.py`, whose script said it sends nothing without --send; the dry run (the same command plus --dry-run) said it would send 2 messages, and the real run sent none. Audit's reading of a dry run now sees the start of the script the command runs, and ONLY_THE_SEND holds only when the command sends as it stands.",
     "P256": "(D763) The plan judge can pass a workflow and still name what it lacks (P62 posts it as a warning, and Audit reads it), but its builder never saw it: in pulse-slack-28 the judge said the planned tags were status tags where the brief asks for a topic tag, and the build went ahead. The builder's brief now carries plan_gaps_to_close.",
     "P253": "(D760) A send waiting on its yes ended unasked when the Requester chose to finish as is (pulse-slack-27: 'finish with the send going ahead' sent nothing). Identity's reading of the answer now says whether it asks for that send (send: true); only then code asks the send question, with its preview, and runs it on a yes before the end. A plain finish sends nothing.",

@@ -1384,6 +1384,8 @@ def real_run(out_dir, rr, timeout, capture=None, guard=None, progress=None):    
     except OSError as e:      # P48 (D463): a folder it cannot start in (no permission) is not run, as a missing one
         return {"ran": False, "exit": None, "sha256": shas, "evidence": f"not run: {e.strerror or e} for {folder}"}
     except subprocess.TimeoutExpired as e:
+        if cmd:      # P259 (D767): stopped, it handed nothing back
+            llm.take_back([folder] + ([tmp] if tmp else []), os.path.dirname(out_dir))
         if capture is not None:      # P49 (D464): what it had printed when it was stopped
             capture.update(stdout=j2_runout.text_of(e.stdout), stderr=j2_runout.text_of(e.stderr))
         return {"ran": True, "exit": None, "sha256": shas, "seconds": round(time.time() - t0, 2),
@@ -1533,6 +1535,8 @@ def sandbox_rerun(folder, runner, target, timeout):
         return {"pass": p.returncode == 0, "exit": p.returncode, "sha256": sha, "seconds": round(time.time() - t0, 2),
                 "output": out, "evidence": f"{shlex.join(argv)} exited {p.returncode} {where} ({last[:160]})"}
     except subprocess.TimeoutExpired:
+        if cmd:      # P259 (D767): stopped, it handed nothing back, and the copy could not be removed
+            llm.take_back([copy, tmp], parent)
         return {"pass": False, "exit": None, "sha256": sha, "evidence": f"{shlex.join(argv)} ran past {timeout:g}s "
                                                                          + ("in the sandbox" if cmd else "without a sandbox")
                                                                          + " and was stopped"}

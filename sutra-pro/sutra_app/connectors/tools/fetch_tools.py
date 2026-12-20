@@ -4,7 +4,7 @@ On native Windows the Claude program has no sandbox, so a builder gets no shell 
 whose product must hold a font was blocked on it and took every part behind it along (runs j2-20261220-070242-3ba5 and j2-20261220-084954-22e5).
 This tool takes named files out of one published npm package, at an exact version, and writes them into the call's own folder. It is deliberately
 narrow: the builder gives a package name and a version, never an address; the one host is the npm registry; redirects are refused; the package must match the
-checksum the registry states; only the kinds of file in `KINDS` are written (nothing that runs), as plain files, inside the folder, up to a size. Nothing of a package is run.
+checksum the registry states; only the kinds of file in `KINDS` are written (nothing that runs: no script, and no SVG, which may hold one), as plain files, inside the folder, up to a size. Nothing of a package is run.
 """
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ NAME = "package_file"
 REGISTRY = "https://registry.npmjs.org"
 PACKAGE = re.compile(r"(?:@[a-z0-9][a-z0-9._-]{0,100}/)?[a-z0-9][a-z0-9._-]{0,100}")
 VERSION = re.compile(r"[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}(?:-[0-9A-Za-z.-]{1,40})?")
-KINDS = (".woff2", ".woff", ".ttf", ".otf", ".css", ".svg", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico", ".json", ".txt", ".md")
+KINDS = (".woff2", ".woff", ".ttf", ".otf", ".css", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico", ".json", ".txt", ".md")
 LICENCE = re.compile(r"(?:licen[cs]e|copying|notice|ofl)(?:[-.][a-z0-9.-]+)?", re.I)      # a licence file often has no ending
 MAX_PACKAGE, MAX_UNPACKED, MAX_FILE, MAX_FILES, MAX_LISTED = 40 << 20, 200 << 20, 8 << 20, 20, 400
 TIMEOUT = 60.0

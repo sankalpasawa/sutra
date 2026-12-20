@@ -384,13 +384,15 @@ def keep_owner(folders: Iterable[str]) -> list[str]:
     """D767: the folders of `folders` (what a launch may write) in which this user keeps full rights on whatever is made there next. A run's folder is private (mode
     0700), which on Windows means "the owner of each file", and the owner of a file the sandbox writes is the sandbox account: the app could not read a
     run's results, copy them or delete them. The right goes to the user who owns the folder already, so the sandbox account gets nothing by it.
+    The folder also keeps the rights it has and takes no new ones from above (/inheritance:d): where srt's own profile grant is not in force the home folder is
+    denied to the sandbox account for the launch (D573), that denial reached into the run's folder, and Windows refused every private folder there.
     A folder whose rights cannot be changed (no such folder, a disk without rights) is left as it is: the launch is not refused for it."""
     sid, kept = user_sid(), []
     for folder in dict.fromkeys(str(x) for x in folders):
         if not sid or not os.path.isdir(folder):
             continue
         try:
-            done = subprocess.run([system_tool("icacls.exe"), folder, "/grant", f"*{sid}:(OI)(CI)F", "/Q"], capture_output=True, timeout=60, stdin=subprocess.DEVNULL)
+            done = subprocess.run([system_tool("icacls.exe"), folder, "/grant", f"*{sid}:(OI)(CI)F", "/inheritance:d", "/Q"], capture_output=True, timeout=60, stdin=subprocess.DEVNULL)
         except (OSError, subprocess.SubprocessError):
             continue
         if done.returncode == 0:
@@ -427,7 +429,12 @@ def askable_reads(reads: Iterable[str], home: Optional[str] = None) -> list[str]
     def asked(path: str) -> bool:
         real = os.path.normcase(os.path.realpath(path))
         return real == own or real.startswith(own + os.sep) or not os.path.exists(path) or may_change_rights(path)
-    return [p for p in reads if asked(p)]
+    kept, left = [], []
+    for path in reads:
+        (kept if asked(path) else left).append(path)
+    if left:      # readable to every account, as a rule; when one is not, the program fails and this line says why
+        log.info("not asked to open to the sandbox, as Windows alone may change them: %s", ", ".join(left))
+    return kept
 
 
 def windows_launch(prefix: list[str], conf: str, run: list[str], extra: Optional[Mapping[str, str]], *, cwd: str, scratch: str,

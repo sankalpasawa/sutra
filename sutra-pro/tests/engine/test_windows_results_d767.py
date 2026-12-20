@@ -121,7 +121,7 @@ def test_the_user_keeps_rights_on_what_is_written_in_the_writable_folders(tools,
     gone = str(tmp_path / "gone")
     assert winsandbox.keep_owner([str(tmp_path), str(tmp_path), gone]) == [str(tmp_path)]
     assert tools.calls == [["whoami.exe", "/user", "/fo", "csv", "/nh"],
-                           ["icacls.exe", str(tmp_path), "/grant", "*S-1-5-21-1-2-3-1001:(OI)(CI)F", "/Q"]]      # the user alone: never the sandbox account, Users or Everyone
+                           ["icacls.exe", str(tmp_path), "/grant", "*S-1-5-21-1-2-3-1001:(OI)(CI)F", "/inheritance:d", "/Q"]]      # the user alone: never the sandbox account, Users or Everyone
 
 
 def test_rights_that_cannot_be_given_do_not_stop_the_launch(tools, tmp_path, caplog):
@@ -177,6 +177,22 @@ def test_the_wrapper_hands_back_when_the_program_cannot_start_and_refuses_folder
     assert winwrap.main(["w", str(side)]) == winwrap.COULD_NOT_START
 
 
+@pytest.mark.parametrize("windows, refused", [(False, ""), (True, ""), (True, "no")])
+def test_the_host_takes_back_what_a_stopped_program_left_and_never_raises(monkeypatch, tmp_path, windows, refused):
+    asked = []
+
+    def launch(cmd, conf, run, extra=None, *, cwd, scratch):
+        asked.append(json.loads(Path(conf).read_text())["filesystem"]["allowWrite"])
+        return winsandbox.Launch([str(tmp_path / "no-such-program")], {}, [], refused=refused)
+    monkeypatch.setattr(winsandbox, "is_windows", lambda: windows)
+    monkeypatch.setattr(llm, "sandbox_cmd", lambda: "srt")
+    monkeypatch.setattr(llm, "sandbox_launch", launch)
+    folder = tmp_path / "copy"
+    folder.mkdir()
+    llm.take_back([str(folder), str(tmp_path / "gone"), None], str(tmp_path))
+    assert asked == ([[str(folder)]] if windows else []) and [p.name for p in tmp_path.iterdir()] == ["copy"], "its settings file is removed"
+
+
 # ---- what is asked of Windows, and what a launch that did not start says ---------------------------------------------------------------
 
 # mutation: return list(reads) from askable_reads -> red
@@ -216,8 +232,32 @@ except OSError:
 """
 
 
-@pytest.mark.skipif(not sys.platform.startswith("win") or "WindowsApps" in sys.base_prefix or llm.sandbox_state(mock=False, environ={}).state != "ready", 
+needs_the_sandbox = pytest.mark.skipif(not sys.platform.startswith("win") or "WindowsApps" in sys.base_prefix or llm.sandbox_state(mock=False, environ={}).state != "ready", 
                     reason="needs a Windows PC whose sandbox is ready, and a Python that is not the Microsoft Store's")
+
+
+# mutation: drop P259's take_back from sandbox_rerun or real_run -> red
+@needs_the_sandbox
+def test_for_real_a_program_stopped_at_its_time_limit_leaves_nothing_nobody_can_remove(monkeypatch):
+    monkeypatch.setenv("J2_SANDBOX", "1")
+    monkeypatch.delenv("J2_SANDBOX_CMD", raising=False)
+    monkeypatch.delenv("J2_RUN_PYTHON", raising=False)
+    root = Path(tempfile.mkdtemp(prefix=".sutra-test-", dir=os.path.expanduser("~")))
+    try:
+        build, plan = root / "build", root / "plan"
+        build.mkdir(), plan.mkdir()
+        (build / "hangs.py").write_text("import os, tempfile, time\nos.mkdir('private', 0o700)\nopen('private/x.txt', 'w').write('1')\ntempfile.mkdtemp()\ntime.sleep(600)\n")
+        test = j2.sandbox_rerun(str(build), ["python3", "{target}"], "hangs.py", 25)
+        assert test["pass"] is False and "was stopped" in test["evidence"], test
+        assert sorted(p.name for p in root.iterdir()) == ["build", "plan"], "the copy, its temp folder and the settings files are gone"
+        ran = j2.real_run(str(build), {"command": ["python3", "hangs.py"], "folder": str(plan), "hosts": []}, 25)
+        assert "was stopped" in ran["evidence"] and (plan / "private" / "x.txt").read_text() == "1", ran
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+    assert not root.exists()
+
+
+@needs_the_sandbox
 def test_for_real_a_run_and_a_test_start_and_their_files_come_back(monkeypatch):
     monkeypatch.setenv("J2_SANDBOX", "1")
     monkeypatch.delenv("J2_SANDBOX_CMD", raising=False)

@@ -51,6 +51,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from collections.abc import Callable, Iterator, Mapping
@@ -74,7 +75,7 @@ from .run_budget import BudgetReached, CallGate, RunBudget
 
 __all__ = [
     "ask", "call_models", "audit_limit", "CallTimeout", "can_read_files", "tools_on", "can_use_tools", "keep_sessions_on", "kept_session", "sandbox_on", "sandbox_status", "sandbox_state", "SandboxState", "grant_sandbox_flags", "sandbox_cmd", "bundled_srt",
-    "sandbox_launch", "sandbox_setup_command", "launch_failure", "real_run_refusal", "REAL_RUN_REFUSAL_MARK", "BYPASS_STATES", "bypass_possible", "sandbox_bypass", "COULD_NOT_START_EXIT", "inside", "TOOLS", "configure", "tagged", "current_tag", "bind_atom", "bound_atom", "env_mock", "step_label", "ScriptedPort",
+    "sandbox_launch", "take_back", "sandbox_setup_command", "launch_failure", "real_run_refusal", "REAL_RUN_REFUSAL_MARK", "BYPASS_STATES", "bypass_possible", "sandbox_bypass", "COULD_NOT_START_EXIT", "inside", "TOOLS", "configure", "tagged", "current_tag", "bind_atom", "bound_atom", "env_mock", "step_label", "ScriptedPort",
     "EmptyReply", "extract_json", "close_json", "extract_html", "partial_html", "LAST_META", "MOCK", "PROVIDER", "MODEL",
     "MOCK_ENV", "TAG_HOOKS", "PROGRESS_HOOKS", "NodeMeter", "NodeCapReached", "meter_hold", "CAP_WORDS", "CAP_STOP", "cap_outcome", "cap_reached", "BudgetReached", "RunBudget", "set_budget",
     "RUN_PASS_NAMES", "RUN_LOADER_NAMES", "run_env", "is_loader_name", "login_homes",
@@ -255,6 +256,7 @@ COULD_NOT_START_EXIT = winsandbox.COULD_NOT_START_EXIT      # what the stand-in 
 
 
 log = logging.getLogger("sutra_app.engine.llm")
+TAKE_BACK_SECONDS = 120.0      # D767: the launch that hands back what a stopped program left
 SRT_DIR = Path(__file__).resolve().parents[1] / "vendor" / "srt"     # the bundled, patched srt (D462): scripts/vendor_srt.py writes it
 SRT_PACKAGE = "node_modules/@anthropic-ai/sandbox-runtime"
 SRT_NODE_MIN = (22, 12, 0)                                            # srt 0.0.83's engines.node
@@ -396,6 +398,31 @@ def sandbox_launch(cmd: str, conf: str, run: list[str], extra: Optional[Mapping[
     guarded = False if override else winsandbox.profile_guarded(winsandbox.srt_win_exe(SRT_DIR, SRT_PACKAGE))      # D681: srt's own profile grant holds
     return winsandbox.windows_launch(prefix, conf, run, extra, cwd=cwd, scratch=scratch, base_env=run_env() if override else node_env(),
                                      home_guarded=guarded)
+
+
+def take_back(folders: list[str], scratch: str) -> None:
+    """D767: the host's own turn to hand back, for a program stopped at its time limit (P259): one more launch in the Windows sandbox, of a program that does nothing, whose wrapper
+    then gives what lies in `folders` the rights of its parent (winwrap.hand_back). Nothing elsewhere, and never raises: it is a clean-up, the run's result stands."""
+    here = [f for f in folders if f and os.path.isdir(f)]
+    if not winsandbox.is_windows() or not here:
+        return
+    conf, launch = "", None
+    try:
+        fd, conf = tempfile.mkstemp(prefix=".take-back-", suffix=".json", dir=scratch)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump({"network": {"allowedDomains": [], "deniedDomains": []},
+                       "filesystem": {"denyRead": ["~"], "allowRead": here, "allowWrite": here, "denyWrite": []}}, f)
+        launch = sandbox_launch(sandbox_cmd(), conf, [sys.executable, "-I", "-c", ""], None, cwd=here[0], scratch=scratch)
+        if not launch.refused:
+            done = subprocess.run(launch.argv, cwd=here[0], env=launch.env, capture_output=True, timeout=TAKE_BACK_SECONDS)
+            if done.returncode:
+                log.warning("what a stopped program left in the sandbox could not be handed back (exit %s)", done.returncode)
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        log.warning("what a stopped program left in the sandbox could not be handed back: %s", type(exc).__name__)
+    finally:
+        for x in [conf, *(launch.cleanup if launch else [])]:
+            if x and os.path.exists(x):
+                os.unlink(x)
 
 
 def sandbox_setup_command(environ: Optional[Mapping[str, str]] = None) -> tuple[list[str], dict[str, str]] | str:

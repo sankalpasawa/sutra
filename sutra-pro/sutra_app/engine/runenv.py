@@ -335,6 +335,9 @@ def install(p, timeout, sandbox=None, env=None):
                             f"(Python {base['python_version']}, {len(installed)} with what they need)"}
     except subprocess.TimeoutExpired as e:
         out.update(stdout=tail(e.stdout), stderr=tail(e.stderr))
+        if sandbox:      # D767: stopped, it handed nothing back, and the folder could not be removed
+            from . import llm
+            llm.take_back([env_dir], os.path.dirname(env_dir))
         return failed("the install", why=f"ran past {timeout:g}s and was stopped")
     except OSError as e:
         return failed("the install", why=f"could not start: {e}")
