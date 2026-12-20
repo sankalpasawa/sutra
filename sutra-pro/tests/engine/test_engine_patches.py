@@ -1268,18 +1268,44 @@ def test_p264_a_file_of_the_build_whose_name_holds_the_hosts_is_not_the_hosts(j2
         assert not [e for e in run.events if e["type"] == "outside_write"], said
 
 
-# mutation: let a path that is no file of the call's own folder pass -> red
-def test_p264_the_hosts_file_is_named_by_any_path_that_is_not_the_builds_own(j2, tmp_path):
+# mutation: leave a mention out because the build has a file of that name -> red
+def test_p264_any_mention_in_a_command_counts_and_a_file_tools_path_is_exact(j2, tmp_path):
     out = tmp_path / "out"
     out.mkdir()
-    (out / "own.json").write_text("{}")
-    name = lambda text: j2.names_file([{"input": {"command": text}}], str(out), "snapshot.json")      # noqa: E731
-    for text in ("echo x > ../snapshot.json", "cd .. && echo x > snapshot.json", "rm $RUN/snapshot.json", r"del ..\snapshot.json", f"cat '{tmp_path / 'snapshot.json'}'", "open(\"../snapshot.json\",'w')"):
-        assert name(text) is True, text
-    for text in ("cat own.json", "cat source_snapshot.json my-snapshot.json x.snapshot.json snapshot.json5", ""):
-        assert name(text) is False, text
-    (out / "snapshot.json").write_text("{}")
-    assert name("cat snapshot.json ./snapshot.json") is False and name("cat snapshot.json ../snapshot.json") is True
+    (out / "snapshot.json").write_text("{}")      # the build's own, which must not hide a write to the app's
+    name = lambda given: j2.names_file([{"input": given}], str(out), "snapshot.json")      # noqa: E731
+    for text in ("echo x > ../snapshot.json", "cd .. && echo x > snapshot.json", "echo x > $PWD/../snapshot.json", r"del ..\snapshot.json", "cat snapshot.json"):
+        assert name({"command": text}) is True, text
+    assert name({"command": "cat source_snapshot.json my-snapshot.json x.snapshot.json snapshot.json5"}) is False
+    assert name({"file_path": "snapshot.json"}) is False and name({"file_path": str(out / "snapshot.json")}) is False
+    assert name({"file_path": "../snapshot.json"}) is True and name({"file_path": str(tmp_path / "snapshot.json")}) is True
+
+
+# mutation: ask names_file before host_wrote, or take any content for the host's -> red
+def test_p264_what_the_host_itself_wrote_is_the_hosts_whatever_a_command_says(j2, make_run):
+    import hashlib
+    for mine in (True, False):
+        run = make_run()
+        run.post("user", "go")
+        run.host_sums = {"snapshot.json": {hashlib.sha256(json.dumps({"turn": "W-1"} if mine else {"turn": "other"}).encode()).hexdigest()}}
+        if mine:
+            tools_call(j2, run, said={"command": "cat snapshot.json"})
+            assert not [e for e in run.events if e["type"] == "outside_write"]
+        else:
+            with pytest.raises(j2.BuilderToolFault, match="snapshot.json"):
+                tools_call(j2, run, said={"command": "cd .. && echo x > snapshot.json"})
+
+
+def test_p264_the_publisher_leaves_the_sum_of_the_very_bytes_it_writes(j2, tmp_path):
+    from types import SimpleNamespace
+    from sutra_app.engine.host import publisher
+    run = SimpleNamespace(dir=str(tmp_path))
+    text = json.dumps({"a": "\u00e9 line"}, ensure_ascii=False) + "\n"
+    publisher.StatePublisher._mine(SimpleNamespace(run=run), "snapshot.json", text)
+    publisher._text_file_write(str(tmp_path / "snapshot.json"), text)
+    assert j2.host_wrote(run, "snapshot.json") is True
+    (tmp_path / "snapshot.json").write_text("forged")
+    assert j2.host_wrote(run, "snapshot.json") is False and j2.host_wrote(run, "live.json") is False
 
 
 # ---- P265 (D775): a bare name in an element check ------------------------------------------------------------------------------------

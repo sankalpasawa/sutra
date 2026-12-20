@@ -17166,35 +17166,42 @@ def installed_folder(parent, name):
 P264_EDITS = (      # D773: a call names the app's own file only when it names that file, not a file of the build whose name holds it
     Over('P264', 'j2.py', r'''def _tree_diff(before, after):
 ''', r'''def names_file(calls, cwd, name):
-    """P264 (D773): whether a tool call names `name`, a file the app keeps in the run folder, so that a change of it during the call is not
-    put down to the app. The name counts as a whole (`source_snapshot.json` does not name `snapshot.json`), and not when the path it
-    stands in is a file inside `cwd`, the call's own folder. Any other path that ends in it counts, also one code can't follow."""
-    def texts(x):
-        if isinstance(x, str):
-            yield x
-        elif isinstance(x, (dict, list)):
-            for y in x.values() if isinstance(x, dict) else x:
-                yield from texts(y)
+    """P264 (D773): whether a tool call names `name`, a file the app keeps in the run folder. The name counts as a whole:
+    `source_snapshot.json` does not name `snapshot.json`. A file tool's own path is exact, so one inside `cwd`, the call's folder, is not the
+    app's. In a command any mention counts: code can't tell what folder it stands in by then."""
     whole, own = re.compile(r"(?<![\w.-])" + re.escape(name) + r"(?![\w-]|\.\w)"), os.path.realpath(cwd)
-    for text in texts([c.get("input") for c in calls or [] if isinstance(c, dict)]):
-        for m in whole.finditer(text):
-            lead = re.search(r"""[^\s"'`<>|;&()=,]*$""", text[:m.start()]).group(0).replace("\\", "/")
-            lead = re.sub(r"^/([A-Za-z])/", r"\1:/", lead) if os.name == "nt" else lead      # git's bash writes C:/ as /c/
-            path = os.path.realpath(os.path.join(own, lead + name))
-            if not (path.startswith(own + os.sep) and os.path.isfile(path)):
-                return True
-    return False
+    def texts(x, key=""):
+        if isinstance(x, str):
+            if not (key in ("file_path", "notebook_path") and os.path.realpath(os.path.join(own, x)).startswith(own + os.sep)):
+                yield x
+        elif isinstance(x, dict):
+            for k, y in x.items():
+                yield from texts(y, k)
+        elif isinstance(x, list):
+            for y in x:
+                yield from texts(y)
+    return any(whole.search(t) for c in calls or [] if isinstance(c, dict) for t in texts(c.get("input")))
+
+
+def host_wrote(run, name):
+    """P264 (D773): whether the file holds, byte for byte, what the app itself wrote there in this run (`run.host_sums`, which the app fills
+    before each write). Then the change is the app's, whatever a call said."""
+    try:
+        with open(os.path.join(run.dir, name), "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest() in getattr(run, "host_sums", {}).get(name, ())
+    except OSError:
+        return False
 
 
 def _tree_diff(before, after):
 '''),
     Over('P264', 'j2.py', r'''        said = json.dumps([c.get("input") for c in m.get("tool_calls") or [] if isinstance(c, dict)], ensure_ascii=False)
         host = lambda k: (lambda t: t in HOST_FILES and t not in said and os.path.join(self.dir, t) not in said)(temp_target(k) or k)
-''', r'''        host = lambda k: (lambda t: t in HOST_FILES and not names_file(m.get("tool_calls"), tools["cwd"], t))(temp_target(k) or k)      # P264 (D773)
+''', r'''        host = lambda k: (lambda t: t in HOST_FILES and (host_wrote(self, t) or not names_file(m.get("tool_calls"), tools["cwd"], t)))(temp_target(k) or k)      # P264 (D773)
 ''', supersedes=('P21',)),
     Over('P264', 'j2.py', r'''        host = lambda k: (lambda t: t in HOST_FILES and t not in said and os.path.join(self.dir, t) not in said)(temp_target(k) or k)
         own = lambda k:''', r'''        done = [c for r in results.values() for c in r["meta"].get("tool_calls") or []]
-        host = lambda k: (lambda t: t in HOST_FILES and not names_file(done, cwd, t))(temp_target(k) or k)      # P264 (D773)
+        host = lambda k: (lambda t: t in HOST_FILES and (host_wrote(self, t) or not names_file(done, cwd, t)))(temp_target(k) or k)      # P264 (D773)
         own = lambda k:''', supersedes=('P150',)),
 )
 # END P264_EDITS
@@ -18000,7 +18007,7 @@ PATCH_NOTES = {
     "P261": "(D770; prompt-changing per D249, only while J2_WORKFLOW_TEMPLATES=1) a workflow that replaces another gets the file-shape checks of the plan's template by its name, also when its own row says otherwise, and no agent could change them, so a right build failed them. A row that carries its own file-shape checks for a templated file now gives that file's rules, one of the same kind for each the plan had, held by the same lint; Adaptation's atom rules say so.",
     "P262": "(D771; prompt-changing per D249: the template part, only while J2_WORKFLOW_TEMPLATES=1, and the agent form's atom rules) a template must cover every file a workflow writes but knew text formats only, so a font or an image got a check it could never pass: the format binary checks how such a file starts and its size. The atom rules say that the tests and checks code reruns have no internet, which nobody had told the planner.",
     "P263": "(D772) what the checks and Audit read of an output folder left out hidden folders only, so a build that installed an npm package sent Audit 600,000 characters of other people's code, its dearest calls: a folder of installed packages is one line that names it. A virtual environment is known by its pyvenv.cfg, in the listing of P93 too: a product's own folder called env was left out of it.",
-    "P264": "(D773) the check of what a tools call changed outside its folder leaves out the app's own files unless the call names one, and looked for the name as a piece of text: a build's `source_snapshot.json` named `snapshot.json`, which the app rewrites all the time, and the run crashed. A name counts as a whole now, and not when it is a file of the call's own folder.",
+    "P264": "(D773) the check of what a tools call changed outside its folder leaves out the app's own files unless the call names one, and looked for the name as a piece of text: a build's `source_snapshot.json` named `snapshot.json`, which the app rewrites all the time, and the run crashed. A name counts as a whole now, and a file that holds what the app itself wrote is the app's.",
     "P265": "(D775) a plan is told that an element check names one id or class, and a bare name is read so in the file; for a page whose script builds its elements the same name went to the browser as a selector, where it is a tag, so a right page counted 0 and its item could never pass. The browser gets the id or the class of that name, and a tag only when there is neither.",
     "P257": "(D765) pulse-slack-28 asked the Requester's yes to send with `python3 pulse_lite.py`, whose script said it sends nothing without --send; the dry run (the same command plus --dry-run) said it would send 2 messages, and the real run sent none. Audit's reading of a dry run now sees the start of the script the command runs, and ONLY_THE_SEND holds only when the command sends as it stands.",
     "P256": "(D763) The plan judge can pass a workflow and still name what it lacks (P62 posts it as a warning, and Audit reads it), but its builder never saw it: in pulse-slack-28 the judge said the planned tags were status tags where the brief asks for a topic tag, and the build went ahead. The builder's brief now carries plan_gaps_to_close.",

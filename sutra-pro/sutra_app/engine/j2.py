@@ -1475,24 +1475,31 @@ SCRIPT_NET_RULE += (" It reaches the internet through the proxy settings in its 
 
 
 def names_file(calls, cwd, name):
-    """P264 (D773): whether a tool call names `name`, a file the app keeps in the run folder, so that a change of it during the call is not
-    put down to the app. The name counts as a whole (`source_snapshot.json` does not name `snapshot.json`), and not when the path it
-    stands in is a file inside `cwd`, the call's own folder. Any other path that ends in it counts, also one code can't follow."""
-    def texts(x):
-        if isinstance(x, str):
-            yield x
-        elif isinstance(x, (dict, list)):
-            for y in x.values() if isinstance(x, dict) else x:
-                yield from texts(y)
+    """P264 (D773): whether a tool call names `name`, a file the app keeps in the run folder. The name counts as a whole:
+    `source_snapshot.json` does not name `snapshot.json`. A file tool's own path is exact, so one inside `cwd`, the call's folder, is not the
+    app's. In a command any mention counts: code can't tell what folder it stands in by then."""
     whole, own = re.compile(r"(?<![\w.-])" + re.escape(name) + r"(?![\w-]|\.\w)"), os.path.realpath(cwd)
-    for text in texts([c.get("input") for c in calls or [] if isinstance(c, dict)]):
-        for m in whole.finditer(text):
-            lead = re.search(r"""[^\s"'`<>|;&()=,]*$""", text[:m.start()]).group(0).replace("\\", "/")
-            lead = re.sub(r"^/([A-Za-z])/", r"\1:/", lead) if os.name == "nt" else lead      # git's bash writes C:/ as /c/
-            path = os.path.realpath(os.path.join(own, lead + name))
-            if not (path.startswith(own + os.sep) and os.path.isfile(path)):
-                return True
-    return False
+    def texts(x, key=""):
+        if isinstance(x, str):
+            if not (key in ("file_path", "notebook_path") and os.path.realpath(os.path.join(own, x)).startswith(own + os.sep)):
+                yield x
+        elif isinstance(x, dict):
+            for k, y in x.items():
+                yield from texts(y, k)
+        elif isinstance(x, list):
+            for y in x:
+                yield from texts(y)
+    return any(whole.search(t) for c in calls or [] if isinstance(c, dict) for t in texts(c.get("input")))
+
+
+def host_wrote(run, name):
+    """P264 (D773): whether the file holds, byte for byte, what the app itself wrote there in this run (`run.host_sums`, which the app fills
+    before each write). Then the change is the app's, whatever a call said."""
+    try:
+        with open(os.path.join(run.dir, name), "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest() in getattr(run, "host_sums", {}).get(name, ())
+    except OSError:
+        return False
 
 
 def _tree_diff(before, after):
@@ -6137,7 +6144,7 @@ class J2Run:
         from sutra_app.oslayer import temp_target
         from .rehydrate import HOST_FILES
         m = llm.LAST_META
-        host = lambda k: (lambda t: t in HOST_FILES and not names_file(m.get("tool_calls"), tools["cwd"], t))(temp_target(k) or k)      # P264 (D773)
+        host = lambda k: (lambda t: t in HOST_FILES and (host_wrote(self, t) or not names_file(m.get("tool_calls"), tools["cwd"], t)))(temp_target(k) or k)      # P264 (D773)
         outside = list(view["outside"]) if view else sorted(k for k in set(before) | set(after)
                          if not mine(k) and before.get(k) != after.get(k) and os.path.normpath(k) not in self.wrote and not host(k))
         held = [k for k in after if mine(k)]
@@ -14401,7 +14408,7 @@ class J2Run:
         said = json.dumps([c.get("input") for r in results.values() for c in r["meta"].get("tool_calls") or [] if isinstance(c, dict)],
                           ensure_ascii=False)
         done = [c for r in results.values() for c in r["meta"].get("tool_calls") or []]
-        host = lambda k: (lambda t: t in HOST_FILES and not names_file(done, cwd, t))(temp_target(k) or k)      # P264 (D773)
+        host = lambda k: (lambda t: t in HOST_FILES and (host_wrote(self, t) or not names_file(done, cwd, t)))(temp_target(k) or k)      # P264 (D773)
         own = lambda k: os.path.normpath(k) in getattr(self, "own_writes", set()) and k not in said      # P239 (D742, R-93): J2's, as _tool_record's self.wrote
         changed = sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k) and not host(k) and not own(k))
         mem = [{"id": m["id"], "writes": self._wave_outputs(m["w"]),      # every member's outputs stay claimed until the wave ends
