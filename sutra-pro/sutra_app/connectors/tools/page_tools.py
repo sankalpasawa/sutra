@@ -15,11 +15,17 @@ import sys
 import tempfile
 from typing import Optional
 
+from . import fetch_tools
 from .mcp_server import McpServer, serve
 from .profiles import ToolError, ToolSpec
 
 SERVER_NAME = "sutra_page"                      # Claude's tool: mcp__sutra_page__page_check
 TOOL = f"mcp__{SERVER_NAME}__page_check"
+FETCH_TOOL = f"mcp__{SERVER_NAME}__{fetch_tools.NAME}"      # D768
+# D768: Edge and Chrome start a sandbox of their own, which cannot be made inside the one the app runs a built test in on Windows (they end with exit 2147483651 before
+# a page opens). Without it they run there, still held by the app's sandbox. winwrap.py sets the name, so a program run by hand keeps the browser's own sandbox.
+BROWSER_NOTE = (" A test or tool of yours that starts Edge or Chrome itself must add --no-sandbox when the environment variable SUTRA_SANDBOXED is set (the app runs your tests "
+                "in a sandbox, where the browser's own cannot start and it crashes at once), with --headless=new and a --user-data-dir inside a temporary folder.")
 
 
 def _page(root: str, name: str) -> tuple[str, str]:
@@ -64,7 +70,8 @@ def tool_specs(root: str) -> list[ToolSpec]:
         "Open an HTML file of your folder in a real browser (headless Chrome) and get back: script errors, overflow, forms and sizes at phone, "
         "tablet and desktop widths; the result of each step if you give steps; and a screenshot (phone and desktop) of the page as it first opens, before any step. Use it to see "
         f"that what you built works before you hand it over. Steps (at most {MAX_STEPS}), one per string, start with: {', '.join(STEP_ARGS)}; "
-        "e.g. \"click #start\", \"set #q pasta\", \"press Space\", \"wait 1\", \"expect-text #score 1\", \"expect-visible .card\".",
+        "e.g. \"click #start\", \"set #q pasta\", \"press Space\", \"wait 1\", \"expect-text #score 1\", \"expect-visible .card\"."
+        + (BROWSER_NOTE if sys.platform.startswith("win") else ""),
         {"type": "object", "properties": {
             "file": {"type": "string", "description": "the page, relative to your folder (default index.html)"},
             "steps": {"type": "array", "items": {"type": "string"}, "description": "behaviour steps to run on the page, in order"}},
@@ -75,8 +82,9 @@ def tool_specs(root: str) -> list[ToolSpec]:
 def main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(prog="sutra_app.connectors.tools.page_tools")
     parser.add_argument("--root", required=True, help="the only folder whose pages may be opened")
+    parser.add_argument("--fetch", action="store_true", help="also offer package_file, which writes data files of an npm package into the folder (D768)")
     args = parser.parse_args(argv)
-    serve(McpServer(tool_specs(args.root)), sys.stdin, sys.stdout)
+    serve(McpServer(tool_specs(args.root) + (fetch_tools.tool_specs(args.root) if args.fetch else [])), sys.stdin, sys.stdout)
     return 0
 
 

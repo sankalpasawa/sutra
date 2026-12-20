@@ -29,6 +29,7 @@ import sys
 COULD_NOT_START = 197
 PROGRAM_NOT_FOUND = 127
 VERSION = 1
+MARK = "SUTRA_SANDBOXED"      # D768: tells the program it runs in the sandbox: a browser it starts must leave its own sandbox out there
 HAND_BACK_SECONDS = 60      # for one folder; the run's own time limit still holds
 
 
@@ -68,7 +69,7 @@ def main(args: list) -> int:
         print(f"sutra-sandbox-wrapper: could not read its settings: {exc}", file=sys.stderr)
         return COULD_NOT_START
     try:
-        return subprocess.run(argv, env={**os.environ, **env}, cwd=cwd or None).returncode
+        return subprocess.run(argv, env={**os.environ, MARK: "1", **env}, cwd=cwd or None).returncode
     except OSError as exc:
         print(f"sutra-sandbox-wrapper: could not start {argv[0]}: {exc}", file=sys.stderr)
         return PROGRAM_NOT_FOUND

@@ -3570,5 +3570,10 @@
   "id": "D767",
   "label": "On Windows a sandboxed run starts with the engine's own Python and its files come back (D767)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D768",
+  "label": "A Windows builder can take data files from an npm package, and a built browser test runs in the sandbox (D768)",
+  "anchor": "band:CONNECTOR LAYER"
  }
 ]
