@@ -3270,7 +3270,13 @@ def shorts(texts, n=12):
 
 
 PRODUCT_FILES_MAX = 300      # P93 (D562): a folder with a browser download in it lists this many, then says how many more
-PRODUCT_FILES_SKIP = ("node_modules", "__pycache__", "venv", "env")      # and every hidden folder (.venv, .cache)
+PRODUCT_FILES_SKIP = ("node_modules", "__pycache__")      # and every hidden folder (.venv, .cache), and a virtual environment (installed_folder)
+
+
+def installed_folder(parent, name):
+    """P263 (D772): whether this folder of the product holds what a tool put there (a package manager, Python), not the team's own work. A virtual environment is
+    known by the file Python writes into each, not by its name: a product may have a folder of its own called env."""
+    return name in PRODUCT_FILES_SKIP or os.path.isfile(os.path.join(parent, name, "pyvenv.cfg"))
 
 
 def product_files(folder, limit=PRODUCT_FILES_MAX):
@@ -3278,7 +3284,7 @@ def product_files(folder, limit=PRODUCT_FILES_MAX):
     never a file's text. Hidden files and folders, node_modules, __pycache__ and virtual environments are skipped."""
     rows = []
     for d, sub, fs in os.walk(folder or ""):
-        sub[:] = sorted(x for x in sub if not x.startswith(".") and x not in PRODUCT_FILES_SKIP)
+        sub[:] = sorted(x for x in sub if not x.startswith(".") and not installed_folder(d, x))      # P263 (D772)
         for f in sorted(x for x in fs if not x.startswith(".")):
             try:
                 n = os.path.getsize(os.path.join(d, f))
@@ -12408,7 +12414,7 @@ class J2Run:
             for e in t.get("files") if isinstance(t.get("files"), list) else []:
                 k = self._tpl_key(e.get("path"), fw) if isinstance(e, dict) else None
                 files.append(e if k is None else {**e, "path": need.get(k) or wf_template.norm_path(e["path"], "" if fw else self._out_rel())})
-            files, taken = self._row_shapes(wf, fw, t, files, src, done_when)      # P261 (D770): the row's own file-shape checks, when it corrects the plan's
+            files, taken = self._row_shapes(wf, fw, outs, t, files, src, done_when)      # P261 (D770): the row's own file-shape checks, when it corrects the plan's
             faults = wf_template.lint({**t, "files": files}, src, done_when)
             if faults:
                 warn(faults[0])
@@ -12447,24 +12453,37 @@ class J2Run:
         elif checks and isinstance(wf.get("how"), dict):      # checked only against another workflow's template (a fix, a revision)
             wf["how"]["template"] = checks[0]["tpl"]
 
-    def _row_shapes(self, wf, fw, t, files, src, done_when):
+    def _row_shapes(self, wf, fw, outs, t, files, src, done_when):
         """P261 (D770): (the template's files, the keys of the files the row corrects). The plan's template is found by the workflow's name, so
         a workflow that replaced another got the checks of the first plan again, also when its own steps said otherwise (a file name Identity had ruled on), and
         nobody could change them: a right build failed. A row that carries file-shape checks of its own for a templated file gives that file's rules: they
-        take the place of the plan's and leave the atom, where the template's checks are put afterwards. The same lint holds them, so a correction can't
-        leave a rule's field unchecked; one that fails it changes nothing, with a warning that says why."""
+        take the place of the plan's and leave the atom, where the template's checks are put afterwards. A correction changes what a rule asks and never drops
+        one: for each rule of the plan there is one of the same kind for the same field, or, when the file turns out to be no text (the format binary), a signature
+        for that field; and the same lint holds it. One that does not changes nothing, with a warning that says why."""
         mine = {}
         for a in wf.get("atoms") or []:
             for c in (a.get("verification") or []) if isinstance(a, dict) else []:
                 if isinstance(c, dict) and c.get("type") == "file-shape" and isinstance(c.get("target"), str):
                     mine.setdefault(self._tpl_key(c["target"], fw), []).append(c)
-        keys = {self._tpl_key(e["path"], fw) for e in files if isinstance(e, dict) and isinstance(e.get("path"), str)} & set(mine)
+        keys = {self._tpl_key(e["path"], fw) for e in files if isinstance(e, dict) and isinstance(e.get("path"), str)} & set(mine) & set(outs)
         if not keys:
             return files, set()
         new = [{**e, "format": mine[k][0].get("format"), "rules": [c.get("rule") for c in mine[k]]}
                if isinstance(e, dict) and (k := self._tpl_key(e.get("path"), fw)) in keys else e for e in files]
-        faults = ["its file-shape checks of one file name more than one format"] if any(len({c.get("format") for c in mine[k]}) > 1 for k in keys) \
-            else wf_template.lint({**t, "files": new}, src, done_when)
+        faults = []
+        for old, e in zip(files, new):
+            if e is old:
+                continue
+            if len({c.get("format") for c in mine[self._tpl_key(e.get("path"), fw)]}) > 1:
+                faults.append(f"{e['path']} has checks of more than one format")
+            left = [(r.get("rule"), str(r.get("from"))) for r in e["rules"] if isinstance(r, dict)]
+            for r in old.get("rules") or []:
+                want = ("signature" if e["format"] == "binary" != old.get("format") else r.get("rule"), str(r.get("from")))
+                if want not in left:
+                    faults.append(f"{e['path']} has no rule {want[0]} for {want[1]} any more")
+                elif want[0] == r.get("rule"):
+                    left.remove(want)
+        faults = faults or wf_template.lint({**t, "files": new}, src, done_when)
         if faults:
             self.post("system", f"Warning: {wf['id']}'s own file-shape checks don't replace its template's: {faults[0]}", warning=True)
             return files, set()
@@ -14987,15 +15006,15 @@ class J2Run:
         """P58 (D476): [(path, block, is_text)] for every file of the output folder, in the order and by the rules
         _out_text had: folders that start with a dot are skipped, folders and files are walked in sorted order. A block
         is the file's "--- path ---" line and its text, or one line ending "(not text)" for a file that is not UTF-8.
-        P263 (D772): a folder of PRODUCT_FILES_SKIP (installed packages, a virtual environment) is one line that names it
-        and counts its files; nothing in it is read, as everywhere else the product's files are listed."""
+        P263 (D772): a folder of installed packages (installed_folder) is one line that names it; nothing in it is read, as
+        everywhere else the product's files are listed."""
         d, out = self._out_dir(), []
         for root, dirs, files in os.walk(d):
-            for x in sorted(set(dirs) & set(PRODUCT_FILES_SKIP)):      # P263 (D772)
+            dirs[:] = sorted(x for x in dirs if not x.startswith("."))
+            for x in [x for x in dirs if installed_folder(root, x)]:      # P263 (D772)
                 p = os.path.relpath(os.path.join(root, x), d)
-                n = sum(len(fs) for _, _, fs in os.walk(os.path.join(root, x)))
-                out.append((p, f"--- {p} --- (a folder of {n} installed file(s), not the team's own work: not shown)", False))
-            dirs[:] = sorted(x for x in dirs if not x.startswith(".") and x not in PRODUCT_FILES_SKIP)
+                out.append((p, f"--- {p} --- (a folder of installed packages, not the team's own work: not shown)", False))
+                dirs.remove(x)
             for name in sorted(files):
                 p = os.path.join(root, name)
                 try:

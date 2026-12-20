@@ -17044,7 +17044,7 @@ P261_EDITS = (      # D770: a row that corrects its template's checks is checked
     Over('P261', 'j2.py', r'''            faults = wf_template.lint({**t, "files": files}, src, done_when)
             if faults:
                 warn(faults[0])
-''', r'''            files, taken = self._row_shapes(wf, fw, t, files, src, done_when)      # P261 (D770): the row's own file-shape checks, when it corrects the plan's
+''', r'''            files, taken = self._row_shapes(wf, fw, outs, t, files, src, done_when)      # P261 (D770): the row's own file-shape checks, when it corrects the plan's
             faults = wf_template.lint({**t, "files": files}, src, done_when)
             if faults:
                 warn(faults[0])
@@ -17053,24 +17053,37 @@ P261_EDITS = (      # D770: a row that corrects its template's checks is checked
 ''', r'''                own = [e for e in own if self._tpl_key(e["path"], fw) not in took - taken]      # P261 (D770)
 ''', supersedes=('P152',)),
     Over('P261', 'j2.py', r'''    def _brief_template(self, w):
-''', r'''    def _row_shapes(self, wf, fw, t, files, src, done_when):
+''', r'''    def _row_shapes(self, wf, fw, outs, t, files, src, done_when):
         """P261 (D770): (the template's files, the keys of the files the row corrects). The plan's template is found by the workflow's name, so
         a workflow that replaced another got the checks of the first plan again, also when its own steps said otherwise (a file name Identity had ruled on), and
         nobody could change them: a right build failed. A row that carries file-shape checks of its own for a templated file gives that file's rules: they
-        take the place of the plan's and leave the atom, where the template's checks are put afterwards. The same lint holds them, so a correction can't
-        leave a rule's field unchecked; one that fails it changes nothing, with a warning that says why."""
+        take the place of the plan's and leave the atom, where the template's checks are put afterwards. A correction changes what a rule asks and never drops
+        one: for each rule of the plan there is one of the same kind for the same field, or, when the file turns out to be no text (the format binary), a signature
+        for that field; and the same lint holds it. One that does not changes nothing, with a warning that says why."""
         mine = {}
         for a in wf.get("atoms") or []:
             for c in (a.get("verification") or []) if isinstance(a, dict) else []:
                 if isinstance(c, dict) and c.get("type") == "file-shape" and isinstance(c.get("target"), str):
                     mine.setdefault(self._tpl_key(c["target"], fw), []).append(c)
-        keys = {self._tpl_key(e["path"], fw) for e in files if isinstance(e, dict) and isinstance(e.get("path"), str)} & set(mine)
+        keys = {self._tpl_key(e["path"], fw) for e in files if isinstance(e, dict) and isinstance(e.get("path"), str)} & set(mine) & set(outs)
         if not keys:
             return files, set()
         new = [{**e, "format": mine[k][0].get("format"), "rules": [c.get("rule") for c in mine[k]]}
                if isinstance(e, dict) and (k := self._tpl_key(e.get("path"), fw)) in keys else e for e in files]
-        faults = ["its file-shape checks of one file name more than one format"] if any(len({c.get("format") for c in mine[k]}) > 1 for k in keys) \
-            else wf_template.lint({**t, "files": new}, src, done_when)
+        faults = []
+        for old, e in zip(files, new):
+            if e is old:
+                continue
+            if len({c.get("format") for c in mine[self._tpl_key(e.get("path"), fw)]}) > 1:
+                faults.append(f"{e['path']} has checks of more than one format")
+            left = [(r.get("rule"), str(r.get("from"))) for r in e["rules"] if isinstance(r, dict)]
+            for r in old.get("rules") or []:
+                want = ("signature" if e["format"] == "binary" != old.get("format") else r.get("rule"), str(r.get("from")))
+                if want not in left:
+                    faults.append(f"{e['path']} has no rule {want[0]} for {want[1]} any more")
+                elif want[0] == r.get("rule"):
+                    left.remove(want)
+        faults = faults or wf_template.lint({**t, "files": new}, src, done_when)
         if faults:
             self.post("system", f"Warning: {wf['id']}'s own file-shape checks don't replace its template's: {faults[0]}", warning=True)
             return files, set()
@@ -17119,20 +17132,32 @@ P262_EDITS = (      # D771: a template can check a file that is no text; the pla
 
 # BEGIN P263_EDITS
 P263_EDITS = (      # D772: what a package manager installed is not read as the team's own work
+    Over('P263', 'j2.py', r'''PRODUCT_FILES_SKIP = ("node_modules", "__pycache__", "venv", "env")      # and every hidden folder (.venv, .cache)
+''', r'''PRODUCT_FILES_SKIP = ("node_modules", "__pycache__")      # and every hidden folder (.venv, .cache), and a virtual environment (installed_folder)
+
+
+def installed_folder(parent, name):
+    """P263 (D772): whether this folder of the product holds what a tool put there (a package manager, Python), not the team's own work. A virtual environment is
+    known by the file Python writes into each, not by its name: a product may have a folder of its own called env."""
+    return name in PRODUCT_FILES_SKIP or os.path.isfile(os.path.join(parent, name, "pyvenv.cfg"))
+''', supersedes=('P93',)),
+    Over('P263', 'j2.py', r'''        sub[:] = sorted(x for x in sub if not x.startswith(".") and x not in PRODUCT_FILES_SKIP)
+''', r'''        sub[:] = sorted(x for x in sub if not x.startswith(".") and not installed_folder(d, x))      # P263 (D772)
+''', supersedes=('P93',)),
     Over('P263', 'j2.py', r'''        is the file's "--- path ---" line and its text, or one line ending "(not text)" for a file that is not UTF-8."""
         d, out = self._out_dir(), []
         for root, dirs, files in os.walk(d):
             dirs[:] = sorted(x for x in dirs if not x.startswith("."))
 ''', r'''        is the file's "--- path ---" line and its text, or one line ending "(not text)" for a file that is not UTF-8.
-        P263 (D772): a folder of PRODUCT_FILES_SKIP (installed packages, a virtual environment) is one line that names it
-        and counts its files; nothing in it is read, as everywhere else the product's files are listed."""
+        P263 (D772): a folder of installed packages (installed_folder) is one line that names it; nothing in it is read, as
+        everywhere else the product's files are listed."""
         d, out = self._out_dir(), []
         for root, dirs, files in os.walk(d):
-            for x in sorted(set(dirs) & set(PRODUCT_FILES_SKIP)):      # P263 (D772)
+            dirs[:] = sorted(x for x in dirs if not x.startswith("."))
+            for x in [x for x in dirs if installed_folder(root, x)]:      # P263 (D772)
                 p = os.path.relpath(os.path.join(root, x), d)
-                n = sum(len(fs) for _, _, fs in os.walk(os.path.join(root, x)))
-                out.append((p, f"--- {p} --- (a folder of {n} installed file(s), not the team's own work: not shown)", False))
-            dirs[:] = sorted(x for x in dirs if not x.startswith(".") and x not in PRODUCT_FILES_SKIP)
+                out.append((p, f"--- {p} --- (a folder of installed packages, not the team's own work: not shown)", False))
+                dirs.remove(x)
 '''),
 )
 # END P263_EDITS
@@ -17910,9 +17935,9 @@ PATCH_NOTES = {
     "P258": "(D766) In the change run after pulse-slack-28, the judge held a proposal back for its inputs: it did not say whether item 7's due-date fallback stays. That is a choice, not a file, but P63 told Adaptation to first propose a workflow that makes a file, a key, a flag or a config entry, and code refused any return without a new dependency even when the judge passed it. The advice now names an assumption or a question to Identity for a fact or a choice, and a row the judge now passes is not held back.",
     "P259": "(D767; no model prompt changes; Windows only) a test rerun or a real run stopped at its time limit could not hand back what it had made private (a folder of mode 0700 belongs to the sandbox account), so its copy stayed in the run folder and nobody could remove it: `llm.take_back` hands it back with one more launch before the copy is removed.",
     "P260": "(D769; prompt-changing per D249: the agent form's atom rules) a builder that answers blocked while attempts are left had its checks run without its packages installed, so a test that needs one failed on every attempt and the builder's reason became true: its requirements.txt is installed first, as for any other attempt. The atom rules say that on Windows a rerun test may start an installed Edge or Chrome (D768).",
-    "P261": "(D770; prompt-changing per D249, only while J2_WORKFLOW_TEMPLATES=1) a workflow that replaces another gets the file-shape checks of the plan's template by its name, also when its own row says otherwise, and no agent could change them, so a right build failed them. A row that carries its own file-shape checks for a templated file now gives that file's rules, held by the same lint; Adaptation's atom rules say so.",
+    "P261": "(D770; prompt-changing per D249, only while J2_WORKFLOW_TEMPLATES=1) a workflow that replaces another gets the file-shape checks of the plan's template by its name, also when its own row says otherwise, and no agent could change them, so a right build failed them. A row that carries its own file-shape checks for a templated file now gives that file's rules, one of the same kind for each the plan had, held by the same lint; Adaptation's atom rules say so.",
     "P262": "(D771; prompt-changing per D249: the template part, only while J2_WORKFLOW_TEMPLATES=1, and the agent form's atom rules) a template must cover every file a workflow writes but knew text formats only, so a font or an image got a check it could never pass: the format binary checks how such a file starts and its size. The atom rules say that the tests and checks code reruns have no internet, which nobody had told the planner.",
-    "P263": "(D772) what the checks and Audit read of an output folder left out hidden folders only, so a build that installed an npm package sent Audit 600,000 characters of other people's code, its dearest calls: the folders every other listing of the product skips (PRODUCT_FILES_SKIP) are one line each, named and counted.",
+    "P263": "(D772) what the checks and Audit read of an output folder left out hidden folders only, so a build that installed an npm package sent Audit 600,000 characters of other people's code, its dearest calls: a folder of installed packages is one line that names it. A virtual environment is known by its pyvenv.cfg, in the listing of P93 too: a product's own folder called env was left out of it.",
     "P257": "(D765) pulse-slack-28 asked the Requester's yes to send with `python3 pulse_lite.py`, whose script said it sends nothing without --send; the dry run (the same command plus --dry-run) said it would send 2 messages, and the real run sent none. Audit's reading of a dry run now sees the start of the script the command runs, and ONLY_THE_SEND holds only when the command sends as it stands.",
     "P256": "(D763) The plan judge can pass a workflow and still name what it lacks (P62 posts it as a warning, and Audit reads it), but its builder never saw it: in pulse-slack-28 the judge said the planned tags were status tags where the brief asks for a topic tag, and the build went ahead. The builder's brief now carries plan_gaps_to_close.",
     "P253": "(D760) A send waiting on its yes ended unasked when the Requester chose to finish as is (pulse-slack-27: 'finish with the send going ahead' sent nothing). Identity's reading of the answer now says whether it asks for that send (send: true); only then code asks the send question, with its preview, and runs it on a yes before the end. A plain finish sends nothing.",

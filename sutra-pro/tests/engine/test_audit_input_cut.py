@@ -712,10 +712,12 @@ def test_installed_packages_are_one_line_and_never_read(j2ft, tmp_path):
     """D772: run j2-20261220-145833-b360 installed Chart.js, and each Audit call was sent 600,000 characters, nearly all of them node_modules."""
     from types import SimpleNamespace
     for name, text in (("index.html", "<p>ours</p>"), ("vendor/chart.js", "bundled"), ("node_modules/chart.js/dist/chart.js", "theirs"), ("node_modules/a/b.js", "theirs"),
-                       ("tools/venv/x.py", "theirs"), (".cache/y", "hidden")):
+                       ("tools/venv/pyvenv.cfg", "theirs"), ("tools/venv/x.py", "theirs"), ("env/settings.py", "our settings"), (".cache/y", "hidden")):
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).write_text(text, encoding="utf-8")
     files = j2ft.J2Run._out_files(SimpleNamespace(_out_dir=lambda: str(tmp_path)))
     text = "\n".join(b for _, b, _ in files)
     assert "ours" in text and "bundled" in text and "theirs" not in text and "hidden" not in text
-    assert "--- node_modules --- (a folder of 2 installed file(s)" in text and text.count("installed file(s)") == 2
+    assert "--- node_modules --- (a folder of installed packages" in text and text.count("installed packages") == 2
+    assert "our settings" in text, "a folder of the product that is only called env is the team's own"
+    assert [x.split(" (")[0].replace("\\", "/") for x in j2ft.product_files(str(tmp_path))[0]] == ["index.html", "env/settings.py", "vendor/chart.js"], "the same in the listing the planner gets"

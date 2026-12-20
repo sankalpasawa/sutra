@@ -814,3 +814,32 @@ def test_a_correction_wins_over_the_newest_record_when_the_workflow_is_a_fix_of_
     seen = corrected(run, fix, row, change)
     run._attach_template(fix, {})
     assert [c["rule"] for c in shape_checks(fix)] == [c["rule"] for c in seen] and {c["tpl"] for c in shape_checks(fix)} == {"W-5 template v1"}
+
+
+@pytest.mark.parametrize("how", ["another kind", "no text", "not an output"])
+def test_a_correction_never_swaps_a_rule_for_a_weaker_kind_and_never_loses_a_check(j2, tmp_path, on, how):
+    run, wf, row = general_run_with_w1(j2, tmp_path)
+
+    def change(c):
+        if how == "another kind":
+            return {**c, "rule": {"rule": "min_words", "min": 0, "from": c["rule"]["from"]}}
+        if how == "no text":
+            return {**c, "format": "binary", "rule": {"rule": "min_bytes", "min": 0, "from": c["rule"]["from"]}}
+        return c
+    seen = corrected(run, wf, row, change)
+    if how == "not an output":
+        wf["outputs"] = ["pulse_agent/other.md"]
+    run._attach_template(wf, row)
+    have = [c["rule"] for c in shape_checks(wf)]
+    assert all(c["rule"] in have for c in seen), "the row's own checks stay on the atom"
+    if how != "not an output":
+        assert all(r in have for r in row["template"]["files"][0]["rules"]), "and so do the plan's"
+        assert any("any more" in m["text"] for m in run.chat if m.get("warning"))
+
+
+def test_a_file_that_turned_out_to_be_no_text_can_be_corrected(j2, tmp_path, on):
+    """D771: the plan checked a font as text, which no font passes."""
+    run, wf, row = general_run_with_w1(j2, tmp_path)
+    seen = corrected(run, wf, row, lambda c: {**c, "format": "binary", "rule": {"rule": "signature", "text": "wOF2", "from": c["rule"]["from"]}})
+    run._attach_template(wf, row)
+    assert [c["rule"] for c in shape_checks(wf)] == [c["rule"] for c in seen] and {c["format"] for c in shape_checks(wf)} == {"binary"}
