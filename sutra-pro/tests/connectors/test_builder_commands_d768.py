@@ -96,7 +96,7 @@ def commands(monkeypatch, tmp_path):
     """A command line whose sandbox is recorded: `state.done` is what the launch gives back."""
     state = SimpleNamespace(launches=[], done=(0, b"out", b""), settings=None, taken=[])
     monkeypatch.setattr(shell_tools, "shells", lambda: {"bash": ["bash", "-lc"], "powershell": ["ps", "-Command"]})
-    monkeypatch.setattr(shell_tools.Commands, "_python", lambda self: (os.path.join(self.base, "python-1"), ""))
+    monkeypatch.setattr(shell_tools.Commands, "_python", lambda self, tested: (os.path.join(self.base, "python-1"), ""))
     monkeypatch.setattr(llm, "sandbox_cmd", lambda any_host=False: f"srt any={any_host}")
 
     def launch(cmd, conf, run, extra=None, *, cwd, scratch):
@@ -191,6 +191,7 @@ def line(monkeypatch, tmp_path):
     def run(argv, **kw):
         made.append(argv[-1])
         os.makedirs(os.path.join(argv[-1], "Scripts"))
+        os.makedirs(os.path.join(argv[-1], "Lib", "site-packages"))
         open(os.path.join(argv[-1], "Scripts", "python.exe"), "w").close()
         return subprocess.CompletedProcess(argv, 0)
     monkeypatch.setattr(runenv, "interpreter", lambda: ({"python": "py", "base": str(tmp_path)}, ""))
@@ -201,14 +202,25 @@ def line(monkeypatch, tmp_path):
 
 
 def test_the_python_is_made_once_and_never_again_from_what_a_command_left(line):
-    folder, why = line.commands._python()
+    folder, why = line.commands._python([])
     assert (why, len(line.made)) == ("", 1) and os.path.isfile(os.path.join(folder, "Scripts", "python3.exe"))
     os.unlink(os.path.join(folder, "Scripts", "python3.exe"))      # a command may do anything to it
-    assert line.commands._python() == (folder, "") and len(line.made) == 1
+    assert line.commands._python([]) == (folder, "") and len(line.made) == 1
     assert os.listdir(line.commands.own) == ["python"]
     shell_tools.shutil.rmtree(folder)
-    again, _ = line.commands._python()
+    again, _ = line.commands._python([])
     assert again != folder and os.path.isdir(again) and len(line.made) == 2, "one that is gone is made anew, in a new folder"
+
+
+def test_the_packages_code_tested_with_are_in_the_python_itself_and_a_change_of_them_makes_a_new_one(line):
+    """Run j2-20261220-182003-ee34: one of the build's tests sets PYTHONPATH for the program it starts, and lost the packages that came by that name."""
+    plain, _ = line.commands._python([])
+    one, _ = line.commands._python([os.path.join("E:/envs", "abc"), "E:/base"])
+    two, _ = line.commands._python([os.path.join("E:/envs", "def")])
+    assert len({plain, one, two}) == 3 and line.commands._python([os.path.join("E:/envs", "abc")]) == (one, "")
+    with open(os.path.join(one, "Lib", "site-packages", "tested_with.pth")) as f:
+        assert f.read() == os.path.join("E:/envs", "abc", "Lib", "site-packages") + "\n"
+    assert os.listdir(os.path.join(plain, "Lib", "site-packages")) == []
 
 
 def test_of_two_builders_that_make_it_at_once_the_first_named_is_used_by_both(line, monkeypatch):
@@ -220,7 +232,7 @@ def test_of_two_builders_that_make_it_at_once_the_first_named_is_used_by_both(li
         with open(os.path.join(line.commands.own, "python"), "w") as f:
             f.write("python-theirs")
     monkeypatch.setattr(shell_tools.shutil, "copyfile", other_first)
-    assert line.commands._python() == (os.path.join(line.commands.base, "python-theirs"), "")
+    assert line.commands._python([]) == (os.path.join(line.commands.base, "python-theirs"), "")
     assert not os.path.exists(line.made[0]), "the loser's is removed"
 
 
@@ -233,13 +245,13 @@ def test_a_call_that_can_install_nothing_gets_the_packages_code_tested_with(comm
     commands.line.any_host = any_host
     commands.line.run({"command": "python -m unittest"})
     env, fs = commands.launches[0].env, commands.settings["filesystem"]
-    assert ("PYTHONPATH" in env) is has_it and ("E:/env" in fs["allowRead"]) is has_it and "E:/env" not in fs["allowWrite"]
+    assert "PYTHONPATH" not in env and ("E:/env" in fs["allowRead"]) is has_it and "E:/env" not in fs["allowWrite"]
     if has_it:
-        assert env["PYTHONPATH"] == os.path.join("E:/env", "Lib", "site-packages") and env["PATH"].endswith(os.path.join("E:/env", "Scripts"))
+        assert env["PATH"].endswith(os.path.join("E:/env", "Scripts"))
 
 
 def test_a_python_that_cannot_be_made_is_said_and_the_command_still_runs(commands, monkeypatch):
-    monkeypatch.setattr(shell_tools.Commands, "_python", lambda self: ("", "no disk space"))
+    monkeypatch.setattr(shell_tools.Commands, "_python", lambda self, tested: ("", "no disk space"))
     got = commands.line.run({"command": "node x.js"})
     assert got["exit"] == 0 and "no disk space" in got["note"] and "VIRTUAL_ENV" not in commands.launches[0].env
 

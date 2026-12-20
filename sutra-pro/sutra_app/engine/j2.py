@@ -1293,6 +1293,13 @@ def run_progress(argv, cwd, timeout, env, progress=None, every=300):
     return box["p"]
 
 
+def not_built(names, out_dir):
+    """P267 (D778): the imported names (runenv.missing_imports; None: it could not look) that are no module of the build itself: a folder or a
+    .py file at its top. A script in a package's folder (`pkg/__main__.py`) names its own package, which nobody can install from PyPI;
+    whether the script finds it is seen when it runs."""
+    return names if names is None else [x for x in names if not (os.path.isdir(os.path.join(out_dir, x)) or os.path.isfile(os.path.join(out_dir, x + ".py")))]
+
+
 def built_module(command, out_dir):
     """P266 (D777): whether a command starts a module the build holds (`python3 -m pulse run`: a folder pulse or a file pulse.py in it). A
     script is started by its path; a module is looked for by name, so its run needs the built folder on Python's path."""
@@ -1539,7 +1546,7 @@ def sandbox_rerun(folder, runner, target, timeout):
     if env_missing(env):      # never with another python
         # P159 (D636): unless every import of the test resolves in the form's own python: it needs none of the packages
         # ponytail: the test file's top-level imports only; a built module it imports that needs a package fails the test with ModuleNotFoundError
-        if not j2_runenv.is_python(argv[0]) or j2_runenv.missing_imports(argv[0], path) != []:
+        if not j2_runenv.is_python(argv[0]) or not_built(j2_runenv.missing_imports(argv[0], path), folder) != []:      # P267 (D778)
             return {"pass": None, "exit": None, "sha256": sha, "not_run": "env_not_installed",      # P59 (D477): a result that did not run names its cause
                     "evidence": "the test was not rerun: " + env_missing(env)}
         env = None      # P159 (D636): run as written, with the form's python
@@ -7913,7 +7920,7 @@ class J2Run:
         if why:
             return self._real_run_back(w, why)
         script = j2_runenv.script_of(rr["command"], self._out_dir()) if j2_runenv.is_python(rr["command"][0]) else None
-        missing = (j2_runenv.missing_imports(run_command(rr["command"], env)[0], script) if script else None) or []
+        missing = (not_built(j2_runenv.missing_imports(run_command(rr["command"], env)[0], script), self._out_dir()) if script else None) or []      # P267 (D778)
         if missing:
             return self._real_run_back(
                 w, f"{os.path.basename(script)} imports {and_list(missing)}, not installed in the Python that runs it: "

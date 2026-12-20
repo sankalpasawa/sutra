@@ -79,12 +79,13 @@ class Commands:
             except OSError:
                 continue
 
-    def _python(self) -> tuple[str, str]:
+    def _python(self, tested: list[str]) -> tuple[str, str]:
         """(folder, "") of the build's own Python: an environment made from the interpreter the engine runs built programs with, so `python`, `python3` and `pip install` work and
         change nothing of the app's or the computer's; ("", why) when it cannot be made. It is made once, in a new folder that no command has seen, and then named in a file
         no command can change: what a command did to its folder is never run or cleared from outside the sandbox. When two builders of one folder make one at the same time, the first to be named is used."""
         from sutra_app.engine import runenv
-        mark = os.path.join(self.own, "python")
+        # `tested` (_tested_with): its packages are found by a .pth file put in before any command has seen the folder, not by PYTHONPATH, which a test that sets its own would lose
+        mark = os.path.join(self.own, "python" + (f"-{os.path.basename(tested[0])}" if tested else ""))
         while True:
             try:
                 with open(mark, encoding="utf-8") as f:
@@ -102,6 +103,9 @@ class Commands:
             try:
                 subprocess.run([runenv.base_python(found), "-m", "venv", folder], capture_output=True, timeout=PYTHON_SECONDS, stdin=subprocess.DEVNULL, check=True)
                 shutil.copyfile(os.path.join(scripts, "python.exe"), os.path.join(scripts, "python3.exe"))      # `python3` is the name a form's runner and most instructions use
+                if tested:
+                    with open(os.path.join(folder, "Lib", "site-packages", "tested_with.pth"), "w", encoding="utf-8") as f:
+                        f.write(os.path.join(tested[0], "Lib", "site-packages") + "\n")
                 with open(f"{mark}-{name}", "w", encoding="utf-8") as f:
                     f.write(name)
                 os.link(f"{mark}-{name}", mark)      # fails when there is one: the other builder's is used
@@ -126,7 +130,6 @@ class Commands:
         return {"PATH": path, "TEMP": self.temp, "TMP": self.temp, "TMPDIR": self.temp, "HOME": self.home, "PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1",
                 "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never",      # nobody is there to answer
                 "NODE_USE_ENV_PROXY": "1",      # node's own fetch reads the proxy of the sandbox only when told to
-                **({"PYTHONPATH": os.path.join(tested[0], "Lib", "site-packages")} if tested else {}),
                 **({"VIRTUAL_ENV": python} if python else {})}
 
     def settings(self, folders: list[str], reads: list[str]) -> dict:
@@ -168,8 +171,8 @@ class Commands:
             os.makedirs(folder, exist_ok=True)
         os.utime(self.base)      # used now: `_sweep` goes by it
         self.settle()
-        python, no_python = self._python()
         tested = self._tested_with()
+        python, no_python = self._python(tested)
         folders = [self.root, self.temp, self.home, *([python] if python else [])]
         mark = os.path.join(self.own, f"{MARK}{os.getpid()}-{uuid.uuid4().hex[:8]}")      # there while a command runs: `settle`
         conf, launch, said = "", None, [os.path.join(self.own, f"{n}-{uuid.uuid4().hex}") for n in ("output", "errors")]

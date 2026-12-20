@@ -3620,5 +3620,10 @@
   "id": "D777",
   "label": "A real run can start a package (D777)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D778",
+  "label": "The build's own package is no download (D778)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

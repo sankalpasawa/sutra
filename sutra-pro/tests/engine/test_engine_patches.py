@@ -1338,6 +1338,22 @@ def test_p266_only_a_module_the_build_holds(j2, tmp_path):
         assert j2.built_module(command, str(tmp_path)) is held, command
 
 
+# ---- P267 (D778): the build's own package ------------------------------------------------------------------------------------------------
+
+# mutation: look only beside the script, as before -> red: the builder is told to take its own package from PyPI
+def test_p267_a_package_the_build_holds_is_no_missing_download(j2, tmp_path):
+    """Run j2-20261220-182003-ee34: "__main__.py imports relwatch, not installed ...: name each one's PyPI package in requirements.txt"."""
+    import sys
+    (tmp_path / "relwatch").mkdir()
+    (tmp_path / "helper.py").write_text("")
+    script = tmp_path / "relwatch" / "__main__.py"
+    script.write_text("import json\nimport helper\nimport no_such_package_a1\nfrom relwatch import store\n")
+    found = j2.j2_runenv.missing_imports(sys.executable, str(script))
+    assert set(found) == {"helper", "no_such_package_a1", "relwatch"}
+    assert j2.not_built(found, str(tmp_path)) == ["no_such_package_a1"]
+    assert j2.not_built(None, str(tmp_path)) is None and j2.not_built([], str(tmp_path)) == []
+
+
 # ---- P265 (D775): a bare name in an element check ------------------------------------------------------------------------------------
 
 def test_p265_a_bare_name_is_an_id_or_a_class_in_the_rendered_page_too(j2, monkeypatch, tmp_path):
