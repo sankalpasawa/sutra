@@ -15334,6 +15334,9 @@ class J2Run:
                 if isinstance(r, dict) and r.get("blocked") is True:      # P107 (D594): the builder says a retry can't help; only the boolean counts
                     if attempt >= MAX_CHECK_ATTEMPTS or w["calls_used"] >= max_calls + attempt:      # P155 (D632): its last attempt
                         break
+                    if bad := j2_runenv.bad_lines(j2_runenv.plan(cwd)) or self._env_install(w, cwd):      # P260 (D769): its packages first, as for any other attempt
+                        evidence = f"- you answered blocked ({str(r.get('blocked_reason') or 'no reason').strip()[:300]}); attempts are left.\n{bad}"
+                        continue
                     text = self._out_text()      # P155 (D632): a failed attempt while attempts are left: its checks are run and sent back
                     self._publish_out(text)
                     built = True

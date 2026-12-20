@@ -5728,3 +5728,12 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Checked for real on that PC: the stable run's own W-7 test passes with the fonts the tool wrote; its test_browser.py and test_screenshot.py pass in the app's rerun with the flag; two live builder calls (Haiku), given the step's own words and no hint, used the tool and wrote a browser test that passes.
 - Tests: tests/connectors/test_package_file_d768.py.
 - Diagram: band CONNECTOR LAYER; label "A Windows builder can take data files from an npm package, and a built browser test runs in the sandbox (D768)".
+
+## D769 — A blocked builder's packages are installed before its checks (P260)
+- Date: 2026-12-20
+- Sources: three small projects the owner asked for in the beta (9419e4ad), one for each bottleneck; run j2-20261220-132515-35b4 ("latest.py", which needs `requests`).
+- Problem: the builder wrote the tool, a pinned requirements.txt and a test, and answered blocked because it has no shell to run them. P155 (D632) then runs its checks and sends them back, but that branch never installed the packages, which every other attempt does (P42). The test failed with "No module named 'requests'" on every attempt, the builder's reason became true, and the Requester was asked to run pip by hand.
+- Decided: the blocked branch installs first (a line of requirements.txt code will not install, or pip's error, goes back to the builder as usual), then runs the checks.
+- Also: the agent form's atom rules said that a rerun test cannot start a browser (D677). Since D768 that is not so on Windows, and in j2-20261220-132504-2734 the planner and Audit planned around it; the rule now names the system.
+- Tests: tests/engine/test_builder_retry_sut77.py (two cases).
+- Diagram: band DEPARTMENT RUNTIME; label "A blocked builder's packages are installed before its checks (D769)".

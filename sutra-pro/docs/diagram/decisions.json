@@ -3575,5 +3575,10 @@
   "id": "D768",
   "label": "A Windows builder can take data files from an npm package, and a built browser test runs in the sandbox (D768)",
   "anchor": "band:CONNECTOR LAYER"
+ },
+ {
+  "id": "D769",
+  "label": "A blocked builder's packages are installed before its checks (D769)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]
