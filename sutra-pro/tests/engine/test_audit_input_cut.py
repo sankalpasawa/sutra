@@ -705,3 +705,17 @@ def test_audit_input_window_the_new_limit_is_read_only_by_audit_text(j2ft, tmp_p
     run._audit_site(run.sites[-1], run.goal["done_when"])
     assert warnings(run) == [f"Warning: site v1 is {len(run.sites[-1]):,} characters. Audit sees only the first 150,000, so findings "
                              "about the end of the file may be wrong."]
+
+
+# mutation: walk into PRODUCT_FILES_SKIP again -> red
+def test_installed_packages_are_one_line_and_never_read(j2ft, tmp_path):
+    """D772: run j2-20261220-145833-b360 installed Chart.js, and each Audit call was sent 600,000 characters, nearly all of them node_modules."""
+    from types import SimpleNamespace
+    for name, text in (("index.html", "<p>ours</p>"), ("vendor/chart.js", "bundled"), ("node_modules/chart.js/dist/chart.js", "theirs"), ("node_modules/a/b.js", "theirs"),
+                       ("tools/venv/x.py", "theirs"), (".cache/y", "hidden")):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(text, encoding="utf-8")
+    files = j2ft.J2Run._out_files(SimpleNamespace(_out_dir=lambda: str(tmp_path)))
+    text = "\n".join(b for _, b, _ in files)
+    assert "ours" in text and "bundled" in text and "theirs" not in text and "hidden" not in text
+    assert "--- node_modules --- (a folder of 2 installed file(s)" in text and text.count("installed file(s)") == 2

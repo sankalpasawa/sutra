@@ -14986,10 +14986,16 @@ class J2Run:
     def _out_files(self):
         """P58 (D476): [(path, block, is_text)] for every file of the output folder, in the order and by the rules
         _out_text had: folders that start with a dot are skipped, folders and files are walked in sorted order. A block
-        is the file's "--- path ---" line and its text, or one line ending "(not text)" for a file that is not UTF-8."""
+        is the file's "--- path ---" line and its text, or one line ending "(not text)" for a file that is not UTF-8.
+        P263 (D772): a folder of PRODUCT_FILES_SKIP (installed packages, a virtual environment) is one line that names it
+        and counts its files; nothing in it is read, as everywhere else the product's files are listed."""
         d, out = self._out_dir(), []
         for root, dirs, files in os.walk(d):
-            dirs[:] = sorted(x for x in dirs if not x.startswith("."))
+            for x in sorted(set(dirs) & set(PRODUCT_FILES_SKIP)):      # P263 (D772)
+                p = os.path.relpath(os.path.join(root, x), d)
+                n = sum(len(fs) for _, _, fs in os.walk(os.path.join(root, x)))
+                out.append((p, f"--- {p} --- (a folder of {n} installed file(s), not the team's own work: not shown)", False))
+            dirs[:] = sorted(x for x in dirs if not x.startswith(".") and x not in PRODUCT_FILES_SKIP)
             for name in sorted(files):
                 p = os.path.join(root, name)
                 try:

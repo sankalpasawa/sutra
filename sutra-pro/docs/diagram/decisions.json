@@ -3590,5 +3590,10 @@
   "id": "D771",
   "label": "A template can check a file that is no text (D771)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D772",
+  "label": "Audit does not read installed packages (D772)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

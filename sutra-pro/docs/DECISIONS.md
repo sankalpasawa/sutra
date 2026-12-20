@@ -5770,3 +5770,12 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Rejected: a list of file endings that count as binary (it would always miss one); skipping a check whose file is no text (an HTML error page saved as a font would pass); opening the internet to test reruns (a test could then pass or fail with someone else's server, and send what is in the folder).
 - Tests: tests/engine/test_file_shape.py; the prompt parts are in scripts/vendor_j2.py (P262).
 - Diagram: band DEPARTMENT RUNTIME; label "A template can check a file that is no text (D771)".
+
+## D772 — What a package manager installed is not read as the team's own work (P263)
+- Date: 2026-12-20
+- Sources: beta run j2-20261220-145833-b360, the first on a Windows PC whose builder installed an npm package (D768). Audit was sent 600,000 characters at each version, nearly all of it `node_modules`; its four calls cost $3.13 of the run's $9.92, and the run stopped at its $10 budget after Audit had passed every item.
+- Problem: what the checks and Audit read of an output folder (`_out_files`) left out hidden folders only. Every other listing of the product (P93, the dry run's copy, the scan for sends) already leaves out `PRODUCT_FILES_SKIP`: node_modules, __pycache__ and virtual environments.
+- Decided: `_out_files` leaves out the same folders, and says so in one line each: the folder's name and how many files it holds. A library the team bundles (copied to `vendor/`) is still read, because it is what the page loads.
+- Rejected: deleting the folders from the build (the owner may want to run npm again, and a test may read them); a rule that tells builders to delete them (a model would forget it); a lower limit for Audit (it would cut the team's own files first or last by chance).
+- Tests: tests/engine/test_audit_input_cut.py.
+- Diagram: band DEPARTMENT RUNTIME; label "Audit does not read installed packages (D772)".

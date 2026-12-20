@@ -186,6 +186,7 @@ Impact: H = blocks a live Pulse, M = wastes budget or misleads, L = minor. Effor
 | R-111 | **Fixed on branch 100x/windows-sandbox-python (D770, P261), 2026-12-20.** Found 2026-12-20 in beta run j2-20261220-132436-30c4: a workflow that replaced another got the first plan's template checks again, with file names Identity had since ruled out; nobody could correct them, so a right page failed and the run stopped. |
 | R-112 | **Fixed on branch 100x/windows-sandbox-python (D767), 2026-12-20.** Found 2026-12-20 in beta runs j2-20261220-134923-aa22 and j2-20261220-145706-29b8: pip stood still in the Windows sandbox until its time limit. The sandbox account could not make a private folder where rights only come from the home folder, and Python's mkdtemp then never ends. |
 | R-113 | **Fixed on branch 100x/windows-sandbox-python (D771, P262), 2026-12-20.** Found 2026-12-20 in beta runs j2-20261220-145830-5317 and j2-20261220-145833-b360: a font checked as text could not pass, and a planned check asked a live site from a rerun that has no internet. |
+| R-114 | **Fixed on branch 100x/windows-sandbox-python (D772, P263), 2026-12-20.** Found 2026-12-20 in beta run j2-20261220-145833-b360: Audit was sent the whole of node_modules at every version, a third of the run's cost, and the run ended at its budget with every item passed. |
 
 How the four problems seen first in run 8948 map: issue 1 (the judge) is R-8; issue 2 (the folder, the refusal sent to the wrong agent) is R-2 and R-9; issue 3 (budget) is R-10 and R-11; issue 4 (the secret guard) is R-5.
 
