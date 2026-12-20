@@ -74,7 +74,8 @@ def test_a_scoped_package_is_asked_for_by_its_own_address(tmp_path):
 
 
 # mutation: drop the realpath test of _target -> red
-@pytest.mark.parametrize("name", ["../x.woff2", "a/../../x.woff2", "/tmp/x.woff2", "C:/x.woff2", "C:x.woff2", r"..\x.woff2", "x.txt:y.woff2", "", "."])
+@pytest.mark.parametrize("name", ["../x.woff2", "a/../../x.woff2", "/tmp/x.woff2", "C:/x.woff2", "C:x.woff2", r"..\x.woff2", "x.txt:y.woff2", "", ".",
+                                  "LICENSE.bat.", "a./x.woff2", "NUL", "com1.woff2", "con/x.woff2"])
 def test_nothing_is_written_outside_the_folder_and_nothing_is_asked_for_it(tmp_path, name):
     (tmp_path / "in").mkdir()
     asked = []

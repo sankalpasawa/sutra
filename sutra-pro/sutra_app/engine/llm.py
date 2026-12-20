@@ -75,7 +75,7 @@ from .run_budget import BudgetReached, CallGate, RunBudget
 
 __all__ = [
     "ask", "call_models", "audit_limit", "CallTimeout", "can_read_files", "tools_on", "can_use_tools", "keep_sessions_on", "kept_session", "sandbox_on", "sandbox_status", "sandbox_state", "SandboxState", "grant_sandbox_flags", "sandbox_cmd", "bundled_srt",
-    "sandbox_launch", "take_back", "sandbox_setup_command", "launch_failure", "real_run_refusal", "REAL_RUN_REFUSAL_MARK", "BYPASS_STATES", "bypass_possible", "sandbox_bypass", "COULD_NOT_START_EXIT", "inside", "TOOLS", "configure", "tagged", "current_tag", "bind_atom", "bound_atom", "env_mock", "step_label", "ScriptedPort",
+    "sandbox_launch", "take_back", "browser_hint", "sandbox_setup_command", "launch_failure", "real_run_refusal", "REAL_RUN_REFUSAL_MARK", "BYPASS_STATES", "bypass_possible", "sandbox_bypass", "COULD_NOT_START_EXIT", "inside", "TOOLS", "configure", "tagged", "current_tag", "bind_atom", "bound_atom", "env_mock", "step_label", "ScriptedPort",
     "EmptyReply", "extract_json", "close_json", "extract_html", "partial_html", "LAST_META", "MOCK", "PROVIDER", "MODEL",
     "MOCK_ENV", "TAG_HOOKS", "PROGRESS_HOOKS", "NodeMeter", "NodeCapReached", "meter_hold", "CAP_WORDS", "CAP_STOP", "cap_outcome", "cap_reached", "BudgetReached", "RunBudget", "set_budget",
     "RUN_PASS_NAMES", "RUN_LOADER_NAMES", "run_env", "is_loader_name", "login_homes",
@@ -400,6 +400,20 @@ def sandbox_launch(cmd: str, conf: str, run: list[str], extra: Optional[Mapping[
                                      home_guarded=guarded)
 
 
+# the status Edge and Chrome end with (STATUS_BREAKPOINT), as Python, a signed reading and Windows write it
+BROWSER_CRASH = re.compile(r"(?<!\d)(?:2147483651|-2147483645)(?!\d)|0x80000003", re.I)
+# a test that talks to the browser (its debugging port) may see only the line go dead, never the status
+BROWSER_LOST = re.compile(r"ConnectionResetError|ConnectionRefusedError|ConnectionAbortedError|WinError 100(?:54|61|53)\b")
+BROWSER_NAMED = re.compile(r"browser|chrome|chromium|msedge|playwright|selenium|puppeteer", re.I)
+BROWSER_HINT = "If this starts Edge or Chrome: add --no-sandbox when the environment variable SUTRA_SANDBOXED is set. A browser cannot make its own sandbox inside the app's and ends at once."
+
+
+def browser_hint(output: str) -> str:
+    """D768: what a failed test's output means when a browser it started ended at once in the Windows sandbox, or "" (also on every other system)."""
+    text = output or ""
+    return BROWSER_HINT if winsandbox.is_windows() and (BROWSER_CRASH.search(text) or (BROWSER_LOST.search(text) and BROWSER_NAMED.search(text))) else ""
+
+
 def take_back(folders: list[str], scratch: str) -> None:
     """D767: the host's own turn to hand back, for a program stopped at its time limit (P259): one more launch in the Windows sandbox, of a program that does nothing, whose wrapper
     then gives what lies in `folders` the rights of its parent (winwrap.hand_back). Nothing elsewhere, and never raises: it is a clean-up, the run's result stands."""
@@ -421,8 +435,9 @@ def take_back(folders: list[str], scratch: str) -> None:
         log.warning("what a stopped program left in the sandbox could not be handed back: %s", type(exc).__name__)
     finally:
         for x in [conf, *(launch.cleanup if launch else [])]:
-            if x and os.path.exists(x):
-                os.unlink(x)
+            with contextlib.suppress(OSError):
+                if x:
+                    os.unlink(x)
 
 
 def sandbox_setup_command(environ: Optional[Mapping[str, str]] = None) -> tuple[list[str], dict[str, str]] | str:

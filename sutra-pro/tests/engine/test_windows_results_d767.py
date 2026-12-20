@@ -193,6 +193,14 @@ def test_the_host_takes_back_what_a_stopped_program_left_and_never_raises(monkey
     assert asked == ([[str(folder)]] if windows else []) and [p.name for p in tmp_path.iterdir()] == ["copy"], "its settings file is removed"
 
 
+@pytest.mark.parametrize("windows, output, said", [(True, "browser exited early (code 2147483651): ", True), (True, "returncode=-2147483645", True), (True, "exit 0x80000003", True),
+                                                  (True, "tools/browser.py line 267\nConnectionResetError: [WinError 10054]", True), (True, "api.py\nConnectionResetError: [WinError 10054]", False),
+                                                  (True, "AssertionError: 12147483651", False), (True, "1 != 2", False), (False, "code 2147483651", False)])
+def test_a_browser_that_ended_at_once_in_the_sandbox_is_explained(monkeypatch, windows, output, said):
+    monkeypatch.setattr(winsandbox, "is_windows", lambda: windows)
+    assert (winwrap.MARK in llm.browser_hint(output) and "--no-sandbox" in llm.browser_hint(output)) is said
+
+
 # ---- what is asked of Windows, and what a launch that did not start says ---------------------------------------------------------------
 
 # mutation: return list(reads) from askable_reads -> red

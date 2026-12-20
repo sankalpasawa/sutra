@@ -29,6 +29,7 @@ NAME = "package_file"
 REGISTRY = "https://registry.npmjs.org"
 PACKAGE = re.compile(r"(?:@[a-z0-9][a-z0-9._-]{0,100}/)?[a-z0-9][a-z0-9._-]{0,100}")
 VERSION = re.compile(r"[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}(?:-[0-9A-Za-z.-]{1,40})?")
+DEVICE = re.compile(r"con|prn|aux|nul|com[0-9]|lpt[0-9]", re.I)
 KINDS = (".woff2", ".woff", ".ttf", ".otf", ".css", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico", ".json", ".txt", ".md")
 LICENCE = re.compile(r"(?:licen[cs]e|copying|notice|ofl)(?:[-.][a-z0-9.-]+)?", re.I)      # a licence file often has no ending
 MAX_PACKAGE, MAX_UNPACKED, MAX_FILE, MAX_FILES, MAX_LISTED = 40 << 20, 200 << 20, 8 << 20, 20, 400
@@ -79,6 +80,8 @@ def _target(root: str, name: str) -> str:
     real = os.path.realpath(path)
     if not name.strip() or ":" in name or os.path.isabs(name) or not real.startswith(base + os.sep):
         raise ToolError("outside", f"{name!r} is not a file inside the folder this call works in")
+    if any(part != part.rstrip(". ") or DEVICE.fullmatch(part.split(".")[0]) for part in name.replace("\\", "/").split("/") if part != "."):
+        raise ToolError("outside", f"{name!r} is not a name Windows keeps as it is written")      # `x.bat.` becomes x.bat there, and NUL is no file
     if os.path.normcase(real) != os.path.normcase(os.path.normpath(path)) or os.path.isdir(real):
         raise ToolError("outside", f"{name!r} is a link or a folder")
     if not allowed(real):
