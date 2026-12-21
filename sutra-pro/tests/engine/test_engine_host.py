@@ -705,7 +705,7 @@ def test_a_refused_seed_starts_fresh_with_the_old_files_as_upstream(j2, make_run
     assert events(new)[0]["seed"] == "fresh"
     assert systems(new)[0].startswith(f"Starting a new run. Your earlier files from run {old.name} are in upstream/{old.name}/ for reference. Reason:")
     copied = new / "upstream" / old.name
-    assert (copied / "site" / "v1.html").read_text() == "<h1>old site</h1>" and (copied / "prd.md").is_file()
+    assert (copied / "prd.md").is_file() and not (copied / "site").exists(), "D785: site/ (a page of a run saved before D780) is no upstream seed"
     assert not (copied / "events.jsonl").exists(), "the old run's event log is not history the team needs"
     assert trace(new, "seed.refused")
 

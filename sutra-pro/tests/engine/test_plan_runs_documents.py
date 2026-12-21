@@ -397,17 +397,22 @@ def test_p56_docs_tab_lists_a_new_runs_named_documents(j2, tmp_path):
 # D780: test_p56_fix_website_only_plan_has_no_deliverable_fault retired: there is no type list, form or documents product (D780): a written document is a file of the one folder
 
 
-def test_p56_fix_page_run_named_document_is_flagged_exported_and_sent(j2, make_run, tmp_path):
+def test_p56_fix_a_named_document_in_the_folder_is_flagged_exported_and_sent(j2, make_run, tmp_path):
+    """D785: a named document is found in the run's folder (here the folder a run that declares "website" writes), never in site/: site/
+    held the page of runs saved before D780, and a document written there is not the run's."""
     from pathlib import Path
     run = make_run()
     run._apply_output("website")
     run.run_documents = [{"file": "prd.md", "why": "w"}]
     (Path(run.dir) / "site").mkdir(parents=True, exist_ok=True)
-    (Path(run.dir) / "site" / "prd.md").write_text("# PRD\n", encoding="utf-8")
+    (Path(run.dir) / "site" / "prd.md").write_text("# not the run's\n", encoding="utf-8")
+    assert run._output_passed({"id": "W-2", "name": "Write PRD", "outputs": ["prd.md"]}) == [] and run._send_source() is None
+    (Path(run.dir) / "website").mkdir(parents=True, exist_ok=True)
+    (Path(run.dir) / "website" / "prd.md").write_text("# PRD\n", encoding="utf-8")
     lines = run._output_passed({"id": "W-2", "name": "Write PRD", "outputs": ["prd.md"]})
-    assert [(x["file"], x["document"]) for x in lines] == [("site/prd.md", True)]
-    assert run._send_source()["file"] == "site/prd.md"
-    assert run._export_documents() == ["site/prd.docx"]
+    assert [(x["file"], x["document"]) for x in lines] == [("website/prd.md", True)]
+    assert run._send_source()["file"] == "website/prd.md"
+    assert run._export_documents() == ["website/prd.docx"]
 
 
 def test_p56_fix_output_outside_the_run_is_never_read(j2, make_run, tmp_path):

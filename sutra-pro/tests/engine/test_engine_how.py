@@ -212,12 +212,12 @@ def part_snapshot(with_how):
 
 def test_a_parts_record_lists_how_each_of_its_workflows_runs():
     from sutra_app.engine import views
-    assert views._part_how(part_snapshot(True), {}, "s") == [
+    assert views._part_how(part_snapshot(True), "s") == [
         {"workflow": "W-1", "model": "haiku", "effort": "low", "template": "none", "skills": [], "reason": "settings are given"}
     ], "one entry per workflow of the part that has a how, in workflow order"
-    assert views._part_how(part_snapshot(True), {}, "another part") == []
+    assert views._part_how(part_snapshot(True), "another part") == []
 
 
 def test_a_part_of_an_older_run_has_an_empty_how():
     from sutra_app.engine import views
-    assert views._part_how(part_snapshot(False), {}, "s") == []
+    assert views._part_how(part_snapshot(False), "s") == []

@@ -8,11 +8,11 @@ from test_engine_patches import fresh_j2
 def test_the_studio_reads_the_planners_role_never_the_name(tmp_path):      # D738 (P235) replaced P232's verb list
     with fresh_j2(tmp_path / "j2", J2_TYPES_DIR=tmp_path / "types") as j2:
         k, st = j2.j2_studio.kind_of, j2.j2_studio
-        assert k({"name": "Write HANDOFF guide", "role": "developer"}, "site") == "developer"      # the planner's role, whatever the name says
-        assert k({"name": "Build hero section", "role": "designer"}, "site") == "designer"
-        assert k({"name": "Build game core logic"}, "site") == "writer"      # no role: no guess from the name
-        assert k({"name": "x"}, "hld") == "designer" and k({"name": "x", "role": "nonsense"}, "site") == "writer"
-        assert not any(hasattr(st, n) for n in ("DEVELOPER", "DESIGNER", "VERB_KIND"))
+        assert k({"name": "Write HANDOFF guide", "role": "developer"}) == "developer"      # the planner's role, whatever the name says
+        assert k({"name": "Build hero section", "role": "designer"}) == "designer"
+        assert k({"name": "Build game core logic"}) == "writer"      # no role: no guess from the name
+        assert k({"name": "x"}) == "writer" and k({"name": "x", "role": "nonsense"}) == "writer"      # D785: no HLD part is a designer's by its document
+        assert not any(hasattr(st, n) for n in ("DEVELOPER", "DESIGNER", "VERB_KIND", "DOC_KIND"))
         assert '"role": "writer"|"designer"|"developer"' in j2.J2Run.WF_FMT
 
 

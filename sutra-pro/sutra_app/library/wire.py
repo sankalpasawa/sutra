@@ -1391,7 +1391,7 @@ class RunSummary(Wire):
     lessons: SummaryMemory
     playbooks: SummaryPlaybooks
     business_type: Optional[Id] = None
-    style_guide: bool
+    style_guide: Optional[bool] = None      # D785: only a run saved before D785 wrote it (no run makes a style guide since D627)
     rubric: seq(SummaryRubric, 200)
     done_when: seq(SummaryDoneWhen, 200)
     route_check_violations: seq(SummaryRouteViolation, 500)

@@ -31,7 +31,7 @@ class CallTag(BaseModel):
     # identity|adaptation|priority|coordination|audit|validator|"W-<n>"|reviewer|summariser|template|chat_agent
     function: str = ""
     role: Optional[str] = None            # planner | judge | builder (inside a function)
-    stage: Optional[str] = None           # website|prd|hld|lld|send_email|... (J2Run.stage_kind or the output)
+    stage: Optional[str] = None           # the declared output or a send deed (J2Run.stage_kind or the output)
     step: int = Field(0, ge=0)            # the J2 step number 1..8 = J2.a..J2.h, 0 when unknown (never ORCH's string step)
     cycle: int = Field(0, ge=0)
     call_no: int = Field(0, ge=0)         # the "id" of the call in calls.jsonl, 0 for a call J2 does not log

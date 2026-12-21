@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 from harness import ANSWER, TERMINAL, LiveApp, decide, draft, new_team_script, run_new_team
 
-from sutra_app.engine.rehydrate import CHAIN_REFUSED, continuing_line, fresh_line
+from sutra_app.engine.rehydrate import PRE_D780_REFUSED, continuing_line, fresh_line
 from sutra_app.orchestrator.testing.scripted import ScriptedConnector
 
 FOLLOW_UP = "Make the header darker please"
@@ -164,7 +164,7 @@ def test_step6_a_follow_up_to_an_old_document_chain_run_starts_a_new_run_with_it
         second = delivered.json()["task_id"]
         live.until("the new run to speak", lambda: any(e["t"] == "say" for e in live.events_of(second)))
         say = [e["text"] for e in live.events_of(second) if e["t"] == "say"]
-        assert say[0] == fresh_line(old_run, CHAIN_REFUSED)
+        assert say[0] == fresh_line(old_run, PRE_D780_REFUSED)      # D785: a chain of documents is a run saved before D780
         assert say[0].startswith(f"Starting a new run. Your earlier files from run {old_run} are in upstream/{old_run}/ for reference. Reason: ")
         assert not any(t.startswith("Continuing") for t in say)
         upstream = live.run_dir(second) / "upstream" / old_run

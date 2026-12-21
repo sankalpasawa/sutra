@@ -29,17 +29,21 @@ def write(path, text):
 
 
 def test_the_export_and_the_follow_up_seed_follow_the_forms_data(tmp_path):
+    """D785: the folder form is the one path's ("folder"); the page's out/ and site/ of runs saved before D780 are neither exported nor seeded."""
     from sutra_app.engine.host import export, loop
     run = tmp_path / "old-run"
     write(run / "pulse_app" / "main.py", "print('hi')")
+    write(run / "pulse_app" / "lib" / "util.py", "x = 1")
     write(run / "out" / "index.html", "<html>game</html>")
     write(run / "site" / "index.html", "<html>v3</html>")
     write(run / "goal.json", "{}")
-    rows = [{"file": "pulse_app/main.py", "form": "agent"}, {"file": "site/index.html", "form": "page"}]
+    rows = [{"file": "pulse_app/main.py", "form": "folder"}, {"file": "site/index.html", "form": "page"}]
     write(run / "artifacts.json", json.dumps({"rows": rows}))
-    assert export.deliverable_files(run, rows) == ["out/index.html", "pulse_app/main.py"]
+    assert export.deliverable_files(run, rows) == ["pulse_app/lib/util.py", "pulse_app/main.py"]
+    assert export.deliverable_files(run, [{"file": "pulse_app/main.py", "form": "agent"}]) == ["pulse_app/main.py"], "a form saved before D780 is a file"
     assert export.deliverable_files(run, [{"file": "notes.md", "form": "document"}]) == []      # a file row never takes out/
     dest = tmp_path / "upstream"
     loop.Host._copy_seed_files(None, run, dest)
-    got = sorted(str(p.relative_to(dest)) for p in dest.rglob("*") if p.is_file())
-    assert {"pulse_app/main.py", "out/index.html", "site/index.html", "goal.json"} <= set(got)      # the agent's folder and out/ too
+    got = sorted(p.relative_to(dest).as_posix() for p in dest.rglob("*") if p.is_file())
+    assert {"pulse_app/main.py", "pulse_app/lib/util.py", "goal.json"} <= set(got)      # the folder output, whole
+    assert not {"out/index.html", "site/index.html"} & set(got)

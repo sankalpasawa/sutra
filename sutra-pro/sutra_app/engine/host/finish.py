@@ -8,7 +8,7 @@ steps below, in this order (a node's `handoff` first, G1); a stopped run gets on
 crashed run none.
 
     agent_views   `j2_agent_views.build(<run folder>, quiet=True)`: the agent-readable JSON (`agent/*.json`, `artifacts/<name>.json`,
-                  `site/sections/<id>.json`, the stamped `prd.json`, `hld.json`, `lld.json`, `design.json`) that the Artifacts pane's
+                  the stamped `<document>.json` of a host document) that the Artifacts pane's
                   Agent-readable tab shows, each file checked by its model. J2 builds them only by hand
                   (`python -m sutra_app.engine.j2_agent_views build <run folder>`).
     handoff       `handoff.json`, only for a node of a multi-agent project (the optional `node` block of `task.json`, `NODE_STEPS`: any other run does not even get a trace line for it): the files of

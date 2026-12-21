@@ -68,8 +68,6 @@ def route(path):
         parts = parts if len(parts) == 4 else ["", "", "", ""]
         return "library_item", dict(zip(("artifact", "section", "slug", "version"), parts))
     last = path.rsplit("/", 1)[-1]
-    if path.startswith("/shot/"):
-        return "shot", {"n": last}
     if path.startswith("/file/"):
         return "file", {"name": last}
     if path.startswith("/doc/"):

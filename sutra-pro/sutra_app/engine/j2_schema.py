@@ -88,8 +88,8 @@ def _outputs(a, ag):
     doc = ag.get("kind") == "doc"
     if ag:
         head = next((x.get("target") for x in a.get("expected_output") or [] if isinstance(x, dict) and x.get("kind") == "heading"), None)
-        ref = f"{ag.get('file')}#{head or ag.get('section')}" if doc else f"{files[-1] if files else 'site/index.html'}#{ag['anchor']}" \
-            if ag.get("anchor") else None
+        ref = f"{ag.get('file')}#{head or ag.get('section')}" if doc else f"{files[-1]}#{ag['anchor']}" \
+            if ag.get("anchor") and files else None      # D785: no site/index.html of a run saved before D780 to fall back on
         if ref:
             out.append({"verb": "make", "name": (ag.get("section_names") or [a["id"]])[0], "form": "doc" if doc else "page", "ref": ref})
         out += [{"verb": "make", "name": f, "form": "doc" if f.endswith((".md", ".docx")) else "page" if f.endswith(".html")

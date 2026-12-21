@@ -32,7 +32,7 @@ def counts(run, snap):
     run.workflows = list(snap["workflows"])
     studio = studio_of(run)
     return (run._metrics()["workflows"]["done"], studio.build(snap)["done"],
-            studio.deliverable_record(snap, None, {"form": "page"})["check"]["parts_done"])
+            studio.deliverable_record(snap, {"form": "folder"})["check"]["parts_done"])      # D785: no documents record; the snapshot names no output
 
 
 def test_the_two_flags_are_the_engines_own_and_the_agents_state_strips_the_same_tuple():

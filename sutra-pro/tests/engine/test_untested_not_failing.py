@@ -311,8 +311,7 @@ def test_workable_lines_and_the_function_registry_agree(folder_run, j2ft, monkey
         a = {"output": "website", "version": 1, "rubric": [], "conditions": [],
              "results": [{**passing_rows([TEST])[0], "verdict": "BLOCKED_BY_EVIDENCE", "pass": False}],
              "mechanical": {"available": False, "note": "no Chrome", "not_run": {"F-1": {"cause": "no_browser"}}}}
-        lines = [f"done-when item 1: {TEST} (could not be checked: the browser check did not run on this computer)",
-                 "render check didn't run, so JS errors, overflow and forms are unverified: no Chrome"]
+        lines = [f"done-when item 1: {TEST} (could not be checked: the browser check did not run on this computer)"]      # D785: no render check line
     else:
         run = folder_run()
         stop_rerun(monkeypatch, j2ft)

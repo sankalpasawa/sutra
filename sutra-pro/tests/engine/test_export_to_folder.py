@@ -182,23 +182,7 @@ def test_d718_a_stopped_run_delivers_what_it_built_even_when_the_process_was_ask
     assert (folder / "pulse_app" / "main.py").exists() and (run / "export.json").exists()
 
 
-def test_d718_a_page_ships_its_output_folder_to_the_top_of_the_project_folder(tmp_path, folder):
-    """A page output (a browser game: index.html, game.js, tests/, HANDOFF.md in out/) lands at the folder's top; site/ stays in the run."""
-    run = tmp_path / "game-run"
-    write(run / "out" / "index.html", "<html>game</html>")
-    write(run / "out" / "game.js", "start()")
-    write(run / "out" / "tests" / "run.js", "test()")
-    write(run / "out" / ".cache" / "x", "hidden")
-    write(run / "site" / "index.html", "<html>v16</html>")
-    rows = [{"file": "site/index.html", "form": "page"}]
-    assert export.deliverable_files(run, rows) == ["out/game.js", "out/index.html", "out/tests/run.js"]
-    result = export.export_run(run, folder, "j2-g", rows)
-    assert sorted(result.new) == ["game.js", "index.html", "tests/run.js"]
-    assert (folder / "index.html").read_text(encoding="utf-8") == "<html>game</html>" and not (folder / "out").exists()
-    assert sorted(manifest(folder)["files"]) == ["game.js", "index.html", "tests/run.js"]
-    write(folder / "game.js", "the owner's change")
-    write(run / "out" / "game.js", "start(2)")
-    assert export.export_run(run, folder, "j2-g2", rows).outside == ["game.js"]      # the owner's change is kept
+# D785: test_d718_a_page_ships_its_output_folder_to_the_top_of_the_project_folder retired: export runs at the end of a new run, which builds no page (PAGE_TOP went)
 
 
 def test_export_is_the_last_finish_step():
@@ -232,9 +216,9 @@ def test_a_folder_output_is_exported_whole_with_nested_files_and_configs(run, fo
     write(run / "pulse_app" / "package.json", "{}\n")
     write(run / "pulse_app" / ".env", "SECRET=1\n")
     write(run / "pulse_app" / ".claude" / ".cc-writes" / "x", "staged\n")      # D437: the Claude CLI's folder, a regression guard
-    files = export.deliverable_files(run, [{"file": "pulse_app/main.py", "form": "agent"}])
+    files = export.deliverable_files(run, [{"file": "pulse_app/main.py", "form": "folder"}])      # D785: the one path's folder form (no "agent")
     assert files == ["pulse_app/config.py", "pulse_app/config/pulse.json", "pulse_app/main.py", "pulse_app/package.json", "pulse_app/src/digest.py"]
-    result = export.export_run(run, folder, "j2-1", [{"file": "pulse_app/main.py", "form": "agent"}])
+    result = export.export_run(run, folder, "j2-1", [{"file": "pulse_app/main.py", "form": "folder"}])
     assert (folder / "pulse_app" / "config" / "pulse.json").read_text(encoding="utf-8") == '{"time": "08:00"}\n'
     assert not (folder / "pulse_app" / ".env").exists() and len(result.new) == 5
     assert not (folder / "pulse_app" / ".claude").exists()
@@ -244,7 +228,7 @@ def test_a_folder_output_with_only_subfolders_is_found_from_its_type(run, monkey
     from sutra_app.engine import j2_artifacts
     write(run / "notes_app" / "lib" / "notes.py", "x = 1\n")
     monkeypatch.setattr(j2_artifacts, "listing", lambda d: {"deliverables": [], "records": []})
-    monkeypatch.setattr(j2_artifacts, "load_types", lambda d=None: {"types": [{"name": "notes_app", "kind": "type", "form": "agent", "file": "notes_app/*"}]})
+    monkeypatch.setattr(j2_artifacts, "load_types", lambda d=None: {"types": [{"name": "notes_app", "kind": "type", "form": "folder", "file": "notes_app/*"}]})
     assert export.deliverable_files(run, export._rows(run)) == ["notes_app/lib/notes.py"]
 
 

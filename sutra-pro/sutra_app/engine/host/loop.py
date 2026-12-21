@@ -69,7 +69,7 @@ STOP_OUTCOME = "Stopped: stopped on request"
 TERM_OUTCOME = "Stopped: the process was asked to stop (SIGTERM)"
 UPSTREAM_MAX_BYTES = 20_000_000
 SEED_FILES = ("goal.json", "summary.json", "workflows.json", "documents.json", "workflow_artifacts.jsonl")      # P56 (D472); documents.json: an old chain's record, read as upstream (D591)
-SEED_TREES = ("site", "artifacts")
+SEED_TREES = ("artifacts",)      # D785: no site/ (the page of a run saved before D780; the host document's versions stay in its run)
 SEED_SUFFIXES = (".md", ".docx")
 _HOOK_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_.]*:[A-Za-z_][A-Za-z0-9_]*")
 
@@ -594,7 +594,7 @@ class Host:
         return [f"Starting from your edits in {grant}: {shown}"]
 
     def _copy_seed_files(self, source: Path, dest: Path) -> None:
-        """The old run's site, documents, deliverables and key records go to `upstream/<old run id>/` (symbolic links are never followed)."""
+        """The old run's documents, deliverables and key records go to `upstream/<old run id>/` (symbolic links are never followed)."""
         def copy(src: Path, rel: str) -> None:
             if src.is_symlink() or not src.is_file() or src.stat().st_size > UPSTREAM_MAX_BYTES:
                 return
@@ -612,7 +612,7 @@ class Host:
                     for sub in sorted(entry.rglob("*")):
                         if not any(part.is_symlink() for part in [sub, *sub.parents][: len(sub.relative_to(entry).parts) + 1]):
                             copy(sub, str(sub.relative_to(source)))
-            try:      # D732: and its deliverables, whatever their type: a page's out/, an agent's folder (what the export ships)
+            try:      # D732: and its deliverables, whatever their type: a folder output (what the export ships)
                 rows = json.loads((source / "artifacts.json").read_text(encoding="utf-8")).get("rows") or []
             except (OSError, ValueError, AttributeError):
                 rows = []

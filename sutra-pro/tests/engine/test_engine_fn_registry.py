@@ -453,14 +453,14 @@ def test_workable_problems_equal_j2s_workable(j2, audit):
     assert workable_problems(audit) == j2.workable(audit)
 
 
-def test_a_missing_output_means_what_j2_means_by_it_and_the_form_is_read_from_the_data(j2):
-    page = j2.LEGACY_OUTPUT      # D780: only a run saved as a website is a page; any other deliverable is not
+def test_every_audit_has_one_verdict_whatever_output_it_names(j2):
+    """D785: the page verdict (design rubric, render check) of audits saved before D780 went: an audit with no output, the website's and a
+    declared deliverable's are read the same way, by the registry and by j2's own workable()."""
     j2.j2_types.declare("guide_notes", "Guide notes")
-    document = "guide_notes"
     audit = {"results": [_row(1)], "mechanical": {"available": False, "note": "no Chrome"}}
-    assert any("render check" in x for x in workable_problems(audit)) and workable_problems({**audit, "output": page}) == workable_problems(audit)
-    assert not any("render check" in x for x in workable_problems({**audit, "output": document}))
-    assert workable_problems({**audit, "output": document}) == j2.workable({**audit, "output": document})
+    for out in (None, "website", "guide_notes"):
+        a = {**audit, "output": out} if out else audit
+        assert not any("render check" in x for x in workable_problems(a)) and workable_problems(a) == j2.workable(a) == workable_problems(audit)
 
 
 # D785: test_design_problems_are_j2_checks_own_function retired: design_problems went with the page audit's measurements

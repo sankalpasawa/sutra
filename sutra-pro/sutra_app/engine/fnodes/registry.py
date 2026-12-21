@@ -38,7 +38,6 @@ from typing import Any, Final, Literal, Optional
 from pydantic import BaseModel, ConfigDict, model_validator
 
 import sutra_app.library.functions  # noqa: F401  (registers the reply families that reply-valid parses against)
-from sutra_app.engine import j2_check
 from sutra_app.library.atom import REGISTRY_CHECKS, check_arity
 from sutra_app.library.node import may_hand_off
 from sutra_app.library.registry import RegistryError
@@ -197,13 +196,6 @@ def _blocks(c: Mapping) -> bool:
     return not c["met"] and c.get("severity") != "warn"
 
 
-def _page_audit(audit) -> bool:
-    """j2.py `page_audit`: D785, only an audit a page run saved before D780 (history; never a name a run declared). J2 is
-    imported when a verdict is asked for, not when this module loads, so the J2 environment is the one the process set."""
-    from sutra_app.engine import j2
-    return j2.page_audit(audit)
-
-
 def workable_problems(audit: Optional[Mapping]) -> list[str]:
     """j2.py `workable(audit)`: code's verdict on an audit, no model; [] means workable."""
     if not audit:
@@ -216,17 +208,9 @@ def workable_problems(audit: Optional[Mapping]) -> list[str]:
     out = [f"done-when item {num(r)}: {r['criterion']} ({status(r)})" if status(r) else
            f"done-when item {num(r)} ({r['id']} {r['verdict']}): {r['criterion']}" for r in audit["results"]
            if not r["pass"] and r["criterion"] not in ok]
-    if not _page_audit(audit):
-        return (out + [f"rubric {r['id']} ({r['verdict']}): {r['criterion']}" for r in audit.get("rubric", [])      # D734: j2's words
-                       if not r["pass"] and r["id"] not in ok]      # D780: as j2's `workable`, what the Requester accepted no longer stops it
-                + [cond(c) for c in audit.get("conditions") or [] if _blocks(c) and c["id"] not in ok])
-    out += [f"design rubric {r['id']} ({r['verdict']}): {r['criterion']}" for r in audit.get("rubric", [])
-            if not r["pass"] and r["id"] not in ok]
-    out += [cond(c) for c in audit.get("conditions") or [] if _blocks(c) and c["id"] not in ok]
-    mech = audit.get("mechanical") or {}
-    if not mech.get("available"):
-        return out + [f"render check didn't run, so JS errors, overflow and forms are unverified: {mech.get('note')}"]
-    return out + j2_check.problems(mech)
+    return (out + [f"rubric {r['id']} ({r['verdict']}): {r['criterion']}" for r in audit.get("rubric", [])      # D734: j2's words
+                   if not r["pass"] and r["id"] not in ok]      # D780: as j2's `workable`, what the Requester accepted no longer stops it
+            + [cond(c) for c in audit.get("conditions") or [] if _blocks(c) and c["id"] not in ok])      # D785: one verdict, no page branch
 
 
 def _as_int(x: Any, default: int = 0) -> int:

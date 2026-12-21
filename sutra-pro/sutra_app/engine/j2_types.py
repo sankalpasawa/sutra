@@ -28,8 +28,7 @@ _STORE = os.getenv("J2_TYPES_DIR")      # P17: the host's per-user folder; only 
 LOCAL_LIBRARY_DIR = os.path.join(_STORE, "templates") if _STORE else os.path.join(HERE, "library", "types")
 LOCAL_LIBRARY_REL = "library/types"
 FORM = "folder"      # the one path's name, where a record still asks for a form
-LEGACY_PAGE = "website"      # history only: what runs saved before D780 built as a page (a run that declares the name gets the one path)
-LEGACY_SITE = re.compile(r"(index|v\d+)\.html")      # D785: what such a run kept in its site/ folder (legacy_page); no new run writes one
+LEGACY_SITE = re.compile(r"(index|v\d+)\.html")      # D785: what a page run saved before D780 kept in its site/ folder (pre_d780); no new run writes one
 
 # The one path. Its prompt files are Sutra's own (templates/generic/*, D785: the agent form's files, made neutral); {lower}, {label},
 # {name}, {runner} and {practice} are filled per run.
@@ -79,9 +78,10 @@ BUILDER_TOOLS = {"tools": ["Read", "Write", "Edit", "Glob", "Grep", "Bash", "Web
                  "builder": "templates/builder.md", "atom_rules": "templates/atom_rules.md", "real_run": "artifacts/real_run.md",
                  "folder": "out"}
 # The evidence a run keeps, as the Artifacts tab lists it (kind "record"): name, label, the form its viewer opens it as, its file.
-RECORDS = (("screenshots", "Screenshot", "image", "shots/*.png"), ("atoms", "Work atoms", "data", "atoms.json"),
+# D785: the screenshots and the requirement chain of runs saved before D780 went (such a run lists them as plain files).
+RECORDS = (("atoms", "Work atoms", "data", "atoms.json"),
            ("audits", "Audits", "data", "audits.json"), ("receipts", "Receipts", "data", "receipts.jsonl"),
-           ("conditions", "Necessary conditions", "data", "conditions.json"), ("chain", "Requirement chain", "data", "chain.json"),
+           ("conditions", "Necessary conditions", "data", "conditions.json"),
            ("goal", "Charter", "data", "goal.json"), ("workflows", "Workflows", "data", "workflows.json"),
            ("summary", "Run summary", "data", "summary.json"), ("report", "Run report", "document", "report.md"),
            ("chat", "Chat log", "data", "chat.jsonl"), ("board", "Message board", "data", "board.json"),
@@ -181,17 +181,23 @@ def _find(name):
     raise ValueError(f"{name!r}: a deliverable's name is lower case letters, digits and _ (2 to 41 characters)")
 
 
-def legacy_page(d):
-    """History only (D785): True for a run folder saved before D780 that built a page: its site/ folder holds index.html or a page version
-    (v<n>.html). That saved mark, never the name, makes a run a page: a run that declares "website" builds its folder like any other."""
-    site = os.path.join(str(d), "site") if d else ""
-    return bool(site) and os.path.isdir(site) and any(LEGACY_SITE.fullmatch(f) for f in os.listdir(site))
-
-
-def _legacy_page_entry():
-    """The entry a page run saved before D780 opens with (recorded): its page is site/index.html."""
-    return _entry(LEGACY_PAGE, "Website", extra={"form": "page", "file": "site/index.html", "noun": "site",
-                                                 "workflow": {"template": "site-parts", "refs": "\\.html?(#|$)"}})
+def pre_d780(d):
+    """D785: True for a run folder saved before D780 in a shape the one path no longer reads: a page run (its site/ folder holds index.html
+    or a page version v<n>.html) or a chain of documents made before D472 (documents.json, or a design_documents record in its summary).
+    Such a run opens read-only as its files and its report (j2_artifacts.listing) and is not continued (rehydrate). The saved files are
+    the mark, never a name: a run that declares "website" builds its folder like any other."""
+    if not d or not os.path.isdir(str(d)):
+        return False
+    site = os.path.join(str(d), "site")
+    if os.path.isdir(site) and any(LEGACY_SITE.fullmatch(f) for f in os.listdir(site)):
+        return True
+    if os.path.isfile(os.path.join(str(d), "documents.json")):
+        return True
+    try:
+        with open(os.path.join(str(d), "summary.json"), encoding="utf-8") as fh:
+            return isinstance((json.load(fh) or {}).get("design_documents"), dict)
+    except (OSError, ValueError, AttributeError):
+        return False
 
 
 TITLE_KEYS = ("title", "site_name", "product_name")      # D785: the charter's name, then what older charters held it in
@@ -381,16 +387,6 @@ def recorded(d, path=None):
     arts = {r.get("type"): r for r in (rd("artifacts.json") or {}).get("rows") or [] if isinstance(r, dict) and r.get("kind") == "type"}
     plan = (rd("deliverables.json") or {}).get("plan") or {}
     new = {x.get("type"): x.get("new") or {} for x in plan.get("deliverables") or [] if isinstance(x, dict)}
-    docs = rd("documents.json")
-    for k, v in (docs.items() if isinstance(docs, dict) else ()):      # a document run of before D472: each document was a type of its own
-        if k in known or not NAME_RE.match(str(k)) or not isinstance(v, dict):
-            continue
-        a, n = arts.get(k) or {}, new.get(k) or {}
-        label = str(a.get("name") or (n.get("label") if isinstance(n, dict) else "") or k.replace("_", " ").capitalize())
-        file = next((f for f in (v.get("file"), a.get("file")) if isinstance(f, str) and re.fullmatch(r"[\w.-]+\.md", f)), f"{k}.md")
-        out[k] = {**_entry(k, label), "form": "document", "file": file, "recorded": True,
-                  "depends_on": [x for x in a.get("depends_on") or [] if isinstance(x, str) and NAME_RE.match(x)],
-                  "workflow": {"template": "doc-sections", "refs": f"^{re.escape(file)}(#|$)"}}
     for k in list(arts) + [x for x in (rd("deliverables.json") or {}).get("deliverables") or [] if isinstance(x, str)] \
             + [x for x in [(rd("summary.json") or {}).get("output_type")] if isinstance(x, str)]:      # D780: the name the run ended with
         if k in known or k in out or not NAME_RE.match(str(k)):
@@ -398,8 +394,6 @@ def recorded(d, path=None):
         a, n = arts.get(k) or {}, new.get(k) or {}
         label = str(a.get("name") or (n.get("label") if isinstance(n, dict) else "") or k.replace("_", " ").capitalize())
         out[k] = {**_entry(k, label), "file": f"{k}/*", "recorded": True}
-    if legacy_page(d):      # a page run saved before D780 (its saved site/, never its name): its page is site/index.html
-        out[LEGACY_PAGE] = {**_legacy_page_entry(), "recorded": True}
     return out
 
 

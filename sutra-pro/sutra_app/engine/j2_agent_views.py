@@ -4,9 +4,8 @@ Each artifact of a run folder gets a Pydantic-validated JSON where j2_artifacts.
 Artifacts pane's Agent-readable tab shows its model, its schema and the real "valid" mark:
   guides       artifacts/<name>.md        -> artifacts/<name>.json            (j2_agent_models.Guide and its kinds)
   documents    <type>.md                  -> <type>.json                      (artifact-schema/1 data, "model" and "valid" added)
-  style guide  style.json                 -> <style guide>.json               (artifact-schema/1 data, "model" and "valid" added)
   sections     site/index.html            -> site/sections/<id>.json          (artifact-schema/1 page section)
-The document types, their files, the page type and the style guide are the ones artifacts/types.json and the templates name.
+The document types and their files are the ones the host outputs and their templates name (D785: no run writes a style guide).
   records      goal.json, workflows.json, receipts.jsonl, conditions.json -> agent/<name>.json
   audits       audits.json                -> agent/audits/A-1.json, A-2.json, ...
 Data a run did not save is written as "not recorded"; nothing is guessed, and "valid" is always the result of the
@@ -44,12 +43,6 @@ def doc_kinds():
 def repeating_kinds():
     """The types whose one section template is filled once per workflow, in the order of artifacts/types.json."""
     return tuple(n for n in j2_types.names() if j2_types.sections(n) and not _named_sections(n))
-
-
-def style_guides():
-    """Every style guide a form of artifacts/types.json names and that has a template (j2_types.templated lists a guide
-    before the first type of its form): whichever forms declare one."""
-    return tuple(n for n in j2_types.templated() if n not in j2_types.names())
 
 
 def delivered_md():
@@ -257,25 +250,6 @@ def build_documents(d, decs):
     return results
 
 
-def build_design(d, decs):
-    """<style guide>.json for every style guide a form names (style_guides): the guide's data as its template, validated,
-    "model" and "valid" added; the style row reads it. A run that made no guide has no row."""
-    results = []
-    for kind in style_guides():
-        name, model = f"{kind}.json", _doc_model_name(kind)
-        data = os.path.join(d, name)
-        if not os.path.isfile(os.path.join(d, "style.json")) and not os.path.isfile(data):
-            continue
-        rec = _read_json(data)
-        if not isinstance(rec, dict) or not isinstance(rec.get("sections"), dict):
-            results.append(_result("style guide", model, name, False, "not recorded: the run saved no artifact-schema data for the style guide"))
-            continue
-        validation = _validate_sections(d, kind, rec["sections"], decs)
-        _write_json(data, _stamp(rec, kind, validation))
-        results.append(_result("style guide", model, name, rec["valid"], ""))
-    return results
-
-
 def build_sections(d, decs):
     """<the type's folder>/sections/<id>.json for every section a workflow built of each type that repeats one section
     template (repeating_kinds), from sections.json: the builder's own data when the type's data file kept it (J2 keeps
@@ -452,7 +426,6 @@ def build(d, quiet=False):
     results += build_guides(d, workflows, facts)
     decs = _decisions(d)
     results += build_documents(d, decs)
-    results += build_design(d, decs)
     results += build_sections(d, decs)
     results += build_records(d, goal, workflows)
     results += build_audits(d, goal)

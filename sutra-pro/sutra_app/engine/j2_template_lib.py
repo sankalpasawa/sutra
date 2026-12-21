@@ -1715,7 +1715,7 @@ def run_artifacts(run_dir):
         file = str(t.get("file") or "")
         if not (files if folder else file and "*" not in file and os.path.isfile(os.path.join(run_dir, file))):
             continue
-        known = k in artifacts() and (k in j2_types.HOST or (k == j2_types.LEGACY_PAGE and j2_types.legacy_page(run_dir)))      # D785: never a declared name
+        known = k in artifacts() and k in j2_types.HOST      # D785: never a declared name, and no page of a run saved before D780
         secs, seen = [], {}
         for d in decs:
             if d.get("artifact") != k or d.get("kind") == "run-template":

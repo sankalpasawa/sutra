@@ -1,15 +1,14 @@
 """The studio's view of a run (schema studio/1): what the Simple view draws, built by code from the run's own state, so the page only
 draws it and every number on it has one source.
 
-build(snap, docs) is code only, no model call, for a live run (J2Run.snapshot) or a saved one (saved_snapshot). It gives:
+build(snap) is code only, no model call, for a live run (J2Run.snapshot) or a saved one (saved_snapshot). It gives:
 - parts: one per section of the output (a fix rewrites its section, so it is the same part, marked fixing), in plan order, each with
-  the document it belongs to (documents.json: each finished document's workflows; else the stage under way), its kind of work and the
-  person who makes it, and its state (done, doing, fix, next, bad, ask).
+  the output it belongs to, its kind of work and the person who makes it, and its state (done, doing, fix, next, bad, ask).
 - stream: the team at work, one plain line per function message, written here from what each message is (the speaker, its act and
   the workflow ids it names), never the agents' own words, so no internal term reaches the page.
 - qsec: the part the open question is about (its workflow, else the part covering what is still not right), or None (the top).
-record(snap, docs, sec) is one part's goal, method, output and check; deliverable_record() is the same for a whole deliverable
-(artifacts/types.json, so any output type the run lists). Both are served by /api/record.
+record(snap, sec) is one part's goal, method, output and check; deliverable_record() is the same for a whole deliverable
+(any output the run lists). Both are served by /api/record.
 
 The people are fixed: Asha (Client Lead: Identity), the Makers Mira (Writer), Kabir (Designer) and Dev (Developer), and Nora (Quality
 check: Audit). Behind the scenes the functions keep their role names: Planner, Budget lead, Scheduler, Gatekeeper.
@@ -19,7 +18,6 @@ import re
 SCHEMA = "studio/1"
 PEOPLE = {"asha": "Client Lead", "mira": "Writer", "kabir": "Designer", "dev": "Developer", "nora": "Quality check"}
 KIND_PERSON = {"writer": "mira", "designer": "kabir", "developer": "dev"}
-DOC_KIND = {"prd": "writer", "hld": "designer", "lld": "developer"}      # the PRD is written, the HLD designed, the LLD detailed for building
 ROLES = {"adaptation": "Planner", "priority": "Budget lead", "coordination": "Scheduler", "validator": "Gatekeeper"}
 # P235 (D738): a part's kind is the role the planner gave it (kind_of), never read from its name
 DONE_NOT = ("done", "failed", "refused", "unfunded")
@@ -72,18 +70,12 @@ STREAM_MAX = 40       # the newest lines the state carries; the page shows fewer
 
 
 def part_name(name):
-    """A workflow's name as a part's name: "PRD Problem section revision 2" reads "Problem", "Build_menu" reads "Menu"."""
+    """A workflow's name as a part's name: "Problem section revision 2" reads "Problem", "Build_menu" reads "Menu"."""
     t = re.sub(r"_", " ", str(name or ""))
     t = re.sub(r"\bbuilders?\b", "maker", t, flags=re.I)
-    t = re.sub(r"^(?:PRD|HLD|LLD)\s+", "", t)
     t = re.sub(r"\s+section(?:\s+revision(?:\s+\d+)?)?$|\s+revision(?:\s+\d+)?$", "", t, flags=re.I)
     t = re.sub(r"^(?:Build|Write|Make)\s+(?=\S)", "", t, flags=re.I).strip()
     return (t[:1].upper() + t[1:]) if t else "A part"
-
-
-def doc_map(docs):
-    """workflow id -> the document it wrote, from the run's documents record ({kind: {"workflows": [...]}})."""
-    return {w: k for k, v in (docs or {}).items() for w in (v or {}).get("workflows") or []}
 
 
 def _base(wfs, w):
@@ -92,23 +84,15 @@ def _base(wfs, w):
         or next((x for x in wfs if x.get("section") == w.get("section") and not x.get("revises")), None) or w
 
 
-def doc_of(snap, dm, w):
-    """The output a workflow belongs to: a finished document (documents record), else the name's PRD/HLD/LLD, else the stage under
-    way (a document stage, else the site)."""
-    b = _base(snap.get("workflows") or [], w)
-    k = dm.get(b.get("id")) or dm.get(w.get("id"))
-    if not k:
-        m = re.match(r"(PRD|HLD|LLD)\b", str(b.get("name") or ""))
-        k = m[1].lower() if m else None
-    return k or (snap.get("output") if snap.get("doc") else "site")
+def doc_of(snap):
+    """The output a workflow belongs to: the run's (D785: a run builds one output; the documents record and the PRD/HLD/LLD names of
+    runs saved before D472 went, and a folder's parts are its output's, not a "site")."""
+    return snap.get("output")
 
 
-def kind_of(w, doc):
-    """writer, designer or developer: the role the planner gave the part (P235, D738), else a document's by its type, else writer.
-    Never guessed from the part's name."""
-    if (w or {}).get("role") in KIND_PERSON:
-        return w["role"]
-    return DOC_KIND.get(doc, "writer")
+def kind_of(w):
+    """writer, designer or developer: the role the planner gave the part (P235, D738), else writer. Never guessed from the part's name."""
+    return w["role"] if (w or {}).get("role") in KIND_PERSON else "writer"
 
 
 def _open_question(snap):
@@ -134,10 +118,10 @@ def _q_section(snap, wfs):
     return None
 
 
-def parts(snap, docs=None):
+def parts(snap):
     """One part per section, in plan order: {sec, id, name, doc, kind, person, st, fixing, fixes, workflows}."""
-    wfs = [w for w in snap.get("workflows") or [] if w.get("section") != "style"]
-    dm, by, qsec = doc_map(docs), {}, _q_section(snap, wfs)
+    wfs = snap.get("workflows") or []
+    by, qsec = {}, _q_section(snap, wfs)
     for w in wfs:
         by.setdefault(w.get("section") or w.get("id"), []).append(w)
     out = []
@@ -149,8 +133,8 @@ def parts(snap, docs=None):
         pend = [w for w in ws if w.get("status") not in DONE_NOT]
         st = ("doing" if run else "done" if last.get("status") == "done" else "bad" if last.get("status") in ("failed", "refused") and not done
               else "fix" if done and pend else "next")
-        doc = doc_of(snap, dm, base)
-        kind = kind_of(base, doc)      # P235 (D738)
+        doc = doc_of(snap)
+        kind = kind_of(base)      # P235 (D738)
         out.append({"sec": sec, "id": base.get("id"), "name": part_name(base.get("name")), "doc": doc, "kind": kind,
                     "person": KIND_PERSON[kind], "st": "ask" if sec == qsec else st, "fixing": bool(run and run.get("revises")),
                     "fixes": sum(1 for w in ws if w.get("revises")), "workflows": [w.get("id") for w in ws],
@@ -207,9 +191,9 @@ def stream(snap, ps=None):
     return out[-STREAM_MAX:]
 
 
-def build(snap, docs=None):
+def build(snap):
     """The studio's model of a run (studio/1): parts, the stream, the part the open question is about."""
-    ps = parts(snap, docs)
+    ps = parts(snap)
     return {"schema": SCHEMA, "parts": ps, "stream": stream(snap, ps), "qsec": next((p["sec"] for p in ps if p["st"] == "ask"), None),
             "done": sum(1 for p in ps if p["st"] == "done" and not flagged(p)), "total": len(ps)}      # P136 (D614)
 
@@ -219,10 +203,10 @@ def _clip(t, n):
     return t if len(t) <= n else t[:n - 1] + "…"
 
 
-def record(snap, docs, sec):
+def record(snap, sec):
     """One part's record: goal (its atom's goal, else its purpose), method (how it was made), output (what it promised, each met or
     not), check (the last check's results on the items it covers), and its history (the fixes). None for an unknown part."""
-    ps = parts(snap, docs)
+    ps = parts(snap)
     p = next((x for x in ps if x["sec"] == sec), None)
     if not p:
         return None
@@ -244,11 +228,11 @@ def record(snap, docs, sec):
                          "settled": x.get("status") == "done" and not flagged(x, wfs)} for x in wfs]}      # P136 (D614)
 
 
-def deliverable_record(snap, docs, row):
+def deliverable_record(snap, row):
     """A whole deliverable's record (an artifacts listing row, any type): goal (the charter's statement), method (its parts and who made
     them), output (the file, and how the page opens it), check (its parts' state and the last check)."""
-    ps = parts(snap, docs)
-    kind = "site" if row.get("form") == "page" else row.get("type") or row.get("name")
+    ps = parts(snap)
+    kind = row.get("type") or row.get("name")
     mine = [p for p in ps if p["doc"] == kind]
     au = (snap.get("audits") or [None])[-1]
     res = (au or {}).get("results") or []

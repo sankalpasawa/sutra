@@ -249,7 +249,7 @@ def test_files_that_a_run_may_lack_are_optional(j2, source, new_run):
         (source / name).unlink(missing_ok=True)      # D627: a run made since writes no style.json; one made before may
     follow = new_run()
     follow.rehydrate(source)
-    assert follow.sections == {} and follow.style is None and follow.conflicts == [] and follow.audits == [] and follow.receipts == []
+    assert follow.sections == {} and follow.conflicts == [] and follow.audits == [] and follow.receipts == []
     assert follow.calls == json.loads((source / "summary.json").read_text())["ai_calls"]
 
 
@@ -404,25 +404,26 @@ def test_a_run_that_chose_no_type_is_refused_as_having_no_page_and_no_chain(j2, 
     assert refused(new_run(), source) == "the earlier run's output is neither a folder nor a host output, so it can't be continued"
 
 
-def test_a_run_saved_as_a_website_continues_as_a_page_only_by_its_saved_page(j2, source, new_run):
-    """D780: no type data lists a page any more; a run saved as a website before D780 still continues as a page. D785: what marks it is
-    the page it saved (site/index.html), never the name: a run whose header only names the website is a folder run like any other."""
-    assert not j2.is_page(j2.LEGACY_OUTPUT) and not any(j2.is_page(n, str(source)) for n in j2.j2_types.names())
+def test_a_run_named_website_continues_as_a_folder_and_a_page_run_saved_before_d780_is_refused(j2, source, new_run):
+    """D785: the name "website" is a folder run like any other and continues as one; a run that saved a page before D780 (site/index.html
+    or a page version) opens read-only as its files and report, so its follow-up is refused in plain words and starts a new run."""
     rows = (source / "chat.jsonl").read_text(encoding="utf-8").splitlines()
-    rows[0] = json.dumps({**json.loads(rows[0]), "output": j2.LEGACY_OUTPUT})
+    rows[0] = json.dumps({**json.loads(rows[0]), "output": "website"})
     (source / "chat.jsonl").write_text("\n".join(rows) + "\n", encoding="utf-8")
     summary = json.loads((source / "summary.json").read_text(encoding="utf-8"))      # as a run that declared the name records it
-    (source / "summary.json").write_text(json.dumps({**summary, "output_type": j2.LEGACY_OUTPUT}), encoding="utf-8")
-    assert not j2.is_page(j2.LEGACY_OUTPUT, str(source)), "the name alone is no page"
+    (source / "summary.json").write_text(json.dumps({**summary, "output_type": "website"}), encoding="utf-8")
+    assert not j2.j2_types.pre_d780(str(source)), "the name alone is no page"
     follow = new_run()
     follow.rehydrate(source)
-    assert follow.output == j2.LEGACY_OUTPUT and follow.doc is False and follow.folder
+    assert follow.output == "website" and follow.doc is False and follow.folder
     (source / "site").mkdir(exist_ok=True)
-    (source / "site" / "index.html").write_text("<!doctype html><html><body><h1>Brew Lab</h1></body></html>", encoding="utf-8")
-    assert j2.is_page(j2.LEGACY_OUTPUT, str(source)) and j2.saved_page(str(source), None) == j2.LEGACY_OUTPUT
-    follow = new_run()
-    follow.rehydrate(source)
-    assert follow.output == j2.LEGACY_OUTPUT and follow.doc is False
+    for page in ("index.html", "v3.html"):
+        (source / "site" / page).write_text("<!doctype html><html><body><h1>Brew Lab</h1></body></html>", encoding="utf-8")
+        assert j2.j2_types.pre_d780(str(source))
+        from sutra_app.engine import rehydrate as R
+        got = refused(new_run(), source)
+        assert got == R.PRE_D780_REFUSED and "new run" in got and "D780" in got
+        (source / "site" / page).unlink()
 
 
 def test_a_classic_follow_up_takes_the_earlier_runs_type_when_nothing_was_chosen_for_it(j2, source, new_run):
@@ -443,10 +444,10 @@ def test_a_source_without_a_chat_header_is_refused(j2, source, new_run):
     assert refused(new_run(), source) == "the earlier run's chat.jsonl has no header"
 
 
-@pytest.mark.parametrize("name,why", [("documents.json", "CHAIN_REFUSED"), ("stage-prd.json", "STAGES_REFUSED")])
+@pytest.mark.parametrize("name,why", [("documents.json", "PRE_D780_REFUSED"), ("stage-prd.json", "STAGES_REFUSED")])
 def test_a_run_with_chain_files_is_refused_in_plain_words(j2, source, new_run, name, why):
-    """D591: E1-b carried a document chain on; the chain is deleted, so a run that has the documents record, or any stage file
-    (a send after its product), is refused with a reason a person can read, and the host starts a new run."""
+    """D591: E1-b carried a document chain on; the chain is deleted, so a run that has the documents record (D785: a run saved before
+    D780), or any stage file (a send after its product), is refused with a reason a person can read, and the host starts a new run."""
     from sutra_app.engine import rehydrate as R
     (source / name).write_text("{}")
     got = refused(new_run(), source)

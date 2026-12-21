@@ -35,7 +35,7 @@
   }
  },
  "expect": {
-  "ok": false,
-  "evidence": "ended with 1 problem open"
+  "ok": true,
+  "evidence": "workable (code): yes, goal reached"
  }
 }

@@ -756,27 +756,6 @@ def created_in(html):
     return ids, cls
 
 
-def element_by_id(page, eid):
-    """The outer HTML of the element with this id in a page (balanced tags), or None."""
-    m = re.search(rf"""<([a-zA-Z][\w-]*)\b[^>]*\bid=["']{re.escape(eid)}["'][^>]*>""", page or "")
-    if not m:
-        return None
-    tag, depth = m.group(1).lower(), 0
-    for t in re.finditer(rf"<(/?){tag}\b[^>]*?(/?)>", page[m.start():], re.I):
-        depth += -1 if t.group(1) else 0 if t.group(2) else 1
-        if depth == 0:
-            return page[m.start():m.start() + t.end()]
-    return None
-
-
-def preview_doc(page, eid):
-    """A small page for a sandboxed frame: the built page's head (the style guide) and one element by its id."""
-    el = element_by_id(page, eid)
-    head = re.search(r"<head\b[^>]*>(.*?)</head>", page or "", re.S | re.I)
-    return None if el is None else ("<!doctype html><html><head><meta charset=\"utf-8\">" + (head.group(1) if head else "")
-                                    + "</head><body>" + el + "</body></html>")
-
-
 def fallback_human(a, noun):
     """Code's own human_output when the builder's is unusable twice: the atom's expected output in plain words."""
     parts = [re.sub(INTERNAL, "", x.get("text") or "").strip(" .") for x in a.get("expected_output") or []
@@ -3314,9 +3293,6 @@ def grant_fmt(wf):
                       '"retry_limit": int, "stop_loss": str}}]')
 
 
-LEGACY_OUTPUT = "website"      # history only: what every run saved before output types built, and the page runs saved before D780
-
-
 def output_type(name=None):
     """A known output type (artifacts/types.json): name, else J2_OUTPUT, else None (not chosen yet: the planner chooses)."""
     t = str(name or "").strip().lower()
@@ -3557,18 +3533,6 @@ def blocked_calls(log):
     return [{k: str(r.get(k) or "")[:300] for k in ("host", "method", "path")} for r in rows if isinstance(r, dict)]
 
 
-def is_page(kind, d=None):
-    """History only: True for a run saved before D780 that built the website, so its saved pages still open as pages. D785: the mark is
-    the run folder's saved page (j2_types.legacy_page), never the name: a new run may declare "website" and builds a folder."""
-    return kind == LEGACY_OUTPUT and j2_types.legacy_page(d)
-
-
-def page_audit(audit):
-    """History only (D785): an audit a page run saved before D780, read with the page's verdict (design rubric, render check). Every
-    audit a run writes now names its form; one with none that is the website's (or names no output, from before output types) is a page's."""
-    return "form" not in audit and audit.get("output", LEGACY_OUTPUT) == LEGACY_OUTPUT
-
-
 @lru_cache(maxsize=None)
 def _data_type(kind):
     """j2_types.load, cached. D785: no output exports a docx or names a mock function by name (a host output's mocks come as
@@ -3698,8 +3662,9 @@ def unchecked(audit, x):
 
 def workable(audit, machine=True):      # P59 (D477): machine=False leaves out what only the machine stopped (unchecked, and no render check)
     """Code's verdict on the latest audit, no model: what stops the deliverable being workable ([] = workable).
-    Every done-when item passes Audit (a "to be confirmed" item never does) and every necessary condition is met
-    (conditions/<name>.json; an HTML page in the folder is opened in code's own browser by the html-renders condition)."""
+    Every done-when item and rubric item passes Audit (a "to be confirmed" item never does) and every necessary condition is met
+    (conditions/<name>.json; an HTML page in the folder is opened in code's own browser by the html-renders condition). D785: one
+    verdict for every audit; an audit a page run saved before D780 is read the same way (its design rubric and render check went)."""
     if not audit:
         return ["nothing has been audited yet"]
     if audit.get("version") == 0:      # P29 (D431): taken before anything was built, so nothing can be workable or done
@@ -3713,18 +3678,9 @@ def workable(audit, machine=True):      # P59 (D477): machine=False leaves out w
     out = [f"done-when item {num(r)}: {r['criterion']} ({n['status']})" if (n := not_run(audit, r)) else      # P59 (D477): the status, no verdict
            f"done-when item {num(r)} ({r['id']} {r['verdict']}): {r['criterion']}" for r in audit["results"]
            if not r["pass"] and r["criterion"] not in ok and keep(r)]
-    if not page_audit(audit):
-        # A document: Audit accepts (every item and document rubric item passes) and every necessary condition is met.
-        return (out + [f"rubric {r['id']} ({r['verdict']}): {r['criterion']}" for r in audit.get("rubric", [])      # P231 (D734)
-                       if not r["pass"] and r["id"] not in ok]      # D780: what the Requester finished with is accepted here too
-                + [cond(c) for c in audit.get("conditions") or [] if blocks(c) and c["id"] not in ok and keep(c)])      # P59 (D477)
-    out += [f"design rubric {r['id']} ({r['verdict']}): {r['criterion']}" for r in audit.get("rubric", [])
-            if not r["pass"] and r["id"] not in ok]
-    out += [cond(c) for c in audit.get("conditions") or [] if blocks(c) and c["id"] not in ok and keep(c)]      # P59 (D477)
-    mech = audit.get("mechanical") or {}
-    if not mech.get("available"):      # P59 (D477): the machine's own line, left out with machine=False
-        return out + ([f"render check didn't run, so JS errors, overflow and forms are unverified: {mech.get('note')}"] if machine else [])
-    return out + j2_check.problems(mech)
+    return (out + [f"rubric {r['id']} ({r['verdict']}): {r['criterion']}" for r in audit.get("rubric", [])      # P231 (D734)
+                   if not r["pass"] and r["id"] not in ok]      # D780: what the Requester finished with is accepted here too
+            + [cond(c) for c in audit.get("conditions") or [] if blocks(c) and c["id"] not in ok and keep(c)])      # P59 (D477)
 
 
 def check_summary(audit, what="the document"):
@@ -3982,9 +3938,8 @@ def saved_snapshot_dir(d, name, since=0):
     sections = _read(d, "sections.json", {})
     audits = [a for a in _read(d, "audits.json", []) if (a or {}).get("kind") != "recheck"]   # a board re-check is not an audit
     site = os.path.join(d, "site")
-    versions = len([f for f in os.listdir(site) if re.fullmatch(r"v\d+\.(?:html|md)", f)]) if os.path.isdir(site) else 0
-    docs = _read(d, "documents.json", {})
-    out = output_type(s.get("output_type") or saved_output(d)) if docs else saved_output(d)
+    versions = len([f for f in os.listdir(site) if re.fullmatch(r"v\d+\.md", f)]) if os.path.isdir(site) else 0      # D785: the host document's versions
+    out = saved_output(d)
     if s.get("output_type") in j2_types.recorded(d):      # its type was deleted since: what the run recorded of it
         out = s["output_type"]
     calls = [{k: v for k, v in c.items() if k not in ("system", "prompt", "raw")} for c in _jsonl(d, "calls.jsonl")]
@@ -4002,7 +3957,7 @@ def saved_snapshot_dir(d, name, since=0):
             "report": _read(d, "report.json"), "outcome": s.get("outcome"),
             "decide_for_me": bool((_read(d, "settings.json", {}) or {}).get("decide_for_me")),
             "studio": j2_studio.build({"workflows": wfs, "chat": chat, "status": "saved", "audits": audits, "saved": name, "output": out,
-                                       "doc": bool(saved_def(out, d)["sections"])}, docs),
+                                       "doc": bool(saved_def(out, d)["sections"])}),
             "auto_answers": [{"msg": m["id"], "answer": m["text"], "label": m.get("auto_label")} for m in chat if m.get("who") == "user" and m.get("auto")],
             "sections": [{"id": k, "owner": x["owner"], "workflow": x.get("workflow"),
                           "bytes": len((x["head"] + x["body"]).encode("utf-8"))} for k, x in sections.items()],
@@ -4010,24 +3965,17 @@ def saved_snapshot_dir(d, name, since=0):
             "lanes": lanes(chat, wfs, None, None, "saved", None, 8, None), "call_log": calls,
             "workable": s.get("workable") if s else (workable(audits[-1]) if audits else None),
             "memory": False, "lessons": [], "lessons_used": (s.get("lessons") or {}).get("used", []),
-            "lessons_saved": (s.get("lessons") or {}).get("saved", []), "style": _read(d, "style.json"),
+            "lessons_saved": (s.get("lessons") or {}).get("saved", []),
             "playbooks": [], "playbooks_used": (s.get("playbooks") or {}).get("used", []),
             "playbook_saved": (s.get("playbooks") or {}).get("saved"),
-            **output_info(out, d, audits, list(docs), saved_page(d, out))}
-
-
-def saved_page(d, out):
-    """A saved run's page type: the website when the run was saved before D780 with a page (j2_types.legacy_page: its site/ holds the
-    page), else None. D785: read from what the run saved, never from a name it declared."""
-    return LEGACY_OUTPUT if j2_types.legacy_page(d) else None
+            **output_info(out, d, audits)}
 
 
 def saved_output(d):
     """A saved run's output type, from the first line of its chat.jsonl, else (chosen after that line was written) its
-    summary.json; a run from before output types has no "output" there: a website."""
+    summary.json; None when neither names one (D785: a run from before output types is no longer read as a website)."""
     head = (_jsonl(d, "chat.jsonl")[:1] or [{}])[0] if d else {}
-    return output_type(head.get("output") or (_read(d, "summary.json", {}) if d else {}).get("output_type")
-                       or (None if "output" in head else LEGACY_OUTPUT))
+    return output_type(head.get("output") or (_read(d, "summary.json", {}) if d else {}).get("output_type"))
 
 
 def atom_section_body(d, wfs, atom_id):
@@ -4041,29 +3989,15 @@ def atom_section_body(d, wfs, atom_id):
     return next((x["body"] for src in sources for k, x in src.items() if k == w.get("section") and x.get("body")), None)
 
 
-def run_page(kinds, d=None):
-    """The page type among a run's types (its output, then its stages), or None: what the views call the site. History only: a page is a
-    run folder d saved with one before D780 (is_page)."""
-    return next((k for k in kinds if k and is_page(k, d)), None)
-
-
-def output_info(out, run_dir, audits, docset=None, page=None):
+def output_info(out, run_dir, audits):
     """What the page needs about the output type: its label, whether it is a document, the latest necessary
-    conditions and which exported files exist. A design-document run lists every document it has written.
-    out None: not chosen yet (the planner chooses at the first message): no label, no rubric, no files.
-    page: the run's page type (run_page), if it has one."""
+    conditions and which exported files exist. out None: not chosen yet (the planner chooses at the first message): no label, no
+    rubric, no files. D785: the design-document set and the page of runs saved before D780 went (an old run opens as its files)."""
     o = saved_def(out, run_dir) if out else {"label": None, "sections": (), "rubric": ()}
     rec = j2_types.recorded(run_dir)      # a type deleted since the run: its label and file as the run recorded them
-    label = lambda k: (rec[k] if k in rec else j2_types.info(k))["label"]
-    docset = docset or []
     files = [f for f in ([o["file"], o["file"][:-3] + ".docx"] if o.get("file") else []) if os.path.exists(os.path.join(run_dir, f))]
-    if docset:
-        files = [f for k in docset for f in (f"{k}.md", f"{k}.docx") if os.path.exists(os.path.join(run_dir, f))]
-    return {"output": out, "output_label": o["label"], "doc": bool(o["sections"]), "page": page,
+    return {"output": out, "output_label": o["label"], "doc": bool(o["sections"]),
             "rubric": o["rubric"], "conditions": (audits[-1].get("conditions") if audits else None), "files": files,
-            "docset": docset, "docset_files": [{"kind": k, "label": label(k).lower(),
-                                                "md": f"{k}.md", "docx": f"{k}.docx"}
-                                               for k in docset if os.path.exists(os.path.join(run_dir, f"{k}.md"))],
             # what the page shows of every type (labels, tags, forms), so no screen text assumes a website
             "generic": True, "types": {n: {k: j2_types.info(n)[k] for k in ("label", "form", "file", "ready")}
                                            | {"tag": t.get("tag"), "color": t.get("color")} for n in j2_types.names()
@@ -4073,20 +4007,11 @@ def output_info(out, run_dir, audits, docset=None, page=None):
 
 def saved_def(kind, d):
     """output_def(kind); for a type the store no longer has (j2_types.recorded), what run folder d recorded of it: its
-    label, its file, and its file's headings as its sections (its label when the file has none), no rubric."""
+    label and its file, no sections (D785: a document run saved before D780 opens as its files), no rubric."""
     if kind is None:      # a run saved before its type was chosen (it stopped first): nothing to show of a type
         return {"label": None, "file": None, "sections": (), "rubric": ()}
     r = j2_types.recorded(d).get(kind)
-    if not r:
-        return output_def(kind)
-    if r.get("form") != "document":      # D780: a run's folder has no sections; only an old document run's file has headings
-        return {"label": r["label"], "file": r["file"], "sections": (), "rubric": ()}
-    try:
-        with open(os.path.join(d, r["file"]), encoding="utf-8") as f:
-            heads = tuple(m.group(1).strip() for m in re.finditer(r"(?m)^##\s+(.+)$", f.read()))
-    except OSError:
-        heads = ()
-    return {"label": r["label"], "file": r["file"], "sections": heads or (r["label"],), "rubric": ()}
+    return {"label": r["label"], "file": r["file"], "sections": (), "rubric": ()} if r else output_def(kind)
 
 
 def saved_timing(d):
@@ -4187,7 +4112,6 @@ class J2Run:
         self.sections, self.write_lock, self.bargain = {}, None, None   # section id -> {owner, head, body, workflow}
         self.memory = memory_on()
         self.call_log, self.pending_calls = [], {}     # every AI call (calls.jsonl); calls not yet shown in a message
-        self.style = None      # P151 (D627): a run made before D627 may hold a style guide (style.json, read back by rehydrate); no run writes one now
         self.playbooks_used, self.playbook_saved = [], None
         self.lessons_used, self.lessons_saved = [], []
         self.fail_floor = 0          # audits before this index don't count for "same failure twice in a row"
@@ -4329,7 +4253,6 @@ class J2Run:
                 "outcome": self.outcome,          # read-only, for the Simple view
                 "decide_for_me": self.auto, "auto_answers": self.auto_log,
                 "studio": self.studio_view(),     # the Simple view's parts, people and team stream (j2_studio.py, studio/1)
-                "style": self.style,
                 "playbooks": load_playbooks() if self.memory else [], "playbooks_used": self.playbooks_used,
                 "playbook_saved": self.playbook_saved,
                 "mock": llm.MOCK, "model": None if llm.MOCK else llm.MODEL, "fixes": 0,      # D785: the J2_FIXES switch went; the key stays for readers
@@ -4347,13 +4270,13 @@ class J2Run:
                 "workable": workable(self.audits[-1]) if self.audits else None,
                 "memory": self.memory, "lessons": load_lessons() if self.memory else [],
                 "lessons_used": self.lessons_used, "lessons_saved": [x["id"] for x in self.lessons_saved],
-                **output_info(self.output, self.dir, self.audits, None, run_page([self.output, *self.stages], self.dir))}
+                **output_info(self.output, self.dir, self.audits)}
 
     def studio_view(self):
         """studio/1 (j2_studio.build) from the whole run, not the poll's slice of the chat."""
         p = self.paused and {"kind": self.paused["kind"], "workflow": self.paused["handoff"].get("wid")}
         return j2_studio.build({"workflows": self._all_wfs(), "chat": self.chat, "thinking": self.thinking, "status": self.status,
-                                "paused": p, "audits": self.audits, "output": self.output, "doc": self.doc, "saved": None}, {})
+                                "paused": p, "audits": self.audits, "output": self.output, "doc": self.doc, "saved": None})
 
     def _placeholders(self):
         out = []
@@ -6173,11 +6096,6 @@ class J2Run:
         """A stage in words (stage_words)."""
         return self.stage_words()[k]
 
-    def _page_word(self):
-        """The run's page type by its label, lower case ("website"); None when the run builds no page."""
-        k = run_page([self.output, *self.stages], self.dir)
-        return j2_types.info(k)["label"].lower() if k else None
-
     def _page_ready(self):
         """The done message of a single output: its type's form's own ("Your website is ready.")."""
         return j2_types.info(self.output)["ready"]
@@ -6479,7 +6397,7 @@ class J2Run:
             f = str(f).replace("\\", "/")
             if os.path.isabs(f) or f.startswith("/") or ":" in f or ".." in f.split("/"):
                 continue      # never a file outside the run folder (a model's reply names the outputs)
-            rel = next((p for p in ([f] + ([f"{folder}/{f}"] if folder else []) + [f"site/{f}", f"out/{f}", f"artifacts/{f}"])
+            rel = next((p for p in ([f] + ([f"{folder}/{f}"] if folder else []) + [f"artifacts/{f}"])
                         if os.path.isfile(os.path.join(self.dir, p))
                         and os.path.realpath(os.path.join(self.dir, p)).startswith(home + os.sep)), None)
             if rel is None:
@@ -6487,7 +6405,7 @@ class J2Run:
             path = os.path.join(self.dir, rel)
             with open(path, "rb") as fh:
                 data = fh.read()
-            inner = next((rel[len(x) + 1:] for x in ([folder] if folder else []) + ["site", "out", "artifacts"]
+            inner = next((rel[len(x) + 1:] for x in ([folder] if folder else []) + ["artifacts"]
                           if rel.startswith(x + "/")), rel)      # the path inside the product
             line = {"workflow": w.get("id"), "workflow_name": w.get("name"), "stage": w.get("stage"), "zone": w.get("certainty"),
                     "file": rel, "sha256": hashlib.sha256(data).hexdigest(), "size": len(data),
@@ -6528,7 +6446,7 @@ class J2Run:
         artifacts/; None when there is none."""
         base = os.path.relpath(self._out_dir(), self.dir).replace(os.sep, "/") if self.folder else None
         cands = [p for d in self.run_documents
-                 for p in ([f"{base}/{d['file']}"] if base else []) + [d["file"], f"site/{d['file']}", f"artifacts/{d['file']}"]
+                 for p in ([f"{base}/{d['file']}"] if base else []) + [d["file"], f"artifacts/{d['file']}"]
                  if os.path.isfile(os.path.join(self.dir, p))]
         if not cands and os.path.isdir(os.path.join(self.dir, "artifacts")):
             cands = [f"artifacts/{f}" for f in os.listdir(os.path.join(self.dir, "artifacts")) if f.endswith(".md")]
@@ -7400,7 +7318,7 @@ class J2Run:
         project = j2_types.title_of(base, "Project")
         res = [r for w in self.workflows for a in w.get("atoms") or [] for r in a.get("results") or []]
         checks = (sum(1 for r in res if r.get("pass") is True), len(res))
-        art = self._milestone_file()      # D780: the deliverable's own file (it was always site/index.html, a page's)
+        art = self._milestone_file() or ""      # D780: the deliverable's own file (D785: none when nothing is built yet)
         path = os.path.join(self.dir, art)
         text = open(path, encoding="utf-8").read() if os.path.isfile(path) else ""
         summary = re.split(r"(?<=[.!?])\s", str(base.get("statement") or ""))[0]
@@ -12717,7 +12635,7 @@ class J2Run:
 
     def _milestone_file(self):
         """D780: the file a milestone email is about, relative to the run folder: a document's file; else the output folder's main
-        file, else its first text file in sorted order; else site/index.html (a page run saved before the one path)."""
+        file, else its first text file in sorted order; else None (nothing is built yet)."""
         if self.doc and self.out.get("file"):
             return self.out["file"]
         d, m = self._out_dir(), self._main_file()
@@ -12733,7 +12651,7 @@ class J2Run:
                 except (OSError, UnicodeDecodeError):
                     continue
                 return rel(os.path.join(root, f))
-        return "site/index.html"
+        return None
 
     def _publish_out(self, text):
         """A new version of the output: in sites, and where the rest of J2 reads it (a document's main file at its
@@ -13890,7 +13808,7 @@ class J2Run:
                for n in fit_text(d, AssumptionDifference, "fact", "assumed", "built")]      # P119 (D599, D622)
         if cut_text:
             self._event("audit", "item_capped", f"text cut to the library's limit: {', '.join(cut_text)}")
-        audit = {"cycle": self.cycle, "version": len(self.sites), "form": "document" if self.doc else j2_types.FORM,      # D785: not a page's (page_audit)
+        audit = {"cycle": self.cycle, "version": len(self.sites), "form": "document" if self.doc else j2_types.FORM,      # D785: every audit names its form
                  "results": results, "extra_issues": extras,
                  "rubric": rubric, "mechanical": mech, "screenshot": os.path.relpath(shot, self.dir) if shot else None,
                  "all_pass": bool(results) and all(x.get("pass") for x in results + rubric)
@@ -14304,7 +14222,7 @@ class J2Run:
                       f"AUDIT CONFIRMED THESE FIXES WORKED (failing in v{prev['version']}, passing in v{cur['version']}): "
                       f"{json.dumps(fixed, ensure_ascii=False)}\nWORKFLOWS THAT RAN IN BETWEEN: "
                       f"{json.dumps(ran, ensure_ascii=False)}\nWrite one lesson per fixed problem for future runs on any "
-                      f"{self._page_word() or self.out['noun']}: the problem in general terms, its cause, and the fix that worked. One sentence each.", mock)
+                      f"{self.out['noun']}: the problem in general terms, its cause, and the fix that worked. One sentence each.", mock)
         saved = []
         for x in [x for x in r.get("lessons") or [] if isinstance(x, dict) and x.get("problem") and x.get("fix")][:len(fixed)]:
             lesson = {"id": f"L-{self.run_id}-{len(self.lessons_saved) + 1}", "problem": str(x["problem"]),
@@ -14412,7 +14330,7 @@ class J2Run:
         done = []
         base = os.path.relpath(self._out_dir(), self.dir).replace(os.sep, "/") if self.folder else None
         for d in self.run_documents:
-            rel = next((p for p in ([f"{base}/{d['file']}"] if base else []) + [d["file"], f"site/{d['file']}", f"artifacts/{d['file']}"]
+            rel = next((p for p in ([f"{base}/{d['file']}"] if base else []) + [d["file"], f"artifacts/{d['file']}"]
                         if os.path.isfile(os.path.join(self.dir, p))), None)
             if rel is None:
                 continue
@@ -14503,7 +14421,7 @@ class J2Run:
             **({"milestone_emails": self.milestone_log} if self.milestone_log else {}),
             "lessons": {"memory": self.memory, "saved": [x["id"] for x in self.lessons_saved], "used": self.lessons_used},
             "playbooks": {"saved": self.playbook_saved, "used": self.playbooks_used},
-            "business_type": (self.goal or {}).get("business_type"), "style_guide": bool(self.style),
+            "business_type": (self.goal or {}).get("business_type"),
             "rubric": [{"id": r["id"], "pass": r["pass"], "verdict": r["verdict"]} for r in (last or {}).get("rubric", [])],
             "done_when": [{"item": self._no(c), "criterion": c,
                            "pass": next((r["pass"] for r in (last or {}).get("results", []) if r.get("criterion") == c),

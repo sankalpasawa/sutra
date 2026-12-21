@@ -41,7 +41,7 @@ SITE_ID, DOC_ID = "j2-20261104-100004-7f3a", "j2-20261104-100005-7f3a"
 DOC_BRIEF = ("Check the details of the app in the repo and update the J2 prototype so that its settings page matches the app: look at the "
              "settings code, list what differs, change the prototype page to match, and say what you verified and what is left to do.")
 NAMES = {"index", "vendor", "state", "runs", "call", "preview", "docs", "map", "plan", "library", "library_item", "run_template", "run_templates",
-         "artifacts", "agent", "code", "artifacts_tree", "artifact", "story", "board", "audits", "refs", "shot", "file", "site",
+         "artifacts", "agent", "code", "artifacts_tree", "artifact", "story", "board", "audits", "refs", "file", "site",
          "say", "playbooks_clear", "lessons_clear", "output", "reset", "runlist", "changes", "plan_map", "activity", "catalog",
          "artifacts_groups", "ask", "record", "doc", "view", "settings", "timing"}
 
@@ -206,7 +206,7 @@ def deliverable_files(w, run_id=SITE_ID):
 
 def saved_website(tmp_path, versions=2):
     """D780: a run saved as a website before D780, made by hand: its chat header names the website, it has page versions in site/ and its one
-    workflow's atom built the section with the anchor `menu`. No run builds a page now; such a run still opens as pages (is_page)."""
+    workflow's atom built the section with the anchor `menu`. No run builds a page now; D785: such a run opens as its files and report only."""
     d = tmp_path / "runs" / "j2-20261101-100000-wwww"
     (d / "site").mkdir(parents=True)
     (d / "chat.jsonl").write_text(json.dumps({"meta": True, "output": "website"}) + "\n"
@@ -341,11 +341,11 @@ def test_the_recorder_reproduces_the_golden_from_an_extraction_of_prototypes_j2(
 
 
 # ---- the registry ------------------------------------------------------------------------------------------------------
-def test_the_views_are_the_43_handlers_of_the_design(w):
+def test_the_views_are_the_42_handlers_of_the_design(w):
     v = w.views
     assert set(v.VIEWS) == NAMES and all(callable(f) for f in v.VIEWS.values())
     assert v.VIEWS["site"] is v.site and callable(v.site_saved) and callable(v.site_live)
-    assert v.HANDLER_COUNT == 43 == len(v.VIEWS) - 1 + 2          # "site" has two rows (saved and live), one entry
+    assert v.HANDLER_COUNT == 42 == len(v.VIEWS) - 1 + 2          # "site" has two rows (saved and live), one entry; D785: `shot` went
     assert not hasattr(v, "PATCH_VIEWS"), "runlist and changes are J2's own routes: no view is a patch's"
     assert v.LIVE_VIEWS <= set(v.VIEWS) and {"artifacts_groups", "record"} <= v.LIVE_VIEWS
 
@@ -353,7 +353,7 @@ def test_the_views_are_the_43_handlers_of_the_design(w):
 # ---- publishing: live_state, read_published, idle_snapshot ------------------------------------------------------------
 def test_live_state_builds_the_snapshot_and_the_live_dict_of_a_run(w):
     snap, live = w.views.live_state(w.site)
-    assert snap == {**w.site.snapshot(0), "saved": None} and len(snap) == 63 and len(w.site.snapshot(0)) == 62
+    assert snap == {**w.site.snapshot(0), "saved": None} and len(snap) == 59 and len(w.site.snapshot(0)) == 58      # D785: no page, docset(_files), style
     assert set(live) == {"schema", "pid", "at", "output", "doc", "out_label", "stages", "stage_i", "board", "sites"}      # D591: no documents of a chain
     assert live["schema"] == "engine-live/1" and live["pid"] == os.getpid() and live["sites"] == len(w.site.sites) > 0
     assert (live["output"], live["doc"], live["out_label"]) == ("product", False, "Product")      # D780: the deliverable the offline team names
@@ -383,7 +383,7 @@ def test_read_published_reads_both_files_and_the_pid(w, tmp_path):
 def test_idle_snapshot_has_the_keys_of_a_fresh_j2_snapshot(w):
     fresh = w.j2.J2Run().snapshot(0)
     idle = w.views.idle_snapshot(w.views.EngineSettings(), w.memory, "j2-idle")
-    assert set(idle) == set(fresh) and len(idle) == 62
+    assert set(idle) == set(fresh) and len(idle) == 58
     assert idle["chat"] == [] and idle["status"] == "idle" and idle["output"] is None, "no default type (D165)"
 
 
@@ -573,12 +573,13 @@ def first_atom(run, kind):
     return next(a["id"] for w_ in run._all_wfs() for a in w_.get("atoms") or [] if (a.get("agent_output") or {}).get("kind") == kind)
 
 
-def test_preview_serves_an_atoms_section_from_the_built_page(w, tmp_path):
-    d, _, atom = saved_website(tmp_path)      # D780: only a run saved as a website has a page with sections
+def test_preview_shows_no_page_section_of_a_run_saved_before_d780(w, tmp_path):
+    """D785: a run saved as a website before D780 opens as its files and report; its atom's page section by anchor is no longer cut out of
+    its saved page (the page is still one of its files)."""
+    d, _, atom = saved_website(tmp_path)
     ctx = saved_ctx(w, d.name)
     ctx.dir = str(d)
-    body = jbody(call(w, "preview", ctx, atom=atom["id"]))
-    assert body["anchor"] == atom["agent_output"]["anchor"] and body["html"] and "<body" in body["html"]
+    assert jbody(call(w, "preview", ctx, atom=atom["id"])) == {"anchor": None, "html": None}
     assert jbody(call(w, "preview", ctx, atom="nope")) == {"anchor": None, "html": None}
     one_path = next(a["id"] for w_ in w.site._all_wfs() for a in w_.get("atoms") or [])
     assert jbody(call(w, "preview", live_ctx(w, w.site), atom=one_path))["anchor"] is None, "the one path's folder has no page section"
@@ -990,21 +991,8 @@ def test_refs_name_the_conditions_and_the_rubric_ids(w):
     assert all(isinstance(t, str) and t for t in {**body["conditions"], **body["rubric"]}.values())
 
 
-# ---- shot, file, site --------------------------------------------------------------------------------------------------
-def test_shot_serves_a_screenshot_by_number_only(w, tmp_path):
-    copy = tmp_path / "runs" / SITE_ID
-    (copy / "site" / "shots").mkdir(parents=True)
-    (copy / "site" / "shots" / "v3.png").write_bytes(b"\x89PNG-3")
-    ctx = saved_ctx(w, SITE_ID)
-    ctx.dir = str(copy)
-    ok = call(w, "shot", ctx, n="3")
-    assert (ok.code, ok.ctype, ok.body) == (200, "image/png", b"\x89PNG-3")
-    (copy / "site" / "shots" / "vsub").mkdir()
-    (copy / "site" / "shots" / "9.png").write_bytes(b"\x89PNG-9")           # a file the number 9 must not reach by a detour
-    for bad in ("4", "..", "3/../3", "sub/../9", "v3", "", None, "²"):
-        r = call(w, "shot", ctx, n=bad)
-        assert (r.code, r.body, r.ctype) == (404, "not found", "text/plain"), bad
-    assert call(w, "shot", idle_ctx(w), n="3").code == 404
+# ---- file, site --------------------------------------------------------------------------------------------------------
+# D785: test_shot_serves_a_screenshot_by_number_only retired: the screenshot route went with the page runs saved before D780
 
 
 def test_file_serves_only_the_documents_the_output_allows(w):
@@ -1020,15 +1008,20 @@ def test_file_serves_only_the_documents_the_output_allows(w):
         assert call(w, "file", ctx, name="project.md").code == 404, "a website run has no document to download"
 
 
-def test_file_also_serves_the_documents_of_a_design_run(w, tmp_path):
+def test_a_design_run_saved_before_d472_opens_its_documents_as_files(w, tmp_path):
+    """D785: the design documents of a run saved before D472 are no download of its output (`file`), but files of the run: the Files
+    pane lists them and serves them (`artifacts`, `artifact`, `view`)."""
     d = tmp_path / "runs" / "j2-20261104-100010-bbbb"
     d.mkdir(parents=True)
     (d / "documents.json").write_text(json.dumps({"hld": {"workflows": []}}))
     (d / "hld.md").write_text("# HLD")
     ctx = saved_ctx(w, d.name)
     ctx.dir = str(d)
-    ok = call(w, "file", ctx, name="hld.md")
-    assert (ok.code, ok.body) == (200, b"# HLD") and call(w, "file", ctx, name="lld.md").code == 404
+    assert call(w, "file", ctx, name="hld.md").code == 404 and call(w, "file", ctx, name="lld.md").code == 404
+    listed = jbody(call(w, "artifacts", ctx))
+    assert [r["file"] for r in listed["deliverables"]] == ["hld.md"] and "documents.json" in [r["file"] for r in listed["records"]]
+    ok = call(w, "artifact", ctx, name="hld.md")
+    assert (ok.code, ok.body) == (200, b"# HLD") and "<h1" in text_of(call(w, "view", ctx, name="hld.md"))
 
 
 def test_the_live_site_serves_a_version_or_the_latest(w):
@@ -1059,18 +1052,38 @@ def test_before_anything_is_built_the_live_site_is_a_stub(w):
     assert "Your project work will appear here" in text_of(call(w, "site", ctx, key="v1")), "the run's own label"
 
 
-def test_a_saved_site_serves_latest_or_a_version_or_a_stub(w, tmp_path):
-    d, pages, _ = saved_website(tmp_path, versions=3)      # D780: a run saved as a website keeps its pages
+def test_a_saved_page_run_from_before_d780_shows_its_files_not_its_page(w, tmp_path):
+    """D785: a run saved as a website before D780 has no site of its own any more: `site` lists its files (each opens through /view),
+    whatever version is asked; the saved project run still shows its document's latest version in the reader."""
+    d, pages, _ = saved_website(tmp_path, versions=3)
     ctx = saved_ctx(w, d.name)
     ctx.dir = str(d)
-    n = len(pages)
-    assert call(w, "site", ctx, key="latest").body == pages[-1] and call(w, "site", ctx, key="v1").body == pages[0]
-    assert call(w, "site", ctx, key=f"v{n}").body == pages[-1]
-    for missing in ("v99", "junk", "v0"):
-        assert "No site in this run" in text_of(call(w, "site", ctx, key=missing)), missing
-    assert "No site in this run" in text_of(call(w, "site", saved_ctx(w, "j2-20200101-000000"), key="latest"))
+    for key in ("latest", "v1", "v3", "v99", "junk"):
+        page = text_of(call(w, "site", ctx, key=key))
+        assert "The files of this run (4):" in page and "/view?name=site/index.html" in page and pages[-1] not in page, key
+    assert "Your result will appear here" in text_of(call(w, "site", saved_ctx(w, "j2-20200101-000000"), key="latest"))
     doc = text_of(call(w, "site", saved_ctx(w, DOC_ID), key="latest"))
-    assert "<h2>Findings</h2>" in doc
+    assert "<h2>Findings</h2>" in doc and "No such version" in text_of(call(w, "site", saved_ctx(w, DOC_ID), key="v99"))
+
+
+def test_a_folder_run_shows_its_folder_page_or_its_files_live_and_saved(w, tmp_path):
+    """D785 (item 11): a folder run writes no site/ versions, so its live preview read nothing. `site` now shows the folder's own
+    index.html when it has one, else a list of the files it delivered; live and saved alike."""
+    live = live_ctx(w, w.site)
+    assert w.site.out["output"] == "folder" and len(w.site.sites) > 0
+    files = sorted(r["file"] for r in w.j2.j2_artifacts.listing(w.site.dir)["deliverables"])
+    page = text_of(call(w, "site", live, key="latest"))
+    assert files and f"The files of this run ({len(files)}):" in page and all(f"/view?name={f}" in page for f in files)
+    assert text_of(call(w, "site", saved_ctx(w, SITE_ID), key="latest")) == page
+    folder = os.path.dirname(os.path.join(w.site.dir, files[0]))
+    index = os.path.join(folder, "index.html")
+    try:
+        with open(index, "w", encoding="utf-8") as fh:
+            fh.write("<!doctype html><title>the folder's own page</title>")
+        assert text_of(call(w, "site", live, key="latest")) == "<!doctype html><title>the folder's own page</title>"
+        assert text_of(call(w, "site", saved_ctx(w, SITE_ID), key="latest")) == "<!doctype html><title>the folder's own page</title>"
+    finally:
+        os.remove(index)
 
 
 # ---- index and vendor ---------------------------------------------------------------------------------------------------
@@ -1293,7 +1306,7 @@ def test_the_route_table_of_the_adapter_names_a_view_for_every_get_path(w):
     assert route("/api/library") == ("library", {}) and route("/api/artifacts/tree") == ("artifacts_tree", {})
     assert route("/api/library/prd/goals/acme/v3") == ("library_item", {"artifact": "prd", "section": "goals", "slug": "acme", "version": "v3"})
     assert route("/api/library/prd/goals")[1] == {"artifact": "", "section": "", "slug": "", "version": ""}
-    assert route("/shot/4") == ("shot", {"n": "4"}) and route("/file/prd.md") == ("file", {"name": "prd.md"})
+    assert route("/shot/4") is None and route("/file/prd.md") == ("file", {"name": "prd.md"})      # D785: no screenshot row
     assert route("/doc/prd") == ("doc", {"name": "prd"}) and route("/view") == ("view", {})
     assert route("/site/latest") == ("site", {"key": "latest"}) and route("/nothing") is None
     names = {route(p)[0] for p in ("/api/state", "/api/runs", "/api/call", "/api/preview", "/api/docs", "/api/map", "/api/plan",
@@ -1308,7 +1321,7 @@ def test_the_route_table_of_the_adapter_names_a_view_for_every_get_path(w):
                                      "/api/docs", "/api/map", "/api/plan", "/api/plan-map", "/api/library", "/api/library/a/b/c/v1", "/api/catalog",
                                      "/api/run-templates", "/api/run-template", "/api/artifacts", "/api/agent", "/api/activity", "/api/record", "/api/code",
                                      "/api/artifacts/tree", "/api/artifacts/groups", "/api/artifact", "/api/story", "/api/board", "/api/audits",
-                                     "/api/refs", "/shot/1", "/file/x", "/doc/x", "/view", "/site/latest", "/api/timing")}
+                                     "/api/refs", "/file/x", "/doc/x", "/view", "/site/latest", "/api/timing")}
     assert reached == every_get, "every GET view is reached by some path of the adapter, and no other"
 
 
@@ -1487,10 +1500,10 @@ def test_catalog_is_the_one_global_library_and_does_not_read_the_run(w):
         assert jbody(call(w, "catalog", ctx)) == body
 
 
-def test_artifacts_groups_are_the_five_groups_of_the_run_and_are_drawn_live_like_the_tree(w, monkeypatch):
+def test_artifacts_groups_are_the_four_groups_of_the_run_and_are_drawn_live_like_the_tree(w, monkeypatch):
     d = str(w.runs_dir / SITE_ID)
     live = jbody(call(w, "artifacts_groups", live_ctx(w, w.site)))
-    assert live["schema"] == "artifacts-groups/1" and [g["id"] for g in live["groups"]] == ["plan", "guides", "site", "documents", "records"]
+    assert live["schema"] == "artifacts-groups/1" and [g["id"] for g in live["groups"]] == ["plan", "guides", "documents", "records"]      # D785: no page sections
     assert live == jbody(call(w, "artifacts_groups", saved_ctx(w, SITE_ID))) == w.j2.j2_artifacts.groups(d, w.j2.j2_map.build(d))
     assert jbody(call(w, "artifacts_groups", idle_ctx(w))) == w.j2.j2_artifacts.groups(None)
     assert jbody(call(w, "artifacts_groups", saved_ctx(w, "j2-20200101-000000"))) == w.j2.j2_artifacts.groups(None)
@@ -1550,10 +1563,10 @@ def a_part(w, run=None):
 
 def test_record_is_one_parts_goal_method_output_and_check_live_and_saved(w):
     sec = a_part(w)
-    snap, docs = jbody(call(w, "state", live_ctx(w, w.site))), {}
+    snap = jbody(call(w, "state", live_ctx(w, w.site)))
     for ctx in (live_ctx(w, w.site), saved_ctx(w, SITE_ID)):
         part = jbody(call(w, "record", ctx, sec=sec))
-        assert part == w.j2.j2_studio.record(snap, docs, sec) or part["sec"] == sec
+        assert part == w.j2.j2_studio.record(snap, sec) or part["sec"] == sec
         assert part["schema"] == "studio/1" and part["sec"] == sec and {"goal", "method", "output", "check", "history", "person"} <= set(part)
     r = call(w, "record", live_ctx(w, w.site), sec="nothing")
     assert (r.code, json.loads(r.body)) == (404, {"error": "no such part"})
@@ -1834,7 +1847,7 @@ def test_the_stdlib_adapter_serves_the_new_routes(w, monkeypatch):
     srv = w.server
     assert srv.json("/api/plan-map") == {"found": False} and srv.json("/api/activity?who=adaptation")["found"] is True
     assert srv.json("/api/catalog")["schema"] == w.views.j2_template_lib.SCHEMA
-    assert [g["id"] for g in srv.json("/api/artifacts/groups")["groups"]] == ["plan", "guides", "site", "documents", "records"]
+    assert [g["id"] for g in srv.json("/api/artifacts/groups")["groups"]] == ["plan", "guides", "documents", "records"]
     sec = srv.json("/api/state")["studio"]["parts"][0]["sec"]
     assert srv.json(f"/api/record?sec={sec}")["sec"] == sec and srv.ask("GET", "/api/record?sec=nothing")[0] == 404
     status, ctype, body = srv.ask("GET", "/view?name=site/v1.html")

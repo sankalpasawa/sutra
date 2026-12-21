@@ -1,4 +1,5 @@
-"""D591: a follow-up of a run made before 1 December 2026 (the document chain, D472 step 2).
+"""D591: a follow-up of a run made before 1 December 2026 (the document chain, D472 step 2). D785: every run saved before D780 (a page run, a
+chain of documents) opens read-only as its files and its report, and is not continued.
 
 A chain of documents (PRD, HLD, LLD, then perhaps the website) cannot be continued any more: its follow-up ends in plain words, never a crash or a
 hang, and starts as a new run that has the old files as upstream (the way the host handles every refused follow-up). The folder
@@ -16,8 +17,7 @@ from test_engine_rehydrate import BREW_LAB, HOST_SENTINELS, j2, mock_mode, new_r
 
 FIXTURE = Path(__file__).resolve().parent / "fixtures" / "pre_d472" / "chain_with_site"
 OLD = "j2-20261104-100001-7f3a"
-REASON = ("a run made as a chain of documents (PRD, HLD, LLD) can no longer be continued: this message starts a new run, "
-          "and the documents of the old one are there to read")
+REASON = "this run was saved before D780, so it opens read-only as its files and report: this message starts a new run"      # D785
 
 
 @pytest.fixture
@@ -63,7 +63,7 @@ def test_a_chain_is_refused_whichever_of_its_marks_is_left(j2, source, new_run, 
         summary = json.loads((source / "summary.json").read_text())
         del summary["design_documents"]
         (source / "summary.json").write_text(json.dumps(summary))
-    assert refused(new_run(), source) == (REASON if name == "documents.json" else SENT)
+    assert refused(new_run(), source) == REASON      # D785: what is left (its saved page, site/v7.html) still marks it as saved before D780
 
 
 def test_only_the_summary_of_a_chain_is_enough_to_refuse_it(j2, source, new_run):
@@ -76,15 +76,17 @@ SEND_RUN = Path(__file__).resolve().parent / "fixtures" / "run_0_17_0" / "websit
 SENT = "a run that sent something after its product is not continued: this message starts a new run"
 
 
-def test_a_run_that_sent_something_after_its_product_says_so(j2, tmp_path, new_run):
+def test_a_run_that_sent_something_after_its_page_is_refused_as_saved_before_d780(j2, tmp_path, new_run):
     """`stage-<product>.json` is what a product followed by a send leaves (path 1 of D581). The folder is a run of the 0.17.0 engine (a website, then its
-    email); that engine refused its follow-up too, with "the earlier run's document chain cannot be read (summary.json has no design_documents)": the
-    refusal is the same, the words are now true."""
+    email); that engine refused its follow-up too. D785: its saved page (site/v1.html) marks it as saved before D780, which is said first; a run of
+    the one path that sent something says SENT (test_engine_rehydrate)."""
     copy = tmp_path / "source" / "j2-20261204-100001-7f3a"
     shutil.copytree(SEND_RUN, copy)
     assert (copy / "stage-website.json").is_file() and "design_documents" not in json.loads((copy / "summary.json").read_text())
     assert not (copy / "documents.json").exists() and json.loads((copy / "deliverables.json").read_text())["plan"]["sends"] == ["send_email"]
-    assert refused(new_run(), copy) == SENT
+    assert refused(new_run(), copy) == REASON
+    (copy / "site" / "v1.html").unlink()
+    assert refused(new_run(), copy) == SENT, "without its page it is a run that sent something after its product"
 
 
 # ---- the host: the follow-up a team sends ----------------------------------------------------------------------------------------
@@ -113,54 +115,53 @@ def test_the_host_starts_the_follow_up_of_a_run_that_sent_something_as_a_new_run
     new = make_run_dir(run_id="j2-20261204-110000-aaaa", user_text=BREW_LAB, settings=QUIET, seed_from=old.name)
     assert Running(new, "--mock").wait() == 0
     assert events(new)[0]["seed"] == "fresh" and events(new)[-1]["status"] in ("done", "done_with_open_items")
-    assert systems(new)[0] == f"Starting a new run. Your earlier files from run {old.name} are in upstream/{old.name}/ for reference. Reason: {SENT}."
-    assert (new / "upstream" / old.name / "goal.json").is_file() and (new / "upstream" / old.name / "site" / "v1.html").is_file() and not [m for m in chat(new) if "Continuing from run" in m["text"]]
+    assert systems(new)[0] == f"Starting a new run. Your earlier files from run {old.name} are in upstream/{old.name}/ for reference. Reason: {REASON}."
+    assert (new / "upstream" / old.name / "goal.json").is_file() and not [m for m in chat(new) if "Continuing from run" in m["text"]]
+    assert not (new / "upstream" / old.name / "site").exists(), "D785: the page of a run saved before D780 is no upstream seed (it stays in its run)"
 
 
-# ---- the documents of the old run are still there to read ----------------------------------------------------------------------------
+# ---- the old run still opens, read-only, as its files and its report (D785) ----------------------------------------------------------
 def saved(views, folder):
     return views.RunCtx("saved", folder.name, str(folder), str(folder.parent), None, views.MemoryPaths(str(folder.parent / "l"), str(folder.parent / "p")))
 
 
-def test_the_old_chain_still_opens_in_every_reader_of_a_finished_run(j2, source):
-    """What the refusal promises ("the documents of the old one are there to read"): the run is listed, its three documents are rows of the Documents
-    group, they download as files, the state and the site open, and nothing raises. Only continuing was removed."""
-    from sutra_app.engine import j2_artifacts, views
+@pytest.mark.parametrize("fixture", [FIXTURE, FIXTURE.parent / "chain_docs_only", SEND_RUN], ids=["chain_with_site", "chain_docs_only", "website_then_email"])
+def test_a_run_saved_before_d780_opens_as_its_files_and_its_report(j2, tmp_path, fixture):
+    """D785 (ask 4 of the run): the owner's decision for a run saved before D780. It is listed, it opens, its chat shows, its files are listed
+    and served through the Files pane (`/api/artifacts`, `/api/artifact`, `/view`), and its summary and its report are there to read. Its page,
+    documents, sections and screenshots are not read as such any more. Each recorded fixture is copied and read; nothing is written to it."""
+    from sutra_app.engine import views
+    source = tmp_path / "runs" / f"j2-20261104-1000{len(fixture.name):02d}-7f3a"      # a run's folder name, as the run list reads it
+    shutil.copytree(fixture, source)
+    before = tree_sha(source)
     ctx = saved(views, source)
-    listing = j2_artifacts.listing(str(source))
-    assert [r["file"] for r in listing["deliverables"]][:3] == ["prd.md", "hld.md", "lld.md"]
-    groups = j2_artifacts.groups(str(source))["groups"]
-    assert [r["id"] for r in next(g for g in groups if g["id"] == "documents")["rows"]] == ["prd", "hld", "lld"]
-    assert sorted(json.loads(views.VIEWS["docs"](ctx, {}).body)) == ["hld", "lld", "prd"]
-    for name in ("prd.md", "hld.md", "lld.md"):
-        reply = views.file(ctx, {"name": name})
-        assert reply.code == 200 and reply.body.startswith(b"#"), name
-        assert j2_artifacts.served(str(source), name), name
-    for view in ("state", "artifacts", "artifacts_groups", "audits", "map", "refs", "site", "runlist", "plan"):
-        reply = views.VIEWS[view](ctx, {"key": "latest"} if view == "site" else {})
-        assert reply.code == 200 and reply.body, view
-    assert j2.saved_output(str(source)) == "website"
+    assert j2.j2_types.pre_d780(str(source))
+    assert [r["id"] for r in j2.list_runs(runs_dir=str(source.parent))] == [source.name], "listed"
+    state = json.loads(views.VIEWS["state"](ctx, {}).body)
+    assert state["status"] == "saved" and [m for m in state["chat"] if m.get("who") == "user"], "it opens and shows its chat"
+    assert not {"page", "docset", "docset_files", "style"} & set(state) and state["doc"] is False
+    on_disk = sorted(p.relative_to(source).as_posix() for p in source.rglob("*") if p.is_file())
+    listing = json.loads(views.VIEWS["artifacts"](ctx, {}).body)
+    rows = listing["deliverables"] + listing["records"]
+    assert sorted(r["file"] for r in rows) == on_disk, "every file of the run is listed, once"
+    assert {r["file"] for r in listing["records"]} >= {"summary.json", "chat.jsonl", "goal.json"}
+    assert next(r for r in rows if r["file"] == "summary.json")["label"] == "Run summary"
+    for r in rows:
+        reply = views.VIEWS["artifact"](ctx, {"name": r["file"]})
+        assert reply.code == 200 and reply.body == (source / r["file"]).read_bytes(), r["file"]
+    md = next(r["file"] for r in listing["deliverables"] if r["file"].endswith(".md") or r["file"].endswith(".html"))
+    assert views.VIEWS["view"](ctx, {"name": md}).code == 200
+    site = views.VIEWS["site"](ctx, {"key": "latest"})
+    assert site.code == 200 and "The files of this run" in site.body, "no page of its own: its files"
+    for view in ("artifacts_groups", "artifacts_tree", "audits", "map", "refs", "runlist", "plan", "docs", "timing"):
+        assert views.VIEWS[view](ctx, {}).code in (200, 404), view      # 404: no timing recorded
+    assert tree_sha(source) == before, "read-only"
+    (source / "report.md").write_text("# Run report\n\nDone.\n", encoding="utf-8")      # the report every run writes at its end, when it has one
+    listing = json.loads(views.VIEWS["artifacts"](ctx, {}).body)
+    report = next(r for r in listing["records"] if r["file"] == "report.md")
+    assert report["label"] == "Run report" and views.VIEWS["artifact"](ctx, {"name": "report.md"}).body.startswith(b"# Run report")
 
 
-def test_a_document_of_the_old_chain_keeps_the_label_and_the_types_it_depended_on_that_its_own_run_recorded(j2, source):
-    """D591 (review), a characterization: the registry no longer holds the three document types, so a run made by the app (it has an artifacts.json)
-    shows them with the label and the types it depended on that its own rows record, not the type's name in words. A run with no artifacts.json (one the
-    prototype engine made) has nothing to read them from: its labels are the names in words and it has no edges (the decision says so)."""
-    from sutra_app.engine import j2_artifacts
-    listing = j2_artifacts.listing(str(source))["deliverables"]
-    by = {r["type"]: r for r in listing}
-    assert by["prd"]["label"] == "Website product requirements" and by["hld"]["label"] == "Website high-level design"
-    assert by["prd"]["depends_on"] == [] and by["hld"]["depends_on"] == ["prd"] and by["lld"]["depends_on"] == ["prd", "hld"]
-    assert by["lld"]["depends_on_labels"] == ["Website product requirements", "Website high-level design"]
-
-
-def test_a_recorded_type_takes_its_dependencies_from_the_row_by_name_only_and_never_from_a_value_that_is_not_a_name(j2, tmp_path):
-    run = tmp_path / "run"
-    run.mkdir()
-    (run / "documents.json").write_text(json.dumps({"memo": {"file": "memo.md"}}))
-    (run / "artifacts.json").write_text(json.dumps({"rows": [{"type": "memo", "kind": "type", "form": "document", "name": "A memo", "file": "memo.md",
-                                                              "depends_on": ["brief", "../x", 3, "has space"]}]}))
-    got = j2.j2_types.recorded(str(run))["memo"]
-    assert got["depends_on"] == ["brief"] and got["label"] == "A memo"
-    (run / "artifacts.json").write_text(json.dumps({"rows": [{"type": "memo", "kind": "type", "form": "document", "name": "A memo", "file": "memo.md"}]}))
-    assert j2.j2_types.recorded(str(run))["memo"]["depends_on"] == [], "a row that records none gives none"
+# D785: test_the_old_chain_still_opens_in_every_reader_of_a_finished_run rewritten as test_a_run_saved_before_d780_opens_as_its_files_and_its_report
+# D785: test_a_document_of_the_old_chain_keeps_the_label_and_the_types_it_depended_on_that_its_own_run_recorded retired: a run saved before D780 lists its files, not its document types
+# D785: test_a_recorded_type_takes_its_dependencies_from_the_row_by_name_only_and_never_from_a_value_that_is_not_a_name retired: the documents record of runs saved before D472 is no longer read as types

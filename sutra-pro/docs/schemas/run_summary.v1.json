@@ -1571,8 +1571,16 @@
       "type": "string"
     },
     "style_guide": {
-      "title": "Style Guide",
-      "type": "boolean"
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Style Guide"
     },
     "test_lessons": {
       "$ref": "#/$defs/JsonValue",
@@ -1686,7 +1694,6 @@
     "limits_hit",
     "lessons",
     "playbooks",
-    "style_guide",
     "rubric",
     "done_when",
     "route_check_violations"

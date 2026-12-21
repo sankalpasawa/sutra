@@ -69,8 +69,8 @@ def test_a_run_that_declares_website_builds_its_folder_like_any_other_name(j2one
     assert run.output == "website" and run.folder and not run.doc
     assert os.path.isdir(os.path.join(run.dir, "website")) and os.listdir(os.path.join(run.dir, "website"))
     assert not os.path.exists(os.path.join(run.dir, "site", "index.html"))
-    assert not j2one.is_page("website", run.dir) and j2one.saved_page(run.dir, "website") is None
-    assert run.audits and all(a.get("form") == "folder" and not j2one.page_audit(a) for a in run.audits)
+    assert not j2one.j2_types.pre_d780(run.dir) and not hasattr(j2one, "is_page") and not hasattr(j2one, "page_audit")      # D785: no page reader is left
+    assert run.audits and all(a.get("form") == "folder" for a in run.audits)
     assert j2one.j2_types.sections("website") == () and j2one.j2_types.id_prefixes("website") == {}
     assert j2one.j2_types.preset_sections("website"), "the library still reads its preset"
     assert run.outcome and run.outcome.startswith("Done"), run.outcome
