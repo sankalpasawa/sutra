@@ -1501,6 +1501,19 @@ def _tree(root):
 # P50 (D465): the tools builder, after P46's sentence in the same rule (here, after P46's lines: no edit splits an earlier one)
 SCRIPT_NET_RULE += (" It reaches the internet through the proxy settings in its environment and never turns proxies off: the "
                     "real run reaches its hosts only through them.")
+# P279 (D796): the real run's sandbox as code makes it (srt, checked by hand 21 Dec), told to the builder and the planner, so a
+# failure in it reads as what it is (pulse-slack-30: httplib2 without PySocks went around the proxy: "Unable to find the server")
+REAL_RUN_SANDBOX_FACTS = (
+    " ITS SANDBOX (wherever its real run\'s program runs): the internet only through the HTTP proxy in HTTPS_PROXY and HTTP_PROXY, with "
+    "no direct name lookup, so a library that does not use them, or uses them only with an extra package (httplib2 needs "
+    "PySocks), fails as if the host did not exist, and a host not listed fails with \"403 host is not on the allow list\". HOME is "
+    "set, but the home folder can be neither read nor written: nothing may read or write config, caches, tokens or default "
+    "credentials under ~ (keep them in the folder it runs in or the temp folder). It writes only in the folder it runs in and "
+    "the temp folder in TMPDIR (/tmp is not writable). Nobody can type into it. A Python program's packages come only from its "
+    "requirements.txt, installed in an environment of its own; the system Python's packages are not there."
+) if os.name != "nt" else ""      # Windows' own sandbox (D767) is not this one: nothing is said there until it is checked
+SCRIPT_NET_RULE += REAL_RUN_SANDBOX_FACTS
+REAL_RUN_NET_RULE += REAL_RUN_SANDBOX_FACTS
 
 
 def names_file(calls, cwd, name):
