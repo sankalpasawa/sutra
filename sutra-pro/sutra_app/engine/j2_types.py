@@ -86,6 +86,11 @@ RECORDS = (("screenshots", "Screenshot", "image", "shots/*.png"), ("atoms", "Wor
            ("workflow_files", "Workflow file", "data", "artifacts/*.*"),
            ("workflow_files_in_folders", "Workflow file", "data", "artifacts/*/*.*"))
 
+# A host output that brings its own sections (a capability's report, such as project work) is written section by section into one
+# markdown file; what its spec leaves out is this. It is the host's own output, read by no validator rule; no brief can ask for it.
+HOST_DOCUMENT = {"output": "file", "min_done_when": 3, "preview": "markdown", "ready": "Your document is ready.", "card": "rates_prd",
+                 "advisory_checks": ("heading-present", "section-not-empty", "ids-unique")}
+
 # What this process's runs declared they build ({name: entry}); a run declares its own when Adaptation names it (j2.J2Run._choose_output).
 _DECLARED = {}
 # P18: output types the host registers in its own process (capabilities: the project output): name -> {"entry", "extras"}.
@@ -212,8 +217,17 @@ def _fill(name, entry):
     return fill
 
 
+def _host_doc(name):
+    """The host output's entry when it brings its own sections (a template), else None."""
+    e = (HOST.get(name) or {}).get("entry")
+    return e if e and sections(name) else None
+
+
 def info(name, path=None):
     """What the views and messages need of a deliverable: its label, file, preview, ready message and folder."""
+    if (h := _host_doc(name)) is not None:
+        return {"name": name, "form": "document", "label": h.get("label"), "noun": h.get("noun") or h.get("label"), "file": h.get("file"),
+                "preview": HOST_DOCUMENT["preview"], "ready": HOST_DOCUMENT["ready"], "output": HOST_DOCUMENT["output"], "folder": None}
     e = _find(name)
     fill = _fill(name, e)
     return {"name": name, "form": FORM, "label": e.get("label"), "noun": e.get("noun") or e.get("label"), "file": fill(GENERIC["file"]),
@@ -223,6 +237,8 @@ def info(name, path=None):
 def load(name, path=None):
     """The output definition a run builds from (j2.output_def): the one path, filled with the deliverable's name and label, and a host
     output's own extras (single, workspace, mocks)."""
+    if (h := _host_doc(name)) is not None:
+        return _load_host_doc(name, h)
     e = _find(name)
     fill = _fill(name, e)
     out = {"label": e.get("output_label") or e["label"], "noun": e.get("noun") or e["label"], "sections": (),
@@ -244,6 +260,24 @@ def load(name, path=None):
            "folder": fill(GENERIC["folder"]), "test_runner": tuple(GENERIC["test_runner"]),
            "mock": dict(GENERIC["mock"])}
     out.update(HOST.get(name, {}).get("extras") or {})      # P18: the keys a host output carries (single, workspace, mocks)
+    return out
+
+
+def _load_host_doc(name, h):
+    """A host output with its own sections: its spec's own texts, rubric, checks and conditions, written section by section."""
+    fill = _fill(name, {**h, "recommended_practice": False})
+    out = {"label": h.get("output_label") or h["label"], "noun": h.get("noun") or h["label"], "sections": sections(name),
+           "conditions": h["conditions"],
+           "rubric": tuple((r["id"], fill(r["text"])) for r in h.get("rubric") or ())
+           + ((QUALITY_ID, QUALITY_ITEM),) * (QUALITY_ID not in {r["id"] for r in h.get("rubric") or ()}),
+           "measures": {}, "gate": None, "plan_rules": None, "rates": HOST_DOCUMENT["card"], "recommended_practice": False,
+           "practice": "", "check_types": tuple(h.get("check_types") or ()), "builder": fill(_text(h["builder"])), "export": None,
+           "done": h.get("done") or "", "output": HOST_DOCUMENT["output"], "min_done_when": HOST_DOCUMENT["min_done_when"],
+           "intake": fill(_text(h["intake"])), "charter_fmt": fill(_text(h["charter_format"])), "atom_rules": fill(_text(h["atom_rules"])),
+           "item_kinds": (("doc_section", ""),), "default_kind": "doc_section", "mock_item_parts": (("doc_section", ""),),
+           "entry_file": h["file"], "file": h["file"], "tools": tuple(BUILDER_TOOLS["tools"]), "allow": tuple(BUILDER_TOOLS["allow"]),
+           "advisory_checks": HOST_DOCUMENT["advisory_checks"]}
+    out.update(HOST[name].get("extras") or {})
     return out
 
 
@@ -335,7 +369,11 @@ def rules_problems(form=None, rules=None, path=None):
 # ---- presets: the section templates of the template library (templates/<name>/generic.json) ---------------------------------------
 
 def template_path(name, path=None):
-    """Where a preset's template file is: templates/<name>/generic.json, else the local library's."""
+    """Where a preset's template file is: a host output's own (its spec's template), else templates/<name>/generic.json, else the local
+    library's."""
+    own_host = ((HOST.get(str(name)) or {}).get("entry") or {}).get("template")
+    if own_host:
+        return own_host if os.path.isabs(own_host) else os.path.join(HERE, own_host)
     own = os.path.join(TEMPLATES_DIR, str(name), "generic.json")
     local = os.path.join(LOCAL_LIBRARY_DIR, str(name), "generic.json")
     return own if os.path.isfile(own) or not os.path.isfile(local) else local
