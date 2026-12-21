@@ -5939,3 +5939,14 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Not changed: a note that arrives while the run already waits is an answer as before (D698's inbox rule); a note with no open question is answered as before.
 - Tests: tests/engine/test_aside_answers_question_d794.py; tests/engine/test_engine_vendor.py (the patch list).
 - Diagram: band DEPARTMENT RUNTIME; label "a note that answers Identity's open question closes it (D794)".
+
+## D795 — The Requester may raise the budget in a note while the team works; Identity reads the amount and says the new limit (P278, R-131)
+- Date: 2026-12-21
+- Sources: beta run j2-20261221-154414-f991 (pulse-slack-30). Mid-run the owner wanted to add $100; the only way was to wait for the run to stop at its limit and answer the question there. The owner, 21 Dec: "add that too that user can raise budget during the run and identity tells it to user".
+- Decided: P278.
+  - Identity's note reply (D698) sees the budget (limit, spent, unit) and returns `raise`, the amount the Requester asked to add, or null. The model reads it from their words; code has no word list.
+  - Code adds it the way an approved raise is added: dollars through `_usd_add` (capped at J2_USD_CAP; the project's own dollars rise too, D634), credits through `_raise_budget`. The new limit is posted (system line and Identity's "Adding $X: new limit $Y"), then Identity's own reply.
+  - A raise above BIG_RAISE times the limit is not added from a note: the question at the limit confirms one that large (D422's rule for a typed raise).
+- Known limit: the raise runs on the note's thread while the run's thread may read the budget; no lock (the run holds its lock for the whole turn). Marked in code.
+- Tests: tests/engine/test_aside_raise_d795.py; tests/engine/test_engine_vendor.py (the patch list).
+- Diagram: band DEPARTMENT RUNTIME; label "the Requester raises the budget in a note mid-run (D795)".
