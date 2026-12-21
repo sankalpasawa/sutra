@@ -42,5 +42,5 @@ def test_the_judge_and_a_fix_builder_read_the_latest_dry_run_d762(j2ft, tmp_path
     got = run._last_dry_run_text()
     assert "THE LATEST DRY RUN ON THE REAL DATA (W-16, nothing sent)" in got and "1797255430 (r2)" in got
     src = inspect.getsource(j2ft.J2Run)
-    assert '+ self._last_dry_run_text(),      # P93 (D562); P255 (D762)' in src, "the plan judge reads it"
+    assert '+ self._last_dry_run_text() + self._last_real_run_text(),      # P93 (D562); P255 (D762)' in src, "the plan judge reads it (and, P275, the real run's)"
     assert '**({"last_dry_run": t.strip()} if (w.get("fixes") or w.get("revises") or w.get("fix_of"))' in src, "a fix's builder too"

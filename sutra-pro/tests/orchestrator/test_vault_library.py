@@ -24,8 +24,9 @@ SHA_A, SHA_B = "a" * 64, "b" * 64
 GENERICS = sorted(p.parent.name for p in sources.GENERIC_DIR.glob("*/generic.json"))
 REAL_SEED = sources.SEED_INDEX.parent
 # D591 deleted the document chain (PRD, HLD, LLD, business report, agent PRD, HLD and LLD) from the engine: it ships a generic template for two types now, `design` and `website`
-# (it shipped nine). The tests below that counted nine, or "at least five", count these two; `website` is the example family of the made-up template versions.
-TWO_GENERICS = ["design", "website"]
+# (it shipped nine). The tests below that counted nine, or "at least five", count these; `website` is the example family of the made-up template versions.
+# D782 (P270) adds `goal`, the generic of last resort for an output type with no template of its own.
+SHIPPED_GENERICS = ["design", "goal", "website"]
 
 
 def seed_index(path, rows):
@@ -127,7 +128,7 @@ def test_each_version_is_classified_by_the_seed_by_its_stamp_by_mock_and_by_who_
     generics = {f"{a.upper()} generic template": "base" for a in GENERICS}
     assert got == {**generics, "Same as the seed": "starter", "Same key, other content": "agent", "Made here": "agent"}, "a seed key with no stamp and no maker is NOT a built-in example (D538)"
     assert answer["counts"] == {"base": len(GENERICS), "starter": 1, "agent": 2, "hidden_mock": 1, "unverified": 3}, "the demo, the unclaimed, the unstamped and the edited-without-a-run are counted, not listed"
-    assert answer["total"] == len(GENERICS) + 3 and GENERICS == TWO_GENERICS, "not vacuous: the engine's generics are the two it ships now (this was `len(GENERICS) >= 5` when it shipped nine)"
+    assert answer["total"] == len(GENERICS) + 3 and GENERICS == SHIPPED_GENERICS, "not vacuous: the engine's generics are the three it ships now (D782 added goal) (this was `len(GENERICS) >= 5` when it shipped nine)"
 
 
 # ---- c2: the shipped seed library, copied as an install holds it ---------------------------------------------------------------------------------
@@ -252,6 +253,18 @@ def test_a_template_item_says_what_it_is_who_made_it_and_for_whom(lib):
     assert isinstance(item["mtime"], int) and item["type_label"] == "Website", "the label is the engine's own for a type it still has"
 
 
+def test_a_goal_template_is_not_labelled_with_the_charter_records_name(lib):
+    """D782's goal generic is named `goal`, as the charter RECORD of types.json is (label "Charter"). A template takes the label of a type only,
+    so a goal template has none (the page shows `goal`, as it shows `design`), while a website template keeps "Website"."""
+    client, data, _ = lib
+    make_library_version(data, "goal", "work", "made-up-report-script", 1, name="Made-up report script", section="Work")
+    items = body(get(client, "/api/vault/library?kind=template&limit=100"))["items"]
+    labels = {(i["artifact"], i["template_kind"]): i["type_label"] for i in items}
+    assert labels[("goal", "generic")] is None and labels[("goal", "specialised")] is None, labels
+    assert labels[("website", "generic")] == "Website", "not vacuous: a template named after a type still takes that type's label"
+    assert "Charter" not in {i["type_label"] for i in items}
+
+
 # ---- k: the graph and the links show what the lists show (review 4, 5) ----------------------------------------------------------------------------
 def hidden_world(client, data):
     """The shipped seed library as an install holds it, one template an agent made (it extends the website generic), a team that follows a practice pack, and a run whose pages
@@ -338,7 +351,7 @@ def test_a_built_in_example_has_no_maker_and_an_agents_template_names_its_run(li
     for item in answer["items"]:
         by_origin.setdefault(item["origin"], []).append(item["made_by"])
     assert len(by_origin["starter"]) == 81 and set(map(repr, by_origin["starter"])) == {"None"}, "81 built-in examples, none with a maker"
-    assert by_origin["base"] == [None] * len(TWO_GENERICS) and by_origin["agent"] == [{"run": "j2-made", "workflow": "W-3", "date": "2026-11-03 16:11:11"}], "the built-ins are the engine's two generics (nine before D591), none with a maker"
+    assert by_origin["base"] == [None] * len(SHIPPED_GENERICS) and by_origin["agent"] == [{"run": "j2-made", "workflow": "W-3", "date": "2026-11-03 16:11:11"}], "the built-ins are the engine's three generics (nine before D591; goal since D782), none with a maker"
     rule = LIB.classify_version(("prd", "problem", "x", 1), {"made_by": {"run": "r1"}, "sha": "a" * 64}, {("prd", "problem", "x", 1): ("a" * 64, False)})
     assert rule == ("starter", None, False)
 

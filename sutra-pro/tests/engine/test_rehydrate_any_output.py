@@ -41,12 +41,13 @@ def test_check_source_accepts_a_single_output_run_and_lists_its_file(j2, make_ru
     assert "project.md" in found["files"] and "chain" not in found
 
 
-def test_an_unfinished_run_is_still_refused(j2, make_run_dir):
+def test_a_stopped_run_is_continued_and_a_running_one_is_still_refused(j2, make_run_dir):      # D787
     first = first_project_run(make_run_dir)
     summary = json.loads((first / "summary.json").read_text())
-    summary["status"] = "stopped"
-    (first / "summary.json").write_text(json.dumps(summary))
-    with pytest.raises(rh.RehydrateRefused, match="stopped before it finished"):
+    (first / "summary.json").write_text(json.dumps({**summary, "status": "stopped"}))
+    assert "project.md" in rh.check_source(first)["files"]
+    (first / "summary.json").write_text(json.dumps({**summary, "status": "running"}))
+    with pytest.raises(rh.RehydrateRefused, match="did not finish"):
         rh.check_source(first)
 
 
@@ -112,8 +113,8 @@ def test_rehydrate_restores_it_from_the_files_it_copied(j2, tmp_path, monkeypatc
     new.mkdir()
     rec = {"summary": {"site_versions": 3}, "files": ["tool/main.py"], "chat": [], "goal": {}, "workflows": [], "conflicts": [], "audits": [], "sections": [], "style": None, "sites": [],
            "calls_logged": [], "receipts": [], "realization": None}
-    monkeypatch.setattr(rh, "check_source", lambda src_dir, resume=False: rec)
+    monkeypatch.setattr(rh, "check_source", lambda src_dir: rec)      # D787: no `resume`, every ended run is continued
     monkeypatch.setattr(rh, "restore_documents", lambda run, src: None)
     run = SimpleNamespace(chat=[], status="idle", goal=None, dir=str(new), budget=0, past_workflows=[], out={"output": "folder"})
     run._out_text = lambda: (new / "tool" / "main.py").read_text()
-    assert rh.rehydrate(run, str(src), resume=True)["sites"] == 3 and run.sites[-1] == "print(1)"
+    assert rh.rehydrate(run, str(src))["sites"] == 3 and run.sites[-1] == "print(1)"

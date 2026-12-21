@@ -318,8 +318,11 @@
     return href === "" ? "" : '<a class="lbtn" data-act="open-team" href="' + esc(href) + '">' + esc(label) + "</a>";
   };
 
-  const DONE_TONE = freeze({done: "ok", done_with_open_items: "warn", crashed: "bad", stopped: "bad"});
-  const DONE_HEAD = freeze({done: "is done", done_with_open_items: "is done, with some things left open", crashed: "ran into a problem", stopped: "was stopped"});
+  // D788: a run that crashed or was stopped kept its work (D787), so its card is calm: amber, not red, and a crash is told in plain words, not its error.
+  const DONE_TONE = freeze({done: "ok", done_with_open_items: "warn", crashed: "warn", stopped: "warn"});
+  const DONE_HEAD = freeze({done: "is done", done_with_open_items: "is done, with some things left open", crashed: "was interrupted", stopped: "was stopped"});
+  const INTERRUPTED = "Something cut the work short: a lost connection, the app closing, or an error. Everything done so far is saved.";
+  const CONTINUABLE = freeze(["stopped", "crashed"]);
 
   // Try again on a done card while the Heads up lane offers it (ctx.retry, from opts.retryTasks): it goes when the task was retried or replaced.
   const retryButton = (c, ctx) => (isObj(ctx) && ctx.retry === true && /^tsk_[0-9a-f]{12}$/.test(clean(c.task_id)) ?
@@ -331,16 +334,21 @@
   const startFromButton = c => (["done", "done_with_open_items"].indexOf(clean(c.status)) >= 0 && /^tsk_[0-9a-f]{12}$/.test(clean(c.task_id)) && DEPT_ID.test(clean(c.dept_id)) && clean(c.dept_id) !== "." && clean(c.dept_id) !== ".." ?
     '<button type="button" class="lbtn" data-act="start-from" data-task="' + esc(clean(c.task_id)) + '" data-dept="' + esc(clean(c.dept_id)) + '">Start from this</button>' : "");
 
+  // D788: Continue where we left off on the card of a run that stopped or crashed: POST /api/tasks/<id>/continue (D699), the run goes on with its work kept.
+  const continueButton = c => (CONTINUABLE.indexOf(clean(c.status)) >= 0 && /^tsk_[0-9a-f]{12}$/.test(clean(c.task_id)) ?
+    '<button type="button" class="lbtn" data-act="continue-task" data-task="' + esc(clean(c.task_id)) + '">Continue where we left off</button>' : "");
+
   function doneCard(c, ctx) {
     const status = clean(c.status);
     const tone = hasOwn(DONE_TONE, status) ? DONE_TONE[status] : "warn";
     const dept = clean(c.dept_name);
     const deptId = clean(c.dept_id);
+    const outcome = status === "crashed" ? INTERRUPTED : clean(c.outcome);
     return '<div class="ncard ' + (tone === "bad" ? "oops" : "ready") + " " + tone + ' c-done" data-card="done" data-tone="' + tone + '" data-task="' + esc(clean(c.task_id)) + '">' +
       "<h2>Your " + (dept ? esc(dept) + " " : "") + "team " + esc(hasOwn(DONE_HEAD, status) ? DONE_HEAD[status] : taskWord(status)) + "</h2>" +
-      '<p class="ctitle">' + esc(clean(c.title)) + "</p>" + (clean(c.outcome) ? '<p class="coutcome">' + safeText(clean(c.outcome)) + "</p>" : "") +
+      '<p class="ctitle">' + esc(clean(c.title)) + "</p>" + (outcome ? '<p class="coutcome">' + safeText(outcome) + "</p>" : "") +
       receiptLine(c.receipt) +
-      '<div class="acts">' + (projectLink(c.project_id) === "" ? retryButton(c, ctx) + startFromButton(c) : "") + reportLink(c.report, "Open the report") +
+      '<div class="acts">' + (projectLink(c.project_id) === "" ? continueButton(c) + retryButton(c, ctx) + startFromButton(c) : "") + reportLink(c.report, "Open the report") +
       openTeam(deptId, ' data-task="' + esc(clean(c.task_id)) + '" data-dept-name="' + esc(dept) + '"') + "</div>" + projectLink(c.project_id) + "</div>";      // a step of a project is tried again by its project, never by this card (D394)
   }
 

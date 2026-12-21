@@ -386,6 +386,8 @@ def test_the_superscript_device_names_are_refused_and_scopes_compare_without_cas
 def test_the_grant_line_is_true_about_the_builder_tools_the_host_allows(monkeypatch):
     """D380: the line says what the step's tools may do, and the words are the ones the host narrows to (`connectors/node_tools.py`), for every owner access."""
     from sutra_app.connectors import node_tools
+    from sutra_app.orchestrator import builder_rights
+    monkeypatch.setattr(builder_rights, "_sandbox_now", lambda: (True, False))      # D792: the line follows the sandbox as a call reads it
     for owner in OWNER_ACCESS:
         grant = intersect("worker", StepRequest(), "edit", owner)
         line = grant.describe()
@@ -399,7 +401,9 @@ def test_a_tier_four_grant_says_no_web_and_holds_none(monkeypatch):
     from sutra_app.connectors import node_tools
     grant = intersect("worker", StepRequest(wants=frozenset({4})), "edit", "edit", approved={4})
     assert 4 in grant.tiers and grant.tool_profile in ("github", "sutra+github")
-    assert "shell and web sandboxed" in grant.describe()      # D649: none without a ready sandbox (narrow below)
+    from sutra_app.orchestrator import builder_rights
+    monkeypatch.setattr(builder_rights, "_sandbox_now", lambda: (False, False))
+    assert "own folder; file tools only" in grant.describe()      # D649, D792: none without a ready sandbox (narrow below)
     narrowed = node_tools.narrow(__import__("sutra_app.engine.port", fromlist=["ToolGrant"]).ToolGrant(
         tools=("Read", "WebSearch", "WebFetch"), allow=("Read", "WebSearch", "WebFetch", "WebFetch(domain:*)"), cwd="/tmp/x", root="/tmp", usd=1, log_chars=5),
         node_tools.NodeRights(grant.tiers, grant.commands))

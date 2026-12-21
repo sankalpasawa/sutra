@@ -700,6 +700,8 @@ class TemplateDecision(Value):
     same_job: Optional[JsonObject] = None                                                 # {template, match}: the same job worded anew, reused as it is (rule "j")
     not_similar: Optional[JsonObject] = None                                              # {least, templates}: other businesses' templates turned down as not similar enough
     fresh_start: Optional[bool] = None                                                    # this business got its own template family (none similar enough)
+    # D784 (P272): the need had fewer facts than coverage_min_facts, so no coverage counted as a match
+    too_few_facts: Optional[JsonObject] = None                                            # {facts, least}
 
 
 class RunTemplate(TemplateDecision):
