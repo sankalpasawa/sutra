@@ -1302,8 +1302,10 @@ def meta_schema():
                            "name": {"type": "string"}, "from": {"type": "string"},
                            "path": {"type": "array", "items": {"type": "string"}},
                            "prefix": {"type": ["string", "null"]}, "target": {"type": ["string", "null"]},
-                           "values": {"type": ["array", "null"], "items": {"type": "string"}}},
-            "required": ["rule", "name", "from", "path", "prefix", "target", "values"]}
+                           "values": {"type": ["array", "null"], "items": {"type": "string"}},
+                           # P271 (D782): the two paths anchor_in_html needs; without them a reply could not carry them
+                           "anchor_path": {"type": ["string", "null"]}, "html_path": {"type": ["string", "null"]}},
+            "required": ["rule", "name", "from", "path", "prefix", "target", "values", "anchor_path", "html_path"]}
     spec = {"type": ["object", "null"], "additionalProperties": False,
             "properties": {"name": {"type": "string"}, "description": {"type": "string"},
                            "fields": {"type": "array", "items": {"$ref": "#/definitions/Field"}},
@@ -1323,10 +1325,21 @@ def meta_schema():
             "required": ["reason", "action", "template", "spec"]}
 
 
-def _norm_rule(r):
+def _norm_rule(r, gen=None):
     """A rule from the generator's reply as j2_rules reads it: nulls dropped, a one-item path for a single-path
-    rule type made a string."""
+    rule type made a string. P271 (D782): a rule type that takes named paths (anchor_in_html: anchor_path, html_path) sent
+    as one `path` list gets them in that order; a key its type needs that the reply left out is taken from the generic's
+    rule of the same type, so a generated template always carries what the validator needs when its generic has it."""
     r = {k: v for k, v in (r or {}).items() if v is not None}
+    need = RULE_NEEDS.get(r.get("rule"), ())
+    named = [k for k in need if k != "path"]
+    if "path" not in need and isinstance(r.get("path"), list) and named and len(r["path"]) == len(named) \
+            and not any(r.get(k) for k in named):
+        r.update(zip(named, r.pop("path")))
+    same = next((g for g in (gen.rules if gen else []) if g.get("rule") == r.get("rule")), None)
+    for k in need:
+        if r.get(k) in (None, "", []) and same and same.get(k) not in (None, "", []):
+            r[k] = copy.deepcopy(same[k])
     if isinstance(r.get("path"), list) and (r.get("rule") in SINGLE_PATH or len(r["path"]) == 1):
         r["path"] = r["path"][0] if r["path"] else ""
     return r
@@ -1842,9 +1855,10 @@ def _accept(reply, need, gen, cands, ctx):
     if action == "create" and any(c["name"] == spec.get("name") or c["slug"] == slug(spec.get("name")) for c in cands):
         return None, (f"a template named {spec.get('name')!r} exists; extend it, or create under a name no candidate "
                       "has (code does not rename)"), 0.0, action
+    rules, skipped = applicable_rules([_norm_rule(r, gen) for r in spec.get("rules") or []], gen)      # P271 (D782)
     data = {"name": spec.get("name"), "artifact": need["artifact"], "section": need["section"], "kind": "specialised",
             "description": spec.get("description") or "", "fields": spec.get("fields") or [],
-            "objects": spec.get("objects") or [], "rules": [_norm_rule(r) for r in spec.get("rules") or []],
+            "objects": spec.get("objects") or [], "rules": rules,
             "extends": generic_ref(need["artifact"], need["section"]),
             "made_by": {"run": str(ctx.get("run") or ""), "workflow": str(ctx.get("workflow") or ""),
                         "atom": str(ctx.get("atom") or ""), "agent": str(ctx.get("agent") or "template generator")},
@@ -1859,7 +1873,18 @@ def _accept(reply, need, gen, cands, ctx):
     if bad:
         return None, "; ".join(bad)[:400], 0.0, action
     t, _, _ = store(SpecialisedTemplate.model_validate(data))
-    return t, str(reply.get("reason") or ""), score, action
+    return t, str(reply.get("reason") or "") + (f" (rules skipped, they cannot apply to this output: {'; '.join(skipped)})"
+                                                 if skipped else ""), score, action
+
+
+def applicable_rules(rules, gen):
+    """P271 (D782): (the rules a generated template keeps, the ones skipped as "type (name)"). A rule of a type the settings file lists
+    under generic_only_rules (the ones that check a page's HTML) is kept only when the generic it extends has a rule of that type: for an
+    output with no HTML (a PRD, a program) it cannot apply, so it is skipped and said, never a refusal."""
+    only = set(settings()["generic_only_rules"])
+    have = {g.get("rule") for g in (gen.rules if gen else [])}
+    keep = [r for r in rules if r.get("rule") not in only or r.get("rule") in have]
+    return keep, [f"{r.get('rule')} ({r.get('name') or 'unnamed'})" for r in rules if r not in keep]
 
 
 # ---------------------------------------------------------------- mock builder data, and the readable view

@@ -3570,5 +3570,10 @@
   "id": "D781",
   "label": "No type is mapped to a template: its own generic, else the goal generic (D781)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D782",
+  "label": "A generated template carries its rules' fields; page rules skip an output with no HTML (D782)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]
