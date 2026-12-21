@@ -82,15 +82,15 @@ class OutputSpec:
 
     def to_type_entry(self, owner: str) -> dict:
         """The JSON-safe `kind: "type"` entry of a document-form type that no planner lists (`deliverable: false`), owned by capability
-        `owner`. Everything it leaves out comes from the `document` form of `types.json`. The cost block keeps the form's rate card and
-        prices no item as a requirements section."""
+        `owner`. Everything it leaves out comes from the `document` form of `types.json`. D785: no cost block (no rate card); a
+        workflow costs Adaptation's estimate."""
         return {"name": self.name, "kind": "type", "label": self.label, "tag": self.tag or self.label.split()[0], "color": "--other",
                 "form": forms.DOCUMENT, "file": self.file, "noun": self.noun, "export": None, "template": self.template,
                 "rubric": [{"id": i, "text": t} for i, t in self.rubric], "check_types": list(self.check_types), "done": self.done,
                 "conditions": self.conditions, "builder": self.builder, "intake": self.intake, "charter_format": self.charter_format,
                 "atom_rules": self.atom_rules, "deliverable": False, "triggers": [], "groups": [], "depends_on": [],
                 "mock": {},         # empty on purpose: the document form's own mock names would override the mocks of `extras()` in `j2._data_type`
-                "cost": {"item_parts": [{"part": "doc_section", "words": ""}]}, "host": owner}
+                "host": owner}
 
     def extras(self) -> dict:
         """What J2 reads from `output_def(name)` and cannot read from data: the flags and the offline mocks that are set."""

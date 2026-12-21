@@ -387,20 +387,19 @@ def test_idle_snapshot_has_the_keys_of_a_fresh_j2_snapshot(w):
     assert idle["chat"] == [] and idle["status"] == "idle" and idle["output"] is None, "no default type (D165)"
 
 
-def test_idle_snapshot_overlays_the_departments_settings_and_restores_j2s_globals(w, tmp_path, monkeypatch):
+def test_idle_snapshot_overlays_the_departments_settings(w, tmp_path, monkeypatch):
     lessons, playbooks = tmp_path / "lessons.jsonl", tmp_path / "playbooks.jsonl"
     lessons.write_text('{"id": "L1"}\nnot json\n{"id": "L2"}\n', encoding="utf-8")
     playbooks.write_text('{"id": "P1"}\n', encoding="utf-8")
     memory = w.views.MemoryPaths(str(lessons), str(playbooks))
     monkeypatch.delenv("STUDIO_MOCK")
     monkeypatch.delenv("SUTRA_OFFLINE", raising=False)                # an offline machine (SUTRA_OFFLINE=1) means mock mode: the test asserts mock is off
-    rates, output = w.j2.RATES, w.j2.OUTPUT
     settings = w.views.EngineSettings(output="project", budget=50, memory=True)
     snap = w.views.idle_snapshot(settings, memory, "j2-idle")
     assert (snap["output"], snap["output_label"], snap["doc"], snap["fixes"], snap["budget"]) == ("project", "Project work", True, 0, 50)      # D785: fixes is always 0, the switch went
     assert snap["memory"] is True and snap["lessons"] == [{"id": "L1"}, {"id": "L2"}] and snap["playbooks"] == [{"id": "P1"}]
     assert snap["rubric"][0][0] == "PJ-1" and snap["model"] is None and snap["mock"] is False
-    assert w.j2.RATES is rates and w.j2.OUTPUT == output, "the throw-away run must not leave its output and rate card behind"
+    assert not hasattr(w.j2, "RATES") and not hasattr(w.j2, "OUTPUT"), "D785: no rate card, so no module globals to put back"
     off = w.views.idle_snapshot(w.views.EngineSettings(memory=False), memory, "j2-idle")
     assert off["memory"] is False and off["lessons"] == [] and off["playbooks"] == []
     monkeypatch.setenv("SUTRA_MOCK", "1")

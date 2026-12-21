@@ -244,7 +244,7 @@ def _as_int(x: Any, default: int = 0) -> int:
 
 def _granted(w: Mapping) -> int:
     """The money a granted workflow carries as the reply states it: `envelope.money_limit`, else its cost or estimate
-    (j2.py `granted` without the rate card, which is run state a pure check cannot see)."""
+    (j2.py `granted`; D785: there is no rate card)."""
     limit = _as_int((w.get("envelope") or {}).get("money_limit")) if isinstance(w.get("envelope"), Mapping) else 0
     if limit > 0:
         return limit

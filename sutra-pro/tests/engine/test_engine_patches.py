@@ -1275,7 +1275,7 @@ def sort_proposals(real, *, fix=False):
                 "expected_output": [{"text": f"{out} exists", "kind": "file", "target": out}],
                 "verification": [{"text": f"{out} exists", "type": "file-exists", "target": out, "expect": True}]}
         return {"name": name, "kind": "build", "goal_gap": "x", "outputs": [out], "completion_check": "z", "covers": covers,
-                "dependencies": deps, "parts": ["agent_file"] * max(1, len(covers)), "atoms": [atom], "real_run": real_run}
+                "dependencies": deps, "estimated_resources": {"money": 10 * max(1, len(covers))}, "atoms": [atom], "real_run": real_run}
     rr = {"command": ["python3", "sort_files.py", real], "folder": real, "reads": [],
           "why": "The brief asks to run the script on the Requester's own folder.", "checks": [3],
           "expect": {"created": ["done.txt"], "changed": [], "deleted": []}}      # P35 (D438): what P31_OK and P33_OK create
@@ -1361,7 +1361,7 @@ def test_p22_the_real_run_workflow_covering_its_own_item_has_it_taken_out_of_cov
     make, real = sort_run
     script = sort_proposals(real, fix=True)[0]
     run = make()
-    reg, refused, _ = run._register([{**script, "covers": [1, 3], "parts": ["agent_file"] * 2}])
+    reg, refused, _ = run._register([{**script, "covers": [1, 3], "estimated_resources": {"money": 20}}])
     assert reg and not refused and reg[0]["covers"] == [1] and reg[0]["real_run"]["checks"] == [3], refused
     assert run.autofixes[-1]["kind"] == "real_run_covers"
 
@@ -1495,12 +1495,11 @@ def j2hp(tmp_path_factory):
 
 @pytest.fixture
 def hp_run(j2hp, tmp_path, monkeypatch):
-    """The run as Priority found it: W-1 to W-3 done (72 of 100 spent), Adaptation's three fixes proposed. `rates`: the rate card
-    (none by default, as in the run)."""
-    def make(rates=None):
+    """The run as Priority found it: W-1 to W-3 done (72 of 100 spent), Adaptation's three fixes proposed (D785: no rate card, as in
+    the run)."""
+    def make():
         run = j2hp.J2Run(run_dir=tmp_path / "runs" / "j2-20261118-090053-4a9c")
         run._apply_output("hiring_policy")
-        monkeypatch.setattr(j2hp, "RATES", rates or {})
         run.goal, run.budget, run.spent = {"statement": "x", "done_when": list(P24["done_when"])}, P24["budget"], P24["spent_before"]
         run.workflows = [{**w, "covers": [], "fixes": [], "section": w["id"], "envelope": {"money_limit": w["cost"]}, "charged": True,
                           "outputs": [], "dependencies": [], "kind": "build", "cycle": 1} for w in P24["registered_before"]]
@@ -1521,7 +1520,7 @@ def p24_counter(j2, run, table, workflows=None):
 
 
 def test_p24_the_counter_of_run_4a9c_is_charged_6_7_5_and_adaptation_is_told_of_f10(j2hp, hp_run):
-    run, table = hp_run()      # rate card off, as in the run: the same parts ["fix"] were charged 6, 7 and 5 (a card charges 8 each)
+    run, table = hp_run()      # no rate card, as in the run: Priority's limits 6, 7 and 5 are charged
     said = p24_counter(j2hp, run, table)
     new = [w for w in run.workflows if w["id"] not in ("W-1", "W-2", "W-3")]
     assert [(w["id"], w["cost"], w["envelope"]["money_limit"]) for w in new] == [("W-4", 6, 6), ("W-5", 7, 7), ("W-6", 5, 5)], run.rejections
@@ -1553,17 +1552,7 @@ def test_p24_a_grant_without_a_money_limit_still_keeps_the_proposals_price(j2hp,
     assert not lost and [j2hp.granted(w) for w in wfs] == [8, 9, 7]
 
 
-@pytest.mark.parametrize("limit, ok", [(7, False), (8, True), (9, True)])
-def test_p24_with_the_rate_card_on_it_is_a_floor_never_the_price(j2hp, hp_run, limit, ok):
-    run, table = hp_run({"fix": 8})
-    run.p_refused = {}
-    move = [{**w, "envelope": {**w["envelope"], "money_limit": limit}} for w in P24["counter"]["workflows"][:1]]
-    p24_counter(j2hp, run, table, move)
-    new = [w for w in run.workflows if w["id"] not in ("W-1", "W-2", "W-3")]
-    if ok:
-        assert [(w["cost"], w["envelope"]["money_limit"]) for w in new] == [(limit, limit)], (new, run.rejections)
-    else:
-        assert not new and [r["reason"] for r in run.rejections] == ["its money limit 7 is below its rate-card price 8 (fix), the floor"]
+# D785: test_p24_with_the_rate_card_on_it_is_a_floor_never_the_price retired: no rate card, so no floor; Priority's money limit is charged
 
 
 def test_p24_priority_is_asked_for_the_id_and_the_envelope_only(j2hp):
@@ -2009,7 +1998,7 @@ def copy_sheet(cause=None, **kw):
             "verification": [{"text": "index.html exists", "type": "file-exists", "target": "index.html", "expect": True}]}
     return {"name": "Build the page base into the output folder", "kind": "build", "goal_gap": "the page base",
             "outputs": ["index.html"], "completion_check": "index.html exists", "covers": [1], "dependencies": [], "atoms": [atom],
-            "parts": ["agent_file"], "cost": 10, **({"cause_change": cause} if cause is not None else {}), **kw}
+            "estimated_resources": {"money": 10}, "cost": 10, **({"cause_change": cause} if cause is not None else {}), **kw}
 
 
 def repeated(replay_17e1):
@@ -2029,7 +2018,7 @@ def test_p28_a_redo_of_a_repeated_step_without_cause_change_is_rejected(replay_1
     for cause in (None, "", "  "):                                    # it covers their item 1
         reg, refused, _ = run._register([copy_sheet(cause)])
         assert not reg and refused == [f"Build the page base into the output folder ({why})"], refused
-    reg, refused, _ = run._register([copy_sheet(replaces=["W-6"], covers=[], outputs=["copy.md"], parts=["agent_file"], cost=5)])
+    reg, refused, _ = run._register([copy_sheet(replaces=["W-6"], covers=[], outputs=["copy.md"], estimated_resources={"money": 10}, cost=5)])
     assert not reg and "(it redoes W-6, which failed the same way twice, and its cause_change is empty" in refused[0], refused
     reg, refused, _ = run._register([copy_sheet("write the page into out/, not the run folder")])
     assert [w["name"] for w in reg] == ["Build the page base into the output folder"] and not refused, refused
@@ -2323,7 +2312,7 @@ def test_p22_every_rejection_path_in_the_validator_sets_its_own_key():
                    and [getattr(t, "id", None) for t in n.targets] == ["key_rules"]).elts
     rules = [(e.elts[0].elts[0].value, ast.dump(e.elts[1])) for e in entries]
     assert [t for r, t in rules if r != "over_budget"] == tests, "the key list must follow the reason chain test by test"
-    assert "over_budget" in [r for r, _ in rules] and len(tests) >= 17
+    assert "over_budget" in [r for r, _ in rules] and len(tests) >= 15      # D785: the five rate-card tests went
     names += [r for r, _ in rules]
     assert len(names) == len(set(names)), sorted(x for x in names if names.count(x) > 1)
 
@@ -2864,7 +2853,7 @@ def test_p46_a_passing_real_run_ends_done_and_a_replacement_that_passed_too(p31)
     assert run.outcome is None and run.turn == "adaptation" and run.handoff["kind"] == "propose" \
         and "NEEDS_REVISION" in run.handoff["why"], run.handoff      # P168 (D647): it ran and failed: the fix round, not the end
     assert run._real_run_open() and run._real_run_open()[0].startswith("W-1's real run did not pass"), run._real_run_open()
-    reg, refused, _ = run._register([{**sort_proposals(real, fix=True)[0], "revises": "W-1", "parts": ["fix"]}])
+    reg, refused, _ = run._register([{**sort_proposals(real, fix=True)[0], "revises": "W-1", "estimated_resources": {"money": 8}}])
     assert len(reg) == 1 and not refused, refused
     reg[0]["status"] = "done"
     (Path(run._out_dir()) / "sort_files.py").write_text(P31_OK)
@@ -2878,7 +2867,7 @@ def test_p46_a_replacements_real_run_decides_the_item_the_failed_one_checked(p31
     run = go()
     run._real_run_next({})      # it ran on the folder itself and exited 2
     assert run.real_runs_done == {"W-1": False} and p31_receipts(run)[-1]["exit"] == 2
-    reg, refused, _ = run._register([{**sort_proposals(real, fix=True)[0], "revises": "W-1", "parts": ["fix"]}])      # W-1 is done:
+    reg, refused, _ = run._register([{**sort_proposals(real, fix=True)[0], "revises": "W-1", "estimated_resources": {"money": 8}}])      # W-1 is done:
     assert len(reg) == 1 and not refused, refused      # only its real run failed, so rewriting it is priced as a fix
     w2 = reg[0]
     w2["status"] = "done"
@@ -5433,7 +5422,7 @@ def digest_row(check=NEW_CHECK, **kw):
             "expected_output": [{"text": "agent.py exists", "kind": "file", "target": "agent.py"}],
             "verification": [{"text": "agent.py exists", "type": "file-exists", "target": "agent.py", "expect": True}]}
     return {"id": "digest_send_record", "name": "digest_send_record", "kind": "build", "goal_gap": "no digest is sent", "outputs": ["agent.py"],
-            "completion_check": check, "covers": [1], "dependencies": [], "parts": ["agent_file"], "atoms": [atom], **kw}
+            "completion_check": check, "covers": [1], "dependencies": [], "estimated_resources": {"money": 10}, "atoms": [atom], **kw}
 
 
 class Agents:
@@ -6132,7 +6121,7 @@ def test_p52_work_built_before_it_was_left_does_not_hide_it(j2ft, inbox_run, mon
     run = inbox_run
     run._agree([digest_row(id="x", name="x")])
     run.workflows[0]["status"] = "done"
-    run._agree([digest_row(fixes=["F-1"], parts=["agent_file", "fix"])])
+    run._agree([digest_row(fixes=["F-1"], estimated_resources={"money": 18})])
     run._park(run.workflows[1], "two names disagree")
     ending(run, j2ft)
     run.audits[0]["results"] = [{**r, "pass": True, "verdict": "PASS"} for r in run.audits[0]["results"]]
@@ -6141,7 +6130,7 @@ def test_p52_work_built_before_it_was_left_does_not_hide_it(j2ft, inbox_run, mon
 
 
 def test_p52_a_part_no_item_names_is_in_the_limit_questions_list(inbox_run):
-    run = parked_run(inbox_run, covers=[], fixes=["F-1"], parts=["fix"])
+    run = parked_run(inbox_run, covers=[], fixes=["F-1"], estimated_resources={"money": 8})
     assert "digest send record (not built yet)" in run._open_list(None, [])
     assert run._parked_lines() == [LINE]
 
@@ -6181,7 +6170,7 @@ def test_p52_work_taken_up_again_after_the_requester_spoke_is_no_longer_unbuilt(
         assert run._register([digest_row(id="v2", name="v2", **by)])[0] == [] and run.rejections[-1]["key"] == ["parked"], by
     run.decisions.append({"kind": "info", "asked": ["the time?"], "answer": "nine", "picked": "nine"})
     assert run._register([digest_row(id="v2", name="v2")])[0] == []
-    assert run._register([digest_row(id="more", name="more", covers=[1, 2], parts=["agent_file"] * 2)])[0], "R2-11: it covers more than what was left"
+    assert run._register([digest_row(id="more", name="more", covers=[1, 2], estimated_resources={"money": 20})])[0], "R2-11: it covers more than what was left"
     run.workflows.pop()
     run._reopen()
     assert run._register([digest_row(id="v2", name="v2")])[0] and run.workflows[0]["superseded_by"] == run.workflows[-1]["id"]
@@ -6198,7 +6187,7 @@ def test_p52_a_fix_taken_up_again_and_built_is_no_longer_listed(inbox_run):
     run._agree([digest_row(id="x", name="x")])
     run.workflows[0]["status"] = "done"
     run.sections["W-1"] = {"owner": "W-1", "workflow": "x"}      # built, so a fix takes its section and stays a revision
-    fix = lambda **kw: digest_row(**{"covers": [1], "fixes": ["F-1"], "parts": ["fix"], "revises": "W-1", **kw})
+    fix = lambda **kw: digest_row(**{"covers": [1], "fixes": ["F-1"], "estimated_resources": {"money": 8}, "revises": "W-1", **kw})
     run._agree([fix()])
     run._park(run.workflows[1], "two names disagree")
     run._reopen()
@@ -6236,7 +6225,7 @@ def test_p52_a_part_left_unbuilt_never_blocks_a_fix_of_what_is_built(inbox_run):
     run = inbox_run
     run._agree([digest_row(id="x", name="x")])
     run.workflows[0]["status"] = "done"
-    fix = lambda **kw: digest_row(**{"fixes": ["F-1"], "parts": ["fix"], "revises": "W-1", **kw})
+    fix = lambda **kw: digest_row(**{"fixes": ["F-1"], "estimated_resources": {"money": 8}, "revises": "W-1", **kw})
     run._agree([fix()])
     run._park(run.workflows[1], "two names disagree")
     assert run._register([fix(id="other", name="other", completion_check="another fix")])[0]
@@ -6442,7 +6431,7 @@ def test_p52_a_fix_supersedes_no_ordinary_waiting_work(inbox_run):
     run.workflows[0]["status"] = "done"
     run.sections["W-1"] = {"owner": "W-1", "workflow": "x"}
     run._agree([digest_row(id="b", name="b", covers=[2])])
-    run._agree([digest_row(covers=[1], fixes=["F-1"], parts=["fix"], revises="W-1", replaces=["W-2"])])
+    run._agree([digest_row(covers=[1], fixes=["F-1"], estimated_resources={"money": 8}, revises="W-1", replaces=["W-2"])])
     assert run.workflows[2]["revises"] == "W-1" and run.workflows[1]["status"] == "registered"
 
 
@@ -6456,7 +6445,7 @@ def test_p52_an_earlier_stages_unbuilt_work_is_listed_and_a_built_item_is_not_bl
     run = inbox_run
     run._agree([digest_row(id="x", name="x")])
     run.workflows[0]["status"] = "done"
-    run._agree([digest_row(fixes=["F-1"], parts=["agent_file", "fix"])])
+    run._agree([digest_row(fixes=["F-1"], estimated_resources={"money": 18})])
     run._park(run.workflows[1], "two names disagree")
     assert run._parked_items() == {} and run._parked_lines() == [LINE]
     run.past_workflows, run.workflows = run.workflows, []
@@ -7374,15 +7363,15 @@ def test_p123_a_rule_about_the_row_itself_comes_before_the_cascade(inbox_run):
     (as test_p24_a_counter_without_a_money_limit_is_rejected has it), and is told about its dependency once that is mended."""
     run = inbox_run
     own = digest_row("", id="w", name="w", covers=[2], dependencies=["x"])      # a missing completion_check of its own, and a refused dependency
-    priced = digest_row(id="v", name="v", covers=[3], dependencies=["x"], parts=["no_such_part"])      # parts the rate card does not have
+    priced = digest_row(id="v", name="v", covers=[3], dependencies=["x"], estimated_resources={})      # D785: no estimate, so no price
     reg, refused, _ = run._register([own, priced, digest_row(id="x", name="x", covers=[1], completion_check="")])
-    assert not reg and [x["key"][0] for x in run.rejections] == ["missing", "missing", "parts"], run.rejections
-    assert run.rejections[1]["reason"].startswith("required field(s) missing") and run.rejections[2]["reason"].startswith("unknown rate-card parts")
+    assert not reg and [x["key"][0] for x in run.rejections] == ["missing", "missing", "cost_zero"], run.rejections
+    assert run.rejections[1]["reason"].startswith("required field(s) missing") and run.rejections[2]["reason"].startswith("it has no price")
 
 
 def test_p123_a_refusal_for_what_money_refused_carries_the_money_rule_in_its_key(inbox_run):
     run = inbox_run
-    big = digest_row(id="big", name="big", covers=[2], parts=["agent_file"] * 80)      # over the budget left
+    big = digest_row(id="big", name="big", covers=[2], estimated_resources={"money": 800})      # over the budget left
     run._register([digest_row(id="ok1", name="ok1", covers=[1]), digest_row(id="w", name="w", covers=[3], dependencies=["big"]), big])
     assert [x["key"] for x in run.rejections] == [["over_budget"], ["dependency_refused", "over_budget"]], run.rejections
 
@@ -7457,7 +7446,7 @@ def test_p123_the_role_event_follows_the_rule_not_the_words_of_a_reason(inbox_ru
 
 def test_p123_the_money_key_is_the_rule_that_fired_not_a_reason_that_reads_alike(inbox_run):
     run = inbox_run
-    run._register([digest_row(id="big", name="big", covers=[2], parts=["agent_file"] * 80),
+    run._register([digest_row(id="big", name="big", covers=[2], estimated_resources={"money": 800}),
                    digest_row("", id="named", name="it costs 9, over the 1 left in the budget", covers=[3])])      # a row refused for its own field, named like the money reason
     assert [x["key"] for x in run.rejections] == [["over_budget"], ["missing", ["completion_check"]]]
 
@@ -7528,8 +7517,7 @@ def test_p123_every_rule_of_the_validator_is_a_row_of_the_table_that_says_what_i
 
 
 def test_p123_the_two_sets_are_what_the_table_flags(j2):
-    assert j2.NOT_EDITABLE == {"audit_job", "priority_refused", "counter_limit", "no_price", "parts", "floor", "sections_cost",
-                               "cost_zero", "over_budget", "underpriced", "parked"}      # as they were before the table (D785: no change_plan, the change planner went)
+    assert j2.NOT_EDITABLE == {"audit_job", "priority_refused", "counter_limit", "cost_zero", "over_budget", "parked"}      # as they were before the table (D785: no change_plan, the change planner went; the rate-card rules no_price, parts, floor, sections_cost and underpriced went with the card)
     assert j2.BATCH_RULES == {"real_run_covers", "real_run_checks", "dependencies", "atom_problems", "dependency_refused",
                               "after_real_run"}      # P153 (D630): a real_run on another row of the batch settles it
     assert j2.NOT_EDITABLE.isdisjoint(j2.BATCH_RULES)
@@ -7768,23 +7756,16 @@ def test_p124_work_the_budget_could_not_pay_for_is_asked_about_at_the_first_hold
 
 def test_p123_the_budget_key_is_for_a_row_whose_only_defect_is_the_budget(inbox_run):
     run = inbox_run
-    run._register([digest_row(id="big", name="big", covers=[1], parts=["agent_file"] * 80)])      # priced right, over the budget left
+    run._register([digest_row(id="big", name="big", covers=[1], estimated_resources={"money": 800})])      # priced right, over the budget left
     (rej,) = run.rejections
     assert rej["key"] == ["over_budget"] and "left in the budget" in rej["reason"]
 
 
-def test_p123_a_rate_card_reason_wins_the_key_over_a_budget_that_is_also_short(inbox_run):
-    """Both hold: the row is over the budget left and it is priced as a fix without a fix part. The reason the chain gives is the rate card's (the
-    budget is its last rule), so the key is `underpriced`: a key that only asked whether the budget is short would say `over_budget`."""
-    run = inbox_run
-    run._register([digest_row(id="big", name="big", covers=[1], fixes=["F1"], parts=["agent_file"] * 80)])
-    (rej,) = run.rejections
-    assert rej["key"] == ["underpriced"] and rej["reason"].startswith("a fix is priced as a fix"), rej
-    assert "left in the budget" not in rej["reason"]
+# D785: test_p123_a_rate_card_reason_wins_the_key_over_a_budget_that_is_also_short retired: the rate card and its `underpriced` rule went; test_p123_a_rule_about_the_row_wins_the_key_over_a_budget_that_is_also_short keeps the ordering
 
 
 def test_p123_a_rule_about_the_row_wins_the_key_over_a_budget_that_is_also_short(inbox_run):
     run = inbox_run
-    run._register([digest_row("", id="big", name="big", covers=[1], parts=["agent_file"] * 80)])      # no completion_check, and over the budget
+    run._register([digest_row("", id="big", name="big", covers=[1], estimated_resources={"money": 800})])      # no completion_check, and over the budget
     (rej,) = run.rejections
     assert rej["key"][0] == "missing" and rej["reason"].startswith("required field(s) missing"), rej

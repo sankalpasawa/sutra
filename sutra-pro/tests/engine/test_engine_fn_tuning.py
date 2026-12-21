@@ -99,7 +99,7 @@ ENVELOPE = {"money_limit": 15, "model_call_limit": 2, "time_limit_minutes": 10, 
 
 def j2_workflow(**over):
     """A workflow as J2's WF_FMT words it: `atoms`, no `id`."""
-    return {"name": "Viewport fix", "goal_gap": "Layout works on a phone", "parts": ["fix"], "fixes": ["F-7"], "outputs": ["index.html"],
+    return {"name": "Viewport fix", "goal_gap": "Layout works on a phone", "estimated_resources": {"money": 8}, "fixes": ["F-7"], "outputs": ["index.html"],
             "completion_check": "viewport meta tag present", "atoms": [copy.deepcopy(J2_ATOM)], **over}
 
 

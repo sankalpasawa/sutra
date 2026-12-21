@@ -5,7 +5,8 @@ The ticket (a 0.16.2 project step, run j2-20261208-123459-024f; the run folder w
 the step's credits ran out "without asking the Requester to raise or stop", and the project page kept saying "Working". The triage could not
 prove the mechanism, so this file reproduces the owner's scenario with the mock engine and records what happens. Setup, as the orchestrator
 makes a project step (`orchestrator/tasks.py:760`): `J2_BUDGET` = `J2_BUDGET_CAP` = the slice (82 here), so `budget_room` is 0 (`j2.py:87-89`);
-`J2_FORCE_AUDIT_FAIL=1` fails three items; the first cycle spends exactly 70, so 12 credits are left. Rate card: fix 8, page_section 10, styling 5.
+`J2_FORCE_AUDIT_FAIL=1` fails three items; the first cycle spends exactly 70, so 12 credits are left. D785: no rate card; each workflow costs
+Adaptation's own estimate.
 
 What the mock engine does (j2.py lines are those of this commit):
   * Priority's grant needs more than the 12 left (26): `_register` hands off to `_over_budget` (j2.py:11047, :11078), which says "Over budget ...
@@ -13,9 +14,7 @@ What the mock engine does (j2.py lines are those of this commit):
     "Add N work credits" option: `room` is 0 (j2.py:8855), so `add` is 0 (j2.py:8858), and "Keep going" is withheld for a limit that names the
     credits it needs. Only "Leave out ..." and "Finish as it is" remain. That is D320(b) (no raise card for a step's credits), by design;
     the chat line before the question still says "raise the budget or stop".
-  * Grants below the rate-card floor (4, 4, 4 = the 12 left): the validator refuses all three (`_register`, j2.py:11680), cycle after cycle; the
-    second identical refusal stops the cycle (`_repeat_stop`, j2.py:11951) and Identity asks "The same problem came back twice", with "Keep going"
-    (which adds nothing), "Leave out ..." and "Finish as it is". Still asked, still no "Add".
+  * D785: grants below a rate-card floor are no longer refused (there is no card), so that second path is gone.
   * Not reproduced: a silent idle (the run never stopped without a status of `waiting` in any variant tried) and a silent end without a question
     in a full run. The one silent end the code has is `_finish_only_option` (j2.py:8986-8993): when "Leave out" is empty and a site exists the lone
     option "Finish as it is" is applied with a system line and no question. The third test pins it by calling `_identity_limit` directly, as
@@ -36,13 +35,6 @@ def step_j2(tmp_path):
         yield mod
 
 
-@pytest.fixture
-def step_j2_two_cycles(tmp_path):
-    """D780: the same step with the slice the one path's run needs to reach its second cycle (Audit's fixes), as the website run did at 82."""
-    with fresh_j2(tmp_path, J2_BUDGET=82, J2_BUDGET_CAP=82, J2_FORCE_AUDIT_FAIL="1") as mod:      # D785: the library, schema and board switches it also set went
-        yield mod
-
-
 def new_run(j2, tmp_path):
     return j2.J2Run(run_dir=tmp_path / "runs" / "j2-20261104-100004-7f3a")
 
@@ -55,7 +47,8 @@ def test_sut61_characterization_a_step_with_12_credits_left_and_grants_over_them
     assert run.status == "waiting"
     assert run.paused and run.paused["kind"] == "limit", "the Requester is asked: the step does not idle and does not end on its own"
     question = run.paused["questions"][0]
-    assert question["question"].startswith(("The team needs your decision.", "Some parts don't fit in the work you approved."))
+    assert question["question"].startswith(("The team needs your decision.", "Some parts don't fit in the work you approved.",
+                                             "The work you approved is used up."))      # D785: the mock proposes its whole plan, Priority cuts it
     assert [o.split(" ")[0] for o in question["options"]] == ["Leave", "Finish"]
     assert question["options"][0].startswith("Leave out item") and question["options"][1].startswith("Finish as it is")
     assert not any(o.startswith(("Add ", "Keep going")) for o in question["options"]), "no raise for a step's credits (D320 b)"
@@ -63,38 +56,18 @@ def test_sut61_characterization_a_step_with_12_credits_left_and_grants_over_them
     assert run.outcome.startswith("Paused: Identity is waiting on the Requester")
 
 
-def test_sut61_characterization_grants_below_the_rate_card_floor_end_in_a_repeat_question_with_no_raise_option(step_j2_two_cycles, tmp_path, monkeypatch):
-    j2 = step_j2_two_cycles
-    run = new_run(j2, tmp_path)
-    real = run.call
-
-    def below_the_floor(fn, *a, **kw):
-        reply = real(fn, *a, **kw)
-        if fn == "priority" and run.cycle >= 2 and isinstance(reply, dict) and reply.get("workflows"):
-            reply["workflows"] = [dict(w, envelope=dict(w["envelope"], money_limit=4)) for w in reply["workflows"]]      # 4 + 4 + 4 = the 12 left
-        return reply
-    monkeypatch.setattr(run, "call", below_the_floor)
-    say(run, BREW_LAB)
-    assert run.spent <= SLICE and j2.budget_room(run.budget) == 0 and run.status == "waiting"      # D780: the one path's own numbers
-    reasons = [str(r.get("reason")) for r in run.rejections]
-    assert any("its money limit 4 is below its rate-card price 8 (fix), the floor" in r for r in reasons), reasons
-    assert run.paused and run.paused["kind"] == "limit"
-    question = run.paused["questions"][0]
-    assert question["question"].startswith("The same problem came back twice.")
-    assert [o.split(":")[0].split(" ")[0] for o in question["options"]] == ["Keep", "Leave", "Finish"]
-    assert not any(o.startswith("Add ") for o in question["options"]), "Keep going adds nothing: the slice is final (D320 b)"
-    assert run.idle_cycles == 1
+# D785: test_sut61_characterization_grants_below_the_rate_card_floor_end_in_a_repeat_question_with_no_raise_option retired: there is no rate card, so no floor refuses a grant
 
 
 def test_sut61_characterization_with_no_credits_left_to_fund_a_part_a_step_finishes_without_a_question(step_j2, tmp_path):
-    """The one silent end the code has (j2.py:8986-8993, `_finish_only_option`): the credits left fund no part, there is no room to add, "Leave
+    """The one silent end the code has (j2.py:8986-8993, `_finish_only_option`): the credits left fund no workflow, there is no room to add, "Leave
     out" is empty, and a site exists, so "Finish as it is" is applied with a system line and the run ends with no question and no `pause`.
     D320(b) makes this the designed end of a step's credits. Pinned so that a change to it is deliberate."""
     j2 = step_j2
     run = new_run(j2, tmp_path)
     run.set_output("website")
     run.sites = ["<!doctype html><p>v1</p>"]
-    run.spent = run.budget - min(j2.RATES.values()) + 1      # less than the cheapest part is left
+    run.spent = run.budget      # not one credit left (D785: no rate card, so one credit is the least a workflow costs)
     assert j2.budget_room(run.budget) == 0
     before = len(run.chat)
     run._identity_limit({"reason": "Out of budget", "out_of_budget": True})

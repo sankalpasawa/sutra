@@ -87,7 +87,7 @@ def test_the_registry_adds_the_project_type_and_leaves_the_others_alone(j2):
     assert {n: j2.output_def(n) for n in before} == before
     out = j2.output_def("project")
     assert (out["label"], out["noun"], out["file"], out["export"]) == ("Project work", "report", "project.md", None)
-    assert list(out["sections"]) == SECTIONS and out["rates"] == "rates_prd" and out["check_types"] == tuple(CHECK_TYPES)
+    assert list(out["sections"]) == SECTIONS and "rates" not in out and out["check_types"] == tuple(CHECK_TYPES)
     assert out["single"] is True and out["workspace"] == "edit" and out["deliver"] is True
     assert out["charter_fmt"] == (DATA / "project.charter.txt").read_text(encoding="utf-8")[:-1]
     assert out["intake"] == PROJECT_INTAKE and out["builder"] == PROJECT_BUILDER

@@ -1941,7 +1941,7 @@ function renderReport(s){
   return `<h3>${esc(m.outcome || "")}</h3><p><b>Reviewer:</b> ${esc(r.verdict || "")}</p>
     <h3>Measured by code</h3>
     <dl><dt>run</dt><dd>${m.ai_calls} AI calls · ${m.cycles} cycles · ${m.minutes} min · ${esc(m.model || "mock")}</dd>
-    <dt>budget</dt><dd>${m.budget.spent} of ${m.budget.total} · started ${m.budget.start ?? m.budget.total}${(m.budget.raises||[]).length ? ` · raised on your approval ${m.budget.raises.map(r => r.from+"→"+r.to).join(", ")} (cap ${m.budget.cap})` : ""} · rate card ${m.budget.rate_card ? "on" : "off"}</dd>
+    <dt>budget</dt><dd>${m.budget.spent} of ${m.budget.total} · started ${m.budget.start ?? m.budget.total}${(m.budget.raises||[]).length ? ` · raised on your approval ${m.budget.raises.map(r => r.from+"→"+r.to).join(", ")} (cap ${m.budget.cap})` : ""}${m.budget.rate_card != null ? ` · rate card ${m.budget.rate_card ? "on" : "off"}` : ""}</dd>
     <dt>site</dt><dd>${m.site_versions} versions · ${(m.site_bytes/1000).toFixed(0)} KB</dd>
     <dt>negotiation</dt><dd>${n.proposals} proposals · ${n.grants} GRANT / ${n.counters} COUNTER / ${n.refuses} REFUSE${n.refuses_converted_by_code ? ` (${n.refuses_converted_by_code} by code)` : ""} · ${n.parks} parked</dd>
     <dt>conflicts</dt><dd>${cf.total} · ${cf.settled_by_agents} settled by the agents · ${cf.resolved_by_identity} by Identity from the charter · ${cf.asked_requester} needed you</dd>

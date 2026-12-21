@@ -50,8 +50,6 @@ GENERIC = {
     "done": "Done: the {label} is workable. Every done-when item, rubric item and necessary condition passes, and every test it has "
             "passed when code reran it.",
     "ready": "Your {lower} is ready.",
-    "cost": {"card": "rates_agent", "item_parts": [{"part": "agent_file", "about": "a file of the folder", "default": True}],
-             "parts": {"agent_file": 2}},
     "workflow": {"template": "folder-files", "refs": "^{name}/"},
     "practice_rule": "; a line labelled \"Recommended practice:\" may give general good practice the brief does not state and is not an "
                      "invented fact, but every number, name, price, date, law and claim about the business in it must still come from "
@@ -92,7 +90,7 @@ RECORDS = (("screenshots", "Screenshot", "image", "shots/*.png"), ("atoms", "Wor
 
 # A host output that brings its own sections (a capability's report, such as project work) is written section by section into one
 # markdown file; what its spec leaves out is this. It is the host's own output, read by no validator rule; no brief can ask for it.
-HOST_DOCUMENT = {"output": "file", "min_done_when": 3, "preview": "markdown", "ready": "Your document is ready.", "card": "rates_prd",
+HOST_DOCUMENT = {"output": "file", "min_done_when": 3, "preview": "markdown", "ready": "Your document is ready.",
                  "advisory_checks": ("heading-present", "section-not-empty", "ids-unique")}
 
 # What this process's runs declared they build ({name: entry}); a run declares its own when Adaptation names it (j2.J2Run._choose_output).
@@ -273,16 +271,13 @@ def load(name, path=None):
            "conditions": GENERIC["conditions"],
            "rubric": tuple((i, fill(t)) for i, t in GENERIC_RUBRIC) + ((QUALITY_ID, QUALITY_ITEM),),
            "measures": {}, "gate": None, "plan_rules": None,
-           "rates": GENERIC["cost"]["card"], "recommended_practice": e.get("recommended_practice") is True,
+           "recommended_practice": e.get("recommended_practice") is True,
            "practice": fill("{practice}"), "check_types": tuple(GENERIC["check_types"]),
            "builder": fill(_text(GENERIC["builder"])), "export": None, "done": fill(GENERIC["done"]), "output": GENERIC["output"],
            "min_done_when": GENERIC["min_done_when"],
            "intake": fill(_text(GENERIC["intake"])), "charter_fmt": fill(_text(GENERIC["charter_format"])),
            "atom_rules": fill(_text(GENERIC["atom_rules"])),
-           "item_kinds": tuple((x["part"], x.get("about") or "") for x in GENERIC["cost"]["item_parts"]),
-           "default_kind": GENERIC["cost"]["item_parts"][0]["part"], "mock_item_parts": (),
            "entry_file": fill(GENERIC["file"]),
-           "essentials": tuple(p for p, n in GENERIC["cost"]["parts"].items() for _ in range(n)),
            "tools": tuple(BUILDER_TOOLS["tools"]), "allow": tuple(BUILDER_TOOLS["allow"]),
            "advisory_checks": tuple(GENERIC["advisory_checks"]),
            "folder": fill(GENERIC["folder"]), "test_runner": tuple(GENERIC["test_runner"]),
@@ -298,11 +293,10 @@ def _load_host_doc(name, h):
            "conditions": h["conditions"],
            "rubric": tuple((r["id"], fill(r["text"])) for r in h.get("rubric") or ())
            + ((QUALITY_ID, QUALITY_ITEM),) * (QUALITY_ID not in {r["id"] for r in h.get("rubric") or ()}),
-           "measures": {}, "gate": None, "plan_rules": None, "rates": HOST_DOCUMENT["card"], "recommended_practice": False,
+           "measures": {}, "gate": None, "plan_rules": None, "recommended_practice": False,
            "practice": "", "check_types": tuple(h.get("check_types") or ()), "builder": fill(_text(h["builder"])), "export": None,
            "done": h.get("done") or "", "output": HOST_DOCUMENT["output"], "min_done_when": HOST_DOCUMENT["min_done_when"],
            "intake": fill(_text(h["intake"])), "charter_fmt": fill(_text(h["charter_format"])), "atom_rules": fill(_text(h["atom_rules"])),
-           "item_kinds": (("doc_section", ""),), "default_kind": "doc_section", "mock_item_parts": (("doc_section", ""),),
            "entry_file": h["file"], "file": h["file"], "tools": tuple(BUILDER_TOOLS["tools"]), "allow": tuple(BUILDER_TOOLS["allow"]),
            "advisory_checks": HOST_DOCUMENT["advisory_checks"]}
     out.update(HOST[name].get("extras") or {})
@@ -509,10 +503,6 @@ def template_artifact(name, path=None):
 def sections(name):
     """The run's deliverable has no sections (a document is a file of its folder); a preset's are its template's."""
     return tuple(t["section"] for t in template(name))
-
-
-def section_parts(name, path=None):
-    return {s: None for s in sections(name)}
 
 
 def id_prefixes(name):

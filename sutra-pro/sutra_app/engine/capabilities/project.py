@@ -58,7 +58,8 @@ PROJECT_PLAN = (
     "Plan one workflow per section in this order: "
     f"{', '.join(PROJECT_SECTIONS)}, named \"Write <Section>\" (for example \"Write Confirmation\"); each has one work atom whose how.steps names its "
     "`## <Section>` heading, and each names the section it writes in `sections`. Findings reads the folder; "
-    "Changes makes exactly the changes the charter asks for; Confirmation checks them; price with the document rate card.")
+    "Changes makes exactly the changes the charter asks for; Confirmation checks them; estimate each workflow's budget in "
+    "estimated_resources.money.")
 
 ADDENDA = {
     "identity": ("Project work: look before you ask. Read the working folder with your file tools first, and ask the owner only what the "

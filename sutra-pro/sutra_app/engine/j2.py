@@ -436,68 +436,16 @@ def as_int(x, default=0):
         return default
 
 
-RATES_ON = os.getenv("J2_RATES", "1") != "0"
-RATES = {}      # agents/j2/rates.json, reloaded at each reset so edits apply without a restart
-
-
-def load_rates(output, card=True):
-    """The rate card for the run's output type (rates.json: the type's cost.card, e.g. "rates" for a website, "rates_prd"
-    for a PRD). card=False: no rate card, so each workflow costs Adaptation's own estimate (estimated_resources.money), as
-    with J2_RATES=0. output None (not chosen yet): no rate card until the planner chooses."""
-    global RATES, OUTPUT
-    RATES, OUTPUT = {}, output
-    path = os.path.join(J2_DIR, "rates.json")
-    if output and card and RATES_ON and os.path.exists(path):
-        with open(path, encoding="utf-8") as f:
-            RATES = {k: int(v) for k, v in (json.load(f).get(output_def(output)["rates"]) or {}).items()}
-
-
-def _rate_card(key):
-    path = os.path.join(J2_DIR, "rates.json")
-    if RATES_ON and os.path.exists(path):
-        with open(path, encoding="utf-8") as f:
-            return {k: int(v) for k, v in (json.load(f).get(key) or {}).items()}
-    return {}
-
-
-def RATES_DOC():
-    return _rate_card("rates_prd")
+RATES_ON = os.getenv("J2_RATES", "1") != "0"      # D785: only send deeds have a fixed price; a workflow costs Adaptation's estimate
 
 
 def RATES_DEED():
     """Price of each send deed (rates.json "rates_deed"); empty, so free, with J2_RATES=0."""
-    return _rate_card("rates_deed")
-
-
-def price(w):
-    """(rate-card cost, unknown parts) for a workflow's "parts"; (None, []) when the rate card is off or parts are missing."""
-    parts = w.get("parts")
-    if not RATES or not isinstance(parts, list) or not parts:
-        return None, []
-    unknown = [str(p) for p in parts if str(p) not in RATES]
-    return sum(RATES.get(str(p), 0) for p in parts), unknown
-
-
-# Cost follows the work: each done-when item a workflow covers has a minimum price, the rate-card part of its kind.
-# Identity tags each item's kind at J2.a from the type's kinds (cost.item_parts in artifacts/types.json, with what each
-# is about); the tags are goal["item_kinds"] ({item text: kind}). An untagged item is the type's default kind. No word
-# of an item is read.
-def item_kind(criterion, goal=None):
-    if not OUTPUT:      # no type chosen yet: no rate card, so no part
-        return None
-    return ((goal or {}).get("item_kinds") or {}).get(str(criterion)) or output_def(OUTPUT)["default_kind"]
-
-
-def item_min(criterion, goal=None):
-    return RATES.get(item_kind(criterion, goal), 0)
-
-
-def mock_item_kind(criterion):
-    """The mock Identity's tag for an item (mock only): the first kind whose mock_words match, else the default."""
-    if not OUTPUT:
-        return None
-    d = output_def(OUTPUT)
-    return next((k for k, pat in d["mock_item_parts"] if pat and re.search(pat, str(criterion), re.I)), d["default_kind"])
+    path = os.path.join(J2_DIR, "rates.json")
+    if RATES_ON and os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            return {k: int(v) for k, v in (json.load(f).get("rates_deed") or {}).items()}
+    return {}
 
 
 # Leaving items out for budget: the no-errors gate and the items Identity marked core at J2.a (goal["core_items"])
@@ -513,14 +461,10 @@ def must_keep(criterion, goal):
 
 
 def granted(w):
-    """The money Priority granted (envelope.money_limit); without a limit, the rate-card price when the rate card is on,
-    else Adaptation's estimate. P24 (D250): the limit is what is charged, also with the rate card on, where the rate-card
-    price is a floor the validator checks (_register), never a price put in the place of Priority's."""
+    """The money Priority granted (envelope.money_limit); without a limit, Adaptation's estimate. P24 (D250): the limit
+    is what is charged. D785: no rate card, so no floor under it."""
     m = as_int((w.get("envelope") or {}).get("money_limit"))
-    if m > 0:
-        return m
-    c, _ = price(w)
-    return c if c is not None else wf_cost(w)
+    return m if m > 0 else wf_cost(w)
 
 
 # P52 (D468): a field edit names its field by path ("completion_check", "atoms.0.constraints.1"); code only resolves the path
@@ -534,8 +478,7 @@ REJECT_FIELDS = ("goal_gap", "purpose", "outputs", "completion_check", "dependen
 # a new rule cannot be left out of either set.
 REJECT_RULES = {
     "parked": {"money_or_scope"}, "audit_job": {"money_or_scope"}, "priority_refused": {"money_or_scope"},
-    "counter_limit": {"money_or_scope"}, "no_price": {"money_or_scope"}, "parts": {"money_or_scope"}, "floor": {"money_or_scope"},
-    "sections_cost": {"money_or_scope"}, "cost_zero": {"money_or_scope"}, "over_budget": {"money_or_scope"}, "underpriced": {"money_or_scope"},
+    "counter_limit": {"money_or_scope"}, "cost_zero": {"money_or_scope"}, "over_budget": {"money_or_scope"},      # D785: the rate-card rules went
     "real_run_covers": {"batch"}, "real_run_checks": {"batch"}, "dependencies": {"batch"}, "atom_problems": {"batch"}, "dependency_refused": {"batch"},
     "missing": set(), "sections": set(), "no_section": set(), "judge": set(), "inputs_first": set(), "cause_change": set(),
     "real_run": set(), "real_run_expect": set(), "real_run_env": set(), "real_run_hosts": set(), "real_run_sends": set(),
@@ -556,7 +499,7 @@ def rule_root(key):
         return ""
     return key[1] if key[0] == "dependency_refused" and len(key) > 1 else key[0]
 WORK_KEYS = ("kind", "goal_gap", "purpose", "outputs", "completion_check", "dependencies", "covers", "fixes", "sections",
-             "atoms", "real_run", "revises", "replaces", "parts", "estimated_resources", "cause_change")
+             "atoms", "real_run", "revises", "replaces", "estimated_resources", "cause_change")
 HELD_PLAIN = "two parts of its instructions disagree and the team could not settle it"      # code's own words, when Identity gave none
 REFUSED_PLAIN = "its plan did not pass the checks and the team could not settle it"
 DEAD_WHY = {"refused": "was refused by the validator", "unfunded": "could not be paid for under the budget", "skipped": "was skipped"}      # P124 (D601): code's own words, by why a dependency is never built
@@ -693,20 +636,18 @@ def deps_first(batch):
 
 
 def norm(wfs):
-    """Keep only workflow objects and give each a plain "cost" (the UI and validator read it):
-    the rate-card price of its parts when the rate card is on, else the agent's estimate."""
+    """Keep only workflow objects and give each a plain "cost" (the UI and validator read it): the agent's estimate."""
     out = []
     for w in wfs or []:
         if isinstance(w, dict):
-            c, _ = price(w)
             est = w.get("estimate", wf_cost(w))   # the agent's own estimate, kept for the run report
-            out.append({**w, "estimate": est, "cost": c if c is not None else wf_cost(w)})
+            out.append({**w, "estimate": est, "cost": wf_cost(w)})
     return out
 
 
 EXAMPLE_WORKFLOW = {   # shown to Adaptation in the code-side prompt wrapper (J2Run.ATOM_RULES); a test registers it as is
     "name": "Contact section", "goal_gap": "Visitors have no way to message the business", "outputs": ["#contact"],
-    "completion_check": "A contact form with a send button is on the page", "parts": ["form"], "covers": [1],
+    "completion_check": "A contact form with a send button is on the page", "covers": [1],
     "atoms": [{"id": "a1", "goal": "Visitors can send the business a message from a contact form.",
                "constraints": ["Other sections stay unchanged", "Create only #contact and #contact-send"],
                "context": ["charter item 1"],
@@ -3377,7 +3318,6 @@ WF_TYPES = "|".join(f'"{t}"' for t in CHECK_TYPES if t not in j2_types.GENERIC["
 WF_KINDS = "|".join(f'"{k}"' for k in expect_kinds(CHECK_TYPES))
 
 
-OUTPUT = None     # the current run's output type (set by load_rates; None until chosen; one run at a time, like NAMES)
 LEGACY_OUTPUT = "website"      # history only: what every run saved before output types built, and the page runs saved before D780
 
 
@@ -3646,13 +3586,11 @@ def wf_sections(w, secs):
 def doc_plan_data(kind):
     """What Adaptation's document task carries (there is no fixed plan): the
     type's sections from its template, in document order, with their fields, as data; then the planning guidance
-    plan.md gave, made from the same data (section parts, id formats, in-document references)."""
+    plan.md gave, made from the same data (id formats, in-document references)."""
     o, secs = output_def(kind), j2_types.sections(kind)
     data = [{"section": t["section"], "fields": [f["name"] + ("" if f.get("required") else " (optional)") for f in t["fields"]]}
             for t in j2_types.template(kind)]
-    parts, ids = j2_types.section_parts(kind), j2_types.id_prefixes(kind)
-    base = max(set(parts.values()), key=list(parts.values()).count)      # the part most sections cost
-    big = [x for x in secs if parts[x] != base]
+    ids = j2_types.id_prefixes(kind)
     words = lambda f: f.replace("_", " ")
     refs = [f"every {words(r['path'].split('[].')[0])[:-1]} names its {words(r['path'].split('[].')[1])} "
             f"({ids.get(r['target'][5:].split('[]')[0], '')}1, ...)"
@@ -3665,8 +3603,7 @@ def doc_plan_data(kind):
             "one workflow. Each work atom's how.steps names the heading(s) it writes (e.g. \"## "
             f"{secs[0]}\"), with one heading-present and one section-not-empty check per section it writes. covers "
             "lists the done-when items of its section(s); every done-when item is covered by exactly one workflow. "
-            f"Price each section it writes with the document rate card: {base}"
-            + "".join(f", or {parts[x]} for {x}" for x in big) + "; a workflow that writes several sections costs at least the sum; fixes with 'fix'. "
+            "Estimate each workflow's budget yourself in estimated_resources.money. "      # D785: no rate card
             + "".join(f"{x[0].upper() + x[1:]}. " for x in refs)
             + "Ids: " + "; ".join(f"{words(k)} {v}1, {v}2, ..." for k, v in ids.items()) + ".")
 
@@ -4266,7 +4203,7 @@ class J2Run:
         self.rejections = []        # every validator rejection, with its exact reason
         self.events, self.agent_turns, self.report, self.started = [], {}, None, None   # for the run report
         self.export_note = None     # a document's export at the end: None when written, else why not
-        self.set_output(output_type())       # J2_OUTPUT, read per run (also loads its rate card); else None: the planner chooses
+        self.set_output(output_type())       # J2_OUTPUT, read per run; else None: the planner chooses
         self.cycle_limit = self.cycle_turns = 0
         self.summary, self.summary_upto = "", 0
         self.sections, self.write_lock, self.bargain = {}, None, None   # section id -> {owner, head, body, workflow}
@@ -4321,8 +4258,6 @@ class J2Run:
         self.doc = bool(self.out) and bool(self.out.get("sections"))      # D780: only a host output that brings its own sections
         # a form whose output is a folder (types.json "output"): its conditions are checked on the folder (_folder_condition)
         self.folder = bool(self.out) and self.out.get("output") == "folder"
-        # J2_REALIZATION: no rate card; Adaptation estimates each workflow's budget (estimated_resources.money)
-        load_rates(self.output, card=not (getattr(self, "realization", None) or realization_on()))
         if not self.out:
             self.WF_FMT, self.GRANT_FMT, self.ATOM_RULES = J2Run.WF_FMT, J2Run.GRANT_FMT, J2Run.ATOM_RULES + REAL_DATA_PLAN_RULE      # P126 (D603)
             return
@@ -4714,7 +4649,7 @@ class J2Run:
 
     def state(self, fn=None):
         """Structured state every agent gets on every call. Identity decides purpose, not resources, so its view
-        leaves out the budget, the rate card and workflow costs (resources are Adaptation's and Priority's)."""
+        leaves out the budget and workflow costs (resources are Adaptation's and Priority's)."""
         blind = fn == "identity"
         conflicts = [{k: c.get(k) for k in ("id", "cycle", "topic", "between", "subject", "status", "resolved_by",
                                             "outcome")} for c in self.conflicts]
@@ -4734,14 +4669,7 @@ class J2Run:
                            "workflows": [{k: v for k, v in w.items() if k not in CODE_FLAGS} for w in self._wfs_state(blind)], "conflicts": conflicts, "audits": audits,
                            "site_versions": len(self.sites),
                            "site_sections": [{"section": k, "owner": x["owner"], "workflow": x.get("workflow")}
-                                             for k, x in self.sections.items()],
-                           "rate_card": ({"prices": RATES, "rule": "a workflow costs the sum of its parts' prices; "
-                                          "estimated_resources.money is ignored; list a part once per unit",
-                                          "item_minimums": [{"item": self._no(c), "kind": item_kind(c, self.goal),
-                                                             "min": item_min(c, self.goal)}
-                                                            for c in (self.goal or {}).get("done_when") or []],
-                                          "fix_rule": "one 'fix' part per Audit finding fixed"}
-                                         if RATES and not blind else None)}, ensure_ascii=False)
+                                             for k, x in self.sections.items()]}, ensure_ascii=False)
 
     HOW_KEYS = ("how", "check_fails")      # P89 (D558): how a workflow runs is code's, never an agent's state
 
@@ -5035,8 +4963,7 @@ class J2Run:
             out.append(["charter", f"{g.get('site_name') or 'site'}: {len(g.get('done_when') or [])} done-when items"
                         + (f", {len(g['to_be_confirmed'])} to be confirmed" if g.get("to_be_confirmed") else "")])
         if fn != "identity":
-            out.append(["ledger", f"budget {self.spent}/{self.budget} used, {self.budget - self.spent} left"
-                        + (f"; rate card on ({len(RATES)} parts)" if RATES else "")])
+            out.append(["ledger", f"budget {self.spent}/{self.budget} used, {self.budget - self.spent} left"])
         if self.workflows:
             out.append(["workflows", f"{len(self.workflows)} registered: "
                         + ", ".join(f"{w['id']} {w['status']}" for w in self.workflows)])
@@ -5836,7 +5763,7 @@ class J2Run:
             if self.handoff.get("new_cycle"):
                 self.idle_cycles = 0 if self.cycle_registered else self.idle_cycles + 1
                 self.cycle_registered = False
-                cheapest = min(RATES.values()) if RATES else 1
+                cheapest = 1      # D785: no rate card; one credit is the least a workflow can cost
                 limit = None
                 if self.idle_cycles >= 2:
                     self._event("system", "stuck", f"cycles {self.cycle - 1} and {self.cycle} registered nothing")
@@ -5845,9 +5772,9 @@ class J2Run:
                 elif self.cycle >= self.cycle_limit:
                     limit = f"The department used its {MAX_CYCLES} cycles (J2_MAX_CYCLES) and the {self._noun()} isn't workable yet."      # P166 (D645)
                 elif self.goal and not self._top_up(cheapest) and self.budget - self.spent < cheapest:      # P26: dollars left first
-                    self._event("system", "out_of_budget", f"{self.budget - self.spent} left, cheapest part {cheapest}")
-                    limit = (f"Out of budget: {self.budget - self.spent} of {self.budget} work credits left, less than the "
-                             f"cheapest rate-card part ({cheapest}), so no new workflow can be funded.")
+                    self._event("system", "out_of_budget", f"{self.budget - self.spent} left")
+                    limit = (f"Out of budget: {self.budget - self.spent} of {self.budget} work credits left, so no new "
+                             "workflow can be funded.")
                 if limit:
                     self.idle_cycles, self.cycle_registered = 0, True
                     self._handoff("identity", kind="limit", reason=limit, out_of_budget=limit.startswith("Out of budget"))
@@ -6189,15 +6116,12 @@ class J2Run:
         each can be checked, and Identity records the charter again. True when every item has a check."""
         g = self.goal
         types = self._open_check_types()
-        kinds = list(self.out.get("item_kinds") or [])
         fmt = ('{"say": str, "item_checks": [{"item": int (its number below), "type": one of ' + json.dumps(types)
                + ', "target": str|[str]|null, "expect": any|null}] (one per item listed: the check code runs to show the item '
                'is built' + ('; "real-run" for an item only running it on the Requester\'s own files can show' if "real-run" in types
-                              else "") + self._target_rules() + ')'
-               + (', "item_kinds": [{"item": int, "kind": str}] (one per item listed: the kind of work it is, one of '
-                  + json.dumps(dict(kinds), ensure_ascii=False) + ')' if len(kinds) > 1 else "") + "}")
-        allowed, known = set(types), {k for k, _ in kinds}
-        got, tags, why, bad = {}, {}, "", {}      # P233 (D736): bad, code's own reason per refused item
+                              else "") + self._target_rules() + ')}')
+        allowed = set(types)
+        got, why, bad = {}, "", {}      # P233 (D736): bad, code's own reason per refused item
         for attempt in (1, 2):
             miss = [c for c in self._checks_missing() if c not in got]
             if not miss:
@@ -6209,9 +6133,7 @@ class J2Run:
 
             def mock(miss=miss):
                 return json.dumps({"say": "Checks for each item.",
-                                   "item_checks": [{"item": self._no(c), **mock_item_check(self.out, self._no(c))} for c in miss],
-                                   **({"item_kinds": [{"item": self._no(c), "kind": mock_item_kind(c)} for c in miss]}
-                                      if len(kinds) > 1 else {})})
+                                   "item_checks": [{"item": self._no(c), **mock_item_check(self.out, self._no(c))} for c in miss]})
             r = self.call("adaptation", fmt, task, mock)
             by_no = {self._no(c): c for c in miss}
             for x in r.get("item_checks") if isinstance(r.get("item_checks"), list) else []:
@@ -6225,18 +6147,11 @@ class J2Run:
                         got[c] = k
                     else:
                         bad[c] = check_refusal(k)
-            for x in r.get("item_kinds") if isinstance(r.get("item_kinds"), list) else []:
-                n = x.get("item") if isinstance(x, dict) else None
-                c = by_no.get(n) if type(n) is int else None
-                if c and isinstance(x.get("kind"), str) and x["kind"] in known:
-                    tags[c] = x["kind"]
             left = [c for c in miss if c not in got]
             why = "; ".join(f"item {self._no(c)}: {bad[c]}" if bad.get(c) else f"item {self._no(c)} has no runnable check (one of {types}; " + ", ".join(
                 f"{t}: {TARGET_NEEDS[t]}" for t in types if t in TARGET_NEEDS) + ")" for c in left)      # P233 (D736)
             if left:
                 self._event("validator", "refused", f"item checks, attempt {attempt}: items {[self._no(c) for c in left]}")
-        if tags:
-            g["item_kinds"] = {**(g.get("item_kinds") or {}), **tags}
         g["item_checks"] = {**{c: k for c, k in (g.get("item_checks") or {}).items() if self._check_ok(c, k)}, **got}
         self.save("goal.json", g)
         if left := self._checks_missing():
@@ -6273,17 +6188,11 @@ class J2Run:
     # ---- funding the stages. What the Requester asked for is not optional: nothing is skipped by code. When the work credits
     # left can't cover the stages still to do, the Requester gets the decision question (add credits, or leave out), with each
     # stage as an item.
-    def _stage_cost(self, kind):
-        """The least a stage can cost on the rate card: every section a doc_section and one requirements_section, or the
-        site's essentials (a scaffold, three sections, a form). 0 when the rate card is off."""
-        if kind in j2_send.DEEDS:
-            return RATES_DEED().get(kind, 0)
-        o = output_def(kind)      # P229 (D732): every type on its own card (cost.card in artifacts/types.json)
-        r = _rate_card(o["rates"])
-        if o.get("essentials"):      # the parts it needs first (cost.parts)
-            return sum(r.get(k, 0) for k in o["essentials"])
-        n = len(o["sections"])
-        return r.get("doc_section", 0) * (n - 1) + r.get("requirements_section", 0) if n else 0
+    @staticmethod
+    def _stage_cost(kind):
+        """What a stage costs before it starts: a send deed its fixed price (rates.json "rates_deed"). D785: no rate card, so
+        the product's stage has no price of its own; Priority judges its workflows on Adaptation's estimates when they come."""
+        return RATES_DEED().get(kind, 0) if kind in j2_send.DEEDS else 0
 
     @staticmethod
     def stage_words():
@@ -7646,22 +7555,18 @@ class J2Run:
         said = " ".join([self.request] + [x["answer"] for x in self.intake])
         mock_reply = mock
         open_ = self._open_charter()      # P148 (D625): no type yet, or Adaptation chose it: Identity writes WHAT only
-        kinds = [] if open_ else list(self.out.get("item_kinds") or [])
 
-        def mock():      # mock only: the mock Identity's email_updates and item kinds; P148 (D625): its documents and sends
+        def mock():      # mock only: the mock Identity's email_updates; P148 (D625): its documents and sends
             r = json.loads(mock_reply())
             dw = (r.get("goal") or {}).get("done_when") if isinstance(r.get("goal"), dict) else None
             facts = (r.get("goal") or {}).get("facts") if isinstance(r.get("goal"), dict) else None
             return json.dumps({**r, "email_updates": j2_send.asks_updates(said),
                                **({"exact_facts": [{"fact": f, "item": None} for f in facts]} if facts else {}),
-                               **({"item_kinds": [mock_item_kind(c) for c in dw]} if dw and len(kinds) > 1 else {}),
                                **({"item_checks": [mock_item_check(self.out)] * len(dw)} if dw and not llm.MOCK and not open_ else {}),
                                **({"documents": [dict(d) for d in self.mock_documents or []],      # D591: a test names a document
                                    "sends": j2_send.detect_deeds(said) if self.mock_sends is None else list(self.mock_sends)}
                                   if dw else {})})
-        kinds_fmt = ('"item_kinds": [str] (one per done-when item, same order: the kind of work each item is, one of '
-                     + json.dumps(dict(kinds), ensure_ascii=False) + '), ') if len(kinds) > 1 else ""
-        kinds_fmt += ('"exact_facts": [{"fact": str, "item": int}] (facts from facts that must appear exactly as written, '
+        kinds_fmt = ('"exact_facts": [{"fact": str, "item": int}] (facts from facts that must appear exactly as written, '
                       'each with the done-when item it belongs to), "date_rule_items": [int] (done-when items whose rule '
                       'depends on a date, such as a deadline or an early-bird price), ')
         if not open_:      # P148 (D625): with no type chosen, Adaptation writes each item's check after it chooses one
@@ -7691,7 +7596,6 @@ class J2Run:
         goal = r.get("goal") if isinstance(r.get("goal"), dict) else None
         if goal and (r.get("email_updates") is True or (self.goal or {}).get("email_updates")):
             goal["email_updates"] = True      # recorded only when asked for, so other charters stay as they were
-        tags = r.get("item_kinds") if isinstance(r.get("item_kinds"), list) else []
         checks = r.get("item_checks") if isinstance(r.get("item_checks"), list) and not open_ else []      # P30 (D433)
         marks = {k: r.get(k) if isinstance(r.get(k), list) else [] for k in ("exact_facts", "date_rule_items")}
         if not goal:
@@ -7703,9 +7607,9 @@ class J2Run:
             self.outcome = "Stopped: Identity couldn't record a charter from the brief and the answers."
             self.turn = None
             return
-        if open_:      # P148 (D625): a check or a kind Identity wrote into an open charter anyway is not kept (Adaptation's)
+        goal.pop("item_kinds", None)      # D785: no rate card, so no kinds of work to price
+        if open_:      # P148 (D625): a check Identity wrote into an open charter anyway is not kept (Adaptation's)
             goal.pop("item_checks", None)
-            goal.pop("item_kinds", None)
         # The STATE shows each done-when item as {"item": n, "criterion": text}; a charter that copies that shape is read as the text
         # (run j2-20261023-102259: the objects reached a set and stopped the run). Everything after this sees strings.
         # The item number is a position in the charter, so the objects are put in item order first: item n stays checklist item n.
@@ -7757,17 +7661,7 @@ class J2Run:
             goal["core_items"] = [c for c, k in zip(crit, core) if k is True]
         elif "core_items" in goal:                                       # a change request kept the old marks
             goal["core_items"] = [c for c in goal["core_items"] if c in crit]
-        # Identity's kind tag per item (stored by text, like core): an item's minimum price is its kind's rate-card part.
-        # A tag that isn't one of the type's kinds, or a list of the wrong length, leaves the item at the default kind.
-        known = {k for k, _ in kinds}
-        if tags and (len(tags) != len(crit) or any(t not in known for t in tags)):
-            self._event("identity", "item_kinds", f"{len(tags)} tags for {len(crit)} items, or a kind not in "
-                                                  f"{sorted(known)}: those items take the default kind")
-        given = {c: t for c, t in zip(crit, tags) if t in known} if len(tags) == len(crit) else {}
-        kept = {c: k for c, k in ((self.goal or {}).get("item_kinds") or {}).items() if c in crit}
-        if given or kept or goal.get("item_kinds"):
-            goal["item_kinds"] = {**kept, **(goal.get("item_kinds") or {}), **given}
-        # P30 (D433): each item's runnable check, stored by text like its kind; a change request keeps the checks of items that
+        # P30 (D433): each item's runnable check, stored by text; a change request keeps the checks of items that
         # stay; the no-errors gate is code's own render check. An item left without one is refused at the stamp.
         kept = {c: k for c, k in ((self.goal or {}).get("item_checks") or {}).items() if c in crit}
         if open_:      # P148 (D625): Adaptation gives the checks once it has chosen the type (_adaptation_checks); a kept check
@@ -7996,7 +7890,7 @@ class J2Run:
                       lambda: json.dumps({"say": f"@{NAMES[frm]} The charter's rules cover this; proceed inside them.",
                                           "clause": "rules", "answer": "Proceed inside the charter's rules.",
                                           "user_question": None}))
-        cheapest = min(RATES.values()) if RATES else 1
+        cheapest = 1      # D785: no rate card; one credit is the least a workflow can cost
         if r.get("needs_decision") or (frm == "adaptation" and self.budget - self.spent < cheapest):
             # Budget, leaving items out and finishing are the code's decision question, never a free-form one.
             return self._identity_limit({"reason": f"{NAMES[frm]} asked: {h.get('question')}",
@@ -8507,7 +8401,7 @@ class J2Run:
         items = [r for r in (last or {}).get("results", []) if not r["pass"]]
         left = h.get("left_out")          # after Priority's ruling: the done-when items nothing will build
         gaps = [f"{c} (not built yet)" for c in left] if left else self._open_list(last, items)
-        cheapest = min(RATES.values()) if RATES else 1
+        cheapest = 1      # D785: no rate card; one credit is the least a workflow can cost
         room = budget_room(self.budget)
         short = self.budget - self.spent < cheapest       # whatever the limit was, nothing new can be funded
         want = max(as_int(h.get("budget_needed")) or LIMIT_ADD, cheapest)
@@ -8725,7 +8619,7 @@ class J2Run:
             passed = {r["criterion"] for r in (last or {}).get("results", []) if r["pass"]}
             left = [c for c in p["left_out"] if c in crit and c not in passed]
             if left:
-                need = sum(item_min(c, self.goal) for c in left) - (self.budget - self.spent)
+                need = self.spent - self.budget      # D785: a left-out item has no price of its own (no rate card)
                 return self._identity_limit({**p, "left_out": left, "at_audit": True,
                                              "budget_needed": need if need > 0 else None})
         tbc = {t["criterion"] for t in (self.goal or {}).get("to_be_confirmed") or []}
@@ -8781,12 +8675,11 @@ class J2Run:
                                          "needs fixing." if stuck else      # P29 (D431)
                                          "The same failure came back twice in a row, so another cycle would likely "
                                          "repeat it.", "tbc": bool(only_tbc)})
-        cheapest = min(RATES.values()) if RATES else 1
-        if fails and self.budget - self.spent < cheapest:
+        if fails and self.budget - self.spent < 1:      # D785: not one credit left
             # Not workable and nothing can be funded: only the Requester's decision moves it (runs/j2-20261008-123848
             # msgs 22 and 48: Identity offered money and "finish as is" in its own question; code applied neither).
             return self._identity_limit({"reason": f"Out of budget: {self.budget - self.spent} of {self.budget} work credits "
-                                                   f"left, less than the cheapest rate-card part, and the {self._noun()} isn't "      # P166 (D645)
+                                                   f"left, so nothing more can be funded, and the {self._noun()} isn't "      # P166 (D645)
                                                    "workable yet.", "out_of_budget": True})
 
         def mock():
@@ -9038,7 +8931,7 @@ class J2Run:
               '"check": "code"|"judge" (code: a test that code runs decides pass or fail, so one of its atoms has a verification '
               'of type test-passed, named-test or behavior-steps, or an expected_output of kind test or behavior; judge: only '
               'Audit\'s judgment decides, or a wrong result is expensive to undo), "check_reason": str (one sentence), '      # P89 (D558)
-              '"dependencies": [str], "parts": [rate-card item, repeated for quantity], '
+              '"dependencies": [str], '
               '"covers": [int] (the done-when item numbers this workflow builds), "fixes": [str] (the Audit finding ids '
               'it fixes, e.g. "F-3", "R-6"), '
               '"revises": str|null (registered workflow id whose site section this one rewrites; null adds a new '
@@ -9143,8 +9036,8 @@ class J2Run:
             self.post("system", "Adaptation can't propose anything at this budget and nothing has changed since it said "
                                 "so, so it isn't asked again. Identity asks the Requester.")
             return self._handoff("identity", kind="limit", out_of_budget=True,
-                                 reason=f"Out of budget: {self.budget - self.spent} of {self.budget} work credits left, less "
-                                        "than the cheapest rate-card part, so Adaptation can propose nothing.")
+                                 reason=f"Out of budget: {self.budget - self.spent} of {self.budget} work credits left, so "
+                                        "Adaptation can propose nothing.")
         last = self.audits[-1] if self.audits else None
         fails = [{**{k: r.get(k) for k in ("id", "item", "criterion", "verdict", "note")},
                   **({"item": self._no(r["criterion"])} if last and r in last["results"] else {})}   # charter numbers
@@ -9169,19 +9062,18 @@ class J2Run:
 
         crit = (self.goal or {}).get("done_when") or []
 
-        def items(pat, kinds=None, skip=r"$^"):             # charter numbers, as an agent writes them
-            return [self._no(c) for c in crit if re.search(pat, c, re.I) and not re.search(skip, c, re.I)
-                    and (kinds is None or mock_item_kind(c) in kinds)]
+        def items(pat, skip=r"$^"):             # charter numbers, as an agent writes them
+            return [self._no(c) for c in crit if re.search(pat, c, re.I) and not re.search(skip, c, re.I)]
 
         def mock_plain():
-            # The mock declares honest covers/fixes: each workflow's parts pay for the items it covers (J2.e checks).
+            # The mock declares honest covers/fixes and estimates each workflow's budget (J2.e checks).
             if self.doc:
                 return json.dumps(self._mock_doc_plan(fails))
             if self.feedback:
                 return json.dumps({"say": f"@Priority The Requester asked: \"{self.feedback}\". One workflow covers it.",
                                    "act": "PROPOSE", "next": "Priority",
                                    "workflows": [{"name": "Requester change", "goal_gap": self.feedback,
-                                                  "parts": ["agent_file"], "covers": [self._no(crit[-1])],
+                                                  "covers": [self._no(crit[-1])],
                                                   "outputs": ["CHANGES.md"],      # D780: a file of the folder
                                                   "estimated_resources": {"money": 10},      # D780: priced like every other scripted row
                                                   "completion_check": "Change visible"}]})
@@ -9193,20 +9085,16 @@ class J2Run:
                                    "next": "Audit", "dispute": {"with": "Audit", "about": phone["id"],
                                                                 "reason": "Fluid layout, no overflow at 360px"}})
             own = lambda f: [f"item-{f['item']}.md"]      # D780: the item's own file on the one path
-            others = [{"name": f"Cover item {f['item']}", "goal_gap": f["criterion"], "covers": [f["item"]],
-                       "parts": [mock_item_kind(f["criterion"])], "outputs": own(f), "completion_check": f["criterion"],
-                       "estimated_resources": {"money": 10}}
-                      if f.get("verdict") == "UNPAID" else
-                      {"name": f"Fix item {f['item']}", "goal_gap": f["criterion"], "parts": ["fix"], "revises": "W-2",
-                       "fixes": [f["id"]], "estimated_resources": {"money": 10},      # the mock's estimate, for runs without a rate card
+            others = [{"name": f"Fix item {f['item']}", "goal_gap": f["criterion"], "revises": "W-2",
+                       "fixes": [f["id"]], "estimated_resources": {"money": 10},      # the mock's estimate
                        "outputs": own(f), "completion_check": f["criterion"]} for f in fails
                       if f is not phone and f.get("item") and f.get("verdict") != "TO_BE_CONFIRMED"]
             if phone:
                 return json.dumps({"say": f"@Priority {phone['id']} stands. One small fix closes it: add the viewport "
                                           "meta tag." + (" Plus a fix for each other failing item." if others else ""),
                                    "act": "PROPOSE", "next": "Priority",
-                                   "workflows": [{"name": "Viewport fix", "goal_gap": phone["criterion"], "parts": ["fix"],
-                                                  "fixes": [phone["id"]],
+                                   "workflows": [{"name": "Viewport fix", "goal_gap": phone["criterion"],
+                                                  "fixes": [phone["id"]], "estimated_resources": {"money": 8},
                                                   "outputs": [PAGE_FILE],
                                                   "completion_check": "viewport meta tag present"}] + others})
             if others and self.cycle > 1:
@@ -9221,7 +9109,7 @@ class J2Run:
                 return json.dumps({"say": "@Priority Proposal for cycle 1: one workflow per item of the charter.", "act": "PROPOSE",
                                    "next": "Priority", "workflows": [
                                        {"name": name, "kind": "build", "goal_gap": f"{f} is not in the folder",
-                                        "parts": ["agent_file"] * max(1, len(cov)), "covers": cov, "outputs": [f],
+                                        "covers": cov, "outputs": [f],
                                         "estimated_resources": {"money": 10 * max(1, len(cov))}, "completion_check": f"{f} is in the folder"}
                                        for f, cov, name in rows]})
             if not self.audits and self._cheapest_fit()["workflows"]:
@@ -9235,7 +9123,6 @@ class J2Run:
             wfs = []
             for x in self.real_summary["proposal_brief"]:
                 w_ = {"name": x["name"], "goal_gap": x.get("goal") or x["name"], "covers": x["covers"],
-                      "parts": [mock_item_kind(crit[i - 1]) for i in x["covers"] if 0 < i <= len(crit)] or ["page_section"],
                       "outputs": [f"item-{i}.md" for i in x["covers"]] or [f"{re.sub(r'[^a-z0-9]+', '-', x['name'].lower()).strip('-')}.md"],      # D780: each item's own file
                       "completion_check": x.get("done_test") or x["name"],
                       "dependencies": x["after"], "estimated_resources": {"money": 10, "calls": 2, "time_minutes": 5}}
@@ -9268,8 +9155,6 @@ class J2Run:
             first_real = bool(real and (self.real_summary or {}).get("proposal_brief") and not self.workflows)
             r = json.loads(mock_real() if first_real else mock_plain())
             r["workflows"] = with_atoms(r.get("workflows"), self.out.get("mock_atom"))
-            if r.get("act") == "PROPOSE" and not self.workflows and sum(item_min(c, self.goal) for c in crit) > self.budget - self.spent:
-                r = self._cheapest_fit()                         # the charter costs more than the budget left
             if offered and r.get("act") == "PROPOSE":
                 r["say"] += f" Using lesson {offered[0]['id']}: {offered[0]['fix']}"
                 r["lesson_used"] = offered[0]["id"]
@@ -9298,16 +9183,14 @@ class J2Run:
                       f"reason instead: you and they get {MAX_ATTEMPTS} attempts to settle it before Identity rules. "
                       f"Every workflow has a kind: \"build\" when it makes or changes the {self.out['label']}, "
                       f"\"audit\" when it only checks, reviews or reports on it. Checking is Audit's job, so the validator "
-                      "refuses an audit workflow: propose only build workflows. Cost follows the work: list in covers "
-                      "every done-when item a workflow builds; each "
-                      "newly covered item costs at least its rate-card minimum (see STATE.rate_card.item_minimums), so "
-                      "bundling many items into one cheap workflow is rejected. A workflow that fixes Audit findings "
-                      "lists them in fixes and is priced with one 'fix' part per finding, never as a cheaper part. "
+                      "refuses an audit workflow: propose only build workflows. List in covers every done-when item a workflow "
+                      "builds, and estimate each workflow's budget yourself in estimated_resources.money: Priority judges "
+                      "that estimate against what is left. A workflow that fixes Audit findings lists them in fixes. "
                       "After the first Audit, every workflow must cover an item or fix a finding. "
                       "Each registered workflow gets its own agent that owns one section of the site file "
                       "(STATE.site_sections): to change what's inside an earlier workflow's section, set revises to that "
-                      "workflow's id; otherwise the workflow adds a new section. A revision (revises: \"W-n\", one 'fix' "
-                      "part, corrected checks in its atom) re-runs W-n's builder; it needs no Audit finding id."
+                      "workflow's id; otherwise the workflow adds a new section. A revision (revises: \"W-n\", corrected "
+                      "checks in its atom) re-runs W-n's builder; it needs no Audit finding id."
                       + (f"\nLESSONS FROM EARLIER WORK (most relevant first): {json.dumps(offered, ensure_ascii=False)}\n"
                          "If one applies, use it, set lesson_used to its id and say in one clause which one you used."
                          + (" A lesson marked test is a demo lesson; if you use one, call it a test lesson."
@@ -9317,8 +9200,7 @@ class J2Run:
                          f"{json.dumps(pb_offer, ensure_ascii=False)}\nIf one fits, follow its sections and build order "
                          "and adapt it to this brief: set playbook_used to its id, say in one clause which one you used, "
                          "and put what you changed in playbook_changes. Its watch_out items are mistakes to avoid."
-                         if pb_offer else "") + (" Price every workflow with rate-card parts (see STATE.rate_card); its cost is "
-                                      "fixed by them." if RATES else "")
+                         if pb_offer else "")
                       + "\nPriority decides what gets funded, never you: don't judge affordability and never ask about "
                       "budget, cost or cutting. When the done-when items cost more than the budget left, still PROPOSE "
                       "the best set that fits and list each item you leave out in left_out with its reason. Never leave "
@@ -9571,7 +9453,7 @@ class J2Run:
                    if self.run_documents else "")
                 + self._real_outputs_rule()      # P167 (D646)
                 + "Estimate each "
-                "workflow's budget yourself in estimated_resources.money: there is no rate card. Every work atom must "
+                "workflow's budget yourself in estimated_resources.money. Every work atom must "
                 "prove its workflow's done_test; an experiment workflow builds only the probe it describes.\n"
                 + json.dumps(rows, ensure_ascii=False)
                 + (f"\nLEAVE OUT these items, in left_out with this reason: {json.dumps(left, ensure_ascii=False)}"
@@ -9613,7 +9495,7 @@ class J2Run:
         sec_of = lambda text: next((x for x in secs if x.lower() in str(text).lower()), None)
         if not self.workflows:
             wfs = [{"name": f"Write {x}", "kind": "build", "sections": [x],
-                    "goal_gap": f"The {self.out['noun']} has no {x} section yet", "parts": [mock_item_kind(x)],
+                    "goal_gap": f"The {self.out['noun']} has no {x} section yet", "estimated_resources": {"money": 10},
                     "covers": [self._no(c) for c in crit if sec_of(c) == x], "outputs": [self.out["file"]],
                     "completion_check": f"## {x} is present and not empty"} for x in secs]
             return {"say": f"@Priority One workflow per PRD section: {', '.join(secs)}.", "act": "PROPOSE",
@@ -9625,7 +9507,7 @@ class J2Run:
             if owner and f.get("verdict") != "TO_BE_CONFIRMED":
                 x = owner["sections"][0]
                 fix.append({"name": f"Fix {x}", "kind": "build", "sections": [x], "goal_gap": f["criterion"],
-                            "parts": ["fix"], "fixes": [f["id"]], "revises": owner["id"], "outputs": [self.out["file"]],
+                            "fixes": [f["id"]], "revises": owner["id"], "outputs": [self.out["file"]], "estimated_resources": {"money": 8},
                             "completion_check": f["criterion"]})
         return {"say": "@Priority " + ("One fix per failing item." if fix else "Nothing left to propose."),
                 "act": "PROPOSE", "next": "Priority", "workflows": fix}
@@ -9817,7 +9699,7 @@ class J2Run:
     REVISION_EXAMPLE = {"say": "@Priority One revision of W-1: its builder rewrites the section with the corrected check.",
                         "act": "PROPOSE", "next": "Priority", "left_out": [], "workflows": [
                             {"name": "Revise W-1", "goal_gap": "W-1's check failed", "revises": "W-1", "covers": [],
-                             "parts": ["fix"], "outputs": ["the section W-1 owns"], "completion_check": "its checks pass",
+                             "outputs": ["the section W-1 owns"], "completion_check": "its checks pass",
                              "atoms": ["<one work atom, as in ATOM RULES>"]}]}
 
     def _unusable(self, r):
@@ -9854,8 +9736,8 @@ class J2Run:
     def _code_fix(self):
         """Code's proposal when Adaptation can't give one: a revision of each workflow whose atom failed its checks
         (escalated) and isn't being redone yet, re-running its builder with the checks corrected (heading targets as
-        heading text, targets read as the document writes them), one 'fix' part each (the rate-card minimum). No such
-        workflow: the cheapest done-when items that fit (_cheapest_fit)."""
+        heading text, targets read as the document writes them), each estimated at what the workflow it revises cost
+        (D785: no rate card). No such workflow: the done-when items not built yet (_cheapest_fit)."""
         redone = {x.get("revises") for x in self.workflows if x["status"] in ("registered", "held", "running", "done")}
         doc = self.sites[-1] if self.sites else ""
         wfs = []
@@ -9871,11 +9753,11 @@ class J2Run:
             wfs.append({"name": f"Revise {w['id']} {w['name']}", "kind": "build",
                         **({"sections": list(w["sections"])} if w.get("sections") else {}),
                         "goal_gap": f"{', '.join(a['id'] for a in esc)} failed its checks", "revises": w["id"],
-                        "covers": [], "parts": ["fix"], "outputs": w.get("outputs"),
+                        "covers": [], "outputs": w.get("outputs"), "estimated_resources": {"money": max(1, as_int(w.get("cost"), 1))},
                         "completion_check": w.get("completion_check") or "its checks pass", "atoms": atoms})
         if not wfs:
             return self._cheapest_fit()
-        return {"say": f"@Priority Code's proposal: {and_list(x['name'] for x in wfs)}, one 'fix' part each.",
+        return {"say": f"@Priority Code's proposal: {and_list(x['name'] for x in wfs)}, each at what the workflow it revises cost.",
                 "act": "PROPOSE", "next": "Priority", "workflows": wfs, "left_out": [], "code_fix": True}
 
     def _plan_gaps(self, wfs):
@@ -10046,7 +9928,7 @@ class J2Run:
                 self._autofix(w.get("name") or "?", "guess_warning", p.replace(GUESS, ""))
             out = [p for p in out if GUESS not in p]
         out = [p.replace(GUESS, "") for p in out]
-        if self.doc and not w.get("revises") and "fix" not in (w.get("parts") or []):
+        if self.doc and not w.get("revises") and not w.get("fixes"):      # D785: a fix names its findings (no 'fix' part)
             # every section the workflow writes has its own heading-present and section-not-empty check (any atom),
             # whose target is that section's name exactly ("## " and spaces aside, heading_target)
             have = [(c.get("type"), heading_target(c.get("target"))) for a in w["atoms"] if isinstance(a, dict)
@@ -10177,31 +10059,27 @@ class J2Run:
 
     def _cheapest_fit(self):
         """Adaptation's proposal when it won't propose within the budget: one workflow per done-when item no workflow
-        builds yet, must-keep items first, then the cheapest, while the budget left pays. The rest go in left_out."""
+        builds yet, must-keep items first. D785: no rate card, so each is estimated at the run's average workflow cost (none
+        yet: no estimate, so Priority's money_limit prices it or the validator refuses it); Priority funds or cuts them."""
         g = self.goal or {}
+        costs = [w["cost"] for w in self.workflows if as_int(w.get("cost")) > 0]
+        est = {"estimated_resources": {"money": sum(costs) // len(costs)}} if costs else {}
         crit = g.get("done_when") or []
         built = {i for w in self.workflows if w["status"] in ("registered", "held", "running", "done")
                  for i in self._wf_items(w)}
-        todo = sorted((i for i in range(1, len(crit) + 1) if i not in built),
-                      key=lambda i: (not must_keep(crit[i - 1], g), item_min(crit[i - 1], self.goal), i))
-        left, wfs, out = self.budget - self.spent, [], []
+        todo = sorted((i for i in range(1, len(crit) + 1) if i not in built), key=lambda i: (not must_keep(crit[i - 1], g), i))
+        wfs = []
         for i in todo:
-            c, cost = crit[i - 1], item_min(crit[i - 1], self.goal)
-            if cost > left:
-                out.append({"item": self._no(c), "reason": f"costs {cost}, only {left} left after the items before it"})
-                continue
-            left -= cost
+            c = crit[i - 1]
             first = not self.sites and not self.workflows and not wfs     # the first workflow lays out the page
             wfs.append({"name": f"{'Scaffold and item' if first else 'Build item'} {i}", "kind": "build",
                         **({"sections": self._item_sections(c)} if self.doc and self._item_sections(c) else {}),
-                        "goal_gap": c,
-                        "parts": [item_kind(c, self.goal)], "covers": [self._no(c)], "outputs": [self.out.get("file") or PAGE_FILE],      # P225 (D728)
-                        "completion_check": c})
+                        "goal_gap": c, "covers": [self._no(c)], "outputs": [self.out.get("file") or PAGE_FILE],      # P225 (D728)
+                        "completion_check": c, **est})
         wfs = with_atoms(wfs, self.out.get("mock_atom"))
-        say = f"@Priority The cheapest done-when items that fit the {self.budget - self.spent} left: " + \
-            (", ".join(w["name"] for w in wfs) or "none") + "." + \
-            (f" Left out: items {', '.join(str(x['item']) for x in out)}." if out else "")
-        return {"say": say, "act": "PROPOSE", "next": "Priority", "workflows": wfs, "left_out": out}
+        say = f"@Priority The done-when items not built yet, for the {self.budget - self.spent} left: " + \
+            (", ".join(w["name"] for w in wfs) or "none") + "."
+        return {"say": say, "act": "PROPOSE", "next": "Priority", "workflows": wfs, "left_out": []}
 
     def _left_by_ruling(self):
         """After Priority's ruling: done-when items Adaptation's proposal covered or left out that no workflow builds.
@@ -10214,8 +10092,8 @@ class J2Run:
         for c in left:
             self.deferred.setdefault(c, set()).add(self.cycle)
         twice = [c for c in left if len(self.deferred[c]) >= 2]
-        self._top_up(sum(item_min(c, self.goal) for c in left))      # P26 (D422): the dollars left fund what a ruling left out first
-        need = sum(item_min(c, self.goal) for c in left) - (self.budget - self.spent)
+        self._top_up()      # P26 (D422): the dollars left fund what a ruling left out first
+        need = self.spent - self.budget      # D785: a left-out item has no price of its own (no rate card): short only when overspent
         if twice and need <= 0:
             # Budget remains, but the same item was put off in 2 rounds: the Requester decides, not a third round.
             return {"reason": f"The same checklist item(s) were left out or refused in 2 rounds: {'; '.join(twice)}.",
@@ -10234,8 +10112,7 @@ class J2Run:
 
     def _adapt_state(self):
         """(can't fund a part, budget, done-when, Requester decisions): Adaptation is asked again once any changes."""
-        cheapest = min(RATES.values()) if RATES else 1
-        return (self.budget - self.spent < cheapest, self.budget, tuple((self.goal or {}).get("done_when") or []),
+        return (self.budget - self.spent < 1, self.budget, tuple((self.goal or {}).get("done_when") or []),
                 len(self.decisions))
 
     def _proposal_conflict(self):
@@ -10256,16 +10133,16 @@ class J2Run:
                 beans = [self._no(c) for c in (self.goal or {}).get("done_when") or [] if re.search(r"bean|farm", c, re.I)]
                 stories = {"name": "Stories section", "goal_gap": "Warm content: the beans, the farms and the people",
                            "covers": beans,
-                           "parts": ["blog_post"] * 2, "outputs": ["stories section"], "completion_check": "2 stories"}
+                           "estimated_resources": {"money": 20}, "outputs": ["stories section"], "completion_check": "2 stories"}
                 if self.folder:      # D780: the one path's story row writes its item's file
                     stories = {"name": "Write stories", "kind": "build", "goal_gap": stories["goal_gap"], "covers": beans,
-                               "parts": ["agent_file"] * max(1, len(beans)), "outputs": [f"item-{beans[0]}.md" if beans else "stories.md"],
+                               "outputs": [f"item-{beans[0]}.md" if beans else "stories.md"],
                                "estimated_resources": {"money": 10 * max(1, len(beans))}, "completion_check": "the stories are in the folder"}
                 say = ("@Priority The stories are what make a small cafe feel warm and personal. I can shrink them to "
                        "two (20)." if self.exchanges == 1 else
                        "@Priority Without any content beyond listings the page feels empty. I can't accept zero.")
                 # P24 (D250): the cut to the animations is Adaptation's to make (Priority sends only a money limit of 10)
-                cut = [{**w, "parts": ["interactive_feature"]} if "anim" in str(w.get("name")).lower()
+                cut = [{**w, "estimated_resources": {**(w.get("estimated_resources") or {}), "money": 10}} if "anim" in str(w.get("name")).lower()
                        and as_int((w.get("envelope") or {}).get("money_limit")) == 10 else w for w in offer]
                 return json.dumps({"say": say, "act": "REVISE", "workflows": with_atoms(cut + [stories], self.out.get("mock_atom")),
                                    "next": "Priority"})
@@ -10352,14 +10229,13 @@ class J2Run:
                + next_field(("adaptation", "identity"), f"Adaptation normally; Identity only once {MAX_ATTEMPTS} "
                             "exchanges are used") + "}")
         task = (f"ON THE TABLE: {json.dumps(table)} (cost {cost_of(table)}, remaining budget {remaining}). "
-                      f"COST PER DONE-WHEN ITEM: {json.dumps(self._per_item(table), ensure_ascii=False)}. Question any "
-                      "plan whose cost per item is far below the rate-card minimums (many items bundled into one cheap "
-                      "workflow, or a fix priced as a cheaper part): COUNTER or REFUSE with that reason. "
+                      f"ESTIMATE PER DONE-WHEN ITEM: {json.dumps(self._per_item(table), ensure_ascii=False)}. Each cost is "
+                      "Adaptation's own estimate (estimated_resources.money). Judge each estimate "
+                      "against the work it covers and what is left: question one that is far too low or too high for its "
+                      "items (many items bundled into one cheap workflow): COUNTER or REFUSE with that reason. "
                       "A COUNTER names in say what you cut and why. "
                       f"Exchange {self.exchanges + 1} of {MAX_ATTEMPTS}; after that Identity rules on both final "
-                      "positions." + (" The rate card is a floor: a money_limit below a workflow's rate-card price is "
-                                      "rejected, so to spend less, fund fewer workflows." if RATES else "")
-                      + self._repeat_price_note(table))      # P28 (D431)
+                      "positions." + self._repeat_price_note(table))      # P28 (D431)
         p = self.call("priority", fmt, task, mock)
         for _ in range(2):      # a GRANT carries a price; the reply, not the workflow, is re-asked when it doesn't
             dec = str(p.get("decision") or "").lower()
@@ -10424,17 +10300,13 @@ class J2Run:
                              resume={"to": "priority", "handoff": {k: v for k, v in h.items() if k not in ("why", "answer", "asked")}})
 
     def _per_item(self, table):
-        """For Priority: each proposed workflow's price against the rate-card minimum for the items it covers."""
-        crit = (self.goal or {}).get("done_when") or []
+        """For Priority: each proposed workflow's estimate (Adaptation's, D785: no rate card) and what it comes to per item."""
         out = []
         for w in table:
-            covers = self._covers(w)
-            rc = price(w)[0]
-            mins = sum(item_min(crit[i - 1], self.goal) for i in covers)
+            covers, c = self._covers(w), wf_cost(w)
             out.append({"workflow": w.get("name"), "covers": [self._no_at(i) for i in covers],
-                        "fixes": w.get("fixes") or [], "price": rc,
-                        "rate_card_minimum_for_items": mins,
-                        "per_item": round(rc / len(covers), 1) if covers and rc is not None else None})
+                        "fixes": w.get("fixes") or [], "estimate": c,
+                        "per_item": round(c / len(covers), 1) if covers else None})
         return out
 
     def _track_refused(self, table, offered, dec, when):
@@ -10977,15 +10849,13 @@ class J2Run:
 
     def _register(self, agreed, counter=False):
         """J2.e, plain code: every proposal is checked before it is registered, including one from an Identity ruling.
-        Checks: required fields present, priced from the rate card, nothing Priority refused, cost fits what's left.
-        P24 (D250): the money limit is charged; a COUNTER (`counter`) without one is rejected, and with the rate card on
-        a limit below the rate-card price is rejected with the reason, never raised to it.
+        Checks: required fields present, a price (Priority's money limit, else Adaptation's estimate), nothing Priority
+        refused, cost fits what's left. P24 (D250): the money limit is charged; a COUNTER (`counter`) without one is
+        rejected. D785: no rate card, so no floor and no minimum per item.
         With realization on, a proposal the plan has not judged (a fix, a replacement, a relay revision) is judged first
         (_late_judge), and every workflow is placed in a stage with a certainty zone (_place_wf)."""
         remaining, registered, refused, defaults = self.budget - self.spent, [], [], []
         n0 = len(self.rejections)      # P22 (D246): this call's rejections, for "the same rejection twice in a row"
-        covered = {i for x in self.workflows if x["status"] in ("registered", "held", "running", "done")
-                   for i in self._wf_items(x)}
         batch = self._host_judge(self._late_judge(norm(agreed)))      # P82 (D504)
         self.repeat_rows.update({x.get("name") or "?": x for x in batch})      # P52 (D468): the rows a repeated rejection names
         # J2_REALIZATION: register in the plan's run order, each under the id of its place in the plan (W-1 is the first
@@ -11036,18 +10906,14 @@ class J2Run:
             atoms = normalise_checks(w.get("atoms") or self.proposed_atoms.get(name))   # Priority or a ruling may drop them
             no_atom = self._atom_problems({"name": name, "atoms": atoms, "outputs": w.get("outputs"),
                                            "dependencies": w.get("dependencies"), "sections": w.get("sections")}, batch)
-            rc, unknown = price(w)
             dead, dead_why, dead_root = self._refused_in(w, batch[:nth], refused_at)      # P123 (D601)
             own = w.get("sections") if self.doc and isinstance(w.get("sections"), list) else []
             bad_secs = [str(x) for x in own if x not in self.out["sections"]]
             writes = wf_sections(w, self.out["sections"]) if self.doc else []
             no_sec = self.doc and not writes and not w.get("revises")      # a fix that revises nothing names its own
-            parts_of = j2_types.section_parts(self.output) if writes and RATES else {}
-            sec_min = sum(RATES.get(parts_of[x], 0) for x in writes) if len(writes) > 1 and parts_of else 0      # no rate card: no minimum
             real_data = self._real_data_problem(w)      # P126 (D603)
             after_rr = self._after_real_run_problem(w, batch)      # P153 (D630)
             budget_why = f"it costs {c}, over the {remaining} left in the budget" if c > remaining else None      # P123 (D601): the last rule of the reason chain
-            underpriced_why = None      # set by the chain's own last test, when it is reached
             reason = (f"a check or report on the {self.out['label']} is Audit's job, not a workflow"
                       if w.get("kind") == "audit"
                       else (f"it covers done-when item(s) {', '.join(str(self._no_at(i)) for i in clash[id(w)])}, which "
@@ -11067,21 +10933,14 @@ class J2Run:
                       else f"{self.p_refused[name]}, so it can't be registered" if name in self.p_refused
                       else "a counter must state its money limit"      # P24 (D250)
                       if counter and as_int((w.get("envelope") or {}).get("money_limit")) <= 0
-                      else "no rate-card parts, so it has no price" if RATES and rc is None
-                      else f"unknown rate-card parts {unknown}; allowed: {', '.join(RATES)}" if unknown
-                      else (f"its money limit {c} is below its rate-card price {rc} ({' + '.join(map(str, w['parts']))}), "
-                            "the floor") if rc is not None and c < rc      # P24 (D250)
                       else (f"the judge scored it {w['judge']['score']:.2f}, below the {j2_realization.THRESHOLD:.2f} gate"
                             f" (weakest: {w['judge'].get('weakest')}" + (f": {w['judge']['missing'][0]}" if w['judge'].get('missing') else "") + ")"
                             + (self.INPUTS_FIRST if w['judge'].get('weakest') == "inputs" else ""))      # P63 (D481)
                       if (w.get("judge") or {}).get("ready") is False
                       else (f"the judge held it back for its inputs ({self._inputs_first(w)}) and it came back with no new "
                             "dependency" + self.INPUTS_FIRST) if self._inputs_first(w) and not (w.get("judge") or {}).get("ready")      # P63 (D481); P258 (D766): a row the judge now passes is not held back
-                      else (f"it writes {len(writes)} sections ({', '.join(writes)}), so it costs at least {sec_min} "
-                            f"({' + '.join(parts_of[x] for x in writes)}), not {c}") if c < sec_min
-                      else "its cost is 0" if c <= 0
+                      else "it has no price (no money limit, no estimate): give estimated_resources.money" if c <= 0      # D785: no rate card
                       else dead_why if dead      # P123 (D601): after every rule about the row itself, money and scope included
-                      else (underpriced_why := self._underpriced(w, rc, covered)) if RATES      # P123 (D601): kept, for the key below
                       else None) or budget_why
             if reason and dead and reason == dead_why and dead_root not in NOT_EDITABLE:      # P156 (D633): only what it depends on was refused, for a fault an edit settles: held
                 self._hold_dependant(w, name, dead, dead_why, dead_root, nth, refused_at)
@@ -11106,17 +10965,12 @@ class J2Run:
                     (("no_section",), no_sec),
                     (("priority_refused",), name in self.p_refused),
                     (("counter_limit",), counter and as_int((w.get("envelope") or {}).get("money_limit")) <= 0),
-                    (("no_price",), RATES and rc is None),
-                    (("parts",), unknown),
-                    (("floor",), rc is not None and c < rc),
                     (("judge", (w.get("judge") or {}).get("weakest"), self._plan_name(name)),      # P64 (D482): by workflow and weakest check
                      (w.get("judge") or {}).get("ready") is False),
                     (("inputs_first",), self._inputs_first(w) and not (w.get("judge") or {}).get("ready")),      # P63 (D481); P258 (D766)
-                    (("sections_cost",), c < sec_min),
                     (("cost_zero",), c <= 0),
                     (("dependency_refused", dead_root), dead),      # P123 (D601): the rule that refused what it depends on is in the key
-                    (("over_budget",), budget_why and not underpriced_why),      # P123 (D601): the rules above are off, and the rate-card test gave no reason: the budget did
-                    (("underpriced",), RATES))
+                    (("over_budget",), budget_why))      # P123 (D601): the rules above are off: the budget is the last
                 key = next((k for k, on in key_rules if on), ("unkeyed",))
                 if key[0] in ("judge", "inputs_first"):      # P63 (D481), P64 (D482); P64 amended (D483): a resend with no new dependency counts too
                     self._gate_rejected(w, name, key)
@@ -11138,9 +10992,8 @@ class J2Run:
                 if env[k] is None:
                     env[k] = d
                     defaults.append(f"{name}: {k}={d}")
-            if not RATES and as_int((w.get("envelope") or {}).get("money_limit")) <= 0:
+            if as_int((w.get("envelope") or {}).get("money_limit")) <= 0:
                 defaults.append(f"{name}: no money_limit granted, charged the estimate ({c})")
-            covered |= set(self._covers(w))
             wf = {"id": self._next_wf_id(name, plan_ix), "proposal_id": w.get("id"), "name": w.get("name", "workflow"),
                   "covers": [self._no_at(i) for i in self._covers(w)], "fixes": [str(f) for f in w.get("fixes") or []],
                   "covers_text": [((self.goal or {}).get("done_when") or [])[i - 1] for i in self._covers(w)],
@@ -11834,34 +11687,6 @@ class J2Run:
         so after a drop covers [5] still means charter item 5; a dropped item is simply gone."""
         at = self._item_at()
         return sorted({at[as_int(i)] for i in w.get("covers") or [] if as_int(i) in at})
-
-    def _underpriced(self, w, rc, covered):
-        """Cost follows the work (J2.e). None when the price holds, else the exact reason:
-        - every newly covered done-when item costs at least its rate-card minimum (bundling can't make items cheaper);
-        - a fix (it lists findings, or rewrites an existing section) has one 'fix' part per finding: a fix can't be
-          relabelled as a cheaper part type;
-        - a workflow with page_section or form parts (the parts that build done-when sections) must list the items it
-          covers; after the first Audit every workflow must cover an item or fix a finding."""
-        crit = (self.goal or {}).get("done_when") or []
-        covers, fixes, parts = self._covers(w), [str(f) for f in w.get("fixes") or []], [str(p) for p in w.get("parts") or []]
-        target = self._wf(str(w.get("revises") or "").upper())
-        # rewriting a built section (done, or failed its checks) is a fix and needs no finding id; an unbuilt one is new
-        is_fix = bool(fixes) or bool(target and (target["status"] == "done" or target["section"] in self.sections))
-        if not covers and not fixes and not is_fix and (self.audits or {"page_section", "form"} & set(parts)):
-            return ("it covers no done-when item and fixes no Audit finding: list the items it builds in covers, or "
-                    "the findings it fixes in fixes" + (" (page_section and form parts build done-when items, so "
-                                                       "they must say which)" if not self.audits else ""))
-        need_fix = max(1, len(fixes)) if is_fix else 0
-        if parts.count("fix") < need_fix:
-            return (f"a fix is priced as a fix: it needs {need_fix} 'fix' part(s) "
-                    f"({', '.join(fixes) or 'it rewrites ' + str(w.get('revises'))}), but its parts are {parts}")
-        new = [i for i in covers if i not in covered]
-        minimum = sum(item_min(crit[i - 1], self.goal) for i in new) + need_fix * RATES.get("fix", 0)
-        if rc < minimum:
-            each = "; ".join(f"item {i} {item_kind(crit[i - 1], self.goal)} {item_min(crit[i - 1], self.goal)}" for i in new)
-            return (f"it costs {rc}, below the rate-card minimum of {minimum} for the work it covers ({each}"
-                    + (f"; {need_fix} fix {need_fix * RATES.get('fix', 0)}" if need_fix else "") + ")")
-        return None
 
     def _recalc_spent(self):
         """Budget used = money of every workflow currently charged (held work is released, not charged)."""
@@ -13783,8 +13608,8 @@ class J2Run:
 
     def _mock_board_answer_fn(self, fn, entry):
         """Mock mode's Answer (item 3) from a function: read out of the run's own record. Adaptation answers from the
-        proposal it has on the table (self.a_pos), so it can say whether the work is new or a revise priced as a
-        fix while Priority is still pricing it. Anything the run hasn't recorded is "not recorded"."""
+        proposal it has on the table (self.a_pos), so it can say whether the work is new or a revision, and its estimate,
+        while Priority is still judging it. Anything the run hasn't recorded is "not recorded"."""
         text = str((entry or {}).get("question") or "").lower()
         if fn == "adaptation" and re.search(r"new work|fix|revis", text):
             table = self.a_pos or []
@@ -13792,8 +13617,8 @@ class J2Run:
             w = next((x for x in table if str(x.get("revises") or "").upper() == named and named), None) \
                 or next((x for x in table if x.get("revises")), None)
             if w:
-                return {"answer": f"A fix: {w.get('name')} revises {w['revises']}'s section, priced with a 'fix' "
-                                  f"part ({', '.join(w.get('parts') or []) or 'not recorded'})."}
+                return {"answer": f"A fix: {w.get('name')} revises {w['revises']}'s section, estimated at "
+                                  f"{wf_cost(w) or 'not recorded'}."}
             if table:
                 return {"answer": f"New work: {table[0].get('name')} revises nothing and covers "
                                   f"{table[0].get('covers') or 'not recorded'}."}
@@ -13975,7 +13800,6 @@ class J2Run:
         last = self.audits[-1] if self.audits else None
         view = ([{k: r.get(k) for k in ("id", "criterion", "verdict", "note")} for r in last["results"]
                  if r.get("item") in self._wf_items(w) or not r.get("pass")] if last else "no Audit yet")
-        cheapest = RATES.get("fix", min(RATES.values()) if RATES else 1)
         a0 = atoms[0]
         # A document: code checks the obvious case first. A failed heading or text check that passes once its target
         # is read as written in the document means the check's target is wrong, not the build.
@@ -13999,7 +13823,7 @@ class J2Run:
                                    "verdict": "CHECK_WRONG", "atom": a0["id"], "verification": ver})
             return json.dumps({"say": "@Coordination The build is wrong: the section misses what the check asks for.",
                                "verdict": "BUILD_WRONG", "atom": a0["id"],
-                               "affordable": self.budget - self.spent >= cheapest})
+                               "affordable": self.budget - self.spent >= 1})
         r = self.call("adaptation", '{"say": str, "verdict": "CHECK_WRONG"|"BUILD_WRONG", "atom": str (the atom id), '
                       '"verification": [check] (CHECK_WRONG only: the corrected checks, same rules; keep each check\'s '
                       '"item" number), "affordable": bool '
@@ -14149,7 +13973,6 @@ class J2Run:
         forced = self._force_fail(results)
         if waiting := self.__dict__.pop("cond_not_run", None):      # P59 (D477): the folder conditions whose rerun did not run
             mech.setdefault("not_run", {}).update(waiting)
-        self._flag_unpaid(results)
         rubric = self._audit_rubric(r.get("rubric") or [], self.out["rubric"])
         cut_text = [f"{x.get('id')} {n}" for x in results + extras for n in fit_text(x, Finding, "criterion", "note", "needs_requester_fact")] \
             + [f"{x.get('id')} {n}" for x in rubric for n in fit_text(x, RubricResult, "criterion", "note")] \
@@ -14458,34 +14281,6 @@ class J2Run:
         """P126 (D603): the items the latest audit named open for the real data (_real_data_open)."""
         return set((self.audits[-1] if self.audits else {}).get("real_data_open") or [])
 
-    def paid_items(self):
-        """Done-when items some built workflow paid for: its covers, plus the items of the findings it fixed."""
-        crit = (self.goal or {}).get("done_when") or []
-        # a finding's item by its text (an older audit row without one: its number)
-        by_finding = {r["id"]: (crit.index(r["criterion"]) + 1 if r.get("criterion") in crit else
-                                None if r.get("criterion") else r.get("item"))
-                      for a in self.audits for r in a["results"]}
-        return {i for w in self.workflows if w["status"] == "done"
-                for i in self._wf_items(w) + [by_finding.get(f) for f in w.get("fixes") or []] if i}
-
-    def _flag_unpaid(self, results):
-        """Cost follows the work, checked on the page: a done-when item that passes although no workflow paid for it
-        (an agent built it without declaring it) becomes a normal finding, UNPAID. It loops back: a workflow covering
-        it at its rate-card minimum makes it paid."""
-        if not RATES:
-            return
-        paid = self.paid_items()
-        for row in results:
-            if (((self.goal or {}).get("item_checks") or {}).get(row["criterion"]) or {}).get("type") == "real-run":
-                continue      # P54 (D470): no workflow covers an item only a real run decides
-            if row["pass"] and row["item"] not in paid:
-                kind = item_kind(row["criterion"], self.goal)
-                row.update(verdict="UNPAID", **{"pass": False}, severity="medium",
-                           note=f"Built on the page, but no workflow covers item {row['item']}, so nobody paid for it. "
-                                f"Register a workflow that covers it at its rate-card minimum ({kind}, "
-                                f"{RATES.get(kind, 0)}). (Audit's own note: {row.get('note') or 'none'})")
-                self._event("validator", "unpaid", f"item {row['item']} passes but no workflow covers it")
-
     def _audit_rubric(self, rows, rubric):
         """One result per rubric item. Missing, or a PASS without evidence, is BLOCKED_BY_EVIDENCE."""
         by = {str(x.get("id")).upper(): x for x in rows if isinstance(x, dict)}
@@ -14641,7 +14436,7 @@ class J2Run:
                 "mock": llm.MOCK, "cycles": self.cycle, "ai_calls": self.calls,
                 "minutes": round((time.time() - self.started) / 60, 1) if self.started else 0,
                 "budget": {"total": self.budget, "start": BUDGET, "cap": BUDGET_CAP, "raises": self.raises,
-                           "spent": self.spent, "rate_card": bool(RATES), **self._usd_metrics()},      # P26
+                           "spent": self.spent, **self._usd_metrics()},      # P26; D785: no rate card
                 "site_versions": len(self.sites), "site_bytes": len(self.sites[-1].encode("utf-8")) if self.sites else 0,
                 "agents": agents,
                 "negotiation": {"proposals": sum(1 for m in self.chat if m["who"] == "adaptation" and m.get("proposal")),
@@ -14906,8 +14701,7 @@ class J2Run:
                "## Measured (counted by code)",
                f"- {m['ai_calls']} AI calls, {m['cycles']} cycles, {m['minutes']} min, model {m['model'] or 'mock'}",
                f"- Budget {m['budget']['spent']}/{m['budget']['total']} (started {m['budget']['start']}, "
-               f"{raises_words(m['budget']['raises'])}, cap {m['budget']['cap']}; rate card "
-               f"{'on' if m['budget']['rate_card'] else 'off'}), {m['site_versions']} site versions, final site "
+               f"{raises_words(m['budget']['raises'])}, cap {m['budget']['cap']}), {m['site_versions']} site versions, final site "
                f"{m['site_bytes'] / 1000:.0f} KB",
                f"- Negotiation: {n['proposals']} proposals, {n['grants']} GRANT / {n['counters']} COUNTER / "
                f"{n['refuses']} REFUSE ({n['refuses_converted_by_code']} converted by code), {n['parks']} parked",

@@ -242,7 +242,7 @@ ok(all(os.path.exists(os.path.join(run.dir, f)) for f in ("realization.json", "r
    and not os.path.exists(os.path.join(run.dir, "decisions.md")), "realization.json and realization.md are written, "
    "no decisions.md")
 ok([r["name"] for r in s["proposal_brief"]] == ["Plan"] + [f"Build item {i}" for i in range(1, len(run.goal["done_when"]) + 1)]
-   and any("REALIZATION PLAN (judged before any build" in p and "there is no rate card" in p for p in prompts),
+   and any("REALIZATION PLAN (judged before any build" in p and "workflow's budget yourself in estimated_resources.money" in p for p in prompts),
    "Adaptation's task carries every planned workflow in run order, and says it estimates each budget itself")
 plan_wf = next(w for w in run._all_wfs() if w["name"] == "Plan")
 ok(plan_wf["id"] == "W-1" and plan_wf["status"] == "done" and plan_wf["cost"] == 5 and not plan_wf["covers"]
@@ -250,7 +250,7 @@ ok(plan_wf["id"] == "W-1" and plan_wf["status"] == "done" and plan_wf["cost"] ==
    and all(a["status"] == "passed" for a in plan_wf["atoms"]),
    "the planning workflow is a funded J2 workflow, W-1, costs Adaptation's estimate, and writes the file it named "
    "with its checks passing")
-ok(j2.RATES == {}, "a realization run has no rate card")
+ok(not hasattr(j2, "RATES") and not hasattr(j2, "load_rates"), "no run has a rate card (D785)")
 ok(plan_wf.get("stage") == "product" and all(w.get("stage") == "build" for w in run._all_wfs() if w["name"].startswith("Build item")),
    "each workflow records its plan stage when registered")
 ok(any(r_["check"] == "artifacts/plan.md exists." and r_["pass"] for a in plan_wf["atoms"] for r_ in a.get("results") or []),
@@ -425,7 +425,7 @@ ok(rd._atom_problems(pw) == [], "a planning doc with a heading in facts-present 
 rn = j2.J2Run()
 rn.set_output("website")
 rn.realization = True
-base = {"goal_gap": "x", "outputs": ["index.html"], "completion_check": "x", "parts": ["page_section"],
+base = {"goal_gap": "x", "outputs": ["index.html"], "completion_check": "x",
         "envelope": {"money_limit": 10}}
 _, refused, _ = rn._register([{**base, "name": n, "kind": "build"} for n in ("check-links", "final-review", "report")]
                              + [{**base, "name": "build-check", "kind": "audit"}])

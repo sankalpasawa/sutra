@@ -13,7 +13,7 @@ PROFILE = "PROFILE.md describes the real data the real run read."
 def _profile_row(real, **over):
     """A document built from the real run's output: it needs the real data, and says it is built after the real run."""
     p = {**sort_proposals(real)[0], "name": "Write PROFILE.md", "outputs": ["PROFILE.md"], "covers": [3], "dependencies": ["W-2"],
-         "needs_real_data": True, "after_real_run": True, "real_run": None, "parts": ["agent_file"]}
+         "needs_real_data": True, "after_real_run": True, "real_run": None, "estimated_resources": {"money": 10}}
     p["atoms"] = [{**p["atoms"][0], "goal": "write PROFILE.md",
                    "expected_output": [{"text": "PROFILE.md exists", "kind": "file", "target": "PROFILE.md"}],
                    "verification": [{"text": "PROFILE.md exists", "type": "file-exists", "target": "PROFILE.md", "expect": True}]}]

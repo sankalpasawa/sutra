@@ -368,7 +368,7 @@ you say why in `approach`.
   Requester will show: an Audit check, a screenshot finding, or the Requester's answer to a question Identity
   asks after the build), `fails_if` (the result that would prove the hypothesis wrong) and `limit` (at most
   what it may cost). A probe is real work on the site, kept to the minimum that tests the hypothesis.
-- `stabilize` workflow: `parts: ["fix"]`, `revises` the broken section, `fixes` the finding ids, no `covers`
+- `stabilize` workflow: `revises` the broken section, `fixes` the finding ids, no `covers`
   of items not built before.
 
 ### The dial moves between cycles

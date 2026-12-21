@@ -189,7 +189,7 @@ def test_registration_refuses_a_real_data_build_and_registers_the_real_run_that_
 # ---- a revision of the program that carries the real run needs no real run of its own ----------------------------------------------
 def revision(script, **over):
     """A fix of the program: it revises W-1, covers nothing of its own and says the goal still needs the real data."""
-    return {**script, "name": "Fix sort_files.py", "revises": "W-1", "parts": ["fix"], "covers": [], "real_run": None, "needs_real_data": True, **over}
+    return {**script, "name": "Fix sort_files.py", "revises": "W-1", "estimated_resources": {"money": 8}, "covers": [], "real_run": None, "needs_real_data": True, **over}
 
 
 def test_a_revision_of_a_workflow_that_has_a_real_run_is_not_asked_for_a_second_one(sort_run):

@@ -176,7 +176,7 @@ def test_the_hold_reads_the_atoms_not_d598s_list(folder_run, started):
 def register_revision(folder_run, run, over="W-2"):
     p = folder_run.check(run, name=f"Revise {over}", fixes=(), checks=(2,))
     p.pop("real_run")
-    p.update(revises=over, parts=["fix"], covers=[])
+    p.update(revises=over, estimated_resources={"money": 8}, covers=[])
     reg, refused, _ = run._register([p])
     assert not refused and len(reg) == 1, refused
     return reg[0]

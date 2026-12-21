@@ -8,13 +8,12 @@ from pathlib import Path
 from test_engine_patches import fresh_j2
 
 
-def test_a_stage_is_priced_on_its_own_types_card(tmp_path, monkeypatch):
+def test_a_stage_costs_only_a_send_deeds_fixed_price(tmp_path):      # D785: no rate card, so no type has a card of its own
     with fresh_j2(tmp_path / "j2", J2_TYPES_DIR=tmp_path / "types") as j2:
-        cards = {"rates_agent": {"agent_file": 5}, "rates_prd": {"doc_section": 100, "requirements_section": 100}}
-        monkeypatch.setattr(j2, "_rate_card", lambda key: cards.get(key, {}))
         run = j2.J2Run(run_dir=tmp_path / "runs" / "j2-20261216-120000-7f3a")
-        assert j2.output_def("documents")["rates"] == "rates_agent"
-        assert run._stage_cost("documents") == 10      # its essentials, agent_file x2, on its own card: not the PRD card's 100
+        assert "rates" not in j2.output_def("documents")
+        assert run._stage_cost("documents") == 0      # the product's workflows are priced by Adaptation's estimates, later
+        assert run._stage_cost("send_email") == j2.RATES_DEED()["send_email"] == 5      # rates.json "rates_deed"
 
 
 def test_a_documents_facts_are_checked_too(tmp_path):
