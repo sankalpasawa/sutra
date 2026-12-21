@@ -355,7 +355,7 @@ _GENERIC = {}               # id of a generic.json entry -> (the entry, its Gene
 
 def document_model(artifact):
     """The whole-document model when the artifact's generic.json has a document-level template, else None."""
-    return AM.doc_model(artifact) if j2_types.document(artifact) is not None else None
+    return AM.doc_model(artifact) if j2_types.preset_document(artifact) is not None else None
 
 
 def generic_model(artifact, section):
@@ -370,7 +370,7 @@ def document_render(artifact):
     file = j2_types.info(artifact)["file"] if artifact in j2_types.names() else f"{artifact}.md"
     return {"format": "markdown", "file": file, "title": f"# {model.template()}" if model else "",
             "sections": [{"heading": f"## {t['section']}", "template": t["name"], "fields": [f["name"] for f in t["fields"]]}
-                         for t in j2_types.template(artifact)],
+                         for t in j2_types.preset(artifact)],
             "from": "j2_artifact_models.render_section(kind, section, data), one section after the other, in this order"}
 
 
@@ -378,7 +378,7 @@ def generic(artifact, section):
     """The GenericTemplate of one section, read from its artifact's generic.json (None when there is none). The section
     "Document" is the whole document's template (agent-views/1), its objects taken from the sections."""
     artifact = str(artifact or "")
-    entry = j2_types.document(artifact) if section == DOCUMENT else j2_types.section_template(artifact, section)
+    entry = j2_types.preset_document(artifact) if section == DOCUMENT else j2_types.preset_section(artifact, section)
     if entry is None:
         return None
     hit = _GENERIC.get(id(entry))
@@ -395,7 +395,7 @@ def generic(artifact, section):
 
 def generic_sections(artifact):
     """Every generic section of an artifact, the Document last when its file has one."""
-    return list(j2_types.sections(artifact)) + ([DOCUMENT] if j2_types.document(artifact) is not None else [])
+    return list(j2_types.preset_sections(artifact)) + ([DOCUMENT] if j2_types.preset_document(artifact) is not None else [])
 
 
 # ---------------------------------------------------------------- the check: every generic.json is valid and builds
@@ -500,7 +500,7 @@ def _target_problem(artifact, rule):
     other = artifact if where == "this" else where
     if other not in artifacts():
         return f"target {rule.get('target')!r}: {where!r} is not this or an artifact with a template"
-    for sec in j2_types.sections(other):
+    for sec in j2_types.preset_sections(other):
         try:
             g = generic(other, sec)
         except Exception:      # a section that doesn't check is named under its own entry
@@ -1688,7 +1688,7 @@ def _decision_template(rid, k, d):
 def _repeats(k):
     """True for a type whose template has one section template, filled once per workflow (no whole-artifact one)."""
     try:
-        return len(j2_types.sections(k)) == 1 and j2_types.document(k) is None
+        return len(j2_types.preset_sections(k)) == 1 and j2_types.preset_document(k) is None
     except (OSError, ValueError, KeyError):
         return False
 
@@ -1715,7 +1715,7 @@ def run_artifacts(run_dir):
         file = str(t.get("file") or "")
         if not (files if folder else file and "*" not in file and os.path.isfile(os.path.join(run_dir, file))):
             continue
-        known = k in artifacts()
+        known = k in artifacts() and (k in j2_types.HOST or (k == j2_types.LEGACY_PAGE and j2_types.legacy_page(run_dir)))      # D785: never a declared name
         secs, seen = [], {}
         for d in decs:
             if d.get("artifact") != k or d.get("kind") == "run-template":

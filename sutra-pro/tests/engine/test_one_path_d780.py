@@ -62,6 +62,24 @@ def test_every_brief_builds_on_the_one_path(j2one, tmp_path, monkeypatch, kind):
 
 
 
+def test_a_run_that_declares_website_builds_its_folder_like_any_other_name(j2one, tmp_path, monkeypatch):
+    """D785: "website" is a name a run may declare, not a page: its files go in its folder website/, no site/index.html is written, its
+    audits are read with the one path's verdict, and the preset templates/website (the library's) gives it no sections."""
+    run = _run(j2one, tmp_path, monkeypatch, BRIEFS["page"], 7, ("website", "Website"))
+    assert run.output == "website" and run.folder and not run.doc
+    assert os.path.isdir(os.path.join(run.dir, "website")) and os.listdir(os.path.join(run.dir, "website"))
+    assert not os.path.exists(os.path.join(run.dir, "site", "index.html"))
+    assert not j2one.is_page("website", run.dir) and j2one.saved_page(run.dir, "website") is None
+    assert run.audits and all(a.get("form") == "folder" and not j2one.page_audit(a) for a in run.audits)
+    assert j2one.j2_types.sections("website") == () and j2one.j2_types.id_prefixes("website") == {}
+    assert j2one.j2_types.preset_sections("website"), "the library still reads its preset"
+    assert run.outcome and run.outcome.startswith("Done"), run.outcome
+    j2one.j2_types.forget("website")      # the same run read in another process: still its folder, not a page
+    assert j2one.j2_types.info("website")["file"] == "website/*"
+    rec = j2one.j2_types.recorded(run.dir)["website"]
+    assert rec["file"] == "website/*" and rec["form"] == "folder"
+
+
 def test_no_code_path_opens_a_registry_file(tmp_path, monkeypatch):
     """Planted: from the engine's import on, any open of a file named types.json or types.local.json raises, a bogus one sits in the type
     store's folder, and a whole run still reaches Done: nothing reads a registry. (On the engine before D780 the import itself fails.)"""

@@ -29,6 +29,7 @@ LOCAL_LIBRARY_DIR = os.path.join(_STORE, "templates") if _STORE else os.path.joi
 LOCAL_LIBRARY_REL = "library/types"
 FORM = "folder"      # the one path's name, where a record still asks for a form
 LEGACY_PAGE = "website"      # history only: what runs saved before D780 built as a page (a run that declares the name gets the one path)
+LEGACY_SITE = re.compile(r"(index|v\d+)\.html")      # D785: what such a run kept in its site/ folder (legacy_page); no new run writes one
 
 # The one path. Its prompt files are Sutra's own (templates/generic/*, D785: the agent form's files, made neutral); {lower}, {label},
 # {name}, {runner} and {practice} are filled per run.
@@ -175,12 +176,22 @@ def _find(name):
         wf = {"template": "doc-sections", "refs": f"^{re.escape(str(h.get('file') or name))}(#|$)"} if doc else \
             {k: v.replace("{name}", name) for k, v in GENERIC["workflow"].items()}
         return {**_entry(name, h.get("label")), "workflow": wf, **h, "form": "document" if doc else FORM}
-    if name == LEGACY_PAGE:      # history only: the website runs saved before D780 built site/index.html, a page
-        return _entry(name, "Website", extra={"form": "page", "file": "site/index.html", "noun": "site",
-                                              "workflow": {"template": "site-parts", "refs": "\\.html?(#|$)"}})
     if NAME_RE.match(str(name or "")):
         return _entry(name)
     raise ValueError(f"{name!r}: a deliverable's name is lower case letters, digits and _ (2 to 41 characters)")
+
+
+def legacy_page(d):
+    """History only (D785): True for a run folder saved before D780 that built a page: its site/ folder holds index.html or a page version
+    (v<n>.html). That saved mark, never the name, makes a run a page: a run that declares "website" builds its folder like any other."""
+    site = os.path.join(str(d), "site") if d else ""
+    return bool(site) and os.path.isdir(site) and any(LEGACY_SITE.fullmatch(f) for f in os.listdir(site))
+
+
+def _legacy_page_entry():
+    """The entry a page run saved before D780 opens with (recorded): its page is site/index.html."""
+    return _entry(LEGACY_PAGE, "Website", extra={"form": "page", "file": "site/index.html", "noun": "site",
+                                                 "workflow": {"template": "site-parts", "refs": "\\.html?(#|$)"}})
 
 
 def pinnable():
@@ -375,9 +386,9 @@ def recorded(d, path=None):
             continue
         a, n = arts.get(k) or {}, new.get(k) or {}
         label = str(a.get("name") or (n.get("label") if isinstance(n, dict) else "") or k.replace("_", " ").capitalize())
-        out[k] = {**_find(k), "recorded": True} if k == LEGACY_PAGE else {**_entry(k, label), "file": f"{k}/*", "recorded": True}
-    if LEGACY_PAGE not in known and LEGACY_PAGE not in out and os.path.isfile(os.path.join(d, "site", "index.html")):
-        out[LEGACY_PAGE] = {**_find(LEGACY_PAGE), "recorded": True}      # a page run saved before D780: its page is site/index.html
+        out[k] = {**_entry(k, label), "file": f"{k}/*", "recorded": True}
+    if legacy_page(d):      # a page run saved before D780 (its saved site/, never its name): its page is site/index.html
+        out[LEGACY_PAGE] = {**_legacy_page_entry(), "recorded": True}
     return out
 
 
@@ -460,8 +471,31 @@ def template_file(name):
     return _TEMPLATES[key]
 
 
-def template(name):
+def preset(name):
+    """A preset's section templates (templates/<name>/generic.json, the local library's, or a host output's own), as the template library
+    reads them by name."""
     return tuple(t for t in template_file(name) if t.get("section") != DOCUMENT)
+
+
+preset.cache_clear = _TEMPLATES.clear
+
+
+def preset_section(name, section):
+    return next((t for t in preset(name) if t.get("section") == section), None)
+
+
+def preset_document(name):
+    return next((t for t in template_file(name) if t.get("section") == DOCUMENT), None)
+
+
+def preset_sections(name):
+    return tuple(t["section"] for t in preset(name))
+
+
+def template(name):
+    """D785: the section templates a run's output is written by: only a host output brings them. A deliverable a run declares has none,
+    whatever its name (a preset of the same name, templates/website, is the library's, never the run's)."""
+    return preset(name) if str(name or "") in HOST else ()
 
 
 template.cache_clear = _TEMPLATES.clear
@@ -472,7 +506,7 @@ def section_template(name, section):
 
 
 def document(name):
-    return next((t for t in template_file(name) if t.get("section") == DOCUMENT), None)
+    return preset_document(name) if str(name or "") in HOST else None
 
 
 def asks_assumptions(name, path=None):
@@ -506,7 +540,7 @@ def template_artifact(name, path=None):
 
 
 def sections(name):
-    """The run's deliverable has no sections (a document is a file of its folder); a preset's are its template's."""
+    """A host output's sections, from its template; a run's deliverable has none (a document is a file of its folder), whatever its name."""
     return tuple(t["section"] for t in template(name))
 
 

@@ -302,7 +302,7 @@ def code_text(d, deck, section=None):
     if section is None:
         p = os.path.join(d, "site", "index.html")
         from . import j2_types
-        page = is_page_node(deck) or deck == f"work:{j2_types.LEGACY_PAGE}"      # D780: a run saved before the one path keeps its page deck
+        page = is_page_node(deck) or (deck == f"work:{j2_types.LEGACY_PAGE}" and j2_types.legacy_page(d))      # D780: a run saved before the one path keeps its page deck (D785: by its saved page, not the name)
         return open(p, encoding="utf-8").read() if page and os.path.isfile(p) else None
     m = j2_map.build(d)
     src = sections_of(d, [n for n in m["nodes"] if n["id"] == deck]).get(deck)
@@ -839,8 +839,8 @@ def _deliverable_extras(d):
 def _template_of(d, name):
     """The template that made a type's output, relative to this folder: the type's own template file, else its form's builder text."""
     from . import j2_types
-    p = j2_types.template_path(name)
-    if os.path.isfile(p):
+    p = j2_types.template_path(name) if name in j2_types.HOST else ""      # D785: only a host output has a template; a preset of the same name is the library's
+    if p and os.path.isfile(p):
         return os.path.relpath(p, HERE)
     e = next((t for t in load_types(d)["types"] if t["name"] == name), {})
     b = (j2_types.forms().get(e.get("form")) or {}).get("builder") or ""

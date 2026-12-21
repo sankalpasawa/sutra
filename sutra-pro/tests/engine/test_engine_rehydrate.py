@@ -404,12 +404,22 @@ def test_a_run_that_chose_no_type_is_refused_as_having_no_page_and_no_chain(j2, 
     assert refused(new_run(), source) == "the earlier run's output is neither a folder nor a host output, so it can't be continued"
 
 
-def test_a_run_saved_as_a_website_continues_as_a_page(j2, source, new_run):
-    """D780: no type data lists a page any more; a run saved as a website before D780 (its header names LEGACY_OUTPUT) still continues as a page."""
-    assert j2.is_page(j2.LEGACY_OUTPUT) and not any(j2.is_page(n) for n in j2.j2_types.names())
+def test_a_run_saved_as_a_website_continues_as_a_page_only_by_its_saved_page(j2, source, new_run):
+    """D780: no type data lists a page any more; a run saved as a website before D780 still continues as a page. D785: what marks it is
+    the page it saved (site/index.html), never the name: a run whose header only names the website is a folder run like any other."""
+    assert not j2.is_page(j2.LEGACY_OUTPUT) and not any(j2.is_page(n, str(source)) for n in j2.j2_types.names())
     rows = (source / "chat.jsonl").read_text(encoding="utf-8").splitlines()
     rows[0] = json.dumps({**json.loads(rows[0]), "output": j2.LEGACY_OUTPUT})
     (source / "chat.jsonl").write_text("\n".join(rows) + "\n", encoding="utf-8")
+    summary = json.loads((source / "summary.json").read_text(encoding="utf-8"))      # as a run that declared the name records it
+    (source / "summary.json").write_text(json.dumps({**summary, "output_type": j2.LEGACY_OUTPUT}), encoding="utf-8")
+    assert not j2.is_page(j2.LEGACY_OUTPUT, str(source)), "the name alone is no page"
+    follow = new_run()
+    follow.rehydrate(source)
+    assert follow.output == j2.LEGACY_OUTPUT and follow.doc is False and follow.folder
+    (source / "site").mkdir(exist_ok=True)
+    (source / "site" / "index.html").write_text("<!doctype html><html><body><h1>Brew Lab</h1></body></html>", encoding="utf-8")
+    assert j2.is_page(j2.LEGACY_OUTPUT, str(source)) and j2.saved_page(str(source), None) == j2.LEGACY_OUTPUT
     follow = new_run()
     follow.rehydrate(source)
     assert follow.output == j2.LEGACY_OUTPUT and follow.doc is False

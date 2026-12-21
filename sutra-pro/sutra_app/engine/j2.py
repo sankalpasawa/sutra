@@ -3578,10 +3578,16 @@ def blocked_calls(log):
     return [{k: str(r.get(k) or "")[:300] for k in ("host", "method", "path")} for r in rows if isinstance(r, dict)]
 
 
-def is_page(kind):
-    """D780: no run builds a page form any more; True only for a run saved before D780 that built the website (LEGACY_OUTPUT), so its
-    saved pages still open as pages."""
-    return kind == LEGACY_OUTPUT
+def is_page(kind, d=None):
+    """History only: True for a run saved before D780 that built the website, so its saved pages still open as pages. D785: the mark is
+    the run folder's saved page (j2_types.legacy_page), never the name: a new run may declare "website" and builds a folder."""
+    return kind == LEGACY_OUTPUT and j2_types.legacy_page(d)
+
+
+def page_audit(audit):
+    """History only (D785): an audit a page run saved before D780, read with the page's verdict (design rubric, render check). Every
+    audit a run writes now names its form; one with none that is the website's (or names no output, from before output types) is a page's."""
+    return "form" not in audit and audit.get("output", LEGACY_OUTPUT) == LEGACY_OUTPUT
 
 
 @lru_cache(maxsize=None)
@@ -3740,7 +3746,7 @@ def workable(audit, machine=True):      # P59 (D477): machine=False leaves out w
     out = [f"done-when item {num(r)}: {r['criterion']} ({n['status']})" if (n := not_run(audit, r)) else      # P59 (D477): the status, no verdict
            f"done-when item {num(r)} ({r['id']} {r['verdict']}): {r['criterion']}" for r in audit["results"]
            if not r["pass"] and r["criterion"] not in ok and keep(r)]
-    if not is_page(audit.get("output", LEGACY_OUTPUT)):
+    if not page_audit(audit):
         # A document: Audit accepts (every item and document rubric item passes) and every necessary condition is met.
         return (out + [f"rubric {r['id']} ({r['verdict']}): {r['criterion']}" for r in audit.get("rubric", [])      # P231 (D734)
                        if not r["pass"] and r["id"] not in ok]      # D780: what the Requester finished with is accepted here too
@@ -4051,14 +4057,9 @@ def saved_snapshot_dir(d, name, since=0):
 
 
 def saved_page(d, out):
-    """A saved run's page type: its output's, else one its planner chose or its stages name (summary.json, stage files);
-    a run from before deliverables.json that built a page (site/v*.html): a website."""
-    chose = (_read(d, "deliverables.json", {}) or {}).get("deliverables") or []
-    stages = [m.group(1) for f in sorted(os.listdir(d)) for m in [re.fullmatch(r"stage-(\w+)\.json", f)] if m] + \
-        list(((_read(d, "summary.json", {}) or {}).get("design_documents") or {}).get("stages") or [])
-    site = os.path.join(d, "site")
-    built = os.path.isdir(site) and any(re.fullmatch(r"v\d+\.html", f) for f in os.listdir(site))
-    return run_page([out, *chose, *stages]) or (LEGACY_OUTPUT if built and not chose else None)
+    """A saved run's page type: the website when the run was saved before D780 with a page (j2_types.legacy_page: its site/ holds the
+    page), else None. D785: read from what the run saved, never from a name it declared."""
+    return LEGACY_OUTPUT if j2_types.legacy_page(d) else None
 
 
 def saved_output(d):
@@ -4080,9 +4081,10 @@ def atom_section_body(d, wfs, atom_id):
     return next((x["body"] for src in sources for k, x in src.items() if k == w.get("section") and x.get("body")), None)
 
 
-def run_page(kinds):
-    """The page type among a run's types (its output, then its stages), or None: what the views call the site."""
-    return next((k for k in kinds if k and is_page(k)), None)
+def run_page(kinds, d=None):
+    """The page type among a run's types (its output, then its stages), or None: what the views call the site. History only: a page is a
+    run folder d saved with one before D780 (is_page)."""
+    return next((k for k in kinds if k and is_page(k, d)), None)
 
 
 def output_info(out, run_dir, audits, docset=None, page=None):
@@ -4259,7 +4261,7 @@ class J2Run:
     def _apply_output(self, out):
         """Switch what is built (set_output before the first message; a design-document run at each stage)."""
         self.output = output_type(out)
-        if self.output and self.output not in j2_types.names() and self.output != LEGACY_OUTPUT:      # D780: a run resumed in another process
+        if self.output and self.output not in j2_types.names():      # D780: a run resumed in another process (D785: "website" too)
             plan = ((_read(self.dir, "deliverables.json", {}) or {}).get("plan") or {}) if getattr(self, "dir", None) else {}
             spec = next((d.get("new") for d in plan.get("deliverables") or [] if isinstance(d, dict) and d.get("type") == self.output
                          and isinstance(d.get("new"), dict)), None)
@@ -4385,7 +4387,7 @@ class J2Run:
                 "workable": workable(self.audits[-1]) if self.audits else None,
                 "memory": self.memory, "lessons": load_lessons() if self.memory else [],
                 "lessons_used": self.lessons_used, "lessons_saved": [x["id"] for x in self.lessons_saved],
-                **output_info(self.output, self.dir, self.audits, None, run_page([self.output, *self.stages]))}
+                **output_info(self.output, self.dir, self.audits, None, run_page([self.output, *self.stages], self.dir))}
 
     def studio_view(self):
         """studio/1 (j2_studio.build) from the whole run, not the poll's slice of the chat."""
@@ -6213,7 +6215,7 @@ class J2Run:
 
     def _page_word(self):
         """The run's page type by its label, lower case ("website"); None when the run builds no page."""
-        k = run_page([self.output, *self.stages])
+        k = run_page([self.output, *self.stages], self.dir)
         return j2_types.info(k)["label"].lower() if k else None
 
     def _page_ready(self):
@@ -13907,7 +13909,8 @@ class J2Run:
                for n in fit_text(d, AssumptionDifference, "fact", "assumed", "built")]      # P119 (D599, D622)
         if cut_text:
             self._event("audit", "item_capped", f"text cut to the library's limit: {', '.join(cut_text)}")
-        audit = {"cycle": self.cycle, "version": len(self.sites), "results": results, "extra_issues": extras,
+        audit = {"cycle": self.cycle, "version": len(self.sites), "form": "document" if self.doc else j2_types.FORM,      # D785: not a page's (page_audit)
+                 "results": results, "extra_issues": extras,
                  "rubric": rubric, "mechanical": mech, "screenshot": os.path.relpath(shot, self.dir) if shot else None,
                  "all_pass": bool(results) and all(x.get("pass") for x in results + rubric)
                  and not any(blocks(c) for c in extra.get("conditions") or []), **extra}

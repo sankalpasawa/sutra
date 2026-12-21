@@ -236,7 +236,7 @@ def check_source(src_dir, *, resume=False) -> dict:
     single = None
     j2, _ = _types()
     kind = j2.saved_output(str(src))
-    if not j2.is_page(kind):                # a page, or (R2.1) an output that never builds stages: project work, an app's folder
+    if not j2.is_page(kind, str(src)):      # a page (D785: saved as one before D780), or (R2.1) an output that never builds stages: project work, an app's folder
         if not _continuable(kind, src):
             raise RehydrateRefused("the earlier run's output is neither a folder nor a host output, so it can't be continued")
         single = kind

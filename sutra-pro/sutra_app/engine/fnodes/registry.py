@@ -197,17 +197,11 @@ def _blocks(c: Mapping) -> bool:
     return not c["met"] and c.get("severity") != "warn"
 
 
-def _is_page(kind) -> bool:
-    """j2.py `is_page`: D780, only a run saved as a website before the one path (history). J2 is
+def _page_audit(audit) -> bool:
+    """j2.py `page_audit`: D785, only an audit a page run saved before D780 (history; never a name a run declared). J2 is
     imported when a verdict is asked for, not when this module loads, so the J2 environment is the one the process set."""
     from sutra_app.engine import j2
-    return j2.is_page(kind)
-
-
-def _legacy_output() -> str:
-    """j2.py `LEGACY_OUTPUT`: what an audit saved before output types means by its missing `output` (J2's own word, not ours)."""
-    from sutra_app.engine import j2
-    return j2.LEGACY_OUTPUT
+    return j2.page_audit(audit)
 
 
 def workable_problems(audit: Optional[Mapping]) -> list[str]:
@@ -222,7 +216,7 @@ def workable_problems(audit: Optional[Mapping]) -> list[str]:
     out = [f"done-when item {num(r)}: {r['criterion']} ({status(r)})" if status(r) else
            f"done-when item {num(r)} ({r['id']} {r['verdict']}): {r['criterion']}" for r in audit["results"]
            if not r["pass"] and r["criterion"] not in ok]
-    if not _is_page(audit.get("output", _legacy_output())):
+    if not _page_audit(audit):
         return (out + [f"rubric {r['id']} ({r['verdict']}): {r['criterion']}" for r in audit.get("rubric", [])      # D734: j2's words
                        if not r["pass"] and r["id"] not in ok]      # D780: as j2's `workable`, what the Requester accepted no longer stops it
                 + [cond(c) for c in audit.get("conditions") or [] if _blocks(c) and c["id"] not in ok])

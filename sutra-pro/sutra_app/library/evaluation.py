@@ -190,6 +190,7 @@ class ResultEvaluation(Evaluation):
     # open items, no fix is written from made-up data again (D603, P126); absent from an audit that names none
     real_data_open: Annotated[list[Annotated[str, StringConstraints(min_length=1, max_length=600)]], Field(max_length=200)] | None = None
     output: ArtifactName | None = None                                         # set for a document's audit (a name by shape)
+    form: ArtifactName | None = None                                           # the audited output's form (D785, a name by shape); absent: before D785
     read: Evidence | None = None                                               # what Audit says it read (a document)
     lld: LldComparison | None = None
     assumption_differences: Annotated[list[AssumptionDifference], Field(max_length=100)] | None = None      # a document's audit, when the plan listed assumptions (P61, D479)
