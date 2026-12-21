@@ -32,6 +32,21 @@ test("the card alone (no context) is unchanged, and a task id that is not one ne
   assert.doesNotMatch(ChatView.card(bad, {retry: true}), /retry-task|<img/);
 });
 
+test("a crashed or stopped run's card is calm and offers Continue where we left off (D788)", () => {
+  const crashed = ChatView.card(doneMsg({outcome: "Crashed: CallCancelledError: boom"}).card);
+  assert.match(crashed, /data-tone="warn"/);
+  assert.doesNotMatch(crashed, /oops|ran into a problem|CallCancelledError/);
+  assert.match(crashed, /<h2>Your Web team was interrupted<\/h2>/);
+  assert.match(crashed, /Everything done so far is saved\./);
+  assert.match(crashed, /<button type="button" class="lbtn" data-act="continue-task" data-task="tsk_b7c8d9e0f1a2">Continue where we left off<\/button>/);
+  const stopped = ChatView.card(doneMsg({status: "stopped", outcome: "Stopped: stopped on request"}).card);
+  assert.match(stopped, /data-act="continue-task"/);
+  assert.match(stopped, /Stopped: stopped on request/);
+  for (const status of ["done", "done_with_open_items", "cancelled"]) assert.doesNotMatch(ChatView.card(doneMsg({status}).card), /continue-task/);
+  assert.doesNotMatch(ChatView.card(doneMsg({task_id: "nope"}).card), /continue-task/);
+  assert.doesNotMatch(ChatView.card(doneMsg({project_id: "prj_0123456789ab"}).card), /continue-task/);      // a project's step goes on through its project
+});
+
 test("other cards ignore the offer", () => {
   const task = {id: 42, session_id: "cs_org", role: "agent", who: "sutra", kind: "card", text: "", state: "ok", at: "2026-11-04T10:00:00Z",
     card: {type: "task", task_id: TASK, dept_id: "web", dept_name: "Web", title: "Landing page", status: "running"}};

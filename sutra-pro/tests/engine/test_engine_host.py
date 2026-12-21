@@ -701,6 +701,28 @@ def test_seed_from_a_finished_run_of_the_department_is_rehydrated_and_the_messag
     assert not (old / "upstream").exists() and (old / "events.jsonl").read_text().count('"run.started"') == 1, "the old folder is never written again"
 
 
+def test_a_follow_up_on_a_stopped_run_continues_it_and_steps_back_past_runs_with_no_work(j2, make_run_dir):      # D787
+    old = finished_run(make_run_dir, "j2-20261104-100004-7f3b")
+    summary = json.loads((old / "summary.json").read_text())
+    (old / "summary.json").write_text(json.dumps({**summary, "status": "stopped", "outcome": "Stopped: stopped on request"}))
+    seed = old.name
+    for name, charter in (("j2-20261104-103000-bbbb", False), ("j2-20261104-104000-dddd", True)):
+        empty = old.parent / name             # stopped at its first question (no charter), then stopped while planning (no workflows)
+        empty.mkdir()
+        (empty / "summary.json").write_text(json.dumps({"status": "stopped", "outcome": "Stopped: stopped on request"}))
+        (empty / "task.json").write_text(json.dumps({"seed_from": seed}))
+        if charter:
+            (empty / "goal.json").write_text((old / "goal.json").read_text())
+        seed = name
+    new = make_run_dir(run_id="j2-20261104-110000-cccc", user_text="Add a section for visiting hours", settings=QUIET,
+                       seed_from=seed)
+    assert Running(new, "--mock").wait() == 0
+    assert events(new)[0]["seed"] == "rehydrated"
+    assert chat(new)[len(chat(old))]["text"].startswith(f"Continuing from run {old.name}: the team keeps its charter")
+    assert [t["data"] for t in trace(new, "seed.walked")] == [{"seed_from": seed, "continues": old.name}]
+    assert (new / "site" / "v1.html").is_file() and not (old / "upstream").exists()
+
+
 def test_a_refused_seed_starts_fresh_with_the_old_files_as_upstream(j2, make_run_dir, data_dir):
     old = data_dir / "departments" / "web" / "runs" / "j2-20261104-090000-2222"
     (old / "site").mkdir(parents=True)

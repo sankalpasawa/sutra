@@ -151,8 +151,11 @@ def test_the_narrowed_grant_is_a_copy_and_the_engines_own_is_untouched(folders):
 def test_the_words_of_the_grant_line_are_true_for_each_case_and_no_shell_level_exists_in_the_code():
     from sutra_app.orchestrator import builder_rights
     assert not hasattr(builder_rights, "SHELL_LEVELS") and not hasattr(builder_rights, "owner_words") and not hasattr(NodeRights(), "shell")
-    assert node_tools.words(NARROWEST) == "own folder; shell and web sandboxed"      # D649
-    assert node_tools.words(NodeRights((0, 1, 4), "none")) == "own folder; shell and web sandboxed"
+    assert node_tools.words(NARROWEST, ready=True, windows=False) == "own folder; shell and web sandboxed"      # D649
+    assert node_tools.words(NodeRights((0, 1, 4), "none"), ready=True, windows=False) == "own folder; shell and web sandboxed"
+    assert node_tools.words(NARROWEST, ready=False, windows=False) == "own folder; file tools only"      # D792
+    assert node_tools.words(NARROWEST, ready=False, windows=True) == "own folder; web, no shell"      # D792: D684's web
+    assert node_tools.words(NARROWEST, ready=True, windows=True) == "own folder; web, sandboxed commands"      # D792: D768's command line
 
 
 # ---- Codex ---------------------------------------------------------------------------------------------------------------------

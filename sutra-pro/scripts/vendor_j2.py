@@ -17377,6 +17377,287 @@ P275_EDITS = (      # D789: the plan judge, a fix's builder and Adaptation read 
         if last := self._last_real_run():      # P214 (D709)''', supersedes=('P214',)),
 )
 # END P275_EDITS
+# BEGIN P274_EDITS
+P274_EDITS = (      # D786: Audit's prompt and notes name the output by its own type, not as a site, a page or text
+    Over('P274', 'j2.py', r'''            r["say"] = f"@Identity Site v{len(self.sites)} checked. " + " ".join(''',
+         r'''            r["say"] = f"@Identity {self.out['label']} v{len(self.sites)} checked. " + " ".join(      # P274 (D786): the output's own label'''),
+    Over('P274', 'j2.py', r'''                           note=f"Built on the page, but no workflow covers item {row['item']}, so nobody paid for it. "''',
+         r'''                           note=f"Built in the {self.out.get('noun') or 'output'}, but no workflow covers item {row['item']}, so nobody paid for it. "      # P274 (D786)'''),
+    Over('P274', 'j2.py', r'''        r = self._audit_call(doc, crit, '{"say": str, "read": str (what you read: each section and roughly how long it is), ''',
+         r'''        r = self._audit_call(doc, crit, '{"say": str, "read": str (what you read or ran, and roughly how much), ''', supersedes=('P125',)),
+    Over('P274', 'j2.py', r'''                      '"evidence": str (one line: what the text says), "needs_requester_fact": str|null''',
+         r'''                      '"evidence": str (one line: what you read or ran that shows it), "needs_requester_fact": str|null''', supersedes=('P80',)),
+    Over('P274', 'j2.py', r'''                      '"NEEDS_REVISION", "evidence": str (one line: what in the text shows it; for D-5, quote each '
+                      'claim not in the brief that isn\'t labelled "Assumption:")}] (exactly one per rubric item), ''',
+         r'''                      '"NEEDS_REVISION", "evidence": str (one line: what you read or ran that shows it)}] '      # P274 (D786): no rubric has a D-5
+                      '(exactly one per rubric item), '''),
+    Over('P274', 'j2.py', r'''(judge each item from the text; a failing item''',
+         r'''(judge each item from what you read or ran; a failing item''', supersedes=('P245',)),
+)
+# END P274_EDITS
+
+# BEGIN P270_EDITS
+P270_EDITS = (      # D782: no type is mapped to a template: the type's own generic, else the goal generic on the tools path
+    Over('P270', 'j2_types.py', r'''def template_artifact(name, path=None):
+    """P144 (D624): the template-library artifact an output type's builders fill, and why, from types.json only (no type is
+    named in code): the type's own template file; else the template its form names (the form's "template", "{name}" being the
+    type's name, then P145 its "section_template", the template its types without one of their own fill), when that file is
+    the template of an artifact the library knows; else none. (artifact or None, reason)."""
+    name = str(name or "")
+    if os.path.isfile(template_path(name, path)):
+        return name, f"{name} has its own template"
+    e = next((t for t in _read_types(path)["types"] if t.get("name") == name), None)
+    if e is None:
+        return None, f"{name or 'the output'} is not a type of the registry"
+    form = e.get("form")
+    f = forms(path).get(form) or {}
+    named = [str(f[k]) for k in ("template", "section_template") if f.get(k)]      # P145 (D624): "section_template"
+    if not named:
+        return None, f"{name} has no template file and its form {form!r} names no template"
+    arts = templated(path)
+    for rel in named:
+        want = os.path.normpath(_template_file_of(rel.replace("{name}", name)))
+        for art in arts:
+            if os.path.normpath(template_path(art, path)) == want:
+                return art, f"{name} has no template file; its form {form!r} names the template of {art}"
+    return None, f"{name} has no template file and its form {form!r} names {', '.join(named)}, which is no template file"''',
+         r'''GOAL = "goal"      # P270 (D782): the artifact of templates/goal/generic.json, the generic of last resort; no output type is called so
+
+
+def template_artifact(name, path=None, goal=False):
+    """P144 (D624), P270 (D782): the template-library artifact an output type's builders fill, and why. No type is mapped to a
+    template, in code or in types.json: the type's own template file is its generic (the library's); with none, `goal` (a builder
+    with tools) takes the goal generic (GOAL), from which the router reuses or extends a goal template of the library or the
+    generator writes one from the workflow's goal; without tools (the reply path, whose reply is the output's own format) there is
+    none and the builder keeps its plain reply. (artifact or None, reason)."""
+    name = str(name or "")
+    if os.path.isfile(template_path(name, path)):
+        return name, f"{name} has its own template"
+    if not any(t.get("name") == name for t in _read_types(path)["types"]):
+        return None, f"{name or 'the output'} is not a type of the registry"
+    if not goal:
+        return None, f"{name} has no template file; a builder without tools keeps its plain reply (a goal template needs builder tools)"
+    if not os.path.isfile(template_path(GOAL, path)):
+        return None, f"{name} has no template file and there is no goal template ({template_path(GOAL, path)})"
+    return GOAL, f"{name} has no template file; its template comes from the library or from the workflow's goal"''', supersedes=('P144', 'P145')),
+    Over('P270', 'j2.py', r'''        kind, why = j2_types.template_artifact(self.output)
+''',
+         r'''        kind, why = j2_types.template_artifact(self.output, goal=tools)      # P270 (D782): no type is mapped to a template
+''', supersedes=('P144',)),
+    Over('P270', 'j2.py', r'''        return (f"\nYOUR TEMPLATE: {ref.get('template') or t.name} v{ref.get('version') or t.version} ({ref.get('action') or 'generic'}), "
+                f"for {t.section}. Build the section the html field describes; the other fields say what it must contain. "
+''',
+         r'''        what = (j2_template_lib.settings()["goal"]["brief"] if kind == j2_types.GOAL      # P270 (D782): a goal template has no html field
+                else "Build the section the html field describes; the other fields say what it must contain.")
+        return (f"\nYOUR TEMPLATE: {ref.get('template') or t.name} v{ref.get('version') or t.version} ({ref.get('action') or 'generic'}), "
+                f"for {t.section}. {what} "
+''', supersedes=('P144',)),
+    Over('P270', 'artifacts/types.json', r'''"style_guide": "design", "section_template": "templates/website/generic.json", "advisory_checks"''',
+         r'''"style_guide": "design", "advisory_checks"''', supersedes=('P145',)),
+    Over('P270', 'templates/library-settings.json', r''' its section can be served.",''',
+         r''' its section can be served. goal (P270, D782): brief, the sentence that opens a builder's YOUR TEMPLATE block when its template is a goal template (templates/goal/generic.json: an output type with no template of its own).",'''),
+    Over('P270', 'templates/library-settings.json', r'''  "routing": {
+''',
+         r'''  "goal": {"brief": "Make the output this workflow names so that it holds what every field below describes; the fields, objects and rules say what it must contain and how it is checked."},
+  "routing": {
+'''),
+)
+# END P270_EDITS
+
+# BEGIN P271_EDITS
+P271_EDITS = (      # D783: a generated template carries the rule fields the validator needs; a rule that cannot apply to the output is skipped
+    Over('P271', 'j2_template_lib.py', r'''                           "prefix": {"type": ["string", "null"]}, "target": {"type": ["string", "null"]},
+                           "values": {"type": ["array", "null"], "items": {"type": "string"}}},
+            "required": ["rule", "name", "from", "path", "prefix", "target", "values"]}
+''',
+         r'''                           "prefix": {"type": ["string", "null"]}, "target": {"type": ["string", "null"]},
+                           "values": {"type": ["array", "null"], "items": {"type": "string"}},
+                           # P271 (D783): the two paths anchor_in_html needs; without them a reply could not carry them
+                           "anchor_path": {"type": ["string", "null"]}, "html_path": {"type": ["string", "null"]}},
+            "required": ["rule", "name", "from", "path", "prefix", "target", "values", "anchor_path", "html_path"]}
+'''),
+    Over('P271', 'j2_template_lib.py', r'''
+def _norm_rule(r):
+''',
+         r'''
+def _norm_rule(r, gen=None):
+'''),
+    Over('P271', 'j2_template_lib.py', r'''    """A rule from the generator's reply as j2_rules reads it: nulls dropped, a one-item path for a single-path
+    rule type made a string."""
+''',
+         r'''    """A rule from the generator's reply as j2_rules reads it: nulls dropped, a one-item path for a single-path
+    rule type made a string. P271 (D783): a rule type that takes named paths (anchor_in_html: anchor_path, html_path) sent
+    as one `path` list gets them in that order; a key its type needs that the reply left out is taken from the generic's
+    rule of the same type, so a generated template always carries what the validator needs when its generic has it."""
+'''),
+    Over('P271', 'j2_template_lib.py', r'''    r = {k: v for k, v in (r or {}).items() if v is not None}
+''',
+         r'''    r = {k: v for k, v in (r or {}).items() if v is not None}
+    need = RULE_NEEDS.get(r.get("rule"), ())
+    named = [k for k in need if k != "path"]
+    if "path" not in need and isinstance(r.get("path"), list) and named and len(r["path"]) == len(named) \
+            and not any(r.get(k) for k in named):
+        r.update(zip(named, r.pop("path")))
+    same = next((g for g in (gen.rules if gen else []) if g.get("rule") == r.get("rule")), None)
+    for k in need:
+        if r.get(k) in (None, "", []) and same and same.get(k) not in (None, "", []):
+            r[k] = copy.deepcopy(same[k])
+'''),
+    Over('P271', 'j2_template_lib.py', r'''                      "has (code does not rename)"), 0.0, action
+''',
+         r'''                      "has (code does not rename)"), 0.0, action
+    rules, skipped = applicable_rules([_norm_rule(r, gen) for r in spec.get("rules") or []], gen)      # P271 (D783)
+'''),
+    Over('P271', 'j2_template_lib.py', r'''            "description": spec.get("description") or "", "fields": spec.get("fields") or [],
+            "objects": spec.get("objects") or [], "rules": [_norm_rule(r) for r in spec.get("rules") or []],
+''',
+         r'''            "description": spec.get("description") or "", "fields": spec.get("fields") or [],
+            "objects": spec.get("objects") or [], "rules": rules,
+'''),
+    Over('P271', 'j2_template_lib.py', r'''    t, _, _ = store(SpecialisedTemplate.model_validate(data))
+    return t, str(reply.get("reason") or ""), score, action
+''',
+         r'''    t, _, _ = store(SpecialisedTemplate.model_validate(data))
+    return t, str(reply.get("reason") or "") + (f" (rules skipped, they cannot apply to this output: {'; '.join(skipped)})"
+                                                 if skipped else ""), score, action
+
+
+def applicable_rules(rules, gen):
+    """P271 (D783): (the rules a generated template keeps, the ones skipped as "type (name)"). A rule of a type the settings file lists
+    under generic_only_rules (the ones that check a page's HTML) is kept only when the generic it extends has a rule of that type: for an
+    output with no HTML (a PRD, a program) it cannot apply, so it is skipped and said, never a refusal."""
+    only = set(settings()["generic_only_rules"])
+    have = {g.get("rule") for g in (gen.rules if gen else [])}
+    keep = [r for r in rules if r.get("rule") not in only or r.get("rule") in have]
+    return keep, [f"{r.get('rule')} ({r.get('name') or 'unnamed'})" for r in rules if r not in keep]
+'''),
+    Over('P271', 'templates/library-settings.json', r'''{
+  "_note": "Settings of the template library (j2_template_lib.py reads this file; nothing here is repeated in code). no_business_type: what a charter's business_type holds when it recorded none (two such values are never the same business). slots: the charter fields whose values the library shows as slots on the templates shelf; a field under named gives the slot its own name (site_name -> <site name>), an entry of a list under listed is named by the list and its place (facts -> <fact 3>); skip: values that record nothing. stop_words and min_word_length: the words words() leaves out when two texts are compared. fact_fields: the shapes of a charter fact that name fields; the first pattern that matches a fact is used, {noun} is group 1 as an identifier, {Noun} the same in title case, {word} group 1 as written, {fact} the whole fact, {item} one listed name. fact_shapes: the shapes of a value inside a fact, as regular expressions; not_compared: what is taken out of a fact before the facts of two businesses are compared (an email address); hard: the values two fact lists of the same job must hold alike (an email, a time, a number of three digits or more; tried in this order). routing: the numbers the router holds the template generator to; the generator is told each one in its prompt (routing.rules; routing.rules_auto_reuse too, only with J2_AUTO_REUSE=1, since code does what they say only then), and a reply that breaks one is refused with the rule, never changed by code. adapt_min_similarity: the least similarity (business_similarity: the share of one side's facts that share a word with the other side's, the lower of the two ways) at which a template made for ANOTHER business is adapted; below it this business gets its own template family. similarity_min_facts: a comparison of fewer facts than this counts for nothing; the need then has only the similarity this run already found for that business, and with none found the nearest template is adapted as before. same_job_min: the least share of words two fact lists of the SAME business must share (with the same emails, times and numbers) for a run-template workflow to count as the same job, so its template is reused as it is and its section can be served. goal (P270, D782): brief, the sentence that opens a builder's YOUR TEMPLATE block when its template is a goal template (templates/goal/generic.json: an output type with no template of its own).",
+''',
+         r'''{
+  "_note": "Settings of the template library (j2_template_lib.py reads this file; nothing here is repeated in code). no_business_type: what a charter's business_type holds when it recorded none (two such values are never the same business). slots: the charter fields whose values the library shows as slots on the templates shelf; a field under named gives the slot its own name (site_name -> <site name>), an entry of a list under listed is named by the list and its place (facts -> <fact 3>); skip: values that record nothing. stop_words and min_word_length: the words words() leaves out when two texts are compared. fact_fields: the shapes of a charter fact that name fields; the first pattern that matches a fact is used, {noun} is group 1 as an identifier, {Noun} the same in title case, {word} group 1 as written, {fact} the whole fact, {item} one listed name. fact_shapes: the shapes of a value inside a fact, as regular expressions; not_compared: what is taken out of a fact before the facts of two businesses are compared (an email address); hard: the values two fact lists of the same job must hold alike (an email, a time, a number of three digits or more; tried in this order). routing: the numbers the router holds the template generator to; the generator is told each one in its prompt (routing.rules; routing.rules_auto_reuse too, only with J2_AUTO_REUSE=1, since code does what they say only then), and a reply that breaks one is refused with the rule, never changed by code. adapt_min_similarity: the least similarity (business_similarity: the share of one side's facts that share a word with the other side's, the lower of the two ways) at which a template made for ANOTHER business is adapted; below it this business gets its own template family. similarity_min_facts: a comparison of fewer facts than this counts for nothing; the need then has only the similarity this run already found for that business, and with none found the nearest template is adapted as before. same_job_min: the least share of words two fact lists of the SAME business must share (with the same emails, times and numbers) for a run-template workflow to count as the same job, so its template is reused as it is and its section can be served. generic_only_rules (P271, D783): the rule types that check a page's HTML; a generated template keeps one only when the generic it extends has a rule of that type, and for any other output it is skipped (said in the decision's reason), never refused. goal (P270, D782): brief, the sentence that opens a builder's YOUR TEMPLATE block when its template is a goal template (templates/goal/generic.json: an output type with no template of its own).",
+''', supersedes=('P270',)),
+    Over('P271', 'templates/library-settings.json', r'''  },
+''',
+         r'''  },
+  "generic_only_rules": ["anchor_in_html", "anchor_selector", "html_no_page_tags", "css_safe"],
+'''),
+)
+# END P271_EDITS
+
+# BEGIN P272_EDITS
+P272_EDITS = (      # D784: a coverage counts as a match only from coverage_min_facts facts
+    Over('P272', 'j2_template_lib.py', r'''            return done(t, "reused", hit["score"], f"same fingerprint: {cov(hit)}", rule="a")
+    # b) a candidate that covers everything
+''',
+         r'''            return done(t, "reused", hit["score"], f"same fingerprint: {cov(hit)}", rule="a")
+    # b) a candidate that covers everything; P272 (D784): only a need with at least coverage_min_facts facts has a coverage that counts
+'''),
+    Over('P272', 'j2_template_lib.py', r'''    full = routing("reuse_without_asking")["coverage"]
+    if top and top["score"] >= full:
+''',
+         r'''    full = routing("reuse_without_asking")["coverage"]
+    few = too_few_facts(need)
+    if few:
+        base["too_few_facts"] = {"facts": len(need["facts"]), "least": int(routing("coverage_min_facts"))}
+    if top and top["score"] >= full and not few:
+'''),
+    Over('P272', 'j2_template_lib.py', r'''            return done(t, "reused", top["score"], f"coverage {full}: {cov(top)}", rule="b")
+    hint = "extend" if top and top["score"] >= routing("extend_min") else "create"
+''',
+         r'''            return done(t, "reused", top["score"], f"coverage {full}: {cov(top)}", rule="b")
+    hint = "extend" if top and top["score"] >= routing("extend_min") and not few else "create"
+'''),
+    Over('P272', 'j2_template_lib.py', r'''NOTHING_TO_SPECIALISE = "no facts or extra fields to specialise"
+''',
+         r'''NOTHING_TO_SPECIALISE = "no facts or extra fields to specialise"
+
+
+def too_few_facts(need):
+    """P272 (D784): True when the need has fewer facts than the settings file's coverage_min_facts: a candidate that covers 1 of 1
+    facts is no evidence it fits, so such a need is never reused or extended by coverage (the same need, rule a, still is)."""
+    return len(need.get("facts") or []) < int(routing("coverage_min_facts"))
+'''),
+    Over('P272', 'j2_template_lib.py', r'''        return None, f"action {action!r} is not reuse, extend or create", 0.0, action
+''',
+         r'''        return None, f"action {action!r} is not reuse, extend or create", 0.0, action
+    if action in ("reuse", "extend") and too_few_facts(need):      # P272 (D784): too few facts for a coverage to count
+        return None, (f"the {action} breaks a rule: the need has {len(need['facts'])} fact(s) and a coverage counts as a match only "
+                      f"from {routing('coverage_min_facts')}; create a new template"), 0.0, action
+'''),
+    Over('P272', 'templates/library-settings.json', r'''{
+  "_note": "Settings of the template library (j2_template_lib.py reads this file; nothing here is repeated in code). no_business_type: what a charter's business_type holds when it recorded none (two such values are never the same business). slots: the charter fields whose values the library shows as slots on the templates shelf; a field under named gives the slot its own name (site_name -> <site name>), an entry of a list under listed is named by the list and its place (facts -> <fact 3>); skip: values that record nothing. stop_words and min_word_length: the words words() leaves out when two texts are compared. fact_fields: the shapes of a charter fact that name fields; the first pattern that matches a fact is used, {noun} is group 1 as an identifier, {Noun} the same in title case, {word} group 1 as written, {fact} the whole fact, {item} one listed name. fact_shapes: the shapes of a value inside a fact, as regular expressions; not_compared: what is taken out of a fact before the facts of two businesses are compared (an email address); hard: the values two fact lists of the same job must hold alike (an email, a time, a number of three digits or more; tried in this order). routing: the numbers the router holds the template generator to; the generator is told each one in its prompt (routing.rules; routing.rules_auto_reuse too, only with J2_AUTO_REUSE=1, since code does what they say only then), and a reply that breaks one is refused with the rule, never changed by code. adapt_min_similarity: the least similarity (business_similarity: the share of one side's facts that share a word with the other side's, the lower of the two ways) at which a template made for ANOTHER business is adapted; below it this business gets its own template family. similarity_min_facts: a comparison of fewer facts than this counts for nothing; the need then has only the similarity this run already found for that business, and with none found the nearest template is adapted as before. same_job_min: the least share of words two fact lists of the SAME business must share (with the same emails, times and numbers) for a run-template workflow to count as the same job, so its template is reused as it is and its section can be served. generic_only_rules (P271, D783): the rule types that check a page's HTML; a generated template keeps one only when the generic it extends has a rule of that type, and for any other output it is skipped (said in the decision's reason), never refused. goal (P270, D782): brief, the sentence that opens a builder's YOUR TEMPLATE block when its template is a goal template (templates/goal/generic.json: an output type with no template of its own).",
+''',
+         r'''{
+  "_note": "Settings of the template library (j2_template_lib.py reads this file; nothing here is repeated in code). no_business_type: what a charter's business_type holds when it recorded none (two such values are never the same business). slots: the charter fields whose values the library shows as slots on the templates shelf; a field under named gives the slot its own name (site_name -> <site name>), an entry of a list under listed is named by the list and its place (facts -> <fact 3>); skip: values that record nothing. stop_words and min_word_length: the words words() leaves out when two texts are compared. fact_fields: the shapes of a charter fact that name fields; the first pattern that matches a fact is used, {noun} is group 1 as an identifier, {Noun} the same in title case, {word} group 1 as written, {fact} the whole fact, {item} one listed name. fact_shapes: the shapes of a value inside a fact, as regular expressions; not_compared: what is taken out of a fact before the facts of two businesses are compared (an email address); hard: the values two fact lists of the same job must hold alike (an email, a time, a number of three digits or more; tried in this order). routing: the numbers the router holds the template generator to; the generator is told each one in its prompt (routing.rules; routing.rules_auto_reuse too, only with J2_AUTO_REUSE=1, since code does what they say only then), and a reply that breaks one is refused with the rule, never changed by code. adapt_min_similarity: the least similarity (business_similarity: the share of one side's facts that share a word with the other side's, the lower of the two ways) at which a template made for ANOTHER business is adapted; below it this business gets its own template family. similarity_min_facts: a comparison of fewer facts than this counts for nothing; the need then has only the similarity this run already found for that business, and with none found the nearest template is adapted as before. same_job_min: the least share of words two fact lists of the SAME business must share (with the same emails, times and numbers) for a run-template workflow to count as the same job, so its template is reused as it is and its section can be served. coverage_min_facts (P272, D784): the least number of facts a need must have for a coverage to count as a match; below it the router never reuses or extends by coverage (rule b) and the generator is told to create (the same need, rule a, is still reused). generic_only_rules (P271, D783): the rule types that check a page's HTML; a generated template keeps one only when the generic it extends has a rule of that type, and for any other output it is skipped (said in the decision's reason), never refused. goal (P270, D782): brief, the sentence that opens a builder's YOUR TEMPLATE block when its template is a goal template (templates/goal/generic.json: an output type with no template of its own).",
+''', supersedes=('P271',)),
+    Over('P272', 'templates/library-settings.json', r'''    "reuse_without_asking": {"same_need": true, "coverage": 1.0},
+''',
+         r'''    "reuse_without_asking": {"same_need": true, "coverage": 1.0},
+    "coverage_min_facts": 3,
+'''),
+    Over('P272', 'templates/library-settings.json', r'''      "reuse: the template must be one of the candidates and cover at least {reuse_min} of the need.",
+''',
+         r'''      "reuse: the template must be one of the candidates and cover at least {reuse_min} of the need.",
+      "A coverage counts as a match only when the need has at least {coverage_min_facts} facts; with fewer, reuse and extend are refused: create a new template.",
+'''),
+)
+# END P272_EDITS
+
+# BEGIN P273_EDITS
+P273_EDITS = (      # D785: a goal template is built from the goal itself; the generator may nest a list inside a list
+    Over('P273', 'j2_template_lib.py', r'''                                                f"from {site}'s charter"))
+''',
+         r'''                                                f"from {site}'s charter"))
+    if base is None and gen.artifact == j2_types.GOAL:      # P273 (D785): a goal template is built from the goal, one field per asked output
+        fields += goal_fields(need, {f.name for f in fields})
+        have = {f.name: f for f in fields}
+'''),
+    Over('P273', 'j2_template_lib.py', r'''            "objects": [o.model_dump() for o in objects], "rules": own}
+''',
+         r'''            "objects": [o.model_dump() for o in objects], "rules": own}
+
+
+def goal_fields(need, taken=()):
+    """P273 (D785): the fields a goal template's need asks for, from the work atom's expected outputs (what the goal says the output
+    holds): one required string per output, named from its first words and described in its own words. Nothing is invented: no
+    output asked, no field."""
+    out, seen = [], set(taken)
+    for text in (need.get("asks") or {}).get("expected_output") or []:
+        name = _ident(" ".join(str(text or "").split()[:4]))[:40].rstrip("_")
+        if not text or not NAME_RE.match(name) or "__" in name or name in seen or len(seen) >= MAX_FIELDS:
+            continue
+        seen.add(name)
+        out.append(FieldSpec(name=name, type="string", required=True, description=str(text)[:300]))
+    return out
+'''),
+    Over('P273', 'j2_template_lib.py', r'''            + json.dumps(gen.model_dump(exclude={"sha"}), ensure_ascii=False)
+''',
+         r'''            + json.dumps(gen.model_dump(exclude={"sha"}), ensure_ascii=False)
+            + (f"\n{settings()['goal']['generator']}" if gen.artifact == j2_types.GOAL else "")      # P273 (D785)
+'''),
+    Over('P273', 'j2_template_lib.py', r'''              "create = a new template (template null). Allowed field types: string, integer, boolean, list[string], "
+              f"list[<Object>], <Object> (objects defined in objects); at most {MAX_FIELDS} fields; rule types: "
+''',
+         r'''              "create = a new template (template null). Allowed field types: string, integer, boolean, list[string], "
+              "list[<Object>], <Object> (objects defined in objects; an object's field may itself be list[<Object>], a list "
+              f"inside a list, such as categories that each hold products); at most {MAX_FIELDS} fields; rule types: "
+'''),
+    Over('P273', 'templates/library-settings.json', r'''{
+  "_note": "Settings of the template library (j2_template_lib.py reads this file; nothing here is repeated in code). no_business_type: what a charter's business_type holds when it recorded none (two such values are never the same business). slots: the charter fields whose values the library shows as slots on the templates shelf; a field under named gives the slot its own name (site_name -> <site name>), an entry of a list under listed is named by the list and its place (facts -> <fact 3>); skip: values that record nothing. stop_words and min_word_length: the words words() leaves out when two texts are compared. fact_fields: the shapes of a charter fact that name fields; the first pattern that matches a fact is used, {noun} is group 1 as an identifier, {Noun} the same in title case, {word} group 1 as written, {fact} the whole fact, {item} one listed name. fact_shapes: the shapes of a value inside a fact, as regular expressions; not_compared: what is taken out of a fact before the facts of two businesses are compared (an email address); hard: the values two fact lists of the same job must hold alike (an email, a time, a number of three digits or more; tried in this order). routing: the numbers the router holds the template generator to; the generator is told each one in its prompt (routing.rules; routing.rules_auto_reuse too, only with J2_AUTO_REUSE=1, since code does what they say only then), and a reply that breaks one is refused with the rule, never changed by code. adapt_min_similarity: the least similarity (business_similarity: the share of one side's facts that share a word with the other side's, the lower of the two ways) at which a template made for ANOTHER business is adapted; below it this business gets its own template family. similarity_min_facts: a comparison of fewer facts than this counts for nothing; the need then has only the similarity this run already found for that business, and with none found the nearest template is adapted as before. same_job_min: the least share of words two fact lists of the SAME business must share (with the same emails, times and numbers) for a run-template workflow to count as the same job, so its template is reused as it is and its section can be served. coverage_min_facts (P272, D784): the least number of facts a need must have for a coverage to count as a match; below it the router never reuses or extends by coverage (rule b) and the generator is told to create (the same need, rule a, is still reused). generic_only_rules (P271, D783): the rule types that check a page's HTML; a generated template keeps one only when the generic it extends has a rule of that type, and for any other output it is skipped (said in the decision's reason), never refused. goal (P270, D782): brief, the sentence that opens a builder's YOUR TEMPLATE block when its template is a goal template (templates/goal/generic.json: an output type with no template of its own).",
+''',
+         r'''{
+  "_note": "Settings of the template library (j2_template_lib.py reads this file; nothing here is repeated in code). no_business_type: what a charter's business_type holds when it recorded none (two such values are never the same business). slots: the charter fields whose values the library shows as slots on the templates shelf; a field under named gives the slot its own name (site_name -> <site name>), an entry of a list under listed is named by the list and its place (facts -> <fact 3>); skip: values that record nothing. stop_words and min_word_length: the words words() leaves out when two texts are compared. fact_fields: the shapes of a charter fact that name fields; the first pattern that matches a fact is used, {noun} is group 1 as an identifier, {Noun} the same in title case, {word} group 1 as written, {fact} the whole fact, {item} one listed name. fact_shapes: the shapes of a value inside a fact, as regular expressions; not_compared: what is taken out of a fact before the facts of two businesses are compared (an email address); hard: the values two fact lists of the same job must hold alike (an email, a time, a number of three digits or more; tried in this order). routing: the numbers the router holds the template generator to; the generator is told each one in its prompt (routing.rules; routing.rules_auto_reuse too, only with J2_AUTO_REUSE=1, since code does what they say only then), and a reply that breaks one is refused with the rule, never changed by code. adapt_min_similarity: the least similarity (business_similarity: the share of one side's facts that share a word with the other side's, the lower of the two ways) at which a template made for ANOTHER business is adapted; below it this business gets its own template family. similarity_min_facts: a comparison of fewer facts than this counts for nothing; the need then has only the similarity this run already found for that business, and with none found the nearest template is adapted as before. same_job_min: the least share of words two fact lists of the SAME business must share (with the same emails, times and numbers) for a run-template workflow to count as the same job, so its template is reused as it is and its section can be served. coverage_min_facts (P272, D784): the least number of facts a need must have for a coverage to count as a match; below it the router never reuses or extends by coverage (rule b) and the generator is told to create (the same need, rule a, is still reused). generic_only_rules (P271, D783): the rule types that check a page's HTML; a generated template keeps one only when the generic it extends has a rule of that type, and for any other output it is skipped (said in the decision's reason), never refused. goal (P270, D782): brief, the sentence that opens a builder's YOUR TEMPLATE block when its template is a goal template (templates/goal/generic.json: an output type with no template of its own); generator (P273, D785), what the template generator is told when it writes a goal template.",
+''', supersedes=('P272',)),
+    Over('P273', 'templates/library-settings.json', r'''  "generic_only_rules": ["anchor_in_html", "anchor_selector", "html_no_page_tags", "css_safe"],
+  "goal": {"brief": "Make the output this workflow names so that it holds what every field below describes; the fields, objects and rules say what it must contain and how it is checked."},
+''',
+         r'''  "generic_only_rules": ["anchor_in_html", "anchor_selector", "html_no_page_tags", "css_safe"],
+  "goal": {"brief": "Make the output this workflow names so that it holds what every field below describes; the fields, objects and rules say what it must contain and how it is checked.",
+           "generator": "THIS IS A GOAL TEMPLATE: the output has no fixed shape, so build the template from THE NEED's goal (its label and asks): one field, or one object, for each part the output must hold (its sections, its inputs and outputs, its columns, its lists and what each item holds), required when the goal asks for it, described in the goal's words, and rules that check them (not_empty, enum, ids_unique, ids_sequential). Keep the generic's required fields. Add no field or rule about HTML or a web page unless the goal is a page."},
+''', supersedes=('P270', 'P271')),
+)
+# END P273_EDITS
 
 TEMPLATE_EDITS = (      # D628: Adaptation writes a template for every workflow; code lints it and the judge asks TP1 and TP2 (P152)
     Over("P152", "j2_realization.py", r'''from . import j2_types
@@ -18103,7 +18384,7 @@ P196_EDITS = (      # D683: "opened this run" cannot run when the builders were 
 # END P196_EDITS
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS + P238_EDITS + P239_EDITS + P240_EDITS + P241_EDITS + P242_EDITS + P243_EDITS + P244_EDITS + P245_EDITS + P246_EDITS + P247_EDITS + P248_EDITS + P249_EDITS + P250_EDITS + P251_EDITS + P252_EDITS + P253_EDITS + P254_EDITS + P255_EDITS + P256_EDITS + P257_EDITS + P258_EDITS + P259_EDITS + P260_EDITS + P261_EDITS + P262_EDITS + P263_EDITS + P264_EDITS + P265_EDITS + P266_EDITS + P267_EDITS + P268_EDITS + P269_EDITS + P275_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS + P238_EDITS + P239_EDITS + P240_EDITS + P241_EDITS + P242_EDITS + P243_EDITS + P244_EDITS + P245_EDITS + P246_EDITS + P247_EDITS + P248_EDITS + P249_EDITS + P250_EDITS + P251_EDITS + P252_EDITS + P253_EDITS + P254_EDITS + P255_EDITS + P256_EDITS + P257_EDITS + P258_EDITS + P259_EDITS + P260_EDITS + P261_EDITS + P262_EDITS + P263_EDITS + P264_EDITS + P265_EDITS + P266_EDITS + P267_EDITS + P268_EDITS + P269_EDITS + P270_EDITS + P271_EDITS + P272_EDITS + P273_EDITS + P274_EDITS + P275_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
     "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",
@@ -18149,6 +18430,11 @@ PATCH_NOTES = {
     "P161": "(D640) a real run's `folder` may be the team's working folder (J2_WORK_FOLDER) or a new folder inside it: `real_run_problems` no longer refuses it as not an existing folder, `make_work_folder` makes it, empty, before the real run and the dry run, the planner's rules name the folder (`work_folder_rule`), and a refusal names it too (`work_folder_hint`)",
     "P160": "(D637) `sandbox_settings`, the sandbox of a test rerun, sets `network.allowLocalBinding: true`: a test may open a server on this computer (a stand-in for the service the built client calls, on 127.0.0.1). `allowedDomains` stays empty, so the network beyond this computer stays closed",
     "P275": "(D789) Items that need text worked out from the real data could not be fixed after the real run: its record is in run_output/, which no later step can read (the builder's cwd is the product folder), so only Audit saw it. The plan judge, a fix's builder (last_real_run) and Adaptation's fix task are now given what the latest real run made, redacted and capped, as Audit reads it, as P255 does for the latest dry run.",
+    "P274": "(D786) Audit still named every output as a site, a page or text: its chat line said \"Site v3 checked\" for the Pulse folder, an unpaid item said \"Built on the page\", and a folder's audit was asked what \"the text says\", each section and its length, plus a D-5 rule no rubric has. The words now come from the type (label, noun) or say what was read or run.",
+    "P273": "(D785; prompt-changing per D249 only for the template generator, which no golden asks) `_prompt`: for the goal generic the generator is told the settings file's `goal.generator` (build the template from THE NEED's goal: a field or object per part the output holds, its rules, no page fields unless the goal is a page); for every generic the allowed types say an object's field may itself be list[<Object>] (categories that each hold products). The offline mock (`specialise` through `goal_fields`) gives a goal template one required string per output the work atom expects, described in its own words.",
+    "P272": "(D784; prompt-changing per D249 only for the template generator, which no golden asks: its routing rules gain one sentence) `templates/library-settings.json` routing gains `coverage_min_facts` (3) and the rule sentence; `too_few_facts(need)`: with fewer facts, `route` skips rule b (reuse at full coverage), suggests create, records `too_few_facts: {facts, least}`, and `_accept` refuses a reuse or extend reply with the reason. The same need (rule a, same fingerprint) is still reused. The recorded run templ-check-1 j2-20261214-060307-5a57: W-9 reused another business's template at coverage 1.0 from 1 fact.",
+    "P271": "(D783; prompt-changing per D249 only for the template generator's reply schema, which no golden records: the mock generator is not asked) The generator's reply schema gains `anchor_path` and `html_path` for a rule; `_norm_rule(r, gen)` gives an anchor_in_html rule sent as one `path` list its two paths in order, and takes any key a rule type needs that the reply left out from the generic's rule of the same type (the recorded run templ-check-1 j2-20261214-060307-5a57: W-3 to W-7 refused twice by rule 3). `applicable_rules`: a rule of a type the settings file lists under `generic_only_rules` (the page-HTML checks) is kept only when the generic it extends has one of that type, else skipped and said in the decision's reason, never refused.",
+    "P270": "(D782; prompt-changing per D249 only with the template library on and builder tools on, for an output type without a template of its own, which no golden scenario has) `j2_types.template_artifact` reads no form key: a type's own template file is its generic; with none, a builder with tools takes the goal generic (`templates/goal/generic.json`, Sutra's own file) and the router reuses or extends a goal template of the library or the generator writes one from the goal; without tools there is none and the builder keeps its plain reply. `artifacts/types.json`: the page form's `section_template` (P145) is removed. The YOUR TEMPLATE block of a goal template opens with the settings file's `goal.brief`.",
     "P258": "(D766) In the change run after pulse-slack-28, the judge held a proposal back for its inputs: it did not say whether item 7's due-date fallback stays. That is a choice, not a file, but P63 told Adaptation to first propose a workflow that makes a file, a key, a flag or a config entry, and code refused any return without a new dependency even when the judge passed it. The advice now names an assumption or a question to Identity for a fact or a choice, and a row the judge now passes is not held back.",
     "P259": "(D767; no model prompt changes; Windows only) a test rerun or a real run stopped at its time limit could not hand back what it had made private (a folder of mode 0700 belongs to the sandbox account), so its copy stayed in the run folder and nobody could remove it: `llm.take_back` hands it back with one more launch before the copy is removed.",
     "P260": "(D769; prompt-changing per D249: the agent form's atom rules) a builder that answers blocked while attempts are left had its checks run without its packages installed, so a test that needs one failed on every attempt and the builder's reason became true: its requirements.txt is installed first, as for any other attempt. The atom rules say that on Windows a rerun test may start an installed Edge or Chrome (D768).",
@@ -18348,6 +18634,7 @@ OWN_FILES = {
     "sutra_app/engine/templates/notes/intake.md": "5c0176d9b58afc72def9aff26b0cfc008c7e7e9147c3f5a7290bd9d1e4e242b3",
     "sutra_app/engine/templates/page/charter.txt": "ebc01f5eeb11cbf22bd26c7ce0f73b65013c9506481a413353aec408bf7630c7",
     "sutra_app/engine/templates/page/intake.md": "7097d7a15af2ad3556f414b5c22776539b8a59fc2bcc98ff5193487f74b709eb",
+    "sutra_app/engine/templates/goal/generic.json": "30194a94cad16b7a03251aa979d2f8da47394fe285fd98fb0e6e21f0bc275b87",
 }
 
 

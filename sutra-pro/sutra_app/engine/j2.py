@@ -16441,7 +16441,7 @@ class J2Run:
         if not self.schemas:      # J2_ARTIFACT_SCHEMA=1 (the library implies it)
             return None, None, None, None
         fn = w["id"]
-        kind, why = j2_types.template_artifact(self.output)
+        kind, why = j2_types.template_artifact(self.output, goal=tools)      # P270 (D782): no type is mapped to a template
         sec = next((x.get("target") for a in w.get("atoms") or [] for x in a.get("expected_output") or []
                     if isinstance(x, dict) and x.get("kind") == "heading"), None) if self.doc else None
         sec = sec or w.get("name")
@@ -16482,8 +16482,10 @@ class J2Run:
         def field(f):
             return (f"- {f.name}{'*' if f.required else ''} ({f.type}): {f.description or 'no description'}"
                     + (f"; one of: {', '.join(f.enum)}" if f.enum else ""))
+        what = (j2_template_lib.settings()["goal"]["brief"] if kind == j2_types.GOAL      # P270 (D782): a goal template has no html field
+                else "Build the section the html field describes; the other fields say what it must contain.")
         return (f"\nYOUR TEMPLATE: {ref.get('template') or t.name} v{ref.get('version') or t.version} ({ref.get('action') or 'generic'}), "
-                f"for {t.section}. Build the section the html field describes; the other fields say what it must contain. "
+                f"for {t.section}. {what} "
                 "You write files, not a JSON reply."
                 + "\nFIELDS (* = required):\n" + "\n".join(field(f) for f in t.fields)
                 + ("".join(f"\nOBJECT {o.name}:\n" + "\n".join(field(f) for f in o.fields) for o in t.objects))
@@ -17147,7 +17149,7 @@ class J2Run:
                                "Audit files its findings to Identity, who decides J2.h")
         fails = workable(audit)
         if forced:   # Audit's own line may say "all pass": code writes it from the findings as filed
-            r["say"] = f"@Identity Site v{len(self.sites)} checked. " + " ".join(
+            r["say"] = f"@Identity {self.out['label']} v{len(self.sites)} checked. " + " ".join(      # P274 (D786): the output's own label
                 f"{x['id']} item {x['item']} {x['verdict']}: {x['note']}" for x in results + rubric if not x["pass"])
         self._say("audit", r.get("say", "") + "\n" + self._audit_tally(results + rubric, extras)
                   + (" Workable (code): yes." if not fails else f" Workable (code): no, {len(fails)} problem(s)."),
@@ -17414,16 +17416,16 @@ class J2Run:
                                "read": f"Read {self.out.get('file') or 'the folder'} v{len(self.sites)}: {read}", "findings": fs,
                                "rubric": [{"id": rid, "verdict": "PASS", "evidence": "Mock: read from the text"}
                                           for rid, _ in self.out["rubric"]], "next": "Identity"})
-        r = self._audit_call(doc, crit, '{"say": str, "read": str (what you read: each section and roughly how long it is), '
+        r = self._audit_call(doc, crit, '{"say": str, "read": str (what you read or ran, and roughly how much), '
                       '"findings": [{"id": "F-1", "item": int|null (done-when item number; null for an extra issue), '
                       '"criterion": str, "verdict": "PASS"|"PASS_WITH_WARNING"|"NEEDS_REVISION"|"BLOCKED_BY_EVIDENCE"|'
                       '"POLICY_CONCERN", "severity": "low"|"medium"|"high"|"critical", "confidence": "low"|"medium"|"high", '
-                      '"evidence": str (one line: what the text says), "needs_requester_fact": str|null'
+                      '"evidence": str (one line: what you read or ran that shows it), "needs_requester_fact": str|null'
                       + (', "needs_real_data": bool' if real_data else "") + '}] (exactly one '      # P80 (D502)
                       'finding per done-when item, plus one per extra issue; a PASS needs evidence), "rubric": [{"id": '
                       f'"{self.out["rubric"][0][0]}".."{self.out["rubric"][-1][0]}", "verdict": "PASS"|"PASS_WITH_WARNING"|'
-                      '"NEEDS_REVISION", "evidence": str (one line: what in the text shows it; for D-5, quote each '
-                      'claim not in the brief that isn\'t labelled "Assumption:")}] (exactly one per rubric item), ' + next_field(("identity",), "Identity: you file every finding to Identity")
+                      '"NEEDS_REVISION", "evidence": str (one line: what you read or ran that shows it)}] '      # P274 (D786): no rubric has a D-5
+                      '(exactly one per rubric item), ' + next_field(("identity",), "Identity: you file every finding to Identity")
                       + (', "assumption_differences": [{"fact": str (a fact of PLAN ASSUMPTIONS, copied exactly), "built": str '
                          '(one line: what the text does instead)}] (one per plan assumption the text does not follow; [] when '
                          'it follows them all or does not show)' if assumed else "") + "}",      # P61 (D479)
@@ -17445,7 +17447,7 @@ class J2Run:
                          "the builders wrote, gathered by code after their sections. No builder wrote it and none can "
                          f"change it; it is not one of the {self.out['noun']}'s sections.\n"
                          if md_section(doc, ASSUMPTIONS_HEADING) is not None else "")
-                      + f"RUBRIC OF THE {str(self.out.get('noun') or 'output').upper()} (judge each item from the text; a failing item is a normal finding): "
+                      + f"RUBRIC OF THE {str(self.out.get('noun') or 'output').upper()} (judge each item from what you read or ran; a failing item is a normal finding): "
                       f"{json.dumps(dict(self.out['rubric']), ensure_ascii=False)}\nFACTS FROM THE BRIEF AND THE REQUESTER "
                       f"(anything else stated as fact is invented): {json.dumps(self.request, ensure_ascii=False)} "
                       f"{json.dumps([m['text'] for m in self.chat if m['who'] == 'user'], ensure_ascii=False)}\n"
@@ -17518,7 +17520,7 @@ class J2Run:
             if row["pass"] and row["item"] not in paid:
                 kind = item_kind(row["criterion"], self.goal)
                 row.update(verdict="UNPAID", **{"pass": False}, severity="medium",
-                           note=f"Built on the page, but no workflow covers item {row['item']}, so nobody paid for it. "
+                           note=f"Built in the {self.out.get('noun') or 'output'}, but no workflow covers item {row['item']}, so nobody paid for it. "      # P274 (D786)
                                 f"Register a workflow that covers it at its rate-card minimum ({kind}, "
                                 f"{RATES.get(kind, 0)}). (Audit's own note: {row.get('note') or 'none'})")
                 self._event("validator", "unpaid", f"item {row['item']} passes but no workflow covers it")
