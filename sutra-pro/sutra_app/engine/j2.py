@@ -10072,7 +10072,8 @@ class J2Run:
                                    "workflows": others})
             if self.cycle == 1 and not self.workflows and self.folder and not self.doc:      # D780: the one path's scripted plan
                 g = self.goal or {}
-                files = [str(f) for f in g.get("files") or []] + ([str(g["test"])] if g.get("test") else [])
+                files = [str(f) for f in g.get("files") or []] + ([str(g["test"])] if g.get("test") else []) \
+                    + [d["file"] for d in self.run_documents]      # and every document the charter asks for
                 files = list(dict.fromkeys(files)) or ["main.py"]
                 cov = {f: [self._no(c) for c in crit if f in str(c)] for f in files}
                 rest = [self._no(c) for c in crit if not any(self._no(c) in v for v in cov.values())]

@@ -301,6 +301,25 @@ def _load_host_doc(name, h):
     return out
 
 
+def template_for(name, label, secs):
+    """A template library entry for a host output's sections (D780: no run makes a type; a host output and a test may) (templates/<name>/generic.json), complete enough to build each
+    section's model and checks from: one generic template per section, its text required and its assumptions optional,
+    the rule that the text is written, and the lines the data is rendered as. It is the type's source from then on: a
+    person may edit its fields, rules and render lines."""
+    return {"schema": "template-library/1", "artifact": name, "kind": "generic", "version": 1,
+            "from": "made by J2 for a new document type (j2_types.create); hand-edit it like any generic.json",
+            "templates": [{"name": f"{label} · {x}", "artifact": name, "section": x, "version": 1, "kind": "generic",
+                           "description": f"The generic {label} {x} section", "conditions": ["C1"],
+                           "fields": [{"name": "text", "type": "string", "required": True, "nullable": False,
+                                       "description": f"the {x} section, in the charter's own facts"},
+                                      {"name": "assumptions", "type": "list[string]", "required": False, "nullable": False,
+                                       "description": "facts you had to assume, each one line"}],
+                           "objects": [], "rules": [{"rule": "not_empty", "path": "text", "name": "the section is written",
+                                                     "from": "C1"}],
+                           "render": [{"text": "{text}"},
+                                      {"each": "assumptions", "line": "Assumption: {_}", "after_body": True}]} for x in secs]}
+
+
 def create(name, label, secs=None, file=None, path=None, practice=None, form=None, rules=None):
     """What Adaptation's new deliverable becomes: a declared one (sections, file, form and rules are no longer part of it)."""
     return declare(name, label, practice is True)
