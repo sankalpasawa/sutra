@@ -1,0 +1,34 @@
+{
+  "schema": "template-library/1",
+  "artifact": "goal",
+  "kind": "generic",
+  "version": 1,
+  "from": "D781 (P270): Sutra's own, hand-edited. The generic of last resort for a workflow whose output type has no template of its own (any goal: a program, a report, a web app, a plan). The router reuses or extends a goal template from the library, or the generator writes one from the workflow's goal; this file is what a builder follows when neither happens. It names no output type and no HTML.",
+  "templates": [
+    {
+      "name": "Goal/1 · Work",
+      "artifact": "goal",
+      "section": "Work",
+      "version": 1,
+      "kind": "generic",
+      "description": "The generic template of one workflow's output, whatever it is: what it is for, the charter facts it is made from, and what was assumed",
+      "conditions": [],
+      "fields": [
+        {"name": "purpose", "type": "string", "required": true, "nullable": false,
+         "description": "what this workflow's output is for and what it holds, in the charter's own words"},
+        {"name": "facts_used", "type": "list[string]", "required": false, "nullable": false,
+         "description": "the charter facts this output is made from, copied exactly"},
+        {"name": "assumptions", "type": "list[string]", "required": false, "nullable": false,
+         "description": "facts you had to assume, each one line"}
+      ],
+      "objects": [],
+      "rules": [
+        {"rule": "not_empty", "path": "purpose", "name": "the output says what it is for", "from": "D781"}
+      ],
+      "render": [
+        {"text": "{purpose}"},
+        {"each": "assumptions", "line": "Assumption: {_}", "after_body": true}
+      ]
+    }
+  ]
+}

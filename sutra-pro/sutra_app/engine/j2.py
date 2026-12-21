@@ -16287,7 +16287,7 @@ class J2Run:
         if not self.schemas:      # J2_ARTIFACT_SCHEMA=1 (the library implies it)
             return None, None, None, None
         fn = w["id"]
-        kind, why = j2_types.template_artifact(self.output)
+        kind, why = j2_types.template_artifact(self.output, goal=tools)      # P270 (D781): no type is mapped to a template
         sec = next((x.get("target") for a in w.get("atoms") or [] for x in a.get("expected_output") or []
                     if isinstance(x, dict) and x.get("kind") == "heading"), None) if self.doc else None
         sec = sec or w.get("name")
@@ -16328,8 +16328,10 @@ class J2Run:
         def field(f):
             return (f"- {f.name}{'*' if f.required else ''} ({f.type}): {f.description or 'no description'}"
                     + (f"; one of: {', '.join(f.enum)}" if f.enum else ""))
+        what = (j2_template_lib.settings()["goal"]["brief"] if kind == j2_types.GOAL      # P270 (D781): a goal template has no html field
+                else "Build the section the html field describes; the other fields say what it must contain.")
         return (f"\nYOUR TEMPLATE: {ref.get('template') or t.name} v{ref.get('version') or t.version} ({ref.get('action') or 'generic'}), "
-                f"for {t.section}. Build the section the html field describes; the other fields say what it must contain. "
+                f"for {t.section}. {what} "
                 "You write files, not a JSON reply."
                 + "\nFIELDS (* = required):\n" + "\n".join(field(f) for f in t.fields)
                 + ("".join(f"\nOBJECT {o.name}:\n" + "\n".join(field(f) for f in o.fields) for o in t.objects))

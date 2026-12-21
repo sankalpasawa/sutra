@@ -1,10 +1,11 @@
 """P144 (D624): the template router runs on the tools path too, and a workflow's template comes from the type registry only.
 
-1. `j2_types.template_artifact`: the type's own template; else the template its form names in types.json; else none, with the reason.
+1. `j2_types.template_artifact`: the type's own template; else, with builder tools, the goal generic (P270, D781: no form maps a type to a
+   template); else none, with the reason.
 2. A tools-path run (mock, builder tools on) with the template library: the router runs once per workflow, the builder's task carries the
    YOUR TEMPLATE block, templates.json records each decision, and the library reads the file.
 3. A type with no template: no block, no decision, one `no_template` row per workflow with the reason, on the tools path and on the reply path.
-4. No hard-coding: the template-picking code spells no output type name; the choice comes from the registry.
+4. No hard-coding: the template-picking code spells no output type name, and types.json maps no type to another's template (P270).
 
 The runs go in child processes (J2 reads its environment when it is imported), as the prompt goldens do; this file is the child too.
 """
@@ -55,69 +56,70 @@ def test_a_type_with_its_own_template_uses_it(tmp_path):
     assert art == site and "its own template" in why
 
 
-def test_a_type_without_a_template_uses_the_one_its_form_names(tmp_path):
+def test_a_type_without_a_template_gets_the_goal_template_on_the_tools_path(tmp_path):
+    """P270 (D781): no type borrows another type's template through the registry; with builder tools it takes the goal generic."""
     from sutra_app.engine import j2_types
-    site = _registry(tmp_path)[1]
-    path, _ = _registry(tmp_path, form_template=f"templates/{site}/generic.json")
-    art, why = j2_types.template_artifact("shop", path)
-    assert art == site, why
-    assert "form 'page' names the template of" in why
+    path, _ = _registry(tmp_path)
+    art, why = j2_types.template_artifact("shop", path, goal=True)
+    assert art == j2_types.GOAL, why
+    assert why == "shop has no template file; its template comes from the library or from the workflow's goal"
 
 
-def test_web_app_gets_the_template_the_shipped_page_form_names(tmp_path):
-    """P145 (D624): the shipped page form names its section template ("section_template"), so a page type without a template of
-    its own, like a run's web_app, fills that one, through the registry; the page form stays a form the planner offers."""
-    from sutra_app.engine import j2_types
-    path, site = _registry(tmp_path, name="web_app", shipped_form=True)
-    art, why = j2_types.template_artifact("web_app", path)
-    assert art == site, why
-    assert why == f"web_app has no template file; its form 'page' names the template of {site}"
-    assert not j2_types.templated_form("page", path)
-
-
-def test_a_form_section_template_that_is_no_template_file_gives_none(tmp_path):
-    from sutra_app.engine import j2_types
-    path, _ = _registry(tmp_path, shipped_form=True)
-    d = json.loads(Path(path).read_text(encoding="utf-8"))
-    d["forms"]["page"]["section_template"] = "templates/no_such_artifact_p145/generic.json"
-    Path(path).write_text(json.dumps(d), encoding="utf-8")
-    art, why = j2_types.template_artifact("shop", path)
-    assert art is None and "which is no template file" in why
-
-
-def test_a_form_template_pattern_resolves_with_the_type_name(tmp_path):
-    from sutra_app.engine import j2_types
-    path, site = _registry(tmp_path, form_template="templates/{name}/generic.json")
-    assert j2_types.template_artifact(site, path)[0] == site       # its own file, by the form's pattern too
-    art, why = j2_types.template_artifact("shop", path)             # templates/shop/generic.json does not exist
-    assert art is None and "which is no template file" in why
-
-
-def test_a_type_whose_form_names_no_template_gets_none_with_the_reason(tmp_path):
+def test_a_type_without_a_template_gets_none_on_the_reply_path(tmp_path):
+    """P270 (D781): a builder without tools replies in the output's own format, which a goal template is not: it keeps its plain reply."""
     from sutra_app.engine import j2_types
     path, _ = _registry(tmp_path)
     art, why = j2_types.template_artifact("shop", path)
     assert art is None
-    assert why == "shop has no template file and its form 'page' names no template"
+    assert why == "shop has no template file; a builder without tools keeps its plain reply (a goal template needs builder tools)"
+
+
+@pytest.mark.parametrize("key", ["template", "section_template"])
+def test_a_form_that_names_a_template_maps_no_type_to_it(tmp_path, key):
+    """P270 (D781): what a form names in types.json (P145's "section_template", or a fixed "template") is never read to pick a template."""
+    from sutra_app.engine import j2_types
+    path, site = _registry(tmp_path)
+    d = json.loads(Path(path).read_text(encoding="utf-8"))
+    d["forms"]["page"][key] = f"templates/{site}/generic.json"
+    Path(path).write_text(json.dumps(d), encoding="utf-8")
+    assert j2_types.template_artifact("shop", path, goal=True)[0] == j2_types.GOAL
+    assert j2_types.template_artifact("shop", path)[0] is None
+
+
+def test_web_app_gets_the_goal_template_not_the_page_forms(tmp_path):
+    """P270 (D781) replaces P145: a run's web_app (a page type without a template of its own) no longer fills website's section
+    template through the page form; it routes through the library from the goal generic, and the page form stays offered."""
+    from sutra_app.engine import j2_types
+    path, site = _registry(tmp_path, name="web_app", shipped_form=True)
+    assert j2_types.template_artifact("web_app", path, goal=True)[0] == j2_types.GOAL
+    assert j2_types.template_artifact(site, path, goal=True)[0] == site       # a type with its own template keeps it
+    assert not j2_types.templated_form("page", path)
+
+
+def test_no_goal_template_file_gives_none_with_the_reason(tmp_path, monkeypatch):
+    from sutra_app.engine import j2_types
+    path, _ = _registry(tmp_path)
+    real = j2_types.template_path
+    monkeypatch.setattr(j2_types, "template_path", lambda n, p=None: str(tmp_path / "missing.json") if n == j2_types.GOAL else real(n, p))
+    art, why = j2_types.template_artifact("shop", path, goal=True)
+    assert art is None and "there is no goal template" in why
 
 
 def test_an_unknown_output_gets_none():
     from sutra_app.engine import j2_types
     assert j2_types.template_artifact("no_such_type_p144") == (None, "no_such_type_p144 is not a type of the registry")
+    assert j2_types.template_artifact("no_such_type_p144", goal=True)[0] is None
 
 
 def test_the_shipped_registry_today():
-    """What the shipped types.json resolves to: a type with its own template uses it; one without uses what its form names
-    (P145: the page form's "section_template"); a type whose form names nothing (a notes type) has none."""
+    """What the shipped types.json resolves to (P270, D781): a type with its own template uses it; every other type takes the goal
+    generic with builder tools and none without; the goal generic is a template file and no output type is named like it."""
     from sutra_app.engine import j2_types
+    assert os.path.isfile(j2_types.template_path(j2_types.GOAL)) and j2_types.GOAL not in j2_types.names()
     for n in j2_types.names():
-        art = j2_types.template_artifact(n)[0]
-        f = j2_types.forms().get(j2_types.info(n)["form"]) or {}
-        if os.path.isfile(j2_types.template_path(n)):
-            assert art == n, (n, art)
-        elif not (f.get("template") or f.get("section_template")):
-            assert art is None, (n, art)
-    assert j2_types.forms()["page"].get("section_template"), "the shipped page form names its section template"
+        own = os.path.isfile(j2_types.template_path(n))
+        assert j2_types.template_artifact(n, goal=True)[0] == (n if own else j2_types.GOAL), n
+        assert j2_types.template_artifact(n)[0] == (n if own else None), n
 
 
 # ---- 2 and 3. runs ------------------------------------------------------------------------------------------------------------
@@ -134,7 +136,7 @@ def _child(work, mode):
     from sutra_app.engine import j2, j2_check, j2_types
     j2_check.find_chrome = lambda: None
     if "none" in mode:
-        j2_types.template_artifact = lambda name, path=None: (None, NO_TEMPLATE_WHY)
+        j2_types.template_artifact = lambda name, path=None, goal=False: (None, NO_TEMPLATE_WHY)
     run = j2.J2Run()
     run.budget = 1400
 
@@ -277,6 +279,39 @@ def test_the_hard_coding_check_can_fail():
     src = 'def f(self):\n    """website in a docstring is fine"""\n    return self.output if self.doc else "website"\n'
     assert [s for s in _literals(src) if word.search(s)] == ["website"]
 
+
+
+def _registry_mappings(d):
+    """P270 (D781): every place a types.json maps a type to a template that is not its own, as readable lines: a form's
+    "section_template" (P145), a form's "template" that is a fixed file rather than the {name} pattern of each type's own file, and
+    a type whose "template" lies in another type's folder."""
+    out = []
+    for form, f in (d.get("forms") or {}).items():
+        if not isinstance(f, dict):
+            continue
+        if f.get("section_template"):
+            out.append(f"form {form}: section_template {f['section_template']}")
+        if f.get("template") and "{name}" not in str(f["template"]):
+            out.append(f"form {form}: template {f['template']}")
+    for t in d.get("types") or []:
+        rel = str(t.get("template") or "")
+        if rel and t.get("name") not in Path(rel).parts:
+            out.append(f"type {t.get('name')}: template {rel}")
+    return out
+
+
+def test_types_json_maps_no_type_to_a_template():
+    from sutra_app.engine import j2_types
+    d = json.loads(Path(j2_types.TYPES_PATH).read_text(encoding="utf-8"))
+    assert _registry_mappings(d) == []
+
+
+def test_the_types_json_check_can_fail():
+    d = {"forms": {"page": {"section_template": "templates/website/generic.json"}, "doc": {"template": "templates/prd/generic.json"},
+                   "document": {"template": "templates/{name}/generic.json"}},
+         "types": [{"name": "shop", "template": "templates/website/generic.json"}, {"name": "prd", "template": "library/types/prd/generic.json"}]}
+    assert _registry_mappings(d) == ["form page: section_template templates/website/generic.json", "form doc: template templates/prd/generic.json",
+                                     "type shop: template templates/website/generic.json"]
 
 if __name__ == "__main__":
     _child(sys.argv[1], set(sys.argv[2:]))

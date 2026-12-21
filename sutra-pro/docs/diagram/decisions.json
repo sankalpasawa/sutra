@@ -3565,5 +3565,10 @@
   "id": "D766",
   "label": "A proposal lacking a fact or a choice is not sent to make a file (D766)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D781",
+  "label": "No type is mapped to a template: its own generic, else the goal generic (D781)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

@@ -17005,6 +17005,75 @@ P258_EDITS = (      # D766: a proposal that lacks a fact or a choice is not sent
 )
 # END P258_EDITS
 
+# BEGIN P270_EDITS
+P270_EDITS = (      # D781: no type is mapped to a template: the type's own generic, else the goal generic on the tools path
+    Over('P270', 'j2_types.py', r'''def template_artifact(name, path=None):
+    """P144 (D624): the template-library artifact an output type's builders fill, and why, from types.json only (no type is
+    named in code): the type's own template file; else the template its form names (the form's "template", "{name}" being the
+    type's name, then P145 its "section_template", the template its types without one of their own fill), when that file is
+    the template of an artifact the library knows; else none. (artifact or None, reason)."""
+    name = str(name or "")
+    if os.path.isfile(template_path(name, path)):
+        return name, f"{name} has its own template"
+    e = next((t for t in _read_types(path)["types"] if t.get("name") == name), None)
+    if e is None:
+        return None, f"{name or 'the output'} is not a type of the registry"
+    form = e.get("form")
+    f = forms(path).get(form) or {}
+    named = [str(f[k]) for k in ("template", "section_template") if f.get(k)]      # P145 (D624): "section_template"
+    if not named:
+        return None, f"{name} has no template file and its form {form!r} names no template"
+    arts = templated(path)
+    for rel in named:
+        want = os.path.normpath(_template_file_of(rel.replace("{name}", name)))
+        for art in arts:
+            if os.path.normpath(template_path(art, path)) == want:
+                return art, f"{name} has no template file; its form {form!r} names the template of {art}"
+    return None, f"{name} has no template file and its form {form!r} names {', '.join(named)}, which is no template file"''',
+         r'''GOAL = "goal"      # P270 (D781): the artifact of templates/goal/generic.json, the generic of last resort; no output type is called so
+
+
+def template_artifact(name, path=None, goal=False):
+    """P144 (D624), P270 (D781): the template-library artifact an output type's builders fill, and why. No type is mapped to a
+    template, in code or in types.json: the type's own template file is its generic (the library's); with none, `goal` (a builder
+    with tools) takes the goal generic (GOAL), from which the router reuses or extends a goal template of the library or the
+    generator writes one from the workflow's goal; without tools (the reply path, whose reply is the output's own format) there is
+    none and the builder keeps its plain reply. (artifact or None, reason)."""
+    name = str(name or "")
+    if os.path.isfile(template_path(name, path)):
+        return name, f"{name} has its own template"
+    if not any(t.get("name") == name for t in _read_types(path)["types"]):
+        return None, f"{name or 'the output'} is not a type of the registry"
+    if not goal:
+        return None, f"{name} has no template file; a builder without tools keeps its plain reply (a goal template needs builder tools)"
+    if not os.path.isfile(template_path(GOAL, path)):
+        return None, f"{name} has no template file and there is no goal template ({template_path(GOAL, path)})"
+    return GOAL, f"{name} has no template file; its template comes from the library or from the workflow's goal"''', supersedes=('P144', 'P145')),
+    Over('P270', 'j2.py', r'''        kind, why = j2_types.template_artifact(self.output)
+''',
+         r'''        kind, why = j2_types.template_artifact(self.output, goal=tools)      # P270 (D781): no type is mapped to a template
+''', supersedes=('P144',)),
+    Over('P270', 'j2.py', r'''        return (f"\nYOUR TEMPLATE: {ref.get('template') or t.name} v{ref.get('version') or t.version} ({ref.get('action') or 'generic'}), "
+                f"for {t.section}. Build the section the html field describes; the other fields say what it must contain. "
+''',
+         r'''        what = (j2_template_lib.settings()["goal"]["brief"] if kind == j2_types.GOAL      # P270 (D781): a goal template has no html field
+                else "Build the section the html field describes; the other fields say what it must contain.")
+        return (f"\nYOUR TEMPLATE: {ref.get('template') or t.name} v{ref.get('version') or t.version} ({ref.get('action') or 'generic'}), "
+                f"for {t.section}. {what} "
+''', supersedes=('P144',)),
+    Over('P270', 'artifacts/types.json', r'''"style_guide": "design", "section_template": "templates/website/generic.json", "advisory_checks"''',
+         r'''"style_guide": "design", "advisory_checks"''', supersedes=('P145',)),
+    Over('P270', 'templates/library-settings.json', r''' its section can be served.",''',
+         r''' its section can be served. goal (P270, D781): brief, the sentence that opens a builder's YOUR TEMPLATE block when its template is a goal template (templates/goal/generic.json: an output type with no template of its own).",'''),
+    Over('P270', 'templates/library-settings.json', r'''  "routing": {
+''',
+         r'''  "goal": {"brief": "Make the output this workflow names so that it holds what every field below describes; the fields, objects and rules say what it must contain and how it is checked."},
+  "routing": {
+'''),
+)
+# END P270_EDITS
+
+
 TEMPLATE_EDITS = (      # D628: Adaptation writes a template for every workflow; code lints it and the judge asks TP1 and TP2 (P152)
     Over("P152", "j2_realization.py", r'''from . import j2_types
 from . import llm
@@ -17730,7 +17799,7 @@ P196_EDITS = (      # D683: "opened this run" cannot run when the builders were 
 # END P196_EDITS
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS + P238_EDITS + P239_EDITS + P240_EDITS + P241_EDITS + P242_EDITS + P243_EDITS + P244_EDITS + P245_EDITS + P246_EDITS + P247_EDITS + P248_EDITS + P249_EDITS + P250_EDITS + P251_EDITS + P252_EDITS + P253_EDITS + P254_EDITS + P255_EDITS + P256_EDITS + P257_EDITS + P258_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS + P238_EDITS + P239_EDITS + P240_EDITS + P241_EDITS + P242_EDITS + P243_EDITS + P244_EDITS + P245_EDITS + P246_EDITS + P247_EDITS + P248_EDITS + P249_EDITS + P250_EDITS + P251_EDITS + P252_EDITS + P253_EDITS + P254_EDITS + P255_EDITS + P256_EDITS + P257_EDITS + P258_EDITS + P270_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
     "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",
@@ -17775,6 +17844,7 @@ PATCH_NOTES = {
     "P162": "(D641) a real run and its dry run get their own time limit, `real_run_timeout(rr)`: the plan's `real_run.timeout` (seconds), else J2_REAL_RUN_TIMEOUT, else 3600; no longer the AI call's `builder_timeout()` (600). The planner is told (REAL_RUN_TIME_RULE)",
     "P161": "(D640) a real run's `folder` may be the team's working folder (J2_WORK_FOLDER) or a new folder inside it: `real_run_problems` no longer refuses it as not an existing folder, `make_work_folder` makes it, empty, before the real run and the dry run, the planner's rules name the folder (`work_folder_rule`), and a refusal names it too (`work_folder_hint`)",
     "P160": "(D637) `sandbox_settings`, the sandbox of a test rerun, sets `network.allowLocalBinding: true`: a test may open a server on this computer (a stand-in for the service the built client calls, on 127.0.0.1). `allowedDomains` stays empty, so the network beyond this computer stays closed",
+    "P270": "(D781; prompt-changing per D249 only with the template library on and builder tools on, for an output type without a template of its own, which no golden scenario has) `j2_types.template_artifact` reads no form key: a type's own template file is its generic; with none, a builder with tools takes the goal generic (`templates/goal/generic.json`, Sutra's own file) and the router reuses or extends a goal template of the library or the generator writes one from the goal; without tools there is none and the builder keeps its plain reply. `artifacts/types.json`: the page form's `section_template` (P145) is removed. The YOUR TEMPLATE block of a goal template opens with the settings file's `goal.brief`.",
     "P258": "(D766) In the change run after pulse-slack-28, the judge held a proposal back for its inputs: it did not say whether item 7's due-date fallback stays. That is a choice, not a file, but P63 told Adaptation to first propose a workflow that makes a file, a key, a flag or a config entry, and code refused any return without a new dependency even when the judge passed it. The advice now names an assumption or a question to Identity for a fact or a choice, and a row the judge now passes is not held back.",
     "P257": "(D765) pulse-slack-28 asked the Requester's yes to send with `python3 pulse_lite.py`, whose script said it sends nothing without --send; the dry run (the same command plus --dry-run) said it would send 2 messages, and the real run sent none. Audit's reading of a dry run now sees the start of the script the command runs, and ONLY_THE_SEND holds only when the command sends as it stands.",
     "P256": "(D763) The plan judge can pass a workflow and still name what it lacks (P62 posts it as a warning, and Audit reads it), but its builder never saw it: in pulse-slack-28 the judge said the planned tags were status tags where the brief asks for a topic tag, and the build went ahead. The builder's brief now carries plan_gaps_to_close.",
@@ -17963,6 +18033,7 @@ OWN_FILES = {
     "sutra_app/engine/templates/notes/intake.md": "5c0176d9b58afc72def9aff26b0cfc008c7e7e9147c3f5a7290bd9d1e4e242b3",
     "sutra_app/engine/templates/page/charter.txt": "ebc01f5eeb11cbf22bd26c7ce0f73b65013c9506481a413353aec408bf7630c7",
     "sutra_app/engine/templates/page/intake.md": "7097d7a15af2ad3556f414b5c22776539b8a59fc2bcc98ff5193487f74b709eb",
+    "sutra_app/engine/templates/goal/generic.json": "a2b8dd561b19ff5cc9e9aa1a1f82f743a1abc5de94791d14df86ac021d0646f8",
 }
 
 
