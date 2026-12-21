@@ -51,3 +51,23 @@ def test_every_brief_builds_on_the_one_path(j2one, tmp_path, monkeypatch, kind):
     assert d["deliverables"] == [run.output]
     assert not (tmp_path / "types").exists() or not any((tmp_path / "types").iterdir()), "nothing is written to a type store"
     assert run.outcome and run.outcome.startswith("Done"), run.outcome
+
+
+
+def test_no_code_path_opens_a_registry_file(tmp_path, monkeypatch):
+    """Planted: from the engine's import on, any open of a file named types.json or types.local.json raises, a bogus one sits in the type
+    store's folder, and a whole run still reaches Done: nothing reads a registry. (On the engine before D780 the import itself fails.)"""
+    import builtins
+    real_open, opened = builtins.open, []
+
+    def guarded(file, *a, **k):
+        if os.path.basename(str(file)) in ("types.json", "types.local.json"):
+            opened.append(str(file))
+            raise AssertionError(f"a registry file was opened: {file}")
+        return real_open(file, *a, **k)
+    (tmp_path / "types").mkdir(exist_ok=True)
+    (tmp_path / "types" / "types.local.json").write_text('{"types": [{"name": "website", "form": "nonsense"}]}', encoding="utf-8")
+    monkeypatch.setattr(builtins, "open", guarded)
+    with fresh_j2(tmp_path, J2_TYPES_DIR=tmp_path / "types") as j2fresh:
+        run = _run(j2fresh, tmp_path, monkeypatch, BRIEFS["page"], 9)
+    assert not opened and run.outcome.startswith("Done"), (opened, run.outcome)
