@@ -3640,5 +3640,10 @@
   "id": "D781",
   "label": "Code checks R7: parts nothing joins (D781)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D791",
+  "label": "Refusals counted by rule across runs (D791)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

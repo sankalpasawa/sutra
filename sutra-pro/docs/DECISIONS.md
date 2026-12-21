@@ -5879,3 +5879,11 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Rejected: a stronger judge question (the judge had R7 and missed it twice); faulting every plan with two loose parts anywhere (two programs of their own, each with its own command, share no core and need no joining); asking code to read imports to see what loads what (a plan has no code yet).
 - Tests: tests/engine/test_engine_patches.py (test_p269_*).
 - Diagram: band DEPARTMENT RUNTIME; label "Code checks R7: parts nothing joins (D781)".
+
+## D791 — The validator's refusals are added up by rule across runs (SUT-80 part 5)
+- Date: 2026-12-21
+- Sources: SUT-80 asked to count refusals by rule across runs. D633 records `validator_rejections_by_rule` in each run's summary.json; nothing added them up.
+- Decided: `scripts/refusals_by_rule.py` reads every `departments/*/runs/*/summary.json` of a data folder (the app's by default, or the one named; `--team` for one team) and prints the runs read, the runs with refusals and each rule's total, most first. It reads only. A summary that cannot be read, or holds no counts, is skipped; a count that is not a positive whole number counts nothing.
+- First reading (the beta, 21 Dec): 111 runs, 48 refusals in 14; judge 27, atoms_checked 11, real_run_covers 4, real_run 3, inputs_first 2, dependencies 1.
+- Tests: tests/ops/test_refusals_by_rule_d791.py.
+- Diagram: band DEPARTMENT RUNTIME; label "refusals counted by rule across runs (D791)".
