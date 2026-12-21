@@ -6893,145 +6893,91 @@ class J2Run:
         return True
 
     def _offline_types(self):
-        """P148 (D625), offline only: the types the mock Adaptation chooses: mock_deliverables, else the types the brief names
-        alone, else the documents product for a writing-only brief, else the first page type (the mock's guess)."""
-        if self.mock_deliverables is not None:      # a test's choice: names, or {"type", "new"} for a new type
+        """P148 (D625), D780, offline only: what the mock Adaptation names: mock_deliverables, else "product"."""
+        if self.mock_deliverables is not None:      # a test's choice: names, or {"type", "new"} for its own label
             got = self.mock_deliverables(0) if callable(self.mock_deliverables) else self.mock_deliverables
             return [str(d.get("type")) if isinstance(d, dict) else d for d in got or []]
-        said = " ".join(str(t or "") for t in [self.request] + [x["answer"] for x in self.intake])
-        named = [k for k in j2_types.named(said, alone=True) if not self._doc_type(k)]
-        if not named and (self.run_documents or self.mock_documents):      # P56 (D472): only writing is asked: the documents product
-            return ["documents"]      # P146 (D617): with tools or without
-        return named or [j2_types.page_type()]
+        return [j2_types.page_type()]
 
     def _mock_out(self):
-        """P148 (D625), offline only: the output the mock Adaptation will choose, so the mock Identity writes that type's mock
-        charter as it did when the type was chosen before the charter ({} when there is none)."""
+        """P148 (D625), offline only: the output the mock Adaptation will name, so the mock Identity writes the one path's mock charter
+        ({} when there is none)."""
         if not llm.MOCK:
             return {}
-        k = next((t for t in self._offline_types() or [] if t in j2_types.names() and not self._doc_type(t)), None)
+        k = next((t for t in self._offline_types() or [] if t not in j2_send.DEEDS), None)
         try:
+            if k and k not in j2_types.names():
+                j2_types.declare(k)
             return output_def(k) if k else {}
         except (KeyError, ValueError):
             return {}
 
     def _type_choice(self, picked=False):
-        """P148 (D625): Adaptation chooses the deliverable from the type list for this charter: one call, sent back once with
-        its faults named; no plan and no judge. Offline, the mock answers what the keyword logic chose (or
-        mock_deliverables). picked (P147, D616): the type was chosen on the start page; Adaptation is asked only whether the
-        charter needs the Requester's real data, and the pick is never faulted. {"deliverables", "plan" (the reply), "plan_faults"}."""
-        types = j2_realization.type_list()
-        for note in j2_types.take_repairs():      # P98 (D572): a saved type that lacked parts was filled in; the run that meets it says so once
-            self._event("adaptation", "type_repaired", note["event"])
-            self.post("system", note["text"])
+        """P148 (D625), D780: Adaptation names what this run delivers, after the charter: one call, sent back once with its faults named;
+        no plan and no judge. Every run is built on the one path, so the reply is a name and a label ("new"), never a type from a list.
+        Offline, the mock names mock_deliverables, else "product". {"deliverables", "plan" (the reply), "plan_faults"}."""
         def mock():
             raw = self.mock_deliverables(0) if callable(self.mock_deliverables) else self.mock_deliverables
-            new = {d.get("type"): d.get("new") for d in raw or [] if isinstance(d, dict)}      # a test's new type
-            return json.dumps({"say": "I choose what this run delivers.", "named": True, "alternatives": [],
+            new = {d.get("type"): d.get("new") for d in raw or [] if isinstance(d, dict)}      # a test's own label
+            return json.dumps({"say": "I name what this run delivers.", "named": True, "alternatives": [],
                                "needs_real_data": bool(self.mock_real_data),      # P147 (D616): offline, what a test says
-                               "deliverables": [{"type": k, "why": "the brief names it", "new": new.get(k)}
-                                                for k in ([self.output] if picked else self._offline_types())]})
-        task = (f"{j2_realization.charter_block(self.goal)}\n\n{j2_realization.choose_text(types)}\n\nThe charter is "
-                "recorded. Before you plan, choose what this run delivers. Choose only: no stages, no workflows."
-                + (f"\nThe Requester chose the {output_def(self.output)['label']} ({self.output}) on the start page: "
-                   "include it." if picked else ""))
+                               "deliverables": [{"type": k, "why": "the brief names it",
+                                                 "new": new.get(k) or {"label": k.replace("_", " ").capitalize(),
+                                                                       "recommended_practice": False}}
+                                                for k in self._offline_types()]})
+        task = (f"{j2_realization.charter_block(self.goal)}\n\n{j2_realization.choose_text()}\n\nThe charter is "
+                "recorded. Before you plan, name what this run delivers. Name only: no stages, no workflows.")
         r = self.call("adaptation", j2_realization.TYPE_FMT, task, mock)
-        faults = j2_realization.deliverable_faults(r, types, picked=picked, workflows=False)
+        faults = j2_realization.deliverable_faults(r, workflows=False)
         if faults:
             r2 = self.call("adaptation", j2_realization.TYPE_FMT, task + "\n\nYOUR CHOICE WAS REFUSED:\n- "
                            + "\n- ".join(faults) + "\nChoose again.", mock)
-            f2 = j2_realization.deliverable_faults(r2, types, picked=picked, workflows=False)
+            f2 = j2_realization.deliverable_faults(r2, workflows=False)
             if len(f2) < len(faults) or not j2_realization.deliverables(r):
                 r, faults = r2, f2
         return {"deliverables": j2_realization.deliverables(r), "plan": r, "plan_faults": faults}
 
     def _choose_output(self):
-        """P148 (D625): once, after the charter. With no type chosen before the first message Adaptation chooses it
-        (_type_choice; a new type is made and kept; P81: an unclear one is asked of the Requester). Either way the product
-        and its sends are wired (_wire_product) and deliverables.json is written. True to go on; None when the run waits on
-        the Requester or stops."""
+        """P148 (D625), D780: once, after the charter. With no output yet Adaptation names what this run delivers (_type_choice) and it is
+        declared for this run (j2_types.declare: kept in this process and in deliverables.json, never in a store); a host output set before
+        the first message (a project's own) is kept. Either way the product and its sends are wired (_wire_product) and deliverables.json
+        is written. True to go on; None when the run stops."""
         if self.__dict__.get("output_chosen") or (self.out or {}).get("single"):
             return True
         if self.output is not None:
             main = self.output
-            r = {"deliverables": [main], "plan": {"deliverables": [{"type": main, "why": "the type this run already builds"}]}}
-            runs = lambda k: j2_types.runs(j2_types.info(k).get("form"))      # noqa: E731
-            if (llm.tools_on() and not runs(main) and not (self.out or {}).get("single")
-                    and any(runs(k) for k in j2_types.names() if not self._doc_type(k))):
-                # P147 (D616): a start-page type whose form runs nothing, while a type that runs is there to offer: Adaptation
-                # says whether the charter reads the Requester's own accounts; if so Identity asks once, keep it or build one that runs
-                with llm.tagged(function="adaptation", step=2, cycle=self.cycle, stage="deliverables"):
-                    r = self._deliverable_kept() or self._type_choice(picked=True)
-                if self._deliverable_ask(r):
-                    return None
-                pick = self.__dict__.get("deliverable_pick")
-                if pick and pick != main:      # built instead: the charter stays, Adaptation gives the checks the new type can run
-                    main, self.type_by_adaptation = pick, True
-                    self._code_facts(self.goal)
-                    self.save("goal.json", self.goal)
-                r["deliverables"] = [main]
-                r["plan"] = {**r["plan"], "deliverables": [{"type": main, "why": "the Requester chose it" if pick else
-                                                            "chosen on the start page", "new": None}]}
+            r = {"deliverables": [main], "plan": {"deliverables": [{"type": main, "why": "the output this run already builds"}]}}
         else:
             with llm.tagged(function="adaptation", step=2, cycle=self.cycle, stage="deliverables"):
-                r = self._deliverable_kept() or self._type_choice()
-            self.declared_secs = {n: [str(x) for x in spec.get("sections") or []]
-                                  for n, spec in j2_realization.new_types(r["plan"]).items()}
-            for name, spec in j2_realization.new_types(r["plan"]).items():      # a type no TYPES entry fits: made, kept
-                if name in r["deliverables"] and name not in j2_types.names():
-                    try:
-                        j2_types.create(name, spec.get("label"), spec.get("sections"), spec.get("file"),
-                                        practice=spec.get("recommended_practice"), form=spec.get("form"), rules=spec)      # P226 (D729)
-                    except ValueError as e:
-                        self._event("adaptation", "new_type_refused", str(e))
-                        continue
-                    self._event("adaptation", "new_type", f"{name}: {', '.join(spec.get('sections') or [])}")
-                    self.post("system", f"New type {name} ({spec.get('label')}): made in the {spec.get('form') or 'default'} "
-                                        "form" + (f" with the sections {', '.join(spec.get('sections'))}" if spec.get("sections")
-                                                  else "") + ", and saved for later runs.")
-            if self._deliverable_ask(r):      # P81 (D503): the charter names no deliverable clearly: Identity asks
-                return None
-            known = [k for k in j2_types.names() if not self._doc_type(k)]      # P56 (D472): a document is never a type to build
-            if left := [k for k in dict.fromkeys(r["deliverables"]) if k in j2_types.names() and k not in known]:
-                self._event("adaptation", "deliverables", f"not offered (a document is a file the plan writes): {', '.join(left)}")
-                have = {d["file"] for d in self.run_documents}      # a document type named anyway is a file the plan writes
-                self.run_documents += [{"file": f"{k}.md", "why": f"Adaptation named the {j2_types.info(k)['label']}"}
-                                       for k in left if f"{k}.md" not in have]
-            chosen = [k for k in dict.fromkeys(r["deliverables"]) if k in known]
-            if not chosen and self.run_documents and "documents" in known:      # P146 (D617): with tools or without
-                chosen = ["documents"]      # only writing is asked: the stock product of a writing-only brief
+                r = self._type_choice()
             if r["plan_faults"]:
                 self._event("adaptation", "deliverables", "; ".join(r["plan_faults"]))
-            stop = None
-            if not chosen:
-                self.post("system", "Adaptation named no type J2 can build (" + ", ".join(known) + "), even after one "
-                          "revision, so nothing is built.", warning=True)
-                stop = "Stopped: Adaptation chose nothing J2 can build."
-            if stop:
+            new = j2_realization.new_types(r["plan"])
+            main = next((k for k in r["deliverables"] if k not in j2_send.DEEDS), None)
+            try:
+                if main is None:
+                    raise ValueError("Adaptation named no deliverable, even after one revision")
+                spec = new.get(main) or {}
+                j2_types.declare(main, spec.get("label") if isinstance(spec, dict) else None,
+                                 isinstance(spec, dict) and spec.get("recommended_practice") is True)
+            except ValueError as e:
+                self.post("system", f"{e}, so nothing is built.", warning=True)
                 self.save("deliverables.json", {**r, "after_charter": True})
-                self.outcome, self.turn = stop, None
+                self.outcome, self.turn = "Stopped: Adaptation named nothing J2 can build.", None
                 return None
-            prods = [k for k in chosen if k not in j2_send.DEEDS]
-            main = next((k for k in prods if j2_types.info(k)["form"] != "notes"), None) or prods[0]
-            for k in prods:
-                if k != main:
+            for k in r["deliverables"]:
+                if k != main and k not in j2_send.DEEDS:
                     self.post("system", f"Only one product is built per run: {k} is left out.")
             self.type_by_adaptation = True
-            if pick := self.__dict__.get("deliverable_pick"):      # P81 (D503): the Requester's pick is a charter fact
-                self._code_facts(self.goal)
-                self.save("goal.json", self.goal)
-                r["suggested"] = r["plan"].get("deliverables")      # what Adaptation suggested, kept apart
-                r["plan"] = {**r["plan"], "deliverables": [{"type": pick, "why": "the Requester chose it", "new": None}],
-                             "named": True, "alternatives": []}
             why = [str(d["why"]).strip() for d in r["plan"].get("deliverables") or []
                    if isinstance(d, dict) and d.get("type") == main and str(d.get("why") or "").strip()]
             self.post("adaptation", f"What I build: the {j2_types.info(main)['label']}" + (f", because {why[0]}" if why else "") + ".")
         r["plan"] = {**r["plan"], "documents": list(self.run_documents), "sends": list(self.plan_sends)}
-        self.save("deliverables.json", {**r, "after_charter": True})      # read by the Artifacts tree, rehydrate, j2_types
+        self.save("deliverables.json", {**r, "after_charter": True})      # read by the Artifacts tree, rehydrate, j2_types.recorded
         self._wire_product(main)
         self.output_chosen = True
         if self.__dict__.get("type_by_adaptation"):
-            self._auto_reuse_pick()      # J2_AUTO_REUSE=1: the templates are matched against the type just chosen
+            self._auto_reuse_pick()      # J2_AUTO_REUSE=1: the templates are matched against the deliverable just named
         return True
 
     def _facts_still(self, k, goal):

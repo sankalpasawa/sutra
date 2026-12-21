@@ -310,18 +310,8 @@ def plan_faults(p, goal, items=None, types=None, documents=None, picked=False, t
 # output types the run builds and in what order; code only checks the choice against artifacts/types.json.
 
 def type_list(path=None):
-    """The buildable types: name, label, form, file and needs (the types it is written from, which must be built
-    first: a document's depends_on). A page reads the documents built before it as its blueprint and needs none."""
-    d = j2_types._read_types(path)
-    # a type whose form gives its builder tools is buildable only with tools on (llm.tools_on)
-    tools_off = not llm.tools_on()
-    ts = [t for t in d["types"] if t.get("kind") == "type" and t.get("deliverable")      # local ones too
-          and not j2_types.templated_form(t.get("form"), path)      # P56 (D472): a document is a file, never a type to choose
-          and not (tools_off and ((d.get("forms") or {}).get(t.get("form")) or {}).get("output") == "folder")]
-    listed = {t["name"] for t in ts}      # P56 (D472): a type that is not offered (a document) is never needed first
-    return [{"name": t["name"], "label": t["label"], "form": t["form"], "file": t.get("file"),
-             "needs": [d for d in t.get("depends_on") or [] if d in listed],
-             "after": [d for d in t.get("depends_on") or [] if d in listed]} for t in ts]
+    """D780: there is no type list. A run names its own deliverable (`choose_text`); [] keeps the callers' shape."""
+    return []
 
 
 def deliverables(p):
@@ -379,46 +369,28 @@ def document_faults(p, documents):
     return out
 
 
-def deliverable_faults(p, types, picked=False, workflows=True):
-    """What the choice breaks: no deliverable, a name not in the type list, a needed type left out or put after the
-    type that needs it, a brief that needs the Requester's real data with no deliverable whose form runs (P147, D616; not
-    when the Requester picked the type: picked), a workflow serving no deliverable, a deliverable no workflow serves (R4).
-    workflows=False (P148, D625): a choice of the type alone, with no plan, so nothing about workflows."""
-    by = {t["name"]: t for t in types}
+def deliverable_faults(p, types=(), picked=False, workflows=True):
+    """D780: what the declared deliverable breaks: none named, more than one, a name that is no lower-case name, or no label. Every run is
+    built on the one path, so no form or type list is read. workflows=False (P148, D625): the declaration alone, with no plan; with a plan,
+    a workflow serving another deliverable, or a deliverable no workflow serves (R4)."""
     names = deliverables(p)
     if not names:
-        return ["deliverables is empty: choose at least one type from TYPES"]
+        return ["deliverables is empty: name the one deliverable this run builds"]
+    out = [] if len(names) == 1 else [f"name one deliverable, not {len(names)} ({', '.join(names)}): one product is built per run"]
     new = new_types(p)
-    out = [f"deliverable {n!r} is not a type in TYPES ({', '.join(by)}) and has no \"new\" type to make" for n in names
-           if n not in by and n not in new]
-    out += [f"new type {n}: {x}" for n, spec in new.items() if n not in by
-            for x in j2_types.create_problems(n, spec.get("label"), spec.get("sections"), spec.get("file"),
-                                              practice=spec.get("recommended_practice"), form=spec.get("form"), rules=spec)]
-    out += [f"deliverable {n} appears twice" for n in sorted({n for n in names if names.count(n) > 1})]
-    for i, n in enumerate(names):
-        for d in by.get(n, {}).get("after", []):
-            if d in by[n]["needs"] and d not in names:
-                out.append(f"deliverable {n} needs {d} first, which is not in deliverables")
-            elif d in names and names.index(d) > i:
-                out.append(f"deliverable {n} is written from {d}: put {d} before it")
-    # P147 (D616): a brief that reads the Requester's own accounts needs a deliverable whose form runs a program. Code reads only the
-    # plan's needs_real_data and each form's test_runner. A start-page pick (picked) is not faulted: the Requester is asked (j2.py).
-    if p.get("needs_real_data") is True and llm.tools_on() and not picked:
-        form = {**{n: spec.get("form") for n, spec in new.items()}, **{n: t["form"] for n, t in by.items()}}
-        if not any(j2_types.runs(form.get(n)) for n in names):
-            out.append("needs_real_data is true and no deliverable's form runs a program, so nothing in this run can read the "
-                       "Requester's accounts or services: include a type whose form runs (in TYPES: "
-                       f"{', '.join(n for n, t in by.items() if j2_types.runs(t['form'])) or 'none'}; or a new type of the form "
-                       f"{' or '.join(f for f in j2_types.forms() if j2_types.runs(f))})")
+    for n in names:
+        if not re.fullmatch(r"[a-z][a-z0-9_]{1,40}", n):
+            out.append(f"deliverable {n!r}: its name is lower case letters, digits and _ (2 to 41 characters)")
+        elif not str((new.get(n) or {}).get("label") or "").strip() and n not in j2_types.names():
+            out.append(f"deliverable {n}: give its label in \"new\": {{\"label\": ..., \"recommended_practice\": true|false}}")
     if not workflows:
         return out
     serves = {}
     for w in lst(p.get("workflows")):
         if isinstance(w, dict):
             serves.setdefault(w.get("serves"), []).append(w.get("name"))
-    out += [f"workflow {w}: serves {s!r}, which is not in deliverables" for s, ws in serves.items() if s not in names
-            for w in ws]
-    out += [f"R4: deliverable {n} has no workflow that serves it" for n in names if (n in by or n in new) and n not in serves]
+    out += [f"workflow {w}: serves {s!r}, which is not the deliverable" for s, ws in serves.items() if s not in names for w in ws]
+    out += [f"R4: deliverable {n} has no workflow that serves it" for n in names if n not in serves]
     return out
 
 
@@ -849,46 +821,27 @@ def charter_block(goal, by_number=False):
     return f"CHARTER (from Identity):\n{charter_text(goal, by_number)}"
 
 
-def choose_text(types):
-    """P148 (D625): the type list Adaptation chooses the deliverable from, after the charter (no plan, no judge). Identity
-    has already listed the written documents and the sends, so they are not asked here."""
-    return ("TYPES you can build (needs: the types it is written from, built first; after: types it reads when they are "
-            "built, so they go before it):\n" + "\n".join(json.dumps(t, ensure_ascii=False) for t in types)
-            + "\nChoose what this run delivers: the type the charter needs, in build order (a second type only when one is "
-            "written from the other), each with a one-clause why. A form is how a type is built, not a type: when no type in "
-            "TYPES names what this charter makes, make a new one, named for what it makes: a deliverable whose type is a new "
-            "name (lower case, _ between words) with \"new\": its label, its form from FORMS and recommended_practice: true "
-            "when the type is guidance people follow (it may give labelled good practice), else false; J2 makes it in that "
-            "form and keeps it for later runs. A written document the charter asks for is a file inside the product, never "
-            "a type. Set named to false only when the charter does not say clearly what is delivered.\nFORMS (how a type is "
-            "built):\n" + "\n".join(f"{k}: {v.get('about')}{form_checks(k)}" for k, v in j2_types.forms().items()      # P226 (D729)
-                                    if not j2_types.templated_form(k)))
+ONE_PATH = ("Everything is built the same way: a builder with tools writes the files of ONE folder (code with the test it runs, web "
+            "pages, written documents) and code checks them. ")
 
 
-def form_checks(form):
-    """P226 (D729): a form's CHECKS, the checks a new type of it may pick (with its own rubric), for the FORMS list; "" for none."""
-    got = j2_types.offered_checks(form)
-    return ("; a new type of this form gives its rubric and picks its checks from CHECKS: "
-            + "; ".join(f"{i}: {t}" for i, t in got)) if got else ""
+def choose_text(types=()):
+    """P148 (D625), D780: what Adaptation is told when it names the deliverable, after the charter (no plan, no judge)."""
+    return (ONE_PATH + "Name what this run delivers: ONE deliverable, named for what it makes (lower case, _ between words, such as "
+            "rosa_bakery_site or photo_renamer), with a one-clause why and \"new\": its label (a few words a person reads) and "
+            "recommended_practice: true when it is guidance people follow (it may give labelled good practice), else false. A written "
+            "document the charter asks for is a file inside it. Set named to false only when the charter does not say clearly what is "
+            "delivered.")
 
 
-def types_text(types):
-    """The type list the planner chooses deliverables from."""
-    return ("TYPES you can build (needs: the types it is written from, built first; after: types it reads when they are "
-            "built, so they go before it):\n" + "\n".join(json.dumps(t, ensure_ascii=False) for t in types)
-            + "\nChoose the deliverables first: the types this brief needs, in build order. Every workflow serves one "
-            "deliverable, and every deliverable is served by at least one workflow. A form is how a type is built, not a "
-            "type: when no type in TYPES names what this brief makes, make a new one, named for what it makes: a "
-            "deliverable whose type is a new name (lower case, _ between words) with \"new\": its label, its form from "
-            "FORMS and recommended_practice: true when the type is guidance people follow (it may give labelled good "
-            "practice), else false; J2 makes it in that form and keeps it for later runs.\ndocuments: each written document "
-            "the brief asks for (requirements, a design, a report, rules), as a .md file inside the product's folder with a "
-            "one-clause why; a workflow that serves the product writes it and names it in writes. A document is never a "
-            "type.\nsends: list a send only when the Requester asks that a finished file of this "
-            "run be sent to them by email or Slack. What the built product will do is not a send of this run, and a sentence "
-            "that forbids sending is not one.\nFORMS (how a type is built):\n"
-            + "\n".join(f"{k}: {v.get('about')}{form_checks(k)}" for k, v in j2_types.forms().items()      # P226 (D729)
-                        if not j2_types.templated_form(k)))      # P56 (D472): a document is a file, never a form to choose
+def types_text(types=()):
+    """The deliverable the planner names (before the charter): as `choose_text`, plus the documents and the sends."""
+    return (choose_text() + " Every workflow serves it.\ndocuments: each written document the brief asks for (requirements, a "
+            "design, a report, rules), as a .md file inside the product's folder with a one-clause why; a workflow that serves the "
+            "product writes it and names it in writes.\nsends: list a send only when the Requester asks that a finished file of this "
+            "run be sent to them by email or Slack. What the built product will do is not a send of this run, and a sentence that "
+            "forbids sending is not one.")
+
 
 
 def _web_note(web):

@@ -1,0 +1,53 @@
+"""D780 (P269): there is no type registry. Every brief builds on one path: a builder with tools writes a folder, code runs every check
+type it has a runner for on that folder, and Adaptation declares what is built in the run (a name and a label), never in a store."""
+import json
+import os
+
+import pytest
+
+from test_engine_patches import fresh_j2
+
+ENGINE = os.path.join(os.path.dirname(__file__), "..", "..", "sutra_app", "engine")
+BRIEFS = {
+    "page": ("A one-page site for Rosa's Bakery in Pune: the menu with prices, opening hours 8am to 6pm, and a contact form. "
+             "It must work well on phones and feel warm."),
+    "plan": "Write a one-page onboarding plan for a new support hire: their first week, day by day, and who they meet.",
+    "script": "Build a Python script that renames the photos in a folder by the date each was taken, with a test.",
+}
+
+
+@pytest.fixture(scope="module")
+def j2one(tmp_path_factory):
+    base = tmp_path_factory.mktemp("j2-one")
+    with fresh_j2(base, J2_TYPES_DIR=base / "types") as mod:
+        yield mod
+
+
+def _run(j2one, tmp_path, monkeypatch, brief, n):
+    monkeypatch.setattr(j2one.llm, "tools_on", lambda: True)
+    run = j2one.J2Run(run_dir=tmp_path / "runs" / f"j2-20261221-120000-00{n:02d}")
+    os.makedirs(run.dir, exist_ok=True)
+    run.post("user", brief)
+    run._run()
+    for _ in range(6):      # the mock team's scripted question (J2.d: the stories section): answered as the Requester would
+        if not str(run.outcome or "").startswith("Paused"):
+            break
+        run.post("user", "Option 2")
+        run._run()
+    return run
+
+
+def test_no_registry_file_is_left_in_the_engine():
+    for f in ("types.json", "types.local.json"):
+        assert not os.path.exists(os.path.join(ENGINE, "artifacts", f)), f
+
+
+@pytest.mark.parametrize("kind", sorted(BRIEFS))
+def test_every_brief_builds_on_the_one_path(j2one, tmp_path, monkeypatch, kind):
+    run = _run(j2one, tmp_path, monkeypatch, BRIEFS[kind], sorted(BRIEFS).index(kind))
+    assert run.goal and run.stamped, run.outcome
+    assert run.folder and not run.doc, "one path: a folder build, never a page or a document form"
+    d = json.loads((tmp_path / "runs" / os.path.basename(run.dir) / "deliverables.json").read_text())
+    assert d["deliverables"] == [run.output]
+    assert not (tmp_path / "types").exists() or not any((tmp_path / "types").iterdir()), "nothing is written to a type store"
+    assert run.outcome and run.outcome.startswith("Done"), run.outcome
