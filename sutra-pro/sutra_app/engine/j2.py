@@ -5519,7 +5519,9 @@ class J2Run:
             s["charter"] = self._builder_charter(w)
         return json.dumps({**{k: s[k] for k in keep}, "findings_to_fix": found,
                            **({"last_dry_run": t.strip()} if (w.get("fixes") or w.get("revises") or w.get("fix_of"))
-                              and (t := self._last_dry_run_text()) else {})}, ensure_ascii=False)      # P255 (D762)
+                              and (t := self._last_dry_run_text()) else {}),
+                           **({"last_real_run": t.strip()} if (w.get("fixes") or w.get("revises") or w.get("fix_of"))
+                              and (t := self._last_real_run_text()) else {})}, ensure_ascii=False)      # P255 (D762); P275 (D789)
 
     def _fix_findings(self, w):
         """P251 (D758): the Audit findings w fixes, each as Audit last wrote it: what its builder is given (findings_to_fix), and what the
@@ -8440,6 +8442,20 @@ class J2Run:
         return (f"\n\nTHE LATEST DRY RUN ON THE REAL DATA ({row.get('workflow')}, nothing sent) CREATED (by code, redacted; not in the "
                 f"product folder):\n{text}") if text else ""
 
+    def _last_real_run_text(self):
+        """P275 (D789): what the latest real run made, redacted, as Audit read it ("" when none): its main result
+        (runout.audit_result_line) or, with none, the files it created (_created_texts). Its record is in run_output/, which no
+        later step can read (the builder's cwd is the product folder; R-126), so the plan judge, a fix's builder and Adaptation's
+        fix task are given it as text, as P255 gives the latest dry run."""
+        row = next((x for x in reversed(self._receipt_rows("real_run")) if x.get("id")), None)
+        if not row:
+            return ""
+        main = (j2_runout.load(self.dir, row["id"]) or {}).get("main_result")
+        text = (j2_runout.audit_result_line(self.dir, row) if main
+                else self._created_texts(row, (self._wf(row.get("workflow")) or {}).get("real_run") or row))
+        return (f"\n\nTHE LATEST REAL RUN ({row.get('workflow')}, exit {row.get('exit')}) MADE (by code, redacted; not in the "
+                f"product folder):\n{text}") if text and text.strip() else ""
+
     def _judge_real_run(self, w, res, diff, items, extra=None, dry=False):
         """P33 (D436): one Audit call reads a real run's output (exit 0) and what it did to its folder (diff, D452) against
         the Requester's brief, for the items the run decides. {item text: (passed, evidence)}: PASS with evidence passes;
@@ -10473,6 +10489,8 @@ class J2Run:
                      + (f" The last dry run's folder is readable the same way: {d} (what the program wrote on the real data: its "
                         "run record, logs and state). When a dry run failed, read what it recorded before you propose a fix."
                         if (d := self._last_dry_run()) else ""))      # P213 (D706)
+        if self.audits and (t := self._last_real_run_text()):      # P275 (D789): what the last real run made, for a fix planned after it
+            task += t + "\nWhen an item needs text worked out from the real data, plan the fix on what this real run made."
         if last := self._last_real_run():      # P214 (D709)
             rr = last["real_run"]
             task += (f"\nTHE LAST REAL RUN PLANNED ({last['id']}): command {json.dumps(rr.get('command'))}, settings "
@@ -12809,7 +12827,7 @@ class J2Run:
             s = j2_realization.Session(log=lambda m: None)
             rounds, note = [], None
             try:
-                jgoal = {**self.goal, "product_files": product_files_text(self._out_dir(), judge=True) + self._last_dry_run_text(),      # P93 (D562); P255 (D762)
+                jgoal = {**self.goal, "product_files": product_files_text(self._out_dir(), judge=True) + self._last_dry_run_text() + self._last_real_run_text(),      # P93 (D562); P255 (D762); P275 (D789)
                          "requester_brief": self.request}      # P183 (D667)
                 sc = j2_change.judged(s, jgoal, jplan, checklist, mock, [name]).get(name)
                 if sc:
