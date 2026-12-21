@@ -1363,6 +1363,49 @@ def test_p267_a_package_the_build_holds_is_no_missing_download(j2, tmp_path):
     assert j2.not_built(None, str(tmp_path)) is None and j2.not_built([], str(tmp_path)) == []
 
 
+# ---- P269 (D781): R7 joined, checked by code -------------------------------------------------------------------------------------------
+
+def _wf(name, files, reads=(), writes=()):
+    return {"name": name, "inputs_from": list(reads), "writes": list(writes),
+            "template": {"files": [{"path": f} for f in files]}}
+
+
+# mutation: drop join_faults from plan_faults, or count a part read by a later part as loose -> red
+def test_p269_parts_built_on_one_core_that_nothing_joins_fault_the_plan_until_one_workflow_joins_them():
+    """Run j2-20261221-031312-6ed4: a dashboard core, then three panels on it; none registered in the server, found by Audit a cycle later."""
+    from sutra_app.engine import j2_realization as r
+    core = _wf("Dashboard core", ["pulse/server.py", "pulse/cli_serve.py", "pulse/web/index.html"])
+    panels = [_wf("Top panel", ["pulse/routes_top.py", "pulse/web/top.js", "tests/test_top.py"], ["Dashboard core"]),
+              _wf("Threads tab", ["pulse/routes_threads.py", "pulse/web/threads.js"], ["Dashboard core"]),
+              _wf("Filters", ["pulse/web/filters.js"], ["Dashboard core", "Threads tab"]),
+              _wf("Other tabs", ["pulse/routes_tabs.py", "pulse/web/tabs.js"], ["Dashboard core"])]
+    readme = _wf("README", ["README.md"], ["Top panel", "Filters", "Other tabs"])
+    tests = _wf("Test coverage", ["tests/test_required.py"], ["Top panel", "Filters", "Other tabs"])
+    faults = r.join_faults([core, *panels, readme, tests])
+    assert len(faults) == 1 and faults[0].startswith("R7: ") and "'Dashboard core'" in faults[0]
+    assert all(f"'{n}'" in faults[0] for n in ("Top panel", "Filters", "Other tabs")) and "'Threads tab'" not in faults[0], "read by Filters, so joined through it"
+    joiner = _wf("Assemble the dashboard", ["pulse/cli_serve.py", "pulse/web/index.html"], ["Top panel", "Filters", "Other tabs"])
+    assert r.join_faults([core, *panels, readme, tests, joiner]) == []
+    # the pipeline of that run: ten parts read by one workflow that builds on them is joined; a document or test reader never joins
+    assert r.join_faults([_wf("Skeleton", ["pulse/config.py"]), _wf("Gmail", ["pulse/gmail.py"], ["Skeleton"]),
+                          _wf("Slack", ["pulse/slack.py"], ["Skeleton"]), _wf("Pipeline", ["pulse/pipeline.py"], ["Gmail", "Slack"])]) == []
+    assert r.join_faults([core, _wf("Spec", ["docs/spec.md"], ["Dashboard core"]), _wf("Tests", ["tests/test_a.py", "web/a.test.js"], ["Dashboard core"])]) == []
+
+
+def test_p269_plan_faults_says_r7_and_adaptation_is_told_code_checks_it():
+    from pathlib import Path
+    from sutra_app.engine import j2_realization as r
+    plan = {"factors": [{"name": "f", "source": "general", "why": "w", "stages": []}], "unplaced": [], "open_facts": [],
+            "stages": [{"id": "build", "thinking": "t", "tiers": ["implementation"], "goal": "g", "done_test": "d", "method": None,
+                        "owns_factors": [], "inputs_from": []}],
+            "workflows": [{**_wf("Core", ["app/main.py"]), "stage": "build", "goal": "g", "done_test": "d", "delivers": [1]},
+                          {**_wf("A", ["app/a.py"], ["Core"]), "stage": "build", "goal": "g", "done_test": "d"},
+                          {**_wf("B", ["app/b.py"], ["Core"]), "stage": "build", "goal": "g", "done_test": "d"}]}
+    assert any(f.startswith("R7: ") for f in r.plan_faults(plan, {"done_when": ["one"]}))
+    text = (Path(r.__file__).parent / "agents" / "j2" / "adaptation.md").read_text(encoding="utf-8")
+    assert "Code checks R1, R2, R3, R6 and R7." in text
+
+
 # ---- D780: an import inside a function stops a real run as surely as one at the top ---------------------------------------------------
 
 # mutation: look at the script's top-level imports only, as before -> red: the Pulse real run failed on ModuleNotFoundError at its first Gmail call

@@ -3635,5 +3635,10 @@
   "id": "D780",
   "label": "Seven fixes from the Pulse beta run (D780)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D781",
+  "label": "Code checks R7: parts nothing joins (D781)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

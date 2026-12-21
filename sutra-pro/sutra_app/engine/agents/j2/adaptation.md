@@ -145,7 +145,8 @@ Every workflow lists:
 
 #### Rules
 
-Code checks R1, R2, R3 and R6.
+Code checks R1, R2, R3, R6 and R7. For R7 code faults two or more workflows that build parts on the same workflow when no workflow
+after them reads them all.
 
 | Id | Rule |
 |---|---|

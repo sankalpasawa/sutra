@@ -195,6 +195,7 @@ Impact: H = blocks a live Pulse, M = wastes budget or misleads, L = minor. Effor
 | R-120 | **Fixed on branch 100x/windows-sandbox-python (D778, P267), 2026-12-21.** Found 2026-12-21 in beta run j2-20261220-182003-ee34: a finished agent was sent back because its start file imports its own package, which the engine wanted from PyPI. |
 | R-121 | **Fixed on branch 100x/windows-sandbox-python (D779, P268), 2026-12-21.** Found 2026-12-21 in beta run j2-20261220-182003-ee34: a finished agent closed with two items "not built", a mark an early builder had left before another part wrote their tests. |
 | R-122 | **Fixed on branch 100x/windows-sandbox-python (D780), 2026-12-21.** Found 2026-12-21 in beta run j2-20261221-031312-6ed4 (the full Pulse brief): seven faults of Sutra itself, from a template check that ignored constants to a watcher that one memory error ended, and a sandbox proxy address that cost two seconds per connection on Windows. |
+| R-123 | **Fixed on branch 100x/windows-sandbox-python (D781, P269), 2026-12-21.** Found 2026-12-21 in beta run j2-20261221-031312-6ed4, as on 14 December (R-29, D656): the parts of one program were built on a core made before them and nothing joined them; the judge had the rule and missed it. Code now faults such a plan. |
 
 How the four problems seen first in run 8948 map: issue 1 (the judge) is R-8; issue 2 (the folder, the refusal sent to the wrong agent) is R-2 and R-9; issue 3 (budget) is R-10 and R-11; issue 4 (the secret guard) is R-5.
 

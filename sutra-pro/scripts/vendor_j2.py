@@ -17290,6 +17290,64 @@ P268_EDITS = (      # D779: "not built" ends when a later version passed the ite
 )
 # END P268_EDITS
 
+# BEGIN P269_EDITS
+P269_EDITS = (      # D781: code checks R7: parts that build on one workflow and that no later workflow reads all fault the plan
+    Over('P269', 'j2_realization.py', r'''def plan_faults(p, goal, items=None, types=None, documents=None, picked=False, templates=False):      # picked: P147 (D616); templates: P152 (D628)
+''', r'''def program_files(w):
+    """P269 (D781): the files a workflow writes that are part of a program: its template's paths and its writes, but for documents (.md,
+    .txt) and tests (a test_ or _test file, a .test. or .spec. file, anything in a tests, test or __tests__ folder)."""
+    paths = [f.get("path") for f in lst((w.get("template") or {}).get("files") if isinstance(w.get("template"), dict) else [])
+             if isinstance(f, dict)] + lst(w.get("writes"))
+    out = []
+    for x in paths:
+        bits = str(x or "").replace("\\", "/").strip("/").lower().split("/")
+        name = bits[-1]
+        if (not name or name.endswith((".md", ".txt")) or name.startswith("test_") or ".test." in name or ".spec." in name
+                or name.rsplit(".", 1)[0].endswith("_test") or {"tests", "test", "__tests__"} & set(bits[:-1])):
+            continue
+        out.append(x)
+    return out
+
+
+def join_faults(wfs):
+    """P269 (D781): R7 joined, checked by code. Two or more workflows that each build a part on the same workflow (they name it in
+    inputs_from), and that no workflow writing a part of the program reads, are parts nothing joins: the workflow they build on was made
+    before them and cannot load or register them, and each passes its own tests while the program does not work. Runs j2-20261214-111441-e754
+    (D656) and j2-20261221-031312-6ed4 (a dashboard core and three panels on it, joined only after Audit failed them a whole cycle later)."""
+    parts = {w.get("name") for w in wfs if program_files(w)}
+    readers = {}
+    for w in wfs:
+        if w.get("name") in parts:
+            for d in lst(w.get("inputs_from")):
+                readers.setdefault(d, []).append(w.get("name"))
+    loose = [n for n in parts if not readers.get(n)]
+    out = []
+    for w in wfs:
+        core = w.get("name")
+        on = [n for n in readers.get(core, []) if n in loose] if core in parts else []
+        if len(on) > 1:
+            out.append(f"R7: {', '.join(repr(n) for n in on)} each build a part on '{core}', and no workflow after them reads them all: add one "
+                       f"workflow that lists them in inputs_from, owns the files that load or register them (the program's entry point, its "
+                       f"page, its list of routes; '{core}' then leaves those files to it), and whose done_test runs the whole program from "
+                       f"that entry point and sees what each part adds")
+    return out
+
+
+def plan_faults(p, goal, items=None, types=None, documents=None, picked=False, templates=False):      # picked: P147 (D616); templates: P152 (D628)
+'''),
+    Over('P269', 'j2_realization.py', r'''    if templates and wf_template.on():      # P152 (D628): each workflow's template, linted by code; only plan_goal's planning calls ask
+        out += template_faults(p, goal)
+''', r'''    if templates and wf_template.on():      # P152 (D628): each workflow's template, linted by code; only plan_goal's planning calls ask
+        out += template_faults(p, goal)
+    out += join_faults(wfs)      # P269 (D781): R7, parts that nothing joins
+'''),
+    Over('P269', 'agents/j2/adaptation.md', r'''Code checks R1, R2, R3 and R6.
+''', r'''Code checks R1, R2, R3, R6 and R7. For R7 code faults two or more workflows that build parts on the same workflow when no workflow
+after them reads them all.
+'''),
+)
+# END P269_EDITS
+
 TEMPLATE_EDITS = (      # D628: Adaptation writes a template for every workflow; code lints it and the judge asks TP1 and TP2 (P152)
     Over("P152", "j2_realization.py", r'''from . import j2_types
 from . import llm
@@ -18015,7 +18073,7 @@ P196_EDITS = (      # D683: "opened this run" cannot run when the builders were 
 # END P196_EDITS
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS + P238_EDITS + P239_EDITS + P240_EDITS + P241_EDITS + P242_EDITS + P243_EDITS + P244_EDITS + P245_EDITS + P246_EDITS + P247_EDITS + P248_EDITS + P249_EDITS + P250_EDITS + P251_EDITS + P252_EDITS + P253_EDITS + P254_EDITS + P255_EDITS + P256_EDITS + P257_EDITS + P258_EDITS + P259_EDITS + P260_EDITS + P261_EDITS + P262_EDITS + P263_EDITS + P264_EDITS + P265_EDITS + P266_EDITS + P267_EDITS + P268_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS + P238_EDITS + P239_EDITS + P240_EDITS + P241_EDITS + P242_EDITS + P243_EDITS + P244_EDITS + P245_EDITS + P246_EDITS + P247_EDITS + P248_EDITS + P249_EDITS + P250_EDITS + P251_EDITS + P252_EDITS + P253_EDITS + P254_EDITS + P255_EDITS + P256_EDITS + P257_EDITS + P258_EDITS + P259_EDITS + P260_EDITS + P261_EDITS + P262_EDITS + P263_EDITS + P264_EDITS + P265_EDITS + P266_EDITS + P267_EDITS + P268_EDITS + P269_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
     "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",
@@ -18071,6 +18129,7 @@ PATCH_NOTES = {
     "P266": "(D777) a real run starts in the plan's folder and a built script by its full path, but `python -m package` looks the package up by name, so it ended `No module named ...` before its first line: the built folder is on Python's path when the command starts a module the build holds.",
     "P267": "(D778) before a real run code looks up what its script imports, and a script in a package's folder names the package itself, so the builder was told to take its own package from PyPI: a name the build holds at its top is left out of that list, there and before a test rerun.",
     "P268": "(D779) a builder whose item is tested by a file another workflow writes says \"not built\", and nothing ended that: with the file written since, code's check and Audit both passing, the run still closed with the item open. The mark ends when the latest audit passed the item on a later version than that builder left; \"blocked\" stays.",
+    "P269": "(D781) R7 joined was the judge's to check and it was missed twice: in the Pulse runs of 14 and 21 December the parts of one program (pipeline modules, a dashboard's panels) were each built and tested on a core made before them, nothing wired them in, and Audit found it a whole cycle later. Code now faults a plan where two or more workflows build parts on the same workflow and no workflow after them reads them all; the fault says what the joining workflow owns and what its done_test runs.",
     "P257": "(D765) pulse-slack-28 asked the Requester's yes to send with `python3 pulse_lite.py`, whose script said it sends nothing without --send; the dry run (the same command plus --dry-run) said it would send 2 messages, and the real run sent none. Audit's reading of a dry run now sees the start of the script the command runs, and ONLY_THE_SEND holds only when the command sends as it stands.",
     "P256": "(D763) The plan judge can pass a workflow and still name what it lacks (P62 posts it as a warning, and Audit reads it), but its builder never saw it: in pulse-slack-28 the judge said the planned tags were status tags where the brief asks for a topic tag, and the build went ahead. The builder's brief now carries plan_gaps_to_close.",
     "P253": "(D760) A send waiting on its yes ended unasked when the Requester chose to finish as is (pulse-slack-27: 'finish with the send going ahead' sent nothing). Identity's reading of the answer now says whether it asks for that send (send: true); only then code asks the send question, with its preview, and runs it on a yes before the end. A plain finish sends nothing.",
