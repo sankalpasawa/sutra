@@ -161,5 +161,5 @@ class HeadsUp:
             return HeadsUpOut(kind="problem", tone="stop", text=text, retry=not step, **ended, **base)
         if self._replaced(conn, r):                                            # crashed
             return None
-        text = f'{team} was working on "{title}" when the app closed' if app_closed else f'{team} ran into a problem on "{title}"'
-        return HeadsUpOut(kind="problem", tone="err", text=text, retry=not step, **ended, **base)
+        text = f'{team} was working on "{title}" when the app closed' if app_closed else f'{team} was interrupted on "{title}"'      # D788: plain, not alarming
+        return HeadsUpOut(kind="problem", tone="stop", text=text, retry=not step, **ended, **base)

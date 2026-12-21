@@ -601,7 +601,7 @@ test("an answered needs_you card reads Answered and has no box", () => {
   assert.equal(c.attrs["data-answered"], "true");
 });
 
-test("a done card is green when done, amber with open items, red when it crashed or stopped, with a way to the team", () => {
+test("a done card is green when done, amber with open items or when it crashed or stopped (D788), with a way to the team", () => {
   const base = {type: "done", task_id: "tsk_b7c8d9e0f1a2", dept_name: "Content", title: "Menu page copy", outcome: "Done: the menu page copy is ready."};
   const tone = status => one(dom(card({...base, status})), "div.ncard");
   const done = tone("done");
@@ -614,11 +614,11 @@ test("a done card is green when done, amber with open items, red when it crashed
   assert.equal(open.attrs["data-tone"], "warn");
   assert.equal(textOf(one(open, "h2")), "Your Content team is done, with some things left open");
   ["crashed", "stopped"].forEach(status => {
-    const bad = tone(status);
-    assert.equal(bad.attrs["data-tone"], "bad");
-    assert.ok(bad.attrs.class.includes("oops"));
+    const ended = tone(status);
+    assert.equal(ended.attrs["data-tone"], "warn");
+    assert.ok(ended.attrs.class.includes("ready") && !ended.attrs.class.includes("oops"));
   });
-  assert.equal(textOf(one(tone("crashed"), "h2")), "Your Content team ran into a problem");
+  assert.equal(textOf(one(tone("crashed"), "h2")), "Your Content team was interrupted");
   assert.equal(textOf(one(tone("stopped"), "h2")), "Your Content team was stopped");
   assert.equal(tone("weird_state").attrs["data-tone"], "warn");
   assert.equal(textOf(one(tone("weird_state"), "h2")), "Your Content team weird state");
