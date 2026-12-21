@@ -297,7 +297,7 @@ class _Builder:
         c.templates.sort(key=lambda n: (-(n.mtime or 0), n.id))
 
     def _template_label(self, artifact: str) -> str | None:
-        """A library template's type label: the label of the registry TYPE it is named after, never of a record. D781's goal generic
+        """A library template's type label: the label of the registry TYPE it is named after, never of a record. D782's goal generic
         shares its name with the charter record `goal` ("Charter"), so a record's label would mislabel every goal template; with no
         type the page shows the artifact's own name, as for design, prd, hld and lld."""
         t = self.types.get(artifact) or {}

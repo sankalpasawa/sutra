@@ -514,11 +514,11 @@ def templated_form(form, path=None):
     return bool((forms(path).get(form) or {}).get("template"))
 
 
-GOAL = "goal"      # P270 (D781): the artifact of templates/goal/generic.json, the generic of last resort; no output type is called so
+GOAL = "goal"      # P270 (D782): the artifact of templates/goal/generic.json, the generic of last resort; no output type is called so
 
 
 def template_artifact(name, path=None, goal=False):
-    """P144 (D624), P270 (D781): the template-library artifact an output type's builders fill, and why. No type is mapped to a
+    """P144 (D624), P270 (D782): the template-library artifact an output type's builders fill, and why. No type is mapped to a
     template, in code or in types.json: the type's own template file is its generic (the library's); with none, `goal` (a builder
     with tools) takes the goal generic (GOAL), from which the router reuses or extends a goal template of the library or the
     generator writes one from the workflow's goal; without tools (the reply path, whose reply is the output's own format) there is

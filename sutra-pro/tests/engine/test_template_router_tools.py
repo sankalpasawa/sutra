@@ -1,6 +1,6 @@
 """P144 (D624): the template router runs on the tools path too, and a workflow's template comes from the type registry only.
 
-1. `j2_types.template_artifact`: the type's own template; else, with builder tools, the goal generic (P270, D781: no form maps a type to a
+1. `j2_types.template_artifact`: the type's own template; else, with builder tools, the goal generic (P270, D782: no form maps a type to a
    template); else none, with the reason.
 2. A tools-path run (mock, builder tools on) with the template library: the router runs once per workflow, the builder's task carries the
    YOUR TEMPLATE block, templates.json records each decision, and the library reads the file.
@@ -58,7 +58,7 @@ def test_a_type_with_its_own_template_uses_it(tmp_path):
 
 
 def test_a_type_without_a_template_gets_the_goal_template_on_the_tools_path(tmp_path):
-    """P270 (D781): no type borrows another type's template through the registry; with builder tools it takes the goal generic."""
+    """P270 (D782): no type borrows another type's template through the registry; with builder tools it takes the goal generic."""
     from sutra_app.engine import j2_types
     path, _ = _registry(tmp_path)
     art, why = j2_types.template_artifact("shop", path, goal=True)
@@ -67,7 +67,7 @@ def test_a_type_without_a_template_gets_the_goal_template_on_the_tools_path(tmp_
 
 
 def test_a_type_without_a_template_gets_none_on_the_reply_path(tmp_path):
-    """P270 (D781): a builder without tools replies in the output's own format, which a goal template is not: it keeps its plain reply."""
+    """P270 (D782): a builder without tools replies in the output's own format, which a goal template is not: it keeps its plain reply."""
     from sutra_app.engine import j2_types
     path, _ = _registry(tmp_path)
     art, why = j2_types.template_artifact("shop", path)
@@ -77,7 +77,7 @@ def test_a_type_without_a_template_gets_none_on_the_reply_path(tmp_path):
 
 @pytest.mark.parametrize("key", ["template", "section_template"])
 def test_a_form_that_names_a_template_maps_no_type_to_it(tmp_path, key):
-    """P270 (D781): what a form names in types.json (P145's "section_template", or a fixed "template") is never read to pick a template."""
+    """P270 (D782): what a form names in types.json (P145's "section_template", or a fixed "template") is never read to pick a template."""
     from sutra_app.engine import j2_types
     path, site = _registry(tmp_path)
     d = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -88,7 +88,7 @@ def test_a_form_that_names_a_template_maps_no_type_to_it(tmp_path, key):
 
 
 def test_web_app_gets_the_goal_template_not_the_page_forms(tmp_path):
-    """P270 (D781) replaces P145: a run's web_app (a page type without a template of its own) no longer fills website's section
+    """P270 (D782) replaces P145: a run's web_app (a page type without a template of its own) no longer fills website's section
     template through the page form; it routes through the library from the goal generic, and the page form stays offered."""
     from sutra_app.engine import j2_types
     path, site = _registry(tmp_path, name="web_app", shipped_form=True)
@@ -113,7 +113,7 @@ def test_an_unknown_output_gets_none():
 
 
 def test_the_shipped_registry_today():
-    """What the shipped types.json resolves to (P270, D781): a type with its own template uses it; every other type takes the goal
+    """What the shipped types.json resolves to (P270, D782): a type with its own template uses it; every other type takes the goal
     generic with builder tools and none without; the goal generic is a template file and no output type is named like it."""
     from sutra_app.engine import j2_types
     assert os.path.isfile(j2_types.template_path(j2_types.GOAL)) and j2_types.GOAL not in j2_types.names()
@@ -138,7 +138,7 @@ def _child(work, mode):
     j2_check.find_chrome = lambda: None
     if "none" in mode:
         j2_types.template_artifact = lambda name, path=None, goal=False: (None, NO_TEMPLATE_WHY)
-    if "goal" in mode:      # P270 (D781): the output type has no template of its own, as a program or a local page type
+    if "goal" in mode:      # P270 (D782): the output type has no template of its own, as a program or a local page type
         j2_types.template_artifact = lambda name, path=None, goal=False: (j2_types.GOAL, GOAL_WHY) if goal else (None, NO_TEMPLATE_WHY)
     run = j2.J2Run()
     run.budget = 1400
@@ -231,7 +231,7 @@ def test_reply_path_type_without_template_gets_none_recorded(tmp_path):
 
 
 def test_tools_path_type_without_its_own_template_routes_a_goal_template(tmp_path):
-    """P270 (D781), P273 (D784): end to end, mock, builder tools on: every builder of an output with no template of its own gets a
+    """P270 (D782), P273 (D785): end to end, mock, builder tools on: every builder of an output with no template of its own gets a
     goal template from the router, and its block opens with the goal brief, not the sentence about the html field."""
     from sutra_app.engine import j2_template_lib
     out, calls, tpl = _run(tmp_path, "tools", "goal")
@@ -301,7 +301,7 @@ def test_the_hard_coding_check_can_fail():
 
 
 def _registry_mappings(d):
-    """P270 (D781): every place a types.json maps a type to a template that is not its own, as readable lines: a form's
+    """P270 (D782): every place a types.json maps a type to a template that is not its own, as readable lines: a form's
     "section_template" (P145), a form's "template" that is a fixed file rather than the {name} pattern of each type's own file, and
     a type whose "template" lies in another type's folder."""
     out = []

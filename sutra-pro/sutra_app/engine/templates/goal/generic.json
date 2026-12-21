@@ -3,7 +3,7 @@
   "artifact": "goal",
   "kind": "generic",
   "version": 1,
-  "from": "D781 (P270): Sutra's own, hand-edited. The generic of last resort for a workflow whose output type has no template of its own (any goal: a program, a report, a web app, a plan). The router reuses or extends a goal template from the library, or the generator writes one from the workflow's goal; this file is what a builder follows when neither happens. It names no output type and no HTML.",
+  "from": "D782 (P270): Sutra's own, hand-edited. The generic of last resort for a workflow whose output type has no template of its own (any goal: a program, a report, a web app, a plan). The router reuses or extends a goal template from the library, or the generator writes one from the workflow's goal; this file is what a builder follows when neither happens. It names no output type and no HTML.",
   "templates": [
     {
       "name": "Goal/1 · Work",
@@ -23,7 +23,7 @@
       ],
       "objects": [],
       "rules": [
-        {"rule": "not_empty", "path": "purpose", "name": "the output says what it is for", "from": "D781"}
+        {"rule": "not_empty", "path": "purpose", "name": "the output says what it is for", "from": "D782"}
       ],
       "render": [
         {"text": "{purpose}"},

@@ -1,4 +1,4 @@
-"""P271 (D782): a generated template carries the fields its rules need, and a rule that cannot apply to the output is skipped.
+"""P271 (D783): a generated template carries the fields its rules need, and a rule that cannot apply to the output is skipped.
 
 The recorded run j2-20261214-060307-5a57 (templ-check-1, 14 Dec 2026) had W-3 to W-7's generated templates refused twice by rule 3
 (anchor_in_html: anchor_path and html_path missing): the generator's reply schema had no place for those two keys, so the model sent

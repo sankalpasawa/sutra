@@ -1,5 +1,5 @@
-"""P273 (D784): a goal template is built from the goal itself, for any goal; nested lists can be described; the generic stays the
-last fallback. With P270 (D781) an output type without a template of its own takes the goal generic on the tools path.
+"""P273 (D785): a goal template is built from the goal itself, for any goal; nested lists can be described; the generic stays the
+last fallback. With P270 (D782) an output type without a template of its own takes the goal generic on the tools path.
 
 Three made-up goals, as the owner asked: a bakery website, a PRD for a mobile app, a Python script that writes a CSV report. Every
 business, fact and output below is made up for the test.
@@ -136,7 +136,7 @@ def test_a_second_run_of_the_same_goal_reuses_its_template():
 
 
 def test_one_fact_patterns_make_one_level_only_the_known_limit():
-    """D784 known limit: the settings file's fact shapes (fact_fields) derive one level of objects from a fact; a nested list comes
+    """D785 known limit: the settings file's fact shapes (fact_fields) derive one level of objects from a fact; a nested list comes
     from the generator, not from them."""
     got = L.fact_fields(["categories, each with title and products"])
     assert len(got) == 1

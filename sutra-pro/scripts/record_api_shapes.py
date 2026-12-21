@@ -112,7 +112,7 @@ REMOVED = {"state": _STYLE_GUIDE | _STYLE_GUIDE_ROW, "state_since": _STYLE_GUIDE
            "artifacts_tree": {"groups[].*[].read_by"}, "artifacts_groups": {"groups[].*[].made_in", "groups[].*[].read_by"}}
 # D730 (P227): the render checks an audit counted, the type's own pick (an audit saved before has none and counts all)
 _RENDER_COUNTS = {"audits[].mechanical.counts"}
-# D783 (P272): a template decision whose need had fewer facts than coverage_min_facts says so (none on a need with enough facts)
+# D784 (P272): a template decision whose need had fewer facts than coverage_min_facts says so (none on a need with enough facts)
 _TOO_FEW_FACTS = {"decisions[].too_few_facts", "decisions[].too_few_facts.facts", "decisions[].too_few_facts.least"}
 ADDITIVE = {"state": _CALL_LOG | _LIVE_STATE | _DONE_BUILT | _HOW | _CODE_FLAGS | _SETTLED | _REQUESTER_LINE | _RENDER_COUNTS,
             "state_since": _CALL_LOG | _LIVE_STATE | _DONE_BUILT | _HOW | _CODE_FLAGS | _SETTLED | _REQUESTER_LINE | _RENDER_COUNTS,

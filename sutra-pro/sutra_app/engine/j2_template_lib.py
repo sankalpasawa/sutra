@@ -1303,7 +1303,7 @@ def meta_schema():
                            "path": {"type": "array", "items": {"type": "string"}},
                            "prefix": {"type": ["string", "null"]}, "target": {"type": ["string", "null"]},
                            "values": {"type": ["array", "null"], "items": {"type": "string"}},
-                           # P271 (D782): the two paths anchor_in_html needs; without them a reply could not carry them
+                           # P271 (D783): the two paths anchor_in_html needs; without them a reply could not carry them
                            "anchor_path": {"type": ["string", "null"]}, "html_path": {"type": ["string", "null"]}},
             "required": ["rule", "name", "from", "path", "prefix", "target", "values", "anchor_path", "html_path"]}
     spec = {"type": ["object", "null"], "additionalProperties": False,
@@ -1327,7 +1327,7 @@ def meta_schema():
 
 def _norm_rule(r, gen=None):
     """A rule from the generator's reply as j2_rules reads it: nulls dropped, a one-item path for a single-path
-    rule type made a string. P271 (D782): a rule type that takes named paths (anchor_in_html: anchor_path, html_path) sent
+    rule type made a string. P271 (D783): a rule type that takes named paths (anchor_in_html: anchor_path, html_path) sent
     as one `path` list gets them in that order; a key its type needs that the reply left out is taken from the generic's
     rule of the same type, so a generated template always carries what the validator needs when its generic has it."""
     r = {k: v for k, v in (r or {}).items() if v is not None}
@@ -1368,7 +1368,7 @@ def specialise(gen, need, base=None, name=None):
             fields.append(FieldSpec(name="facts_used", type="list[string]", required=False, enum=vals,
                                     description=f"the charter facts this section is written from, copied exactly "
                                                 f"from {site}'s charter"))
-    if base is None and gen.artifact == j2_types.GOAL:      # P273 (D784): a goal template is built from the goal, one field per asked output
+    if base is None and gen.artifact == j2_types.GOAL:      # P273 (D785): a goal template is built from the goal, one field per asked output
         fields += goal_fields(need, {f.name for f in fields})
         have = {f.name: f for f in fields}
     names = {o.name for o in objects}
@@ -1395,7 +1395,7 @@ def specialise(gen, need, base=None, name=None):
 
 
 def goal_fields(need, taken=()):
-    """P273 (D784): the fields a goal template's need asks for, from the work atom's expected outputs (what the goal says the output
+    """P273 (D785): the fields a goal template's need asks for, from the work atom's expected outputs (what the goal says the output
     holds): one required string per output, named from its first words and described in its own words. Nothing is invented: no
     output asked, no field."""
     out, seen = [], set(taken)
@@ -1433,7 +1433,7 @@ def _prompt(need, gen, cands, hint, refused):
             + "\nTHE GENERIC TEMPLATE (keep every required field, with its type; you may narrow a string to an enum "
               "from the facts, add fields, and rewrite descriptions in this business's words): "
             + json.dumps(gen.model_dump(exclude={"sha"}), ensure_ascii=False)
-            + (f"\n{settings()['goal']['generator']}" if gen.artifact == j2_types.GOAL else "")      # P273 (D784)
+            + (f"\n{settings()['goal']['generator']}" if gen.artifact == j2_types.GOAL else "")      # P273 (D785)
             + "\nTOP CANDIDATES IN THE LIBRARY, scored by code (coverage of the need's facts and fields): "
             + json.dumps(show, ensure_ascii=False)
             + "\nTHE ROUTING RULES code holds every reply to (you decide; code only checks, and refuses with the reason):\n- "
@@ -1736,7 +1736,7 @@ def route(need, ctx, ask=None, first=None, closest=None):
         t = get(f"{hit['name']}@{hit['version']}", need["artifact"], need["section"])
         if t:
             return done(t, "reused", hit["score"], f"same fingerprint: {cov(hit)}", rule="a")
-    # b) a candidate that covers everything; P272 (D783): only a need with at least coverage_min_facts facts has a coverage that counts
+    # b) a candidate that covers everything; P272 (D784): only a need with at least coverage_min_facts facts has a coverage that counts
     full = routing("reuse_without_asking")["coverage"]
     few = too_few_facts(need)
     if few:
@@ -1838,7 +1838,7 @@ NOTHING_TO_SPECIALISE = "no facts or extra fields to specialise"
 
 
 def too_few_facts(need):
-    """P272 (D783): True when the need has fewer facts than the settings file's coverage_min_facts: a candidate that covers 1 of 1
+    """P272 (D784): True when the need has fewer facts than the settings file's coverage_min_facts: a candidate that covers 1 of 1
     facts is no evidence it fits, so such a need is never reused or extended by coverage (the same need, rule a, still is)."""
     return len(need.get("facts") or []) < int(routing("coverage_min_facts"))
 EXTEND_MIN = routing("extend_min")      # the settings file's number, under its old name (read it with routing())
@@ -1855,7 +1855,7 @@ def _accept(reply, need, gen, cands, ctx):
     action = reply.get("action") if isinstance(reply, dict) else None
     if action not in ("reuse", "extend", "create"):
         return None, f"action {action!r} is not reuse, extend or create", 0.0, action
-    if action in ("reuse", "extend") and too_few_facts(need):      # P272 (D783): too few facts for a coverage to count
+    if action in ("reuse", "extend") and too_few_facts(need):      # P272 (D784): too few facts for a coverage to count
         return None, (f"the {action} breaks a rule: the need has {len(need['facts'])} fact(s) and a coverage counts as a match only "
                       f"from {routing('coverage_min_facts')}; create a new template"), 0.0, action
     if action == "reuse":
@@ -1886,7 +1886,7 @@ def _accept(reply, need, gen, cands, ctx):
     if action == "create" and any(c["name"] == spec.get("name") or c["slug"] == slug(spec.get("name")) for c in cands):
         return None, (f"a template named {spec.get('name')!r} exists; extend it, or create under a name no candidate "
                       "has (code does not rename)"), 0.0, action
-    rules, skipped = applicable_rules([_norm_rule(r, gen) for r in spec.get("rules") or []], gen)      # P271 (D782)
+    rules, skipped = applicable_rules([_norm_rule(r, gen) for r in spec.get("rules") or []], gen)      # P271 (D783)
     data = {"name": spec.get("name"), "artifact": need["artifact"], "section": need["section"], "kind": "specialised",
             "description": spec.get("description") or "", "fields": spec.get("fields") or [],
             "objects": spec.get("objects") or [], "rules": rules,
@@ -1909,7 +1909,7 @@ def _accept(reply, need, gen, cands, ctx):
 
 
 def applicable_rules(rules, gen):
-    """P271 (D782): (the rules a generated template keeps, the ones skipped as "type (name)"). A rule of a type the settings file lists
+    """P271 (D783): (the rules a generated template keeps, the ones skipped as "type (name)"). A rule of a type the settings file lists
     under generic_only_rules (the ones that check a page's HTML) is kept only when the generic it extends has a rule of that type: for an
     output with no HTML (a PRD, a program) it cannot apply, so it is skipped and said, never a refusal."""
     only = set(settings()["generic_only_rules"])

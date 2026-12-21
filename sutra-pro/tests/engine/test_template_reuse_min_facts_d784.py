@@ -1,4 +1,4 @@
-"""P272 (D783): a coverage counts as a match only from coverage_min_facts facts (templates/library-settings.json).
+"""P272 (D784): a coverage counts as a match only from coverage_min_facts facts (templates/library-settings.json).
 
 The recorded run j2-20261214-060307-5a57 (templ-check-1) reused another business's template for its W-9 at coverage 1.0: "covers 1 of
 1 facts". One fact covered is no evidence the template fits. Every business and fact below is made up for the test.
