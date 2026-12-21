@@ -257,7 +257,8 @@ def turn_step(fn, kind, current):
 
 ASIDE_POST_LOCK = threading.RLock()      # P206 (D698)
 ASIDE_FMT = ('{"say": str (to the Requester), "change": str|null (what they ask to change or add, in their own words; null for a question '
-             'or a remark)}')      # P219 (D720)
+             'or a remark), "answers": bool (true only when a question of yours is open and what they wrote answers it), '
+             '"raise": number|null (how much they ask to add to the run\'s budget now, in its unit; null when they ask for none)}')      # P219 (D720); P277 (D794); P278 (D795)
 ASIDE_MOCK = lambda: '{"say": "The team is still working. I passed your message on, and everyone will read it at their next step."}'      # P215 (D725): a callable, as CompletionRequest.scripted requires
 ASIDE_TASK = ("The Requester wrote to you while the team works. The run goes on; nothing is paused. Reply now as yourself, in two to five "
               "short, plain, friendly sentences, the way you would talk to someone who is not technical: say what the team is doing and "
@@ -6357,8 +6358,16 @@ class J2Run:
 
     def _aside_reply(self, text):
         state = "; ".join(f"{w.get('id')} {w.get('name')}: {w.get('status')}" for w in list(self.workflows)) or "no workflows yet"
+        p = self.paused      # P277 (D794): the note may have crossed a question of yours; you judge whether it answers it
+        asked = "\n".join(q["question"] for q in p["questions"]) or PAUSES.get(p["kind"], "") if p else ""
         task = (ASIDE_TASK + f"\n\nTHE RUN NOW: step {self.step}, cycle {self.cycle}, status {self.status}; workflows: {state}"
-                + f"\n\nTHE REQUESTER WROTE:\n{text}")
+                + (f"\n\nYOUR OPEN QUESTION (the run is paused on it, waiting for the Requester):\n{asked}\nIf what they wrote answers "
+                   "it, set answers true and tell them, in your own words, that you take it as their answer and the work goes on. If it "
+                   "answers only part of it, or none, set answers false and say plainly what you still need." if p else "")
+                + f"\n\nTHE BUDGET: {self._aside_budget()} If they ask to add to it, put the amount in raise: code adds it at "
+                "once, up to the cap, and you tell them the new limit. Never put an amount they did not ask for. A raise above "
+                f"{BIG_RAISE} times the limit is not added here: say they can confirm it when the run next stops at its limit."
+                + f"\n\nTHE REQUESTER WROTE:\n{text}")      # P278 (D795): the Requester may raise the budget while the team works
         try:
             user = f"{self.context('identity')}\n\nYOUR TURN:\n{task}{self.PLAIN_TO_REQUESTER}"
             raw = _ask(self._ask_tag("identity", "aside"), system_prompt("identity", ASIDE_FMT, self._builder_for("identity")), user, ASIDE_MOCK,
@@ -6370,12 +6379,55 @@ class J2Run:
             if change := str(got.get("change") or "").strip():      # P219 (D720, R-75): kept for the checklist once the work under way is done
                 self.aside_changes = [*self.__dict__.get("aside_changes", []), change]
                 self._event("identity", "aside_change", change[:200])
+            self._aside_raise(got.get("raise"), text)      # P278 (D795): before the reply, so the new limit is posted first
             self._event("identity", "aside", f"answered the Requester while the team works ({len(say)} characters)")
             self.post("identity", say, to_user=True, aside=True)
+            if p and got.get("answers") is True:
+                self._aside_answers(p, text)
         except Exception as e:  # noqa: BLE001  the run goes on; the Requester is told plainly
             self._event("identity", "aside", f"no answer: {type(e).__name__}: {str(e)[:200]}")
             self.post("identity", "I couldn't answer just now. Your message went to the team, and everyone reads it at their next step.",
                       to_user=True, aside=True)      # P215 (D725, R-67): said in the owner's chat, where a system line never shows
+
+    def _aside_budget(self):
+        """P278 (D795): the budget as Identity's note reply reads it: the limit, what is spent and the unit."""
+        if USD_BUDGET:
+            return f"limit {fmt_usd(self.usd_limit)}, spent {fmt_usd(self.usd_used)} (dollars, API price)."
+        return f"limit {self.budget}, spent {self.spent} (work credits)."
+
+    def _aside_raise(self, amount, text):
+        """P278 (D795): the raise Identity read in the Requester's note, added as an approved raise is (the dollar or the credit
+        path, both capped). Above BIG_RAISE times the limit nothing is added: the limit question confirms a raise that large.
+        ponytail: runs on the note's thread while the run's thread may also read the budget; a lock if a raise is ever lost."""
+        try:
+            add = float(amount)
+        except (TypeError, ValueError):
+            return
+        limit = self.usd_limit if USD_BUDGET else self.budget
+        if not add > 0 or add > BIG_RAISE * max(limit, 1):
+            if add > 0:
+                self._event("identity", "aside_raise", f"+{add:g} not added: above {BIG_RAISE} times the limit")
+            return
+        if USD_BUDGET:
+            self._usd_add(round(add, 2), text)
+        else:
+            self._raise_budget(int(add), f"the Requester's note: {text[:200]}")
+
+    def _aside_answers(self, p, text):
+        """P277 (D794): Identity judged that the Requester's note answers the question the run is paused on: the run goes on with
+        the note as the answer, as a click would (wake's path), unless the question was answered or changed meanwhile."""
+        if not self.lock.acquire(blocking=False):
+            return False
+        try:
+            if self.paused is not p or self.status == "running":
+                return False
+            self._event("identity", "aside_answers", f"{p['kind']}: the Requester's note is taken as the answer")
+            self.woke, self.done, self.status = text, False, "running"
+            self._run_status()
+            threading.Thread(target=self._run_safe, daemon=True).start()
+            return True
+        finally:
+            self.lock.release()
 
     def apply_override(self, cmd):
         """P4: the owner's override command (budget +N, ship, drop <item>) without the key: the server checked the key and

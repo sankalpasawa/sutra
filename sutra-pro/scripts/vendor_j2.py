@@ -17717,6 +17717,93 @@ P276_EDITS = (      # D793: a real run that declares sign_ins may use the owner'
          r'''                                "hosts": h.get("hosts") or [], "secret_files": h.get("secret_files") or [], "sign_ins": h.get("sign_ins") or [],'''),
 )
 # END P276_EDITS
+# BEGIN P277_EDITS
+P277_EDITS = (      # D794: Identity judges whether an owner's note answers the question the run is paused on
+    Over('P277', 'j2.py', r'''ASIDE_FMT = ('{"say": str (to the Requester), "change": str|null (what they ask to change or add, in their own words; null for a question '
+             'or a remark)}')      # P219 (D720)''',
+         r'''ASIDE_FMT = ('{"say": str (to the Requester), "change": str|null (what they ask to change or add, in their own words; null for a question '
+             'or a remark), "answers": bool (true only when a question of yours is open and what they wrote answers it)}')      # P219 (D720); P277 (D794)''', supersedes=('P219',)),
+    Over('P277', 'j2.py', r'''        task = (ASIDE_TASK + f"\n\nTHE RUN NOW: step {self.step}, cycle {self.cycle}, status {self.status}; workflows: {state}"
+                + f"\n\nTHE REQUESTER WROTE:\n{text}")''',
+         r'''        p = self.paused      # P277 (D794): the note may have crossed a question of yours; you judge whether it answers it
+        asked = "\n".join(q["question"] for q in p["questions"]) or PAUSES.get(p["kind"], "") if p else ""
+        task = (ASIDE_TASK + f"\n\nTHE RUN NOW: step {self.step}, cycle {self.cycle}, status {self.status}; workflows: {state}"
+                + (f"\n\nYOUR OPEN QUESTION (the run is paused on it, waiting for the Requester):\n{asked}\nIf what they wrote answers "
+                   "it, set answers true and tell them, in your own words, that you take it as their answer and the work goes on. If it "
+                   "answers only part of it, or none, set answers false and say plainly what you still need." if p else "")
+                + f"\n\nTHE REQUESTER WROTE:\n{text}")'''),
+    Over('P277', 'j2.py', r'''            self.post("identity", say, to_user=True, aside=True)
+        except Exception as e:  # noqa: BLE001  the run goes on; the Requester is told plainly''',
+         r'''            self.post("identity", say, to_user=True, aside=True)
+            if p and got.get("answers") is True:
+                self._aside_answers(p, text)
+        except Exception as e:  # noqa: BLE001  the run goes on; the Requester is told plainly'''),
+    Over('P277', 'j2.py', r'''    def apply_override(self, cmd):
+        """P4: the owner's override''',
+         r'''    def _aside_answers(self, p, text):
+        """P277 (D794): Identity judged that the Requester's note answers the question the run is paused on: the run goes on with
+        the note as the answer, as a click would (wake's path), unless the question was answered or changed meanwhile."""
+        if not self.lock.acquire(blocking=False):
+            return False
+        try:
+            if self.paused is not p or self.status == "running":
+                return False
+            self._event("identity", "aside_answers", f"{p['kind']}: the Requester's note is taken as the answer")
+            self.woke, self.done, self.status = text, False, "running"
+            self._run_status()
+            threading.Thread(target=self._run_safe, daemon=True).start()
+            return True
+        finally:
+            self.lock.release()
+
+    def apply_override(self, cmd):
+        """P4: the owner's override'''),
+)
+# END P277_EDITS
+
+# BEGIN P278_EDITS
+P278_EDITS = (      # D795: the Requester may raise the budget in a note while the team works
+    Over('P278', 'j2.py', r''''or a remark), "answers": bool (true only when a question of yours is open and what they wrote answers it)}')      # P219 (D720); P277 (D794)''',
+         r''''or a remark), "answers": bool (true only when a question of yours is open and what they wrote answers it), '
+             '"raise": number|null (how much they ask to add to the run\'s budget now, in its unit; null when they ask for none)}')      # P219 (D720); P277 (D794); P278 (D795)''', supersedes=('P277',)),
+    Over('P278', 'j2.py', r'''                + f"\n\nTHE REQUESTER WROTE:\n{text}")
+        try:''',
+         r'''                + f"\n\nTHE BUDGET: {self._aside_budget()} If they ask to add to it, put the amount in raise: code adds it at "
+                "once, up to the cap, and you tell them the new limit. Never put an amount they did not ask for. A raise above "
+                f"{BIG_RAISE} times the limit is not added here: say they can confirm it when the run next stops at its limit."
+                + f"\n\nTHE REQUESTER WROTE:\n{text}")      # P278 (D795): the Requester may raise the budget while the team works
+        try:''', supersedes=('P277',)),
+    Over('P278', 'j2.py', r'''            self._event("identity", "aside", f"answered the Requester while the team works ({len(say)} characters)")''',
+         r'''            self._aside_raise(got.get("raise"), text)      # P278 (D795): before the reply, so the new limit is posted first
+            self._event("identity", "aside", f"answered the Requester while the team works ({len(say)} characters)")'''),
+    Over('P278', 'j2.py', r'''    def _aside_answers(self, p, text):''',
+         r'''    def _aside_budget(self):
+        """P278 (D795): the budget as Identity's note reply reads it: the limit, what is spent and the unit."""
+        if USD_BUDGET:
+            return f"limit {fmt_usd(self.usd_limit)}, spent {fmt_usd(self.usd_used)} (dollars, API price)."
+        return f"limit {self.budget}, spent {self.spent} (work credits)."
+
+    def _aside_raise(self, amount, text):
+        """P278 (D795): the raise Identity read in the Requester's note, added as an approved raise is (the dollar or the credit
+        path, both capped). Above BIG_RAISE times the limit nothing is added: the limit question confirms a raise that large.
+        ponytail: runs on the note's thread while the run's thread may also read the budget; a lock if a raise is ever lost."""
+        try:
+            add = float(amount)
+        except (TypeError, ValueError):
+            return
+        limit = self.usd_limit if USD_BUDGET else self.budget
+        if not add > 0 or add > BIG_RAISE * max(limit, 1):
+            if add > 0:
+                self._event("identity", "aside_raise", f"+{add:g} not added: above {BIG_RAISE} times the limit")
+            return
+        if USD_BUDGET:
+            self._usd_add(round(add, 2), text)
+        else:
+            self._raise_budget(int(add), f"the Requester's note: {text[:200]}")
+
+    def _aside_answers(self, p, text):'''),
+)
+# END P278_EDITS
 
 TEMPLATE_EDITS = (      # D628: Adaptation writes a template for every workflow; code lints it and the judge asks TP1 and TP2 (P152)
     Over("P152", "j2_realization.py", r'''from . import j2_types
@@ -18444,6 +18531,7 @@ P196_EDITS = (      # D683: "opened this run" cannot run when the builders were 
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
          + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS + P238_EDITS + P239_EDITS + P240_EDITS + P241_EDITS + P242_EDITS + P243_EDITS + P244_EDITS + P245_EDITS + P246_EDITS + P247_EDITS + P248_EDITS + P249_EDITS + P250_EDITS + P251_EDITS + P252_EDITS + P253_EDITS + P254_EDITS + P255_EDITS + P256_EDITS + P257_EDITS + P258_EDITS + P259_EDITS + P260_EDITS + P261_EDITS + P262_EDITS + P263_EDITS + P264_EDITS + P265_EDITS + P266_EDITS + P267_EDITS + P268_EDITS + P269_EDITS + P270_EDITS + P271_EDITS + P272_EDITS + P273_EDITS + P274_EDITS + P275_EDITS + P276_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS + P238_EDITS + P239_EDITS + P240_EDITS + P241_EDITS + P242_EDITS + P243_EDITS + P244_EDITS + P245_EDITS + P246_EDITS + P247_EDITS + P248_EDITS + P249_EDITS + P250_EDITS + P251_EDITS + P252_EDITS + P253_EDITS + P254_EDITS + P255_EDITS + P256_EDITS + P257_EDITS + P258_EDITS + P259_EDITS + P260_EDITS + P261_EDITS + P262_EDITS + P263_EDITS + P264_EDITS + P265_EDITS + P266_EDITS + P267_EDITS + P268_EDITS + P269_EDITS + P270_EDITS + P271_EDITS + P272_EDITS + P273_EDITS + P277_EDITS + P278_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
     "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",
@@ -18491,6 +18579,8 @@ PATCH_NOTES = {
     "P276": "(D793) A program the team built that calls the signed-in Claude Code command line (claude -p) could not run in the sandbox: the program was not on PATH and its sign-in was locked (pulse-slack-29, 21 Dec: \"claude command not found\"). A real run that declares sign_ins [\"claude\"] now gets the program's own folder and its credential, read only, and api.anthropic.com; the read question names the sign-in.",
     "P275": "(D789) Items that need text worked out from the real data could not be fixed after the real run: its record is in run_output/, which no later step can read (the builder's cwd is the product folder), so only Audit saw it. The plan judge, a fix's builder (last_real_run) and Adaptation's fix task are now given what the latest real run made, redacted and capped, as Audit reads it, as P255 does for the latest dry run.",
     "P274": "(D786) Audit still named every output as a site, a page or text: its chat line said \"Site v3 checked\" for the Pulse folder, an unpaid item said \"Built on the page\", and a folder's audit was asked what \"the text says\", each section and its length, plus a D-5 rule no rubric has. The words now come from the type (label, noun) or say what was read or run.",
+    "P278": "(D795) The Requester could raise the budget only by answering the question at its limit; a note asking for more while the team works was answered in words and changed nothing (pulse-slack-30, 21 Dec). Identity's note reply now sees the budget and returns raise, the amount the Requester asked for; code adds it as an approved raise (capped, above BIG_RAISE times the limit only at the limit question) and posts the new limit.",
+    "P277": "(D794) A note the Requester wrote while Identity was asking a question (pulse-slack-30, 21 Dec) got a reply on its own thread that said it understood, yet the question card stayed open and the run stayed paused. When a question is open, Identity's reply to a note now sees it and says whether the note answers it (answers); when it does, the run goes on with the note as the answer, as a click would.",
     "P273": "(D785; prompt-changing per D249 only for the template generator, which no golden asks) `_prompt`: for the goal generic the generator is told the settings file's `goal.generator` (build the template from THE NEED's goal: a field or object per part the output holds, its rules, no page fields unless the goal is a page); for every generic the allowed types say an object's field may itself be list[<Object>] (categories that each hold products). The offline mock (`specialise` through `goal_fields`) gives a goal template one required string per output the work atom expects, described in its own words.",
     "P272": "(D784; prompt-changing per D249 only for the template generator, which no golden asks: its routing rules gain one sentence) `templates/library-settings.json` routing gains `coverage_min_facts` (3) and the rule sentence; `too_few_facts(need)`: with fewer facts, `route` skips rule b (reuse at full coverage), suggests create, records `too_few_facts: {facts, least}`, and `_accept` refuses a reuse or extend reply with the reason. The same need (rule a, same fingerprint) is still reused. The recorded run templ-check-1 j2-20261214-060307-5a57: W-9 reused another business's template at coverage 1.0 from 1 fact.",
     "P271": "(D783; prompt-changing per D249 only for the template generator's reply schema, which no golden records: the mock generator is not asked) The generator's reply schema gains `anchor_path` and `html_path` for a rule; `_norm_rule(r, gen)` gives an anchor_in_html rule sent as one `path` list its two paths in order, and takes any key a rule type needs that the reply left out from the generic's rule of the same type (the recorded run templ-check-1 j2-20261214-060307-5a57: W-3 to W-7 refused twice by rule 3). `applicable_rules`: a rule of a type the settings file lists under `generic_only_rules` (the page-HTML checks) is kept only when the generic it extends has one of that type, else skipped and said in the decision's reason, never refused.",

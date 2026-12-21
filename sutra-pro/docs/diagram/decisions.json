@@ -3700,5 +3700,15 @@
   "id": "D792",
   "label": "The grant line names the builder tools the call really gets (D792)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D794",
+  "label": "A note that answers Identity's open question closes it (D794)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D795",
+  "label": "The Requester raises the budget in a note mid-run (D795)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

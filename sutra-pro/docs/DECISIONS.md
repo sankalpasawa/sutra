@@ -5989,3 +5989,26 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Problem: `builder_rights.words()` returned one sentence for every step ("own folder; shell and web sandboxed", D649), and `Grant.describe()` wrote it to the `grant.issued` audit row. The router (`Router.tools_for`) gives J2's whole list only with the sandbox on and ready; otherwise the file tools, and on native Windows, where the Claude program has no sandbox (D571), the web tools too, with no shell (D684). So on Windows, and with the sandbox off or not set up, the record named a shell and a sandbox the step never had. Found as a D592 hardening item.
 - Decided: `words(rights, *, ready, windows)` follows the router's own choice: "own folder; shell and web sandboxed" (ready), "own folder; web, sandboxed commands" (native Windows with the app's own sandbox ready: D768's `run_command`), "own folder; web, no shell" (native Windows without it), "own folder; file tools only" (else). Each is at most 35 characters, the old line's length, so the longest grant line still fits in 200 (D387). When not given, `ready` and `windows` are read as a builder call reads them (`llm.grant_sandbox_flags`, or on Windows `own_sandbox`: the sandbox state is ready); a read that fails is not ready. The line is read when the grant is issued, so a sandbox set up later in the step is not in it.
 - Tests: tests/connectors/test_node_sandbox_tools_d649.py (the line against the router's real `--tools` in the three cases); test_node_builder_tools.py and tests/orchestrator/test_grants.py name the case they check.
+## D794 — Identity judges whether a note the Requester wrote answers the question the run is paused on (P277, R-130)
+- Date: 2026-12-21
+- Sources: beta run j2-20261221-154414-f991 (pulse-slack-30). The Requester's second message (every judgment goes through the signed-in `claude -p`, no API key) arrived while Identity was writing a question about where the Anthropic key is. It went in as a note (D698). Identity's note reply said it understood, yet its question card stayed open and the run stayed paused until the Requester typed the answer again. The owner, 21 Dec: Identity should be smart enough to take the note as the answer and say so in its own words, nothing hard-coded.
+- Problem: the note reply (`_aside_reply`) was told "nothing is paused" and never saw the open question, so it could not close it, and code had no way to hear that it should.
+- Decided: P277.
+  - When the run is paused on a question as Identity answers a note, its prompt shows that question and asks whether the note answers it.
+  - Its reply carries `answers` (true or false), the model's judgment. Its words to the Requester are its own.
+  - When `answers` is true and the same question is still open, code goes on with the note as the answer, as a click on the card would (`_aside_answers`, wake's path: `woke` is the note). A question answered or replaced meanwhile is left alone.
+  - No word list and no fixed sentence: code only shows the question and acts on the model's yes.
+- Not changed: a note that arrives while the run already waits is an answer as before (D698's inbox rule); a note with no open question is answered as before.
+- Tests: tests/engine/test_aside_answers_question_d794.py; tests/engine/test_engine_vendor.py (the patch list).
+- Diagram: band DEPARTMENT RUNTIME; label "a note that answers Identity's open question closes it (D794)".
+
+## D795 — The Requester may raise the budget in a note while the team works; Identity reads the amount and says the new limit (P278, R-131)
+- Date: 2026-12-21
+- Sources: beta run j2-20261221-154414-f991 (pulse-slack-30). Mid-run the owner wanted to add $100; the only way was to wait for the run to stop at its limit and answer the question there. The owner, 21 Dec: "add that too that user can raise budget during the run and identity tells it to user".
+- Decided: P278.
+  - Identity's note reply (D698) sees the budget (limit, spent, unit) and returns `raise`, the amount the Requester asked to add, or null. The model reads it from their words; code has no word list.
+  - Code adds it the way an approved raise is added: dollars through `_usd_add` (capped at J2_USD_CAP; the project's own dollars rise too, D634), credits through `_raise_budget`. The new limit is posted (system line and Identity's "Adding $X: new limit $Y"), then Identity's own reply.
+  - A raise above BIG_RAISE times the limit is not added from a note: the question at the limit confirms one that large (D422's rule for a typed raise).
+- Known limit: the raise runs on the note's thread while the run's thread may read the budget; no lock (the run holds its lock for the whole turn). Marked in code.
+- Tests: tests/engine/test_aside_raise_d795.py; tests/engine/test_engine_vendor.py (the patch list).
+- Diagram: band DEPARTMENT RUNTIME; label "the Requester raises the budget in a note mid-run (D795)".
