@@ -49,14 +49,7 @@ def test_b0008_p104_a_document_charter_keeps_an_item_that_names_js_errors(j2ft, 
     assert goal["item_checks"][item] == heading and j2ft.GATE_TEXT not in goal["item_checks"]
 
 
-def test_b0008_p104_a_page_charter_still_turns_that_item_into_the_gate(j2, site_run, monkeypatch):
-    """The website's own gate is as it was: the item's text is the fixed gate text and its check is the render check, whatever
-    Identity sent for it."""
-    fe = {"type": "file-exists", "target": "index.html", "expect": True}
-    goal = charter(site_run, monkeypatch, ["The list names each file's size.", "The page has no JavaScript errors."], [fe, fe])
-    assert goal["done_when"] == ["The list names each file's size.", j2.GATE_TEXT]
-    assert goal["item_checks"][j2.GATE_TEXT] == {"type": "render-check"}
-    assert goal["item_checks"]["The list names each file's size."] == fe
+# D780: test_b0008_p104_a_page_charter_still_turns_that_item_into_the_gate retired: there is no page gate (D780)
 
 
 def test_b0008_p104_the_folder_item_is_judged_by_its_own_test_and_can_pass(j2ft, sort_run, monkeypatch):

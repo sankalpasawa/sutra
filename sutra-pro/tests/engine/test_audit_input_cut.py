@@ -271,16 +271,7 @@ def test_audit_input_cut_one_audit_call(sort_run, monkeypatch):
 
 
 # ------------------------------------------------------------------------------------------------ AC-12
-def test_audit_input_cut_a_page_audit_is_as_before(j2ft, tmp_path):
-    run = j2ft.J2Run(run_dir=tmp_path / "runs" / "j2-20261202-100002-0b0b")
-    run._apply_output("website")
-    assert not run.doc and not run.folder
-    run.goal = {"statement": "x", "done_when": list(ITEMS)}
-    run.sites = ["<html><body>" + "<p>some words of a page</p>\n" * 6_000 + "</body></html>"]      # 168,000 characters and more
-    run._audit_site(run.sites[-1], run.goal["done_when"])
-    assert warnings(run) == [f"Warning: site v1 is {len(run.sites[-1]):,} characters. Audit sees only the first 150,000, so findings "
-                             "about the end of the file may be wrong."]
-    assert not cut_events(run) and cut_rows(run) is None
+# D780: test_audit_input_cut_a_page_audit_is_as_before retired: there is no page audit for a new run (D780)
 
 
 # ------------------------------------------------------------------------------------------------ AC-15
@@ -691,17 +682,6 @@ def test_audit_input_window_asks_for_the_audit_tag(j2ft, sort_run, monkeypatch):
     assert run.calls == before + 1      # and it is the number the call itself used
 
 
-def test_audit_input_window_the_new_limit_is_read_only_by_audit_text(j2ft, tmp_path, monkeypatch):
-    import inspect
-    import re
-    source = inspect.getsource(j2ft.J2Run)
-    assert len(re.findall(r"def _audit_limit\(", source)) == 1 and len(re.findall(r"self\._audit_limit\(", source)) == 1
-    assert j2ft.SITE_LIMIT == LIMIT
-    windowed(monkeypatch, j2ft, [SONNET])      # a page audit is not widened by a model with the room
-    run = j2ft.J2Run(run_dir=tmp_path / "runs" / "j2-20261202-100003-0c0c")
-    run._apply_output("website")
-    run.goal = {"statement": "x", "done_when": list(ITEMS)}
-    run.sites = ["<html><body>" + "<p>some words of a page</p>\n" * 6_000 + "</body></html>"]
-    run._audit_site(run.sites[-1], run.goal["done_when"])
-    assert warnings(run) == [f"Warning: site v1 is {len(run.sites[-1]):,} characters. Audit sees only the first 150,000, so findings "
-                             "about the end of the file may be wrong."]
+# D780: test_audit_input_window_the_new_limit_is_read_only_by_audit_text retired: it drives the page audit, which no new run reaches (D780)
+
+

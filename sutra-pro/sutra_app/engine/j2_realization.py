@@ -381,8 +381,6 @@ def deliverable_faults(p, types=(), picked=False, workflows=True):
     for n in names:
         if not re.fullmatch(r"[a-z][a-z0-9_]{1,40}", n):
             out.append(f"deliverable {n!r}: its name is lower case letters, digits and _ (2 to 41 characters)")
-        elif not str((new.get(n) or {}).get("label") or "").strip() and n not in j2_types.names():
-            out.append(f"deliverable {n}: give its label in \"new\": {{\"label\": ..., \"recommended_practice\": true|false}}")
     if not workflows:
         return out
     serves = {}

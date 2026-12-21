@@ -406,10 +406,11 @@ def test_stamp_check_equals_j2s_stamp_check(j2, goal):
 
 def test_the_charter_stamp_names_what_is_built_by_the_stage_type(j2):
     goal = {"statement": "s", "done_when": ["a"]}
-    name = next(n for n in j2.j2_types.names() if j2.is_page(n))
+    j2.j2_types.declare("brew_lab_site", "Brew Lab site")      # D780: a run's own deliverable names what is built
+    name = "brew_lab_site"
     ev = build_evidence("charter-stamp", {"turn": {"function": "identity", "kind": "intake", "stage": name},
-                                          "reply": {"enough": True}, "records": {"goal.json": goal}, "saved": ["goal.json"]})
-    why = REGISTRY.run("charter-stamp", ev, ()).evidence
+                                          "reply": {"enough": True}, "records": {"goal.json": {**goal, "done_when": []}}, "saved": ["goal.json"]})
+    why = REGISTRY.run("charter-stamp", ev, ()).evidence      # D780: the one path needs 1 item, so a charter with none is refused
     assert f"the {j2.j2_types.info(name)['label'].lower()} needs at least" in why
     bare = build_evidence("charter-stamp", {"turn": {"function": "identity", "kind": "intake"}, "reply": {"enough": True},
                                             "records": {"goal.json": goal}, "saved": ["goal.json"]})
@@ -453,8 +454,9 @@ def test_workable_problems_equal_j2s_workable(j2, audit):
 
 
 def test_a_missing_output_means_what_j2_means_by_it_and_the_form_is_read_from_the_data(j2):
-    page = next(n for n in j2.j2_types.names() if j2.is_page(n))
-    document = next(n for n in j2.j2_types.names() if not j2.is_page(n))
+    page = j2.LEGACY_OUTPUT      # D780: only a run saved as a website is a page; any other deliverable is not
+    j2.j2_types.declare("guide_notes", "Guide notes")
+    document = "guide_notes"
     audit = {"results": [_row(1)], "mechanical": {"available": False, "note": "no Chrome"}}
     assert any("render check" in x for x in workable_problems(audit)) and workable_problems({**audit, "output": page}) == workable_problems(audit)
     assert not any("render check" in x for x in workable_problems({**audit, "output": document}))

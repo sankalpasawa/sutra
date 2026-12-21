@@ -74,7 +74,9 @@ def test_golden_file_shape(name):
 def test_scenarios_differ_where_their_flags_differ():
     calls = {n: golden(n)["calls"] for n in NAMES}
     assert calls["brewlab_fixes0"] != calls["brewlab_fixes1"] and calls["brewlab_fixes0"] != calls["realization"]
-    assert sum(c[0] == "priority" for c in calls["brewlab_fixes1"]) == sum(c[0] == "priority" for c in calls["brewlab_fixes0"]) + 1
+    # D780: with fixes on, Priority is asked to fund the ruling's split before Coordination starts (no later audit fix cycle is needed)
+    before = lambda n: calls[n][[c[0] for c in calls[n]].index("coordination") - 1][0]
+    assert (before("brewlab_fixes0"), before("brewlab_fixes1")) == ("identity", "priority")
     assert golden("realization")["env"]["J2_REALIZATION"] == "1"
     assert golden("template_library")["env"]["J2_TEMPLATE_LIBRARY"] == "1" and golden("template_library")["budget"] == 1400
 

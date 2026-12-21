@@ -239,6 +239,23 @@ def _board_note(row):
             + (f"; re-checked after {', '.join(r['rechecked_after'])}" if r.get("rechecked_after") else ""))
 
 
+def _one_per_type(rows):
+    """D780: one row per deliverable. A folder deliverable writes many files, one artifacts row each; the Map shows the deliverable
+    once, on the folder its files share, with every workflow that wrote one of them and the latest version."""
+    out, at = [], {}
+    for r in rows:
+        if r["type"] not in at:
+            at[r["type"]] = len(out)
+            out.append({**r, "workflows": list(r.get("workflows") or [])})
+            continue
+        m = out[at[r["type"]]]
+        m["workflows"] = list(dict.fromkeys([*m["workflows"], *(r.get("workflows") or [])]))
+        m["file"] = os.path.commonpath([m["file"], r["file"]]).replace(os.sep, "/") or m["file"]
+        vs = [v for v in (m.get("version"), r.get("version")) if v is not None]
+        m["version"] = max(vs) if vs else None
+    return out
+
+
 def build(d, live=None):
     if not d or not os.path.isdir(d):
         return empty("run not found")
@@ -248,7 +265,7 @@ def build(d, live=None):
     snap = (live or {}).get("snapshot") or {}
     # deliverable rows: the run's artifacts.json when it has one (a finished run), else a fresh scan of the folder
     saved = None if live else _read(d, "artifacts.json")
-    rows = [r for r in (saved["rows"] if saved else A.rows(d, types)) if r["kind"] == "type"]
+    rows = _one_per_type([r for r in (saved["rows"] if saved else A.rows(d, types)) if r["kind"] == "type"])
     built_from.append("artifacts.json" if saved else "folder scan (types.json)")
     if not saved and not live:
         nr.append("artifacts.json (rows rebuilt from the folder)")

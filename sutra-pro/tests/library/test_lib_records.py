@@ -187,7 +187,7 @@ def test_a_forced_failure_run_with_the_late_judge_is_accepted_in_strict_mode_and
     row = next(w for w in rows if w["name"] == real["late"][0]["workflow"])
     assert row["judge"]["score"] == real["late"][0]["score"] and {"stage_from", "certainty", "certainty_from"} <= set(row)
     assert R.gate_record("workflows.json", rows, mode="strict") is None
-    assert [r["version"] for r in rows if r["name"] == "Plan"] == [0], "the Plan workflow makes no site version"
+    assert [r["version"] for r in rows if r["name"] == "Plan"] == [1], "D780: the Plan's file is in the output folder, its first version"
 
 
 def test_a_registered_late_row_is_accepted_and_keeps_the_keys_the_workflow_model_has(golden):
@@ -200,7 +200,7 @@ def test_a_registered_late_row_is_accepted_and_keeps_the_keys_the_workflow_model
     assert (kept.id, kept.stage, kept.version, kept.revises) == (row["id"], row["stage"], row["version"], row["revises"])
     assert not {"judge", "stage_from", "certainty_from"} & set(kept.model_dump())
     plan = registered_from_j2(next(w for w in rows if w["name"] == "Plan"))
-    assert plan.version == 0, "version 0 is the Plan workflow of a realization run"
+    assert plan.version == 1, "D780: the Plan's file is the output folder's first version"
 
 
 def test_a_workflow_version_may_be_zero_and_never_negative(golden):
@@ -237,7 +237,7 @@ def test_the_first_chat_line_is_a_run_header_and_every_other_line_a_run_message(
 
 
 def test_a_run_keeps_its_own_copy_of_every_template_it_used(golden):
-    run = golden["site"] / "run"
+    run = golden["doc"] / "run"      # D780: the template library fills sections; only a host document has them
     decisions = first(run, "templates.json")["decisions"]
     saved = [d["saved"] for d in decisions]
     assert saved and all(isinstance(s, str) and s.startswith("templates/") for s in saved)
@@ -247,11 +247,11 @@ def test_a_run_keeps_its_own_copy_of_every_template_it_used(golden):
         assert R.is_unchecked(f"{rel}/model.py")
     kinds = {R.gate_record(f"{rel}/spec.json", json.loads((run / rel / "spec.json").read_text()), mode="strict").kind
              for rel in saved}
-    assert kinds == {"generic", "specialised"}
+    assert kinds and kinds <= {"generic", "specialised"}      # D780: the project run's sections all have facts (no generic one)
 
 
 def test_a_decision_may_have_no_saved_key_or_a_null_one(golden):
-    doc = first(golden["site"] / "run", "templates.json")
+    doc = first(golden["doc"] / "run", "templates.json")
     older = {**doc, "decisions": [{k: v for k, v in d.items() if k != "saved"} for d in doc["decisions"]]}
     nulled = {**doc, "decisions": [{**d, "saved": None} for d in doc["decisions"]]}
     assert R.gate_record("templates.json", older, mode="strict") is not None
@@ -259,8 +259,8 @@ def test_a_decision_may_have_no_saved_key_or_a_null_one(golden):
 
 
 def test_a_saved_path_that_leaves_the_run_or_names_another_version_is_refused(golden):
-    doc = first(golden["site"] / "run", "templates.json")
-    for index, bad in enumerate(("../outside", "/abs/templates/x", "templates/website/section/other@v9")):
+    doc = first(golden["doc"] / "run", "templates.json")
+    for index, bad in enumerate(("../outside", "/abs/templates/x", "templates/project/findings/other@v9")):
         error = rejected("templates.json", mutated(doc, "decisions", index, "saved", bad))
         assert [(v.code, v.path) for v in error.violations] == [("saved_mismatch", f"decisions.{index}.saved")]
     nodecision = mutated(mutated(doc, "decisions", 0, "version", None), "decisions", 0, "saved", "../outside")
@@ -268,7 +268,7 @@ def test_a_saved_path_that_leaves_the_run_or_names_another_version_is_refused(go
 
 
 def test_the_run_templates_api_rows_pass_the_template_run_family(golden):
-    rows = json.loads((golden["site"] / "run_templates.json").read_text())
+    rows = json.loads((golden["doc"] / "run_templates.json").read_text())
     assert rows and {r["source"] for r in rows} <= {"from this run", "from library", "not recorded"} and "from this run" in {r["source"] for r in rows}
     for row in rows:
         assert GATE.check("template.run", row).model.source == row["source"]
@@ -516,7 +516,7 @@ def test_calls_jsonl_lines_carry_the_call_and_its_texts(golden):
 
 
 def test_artifact_data_is_checked_by_shape_for_any_type(golden):
-    page = first(golden["site"] / "run", "website.json")
+    page = first(golden["doc"] / "run", "project.json")      # D780: the artifact data of a host document (a run with sections)
     assert R.gate_record("website.json", page, mode="strict").family == "artifact_data"
     assert R.gate_record("site/website-v6.json", page, mode="strict") is not None
     assert says(rejected("website.json", {**page, "schema": "artifact-schema/9"}), "", "schema must be")
@@ -529,7 +529,7 @@ def test_artifact_data_is_checked_by_shape_for_any_type(golden):
 
 def test_a_document_of_a_type_that_is_not_one_of_the_first_three_is_accepted_everywhere(golden):
     """A type J2 reads from data (here `business_report`): its data file, its site copy and its stage file are checked."""
-    page = first(golden["site"] / "run", "website.json")
+    page = first(golden["doc"] / "run", "project.json")
     report = {**page, "template": "Report/1", "artifact": "business_report", "sections": {"Summary": {"text": "t", "assumptions": []}}}
     assert R.gate_record("business_report.json", report, mode="strict").family == "artifact_data"
     assert R.gate_record("site/business_report-v2.json", report, mode="strict") is not None
@@ -551,8 +551,8 @@ def test_the_four_files_a_run_of_sync_5_writes_are_accepted_in_strict_mode():
 
 
 def test_a_document_file_and_its_site_copy_have_the_same_shape(golden):
-    run = golden["site"] / "run"
-    assert first(run, "website.json") == first(run, "site/website-v6.json")
+    run = golden["doc"] / "run"      # D780: a host document's data file and its latest site copy
+    assert first(run, "project.json") == first(run, "site/project-v5.json")
 
 
 def test_chain_rows_name_requirement_component_section_and_atoms(golden):

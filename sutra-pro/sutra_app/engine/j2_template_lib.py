@@ -892,6 +892,8 @@ def type_data(name, run_dir=None):
         rows = (_read(os.path.join(run_dir, "artifacts.json")) or {}).get("rows") or []
         e = next((r for r in rows if isinstance(r, dict) and r.get("type") == name and r.get("kind") == "type"), None)
         e = {**e, "label": e.get("label") or e.get("name"), "name": name} if e else None
+    if e is None and j2_types.NAME_RE.match(str(name or "")):      # D780: any well-formed name a run recorded is a deliverable
+        e = j2_types.entry(name)
     if e is None:
         return None
     form = (d.get("forms") or {}).get(e.get("form"))
@@ -2493,7 +2495,7 @@ def run_types(run_dir):
     types only the run's own artifacts.json records."""
     names = list(j2_types.names())
     for r in (_read(os.path.join(run_dir, "artifacts.json")) or {}).get("rows") or []:
-        if isinstance(r, dict) and r.get("kind") == "type" and r.get("type") and r["type"] not in names:
+        if isinstance(r, dict) and r.get("kind") in ("type", None) and r.get("type") and r["type"] not in names:      # D780: no list to find it in
             names.append(r["type"])
     return {n: t for n in names for t in [type_data(n, run_dir)] if t}
 

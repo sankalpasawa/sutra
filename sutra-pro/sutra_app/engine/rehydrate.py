@@ -63,6 +63,7 @@ NOT_RESTORED_REUSE = ("run_tpl",)
 RESTORED_TYPE = ("output", "out", "doc")              # a single page stage when nothing was chosen for the new run: the earlier run's type (no default exists)
 # D731 (P228): restoring the type also sets its atom rules, which carry its own plan_rules (website's)
 RESTORED_TYPE += ("ATOM_RULES",)
+RESTORED_TYPE += ("folder", "WF_FMT", "GRANT_FMT")      # D780: set_output sets them for the one path too
 SITE_VERSION = re.compile(r"v(\d+)\.(?:html|md)")
 ENDED = END_STATUSES[:2]                # `done`, `done_with_open_items`: a run that finished its work (the statuses are events.py's)
 

@@ -333,10 +333,11 @@ WANTS_FMT = ('"documents": [{"file": str (a .md file name, e.g. "requirements.md
              'when it runs is not a send of this run, and a sentence that forbids sending is not one; [] when none), ')
 
 
-def mock_item_check(out):
-    """P30 (D433), mock only: a check the mock build passes, from the form's fields (never a type name)."""
-    if out.get("output") == "folder":      # main.py: the file the mock folder builder always writes (mock_form_folder_files)
-        return {"type": "file-exists", "target": "main.py", "expect": True}
+def mock_item_check(out, n=None):
+    """P30 (D433), mock only: a check the mock build passes, from the form's fields (never a type name). D780: on the one path, the file the
+    scripted plan writes for item n (item-<n>.md), or main.py for a folder charter that lists its files."""
+    if out.get("output") == "folder":
+        return {"type": "file-exists", "target": f"item-{n}.md" if n is not None else "main.py", "expect": True}
     if out.get("sections"):
         return {"type": "heading-present", "target": out["sections"][0]}
     return {"type": "file-exists", "target": PAGE_FILE, "expect": True}
@@ -2411,8 +2412,12 @@ def file_check(c, folder):
     check reads its text (doc_check), the others read it as the page they check (run_check). A file that is not in the folder fails."""
     f = str(c.get("file") or "")
     path = os.path.normpath(os.path.join(folder, f))
-    if not f or not path.startswith(os.path.normpath(folder) + os.sep) or not os.path.isfile(path):
-        return {"actual": None, "pass": False, "evidence": f"the file {c.get('file')!r} is not in the folder"}
+    if not f:      # a check of one file that names none could not run (the validator asks for the file before a build)
+        return {"actual": None, "pass": None, "evidence": f"the {c.get('type')} check names no file, so it could not run"}
+    if not path.startswith(os.path.normpath(folder) + os.sep):
+        return {"actual": None, "pass": False, "evidence": f"the file {c.get('file')!r} is not a path inside the folder"}
+    if not os.path.isfile(path):      # P220 (D721): another workflow may make it later: the check could not run, it did not fail
+        return {"actual": None, "pass": None, "evidence": f"the file {c.get('file')!r} is not in the folder yet, so this check could not run"}
     with open(path, encoding="utf-8", errors="replace") as fh:
         text = fh.read()
     return doc_check(c, text) if c.get("type") in TEXT_FILE_CHECKS else run_check(c, folder, text, False)
@@ -3703,7 +3708,7 @@ LEGACY_OUTPUT = "website"      # history only: what every run saved before outpu
 def output_type(name=None):
     """A known output type (artifacts/types.json): name, else J2_OUTPUT, else None (not chosen yet: the planner chooses)."""
     t = str(name or "").strip().lower()
-    return t if j2_types.NAME_RE.match(t) else j2_types.default()      # D780: any well-formed name the run declared or recorded; else a host pin
+    return t if j2_types.NAME_RE.match(t) and t != "auto" else j2_types.default()      # D780: any well-formed name the run declared or recorded ("auto" is no name); else a host pin
 
 
 def output_def(kind):
@@ -7009,7 +7014,7 @@ class J2Run:
 
             def mock(miss=miss):
                 return json.dumps({"say": "Checks for each item.",
-                                   "item_checks": [{"item": self._no(c), **mock_item_check(self.out)} for c in miss],
+                                   "item_checks": [{"item": self._no(c), **mock_item_check(self.out, self._no(c))} for c in miss],
                                    **({"item_kinds": [{"item": self._no(c), "kind": mock_item_kind(c)} for c in miss]}
                                       if len(kinds) > 1 else {})})
             r = self.call("adaptation", fmt, task, mock)
@@ -8605,7 +8610,7 @@ class J2Run:
             if kept:
                 goal["item_checks"] = kept
         else:
-            mocked = [mock_item_check(self.out)] * len(crit) if llm.MOCK and not checks else []      # mock only: any mock reply
+            mocked = [mock_item_check(self.out, n) for n in range(1, len(crit) + 1)] if llm.MOCK and not checks else []      # mock only: any mock reply
             goal["item_checks"] = {**kept, **self._item_checks_from(checks or mocked, crit)}
         # Identity's exact facts and date-rule items, stored by item text (item numbers are charter positions here)
         at = lambda n: crit[as_int(n) - 1] if 1 <= as_int(n) <= len(crit) else None
@@ -10042,8 +10047,10 @@ class J2Run:
                 return json.dumps({"say": f"@Priority The Requester asked: \"{self.feedback}\". One workflow covers it.",
                                    "act": "PROPOSE", "next": "Priority",
                                    "workflows": [{"name": "Requester change", "goal_gap": self.feedback,
-                                                  "parts": ["page_section"], "covers": [self._no(crit[-1])],
-                                                  "outputs": [PAGE_FILE], "completion_check": "Change visible"}]})
+                                                  "parts": ["agent_file"] if self.folder and not self.doc else ["page_section"],
+                                                  "covers": [self._no(crit[-1])],
+                                                  "outputs": ["CHANGES.md"] if self.folder and not self.doc else [PAGE_FILE],      # D780: a file of the folder
+                                                  "completion_check": "Change visible"}]})
             phone = next((f for f in fails if "phone" in str(f["criterion"]).lower()      # the done-when item, not R-6
                           and not str(f["id"]).startswith("R-")), None)
             if phone and self._can_dispute("audit", phone["id"])[0]:
@@ -10051,13 +10058,14 @@ class J2Run:
                                           "mechanical check found no overflow at 360px.", "act": "DISPUTE",
                                    "next": "Audit", "dispute": {"with": "Audit", "about": phone["id"],
                                                                 "reason": "Fluid layout, no overflow at 360px"}})
+            own = lambda f: [f"item-{f['item']}.md" if self.folder and not self.doc else PAGE_FILE]      # D780: the item's own file on the one path
             others = [{"name": f"Cover item {f['item']}", "goal_gap": f["criterion"], "covers": [f["item"]],
-                       "parts": [mock_item_kind(f["criterion"])], "outputs": [PAGE_FILE], "completion_check": f["criterion"],
+                       "parts": [mock_item_kind(f["criterion"])], "outputs": own(f), "completion_check": f["criterion"],
                        "estimated_resources": {"money": 10}}
                       if f.get("verdict") == "UNPAID" else
                       {"name": f"Fix item {f['item']}", "goal_gap": f["criterion"], "parts": ["fix"], "revises": "W-2",
                        "fixes": [f["id"]], "estimated_resources": {"money": 10},      # the mock's estimate, for runs without a rate card
-                       "outputs": [PAGE_FILE], "completion_check": f["criterion"]} for f in fails
+                       "outputs": own(f), "completion_check": f["criterion"]} for f in fails
                       if f is not phone and f.get("item") and f.get("verdict") != "TO_BE_CONFIRMED"]
             if phone:
                 return json.dumps({"say": f"@Priority {phone['id']} stands. One small fix closes it: add the viewport "
@@ -10071,19 +10079,17 @@ class J2Run:
                 return json.dumps({"say": "@Priority One fix per failing item.", "act": "PROPOSE", "next": "Priority",
                                    "workflows": others})
             if self.cycle == 1 and not self.workflows and self.folder and not self.doc:      # D780: the one path's scripted plan
-                g = self.goal or {}
-                files = [str(f) for f in g.get("files") or []] + ([str(g["test"])] if g.get("test") else []) \
-                    + [d["file"] for d in self.run_documents]      # and every document the charter asks for
-                files = list(dict.fromkeys(files)) or ["main.py"]
-                cov = {f: [self._no(c) for c in crit if f in str(c)] for f in files}
-                rest = [self._no(c) for c in crit if not any(self._no(c) in v for v in cov.values())]
-                cov[files[0]] = cov[files[0]] + rest
-                return json.dumps({"say": "@Priority Proposal for cycle 1: one workflow per file of the charter.", "act": "PROPOSE",
+                rows = [(f"item-{self._no(c)}.md", [self._no(c)], "Write stories" if re.search(r"bean|farm", c, re.I)
+                         else f"Write item {self._no(c)}") for c in crit]      # one file per item; a story item is the scripted dispute's
+                if not any(name == "Write stories" for *_, name in rows):      # the scripted dispute's row, as the website's script always had
+                    rows.append(("stories.md", [], "Write stories"))
+                rows += [(d["file"], [], f"Write {d['file']}") for d in self.run_documents]      # and every document the charter asks for
+                return json.dumps({"say": "@Priority Proposal for cycle 1: one workflow per item of the charter.", "act": "PROPOSE",
                                    "next": "Priority", "workflows": [
-                                       {"name": f"Write {f}", "kind": "build", "goal_gap": f"{f} is not in the folder",
-                                        "parts": ["agent_file"] * max(1, len(cov[f])), "covers": cov[f], "outputs": [f],
-                                        "estimated_resources": {"money": 10 * max(1, len(cov[f]))}, "completion_check": f"{f} is in the folder"}
-                                       for f in files]})
+                                       {"name": name, "kind": "build", "goal_gap": f"{f} is not in the folder",
+                                        "parts": ["agent_file"] * max(1, len(cov)), "covers": cov, "outputs": [f],
+                                        "estimated_resources": {"money": 10 * max(1, len(cov))}, "completion_check": f"{f} is in the folder"}
+                                       for f, cov, name in rows]})
             if self.cycle == 1 and not self.workflows and (self.goal or {}).get("business_type") == "boutique":
                 timings = items(r"timings|address", {"page_section"})    # only when the brief gave them
                 return json.dumps({"say": "@Priority Proposal for cycle 1: scaffold and styling, products, order "
@@ -10149,7 +10155,9 @@ class J2Run:
             for x in self.real_summary["proposal_brief"]:
                 w_ = {"name": x["name"], "goal_gap": x.get("goal") or x["name"], "covers": x["covers"],
                       "parts": [mock_item_kind(crit[i - 1]) for i in x["covers"] if 0 < i <= len(crit)] or ["page_section"],
-                      "outputs": [PAGE_FILE], "completion_check": x.get("done_test") or x["name"],
+                      "outputs": ([f"item-{i}.md" for i in x["covers"]] or [f"{re.sub(r'[^a-z0-9]+', '-', x['name'].lower()).strip('-')}.md"])
+                      if self.folder and not self.doc else [PAGE_FILE],      # D780: on the one path each item's own file
+                      "completion_check": x.get("done_test") or x["name"],
                       "dependencies": x["after"], "estimated_resources": {"money": 10, "calls": 2, "time_minutes": 5}}
                 if x.get("writes"):      # P56 (D472): a workflow that writes a named document outputs that file
                     w_.update(outputs=list(x["writes"]), atoms=[{
@@ -11549,6 +11557,10 @@ class J2Run:
                 stories = {"name": "Stories section", "goal_gap": "Warm content: the beans, the farms and the people",
                            "covers": beans,
                            "parts": ["blog_post"] * 2, "outputs": ["stories section"], "completion_check": "2 stories"}
+                if self.folder:      # D780: the one path's story row writes its item's file
+                    stories = {"name": "Write stories", "kind": "build", "goal_gap": stories["goal_gap"], "covers": beans,
+                               "parts": ["agent_file"] * max(1, len(beans)), "outputs": [f"item-{beans[0]}.md" if beans else "stories.md"],
+                               "estimated_resources": {"money": 10 * max(1, len(beans))}, "completion_check": "the stories are in the folder"}
                 say = ("@Priority The stories are what make a small cafe feel warm and personal. I can shrink them to "
                        "two (20)." if self.exchanges == 1 else
                        "@Priority Without any content beyond listings the page feels empty. I can't accept zero.")
@@ -15067,6 +15079,8 @@ class J2Run:
         crit = g.get("done_when") or []
         if self.out.get("mock_files"):
             files = self.out["mock_files"](g)
+        elif self.folder and not self.doc:      # D780: the one path writes the files its workflow lists (below), nothing else
+            files = {}
         elif self.doc:      # the form's mock sections, each workflow's replacing its own
             p = os.path.join(cwd, m)
             have = open(p, encoding="utf-8").read() if os.path.isfile(p) else ""
@@ -17181,6 +17195,9 @@ class J2Run:
                 i, sec = self._no(c), next((x for x in self.out["sections"] if x.lower() in c.lower()), None)
                 body = md_section(doc, sec) if sec else doc
                 ok = bool(body and md_words(body))
+                chk = ((self.goal or {}).get("item_checks") or {}).get(c)
+                if ok and self.folder and isinstance(chk, dict) and chk.get("type") == "file-exists":      # D780: on a folder the mock
+                    ok = os.path.isfile(os.path.join(self._out_dir(), str(chk.get("target") or "")))      # passes what is there
                 fs.append({"id": f"F-{i}", "item": i, "criterion": c, "verdict": "PASS" if ok else "NEEDS_REVISION",
                            "severity": "low" if ok else "high", "confidence": "high",
                            "evidence": f"{sec or 'The document'}: {md_words(body or '')} words" if ok else

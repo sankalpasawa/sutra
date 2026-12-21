@@ -1,6 +1,8 @@
 """Continuing a finished run (work package E1, patch P11, engine design 4.8, S1-contracts-12): a follow-up after Done is a new
 run whose `J2Run` is brought back from the old folder by `rehydrate`, or a fresh run when the old one cannot be continued.
-J2 runs in mock mode with its Chrome checks faked (as J2's own `--fast` flow does)."""
+J2 runs in mock mode with its Chrome checks faked (as J2's own `--fast` flow does).
+D780: the Brew Lab run builds on the one path (the offline team names its deliverable "product" and writes the folder product/; no site/vN
+versions); a run saved as a website still continues as a page."""
 import contextlib
 import hashlib
 import importlib
@@ -119,12 +121,22 @@ def tree_sha(folder: Path) -> dict:
 
 
 def lines(folder: Path, name: str) -> list:
-    return [json.loads(x) for x in (Path(folder) / name).read_text().splitlines() if x.strip()]
+    return [json.loads(x) for x in (Path(folder) / name).read_text(encoding="utf-8").splitlines() if x.strip()]      # D780: the one path's records hold non-ASCII text
+
+
+def deliverable(folder) -> str:
+    """D780: the name of the run's deliverable (deliverables.json); the one path writes its files into the folder of that name."""
+    return json.loads((Path(folder) / "deliverables.json").read_text(encoding="utf-8"))["deliverables"][0]
+
+
+def saved_versions(folder) -> int:
+    """The page or document versions a run saved in site/ (what rehydrate brings back as `sites`); the one path's folder saves none (D780)."""
+    return len([f for f in (Path(folder) / "site").glob("v*.*")]) if (Path(folder) / "site").is_dir() else 0
 
 
 @pytest.fixture
 def finished(new_run):
-    """A finished classic Brew Lab run (realization off)."""
+    """A finished classic Brew Lab run (realization off). D780: on the one path."""
     run = new_run()
     say(run, BREW_LAB)
     assert run.outcome.startswith("Done")
@@ -145,11 +157,11 @@ def test_a_classic_follow_up_reaches_done_with_one_more_workflow(j2, finished, n
     follow = new_run()
     info = follow.rehydrate(finished.dir)
     assert info == {"source": os.path.basename(finished.dir), "files": info["files"], "messages": len(finished.chat),
-                    "workflows": len(finished.workflows), "sites": len(finished.sites), "realization": False}
+                    "workflows": len(finished.workflows), "sites": saved_versions(finished.dir), "realization": False}      # D780: what site/ saved
     assert follow.done and follow.status == "waiting" and follow.outcome == finished.outcome
     say(follow, CHANGE)
     assert follow.outcome.startswith("Done"), follow.outcome
-    assert len(follow.workflows) == len(finished.workflows) + 1 and len(follow.sites) == len(finished.sites) + 1
+    assert len(follow.workflows) == len(finished.workflows) + 1 and len(follow.sites) > info["sites"]
     assert follow.chat[:len(finished.chat)] == finished.chat, "the old chat is the start of the new one"
     change = follow.chat[len(finished.chat)]
     assert change["who"] == "user" and change["text"] == CHANGE and change["change"] is True
@@ -173,10 +185,12 @@ def test_the_files_are_copied_and_the_hosts_own_are_not(j2, finished, new_run):
         assert (Path(follow.dir) / name).read_text() == text, f"{name} belongs to the new run"
     for gone in ("snapshot.json", "live.json", ".hidden.json", "upstream/x.json", "report.md"):
         assert gone not in new, gone
-    for name in ("chat.jsonl", "calls.jsonl", "receipts.jsonl", "goal.json", "workflows.json", "summary.json", "sections.json",
-                 "audits.json", "site/v1.html", "site/index.html"):      # D627: no run writes style.json now
+    for name in ("chat.jsonl", "calls.jsonl", "receipts.jsonl", "goal.json", "workflows.json", "summary.json", "audits.json",
+                 "deliverables.json"):      # D627: no run writes style.json now; D780: nor sections.json or site/ on the one path
         assert new[name] == old[name], f"{name} is copied byte for byte"
-    assert any(n.startswith("site/") for n in new) and not any(n.startswith("upstream/") for n in new)
+    made = [n for n in old if n.startswith(deliverable(finished.dir) + "/")]      # D780: the deliverable's folder, where site/ was
+    assert made and all(new.get(n) == old[n] for n in made), made
+    assert not any(n.startswith("upstream/") for n in new)
 
 
 def test_calls_and_chat_continue_where_the_old_run_stopped(j2, finished, new_run):
@@ -203,21 +217,23 @@ def test_rehydrate_sets_exactly_the_listed_attributes(j2, finished, new_run):
     after = vars(follow)
     changed = {k for k in after if after[k] is not before.get(k) and after[k] != before.get(k)}
     assert changed <= set(R.RESTORED) | set(R.RESTORED_TYPE) | set(R.RESTORED_REUSE) \
-        and {"chat", "goal", "workflows", "sites", "done", "status", "outcome", "request", "auto_pick"} <= changed
+        and {"chat", "goal", "workflows", "done", "status", "outcome", "request", "auto_pick"} <= changed      # D780: no `sites`, the one path saves no site/vN
     assert not (set(R.RESTORED_REALIZATION) & changed), "no realization.json: no real*"
     assert set(after) == set(before), "no attribute was added"
 
 
-def test_decisions_and_the_answered_questions_come_back(j2, new_run):
-    run = new_run()
-    for text in VAGUE:
-        say(run, text)
-    assert run.outcome.startswith("Done") and len(run.decisions) == 2
+def test_decisions_and_the_answered_questions_come_back(j2, finished, source, new_run):
+    """D780: the one path's offline team asks the vague brief no questions, so the two answers are written into the saved run's summary
+    (questions_to_user, where a run records every Requester answer to Identity) as the run would have."""
+    asked = [{"kind": "question", "asked": ["What is the cafe called?"], "answer": "Little Fig"},
+             {"kind": "limit", "asked": ["Keep going or finish as it is?"], "answer": "1", "picked": "Keep going"}]
+    edit_json(source / "summary.json", questions_to_user=asked)
     follow = new_run()
-    follow.rehydrate(run.dir)
-    assert follow.decisions == run.decisions and follow.conflicts == run.conflicts
+    follow.rehydrate(source)
+    conflicts = json.loads((source / "conflicts.json").read_text(encoding="utf-8")) if (source / "conflicts.json").exists() else []
+    assert follow.decisions == asked and follow.conflicts == conflicts
     say(follow, CHANGE)
-    assert follow.outcome.startswith("Done") and len(follow.workflows) >= len(run.workflows)
+    assert follow.outcome.startswith("Done") and len(follow.workflows) >= len(finished.workflows)
 
 
 def test_a_board_recheck_in_audits_json_is_not_an_audit(j2, source, new_run):
@@ -249,11 +265,12 @@ def test_the_call_counter_never_falls_behind_calls_jsonl(j2, source, new_run):
 def test_links_in_the_old_folder_are_not_followed(j2, source, new_run, tmp_path):
     outside = tmp_path / "secret.txt"
     outside.write_text("secret")
-    os.symlink(outside, source / "site" / "evil.html")
+    folder = deliverable(source)      # D780: the deliverable's folder, where site/ was
+    os.symlink(outside, source / folder / "evil.html")
     os.symlink(outside, source / "evil.json")
     follow = new_run()
     follow.rehydrate(source)
-    assert not (Path(follow.dir) / "site" / "evil.html").exists() and not (Path(follow.dir) / "evil.json").exists()
+    assert not (Path(follow.dir) / folder / "evil.html").exists() and not (Path(follow.dir) / "evil.json").exists()
 
 
 def test_a_source_that_is_a_link_is_refused(j2, source, new_run, tmp_path):
@@ -387,23 +404,22 @@ def test_a_run_that_chose_no_type_is_refused_as_having_no_page_and_no_chain(j2, 
     assert refused(new_run(), source) == "the earlier run has no page and no document chain"
 
 
-def test_a_page_type_is_read_from_the_data_not_from_a_name(j2, source, new_run):
-    """The earlier run's header names a type that J2's data lists as a page: it continues, whatever the name is."""
-    names = [n for n in j2.j2_types.names() if j2.is_page(n)]
-    assert names
-    rows = (source / "chat.jsonl").read_text().splitlines()
-    rows[0] = json.dumps({**json.loads(rows[0]), "output": names[0]})
-    (source / "chat.jsonl").write_text("\n".join(rows) + "\n")
+def test_a_run_saved_as_a_website_continues_as_a_page(j2, source, new_run):
+    """D780: no type data lists a page any more; a run saved as a website before D780 (its header names LEGACY_OUTPUT) still continues as a page."""
+    assert j2.is_page(j2.LEGACY_OUTPUT) and not any(j2.is_page(n) for n in j2.j2_types.names())
+    rows = (source / "chat.jsonl").read_text(encoding="utf-8").splitlines()
+    rows[0] = json.dumps({**json.loads(rows[0]), "output": j2.LEGACY_OUTPUT})
+    (source / "chat.jsonl").write_text("\n".join(rows) + "\n", encoding="utf-8")
     follow = new_run()
     follow.rehydrate(source)
-    assert follow.output == names[0] and follow.doc is False
+    assert follow.output == j2.LEGACY_OUTPUT and follow.doc is False
 
 
 def test_a_classic_follow_up_takes_the_earlier_runs_type_when_nothing_was_chosen_for_it(j2, source, new_run):
     follow = new_run()
     assert follow.out is None                                     # no default type: nothing is chosen until the planner or the host does
     follow.rehydrate(source)
-    assert follow.output == j2.saved_output(str(source)) and follow.out is not None and j2.is_page(follow.output)
+    assert follow.output == j2.saved_output(str(source)) == deliverable(source) and follow.out is not None      # D780: the deliverable it named
     pinned = new_run()
     pinned.set_output(follow.output)
     out = pinned.out

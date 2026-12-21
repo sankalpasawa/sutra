@@ -956,10 +956,10 @@
    "chip": "Artifact schemas",
    "diagram_label": "Plan + priorities",
    "modules": [
-    "sutra_app/engine/artifacts/types.json",
     "sutra_app/engine/j2_artifact_models.py",
     "sutra_app/engine/j2_artifacts.py",
-    "sutra_app/engine/j2_rules.py"
+    "sutra_app/engine/j2_rules.py",
+    "sutra_app/engine/j2_types.py"
    ],
    "flags": [
     "artifact_schema"

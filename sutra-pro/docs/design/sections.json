@@ -57,7 +57,7 @@
    },
    {
     "path": "sutra_app/engine/j2_artifacts.py",
-    "responsibility": "Vendored: artifact listing/tree/served files from artifacts/types.json."
+    "responsibility": "Vendored: artifact listing/tree/served files from j2_types (no registry file since D780)."
    },
    {
     "path": "sutra_app/engine/j2_board.py",
@@ -106,10 +106,6 @@
    {
     "path": "sutra_app/engine/conditions/",
     "responsibility": "Necessary conditions: website, prd, hld, lld JSON."
-   },
-   {
-    "path": "sutra_app/engine/artifacts/types.json",
-    "responsibility": "Artifact type list read by j2_artifacts."
    },
    {
     "path": "sutra_app/engine/templates/",

@@ -28,6 +28,7 @@ _STORE = os.getenv("J2_TYPES_DIR")      # P17: the host's per-user folder; only 
 LOCAL_LIBRARY_DIR = os.path.join(_STORE, "templates") if _STORE else os.path.join(HERE, "library", "types")
 LOCAL_LIBRARY_REL = "library/types"
 FORM = "folder"      # the one path's name, where a record still asks for a form
+LEGACY_PAGE = "website"      # history only: what runs saved before D780 built as a page (a run that declares the name gets the one path)
 
 # The one path. Its prompt files are those the folder builds always used (templates/agent/*); {lower}, {label}, {name}, {runner}
 # and {practice} are filled per run.
@@ -55,7 +56,6 @@ GENERIC = {
     "practice_rule": "; a line labelled \"Recommended practice:\" may give general good practice the brief does not state and is not an "
                      "invented fact, but every number, name, price, date, law and claim about the business in it must still come from "
                      "the charter or the Requester's answers",
-    "mock": {"charter": "mock_form_folder_charter", "files": "mock_form_folder_files"},
 }
 # Judged by Audit on every result; an item that does not apply to what was built (a test for a folder of documents) is met by saying so.
 GENERIC_RUBRIC = (
@@ -172,6 +172,9 @@ def _find(name):
         wf = {"template": "doc-sections", "refs": f"^{re.escape(str(h.get('file') or name))}(#|$)"} if doc else \
             {k: v.replace("{name}", name) for k, v in GENERIC["workflow"].items()}
         return {**_entry(name, h.get("label")), "workflow": wf, **h, "form": "document" if doc else FORM}
+    if name == LEGACY_PAGE:      # history only: the website runs saved before D780 built site/index.html, a page
+        return _entry(name, "Website", extra={"form": "page", "file": "site/index.html", "noun": "site",
+                                              "workflow": {"template": "site-parts", "refs": "\\.html?(#|$)"}})
     if NAME_RE.match(str(name or "")):
         return _entry(name)
     raise ValueError(f"{name!r}: a deliverable's name is lower case letters, digits and _ (2 to 41 characters)")
@@ -180,6 +183,11 @@ def _find(name):
 def pinnable():
     """What a team may pin before a run (D780): a host's own outputs, by name. Every other deliverable is named by its run."""
     return list(HOST)
+
+
+def entry(name):
+    """A deliverable's entry by its name (declared, a host's, else from the name alone): any well-formed name is a deliverable (D780)."""
+    return dict(_find(name))
 
 
 def entries(path=None):
@@ -278,7 +286,7 @@ def load(name, path=None):
            "tools": tuple(BUILDER_TOOLS["tools"]), "allow": tuple(BUILDER_TOOLS["allow"]),
            "advisory_checks": tuple(GENERIC["advisory_checks"]),
            "folder": fill(GENERIC["folder"]), "test_runner": tuple(GENERIC["test_runner"]),
-           "mock": dict(GENERIC["mock"])}
+           "mock": {}}      # offline: J2's own mock Identity and the one path's scripted plan (j2.py)
     out.update(HOST.get(name, {}).get("extras") or {})      # P18: the keys a host output carries (single, workspace, mocks)
     return out
 

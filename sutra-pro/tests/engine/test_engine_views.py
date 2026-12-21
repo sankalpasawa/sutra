@@ -2,6 +2,8 @@
 engine design 4.6, 7.1 and 9 [S3-web-07]; J2 sync 4 added `plan_map`, `activity`, `catalog`, `artifacts_groups`, `ask`, `record`, `doc`,
 `view` and `settings`, and `runlist` and `changes` are J2's own routes now. J2 runs in mock mode with its Chrome checks faked (as J2's own `--fast` flow does):
 a whole Brew Lab run takes about a tenth of a second, so two real runs (a website and project work, the one document form left) are the fixtures.
+D780: the Brew Lab run builds on the one path now (the offline team names "product" and writes its folder product/); what only a run saved as a
+website has (page versions in site/, a page's sections) is read from a saved website run made by hand (saved_website below).
 
 The golden file `golden/api_shapes.json` was recorded from J2 itself (`scripts/record_api_shapes.py`): per route the status,
 the content type and the key paths of a JSON body, in three situations (live, saved, idle). The stdlib adapter is asked the same
@@ -9,10 +11,12 @@ questions and must give the same shapes, except for the keys the engine adds on 
 import contextlib
 import copy
 import dataclasses
+import html
 import importlib
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -195,6 +199,27 @@ def text_of(reply):
     return reply.body.decode("utf-8") if isinstance(reply.body, bytes) else reply.body
 
 
+def deliverable_files(w, run_id=SITE_ID):
+    """D780: the files of the run's deliverable as its artifact list names them (the folder <name>/ the one path's builder wrote)."""
+    return [r["file"] for r in w.j2.j2_artifacts.listing(str(w.runs_dir / run_id))["deliverables"] if r.get("file")]
+
+
+def saved_website(tmp_path, versions=2):
+    """D780: a run saved as a website before D780, made by hand: its chat header names the website, it has page versions in site/ and its one
+    workflow's atom built the section with the anchor `menu`. No run builds a page now; such a run still opens as pages (is_page)."""
+    d = tmp_path / "runs" / "j2-20261101-100000-wwww"
+    (d / "site").mkdir(parents=True)
+    (d / "chat.jsonl").write_text(json.dumps({"meta": True, "output": "website"}) + "\n"
+                                  + json.dumps({"id": 1, "who": "user", "text": rec.BREW_LAB}) + "\n", encoding="utf-8")
+    pages = [f"<!doctype html><html><body><section id='menu'><h2>Menu v{n}</h2></section></body></html>" for n in range(1, versions + 1)]
+    for n, page in enumerate(pages, 1):
+        (d / "site" / f"v{n}.html").write_text(page, encoding="utf-8")
+    (d / "site" / "index.html").write_text(pages[-1], encoding="utf-8")
+    atom = {"id": "W-1.a1", "agent_output": {"atom": "W-1.a1", "anchor": "menu", "files": ["site/index.html"]}}
+    (d / "workflows.json").write_text(json.dumps([{"id": "W-1", "name": "Menu", "status": "done", "atoms": [atom]}]), encoding="utf-8")
+    return d, pages, atom
+
+
 # ---- the golden file ---------------------------------------------------------------------------------------------------
 def test_the_golden_was_recorded_from_j2_at_the_pinned_commit():
     assert GOLD["schema"] == rec.SCHEMA and GOLD["j2_commit"] == rec.BASELINE
@@ -226,6 +251,21 @@ def test_key_paths_collapse_maps_and_skip_opaque_values():
     assert rec.key_paths([{"id": 1}]) == ["[].id"]
 
 
+# D780: the golden was recorded from J2's website run. Inside these answers the keys are the data of what that run built (its page's atoms and
+# sections, its browser checks, the templates it filled, the teams and files of its map), which the one path's folder run has not: only their
+# top-level keys are compared. Every other route is compared to the last key, as before.
+BUILT_DATA = frozenset({"state", "state_since", "map", "library_item", "catalog", "run_templates", "activity", "artifacts_tree", "artifacts_groups",
+                        "story", "record_art"})
+# D780: a status and type that are the built thing's own: a deck (a section's code) only a run with sections has, and a file's type is its own
+BUILT_STATUS = frozenset({"code", "artifact"})
+# D780: the one path's run filled no template, so the template asked for is the library's, which has no `saved` (as the golden's idle answer)
+NO_TEMPLATE_FILLED = {"library_item": {"saved"}}
+
+
+def top_keys(keys):
+    return {k for k in keys if not re.search(r"[.\[]", k)}
+
+
 def shape_problems(w, mode, run, run_q):
     """Ask the adapter every question the recorder asked J2 and list what differs from the golden."""
     srv = w.server
@@ -242,10 +282,13 @@ def shape_problems(w, mode, run, run_q):
     try:
         for name, path in paths.items():
             got, gold = rec.shape(*srv.ask("GET", path)), GOLD["get"][mode][name]
-            if (got["status"], got["ctype"]) != (gold["status"], gold["ctype"]):
+            if (got["status"], got["ctype"]) != (gold["status"], gold["ctype"]) and name not in BUILT_STATUS:
                 problems.append(f"{name}: {got['status']} {got['ctype']} instead of {gold['status']} {gold['ctype']}")
-            missing = set(gold.get("keys", ())) - set(got.get("keys", ())) - rec.REMOVED.get(name, set())      # D627: what only the style guide gave
-            extra = set(got.get("keys", ())) - set(gold.get("keys", ())) - rec.ADDITIVE.get(name, set())
+            gold_keys, got_keys = set(gold.get("keys", ())), set(got.get("keys", ()))
+            if name in BUILT_DATA:
+                gold_keys, got_keys = top_keys(gold_keys), top_keys(got_keys)
+            missing = gold_keys - got_keys - rec.REMOVED.get(name, set()) - NO_TEMPLATE_FILLED.get(name, set())      # D627: what only the style guide gave
+            extra = got_keys - gold_keys - rec.ADDITIVE.get(name, set())
             if missing or extra:
                 problems.append(f"{name}: missing {sorted(missing)[:6]} extra {sorted(extra)[:6]}")
     finally:
@@ -313,7 +356,7 @@ def test_live_state_builds_the_snapshot_and_the_live_dict_of_a_run(w):
     assert snap == {**w.site.snapshot(0), "saved": None} and len(snap) == 63 and len(w.site.snapshot(0)) == 62
     assert set(live) == {"schema", "pid", "at", "output", "doc", "out_label", "stages", "stage_i", "board", "sites"}      # D591: no documents of a chain
     assert live["schema"] == "engine-live/1" and live["pid"] == os.getpid() and live["sites"] == len(w.site.sites) > 0
-    assert (live["output"], live["doc"], live["out_label"]) == ("website", False, "Website")
+    assert (live["output"], live["doc"], live["out_label"]) == ("product", False, "Product")      # D780: the deliverable the offline team names
     json.dumps(snap), json.dumps(live)
     doc = w.views.live_state(w.doc)[1]
     assert (doc["output"], doc["doc"], doc["out_label"], doc["stages"]) == ("project", True, "Project work", [])
@@ -442,14 +485,7 @@ def test_an_older_runs_state_gets_the_studio_block_built_as_the_engine_and_the_s
     assert {p["doc"] for p in body["studio"]["parts"]} == {"project"}, "a document form's parts are attributed to its output"
 
 
-def test_the_brew_lab_run_has_a_part_whose_checks_failed_and_the_studio_does_not_count_it_done(w):
-    """Review of 0.17.3: `settled_parts` recomputes the studio's own rule, so asserting `done == settled_parts` cannot fail when a flagged part is wrongly
-    counted. The Brew Lab run (the fixture) has one build whose checks failed (the golden run's W-2): its part reads done, wears the flag, and is left
-    out of `done`, so `done < total` (before D598 it was done == total)."""
-    studio = jbody(call(w, "state", without_studio(w, w.site, alive=False)))["studio"]
-    flagged = [p for p in studio["parts"] if p["st"] == "done" and p["checks_failed"]]
-    assert len(flagged) == 1, studio["parts"]
-    assert studio["done"] == studio["total"] - 1 < studio["total"]
+# D780: test_the_brew_lab_run_has_a_part_whose_checks_failed_and_the_studio_does_not_count_it_done retired: the website mock's failing W-2 page build is gone with the page form; the count is pinned by the test below
 
 
 @pytest.mark.parametrize("flag", ["checks_failed", "awaiting_real_run"])
@@ -539,12 +575,15 @@ def first_atom(run, kind):
     return next(a["id"] for w_ in run._all_wfs() for a in w_.get("atoms") or [] if (a.get("agent_output") or {}).get("kind") == kind)
 
 
-def test_preview_serves_an_atoms_section_from_the_built_page(w):
-    atom = next(a for w_ in w.site._all_wfs() for a in w_["atoms"] if (a.get("agent_output") or {}).get("anchor"))
-    for ctx in (live_ctx(w, w.site), saved_ctx(w, SITE_ID)):
-        body = jbody(call(w, "preview", ctx, atom=atom["id"]))
-        assert body["anchor"] == atom["agent_output"]["anchor"] and body["html"] and "<body" in body["html"]
-        assert jbody(call(w, "preview", ctx, atom="nope")) == {"anchor": None, "html": None}
+def test_preview_serves_an_atoms_section_from_the_built_page(w, tmp_path):
+    d, _, atom = saved_website(tmp_path)      # D780: only a run saved as a website has a page with sections
+    ctx = saved_ctx(w, d.name)
+    ctx.dir = str(d)
+    body = jbody(call(w, "preview", ctx, atom=atom["id"]))
+    assert body["anchor"] == atom["agent_output"]["anchor"] and body["html"] and "<body" in body["html"]
+    assert jbody(call(w, "preview", ctx, atom="nope")) == {"anchor": None, "html": None}
+    one_path = next(a["id"] for w_ in w.site._all_wfs() for a in w_.get("atoms") or [])
+    assert jbody(call(w, "preview", live_ctx(w, w.site), atom=one_path))["anchor"] is None, "the one path's folder has no page section"
     assert jbody(call(w, "preview", idle_ctx(w), atom=atom["id"])) == {"anchor": None, "html": None}
 
 
@@ -600,8 +639,28 @@ def test_plan_reads_the_folder(w):
 
 
 # ---- the library and the run's own copy of its templates (J2 sync 2026-11-04) -----------------------------------------
-def first_decision(w):
-    return json.loads((w.runs_dir / SITE_ID / "templates.json").read_text())["decisions"][0]
+# D780: a run's own deliverable fills no template (templates.json records it under no_template); project work, a host's output with its own
+# sections, still does, so the run-template rows read the project run. The library holds no host output's templates (P18), so a run's own copy
+# of a library template is read from a run saved as a website that copied one (old_site_template).
+SEED_TEMPLATE = ("website", "section", "flow-pilates-studio-filter", 1)
+
+
+@pytest.fixture()
+def old_site_template(w, tmp_path):
+    """D780: a run saved as a website before D780 whose one section used a seed library template and copied it into the run (templates.json
+    and templates/), made by hand. (its live context, its saved context, its decision)."""
+    d, _, _ = saved_website(tmp_path)
+    artifact, section, tslug, version = SEED_TEMPLATE
+    src = REPO / "sutra_app" / "engine" / "seed" / "library" / artifact / section / tslug / f"v{version}"
+    spec = json.loads((src / "spec.json").read_text(encoding="utf-8"))
+    rel = f"templates/{artifact}/{section}/{tslug}@v{version}"
+    shutil.copytree(src, d / rel)
+    decision = {"run": d.name, "workflow": "W-1", "atom": "W-1.a1", "artifact": artifact, "section": spec["section"], "template": spec["name"],
+                "version": version, "kind": "specialised", "action": "reused", "saved": rel}
+    (d / "templates.json").write_text(json.dumps({"schema": "template-library/1", "decisions": [decision]}), encoding="utf-8")
+    live = w.views.RunCtx("live", d.name, str(d), str(d.parent), d.name, w.memory, snap={}, extras={})
+    saved = w.views.RunCtx("saved", d.name, str(d), str(d.parent), d.name, w.memory)
+    return SimpleNamespace(live=live, saved=saved, decision=decision)
 
 
 def item_q(w, d):
@@ -616,23 +675,23 @@ def test_library_lists_every_template_by_artifact_and_section(w):
 
 
 def test_run_templates_answers_each_decision_with_where_its_template_is_read_from(w):
-    for ctx in (live_ctx(w, w.site), saved_ctx(w, SITE_ID)):
+    for ctx in (live_ctx(w, w.doc), saved_ctx(w, DOC_ID)):
         decisions = jbody(call(w, "run_templates", ctx))["decisions"]
         assert decisions and all(d["source"] == "from this run" for d in decisions)
         assert all(d["saved"].startswith("templates/") and d["saved"].endswith(f"@v{d['version']}") for d in decisions)
-        assert decisions == w.j2.j2_template_lib.run_templates(str(w.runs_dir / SITE_ID))
+        assert decisions == w.j2.j2_template_lib.run_templates(str(w.runs_dir / DOC_ID))
     assert jbody(call(w, "run_templates", idle_ctx(w))) == {"decisions": []}
 
 
 def test_run_templates_falls_back_to_the_library_and_then_to_not_recorded(w, tmp_path):
-    copy = tmp_path / "runs" / SITE_ID
-    shutil.copytree(w.runs_dir / SITE_ID, copy)
+    copy = tmp_path / "runs" / DOC_ID
+    shutil.copytree(w.runs_dir / DOC_ID, copy)
     shutil.rmtree(copy / "templates")
     ghost = {"artifact": "website", "section": "Section", "template": "ghost", "version": 7, "kind": "specialised", "saved": None}
     data = json.loads((copy / "templates.json").read_text())
     data["decisions"].append(ghost)
     (copy / "templates.json").write_text(json.dumps(data))
-    ctx = saved_ctx(w, SITE_ID, folder="runs")
+    ctx = saved_ctx(w, DOC_ID, folder="runs")
     ctx.dir = str(copy)
     sources = {(d["template"], d["version"]): d["source"] for d in jbody(call(w, "run_templates", ctx))["decisions"]}
     assert sources[("ghost", 7)] == "not recorded" and set(sources.values()) == {"from library", "not recorded"}
@@ -640,27 +699,26 @@ def test_run_templates_falls_back_to_the_library_and_then_to_not_recorded(w, tmp
     assert got["source"] == "not recorded" and got["files"] == {} and got["readable"] is None
 
 
-def test_library_item_serves_the_runs_own_copy_first_and_then_the_library(w):
-    d = next(x for x in json.loads((w.runs_dir / SITE_ID / "templates.json").read_text())["decisions"] if x["kind"] != "generic")
+def test_library_item_serves_the_runs_own_copy_first_and_then_the_library(w, old_site_template):
+    d = old_site_template.decision
     q = item_q(w, d)
-    mine = jbody(call(w, "library_item", live_ctx(w, w.site), **q))
+    mine = jbody(call(w, "library_item", old_site_template.live, **q))
     assert mine["source"] == "from this run" and mine["saved"] == d["saved"] and mine["template"]["name"] == d["template"]
     assert "example" in mine and set(mine["files"]) == {"spec.json", "model.py", "schema.json", "meta.json"}
-    assert jbody(call(w, "library_item", saved_ctx(w, SITE_ID), **q))["source"] == "from this run"
+    assert jbody(call(w, "library_item", old_site_template.saved, **q))["source"] == "from this run"
     lib = jbody(call(w, "library_item", idle_ctx(w), **q))
     assert lib["source"] == "from library" and "example" not in lib and lib["template"] == mine["template"]
 
 
-def test_library_item_carries_the_shelf_view_for_a_team_with_a_run_too(w):
+def test_library_item_carries_the_shelf_view_for_a_team_with_a_run_too(w, old_site_template):
     """D475 (library bug 7): the library page reads `shelf` from this answer. J2's template_view adds it only without a run folder, so a team with
     any run got an answer without it and the page said "Could not open this." It is the same view with a live run, a saved run and no run."""
     lib = w.j2.j2_template_lib
-    d = next(x for x in json.loads((w.runs_dir / SITE_ID / "templates.json").read_text())["decisions"] if x["kind"] != "generic")
-    q = item_q(w, d)
+    q = item_q(w, old_site_template.decision)
     idle = jbody(call(w, "library_item", idle_ctx(w), **q))
     assert idle["shelf"] == lib.template_skeleton("/".join(q[k] for k in ("artifact", "section", "slug", "version")))
     assert set(idle["shelf"]) == {"schema", "summary", "agent", "human"} and idle["shelf"]["summary"]["kind"] == "specialised"
-    for ctx in (live_ctx(w, w.site), saved_ctx(w, SITE_ID)):
+    for ctx in (old_site_template.live, old_site_template.saved):
         got = jbody(call(w, "library_item", ctx, **q))
         assert got["source"] == "from this run" and got["shelf"] == idle["shelf"]          # the run's own copy, and the page's view beside it
     section = lib.slug(next(iter(lib.library_view()["groups"]["website"])))
@@ -673,21 +731,20 @@ def test_library_item_carries_the_shelf_view_for_a_team_with_a_run_too(w):
 def test_library_item_of_a_template_only_a_run_recorded_has_no_shelf_view(w, tmp_path):
     """A template the library does not hold (the run's decision names it, nothing saved it) still answers "not recorded"; its `shelf` is null, never a KeyError."""
     copy = tmp_path / "copy"
-    shutil.copytree(w.runs_dir / SITE_ID, copy)
+    shutil.copytree(w.runs_dir / DOC_ID, copy)
     shutil.rmtree(copy / "templates")
     data = json.loads((copy / "templates.json").read_text())
     data["decisions"].append({"artifact": "website", "section": "Section", "template": "ghost", "version": 7, "kind": "specialised", "saved": None})
     (copy / "templates.json").write_text(json.dumps(data))
-    ctx = saved_ctx(w, SITE_ID, folder="runs")
+    ctx = saved_ctx(w, DOC_ID, folder="runs")
     ctx.dir = str(copy)
     got = jbody(call(w, "library_item", ctx, artifact="website", section="section", slug="ghost", version="v7"))
     assert got["source"] == "not recorded" and got["shelf"] is None
 
 
-def test_library_item_refuses_what_is_not_a_template_path(w):
-    ctx = live_ctx(w, w.site)
-    d = first_decision(w)
-    good = item_q(w, d)
+def test_library_item_refuses_what_is_not_a_template_path(w, old_site_template):
+    ctx = old_site_template.live
+    good = item_q(w, old_site_template.decision)
     for bad in ({"artifact": "nope"}, {"section": "../x"}, {"slug": "A B"}, {"slug": ""}, {"version": "3"}, {"version": "vx"},
                 {"version": "v-1"}, {"version": "v1.5"}, {"section": "none"}, {"version": "v999"}):
         r = call(w, "library_item", ctx, **{**good, **bad})
@@ -708,8 +765,9 @@ def test_artifacts_agent_and_code_read_the_run_folder(w):
     assert ag["schema"] == "agent/1" and ag["found"] is True and ag["who"] == "identity" and ag["conversations"]
     assert jbody(call(w, "agent", ctx, who="nobody"))["found"] is False
     assert jbody(call(w, "agent", idle_ctx(w), who="identity"))["found"] is False
-    row = next(c for c in rec_walk(jbody(call(w, "artifacts_tree", ctx))) if c.get("deck"))
-    r = call(w, "code", ctx, deck=row["deck"], section=row.get("section"))
+    doc = live_ctx(w, w.doc)      # D780: a deck is a section's code; project work has sections, the one path's folder has none
+    row = next(c for c in rec_walk(jbody(call(w, "artifacts_tree", doc))) if c.get("deck"))
+    r = call(w, "code", doc, deck=row["deck"], section=row.get("section"))
     assert r.code == 200 and r.ctype == "text/plain" and r.body
     miss = call(w, "code", ctx, deck="none")
     assert (miss.code, miss.body, miss.ctype) == (404, "not found", "text/plain")
@@ -728,13 +786,14 @@ def test_a_file_outside_the_run_folder_is_never_served_whatever_the_request_name
     outside = tmp_path / "outside.txt"
     outside.write_text("made-up text that is not the run's", encoding="utf-8")
     (runs / "neighbour.txt").write_text("another made-up file, beside the run folder", encoding="utf-8")
-    (copy / "site" / "link-out.txt").symlink_to(outside)                       # a link inside the run folder that points out of it: the run never listed it
+    folder = os.path.dirname(deliverable_files(w)[0]).replace(os.sep, "/")      # D780: the deliverable's folder, where site/ was
+    (copy / folder / "link-out.txt").symlink_to(outside)                       # a link inside the run folder that points out of it: the run never listed it
     (copy / "unlisted.txt").write_text("in the folder, not in the run's list", encoding="utf-8")
     ctx = saved_ctx(w, SITE_ID)
     ctx.dir = str(copy)
     assert call(w, "artifact", ctx, name="goal.json").code == 200, "a listed file of the run is served"
-    for bad in ("../outside.txt", "../../outside.txt", str(outside), "../neighbour.txt", "site/../../neighbour.txt", "site/link-out.txt", "task.json",
-                "..", ".", "site/", "goal.json/../../neighbour.txt", "%2e%2e/neighbour.txt", "..\\neighbour.txt"):
+    for bad in ("../outside.txt", "../../outside.txt", str(outside), "../neighbour.txt", f"{folder}/../../neighbour.txt", f"{folder}/link-out.txt",
+                "task.json", "..", ".", f"{folder}/", "goal.json/../../neighbour.txt", "%2e%2e/neighbour.txt", "..\\neighbour.txt"):
         r = call(w, "artifact", ctx, name=bad)
         assert (r.code, r.body) == (404, "not found"), bad
         assert b"made-up" not in (r.body if isinstance(r.body, bytes) else r.body.encode()), bad
@@ -750,24 +809,25 @@ def test_the_catalog_says_the_form_of_each_artifacts_type(w):
     rows = {r["type"]: r["form"] for d in (w.runs_dir / SITE_ID,) for r in w.j2.j2_artifacts.listing(str(d))["deliverables"] if r.get("form")}
     for a in body["artifacts"]:
         assert "form" in a and (a["form"] == rows.get(a["type"]) if a["run"] == SITE_ID else True), a["id"]
-    assert w.views.artifact_form({"run": SITE_ID, "type": "website"}, str(w.runs_dir)) == rows.get("website")
+    assert w.views.artifact_form({"run": SITE_ID, "type": "product"}, str(w.runs_dir)) == rows.get("product") == w.j2.j2_types.FORM      # D780: the one path's form
     for a, runs_dir in (({"run": "j2-20200101-000000", "type": "website"}, str(w.runs_dir)), ({"run": "../" + SITE_ID, "type": "website"}, str(w.runs_dir)),
                         ({"run": SITE_ID, "type": "no-such-type"}, str(w.runs_dir)), ({"run": SITE_ID, "type": "website"}, ""), ({"run": None, "type": None}, str(w.runs_dir))):
         assert w.views.artifact_form(a, runs_dir) is None, a
 
 
-MADE_UP_FORMS = {"a-page": {"output": "file"}, "a-doc": {"output": "file", "test_runner": ["x"]}, "written-folder": {"output": "folder"},
-                 "built-folder": {"output": "folder", "test_runner": ["python3", "{target}"]}, "empty-runner": {"output": "folder", "test_runner": []}}
+NOT_PROGRAMS = ("notes", "page", "document", "no-such-form", None, 7)      # D780: forms runs saved before it recorded, none of them a program
 
 
 def test_a_program_is_told_from_its_forms_own_data_and_the_row_only_says_whether_it_is_one(w, monkeypatch):
-    """D475, D500: no form is named. A form whose builder writes a folder and has a test runner is a program; a folder of notes, a page and a document
-    are not. The catalog row says `form` and `is_program` and never carries what the run recorded."""
-    monkeypatch.setattr(w.j2.j2_types, "forms", lambda: MADE_UP_FORMS)
-    assert [f for f in list(MADE_UP_FORMS) + ["no-such-form", None, 7] if w.views.is_program_form(f)] == ["built-folder"]
+    """D475, D500: a form whose builder writes a folder and has a test runner is a program; a folder of notes, a page and a document are not.
+    D780: there is no table of forms: the one path (j2_types.FORM, whose builder has a test runner) is a program, and so is "agent", the name runs
+    saved before D780 recorded for theirs. The catalog row says `form` and `is_program` and never carries what the run recorded."""
+    one = w.j2.j2_types.FORM
+    assert [f for f in (one, "agent") + NOT_PROGRAMS if w.views.is_program_form(f)] == [one, "agent"]
+    assert w.j2.j2_types.GENERIC["test_runner"], "the one path's builder runs a test of what it wrote"
     monkeypatch.setattr(w.views, "artifact_form", lambda a, runs_dir: a["made_up_form"])
     row = {"run": SITE_ID, "type": "x", "file": "x/", "listing": {"folder": "x", "files": []}}
-    for form, said in (("built-folder", True), ("written-folder", False), ("a-page", False), ("a-doc", False), (None, False)):
+    for form, said in ((one, True), ("agent", True), ("notes", False), ("page", False), ("document", False), (None, False)):
         got = w.views.artifact_extra({**row, "made_up_form": form}, str(w.runs_dir))
         assert (got["form"], got["is_program"]) == (form, said) and "program" not in got, form
 
@@ -775,7 +835,6 @@ def test_a_program_is_told_from_its_forms_own_data_and_the_row_only_says_whether
 @pytest.fixture()
 def made_up_program(w, tmp_path, monkeypatch):
     """A made-up team folder with one finished run that built a program: (runs_dir, run id, the artifact's catalog row, the files opened since)."""
-    monkeypatch.setattr(w.j2.j2_types, "forms", lambda: MADE_UP_FORMS)
     runs, run = tmp_path / "team" / "runs", "j2-19990101-050000"
     d = runs / run
     (d / "made-up-program").mkdir(parents=True)
@@ -785,8 +844,8 @@ def made_up_program(w, tmp_path, monkeypatch):
                                                   "ran": True, "exit": 0, "t": "1999-01-01T05:00:00", "sha256": {"start_here.py": "0" * 64}}) + "\n", encoding="utf-8")
     row = {"id": f"{run}/made-up-kind", "run": run, "type": "made-up-kind", "file": "made-up-program/", "listing": {"folder": "made-up-program", "files": []}}
     listed = []
-    monkeypatch.setattr(w.j2.j2_artifacts, "listing", lambda folder: listed.append(folder) or {"deliverables": [{"type": "made-up-kind", "form": "built-folder"},
-                                                                                                                 {"type": "made-up-notes", "form": "written-folder"}]})
+    monkeypatch.setattr(w.j2.j2_artifacts, "listing", lambda folder: listed.append(folder) or {"deliverables": [{"type": "made-up-kind", "form": w.j2.j2_types.FORM},
+                                                                                                                 {"type": "made-up-notes", "form": "notes"}]})      # D780: the one path, and a folder of notes saved before it
     monkeypatch.setattr(w.j2.j2_template_lib, "run_artifacts", lambda folder: [dict(row)])
     w.views._FORMS.clear()
     opened = []
@@ -804,7 +863,7 @@ def test_the_catalog_list_never_opens_a_runs_receipts(w, made_up_program):
     m = made_up_program
     for _ in range(3):
         got = w.views.artifact_extra(m.row, str(m.runs))
-        assert got["form"] == "built-folder" and got["is_program"] is True and "program" not in got
+        assert got["form"] == w.j2.j2_types.FORM and got["is_program"] is True and "program" not in got
     assert "receipts.jsonl" not in m.opened and "snapshot.json" not in m.opened, m.opened
     body = jbody(call(w, "catalog", idle_ctx(w)))          # and the real view, over the team's real saved runs
     assert body["artifacts"] and all("program" not in a and isinstance(a["is_program"], bool) for a in body["artifacts"])
@@ -817,15 +876,15 @@ def test_the_catalog_list_never_opens_a_runs_receipts(w, made_up_program):
 def test_a_run_folders_forms_are_read_once_until_the_folder_changes(w, made_up_program):
     m = made_up_program
     for _ in range(5):
-        assert w.views.artifact_form(m.row, str(m.runs)) == "built-folder"
-        assert w.views.artifact_form({**m.row, "type": "made-up-notes"}, str(m.runs)) == "written-folder"
+        assert w.views.artifact_form(m.row, str(m.runs)) == w.j2.j2_types.FORM
+        assert w.views.artifact_form({**m.row, "type": "made-up-notes"}, str(m.runs)) == "notes"
     assert m.listed == [str(m.dir)], "one read for ten questions"
     (m.dir / "artifacts.json").write_text('{"changed": true}', encoding="utf-8")          # another size: read again
-    assert w.views.artifact_form(m.row, str(m.runs)) == "built-folder" and len(m.listed) == 2
+    assert w.views.artifact_form(m.row, str(m.runs)) == w.j2.j2_types.FORM and len(m.listed) == 2
     stamp = os.stat(m.dir / "summary.json").st_mtime_ns if (m.dir / "summary.json").exists() else None
     (m.dir / "summary.json").write_text("{}", encoding="utf-8")                            # a file of the list appears: read again
-    assert stamp is None and w.views.artifact_form(m.row, str(m.runs)) == "built-folder" and len(m.listed) == 3
-    assert w.views.artifact_form(m.row, str(m.runs)) == "built-folder" and len(m.listed) == 3
+    assert stamp is None and w.views.artifact_form(m.row, str(m.runs)) == w.j2.j2_types.FORM and len(m.listed) == 3
+    assert w.views.artifact_form(m.row, str(m.runs)) == w.j2.j2_types.FORM and len(m.listed) == 3
 
 
 def test_a_programs_recorded_facts_are_their_own_request_names_only_and_only_for_a_program_of_this_team(w, made_up_program, tmp_path):
@@ -880,8 +939,10 @@ def test_artifacts_tree_is_drawn_from_the_same_data_as_the_map(w, monkeypatch):
 
 def test_artifact_serves_only_a_listed_file_with_its_type(w, tmp_path):
     ctx = live_ctx(w, w.site)
-    page = call(w, "artifact", ctx, name="site/v1.html")
-    assert (page.code, page.ctype) == (200, "text/html") and page.body.startswith(b"<!doctype html>") or page.body.lower().startswith(b"<!")
+    for name in deliverable_files(w):      # D780: the files of the deliverable's folder, where the page versions were
+        got = call(w, "artifact", ctx, name=name)
+        assert (got.code, got.ctype) == (200, "text/html" if name.endswith(".html") else "text/plain"), name
+        assert got.body == (w.runs_dir / SITE_ID / name).read_bytes(), name
     assert call(w, "artifact", ctx, name="goal.json").ctype == "text/plain"
     for bad in ("../" + SITE_ID + "/goal.json", "/etc/passwd", "task.json", "", None, "site/../goal.json"):
         r = call(w, "artifact", ctx, name=bad)
@@ -957,7 +1018,7 @@ def test_audits_condense_the_stage_records_of_a_document_chain(w, tmp_path):
 
 def test_refs_name_the_conditions_and_the_rubric_ids(w):
     body = jbody(call(w, "refs", idle_ctx(w)))
-    assert {"N1", "N8"} <= set(body["conditions"]) and "R-6" in body["rubric"] and "D-1" in body["rubric"]
+    assert {"C1", "C6"} <= set(body["conditions"]) and {"A-1", "D-3"} <= set(body["rubric"])      # D780: the one path's conditions and rubric
     assert all(isinstance(t, str) and t for t in {**body["conditions"], **body["rubric"]}.values())
 
 
@@ -1003,12 +1064,13 @@ def test_file_also_serves_the_documents_of_a_design_run(w, tmp_path):
 
 
 def test_the_live_site_serves_a_version_or_the_latest(w):
-    ctx = live_ctx(w, w.site)
-    n = len(w.site.sites)
+    ctx = live_ctx(w, w.doc)      # D780: the live run with versions on disk is project work (the one path's folder writes no site/vN)
+    n = len(w.doc.sites)
+    page = lambda i: w.views.doc_reader.reader_html(w.doc.sites[i], "Project work")      # noqa: E731
     latest = call(w, "site", ctx, key="latest")
-    assert (latest.code, latest.ctype) == (200, "text/html") and latest.body == w.site.sites[-1]
-    assert call(w, "site", ctx, key="v1").body == w.site.sites[0] and call(w, "site", ctx, key=f"v{n}").body == w.site.sites[-1]
-    assert call(w, "site", ctx, key="2").body == w.site.sites[1], "J2 took the v off"
+    assert (latest.code, latest.ctype) == (200, "text/html") and latest.body == page(-1) and n > 1
+    assert call(w, "site", ctx, key="v1").body == page(0) and call(w, "site", ctx, key=f"v{n}").body == page(-1)
+    assert call(w, "site", ctx, key="2").body == page(1), "J2 took the v off"
     for bad in ("v0", f"v{n + 1}", "v99", "vx", "", "latest2", "v-1"):
         r = call(w, "site", ctx, key=bad)
         assert (r.code, r.body, r.ctype) == (404, "not found", "text/plain"), bad
@@ -1029,11 +1091,13 @@ def test_before_anything_is_built_the_live_site_is_a_stub(w):
     assert "Your project work will appear here" in text_of(call(w, "site", ctx, key="v1")), "the run's own label"
 
 
-def test_a_saved_site_serves_latest_or_a_version_or_a_stub(w):
-    ctx = saved_ctx(w, SITE_ID)
-    n = len(w.site.sites)
-    assert call(w, "site", ctx, key="latest").body == w.site.sites[-1] and call(w, "site", ctx, key="v1").body == w.site.sites[0]
-    assert call(w, "site", ctx, key=f"v{n}").body == w.site.sites[-1]
+def test_a_saved_site_serves_latest_or_a_version_or_a_stub(w, tmp_path):
+    d, pages, _ = saved_website(tmp_path, versions=3)      # D780: a run saved as a website keeps its pages
+    ctx = saved_ctx(w, d.name)
+    ctx.dir = str(d)
+    n = len(pages)
+    assert call(w, "site", ctx, key="latest").body == pages[-1] and call(w, "site", ctx, key="v1").body == pages[0]
+    assert call(w, "site", ctx, key=f"v{n}").body == pages[-1]
     for missing in ("v99", "junk", "v0"):
         assert "No site in this run" in text_of(call(w, "site", ctx, key=missing)), missing
     assert "No site in this run" in text_of(call(w, "site", saved_ctx(w, "j2-20200101-000000"), key="latest"))
@@ -1353,7 +1417,7 @@ def test_the_runlist_of_the_real_runs_lists_both_newest_first(w):
     ids = [r["id"] for r in body["runs"]]
     assert ids == [DOC_ID, SITE_ID] and body["live"] == SITE_ID          # the saved ctx of this fixture names SITE_ID as its live id
     by = {r["id"]: r for r in body["runs"]}
-    assert by[SITE_ID]["status"] == "done" and by[SITE_ID]["output"] == "website" and by[SITE_ID]["when"] == "2026-11-04T10:00:04"
+    assert by[SITE_ID]["status"] == "done" and by[SITE_ID]["output"] == "product" and by[SITE_ID]["when"] == "2026-11-04T10:00:04"      # D780
     assert by[DOC_ID]["output"] == "project" and by[DOC_ID]["brief"].startswith("Check the details of the app in the repo")
     assert by[SITE_ID]["brief"] == rec.BREW_LAB[:160]
 
@@ -1567,8 +1631,13 @@ def test_doc_and_view_serve_the_files_the_artifact_list_names_as_readable_pages(
         assert call(w, "view", ctx, name="project.md").body == page.body, "the same file, the same page"
         data = call(w, "view", ctx, name="goal.json").body
         assert data.startswith("<!doctype html>") and "<pre" in data
-    site = call(w, "view", live_ctx(w, w.site), name="site/v1.html").body
-    assert site == (w.runs_dir / SITE_ID / "site" / "v1.html").read_text(encoding="utf-8"), "a page is shown as it is"
+    for name in deliverable_files(w):      # D780: the deliverable's folder; a page in it is shown as it is, code and data as readable text
+        text = (w.runs_dir / SITE_ID / name).read_text(encoding="utf-8")
+        shown = call(w, "view", live_ctx(w, w.site), name=name).body
+        if name.endswith(".html"):
+            assert shown == text, "a page is shown as it is"
+        elif not name.endswith(".md"):
+            assert "<pre" in shown and html.escape(text) in shown, name
     nothing = "This isn't written yet."
     for ctx, name in ((live_ctx(w, w.doc), "hld"), (live_ctx(w, w.site), "project"), (idle_ctx(w), "project"), (saved_ctx(w, "j2-20200101-000000"), "project")):
         assert nothing in call(w, "doc", ctx, name=name).body, name

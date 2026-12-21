@@ -169,9 +169,10 @@ CheckFn = Callable[[Evidence, tuple[str, ...]], Outcome]
 # ---- ports of J2's own code -------------------------------------------------------------------------------------------
 
 def least_done_when() -> int:
-    """The smallest `min_done_when` a run can be built with: D780, the one path's (every run builds a folder; tools off, its plain path)."""
-    from sutra_app.engine import j2_types
-    return int(j2_types.GENERIC["min_done_when"])
+    """The fewest done-when items a charter needs before its deliverable is named: D780, the open charter's (j2.OPEN_MIN); every run names
+    its deliverable after the charter, so there is no smaller minimum of a type to fall back on."""
+    from sutra_app.engine import j2
+    return int(j2.OPEN_MIN)
 
 
 def stamp_check(goal: Optional[Mapping], output: Optional[str] = None) -> tuple[bool, str]:
@@ -646,7 +647,13 @@ def _measures(audit: Mapping) -> dict:
     store no longer has or whose rubric names no measurement."""
     from sutra_app.engine import j2, j2_types
     output = audit.get("output", _legacy_output())
+    if output == _legacy_output():      # D780: an audit of a run saved as a website, measured against that type's rubric (history only)
+        return dict(LEGACY_MEASURES)
     return dict(j2.output_def(output).get("measures") or {}) if output in j2_types.names() else {}
+
+
+# D780: the website type's measured rubric items, as artifacts/types.json had them, for audits of runs saved before the one path
+LEGACY_MEASURES = {"contrast": "R-2", "headings": "R-3", "tap_targets": "R-6", "alt_text": "R-7"}
 
 
 def code_measure_wins(ev: Evidence, args: tuple[str, ...]) -> Outcome:

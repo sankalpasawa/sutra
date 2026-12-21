@@ -59,7 +59,7 @@ def test_file_check_reads_the_named_file(j2v, tmp_path):
     gone = j2v.file_check({"type": "heading-present", "target": "Menu", "file": "missing.md"}, str(tmp_path))
     out = j2v.file_check({"type": "heading-present", "target": "Menu", "file": "../plan.md"}, str(tmp_path / "sub"))
     assert ok["pass"] is True and no["pass"] is False and page["pass"] is True
-    assert gone["pass"] is False and "not in the folder" in gone["evidence"] and out["pass"] is False
+    assert gone["pass"] is None and "could not run" in gone["evidence"] and out["pass"] is False      # P220: not there yet; outside: refused
 
 
 # ---- fix 1: the date rule

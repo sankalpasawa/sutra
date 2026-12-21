@@ -652,7 +652,7 @@ def test_the_table_is_the_design_as_it_was_written():
     """Section 8 of engine.md, transcribed. Change a row on purpose and this digest changes with it (and so must the design);
     `test_every_symbol_and_file_of_the_table_exists_in_j2` below checks the names against J2 itself."""
     blob = json.dumps([dataclasses.asdict(f) for f in FEATURES], sort_keys=True, separators=(",", ":"))
-    assert hashlib.sha256(blob.encode()).hexdigest() == "6254cadd34a835ecb326d130ae01c5456ed8b200618f4601813d643fe2677d68"
+    assert hashlib.sha256(blob.encode()).hexdigest() == "7ca6cbef74576daeb6769dfce7902f1d27def52c1f69996c5552966d97033eb3"      # D780: the schemas row names j2_types.py, not artifacts/types.json
 
 
 J2_CHECKOUT = os.environ.get("SUTRA_J2_CHECKOUT")
