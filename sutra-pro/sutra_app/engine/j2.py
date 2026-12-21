@@ -661,7 +661,6 @@ def atom_missing(w):
 # ---- work-atom checks: the only check types Adaptation may write. Code runs them; no agent reports a result.
 CHECK_TYPES = j2_types.form_check_types()          # D780: the one path's check types, cut to those with a runner below (CHECK_READS)
 DOC_CHECK_TYPES = ("facts-present", "heading-present", "section-not-empty", "ids-unique")  # the checks code runs on a markdown file's text: no browser
-PAGE_FILE = "index.html"     # D780: the HTML file a page check opens when the check names no other (and the mock plans' file)
 COUNTED = ("grep-count", "element-count", "tap-targets")
 # D780: what each check type reads on the one path, so what a check of it must name. "folder": the output folder as a whole; "file": one
 # file of it, named in the check's "file" (a page for the browser checks and the page tests, any text file for the others). This table and
@@ -797,7 +796,7 @@ def build_agent_output(w, a, attempt, body, receipts, last_audit, n_sites, doc, 
     anchor = next((t[1:] for t in want if t.startswith("#") and t[1:] in ids), None) or (ids[0] if ids else None)
     recs = [r for r in receipts if r["atom"] == a["id"] and r["attempt"] == attempt and "check" in r]
     return {"atom": a["id"], "attempt": attempt, "receipt": f"{a['id']}:{attempt}",
-            "files": [f"site/v{n_sites}.{'md' if doc else 'html'}", out_file or "site/index.html"],
+            "files": [f"site/v{n_sites}.md", out_file] if doc else [str(o) for o in w.get("outputs") or []],      # D785: a folder's are its outputs
             "section": w["section"], "section_names": [w["name"]] + [h for h in heads if h][:6], "anchor": anchor,
             "ids": ids[:40], "selectors": [f"#{i}" for i in ids[:40]] + [f".{c}" for c in cls[:40]],
             **({"kind": "doc", "file": out_file} if doc else {}),
@@ -2327,7 +2326,7 @@ def run_check(c, site_dir, page, doc=False):
             want = True if expect is None else bool(expect)
             return {"actual": ok, "pass": ok == want, "evidence": f"{target} {'exists' if ok else 'not found'} in the build"}
         if t == "grep-count":
-            path = os.path.normpath(os.path.join(site_dir, str(c.get("file") or PAGE_FILE)))
+            path = os.path.normpath(os.path.join(site_dir, str(c.get("file") or "")))      # D785: no default file; a check names its file
             text = open(path, encoding="utf-8").read() if path.startswith(os.path.normpath(site_dir)) \
                 and os.path.isfile(path) else ""
             # P224 (D727): the check says whether to count in the page's own markup only (CSS and JS that name an id or class aren't the
@@ -2337,7 +2336,7 @@ def run_check(c, site_dir, page, doc=False):
                 text = re.sub(r"(<(script|style)\b[^>]*>).*?(</\2\s*>)", r"\1\3", text, flags=re.S | re.I)
             n = text.count(str(target).lstrip("#.") if page_file else str(target))
             return {"actual": n, "pass": n == as_int(expect, -1),
-                    "evidence": f"{target!r} found {n} time(s) in {c.get('file') or PAGE_FILE}"
+                    "evidence": f"{target!r} found {n} time(s) in {c.get('file') or 'no file (the check names none)'}"
                                 + (" (in the markup, not CSS/JS)" if page_file else "") + f", expected {expect}"}
         if t == "behavior-steps":
             return j2_check.run_steps(target if isinstance(target, list) else [], lambda ops: j2_check.behavior(live, ops))
@@ -9021,7 +9020,7 @@ class J2Run:
                                    "act": "PROPOSE", "next": "Priority",
                                    "workflows": [{"name": "Viewport fix", "goal_gap": phone["criterion"],
                                                   "fixes": [phone["id"]], "estimated_resources": {"money": 8},
-                                                  "outputs": [PAGE_FILE],
+                                                  "outputs": own(phone) if phone.get("item") else ["CHANGES.md"],      # D785: a file of the folder
                                                   "completion_check": "viewport meta tag present"}] + others})
             if others and self.cycle > 1:
                 return json.dumps({"say": "@Priority One fix per failing item.", "act": "PROPOSE", "next": "Priority",
@@ -9987,6 +9986,11 @@ class J2Run:
         """A POLICY_QUESTION Adaptation itself marked as about budget (its "about" field; no word of it is read)."""
         return str(r.get("act", "")).upper() == "POLICY_QUESTION" and str(r.get("about") or "").lower() == "budget"
 
+    def _entry_outputs(self):
+        """D785: the outputs of a workflow code proposes itself for new work: the deliverable's own entry (the host document's file, else
+        its folder, "<name>/*": the builder names the files it writes). Never a default file such as index.html."""
+        return [self.out.get("file") or self.out.get("entry_file") or f"{self._out_rel()}/*"]
+
     def _cheapest_fit(self):
         """Adaptation's proposal when it won't propose within the budget: one workflow per done-when item no workflow
         builds yet, must-keep items first. D785: no rate card, so each is estimated at the run's average workflow cost (none
@@ -10001,10 +10005,9 @@ class J2Run:
         wfs = []
         for i in todo:
             c = crit[i - 1]
-            first = not self.sites and not self.workflows and not wfs     # the first workflow lays out the page
-            wfs.append({"name": f"{'Scaffold and item' if first else 'Build item'} {i}", "kind": "build",
+            wfs.append({"name": f"Build item {i}", "kind": "build",
                         **({"sections": self._item_sections(c)} if self.doc and self._item_sections(c) else {}),
-                        "goal_gap": c, "covers": [self._no(c)], "outputs": [self.out.get("file") or PAGE_FILE],      # P225 (D728)
+                        "goal_gap": c, "covers": [self._no(c)], "outputs": self._entry_outputs(),      # P225 (D728); D785: no index.html
                         "completion_check": c, **est})
         wfs = with_atoms(wfs, self.out.get("mock_atom"))
         say = f"@Priority The done-when items not built yet, for the {self.budget - self.spent} left: " + \
@@ -10765,11 +10768,11 @@ class J2Run:
     def _fill_from_plan(self, w, row, missing):
         """Required fields a planned workflow's proposal left out, filled from its plan row instead of refusing it
         ("required field(s) missing: goal_gap, outputs, completion_check"): goal_gap from goal, completion_check from
-        done_test, outputs the type's file for a row that delivers items, else the planning file artifacts/<name>.md
+        done_test, outputs the deliverable's entry for a row that delivers items (_entry_outputs), else the planning file artifacts/<name>.md
         (as the plan's own proposal writes them). Each fill is logged (_autofix)."""
         slug = re.sub(r"[^a-z0-9]+", "-", str(row.get("name")).lower()).strip("-")
         have = {"goal_gap": row.get("goal"), "completion_check": row.get("done_test"),
-                "outputs": [self.out.get("file") or PAGE_FILE] if row.get("covers") else [f"artifacts/{slug}.md"]}
+                "outputs": self._entry_outputs() if row.get("covers") else [f"artifacts/{slug}.md"]}
         got = [f for f in missing if have.get(f)]
         for f in got:
             w[f] = have[f]
@@ -12251,8 +12254,8 @@ class J2Run:
 
     def _redoes_repeat(self, p):
         """P28 (D431): the repeat_steps workflows proposal p redoes: it names one in revises or replaces, or covers one of
-        its done-when items. Ids and item numbers are compared; no word of a name, and not a shared output file (nearly
-        every page workflow writes index.html)."""
+        its done-when items. Ids and item numbers are compared; no word of a name, and not a shared output file (two workflows
+        may write the same file)."""
         rep = p.get("replaces") if isinstance(p.get("replaces"), list) else [p.get("replaces")]
         named = {str(x).upper() for x in rep + [p.get("revises")] if x}
         items = set(self._covers(p))
