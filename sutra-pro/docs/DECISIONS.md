@@ -6043,3 +6043,17 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Checked live on macOS: curl (which the guard cannot see) got 200 for a GET to slack.com and 403 for a POST to chat.postMessage, logged as {"host": "slack.com", "method": "POST", "path": "/api/chat.postMessage"}.
 - Tests: tests/engine/test_dry_run_proxy_d798.py; tests/engine/test_engine_vendor.py (the patch list).
 - Diagram: band DEPARTMENT RUNTIME; label "a dry run sends through its own proxy (D798)".
+
+## D799 — A real run's secrets stay outside its sandbox; its own proxy puts them in on the way out (P282, R-135)
+- Date: 2026-12-21
+- Sources: a real run's key files (pulse-slack-30: a Slack bot token and a Google service-account key) were readable inside its sandbox, so the program, or a prompt-injected one, could read them and send them to any allowed host. Agent sandboxes keep credentials in a proxy outside the sandbox and inject them on the way out (research of 21 Dec). The owner approved the plan and chose "the plan names the kind" for keys that must sign.
+- Decided:
+  - A real run may carry "secret_kinds": {"NAME": {"kind": "token" or "google_service_account", "hosts": [its own hosts]}} for its secret_files (P282: checked by secret_kind_problems; the model says what each secret is, code enforces it).
+  - Where the run's own proxy starts (D798's, now for any sandboxed run that keeps a secret), the sandbox may not read the real file; NAME points to a stand-in in the run's temp folder, written by the proxy: a token file holding a placeholder, or the service-account file with a private key of its own.
+  - On the way out the proxy swaps the placeholder for the token in request headers only (never a body, which a program could echo to an allowed host) and only for that secret's hosts; the placeholder in a header to another host is refused. A signed token of the service account (the exchange at the token endpoint, or a self-signed token in an Authorization header) is signed again with the real key, for its hosts only.
+  - When the proxy cannot start, the run reads the real files as before, and its evidence says so. A secret with no kind is read as before.
+  - Not yet on Windows (D798).
+- Known limit: a program run by macOS's own Python 3.9 (LibreSSL) does not read SSL_CERT_FILE; real runs use their own environment (runenv), which does.
+- Checked live on macOS with made-up secrets: the program read only the stand-ins; httpbin.org echoed the real token; the placeholder sent to example.com (also allowed) was refused; the signed token came out signed with the real key (verified, kid kept).
+- Tests: tests/engine/test_proxy_keys_d799.py; tests/engine/test_engine_vendor.py (the patch list).
+- Diagram: band DEPARTMENT RUNTIME; label "a real run's secrets stay outside its sandbox (D799)".

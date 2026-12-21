@@ -3725,5 +3725,10 @@
   "id": "D798",
   "label": "A dry run sends through its own proxy (D798)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D799",
+  "label": "A real run's secrets stay outside its sandbox (D799)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

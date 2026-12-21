@@ -1,6 +1,6 @@
-"""D798: a real-data dry run's own proxy. Sutra's own file, not vendored.
+"""D798, D799: a real run's own proxy (D798: a dry run's write calls; D799: the run's secrets, kept outside the sandbox). Sutra's own file, not vendored.
 
-The dry run's sandbox (srt) sends every request of the program to a proxy (`network.httpProxyPort`). This module starts that
+A real run's sandbox (srt) sends every request of the program to a proxy (`network.httpProxyPort`). This module starts that
 proxy, mitmproxy, outside the sandbox, with a certificate authority made for this one run: the program trusts it (SSL_CERT_FILE
 and its kin), so the proxy reads each request, and its addon (egress/addon.py) refuses a host the plan does not name and every
 call of the write list, whatever the program's language or library. mitmproxy is not part of the app: it is installed once, the
@@ -65,14 +65,16 @@ def _free_port():
         return s.getsockname()[1]
 
 
-def start(hosts, writes, log, scratch, sandbox=None):
-    """A started Proxy for the plan's hosts, refusing the write list's calls into `log`; Proxy(why=...) when it cannot start."""
+def start(hosts, writes, log, scratch, sandbox=None, secrets=()):
+    """A started Proxy for the plan's hosts, refusing the write list's calls into `log` when `writes` is given (a dry run);
+    Proxy(why=...) when it cannot start. D799: `secrets` [{name, kind, file, stand_in, hosts}]: the addon writes each stand-in
+    (the file the program reads instead of the real one) before the proxy is ready, and puts the real secret in on the way out."""
     p, why = environment(sandbox)
     if p is None:
         return Proxy(why=f"its own proxy could not be installed: {why}")
     conf = tempfile.mkdtemp(prefix=".egress-", dir=scratch)
     port = _free_port()
-    cfg = {"hosts": list(hosts), "writes": writes, "log": log,
+    cfg = {"hosts": list(hosts), "writes": writes, "log": log, "secrets": list(secrets),
            "guard": os.path.join(os.path.dirname(HERE), "dry_run_guard", "sitecustomize.py")}
     argv = [p["python"], "-c", "import sys; from mitmproxy.tools.main import mitmdump; sys.argv[0] = 'mitmdump'; mitmdump()",
             "--listen-host", "127.0.0.1", "--listen-port", str(port), "--set", f"confdir={conf}", "-s", os.path.join(HERE, "addon.py"),
@@ -84,7 +86,7 @@ def start(hosts, writes, log, scratch, sandbox=None):
     ca = os.path.join(conf, "mitmproxy-ca-cert.pem")
     end = time.time() + READY_SECONDS
     while time.time() < end and proc.poll() is None:
-        if os.path.isfile(ca):
+        if os.path.isfile(ca) and all(os.path.isfile(x["stand_in"]) for x in secrets):
             try:
                 socket.create_connection(("127.0.0.1", port), 1).close()
                 out.ca, out.env = ca, {n: ca for n in CA_NAMES}
