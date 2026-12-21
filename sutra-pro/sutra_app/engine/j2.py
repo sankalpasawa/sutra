@@ -2456,7 +2456,7 @@ def run_check(c, site_dir, page, doc=False):
             n, where = len(scan.matching(target)), ""
             plain = bool(IDENT.match(str(target or "").strip())) and str(target).strip().lower() not in HTML_TAGS
             if not plain:      # D780: an element name or a compound selector ("#menu li") is counted by the browser only
-                got = j2_check.rendered_count(live, str(target))
+                got = j2_check.rendered_count(live, str(target).strip())
                 if got is None:
                     return {"actual": None, "pass": None, "evidence": f"could not count {target!r}: no browser to run the selector in"}
                 return {"actual": got, "pass": got == as_int(expect, -1),
@@ -3693,7 +3693,7 @@ LEGACY_OUTPUT = "website"      # history only: what every run saved before outpu
 def output_type(name=None):
     """A known output type (artifacts/types.json): name, else J2_OUTPUT, else None (not chosen yet: the planner chooses)."""
     t = str(name or "").strip().lower()
-    return t if j2_types.NAME_RE.match(t) else None      # D780: a deliverable is any well-formed name the run declared or recorded
+    return t if j2_types.NAME_RE.match(t) else j2_types.default()      # D780: any well-formed name the run declared or recorded; else a host pin
 
 
 def output_def(kind):
@@ -8554,8 +8554,6 @@ class J2Run:
         if self.doc:      # code reads site_name (titles, core facts) and business_type (playbooks) for every output
             goal.setdefault("site_name", goal.get("product_name") or self.out["label"])      # P230 (D733): the model's values are kept
             goal.setdefault("business_type", self.output)
-        # The no-errors gate has fixed wording: Identity can't extend it with features (runs/j2-20261009-133203
-        # item 16 added filters and category browsing, so it couldn't pass once those were dropped).
         goal["done_when"] = [(c.get("criterion") or c.get("text") or str(c)) if isinstance(c, dict) else c
                              for c in goal.get("done_when") or []]
         crit, core = goal["done_when"], goal.pop("core", None)
@@ -8588,8 +8586,7 @@ class J2Run:
                 goal["item_checks"] = kept
         else:
             mocked = [mock_item_check(self.out)] * len(crit) if llm.MOCK and not checks else []      # mock only: any mock reply
-            goal["item_checks"] = {**kept, **self._item_checks_from(checks or mocked, crit),
-                                   **({gate: {"type": "render-check"}} if gate and gate in crit else {})}
+            goal["item_checks"] = {**kept, **self._item_checks_from(checks or mocked, crit)}
         # Identity's exact facts and date-rule items, stored by item text (item numbers are charter positions here)
         at = lambda n: crit[as_int(n) - 1] if 1 <= as_int(n) <= len(crit) else None
         old = self.goal or {}

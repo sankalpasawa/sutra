@@ -104,7 +104,8 @@ HOST = {}
 def _entry(name, label=None, practice=False, extra=None):
     label = str(label or "").strip() or str(name).replace("_", " ").capitalize()
     return {"name": name, "kind": "type", "label": label, "tag": label, "color": "--other", "form": FORM, "deliverable": True,
-            "depends_on": [], **({"recommended_practice": True} if practice is True else {}), **(extra or {})}
+            "depends_on": [], "file": f"{name}/*", "workflow": {k: v.replace("{name}", name) for k, v in GENERIC["workflow"].items()},
+            **({"recommended_practice": True} if practice is True else {}), **(extra or {})}
 
 
 def declare(name, label=None, practice=False):
@@ -166,7 +167,11 @@ def _find(name):
     if name in _DECLARED:
         return _DECLARED[name]
     if name in HOST:
-        return {**_entry(name, HOST[name]["entry"].get("label")), **HOST[name]["entry"]}
+        h = HOST[name]["entry"]
+        doc = bool(h.get("template"))      # a host output with its own sections is written into its one file
+        wf = {"template": "doc-sections", "refs": f"^{re.escape(str(h.get('file') or name))}(#|$)"} if doc else \
+            {k: v.replace("{name}", name) for k, v in GENERIC["workflow"].items()}
+        return {**_entry(name, h.get("label")), "workflow": wf, **h, "form": "document" if doc else FORM}
     if NAME_RE.match(str(name or "")):
         return _entry(name)
     raise ValueError(f"{name!r}: a deliverable's name is lower case letters, digits and _ (2 to 41 characters)")
@@ -191,8 +196,10 @@ def take_repairs():
 
 
 def default(path=None):
-    """The deliverable chosen before the first message: none. Adaptation declares it after the charter."""
-    return None
+    """The output chosen before the first message: J2_OUTPUT when it names a host's own output (the only thing a team can pin, D780), else
+    None: Adaptation declares the deliverable after the charter."""
+    t = str(os.getenv("J2_OUTPUT") or "").strip().lower()
+    return t if t in HOST else None
 
 
 def page_type(path=None):

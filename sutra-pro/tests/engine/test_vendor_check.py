@@ -316,7 +316,7 @@ def test_the_pinned_own_files_are_the_second_table_and_the_files_on_disk():
     module = vendor_module()
     section = MD.read_text(encoding="utf-8").split("## Sutra's own data files")[1]
     table = dict(re.findall(r"^\| `([^`]+)` \| P87 \| `([0-9a-f]{64})` \|$", section, re.M))
-    assert table == module.OWN_FILES and len(table) == 7      # D729: the page form's intake and charter
+    assert table == module.OWN_FILES and len(table) == 8      # D729: the page form's intake and charter; D780: conditions/generic.json
     for rel, digest in module.OWN_FILES.items():
         assert sha((REPO / rel).read_bytes()) == digest, rel
 
