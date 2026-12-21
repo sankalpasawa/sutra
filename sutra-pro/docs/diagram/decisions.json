@@ -3575,5 +3575,10 @@
   "id": "D782",
   "label": "A generated template carries its rules' fields; page rules skip an output with no HTML (D782)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D783",
+  "label": "A coverage counts as a match only from a minimum number of facts (D783)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

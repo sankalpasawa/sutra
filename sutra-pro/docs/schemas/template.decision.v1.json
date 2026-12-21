@@ -459,6 +459,21 @@
       "default": null,
       "title": "Template Workflow"
     },
+    "too_few_facts": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Too Few Facts"
+    },
     "version": {
       "anyOf": [
         {

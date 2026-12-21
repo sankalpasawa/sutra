@@ -1717,13 +1717,16 @@ def route(need, ctx, ask=None, first=None, closest=None):
         t = get(f"{hit['name']}@{hit['version']}", need["artifact"], need["section"])
         if t:
             return done(t, "reused", hit["score"], f"same fingerprint: {cov(hit)}", rule="a")
-    # b) a candidate that covers everything
+    # b) a candidate that covers everything; P272 (D783): only a need with at least coverage_min_facts facts has a coverage that counts
     full = routing("reuse_without_asking")["coverage"]
-    if top and top["score"] >= full:
+    few = too_few_facts(need)
+    if few:
+        base["too_few_facts"] = {"facts": len(need["facts"]), "least": int(routing("coverage_min_facts"))}
+    if top and top["score"] >= full and not few:
         t = get(f"{top['name']}@{top['version']}", need["artifact"], need["section"])
         if t:
             return done(t, "reused", top["score"], f"coverage {full}: {cov(top)}", rule="b")
-    hint = "extend" if top and top["score"] >= routing("extend_min") else "create"
+    hint = "extend" if top and top["score"] >= routing("extend_min") and not few else "create"
     rule = "c" if hint == "extend" else "d"
     why_new = ""
     if hint == "create" and closest:
@@ -1813,6 +1816,12 @@ def route(need, ctx, ask=None, first=None, closest=None):
 
 
 NOTHING_TO_SPECIALISE = "no facts or extra fields to specialise"
+
+
+def too_few_facts(need):
+    """P272 (D783): True when the need has fewer facts than the settings file's coverage_min_facts: a candidate that covers 1 of 1
+    facts is no evidence it fits, so such a need is never reused or extended by coverage (the same need, rule a, still is)."""
+    return len(need.get("facts") or []) < int(routing("coverage_min_facts"))
 EXTEND_MIN = routing("extend_min")      # the settings file's number, under its old name (read it with routing())
 GEN_SYSTEM = ("You are J2's template generator. You write closed JSON templates for one business, in its own words, "
               "from its recorded facts only. Code checks every reply and refuses anything outside the rules.")
@@ -1827,6 +1836,9 @@ def _accept(reply, need, gen, cands, ctx):
     action = reply.get("action") if isinstance(reply, dict) else None
     if action not in ("reuse", "extend", "create"):
         return None, f"action {action!r} is not reuse, extend or create", 0.0, action
+    if action in ("reuse", "extend") and too_few_facts(need):      # P272 (D783): too few facts for a coverage to count
+        return None, (f"the {action} breaks a rule: the need has {len(need['facts'])} fact(s) and a coverage counts as a match only "
+                      f"from {routing('coverage_min_facts')}; create a new template"), 0.0, action
     if action == "reuse":
         ref = str(reply.get("template") or "")
         c = next((c for c in cands if f"{c['name']}@{c['version']}" == ref), None)
