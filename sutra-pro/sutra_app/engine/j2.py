@@ -4158,8 +4158,8 @@ class J2Run:
             self.out = {**self.out, "check_types": tuple(t for t in self.out["check_types"] if t in CHECK_READS)}
         # how it is built and checked follows its form (page or document), not its name
         self.doc = bool(self.out) and bool(self.out.get("sections"))      # D780: only a host output that brings its own sections
-        # a form whose output is a folder (types.json "output"): its conditions are checked on the folder (_folder_condition)
-        self.folder = bool(self.out) and self.out.get("output") == "folder"
+        # D785: every other output is a folder (one generic path): its conditions are checked on the folder (_folder_condition)
+        self.folder = bool(self.out) and not self.doc
         if not self.out:      # D785: before a deliverable is declared, the one path's own format and rules (the base every later plan gets)
             self.WF_FMT, self.GRANT_FMT, self.ATOM_RULES = J2Run.WF_FMT, J2Run.GRANT_FMT, J2Run.ATOM_RULES + REAL_DATA_PLAN_RULE      # P126 (D603)
             return
@@ -4182,10 +4182,8 @@ class J2Run:
                 self.ATOM_RULES += REAL_RUN_TIME_RULE      # P162 (D641)
                 self.ATOM_RULES += REAL_RUN_SEND_RULE      # P69 (D488)
         self.ATOM_RULES += REAL_DATA_PLAN_RULE + (REAL_DATA_RUN_LINE if self.out.get("test_runner") else "")      # P126 (D603): every form
-        if llm.tools_on() and self.out.get("tools") and self.out.get("test_runner"):      # P153 (D630): where a real run can be planned
-            self.ATOM_RULES += AFTER_REAL_RUN_RULE
-        if llm.tools_on() and self.out.get("tools") and self.out.get("test_runner"):      # P156 (D633): where a real run can be planned
-            self.ATOM_RULES += REAL_RUN_FORM_RULE
+        if llm.tools_on() and self.out.get("tools") and self.out.get("test_runner"):      # P153 (D630), P156 (D633): where a real run can be planned
+            self.ATOM_RULES += AFTER_REAL_RUN_RULE + REAL_RUN_FORM_RULE
 
     def _begin_cycle(self, advance=True):
         if advance:
@@ -12183,7 +12181,7 @@ class J2Run:
             return self._handoff("coordination", kind="schedule")
         fn, sid = w["id"], w["section"]
         brief, max_calls, max_retries = self._build_start(w)      # P150 (D626): shared with a wave's members
-        if not self.doc or self._general():      # the general path: the builder writes files with its tools (D785: every output but the host document)
+        if not self.doc or self._has_tools():      # the general path: the builder writes files (D785: every output but the host document without tools)
             return self._run_tools(w, brief, max_calls)
         attempt, failed, evidence, prev_sig, early = 0, [], "", set(), None
         while True:
@@ -12355,14 +12353,6 @@ class J2Run:
         function or the Requester knows asks instead of guessing (a question for the Requester goes to Identity, _ask_board)."""
         return self.TOOLS_FMT[:-1] + ", " + self.BOARD_FMT.rstrip(", ") + "}"
 
-    def _general(self):
-        """True when builders work with tools (the general path); a provider that can't give tools keeps the old one, but for the documents
-        product, whose builders then write through plain replies (P146, D617: _plain_docs)."""
-        try:
-            return self._builder_tools() is not None or self._plain_docs()
-        except ValueError:
-            return False
-
     def _has_tools(self):
         """D780: builders get tools in this run (the plain path of a tools-off run has none, though it is the general path too)."""
         try:
@@ -12370,11 +12360,11 @@ class J2Run:
         except ValueError:
             return False
 
-    def _plain_docs(self):
-        """P146 (D617), D780: builder tools are off (a provider that cannot run a tools call). Every run builds a folder, so its builders
-        get no tools: each attempt is one plain call whose reply carries the files, and code writes them (_plain_build). With tools on,
-        never."""
-        return bool(self.folder) and not llm.tools_on()
+    def _general(self):
+        """The general path: builders get tools, or (D785) builder tools are off and the output is a folder, whose builders then write
+        through plain replies: each attempt is one plain call whose reply carries the files, and code writes them (P146, D617:
+        _plain_build). Only the host document without tools, a provider that can't give tools, and a run with no output yet are not."""
+        return self._has_tools() or (self.folder and not llm.tools_on())
 
     PLAIN_FMT = ("First line: a JSON object " + TOOLS_FMT + ". Then every file you write or change, whole, each between a line <<<FILE "
                  "<its path inside the output folder, such as notes/plan.md> and a line FILE>>>. You have no tools in this run: you cannot "
@@ -12715,7 +12705,7 @@ class J2Run:
         """One workflow on the general path: its builder writes and edits files in the output folder with its tools,
         then code runs its work atoms' checks on the folder (advisory checks warn, never fail), up to
         MAX_CHECK_ATTEMPTS attempts, and reports to Coordination like any workflow (or hands the receipts to Adaptation
-        after the last failed attempt). A change outside the folder fails the workflow at once. With builder tools off (_plain_docs) each
+        after the last failed attempt). A change outside the folder fails the workflow at once. With builder tools off (_general) each
         attempt is one plain call whose files code writes (P146, D617: _plain_build); the loop around it is the same."""
         return drive(self._run_tools_steps(w, brief, max_calls))
 

@@ -89,7 +89,7 @@ def test_p146_tools_on_keeps_the_tools_path(j2, tmp_path, monkeypatch):
     run.call = call
     build(run)
     assert w["status"] == "done" and seen[0]["tools"]["cwd"] == str(out) and "json_reply" not in seen[0]
-    assert run._general() and not run._plain_docs()
+    assert run._general() and run._has_tools()      # D785: the tools path, not the plain one
 
 
 def test_p146_the_realization_planner_note_names_the_documents_product_with_tools_off(j2, tmp_path):

@@ -1,0 +1,38 @@
+{
+ "tools0": {"outcome": "Done: the project work report is workable. Every done-when item, rubric item and necessary condition passes.", "calls": [
+  ["identity", "75f7738b0083", "70b17ef9a233"],
+  ["identity", "75f7738b0083", "6f0fb699f0d7"],
+  ["adaptation", "efda58805453", "1df4a8df2e18"],
+  ["priority", "24e4dc5aa9de", "218912320bfc"],
+  ["coordination", "59bf60b02bf0", "23da3acaf5cc"],
+  ["W-1", "aed526556714", "79b40dd24e90"],
+  ["coordination", "59bf60b02bf0", "99bc154450e2"],
+  ["W-2", "f5448a3d40fb", "704219b27c6f"],
+  ["coordination", "59bf60b02bf0", "89bd160bacf2"],
+  ["W-3", "2b350d99b191", "bea31c742a4d"],
+  ["coordination", "59bf60b02bf0", "c83002807d5e"],
+  ["W-4", "a468c216f44c", "ccf0aa4f8490"],
+  ["coordination", "59bf60b02bf0", "0fdf2b4ef6af"],
+  ["W-5", "50b928467a86", "2532cc59c05e"],
+  ["audit", "a7c2671024e6", "2882c6775db0"],
+  ["identity", "a9f497e0756f", "fc2bdd3deec5"]
+ ]},
+ "tools1": {"outcome": "Done: the project work report is workable. Every done-when item, rubric item and necessary condition passes.", "calls": [
+  ["identity", "75f7738b0083", "70b17ef9a233"],
+  ["identity", "75f7738b0083", "6f0fb699f0d7"],
+  ["adaptation", "efda58805453", "3b0a83faff7d"],
+  ["priority", "24e4dc5aa9de", "218912320bfc"],
+  ["coordination", "59bf60b02bf0", "23da3acaf5cc"],
+  ["W-1", "223e628bc908", "e29dd87c37e1"],
+  ["coordination", "59bf60b02bf0", "23d6e8517f4a"],
+  ["W-2", "d8a5c4000637", "0f2781ae7f35"],
+  ["coordination", "59bf60b02bf0", "8f31e0a9ef14"],
+  ["W-3", "a72a28748d22", "36e00fc8ca68"],
+  ["coordination", "59bf60b02bf0", "75d0d654dc0d"],
+  ["W-4", "9072144e03aa", "e664f1a3e80c"],
+  ["coordination", "59bf60b02bf0", "db55acc21073"],
+  ["W-5", "5b6fd423a68d", "441f564dff14"],
+  ["audit", "a7c2671024e6", "aebb734e46c8"],
+  ["identity", "a9f497e0756f", "474ba8bdd61f"]
+ ]}
+}
