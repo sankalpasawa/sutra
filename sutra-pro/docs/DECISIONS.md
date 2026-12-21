@@ -5926,3 +5926,14 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Prompt change (D249): the template generator's prompt only (one sentence for every generic, one more for the goal generic); the generator is never asked in a golden scenario, so every golden is unchanged.
 - Tests: tests/engine/test_template_goal_d785.py (the three goals through the mock; the generator's prompt for each holds the goal sentence and the goal's asks and no page field, a website's does not hold the goal sentence; a nested list accepted for the goal and for website and filled through the built model; the goal generic as the last fallback and for a need with nothing to specialise; a second run of the same goal reuses its template; the one-level limit of the fact shapes), and tests/engine/test_template_router_tools.py (a tools-path mock run of an output without its own template: every builder gets a goal template whose block opens with `goal.brief`).
 - Diagram: label "a goal template is built from the goal; a list may hold lists (P273)", band DEPARTMENT RUNTIME.
+
+## D797 — A builder whose workflow has a real run may try its program in the real run's sandbox, with none of the owner's data (P280, R-133)
+- Date: 2026-12-21
+- Sources: beta run j2-20261221-154414-f991 (pulse-slack-30). Its builders learned how the real run's sandbox treats their program only from failed real dry runs: first a flag `claude --help` does not list, then a Gmail client (httplib2 without PySocks) that went around the proxy. Each cost a fix round. Agent platforms give a trial of the network before the real thing (Codex cloud: "finding the right domains might take some trial and error"). The owner approved the plan, 21 Dec.
+- Decided:
+  - A builder's tools call whose workflow has a real run carries `trial_hosts`, the real run's hosts (P280: `ToolGrant.trial_hosts`), and is offered `try_real_run` (connectors/tools/trial_tools.py, served by the page server outside the CLI's sandbox).
+  - The tool runs the command with `j2.real_run` itself, so there is no second sandbox to keep in step: the plan's hosts, the locked home folder, the program's own environment. It is given no key file, no setting and no sign-in, runs in a scratch folder deleted afterwards, and stops after 60 seconds. It returns the exit code and the end of what it printed.
+  - It reads no real data: without the key files and the sign-in it can reach a host, see the proxy and the allow list, never an account.
+- Checked live with the bundled srt: a script fetched an allowed host through the proxy (200) and its direct name lookup failed, in 0.45 s.
+- Tests: tests/connectors/test_try_real_run_d797.py (the page server offers it only with hosts; the trial is a real run with no key file and a short limit; bad commands refused); tests/engine/test_engine_vendor.py (the patch list).
+- Diagram: band DEPARTMENT RUNTIME; label "a builder tries its program in the real run's sandbox (D797)".

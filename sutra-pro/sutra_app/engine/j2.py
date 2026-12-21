@@ -15363,6 +15363,8 @@ class J2Run:
             tools = {"cwd": self._out_dir(), "max_files": int(agent_setting("J2_AGENT_MAX_FILES")),
                      "max_bytes": int(agent_setting("J2_AGENT_MAX_BYTES"))}
             os.makedirs(tools["cwd"], exist_ok=True)
+        elif isinstance(w.get("real_run"), dict):      # P280 (D797): its program may be tried in the real run's sandbox, with none of the owner's data
+            tools = {**tools, "trial_hosts": real_hosts(w["real_run"])}
         cwd, main, label = tools["cwd"], self._main_file(), self.out["label"]
         rel = self._out_rel() + "/"      # the builder works inside the folder: its outputs, relative to it
         brief = {**brief, "outputs": [o[len(rel):] if str(o).startswith(rel) else o for o in brief.get("outputs") or []]}
