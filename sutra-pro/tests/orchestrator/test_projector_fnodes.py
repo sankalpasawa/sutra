@@ -268,7 +268,7 @@ def test_the_golden_run_replays_into_consistent_rows(tenv):
         if e["t"] == "atom":
             atoms[e["atom"]["id"]] = e                                                # the last line of each atom
     row = tenv.row(task)
-    assert row.status == "done" and row.outcome.startswith("Done: the site is workable")
+    assert row.status == "done" and row.outcome.startswith("Done: the Product is workable")      # D780: the mock team names the deliverable "product"
     stored = {r["id"]: r for r in tenv.sql("SELECT * FROM atoms")}
     assert set(stored) == set(atoms) and len(stored) == 31
     for atom_id, last in atoms.items():
@@ -292,14 +292,14 @@ def test_the_golden_run_replays_into_consistent_rows(tenv):
 def test_golden_usage_invariants(tenv):
     task = replay_golden(tenv)
     usage_lines = [e for e in golden_events() if e["t"] == "usage"]
-    assert tenv.one("SELECT count(*) FROM usage_ledger") == len(usage_lines) == 32      # P148 (D625)
+    assert tenv.one("SELECT count(*) FROM usage_ledger") == len(usage_lines) == 33      # P148 (D625); D780: the one path's run
     assert tenv.one("SELECT count(*) FROM usage_ledger WHERE provider != 'stub' AND atom_id IS NULL") == 0
     assert tenv.one("SELECT count(*) FROM usage_ledger WHERE atom_id IS NULL") == 0                  # stub rows carry one too
     run = tenv.row(task).run_id
-    builder = tenv.sql("SELECT atom_id, node_id FROM usage_ledger WHERE call_ref LIKE '%:12'").fetchone()      # P148 (D625): Adaptation's choice and checks come first
+    builder = tenv.sql("SELECT atom_id, node_id FROM usage_ledger WHERE call_ref LIKE '%:13'").fetchone()      # P148 (D625): Adaptation's choice and checks come first; D780: and its skills call
     assert tuple(builder) == (f"{run}:W-1.a1", None)                                          # no step node yet: the link stays empty
     groups = tenv.usage.summary("atom", include_stub=True)
-    assert sum(g["tokens_in"] for g in groups) == tenv.one("SELECT sum(tokens_in) FROM usage_ledger") and sum(g["calls"] for g in groups) == 32
+    assert sum(g["tokens_in"] for g in groups) == tenv.one("SELECT sum(tokens_in) FROM usage_ledger") and sum(g["calls"] for g in groups) == len(usage_lines)      # D780: the golden run's calls (33)
     assert tenv.usage.summary("atom") == []                                                   # stub rows are out of every total
 
 

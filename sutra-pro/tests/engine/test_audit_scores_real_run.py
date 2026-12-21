@@ -42,5 +42,6 @@ def test_the_reader_understands_a_run_the_engine_just_wrote(j2, make_run_dir, fa
     assert all(i == {"item": i["item"], "verdict": "PASS", "passed": True} for s in body["steps"] for i in s["items"])
     named = json.loads((run_dir / "deliverables.json").read_text(encoding="utf-8"))["deliverables"][0]      # D780: the run's folder
     assert body["files"] and all(f["path"].replace("\\", "/").startswith(named + "/") for f in body["files"]), body["files"]
-    made_by = next(r["workflows"] for r in json.loads((run_dir / "artifacts.json").read_text(encoding="utf-8"))["rows"] if r["file"] == "site/index.html")
+    first = body["files"][0]["path"].replace("\\", "/")      # D780: a file of the run's folder (there is no site/index.html)
+    made_by = next(r["workflows"] for r in json.loads((run_dir / "artifacts.json").read_text(encoding="utf-8"))["rows"] if r["file"] == first)
     assert made_by and body["files"][0]["items"] == sorted({i for ref in made_by for i in covered[ref]}), "a file's items are those of the workflows artifacts.json says wrote it"

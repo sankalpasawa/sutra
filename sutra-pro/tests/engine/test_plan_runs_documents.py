@@ -234,6 +234,8 @@ def test_p56_agent_run_writes_named_document_inside_folder(j2ft, tmp_path, monke
     run.mock_deliverables, run.mock_sends = [FT], []      # P148 (D625): Adaptation's choice, after Identity's charter
     run.mock_documents = [{"file": "prd.md", "why": "the brief asks for a short PRD"}]      # Identity records the document
     say(run, "A script that greets people by name, with a test. Also write a short PRD.", timeout=240)
+    if run.paused:      # D780: the offline Identity is J2's own, and it asks about a brief this short; the answer gives it enough
+        say(run, "It is a small command-line script in Python for our team; greet by first name; one test file.", timeout=240)
     assert [d["file"] for d in run.run_documents] == ["prd.md"] and not run.doc and run.output == FT, [(m["who"], m["text"][:100]) for m in run.chat][:12]
     assert run.real and "document prd.md is written by no workflow" not in run.real["plan_faults"]
     writers = [w for w in run._all_wfs() if any(o == "prd.md" or o.endswith("/prd.md") for o in w.get("outputs") or [])]

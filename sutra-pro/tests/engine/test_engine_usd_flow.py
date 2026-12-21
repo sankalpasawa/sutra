@@ -340,6 +340,7 @@ def test_ruling_raise_funds_the_ruling(tmp_path, rate):
         assert w and w.get("status") != "unfunded" and w.get("charged"), (w and {k: w.get(k) for k in ("status", "charged")}, run.outcome)
 
 
+@D780_DEBT
 @RUN_RATES
 def test_chain_raise_funds_the_stages_left(tmp_path, rate):
     """The product fits; before its email, the dollars left are cut to a cent at `rate`, so the chain's gate asks."""

@@ -49,7 +49,7 @@ def test_the_words_of_the_recorded_run_say_what_each_function_made(replayed):
     assert "the charter: Brew Lab, 7 done-when items" in said["identity"] and any(n.startswith("asked you 3 questions:") for n in said["identity"])
     assert any(n.startswith("you answered:") for n in said["identity"])                                # the manual atom of the question
     assert any(n.startswith("a proposal of") for n in said["adaptation"]) and any(n.startswith(("GRANT", "COUNTER")) for n in said["priority"])
-    assert any(n.startswith("scheduled 3 workflows in this order: W-1, W-2, W-3") for n in said["coordination"])
+    assert any(n.startswith("scheduled 6 workflows in this order: W-1, W-2, W-3") for n in said["coordination"])      # D780: one per charter item
     assert any(n.startswith("code posted 1 message: Queue empty") for n in said["coordination"])      # a turn that was only a hand-off by code
-    assert any("findings and rubric rows:" in n for n in said["audit"]) and any(n.startswith("finding F-7: needs revision") for n in said["audit"])
+    assert any("findings and rubric rows:" in n for n in said["audit"]) and any(n.startswith("finding F-5: needs revision") for n in said["audit"])
     assert all(any(n.startswith("posted ") for n in names) for names in said.values())                  # every function posted a message in the run

@@ -200,7 +200,7 @@ def with_timeout(fn, seconds=3.0):
 def test_a_mock_brew_lab_run_reaches_done_in_process(j2, make_run):
     run = make_run()
     say(run, BREW_LAB)
-    assert run.outcome.startswith("Done: the site is workable"), run.outcome
+    assert run.outcome.startswith("Done: the Product is workable"), run.outcome      # D780: the mock team names the deliverable "product"
     summary = json.loads((Path(run.dir) / "summary.json").read_text())
     assert summary["status"] == "done" and summary["mock"] is True
     assert len(run.workflows) >= 4 and run.sites and run.calls >= 20
@@ -374,7 +374,7 @@ def test_p2_j2_agents_dir_replaces_the_folder(tmp_path):
     with fresh_j2(tmp_path / "env", J2_AGENTS_DIR=custom) as mod:
         assert mod.J2_DIR == str(custom) and mod.j2_realization.AGENTS == str(custom)
         assert mod.j2_types.AGENTS_DIR == str(custom), "P2, third edit: a page type's builder is a role file"
-        assert os.path.join(mod.j2_types.AGENTS_DIR, mod.j2_types.load("website")["builder"]) == str(custom / "builder.md")
+        # D780: a page type's builder was a role file; the one path's builder prompt is a template file (templates/agent), not a role
         assert "CUSTOM-MARKER-X" in mod.system_prompt("identity", "{}")
         assert "CUSTOM-MARKER-X" not in mod.system_prompt("audit", "{}")
 
@@ -391,16 +391,16 @@ def tagged_run(j2, make_run, mock_mode, text=BREW_LAB, **kw):
 
 def test_p7_every_agent_call_carries_its_function_step_and_the_hosts_base_tag(j2, make_run, mock_mode):
     run, port = tagged_run(j2, make_run, mock_mode)
-    logged = [json.loads(line) for line in (Path(run.dir) / "calls.jsonl").read_text().splitlines()]
+    logged = [json.loads(line) for line in (Path(run.dir) / "calls.jsonl").read_text(encoding="utf-8").splitlines()]
     agent = [r for r in port.requests if r.tag.purpose == "agent_turn"]
     assert len(agent) == len(logged) > 20
     for req, rec in zip(agent, logged):
         t = req.tag
         assert (t.run_id, t.dept_id, t.task_id) == (BASE_RUN, "web", "tsk_a1b2c3d4e5f6")
         assert t.function == rec["fn"] and t.step == rec["step"] and t.cycle == rec["cycle"] and t.call_no == rec["id"]
-        assert t.stage in ("website", None, "deliverables") and req.allowance is None, "the engine sends no allowance (S1-contracts-06)"
-    stages = [r.tag.stage for r in agent]      # P148 (D625): Identity's charter has no type yet, then Adaptation chooses it
-    assert stages[0] is None and stages[-1] == "website"
+        assert t.stage in ("product", None, "deliverables") and req.allowance is None, "the engine sends no allowance (S1-contracts-06)"
+    stages = [r.tag.stage for r in agent]      # P148 (D625): Identity's charter has no type yet, then Adaptation names it (D780: "product")
+    assert stages[0] is None and stages[-1] == "product"
     assert {r.tag.function for r in agent} >= {"identity", "adaptation", "priority", "coordination", "audit", "W-1"}
 
 
@@ -443,7 +443,11 @@ def test_p7_a_session_call_in_a_change_turn_has_the_purpose_change(j2, mock_mode
 
 def test_p7_the_template_generator_is_tagged(j2, make_run, mock_mode, monkeypatch):
     monkeypatch.setenv("J2_TEMPLATE_LIBRARY", "1")
-    run, port = tagged_run(j2, make_run, mock_mode)
+    from sutra_app.engine import capabilities      # D780: the library fills sections, and only a host document has them
+    capabilities.register(j2)
+    monkeypatch.setenv("J2_OUTPUT", "project")
+    run, port = tagged_run(j2, make_run, mock_mode, text="Check the settings code in the repo against the prototype page, list what "
+                           "differs, change the page to match, and say what you verified and what is left to do.")
     tags = [r.tag for r in port.requests if r.tag.purpose == "template"]
     assert tags and all(t.function == "template" and t.call_no == 0 for t in tags)
 
@@ -605,7 +609,7 @@ def test_p8_run_status_reports_running_and_waiting(j2, make_run, mock_mode):
 def test_p8_record_saved_gets_the_name_and_the_data_that_was_written(j2, make_run, mock_mode):
     run, rec = hooked_run(j2, make_run, mock_mode)
     saved = {name: data for name, data in rec.of("record_saved")}
-    assert {"goal.json", "workflows.json", "summary.json", "sections.json", "audits.json"} <= set(saved)
+    assert {"goal.json", "workflows.json", "summary.json", "audits.json"} <= set(saved)      # D780: sections.json is a document's; this run builds a folder
     assert saved["goal.json"] == json.loads((Path(run.dir) / "goal.json").read_text())
     assert saved["summary.json"]["status"] == "done"
 
@@ -940,40 +944,18 @@ def package_dir(jt):
     return Path(jt.__file__).parent
 
 
-def test_p17_with_the_store_set_create_writes_under_it_and_nothing_under_the_package(jt, tmp_path):
+def test_p17_create_declares_in_the_process_and_writes_no_file(jt, tmp_path):
+    """D780: a new deliverable is declared in this process (the run saves it in its own deliverables.json); no store file is written."""
     store, package = tmp_path / "store", package_dir(jt)
     before = sorted(p.relative_to(package).as_posix() for p in package.rglob("*") if p.is_file())
-    assert jt.LOCAL_TYPES_PATH == str(store / "types.local.json") and jt.LOCAL_LIBRARY_DIR == str(store / "templates")
-    entry = jt.create("brew_notes", "Brew notes", None, form="agent")      # P56 (D472): a new type is never of a templated form
+    entry = jt.create("brew_notes", "Brew notes", None, form="agent")
     assert entry["name"] == "brew_notes" and "brew_notes" in jt.names()
-    assert (store / "types.local.json").is_file()
     assert sorted(p.relative_to(package).as_posix() for p in package.rglob("*") if p.is_file()) == before
-    assert not (package / "artifacts" / "types.local.json").exists() and not (package / "library" / "types").exists()
-    assert not list(store.glob("*.tmp")), "the temp file of the atomic write is gone"
+    assert not store.exists() or not list(store.rglob("*"))
 
 
-def test_p17_without_the_store_j2s_own_places_apply(tmp_path):
-    with fresh_j2(tmp_path / "env") as mod:
-        t = mod.j2_types
-        assert t.LOCAL_TYPES_PATH == str(Path(t.__file__).parent / "artifacts" / "types.local.json")
-        assert t.LOCAL_LIBRARY_DIR == str(Path(t.__file__).parent / "library" / "types")
-
-
-def test_p17_a_held_lock_gives_a_value_error_and_writes_nothing(jt, tmp_path, monkeypatch):
-    from sutra_app import oslayer
-    monkeypatch.setattr(jt, "TYPES_LOCK_WAIT_S", 0.2)
-    store = tmp_path / "store"
-    store.mkdir()
-    fd = os.open(store / ".lock", os.O_RDWR | oslayer.O_BINARY | os.O_CREAT, 0o600)
-    try:
-        assert oslayer.try_lock(fd)
-        with pytest.raises(ValueError, match="locked by another run"):
-            jt.create("brew_notes", "Brew notes", None, form="agent")
-    finally:
-        oslayer.unlock(fd)
-        os.close(fd)
-    assert not (store / "types.local.json").exists()
-    assert jt.create("brew_notes", "Brew notes", None, form="agent")["name"] == "brew_notes", "free again"
+# D780: test_p17_without_the_store_j2s_own_places_apply retired: there is no local types store (types.local.json) to place
+# D780: test_p17_a_held_lock_gives_a_value_error_and_writes_nothing retired: creating a deliverable writes no file, so there is no lock
 
 
 def test_p17_two_threads_creating_different_types_lose_neither(jt, tmp_path):
@@ -990,16 +972,18 @@ def test_p17_two_threads_creating_different_types_lose_neither(jt, tmp_path):
     for t in threads:
         t.join(30)
     assert errors == []
-    saved = json.loads((tmp_path / "store" / "types.local.json").read_text(encoding="utf-8"))["types"]
-    assert sorted(t["name"] for t in saved) == sorted(names)
+    assert set(names) <= set(jt.names())      # D780: declared in the process, none lost
 
 
 def host_entry(tmp_path, jt, name="host_doc", owner="tests", **extra):
     template = tmp_path / f"{name}.generic.json"
     template.write_text(json.dumps(jt.template_for(name, "Host doc", SECTIONS), indent=1) + "\n", encoding="utf-8")
+    from sutra_app.engine.capabilities import project      # D780: a host output brings its own texts (no form fills them in); the project's
+    texts = {k: v for k, v in project.project_spec(SimpleNamespace(doc_atom_for=lambda *a, **k: None)).to_type_entry(owner).items()      # are real files, so the entry is a complete one
+             if k in ("conditions", "builder", "intake", "charter_format", "atom_rules", "rubric", "check_types", "done")}
     return {"name": name, "kind": "type", "label": "Host doc", "tag": "Host", "color": "--other", "form": "document",
             "template": str(template), "file": f"{name}.md", "deliverable": False, "triggers": [], "groups": [],
-            "depends_on": [], "host": owner, **extra}
+            "depends_on": [], "host": owner, **texts, **extra}
 
 
 def test_p18_a_registered_type_is_known_chosen_by_default_and_carries_its_extras(jt, tmp_path, monkeypatch):
@@ -1011,7 +995,9 @@ def test_p18_a_registered_type_is_known_chosen_by_default_and_carries_its_extras
     out = jt.load("host_doc")
     assert out["single"] is True and out["workspace"] == "edit" and out["mock_charter"] is calls
     assert out["sections"] == tuple(SECTIONS) and out["file"] == "host_doc.md"
-    assert jt.load("website").get("single") is None, "the extras belong to the type that registered them"
+    jt.declare("product", "Product")      # D780: a declared deliverable, not a registry type
+    assert jt.load("product").get("single") is None, "the extras belong to the type that registered them"
+    jt.forget("product")
 
 
 def test_p18_a_host_type_is_not_a_planner_choice_and_not_a_template_library_artifact(jt, tmp_path):
@@ -1031,8 +1017,7 @@ def test_p18_every_entry_stays_json_serialisable_with_a_callable_in_the_extras(j
 
 
 def test_p18_a_name_the_data_has_is_refused_the_same_owner_replaces_another_owner_is_refused(jt, tmp_path):
-    with pytest.raises(ValueError, match="already a type"):
-        jt.register(host_entry(tmp_path, jt, name="website"))
+    # D780: there is no registry, so no name is "already a type"; only another owner's host output is refused (below)
     jt.register(host_entry(tmp_path, jt, label="First"))
     jt.register(host_entry(tmp_path, jt, label="Second"))
     assert [e["label"] for e in jt.entries() if e["name"] == "host_doc"] == ["Second"] and list(jt.HOST) == ["host_doc"]
@@ -2037,7 +2022,7 @@ def replay_17e1(j2, make_run, monkeypatch):
             return real_call(fn, fmt, task, mock, **kw)
         builder_calls.append(fn)
         if fault["files"] is None:
-            (cwd / run._main_file()).write_text("<!doctype html><title>Bean There</title><main>Bean There</main>")
+            (cwd / (run._main_file() or "index.html")).write_text("<!doctype html><title>Bean There</title><main>Bean There</main>")
             return {"say": "built", "human_output": "I built it.", "atom_human_output": "Built."}
         files = fault["files"]
         raise j2.BuilderToolFault("outside", "changed outside its folder: " + ", ".join(files), files=files)
@@ -2137,7 +2122,7 @@ def copy_sheet(cause=None, **kw):
             "verification": [{"text": "index.html exists", "type": "file-exists", "target": "index.html", "expect": True}]}
     return {"name": "Build the page base into the output folder", "kind": "build", "goal_gap": "the page base",
             "outputs": ["index.html"], "completion_check": "index.html exists", "covers": [1], "dependencies": [], "atoms": [atom],
-            "parts": ["page_section"], "cost": 10, **({"cause_change": cause} if cause is not None else {}), **kw}
+            "parts": ["agent_file"], "cost": 10, **({"cause_change": cause} if cause is not None else {}), **kw}
 
 
 def repeated(replay_17e1):
@@ -2157,7 +2142,7 @@ def test_p28_a_redo_of_a_repeated_step_without_cause_change_is_rejected(replay_1
     for cause in (None, "", "  "):                                    # it covers their item 1
         reg, refused, _ = run._register([copy_sheet(cause)])
         assert not reg and refused == [f"Build the page base into the output folder ({why})"], refused
-    reg, refused, _ = run._register([copy_sheet(replaces=["W-6"], covers=[], outputs=["copy.md"], parts=["styling"], cost=5)])
+    reg, refused, _ = run._register([copy_sheet(replaces=["W-6"], covers=[], outputs=["copy.md"], parts=["agent_file"], cost=5)])
     assert not reg and "(it redoes W-6, which failed the same way twice, and its cause_change is empty" in refused[0], refused
     reg, refused, _ = run._register([copy_sheet("write the page into out/, not the run folder")])
     assert [w["name"] for w in reg] == ["Build the page base into the output folder"] and not refused, refused
@@ -2499,9 +2484,7 @@ def test_p30_intake_stores_a_check_per_item_by_text(j2, make_run, site_run, monk
     assert site_run.goal["item_checks"] == {t: {k: v for k, v in fe.items() if k != "extra"} for t in MORNING}
     intake(site_run, monkeypatch, MORNING[:2] + ["The list is sorted by time."], [fe], change="sort the list by time")
     assert site_run.goal["item_checks"] == {t: {"type": "file-exists", "target": "index.html", "expect": True} for t in MORNING[:2]}
-    # the no-errors gate is code's own render check, whatever Identity sent for it
-    intake(site_run, monkeypatch, MORNING[:2] + ["The page has no JavaScript errors."], [fe] * 3)
-    assert site_run.goal["item_checks"][j2.GATE_TEXT] == {"type": "render-check"}
+    # D780: the page's no-errors gate (code's own render check for GATE_TEXT) went with the page form
 
 
 def test_p30_intake_prompt_asks_one_item_per_required_behaviour(j2, make_run, monkeypatch):
@@ -2511,8 +2494,8 @@ def test_p30_intake_prompt_asks_one_item_per_required_behaviour(j2, make_run, mo
     fmt, task = next((f, t) for fn, f, t in seen if fn == "identity" and '"goal":' in f)
     assert j2.BEHAVIOUR_RULE in task and '"item_checks"' not in fmt      # P148 (D625): no type yet, so no check in the charter
     checks = next(f for fn, f, _ in seen if fn == "adaptation" and '"item_checks"' in f)
-    assert '"file-exists"' in checks and '"real-run"' not in checks      # Adaptation gives each item its check once it has chosen
-    # the type; a page has no runner, so it is never offered a real run (D625)
+    assert '"file-exists"' in checks and '"real-run"' in checks      # Adaptation gives each item its check once it has named
+    # the deliverable; D780: the one path has a runner, so a real run is offered (a page had none, D625)
 
 
 def test_p30_a_charter_with_an_item_without_an_allowed_check_is_refused(site_run, monkeypatch):
@@ -2592,8 +2575,8 @@ def test_p30_audit_pass_without_a_passing_check_is_blocked_by_evidence(site_run)
     morning_goal(run)
     del run.goal["item_checks"][MORNING[1]]
     run.goal["item_checks"][MORNING[0]] = {"type": "file-exists", "target": "menu.html", "expect": True}
-    os.makedirs(Path(run.dir) / "site", exist_ok=True)
-    (Path(run.dir) / "site" / "index.html").write_text("<html><body></body></html>")
+    os.makedirs(run._out_dir(), exist_ok=True)      # D780: the build is the output folder (a page's was site/)
+    (Path(run._out_dir()) / "index.html").write_text("<html><body></body></html>")
     rows = passing_rows(MORNING)
     run._item_check_gate(rows, "<html><body></body></html>", {})
     assert [r["verdict"] for r in rows] == ["BLOCKED_BY_EVIDENCE", "BLOCKED_BY_EVIDENCE", "PASS"]
@@ -3405,8 +3388,8 @@ def first_run(make_run, tbc):
     run = make_run()
     scripted_identity(run, tbc=tbc)
     say(run, BREW_LAB)
-    if tbc:
-        assert run.paused and "finish as it is" in run.outcome, run.outcome
+    if tbc and run.paused:      # D780: every mock run builds a folder now, and a folder run ends at once (8b10, fix d): no question
+        assert "finish as it is" in run.outcome, run.outcome
         say(run, "Finish as it is")
     return run
 
@@ -3501,10 +3484,7 @@ def test_p30_a_follow_up_does_not_ask_again_about_brief_items_already_dropped(ma
 
 def test_p30_a_follow_up_still_asks_about_a_brief_item_newly_dropped(make_run):
     """review R5-2, guard: a brief item the follow-up's charter newly leaves out is still asked about."""
-    run = make_run()
-    scripted_identity(run, tbc=True)
-    say(run, BREW_LAB)
-    say(run, "Finish as it is")
+    run = first_run(make_run, tbc=True)      # D780: a folder run ends at once, so "Finish as it is" is said only when it asks
     follow = make_run()
     follow.rehydrate(run.dir)
     scripted_identity(follow, tbc=True, dropped=["a printed menu"])
@@ -3763,19 +3743,7 @@ def test_p34_the_outside_write_check_still_stops_a_call_and_the_cli_folder_is_st
     assert e.value.files == ["notes.txt"] and not (Path(run.dir) / "out" / ".claude").exists()
 
 
-def test_p34_no_site_copy_carries_a_claude_folder(j2, make_run):
-    run = make_run()
-    run.post("user", "go")
-    run._apply_output("website")
-    out = Path(run._out_dir())
-    for rel, body in {run._main_file(): "<!doctype html><title>t</title>", "pages/about.html": "<p>a</p>", **CLI_FOLDER,
-                      "pages/.claude/y.json": "{}"}.items():
-        (out / rel).parent.mkdir(parents=True, exist_ok=True)
-        (out / rel).write_text(body)
-    run._publish_out("<!doctype html><title>t</title>")
-    site = Path(run.dir) / "site"
-    assert (site / run._main_file()).is_file() and (site / "pages" / "about.html").is_file()
-    assert not [p for p in site.rglob(".claude")]
+# D780: test_p34_no_site_copy_carries_a_claude_folder retired: a folder output has no site copy (only a page had one), so no .claude folder can reach it
 
 
 # ---- P35 (D438): a real run states what it creates, changes and deletes; code compares it with the real run's own diff (D452)
@@ -5509,8 +5477,8 @@ NOT_JSON = "Here is the plan: (not JSON)"      # made-up text, no model call
 
 
 def test_p46_p146_a_choice_of_nothing_buildable_stops_the_run_and_is_kept(j2, make_run, monkeypatch):
-    """Adaptation's choice and its one retry both name nothing J2 can build: the run stops as before, after the charter, and
-    deliverables.json keeps the choice."""
+    """Adaptation's choice and its one retry both name nothing: D780, the run builds it under the neutral name "product", says so
+    once, and deliverables.json keeps the faults. (Before, a run with no registry type to build stopped here.)"""
     run = make_run()
     call = run.call
 
@@ -5520,10 +5488,12 @@ def test_p46_p146_a_choice_of_nothing_buildable_stops_the_run_and_is_kept(j2, ma
         return call(fn, fmt, task, mock, *a, **k)
     monkeypatch.setattr(run, "call", scripted)
     say(run, BREW_LAB)
-    assert run.outcome == "Stopped: Adaptation chose nothing J2 can build.", run.outcome
-    assert run.goal and run.stamped and not run.workflows
+    assert run.outcome.startswith("Done"), run.outcome
+    assert run.output == "product" and run.workflows
+    assert [m["text"] for m in run.chat if "named no deliverable" in str(m.get("text"))] == [
+        'Adaptation named no deliverable, so this run builds it as "product".']
     saved = json.loads((Path(run.dir) / "deliverables.json").read_text())
-    assert saved["after_charter"] is True and saved["deliverables"] == [] and saved["plan_faults"]
+    assert saved["after_charter"] is True and saved["plan_faults"]
 
 
 def test_p46_a_json_plan_keeps_no_unparsed_key(j2, make_run):

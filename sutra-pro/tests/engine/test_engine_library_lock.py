@@ -343,12 +343,20 @@ def fresh_j2(base: Path):
                     package.__dict__[name] = attr
 
 
+PROJECT_BRIEF = ("Check the details of the app in the repo and update the J2 prototype so that its settings page matches the app: look at "
+                 "the settings code, list what differs, change the prototype page to match, and say what you verified and what is left to do.")
+
+
 def run_brew_lab(j2, base: Path):
-    """A mock Brew Lab run to its end; the one conflict question is answered with the simpler option, as J2's own tests do."""
+    """A mock run to its end; the one conflict question is answered with the simpler option, as J2's own tests do. D780: the library
+    fills sections, and only a host document has them, so the run builds the project output (the engine directly, as the records do)."""
+    from sutra_app.engine import capabilities
     folder = base / "runs" / "j2-20261104-100001-7f3a"
     folder.mkdir(parents=True)
+    capabilities.register(j2)
     run = j2.J2Run(run_dir=folder)
-    text = BREW_LAB
+    run.set_output("project")
+    text = PROJECT_BRIEF
     for _ in range(4):
         assert run.user_says(text) is True
         deadline = time.time() + 60

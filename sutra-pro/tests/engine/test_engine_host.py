@@ -696,7 +696,8 @@ def test_seed_from_a_finished_run_of_the_department_is_rehydrated_and_the_messag
     line = f"Continuing from run {old.name}: the team keeps its charter, workflows, findings and site and treats your message as a change request."
     assert chat(new)[len(chat(old))]["text"] == line, "the old chat is copied first, then the host's line, then the owner's message"
     assert [m for m in chat(new) if m["who"] == "user" and m.get("change")], "J2 marked the message as a change request"
-    assert (new / "site" / "v1.html").is_file() and len(chat(new)) > len(chat(old))
+    named = json.loads((new / "deliverables.json").read_text(encoding="utf-8"))["deliverables"][0]      # D780: a folder, no site/v1.html
+    assert any((new / named).iterdir()) and len(chat(new)) > len(chat(old))
     assert rows[-1]["status"] in ("done", "done_with_open_items")
     assert not (old / "upstream").exists() and (old / "events.jsonl").read_text().count('"run.started"') == 1, "the old folder is never written again"
 
@@ -867,7 +868,7 @@ def test_a_forced_audit_failure_run_with_the_late_judge_ends_in_strict_records_m
     real = json.loads((Path(run_dir) / "realization.json").read_text(encoding="utf-8"))
     assert real["late"] and real["late"][0]["revises"] and real["late"][0]["calls"] >= 1
     assert [m["judge"] for m in chat(run_dir) if "judge" in m] == [e["workflow"] for e in real["late"]]
-    assert [w["version"] for w in json.loads((Path(run_dir) / "workflows.json").read_text(encoding="utf-8")) if w["name"] == "Plan"] == [0]
+    assert [w["version"] for w in json.loads((Path(run_dir) / "workflows.json").read_text(encoding="utf-8")) if w["name"] == "Plan"] == [1]      # D780: the Plan's file is the output folder's first version
 
 
 def test_a_decide_for_me_run_ends_in_strict_records_mode_with_its_settings_file_and_flagged_answers(j2, make_run_dir, clean_env):

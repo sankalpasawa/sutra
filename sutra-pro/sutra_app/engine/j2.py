@@ -10050,6 +10050,7 @@ class J2Run:
                                                   "parts": ["agent_file"] if self.folder and not self.doc else ["page_section"],
                                                   "covers": [self._no(crit[-1])],
                                                   "outputs": ["CHANGES.md"] if self.folder and not self.doc else [PAGE_FILE],      # D780: a file of the folder
+                                                  "estimated_resources": {"money": 10},      # D780: priced like every other scripted row
                                                   "completion_check": "Change visible"}]})
             phone = next((f for f in fails if "phone" in str(f["criterion"]).lower()      # the done-when item, not R-6
                           and not str(f["id"]).startswith("R-")), None)
@@ -17201,7 +17202,7 @@ class J2Run:
                 fs.append({"id": f"F-{i}", "item": i, "criterion": c, "verdict": "PASS" if ok else "NEEDS_REVISION",
                            "severity": "low" if ok else "high", "confidence": "high",
                            "evidence": f"{sec or 'The document'}: {md_words(body or '')} words" if ok else
-                           f"No {sec} section with text"})
+                           f"No {sec} section with text" if sec else f"{(chk.get('target') if isinstance(chk, dict) else None) or 'Its file'} is not in the folder yet"})
             n = sum(f["verdict"] != "PASS" for f in fs)
             return json.dumps({"say": "@Identity All criteria pass." if not n else f"@Identity {n} finding needs revision.",
                                "read": f"Read {self.out.get('file') or 'the folder'} v{len(self.sites)}: {read}", "findings": fs,

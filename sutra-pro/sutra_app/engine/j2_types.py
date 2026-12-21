@@ -370,12 +370,15 @@ def recorded(d, path=None):
         out[k] = {**_entry(k, label), "form": "document", "file": file, "recorded": True,
                   "depends_on": [x for x in a.get("depends_on") or [] if isinstance(x, str) and NAME_RE.match(x)],
                   "workflow": {"template": "doc-sections", "refs": f"^{re.escape(file)}(#|$)"}}
-    for k in list(arts) + [x for x in (rd("deliverables.json") or {}).get("deliverables") or [] if isinstance(x, str)]:
+    for k in list(arts) + [x for x in (rd("deliverables.json") or {}).get("deliverables") or [] if isinstance(x, str)] \
+            + [x for x in [(rd("summary.json") or {}).get("output_type")] if isinstance(x, str)]:      # D780: the name the run ended with
         if k in known or k in out or not NAME_RE.match(str(k)):
             continue
         a, n = arts.get(k) or {}, new.get(k) or {}
         label = str(a.get("name") or (n.get("label") if isinstance(n, dict) else "") or k.replace("_", " ").capitalize())
-        out[k] = {**_entry(k, label), "file": f"{k}/*", "recorded": True}
+        out[k] = {**_find(k), "recorded": True} if k == LEGACY_PAGE else {**_entry(k, label), "file": f"{k}/*", "recorded": True}
+    if LEGACY_PAGE not in known and LEGACY_PAGE not in out and os.path.isfile(os.path.join(d, "site", "index.html")):
+        out[LEGACY_PAGE] = {**_find(LEGACY_PAGE), "recorded": True}      # a page run saved before D780: its page is site/index.html
     return out
 
 

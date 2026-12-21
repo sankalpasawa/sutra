@@ -38,12 +38,12 @@
   ["coordination", "6f3a5c89cc8b", "6581041990fb"],
   ["W-6", "631e572f044b", "2674c887e45f"],
   ["audit", "ce72c256dc31", "6ce0d38f9e6a"],
-  ["identity", "d67676ca6410", "27d43cc9279a"],
-  ["adaptation", "259ce5799247", "f1d899a8eb0c"],
-  ["priority", "37234115950d", "f98641e9a3a8"],
-  ["coordination", "6f3a5c89cc8b", "8904c0bf3f06"],
-  ["W-7", "58a375607ad1", "e1e7ee3b40a4"],
-  ["audit", "ce72c256dc31", "a844a001be48"],
-  ["identity", "d67676ca6410", "136c507d1c5a"]
+  ["identity", "d67676ca6410", "539b3ca15e2c"],
+  ["adaptation", "259ce5799247", "cb6c18b23e7e"],
+  ["priority", "37234115950d", "dd1ab42092c7"],
+  ["coordination", "6f3a5c89cc8b", "7c132cdd0be9"],
+  ["W-7", "58a375607ad1", "430b2f4d7e43"],
+  ["audit", "ce72c256dc31", "f09bf93335d5"],
+  ["identity", "d67676ca6410", "8632ca72aa58"]
  ]
 }
