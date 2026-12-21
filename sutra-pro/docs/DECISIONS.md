@@ -5926,3 +5926,16 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Prompt change (D249): the template generator's prompt only (one sentence for every generic, one more for the goal generic); the generator is never asked in a golden scenario, so every golden is unchanged.
 - Tests: tests/engine/test_template_goal_d785.py (the three goals through the mock; the generator's prompt for each holds the goal sentence and the goal's asks and no page field, a website's does not hold the goal sentence; a nested list accepted for the goal and for website and filled through the built model; the goal generic as the last fallback and for a need with nothing to specialise; a second run of the same goal reuses its template; the one-level limit of the fact shapes), and tests/engine/test_template_router_tools.py (a tools-path mock run of an output without its own template: every builder gets a goal template whose block opens with `goal.brief`).
 - Diagram: label "a goal template is built from the goal; a list may hold lists (P273)", band DEPARTMENT RUNTIME.
+
+## D794 — Identity judges whether a note the Requester wrote answers the question the run is paused on (P277, R-130)
+- Date: 2026-12-21
+- Sources: beta run j2-20261221-154414-f991 (pulse-slack-30). The Requester's second message (every judgment goes through the signed-in `claude -p`, no API key) arrived while Identity was writing a question about where the Anthropic key is. It went in as a note (D698). Identity's note reply said it understood, yet its question card stayed open and the run stayed paused until the Requester typed the answer again. The owner, 21 Dec: Identity should be smart enough to take the note as the answer and say so in its own words, nothing hard-coded.
+- Problem: the note reply (`_aside_reply`) was told "nothing is paused" and never saw the open question, so it could not close it, and code had no way to hear that it should.
+- Decided: P277.
+  - When the run is paused on a question as Identity answers a note, its prompt shows that question and asks whether the note answers it.
+  - Its reply carries `answers` (true or false), the model's judgment. Its words to the Requester are its own.
+  - When `answers` is true and the same question is still open, code goes on with the note as the answer, as a click on the card would (`_aside_answers`, wake's path: `woke` is the note). A question answered or replaced meanwhile is left alone.
+  - No word list and no fixed sentence: code only shows the question and acts on the model's yes.
+- Not changed: a note that arrives while the run already waits is an answer as before (D698's inbox rule); a note with no open question is answered as before.
+- Tests: tests/engine/test_aside_answers_question_d794.py; tests/engine/test_engine_vendor.py (the patch list).
+- Diagram: band DEPARTMENT RUNTIME; label "a note that answers Identity's open question closes it (D794)".
