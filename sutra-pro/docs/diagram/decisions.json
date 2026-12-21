@@ -3567,6 +3567,81 @@
   "anchor": "band:DEPARTMENT RUNTIME"
  },
  {
+  "id": "D767",
+  "label": "On Windows a sandboxed run starts with the engine's own Python and its files come back (D767)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D768",
+  "label": "A builder on Windows has a command line, in the app's own sandbox (D768)",
+  "anchor": "band:CONNECTOR LAYER"
+ },
+ {
+  "id": "D769",
+  "label": "A blocked builder's packages are installed before its checks (D769)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D770",
+  "label": "A row can correct its template's checks (D770)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D771",
+  "label": "A template can check a file that is no text (D771)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D772",
+  "label": "Audit does not read installed packages (D772)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D773",
+  "label": "A call names the app's own file only by its path (D773)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D774",
+  "label": "No terminal window opens for a sandboxed command (D774)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D775",
+  "label": "A bare name in an element check is an id or a class (D775)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D776",
+  "label": "A continued folder run keeps its version (D776)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D777",
+  "label": "A real run can start a package (D777)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D778",
+  "label": "The build's own package is no download (D778)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D779",
+  "label": "Not built ends when a later version passed (D779)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D780",
+  "label": "Seven fixes from the Pulse beta run (D780)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D781",
+  "label": "Code checks R7: parts nothing joins (D781)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
   "id": "D782",
   "label": "No type is mapped to a template: its own generic, else the goal generic (D782)",
   "anchor": "band:DEPARTMENT RUNTIME"

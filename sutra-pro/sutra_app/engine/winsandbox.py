@@ -36,7 +36,7 @@ from typing import Any, Optional
 
 __all__ = ["COULD_NOT_START_EXIT", "READY", "NEEDS_SETUP", "BROKEN", "Probe", "probe", "reset_cache", "srt_win_exe", "parse_status", "cmd_refusal", "cmd_line",
            "Launch", "windows_launch", "translate_policy", "deny_roots", "profile_entries", "launch_failure", "SetupOutcome", "setup_outcome", "install_reason", "log_install", "Setup", "spawn_install", "is_windows",
-           "BUILDER_NOTE", "WORDS", "PORTABLE_NAMES", "CMD_UNSAFE", "WRAPPER", "SETUP", "SANDBOX_ENV", "UNFENCED_ENV", "UNFENCED_LINE"]
+           "builder_note", "WORDS", "PORTABLE_NAMES", "CMD_UNSAFE", "WRAPPER", "SETUP", "SANDBOX_ENV", "UNFENCED_ENV", "UNFENCED_LINE"]
 
 COULD_NOT_START_EXIT = 197      # the exit status of "the sandbox could not start": no test runner uses it (ticket-sandbox-cannot-start); winwrap.py repeats it
 READY, NEEDS_SETUP, BROKEN = "ready", "needs_setup", "broken"
@@ -50,7 +50,13 @@ SETUP_TIMEOUT = 35 * 60.0       # the profile grant may take 30 minutes on a lar
 PROBE_FORMS: tuple[tuple[str, ...], ...] = ((), ("--srt-win",))      # srt-win.exe itself, then through the dispatch argument upstream's packaged binary uses
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)      # 0 off Windows
 log = logging.getLogger(__name__)
-BUILDER_NOTE = "Builder commands on this PC are not fenced."      # D571: the Claude CLI has no sandbox on native Windows and srt does not cover its tools
+
+
+def builder_note(state: str) -> str:
+    """What is true of a builder's commands on Windows in this state of the sandbox (D768): they run in it, and while it is not ready there are none."""
+    return "Builders run their commands in the sandbox too." if state == READY else "Builders run no commands on this PC while the sandbox is not ready."
+
+
 # D574, the owner's switch "run without the sandbox" (Windows, only while the sandbox is not ready): the engine's own bypass is J2_SANDBOX=0 in the ENGINE'S environment,
 # which only the launcher of the server sets (`orchestrator/runs.ProcessLauncher`); UNFENCED_ENV is its companion, said once to the engine host so the run's own feed can
 # say so. Neither name can come from a task's settings, an `extra` of a test or the server's own environment (`runs.child_environment` drops both).
@@ -358,6 +364,117 @@ def translate_policy(settings: Mapping[str, Any], *, reads: Iterable[str] = (), 
     return {**settings, "network": {**(settings.get("network") or {}), "allowLocalBinding": True}, "filesystem": fs}
 
 
+def system_tool(name: str) -> str:
+    return os.path.join(os.environ.get("SystemRoot") or r"C:\Windows", "System32", name)
+
+
+_USER_SID: list[str] = []
+
+
+def user_sid() -> str:
+    """The security id of the user this process runs as ("" when Windows does not say), asked once."""
+    if not _USER_SID:
+        try:
+            said = subprocess.run([system_tool("whoami.exe"), "/user", "/fo", "csv", "/nh"], capture_output=True, text=True, errors="replace", timeout=15,
+                                  stdin=subprocess.DEVNULL).stdout
+        except (OSError, subprocess.SubprocessError):
+            return ""
+        found = re.search(r"S-1-[0-9-]+", said or "")
+        if not found:
+            return ""
+        _USER_SID.append(found.group(0))
+    return _USER_SID[0]
+
+
+OWNER_RIGHTS = "S-1-3-4"      # Windows' name for "whoever owns the file", the same in every language
+
+
+def keep_owner(folders: Iterable[str]) -> list[str]:
+    """D767: the folders of `folders` (what a launch may write) in which this user keeps full rights on whatever is made there next. A run's folder is private (mode
+    0700), which on Windows means "the owner of each file", and the owner of a file the sandbox writes is the sandbox account: the app could not read a
+    run's results, copy them or delete them. The right goes to the user who owns the folder already, so the sandbox account gets nothing by it.
+    The folder also keeps the rights it has and takes no new ones from above (/inheritance:d): where srt's own profile grant is not in force the home folder is
+    denied to the sandbox account for the launch (D573), that denial reached into the run's folder, and Windows refused every private folder there.
+    Whoever makes a file there has full rights on it ("owner rights"), as in a folder of mode 0700. The sandbox account has "modify" from srt, which leaves out setting access rights,
+    and Windows then refuses to make a private folder (Python's `os.mkdir(path, 0o700)`, access denied). `tempfile.mkdtemp` takes that for a name already in use and tries the next one
+    without end: pip stood still for its whole time limit, silent, on one busy core, in every writable folder not below a 0700 one.
+    A folder whose rights cannot be changed (no such folder, a disk without rights) is left as it is: the launch is not refused for it."""
+    sid, kept = user_sid(), []
+    for folder in dict.fromkeys(str(x) for x in folders):
+        if not sid or not os.path.isdir(folder):
+            continue
+        try:
+            done = subprocess.run([system_tool("icacls.exe"), folder, "/grant", f"*{sid}:(OI)(CI)F", f"*{OWNER_RIGHTS}:(OI)(CI)F", "/inheritance:d", "/Q"], capture_output=True, timeout=60, stdin=subprocess.DEVNULL)
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if done.returncode == 0:
+            kept.append(folder)
+    if len(kept) < len(set(folders)):
+        log.warning("the sandbox's files in %d of %d folder(s) may stay unreadable to this user", len(set(folders)) - len(kept), len(set(folders)))
+    return kept
+
+
+SANDBOX_GROUP = "sandbox-runtime-users"      # the group srt's setup puts its account in
+_PASSED: set[str] = set()
+
+
+def let_pass(folders: Iterable[str], home: Optional[str] = None) -> list[str]:
+    """D768: every folder between the profile folder and one of `folders` may be passed by the sandbox account: it can ask what the folder is (its attributes), not list it nor read
+    anything in it. A run's folders are private all the way down, and a program that looks at the folders above its own, as git does to make one and PowerShell does to start
+    in one, was refused: `git clone` ended "unable to create directory", and PowerShell started in C:\\. Each is changed once by a process, and keeps the right; it is of that folder alone, not inherited."""
+    own, passed = os.path.normcase(os.path.realpath(home or os.path.expanduser("~"))), []
+    for folder in folders:
+        parent = os.path.dirname(os.path.realpath(str(folder)))
+        while os.path.normcase(parent).startswith(own + os.sep):
+            key = os.path.normcase(parent)
+            if key not in _PASSED:
+                try:
+                    done = subprocess.run([system_tool("icacls.exe"), parent, "/grant", f"{SANDBOX_GROUP}:(RA,X,RC,S)", "/Q"], capture_output=True, timeout=30, stdin=subprocess.DEVNULL)
+                except (OSError, subprocess.SubprocessError):
+                    break
+                if done.returncode:
+                    break
+                _PASSED.add(key)
+                passed.append(parent)
+            parent = os.path.dirname(parent)
+    return passed
+
+
+def may_change_rights(path: str) -> bool:
+    """Whether this user may change the access rights of a file or folder (Windows is asked to open it for that, and nothing is changed)."""
+    import ctypes
+    if not hasattr(ctypes, "WinDLL"):      # not Windows: nothing to ask
+        return True
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)      # type: ignore[attr-defined]
+    kernel.CreateFileW.restype, kernel.CreateFileW.argtypes = ctypes.c_void_p, [ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p,
+                                                                              ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p]
+    kernel.CloseHandle.argtypes = [ctypes.c_void_p]
+    write_dac, share_all, open_existing, backup_semantics = 0x40000, 0x7, 3, 0x02000000
+    handle = kernel.CreateFileW(path, write_dac, share_all, None, open_existing, backup_semantics, None)
+    if handle in (None, ctypes.c_void_p(-1).value):
+        return False
+    kernel.CloseHandle(handle)
+    return True
+
+
+def askable_reads(reads: Iterable[str], home: Optional[str] = None) -> list[str]:
+    """D767: the folders of `allowRead` srt-win is asked to open to the sandbox account: not one outside the profile whose rights this user may not change. srt-win
+    refuses the whole launch for a single such folder, and there is nothing to ask: what belongs to the system there (a Python or an app installed for all users)
+    Windows already lets every account read. Leaving a folder out opens nothing; one the account cannot read after all fails in the program, by name.
+    Inside the profile every folder is still asked for, so a refusal there is said as before."""
+    own = os.path.normcase(os.path.realpath(home or os.path.expanduser("~")))
+
+    def asked(path: str) -> bool:
+        real = os.path.normcase(os.path.realpath(path))
+        return real == own or real.startswith(own + os.sep) or not os.path.exists(path) or may_change_rights(path)
+    kept, left = [], []
+    for path in reads:
+        (kept if asked(path) else left).append(path)
+    if left:      # readable to every account, as a rule; when one is not, the program fails and this line says why
+        log.info("not asked to open to the sandbox, as Windows alone may change them: %s", ", ".join(left))
+    return kept
+
+
 def windows_launch(prefix: list[str], conf: str, run: list[str], extra: Optional[Mapping[str, str]], *, cwd: str, scratch: str,
                    base_env: Mapping[str, str], python: Optional[str] = None, wrapper: Optional[str] = None, home_guarded: bool = False) -> Launch:
     """The launch of `run` (the program and its arguments) in the sandbox on Windows. `prefix` is the argv of the bundled srt, `conf` its
@@ -374,12 +491,19 @@ def windows_launch(prefix: list[str], conf: str, run: list[str], extra: Optional
             raise ValueError(why)
         env = {n: base_env[n] for n in PORTABLE_NAMES if n in base_env}
         env.update({str(k): str(v) for k, v in (extra or {}).items()})
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump({"v": 1, "argv": [str(x) for x in run], "env": env, "cwd": cwd}, f, ensure_ascii=False)
         with open(conf, encoding="utf-8") as f:
             settings = json.load(f)
+        writes = [str(p) for p in (settings.get("filesystem") or {}).get("allowWrite") or []]
+        if is_windows():      # D767: the user keeps rights on what the sandbox writes, and the wrapper hands back what a program made private
+            keep_owner(writes)
+            let_pass([*writes, cwd])
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump({"v": 1, "argv": [str(x) for x in run], "env": env, "cwd": cwd, "hand_back": writes}, f, ensure_ascii=False)
+        policy = translate_policy(settings, reads=python_homes([wrapper, sidecar]), home_guarded=home_guarded)
+        if is_windows() and policy["filesystem"].get("allowRead"):      # D767
+            policy["filesystem"]["allowRead"] = askable_reads(policy["filesystem"]["allowRead"])
         with open(conf, "w", encoding="utf-8") as f:
-            json.dump(translate_policy(settings, reads=python_homes([wrapper, sidecar]), home_guarded=home_guarded), f)
+            json.dump(policy, f)
     except (OSError, ValueError) as exc:
         try:
             os.unlink(sidecar)
@@ -389,6 +513,7 @@ def windows_launch(prefix: list[str], conf: str, run: list[str], extra: Optional
     return Launch([*prefix, "-s", conf, "-c", cmd_line(python, wrapper, sidecar)], dict(base_env), [sidecar])
 
 
+NO_PYTHON_EXIT = 103      # what a venv's python.exe exits with when it cannot open the Python it was made from
 OWN_LINES = ("the sandbox runtime cannot start:", "sutra-sandbox-wrapper:")      # what `llm.refusal_cmd` and winwrap.py print before they exit COULD_NOT_START_EXIT
 # srt-win's own refusals: a JSON line `{"code": ...}` on stderr, and an exit status of its own. Both must agree, so a program that happens
 # to exit 18 is never taken for srt-win (upstream: "gate on the srt-win exit code before parsing").
@@ -423,6 +548,9 @@ def launch_failure(returncode: Optional[int], stderr: str) -> str:
         line = next((x.strip() for x in (stderr or "").splitlines() if x.strip().startswith(OWN_LINES)), "")
         if line:
             return line
+    if returncode == NO_PYTHON_EXIT and (stderr or "").lstrip().startswith("No Python at"):      # D767: Windows' launcher of an environment, before any program ran
+        return ("the sandbox could not start: the Python this environment was made from cannot be started by the sandbox's Windows account (the Microsoft Store's "
+                "Python belongs to one user); use a Python from python.org or uv")
     if returncode == 1:      # srt-win's and srt's own errors have no code; they print one line that starts as below, and exit 1
         for line in (x.strip() for x in (stderr or "").splitlines()):
             for prefix, plain in REFUSAL_PREFIXES:

@@ -161,6 +161,7 @@ def test_the_interpreters_the_engine_looks_for_are_found_on_the_path_and_nothing
     shim = a_program(bin_dir / "python3.11", body=SCRIPT)                       # a version manager's shim: the engine itself runs this file to make environments
     monkeypatch.setenv("PATH", str(bin_dir))
     runenv = j2.j2_runenv
+    monkeypatch.setattr(runenv, "own_first", lambda: False)                     # D767: on Windows the engine's own comes first and the PATH is not asked
     assert os.path.realpath(shim) in runenv.interpreters() and runenv.is_interpreter("python3.11") and runenv.is_interpreter(shim)
     assert real_problems([shim, "pulse.py"], tmp_path) == [] and real_problems(["python3.11", "pulse.py"], tmp_path) == []
     stray = a_program(tmp_path / "stray" / "python3.12", body=SCRIPT)           # the same kind of file, not one the engine resolved: refused

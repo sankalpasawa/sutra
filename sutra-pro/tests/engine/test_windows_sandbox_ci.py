@@ -35,8 +35,14 @@ check = load("windows_sandbox_check")
 ci = load("windows_sandbox_ci")
 
 
+# what the engine's own two launches report when they work (D767). The recorded reports are older than that part of the check, so it is laid over them here.
+ENGINE = {"python": r"C:\py\python.exe", "test": {"pass": True, "evidence": "exited 0 in the sandbox"}, "real_run": {"exit": 0, "evidence": "exited 0 in the sandbox"},
+          "files_read_back": ["1", "2"], "left_behind": [], "removed": True}
+
+
 def recorded(name):
-    return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
+    doc = json.loads((FIXTURES / name).read_text(encoding="utf-8"))
+    return {**doc, "engine": json.loads(json.dumps(ENGINE))} if name.startswith("check_report") else doc
 
 
 # ---------------------------------------------------------------- the shape of srt-win's `user status` (recorded on a real runner)
@@ -122,6 +128,10 @@ def program_env(name, value):
 
 # every field `verify` checks, with the edit of a real report that must make it fail (and fail alone)
 EDITS = {
+    "engine.test": outcome("engine.test.pass", value=None),
+    "engine.real_run": outcome("engine.real_run.exit", value=None),
+    "engine.files_read_back": outcome("engine.files_read_back", value="PermissionError: [WinError 5] Access is denied"),
+    "engine.left_behind": outcome("engine.left_behind", value=[".rerun-x"]),
     "state": outcome("state", value="needs_setup"),
     "launch_with_home_denied.exit": outcome("launch_with_home_denied.exit", value=1),
     "launch_with_home_denied.could_not_start": outcome("launch_with_home_denied.could_not_start", value="the sandbox could not start: x"),
@@ -215,7 +225,7 @@ def test_the_docs_table_lists_every_field_the_check_asserts():
 
 def view(**over):
     base = {"schema": "engine-sandbox/1", "platform": "win32", "state": "needs_setup", "reason": winsandbox.WORDS["needs_setup"], "hint": llm.SETUP_HINT,
-            "setup_possible": True, "setup": {"phase": "idle", "sentence": None, "exit": None}, "prompt": "ask", "builder_note": winsandbox.BUILDER_NOTE,
+            "setup_possible": True, "setup": {"phase": "idle", "sentence": None, "exit": None}, "prompt": "ask", "builder_note": winsandbox.builder_note("needs_setup"),
             "bypass": {"available": True, "on": False}}
     return {**base, **over}
 
@@ -227,7 +237,7 @@ def test_the_words_the_job_expects_are_the_words_the_app_says():
     """The job writes the plain sentences out (a change of wording must be made twice): they are the app's."""
     assert ci.WORDS["needs_setup"] == winsandbox.WORDS["needs_setup"] and ci.WORDS["ready"] == winsandbox.WORDS["ready"]
     assert ci.WORDS["done"] == winsandbox.setup_outcome(0).sentence and ci.WORDS["cancelled"] == winsandbox.CANCELLED
-    assert ci.WORDS["builder_note"] == winsandbox.BUILDER_NOTE and ci.WORDS["setup_hint"] == llm.SETUP_HINT
+    assert (ci.WORDS["builder_note"], ci.WORDS["builder_note_ready"]) == (winsandbox.builder_note("needs_setup"), winsandbox.builder_note("ready")) and ci.WORDS["setup_hint"] == llm.SETUP_HINT
     assert ci.WORDS["running"] == "Setting up the sandbox. Windows will ask for permission once; this can take a few minutes."
     assert (ci.SANDBOX_USER, ci.SANDBOX_GROUP) == ("srt-sandbox", "sandbox-runtime-users") and check.SANDBOX_ACCOUNT == ci.SANDBOX_USER
 
@@ -252,7 +262,7 @@ def test_the_owner_s_switch_is_available_while_the_sandbox_is_not_ready_and_neve
     """D574: `bypass` is (available, on): (true, false) before the setup and after an uninstall, (false, false) once ready (a stored yes is removed then)."""
     assert ci.view_problems(view(), **NEEDS, bypass=(True, False)) == []
     assert ci.view_problems(view(bypass={"available": True, "on": True}), **NEEDS, bypass=(True, True)) == []
-    ready = view(state="ready", reason=winsandbox.WORDS["ready"], hint="", setup_possible=False, bypass={"available": False, "on": False})
+    ready = view(state="ready", builder_note=winsandbox.builder_note("ready"), reason=winsandbox.WORDS["ready"], hint="", setup_possible=False, bypass={"available": False, "on": False})
     assert ci.view_problems(ready, state="ready", setup_possible=False, reason=winsandbox.WORDS["ready"], bypass=(False, False)) == []
     assert any("bypass" in x for x in ci.view_problems(view(bypass={"available": True, "on": True}), **NEEDS, bypass=(False, False))), "a switch still on once ready is a problem"
 
@@ -537,6 +547,7 @@ def fake_srt(monkeypatch, tmp_path):
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setattr(check.os.path, "expanduser", lambda p: str(home) if p == "~" else p)
+    monkeypatch.setattr(check, "engine_paths", lambda: dict(ENGINE))      # the engine's own launches take the bundled srt, never this stand-in
     return home
 
 
@@ -564,3 +575,29 @@ def test_with_assert_the_check_exits_1_and_says_in_one_line_each_what_a_machine_
     assert len(lines) == len(out["problems"]) and all(" was " in x and ", must be " in x for x in lines)
     fields = {x.split(":", 1)[0] for x in out["problems"]}
     assert {"program.user", "program.write_outside", "program.read_canary", "outside_file_written", "program.env.USERPROFILE"} <= fields
+
+
+def test_a_request_can_be_made_by_a_program_of_another_user(tmp_path):
+    """Step 5b asks the standard user's server as that user, whose programs alone the app answers (D768)."""
+    import http.server
+    import shlex
+    import threading
+
+    class Server(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.send_response(202)
+            self.end_headers()
+            self.wfile.write(json.dumps({"path": self.path, "token": self.headers.get(ci.TOKEN_HEADER)}).encode())
+
+        def log_message(self, *a):
+            pass
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Server)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        asked = ci.HttpAs(f"http://127.0.0.1:{server.server_port}", "t0ken", tmp_path, lambda body: ci.main([x.strip('"') for x in shlex.split(body, posix=False)[2:]]))
+        assert asked.call("POST", "/x", token=True) == (202, {"path": "/x", "token": "t0ken"}) and not (tmp_path / "ask.json").exists()
+    finally:
+        server.shutdown()
+    server.server_close()
+    with pytest.raises(ci.urllib.error.URLError):
+        asked.call("GET", "/x", timeout=5)

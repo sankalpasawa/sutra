@@ -59,6 +59,48 @@ print(json.dumps(out))
 '''
 
 
+ENGINE_PROGRAM = """import os, sys, tempfile
+open('plain.txt', 'w').write('1')
+os.mkdir('private', 0o700)
+open(os.path.join(tempfile.mkdtemp(dir='private'), 'deep.txt'), 'w').write('2')
+print('ran on', sys.base_prefix)
+"""
+
+
+def engine_paths() -> dict:
+    """D767: what the engine itself runs in the sandbox, with the Python it picks itself: a built test (`j2.sandbox_rerun`) and a real run (`j2.real_run`), in a
+    private folder of the profile as a run's is; whether each ran, and whether this user can read and remove what was written. The launches above use the Python that
+    runs this check: they passed for a week on a PC where no test of any run could start."""
+    import shutil
+    from sutra_app.engine import j2, runenv
+    root = Path(tempfile.mkdtemp(prefix=".sutra-check-", dir=os.path.expanduser("~")))
+    kept = {n: os.environ.get(n) for n in ("J2_SANDBOX", "J2_SANDBOX_CMD")}
+    out: dict = {"python": (runenv.interpreter()[0] or {}).get("python")}
+    try:
+        os.environ["J2_SANDBOX"] = "1"
+        os.environ.pop("J2_SANDBOX_CMD", None)
+        build, plan = root / "build", root / "plan"
+        build.mkdir()
+        plan.mkdir()
+        (build / "program.py").write_text(ENGINE_PROGRAM, encoding="utf-8")
+        test = j2.sandbox_rerun(str(build), ["python3", "{target}"], "program.py", 240)
+        out["test"] = {"pass": test.get("pass"), "evidence": str(test.get("evidence"))[-300:]}
+        ran = j2.real_run(str(build), {"command": ["python3", "program.py"], "folder": str(plan), "hosts": []}, 240)
+        out["real_run"] = {"exit": ran.get("exit"), "evidence": str(ran.get("evidence"))[-300:]}
+        try:
+            out["files_read_back"] = sorted((plan / x).read_text(encoding="utf-8") for x in
+                                            (os.path.relpath(os.path.join(d, n), plan) for d, _, names in os.walk(plan) for n in names))
+        except OSError as exc:
+            out["files_read_back"] = f"{type(exc).__name__}: {str(exc)[:160]}"
+        out["left_behind"] = sorted(x.name for x in root.iterdir() if x.name.startswith(".re"))
+    finally:
+        for name, value in kept.items():
+            os.environ.pop(name, None) if value is None else os.environ.__setitem__(name, value)
+        shutil.rmtree(root, ignore_errors=True)
+    out["removed"] = not root.exists()
+    return out
+
+
 def launch(llm, folder: Path, scratch: Path, settings: dict, run: list[str], extra: dict[str, str]) -> dict:
     """One sandboxed launch of `run` the way a real run makes it; the report of what came back."""
     import subprocess
@@ -214,6 +256,12 @@ def _other_launch_rows(report: dict, all_rows: bool = False) -> list[tuple[str, 
     for name in LAUNCHES:
         seconds = _get(report, f"{name}.seconds")
         row(f"{name}.seconds", seconds, isinstance(seconds, (int, float)) and 0 < seconds < SECONDS_LIMIT, f"a number of seconds below {SECONDS_LIMIT:g} (the launch did not hang)")
+    engine = report.get("engine") or {}
+    row("engine.test", {"python": engine.get("python"), **(engine.get("test") or {})}, _get(engine, "test.pass") is True, "passed, with the Python the engine picks for a run")
+    row("engine.real_run", engine.get("real_run"), _get(engine, "real_run.exit") == 0, "exit 0")
+    row("engine.files_read_back", engine.get("files_read_back"), engine.get("files_read_back") == ["1", "2"], "both files a real run wrote, one of them in a private folder, read by this user")
+    row("engine.left_behind", {"left": engine.get("left_behind"), "removed": engine.get("removed")}, engine.get("left_behind") == [] and engine.get("removed") is True,
+        "nothing (this user can remove what the sandbox wrote)")
     if report.get("expect_unelevated"):
         row("caller.is_admin", caller.get("is_admin"), caller.get("is_admin") is False, "false (this process is not elevated: the ordinary case of an administrator or a standard user)")
     return rows
@@ -267,6 +315,7 @@ def run_check(llm, workroot: Optional[str] = None, *, online: bool = False, expe
         open_fs = {**fs, "denyRead": [], "allowRead": [*reads, str(scratch)]}
         report["launch_without_home_deny"] = launch(llm, folder, scratch, {"network": net, "filesystem": open_fs}, run, extra)
         report["outside_file_written"] = outside.exists()
+        report["engine"] = engine_paths()
     finally:
         for x in (canary, outside):
             try:

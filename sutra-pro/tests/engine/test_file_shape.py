@@ -26,6 +26,19 @@ def test_urls_not_fetched_fail_and_unknown_fetches_could_not_run():
     assert fs.check(rule, "markdown", W1, None)["pass"] is None
     assert fs.check({**rule, "opened_this_run": False, "domains": ["example.com"]}, "markdown", W1, None)["pass"] is False
 
+def test_a_url_in_code_is_a_name_not_a_page():
+    # D780: an OAuth scope or endpoint written in code need not be opened; the same URL in prose must be.
+    rule = {"rule": "urls", "opened_this_run": True}
+    seen = {"https://developers.google.com/gmail/api"}
+    text = ("Source: https://developers.google.com/gmail/api\n\nScope `https://www.googleapis.com/auth/gmail.readonly`.\n\n"
+            "```\nGET https://slack.com/api/users.lookupByEmail\n```\n")
+    assert fs.check(rule, "markdown", text, seen)["pass"] is True
+    bare = fs.check(rule, "markdown", text + "\nAlso https://www.googleapis.com/auth/gmail.readonly\n", seen)
+    assert bare["pass"] is False and "goes in `code`" in bare["evidence"]
+    # one stray backtick never hides the rest of the text
+    stray = fs.check(rule, "markdown", "a ` b https://x.example/p\nnext line `\n", set())
+    assert stray["pass"] is False
+
 def test_heading_patterns():
     assert fs.heading_matches("R-1: *", "R-1: How Gmail, Slack and Windows Task Scheduler support Pulse")
     assert fs.heading_matches("Findings", "Findings (8)") and not fs.heading_matches("Findings", "Old findings")
@@ -65,6 +78,15 @@ def test_python_defines_and_imports_none():
     assert fs.check({"rule": "defines", "names": ["A", "run"]}, "python", src)["pass"] is True
     r = fs.check({"rule": "imports_none", "modules": ["requests", "subprocess"]}, "python", src)
     assert r["pass"] is False and "requests" in r["evidence"]
+
+def test_defines_counts_top_level_assignments():
+    # D780: a module constant is a defined name, in every assignment form; nested and attribute bindings are not.
+    src = ("TAGS = [\n    'a',\n    'b',\n]\nCAP: int = 10\nA, (B, *C) = 1, (2, 3)\nx = object()\nx.attr = 1\n"
+           "def f():\n    LOCAL = 1\n")
+    assert fs.check({"rule": "defines", "names": ["TAGS", "CAP", "A", "B", "C", "f"]}, "python", src)["pass"] is True
+    for name in ("LOCAL", "attr"):
+        r = fs.check({"rule": "defines", "names": [name]}, "python", src)
+        assert r["pass"] is False and r["evidence"] == "not defined: " + name
 
 def test_bad_files_fail_with_evidence(tmp_path):
     (tmp_path / "a.py").write_text("def (:\n", encoding="utf-8")
@@ -142,3 +164,28 @@ def test_m4_json_fields_any_name_and_strict_types():
     assert r["pass"] is False and all(k in r["evidence"] for k in ("model_config", "schema", "n:", "on:")) and r["actual"] == 4
     r = fs.check({"rule": "fields", "fields": [{"name": "k", "enum": [1, 2]}]}, "json", '{"k": true}')
     assert r["pass"] is False and "k:" in r["evidence"]
+
+
+# ---- the format binary (D771) -------------------------------------------------------------------------------------------------------------
+
+def test_a_file_that_is_no_text_is_checked_by_how_it_starts_and_its_size(tmp_path):
+    from sutra_app.engine import file_shape, wf_template
+    (tmp_path / "a.woff2").write_bytes(b"wOF2" + b"\xff\xfe" * 60)
+
+    def go(**rule):
+        rule = {"from": "goal", **rule}
+        assert wf_template.rule_faults(rule, "binary") == []
+        return file_shape.run({"target": "a.woff2", "format": "binary", "rule": rule}, str(tmp_path))["pass"]
+    assert go(rule="signature", text="wOF2") is True and go(rule="signature", hex="774f4632") is True and go(rule="signature", hex="89504e47") is False
+    assert go(rule="min_bytes", min=100) is True and go(rule="min_bytes", min=1000) is False
+    as_text = file_shape.run({"target": "a.woff2", "format": "text", "rule": {"rule": "contains_all", "values": ["wOF2"]}}, str(tmp_path))
+    assert as_text["pass"] is False and "format binary" in as_text["evidence"], "the failure says which format it needs"
+
+
+def test_a_binary_rule_that_could_never_run_is_a_fault():
+    from sutra_app.engine import wf_template
+    bad = [{"rule": "contains_all", "values": ["x"]}, {"rule": "signature"}, {"rule": "signature", "text": "a", "hex": "61"}, {"rule": "signature", "hex": "xyz"},
+           {"rule": "signature", "text": "\u00e9"}, {"rule": "min_bytes"}]
+    assert all(wf_template.rule_faults({"from": "goal", **r}, "binary") for r in bad)
+    assert wf_template.rule_faults({"rule": "signature", "text": "x", "from": "goal"}, "text"), "only for the format binary"
+    assert "wOF2" in wf_template.describe({"rule": "signature", "text": "wOF2"}) and "100" in wf_template.describe({"rule": "min_bytes", "min": 100})

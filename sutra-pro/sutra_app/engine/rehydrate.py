@@ -50,7 +50,8 @@ __all__ = ["RehydrateRefused", "check_source", "rehydrate", "continuing_line", "
 HOST_FILES = ("task.json", "settings.json", "snapshot.json", "live.json", "events.jsonl", "trace.jsonl", "inbox.jsonl",
               "choices.json", "node_context.json",           # the server's notes to a run's agents (D131, D132): plumbing, never a follow-up's seed
               "deliverable.json",                             # what the host recorded at the end of a run for the team's chat (D135)
-              "agent_live.json")                              # the live view of an agent's call (D133); also kept out of a builder's writes (P21, D245)
+              "agent_live.json",                              # the live view of an agent's call (D133); also kept out of a builder's writes (P21, D245)
+              "run.stdout.log", "run.stderr.log")             # D780: the engine process's own output, written whenever the engine prints (a warning mid-build too)
 RUN_TREES = ("site", "artifacts", "workflow_templates", "workflow_skills")      # P152 (D628): a workflow template is kept on disk only; P195 (D679): so is what a builder was given of its skills
 RESTORED = ("chat", "goal", "stamped", "workflows", "conflicts", "audits", "sections", "style", "sites", "request", "calls",
             "cycle", "spent", "budget", "receipts", "decisions", "done", "status", "outcome")
@@ -302,6 +303,20 @@ def restore_documents(run, src_dir) -> None:
         run.run_documents = docs
 
 
+def folder_version(run, summary=None) -> None:
+    """D776: the versions of a folder output (an app, a tool). Only a page's and a document's versions are files in `site/`; a folder's are the folder itself, so a continued
+    run had every file and version 0: code's checks read an empty page, nothing could pass, and the finished work was built again. The last version is the folder as it is now;
+    of the earlier ones only their number is known, so they read the same. `summary` None: the folder changed since (the owner's own edits), the number stays."""
+    if not run.out or run.out.get("output") != "folder":
+        return
+    count = len(run.sites)
+    if summary is not None and not count:
+        done = [w.get("version") for w in run.workflows if isinstance(w, dict) and w.get("status") == "done"]
+        count = max([n for n in (*done, summary.get("site_versions")) if isinstance(n, int) and not isinstance(n, bool)], default=0)
+    if count and (text := run._out_text()):
+        run.sites = [text] * count
+
+
 def rehydrate(run, src_dir, *, resume=False) -> dict:
     """Continue the finished run in `src_dir` inside `run`, a fresh `J2Run` whose folder is the new run's. See the module
     docstring. Returns {"source", "files", "messages", "workflows", "sites", "realization"}; raises `RehydrateRefused`
@@ -335,5 +350,6 @@ def rehydrate(run, src_dir, *, resume=False) -> dict:
     if run.out is None:                     # a single stage: the run is the earlier run's type (nothing is chosen for it: there is no default type)
         j2, _ = _types()
         run._apply_output(j2.saved_output(str(src)))
+    folder_version(run, summary)      # D776
     return {"source": Path(src_dir).name, "files": len(rec["files"]), "messages": len(run.chat),
             "workflows": len(run.past_workflows) + len(run.workflows), "sites": len(run.sites), "realization": rec["realization"] is not None}

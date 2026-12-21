@@ -1293,6 +1293,22 @@ def run_progress(argv, cwd, timeout, env, progress=None, every=300):
     return box["p"]
 
 
+def not_built(names, out_dir):
+    """P267 (D778): the imported names (runenv.missing_imports; None: it could not look) that are no module of the build itself: a folder or a
+    .py file at its top. A script in a package's folder (`pkg/__main__.py`) names its own package, which nobody can install from PyPI;
+    whether the script finds it is seen when it runs."""
+    return names if names is None else [x for x in names if not (os.path.isdir(os.path.join(out_dir, x)) or os.path.isfile(os.path.join(out_dir, x + ".py")))]
+
+
+def built_module(command, out_dir):
+    """P266 (D777): whether a command starts a module the build holds (`python3 -m pulse run`: a folder pulse or a file pulse.py in it). A
+    script is started by its path; a module is looked for by name, so its run needs the built folder on Python's path."""
+    if not (len(command) > 2 and command[1] == "-m" and j2_runenv.is_python(command[0])):
+        return False
+    top = os.path.join(out_dir, str(command[2]).split(".", 1)[0])
+    return os.path.isdir(top) or os.path.isfile(top + ".py")
+
+
 def real_run(out_dir, rr, timeout, capture=None, guard=None, progress=None):      # P49 (D464): capture, a dict, is given all it printed (stdout, stderr); P80 (D502): guard, a dry run's
     """Run a planned real run once, in the plan's folder (its working directory; P48, D463, D466: every argument
     that names a built file, but for the outputs its expect names, is that file's absolute path), within the builder's time limit. With J2_SANDBOX=1 inside the
@@ -1359,6 +1375,8 @@ def real_run(out_dir, rr, timeout, capture=None, guard=None, progress=None):    
             extra = {**extra, "TMPDIR": tmp}
         if guard:      # P80 (D502): the guard loads before the program and refuses every write call of the list
             extra = {**extra, "PYTHONPATH": guard["dir"], "SUTRA_DRY_RUN_WRITES": guard["writes"], "SUTRA_DRY_RUN_BLOCKED": guard["log"]}
+        if built_module(rr["command"], out_dir):      # P266 (D777): after the guard's folder, which must load first
+            extra = {**extra, "PYTHONPATH": os.pathsep.join(x for x in (extra.get("PYTHONPATH"), out_dir) if x)}
         if cmd:      # P96 (D571): llm's launch: under srt the names reach the script, never srt (`env NAME=value` in the -c string, on Windows a sidecar)
             launch = llm.sandbox_launch(cmd, conf, argv0, extra, cwd=folder, scratch=os.path.dirname(out_dir))
             sidecars += launch.cleanup
@@ -1384,6 +1402,8 @@ def real_run(out_dir, rr, timeout, capture=None, guard=None, progress=None):    
     except OSError as e:      # P48 (D463): a folder it cannot start in (no permission) is not run, as a missing one
         return {"ran": False, "exit": None, "sha256": shas, "evidence": f"not run: {e.strerror or e} for {folder}"}
     except subprocess.TimeoutExpired as e:
+        if cmd:      # P259 (D767): stopped, it handed nothing back
+            llm.take_back([folder] + ([tmp] if tmp else []), os.path.dirname(out_dir))
         if capture is not None:      # P49 (D464): what it had printed when it was stopped
             capture.update(stdout=j2_runout.text_of(e.stdout), stderr=j2_runout.text_of(e.stderr))
         return {"ran": True, "exit": None, "sha256": shas, "seconds": round(time.time() - t0, 2),
@@ -1472,6 +1492,34 @@ SCRIPT_NET_RULE += (" It reaches the internet through the proxy settings in its 
                     "real run reaches its hosts only through them.")
 
 
+def names_file(calls, cwd, name):
+    """P264 (D773): whether a tool call names `name`, a file the app keeps in the run folder. The name counts as a whole:
+    `source_snapshot.json` does not name `snapshot.json`. A file tool's own path is exact, so one inside `cwd`, the call's folder, is not the
+    app's. In a command any mention counts: code can't tell what folder it stands in by then."""
+    whole, own = re.compile(r"(?<![\w.-])" + re.escape(name) + r"(?![\w-]|\.\w)"), os.path.realpath(cwd)
+    def texts(x, key=""):
+        if isinstance(x, str):
+            if not (key in ("file_path", "notebook_path") and os.path.realpath(os.path.join(own, x)).startswith(own + os.sep)):
+                yield x
+        elif isinstance(x, dict):
+            for k, y in x.items():
+                yield from texts(y, k)
+        elif isinstance(x, list):
+            for y in x:
+                yield from texts(y)
+    return any(whole.search(t) for c in calls or [] if isinstance(c, dict) for t in texts(c.get("input")))
+
+
+def host_wrote(run, name):
+    """P264 (D773): whether the file holds, byte for byte, what the app itself wrote there in this run (`run.host_sums`, which the app fills
+    before each write). Then the change is the app's, whatever a call said."""
+    try:
+        with open(os.path.join(run.dir, name), "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest() in getattr(run, "host_sums", {}).get(name, ())
+    except OSError:
+        return False
+
+
 def _tree_diff(before, after):
     """{created, deleted, changed}: relative paths, from two _tree() snapshots."""
     return {"created": sorted(set(after) - set(before)), "deleted": sorted(set(before) - set(after)),
@@ -1498,7 +1546,7 @@ def sandbox_rerun(folder, runner, target, timeout):
     if env_missing(env):      # never with another python
         # P159 (D636): unless every import of the test resolves in the form's own python: it needs none of the packages
         # ponytail: the test file's top-level imports only; a built module it imports that needs a package fails the test with ModuleNotFoundError
-        if not j2_runenv.is_python(argv[0]) or j2_runenv.missing_imports(argv[0], path) != []:
+        if not j2_runenv.is_python(argv[0]) or not_built(j2_runenv.missing_imports(argv[0], path), folder) != []:      # P267 (D778)
             return {"pass": None, "exit": None, "sha256": sha, "not_run": "env_not_installed",      # P59 (D477): a result that did not run names its cause
                     "evidence": "the test was not rerun: " + env_missing(env)}
         env = None      # P159 (D636): run as written, with the form's python
@@ -1533,6 +1581,8 @@ def sandbox_rerun(folder, runner, target, timeout):
         return {"pass": p.returncode == 0, "exit": p.returncode, "sha256": sha, "seconds": round(time.time() - t0, 2),
                 "output": out, "evidence": f"{shlex.join(argv)} exited {p.returncode} {where} ({last[:160]})"}
     except subprocess.TimeoutExpired:
+        if cmd:      # P259 (D767): stopped, it handed nothing back, and the copy could not be removed
+            llm.take_back([copy, tmp], parent)
         return {"pass": False, "exit": None, "sha256": sha, "evidence": f"{shlex.join(argv)} ran past {timeout:g}s "
                                                                          + ("in the sandbox" if cmd else "without a sandbox")
                                                                          + " and was stopped"}
@@ -2375,6 +2425,13 @@ class PageScan(html.parser.HTMLParser):
                 or (kind != "#" and name in a.get("class", "").split())]
 
 
+def named_element(target):
+    """P265 (D775): the selector of the elements whose id or class is the bare name `target` ("" when it is written as a selector: with
+    a mark, a space, an attribute). A plan names "one id or class", and PageScan.matching reads a bare name so; to a browser it is a tag."""
+    t = str(target or "").strip()
+    return f"#{t}, .{t}" if re.fullmatch(r"-?[A-Za-z_][\w-]*", t) else ""
+
+
 def with_base(page, folder):
     """The page with a <base> naming its folder, so a page checked from a temporary file finds its relative files."""
     tag = f'<base href="file://{os.path.realpath(folder)}/">'
@@ -2424,13 +2481,17 @@ def run_check(c, site_dir, page, doc=False):
             n, where = len(scan.matching(target)), ""
             if n < as_int(expect, -1) and re.search(r"<script\b", page or "", re.I):
                 # elements the page's script builds count 0 in the static HTML: counted again once it has run
-                got = j2_check.rendered_count(live, str(target))
+                got = j2_check.rendered_count(live, named_element(target) or str(target))      # P265 (D775)
+                if got == 0 and named_element(target):      # no such id or class: then the name of a tag
+                    got = j2_check.rendered_count(live, str(target))
                 if got is not None:
                     n, where = got, " in the rendered page"
             return {"actual": n, "pass": n == as_int(expect, -1),
                     "evidence": f"{n} element(s) match {target!r}{where}, expected {expect}"}
         if t == "tap-targets":
             r, want = j2_check.tap_targets(live, str(target), as_int(expect, j2_check.TAP_MIN)), as_int(expect, j2_check.TAP_MIN)
+            if r.get("available") and not r["roots"] and (named := named_element(target)):      # P265 (D775)
+                r = j2_check.tap_targets(live, named, want)
             if not r.get("available"):      # no browser: the check didn't run, which says nothing about the build
                 return {"actual": None, "pass": None, "evidence": f"could not run: {r.get('note')}"}
             ok = r["roots"] > 0 and r["checked"] > 0 and not r["small_count"]
@@ -3266,7 +3327,13 @@ def shorts(texts, n=12):
 
 
 PRODUCT_FILES_MAX = 300      # P93 (D562): a folder with a browser download in it lists this many, then says how many more
-PRODUCT_FILES_SKIP = ("node_modules", "__pycache__", "venv", "env")      # and every hidden folder (.venv, .cache)
+PRODUCT_FILES_SKIP = ("node_modules", "__pycache__")      # and every hidden folder (.venv, .cache), and a virtual environment (installed_folder)
+
+
+def installed_folder(parent, name):
+    """P263 (D772): whether this folder of the product holds what a tool put there (a package manager, Python), not the team's own work. A virtual environment is
+    known by the file Python writes into each, not by its name: a product may have a folder of its own called env."""
+    return name in PRODUCT_FILES_SKIP or os.path.isfile(os.path.join(parent, name, "pyvenv.cfg"))
 
 
 def product_files(folder, limit=PRODUCT_FILES_MAX):
@@ -3274,7 +3341,7 @@ def product_files(folder, limit=PRODUCT_FILES_MAX):
     never a file's text. Hidden files and folders, node_modules, __pycache__ and virtual environments are skipped."""
     rows = []
     for d, sub, fs in os.walk(folder or ""):
-        sub[:] = sorted(x for x in sub if not x.startswith(".") and x not in PRODUCT_FILES_SKIP)
+        sub[:] = sorted(x for x in sub if not x.startswith(".") and not installed_folder(d, x))      # P263 (D772)
         for f in sorted(x for x in fs if not x.startswith(".")):
             try:
                 n = os.path.getsize(os.path.join(d, f))
@@ -3311,6 +3378,15 @@ AFTER_REAL_RUN_RULE = ('\nAFTER THE REAL RUN: a workflow that needs what a real 
                        'the planned real runs have run, and gives its builder their receipts (the folder, the files they created and '
                        'changed); until then its items wait with the real run. A workflow that can be built without the real '
                        'output does not say it.')      # P153 (D630)
+
+
+TEMPLATE_ROW_RULE = ('\nTEMPLATE CHECKS: code adds the plan\'s template of a workflow to its checks by the workflow\'s name, also when you '
+                     'propose it again or replace it; they are the file-shape checks with a "tpl" label. When your row tells the builder '
+                     'something those checks contradict (another file name, another exact text), correct them in the row: put every file-shape '
+                     'check of that file in verification, {"text", "type": "file-shape", "target": the file, "format", "rule": the whole rule '
+                     'with its "from"}, changed where the decision changed and copied where it did not. They then are the checks of that file. '
+                     'Each "from" must still have a rule: a correction never drops one. The exact text a file must hold belongs in a file-shape '
+                     'check, not in facts-present.')      # P261 (D770)
 
 
 SHELL_NAMES = ("sh", "bash", "zsh", "dash")      # P156 (D633)
@@ -5000,6 +5076,8 @@ class J2Run:
             self.ATOM_RULES += AFTER_REAL_RUN_RULE
         if llm.tools_on() and self.out.get("tools") and self.out.get("test_runner"):      # P156 (D633): where a real run can be planned
             self.ATOM_RULES += REAL_RUN_FORM_RULE
+        if wf_template.on():      # P261 (D770): how a row corrects the checks its template gives it
+            self.ATOM_RULES += TEMPLATE_ROW_RULE
 
     def _begin_cycle(self, advance=True):
         if advance:
@@ -6084,8 +6162,7 @@ class J2Run:
         from sutra_app.oslayer import temp_target
         from .rehydrate import HOST_FILES
         m = llm.LAST_META
-        said = json.dumps([c.get("input") for c in m.get("tool_calls") or [] if isinstance(c, dict)], ensure_ascii=False)
-        host = lambda k: (lambda t: t in HOST_FILES and t not in said and os.path.join(self.dir, t) not in said)(temp_target(k) or k)
+        host = lambda k: (lambda t: t in HOST_FILES and (host_wrote(self, t) or not names_file(m.get("tool_calls"), tools["cwd"], t)))(temp_target(k) or k)      # P264 (D773)
         outside = list(view["outside"]) if view else sorted(k for k in set(before) | set(after)
                          if not mine(k) and before.get(k) != after.get(k) and os.path.normpath(k) not in self.wrote and not host(k))
         held = [k for k in after if mine(k)]
@@ -7843,7 +7920,7 @@ class J2Run:
         if why:
             return self._real_run_back(w, why)
         script = j2_runenv.script_of(rr["command"], self._out_dir()) if j2_runenv.is_python(rr["command"][0]) else None
-        missing = (j2_runenv.missing_imports(run_command(rr["command"], env)[0], script) if script else None) or []
+        missing = (not_built(j2_runenv.missing_imports(run_command(rr["command"], env)[0], script), self._out_dir()) if script else None) or []      # P267 (D778)
         if missing:
             return self._real_run_back(
                 w, f"{os.path.basename(script)} imports {and_list(missing)}, not installed in the Python that runs it: "
@@ -12393,6 +12470,7 @@ class J2Run:
             for e in t.get("files") if isinstance(t.get("files"), list) else []:
                 k = self._tpl_key(e.get("path"), fw) if isinstance(e, dict) else None
                 files.append(e if k is None else {**e, "path": need.get(k) or wf_template.norm_path(e["path"], "" if fw else self._out_rel())})
+            files, taken = self._row_shapes(wf, fw, outs, t, files, src, done_when)      # P261 (D770): the row's own file-shape checks, when it corrects the plan's
             faults = wf_template.lint({**t, "files": files}, src, done_when)
             if faults:
                 warn(faults[0])
@@ -12407,7 +12485,7 @@ class J2Run:
                     warn("none of its files is one of its outputs")
             if own and named:      # found through the planned name (a fix, a revision): a templated path keeps its newest record
                 took = {self._tpl_key(p, fw) for p in recs}
-                own = [e for e in own if self._tpl_key(e["path"], fw) not in took]
+                own = [e for e in own if self._tpl_key(e["path"], fw) not in took - taken]      # P261 (D770)
         label = f"{wid} template v1"
         checks = wf_template.compile_checks({**t, "files": own}, label) if own else []
         have = {self._tpl_key(e["path"], fw) for e in own}
@@ -12430,6 +12508,46 @@ class J2Run:
                 wf["how"]["template"] = label
         elif checks and isinstance(wf.get("how"), dict):      # checked only against another workflow's template (a fix, a revision)
             wf["how"]["template"] = checks[0]["tpl"]
+
+    def _row_shapes(self, wf, fw, outs, t, files, src, done_when):
+        """P261 (D770): (the template's files, the keys of the files the row corrects). The plan's template is found by the workflow's name, so
+        a workflow that replaced another got the checks of the first plan again, also when its own steps said otherwise (a file name Identity had ruled on), and
+        nobody could change them: a right build failed. A row that carries file-shape checks of its own for a templated file gives that file's rules: they
+        take the place of the plan's and leave the atom, where the template's checks are put afterwards. A correction changes what a rule asks and never drops
+        one: for each rule of the plan there is one of the same kind for the same field, or, when the file turns out to be no text (the format binary), a signature
+        for that field; and the same lint holds it. One that does not changes nothing, with a warning that says why."""
+        mine = {}
+        for a in wf.get("atoms") or []:
+            for c in (a.get("verification") or []) if isinstance(a, dict) else []:
+                if isinstance(c, dict) and c.get("type") == "file-shape" and isinstance(c.get("target"), str):
+                    mine.setdefault(self._tpl_key(c["target"], fw), []).append(c)
+        keys = {self._tpl_key(e["path"], fw) for e in files if isinstance(e, dict) and isinstance(e.get("path"), str)} & set(mine) & set(outs)
+        if not keys:
+            return files, set()
+        new = [{**e, "format": mine[k][0].get("format"), "rules": [c.get("rule") for c in mine[k]]}
+               if isinstance(e, dict) and (k := self._tpl_key(e.get("path"), fw)) in keys else e for e in files]
+        faults = []
+        for old, e in zip(files, new):
+            if e is old:
+                continue
+            if len({c.get("format") for c in mine[self._tpl_key(e.get("path"), fw)]}) > 1:
+                faults.append(f"{e['path']} has checks of more than one format")
+            left = [(r.get("rule"), str(r.get("from"))) for r in e["rules"] if isinstance(r, dict)]
+            for r in old.get("rules") or []:
+                want = ("signature" if e["format"] == "binary" != old.get("format") else r.get("rule"), str(r.get("from")))
+                if want not in left:
+                    faults.append(f"{e['path']} has no rule {want[0]} for {want[1]} any more")
+                elif want[0] == r.get("rule"):
+                    left.remove(want)
+        faults = faults or wf_template.lint({**t, "files": new}, src, done_when)
+        if faults:
+            self.post("system", f"Warning: {wf['id']}'s own file-shape checks don't replace its template's: {faults[0]}", warning=True)
+            return files, set()
+        gone = {id(c) for k in keys for c in mine[k]}
+        for a in wf["atoms"]:
+            if isinstance(a, dict) and isinstance(a.get("verification"), list):
+                a["verification"] = [c for c in a["verification"] if id(c) not in gone]
+        return new, keys
 
     def _brief_template(self, w):
         """P152 (D628): what a builder's brief carries of its templates, rebuilt from its own file-shape checks so the brief and
@@ -14307,7 +14425,8 @@ class J2Run:
         folder = os.path.relpath(cwd, self.dir)
         said = json.dumps([c.get("input") for r in results.values() for c in r["meta"].get("tool_calls") or [] if isinstance(c, dict)],
                           ensure_ascii=False)
-        host = lambda k: (lambda t: t in HOST_FILES and t not in said and os.path.join(self.dir, t) not in said)(temp_target(k) or k)
+        done = [c for r in results.values() for c in r["meta"].get("tool_calls") or []]
+        host = lambda k: (lambda t: t in HOST_FILES and (host_wrote(self, t) or not names_file(done, cwd, t)))(temp_target(k) or k)      # P264 (D773)
         own = lambda k: os.path.normpath(k) in getattr(self, "own_writes", set()) and k not in said      # P239 (D742, R-93): J2's, as _tool_record's self.wrote
         changed = sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k) and not host(k) and not own(k))
         mem = [{"id": m["id"], "writes": self._wave_outputs(m["w"]),      # every member's outputs stay claimed until the wave ends
@@ -14943,10 +15062,16 @@ class J2Run:
     def _out_files(self):
         """P58 (D476): [(path, block, is_text)] for every file of the output folder, in the order and by the rules
         _out_text had: folders that start with a dot are skipped, folders and files are walked in sorted order. A block
-        is the file's "--- path ---" line and its text, or one line ending "(not text)" for a file that is not UTF-8."""
+        is the file's "--- path ---" line and its text, or one line ending "(not text)" for a file that is not UTF-8.
+        P263 (D772): a folder of installed packages (installed_folder) is one line that names it; nothing in it is read, as
+        everywhere else the product's files are listed."""
         d, out = self._out_dir(), []
         for root, dirs, files in os.walk(d):
             dirs[:] = sorted(x for x in dirs if not x.startswith("."))
+            for x in [x for x in dirs if installed_folder(root, x)]:      # P263 (D772)
+                p = os.path.relpath(os.path.join(root, x), d)
+                out.append((p, f"--- {p} --- (a folder of installed packages, not the team's own work: not shown)", False))
+                dirs.remove(x)
             for name in sorted(files):
                 p = os.path.join(root, name)
                 try:
@@ -15328,6 +15453,9 @@ class J2Run:
                 if isinstance(r, dict) and r.get("blocked") is True:      # P107 (D594): the builder says a retry can't help; only the boolean counts
                     if attempt >= MAX_CHECK_ATTEMPTS or w["calls_used"] >= max_calls + attempt:      # P155 (D632): its last attempt
                         break
+                    if bad := j2_runenv.bad_lines(j2_runenv.plan(cwd)) or self._env_install(w, cwd):      # P260 (D769): its packages first, as for any other attempt
+                        evidence = f"- you answered blocked ({str(r.get('blocked_reason') or 'no reason').strip()[:300]}); attempts are left.\n{bad}"
+                        continue
                     text = self._out_text()      # P155 (D632): a failed attempt while attempts are left: its checks are run and sent back
                     self._publish_out(text)
                     built = True
@@ -15503,6 +15631,14 @@ class J2Run:
         for w in self.workflows:
             if w.get("status") == "done" or (w.get("status") == "failed" and (w.get("failure") or [None])[0] == "real_run_setup"):
                 out.update({t: {**s, "wid": w["id"]} for t, s in (w.get("item_status") or {}).items()})
+        # P268 (D779): a builder's "not built" speaks of the version it left. When the latest audit read a later one and passed the item (its
+        # "pass" holds only when code's own check passed too, _item_check_gate), another workflow built it since. Blocked waits for a fact: it stays
+        last = self.audits[-1] if self.audits else {}
+        passed = {r.get("criterion") for r in last.get("results") or [] if r.get("pass") is True}
+        left = {w["id"]: as_int(w.get("version")) for w in self.workflows if w.get("version")}
+        for t, s in out.items():
+            if s.get("status") == "not_built" and t in passed and 0 < left.get(s["wid"], 0) < as_int(last.get("version")):
+                out[t] = {**s, "status": "built", "reason": ""}
         return out
 
     def _open_items(self, skip=()):

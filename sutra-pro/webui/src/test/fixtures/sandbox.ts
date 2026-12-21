@@ -19,7 +19,9 @@ export const SETUP_HINT =
   'Open Settings > Engine and press Set up the sandbox, or turn on Run without the sandbox there for a PC that uses made-up data'
 export const CHECK_HINT =
   'Open Settings > Engine and press Check again, or turn on Run without the sandbox there for a PC that uses made-up data'
-export const BUILDER_NOTE = 'Builder commands on this PC are not fenced.'
+/** D768: what the server says of builders' commands when the sandbox is ready, and when it is not. */
+export const BUILDER_NOTE = 'Builders run their commands in the sandbox too.'
+export const BUILDER_NOTE_NOT_READY = 'Builders run no commands on this PC while the sandbox is not ready.'
 const NO_SWITCH = { available: false, on: false }
 const SWITCH = { available: true, on: false }
 
@@ -37,7 +39,7 @@ export const SANDBOX_MAC: SandboxWire = {
   bypass: NO_SWITCH,
 }
 
-const WINDOWS = { schema: 'engine-sandbox/1', platform: 'win32', setup: IDLE, prompt: 'ask', builder_note: BUILDER_NOTE }
+const WINDOWS = { schema: 'engine-sandbox/1', platform: 'win32', setup: IDLE, prompt: 'ask', builder_note: BUILDER_NOTE_NOT_READY }
 
 export const SANDBOX_WIN_NEEDS_SETUP: SandboxWire = {
   ...WINDOWS,
@@ -47,7 +49,7 @@ export const SANDBOX_WIN_NEEDS_SETUP: SandboxWire = {
   setup_possible: true,
   bypass: SWITCH,
 }
-export const SANDBOX_WIN_READY: SandboxWire = { ...WINDOWS, state: 'ready', reason: 'The sandbox is ready on this PC.', hint: '', setup_possible: false, bypass: NO_SWITCH }
+export const SANDBOX_WIN_READY: SandboxWire = { ...WINDOWS, builder_note: BUILDER_NOTE, state: 'ready', reason: 'The sandbox is ready on this PC.', hint: '', setup_possible: false, bypass: NO_SWITCH }
 export const SANDBOX_WIN_OFF: SandboxWire = {
   ...WINDOWS,
   state: 'off',

@@ -614,6 +614,8 @@ class Host:
         self.trace("seed.folder", {"folder": str(grant), "edited": edited[:50], "count": len(edited)})
         if not edited:
             return []
+        from .. import rehydrate as rh
+        rh.folder_version(self.run)      # D776: the version the checks read is the folder with the owner's edits
         shown = ", ".join(edited[:10]) + (f" and {len(edited) - 10} more" if len(edited) > 10 else "")
         return [f"Starting from your edits in {grant}: {shown}"]
 

@@ -17005,6 +17005,349 @@ P258_EDITS = (      # D766: a proposal that lacks a fact or a choice is not sent
 )
 # END P258_EDITS
 
+# BEGIN P259_EDITS
+P259_EDITS = (      # D767: what a stopped program left private in the Windows sandbox is taken back
+    Over('P259', 'j2.py', r'''        if capture is not None:      # P49 (D464): what it had printed when it was stopped
+''',
+         r'''        if cmd:      # P259 (D767): stopped, it handed nothing back
+            llm.take_back([folder] + ([tmp] if tmp else []), os.path.dirname(out_dir))
+        if capture is not None:      # P49 (D464): what it had printed when it was stopped
+'''),
+    Over('P259', 'j2.py', r'''    except subprocess.TimeoutExpired:
+        return {"pass": False, "exit": None, "sha256": sha, "evidence": f"{shlex.join(argv)} ran past {timeout:g}s "
+''',
+         r'''    except subprocess.TimeoutExpired:
+        if cmd:      # P259 (D767): stopped, it handed nothing back, and the copy could not be removed
+            llm.take_back([copy, tmp], parent)
+        return {"pass": False, "exit": None, "sha256": sha, "evidence": f"{shlex.join(argv)} ran past {timeout:g}s "
+'''),
+)
+# END P259_EDITS
+
+# BEGIN P260_EDITS
+P260_EDITS = (      # D769: a blocked builder's packages are installed before its checks; a Windows test may start a browser
+    Over('P260', 'j2.py', r'''                    text = self._out_text()      # P155 (D632): a failed attempt while attempts are left: its checks are run and sent back
+''',
+         r'''                    if bad := j2_runenv.bad_lines(j2_runenv.plan(cwd)) or self._env_install(w, cwd):      # P260 (D769): its packages first, as for any other attempt
+                        evidence = f"- you answered blocked ({str(r.get('blocked_reason') or 'no reason').strip()[:300]}); attempts are left.\n{bad}"
+                        continue
+                    text = self._out_text()      # P155 (D632): a failed attempt while attempts are left: its checks are run and sent back
+''', supersedes=('P155',)),
+    Over('P260', 'templates/agent/atom_rules.md', " A test the sandbox reruns can't start a browser. For an HTML file",
+         " A test the sandbox reruns can start an installed Edge or Chrome on Windows only (with --no-sandbox when the environment variable "
+         "SUTRA_SANDBOXED is set); on macOS and Linux it can't start a browser. For an HTML file", supersedes=('P197',)),
+)
+# END P260_EDITS
+
+# BEGIN P261_EDITS
+P261_EDITS = (      # D770: a row that corrects its template's checks is checked against the correction, not against the first plan
+    Over('P261', 'j2.py', r'''            faults = wf_template.lint({**t, "files": files}, src, done_when)
+            if faults:
+                warn(faults[0])
+''', r'''            files, taken = self._row_shapes(wf, fw, outs, t, files, src, done_when)      # P261 (D770): the row's own file-shape checks, when it corrects the plan's
+            faults = wf_template.lint({**t, "files": files}, src, done_when)
+            if faults:
+                warn(faults[0])
+''', supersedes=('P152',)),
+    Over('P261', 'j2.py', r'''                own = [e for e in own if self._tpl_key(e["path"], fw) not in took]
+''', r'''                own = [e for e in own if self._tpl_key(e["path"], fw) not in took - taken]      # P261 (D770)
+''', supersedes=('P152',)),
+    Over('P261', 'j2.py', r'''    def _brief_template(self, w):
+''', r'''    def _row_shapes(self, wf, fw, outs, t, files, src, done_when):
+        """P261 (D770): (the template's files, the keys of the files the row corrects). The plan's template is found by the workflow's name, so
+        a workflow that replaced another got the checks of the first plan again, also when its own steps said otherwise (a file name Identity had ruled on), and
+        nobody could change them: a right build failed. A row that carries file-shape checks of its own for a templated file gives that file's rules: they
+        take the place of the plan's and leave the atom, where the template's checks are put afterwards. A correction changes what a rule asks and never drops
+        one: for each rule of the plan there is one of the same kind for the same field, or, when the file turns out to be no text (the format binary), a signature
+        for that field; and the same lint holds it. One that does not changes nothing, with a warning that says why."""
+        mine = {}
+        for a in wf.get("atoms") or []:
+            for c in (a.get("verification") or []) if isinstance(a, dict) else []:
+                if isinstance(c, dict) and c.get("type") == "file-shape" and isinstance(c.get("target"), str):
+                    mine.setdefault(self._tpl_key(c["target"], fw), []).append(c)
+        keys = {self._tpl_key(e["path"], fw) for e in files if isinstance(e, dict) and isinstance(e.get("path"), str)} & set(mine) & set(outs)
+        if not keys:
+            return files, set()
+        new = [{**e, "format": mine[k][0].get("format"), "rules": [c.get("rule") for c in mine[k]]}
+               if isinstance(e, dict) and (k := self._tpl_key(e.get("path"), fw)) in keys else e for e in files]
+        faults = []
+        for old, e in zip(files, new):
+            if e is old:
+                continue
+            if len({c.get("format") for c in mine[self._tpl_key(e.get("path"), fw)]}) > 1:
+                faults.append(f"{e['path']} has checks of more than one format")
+            left = [(r.get("rule"), str(r.get("from"))) for r in e["rules"] if isinstance(r, dict)]
+            for r in old.get("rules") or []:
+                want = ("signature" if e["format"] == "binary" != old.get("format") else r.get("rule"), str(r.get("from")))
+                if want not in left:
+                    faults.append(f"{e['path']} has no rule {want[0]} for {want[1]} any more")
+                elif want[0] == r.get("rule"):
+                    left.remove(want)
+        faults = faults or wf_template.lint({**t, "files": new}, src, done_when)
+        if faults:
+            self.post("system", f"Warning: {wf['id']}'s own file-shape checks don't replace its template's: {faults[0]}", warning=True)
+            return files, set()
+        gone = {id(c) for k in keys for c in mine[k]}
+        for a in wf["atoms"]:
+            if isinstance(a, dict) and isinstance(a.get("verification"), list):
+                a["verification"] = [c for c in a["verification"] if id(c) not in gone]
+        return new, keys
+
+    def _brief_template(self, w):
+''', supersedes=('P152',)),
+    Over('P261', 'j2.py', r'''            self.ATOM_RULES += REAL_RUN_FORM_RULE
+''', r'''            self.ATOM_RULES += REAL_RUN_FORM_RULE
+        if wf_template.on():      # P261 (D770): how a row corrects the checks its template gives it
+            self.ATOM_RULES += TEMPLATE_ROW_RULE
+''', supersedes=('P156',)),
+    Over('P261', 'j2.py', r'''SHELL_NAMES = ("sh", "bash", "zsh", "dash")      # P156 (D633)
+''', r'''TEMPLATE_ROW_RULE = ('\nTEMPLATE CHECKS: code adds the plan\'s template of a workflow to its checks by the workflow\'s name, also when you '
+                     'propose it again or replace it; they are the file-shape checks with a "tpl" label. When your row tells the builder '
+                     'something those checks contradict (another file name, another exact text), correct them in the row: put every file-shape '
+                     'check of that file in verification, {"text", "type": "file-shape", "target": the file, "format", "rule": the whole rule '
+                     'with its "from"}, changed where the decision changed and copied where it did not. They then are the checks of that file. '
+                     'Each "from" must still have a rule: a correction never drops one. The exact text a file must hold belongs in a file-shape '
+                     'check, not in facts-present.')      # P261 (D770)
+
+
+SHELL_NAMES = ("sh", "bash", "zsh", "dash")      # P156 (D633)
+''', supersedes=('P156',)),
+)
+# END P261_EDITS
+
+# BEGIN P262_EDITS
+P262_EDITS = (      # D771: a template can check a file that is no text; the planner knows that code's reruns have no internet
+    Over('P262', 'agents/j2/adaptation.md', r'''- `text`: the any-format rules only.
+''', r'''- `text`: the any-format rules only.
+- `binary`, for a file that is no text (a font, an image, an archive): `signature` (`text`: the ASCII characters the file starts
+  with, or `hex`: the same as hex digits) and `min_bytes` (`min`). No any-format rule: it has no words to look for.
+''', supersedes=('P152',)),
+    Over('P262', 'agents/j2/adaptation.md', "- Any format: `contains_all`", "- Any text format: `contains_all`", supersedes=('P152',)),
+    Over('P262', 'templates/agent/atom_rules.md', "it can't start a browser. For an HTML file",
+         "it can't start a browser. The sandbox gives no internet to the tests and checks code reruns, only servers on 127.0.0.1 that the test starts itself: never plan a "
+         "check that asks a live site or API. Have the builder save what it fetched in a file and check that file; what must reach the internet belongs in a real run. For an HTML file",
+         supersedes=('P197', 'P260')),
+)
+# END P262_EDITS
+
+# BEGIN P263_EDITS
+P263_EDITS = (      # D772: what a package manager installed is not read as the team's own work
+    Over('P263', 'j2.py', r'''PRODUCT_FILES_SKIP = ("node_modules", "__pycache__", "venv", "env")      # and every hidden folder (.venv, .cache)
+''', r'''PRODUCT_FILES_SKIP = ("node_modules", "__pycache__")      # and every hidden folder (.venv, .cache), and a virtual environment (installed_folder)
+
+
+def installed_folder(parent, name):
+    """P263 (D772): whether this folder of the product holds what a tool put there (a package manager, Python), not the team's own work. A virtual environment is
+    known by the file Python writes into each, not by its name: a product may have a folder of its own called env."""
+    return name in PRODUCT_FILES_SKIP or os.path.isfile(os.path.join(parent, name, "pyvenv.cfg"))
+''', supersedes=('P93',)),
+    Over('P263', 'j2.py', r'''        sub[:] = sorted(x for x in sub if not x.startswith(".") and x not in PRODUCT_FILES_SKIP)
+''', r'''        sub[:] = sorted(x for x in sub if not x.startswith(".") and not installed_folder(d, x))      # P263 (D772)
+''', supersedes=('P93',)),
+    Over('P263', 'j2.py', r'''        is the file's "--- path ---" line and its text, or one line ending "(not text)" for a file that is not UTF-8."""
+        d, out = self._out_dir(), []
+        for root, dirs, files in os.walk(d):
+            dirs[:] = sorted(x for x in dirs if not x.startswith("."))
+''', r'''        is the file's "--- path ---" line and its text, or one line ending "(not text)" for a file that is not UTF-8.
+        P263 (D772): a folder of installed packages (installed_folder) is one line that names it; nothing in it is read, as
+        everywhere else the product's files are listed."""
+        d, out = self._out_dir(), []
+        for root, dirs, files in os.walk(d):
+            dirs[:] = sorted(x for x in dirs if not x.startswith("."))
+            for x in [x for x in dirs if installed_folder(root, x)]:      # P263 (D772)
+                p = os.path.relpath(os.path.join(root, x), d)
+                out.append((p, f"--- {p} --- (a folder of installed packages, not the team's own work: not shown)", False))
+                dirs.remove(x)
+'''),
+)
+# END P263_EDITS
+
+# BEGIN P264_EDITS
+P264_EDITS = (      # D773: a call names the app's own file only when it names that file, not a file of the build whose name holds it
+    Over('P264', 'j2.py', r'''def _tree_diff(before, after):
+''', r'''def names_file(calls, cwd, name):
+    """P264 (D773): whether a tool call names `name`, a file the app keeps in the run folder. The name counts as a whole:
+    `source_snapshot.json` does not name `snapshot.json`. A file tool's own path is exact, so one inside `cwd`, the call's folder, is not the
+    app's. In a command any mention counts: code can't tell what folder it stands in by then."""
+    whole, own = re.compile(r"(?<![\w.-])" + re.escape(name) + r"(?![\w-]|\.\w)"), os.path.realpath(cwd)
+    def texts(x, key=""):
+        if isinstance(x, str):
+            if not (key in ("file_path", "notebook_path") and os.path.realpath(os.path.join(own, x)).startswith(own + os.sep)):
+                yield x
+        elif isinstance(x, dict):
+            for k, y in x.items():
+                yield from texts(y, k)
+        elif isinstance(x, list):
+            for y in x:
+                yield from texts(y)
+    return any(whole.search(t) for c in calls or [] if isinstance(c, dict) for t in texts(c.get("input")))
+
+
+def host_wrote(run, name):
+    """P264 (D773): whether the file holds, byte for byte, what the app itself wrote there in this run (`run.host_sums`, which the app fills
+    before each write). Then the change is the app's, whatever a call said."""
+    try:
+        with open(os.path.join(run.dir, name), "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest() in getattr(run, "host_sums", {}).get(name, ())
+    except OSError:
+        return False
+
+
+def _tree_diff(before, after):
+'''),
+    Over('P264', 'j2.py', r'''        said = json.dumps([c.get("input") for c in m.get("tool_calls") or [] if isinstance(c, dict)], ensure_ascii=False)
+        host = lambda k: (lambda t: t in HOST_FILES and t not in said and os.path.join(self.dir, t) not in said)(temp_target(k) or k)
+''', r'''        host = lambda k: (lambda t: t in HOST_FILES and (host_wrote(self, t) or not names_file(m.get("tool_calls"), tools["cwd"], t)))(temp_target(k) or k)      # P264 (D773)
+''', supersedes=('P21',)),
+    Over('P264', 'j2.py', r'''        host = lambda k: (lambda t: t in HOST_FILES and t not in said and os.path.join(self.dir, t) not in said)(temp_target(k) or k)
+        own = lambda k:''', r'''        done = [c for r in results.values() for c in r["meta"].get("tool_calls") or []]
+        host = lambda k: (lambda t: t in HOST_FILES and (host_wrote(self, t) or not names_file(done, cwd, t)))(temp_target(k) or k)      # P264 (D773)
+        own = lambda k:''', supersedes=('P150',)),
+)
+# END P264_EDITS
+
+# BEGIN P265_EDITS
+P265_EDITS = (      # D775: a bare name is an id or a class in the browser too, as the plan is told and as the file is read
+    Over('P265', 'j2.py', r'''def with_base(page, folder):
+''', r'''def named_element(target):
+    """P265 (D775): the selector of the elements whose id or class is the bare name `target` ("" when it is written as a selector: with
+    a mark, a space, an attribute). A plan names "one id or class", and PageScan.matching reads a bare name so; to a browser it is a tag."""
+    t = str(target or "").strip()
+    return f"#{t}, .{t}" if re.fullmatch(r"-?[A-Za-z_][\w-]*", t) else ""
+
+
+def with_base(page, folder):
+'''),
+    Over('P265', 'j2.py', r'''                got = j2_check.rendered_count(live, str(target))
+''', r'''                got = j2_check.rendered_count(live, named_element(target) or str(target))      # P265 (D775)
+                if got == 0 and named_element(target):      # no such id or class: then the name of a tag
+                    got = j2_check.rendered_count(live, str(target))
+''', supersedes=('P221',)),
+    Over('P265', 'j2.py', r'''            if not r.get("available"):      # no browser: the check didn't run, which says nothing about the build
+''', r'''            if r.get("available") and not r["roots"] and (named := named_element(target)):      # P265 (D775)
+                r = j2_check.tap_targets(live, named, want)
+            if not r.get("available"):      # no browser: the check didn't run, which says nothing about the build
+'''),
+)
+# END P265_EDITS
+
+# BEGIN P266_EDITS
+P266_EDITS = (      # D777: `python -m package` is a real run like any other
+    Over('P266', 'j2.py', r'''def real_run(out_dir, rr, timeout, capture=None, guard=None, progress=None):''', r'''def built_module(command, out_dir):
+    """P266 (D777): whether a command starts a module the build holds (`python3 -m pulse run`: a folder pulse or a file pulse.py in it). A
+    script is started by its path; a module is looked for by name, so its run needs the built folder on Python's path."""
+    if not (len(command) > 2 and command[1] == "-m" and j2_runenv.is_python(command[0])):
+        return False
+    top = os.path.join(out_dir, str(command[2]).split(".", 1)[0])
+    return os.path.isdir(top) or os.path.isfile(top + ".py")
+
+
+def real_run(out_dir, rr, timeout, capture=None, guard=None, progress=None):''', supersedes=('P49', 'P80', 'P203')),
+    Over('P266', 'j2.py', r'''            extra = {**extra, "PYTHONPATH": guard["dir"], "SUTRA_DRY_RUN_WRITES": guard["writes"], "SUTRA_DRY_RUN_BLOCKED": guard["log"]}
+''', r'''            extra = {**extra, "PYTHONPATH": guard["dir"], "SUTRA_DRY_RUN_WRITES": guard["writes"], "SUTRA_DRY_RUN_BLOCKED": guard["log"]}
+        if built_module(rr["command"], out_dir):      # P266 (D777): after the guard's folder, which must load first
+            extra = {**extra, "PYTHONPATH": os.pathsep.join(x for x in (extra.get("PYTHONPATH"), out_dir) if x)}
+''', supersedes=('P80',)),
+)
+# END P266_EDITS
+
+# BEGIN P267_EDITS
+P267_EDITS = (      # D778: the build's own package is no download
+    Over('P267', 'j2.py', r'''def built_module(command, out_dir):
+''', r'''def not_built(names, out_dir):
+    """P267 (D778): the imported names (runenv.missing_imports; None: it could not look) that are no module of the build itself: a folder or a
+    .py file at its top. A script in a package's folder (`pkg/__main__.py`) names its own package, which nobody can install from PyPI;
+    whether the script finds it is seen when it runs."""
+    return names if names is None else [x for x in names if not (os.path.isdir(os.path.join(out_dir, x)) or os.path.isfile(os.path.join(out_dir, x + ".py")))]
+
+
+def built_module(command, out_dir):
+''', supersedes=('P266',)),
+    Over('P267', 'j2.py', r'''        missing = (j2_runenv.missing_imports(run_command(rr["command"], env)[0], script) if script else None) or []
+''', r'''        missing = (not_built(j2_runenv.missing_imports(run_command(rr["command"], env)[0], script), self._out_dir()) if script else None) or []      # P267 (D778)
+''', supersedes=('P42',)),
+    Over('P267', 'j2.py', r'''        if not j2_runenv.is_python(argv[0]) or j2_runenv.missing_imports(argv[0], path) != []:
+''', r'''        if not j2_runenv.is_python(argv[0]) or not_built(j2_runenv.missing_imports(argv[0], path), folder) != []:      # P267 (D778)
+''', supersedes=('P159',)),
+)
+# END P267_EDITS
+
+# BEGIN P268_EDITS
+P268_EDITS = (      # D779: "not built" ends when a later version passed the item
+    Over('P268', 'j2.py', r'''                out.update({t: {**s, "wid": w["id"]} for t, s in (w.get("item_status") or {}).items()})
+        return out
+''', r'''                out.update({t: {**s, "wid": w["id"]} for t, s in (w.get("item_status") or {}).items()})
+        # P268 (D779): a builder's "not built" speaks of the version it left. When the latest audit read a later one and passed the item (its
+        # "pass" holds only when code's own check passed too, _item_check_gate), another workflow built it since. Blocked waits for a fact: it stays
+        last = self.audits[-1] if self.audits else {}
+        passed = {r.get("criterion") for r in last.get("results") or [] if r.get("pass") is True}
+        left = {w["id"]: as_int(w.get("version")) for w in self.workflows if w.get("version")}
+        for t, s in out.items():
+            if s.get("status") == "not_built" and t in passed and 0 < left.get(s["wid"], 0) < as_int(last.get("version")):
+                out[t] = {**s, "status": "built", "reason": ""}
+        return out
+''', supersedes=('P30', 'P32', 'P46')),
+)
+# END P268_EDITS
+
+# BEGIN P269_EDITS
+P269_EDITS = (      # D781: code checks R7: parts that build on one workflow and that no later workflow reads all fault the plan
+    Over('P269', 'j2_realization.py', r'''def plan_faults(p, goal, items=None, types=None, documents=None, picked=False, templates=False):      # picked: P147 (D616); templates: P152 (D628)
+''', r'''def program_files(w):
+    """P269 (D781): the files a workflow writes that are part of a program: its template's paths and its writes, but for documents (.md,
+    .txt) and tests (a test_ or _test file, a .test. or .spec. file, anything in a tests, test or __tests__ folder)."""
+    paths = [f.get("path") for f in lst((w.get("template") or {}).get("files") if isinstance(w.get("template"), dict) else [])
+             if isinstance(f, dict)] + lst(w.get("writes"))
+    out = []
+    for x in paths:
+        bits = str(x or "").replace("\\", "/").strip("/").lower().split("/")
+        name = bits[-1]
+        if (not name or name.endswith((".md", ".txt")) or name.startswith("test_") or ".test." in name or ".spec." in name
+                or name.rsplit(".", 1)[0].endswith("_test") or {"tests", "test", "__tests__"} & set(bits[:-1])):
+            continue
+        out.append(x)
+    return out
+
+
+def join_faults(wfs):
+    """P269 (D781): R7 joined, checked by code. Two or more workflows that each build a part on the same workflow (they name it in
+    inputs_from), and that no workflow writing a part of the program reads, are parts nothing joins: the workflow they build on was made
+    before them and cannot load or register them, and each passes its own tests while the program does not work. Runs j2-20261214-111441-e754
+    (D656) and j2-20261221-031312-6ed4 (a dashboard core and three panels on it, joined only after Audit failed them a whole cycle later)."""
+    parts = {w.get("name") for w in wfs if program_files(w)}
+    readers = {}
+    for w in wfs:
+        if w.get("name") in parts:
+            for d in lst(w.get("inputs_from")):
+                readers.setdefault(d, []).append(w.get("name"))
+    loose = [n for n in parts if not readers.get(n)]
+    out = []
+    for w in wfs:
+        core = w.get("name")
+        on = [n for n in readers.get(core, []) if n in loose] if core in parts else []
+        if len(on) > 1:
+            out.append(f"R7: {', '.join(repr(n) for n in on)} each build a part on '{core}', and no workflow after them reads them all: add one "
+                       f"workflow that lists them in inputs_from, owns the files that load or register them (the program's entry point, its "
+                       f"page, its list of routes; '{core}' then leaves those files to it), and whose done_test runs the whole program from "
+                       f"that entry point and sees what each part adds")
+    return out
+
+
+def plan_faults(p, goal, items=None, types=None, documents=None, picked=False, templates=False):      # picked: P147 (D616); templates: P152 (D628)
+'''),
+    Over('P269', 'j2_realization.py', r'''    if templates and wf_template.on():      # P152 (D628): each workflow's template, linted by code; only plan_goal's planning calls ask
+        out += template_faults(p, goal)
+''', r'''    if templates and wf_template.on():      # P152 (D628): each workflow's template, linted by code; only plan_goal's planning calls ask
+        out += template_faults(p, goal)
+    out += join_faults(wfs)      # P269 (D781): R7, parts that nothing joins
+'''),
+    Over('P269', 'agents/j2/adaptation.md', r'''Code checks R1, R2, R3 and R6.
+''', r'''Code checks R1, R2, R3, R6 and R7. For R7 code faults two or more workflows that build parts on the same workflow when no workflow
+after them reads them all.
+'''),
+)
+# END P269_EDITS
+
 # BEGIN P270_EDITS
 P270_EDITS = (      # D782: no type is mapped to a template: the type's own generic, else the goal generic on the tools path
     Over('P270', 'j2_types.py', r'''def template_artifact(name, path=None):
@@ -17267,10 +17610,6 @@ def goal_fields(need, taken=()):
 ''', supersedes=('P270', 'P271')),
 )
 # END P273_EDITS
-
-
-
-
 
 TEMPLATE_EDITS = (      # D628: Adaptation writes a template for every workflow; code lints it and the judge asks TP1 and TP2 (P152)
     Over("P152", "j2_realization.py", r'''from . import j2_types
@@ -17997,7 +18336,7 @@ P196_EDITS = (      # D683: "opened this run" cannot run when the builders were 
 # END P196_EDITS
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS + P238_EDITS + P239_EDITS + P240_EDITS + P241_EDITS + P242_EDITS + P243_EDITS + P244_EDITS + P245_EDITS + P246_EDITS + P247_EDITS + P248_EDITS + P249_EDITS + P250_EDITS + P251_EDITS + P252_EDITS + P253_EDITS + P254_EDITS + P255_EDITS + P256_EDITS + P257_EDITS + P258_EDITS + P270_EDITS + P271_EDITS + P272_EDITS + P273_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS + P238_EDITS + P239_EDITS + P240_EDITS + P241_EDITS + P242_EDITS + P243_EDITS + P244_EDITS + P245_EDITS + P246_EDITS + P247_EDITS + P248_EDITS + P249_EDITS + P250_EDITS + P251_EDITS + P252_EDITS + P253_EDITS + P254_EDITS + P255_EDITS + P256_EDITS + P257_EDITS + P258_EDITS + P259_EDITS + P260_EDITS + P261_EDITS + P262_EDITS + P263_EDITS + P264_EDITS + P265_EDITS + P266_EDITS + P267_EDITS + P268_EDITS + P269_EDITS + P270_EDITS + P271_EDITS + P272_EDITS + P273_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
     "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",
@@ -18047,6 +18386,17 @@ PATCH_NOTES = {
     "P271": "(D783; prompt-changing per D249 only for the template generator's reply schema, which no golden records: the mock generator is not asked) The generator's reply schema gains `anchor_path` and `html_path` for a rule; `_norm_rule(r, gen)` gives an anchor_in_html rule sent as one `path` list its two paths in order, and takes any key a rule type needs that the reply left out from the generic's rule of the same type (the recorded run templ-check-1 j2-20261214-060307-5a57: W-3 to W-7 refused twice by rule 3). `applicable_rules`: a rule of a type the settings file lists under `generic_only_rules` (the page-HTML checks) is kept only when the generic it extends has one of that type, else skipped and said in the decision's reason, never refused.",
     "P270": "(D782; prompt-changing per D249 only with the template library on and builder tools on, for an output type without a template of its own, which no golden scenario has) `j2_types.template_artifact` reads no form key: a type's own template file is its generic; with none, a builder with tools takes the goal generic (`templates/goal/generic.json`, Sutra's own file) and the router reuses or extends a goal template of the library or the generator writes one from the goal; without tools there is none and the builder keeps its plain reply. `artifacts/types.json`: the page form's `section_template` (P145) is removed. The YOUR TEMPLATE block of a goal template opens with the settings file's `goal.brief`.",
     "P258": "(D766) In the change run after pulse-slack-28, the judge held a proposal back for its inputs: it did not say whether item 7's due-date fallback stays. That is a choice, not a file, but P63 told Adaptation to first propose a workflow that makes a file, a key, a flag or a config entry, and code refused any return without a new dependency even when the judge passed it. The advice now names an assumption or a question to Identity for a fact or a choice, and a row the judge now passes is not held back.",
+    "P259": "(D767; no model prompt changes; Windows only) a test rerun or a real run stopped at its time limit could not hand back what it had made private (a folder of mode 0700 belongs to the sandbox account), so its copy stayed in the run folder and nobody could remove it: `llm.take_back` hands it back with one more launch before the copy is removed.",
+    "P260": "(D769; prompt-changing per D249: the agent form's atom rules) a builder that answers blocked while attempts are left had its checks run without its packages installed, so a test that needs one failed on every attempt and the builder's reason became true: its requirements.txt is installed first, as for any other attempt. The atom rules say that on Windows a rerun test may start an installed Edge or Chrome (D768).",
+    "P261": "(D770; prompt-changing per D249, only while J2_WORKFLOW_TEMPLATES=1) a workflow that replaces another gets the file-shape checks of the plan's template by its name, also when its own row says otherwise, and no agent could change them, so a right build failed them. A row that carries its own file-shape checks for a templated file now gives that file's rules, one of the same kind for each the plan had, held by the same lint; Adaptation's atom rules say so.",
+    "P262": "(D771; prompt-changing per D249: the template part, only while J2_WORKFLOW_TEMPLATES=1, and the agent form's atom rules) a template must cover every file a workflow writes but knew text formats only, so a font or an image got a check it could never pass: the format binary checks how such a file starts and its size. The atom rules say that the tests and checks code reruns have no internet, which nobody had told the planner.",
+    "P263": "(D772) what the checks and Audit read of an output folder left out hidden folders only, so a build that installed an npm package sent Audit 600,000 characters of other people's code, its dearest calls: a folder of installed packages is one line that names it. A virtual environment is known by its pyvenv.cfg, in the listing of P93 too: a product's own folder called env was left out of it.",
+    "P264": "(D773) the check of what a tools call changed outside its folder leaves out the app's own files unless the call names one, and looked for the name as a piece of text: a build's `source_snapshot.json` named `snapshot.json`, which the app rewrites all the time, and the run crashed. A name counts as a whole now, and a file that holds what the app itself wrote is the app's.",
+    "P265": "(D775) a plan is told that an element check names one id or class, and a bare name is read so in the file; for a page whose script builds its elements the same name went to the browser as a selector, where it is a tag, so a right page counted 0 and its item could never pass. The browser gets the id or the class of that name, and a tag only when there is neither.",
+    "P266": "(D777) a real run starts in the plan's folder and a built script by its full path, but `python -m package` looks the package up by name, so it ended `No module named ...` before its first line: the built folder is on Python's path when the command starts a module the build holds.",
+    "P267": "(D778) before a real run code looks up what its script imports, and a script in a package's folder names the package itself, so the builder was told to take its own package from PyPI: a name the build holds at its top is left out of that list, there and before a test rerun.",
+    "P268": "(D779) a builder whose item is tested by a file another workflow writes says \"not built\", and nothing ended that: with the file written since, code's check and Audit both passing, the run still closed with the item open. The mark ends when the latest audit passed the item on a later version than that builder left; \"blocked\" stays.",
+    "P269": "(D781) R7 joined was the judge's to check and it was missed twice: in the Pulse runs of 14 and 21 December the parts of one program (pipeline modules, a dashboard's panels) were each built and tested on a core made before them, nothing wired them in, and Audit found it a whole cycle later. Code now faults a plan where two or more workflows build parts on the same workflow and no workflow after them reads them all; the fault says what the joining workflow owns and what its done_test runs.",
     "P257": "(D765) pulse-slack-28 asked the Requester's yes to send with `python3 pulse_lite.py`, whose script said it sends nothing without --send; the dry run (the same command plus --dry-run) said it would send 2 messages, and the real run sent none. Audit's reading of a dry run now sees the start of the script the command runs, and ONLY_THE_SEND holds only when the command sends as it stands.",
     "P256": "(D763) The plan judge can pass a workflow and still name what it lacks (P62 posts it as a warning, and Audit reads it), but its builder never saw it: in pulse-slack-28 the judge said the planned tags were status tags where the brief asks for a topic tag, and the build went ahead. The builder's brief now carries plan_gaps_to_close.",
     "P253": "(D760) A send waiting on its yes ended unasked when the Requester chose to finish as is (pulse-slack-27: 'finish with the send going ahead' sent nothing). Identity's reading of the answer now says whether it asks for that send (send: true); only then code asks the send question, with its preview, and runs it on a yes before the end. A plain finish sends nothing.",

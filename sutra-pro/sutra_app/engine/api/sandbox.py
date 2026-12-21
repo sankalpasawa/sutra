@@ -10,7 +10,7 @@ plain sentence; `hint` the way out in plain words; `setup_possible` is true only
 Secondary Logon service is on and no setup failed with "this PC does not allow it"). `setup` is `{phase, sentence, exit}`: phase `idle`, `running`,
 `done`, `cancelled`, `blocked` or `failed`, and what to read to the owner. `prompt` is `ask` until the owner says "Not now", then `not_now`: the
 answer is kept in the `meta` table (key `sandbox_setup_prompt`), so it survives a reload and an update. `fresh=1` asks srt-win again (the "Check
-again" button). `builder_note` is "Builder commands on this PC are not fenced." on Windows, null elsewhere.
+again" button). `builder_note` says on Windows whether builders run commands in the sandbox now (D768); null elsewhere.
 
 `bypass` is the owner's switch "run without the sandbox" (D574): `available` is true only on Windows while the sandbox is on and not ready (`needs_setup`,
 `broken`), `on` is true when the switch is stored and available, that is, when a run started now would run without the sandbox. The PUT is the ONE way to
@@ -139,7 +139,7 @@ def sandbox_view(services: Any, *, fresh: bool = False) -> dict:
     return {"schema": SCHEMA, "platform": "win32" if windows else sys.platform, "state": state.state, "reason": reason, "hint": hint,
             "setup_possible": possible, "setup": winsandbox.SETUP.snapshot(),
             "prompt": "not_now" if _meta_get(services, PROMPT_KEY) == "not_now" else "ask",
-            "builder_note": winsandbox.BUILDER_NOTE if windows else None,
+            "builder_note": winsandbox.builder_note(state.state) if windows else None,
             "bypass": {"available": llm.bypass_possible(state.state, windows=windows), "on": llm.sandbox_bypass(stored, state.state, windows=windows)}}
 
 

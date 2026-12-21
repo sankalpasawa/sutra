@@ -12,7 +12,7 @@ import re
 from typing import Any, Dict, FrozenSet, List, Optional, Pattern, Sequence
 
 SCHEMA = "workflow-template/1"
-FORMATS = ("markdown", "json", "python", "text")
+FORMATS = ("markdown", "json", "python", "text", "binary")      # binary (D771): a file that is no text (a font, an image, an archive)
 
 _ANY = frozenset({"contains_all", "contains_none", "min_words", "urls"})
 RULES = {  # type: Dict[str, FrozenSet[str]]
@@ -20,6 +20,7 @@ RULES = {  # type: Dict[str, FrozenSet[str]]
     "json": _ANY | {"fields"},
     "python": _ANY | {"defines", "imports_none"},
     "text": _ANY,
+    "binary": frozenset({"signature", "min_bytes"}),
 }
 MAXIMA = frozenset({"max_lines", "max_words", "max_items", "max_rows"})
 LIMIT_WORDS = re.compile(r"\b(at most|no more than|under|only|maximum|up to)\b", re.IGNORECASE)  # type: Pattern
@@ -28,7 +29,8 @@ _NUMBERS = ("min", "min_lines", "max_lines", "min_words", "max_words", "min_item
 _LISTS = ("values", "columns", "names", "modules", "domains", "fields")
 _REQUIRED = {"heading": ("text", "level"), "block": ("starts",), "table": ("columns",),
              "values_cover": ("column", "values"), "contains_all": ("values",), "contains_none": ("values",),
-             "fields": ("fields",), "defines": ("names",), "imports_none": ("modules",)}
+             "fields": ("fields",), "defines": ("names",), "imports_none": ("modules",),
+             "min_bytes": ("min",)}
 _STRINGS = ("starts", "column", "text", "within")
 FIELD_TYPES = ("string", "integer", "number", "boolean", "list", "object")
 _DELIVERS = re.compile(r"^delivers\s*:\s*(\d+)$", re.IGNORECASE)
@@ -37,7 +39,7 @@ TEXT_MAX = 300      # a check's text, as the library's Check keeps it
 _DRIVE = re.compile(r"^[A-Za-z]:")
 
 TEMPLATE_FMT = ('"template": {"schema": "workflow-template/1", "files": [{"path": str, "format": '
-                '"markdown"|"json"|"python"|"text", "rules": [{"rule": str, ..., "from": str}]}], '
+                '"markdown"|"json"|"python"|"text"|"binary", "rules": [{"rule": str, ..., "from": str}]}], '
                 '"unchecked": [{"from": str, "why": str}]}|null (null only when it writes no file)')
 
 
@@ -115,6 +117,16 @@ def _field_fault(kind: str, f: object) -> Optional[str]:
     return None
 
 
+def signature_bytes(rule: dict) -> Optional[bytes]:
+    """D771: the bytes a `signature` rule says a file starts with; None when the rule does not say any."""
+    if isinstance(rule.get("text"), str) and rule["text"] and rule["text"].isascii():
+        return rule["text"].encode("ascii")
+    try:
+        return bytes.fromhex(rule["hex"]) or None
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
 def _pattern_fault(label: str, pat: object) -> Optional[str]:
     if not isinstance(pat, str) or not re.sub(r"[\s*_`]+", "", pat):
         return f"L8: {label} must be a non-empty pattern"
@@ -167,6 +179,14 @@ def rule_faults(rule: object, fmt: str) -> List[str]:
         f = _pattern_fault("heading text", rule["text"])
         if f:
             out.append(f)
+    if kind == "signature":      # D771
+        text, hexed = rule.get("text"), rule.get("hex")
+        if (text is None) == (hexed is None):
+            out.append("L1: rule signature takes 'text' (the ASCII characters the file starts with) or 'hex' (the same as hex digits), one of the two")
+        elif text is not None and not (isinstance(text, str) and text and text.isascii()):
+            out.append("L8: rule signature 'text' must be ASCII characters")
+        elif hexed is not None and signature_bytes(rule) is None:
+            out.append(f"L8: rule signature 'hex' must be pairs of hex digits, not {hexed!r}")
     if isinstance(rule.get("within"), str):
         f = _pattern_fault("within", rule["within"])
         if f:
@@ -288,6 +308,10 @@ def describe(rule: dict) -> str:
         return f"URLs{where}{d}{o}"
     if kind == "fields":
         return "the JSON has the fields " + ", ".join(str(f.get("name")) for f in (r.get("fields") or []) if isinstance(f, dict))
+    if kind == "signature":
+        return f"the file starts with {r.get('text') or 'the bytes ' + str(r.get('hex'))}"
+    if kind == "min_bytes":
+        return f"the file has at least {r.get('min')} bytes"
     if kind == "defines":
         return f"the code defines {names('names')}"
     if kind == "imports_none":

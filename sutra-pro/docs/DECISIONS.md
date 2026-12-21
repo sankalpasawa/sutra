@@ -5690,6 +5690,195 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Decided: the advice adds that a fact or a choice no workflow makes is stated in the proposal as an assumption, or asked of Identity. A row held back for its inputs is judged again (the same row reuses its kept verdict, so no extra call), and the no-new-dependency refusal applies only while the judge does not pass it; `key_rules` follows. A row sent back unchanged is now refused under the judge's own key, so P64 still asks the Requester the second time.
 - Tests: tests/engine/test_inputs_first_allows_a_choice_d766.py; test_judge_gaps_inputs.py and test_gate_followups_paths.py expect the judge's key for an unchanged resend.
 
+## D767 — On Windows a sandboxed run starts with the engine's own Python, and what it wrote comes back to the owner (P259)
+- Date: 2026-12-20
+- Sources: the owner's PC, runs j2-20261220-070242-3ba5 (beta d38313b) and j2-20261220-084954-22e5 (0.17.7), both the Pulse brief. Every built test ended "could not run": `srt-win: error: 1 of 6 path(s) could not be granted; batch rolled back`, while the sandbox said "ready" and `windows_sandbox_check.py --assert` passed. Each path below was run for real on that PC with four Pythons (the Store's, one installed for all users, uv's, the app's own).
+- What was wrong, four faults one behind the other:
+  1. `runenv.interpreter()` takes python3.13 to 3.10 from the PATH before the engine's own (D642 gave its base to every sandboxed launch). On Windows the sandbox is another Windows user, so srt-win must change the rights of that folder, which only its owner can. The Store's Python belongs to the system, and one refusal refuses the launch.
+  2. The same for any folder of the system named in `allowRead`, a Python installed for all users among them, although Windows already lets every account read it.
+  3. A run's folder is private (mode 0700), which on Windows grants "the owner of each file". The owner of a file the sandbox writes is the sandbox account: the app could not read, copy or delete what a real run or a test wrote, not even a plain text file. Copies of tests stayed behind in the run folder.
+  4. A package install ended "listing the installed packages exited 2 (Access is denied)": pip makes its records in private folders, and nobody but the sandbox account could read them. With uv's Python pip also stopped at the junction its base folder is.
+- Why CI did not see it: the `windows-sandbox` job gives its user ownership of the Python first (`give_to`, D573), and the check launched only the Python that ran the check.
+- Decided (Sutra's own modules, and P259 in j2.py; macOS and Linux unchanged):
+  1. `runenv.own_first`: on Windows the engine's own interpreter comes before the PATH, when its version is one the engine accepts. It already runs the wrapper of every launch. `J2_RUN_PYTHON` still wins. `interpreters()` follows, so a command that names a Python of the PATH is swapped too. An environment recorded with another base is made again (`made_here`), and is made from the real file behind a linked base (`base_python`).
+  2. `winsandbox.askable_reads`: a folder outside the profile whose rights this user may not change is not asked for. Leaving it out opens nothing.
+  3. `winsandbox.keep_owner`: before a launch the user gets full rights, inherited, on the folders the launch may write. The user owns them already; the sandbox account gets no right on the user's files. Those folders also stop taking rights from above: for a user
+     whose own account did not run the setup, srt's profile grant is not in force, the home folder is denied for the launch (D573, D681), and that denial reached into the run's folder, where Windows then
+     refused every private folder a program made (the `windows-sandbox` job's standard user, on ARM, where Python is new enough to make them private).
+     Whoever makes a file there also has full rights on that file ("owner rights", what mode 0700 gives): srt gives its account "modify", without the right to set access rights, and Windows then refuses
+     to make a private folder. Python's `tempfile.mkdtemp` takes the refusal for a name in use and tries the next without end, so pip stood still, silent, for its whole time limit in any folder that only
+     inherits its rights from the home folder: an install (600 s, run j2-20261220-134923-aa22) and a builder's own `pip install` (run j2-20261220-145706-29b8). Probes had missed it because they ran below a
+     folder made with `mkdtemp`, which is private. An install that does not end now also writes into its receipt the line pip stood at.
+  4. `winwrap.hand_back`: when the program has ended the wrapper, as the sandbox account, resets the rights of what lies in those folders to their parent's, so a folder a program made private is readable. It can change only what that account made. The program's exit status is kept whatever happens.
+  4b. `llm.take_back` (P259): a test or a real run stopped at its time limit, and an install, could not hand anything back, so a hung test left a folder in the run folder that its owner could
+     neither read nor remove. The host makes one more launch, of a program that does nothing, and its wrapper hands the folders back.
+  5. A venv whose Python the sandbox account cannot start (exit 103, "No Python at") is "could not start", never a failed test.
+  6. The check runs the engine's own test rerun and real run as well, and reads the files back (`engine.*`).
+- Rejected: changing the rights of the Store's Python (it is Windows' own, and needs an administrator); running tests outside the sandbox when it refuses; copying a Python into the data folder (the app's own is there already).
+- Limits: where the home folder is denied for the launch, each launch still takes about a minute (srt's own work, as before). What the sandbox does not hide, as before: the names in the profile folder, and files on other drives that Windows lets every account read. The app ended by force in the middle of a run hands nothing back. A developer's checkout whose `.venv` was made from the Store's Python cannot start anything in the sandbox, and says so. A builder on Windows still has no shell (D684).
+- Tests: tests/engine/test_windows_results_d767.py (its last test is a real launch on a Windows PC whose sandbox is ready), test_windows_sandbox_ci.py (`engine.*`), test_engine_patches.py (`P42_D767`: runenv.py's places that differ from J2's).
+- Diagram: band DEPARTMENT RUNTIME; label "On Windows a sandboxed run starts with the engine's own Python and its files come back (D767)".
+
+## D768 — A builder on Windows has a command line, in the app's own sandbox
+- Date: 2026-12-20
+- Sources: the owner, 20 Dec 2026 ("nothing should be hardcoded as a fix ... need a permanent fix", "it should be able to do that, just like claude does when i give a prompt"); SUT-55, which D632 names as the long-term fix. Every builder reply of 39 runs on the owner's PC (19 Nov to 20 Dec) was read:
+  nearly every "I could not" is the same sentence, "I have no command line" (run a test, count words, parse a file, install a package, download a font, open a page), while `templates/builder.md` tells every builder to "run commands".
+- What was wrong: on macOS and Linux the Claude program runs a builder's commands in a sandbox of its own. It has none on native Windows (D571), so the router takes the shell away there (D604, D684), and was right to: nothing fenced it. But the app has had a Windows sandbox of its own since D571, and it was never given to builders.
+- Decided:
+  1. `run_command` (`connectors/tools/shell_tools.py`), a tool of the page server (D750), which the CLI starts outside any sandbox. It starts the command in the app's own sandbox (`llm.sandbox_launch`, the one launch of every test and real run): writes in the call's folder and in a folder of its own, no file of the home folder read.
+  2. Who gets it: a grant that asked for `Bash` and lost it on Windows, while the sandbox is ready (`ToolGrant.own_sandbox`, then the router's `commands`). So Audit has it too, in its copy (D746). Without a ready sandbox nobody runs a command, as before. The record of a call names it among the tools offered.
+  3. The internet is open to it when the grant holds `WebFetch(domain:*)`, the rule that opens it to a builder's shell on macOS and Linux. srt takes no "any site" in a settings file; it asks its caller about a site no rule names (its documented ask callback), and Sutra's launcher answers yes for these commands only (`--sutra-any-host` in `srt.mjs`).
+     srt judges the address a name resolves to (this computer, cloud metadata, and here the owner's private network too) but takes a bare address and `localhost` for its caller's own choice, so the launcher has srt's guard judge those as well.
+  4. Nothing in it knows a language, a registry or a program: it offers the shells the PC has (git's bash, PowerShell), what is on its PATH, and an environment of the engine's own Python for the build, so `pip install` changes nothing else. That environment and the temp files live in `<data>/shell/`, not in the product, and are removed after a week unused.
+  5. `winsandbox.let_pass`: the folders between the profile and a run's folder may be passed by the sandbox account (their attributes; not listed, not read). They are private, and a program that looks at the folders above its own failed: `git clone` ended "unable to create directory" and PowerShell started in `C:\\`. It holds for tests and real runs too.
+  6. `SUTRA_SANDBOXED=1` in the environment of every program run in the Windows sandbox. Chrome and Edge make a sandbox of their own, which cannot be made inside this one; the tool's description says so, and the name lets a program leave it out only here.
+  7. Found by a review and closed before landing, each tried for real first. (a) The sandbox may connect to 127.0.0.1 (one setting for the whole PC, D712), so a command could open the app's own page, whose token opens the write routes: `sutra_app/peer.py` now asks Windows whose process holds the other end, and any account but the app's own gets 403 `other_user`, for every sandboxed program.
+     (b) The tool server runs outside the sandbox and starts in the builder's folder, where Python looks for modules first: a file `json.py` written there ran as the owner. It starts with PYTHONSAFEPATH (this held for page_check since D750, on every system). (c) The launch's settings file, the mark that the build's Python is whole, and the outputs lie in a folder no command may read or change,
+     the Python is never made again from what a command left, and the launcher starts in the Windows folder.
+  8. Audit's commands have no internet, so it could not install what a build needs: in run j2-20261220-153848-67c1 it searched the whole disk for `requests` at each audit and ran the tests with another version. The Python of a call without the internet now has the packages of the environment code made from the same requirements.txt and ran the tests in, by a .pth file in it (PYTHONPATH, tried first, was lost by a test that sets its own).
+  9. A call that is cut off (its time is over, the owner stops it) ends its tool server in the middle of a command, and nobody handed back what that command had made: a folder it made private could be opened and deleted by the sandbox account alone. Each running command leaves a mark with its server's process id; when the call has ended, and before the next command, the folders of a mark whose server is gone are handed back (`Commands.settle`).
+  10. The tool says one thing about browsers that cost two of four dashboard builders their whole time: a headless Edge or Chrome now and then leaves a download unfinished. Measured on the owner's PC on 2026-12-21, one file name, clicked 20 times in a row: 2 of 40 in the sandbox and 3 of 160 outside it, with the browser's background updates on or off. Inside the sandbox a download takes 1 to 4 seconds, outside a fraction of one.
+- The risk, said plainly: a command can reach other servers the owner runs on 127.0.0.1, and files on other disks that every account of the PC may read. It can send what is in its folder to any site, as the web tools already can (D684's own note; the owner chose it). The folder holds the run's files and the input copies, never a key file.
+- Rejected, after being built and tried the same day: a tool that takes font files out of npm packages (one registry, a list of file kinds), and a sentence added to a test's output when a browser's crash code is seen. Each fixed one symptom of the missing command line; both were taken out again.
+- Limits: in git's bash `/tmp` is one folder for all bash programs of the sandbox account that run at the same time, so with two builds at once it can be the other's, and closed; `$TMPDIR` is always the build's own, and the tool says so. Curl and PowerShell's web commands cannot open https in the sandbox (Windows' own TLS refuses its account): Python, node, git, pip and npm can. A command that shares nothing with the next starts in about 4 seconds. What a builder cannot install without an administrator it still cannot.
+- Tests: tests/connectors/test_builder_commands_d768.py (the last one runs real commands). Live builders (Haiku) on the things past builders could not do: see the pull request.
+- Diagram: band CONNECTOR LAYER; label "A builder on Windows has a command line, in the app's own sandbox (D768)".
+
+## D769 — A blocked builder's packages are installed before its checks (P260)
+- Date: 2026-12-20
+- Sources: three small projects the owner asked for in the beta (9419e4ad), one for each bottleneck; run j2-20261220-132515-35b4 ("latest.py", which needs `requests`).
+- Problem: the builder wrote the tool, a pinned requirements.txt and a test, and answered blocked because it has no shell to run them. P155 (D632) then runs its checks and sends them back, but that branch never installed the packages, which every other attempt does (P42). The test failed with "No module named 'requests'" on every attempt, the builder's reason became true, and the Requester was asked to run pip by hand.
+- Decided: the blocked branch installs first (a line of requirements.txt code will not install, or pip's error, goes back to the builder as usual), then runs the checks.
+- Also: the agent form's atom rules said that a rerun test cannot start a browser (D677). Since D768 that is not so on Windows, and in j2-20261220-132504-2734 the planner and Audit planned around it; the rule now names the system.
+- Tests: tests/engine/test_builder_retry_sut77.py (two cases).
+- Diagram: band DEPARTMENT RUNTIME; label "A blocked builder's packages are installed before its checks (D769)".
+
+## D770 — A row that corrects its template's checks is checked against the correction (P261; amends D628)
+- Date: 2026-12-20
+- Sources: the beta run j2-20261220-132436-30c4 (one page with two bundled fonts), stopped at $5.20 with a right page that failed its checks. The owner, the same day: "Keep testing and fixing till all issues are resolved", "we dont want any kind of temporary workaround".
+- Problem: the plan named the files `Geist-Variable.woff2`; Identity then ruled `Geist.woff2`. Adaptation replaced the workflow twice with the right names, and each time code attached the first plan's template again, because it finds the template by the workflow's name. The checks then asked for the old names. Adaptation, Coordination, Audit and Identity all said the checks were wrong, and none of them could change them.
+- Decided: a proposed row may carry file-shape checks of its own for a templated file. They are that file's rules instead of the plan's, for this workflow, its brief and every later fix of the file. For each rule of the plan there must be one of the same kind for the same field (or, when the file is no text after all, a `signature` for that field, D771), and the lint that holds a planned template holds them: a correction changes what a check asks and never drops one. A correction that does not hold changes nothing and a warning says why. What the changed rule asks is Adaptation's word, as in the correction of a failed check (D628); Audit still judges the item.
+  Adaptation's atom rules say so, only while J2_WORKFLOW_TEMPLATES is on (prompt change per D249; no golden scenario sets the switch).
+- Why there: Adaptation wrote the template, sees its rules as checks on the registered workflow, and writes the row that departs from the plan, so it alone knows what the new file holds. The row already had a place for checks; it needed no new key.
+- Rejected: leaving the template out of a workflow that replaces another (the inside of its files would go unchecked, which is the gap D628 closed); letting code guess which rules a ruling made wrong (it would have to read the meaning of the ruling); letting Identity delete checks (a check could vanish with nothing in its place).
+- Tests: tests/engine/test_wf_template_engine.py (the correction is used once, a dropped field is refused, a fix found by its planned name), tests/engine/test_agent_docs.py (the rule is there only with the switch).
+- Diagram: band DEPARTMENT RUNTIME; label "A row can correct its template's checks (D770)".
+
+## D771 — A template can check a file that is no text, and the planner knows that reruns have no internet (P262; amends D628)
+- Date: 2026-12-20
+- Sources: two beta runs of the same day, j2-20261220-145830-5317 (a page with two bundled fonts) and j2-20261220-145833-b360 (a page with figures from a public source).
+- Problem 1: a template must cover every file a workflow writes (lint L2), and its formats were markdown, json, python and text. So the plan gave the font files the format text with "has wOF2", and a font is not UTF-8: a right font failed its check on every attempt.
+- Problem 2: the plan asked for a script that compares the saved figures with a fresh request, and code reruns tests with no internet. The check could not pass, and the page and its test were parked behind it. No rule had told the planner.
+- Decided: the format `binary`, with two rules: `signature` (the bytes a file starts with, as ASCII or hex) and `min_bytes`. They know no kind of file: the plan says which bytes. A text rule on a file that is no text says in its evidence which format it needs. The agent form's atom rules say that the tests and checks code reruns reach only 127.0.0.1, so a check never asks a live site; what was fetched is saved and the file is checked, and what must reach the internet is a real run.
+- Rejected: a list of file endings that count as binary (it would always miss one); skipping a check whose file is no text (an HTML error page saved as a font would pass); opening the internet to test reruns (a test could then pass or fail with someone else's server, and send what is in the folder).
+- Tests: tests/engine/test_file_shape.py; the prompt parts are in scripts/vendor_j2.py (P262).
+- Diagram: band DEPARTMENT RUNTIME; label "A template can check a file that is no text (D771)".
+
+## D772 — What a package manager installed is not read as the team's own work (P263)
+- Date: 2026-12-20
+- Sources: beta run j2-20261220-145833-b360, the first on a Windows PC whose builder installed an npm package (D768). Audit was sent 600,000 characters at each version, nearly all of it `node_modules`; its four calls cost $3.13 of the run's $9.92, and the run stopped at its $10 budget after Audit had passed every item.
+- Problem: what the checks and Audit read of an output folder (`_out_files`) left out hidden folders only. Every other listing of the product (P93, the dry run's copy, the scan for sends) already leaves out node_modules, __pycache__ and virtual environments.
+- Decided: `_out_files` leaves out the same folders, and says so in one line each. A virtual environment is known by the `pyvenv.cfg` Python writes into it, not by its name, and P93's listing now goes by that too: a product may have a folder of its own called `env`. A library the team bundles (copied to `vendor/`) is still read, because it is what the page loads.
+- Rejected: deleting the folders from the build (the owner may want to run npm again, and a test may read them); a rule that tells builders to delete them (a model would forget it); a lower limit for Audit (it would cut the team's own files first or last by chance).
+- Tests: tests/engine/test_audit_input_cut.py.
+- Diagram: band DEPARTMENT RUNTIME; label "Audit does not read installed packages (D772)".
+
+## D773 — A call names the app's own file only by its path (P264; amends D245)
+- Date: 2026-12-20
+- Sources: beta run j2-20261220-161049-63b3, crashed at $5.09 with all five parts built and passed: "audit changed files outside its folder (snapshot.json)".
+- Problem: after each tools call code compares the run folder and stops the run when the call changed something outside its folder. The app writes files of its own there meanwhile (`snapshot.json`, `events.jsonl` and others), which are left out unless the call names one (P21). The name was looked for as a piece of text: the build held `source_snapshot.json`, Audit's command read it, and the app's own rewrite of `snapshot.json` was put down to Audit. Since builders on Windows have a command line (D768) a call's text is long, and this can happen more often.
+- Decided: (1) the app keeps the sum of what it writes to `snapshot.json` and `live.json`, the two it rewrites during a call; a file that holds exactly that is the app's change, whatever the call said. (2) For the others, and for any other content, a name counts as a whole, and every mention in a command counts, also when the build has a file of that name: after a `cd ..` a bare name is the app's. Only a file tool's own path is exact enough to be told apart.
+- Found by a review before landing: a first version left out a name when the build had such a file, so `cd .. && echo x > settings.json` was not seen.
+- Limit: a command that names an app file other than those two (`events.jsonl`) while the app writes it still stops the run, as before.
+- Rejected: never counting the app's own files (a call without a sandbox could then change them unseen); reading which files a command really wrote from the sandbox (srt does not say).
+- Tests: tests/engine/test_engine_patches.py (test_p264_*, and test_p21_* as they were).
+- Diagram: band DEPARTMENT RUNTIME; label "A call names the app's own file only by its path (D773)".
+
+## D774 — No terminal window opens over the owner's work (S4)
+- Date: 2026-12-20
+- Sources: the owner, the same evening: "the terminal is opening and closing, can you make it such that it doesnt interrupt whatever i am doing on my chrome".
+- Problem: in the desktop app srt runs on Electron's own node (D462), a window program without a console. srt started the sandboxed command without `windowsHide` (its other three starts of srt-win have it), so Windows gave each one a console of its own, which Windows 11 shows as a Windows Terminal window that takes the focus. It happened for every sandboxed test, install and real run before; since builders have a command line (D768) it happens many times in a run. A development copy never showed it: plain node has a console to share.
+- Decided: patch S4 of the vendored srt: that start has `windowsHide` too. Measured on the owner's PC with the installed app's own node, on a desktop of its own: two commands opened two terminal windows before, none after.
+- Rejected: starting srt on a console node (the app ships none); giving the engine a hidden console to pass on (a window program does not take it over).
+- Tests: tests/test_vendor_srt.py (every start of a program on Windows in the bundled srt).
+- Diagram: band DEPARTMENT RUNTIME; label "No terminal window opens for a sandboxed command (D774)".
+
+## D775 — A bare name in an element check is an id or a class everywhere (P265)
+- Date: 2026-12-20
+- Sources: beta runs j2-20261220-161049-63b3 and j2-20261220-163823-6a5a (a page with a table its script fills): Audit passed all 12 items and the run could not end, because the recorded check counted 0 of 20.
+- Problem: the rules tell the planner that an element check names "one id or class", and five of the ten such checks recorded on the owner's PC are bare names (`dial`, `code-line`, `country-row`). In the file's own markup code reads a bare name as an id or a class. When a script makes the elements, the count is made in the browser, and there the same name was a selector for a tag.
+- Decided: the browser gets `#name, .name` for a bare name, and the name as a tag only when the page has neither. What is written as a selector goes as it is. The tap-target check, which names its element the same way, does the same.
+- Rejected: telling the planner to write selectors (the file's reading, the checks of old runs and the rule's own words all take a bare name).
+- Tests: tests/engine/test_engine_patches.py (test_p265_*).
+- Diagram: band DEPARTMENT RUNTIME; label "A bare name in an element check is an id or a class (D775)".
+
+## D776 — A continued folder run keeps the version it had (amends D699)
+- Date: 2026-12-20
+- Sources: beta runs j2-20261220-163823-6a5a and j2-20261220-165929-1dc4, both "Continue from where it stopped" of a page with its data, library and test in one folder.
+- Problem: rehydrate reads the product's versions from `site/v<n>`, where only a page and a document keep them. A folder output (an app, a tool) has none there, so the continued run had all its files and said version 0. Code's checks read an empty page: the first time the finished page was delivered again for that alone, the second time three right items failed and the owner was asked to drop them.
+- Decided: for a folder output the last version is the folder as it was copied, and the number is the highest one the earlier run's finished parts and summary name. The texts of the versions before are not kept anywhere, so they read the same as the last. When the owner's own edits are taken over from the team's folder, the version is read again.
+- Rejected: writing a copy of the folder for each version (an app's folder can be large, and nothing reads the old ones); counting it as a new version (the numbers in the chat and the audits would no longer match).
+- Tests: tests/engine/test_rehydrate_any_output.py.
+- Diagram: band DEPARTMENT RUNTIME; label "A continued folder run keeps its version (D776)".
+
+## D777 — `python -m package` is a real run like any other (P266; amends D463)
+- Date: 2026-12-20
+- Sources: the owner: "think of different usecases ... run small prompts and check our current app against it. I dont want to run the big pulse again and see it fail". A small program run through the engine's own real run; and the beta runs j2-20261201-023933-7369 and j2-20261201-050819-3795, which had ended the same way unseen.
+- Problem: a real run starts in the plan's folder, and P48 gives a built script by its full path. `python -m pulse run`, the command the Pulse brief itself names, finds its package by name, and the plan's folder does not hold it: the run ended `No module named pulse` before the program's first line.
+- Decided: when the command starts a module the build holds, the built folder is on Python's path for that run, after the dry run's guard. The program still runs in the plan's folder and still cannot write in the built one.
+- Rejected: starting it in the built folder (its results would land there, where it may not write); telling the planner to ask for a script (the brief names the command, and it is the usual way to start a package).
+- Tests: tests/engine/test_engine_patches.py (test_p266_*).
+- Diagram: band DEPARTMENT RUNTIME; label "A real run can start a package (D777)".
+
+## D778 — The build's own package is no download (P267; amends D447)
+- Date: 2026-12-21
+- Sources: beta run j2-20261220-182003-ee34, a small agent built as a package (`relwatch/`) with everything passed, whose real run was sent back: "__main__.py imports relwatch, not installed in the Python that runs it: name each one's PyPI package in requirements.txt".
+- Problem: before a real run code looks up the script's imports from the script's own folder. A script inside a package names the package itself, which lies one folder up, so it counted as missing, and the builder was told to take it from PyPI. A repair round, a second audit and about a dollar went into it.
+- Decided: a name the build holds at its top (a folder or a .py file) is not in the list of packages to install, before a real run and before a test rerun. Whether the script finds its package is seen in the dry run, which says the real error.
+- Rejected: putting the built folder on the path of every script (a script that only works that way would fail when the owner starts it).
+- Tests: tests/engine/test_engine_patches.py (test_p267_*).
+- Diagram: band DEPARTMENT RUNTIME; label "The build's own package is no download (D778)".
+
+## D779 — "Not built" ends when a later version passed the item (P268; amends D433)
+- Date: 2026-12-21
+- Sources: beta run j2-20261220-182003-ee34, a small agent whose 66 tests, audit and real run all passed, closed as "Done with open items: not every done-when item is built".
+- Problem: the plan gave two items to the workflow that writes the code and their tests to another. The first builder said truly "not built: its test is not one of my outputs and does not exist yet". The tests were written four versions later, code ran them and they passed, and Audit passed both items; nothing ended the builder's mark, because only a later builder that owns the item could.
+- Decided: the mark speaks of the version that builder left. It ends when the latest audit read a later version and passed the item, which it does only when code's own check of the item passed too (D433). "Blocked" waits for a fact from the Requester and stays, and so does a mark with no later version.
+- Rejected: asking the builder again (a call for something code knows); refusing a plan that gives an item and its test to two workflows (it is a sound way to split work).
+- Tests: tests/engine/test_engine_patches.py (test_p268_*, and test_p30_* as they were).
+- Diagram: band DEPARTMENT RUNTIME; label "Not built ends when a later version passed (D779)".
+
+## D780 — What the beta Pulse run of 21 December taught: seven fixes in Sutra, none in the product
+- Date: 2026-12-21
+- Sources: beta run j2-20261221-031312-6ed4 (the full Pulse brief, 34 workflows, $60), watched end to end on a Windows PC with 7.4 GB of memory.
+- Problem: seven faults of Sutra itself cost the run money, time or its view, each seen with its receipt:
+  1. A template rule `defines TAGS` failed on `TAGS = [...]`: the check counted functions and classes only, so the tagger failed twice, was escalated twice, and Adaptation reshaped good code to please the check.
+  2. A URL in code (the OAuth scope `https://www.googleapis.com/auth/gmail.readonly`) was taken for a cited page that had to be opened this run.
+  3. The engine printed a warning to its own `run.stderr.log` during a build; the outside-write check blamed the builder, failed the pipeline workflow, and Coordination asked for the wrong fix ("log inside its folder").
+  4. Audit's note said "you have Bash"; on Windows its shell is the app's command line (D768). Audit called Bash, was refused, and judged the build from its code text alone.
+  5. The sandbox proxy listens on 127.0.0.1 only, and srt told programs `localhost`, which Windows resolves to ::1 first and refuses only after about two seconds: every connection a sandboxed program opened lost two seconds (an HTTPS GET 2.3 to 3.0 s, 0.3 to 0.5 s with the fix), and the dry run on the real mailboxes crawled.
+  6. One `MemoryError` while the app read the run's events ended the app's watcher of that run for good: from 10:59 the app showed neither its progress nor the budget question it asked at 11:35.
+  7. The check before a real run looked at a script's top-level imports only. The build imported google.auth and requests inside its functions and wrote no requirements.txt; its first dry run failed on a ModuleNotFoundError that the check had not seen.
+- Decided:
+  1. `defines` counts the names a module binds at its top level by assignment, annotated assignment and unpacking (file_shape.py).
+  2. A URL inside inline code or a fenced block is a name, not a page; a failure says to put such a name in `code` (file_shape.py).
+  3. `run.stdout.log` and `run.stderr.log` are the host's files (rehydrate.HOST_FILES), like the live view and the snapshot.
+  4. Every call that gets the app's command line in place of Bash is told so in its system prompt (connectors/claude.py COMMANDS_NOTE): the builder, Audit and any role whose words say Bash.
+  5. srt patches S5 to S9 (scripts/vendor_srt.py): on Windows every proxy address srt gives a program names 127.0.0.1; macOS and Linux keep `localhost`.
+  6. A look of the watcher that fails is logged and made again after a pause that doubles up to 30 s (orchestrator/runs.py RETRY_MAX_S); only the task's end, unwatch or shutdown end the watch.
+  7. Before a real run the imports the built folder's code needs wherever they stand are looked up too (runenv.needed_imports): not those in tests, installed folders, `if TYPE_CHECKING:` blocks, a `try` that catches the failed import, or Python's own library.
+- Rejected: answering such faults with more retries or more budget (each repeats the cost); letting Adaptation reshape the product around a wrong check (it did, and the product got worse); making the proxy also listen on ::1 (a change inside srt-win's fence, and a second address to fence).
+- Tests: tests/engine/test_file_shape.py (test_defines_counts_top_level_assignments, test_a_url_in_code_is_a_name_not_a_page), tests/engine/test_engine_patches.py (test_d780_*, P42_D780), tests/connectors/test_builder_commands_d768.py (test_a_call_with_the_command_line_is_told_*), tests/test_vendor_srt.py (test_on_windows_a_sandboxed_program_is_told_*), tests/orchestrator/test_projector.py (test_a_look_that_fails_is_made_again_*).
+- Diagram: band DEPARTMENT RUNTIME; label "Seven fixes from the Pulse beta run (D780)".
+
+## D781 — Code checks R7: parts that nothing joins fault the plan (P269; amends D656)
+- Date: 2026-12-21
+- Sources: beta run j2-20261221-031312-6ed4 (Pulse): a dashboard core and three panels built on it; earlier run j2-20261214-111441-e754 (D656).
+- Problem: D656 gave Adaptation rule R7 joined (one workflow wires a program's parts into its entry point) and left it to the judge. The judge scored every workflow of the 21 December plan 0.85 or more and did not see it: the dashboard core was built first, its panels after it, each passed its own tests, and nothing registered their routes or loaded their scripts. Audit found it after the whole first cycle; a cycle of Audit, fix planning and a rebuild (about $8.70 and close to an hour) wired them.
+- Decided: `j2_realization.join_faults`, run in every `plan_faults`: a workflow that writes a part of a program (a file of its template or writes that is no document, .md or .txt, and no test) and that no such workflow reads is loose; two or more loose workflows that name the same workflow in `inputs_from` fault the plan with R7, naming them and the workflow they build on, and saying what the joining workflow owns (the entry point, the page, the list of routes) and what its done_test runs (the whole program from that entry point). The plan is revised before anything is built. adaptation.md says code checks R7.
+- Rejected: a stronger judge question (the judge had R7 and missed it twice); faulting every plan with two loose parts anywhere (two programs of their own, each with its own command, share no core and need no joining); asking code to read imports to see what loads what (a plan has no code yet).
+- Tests: tests/engine/test_engine_patches.py (test_p269_*).
+- Diagram: band DEPARTMENT RUNTIME; label "Code checks R7: parts nothing joins (D781)".
 
 ## D782 — No type is mapped to a template: a type's own generic, else the goal generic, and the router reuses, extends or creates from the goal (P270; amends D624, replaces P145)
 - Date: 2026-12-21

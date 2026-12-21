@@ -19,6 +19,7 @@ It wakes on `notify()` (post, save, call finished, turn started or finished, sta
 running (that also catches `thinking`). `turn_started` and `turn_finished` publish at once, from the run thread, so every turn
 boundary is seen even when two of them fall inside one 250 ms window.
 """
+import hashlib
 import json
 import os
 from sutra_app import oslayer
@@ -209,6 +210,11 @@ class StatePublisher:
             except (EventError, OSError):
                 pass
 
+    def _mine(self, name: str, text: str) -> None:
+        """D773: the sum of what is about to be written, so the engine's check of a tools call knows this writer's own bytes (as `_text_file_write` puts them on the disk)."""
+        sums = self.run.__dict__.setdefault("host_sums", {})
+        sums.setdefault(name, set()).add(hashlib.sha256(text.replace("\n", os.linesep).encode("utf-8")).hexdigest())
+
     def publish(self, *, force: bool = False) -> bool:
         """Write `snapshot.json` and `live.json` when they changed and emit the events that follow from the new state.
         `force` builds the events even when the files did not change. Returns True when anything was written."""
@@ -236,10 +242,13 @@ class StatePublisher:
             changed = False
             try:
                 if snap_text != self._snapshot_text:
+                    self._mine(SNAPSHOT_FILE, snap_text)
                     _text_file_write(str(self.run_dir / SNAPSHOT_FILE), snap_text)
                     self._snapshot_text, changed = snap_text, True
                 if live_cmp != self._live_cmp:
-                    _text_file_write(str(self.run_dir / LIVE_FILE), json.dumps(live, ensure_ascii=False))
+                    live_text = json.dumps(live, ensure_ascii=False)
+                    self._mine(LIVE_FILE, live_text)
+                    _text_file_write(str(self.run_dir / LIVE_FILE), live_text)
                     self._live_cmp, changed = live_cmp, True
             except OSError as exc:
                 self._error("files", exc)

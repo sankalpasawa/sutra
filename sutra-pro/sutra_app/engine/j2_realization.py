@@ -178,6 +178,46 @@ def host_faults(p, goal):
     return out
 
 
+def program_files(w):
+    """P269 (D781): the files a workflow writes that are part of a program: its template's paths and its writes, but for documents (.md,
+    .txt) and tests (a test_ or _test file, a .test. or .spec. file, anything in a tests, test or __tests__ folder)."""
+    paths = [f.get("path") for f in lst((w.get("template") or {}).get("files") if isinstance(w.get("template"), dict) else [])
+             if isinstance(f, dict)] + lst(w.get("writes"))
+    out = []
+    for x in paths:
+        bits = str(x or "").replace("\\", "/").strip("/").lower().split("/")
+        name = bits[-1]
+        if (not name or name.endswith((".md", ".txt")) or name.startswith("test_") or ".test." in name or ".spec." in name
+                or name.rsplit(".", 1)[0].endswith("_test") or {"tests", "test", "__tests__"} & set(bits[:-1])):
+            continue
+        out.append(x)
+    return out
+
+
+def join_faults(wfs):
+    """P269 (D781): R7 joined, checked by code. Two or more workflows that each build a part on the same workflow (they name it in
+    inputs_from), and that no workflow writing a part of the program reads, are parts nothing joins: the workflow they build on was made
+    before them and cannot load or register them, and each passes its own tests while the program does not work. Runs j2-20261214-111441-e754
+    (D656) and j2-20261221-031312-6ed4 (a dashboard core and three panels on it, joined only after Audit failed them a whole cycle later)."""
+    parts = {w.get("name") for w in wfs if program_files(w)}
+    readers = {}
+    for w in wfs:
+        if w.get("name") in parts:
+            for d in lst(w.get("inputs_from")):
+                readers.setdefault(d, []).append(w.get("name"))
+    loose = [n for n in parts if not readers.get(n)]
+    out = []
+    for w in wfs:
+        core = w.get("name")
+        on = [n for n in readers.get(core, []) if n in loose] if core in parts else []
+        if len(on) > 1:
+            out.append(f"R7: {', '.join(repr(n) for n in on)} each build a part on '{core}', and no workflow after them reads them all: add one "
+                       f"workflow that lists them in inputs_from, owns the files that load or register them (the program's entry point, its "
+                       f"page, its list of routes; '{core}' then leaves those files to it), and whose done_test runs the whole program from "
+                       f"that entry point and sees what each part adds")
+    return out
+
+
 def plan_faults(p, goal, items=None, types=None, documents=None, picked=False, templates=False):      # picked: P147 (D616); templates: P152 (D628)
     """What a plan breaks: [] when it follows the Realization and Certainty sections. Each fault names what to fix.
     items: the active charter numbers (a change); by default done-when positions 1 to n. types (before the
@@ -298,6 +338,7 @@ def plan_faults(p, goal, items=None, types=None, documents=None, picked=False, t
         out.append(f"workflow {c} is on an inputs_from cycle")
     if templates and wf_template.on():      # P152 (D628): each workflow's template, linted by code; only plan_goal's planning calls ask
         out += template_faults(p, goal)
+    out += join_faults(wfs)      # P269 (D781): R7, parts that nothing joins
     for o in lst(p.get("open_facts")):
         if not isinstance(o, dict) or o.get("workflow") not in wnames or not isinstance(o.get("blocking"), bool):
             out.append(f"open fact {o!r}: needs fact, workflow (a workflow in this plan), blocking (true|false), "

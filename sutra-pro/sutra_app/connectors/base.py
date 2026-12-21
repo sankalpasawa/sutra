@@ -601,6 +601,8 @@ class ModelConnector(ABC):
                     self._untrack(key, proc)
                     if plan.cancel is not None:
                         plan.cancel.unbind(proc)
+                    if plan.run_tools is not None:
+                        self.after_tools_call(plan.run_tools)
             box["parser"] = parser
             turn = parser.finish(exit_info)
         except ConnectorError as e:
@@ -628,6 +630,9 @@ class ModelConnector(ABC):
         with self._lock:
             self._total = self._total + turn.usage
         box["turn"] = turn
+
+    def after_tools_call(self, grant: Any) -> None:
+        """Called when the program of a builder tools call has ended, however it ended. Nothing here; a connector that gives such a call tools of its own cleans up after them."""
 
     def _track(self, key: Optional[str], proc: RunningProcess) -> None:
         if key is not None:
