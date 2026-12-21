@@ -3665,5 +3665,40 @@
   "id": "D793",
   "label": "A real run may use the owner's Claude sign-in (D793)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D791",
+  "label": "Refusals counted by rule across runs (D791)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D790",
+  "label": "A turn names the model that did it (D790)",
+  "anchor": "band:CONNECTOR LAYER"
+ },
+ {
+  "id": "D789",
+  "label": "A fix after the real run is given what it made (D789)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D787",
+  "label": "A follow-up continues a stopped run and steps back past one with no work (D787)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D788",
+  "label": "A crashed run is told as interrupted, with Continue where we left off (D788)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D786",
+  "label": "Audit names the output by its own type, not as a site, a page or text (D786)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D792",
+  "label": "The grant line names the builder tools the call really gets (D792)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

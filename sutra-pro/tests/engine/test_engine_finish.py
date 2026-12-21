@@ -555,7 +555,8 @@ def test_a_run_of_the_app_with_the_library_on_reaches_the_catalog_through_the_ho
 
 
 def test_the_statuses_that_get_the_steps_are_the_two_finished_ones_of_the_event_vocabulary():
-    """D188 (R-3): one owner for the words. `finish.ENDED_WELL` and `rehydrate.ENDED` read `events.END_STATUSES`."""
-    from sutra_app.engine import events, rehydrate
-    assert finish.ENDED_WELL == rehydrate.ENDED == ("done", "done_with_open_items") == events.END_STATUSES[:2]
+    """D188 (R-3): one owner for the words. `finish.ENDED_WELL` reads `events.END_STATUSES` (D787: `rehydrate` takes all four, so it has
+    no `ENDED` of its own)."""
+    from sutra_app.engine import events
+    assert finish.ENDED_WELL == ("done", "done_with_open_items") == events.END_STATUSES[:2]
     assert set(events.END_STATUSES) - set(finish.ENDED_WELL) == {"stopped", "crashed"}

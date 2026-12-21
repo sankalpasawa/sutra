@@ -5529,7 +5529,9 @@ class J2Run:
             s["charter"] = self._builder_charter(w)
         return json.dumps({**{k: s[k] for k in keep}, "findings_to_fix": found,
                            **({"last_dry_run": t.strip()} if (w.get("fixes") or w.get("revises") or w.get("fix_of"))
-                              and (t := self._last_dry_run_text()) else {})}, ensure_ascii=False)      # P255 (D762)
+                              and (t := self._last_dry_run_text()) else {}),
+                           **({"last_real_run": t.strip()} if (w.get("fixes") or w.get("revises") or w.get("fix_of"))
+                              and (t := self._last_real_run_text()) else {})}, ensure_ascii=False)      # P255 (D762); P275 (D789)
 
     def _fix_findings(self, w):
         """P251 (D758): the Audit findings w fixes, each as Audit last wrote it: what its builder is given (findings_to_fix), and what the
@@ -8454,6 +8456,20 @@ class J2Run:
         return (f"\n\nTHE LATEST DRY RUN ON THE REAL DATA ({row.get('workflow')}, nothing sent) CREATED (by code, redacted; not in the "
                 f"product folder):\n{text}") if text else ""
 
+    def _last_real_run_text(self):
+        """P275 (D789): what the latest real run made, redacted, as Audit read it ("" when none): its main result
+        (runout.audit_result_line) or, with none, the files it created (_created_texts). Its record is in run_output/, which no
+        later step can read (the builder's cwd is the product folder; R-126), so the plan judge, a fix's builder and Adaptation's
+        fix task are given it as text, as P255 gives the latest dry run."""
+        row = next((x for x in reversed(self._receipt_rows("real_run")) if x.get("id")), None)
+        if not row:
+            return ""
+        main = (j2_runout.load(self.dir, row["id"]) or {}).get("main_result")
+        text = (j2_runout.audit_result_line(self.dir, row) if main
+                else self._created_texts(row, (self._wf(row.get("workflow")) or {}).get("real_run") or row))
+        return (f"\n\nTHE LATEST REAL RUN ({row.get('workflow')}, exit {row.get('exit')}) MADE (by code, redacted; not in the "
+                f"product folder):\n{text}") if text and text.strip() else ""
+
     def _judge_real_run(self, w, res, diff, items, extra=None, dry=False):
         """P33 (D436): one Audit call reads a real run's output (exit 0) and what it did to its folder (diff, D452) against
         the Requester's brief, for the items the run decides. {item text: (passed, evidence)}: PASS with evidence passes;
@@ -10487,6 +10503,8 @@ class J2Run:
                      + (f" The last dry run's folder is readable the same way: {d} (what the program wrote on the real data: its "
                         "run record, logs and state). When a dry run failed, read what it recorded before you propose a fix."
                         if (d := self._last_dry_run()) else ""))      # P213 (D706)
+        if self.audits and (t := self._last_real_run_text()):      # P275 (D789): what the last real run made, for a fix planned after it
+            task += t + "\nWhen an item needs text worked out from the real data, plan the fix on what this real run made."
         if last := self._last_real_run():      # P214 (D709)
             rr = last["real_run"]
             task += (f"\nTHE LAST REAL RUN PLANNED ({last['id']}): command {json.dumps(rr.get('command'))}, settings "
@@ -12823,7 +12841,7 @@ class J2Run:
             s = j2_realization.Session(log=lambda m: None)
             rounds, note = [], None
             try:
-                jgoal = {**self.goal, "product_files": product_files_text(self._out_dir(), judge=True) + self._last_dry_run_text(),      # P93 (D562); P255 (D762)
+                jgoal = {**self.goal, "product_files": product_files_text(self._out_dir(), judge=True) + self._last_dry_run_text() + self._last_real_run_text(),      # P93 (D562); P255 (D762); P275 (D789)
                          "requester_brief": self.request}      # P183 (D667)
                 sc = j2_change.judged(s, jgoal, jplan, checklist, mock, [name]).get(name)
                 if sc:
@@ -17145,7 +17163,7 @@ class J2Run:
                                "Audit files its findings to Identity, who decides J2.h")
         fails = workable(audit)
         if forced:   # Audit's own line may say "all pass": code writes it from the findings as filed
-            r["say"] = f"@Identity Site v{len(self.sites)} checked. " + " ".join(
+            r["say"] = f"@Identity {self.out['label']} v{len(self.sites)} checked. " + " ".join(      # P274 (D786): the output's own label
                 f"{x['id']} item {x['item']} {x['verdict']}: {x['note']}" for x in results + rubric if not x["pass"])
         self._say("audit", r.get("say", "") + "\n" + self._audit_tally(results + rubric, extras)
                   + (" Workable (code): yes." if not fails else f" Workable (code): no, {len(fails)} problem(s)."),
@@ -17412,16 +17430,16 @@ class J2Run:
                                "read": f"Read {self.out.get('file') or 'the folder'} v{len(self.sites)}: {read}", "findings": fs,
                                "rubric": [{"id": rid, "verdict": "PASS", "evidence": "Mock: read from the text"}
                                           for rid, _ in self.out["rubric"]], "next": "Identity"})
-        r = self._audit_call(doc, crit, '{"say": str, "read": str (what you read: each section and roughly how long it is), '
+        r = self._audit_call(doc, crit, '{"say": str, "read": str (what you read or ran, and roughly how much), '
                       '"findings": [{"id": "F-1", "item": int|null (done-when item number; null for an extra issue), '
                       '"criterion": str, "verdict": "PASS"|"PASS_WITH_WARNING"|"NEEDS_REVISION"|"BLOCKED_BY_EVIDENCE"|'
                       '"POLICY_CONCERN", "severity": "low"|"medium"|"high"|"critical", "confidence": "low"|"medium"|"high", '
-                      '"evidence": str (one line: what the text says), "needs_requester_fact": str|null'
+                      '"evidence": str (one line: what you read or ran that shows it), "needs_requester_fact": str|null'
                       + (', "needs_real_data": bool' if real_data else "") + '}] (exactly one '      # P80 (D502)
                       'finding per done-when item, plus one per extra issue; a PASS needs evidence), "rubric": [{"id": '
                       f'"{self.out["rubric"][0][0]}".."{self.out["rubric"][-1][0]}", "verdict": "PASS"|"PASS_WITH_WARNING"|'
-                      '"NEEDS_REVISION", "evidence": str (one line: what in the text shows it; for D-5, quote each '
-                      'claim not in the brief that isn\'t labelled "Assumption:")}] (exactly one per rubric item), ' + next_field(("identity",), "Identity: you file every finding to Identity")
+                      '"NEEDS_REVISION", "evidence": str (one line: what you read or ran that shows it)}] '      # P274 (D786): no rubric has a D-5
+                      '(exactly one per rubric item), ' + next_field(("identity",), "Identity: you file every finding to Identity")
                       + (', "assumption_differences": [{"fact": str (a fact of PLAN ASSUMPTIONS, copied exactly), "built": str '
                          '(one line: what the text does instead)}] (one per plan assumption the text does not follow; [] when '
                          'it follows them all or does not show)' if assumed else "") + "}",      # P61 (D479)
@@ -17443,7 +17461,7 @@ class J2Run:
                          "the builders wrote, gathered by code after their sections. No builder wrote it and none can "
                          f"change it; it is not one of the {self.out['noun']}'s sections.\n"
                          if md_section(doc, ASSUMPTIONS_HEADING) is not None else "")
-                      + f"RUBRIC OF THE {str(self.out.get('noun') or 'output').upper()} (judge each item from the text; a failing item is a normal finding): "
+                      + f"RUBRIC OF THE {str(self.out.get('noun') or 'output').upper()} (judge each item from what you read or ran; a failing item is a normal finding): "
                       f"{json.dumps(dict(self.out['rubric']), ensure_ascii=False)}\nFACTS FROM THE BRIEF AND THE REQUESTER "
                       f"(anything else stated as fact is invented): {json.dumps(self.request, ensure_ascii=False)} "
                       f"{json.dumps([m['text'] for m in self.chat if m['who'] == 'user'], ensure_ascii=False)}\n"
@@ -17516,7 +17534,7 @@ class J2Run:
             if row["pass"] and row["item"] not in paid:
                 kind = item_kind(row["criterion"], self.goal)
                 row.update(verdict="UNPAID", **{"pass": False}, severity="medium",
-                           note=f"Built on the page, but no workflow covers item {row['item']}, so nobody paid for it. "
+                           note=f"Built in the {self.out.get('noun') or 'output'}, but no workflow covers item {row['item']}, so nobody paid for it. "      # P274 (D786)
                                 f"Register a workflow that covers it at its rate-card minimum ({kind}, "
                                 f"{RATES.get(kind, 0)}). (Audit's own note: {row.get('note') or 'none'})")
                 self._event("validator", "unpaid", f"item {row['item']} passes but no workflow covers it")

@@ -462,7 +462,7 @@ class ClaudeParser(LineParser):
         self.cum_usd = total
         self.cum_usage = self.plan.cum_usage + usage
         models = res.get("modelUsage") if isinstance(res.get("modelUsage"), dict) else {}
-        model = next(iter(models), None) or self.init_model
+        model = self._main_model(models)
         duration = res.get("duration_ms")
         session = res.get("session_id") if isinstance(res.get("session_id"), str) else self.session_id
         return TurnResult(
@@ -470,6 +470,17 @@ class ClaudeParser(LineParser):
             usd_basis="reported", quota=self.quota,
             duration_ms=int(duration) if isinstance(duration, (int, float)) and not isinstance(duration, bool) else None,
             subtype=res.get("subtype") if isinstance(res.get("subtype"), str) else None, tool_record=self.tool_record(res))
+
+    def _main_model(self, models: dict) -> Optional[str]:
+        """D790: the model that did the turn. `modelUsage` also lists the models the CLI uses for its own small jobs in a tools session
+        (Haiku, for one), in no promised order, so its first key could name Haiku for a turn Sonnet did (pulse-slack-28: three fix
+        builders logged as Haiku). The model the session started with (`system/init`) when it is listed, else the one that cost the most."""
+        if self.init_model and (self.init_model in models or not models):
+            return self.init_model
+        def cost(name: str) -> float:
+            v = models[name].get("costUSD") if isinstance(models[name], dict) else None
+            return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else 0.0
+        return max(models, key=cost) if models else None
 
     def tool_record(self, res: Optional[dict], stop: Optional[str] = None) -> Optional[dict]:
         """J2's LAST_META record of a builder tools call (J2 `llm._tool_meta`): the tool calls in order, how many the rules refused, and why it stopped (done, budget,

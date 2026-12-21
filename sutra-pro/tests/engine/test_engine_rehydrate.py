@@ -344,22 +344,27 @@ def test_an_unfinished_source_is_refused(j2, source, new_run):
     assert refused(new_run(), source) == "the earlier run left no summary, so it never finished"
 
 
-@pytest.mark.parametrize("status,reason", [("stopped", "the earlier run was stopped before it finished"),
-                                           ("crashed", "the earlier run crashed"),
-                                           ("running", "the earlier run did not finish (running)")])
-def test_a_stopped_crashed_or_unfinished_source_is_refused(j2, source, new_run, status, reason):
+@pytest.mark.parametrize("status,reason", [("running", "the earlier run did not finish (running)"),
+                                           ("", "the earlier run did not finish (no status)")])
+def test_a_source_that_has_not_ended_is_refused(j2, source, new_run, status, reason):
     edit_json(source / "summary.json", status=status)
     assert refused(new_run(), source) == reason
 
 
 @pytest.mark.parametrize("status", ["stopped", "crashed"])
-def test_a_stopped_or_crashed_source_is_continued_when_the_owner_asks_to_continue_it(j2, source, new_run, status):      # D694
-    from sutra_app.engine.rehydrate import rehydrate, resuming_line
+def test_a_stopped_or_crashed_source_is_continued_by_continue_and_by_a_follow_up_alike(j2, source, new_run, status):      # D694, D787
+    from sutra_app.engine.rehydrate import resuming_line
     edit_json(source / "summary.json", status=status, outcome="Crashed: NodeCapReached: this step ran out of time")
     follow = new_run()
-    rehydrate(follow, source, resume=True)
+    follow.rehydrate(source)
     assert follow.done and follow.goal and follow.workflows and follow.outcome.startswith("Crashed")
     assert resuming_line("j2-1").startswith("Continuing run j2-1, which stopped before it finished")
+
+
+def test_a_stopped_source_with_no_charter_is_refused_in_its_own_words(j2, source, new_run):      # D787: the host then looks further back
+    edit_json(source / "summary.json", status="stopped")
+    (source / "goal.json").unlink()
+    assert refused(new_run(), source) == "the earlier run has no charter (goal.json)"
 
 
 def test_a_done_with_open_items_source_is_allowed(j2, source, new_run):
