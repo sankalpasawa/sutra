@@ -25,7 +25,8 @@ def settings_of_tasks(services) -> list[dict]:
 
 # ---- the body is closed ---------------------------------------------------------------------------------------------------------------
 
-BAD = ["prd", "nonesuch", "a_name_of_the_right_shape", "Website", "web site", "", 7, True, ["website"]]
+BAD = ["prd", "nonesuch", "a_name_of_the_right_shape", "Website", "web site", "", 7, True, ["website"],
+       "website", "documents"]      # D780: no form is offered; the engine names the deliverable, and only a host output can be pinned
 
 
 def test_a_type_the_picker_cannot_offer_is_422_on_the_project_route_and_stores_nothing(tmp_path):
@@ -50,23 +51,23 @@ def test_a_type_the_picker_cannot_offer_is_422_on_the_chat_route_and_stores_noth
 
 
 def test_the_types_of_the_pick_list_and_auto_are_accepted_and_kept_as_sent(tmp_path):
-    """`website`, `documents` and `project` are what the picker lists today; `auto` is the engine's own value (the Start screen never sends it, A5, but the wire may)."""
+    """`project` is what the picker lists today (D780: the host's output; the forms are gone); `auto` is the engine's own value (the Start screen never sends it, A5, but the wire may)."""
     # mutation: in `known_output` (models.py) change `if value is None or value == "auto":` to `if value is None:` -> the "auto" body answers 422 and this test goes red
     app, connector = make_app(tmp_path, nodes_v1=True)
     with TestClient(app, base_url=BASE) as client:
-        for index, name in enumerate(("website", "documents", "project", "auto")):
+        for index, name in enumerate(("project", "auto")):
             connector.push(decide(change="reuse", reuse=(), why="x"))
             sent = client.post("/api/projects", json={"client_id": f"start-000{index}", "text": "x", "output": name}, headers=HEADERS)
             assert sent.status_code == 202, (name, sent.text)
-        assert [r["o"] for r in rows(app.state.services, "SELECT json_extract(meta_json, '$.output') AS o FROM chat_messages WHERE role = 'user' ORDER BY id")] == ["website", "documents", "project", "auto"]
+        assert [r["o"] for r in rows(app.state.services, "SELECT json_extract(meta_json, '$.output') AS o FROM chat_messages WHERE role = 'user' ORDER BY id")] == ["project", "auto"]
 
 
 def test_an_output_type_goes_only_with_a_new_request_in_the_org_chat(convo):  # noqa: F811
     # mutation: delete `or body.output is not None` from the guard in api/agent.py -> a team's chat takes the field and drops it, the 422 is gone, and this test goes red
     asked(convo)
-    response = convo.post(convo.session_of("web"), "Sweet Bean", output="website")
+    response = convo.post(convo.session_of("web"), "Sweet Bean", output="project")
     assert response.status_code == 422 and "org chat" in response.text, response.text
-    response = convo.post(ORG, "Yes", choice={"message_id": 1, "option": "yes"}, output="website")
+    response = convo.post(ORG, "Yes", choice={"message_id": 1, "option": "yes"}, output="project")
     assert response.status_code == 422 and "org chat" in response.text, response.text
 
 
@@ -79,10 +80,10 @@ def test_the_pick_is_kept_with_the_line_and_every_step_the_request_fans_out_to_r
     script(connector)
     with TestClient(app, base_url=BASE) as client:
         services = app.state.services
-        assert start(client, output="website").status_code == 202
+        assert start(client, output="project").status_code == 202
         settle(client, services)
-        assert [r["o"] for r in rows(services, "SELECT json_extract(meta_json, '$.output') AS o FROM chat_messages WHERE role = 'user' AND session_id = ?", ORG)] == ["website"]
-        assert settings_of_tasks(services) == [{"J2_OUTPUT": "website"}, {"J2_OUTPUT": "website"}]
+        assert [r["o"] for r in rows(services, "SELECT json_extract(meta_json, '$.output') AS o FROM chat_messages WHERE role = 'user' AND session_id = ?", ORG)] == ["project"]
+        assert settings_of_tasks(services) == [{"J2_OUTPUT": "project"}, {"J2_OUTPUT": "project"}]
 
 
 def test_the_pick_joins_the_budgets_and_neither_changes_the_other(tmp_path):
@@ -91,9 +92,9 @@ def test_the_pick_joins_the_budgets_and_neither_changes_the_other(tmp_path):
     script(connector)
     with TestClient(app, base_url=BASE) as client:
         services = app.state.services
-        assert start(client, budget=40, usd_budget=12.5, output="documents").status_code == 202
+        assert start(client, budget=40, usd_budget=12.5, output="project").status_code == 202
         settle(client, services)
-        assert settings_of_tasks(services) == [{"J2_BUDGET": "40", "J2_USD_BUDGET": "12.5", "J2_OUTPUT": "documents"}] * 2
+        assert settings_of_tasks(services) == [{"J2_BUDGET": "40", "J2_USD_BUDGET": "12.5", "J2_OUTPUT": "project"}] * 2
 
 
 def test_no_pick_behaves_exactly_as_before(tmp_path):
@@ -116,11 +117,11 @@ def test_the_chat_route_lands_the_same_field_in_the_same_places(tmp_path):
     script(connector)
     with TestClient(app, base_url=BASE) as client:
         services = app.state.services
-        sent = client.post(f"/api/chats/{ORG}/messages", json={"text": "A page and a quote", "output": "website", "usd_budget": 12.5}, headers=HEADERS)
+        sent = client.post(f"/api/chats/{ORG}/messages", json={"text": "A page and a quote", "output": "project", "usd_budget": 12.5}, headers=HEADERS)
         assert sent.status_code == 202, sent.text
         settle(client, services)
-        assert [r["o"] for r in rows(services, "SELECT json_extract(meta_json, '$.output') AS o FROM chat_messages WHERE role = 'user' AND session_id = ?", ORG)] == ["website"]
-        assert settings_of_tasks(services) == [{"J2_USD_BUDGET": "12.5", "J2_OUTPUT": "website"}] * 2
+        assert [r["o"] for r in rows(services, "SELECT json_extract(meta_json, '$.output') AS o FROM chat_messages WHERE role = 'user' AND session_id = ?", ORG)] == ["project"]
+        assert settings_of_tasks(services) == [{"J2_USD_BUDGET": "12.5", "J2_OUTPUT": "project"}] * 2
 
 
 def test_the_project_route_stores_the_line_where_the_runner_reads_it(tmp_path):
@@ -130,9 +131,9 @@ def test_the_project_route_stores_the_line_where_the_runner_reads_it(tmp_path):
     script(connector)
     with TestClient(app, base_url=BASE) as client:
         services = app.state.services
-        sent = start(client, output="website")
+        sent = start(client, output="project")
         settle(client, services)
-        assert services.runner._output_of(sent.json()["message_id"]) == "website"
+        assert services.runner._output_of(sent.json()["message_id"]) == "project"
         assert services.runner._output_of(10_000) is None
 
 
@@ -140,9 +141,9 @@ def test_the_chat_agents_home_request_puts_the_pick_on_the_task_and_the_run(conv
     """The org chat of an existing company: a request that reuses a team makes a task whose own settings and whose run's `task.json` carry J2_OUTPUT."""
     # mutation: delete the `**({"J2_OUTPUT": output} ...)` entry of `_create_tasks` -> settings_json is {} and task.json has no J2_OUTPUT, and this test goes red
     answered(convo)
-    mid = convo.say("Also write a menu page.", decide(change="reuse", reuse=("web",), assignments=[draft("a1", "web", title="Menu page")]), output="website")
-    assert convo.one("SELECT json_extract(meta_json, '$.output') FROM chat_messages WHERE id = ?", mid) == "website"
+    mid = convo.say("Also write a menu page.", decide(change="reuse", reuse=("web",), assignments=[draft("a1", "web", title="Menu page")]), output="project")
+    assert convo.one("SELECT json_extract(meta_json, '$.output') FROM chat_messages WHERE id = ?", mid) == "project"
     task = convo.one("SELECT id FROM tasks WHERE request_id = ?", f"req-{mid}")
-    assert json.loads(convo.one("SELECT settings_json FROM tasks WHERE id = ?", task)) == {"J2_OUTPUT": "website"}
+    assert json.loads(convo.one("SELECT settings_json FROM tasks WHERE id = ?", task)) == {"J2_OUTPUT": "project"}
     convo.until("the run to start", lambda: (convo.run_dir(task) / "task.json").is_file())
-    assert json.loads((convo.run_dir(task) / "task.json").read_text())["settings"]["J2_OUTPUT"] == "website"
+    assert json.loads((convo.run_dir(task) / "task.json").read_text())["settings"]["J2_OUTPUT"] == "project"

@@ -301,7 +301,9 @@ def code_text(d, deck, section=None):
         return None
     if section is None:
         p = os.path.join(d, "site", "index.html")
-        return open(p, encoding="utf-8").read() if is_page_node(deck) and os.path.isfile(p) else None
+        from . import j2_types
+        page = is_page_node(deck) or deck == f"work:{j2_types.LEGACY_PAGE}"      # D780: a run saved before the one path keeps its page deck
+        return open(p, encoding="utf-8").read() if page and os.path.isfile(p) else None
     m = j2_map.build(d)
     src = sections_of(d, [n for n in m["nodes"] if n["id"] == deck]).get(deck)
     e = (src[1] if src else {}).get(section)

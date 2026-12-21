@@ -94,6 +94,9 @@ def feed_digest(text) -> str:
     return digest(SECONDS_RE.sub("<s>", str(text)))
 
 
+MACHINE_FACTS = "\nTHIS COMPUTER (found by code): Python interpreters: python3 (Python 3.11.0)."      # D780: the same on every machine
+
+
 def freeze_time_of_day() -> None:
     """J2 stamps every chat line and AI call with the time of day (`time.strftime("%H:%M:%S")`, no date), and a function's feed is sorted
     by that stamp, so a run that crosses a second boundary lists the same records in another order and the answer's prompt differs
@@ -147,6 +150,8 @@ def child(kind: str, folder: str, name: str, work: str) -> int:
                 "js_errors": [], "design": {}, "form_results": [{"index": i + 1, "has_submit": True, "submitted": True, "invalid": [],
                                                                "errors_during": [], "ok": True} for i in range(st["forms"])]}
     j2_check.find_chrome = lambda: None
+    if hasattr(j2.J2Run, "_machine_facts"):      # D780: every mock run builds on the folder path, whose builder prompt names this computer's
+        j2.J2Run._machine_facts = lambda self: MACHINE_FACTS      # Python interpreters; pinned, so a golden is the same on every machine
     j2_check.tap_targets = lambda html, selector, min_px=44: {"available": True, "roots": 1, "checked": 0, "small_count": 0, "small": []}
     j2_check.check = fake_check
 

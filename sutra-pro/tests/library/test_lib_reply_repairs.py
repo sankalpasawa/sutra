@@ -16,9 +16,14 @@ GOAL = {"statement": "S", "site_name": "N", "done_when": ["a", "b", "c"]}
 
 
 def outputs() -> dict:
-    """Every output type J2 knows, read from the data (types.json, the local types and what the capabilities register)."""
+    """Every output J2 knows: what the capabilities register, and a deliverable Adaptation declares (D780: the one path's rubric and
+    conditions; there is no types.json)."""
     capabilities.register(j2)
-    return {name: j2.output_def(name) for name in j2_types.names()}
+    j2_types.declare("product", "Product")
+    try:
+        return {name: j2.output_def(name) for name in [*j2_types.names(), "product"]}
+    finally:
+        j2_types.forget("product")
 
 
 def report(rubric):
@@ -41,7 +46,7 @@ def test_every_rubric_and_condition_id_the_application_registers_is_accepted():
         for cond in j2.load_conditions(out["conditions"]):
             ConditionResult.model_validate({"id": cond["id"], "met": True, "evidence": "e"})
             seen += 1
-    assert seen > 30 and "project" in outputs()
+    assert seen > 20 and {"project", "product"} <= set(outputs())
 
 
 @pytest.mark.parametrize("bad", ["R1", "r-1", "R-", "R-1234", "RUBRIC-1", "PJ_1", ""])
