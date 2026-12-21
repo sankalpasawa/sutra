@@ -3216,58 +3216,38 @@ def brief_list(pos):
     return str(pos or "")[:300]
 
 
-# ---- mock mode helpers (scripted functions, no model): a generic charter and page built from the text
-BUSINESS_TYPES = (("florist", r"florist|flower|bouquet"), ("photographer", r"photograph"), ("bakery", r"baker|cake"),
-                  ("cafe", r"cafe|coffee|espresso"), ("clinic", r"clinic|dental|doctor|hospital"),
-                  ("boutique", r"boutique|kurta|saree|dupatta|handloom"))
-NEEDS = {"florist": ["Browse bouquets with prices", "Order for delivery or pickup", "Delivery areas and times"],
-         "photographer": ["Portfolio of past work", "Packages and prices", "Booking or enquiry form"],
-         "bakery": ["Menu with prices", "Order a cake", "Opening hours and address"],
-         "cafe": ["Menu with prices", "Opening hours", "Where to find us"],
-         "clinic": ["Services offered", "Doctors and timings", "Book an appointment"],
-         "boutique": ["Products shown by category", "Filter products by size and price", "Order on WhatsApp"]}
-BOUTIQUE_PRODUCTS = (("Kurta, earthy red", 1499), ("Kurta, indigo block print", 1699), ("Saree, handloom cotton", 3499),
-                     ("Shirt, natural dye", 1299), ("Dupatta, block print", 899))      # mock only: fake catalog, fake prices
-
-
-def guess_type(text):
-    """Mock only: a business type from the brief's words (live runs ask Identity)."""
-    return next((t for t, pat in BUSINESS_TYPES if re.search(pat, text, re.I)), "business")
-
-
+# ---- mock mode helpers (scripted functions, no model): a charter read from the brief's own words (D785: no kind of business, site or
+# visitor is assumed; an item appears only when the brief names it)
 MOCK_CORE = re.compile(r"\bprices?\b|\bhours\b|timings?|address|location|\bmaps?\b|contact|whatsapp|e-?mail|"
                        r"phone number|\bcall\b|\border", re.I)     # the mock Identity's core marks (mock only)
+MOCK_ITEMS = (("menu", "The menu with prices is shown"), ("hour", "Opening hours are listed"),
+              ("where", "The address and a map link are shown"), ("order", "Visitors can pre-order a coffee for pickup with a form"),
+              ("bean", "A section about the beans and the farms they come from"),
+              ("loyalty", "A loyalty-card explainer (buy 9, get the 10th free)"),
+              ("calculat", "A price calculator shows the total for the chosen items"))      # mock only: each when the brief's own words name it
 
 
 def mock_charter(text):
+    """Mock only: the scripted Identity's charter, from the brief's words: its title (the name after "for" or "called"), its first
+    sentence as the statement, an item for each thing MOCK_ITEMS finds named, else one per further sentence of the brief, an item
+    for phones only when the brief names one, and general items up to the open charter's minimum."""
     t = text.lower()
     m = re.search(r"\b(?:for|called)\s+([A-Z][\w']*(?:\s+[A-Z][\w']*)*)", text)
-    name = m.group(1) if m else "Our cafe"
-    bt = guess_type(text)
-    if bt == "boutique":
-        items = ["Visitors can browse products by category", "Every product shows its id and price",
-                 "Visitors can filter products by size and price",
-                 "Every product has an order button that opens a WhatsApp link with the product id and price"]
-        if re.search(r"\btimings?\b|\bhours?\b|\bopen\b", t):    # only when the brief gives them, never invented
-            items.append("The store timings and the shop address are listed")
-    else:
-        items = [d for k, d in (("menu", "The menu with prices is shown"), ("hour", "Opening hours are listed"),
-                                ("where", "The address and a map link are shown"),
-                                ("order", "Visitors can pre-order a coffee for pickup with a form"),
-                                ("bean", "A section about the beans and the farms they come from"),
-                                ("loyalty", "A loyalty-card explainer (buy 9, get the 10th free)"),
-                                ("calculat", "A price calculator shows the total for the chosen items")) if k in t]
-        if len(items) < 2:                    # not a cafe brief: the business type's usual visitor needs
-            items += [f"{n} is on the page" for n in NEEDS.get(bt, ["What the business offers",
-                                                                     "How to get in touch"])]
-    items.append("Layout works on a phone")
-    return {"statement": f"A one-page website for {name} where visitors find what they need and come in",
-            "title": name, "audience": "Local customers, mostly on phones",
-            "standards": ["Warm, modern feel", "Fast first screen on a phone"],
-            "rules": ["Plain HTML/CSS/JS in one file", "No real customer data"],
+    name = m.group(1) if m else "The deliverable"
+    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", text.strip()) if s.strip()]
+    items = [d for k, d in MOCK_ITEMS if k in t]
+    if len(items) < 2:      # the brief names none of them: what it asks, sentence by sentence
+        items += [s.rstrip(".!?")[:ITEM_MAX] for s in sentences[1:4]]
+    if re.search(r"\bphones?\b|\bmobile\b", t):
+        items.append("Layout works on a phone")
+    for x in (f"{name} does what the brief asks", f"{name} states only facts from the brief",
+              "Nothing the brief asks for is left out"):      # an open charter's minimum (OPEN_MIN), never invented facts
+        if len(items) < OPEN_MIN:
+            items.append(x)
+    return {"statement": (sentences[0] if sentences else text)[:300], "title": name, "audience": "The people the brief is for",
+            "standards": ["Clear and complete", "Nothing invented"], "rules": ["No real personal data"],
             "done_when": items, "core": [bool(MOCK_CORE.search(d)) for d in items], "to_be_confirmed": [],
-            "dropped_from_brief": [], "facts": [name] if name in text else [],
-            "business_type": guess_type(text), "visitor_needs": NEEDS.get(guess_type(text), [])}
+            "dropped_from_brief": [], "facts": [name] if name in text else []}
 
 
 def doc_atom_for(secs, ids_in):
@@ -3662,24 +3642,12 @@ def with_assumptions(doc):
     return doc + (f"\n## {ASSUMPTIONS_HEADING}\n\n" + "\n".join(f"- {a}" for a in asm) + "\n" if asm else "")
 
 
-FORCED_NOTES = ((r"price|menu", "Two items on the menu have no price next to them, so the menu with prices isn't complete."),
-                (r"hour|open", "Sunday is missing from the opening hours list, so the hours aren't complete."),
-                (r"address|map|where|direction", "The address is shown, but the map link has no destination, so it "
-                                                 "opens an empty map."),
-                (r"form|order|book", "After the form is submitted nothing tells the visitor it went through: no "
-                                     "confirmation message is shown."),
-                (r"loyal|card|stamp", "The loyalty explainer doesn't say when the free item is given, so the rule "
-                                      "isn't clear."))
-
-
 def forced_note(criterion):
-    """A concrete, plausible issue for J2_FORCE_AUDIT_FAIL, chosen from the item's words; J2_FORCE_AUDIT_NOTE sets it.
-    Kept to content gaps the render check can't contradict (no overflow or JS claims)."""
+    """A plausible issue for J2_FORCE_AUDIT_FAIL (a test switch); J2_FORCE_AUDIT_NOTE sets it. D785: one neutral content gap, no page
+    or visitor assumed."""
     if os.getenv("J2_FORCE_AUDIT_NOTE"):
         return os.getenv("J2_FORCE_AUDIT_NOTE")
-    return next((n for pat, n in FORCED_NOTES if re.search(pat, criterion, re.I)),
-                f"The section for this item is on the page but leaves out details a visitor needs, so \"{criterion}\" "
-                "isn't fully met.")
+    return f"What was built for this item leaves out a detail it names, so \"{criterion}\" isn't fully met."
 
 
 FINDING_ID = re.compile(r"F-\d+")
@@ -7535,14 +7503,11 @@ class J2Run:
                                    "to_agents": "@Adaptation Charter recorded from the brief.", "enough": True,
                                    "next": "Adaptation", "goal": o["mock_charter"](text)})
             if not self.intake and len(self.request.split()) < 25 and not last:
-                kind = guess_type(self.request)
-                needs = (f"For a {kind} site, visitors usually need: {', '.join(NEEDS[kind]).lower()}. Is that right, "
-                         "or what would you change?") if kind in NEEDS else "What must visitors be able to see or do on the site?"
                 return json.dumps({"say": "Before we start, a few quick questions so we build the right thing.",
-                                   "enough": False, "next": "Requester", "questions": [
-                    {"question": "What is the business called, and where is it?", "options": []},
-                    {"question": needs, "options": []},
-                    {"question": "How should it feel, and must it work well on phones?", "options": []}]})
+                                   "enough": False, "next": "Requester", "questions": [      # D785: nothing of a site assumed
+                    {"question": "Who is it for?", "options": []},
+                    {"question": "What must it do or contain?", "options": []},
+                    {"question": "Any rules, limits or must-not-dos?", "options": []}]})
             return json.dumps({"to_requester": "Thanks, I have everything I need. I'm starting the build now.",
                                "to_agents": "@Adaptation Charter recorded from the brief"
                                       + (" and the Requester's answers." if self.intake else "; it had enough to work."),
@@ -7830,12 +7795,12 @@ class J2Run:
                                           "Priority's cut to the animations stands.", "clause": f"done_when: {beans}",
                                    "facts": ["The charter names the beans and farms content"], "resolved": True,
                                    "instruction": "Register the split.", **split})
-            return json.dumps({"to_agents": "", "to_requester": "@Requester One choice is up to you. A story section makes the site feel more "
-                                      "personal, but it takes longer to build.", "clause": "done_when; standards",
+            return json.dumps({"to_agents": "", "to_requester": "@Requester One choice is up to you. Stories add more than the "
+                                      "brief's facts, but they take longer to build.", "clause": "done_when; standards",
                                "resolved": False, "ruling": None, "instruction": "", "user_question": {
-                                   "question": "Do you want a section about your coffee's story?",
-                                   "options": ["Add a section about your coffee's story (takes a bit longer)",
-                                               "Keep it simple, no story section"], "plan_option": 2}})
+                                   "question": "Do you want the stories added?",
+                                   "options": ["Add the stories (takes a bit longer)",
+                                               "Keep it simple, no stories"], "plan_option": 2}})
         r = self.call("identity", fmt, task, mock)
         ruling = key(r.get("ruling"))
         c["identity"].append({"say": r.get("to_agents") or r.get("say"), "clause": r.get("clause"), "resolved": bool(r.get("resolved")),
@@ -8815,9 +8780,9 @@ class J2Run:
 
         def mock():
             if fn == "audit":
-                return json.dumps({"say": "@Adaptation The finding stands: without a viewport meta tag, phones render "
-                                          "the page at desktop width and shrink it, whatever the CSS does.",
-                                   "agree": False, "position": "Finding stands: add the viewport meta tag."})
+                return json.dumps({"say": "@Adaptation The finding stands: what was built does not meet the item as it is "
+                                          "written, whatever else it gets right.",
+                                   "agree": False, "position": "Finding stands: fix the item as written."})
             return json.dumps({"say": f"@{NAMES[other]} Fair point, I accept that. I'll propose the fix.",
                                "agree": True, "position": f"Accepts {NAMES[other]}'s position."})
         tried = "\n".join(f"  attempt {x['n']} {NAMES[x['who']]}: {x['text']}" for x in c["attempts"])
@@ -9000,23 +8965,23 @@ class J2Run:
             phone = next((f for f in fails if "phone" in str(f["criterion"]).lower()      # the done-when item, not R-6
                           and not str(f["id"]).startswith("R-")), None)
             if phone and self._can_dispute("audit", phone["id"])[0]:
-                return json.dumps({"say": f"@Audit I disagree with {phone['id']}: the layout uses fluid widths and the "
-                                          "mechanical check found no overflow at 360px.", "act": "DISPUTE",
+                return json.dumps({"say": f"@Audit I disagree with {phone['id']}: what was built already meets the item as "
+                                          "written.", "act": "DISPUTE",
                                    "next": "Audit", "dispute": {"with": "Audit", "about": phone["id"],
-                                                                "reason": "Fluid layout, no overflow at 360px"}})
+                                                                "reason": "It meets the item as written"}})
             own = lambda f: [f"item-{f['item']}.md"]      # D780: the item's own file on the one path
             others = [{"name": f"Fix item {f['item']}", "goal_gap": f["criterion"], "revises": "W-2",
                        "fixes": [f["id"]], "estimated_resources": {"money": 10},      # the mock's estimate
                        "outputs": own(f), "completion_check": f["criterion"]} for f in fails
                       if f is not phone and f.get("item") and f.get("verdict") != "TO_BE_CONFIRMED"]
             if phone:
-                return json.dumps({"say": f"@Priority {phone['id']} stands. One small fix closes it: add the viewport "
-                                          "meta tag." + (" Plus a fix for each other failing item." if others else ""),
+                return json.dumps({"say": f"@Priority {phone['id']} stands. One small fix closes it."
+                                          + (" Plus a fix for each other failing item." if others else ""),
                                    "act": "PROPOSE", "next": "Priority",
-                                   "workflows": [{"name": "Viewport fix", "goal_gap": phone["criterion"],
+                                   "workflows": [{"name": f"Fix item {phone.get('item') or phone['id']}", "goal_gap": phone["criterion"],
                                                   "fixes": [phone["id"]], "estimated_resources": {"money": 8},
                                                   "outputs": own(phone) if phone.get("item") else ["CHANGES.md"],      # D785: a file of the folder
-                                                  "completion_check": "viewport meta tag present"}] + others})
+                                                  "completion_check": phone["criterion"]}] + others})
             if others and self.cycle > 1:
                 return json.dumps({"say": "@Priority One fix per failing item.", "act": "PROPOSE", "next": "Priority",
                                    "workflows": others})
@@ -10059,16 +10024,16 @@ class J2Run:
         def mock():
             if dec == "refuse" or self.exchanges in (1, 3) and self.cycle == 1:
                 beans = [self._no(c) for c in (self.goal or {}).get("done_when") or [] if re.search(r"bean|farm", c, re.I)]
-                stories = {"name": "Stories section", "goal_gap": "Warm content: the beans, the farms and the people",
+                stories = {"name": "Stories section", "goal_gap": "Stories: what the brief names beyond the bare facts",
                            "covers": beans,
                            "estimated_resources": {"money": 20}, "outputs": ["stories section"], "completion_check": "2 stories"}
                 if self.folder:      # D780: the one path's story row writes its item's file
                     stories = {"name": "Write stories", "kind": "build", "goal_gap": stories["goal_gap"], "covers": beans,
                                "outputs": [f"item-{beans[0]}.md" if beans else "stories.md"],
                                "estimated_resources": {"money": 10 * max(1, len(beans))}, "completion_check": "the stories are in the folder"}
-                say = ("@Priority The stories are what make a small cafe feel warm and personal. I can shrink them to "
+                say = ("@Priority The stories carry what the brief asks for beyond the bare facts. I can shrink them to "
                        "two (20)." if self.exchanges == 1 else
-                       "@Priority Without any content beyond listings the page feels empty. I can't accept zero.")
+                       "@Priority Without them the work says only the bare facts. I can't accept zero.")
                 # P24 (D250): the cut to the animations is Adaptation's to make (Priority sends only a money limit of 10)
                 cut = [{**w, "estimated_resources": {**(w.get("estimated_resources") or {}), "money": 10}} if "anim" in str(w.get("name")).lower()
                        and as_int((w.get("envelope") or {}).get("money_limit")) == 10 else w for w in offer]
@@ -10141,10 +10106,10 @@ class J2Run:
             if self.cycle == 1 and len(table) >= 4 and any("stories" in w["name"].lower() for w in table):
                 offer = [env({**w, "cost": 10} if "anim" in w["name"].lower() else w)
                          for w in table if "stories" not in w["name"].lower()]
-                say = ("@Adaptation Scaffold and core sections: granted. The stories serve no done-when item, refused. "
+                say = ("@Adaptation The core work: granted. The stories serve no done-when item, refused. "
                        "Animations cut to 10. I'm keeping the rest in reserve for Audit fixes."
                        if self.exchanges == 0 else
-                       "@Adaptation Still no on the stories. The charter's sections are in; the reserve stays.")
+                       "@Adaptation Still no on the stories. The charter's items are in; the reserve stays.")
                 # The first counter deliberately names Identity, to show the route check in mock mode.
                 return json.dumps({"say": say, "decision": "COUNTER", "workflows": offer,
                                    "next": "Identity" if self.exchanges == 0 else "Adaptation"})
@@ -13347,8 +13312,8 @@ class J2Run:
                                   f"YOUR atom_human_output '{text}' CAN'T BE USED: {atom_human_problem(text)}. Tell the "
                                   "Requester in 1 or 2 plain sentences what this part created. No ids, no selectors, "
                                   f"no \"units\". The part: {a.get('goal')}",
-                                  lambda: json.dumps({"atom_human_output": "This adds a part of the page that visitors "
-                                                                           "can read and use."}))
+                                  lambda: json.dumps({"atom_human_output": "This adds a part of the work the brief "
+                                                                           "asked for."}))
                     text = str(r.get("atom_human_output") or "") if isinstance(r, dict) else ""
                 if atom_human_problem(text):
                     text = fallback_human(a, self.out["noun"])
