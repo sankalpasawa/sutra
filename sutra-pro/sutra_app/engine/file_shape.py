@@ -58,6 +58,7 @@ def scope(text: str, within: Optional[str]) -> Optional[str]:
 
 # ---- urls
 _URL = re.compile(r"https?://[^\s>|\]\"']+")      # a table cell's `|`, a link's `]` and a quote end a URL
+_CODE = re.compile(r"^ {0,3}(```|~~~)[^\n]*\n.*?^ {0,3}\1[^\n]*$|(`+)(?!`)[^\n]+?(?<!`)\2(?!`)", re.M | re.S)   # D780: fenced blocks, inline spans
 
 
 def norm_url(u: str) -> str:
@@ -238,9 +239,11 @@ def _r_urls(rule: dict, text: str, fetched: Optional[Set[str]]) -> Res:
     if rule.get("opened_this_run"):
         if fetched is None:
             return len(urls), None, "cannot tell which pages were fetched this run"
-        unopened = [u for u in urls if norm_url(u) not in fetched]
+        cited = urls_in(_CODE.sub(" ", str(text)))      # D780: a URL in code is a name (an OAuth scope, an endpoint), no page read
+        unopened = [u for u in cited if norm_url(u) not in fetched]
         if unopened:
-            return len(urls) - len(unopened), False, "not fetched this run: " + ", ".join(unopened[:3])
+            return len(urls) - len(unopened), False, ("not fetched this run: " + ", ".join(unopened[:3]) +
+                                                      " (a URL that names something rather than cites a page goes in `code`)")
     return len(urls), True, f"{len(urls)} URLs, all allowed" + (" and fetched" if rule.get("opened_this_run") else "")
 
 
@@ -285,8 +288,30 @@ def _r_fields(rule: dict, text: str) -> Res:
     return 0, True, f"{len(fields)} fields checked"
 
 
+def _top_assigned(tree: ast.AST) -> Set[str]:
+    """D780: the names a module binds by assignment at its top level (`TAGS = [...]`, `CAP: int = 10`, `A, B = 1, 2`):
+    a constant is defined as surely as a function. Only plain names count; `x.y = 1` and `x[0] = 1` bind nothing new."""
+    out: Set[str] = set()
+
+    def names(t):
+        if isinstance(t, ast.Name):
+            out.add(t.id)
+        elif isinstance(t, (ast.Tuple, ast.List)):
+            for e in t.elts:
+                names(e.value if isinstance(e, ast.Starred) else e)
+
+    for node in getattr(tree, "body", []):
+        if isinstance(node, ast.Assign):
+            for t in node.targets:
+                names(t)
+        elif isinstance(node, ast.AnnAssign):
+            names(node.target)
+    return out
+
+
 def _r_defines(rule: dict, tree: ast.AST) -> Res:
     have = {n.name for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))}
+    have |= _top_assigned(tree)
     names = _need(rule, "names")
     missing = [n for n in names if n not in have]
     return len(names) - len(missing), not missing, ("every name is defined" if not missing

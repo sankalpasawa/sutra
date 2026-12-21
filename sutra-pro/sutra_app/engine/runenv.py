@@ -381,6 +381,60 @@ def top_imports(path):
     return list(dict.fromkeys(names))
 
 
+_OPTIONAL_ERRORS = {"ImportError", "ModuleNotFoundError", "Exception", "BaseException"}
+_NOT_RUN_DIRS = {"tests", "test", "__pycache__", "node_modules", ".venv", "venv", "site-packages", ".git"}
+
+
+def _optional(handlers):
+    """Whether a try's handlers catch a failed import (a bare except, ImportError, ModuleNotFoundError or wider): what it imports is optional."""
+    for h in handlers:
+        kinds = h.type.elts if isinstance(h.type, ast.Tuple) else [h.type]
+        if h.type is None or any(isinstance(k, ast.Name) and k.id in _OPTIONAL_ERRORS for k in kinds):
+            return True
+    return False
+
+
+def needed_imports(folder):
+    """D780: the modules the code of a built folder imports wherever the import stands (inside a function too), by their first name, when a
+    missing one would stop it: not one in a test, an installed folder (one with a pyvenv.cfg), an `if TYPE_CHECKING:` block or a `try` that
+    catches the failed import, and never a module of Python's own library (one only some platforms have, `fcntl`, `winreg`, included).
+    The Pulse run of 2026-12-21 imported google.auth and requests inside its functions, wrote no requirements.txt, and its first real run
+    failed on a ModuleNotFoundError that the look at the script's top-level imports had not seen."""
+    stdlib = set(getattr(sys, "stdlib_module_names", ())) | set(sys.builtin_module_names)
+    names = []
+
+    def walk(node, skip):
+        if isinstance(node, ast.Try):
+            inner = skip or _optional(node.handlers)
+            for n in node.body:
+                walk(n, inner)
+            for n in node.handlers + node.orelse + node.finalbody:
+                walk(n, skip)
+            return
+        if isinstance(node, ast.If) and "TYPE_CHECKING" in ast.dump(node.test):
+            for n in node.orelse:
+                walk(n, skip)
+            return
+        if not skip and isinstance(node, ast.Import):
+            names.extend(a.name.split(".")[0] for a in node.names)
+        elif not skip and isinstance(node, ast.ImportFrom) and not node.level and node.module and node.module != "__future__":
+            names.append(node.module.split(".")[0])
+        for n in ast.iter_child_nodes(node):
+            walk(n, skip)
+
+    for here, dirs, files in os.walk(folder):
+        dirs[:] = sorted(d for d in dirs if d not in _NOT_RUN_DIRS and not os.path.isfile(os.path.join(here, d, "pyvenv.cfg")))
+        for name in sorted(files):
+            if not name.endswith(".py") or name.startswith("test_") or name.endswith("_test.py") or name == "conftest.py":
+                continue
+            try:
+                with open(os.path.join(here, name), encoding="utf-8") as f:
+                    walk(ast.parse(f.read()), False)
+            except (OSError, SyntaxError, ValueError):
+                continue
+    return [n for n in dict.fromkeys(names) if n not in stdlib]
+
+
 def script_of(command, folder):
     """The built script a command runs: its first argument that is a .py file in the built folder, or None."""
     for x in list(command or [])[1:]:
@@ -391,9 +445,10 @@ def script_of(command, folder):
 
 
 def missing_imports(python, script, timeout=60):
-    """The top-level imports of a script that do not resolve with this python (the script's own folder counts, so a
-    module built beside it resolves). Nothing is imported or run: only looked up. None when the lookup could not run."""
-    names = top_imports(script)
+    """The top-level imports of a script, and (D780) the imports the code of its folder needs wherever they stand (`needed_imports`), that do not
+    resolve with this python (the script's own folder counts, so a module built beside it resolves). Nothing is imported or run: only looked
+    up. None when the lookup could not run."""
+    names = list(dict.fromkeys(top_imports(script) + needed_imports(os.path.dirname(os.path.abspath(script)))))
     if not names:
         return []
     exe = python if os.path.sep in str(python) else shutil.which(str(python))

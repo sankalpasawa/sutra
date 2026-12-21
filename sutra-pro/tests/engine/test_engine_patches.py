@@ -1247,6 +1247,15 @@ def test_p21_host_files_written_during_a_tools_call_are_not_the_builders_writes(
     assert {"agent_live.json", "snapshot.json", "events.jsonl"} <= set(HOST_FILES)
 
 
+def test_d780_the_engine_log_written_mid_build_is_not_the_builders_write(j2, make_run):
+    # The Pulse run of 2026-12-21: the engine printed a warning to run.stderr.log during a build and blamed the builder for it.
+    run = make_run()
+    run.post("user", "go")
+    (Path(run.dir) / "run.stderr.log").write_text("")
+    tools_call(j2, run, extra={"run.stderr.log": "could not write agent_live.json (PermissionError)\n", "run.stdout.log": "x\n"})
+    assert not [e for e in run.events if e["type"] == "outside_write"]
+
+
 def test_p21_a_host_file_the_cli_names_and_any_other_file_outside_are_still_stopped(j2, make_run):
     run = make_run()
     run.post("user", "go")
@@ -1352,6 +1361,28 @@ def test_p267_a_package_the_build_holds_is_no_missing_download(j2, tmp_path):
     assert set(found) == {"helper", "no_such_package_a1", "relwatch"}
     assert j2.not_built(found, str(tmp_path)) == ["no_such_package_a1"]
     assert j2.not_built(None, str(tmp_path)) is None and j2.not_built([], str(tmp_path)) == []
+
+
+# ---- D780: an import inside a function stops a real run as surely as one at the top ---------------------------------------------------
+
+# mutation: look at the script's top-level imports only, as before -> red: the Pulse real run failed on ModuleNotFoundError at its first Gmail call
+def test_d780_an_import_the_code_needs_anywhere_is_looked_up_before_the_real_run(j2, tmp_path):
+    import sys
+    (tmp_path / "pkg").mkdir()
+    (tmp_path / "pkg" / "gmail.py").write_text(
+        "def read():\n    from no_such_mail_lib_b2.auth import x\n    import json\n    return x\n"
+        "try:\n    import no_such_optional_c3\nexcept ImportError:\n    no_such_optional_c3 = None\n"
+        "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    import no_such_typing_d4\n"
+        "import sys\nif sys.platform == 'win32':\n    import winreg\nelse:\n    import fcntl\n")
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_gmail.py").write_text("import no_such_test_only_e5\n")
+    (tmp_path / "venv").mkdir()
+    (tmp_path / "venv" / "pyvenv.cfg").write_text("home = x\n")
+    (tmp_path / "venv" / "lib.py").write_text("import no_such_installed_f6\n")
+    script = tmp_path / "run.py"
+    script.write_text("import pkg.gmail\n")
+    assert j2.j2_runenv.needed_imports(str(tmp_path)) == ["pkg", "no_such_mail_lib_b2"]
+    assert j2.not_built(j2.j2_runenv.missing_imports(sys.executable, str(script)), str(tmp_path)) == ["no_such_mail_lib_b2"]
 
 
 # ---- P265 (D775): a bare name in an element check ------------------------------------------------------------------------------------
@@ -4982,7 +5013,10 @@ def test_p42_runenv_is_j2s_module_below_its_docstring():
     for mine, js in P42_D636:      # D636: the sandbox may read the links on the way to the environment's python
         assert undone.count(mine) == 1, f"D636's place, once: {mine[:60]!r}"
         undone = undone.replace(mine, js)
-    assert code(theirs) == undone, "but for D469's argument, D474's block and docstring line, D571's places, D591's python test, D636's links and D767's Windows interpreter, the code is J2's"
+    for mine, js in P42_D780:      # D780: the imports the folder's code needs wherever they stand are looked up too
+        assert undone.count(mine) == 1, f"D780's place, once: {mine[:60]!r}"
+        undone = undone.replace(mine, js)
+    assert code(theirs) == undone, "but for D469's argument, D474's block and docstring line, D571's places, D591's python test, D636's links, D767's Windows interpreter and D780's imports anywhere, the code is J2's"
 
 
 # D767's differences: each (what ours has, what it was before: J2's, or D620's line, which P42_D591 then undoes)
@@ -8151,3 +8185,7 @@ def test_p123_a_rule_about_the_row_wins_the_key_over_a_budget_that_is_also_short
     run._register([digest_row("", id="big", name="big", covers=[1], parts=["agent_file"] * 80)])      # no completion_check, and over the budget
     (rej,) = run.rejections
     assert rej["key"][0] == "missing" and rej["reason"].startswith("required field(s) missing"), rej
+
+
+# D780's differences: (what ours has, what J2's has)
+P42_D780 = [('_OPTIONAL_ERRORS = {"ImportError", "ModuleNotFoundError", "Exception", "BaseException"}\n_NOT_RUN_DIRS = {"tests", "test", "__pycache__", "node_modules", ".venv", "venv", "site-packages", ".git"}\n\n\ndef _optional(handlers):\n    """Whether a try\'s handlers catch a failed import (a bare except, ImportError, ModuleNotFoundError or wider): what it imports is optional."""\n    for h in handlers:\n        kinds = h.type.elts if isinstance(h.type, ast.Tuple) else [h.type]\n        if h.type is None or any(isinstance(k, ast.Name) and k.id in _OPTIONAL_ERRORS for k in kinds):\n            return True\n    return False\n\n\ndef needed_imports(folder):\n    """D780: the modules the code of a built folder imports wherever the import stands (inside a function too), by their first name, when a\n    missing one would stop it: not one in a test, an installed folder (one with a pyvenv.cfg), an `if TYPE_CHECKING:` block or a `try` that\n    catches the failed import, and never a module of Python\'s own library (one only some platforms have, `fcntl`, `winreg`, included).\n    The Pulse run of 2026-12-21 imported google.auth and requests inside its functions, wrote no requirements.txt, and its first real run\n    failed on a ModuleNotFoundError that the look at the script\'s top-level imports had not seen."""\n    stdlib = set(getattr(sys, "stdlib_module_names", ())) | set(sys.builtin_module_names)\n    names = []\n\n    def walk(node, skip):\n        if isinstance(node, ast.Try):\n            inner = skip or _optional(node.handlers)\n            for n in node.body:\n                walk(n, inner)\n            for n in node.handlers + node.orelse + node.finalbody:\n                walk(n, skip)\n            return\n        if isinstance(node, ast.If) and "TYPE_CHECKING" in ast.dump(node.test):\n            for n in node.orelse:\n                walk(n, skip)\n            return\n        if not skip and isinstance(node, ast.Import):\n            names.extend(a.name.split(".")[0] for a in node.names)\n        elif not skip and isinstance(node, ast.ImportFrom) and not node.level and node.module and node.module != "__future__":\n            names.append(node.module.split(".")[0])\n        for n in ast.iter_child_nodes(node):\n            walk(n, skip)\n\n    for here, dirs, files in os.walk(folder):\n        dirs[:] = sorted(d for d in dirs if d not in _NOT_RUN_DIRS and not os.path.isfile(os.path.join(here, d, "pyvenv.cfg")))\n        for name in sorted(files):\n            if not name.endswith(".py") or name.startswith("test_") or name.endswith("_test.py") or name == "conftest.py":\n                continue\n            try:\n                with open(os.path.join(here, name), encoding="utf-8") as f:\n                    walk(ast.parse(f.read()), False)\n            except (OSError, SyntaxError, ValueError):\n                continue\n    return [n for n in dict.fromkeys(names) if n not in stdlib]\n\n\n', ''), ('    """The top-level imports of a script, and (D780) the imports the code of its folder needs wherever they stand (`needed_imports`), that do not\n    resolve with this python (the script\'s own folder counts, so a module built beside it resolves). Nothing is imported or run: only looked\n    up. None when the lookup could not run."""\n    names = list(dict.fromkeys(top_imports(script) + needed_imports(os.path.dirname(os.path.abspath(script)))))\n', '    """The top-level imports of a script that do not resolve with this python (the script\'s own folder counts, so a\n    module built beside it resolves). Nothing is imported or run: only looked up. None when the lookup could not run."""\n    names = top_imports(script)\n')]

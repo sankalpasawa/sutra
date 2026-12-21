@@ -382,3 +382,22 @@ def test_for_real_a_server_killed_in_the_middle_of_a_command_leaves_nothing_the_
     finally:
         shutil.rmtree(root, ignore_errors=True)
     assert not os.path.exists(root)
+
+
+# ---- D780: every role that gets the command line is told it is its shell ---------------------------------------------------------------
+
+def test_a_call_with_the_command_line_is_told_to_use_it_wherever_its_words_say_bash(tmp_path):
+    # The Pulse run of 2026-12-21: Audit's note said "you have Bash", Audit called Bash, was refused, and ran no test.
+    from sutra_app.connectors.claude import COMMANDS_NOTE, ClaudeConnector
+    from sutra_app.connectors.base import TurnPlan
+    from sutra_app.connectors.models import ConnectorConfig, RouteContext
+    connector = ClaudeConnector(ConnectorConfig(data_dir=tmp_path / "data", work_root=tmp_path / "work", claude_exe="claude", python=sys.executable))
+
+    def system(**kw):
+        argv = connector.build_command(TurnPlan(prompt="u", ctx=RouteContext(), model="sonnet", effort="low", system="Besides Read you have Bash.",
+                                                inline_system=True, **kw)).argv
+        return argv[argv.index("--system-prompt") + 1]
+
+    told = system(run_tools=grant(tmp_path, commands=True))
+    assert told.startswith("Besides Read you have Bash.") and told.endswith(COMMANDS_NOTE) and page_tools.COMMAND_TOOL in COMMANDS_NOTE
+    assert system(run_tools=grant(tmp_path)) == system() == "Besides Read you have Bash.", "Bash itself, or no tools: nothing is added"

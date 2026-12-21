@@ -3630,5 +3630,10 @@
   "id": "D779",
   "label": "Not built ends when a later version passed (D779)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D780",
+  "label": "Seven fixes from the Pulse beta run (D780)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

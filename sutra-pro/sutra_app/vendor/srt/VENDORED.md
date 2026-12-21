@@ -1,9 +1,9 @@
 # Vendored srt (D462)
 
 Written by `scripts/vendor_srt.py`; never edit a file here by hand. `scripts/py scripts/vendor_srt.py --check` proves offline that every file below
-is the upstream bytes plus the patches S1 to S4.
+is the upstream bytes plus the patches S1 to S9.
 
-Size: 17290522 bytes in 890 files.
+Size: 17291160 bytes in 890 files.
 
 ## Pins
 
@@ -23,13 +23,18 @@ Size: 17290522 bytes in 890 files.
 | S2 | `node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/socks-proxy.js` | the same for the SOCKS relay's `conn.socket` | D462 |
 | S3 | `node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/windows-sandbox-utils.js` | the egress-fence check tries as many times as the WFP permit range has ports plus one (never fewer than five) to bind a loopback port outside it, keeps a port that is inside the range bound until it finds one, and names the ports it was given, so a Windows machine whose ephemeral ports run through the range no longer fails a launch with `could not bind a loopback listener outside the WFP permit range` | D462 |
 | S4 | `node_modules/@anthropic-ai/sandbox-runtime/dist/cli.js` | the sandboxed command is started with `windowsHide`, as srt's other starts of srt-win are, so no terminal window opens for it when srt runs in a program without a console (the desktop app) | D462 |
+| S5 | `node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/sandbox-utils.js` | on Windows the proxy URLs a sandboxed program is given (HTTP_PROXY, HTTPS_PROXY and their lowercase forms) name 127.0.0.1, the address the proxy listens on, not `localhost`, which is ::1 first there and costs about two seconds per connection (D780) | D462 |
+| S6 | `node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/sandbox-utils.js` | the same address in ALL_PROXY and GRPC_PROXY (D780) | D462 |
+| S7 | `node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/sandbox-utils.js` | the same address in FTP_PROXY and RSYNC_PROXY (D780) | D462 |
+| S8 | `node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/sandbox-utils.js` | the same address in DOCKER_HTTP_PROXY and DOCKER_HTTPS_PROXY (D780) | D462 |
+| S9 | `node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/sandbox-utils.js` | the same address in CLOUDSDK_PROXY_ADDRESS (D780) | D462 |
 
 ## Sutra's own files
 
 | file | sha256 |
 |---|---|
 | `srt.mjs` | 3a8cfc398eddf07acace024c065f5497ec11b37103b3b7d66efd2431bdbba32a |
-| `NOTICE` | 2d11a3e8cb432a11c9848bec7c5aa7332d46955281eadc7bd1e2f8beb7f65ae8 |
+| `NOTICE` | b814b9ae18513e498260d6831d4387c27ce78f5c378f61f64f74c10a6a0f5691 |
 
 ## Dropped (a path component starts with `.`: not a runtime file, and setuptools globs skip it)
 
@@ -45,7 +50,7 @@ today (tests/test_ownership.py and scripts/ownership-audit.sh match names only);
 
 1. Edit `PINS` in `scripts/vendor_srt.py`: the new srt version and, for each dependency, the newest version inside srt's range, each with its
    `dist.integrity` (`npm view <name>@<version> dist.integrity`).
-2. `scripts/py scripts/vendor_srt.py`. It stops if an anchor of S1 to S4 moved or changed; when upstream ships the fix (#606), drop S1 and S2; drop S3 when upstream's fence check no longer gives up after five binds.
+2. `scripts/py scripts/vendor_srt.py`. It stops if an anchor of S1 to S9 moved or changed; when upstream ships the fix (#606), drop S1 and S2; drop S3 when upstream's fence check no longer gives up after five binds.
 3. Review the diff, then `scripts/py scripts/vendor_srt.py --check` and the real-srt tests (`tests/engine/test_sandbox_runtime.py`).
 
 ## Files
@@ -208,7 +213,7 @@ today (tests/test_ownership.py and scripts/ownership-audit.sh match names only);
 | `node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/sandbox-schemas.js.map` | 1b34d145144d58fd914adf36bc4556c26b8347c6748df392ccc73c9504a19946 | 1b34d145144d58fd914adf36bc4556c26b8347c6748df392ccc73c9504a19946 |  |
 | `node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/sandbox-utils.d.ts` | 8b6c80f4411dcf2a4da233bce12f226f8f1985a41d05bfdd5ed1a10e8e0b59a6 | 8b6c80f4411dcf2a4da233bce12f226f8f1985a41d05bfdd5ed1a10e8e0b59a6 |  |
 | `node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/sandbox-utils.d.ts.map` | 98657f5d5dc0521b22bee220d1e3fd58f4cedd82ebc524babfbc5217d6afbf34 | 98657f5d5dc0521b22bee220d1e3fd58f4cedd82ebc524babfbc5217d6afbf34 |  |
-| `node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/sandbox-utils.js` | 67a127f5f165e221d6d62e574503ce864e51ecd485c8747d20a702241b9cfd8e | 67a127f5f165e221d6d62e574503ce864e51ecd485c8747d20a702241b9cfd8e |  |
+| `node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/sandbox-utils.js` | 67a127f5f165e221d6d62e574503ce864e51ecd485c8747d20a702241b9cfd8e | 1d955e414280f0010d61ca803723cdba8002e35433900531cf2f56863442c364 | S5, S6, S7, S8, S9 |
 | `node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/sandbox-utils.js.map` | 7c86f920a23e667bd1b384b4b40301e98c7e316aa3c7a05b863bb6d39d333195 | 7c86f920a23e667bd1b384b4b40301e98c7e316aa3c7a05b863bb6d39d333195 |  |
 | `node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/sandbox-violation-store.d.ts` | 71ca5d1c943f85538563d216ea19d3fd665199bfc9f4d22a544b68a50417cfa9 | 71ca5d1c943f85538563d216ea19d3fd665199bfc9f4d22a544b68a50417cfa9 |  |
 | `node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/sandbox-violation-store.d.ts.map` | e2dcf57d815ab928ce70259aa988a79a564c0f5964a7c22d02feccf829be8a66 | e2dcf57d815ab928ce70259aa988a79a564c0f5964a7c22d02feccf829be8a66 |  |

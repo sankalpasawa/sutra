@@ -68,6 +68,10 @@ PROBED_FLAGS = (
 ISOLATION_ENV = {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1"}
 _MCP_SERVER = "sutra"
 _ALLOWED_TOOLS = f"mcp__{_MCP_SERVER}__*"
+# D780: said to every call that gets the app's own command line (D768, Windows) in place of the Claude program's Bash. Audit's note said "you have Bash", the
+# Pulse run of 2026-12-21's Audit called Bash, was refused, and judged the build from its code text alone.
+COMMANDS_NOTE = (f"COMMANDS ON THIS COMPUTER: there is no Bash tool here. Run every command with the {page_tools.COMMAND_TOOL} tool: it runs in the "
+                 "same sandbox and folder that Bash would have. Wherever these instructions say Bash or a shell, use it.")
 # with an owner's working folder (GAP3-workdir): the only tools are the four read-only ones (with "edit": and the three that change files, and
 # four read-only git commands), and everything else that writes, runs a command or reaches the network is denied by name as well, so no setting
 # or later default can widen it
@@ -665,6 +669,8 @@ class ClaudeConnector(ModelConnector):
         return str(folder)
 
     def build_command(self, plan: TurnPlan) -> Command:
+        if plan.run_tools is not None and plan.run_tools.commands:      # D780: whatever the role's own words say of a shell, its shell here is the app's command line
+            plan = replace(plan, system=f"{plan.system}\n\n{COMMANDS_NOTE}".lstrip())
         argv = [self.cfg.claude_exe, "-p", "--output-format", "stream-json", "--verbose", "--model", plan.model,
                 "--effort", plan.effort]
         files = ""

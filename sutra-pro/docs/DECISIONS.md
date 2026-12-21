@@ -5847,3 +5847,26 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Rejected: asking the builder again (a call for something code knows); refusing a plan that gives an item and its test to two workflows (it is a sound way to split work).
 - Tests: tests/engine/test_engine_patches.py (test_p268_*, and test_p30_* as they were).
 - Diagram: band DEPARTMENT RUNTIME; label "Not built ends when a later version passed (D779)".
+
+## D780 — What the beta Pulse run of 21 December taught: seven fixes in Sutra, none in the product
+- Date: 2026-12-21
+- Sources: beta run j2-20261221-031312-6ed4 (the full Pulse brief, 34 workflows, $60), watched end to end on a Windows PC with 7.4 GB of memory.
+- Problem: seven faults of Sutra itself cost the run money, time or its view, each seen with its receipt:
+  1. A template rule `defines TAGS` failed on `TAGS = [...]`: the check counted functions and classes only, so the tagger failed twice, was escalated twice, and Adaptation reshaped good code to please the check.
+  2. A URL in code (the OAuth scope `https://www.googleapis.com/auth/gmail.readonly`) was taken for a cited page that had to be opened this run.
+  3. The engine printed a warning to its own `run.stderr.log` during a build; the outside-write check blamed the builder, failed the pipeline workflow, and Coordination asked for the wrong fix ("log inside its folder").
+  4. Audit's note said "you have Bash"; on Windows its shell is the app's command line (D768). Audit called Bash, was refused, and judged the build from its code text alone.
+  5. The sandbox proxy listens on 127.0.0.1 only, and srt told programs `localhost`, which Windows resolves to ::1 first and refuses only after about two seconds: every connection a sandboxed program opened lost two seconds (an HTTPS GET 2.3 to 3.0 s, 0.3 to 0.5 s with the fix), and the dry run on the real mailboxes crawled.
+  6. One `MemoryError` while the app read the run's events ended the app's watcher of that run for good: from 10:59 the app showed neither its progress nor the budget question it asked at 11:35.
+  7. The check before a real run looked at a script's top-level imports only. The build imported google.auth and requests inside its functions and wrote no requirements.txt; its first dry run failed on a ModuleNotFoundError that the check had not seen.
+- Decided:
+  1. `defines` counts the names a module binds at its top level by assignment, annotated assignment and unpacking (file_shape.py).
+  2. A URL inside inline code or a fenced block is a name, not a page; a failure says to put such a name in `code` (file_shape.py).
+  3. `run.stdout.log` and `run.stderr.log` are the host's files (rehydrate.HOST_FILES), like the live view and the snapshot.
+  4. Every call that gets the app's command line in place of Bash is told so in its system prompt (connectors/claude.py COMMANDS_NOTE): the builder, Audit and any role whose words say Bash.
+  5. srt patches S5 to S9 (scripts/vendor_srt.py): on Windows every proxy address srt gives a program names 127.0.0.1; macOS and Linux keep `localhost`.
+  6. A look of the watcher that fails is logged and made again after a pause that doubles up to 30 s (orchestrator/runs.py RETRY_MAX_S); only the task's end, unwatch or shutdown end the watch.
+  7. Before a real run the imports the built folder's code needs wherever they stand are looked up too (runenv.needed_imports): not those in tests, installed folders, `if TYPE_CHECKING:` blocks, a `try` that catches the failed import, or Python's own library.
+- Rejected: answering such faults with more retries or more budget (each repeats the cost); letting Adaptation reshape the product around a wrong check (it did, and the product got worse); making the proxy also listen on ::1 (a change inside srt-win's fence, and a second address to fence).
+- Tests: tests/engine/test_file_shape.py (test_defines_counts_top_level_assignments, test_a_url_in_code_is_a_name_not_a_page), tests/engine/test_engine_patches.py (test_d780_*, P42_D780), tests/connectors/test_builder_commands_d768.py (test_a_call_with_the_command_line_is_told_*), tests/test_vendor_srt.py (test_on_windows_a_sandboxed_program_is_told_*), tests/orchestrator/test_projector.py (test_a_look_that_fails_is_made_again_*).
+- Diagram: band DEPARTMENT RUNTIME; label "Seven fixes from the Pulse beta run (D780)".
