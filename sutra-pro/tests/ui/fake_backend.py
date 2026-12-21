@@ -1866,11 +1866,6 @@ def register_j2(app: FastAPI, state: FakeState) -> None:
         scope(dept, run)
         return html(need("site-latest.html")) if name == "site/index.html" else not_found_text()
 
-    @app.get("/shot/{n}")
-    def j2_shot(n: str, dept: str | None = None, run: str | None = None):
-        scope(dept, run)
-        return not_found_text()
-
     @app.get("/file/{name}")
     def j2_file(name: str, dept: str | None = None, run: str | None = None):
         scope(dept, run)
