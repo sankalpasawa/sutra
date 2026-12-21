@@ -514,29 +514,25 @@ def templated_form(form, path=None):
     return bool((forms(path).get(form) or {}).get("template"))
 
 
-def template_artifact(name, path=None):
-    """P144 (D624): the template-library artifact an output type's builders fill, and why, from types.json only (no type is
-    named in code): the type's own template file; else the template its form names (the form's "template", "{name}" being the
-    type's name, then P145 its "section_template", the template its types without one of their own fill), when that file is
-    the template of an artifact the library knows; else none. (artifact or None, reason)."""
+GOAL = "goal"      # P270 (D782): the artifact of templates/goal/generic.json, the generic of last resort; no output type is called so
+
+
+def template_artifact(name, path=None, goal=False):
+    """P144 (D624), P270 (D782): the template-library artifact an output type's builders fill, and why. No type is mapped to a
+    template, in code or in types.json: the type's own template file is its generic (the library's); with none, `goal` (a builder
+    with tools) takes the goal generic (GOAL), from which the router reuses or extends a goal template of the library or the
+    generator writes one from the workflow's goal; without tools (the reply path, whose reply is the output's own format) there is
+    none and the builder keeps its plain reply. (artifact or None, reason)."""
     name = str(name or "")
     if os.path.isfile(template_path(name, path)):
         return name, f"{name} has its own template"
-    e = next((t for t in _read_types(path)["types"] if t.get("name") == name), None)
-    if e is None:
+    if not any(t.get("name") == name for t in _read_types(path)["types"]):
         return None, f"{name or 'the output'} is not a type of the registry"
-    form = e.get("form")
-    f = forms(path).get(form) or {}
-    named = [str(f[k]) for k in ("template", "section_template") if f.get(k)]      # P145 (D624): "section_template"
-    if not named:
-        return None, f"{name} has no template file and its form {form!r} names no template"
-    arts = templated(path)
-    for rel in named:
-        want = os.path.normpath(_template_file_of(rel.replace("{name}", name)))
-        for art in arts:
-            if os.path.normpath(template_path(art, path)) == want:
-                return art, f"{name} has no template file; its form {form!r} names the template of {art}"
-    return None, f"{name} has no template file and its form {form!r} names {', '.join(named)}, which is no template file"
+    if not goal:
+        return None, f"{name} has no template file; a builder without tools keeps its plain reply (a goal template needs builder tools)"
+    if not os.path.isfile(template_path(GOAL, path)):
+        return None, f"{name} has no template file and there is no goal template ({template_path(GOAL, path)})"
+    return GOAL, f"{name} has no template file; its template comes from the library or from the workflow's goal"
 
 
 def builder_tools(path=None):
