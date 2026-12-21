@@ -768,7 +768,7 @@
    "diagram_label": "Workflow builder agents",
    "modules": [
     "sutra_app/engine/j2.py",
-    "sutra_app/engine/templates/agent/builder.md"
+    "sutra_app/engine/templates/generic/builder.md"
    ],
    "flags": [],
    "tests": [

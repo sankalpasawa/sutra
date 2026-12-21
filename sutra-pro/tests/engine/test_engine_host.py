@@ -684,7 +684,7 @@ def test_seed_from_a_finished_run_of_the_department_is_rehydrated_and_the_messag
     assert Running(new, "--mock").wait() == 0
     rows = events(new)
     assert rows[0]["t"] == "run.started" and rows[0]["seed"] == "rehydrated"
-    line = f"Continuing from run {old.name}: the team keeps its charter, workflows, findings and site and treats your message as a change request."
+    line = f"Continuing from run {old.name}: the team keeps its charter, workflows, findings and files and treats your message as a change request."
     assert chat(new)[len(chat(old))]["text"] == line, "the old chat is copied first, then the host's line, then the owner's message"
     assert [m for m in chat(new) if m["who"] == "user" and m.get("change")], "J2 marked the message as a change request"
     named = json.loads((new / "deliverables.json").read_text(encoding="utf-8"))["deliverables"][0]      # D780: a folder, no site/v1.html

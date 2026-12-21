@@ -174,7 +174,7 @@ def is_wf_agent(fn):
 STEPS = {1: "J2.a Enough information to work?", 2: "J2.b Adaptation proposes workflows",
          3: "J2.c Priority prices the proposal", 4: "J2.d Identity resolves conflict",
          5: "J2.e Validator registers workflow", 6: "J2.f Coordination schedules, workflow agents build",
-         7: "J2.g Audit checks result", 8: "J2.h Is the site workable?"}
+         7: "J2.g Audit checks result", 8: "J2.h Is the deliverable workable?"}
 TOPICS = {"proposal": "what to fund", "finding": "an Audit finding", "hold": "a Coordination HOLD"}
 def host_facts():
     """P82 (D504): this computer, as charter facts {"fact", "kind": "host"}: its system, the Python built programs run with (the
@@ -3707,12 +3707,11 @@ def unchecked(audit, x):
 
 
 def workable(audit, machine=True):      # P59 (D477): machine=False leaves out what only the machine stopped (unchecked, and no render check)
-    """Code's verdict on the latest audit, no model: what stops the site being workable ([] = workable).
-    Every done-when item passes Audit (a "to be confirmed" item never does), every necessary condition is met
-    (conditions/<type>.json; for a website that includes nothing to be confirmed), and for a website the render check
-    found no JS errors, no horizontal overflow at 360px or 1280px, no broken form and no broken in-page link."""
+    """Code's verdict on the latest audit, no model: what stops the deliverable being workable ([] = workable).
+    Every done-when item passes Audit (a "to be confirmed" item never does) and every necessary condition is met
+    (conditions/<name>.json; an HTML page in the folder is opened in code's own browser by the html-renders condition)."""
     if not audit:
-        return ["no site has been audited yet"]
+        return ["nothing has been audited yet"]
     if audit.get("version") == 0:      # P29 (D431): taken before anything was built, so nothing can be workable or done
         return ["nothing has been built yet"]
     num = lambda r: r["id"][2:] if FINDING_ID.fullmatch(str(r["id"])) else r["item"]    # F-n is charter item n
@@ -4315,7 +4314,7 @@ class J2Run:
         self.pending_left = None             # items a ruling left out: Identity asks after this cycle's Audit
 
     def _ship_outcome(self, why):
-        """Outcome of "finish as it is". "Done with open items" only with items to name: a workable site is done."""
+        """Outcome of "finish as it is". "Done with open items" only with items to name: a workable deliverable is done."""
         if not self.sites:
             return f"Stopped {why}: nothing was built." + "".join(f" {x}." for x in self._parked_lines())      # P52 (D468)
         fails = workable({**self.audits[-1], "accepted": list(self.audits[-1].get("accepted") or []) + self._blocked_items()}) \
@@ -4960,7 +4959,7 @@ class J2Run:
         """What the agent read, summarised by code: [label, text] pairs. The full prompt is in calls.jsonl."""
         g, out = self.goal or {}, []
         if g:
-            out.append(["charter", f"{g.get('site_name') or 'site'}: {len(g.get('done_when') or [])} done-when items"
+            out.append(["charter", f"{g.get('site_name') or 'the deliverable'}: {len(g.get('done_when') or [])} done-when items"
                         + (f", {len(g['to_be_confirmed'])} to be confirmed" if g.get("to_be_confirmed") else "")])
         if fn != "identity":
             out.append(["ledger", f"budget {self.spent}/{self.budget} used, {self.budget - self.spent} left"])
@@ -5552,7 +5551,7 @@ class J2Run:
         elif re.fullmatch(r"ship", cmd, re.I):
             self.paused, self.turn, self.done = None, None, True
             self.outcome = self._ship_outcome("on an owner override")
-            note = "ship: the run ends with the site as it is"
+            note = "ship: the run ends with the deliverable as it is"
         elif m := re.fullmatch(r"drop\s+(.+)", cmd, re.I):
             want = m[1].strip()
             hit = [c for c in crit if want == str(self._no(c)) or (len(want) > 2 and want.lower() in c.lower())]
@@ -6229,6 +6228,10 @@ class J2Run:
         still = self._real_run_open() + self._stage_blocked() + (self._open_items() if self.audits else [])
         if still:
             return f"The {self.out['noun']} is not finished yet. Still open: {'; '.join(still).rstrip('.')}."
+        return self._ready_text()
+
+    def _ready_text(self):
+        """The done message of the run's output: the host document's, else the deliverable's own ("Your photo renamer is ready.")."""
         return "Your document is ready." if self.doc else self._page_ready()
 
     def _advance(self, i):
@@ -6467,7 +6470,7 @@ class J2Run:
         art = self._send_source()      # P56 (D472): the newest named document; an old chain's last document
         text = open(os.path.join(self.dir, art["file"]), encoding="utf-8").read() if art else ""
         aid = f"{wid}.a1"
-        atom = {"id": aid, "goal": f"Send the {d['words']} about {art['file'] if art else 'the document'}",
+        atom = {"id": aid, "goal": f"Send the {d['words']} about {art['file'] if art else 'the finished file'}",
                 "how": {"agent": "code"}, "constraints": [f"only to the target in {d['var']}", "built by code, no model"],
                 "context": [art["file"]] if art else [],
                 "expected_output": [{"text": f"The {d['words']} reaches the configured test target", "kind": "send",
@@ -6486,7 +6489,7 @@ class J2Run:
                                      for x in art["atoms"]] if art else [], "whole": False}
         rec = j2_send.send(kind, art["file"], text, art["file"], **self._send_args(atom)) if art else \
             {"deed": kind, "channel": d["channel"], "mode": j2_send.mode(), "sent": False, "result": "refused",
-             "refused": "there is no finished document to send", "artifact": None}
+             "refused": "there is no finished file to send", "artifact": None}
         os.makedirs(self.dir, exist_ok=True)
         with open(os.path.join(self.dir, "receipts.jsonl"), "a", encoding="utf-8") as f:
             f.write(json.dumps({"atom": aid, "type": "deed-send-record", **rec, "t": time.strftime("%Y-%m-%dT%H:%M:%S"),
@@ -7478,7 +7481,7 @@ class J2Run:
     def _deeds_finished(self):
         """The last stage was a send: the closing message and outcome, with what each send did in plain words."""
         words = " ".join(x["note"] for x in self.deed_log)
-        self.post("identity", f"Your document is ready. {words}", done=True, to_user=True, next="user")
+        self.post("identity", f"{self._ready_text()} {words}", done=True, to_user=True, next="user")      # D785: the deliverable's own words
         base = self.out["done"]
         failed = any(x["pass"] is False or x.get("status") != "done" for x in self.deed_log)
         self.outcome = self._chain_done(f"Done with open items: {words}" if failed else f"{base} {words}",
@@ -7503,7 +7506,7 @@ class J2Run:
             feedback += (f"\nTHE REQUESTER ASKED FOR A CHANGE AFTER THE GOAL WAS REACHED: {change}\nJ2.a for the change: "
                          "is there enough information to make it? If not, ask. If yes, return the updated charter: keep "
                          "everything already in it, and keep every existing done-when item word for word. Keep the "
-                         "statement and audience word for word too, unless the change alters what the site is for or "
+                         "statement and audience word for word too, unless the change alters what the deliverable is for or "
                          "who it is for. Add one new "
                          "done-when item for each separate outcome the change asks for: a change naming three features "
                          "gives three new items. Reword an existing item only when the change alters that exact "
@@ -8004,8 +8007,8 @@ class J2Run:
                       '[{"item": int, "fact": str}] (facts the Requester supplied, by done-when item), '
                       '"still_to_be_confirmed": [{"item": int, "fact": str}] (facts they said they can\'t supply yet), '
                       '"instruction_to_adaptation": str|null, '
-                      + WAIT_FMT + next_field(("audit", "adaptation"), "Audit to re-check the current site when the site needs no "
-                                   "change; Adaptation when the site must change (e.g. real details to put in)") + "}",
+                      + WAIT_FMT + next_field(("audit", "adaptation"), "Audit to re-check the current build when the deliverable needs no "
+                                   "change; Adaptation when it must change (e.g. real details to put in)") + "}",
                       f"YOU ASKED THE REQUESTER: {json.dumps(h.get('asked'), ensure_ascii=False)}\nTHE REQUESTER "
                       f"ANSWERED: {answer}\nDONE-WHEN (by item number; numbers never change, F-n is item n): "
                       f"{json.dumps(dict(zip(nums, crit)), ensure_ascii=False)}\nTO BE CONFIRMED NOW: "
@@ -8147,7 +8150,7 @@ class J2Run:
             if decision == "continue":
                 self.cycle_limit = self.cycle + MAX_CYCLES
             self._reply(r, "audit")
-            self.post("system", "Audit re-checks the current site against the new done-when.")
+            self.post("system", "Audit re-checks the current build against the new done-when.")
             return self._handoff("audit", kind="audit")
         if limit and h.get("resume"):
             # The decision answered an agent's question mid-cycle (Adaptation's policy question): it goes on there.
@@ -8344,7 +8347,7 @@ class J2Run:
         self.post("system", f"{w['id']}'s real run was not run: you did not approve sending.")
 
     def _goal_done(self, r):
-        """The site or a document is workable (r: Identity's reply): its milestone email, then the next stage or the end.
+        """The deliverable is workable (r: Identity's reply): its milestone email, then the next stage or the end.
         When the email is the first live send, the run pauses to ask the Requester and the answer comes back here."""
         if (ship := self.__dict__.get("ship_outcome")):      # P253 (D760): finished as is, with the send they asked for: it runs (on a yes), then the end
             if self._real_run_next(r):
@@ -8464,7 +8467,7 @@ class J2Run:
                 budget.append(0)
                 choices.append("stop")
         if not self.sites and len(choices) < 2:
-            opts.append("Stop here: nothing is built yet, so you get no site")
+            opts.append("Stop here: nothing is built yet, so nothing is delivered")
             budget.append(0)
             choices.append("ship")
         say_choices = {"continue": "add more and keep going" if add else "keep going",
@@ -8498,11 +8501,11 @@ class J2Run:
                       'missing, code adds that list; no question, it is asked below), "question": str (the one '
                       'question asked below your words: why the Requester must decide now, then what they choose '
                       'between, in the order of the options; never an option\'s amount), "built": [int] (the done-when item '
-                      'numbers your words describe as built or on the site; [] when none)'
+                      'numbers your words describe as built or in the deliverable; [] when none)'
                       + (', "recommended": int (the number of the option you recommend)' if h.get("repeat") else "") + '}',      # P52 (D468)
-                      f"PASSED BY AUDIT (the only things you may describe as built or on the site): "
+                      f"PASSED BY AUDIT (the only things you may describe as built or in the deliverable): "
                       f"{json.dumps(passed, ensure_ascii=False)}\nFUNDED, NOT BUILT OR NOT CHECKED YET (say the team "
-                      f"will build these, never that the site has them): {json.dumps(funded, ensure_ascii=False)}\n"
+                      f"will build these, never that the deliverable has them): {json.dumps(funded, ensure_ascii=False)}\n"
                       f"LIMIT: {reason}\n" + (f"ALSO: {'; '.join(why)}\n" if why else "") + f"WHAT IS STILL NOT RIGHT (code lists it after your words): "
                       f"{json.dumps(shown, ensure_ascii=False)}\nTHE OPTIONS CODE WILL OFFER: "
                       f"{json.dumps(opts, ensure_ascii=False)}\nTell the Requester, and write the question.",
@@ -8546,7 +8549,7 @@ class J2Run:
         self._ask_user(say, [q], "limit", gaps=shown, handoff=handoff)
 
     def _built_and_funded(self, last):
-        """(done-when items the last Audit passed on the current site, items funded but not built or not checked)."""
+        """(done-when items the last Audit passed on the current build, items funded but not built or not checked)."""
         crit = (self.goal or {}).get("done_when") or []
         fresh = last and last["version"] == len(self.sites) and self.sites
         passed = [r["criterion"] for r in (last or {}).get("results", []) if fresh and r["pass"] and r["criterion"] in crit]
@@ -8604,7 +8607,7 @@ class J2Run:
         return list(out.values()) or ([] if last else ["nothing has been checked yet"])
 
     def _identity_audit(self, h):
-        """J2.h: is the site workable? Code decides that (workable()); Identity declares done with Audit's evidence.
+        """J2.h: is the deliverable workable? Code decides that (workable()); Identity declares done with Audit's evidence.
         Not workable: back to J2.b, unless Audit needs a fact only the Requester knows (Identity asks), only
         to-be-confirmed items are left, or the same failure came back twice in a row (Identity asks what to do)."""
         self.step = 8
@@ -8705,9 +8708,8 @@ class J2Run:
                       f"WORKABLE CHECK BY CODE: {'workable' if not fails else 'not workable: ' + json.dumps(fails, ensure_ascii=False)}\n"
                       + self._accepted_note() + self._real_run_note() +
                       f"FACTS ONLY THE REQUESTER KNOWS (from Audit): {json.dumps([x.get('needs_requester_fact') for x in facts], ensure_ascii=False)}\n"
-                      f"{h.get('why', '')}\nJ2.h: the site is done only when it is workable: every done-when item passes "
-                      "Audit, no JS errors, no horizontal overflow at 360px and 1280px, forms work, no broken in-page "
-                      "link, every necessary condition met, nothing to be confirmed. Code checks this. Workable: declare done=true and tell the Requester "
+                      f"{h.get('why', '')}\nJ2.h: the {self._noun()} is done only when it is workable: every done-when item passes "
+                      "Audit, every necessary condition met, nothing to be confirmed. Code checks this. Workable: declare done=true and tell the Requester "
                       "the goal is reached. Not workable: it goes back to Adaptation (J2.b); give the instruction. If a "
                       "fix needs a fact only the Requester knows (facts above, or any you see), set needs_requester=true "
                       "and ask for it in requester_questions; the run pauses until they answer. Give each question its kind: "
@@ -8716,13 +8718,13 @@ class J2Run:
                       "from its records, can answer it); and item: the done-when item number it is about, or null. "
                       + DECIDE_RULE, mock,
                       defaults=(self._page_ready(), "") if not fails else
-                      ("We're still working on your site.", "Not workable yet: rework the failing findings."))
+                      (f"We're still working on the {self._noun()}.", "Not workable yet: rework the failing findings."))
         if not fails and r.get("done"):
             return self._goal_done(r)
         if not fails and self.accepted:
             # Workable by code, and what is still open is what the Requester accepted: runs/j2-20261102-111726 cycle 6
             # sent the accepted board size and N6 back to Adaptation for another fix round
-            self.post("system", "The site is workable. What is still open is what the Requester accepted as it is, so "
+            self.post("system", f"The {self._noun()} is workable. What is still open is what the Requester accepted as it is, so "
                                 "no fix round is started.")
             return self._goal_done({"to_requester": r.get("to_requester") or self._page_ready()})
         if fails and r.get("needs_decision"):
@@ -8738,9 +8740,9 @@ class J2Run:
         if questions and (facts or r.get("needs_requester")):
             return self._ask_user(r.get("to_requester") or r.get("say", ""), questions, "fact",
                                   handoff={"kind": "requester_answered"}, done=False)
-        note0 = ("Identity declared done, but the site isn't workable, so done-when can't hold. Back to J2.b."
+        note0 = (f"Identity declared done, but the {self._noun()} isn't workable, so done-when can't hold. Back to J2.b."
                  if r.get("done") and fails else
-                 "The site is workable, but Identity didn't declare done. Back to J2.b with Identity's reason."
+                 f"The {self._noun()} is workable, but Identity didn't declare done. Back to J2.b with Identity's reason."
                  if not fails else None)
         nxt, note = self._pick("identity", r.get("next"), ("adaptation",), "adaptation")
         self._reply(r, nxt, note0 or note, done=False)
@@ -9187,9 +9189,13 @@ class J2Run:
                       "builds, and estimate each workflow's budget yourself in estimated_resources.money: Priority judges "
                       "that estimate against what is left. A workflow that fixes Audit findings lists them in fixes. "
                       "After the first Audit, every workflow must cover an item or fix a finding. "
-                      "Each registered workflow gets its own agent that owns one section of the site file "
-                      "(STATE.site_sections): to change what's inside an earlier workflow's section, set revises to that "
-                      "workflow's id; otherwise the workflow adds a new section. A revision (revises: \"W-n\", corrected "
+                      + ("Each registered workflow gets its own agent that owns one section of the document "
+                         "(STATE.site_sections): to change what's inside an earlier workflow's section, set revises to that "
+                         "workflow's id; otherwise the workflow adds a new section. " if self.doc else
+                         "Each registered workflow gets its own agent that writes its part of the deliverable's files: to change "
+                         "what an earlier workflow wrote, set revises to that workflow's id; otherwise the workflow adds new "
+                         "work. ") +      # D785: a section of a file is the host document's model only
+                      "A revision (revises: \"W-n\", corrected "
                       "checks in its atom) re-runs W-n's builder; it needs no Audit finding id."
                       + (f"\nLESSONS FROM EARLIER WORK (most relevant first): {json.dumps(offered, ensure_ascii=False)}\n"
                          "If one applies, use it, set lesson_used to its id and say in one clause which one you used."
@@ -9342,7 +9348,7 @@ class J2Run:
         if not wfs:
             # Audit re-checks first, so J2.h never judges a stale audit (e.g. after the Requester confirmed a fact).
             self.post("system", "Adaptation proposed no workflows, so there is nothing to fund or register. Audit "
-                                f"re-checks site v{len(self.sites)}, then Identity decides J2.h.")
+                                f"re-checks version {len(self.sites)} of the build, then Identity decides J2.h.")
             return self._handoff("audit", kind="audit")
         self.a_pos = wfs
         self.bargain = {"start": time.time(), "calls": self.calls}      # J2.c starts: hops, minutes, spend
@@ -9696,10 +9702,10 @@ class J2Run:
                       audience="adaptation")
         return out
 
-    REVISION_EXAMPLE = {"say": "@Priority One revision of W-1: its builder rewrites the section with the corrected check.",
+    REVISION_EXAMPLE = {"say": "@Priority One revision of W-1: its builder redoes its work with the corrected check.",
                         "act": "PROPOSE", "next": "Priority", "left_out": [], "workflows": [
                             {"name": "Revise W-1", "goal_gap": "W-1's check failed", "revises": "W-1", "covers": [],
-                             "outputs": ["the section W-1 owns"], "completion_check": "its checks pass",
+                             "outputs": ["what W-1 wrote"], "completion_check": "its checks pass",
                              "atoms": ["<one work atom, as in ATOM RULES>"]}]}
 
     def _unusable(self, r):
@@ -12366,7 +12372,7 @@ class J2Run:
             attempt += 1
             prev = self.sites[-1] if self.sites else ""
             if len(prev) > SITE_LIMIT:
-                self.post("system", f"Warning: site v{len(self.sites)} is {len(prev):,} characters. {fn} sees only the "
+                self.post("system", f"Warning: version {len(self.sites)} of the {self.out['noun']} is {len(prev):,} characters. {fn} sees only the "
                                     f"first {SITE_LIMIT:,}, so the end of the file may be lost.", warning=True)
             mine = self.sections.get(sid)
 
@@ -12957,8 +12963,7 @@ class J2Run:
                  + (SCRIPT_MACHINE_PATH_RULE + self._machine_facts() if runner else "")      # P155 (D632)
                  + f"\nCHARTER: {json.dumps(self._builder_charter(w), ensure_ascii=False)}"      # P246 (D752)
                  + ("\nRUBRIC (Audit judges the result against it):\n" + "\n".join(f"{i} {t}" for i, t in self.out["rubric"]))
-                 + (f"\nGUIDANCE FOR A {label.upper()} (where it speaks of a reply's sections or code assembling them, "
-                    f"write into the files instead):\n{guide}" if guide else "")
+                 + (f"\nGUIDANCE FOR A {label.upper()}:\n{guide}" if guide else "")
                  + self._wave_note(w))      # P150 (D626): only for a member of a wave
         attempt, evidence, r, failed, stop = 0, "", {}, [], None      # D452: no real-path leak check
         built = False      # P150 (D626): this workflow published a build (a wave member's siblings publish too)
@@ -13438,7 +13443,7 @@ class J2Run:
                                     "agent_output": a["agent_output"]}, ensure_ascii=False) + "\n")
         self.save("workflows.json", self.workflows)
 
-    BOARD_FMT = ('"question": null|{"to": str (an atom id from OTHER SECTIONS or BOARD), "about": str, "text": str, '
+    BOARD_FMT = ('"question": null|{"to": str (another workflow\'s atom id, from your task, STATE or BOARD), "about": str, "text": str, '
                  '"same_as": str|null (the BOARD id that already answers it, if one does: then read that answer instead)} '
                  '(optional: the one atom that knows; at most one question per atom), "board_used": null|[str] (optional: the board ids, e.g. ["Q-1"], whose answer you used), ')
 
@@ -13837,7 +13842,7 @@ class J2Run:
                       f"(written by code, every attempt): {json.dumps(recs, ensure_ascii=False)}\nAUDIT'S LATEST VIEW: "
                       f"{json.dumps(view, ensure_ascii=False)}\nDecide whether the check or the build is wrong. "
                       "CHECK_WRONG: the check doesn't test the goal correctly; send the corrected verification and code "
-                      "re-runs it on the same build. BUILD_WRONG: the section doesn't meet the goal; say whether the "
+                      "re-runs it on the same build. BUILD_WRONG: the build doesn't meet the goal; say whether the "
                       f"budget left ({self.budget - self.spent}) can pay for a fix."
                       + (f"\nCODE CHECKED THE OBVIOUS CASE FIRST: the check's target looks wrong: {'; '.join(why)}. "
                          "The decision is CHECK_WRONG with the corrected checks unless you give a specific reason the "
@@ -13997,7 +14002,7 @@ class J2Run:
                                "Audit files its findings to Identity, who decides J2.h")
         fails = workable(audit)
         if forced:   # Audit's own line may say "all pass": code writes it from the findings as filed
-            r["say"] = f"@Identity Site v{len(self.sites)} checked. " + " ".join(
+            r["say"] = f"@Identity Version {len(self.sites)} checked. " + " ".join(
                 f"{x['id']} item {x['item']} {x['verdict']}: {x['note']}" for x in results + rubric if not x["pass"])
         self._say("audit", r.get("say", "") + "\n" + self._audit_tally(results + rubric, extras)
                   + (" Workable (code): yes." if not fails else f" Workable (code): no, {len(fails)} problem(s)."),
@@ -14204,12 +14209,15 @@ class J2Run:
                       '"findings": [{"id": "F-1", "item": int|null (done-when item number; null for an extra issue), '
                       '"criterion": str, "verdict": "PASS"|"PASS_WITH_WARNING"|"NEEDS_REVISION"|"BLOCKED_BY_EVIDENCE"|'
                       '"POLICY_CONCERN", "severity": "low"|"medium"|"high"|"critical", "confidence": "low"|"medium"|"high", '
-                      '"evidence": str (one line: what the text says), "needs_requester_fact": str|null'
+                      '"evidence": str (one line: what the text says), "needs_requester_fact": str|null (the fact only the '
+                      'Requester knows that this item needs, e.g. "the business phone number"; also when the item rests on a '
+                      'builder\'s "Assumption:" line that the brief and the Requester\'s answers do not settle: say the guess '
+                      'and ask; null otherwise)'
                       + (', "needs_real_data": bool' if real_data else "") + '}] (exactly one '      # P80 (D502)
                       'finding per done-when item, plus one per extra issue; a PASS needs evidence), "rubric": [{"id": '
                       f'"{self.out["rubric"][0][0]}".."{self.out["rubric"][-1][0]}", "verdict": "PASS"|"PASS_WITH_WARNING"|'
-                      '"NEEDS_REVISION", "evidence": str (one line: what in the text shows it; for D-5, quote each '
-                      'claim not in the brief that isn\'t labelled "Assumption:")}] (exactly one per rubric item), ' + next_field(("identity",), "Identity: you file every finding to Identity")
+                      '"NEEDS_REVISION", "evidence": str (one line: what in the text shows it; for the item about invented facts, quote '
+                      'each claim not in the brief that isn\'t labelled "Assumption:")}] (exactly one per rubric item), ' + next_field(("identity",), "Identity: you file every finding to Identity")
                       + (', "assumption_differences": [{"fact": str (a fact of PLAN ASSUMPTIONS, copied exactly), "built": str '
                          '(one line: what the text does instead)}] (one per plan assumption the text does not follow; [] when '
                          'it follows them all or does not show)' if assumed else "") + "}",      # P61 (D479)
@@ -14339,14 +14347,14 @@ class J2Run:
                    "change_requests": [m["text"] for m in self.chat if m["who"] == "user" and m.get("change")]}
 
         def mock():
-            return json.dumps({"say": f"Playbook saved for a {g.get('business_type') or 'business'} site.",
+            return json.dumps({"say": f"Playbook saved for a {g.get('business_type') or 'business'} deliverable.",
                                "sections": [w["name"] for w in built], "watch_out": [x["problem"] for x in fixed][:5],
                                "advice": "Build the scaffold first, then the main sections."})
-        r = self.call("adaptation", '{"say": str (one line for the chat), "sections": [str] (the sections a site for this '
-                      'kind of business needs, in build order, named generally), "watch_out": [str] (what failed and '
-                      'what fixed it, one line each, reusable on another site), "advice": str (one or two sentences for '
+        r = self.call("adaptation", '{"say": str (one line for the chat), "sections": [str] (the parts a deliverable for '
+                      'this kind of business or project needs, in build order, named generally), "watch_out": [str] (what failed and '
+                      'what fixed it, one line each, reusable on another deliverable), "advice": str (one or two sentences for '
                       'the next run of this kind)}',
-                      f"THE RUN ENDED DONE. Write the playbook for a {g.get('business_type') or 'business'} site.\n"
+                      f"THE RUN ENDED DONE. Write the playbook for a {g.get('business_type') or 'business'} deliverable.\n"
                       f"WORKFLOWS IN BUILD ORDER: {json.dumps([{k: w.get(k) for k in ('name', 'purpose', 'cost', 'cycle')} for w in built], ensure_ascii=False)}"
                       f"\nWHAT FAILED AND WHAT FIXED IT (from Audit): {json.dumps(fixed, ensure_ascii=False)}\n"
                       f"OUTCOME (measured by code): {json.dumps(outcome, ensure_ascii=False)}", mock)
@@ -14701,7 +14709,7 @@ class J2Run:
                "## Measured (counted by code)",
                f"- {m['ai_calls']} AI calls, {m['cycles']} cycles, {m['minutes']} min, model {m['model'] or 'mock'}",
                f"- Budget {m['budget']['spent']}/{m['budget']['total']} (started {m['budget']['start']}, "
-               f"{raises_words(m['budget']['raises'])}, cap {m['budget']['cap']}), {m['site_versions']} site versions, final site "
+               f"{raises_words(m['budget']['raises'])}, cap {m['budget']['cap']}), {m['site_versions']} versions, final version "
                f"{m['site_bytes'] / 1000:.0f} KB",
                f"- Negotiation: {n['proposals']} proposals, {n['grants']} GRANT / {n['counters']} COUNTER / "
                f"{n['refuses']} REFUSE ({n['refuses_converted_by_code']} converted by code), {n['parks']} parked",

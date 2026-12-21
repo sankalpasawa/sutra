@@ -30,13 +30,13 @@ LOCAL_LIBRARY_REL = "library/types"
 FORM = "folder"      # the one path's name, where a record still asks for a form
 LEGACY_PAGE = "website"      # history only: what runs saved before D780 built as a page (a run that declares the name gets the one path)
 
-# The one path. Its prompt files are those the folder builds always used (templates/agent/*); {lower}, {label}, {name}, {runner}
-# and {practice} are filled per run.
+# The one path. Its prompt files are Sutra's own (templates/generic/*, D785: the agent form's files, made neutral); {lower}, {label},
+# {name}, {runner} and {practice} are filled per run.
 GENERIC = {
-    "about": "a folder of files a builder writes with its tools and checks: code with the test it runs, web pages, written documents",
+    "about": "a folder of files a builder writes with its tools and code checks, whatever the deliverable is made of",
     "output": "folder", "min_done_when": 1, "folder": "{name}", "file": "{name}/*",
-    "builder": "templates/agent/builder.md", "atom_rules": "templates/agent/atom_rules.md",
-    "intake": "templates/agent/intake.md", "charter_format": "templates/agent/charter.txt",
+    "builder": "templates/generic/builder.md", "atom_rules": "templates/generic/atom_rules.md",
+    "intake": "templates/generic/intake.md", "charter_format": "templates/generic/charter.txt",
     "conditions": "generic.json", "preview": "folder", "export": None,
     "test_runner": ["python3", "{target}"], "tests": True,
     # every check type code has a runner for on a folder (j2.CHECK_READS: what each reads; j2.file_check, run_check, doc_check, sandbox_rerun):
@@ -56,10 +56,10 @@ GENERIC = {
                      "the charter or the Requester's answers",
 }
 # Judged by Audit on every result; an item that does not apply to what was built (a test for a folder of documents) is met by saying so.
-GENERIC_RUBRIC = (
-    ("A-1", "The {lower} does the one job the charter names, and nothing else"),
-    ("A-2", "It touches only what the charter says it may touch"),
-    ("A-3", "Every must-never-do item in the charter is enforced in the {lower}'s own instructions, code or text"),
+GENERIC_RUBRIC = (      # D785: the charter's own fields (statement, standards, rules), not the agent form's job, may-touch and never-do
+    ("A-1", "The {lower} is what the charter's statement names, for its audience, and nothing else"),
+    ("A-2", "It keeps every rule the charter states"),
+    ("A-3", "It meets every standard the charter states, and every must-never-do item is kept in the {lower}'s own code or text"),
     ("A-4", "Where it holds code, its test exercises the main job, and it passed when the builder ran it"),
     ("D-2", "Specific and checkable: names, numbers and rules are stated, not implied"),
     ("D-3", "No invented facts: every fact comes from the brief or the Requester's answers, or is labelled \"Assumption:\"{practice}"),

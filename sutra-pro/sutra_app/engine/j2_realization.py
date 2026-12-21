@@ -404,7 +404,7 @@ QUESTIONS = (            # id, check, weight, question
     ("M2", "method", 0.08, "Where several valid approaches exist, the plan has already chosen one (a decide or analysis "
                            "workflow it reads, or the analysis named in its approach). n/a if only one approach makes "
                            "sense."),
-    ("D1", "done_test", 0.25, "The done-test names something observable: a file, page element, section, behaviour or "
+    ("D1", "done_test", 0.25, "The done-test names something observable: a file, element, section, behaviour or "
                               "the output's heading."),
     ("D2", "done_test", 0.08, "The done-test states a pass line: a number, a count, an exact text or an explicit "
                               "condition."),
@@ -635,16 +635,14 @@ PLAN_FMT = """{
 }"""
 CHANGES_FMT = ',\n "changes": [{"workflow": str, "weakest": str, "remedy": str, "axis": "ask"|"research:find"|"research:method"|"certainty:analyze"|"certainty:experiment"|"certainty:stabilize"|"certainty:reread"|"realization:add"|"realization:deepen"|"realization:split"|"rewrite"}]\n}'
 REVISE_FMT = PLAN_FMT[:-2] + CHANGES_FMT
-DELIVERABLES_FMT = (',\n "deliverables": [{"type": str (a type name from TYPES, or a new name), "why": str (one clause), '
-                    '"new": {"label": str, "form": str (one of FORMS), "recommended_practice": bool (true when the type is guidance '
-                    'people follow, where labelled good-practice lines help), "rubric": [str] (only for a form that lists CHECKS: 1 to 9 '
-                    'qualities, each a sentence, that a reviewer judges this type on, for what it is), "checks": [str] (only for a form '
-                    'that lists CHECKS: the ids of the ones this type must pass, [] when none applies)}|null (only for a new type)}] (build order: a '
-                    'type after every type it reads),\n "documents": [{"file": str (a .md path inside the product\'s folder), '
+DELIVERABLES_FMT = (',\n "deliverables": [{"type": str (the deliverable\'s name: lower case, _ between words), "why": str (one clause), '
+                    '"new": {"label": str, "recommended_practice": bool (true when the deliverable is guidance '
+                    'people follow, where labelled good-practice lines help)}}] (build order: a '
+                    'deliverable after every one it reads),\n "documents": [{"file": str (a .md path inside the product\'s folder), '
                     '"why": str (one clause)}] (each written document the brief asks for; [] when none),\n '
                     '"sends": ["send_email"|"send_slack_message"] ([] when none),\n "needs_real_data": bool (true when what this '
                     'brief asks for reads the Requester\'s own accounts or services, e.g. their Slack, Gmail or calendar; a file the '
-                    'Requester gave to this run is not such data),\n "named": bool (false when the brief does not say clearly what is delivered and the first deliverable is your best reading),\n "alternatives": [str] (when named is false: the other types from TYPES it could be, likeliest first; [] otherwise)\n}')      # sends: P54 (D470); documents: P56 (D472); named, alternatives: P81 (D503); needs_real_data: P147 (D616)
+                    'Requester gave to this run is not such data),\n "named": bool (false when the brief does not say clearly what is delivered and the first deliverable is your best reading),\n "alternatives": [str] (when named is false: the other deliverables it could be, likeliest first; [] otherwise)\n}')      # sends: P54 (D470); documents: P56 (D472); named, alternatives: P81 (D503); needs_real_data: P147 (D616)
 
 
 # P148 (D625): Adaptation's choice of the deliverable after the charter: the deliverables part of the plan's format,

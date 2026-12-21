@@ -390,7 +390,7 @@ def test_a_source_whose_output_is_not_a_page_and_that_has_no_document_chain_is_r
     rows = (source / "chat.jsonl").read_text().splitlines()
     rows[0] = json.dumps({**json.loads(rows[0]), "output": "prd"})
     (source / "chat.jsonl").write_text("\n".join(rows) + "\n")
-    assert refused(new_run(), source) == "the earlier run has no page and no document chain"
+    assert refused(new_run(), source) == "the earlier run's output is neither a folder nor a host output, so it can't be continued"
 
 
 def test_a_run_that_chose_no_type_is_refused_as_having_no_page_and_no_chain(j2, source, new_run):
@@ -401,7 +401,7 @@ def test_a_run_that_chose_no_type_is_refused_as_having_no_page_and_no_chain(j2, 
     summary = json.loads((source / "summary.json").read_text())
     summary.pop("output_type", None)
     (source / "summary.json").write_text(json.dumps(summary))
-    assert refused(new_run(), source) == "the earlier run has no page and no document chain"
+    assert refused(new_run(), source) == "the earlier run's output is neither a folder nor a host output, so it can't be continued"
 
 
 def test_a_run_saved_as_a_website_continues_as_a_page(j2, source, new_run):
@@ -499,7 +499,7 @@ def test_a_copy_that_fails_half_way_is_undone(j2, source, new_run, monkeypatch):
 def test_the_two_system_lines_are_fixed(j2):
     from sutra_app.engine.rehydrate import continuing_line, fresh_line
     assert continuing_line("j2-20261104-100004-7f3a") == (
-        "Continuing from run j2-20261104-100004-7f3a: the team keeps its charter, workflows, findings and site and treats "
+        "Continuing from run j2-20261104-100004-7f3a: the team keeps its charter, workflows, findings and files and treats "
         "your message as a change request.")
     assert fresh_line("j2-20261104-100004-7f3a", "the earlier run crashed") == (
         "Starting a new run. Your earlier files from run j2-20261104-100004-7f3a are in upstream/j2-20261104-100004-7f3a/ "

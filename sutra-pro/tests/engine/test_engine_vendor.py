@@ -103,8 +103,9 @@ def test_the_data_files_are_all_there():
     # D785: without the website's charter and intake, the document form (4 files) and Sutra's own notes and page forms (6 files)
     assert sum(1 for p in (ENGINE / "templates").rglob("*") if p.is_file()) == 31 - 16 - 2 - 4 and not (ENGINE / "templates" / "README.md").exists()
     assert sorted(p.name for p in (ENGINE / "artifacts").iterdir()) == ["real_run.md"]      # sync 7: the artifacts tree; D780: no types.json
-    assert sorted(p.name for p in (ENGINE / "templates" / "agent").iterdir()) == \
-        ["atom_rules.md", "builder.md", "charter.txt", "intake.md"]      # D785: the one path's prompt files (templates/document went)
+    assert sorted(p.name for p in (ENGINE / "templates" / "generic").iterdir()) == \
+        ["atom_rules.md", "builder.md", "charter.txt", "intake.md"]      # D785: the one path's prompt files, Sutra's own (templates/agent went, S4a)
+    assert not (ENGINE / "templates" / "agent").exists()
     assert not (ENGINE / "seed").exists(), "D785: the seed template library is not vendored any more"
 
 
@@ -161,7 +162,7 @@ def test_sutras_own_data_files_are_a_patch_and_never_a_row_of_the_j2_table():
     """P87: a file J2 does not have is in the second table, so `j2_diff_of_record.py` and test_j2_scope.py, which read the first one as
     J2's files, never look for it in J2."""
     own = own_rows()
-    assert len(own) == 1 and {patch for _, patch, _ in own} == {"P87"}      # D785: the notes and page forms' six files went      # D780: conditions/generic.json      # D591: the 18 files of the agent documents are gone
+    assert len(own) == 5 and {patch for _, patch, _ in own} == {"P87"}      # D785 (S4a): templates/generic/'s four files      # D785: the notes and page forms' six files went      # D780: conditions/generic.json      # D591: the 18 files of the agent documents are gone
     assert not {v for v, *_ in rows()} & {o for o, *_ in own}
 
 
@@ -429,4 +430,5 @@ def test_d452_the_real_run_texts_promise_no_question_and_no_dry_run():
     for vendored in ("sutra_app/engine/agents/j2/identity.md", "sutra_app/engine/artifacts/real_run.md",
                      "sutra_app/engine/templates/builder.md", "sutra_app/engine/templates/atom_rules.md"):
         row = next(r for r in rows() if r[0] == vendored)
-        assert row[2] == ("P46,P48,P92" if vendored.endswith("real_run.md") else "P46") and row[3] != row[4], row      # P48 (D463): its folder sentence; P92 (D561): read-only when it runs
+        assert row[2] == ("P46,P48,P92" if vendored.endswith("real_run.md") else "P46,P274" if vendored.endswith("templates/atom_rules.md")
+                          else "P46") and row[3] != row[4], row      # P48 (D463): its folder sentence; P92 (D561): read-only when it runs; P274 (D785 S4a): no "form" in the shared atom rules

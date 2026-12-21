@@ -713,7 +713,7 @@
    "id": "a-a810960e61-05",
    "ledger": "closed",
    "node": "web.identity",
-   "step": "J2.h Is the site workable?",
+   "step": "J2.h Is the deliverable workable?",
    "transitions": [
     {
      "attempt": 0,
@@ -926,7 +926,7 @@
    "id": "a-a810960e61-06",
    "ledger": "closed",
    "node": "web.identity",
-   "step": "J2.h Is the site workable?",
+   "step": "J2.h Is the deliverable workable?",
    "transitions": [
     {
      "attempt": 0,
@@ -976,7 +976,7 @@
    "steps": [
     "J2.a Enough information to work?",
     "J2.d Identity resolves conflict",
-    "J2.h Is the site workable?"
+    "J2.h Is the deliverable workable?"
    ],
    "work_kinds": [
     "llm",
@@ -1000,163 +1000,163 @@
   "digest": [
    [
     "identity",
-    "654d4a6c3057808e",
+    "7a36a84e2dddd824",
     "b368881d0878d1b1"
    ],
    [
     "identity",
-    "654d4a6c3057808e",
+    "7a36a84e2dddd824",
     "cc70044625f80185"
    ],
    [
     "adaptation",
-    "cb1c3b41deaeda7e",
+    "ad6a9d1e47844d89",
     "954c500c9a25efb3"
    ],
    [
     "adaptation",
-    "e0323a49f470ac22",
+    "0ec5f6737e018aff",
     "68a801ad179d1dd8"
    ],
    [
     "adaptation",
-    "3ab27816a65c593b",
-    "6aec2c8ea93d3c8e"
+    "39d6b1a62d3e6925",
+    "805b5703a8ccc5f7"
    ],
    [
     "priority",
-    "37234115950ddb6c",
+    "24e4dc5aa9de77ab",
     "576eb07980dfb75f"
    ],
    [
     "adaptation",
-    "ba274aa9af090695",
-    "0bd15ba3bf5cd6ec"
+    "97fb388342d4e5da",
+    "326dcb8ce457f0a7"
    ],
    [
     "priority",
-    "37234115950ddb6c",
+    "24e4dc5aa9de77ab",
     "198cc42923c73cfe"
    ],
    [
     "adaptation",
-    "ba274aa9af090695",
-    "8c02f9fd8dd4f708"
+    "97fb388342d4e5da",
+    "13794e84610bece4"
    ],
    [
     "identity",
-    "72d95d34bbac7dee",
+    "8b58d039bb3d720a",
     "77d4fb3734570385"
    ],
    [
     "adaptation",
-    "61d1450fad558abb",
+    "bdd7e7d3f73570de",
     "d68c88a8a235bb4b"
    ],
    [
     "coordination",
-    "304abdf44000c51c",
+    "5f548b21b19a18d9",
     "49ae57c6d574eec3"
    ],
    [
     "W-1",
-    "6471e161842147bc",
-    "6bc7958a0f6f96e0"
+    "1e7c7ab451a5ed64",
+    "ade6f082e7552a4e"
    ],
    [
     "coordination",
-    "304abdf44000c51c",
+    "5f548b21b19a18d9",
     "7cbb88b955afc657"
    ],
    [
     "W-2",
-    "ebea813d4045d2c0",
-    "3c7004ad005c43f0"
+    "8c512d581c462ca5",
+    "6116191c5ec66ba4"
    ],
    [
     "coordination",
-    "304abdf44000c51c",
+    "5f548b21b19a18d9",
     "21f70018fcf680a8"
    ],
    [
     "W-3",
-    "88d193d97409503a",
-    "824b46da5f2b7026"
+    "5295a62f17cdd74f",
+    "139a072be09d5df0"
    ],
    [
     "coordination",
-    "304abdf44000c51c",
+    "5f548b21b19a18d9",
     "d2fce9f9415ddf7a"
    ],
    [
     "W-4",
-    "c0cbc532942004e0",
-    "d03cbb8a973c167a"
+    "5424c5a5e1b496ef",
+    "9c781bc32e15ab7e"
    ],
    [
     "coordination",
-    "304abdf44000c51c",
+    "5f548b21b19a18d9",
     "3831506e6966b87b"
    ],
    [
     "W-5",
-    "ea513e386053becf",
-    "942a97815c8305a7"
+    "c44a8492df6c06c4",
+    "7c9c9151aa9c577d"
    ],
    [
     "coordination",
-    "304abdf44000c51c",
+    "5f548b21b19a18d9",
     "00b0d78b6ff8fe2f"
    ],
    [
     "W-6",
-    "631e572f044b7fca",
-    "7aac8bb5b9493f25"
+    "59153080c883ecca",
+    "c446baa98c6cab51"
    ],
    [
     "audit",
-    "ce72c256dc315f2a",
-    "3fbb51cef29c4dd1"
+    "17a0ccb398835973",
+    "e0d196286fd9b97f"
    ],
    [
     "identity",
-    "d67676ca6410744d",
-    "70b50e238c0cb15a"
+    "a9f497e0756fb512",
+    "7b40542284cb7e76"
    ],
    [
     "adaptation",
-    "3ab27816a65c593b",
-    "7a953977535f22a8"
+    "39d6b1a62d3e6925",
+    "3fbce541aa45dc31"
    ],
    [
     "priority",
-    "37234115950ddb6c",
+    "24e4dc5aa9de77ab",
     "b7284193a7b6a018"
    ],
    [
     "adaptation",
-    "61d1450fad558abb",
+    "bdd7e7d3f73570de",
     "4b0394a1482a26e6"
    ],
    [
     "coordination",
-    "304abdf44000c51c",
+    "5f548b21b19a18d9",
     "b37659a581d2cc47"
    ],
    [
     "W-7",
-    "58a375607ad11fcc",
-    "9e704f3aeaa61f98"
+    "4c7023ff91b93086",
+    "fcc62ca96ad7380b"
    ],
    [
     "audit",
-    "ce72c256dc315f2a",
-    "1826bc9ca6dc2081"
+    "17a0ccb398835973",
+    "21379b6d06b043a0"
    ],
    [
     "identity",
-    "d67676ca6410744d",
-    "5418a2b67439d264"
+    "a9f497e0756fb512",
+    "8c47d73918dbd1ab"
    ]
   ]
  },

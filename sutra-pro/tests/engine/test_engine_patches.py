@@ -373,7 +373,7 @@ def test_p2_j2_agents_dir_replaces_the_folder(tmp_path):
     with fresh_j2(tmp_path / "env", J2_AGENTS_DIR=custom) as mod:
         assert mod.J2_DIR == str(custom) and mod.j2_realization.AGENTS == str(custom)
         assert mod.j2_types.AGENTS_DIR == str(custom), "P2, third edit: a page type's builder is a role file"
-        # D780: a page type's builder was a role file; the one path's builder prompt is a template file (templates/agent), not a role
+        # D780: a page type's builder was a role file; the one path's builder prompt is a template file (templates/generic), not a role
         assert "CUSTOM-MARKER-X" in mod.system_prompt("identity", "{}")
         assert "CUSTOM-MARKER-X" not in mod.system_prompt("audit", "{}")
 
@@ -2097,7 +2097,7 @@ def test_p29_replay_17e1_offers_no_leave_out_that_leaves_nothing_with_nothing_bu
     h, opts = run.paused["handoff"], run.paused["questions"][0]["options"]
     assert "drop" not in h["choices"], (h["choices"], opts)
     assert not [o for o in opts if o.startswith("Finish as it is")]
-    assert h["choices"] == ["continue", "ship"] and opts[-1] == "Stop here: nothing is built yet, so you get no site", opts
+    assert h["choices"] == ["continue", "ship"] and opts[-1] == "Stop here: nothing is built yet, so nothing is delivered", opts
 
 
 def test_p29_a_partial_leave_out_is_still_offered(nothing_built):
@@ -2256,7 +2256,7 @@ def test_p29_with_nothing_built_a_lone_stop_here_is_asked_never_applied(make_run
     run._identity_limit({"reason": "The same failure came back twice in a row, so another cycle would likely repeat it."})
     assert run.paused and run.paused["kind"] == "limit", run.outcome
     assert run.paused["handoff"]["choices"] == ["ship"]
-    assert run.paused["questions"][0]["options"] == ["Stop here: nothing is built yet, so you get no site"]
+    assert run.paused["questions"][0]["options"] == ["Stop here: nothing is built yet, so nothing is delivered"]
     assert not str(run.outcome or "").startswith("Stopped")
     run.auto = True
     assert run._auto_pick() is None and run.snapshot()["paused"]["auto_waits"] is True

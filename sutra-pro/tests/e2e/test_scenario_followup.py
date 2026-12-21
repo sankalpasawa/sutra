@@ -100,7 +100,7 @@ def test_step6_a_line_in_the_team_chat_after_done_is_a_follow_up_that_continues_
     assert live.task_status(c["third"]) == "done"
     say = [e["text"] for e in live.events_of(c["third"]) if e["t"] == "say"]
     assert say[0] == continuing_line(c["old_run"]) and not any(t.startswith("Starting a new run") for t in say)
-    assert say[0].startswith(f"Continuing from run {c['old_run']}: the team keeps its charter, workflows, findings and site")       # fixed wording
+    assert say[0].startswith(f"Continuing from run {c['old_run']}: the team keeps its charter, workflows, findings and files")       # fixed wording
     team_chat = [m["text"] for m in live.messages(live.session_of("web"))]
     assert FOLLOW_UP in team_chat and (c["question"] is None or "Keep going or finish as it is?" in c["question"])
 

@@ -60,7 +60,7 @@ RESTORED_TYPE += ("folder", "WF_FMT", "GRANT_FMT")      # D780: set_output sets 
 SITE_VERSION = re.compile(r"v(\d+)\.(?:html|md)")
 ENDED = END_STATUSES[:2]                # `done`, `done_with_open_items`: a run that finished its work (the statuses are events.py's)
 
-CONTINUING = ("Continuing from run {run_id}: the team keeps its charter, workflows, findings and site and treats your "
+CONTINUING = ("Continuing from run {run_id}: the team keeps its charter, workflows, findings and files and treats your "
               "message as a change request.")
 RESUMING = ("Continuing run {run_id}, which stopped before it finished: the team keeps its charter, workflows, findings and "
             "files, and finishes what is left.")      # D694: the owner's Continue on a stopped step
@@ -238,7 +238,7 @@ def check_source(src_dir, *, resume=False) -> dict:
     kind = j2.saved_output(str(src))
     if not j2.is_page(kind):                # a page, or (R2.1) an output that never builds stages: project work, an app's folder
         if not _continuable(kind, src):
-            raise RehydrateRefused("the earlier run has no page and no document chain")
+            raise RehydrateRefused("the earlier run's output is neither a folder nor a host output, so it can't be continued")
         single = kind
     goal = _json(src, "goal.json", "the earlier run has no charter (goal.json)", dict)
     workflows = _json(src, "workflows.json", "the earlier run has no workflows (workflows.json)", list)

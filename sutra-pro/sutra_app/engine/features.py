@@ -50,7 +50,7 @@ FEATURES: tuple[Feature, ...] = (
     Feature("J2.h", "step", "J2.h Identity: workable?", ("j2.py",),
             _s("j2.py", "_identity_audit", "workable", "_identity_limit")),
 
-    Feature("builders", "chip", "Workflow builder agents", ("j2.py", "templates/agent/builder.md"),
+    Feature("builders", "chip", "Workflow builder agents", ("j2.py", "templates/generic/builder.md"),
             _s("j2.py", "_turn_workflow_agent", "_builder_for")),
     Feature("validator", "chip", "Code validator", ("j2.py", "j2_rules.py", "j2_artifact_models.py"),
             _s("j2.py", "check_problems", "expected_problems", "run_check") + _s("j2_rules.py", "run_rules")),

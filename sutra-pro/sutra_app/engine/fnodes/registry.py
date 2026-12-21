@@ -213,7 +213,7 @@ def _legacy_output() -> str:
 def workable_problems(audit: Optional[Mapping]) -> list[str]:
     """j2.py `workable(audit)`: code's verdict on an audit, no model; [] means workable."""
     if not audit:
-        return ["no site has been audited yet"]
+        return ["nothing has been audited yet"]
     num = lambda r: r["id"][2:] if _FINDING_ID.fullmatch(str(r["id"])) else r["item"]
     ok = set(audit.get("accepted") or [])
     from sutra_app.engine import j2      # D477: a check that did not run carries its status in the line, as j2's `workable` writes it
@@ -692,7 +692,7 @@ _SPECS: Final = (
               ("turn",), "gate", (), (), "", 1, "none"),
     CheckSpec("charter-stamp", charter_stamp, "The charter has a statement, at least 3 done-when items, and none that depends on someone's later action.",
               ("turn",), "gate", ("identity",), ("intake",), "a", 1, "none"),
-    CheckSpec("workable", workable, "The goal is declared reached only when code finds the site workable.",
+    CheckSpec("workable", workable, "The goal is declared reached only when code finds the deliverable workable.",
               ("turn",), "override", ("identity",), ("audit",), "h", 1, "none"),
     CheckSpec("audience-split", audience_split, "The text for the owner has no team content and the text for the team has nothing meant for the owner.",
               ("reply", "turn"), "gate", ("identity",), ("intake", "audit", "requester_answered", "approval", "ruling_budget"), "a h", 2, "none"),
