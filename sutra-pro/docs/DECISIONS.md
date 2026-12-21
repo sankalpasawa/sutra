@@ -6021,3 +6021,13 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Tests: tests/engine/test_real_run_sandbox_facts_d796.py (the words, and the settings real_run hands the sandbox, so they cannot drift); test_engine_patches.py P50 (its sentence is still there, the facts follow it); tests/engine/test_engine_vendor.py (the patch list).
 - Found while checking, not fixed here: Audit's own sandbox cannot bind a local port, while the builder is told to test network code against a fake local server (v19's test_transport.py errored only in Audit).
 - Diagram: band DEPARTMENT RUNTIME; label "the team is told the real run's sandbox (D796)".
+## D797 — A builder whose workflow has a real run may try its program in the real run's sandbox, with none of the owner's data (P280, R-133)
+- Date: 2026-12-21
+- Sources: beta run j2-20261221-154414-f991 (pulse-slack-30). Its builders learned how the real run's sandbox treats their program only from failed real dry runs: first a flag `claude --help` does not list, then a Gmail client (httplib2 without PySocks) that went around the proxy. Each cost a fix round. Agent platforms give a trial of the network before the real thing (Codex cloud: "finding the right domains might take some trial and error"). The owner approved the plan, 21 Dec.
+- Decided:
+  - A builder's tools call whose workflow has a real run carries `trial_hosts`, the real run's hosts (P280: `ToolGrant.trial_hosts`), and is offered `try_real_run` (connectors/tools/trial_tools.py, served by the page server outside the CLI's sandbox).
+  - The tool runs the command with `j2.real_run` itself, so there is no second sandbox to keep in step: the plan's hosts, the locked home folder, the program's own environment. It is given no key file, no setting and no sign-in, runs in a scratch folder deleted afterwards, and stops after 60 seconds. It returns the exit code and the end of what it printed.
+  - It reads no real data: without the key files and the sign-in it can reach a host, see the proxy and the allow list, never an account.
+- Checked live with the bundled srt: a script fetched an allowed host through the proxy (200) and its direct name lookup failed, in 0.45 s.
+- Tests: tests/connectors/test_try_real_run_d797.py (the page server offers it only with hosts; the trial is a real run with no key file and a short limit; bad commands refused); tests/engine/test_engine_vendor.py (the patch list).
+- Diagram: band DEPARTMENT RUNTIME; label "a builder tries its program in the real run's sandbox (D797)".

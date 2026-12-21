@@ -10,18 +10,20 @@ from __future__ import annotations
 
 import argparse
 import base64
+import json
 import os
 import sys
 import tempfile
 from typing import Optional
 
-from . import shell_tools
+from . import shell_tools, trial_tools
 from .mcp_server import McpServer, serve
 from .profiles import ToolError, ToolSpec
 
 SERVER_NAME = "sutra_page"                      # Claude's tool: mcp__sutra_page__page_check
 TOOL = f"mcp__{SERVER_NAME}__page_check"
 COMMAND_TOOL = f"mcp__{SERVER_NAME}__{shell_tools.NAME}"      # D768
+TRIAL_TOOL = f"mcp__{SERVER_NAME}__{trial_tools.NAME}"      # D797
 
 
 def _page(root: str, name: str) -> tuple[str, str]:
@@ -79,11 +81,14 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--root", required=True, help="the only folder whose pages may be opened")
     parser.add_argument("--commands", metavar="STATE", help="also offer run_command, a command line in the app's Windows sandbox; STATE is the folder for its own files (D768)")
     parser.add_argument("--any-host", action="store_true", help="its commands may reach any site on the internet")
+    parser.add_argument("--trial-hosts", metavar="JSON", help="also offer try_real_run: the real run's hosts, a JSON list (D797)")
     args = parser.parse_args(argv)
     args.root = os.path.realpath(args.root)
     if sys.platform.startswith("win"):      # D768: Windows looks for a program by name in the current folder first, and the CLI starts this in the builder's own
         os.chdir(os.environ.get("SystemRoot") or r"C:\Windows")
-    serve(McpServer(tool_specs(args.root) + (shell_tools.tool_specs(args.root, args.commands, any_host=args.any_host) if args.commands else [])), sys.stdin, sys.stdout)
+    trial = trial_tools.tool_specs(args.root, json.loads(args.trial_hosts)) if args.trial_hosts is not None else []      # D797
+    serve(McpServer(tool_specs(args.root) + (shell_tools.tool_specs(args.root, args.commands, any_host=args.any_host) if args.commands else []) + trial),
+          sys.stdin, sys.stdout)
     return 0
 
 

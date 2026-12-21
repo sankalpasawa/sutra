@@ -122,6 +122,9 @@ class ToolGrant(BaseModel):
     # D753: the Claude session of this workflow's earlier call to continue (`--resume`), so a retry or a fix remembers what it built and
     # read instead of starting from nothing; None starts a new session, as every call did before
     resume: Optional[str] = None
+    # D797: the hosts of this workflow's real run, when it has one: the call is also offered `try_real_run` (connectors/tools/trial_tools.py), a trial
+    # of its program in the real run's sandbox with none of the owner's data. () offers nothing
+    trial_hosts: Optional[tuple[str, ...]] = None
 
 
 class SessionKeep(BaseModel):

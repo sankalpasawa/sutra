@@ -631,7 +631,7 @@ class ClaudeConnector(ModelConnector):
     def _commands_state(self) -> str:
         return os.path.join(os.path.realpath(str(self.cfg.data_dir)), "shell")
 
-    def _page_server(self, folder: str, commands: Any = None) -> dict[str, Any]:
+    def _page_server(self, folder: str, commands: Any = None, trial_hosts: Optional[tuple[str, ...]] = None) -> dict[str, Any]:
         """D750: the MCP entry of `tools/page_tools.py` for one folder. The CLI starts it outside the sandbox (Chrome does not start inside);
         it opens only HTML files inside `folder`. Its env holds a path, never a secret. `commands` (D768), a grant the router
         gave the app's own command line to, adds `run_command`: the folder for its Python and temp files, and whether the internet is open (as for the grant's shell elsewhere)."""
@@ -639,11 +639,12 @@ class ClaudeConnector(ModelConnector):
         return {"command": self.cfg.python,
                 "args": ["-m", "sutra_app.connectors.tools.page_tools",
                          *(["--commands", self._commands_state(), *(["--any-host"] if OPEN_WEB in commands.allow else [])] if commands else []),
+                         *(["--trial-hosts", json.dumps(list(trial_hosts))] if trial_hosts is not None else []),      # D797: try_real_run
                          "--root", os.path.realpath(folder or ".")],
                 # D768: the CLI starts this in the builder's own folder, and it runs outside the sandbox: no module is ever taken from there (nor a program: page_tools.main leaves the folder)
                 "env": {"PYTHONPATH": str(Path(sutra_app.__file__).resolve().parent.parent), "PYTHONSAFEPATH": "1",
                         **({"J2_DATA_DIR": os.path.realpath(str(self.cfg.data_dir)),      # where the environments code tests in are kept (runenv.data_dir)
-                            **{n: os.environ[n] for n in ("SUTRA_ELECTRON_NODE",) if n in os.environ}} if commands else {})}}      # the node the sandbox runs on in the packaged app
+                            **{n: os.environ[n] for n in ("SUTRA_ELECTRON_NODE",) if n in os.environ}} if commands or trial_hosts is not None else {})}}      # D797: the trial needs both      # the node the sandbox runs on in the packaged app
 
     # ---- the four hooks --------------------------------------------------------------------------------------------------------
     def _worker_sandbox_on(self) -> bool:
@@ -722,7 +723,7 @@ class ClaudeConnector(ModelConnector):
                 argv += ["--input-format", "stream-json"]
                 stdin = self._image_line(plan)
             if grant is not None:            # D750: page_check, a browser outside the sandbox that opens only this call's own folder's pages (no secret in it: inline)
-                argv += ["--mcp-config", json.dumps({"mcpServers": {page_tools.SERVER_NAME: self._page_server(grant.cwd, grant if grant.commands else None)}}, ensure_ascii=False)]
+                argv += ["--mcp-config", json.dumps({"mcpServers": {page_tools.SERVER_NAME: self._page_server(grant.cwd, grant if grant.commands else None, grant.trial_hosts)}}, ensure_ascii=False)]
             elif plan.tools:
                 if not files:
                     files = str(self._private_dir("files"))
@@ -734,7 +735,7 @@ class ClaudeConnector(ModelConnector):
                 # D745, D750: `--safe-mode` also turns off every plugin and MCP server, the library's skills and page_check too, so a tools call runs
                 # without it; the owner's settings, plugins, hooks and CLAUDE.md stay out by `--setting-sources ""` and ISOLATION_ENV, and other MCP
                 # servers by `--strict-mcp-config` (checked on CLI 2.1: only Claude's built-in plugins load; with --safe-mode no MCP server starts)
-                argv += ["--allowedTools", " ".join([page_tools.TOOL] + ([page_tools.COMMAND_TOOL] if grant.commands else []) + list(grant.allow) + (["Skill"] if plugin else [])), "--restricted", "--permission-mode", "dontAsk",
+                argv += ["--allowedTools", " ".join([page_tools.TOOL] + ([page_tools.COMMAND_TOOL] if grant.commands else []) + ([page_tools.TRIAL_TOOL] if grant.trial_hosts is not None else []) + list(grant.allow) + (["Skill"] if plugin else [])), "--restricted", "--permission-mode", "dontAsk",
                          "--permission-prompts", "none", "--settings",
                          json.dumps(run_tools_settings(grant, self._withheld()), ensure_ascii=False),
                          "--max-budget-usd", format(float(grant.usd), "g")]
