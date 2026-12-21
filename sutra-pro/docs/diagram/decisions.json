@@ -3565,5 +3565,10 @@
   "id": "D766",
   "label": "A proposal lacking a fact or a choice is not sent to make a file (D766)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D780",
+  "label": "No type registry: every brief builds on one path (D780)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]
