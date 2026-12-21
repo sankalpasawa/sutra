@@ -53,7 +53,7 @@ def test_the_default_tree_is_byte_for_byte_the_tree_of_today(world):
     # Three rows of a run, one of each kind: a document of a type the engine still lists (`website`: a type and its label), a document of the deleted PRD type that the run's own
     # artifacts.json still records (D591: the type is kept, the label came from the deleted types.json entry, so the row has no `type_label` key), and a file of no type.
     make_run(data, "web", RUN, {"pages.md": "# Pages\n", "prd.md": "# PRD\n", "artifacts/plan.md": "# Plan\n"},
-             artifacts=[{"file": "pages.md", "type": "website", "kind": "type"}, {"file": "prd.md", "type": "prd", "kind": "type"}])
+             artifacts=[{"file": "pages.md", "type": "website", "kind": "type", "name": "Website"}, {"file": "prd.md", "type": "prd", "kind": "type"}])      # D780: a row's name is its label
     stamped(data, RUN, ["prd.md", "pages.md", "artifacts/plan.md"])
     raw = client.get(TREE)
     assert raw.status_code == 200

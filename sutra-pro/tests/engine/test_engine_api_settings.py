@@ -66,15 +66,16 @@ def test_with_a_team_the_body_says_what_the_next_run_would_use_and_without_one_i
 
 
 def test_next_run_layers_the_files_and_the_start_pages_choice_and_effective_does_not(api):
-    api.glob.write_text(json.dumps({"output": "website"}))
-    assert api.client.get(URL + "?dept=web").json()["next_run"] == {"output": "website"}
-    api.web.write_text(json.dumps({"output": "project"}))
+    # D780: the only output a team can pin is a host's own (project work); "auto" is the other choice
+    api.glob.write_text(json.dumps({"output": "project"}))
+    assert api.client.get(URL + "?dept=web").json()["next_run"] == {"output": "project"}
+    api.web.write_text(json.dumps({"output": "auto"}))
     body = api.client.get(URL + "?dept=web").json()
-    assert body["next_run"] == {"output": "project"} and api.client.get(URL + "?dept=sales").json()["next_run"] == {"output": "website"}
-    ctxmod.write_page(api.data, "web", next_settings={"J2_OUTPUT": "documents"})                 # what the start page chose for the first message
+    assert body["next_run"] == {"output": "auto"} and api.client.get(URL + "?dept=sales").json()["next_run"] == {"output": "project"}
+    ctxmod.write_page(api.data, "web", next_settings={"J2_OUTPUT": "project"})                 # what the start page chose for the first message
     body = api.client.get(URL + "?dept=web").json()
-    assert body["next_run"] == {"output": "documents"} and body["effective"]["output"] == "project", "effective is the files only"
-    assert api.client.get(URL + "?dept=sales").json()["next_run"] == {"output": "website"}, "another team's page is not read"
+    assert body["next_run"] == {"output": "project"} and body["effective"]["output"] == "auto", "effective is the files only"
+    assert api.client.get(URL + "?dept=sales").json()["next_run"] == {"output": "project"}, "another team's page is not read"
 
 
 def test_a_pin_of_a_type_this_version_does_not_have_is_shown_as_auto_in_next_run_because_the_host_drops_it(api):
@@ -83,17 +84,19 @@ def test_a_pin_of_a_type_this_version_does_not_have_is_shown_as_auto_in_next_run
     api.web.write_text(json.dumps({"output": "a_type_nobody_registered"}))
     body = api.client.get(URL + "?dept=web").json()
     assert body["next_run"] == {"output": "auto"} and body["effective"]["output"] == "a_type_nobody_registered"
-    api.web.write_text(json.dumps({"output": "website"}))
-    assert api.client.get(URL + "?dept=web").json()["next_run"] == {"output": "website"}, "a type the registry has is still a choice"
+    api.web.write_text(json.dumps({"output": "website"}))      # D780: a type of the old registry is no longer a choice
+    assert api.client.get(URL + "?dept=web").json()["next_run"] == {"output": "auto"}
+    api.web.write_text(json.dumps({"output": "project"}))
+    assert api.client.get(URL + "?dept=web").json()["next_run"] == {"output": "project"}, "a host's own output is still a choice"
     ctxmod.write_page(api.data, "web", next_settings={"J2_OUTPUT": "another_missing_type"})
     assert api.client.get(URL + "?dept=web").json()["next_run"] == {"output": "auto"}, "the start page's own pick is read the same way"
 
 
 def test_a_reload_of_the_start_page_shows_the_choice_it_made_through_post_output(api):
-    assert api.client.post("/api/output?dept=web", json={"type": "website"}, headers=TOKEN).json() == {"ok": True, "output": "website"}
-    assert api.client.get(URL + "?dept=web").json()["next_run"] == {"output": "website"}
-    assert api.client.post("/api/output?dept=web", json={"type": "website"}, headers=TOKEN).status_code == 200
-    assert api.client.get(URL + "?dept=web").json()["next_run"] == {"output": "website"}
+    assert api.client.post("/api/output?dept=web", json={"type": "project"}, headers=TOKEN).json() == {"ok": True, "output": "project"}
+    assert api.client.get(URL + "?dept=web").json()["next_run"] == {"output": "project"}
+    assert api.client.post("/api/output?dept=web", json={"type": "project"}, headers=TOKEN).status_code == 200
+    assert api.client.get(URL + "?dept=web").json()["next_run"] == {"output": "project"}
     assert api.client.get(URL + "?dept=web").json()["global"] == {} and not api.web.exists(), "the team's file is not written by a start page choice"
 
 
@@ -130,10 +133,10 @@ def test_an_unreadable_settings_file_is_a_422_naming_it_and_put_does_not_overwri
 
 # ---- PUT ------------------------------------------------------------------------------------------------------------
 def test_put_writes_the_global_file_and_answers_like_get(api):
-    got = put(api, {"set": {"budget": 60, "board": True, "output": "website", "bargain_minutes": 20}})
-    assert got.status_code == 200 and got.json()["global"] == {"board": True, "bargain_minutes": 20, "budget": 60, "output": "website"}
+    got = put(api, {"set": {"budget": 60, "board": True, "output": "project", "bargain_minutes": 20}})
+    assert got.status_code == 200 and got.json()["global"] == {"board": True, "bargain_minutes": 20, "budget": 60, "output": "project"}
     assert got.json()["effective"]["budget"] == 60 and got.json() == api.client.get(URL).json()
-    assert read_settings_file(api.glob) == {"board": True, "bargain_minutes": 20, "budget": 60, "output": "website"}
+    assert read_settings_file(api.glob) == {"board": True, "bargain_minutes": 20, "budget": 60, "output": "project"}
     assert not api.web.exists()
 
 
@@ -255,25 +258,13 @@ def test_helpers_pick_the_file_and_apply_changes_without_http(api):
 def test_output_types_are_the_data_in_file_order_with_the_datas_labels_and_a_pin_flag(api):
     from sutra_app.engine import j2
     rows = api.client.get(URL).json()["output_types"]
-    assert [r["name"] for r in rows] == j2.j2_types.names()
-    assert all(set(r) == {"name", "label", "form", "pin"} and r["label"] and r["form"] in ("page", "document", "notes", "agent") for r in rows)      # D472: the notes form
+    assert [r["name"] for r in rows] == j2.j2_types.pinnable()      # D780: a host's own outputs only
+    assert all(set(r) == {"name", "label", "form", "pin"} and r["label"] and r["pin"] is True for r in rows)
     by = {r["name"]: r for r in rows}
     assert by["project"] == {"name": "project", "label": "Project work", "form": "document", "pin": True}, "a host type may be pinned"
-    entries = {e["name"]: e for e in j2.j2_types.entries() if e.get("kind") == "type"}
-    assert all(r["pin"] == ((bool(entries[r["name"]].get("deliverable")) or bool(entries[r["name"]].get("host")))      # D472: no document
-                            and (bool(entries[r["name"]].get("host")) or r["form"] != "document")) for r in rows)
 
 
-def test_a_type_the_data_gains_is_a_choice_with_no_code_change(api, tmp_path, monkeypatch):
-    from sutra_app.engine import j2
-    store = tmp_path / "types"
-    monkeypatch.setattr(j2.j2_types, "LOCAL_TYPES_PATH", str(store / "types.local.json"))
-    monkeypatch.setattr(j2.j2_types, "LOCAL_LIBRARY_DIR", str(store / "templates"))
-    j2.j2_types.template.cache_clear()
-    j2.j2_types.create("field_guide", "Field guide", None, form="agent")      # D472: a new type is never a document
-    rows = {r["name"]: r for r in api.client.get(URL).json()["output_types"]}
-    assert rows["field_guide"] == {"name": "field_guide", "label": "Field guide", "form": "agent", "pin": True}
-    assert put(api, {"set": {"output": "field_guide"}}, "web").status_code == 200
+# D780: test_a_type_the_data_gains_is_a_choice_with_no_code_change retired: there is no type store: a run names its deliverable, and only a host's own output can be pinned
 
 
 def test_an_output_of_the_right_shape_that_is_not_a_type_is_a_violation_row_and_auto_is_always_fine(api):
@@ -298,18 +289,7 @@ def test_the_capabilities_answer_lists_the_names_of_the_data_in_file_order(api):
     assert api.client.get("/api/engine/capabilities").json()["outputs"] == j2.j2_types.names()
 
 
-def test_the_api_process_keeps_the_local_type_store_in_the_data_folder_not_in_the_package(tmp_path):
-    """A fresh interpreter that imports the API package first: `j2_types` reads `J2_TYPES_DIR` at import, so the export must come before J2."""
-    import subprocess
-    import sys
-    code = ("import sutra_app.engine.api\nfrom sutra_app.engine import j2\n"
-            "print(j2.j2_types.LOCAL_TYPES_PATH); print(j2.j2_types.LOCAL_LIBRARY_DIR)")
-    env = {**os.environ, "SUTRA_DATA_DIR": str(tmp_path), "PYTHONPATH": os.pathsep.join(sys.path)}
-    env.pop("J2_TYPES_DIR", None)
-    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120, env=env)
-    assert done.returncode == 0, done.stderr
-    paths = done.stdout.split()
-    assert paths[0] == str(tmp_path / "types" / "types.local.json") and paths[1] == str(tmp_path / "types" / "templates")
+# D780: test_the_api_process_keeps_the_local_type_store_in_the_data_folder_not_in_the_package retired: there is no type store: a run names its deliverable, and only a host's own output can be pinned
 
 
 # ---- D423: the team default in dollars (API price) -----------------------------------------------------------------------

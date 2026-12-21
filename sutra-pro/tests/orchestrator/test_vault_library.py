@@ -247,9 +247,9 @@ def test_a_template_item_says_what_it_is_who_made_it_and_for_whom(lib):
     (vdir / "meta.json").write_text(json.dumps({**meta, "business": {"name": "Corner Shop", "type": "retail"}}))
     item = body(get(client, "/api/vault/library?kind=template&origin=agent"))["items"][0]
     assert item == {"path": "library/website/pages/checkout/v2.md", "title": "Checkout pages", "name": "v2", "kind": "template", "origin": "agent",
-                    "made_by": {"run": "j2-made", "workflow": "W-3", "date": "2026-11-03 16:11:11"}, "mtime": item["mtime"], "reused": 0, "artifact": "website", "type_label": "Website",
+                    "made_by": {"run": "j2-made", "workflow": "W-3", "date": "2026-11-03 16:11:11"}, "mtime": item["mtime"], "reused": 0, "artifact": "website", "type_label": None,
                     "section": "Pages", "version": 2, "template_kind": "specialised", "business": "Corner Shop", "fields": 1, "extends": None}
-    assert isinstance(item["mtime"], int) and item["type_label"] == "Website", "the label is the engine's own for a type it still has"
+    assert isinstance(item["mtime"], int) and item["type_label"] is None, "D780: no list of types labels a template's artifact"
 
 
 # ---- k: the graph and the links show what the lists show (review 4, 5) ----------------------------------------------------------------------------

@@ -177,6 +177,11 @@ def _find(name):
     raise ValueError(f"{name!r}: a deliverable's name is lower case letters, digits and _ (2 to 41 characters)")
 
 
+def pinnable():
+    """What a team may pin before a run (D780): a host's own outputs, by name. Every other deliverable is named by its run."""
+    return list(HOST)
+
+
 def entries(path=None):
     """The declared deliverables and the host's outputs (kind "type"), then the records (kind "record")."""
     return [dict(_find(n)) for n in names()] + records()

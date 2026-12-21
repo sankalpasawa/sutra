@@ -536,7 +536,7 @@ class Host:
         way, so the host cannot tell the two apart and does not try. It says so in one trace line and one line of the run's chat (`dropped_pin`), so a
         mistyped pin is seen, not silent. A follow-up of a run whose type is gone is left to the planner the same way."""
         chosen = self.selection.output if self.selection is not None else None
-        known = j2.j2_types.names()
+        known = j2.j2_types.pinnable()      # D780: a host's own output; a run names its own deliverable after the charter
         if chosen is None or chosen in known:
             return
         followup = self.selection.rule == "followup"

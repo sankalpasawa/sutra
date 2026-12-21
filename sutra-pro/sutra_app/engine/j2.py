@@ -3086,6 +3086,15 @@ def mock_atom(w):
     form part builds the section that holds buttons, so it also gets R-6 as a tap-targets check. A goal that describes
     an action gets one behaviour item: a button that shows a result (mock_section builds both)."""
     goal = w.get("completion_check") or w.get("goal_gap") or w.get("name") or "The workflow's change is live"
+    own = [str(o) for o in w.get("outputs") or [] if FILE_PATH.fullmatch(str(o)) and not str(o).lower().endswith((".html", ".htm"))]
+    if own:      # D780: a workflow that writes files of the folder: each is checked to be there
+        return {"goal": goal, "constraints": ["Write only the files this workflow lists"],
+                "context": [f"charter item {i}" for i in w.get("covers") or []] + [f"finding {f}" for f in w.get("fixes") or []]
+                or ["charter goal"],
+                "how": {"kind": "AI", "agent": "Builder", "steps": "Write " + ", ".join(own)},
+                "expected_output": [{"text": f"The file {f}", "kind": "file", "target": f} for f in own],
+                "verification": [{"text": f"{f} exists after the build.", "type": "file-exists", "target": f, "expect": True}
+                                 for f in own]}
     a = {"goal": goal,
          "constraints": ["Other workflows' sections stay unchanged", "The page loads with no console errors"],
          "context": [f"charter item {i}" for i in w.get("covers") or []] + [f"finding {f}" for f in w.get("fixes") or []]
@@ -10050,6 +10059,19 @@ class J2Run:
             if others and self.cycle > 1:
                 return json.dumps({"say": "@Priority One fix per failing item.", "act": "PROPOSE", "next": "Priority",
                                    "workflows": others})
+            if self.cycle == 1 and not self.workflows and self.folder and not self.doc:      # D780: the one path's scripted plan
+                g = self.goal or {}
+                files = [str(f) for f in g.get("files") or []] + ([str(g["test"])] if g.get("test") else [])
+                files = list(dict.fromkeys(files)) or ["main.py"]
+                cov = {f: [self._no(c) for c in crit if f in str(c)] for f in files}
+                rest = [self._no(c) for c in crit if not any(self._no(c) in v for v in cov.values())]
+                cov[files[0]] = cov[files[0]] + rest
+                return json.dumps({"say": "@Priority Proposal for cycle 1: one workflow per file of the charter.", "act": "PROPOSE",
+                                   "next": "Priority", "workflows": [
+                                       {"name": f"Write {f}", "kind": "build", "goal_gap": f"{f} is not in the folder",
+                                        "parts": ["agent_file"] * max(1, len(cov[f])), "covers": cov[f], "outputs": [f],
+                                        "estimated_resources": {"money": 10 * max(1, len(cov[f]))}, "completion_check": f"{f} is in the folder"}
+                                       for f in files]})
             if self.cycle == 1 and not self.workflows and (self.goal or {}).get("business_type") == "boutique":
                 timings = items(r"timings|address", {"page_section"})    # only when the brief gave them
                 return json.dumps({"say": "@Priority Proposal for cycle 1: scaffold and styling, products, order "
@@ -12970,7 +12992,7 @@ class J2Run:
             if self.real is not None:   # J2_REALIZATION: stage and certainty zone, from the plan or inherited (_place_wf); the late judgement stays on it
                 self._place_wf(wf, w, src)
                 how = model_choice.how(wf.get("certainty"), w.get("check"), w.get("check_reason"), self._check_signals(wf),
-                                       self._general())      # P89 (D558): its zone and its check pick its model and effort
+                                       self._has_tools())      # P89 (D558): its zone and its check pick its model and effort; D780: the floor is for builders with tools
                 if how is not None:
                     wf["how"] = how
             add_workflow_agent(wf["id"])
@@ -14698,6 +14720,13 @@ class J2Run:
         except ValueError:
             return False
 
+    def _has_tools(self):
+        """D780: builders get tools in this run (the plain path of a tools-off run has none, though it is the general path too)."""
+        try:
+            return self._builder_tools() is not None
+        except ValueError:
+            return False
+
     def _plain_docs(self):
         """P146 (D617), D780: builder tools are off (a provider that cannot run a tools call). Every run builds a folder, so its builders
         get no tools: each attempt is one plain call whose reply carries the files, and code writes them (_plain_build). With tools on,
@@ -15047,6 +15076,12 @@ class J2Run:
             f = f[len(pre):] if pre != "/" and f.startswith(pre) else f      # outputs are written from the run folder
             if f in named and f not in files:
                 files[f] = f"# {os.path.splitext(os.path.basename(f))[0]}\n\n" + "".join(f"- {c}\n" for c in crit if f in str(c))
+            elif self.folder and f not in files and FILE_PATH.fullmatch(str(f)) and not os.path.isabs(str(f)):      # D780: every file the workflow lists
+                title = html.escape(str(g.get("product_name") or g.get("site_name") or "Product"))
+                files[f] = ("<!doctype html><html><head><meta charset=\"utf-8\"><title>" + title + "</title></head><body><h1>" + title + "</h1>"
+                            + "".join(f'<section id="i{self._no(c)}"><h2>{html.escape(c)}</h2></section>' for c in crit) + "</body></html>\n") \
+                    if str(f).lower().endswith((".html", ".htm")) else \
+                    f"# {os.path.splitext(os.path.basename(f))[0]}\n\n" + "".join(f"- {c}\n" for c in crit)
         reply = json.dumps({"say": f"@Coordination {w['id']} wrote its files.", "human_output": f"I wrote {w['name']}.",
                             "atom_human_output": "This adds a working part of the result.",
                             "item_status": self._built_status(w), "next": "Coordination"})      # P30 (D433)

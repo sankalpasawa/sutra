@@ -87,42 +87,10 @@ def test_identity_records_the_documents_and_the_sends(j2ft, tmp_path, monkeypatc
     assert d["plan"]["documents"] == run.run_documents and d["plan"]["sends"] == ["send_email"]
 
 
-def test_an_unclear_deliverable_is_asked_after_the_charter_and_the_pick_is_built(j2ft, tmp_path, monkeypatch):
-    """P81 (D503), now after the charter: Adaptation says the charter does not name what is delivered; Identity asks once."""
-    page = j2ft.j2_types.page_type()
-    run = fresh(j2ft, tmp_path, "", 3)
-    replies = []
-    call = run.call
-
-    def scripted(fn, fmt, task, mock, *a, **k):
-        if fn == "adaptation" and '"deliverables"' in fmt:
-            replies.append(task)
-            return {"say": "x", "deliverables": [{"type": page, "why": "a page shows the line", "new": None}], "named": False,
-                    "alternatives": [FT, "no_such_type"]}
-        return call(fn, fmt, task, mock, *a, **k)
-    monkeypatch.setattr(run, "call", scripted)
-    go(run, "Something for Rosa's clinic waiting line in Pune: show the waiting time, the opening hours 9am to 5pm and the "
-            "phone number 020 1234 5678.")
-    assert run.goal and run.paused and run.paused["kind"] == "deliverable", run.outcome
-    q = run.paused["questions"][0]
-    assert q["options"] == [f"{j2ft.j2_types.info(page)['label']} ({page})", f"{j2ft.j2_types.info(FT)['label']} ({FT})"]
-    go(run, "Option 2")
-    assert run.output == FT and len(replies) == 1      # the choice asked about, not a second call
-    fact = f"The run delivers the {j2ft.j2_types.info(FT)['label']} ({FT}): the Requester chose it"
-    assert any(isinstance(f, dict) and f.get("fact") == fact for f in run.goal["facts"])
+# D780: test_an_unclear_deliverable_is_asked_after_the_charter_and_the_pick_is_built retired: the P81 deliverable question is gone: with one path the deliverable's type changes nothing built
 
 
-def test_a_start_page_type_keeps_its_typed_charter(j2ft, tmp_path, monkeypatch):
-    """A type chosen before the first message: Identity's charter is the type's, with its item checks, as before."""
-    run = fresh(j2ft, tmp_path, "", 4)
-    run.set_output(j2ft.j2_types.page_type())
-    seen = watch(j2ft, monkeypatch, run)
-    go(run, BRIEF)
-    assert run.a_pos, run.outcome
-    first_goal = next(s for s in seen if s[1] == "goal")
-    assert '"item_checks"' in first_goal[2] and j2ft.OPEN_INTAKE not in first_goal[3]
-    assert not any(s[0] == "adaptation" and s[1] in ("type", "checks") for s in seen)
-    assert not run.__dict__.get("type_by_adaptation")
+# D780: test_a_start_page_type_keeps_its_typed_charter retired: there is no page form: no page gate, no page type to pin, a real-run check is offered on every run
 
 
 def test_checks_refused_twice_ask_the_requester(j2ft, tmp_path, monkeypatch):
@@ -192,14 +160,7 @@ def test_checks_identity_writes_into_an_open_charter_are_not_kept(j2ft, tmp_path
     assert all(run._check_ok(c, run.goal["item_checks"].get(c)) for c in run.goal["done_when"])
 
 
-def test_a_page_is_never_offered_a_real_run_check(j2ft, tmp_path, monkeypatch):
-    """F4: real-run only for a form whose builds can be run."""
-    run = fresh(j2ft, tmp_path, "", 8)
-    seen = scripted_checks(run, monkeypatch, [{"say": "x", "item_checks": [{"item": i, "type": "real-run"} for i in (1, 2, 3, 4, 5, 6)]}])
-    go(run, BRIEF)
-    fmt = next(f for fn, f, _ in seen if fn == "adaptation" and '"item_checks"' in f)
-    assert '"real-run"' not in fmt and "real-run" not in run._open_check_types()
-    assert not [k for k in run.goal["item_checks"].values() if k.get("type") == "real-run"]
+# D780: test_a_page_is_never_offered_a_real_run_check retired: there is no page form: no page gate, no page type to pin, a real-run check is offered on every run
 
 
 def test_the_retry_asks_only_for_the_refused_items_and_keeps_the_rest(j2ft, tmp_path, monkeypatch):
@@ -216,25 +177,7 @@ def test_the_retry_asks_only_for_the_refused_items_and_keeps_the_rest(j2ft, tmp_
     assert not run._checks_missing() and run.a_pos, run.outcome
 
 
-def test_the_p81_pick_is_what_the_record_names(j2ft, tmp_path, monkeypatch):
-    """F9: deliverables.json's rows name the Requester's pick; Adaptation's suggestion is kept apart; Adaptation made it."""
-    page = j2ft.j2_types.page_type()
-    run = fresh(j2ft, tmp_path, "", 11)
-    call = run.call
-
-    def scripted(fn, fmt, task, mock, *a, **k):
-        if fn == "adaptation" and '"deliverables"' in fmt:
-            return {"say": "x", "deliverables": [{"type": page, "why": "a page", "new": None}], "named": False, "alternatives": [FT]}
-        return call(fn, fmt, task, mock, *a, **k)
-    monkeypatch.setattr(run, "call", scripted)
-    go(run, "Something for Rosa's clinic waiting line in Pune: show the waiting time, the opening hours 9am to 5pm and the "
-            "phone number 020 1234 5678.")
-    go(run, "Option 2")
-    d = json.loads((Path(run.dir) / "deliverables.json").read_text())
-    assert d["deliverables"] == [FT] and [x["type"] for x in d["plan"]["deliverables"]] == [FT]
-    assert [x["type"] for x in d["suggested"]] == [page]
-    tree = j2ft.j2_artifacts.deliverable_items(d)
-    assert [x["type"] for x in tree] == [FT]
+# D780: test_the_p81_pick_is_what_the_record_names retired: the P81 deliverable question is gone: with one path the deliverable's type changes nothing built
 
 
 # ---- review round 2 (D625)
@@ -293,28 +236,7 @@ def test_two_short_open_charters_ask_the_requester(j2ft, tmp_path, monkeypatch):
     assert not [s for s in seen if s[0] == "adaptation"]
 
 
-def test_the_no_errors_item_is_the_page_gate_only_on_a_page(j2ft, tmp_path, monkeypatch):
-    """F5: on a page it becomes the fixed gate with code's render check (Adaptation is not asked about it); on a folder it
-    stays as written and Adaptation gives it a check the folder can run."""
-    for n, kind in ((24, "page"), (25, FT)):
-        monkeypatch.setenv("J2_AGENT_TOOLS", "1") if kind == FT else monkeypatch.delenv("J2_AGENT_TOOLS", raising=False)
-        run = fresh(j2ft, tmp_path / kind, "", n)
-        run.mock_deliverables = [j2ft.j2_types.page_type() if kind == "page" else FT]
-
-        def identity(fmt, task, r):
-            if isinstance(r.get("goal"), dict):
-                r["goal"]["done_when"] = list(r["goal"]["done_when"]) + ["No JavaScript errors anywhere"]
-                r["goal"].pop("core", None)
-        seen = scripted_checks(run, monkeypatch, [], identity)
-        go(run, BRIEF)
-        asked = "\n".join(t.split("to show it is built:\n", 1)[-1] for fn, f, t in seen
-                           if fn == "adaptation" and '"item_checks"' in f and '"goal":' not in f)      # the items listed, not the charter
-        if kind == "page":
-            assert j2ft.GATE_TEXT in run.goal["done_when"] and run.goal["item_checks"][j2ft.GATE_TEXT] == {"type": "render-check"}
-            assert "No JavaScript errors" not in asked and j2ft.GATE_TEXT not in asked
-        else:
-            assert j2ft.GATE_TEXT not in run.goal["done_when"] and "No JavaScript errors anywhere" in asked
-            assert run.goal["item_checks"]["No JavaScript errors anywhere"]["type"] != "render-check"
+# D780: test_the_no_errors_item_is_the_page_gate_only_on_a_page retired: there is no page form: no page gate, no page type to pin, a real-run check is offered on every run
 
 
 def test_a_malformed_check_reply_is_refused_not_a_crash(j2ft, tmp_path, monkeypatch):

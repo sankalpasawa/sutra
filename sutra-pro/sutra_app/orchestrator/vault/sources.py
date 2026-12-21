@@ -440,7 +440,10 @@ class _Builder:
             if latest and latest not in writers:
                 writers = (*writers, latest)
             note = Note(id=f"{run_rel}/{rel}", kind="artifact", title=note_title_text(full, rel.rsplit("/", 1)[-1][:-3], run.dir), mtime=mtime, size=size, dept=dept.ref, run=run.id,
-                        rel=rel, type=artifact_type, type_label=(self.types.get(artifact_type or "", {}).get("label") or None), agent=latest, agents=writers,
+                        rel=rel, type=artifact_type, agent=latest, agents=writers,
+                        # D780: the label the run recorded for its own deliverable (its artifacts.json row's name); there is no list of types to ask
+                        type_label=((row.get("name") if typed and isinstance(row.get("name"), str) and row.get("name").strip() else None)
+                                    or self.types.get(artifact_type or "", {}).get("label") or None),
                         version=_int(row.get("version")), source="file", root=run.dir, handle=full)
             run.docs.append(note)
             listed.add(rel)

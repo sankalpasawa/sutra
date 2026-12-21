@@ -265,10 +265,10 @@ def test_templates_skills_and_the_owners_notes_are_notes_too(vault):
     tree = body(get(client, "tree"))
     mine = [r for r in tree["library"]["templates"] if r["path"] == "library/website/pages/checkout-pages/v1.md"]
     assert len(mine) == 1 and mine[0]["template_kind"] == "specialised" and mine[0]["artifact"] == "website" and mine[0]["section"] == "Pages", "(the app's own seed library is listed beside it)"
-    assert mine[0]["type_label"] == "Website", "the label of a type the engine still has comes from the engine's own types.json"
+    assert mine[0]["type_label"] is None, "D780: no list of types labels a template's artifact; a run's own row labels its documents"
     assert not any(r["template_kind"] == "generic" for r in tree["library"]["templates"]) and {r["origin"] for r in tree["library"]["templates"]} == {"agent"}, "the built-ins are not listed"
     generic = body(get(client, "doc?path=library/website/generic.md"))      # the engine ships a generic template for `website` and `design` only (D591 deleted the PRD, HLD and LLD ones)
-    assert generic["frontmatter"]["template_kind"] == "generic" and generic["frontmatter"]["type_label"] == "Website", "and still open by path"
+    assert generic["frontmatter"]["template_kind"] == "generic" and "type_label" not in generic["frontmatter"], "and still open by path (D780: no label)"
     assert [r["path"] for r in tree["notes"]] == ["notes/about-you.md"]
     assert "I run a small shop." in body(get(client, "doc?path=notes/about-you.md"))["content"]
     assert "# Checkout pages" in body(get(client, "doc?path=library/website/pages/checkout-pages/v1.md"))["content"]

@@ -426,12 +426,7 @@ def test_the_module_imports_no_j2_module_so_importing_it_reads_no_environment():
 
 
 # ---- the forms (engine/forms.py, D188) ---------------------------------------------------------------------------------------------------
-def test_register_stops_by_name_when_j2_has_another_list_of_forms():
-    j2 = FakeJ2()
-    j2.j2_types.FORMS = {"page": {}, "document": {}, "script": {"output": "file"}}       # a third file form (a folder form is allowed)
-    with pytest.raises(RuntimeError, match="forms"):
-        register(j2, [Adds("a", {"thing": spec()})])
-    assert not j2.j2_types.HOST and "thing" not in SPECS, "nothing was registered"
+# D780: test_register_stops_by_name_when_j2_has_another_list_of_forms retired: there are no forms to check: check_forms is a no-op and registration never stops on a forms list
 
 
 def test_the_two_form_words_and_what_is_a_document():
@@ -439,8 +434,5 @@ def test_the_two_form_words_and_what_is_a_document():
     assert (forms.PAGE, forms.DOCUMENT) == ("page", "document")
     assert forms.is_document({"form": "document"}) and not forms.is_document({"form": "page"}) and not forms.is_document(None) and not forms.is_document("document")
     assert forms.is_page({"form": "page"}) and not forms.is_page({})
-    forms.check_forms(FakeTypes())
-    with pytest.raises(RuntimeError):
-        forms.check_forms(type("T", (), {"forms": staticmethod(lambda: {"page": {}})}))
-    with pytest.raises(RuntimeError, match="new file form"):
-        forms.check_forms(type("T", (), {"forms": staticmethod(lambda: {"page": {}, "document": {}, "sheet": {"output": "file"}})}))
+    assert forms.check_forms(FakeTypes()) is None      # D780: no forms to check, whatever a types module holds
+    assert forms.check_forms(type("T", (), {"forms": staticmethod(lambda: {"page": {}})})) is None

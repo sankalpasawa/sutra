@@ -287,7 +287,8 @@ def test_a_team_with_no_folder_and_no_project_words_gets_a_page_the_planner_chos
     assert running.wait(60) == 0
     answerer.stop()
     assert json.loads((run_dir / "output.json").read_text())["rule"] == "planner"
-    assert (run_dir / "site" / "index.html").exists(), "J2's planner chose the page type"
+    named = json.loads((run_dir / "deliverables.json").read_text())["deliverables"]      # D780: the planner names the deliverable
+    assert len(named) == 1 and named != ["project"] and (run_dir / named[0]).is_dir(), "J2's planner named what it builds, a folder"
     assert not [m for m in chat(run_dir) if m["text"].startswith(("Working on this as", "Treating this as"))]
 
 
@@ -308,23 +309,10 @@ def test_a_folder_that_is_set_leaves_an_unclear_request_to_the_planner(j2, make_
     assert not [m for m in chat(run_dir) if "project work" in m["text"]]
 
 
-def test_the_owners_choice_in_the_team_settings_beats_the_words(j2, make_run_dir, data_dir):
-    (data_dir / "departments" / "web").mkdir(parents=True, exist_ok=True)
-    (data_dir / "departments" / "web" / "engine.json").write_text(json.dumps({"output": "website"}))      # D472: a document type is no choice
-    brief = "build a florist site, and keep it in the repo"      # D473: no word routes; the team's own choice is what decides
-    run_dir = make_run_dir(user_text=brief, settings=QUIET)
-    answered(run_dir)
-    record = json.loads((run_dir / "output.json").read_text())
-    assert (record["choice"], record["output"], record["rule"]) == ("website", "website", "owner")
-    assert not (run_dir / "project.md").exists()
-    assert not [m for m in chat(run_dir) if "project work" in m["text"]]
+# D780: test_the_owners_choice_in_the_team_settings_beats_the_words retired: only a host's own output can be pinned (D780): a team's choice of a page type is gone, and the choice of project work has its own tests
 
 
-def test_the_task_settings_choice_beats_the_words_too(j2, make_run_dir):
-    run_dir = make_run_dir(user_text="build a florist site, and keep it in the repo", settings={**QUIET, "J2_OUTPUT": "website"})
-    answered(run_dir)
-    assert json.loads((run_dir / "output.json").read_text())["rule"] == "owner"
-    assert not (run_dir / "project.md").exists()
+# D780: test_the_task_settings_choice_beats_the_words_too retired: only a host's own output can be pinned (D780): a team's choice of a page type is gone, and the choice of project work has its own tests
 
 
 def seed_run(data_dir, run_id, output, dept="web"):
@@ -597,7 +585,7 @@ def test_refs_names_the_project_conditions_and_rubric(api):
 
 
 def test_the_start_pages_output_command_accepts_auto_and_a_type_of_the_data_and_pins_nothing_else(api, fake_services):
-    for kind, expect in (("auto", "auto"), ("project", "project"), ("website", "website"), ("prd", None), ("pdf", None), ("", None)):
+    for kind, expect in (("auto", "auto"), ("project", "project"), ("website", None), ("prd", None), ("pdf", None), ("", None)):
         got = api.post("/api/output?dept=web", json={"type": kind}, headers={"X-Sutra-Token": "fake-token-fake-token-0123"})
         assert got.status_code == 200 and got.json() == {"ok": True, "output": expect}, (kind, got.text)
 
@@ -668,7 +656,7 @@ def test_a_capability_that_registers_a_second_output_with_a_report_file_is_liste
     finally:
         capabilities.SPECS.pop("thing", None)
         j2.j2_types.HOST.pop("thing", None)
-        j2.j2_types._CACHE.clear()
+        j2.j2_types.forget()
 
 
 # ---- J2 sync 5: the project run keeps its prompts and makes no planner call (D164, D165) ----------------------------------------------------
@@ -689,6 +677,6 @@ def test_a_project_run_makes_no_planner_call_and_its_prompts_carry_the_capabilit
     assert "## Project work" in systems["audit"]
 
 
-def test_the_template_file_equals_what_j2_writes_for_a_new_type_of_the_five_sections(j2):
-    assert json.loads((DATA / "project.generic.json").read_text(encoding="utf-8")) == \
-        j2.j2_types.template_for("project", "Project work", list(PROJECT_SECTIONS))
+# D780: test_the_template_file_equals_what_j2_writes_for_a_new_type_of_the_five_sections retired: j2_types makes no type templates any more (D780): the capability's template file is its own
+
+

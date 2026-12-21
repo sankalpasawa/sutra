@@ -90,7 +90,7 @@ def settings_view(data_dir, dept_id: Optional[str]) -> dict:
 def _next_output(chosen: str) -> str:
     """What the next run would really make: a pin the engine's own registry does not know is dropped at the start and the planner chooses (D591), so a stored pin of a
     type this version no longer has is shown as `auto`, not as a choice that is not in force (D623). `effective` keeps what the files say."""
-    return chosen if chosen == "auto" or chosen in _types().names() else "auto"
+    return chosen if chosen == "auto" or chosen in _types().pinnable() else "auto"
 
 
 def _types():
@@ -146,9 +146,9 @@ def apply_change(data_dir, dept_id: Optional[str], body: Any) -> None:
         checked = EngineSettings.model_validate(to_set, strict=True)
     except ValidationError as exc:
         raise validation(_errors("set", exc)) from None
-    if "output" in to_set and checked.output != "auto" and checked.output not in _types().names():
+    if "output" in to_set and checked.output != "auto" and checked.output not in _types().pinnable():      # D780: a host's own output
         raise validation([_violation("set.output", "unknown_output",
-                                     f"{checked.output} is not an output type (known: {', '.join(_types().names())})")])
+                                     f"{checked.output} is not an output a team can pin (known: {', '.join(_types().pinnable())})")])
     path = settings_file(data_dir, dept_id)
     with _WRITE_LOCK:
         current = _read(path)
