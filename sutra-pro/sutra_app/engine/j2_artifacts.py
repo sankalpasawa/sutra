@@ -1,4 +1,4 @@
-"""Artifacts of a run, listed from artifacts/types.json (read-only; j2.py's flow does not read the list).
+"""Artifacts of a run, listed from what the run declared it builds and the records it keeps (j2_types; D780: no types.json).
 
 rows(run_dir) scans a run folder against the list: one row per deliverable the run built and per record file it kept.
 write(run_dir) saves those rows as artifacts.json at the end of a run; listing(run_dir) reads that file, or scans an older
@@ -12,7 +12,6 @@ import re
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TYPES_PATH = os.path.join(HERE, "artifacts", "types.json")
 OPEN = {"document": "text", "doc": "text",      # "doc": the form name saved runs recorded before Phase C
          "data": "text", "page": "preview", "image": "image"}      # how the Artifacts tab shows a form; any other: text
 TEXT = {".md": "text/markdown", ".json": "application/json", ".jsonl": "text/plain", ".txt": "text/plain",
@@ -21,11 +20,11 @@ MAX_BYTES = 2_000_000
 
 
 def load_types(run=None):
-    """types.json and the local types runs made; with a run folder, also the document types that run recorded and the
-    store no longer has (j2_types.recorded: a deleted local type), after the others."""
+    """The deliverables this process declared and the host's outputs, then the records (j2_types.entries); with a run folder, also the
+    deliverable that run recorded (j2_types.recorded), after the others. D780: there is no registry file to read."""
     import copy
-    from . import j2_types      # its TYPES_PATH and LOCAL_TYPES_PATH: a test may point them at copies
-    d = copy.deepcopy(j2_types._read_types())
+    from . import j2_types
+    d = {"types": copy.deepcopy(j2_types.entries()), "forms": j2_types.forms()}
     at = next((i for i, t in enumerate(d["types"]) if t.get("kind") != "type"), len(d["types"]))
     d["types"][at:at] = list(j2_types.recorded(run).values())
     forms = d.get("forms") or {}

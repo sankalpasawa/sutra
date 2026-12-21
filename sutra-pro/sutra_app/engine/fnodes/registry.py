@@ -169,9 +169,9 @@ CheckFn = Callable[[Evidence, tuple[str, ...]], Outcome]
 # ---- ports of J2's own code -------------------------------------------------------------------------------------------
 
 def least_done_when() -> int:
-    """The smallest `min_done_when` of the forms a run can be built in now: a folder form only while builder tools are on (D240, D245)."""
-    from sutra_app.engine import j2_types, llm
-    return min(int(f.get("min_done_when") or 1) for f in j2_types.forms().values() if f.get("output") != "folder" or llm.tools_on())
+    """The smallest `min_done_when` a run can be built with: D780, the one path's (every run builds a folder; tools off, its plain path)."""
+    from sutra_app.engine import j2_types
+    return int(j2_types.GENERIC["min_done_when"])
 
 
 def stamp_check(goal: Optional[Mapping], output: Optional[str] = None) -> tuple[bool, str]:
@@ -198,7 +198,7 @@ def _blocks(c: Mapping) -> bool:
 
 
 def _is_page(kind) -> bool:
-    """j2.py `is_page`: the kind is an output type of the page form, read from the data (artifacts/types.json and the local types). J2 is
+    """j2.py `is_page`: D780, only a run saved as a website before the one path (history). J2 is
     imported when a verdict is asked for, not when this module loads, so the J2 environment is the one the process set."""
     from sutra_app.engine import j2
     return j2.is_page(kind)

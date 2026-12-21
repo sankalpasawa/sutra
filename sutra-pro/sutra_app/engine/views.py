@@ -541,11 +541,8 @@ RUN_NAME = re.compile(r"j2-[A-Za-z0-9_-]{1,120}")      # a run's folder name (on
 def is_program_form(form):
     """D475: a form whose output is a program, told from the form's own data (types.json `forms`): its builder writes a folder and code runs a
     test of what it wrote (`test_runner`). No form is named here: a folder of written notes has no test runner and is not a program."""
-    try:
-        info = (j2.j2_types.forms() or {}).get(form) if isinstance(form, str) else None
-    except Exception:  # noqa: BLE001  forms that cannot be read name no program
-        return False
-    return isinstance(info, dict) and info.get("output") == forms.FOLDER and bool(info.get("test_runner"))
+    # D780: the one path (j2_types.FORM) has a test runner; "agent" is how runs saved before it named theirs, "notes" had none
+    return isinstance(form, str) and form in (j2.j2_types.FORM, "agent") and bool(j2.j2_types.GENERIC.get("test_runner"))
 
 
 def artifact_extra(a, runs_dir):

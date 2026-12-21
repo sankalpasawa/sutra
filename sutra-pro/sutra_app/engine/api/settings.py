@@ -16,7 +16,7 @@ With a team the body also has `next_run` (J2 sync 4, D139): what the team's next
 (`ctx.effective_settings`: `engine.json`, the team's file and `page.json` layered). Today it holds `output`, which the start page's
 "What should we make?" select shows, so a reload shows what was picked. Additive: nothing else of the body changes.
 
-J2 sync 5 (D166): the body also has `output_types`, `[{name, label, form, pin}]` in `types.json` order: every type the owner may pin (`pin`
+J2 sync 5 (D166): the body also has `output_types`, `[{name, label, form, pin}]` (D780: a host's own outputs only): every type the owner may pin (`pin`
 is true for a type the planner lists and for a type a capability registered), with the data's own labels, so the pages build their choices
 from it and name no type. `output` is `auto` or a name of the right shape (`spec.py`); that the name is a type that exists is checked here,
 where J2 is loaded: `set.output` of an unknown name is a violation row.
@@ -100,11 +100,10 @@ def _types():
 
 
 def output_types() -> list[dict]:
-    """`[{name, label, form, pin}]`: every output type in the data, in order, for the pages' choices (D166)."""
-    return [{"name": e["name"], "label": str(e.get("label") or e["name"]), "form": str(e.get("form") or ""),
-             "pin": (bool(e.get("deliverable")) or bool(e.get("host")))      # D472: a document type is never offered,
-                    and (bool(e.get("host")) or not _types().templated_form(str(e.get("form") or "")))}      # a host's own output is
-            for e in _types().entries() if e.get("kind") == "type"]
+    """`[{name, label, form, pin}]`: the outputs a team may pin before a run, for the pages' choices (D166). D780: only a host's own output
+    (a capability's, such as project work): every other run names its own deliverable after the charter, so there is nothing else to pin."""
+    return [{"name": e["name"], "label": str(e.get("label") or e["name"]), "form": str(e.get("form") or ""), "pin": True}
+            for e in _types().entries() if e.get("kind") == "type" and e.get("host")]
 
 
 CAPABILITIES_SCHEMA = "engine-capabilities/1"

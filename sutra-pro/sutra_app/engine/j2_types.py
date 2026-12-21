@@ -161,11 +161,15 @@ def names(path=None):
 
 
 def _find(name):
+    """A deliverable's entry: as declared, a host's, else (a run saved or resumed in another process) the name alone, its label from its
+    words. Any name NAME_RE accepts is a deliverable: there is no list it must be on."""
     if name in _DECLARED:
         return _DECLARED[name]
     if name in HOST:
         return {**_entry(name, HOST[name]["entry"].get("label")), **HOST[name]["entry"]}
-    raise ValueError(f"{name}: no deliverable of that name was declared")
+    if NAME_RE.match(str(name or "")):
+        return _entry(name)
+    raise ValueError(f"{name!r}: a deliverable's name is lower case letters, digits and _ (2 to 41 characters)")
 
 
 def entries(path=None):
@@ -445,9 +449,9 @@ def templated(path=None):
 def template_artifact(name, path=None):
     """P144 (D624): the preset a deliverable's builders fill: one of the same name, else none."""
     name = str(name or "")
-    if os.path.isfile(template_path(name, path)):
+    if name in HOST and os.path.isfile(template_path(name, path)):
         return name, f"{name} has its own template"
-    return None, f"{name or 'the output'} has no template preset"
+    return None, f"{name or 'the output'} fills no template: a deliverable's name never picks a preset (D780)"
 
 
 def sections(name):

@@ -3693,7 +3693,7 @@ LEGACY_OUTPUT = "website"      # history only: what every run saved before outpu
 def output_type(name=None):
     """A known output type (artifacts/types.json): name, else J2_OUTPUT, else None (not chosen yet: the planner chooses)."""
     t = str(name or "").strip().lower()
-    return t if t in j2_types.names() or t == LEGACY_OUTPUT else None
+    return t if j2_types.NAME_RE.match(t) else None      # D780: a deliverable is any well-formed name the run declared or recorded
 
 
 def output_def(kind):
@@ -6909,6 +6909,7 @@ class J2Run:
                 spec = new.get(main) or {}
                 j2_types.declare(main, spec.get("label") if isinstance(spec, dict) else None,
                                  isinstance(spec, dict) and spec.get("recommended_practice") is True)
+                _data_type.cache_clear()      # its definition carries the label just declared
             except ValueError as e:
                 self.post("system", f"{e}, so nothing is built.", warning=True)
                 self.save("deliverables.json", {**r, "after_charter": True})

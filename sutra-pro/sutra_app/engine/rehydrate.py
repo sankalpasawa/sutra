@@ -181,8 +181,8 @@ def _output_info(kind, src: Path | None = None) -> dict | None:
     if not kind:
         return None
     _, j2_types = _types()
-    if kind not in j2_types.names():
-        return None
+    if kind not in j2_types.names() and not (src is not None and kind in j2_types.recorded(str(src))):
+        return None      # D780: a deliverable this process did not declare is known by the run that recorded it
     info = j2_types.info(kind)
     from .capabilities import SPECS
     spec = SPECS.get(kind)

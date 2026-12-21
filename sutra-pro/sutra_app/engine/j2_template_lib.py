@@ -886,7 +886,7 @@ def type_data(name, run_dir=None):
     types.json does not have is read from the run's own record of it (artifacts.json's row for that type). None when
     neither names it. No form or type name is compared anywhere: the fields say what the type is ("form", "output",
     "folder", "file", "label")."""
-    d = j2_types._read_types()
+    d = {"types": j2_types.entries(), "forms": j2_types.forms()}      # D780: what this process declared, and the records
     e = next((t for t in d["types"] if t.get("name") == name), None)
     if e is None and run_dir:
         rows = (_read(os.path.join(run_dir, "artifacts.json")) or {}).get("rows") or []
@@ -918,7 +918,7 @@ def decision_scopes(decisions, run_dir=None):
             seen.setdefault(g, {})[dec.get("artifact")] = True
     order = [t.get("name") for t in j2_types.entries()]
     rank = lambda g: min([order.index(a) if a in order else len(order) for a in seen[g]])
-    forms = j2_types._read_types().get("forms") or {}
+    forms = j2_types.forms()
     out = []
     for g in sorted(seen, key=rank):
         kinds = list(seen[g])
@@ -3138,7 +3138,7 @@ def _all_artifacts(root=None):
     """Every run's whole artifacts, read again only when a run folder, the library index or the types file changed."""
     dirs = _run_dirs(root)
     stamp = lambda p: os.path.getmtime(p) if os.path.exists(p) else None
-    key = (runs_root(root), lib_dir(), stamp(os.path.join(lib_dir(), "index.json")), stamp(j2_types.TYPES_PATH),
+    key = (runs_root(root), lib_dir(), stamp(os.path.join(lib_dir(), "index.json")), tuple(j2_types.names()),
            tuple((d, stamp(d), stamp(os.path.join(d, "templates.json")), stamp(os.path.join(d, "summary.json"))) for d in dirs))
     if _ARTS.get("key") != key:
         _ARTS.update(key=key, rows=[a for d in dirs for a in run_artifacts(d)])

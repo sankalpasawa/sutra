@@ -531,7 +531,7 @@ class Host:
 
     def _check_output_known(self, j2) -> None:
         """A pinned type that the engine does not have is dropped, and the planner chooses (D591, which amends D166). The test is the engine's own registry
-        (`j2_types.names()`: J2's `types.json`, the local types, a registered capability type), never a list of names: a team's settings may pin a type a
+        (`j2_types.names()`: D780: a registered capability type; a run declares its own after the charter), never a list of names: a team's settings may pin a type a
         version ago had (the start page offered the document types until D472, a local type can be deleted), and a name that was never a type reads the same
         way, so the host cannot tell the two apart and does not try. It says so in one trace line and one line of the run's chat (`dropped_pin`), so a
         mistyped pin is seen, not silent. A follow-up of a run whose type is gone is left to the planner the same way."""

@@ -49,7 +49,6 @@ LINKABLE_KINDS = ("artifact", "file", "template", "skill", "note")      # what a
 OWNER_GROUPS = {"about-you": "About you", "work": "Your work", "preferences": "How you like things done"}
 
 PACKAGE = Path(__file__).resolve().parents[2]                 # .../sutra_app
-TYPES_PATH = PACKAGE / "engine" / "artifacts" / "types.json"
 GENERIC_DIR = PACKAGE / "engine" / "templates"
 SEED_INDEX = PACKAGE / "engine" / "seed" / "library" / "index.json"      # the shipped seed library's index: what a data-dir version is compared with to tell a built-in example from agent work
 RESERVED_LIBRARY = frozenset({"artifacts", "run-templates", "skills", "index.json"})   # folders of the library that are not `<artifact>/<section>/<slug>/v<N>`
@@ -100,16 +99,10 @@ def _int(value: Any, default: int | None = None) -> int | None:
 
 
 def _types(data_root: str) -> dict[str, dict]:
-    """`{type name: {file, depends_on, label, kind}}` from the packaged `types.json` and the owner's own types (`<data>/types/types.local.json`)."""
-    out: dict[str, dict] = {}
-    for path in (str(TYPES_PATH), os.path.join(data_root, "types", "types.local.json")):
-        doc = read_json(path, str(PACKAGE) if path == str(TYPES_PATH) else data_root)
-        for t in (doc.get("types") if isinstance(doc, dict) and isinstance(doc.get("types"), list) else []):
-            if isinstance(t, dict) and isinstance(t.get("name"), str):
-                out[t["name"]] = {"file": t["file"] if isinstance(t.get("file"), str) else "", "label": t.get("label") if isinstance(t.get("label"), str) else t["name"],
-                                  "kind": t.get("kind") if isinstance(t.get("kind"), str) else "",
-                                  "depends_on": [x for x in (t.get("depends_on") or []) if isinstance(x, str)] if isinstance(t.get("depends_on"), list) else []}
-    return out
+    """`{name: {file, depends_on, label, kind}}` of the records every run keeps (D780: there is no types.json and no store of the owner's own
+    types; a run's deliverable is in its own artifacts.json). `data_root` is kept for the callers."""
+    from sutra_app.engine import j2_types      # reads no file and imports nothing of J2's flow
+    return {t["name"]: {"file": t["file"], "label": t["label"], "kind": t["kind"], "depends_on": []} for t in j2_types.records()}
 
 
 def _rel_ok(rel: str) -> bool:

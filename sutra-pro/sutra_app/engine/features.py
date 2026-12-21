@@ -77,7 +77,7 @@ FEATURES: tuple[Feature, ...] = (
     Feature("change", "chip", "Charter change", ("j2_change.py", "j2.py"),
             _s("j2.py", "_turn_change", "_change_relay"), ("change",)),
     Feature("schemas", "chip", "Artifact schemas",
-            ("j2_artifact_models.py", "j2_rules.py", "j2_artifacts.py", "artifacts/types.json"), (), ("artifact_schema",)),
+            ("j2_artifact_models.py", "j2_rules.py", "j2_artifacts.py", "j2_types.py"), (), ("artifact_schema",)),
     Feature("story", "chip", "Story and agent views", ("j2_story.py", "j2_agent.py"),
             _s("j2_story.py", "build") + _s("j2_agent.py", "view")),
     Feature("plan", "chip", "Plan and priorities", ("j2_map.py", "j2.py"),

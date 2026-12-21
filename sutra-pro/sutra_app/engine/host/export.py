@@ -83,10 +83,10 @@ def destination(rel: str) -> str:
 
 
 def _folder_form(form: Optional[str]) -> bool:
-    """D732: the form's output is a folder (types.json `output`), read from the data, never from its name. Imported here: the host sets
-    J2_TYPES_DIR before the engine reads it."""
+    """D732, D780: a folder output: the one path's (`j2_types.FORM`), or a run saved before D780 whose rows name the folder forms it had
+    then ("agent", "notes"). Imported here: the host sets its environment before the engine reads it."""
     from .. import j2_types
-    return bool(form) and (j2_types.forms().get(form) or {}).get("output") == "folder"
+    return bool(form) and form in (j2_types.FORM, "agent", "notes")
 
 
 def deliverable_files(run_dir: Path, rows: list[dict]) -> list[str]:
@@ -272,15 +272,15 @@ def _rows(run_dir: Path, own: Optional[str] = None) -> list[dict]:
     project work has no deliverable row for it. J2 is imported here, after the host set its environment."""
     from .. import j2_artifacts
     listed = j2_artifacts.listing(str(run_dir))
-    rows = list(listed.get("deliverables") or []) + [r for r in listed.get("records") or [] if r.get("form") == "agent"]
+    rows = list(listed.get("deliverables") or []) + [r for r in listed.get("records") or [] if _folder_form(r.get("form"))]
     try:                                          # a folder output whose files all sit in subfolders has no row: find it from its type
         types = j2_artifacts.load_types(str(run_dir))["types"]
     except Exception:  # noqa: BLE001 - the types list is a courtesy here; the rows above still go
         types = []
     for t in types:
         pattern = str(t.get("file") or "")
-        if t.get("form") == "agent" and pattern.endswith("/*") and (Path(run_dir) / pattern[:-2]).is_dir():
-            rows.append({"file": pattern[:-2], "form": "agent"})
+        if _folder_form(t.get("form")) and pattern.endswith("/*") and (Path(run_dir) / pattern[:-2]).is_dir():
+            rows.append({"file": pattern[:-2], "form": t.get("form")})
     if not own:
         try:
             own = json.loads((Path(run_dir) / "deliverable.json").read_text(encoding="utf-8")).get("file")
