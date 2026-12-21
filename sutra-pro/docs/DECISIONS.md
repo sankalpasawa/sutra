@@ -5880,6 +5880,14 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Tests: tests/engine/test_engine_patches.py (test_p269_*).
 - Diagram: band DEPARTMENT RUNTIME; label "Code checks R7: parts nothing joins (D781)".
 
+## D789 — A fix after the real run is given what the real run made (P275, R-126)
+- Date: 2026-12-21
+- Sources: the open note on Pulse items 7 and 8: "no step after the real run can read run_output/<id>/ ... Only Audit reads it"; the owner, 2026-12-21: "let a fix read the real run's output too".
+- Problem: a real run's record and the copy of its main result are in `run_output/`, outside every folder a later step can read (the builder's cwd is the product folder, `ToolGrant.extra` is empty, reads outside cwd are blocked). Only Audit saw it. An item that needs text worked out from the real data was planned, judged and built again without that text.
+- Decided (P275, prompt-changing per D249): `_last_real_run_text` gives what the latest real run with a record made, as Audit reads it: its main result (`runout.audit_result_line`, the redacted copy, capped) or, with none, the files it created (`_created_texts`, redacted, capped). The plan judge reads it beside the product files and the latest dry run; a fix's builder gets it as `last_real_run` (beside D762's `last_dry_run`); Adaptation's task after an audit carries it, with one line to plan such a fix on it. It is the same redacted real-account data Audit and D762 already send to a model.
+- Rejected: read access to `run_output/` for the builder (a grant in `claude.py`, the note's option): the text is enough, the copy Audit reads is already redacted, and no sandbox rule changes.
+- Tests: tests/engine/test_fix_reads_real_run_d771.py (a real record with a secret file: the text is given, the secret is not); test_ship_send_and_open_question_d760.py follows the judge line.
+- Diagram: band DEPARTMENT RUNTIME; label "a fix after the real run is given what it made (D789)".
 ## D787 — A follow-up continues a stopped or crashed run, and steps back past a run with no work (R-124; amends D714)
 - Date: 2026-12-21
 - Sources: the owner, 2026-12-21: "I can continue a Claude session from two days back and do whatever I want; I want Sutra to do the same." Beta Pulse_slack_28: two change messages after a stopped run each started fresh.
