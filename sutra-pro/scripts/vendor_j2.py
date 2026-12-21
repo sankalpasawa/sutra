@@ -17611,6 +17611,69 @@ def goal_fields(need, taken=()):
 )
 # END P273_EDITS
 
+# BEGIN P283_EDITS
+P283_EDITS = (      # D800: harness fixes from pulse-slack-30
+    Over('P283', 'j2.py', r'''        if add and h.get("usd"):
+            self._usd_add(add, answer, h.get("usd_rate"))      # P26 (D422)
+        elif add:''',
+         r'''        if add and (h.get("usd") or self._dollars()):      # P283 (D800): a run that counts dollars takes a raise in dollars, whatever the question
+            self._usd_add(add, answer, h.get("usd_rate"))      # P26 (D422)
+        elif add:'''),
+    Over('P283', 'j2.py', r'''        if add and decision != "ship":
+            if h.get("usd"):''',
+         r'''        if add and decision != "ship":
+            if h.get("usd") or self._dollars():      # P283 (D800): the owner's "$60" was 60 work credits (pulse-slack-30)'''),
+    Over('P283', 'j2.py', r'''"continue (keep working), drop (leave out the failing items) or ship (finish as it is); add: "
+                         "work credits they asked to add;''',
+         r'''"continue (keep working), drop (leave out the failing items) or ship (finish as it is); add: "
+                         + ("the dollars" if self._dollars() else "work credits") + " they asked to add;'''),
+    Over('P283', 'j2.py', r'''            questions = [q for q in questions if q not in code_q]      # whether a real run happened: code's answer''',
+         r'''            questions = [q for q in questions if q not in code_q] or (code_q if r.get("needs_requester") else [])      # whether a real run happened: code's answer;
+            # P283 (D800): unless it is all Identity asks the Requester: a fact beyond the receipt (pulse-slack-30: "open Omkar's Sent folder"); the receipt still decides the item'''),
+    Over('P283', 'j2.py', r'''            src = (by.get(str(w.get("id"))) or by.get(str(w.get("name"))) or {}) if isinstance(w, dict) else {}
+            if src:''',
+         r'''            src = (by.get(str(w.get("id"))) or by.get(str(w.get("name"))) or {}) if isinstance(w, dict) else {}
+            if not src and isinstance(w, dict) and not w.get("name") and len(wfs) == 1 and len(last := self.__dict__.get("last_proposed") or []) == 1:
+                src = last[0]      # P283 (D800): one move, and Adaptation's latest proposal was one workflow: Priority named it by another id (pulse-slack-30: "W-23")
+            if src:'''),
+    Over('P283', 'j2.py', r'''        self._ask_user(f"{wid}'s real run sends outside Sutra. Its dry run sent nothing and says it would send {total} "
+                       f"message{'s' if total != 1 else ''}: {lines}. {once}",''',
+         r'''        # P283 (D800): what Audit asked the team and nobody has acted on yet is said with the question (pulse-slack-30: the send was asked while
+        # Audit's A-12 said to fix the masking first); the Requester decides, code does not hold the send on it
+        held = [a for a in self.__dict__.get("also_asks", []) if a["from"] == "audit" and a["to"] != "audit" and a["status"] == "open"]
+        held = (" Before you answer, Audit still has open requests: " + "; ".join(
+            f"{a['id']} to {NAMES.get(a['to'], a['to'])}: {a['do'][:200]}" for a in held) + ".") if held else ""
+        self._ask_user(f"{wid}'s real run sends outside Sutra. Its dry run sent nothing and says it would send {total} "
+                       f"message{'s' if total != 1 else ''}: {lines}. {once}{held}",'''),
+    Over('P283', 'conditions/agent.json', r'''    {"id": "C4", "text": "Every must-never-do item in the charter is stated in the folder's files", "check": "charter-fields-present", "charter_fields": ["never_do"]},
+    {"id": "C5", "text": "Nothing is \"to be confirmed\"", "check": "nothing-to-be-confirmed", "markers": ["to be confirmed", "TBC", "TBD"]}
+''', r'''    {"id": "C5", "text": "Nothing is \"to be confirmed\"", "check": "nothing-to-be-confirmed", "markers": ["to be confirmed", "TBC", "TBD"]}
+'''),      # D800: a never-do rule is behaviour, judged by Audit against the charter; as file text it only warned falsely (pulse-slack-30 C4)
+    Over('P283', 'j2_template_lib.py', r'''            rec["covers"] = f"covers {hf} of {len(need['facts'])} facts" + (
+                f" and {hd} of {len(need['fields'])} fields" if need["fields"] else "")''',
+         r'''            rec["covers"] = f"covers {hf} of {len(need['facts'])} facts" + (
+                f" and {hd} of {len(need['fields'])} fields" if need["fields"] else "")
+            if action == "extended" and (src := get(extra.get("adapted_from"), need["artifact"], need["section"]) if extra.get("adapted_from") else None):
+                # P283 (D800): a new version holds the need's own facts, so "N of N" said nothing; what it was made from covered this much
+                _, sf, sd = coverage(need, {"facts": src.context.facts_used, "fields": [f.name for f in src.fields], "enums": _enums(src)})
+                rec["covers"] = f"made from {extra['adapted_from']}, which covered {sf} of {len(need['facts'])} facts" + (
+                    f" and {sd} of {len(need['fields'])} fields" if need["fields"] else "")'''),
+    Over('P283', 'j2.py', r'''        left = h.get("left_out")          # after Priority's ruling: the done-when items nothing will build''',
+         r'''        left = h.get("left_out")          # after Priority's ruling: the done-when items nothing will build
+        passed = {r.get("criterion") for r in (last or {}).get("results", []) if r.get("pass")}
+        left = [c for c in left if c not in passed] if left else left      # P283 (D800): a later audit passed it (pulse-slack-30: items 16, 17 "not built")'''),
+    Over('P283', 'j2.py', r'''                              + [d["picked"] for d in self.decisions if d.get("picked")]))      # P43 (D448)''',
+         r'''                              + [d["picked"] for d in self.decisions if d.get("picked")]      # P43 (D448)
+                              # P283 (D800): a fact code wrote before (this computer, the deliverable), copied back by Identity as plain text
+                              + [str(x.get("fact")) for x in (self.goal or {}).get("facts") or [] if isinstance(x, dict) and x.get("kind") in CODE_FACT_KINDS]))'''),
+    Over('P283', 'j2.py', r'''        for w in norm(r.get("workflows")):
+            self.proposed_atoms[w.get("name")] = normalise_checks(w["atoms"])''',
+         r'''        for w in (rows := norm(r.get("workflows"))):
+            self.__dict__["last_proposed"] = rows      # P283 (D800): the latest proposal, for a move that names it by another id (_carry)
+            self.proposed_atoms[w.get("name")] = normalise_checks(w["atoms"])'''),
+)
+# END P283_EDITS
+
 TEMPLATE_EDITS = (      # D628: Adaptation writes a template for every workflow; code lints it and the judge asks TP1 and TP2 (P152)
     Over("P152", "j2_realization.py", r'''from . import j2_types
 from . import llm
@@ -18336,7 +18399,7 @@ P196_EDITS = (      # D683: "opened this run" cannot run when the builders were 
 # END P196_EDITS
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS + P238_EDITS + P239_EDITS + P240_EDITS + P241_EDITS + P242_EDITS + P243_EDITS + P244_EDITS + P245_EDITS + P246_EDITS + P247_EDITS + P248_EDITS + P249_EDITS + P250_EDITS + P251_EDITS + P252_EDITS + P253_EDITS + P254_EDITS + P255_EDITS + P256_EDITS + P257_EDITS + P258_EDITS + P259_EDITS + P260_EDITS + P261_EDITS + P262_EDITS + P263_EDITS + P264_EDITS + P265_EDITS + P266_EDITS + P267_EDITS + P268_EDITS + P269_EDITS + P270_EDITS + P271_EDITS + P272_EDITS + P273_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS + P238_EDITS + P239_EDITS + P240_EDITS + P241_EDITS + P242_EDITS + P243_EDITS + P244_EDITS + P245_EDITS + P246_EDITS + P247_EDITS + P248_EDITS + P249_EDITS + P250_EDITS + P251_EDITS + P252_EDITS + P253_EDITS + P254_EDITS + P255_EDITS + P256_EDITS + P257_EDITS + P258_EDITS + P259_EDITS + P260_EDITS + P261_EDITS + P262_EDITS + P263_EDITS + P264_EDITS + P265_EDITS + P266_EDITS + P267_EDITS + P268_EDITS + P269_EDITS + P270_EDITS + P271_EDITS + P272_EDITS + P273_EDITS + P283_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
     "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",
@@ -18381,6 +18444,7 @@ PATCH_NOTES = {
     "P162": "(D641) a real run and its dry run get their own time limit, `real_run_timeout(rr)`: the plan's `real_run.timeout` (seconds), else J2_REAL_RUN_TIMEOUT, else 3600; no longer the AI call's `builder_timeout()` (600). The planner is told (REAL_RUN_TIME_RULE)",
     "P161": "(D640) a real run's `folder` may be the team's working folder (J2_WORK_FOLDER) or a new folder inside it: `real_run_problems` no longer refuses it as not an existing folder, `make_work_folder` makes it, empty, before the real run and the dry run, the planner's rules name the folder (`work_folder_rule`), and a refusal names it too (`work_folder_hint`)",
     "P160": "(D637) `sandbox_settings`, the sandbox of a test rerun, sets `network.allowLocalBinding: true`: a test may open a server on this computer (a stand-in for the service the built client calls, on 127.0.0.1). `allowedDomains` stays empty, so the network beyond this computer stays closed",
+    "P283": "(D800, R-136; prompt-changing per D249 only for Identity's answer to a limit question in a run that counts dollars) harness fixes from pulse-slack-30: a dollar raise is dollars in a run that counts dollars; Identity's only question to the Requester is asked even when its item is a real run's; Priority's move naming the only latest proposal by another id carries that proposal; the send question names Audit's open requests; C4 (never_do as file text) leaves the agent conditions; an extended template's line names what it was made from and what that covered; the stop question leaves out what a later audit passed; a fact code wrote, copied back as plain text, is not refused.",
     "P273": "(D785; prompt-changing per D249 only for the template generator, which no golden asks) `_prompt`: for the goal generic the generator is told the settings file's `goal.generator` (build the template from THE NEED's goal: a field or object per part the output holds, its rules, no page fields unless the goal is a page); for every generic the allowed types say an object's field may itself be list[<Object>] (categories that each hold products). The offline mock (`specialise` through `goal_fields`) gives a goal template one required string per output the work atom expects, described in its own words.",
     "P272": "(D784; prompt-changing per D249 only for the template generator, which no golden asks: its routing rules gain one sentence) `templates/library-settings.json` routing gains `coverage_min_facts` (3) and the rule sentence; `too_few_facts(need)`: with fewer facts, `route` skips rule b (reuse at full coverage), suggests create, records `too_few_facts: {facts, least}`, and `_accept` refuses a reuse or extend reply with the reason. The same need (rule a, same fingerprint) is still reused. The recorded run templ-check-1 j2-20261214-060307-5a57: W-9 reused another business's template at coverage 1.0 from 1 fact.",
     "P271": "(D783; prompt-changing per D249 only for the template generator's reply schema, which no golden records: the mock generator is not asked) The generator's reply schema gains `anchor_path` and `html_path` for a rule; `_norm_rule(r, gen)` gives an anchor_in_html rule sent as one `path` list its two paths in order, and takes any key a rule type needs that the reply left out from the generic's rule of the same type (the recorded run templ-check-1 j2-20261214-060307-5a57: W-3 to W-7 refused twice by rule 3). `applicable_rules`: a rule of a type the settings file lists under `generic_only_rules` (the page-HTML checks) is kept only when the generic it extends has one of that type, else skipped and said in the decision's reason, never refused.",
