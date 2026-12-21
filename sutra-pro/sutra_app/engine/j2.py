@@ -3335,7 +3335,7 @@ def product_files(folder, limit=PRODUCT_FILES_MAX):
             except OSError:
                 continue
             size = f"{n} B" if n < 1024 else f"{n / 1024:.1f} KB" if n < 1024 ** 2 else f"{n / 1024 ** 2:.1f} MB"
-            rows.append(f"{os.path.relpath(os.path.join(d, f), folder)} ({size})")
+            rows.append(f"{os.path.relpath(os.path.join(d, f), folder).replace(os.sep, '/')} ({size})")      # D780: '/' on every computer
     return rows[:limit], max(0, len(rows) - limit)
 
 
