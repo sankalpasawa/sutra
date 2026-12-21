@@ -3720,5 +3720,10 @@
   "id": "D797",
   "label": "A builder tries its program in the real run's sandbox (D797)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D798",
+  "label": "A dry run sends through its own proxy (D798)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

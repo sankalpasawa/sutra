@@ -6031,3 +6031,15 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Checked live with the bundled srt: a script fetched an allowed host through the proxy (200) and its direct name lookup failed, in 0.45 s.
 - Tests: tests/connectors/test_try_real_run_d797.py (the page server offers it only with hosts; the trial is a real run with no key file and a short limit; bad commands refused); tests/engine/test_engine_vendor.py (the patch list).
 - Diagram: band DEPARTMENT RUNTIME; label "a builder tries its program in the real run's sandbox (D797)".
+## D798 — A real-data dry run sends through its own proxy, which refuses the write list's calls in any language (P281, R-134)
+- Date: 2026-12-21
+- Sources: the in-process guard (D502, P80) sees only Python's http.client; its own docstring names what passes it: another language (curl, Node), httpx, aiohttp, a raw socket. Agent sandboxes put a filtering proxy outside the sandbox for the same reason (research of 21 Dec). The owner approved the plan and chose mitmproxy in its own environment, usable on Windows too.
+- Decided:
+  - A dry run in the sandbox starts its own proxy (engine/egress.py): mitmproxy, outside the sandbox, with a certificate authority made for this run. srt sends the program's requests to it (`network.httpProxyPort`); the program trusts the run's certificate (SSL_CERT_FILE, REQUESTS_CA_BUNDLE, CURL_CA_BUNDLE, HTTPLIB2_CA_CERTS, NODE_EXTRA_CA_CERTS); the sandbox may read that certificate, never the folder with its key, which is deleted after the run.
+  - Its addon (engine/egress/addon.py) refuses a host the plan does not name, and every call of the one write list (dry_run_writes.json, through the guard's own matcher), so reads sent as POST (Slack, Google's sign-in) still pass. A refusal is one line in the guard's log, which already fails the dry run.
+  - mitmproxy is not in the app: engine/egress/requirements.txt pins it, and runenv installs it once, the first time a dry run needs it (PyPI only, in the sandbox), the same way on macOS and Windows.
+  - When it cannot be installed or started, the dry run goes on as before (the guard and the host list), and its evidence says why.
+  - Not yet on Windows: srt-win's httpProxyPort is unchecked there.
+- Checked live on macOS: curl (which the guard cannot see) got 200 for a GET to slack.com and 403 for a POST to chat.postMessage, logged as {"host": "slack.com", "method": "POST", "path": "/api/chat.postMessage"}.
+- Tests: tests/engine/test_dry_run_proxy_d798.py; tests/engine/test_engine_vendor.py (the patch list).
+- Diagram: band DEPARTMENT RUNTIME; label "a dry run sends through its own proxy (D798)".
