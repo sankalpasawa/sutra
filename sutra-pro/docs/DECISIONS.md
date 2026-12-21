@@ -5879,3 +5879,11 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Rejected: a stronger judge question (the judge had R7 and missed it twice); faulting every plan with two loose parts anywhere (two programs of their own, each with its own command, share no core and need no joining); asking code to read imports to see what loads what (a plan has no code yet).
 - Tests: tests/engine/test_engine_patches.py (test_p269_*).
 - Diagram: band DEPARTMENT RUNTIME; label "Code checks R7: parts nothing joins (D781)".
+
+## D790 — A Claude turn names the model that did it, not the first one the CLI lists (R-127)
+- Date: 2026-12-21
+- Sources: pulse-slack-27 and -28 (j2-20261218-113641-8a1a: W-16, W-17, W-18, each fixing findings) logged their builder calls as claude-haiku-5-5, so D632's "a fix never runs on Haiku" looked broken. Replaying `_how_pick` on those rows gives Sonnet, and the router's `plan_pick` passes it on.
+- Problem: `ClaudeParser` took the turn's model as the first key of the result's `modelUsage`. In a tools session the CLI also lists the Haiku it uses for its own small jobs, in no promised order, so a turn Sonnet did was recorded as Haiku in calls.jsonl, the run report and the model counts. Cost totals were right (they come from `total_cost_usd`).
+- Decided: `_main_model`: the model of the session's `system/init` line when `modelUsage` lists it (or lists nothing), else the listed model that cost the most (`costUSD`). Garbage entries count as zero and never raise.
+- Tests: tests/connectors/test_claude_parse.py (Haiku listed first, Sonnet did the turn; no init line; an init model with no usage; empty and garbage usage).
+- Diagram: band CONNECTOR LAYER; label "a turn names the model that did it (D790)".

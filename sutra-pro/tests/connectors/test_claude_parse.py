@@ -164,6 +164,25 @@ def test_reasoning_tokens_are_a_subset_of_output():
     assert turn.usage.reasoning_tokens == 10 and turn.model is None and turn.duration_ms is None and turn.usd == 0.5
 
 
+def _turn_with(init_model, model_usage):
+    parser = ClaudeParser(plan())
+    if init_model:
+        parser.feed(json.dumps({"type": "system", "subtype": "init", "session_id": "s1", "model": init_model}))
+    parser.feed(json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": "ok", "total_cost_usd": 1.2,
+                            "usage": {"input_tokens": 1, "output_tokens": 1}, "modelUsage": model_usage}))
+    return parser.finish(ended())
+
+
+def test_the_turn_names_the_model_that_did_it_not_the_first_listed_d790():
+    # pulse-slack-28: a tools session lists the CLI's own Haiku first; Sonnet did the turn
+    usage = {"claude-haiku-5-5": {"costUSD": 0.01, "outputTokens": 40}, "claude-sonnet-5-5": {"costUSD": 1.19, "outputTokens": 9000}}
+    assert _turn_with("claude-sonnet-5-5", usage).model == "claude-sonnet-5-5"
+    assert _turn_with(None, usage).model == "claude-sonnet-5-5", "no init line: the one that cost the most"
+    assert _turn_with("claude-opus-5-5", usage).model == "claude-sonnet-5-5", "an init model that did no work is not named"
+    assert _turn_with("claude-sonnet-5-5", {}).model == "claude-sonnet-5-5", "no usage listed: the session's model"
+    assert _turn_with(None, {"x": "bad", "y": {"costUSD": True}}).model in ("x", "y"), "garbage never raises"
+
+
 def test_garbage_counters_count_as_zero():
     parser = ClaudeParser(plan())
     parser.feed(json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": "ok", "total_cost_usd": "free",
