@@ -4,6 +4,9 @@ closed). Without a ready sandbox it gets the rights table's file tools, as befor
 from __future__ import annotations
 
 import json
+from types import SimpleNamespace
+
+import pytest
 
 from test_node_builder_tools import FULL_TOOLS, NODE_TAG, builder_grant, command_of, folders, rig, run, value  # noqa: F401
 
@@ -35,5 +38,25 @@ def test_a_step_whose_sandbox_is_on_but_not_ready_gets_the_file_tools_only(fake,
     assert value(argv, "--tools") == "Read,Write,Edit,Glob,Grep"
 
 
+@pytest.mark.parametrize("ready,windows", [(True, False), (False, False), (False, True), (True, True)])
+def test_the_grant_line_names_the_tools_the_router_really_gives_d792(fake, tmp_path, folders, monkeypatch, ready, windows):
+    """D792: the line was one sentence for every step; on native Windows and with the sandbox not ready the router drops the shell
+    (and, off Windows, the web), and the record still said "shell and web sandboxed". On Windows with the app's own sandbox ready
+    the builder gets its command line in that sandbox (D768)."""
+    from sutra_app.connectors.router import Router
+    from sutra_app.engine import winsandbox
+    monkeypatch.setattr(winsandbox, "is_windows", lambda: windows)
+    grant = builder_grant(folders, sandbox=ready and not windows).model_copy(update={"sandbox_ready": ready and not windows, "own_sandbox": ready and windows})
+    tools = value(_argv(fake, tmp_path, grant), "--tools").split(",")
+    line = words(NARROWEST, ready=ready, windows=windows)
+    assert ("Bash" in tools) == ("shell and" in line), (tools, line)
+    assert ("WebSearch" in tools) == ("web" in line), (tools, line)
+    assert ("shell and web sandboxed" in line) == (ready and not windows), line
+    assert len(line) <= 35, "no longer than the old line, so the longest grant line still fits in 200 (D387)"
+    got = Router.tools_for(SimpleNamespace(node_rights=None, live_cap=None), NODE_TAG, grant)
+    assert bool(got.commands) == ("sandboxed commands" in line), (got.commands, line)
+
+
 def test_the_grant_line_says_so():
-    assert words(NARROWEST) == "own folder; shell and web sandboxed"
+    assert words(NARROWEST, ready=True, windows=False) == "own folder; shell and web sandboxed"
+    assert words(NARROWEST, ready=False, windows=False) == "own folder; file tools only"      # D792

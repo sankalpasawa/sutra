@@ -1302,8 +1302,10 @@ def meta_schema():
                            "name": {"type": "string"}, "from": {"type": "string"},
                            "path": {"type": "array", "items": {"type": "string"}},
                            "prefix": {"type": ["string", "null"]}, "target": {"type": ["string", "null"]},
-                           "values": {"type": ["array", "null"], "items": {"type": "string"}}},
-            "required": ["rule", "name", "from", "path", "prefix", "target", "values"]}
+                           "values": {"type": ["array", "null"], "items": {"type": "string"}},
+                           # P271 (D783): the two paths anchor_in_html needs; without them a reply could not carry them
+                           "anchor_path": {"type": ["string", "null"]}, "html_path": {"type": ["string", "null"]}},
+            "required": ["rule", "name", "from", "path", "prefix", "target", "values", "anchor_path", "html_path"]}
     spec = {"type": ["object", "null"], "additionalProperties": False,
             "properties": {"name": {"type": "string"}, "description": {"type": "string"},
                            "fields": {"type": "array", "items": {"$ref": "#/definitions/Field"}},
@@ -1323,10 +1325,21 @@ def meta_schema():
             "required": ["reason", "action", "template", "spec"]}
 
 
-def _norm_rule(r):
+def _norm_rule(r, gen=None):
     """A rule from the generator's reply as j2_rules reads it: nulls dropped, a one-item path for a single-path
-    rule type made a string."""
+    rule type made a string. P271 (D783): a rule type that takes named paths (anchor_in_html: anchor_path, html_path) sent
+    as one `path` list gets them in that order; a key its type needs that the reply left out is taken from the generic's
+    rule of the same type, so a generated template always carries what the validator needs when its generic has it."""
     r = {k: v for k, v in (r or {}).items() if v is not None}
+    need = RULE_NEEDS.get(r.get("rule"), ())
+    named = [k for k in need if k != "path"]
+    if "path" not in need and isinstance(r.get("path"), list) and named and len(r["path"]) == len(named) \
+            and not any(r.get(k) for k in named):
+        r.update(zip(named, r.pop("path")))
+    same = next((g for g in (gen.rules if gen else []) if g.get("rule") == r.get("rule")), None)
+    for k in need:
+        if r.get(k) in (None, "", []) and same and same.get(k) not in (None, "", []):
+            r[k] = copy.deepcopy(same[k])
     if isinstance(r.get("path"), list) and (r.get("rule") in SINGLE_PATH or len(r["path"]) == 1):
         r["path"] = r["path"][0] if r["path"] else ""
     return r
@@ -1355,6 +1368,9 @@ def specialise(gen, need, base=None, name=None):
             fields.append(FieldSpec(name="facts_used", type="list[string]", required=False, enum=vals,
                                     description=f"the charter facts this section is written from, copied exactly "
                                                 f"from {site}'s charter"))
+    if base is None and gen.artifact == j2_types.GOAL:      # P273 (D785): a goal template is built from the goal, one field per asked output
+        fields += goal_fields(need, {f.name for f in fields})
+        have = {f.name: f for f in fields}
     names = {o.name for o in objects}
     for f, objs in need.get("_derived") or []:
         if f.name in have:
@@ -1376,6 +1392,20 @@ def specialise(gen, need, base=None, name=None):
             + (f" plus {', '.join(added)}" if added else "") + f", from {len(facts)} charter fact(s)")
     return {"name": label[:80], "description": desc, "fields": [f.model_dump() for f in fields],
             "objects": [o.model_dump() for o in objects], "rules": own}
+
+
+def goal_fields(need, taken=()):
+    """P273 (D785): the fields a goal template's need asks for, from the work atom's expected outputs (what the goal says the output
+    holds): one required string per output, named from its first words and described in its own words. Nothing is invented: no
+    output asked, no field."""
+    out, seen = [], set(taken)
+    for text in (need.get("asks") or {}).get("expected_output") or []:
+        name = _ident(" ".join(str(text or "").split()[:4]))[:40].rstrip("_")
+        if not text or not NAME_RE.match(name) or "__" in name or name in seen or len(seen) >= MAX_FIELDS:
+            continue
+        seen.add(name)
+        out.append(FieldSpec(name=name, type="string", required=True, description=str(text)[:300]))
+    return out
 
 
 def mock_generator(need, gen, cands, hint):
@@ -1403,6 +1433,7 @@ def _prompt(need, gen, cands, hint, refused):
             + "\nTHE GENERIC TEMPLATE (keep every required field, with its type; you may narrow a string to an enum "
               "from the facts, add fields, and rewrite descriptions in this business's words): "
             + json.dumps(gen.model_dump(exclude={"sha"}), ensure_ascii=False)
+            + (f"\n{settings()['goal']['generator']}" if gen.artifact == j2_types.GOAL else "")      # P273 (D785)
             + "\nTOP CANDIDATES IN THE LIBRARY, scored by code (coverage of the need's facts and fields): "
             + json.dumps(show, ensure_ascii=False)
             + "\nTHE ROUTING RULES code holds every reply to (you decide; code only checks, and refuses with the reason):\n- "
@@ -1411,7 +1442,8 @@ def _prompt(need, gen, cands, hint, refused):
               "name@version as it is; "
               "extend = a new version of that template (template = its name@version, spec = the whole new spec); "
               "create = a new template (template null). Allowed field types: string, integer, boolean, list[string], "
-              f"list[<Object>], <Object> (objects defined in objects); at most {MAX_FIELDS} fields; rule types: "
+              "list[<Object>], <Object> (objects defined in objects; an object's field may itself be list[<Object>], a list "
+              f"inside a list, such as categories that each hold products); at most {MAX_FIELDS} fields; rule types: "
             + ", ".join(sorted(j2_rules.RULE_TYPES)) + ". Facts only: no fact that is not in the need."
             + (f"\nYOUR LAST REPLY WAS REFUSED: {refused}. Fix that." if refused else ""))
 
@@ -1704,13 +1736,16 @@ def route(need, ctx, ask=None, first=None, closest=None):
         t = get(f"{hit['name']}@{hit['version']}", need["artifact"], need["section"])
         if t:
             return done(t, "reused", hit["score"], f"same fingerprint: {cov(hit)}", rule="a")
-    # b) a candidate that covers everything
+    # b) a candidate that covers everything; P272 (D784): only a need with at least coverage_min_facts facts has a coverage that counts
     full = routing("reuse_without_asking")["coverage"]
-    if top and top["score"] >= full:
+    few = too_few_facts(need)
+    if few:
+        base["too_few_facts"] = {"facts": len(need["facts"]), "least": int(routing("coverage_min_facts"))}
+    if top and top["score"] >= full and not few:
         t = get(f"{top['name']}@{top['version']}", need["artifact"], need["section"])
         if t:
             return done(t, "reused", top["score"], f"coverage {full}: {cov(top)}", rule="b")
-    hint = "extend" if top and top["score"] >= routing("extend_min") else "create"
+    hint = "extend" if top and top["score"] >= routing("extend_min") and not few else "create"
     rule = "c" if hint == "extend" else "d"
     why_new = ""
     if hint == "create" and closest:
@@ -1800,6 +1835,12 @@ def route(need, ctx, ask=None, first=None, closest=None):
 
 
 NOTHING_TO_SPECIALISE = "no facts or extra fields to specialise"
+
+
+def too_few_facts(need):
+    """P272 (D784): True when the need has fewer facts than the settings file's coverage_min_facts: a candidate that covers 1 of 1
+    facts is no evidence it fits, so such a need is never reused or extended by coverage (the same need, rule a, still is)."""
+    return len(need.get("facts") or []) < int(routing("coverage_min_facts"))
 EXTEND_MIN = routing("extend_min")      # the settings file's number, under its old name (read it with routing())
 GEN_SYSTEM = ("You are J2's template generator. You write closed JSON templates for one business, in its own words, "
               "from its recorded facts only. Code checks every reply and refuses anything outside the rules.")
@@ -1814,6 +1855,9 @@ def _accept(reply, need, gen, cands, ctx):
     action = reply.get("action") if isinstance(reply, dict) else None
     if action not in ("reuse", "extend", "create"):
         return None, f"action {action!r} is not reuse, extend or create", 0.0, action
+    if action in ("reuse", "extend") and too_few_facts(need):      # P272 (D784): too few facts for a coverage to count
+        return None, (f"the {action} breaks a rule: the need has {len(need['facts'])} fact(s) and a coverage counts as a match only "
+                      f"from {routing('coverage_min_facts')}; create a new template"), 0.0, action
     if action == "reuse":
         ref = str(reply.get("template") or "")
         c = next((c for c in cands if f"{c['name']}@{c['version']}" == ref), None)
@@ -1842,9 +1886,10 @@ def _accept(reply, need, gen, cands, ctx):
     if action == "create" and any(c["name"] == spec.get("name") or c["slug"] == slug(spec.get("name")) for c in cands):
         return None, (f"a template named {spec.get('name')!r} exists; extend it, or create under a name no candidate "
                       "has (code does not rename)"), 0.0, action
+    rules, skipped = applicable_rules([_norm_rule(r, gen) for r in spec.get("rules") or []], gen)      # P271 (D783)
     data = {"name": spec.get("name"), "artifact": need["artifact"], "section": need["section"], "kind": "specialised",
             "description": spec.get("description") or "", "fields": spec.get("fields") or [],
-            "objects": spec.get("objects") or [], "rules": [_norm_rule(r) for r in spec.get("rules") or []],
+            "objects": spec.get("objects") or [], "rules": rules,
             "extends": generic_ref(need["artifact"], need["section"]),
             "made_by": {"run": str(ctx.get("run") or ""), "workflow": str(ctx.get("workflow") or ""),
                         "atom": str(ctx.get("atom") or ""), "agent": str(ctx.get("agent") or "template generator")},
@@ -1859,7 +1904,18 @@ def _accept(reply, need, gen, cands, ctx):
     if bad:
         return None, "; ".join(bad)[:400], 0.0, action
     t, _, _ = store(SpecialisedTemplate.model_validate(data))
-    return t, str(reply.get("reason") or ""), score, action
+    return t, str(reply.get("reason") or "") + (f" (rules skipped, they cannot apply to this output: {'; '.join(skipped)})"
+                                                 if skipped else ""), score, action
+
+
+def applicable_rules(rules, gen):
+    """P271 (D783): (the rules a generated template keeps, the ones skipped as "type (name)"). A rule of a type the settings file lists
+    under generic_only_rules (the ones that check a page's HTML) is kept only when the generic it extends has a rule of that type: for an
+    output with no HTML (a PRD, a program) it cannot apply, so it is skipped and said, never a refusal."""
+    only = set(settings()["generic_only_rules"])
+    have = {g.get("rule") for g in (gen.rules if gen else [])}
+    keep = [r for r in rules if r.get("rule") not in only or r.get("rule") in have]
+    return keep, [f"{r.get('rule')} ({r.get('name') or 'unnamed'})" for r in rules if r not in keep]
 
 
 # ---------------------------------------------------------------- mock builder data, and the readable view
