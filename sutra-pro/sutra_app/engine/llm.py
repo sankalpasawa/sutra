@@ -588,6 +588,36 @@ def is_loader_name(name: str) -> bool:
     return any(n.startswith(x) if x.endswith("_") else n == x for x in RUN_LOADER_NAMES)
 
 
+SIGN_INS = ("claude",)      # D793: the sign-ins a real run may declare it uses (`real_run.sign_ins`)
+SIGN_IN_HOSTS = {"claude": ("api.anthropic.com",)}
+
+
+def sign_in_access(names, environ: Optional[Mapping[str, str]] = None) -> dict:
+    """D793: what a real run that declared `sign_ins` may reach so the program it runs can use the owner's own sign-in, read only:
+    {"reads": paths srt may read, "hosts": hosts it may reach, "path": folders to put first on PATH}. For "claude", the Claude Code
+    program the app itself uses (`connector_config`: the owner's chosen file, PATH, the known folders), resolved: the folder it really
+    lives in goes on PATH and is read, or the outermost `.app` bundle it is in; its sign-in, which macOS keeps in the Keychain and
+    other systems in `<CLAUDE_CONFIG_DIR or ~/.claude>/.credentials.json`. Nothing else of ~/.claude (other sessions) is opened.
+    Tested on macOS with the bundled srt (`claude -p` answers); a program not found adds no read and no PATH folder."""
+    env = os.environ if environ is None else environ
+    reads, hosts, path = [], [], []
+    if "claude" in (names or ()):
+        from sutra_app.connectors.discover import connector_config      # lazily: the app's own discovery of the CLI
+        from . import paths
+        exe = connector_config(paths.default_data_dir(env), environ=env).claude_exe or ""
+        if os.path.isabs(exe) and os.path.exists(exe):
+            real = os.path.realpath(exe)
+            path.append(os.path.dirname(real))
+            bundle = real[:real.find(".app" + os.sep) + 4] if ".app" + os.sep in real else os.path.dirname(real)
+            reads.append(bundle)
+        home = os.path.expanduser(env.get("CLAUDE_CONFIG_DIR") or "~/.claude")
+        reads += [p for p in [os.path.join(home, ".credentials.json")] if os.path.isfile(p)]
+        if sys.platform == "darwin":
+            reads.append(os.path.expanduser("~/Library/Keychains"))
+        hosts += SIGN_IN_HOSTS["claude"]
+    return {"reads": list(dict.fromkeys(reads)), "hosts": list(dict.fromkeys(hosts)), "path": list(dict.fromkeys(path))}
+
+
 def login_homes(environ: Optional[Mapping[str, str]] = None) -> list[str]:
     """Where the sign-ins the app relies on live, and the app's own data: a plan may never hand a script a file there (D446).
     Claude ($CLAUDE_CONFIG_DIR, ~/.claude, ~/.claude.json), Codex ($CODEX_HOME, ~/.codex), gh ($GH_CONFIG_DIR,
