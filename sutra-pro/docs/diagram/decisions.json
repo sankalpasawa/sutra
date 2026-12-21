@@ -3640,5 +3640,15 @@
   "id": "D781",
   "label": "Code checks R7: parts nothing joins (D781)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D787",
+  "label": "A follow-up continues a stopped run and steps back past one with no work (D787)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D788",
+  "label": "A crashed run is told as interrupted, with Continue where we left off (D788)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]
