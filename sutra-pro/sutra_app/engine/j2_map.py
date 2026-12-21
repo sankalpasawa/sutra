@@ -13,6 +13,7 @@ import re
 
 from . import j2_artifacts as A
 from . import j2_realization as R
+from . import j2_types
 
 SCHEMA = "map/1"
 NODE_KINDS = ("person", "function", "engine", "work", "know")      # v2 draws person, function, engine and work
@@ -869,7 +870,7 @@ def plan_map(d):
                        "zone": (conf.get(sid) or {}).get("zone"), "confidence": (conf.get(sid) or {}).get("confidence"),
                        "workflows": [n["id"] for n in nodes if n["stage"] == sid]})
     goal = _read(d, "goal.json", {}) or {}
-    return {"found": True, "goal": goal.get("site_name") or goal.get("statement") or "", "statement": goal.get("statement") or "",
+    return {"found": True, "goal": j2_types.title_of(goal),      # D785: the one title reader "statement": goal.get("statement") or "",
             "zone": (p.get("certainty_assessment") or {}).get("zone"), "confidence": rz.get("plan_confidence"), "threshold": R.THRESHOLD,
             "stages": stages, "workflows": nodes, "unplaced": [n["id"] for n in nodes if n["stage"] not in known],
             "changes": [{"id": c.get("id") or f"C-{i}", "request": c.get("request") or "", "phase": c.get("phase"), "closed": c.get("closed")}

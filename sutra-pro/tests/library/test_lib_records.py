@@ -304,7 +304,7 @@ def test_a_good_record_returns_its_checked_document_in_both_modes(golden):
     goal = first(golden["site"] / "run", "goal.json")
     for mode in ("log", "strict"):
         checked = R.gate_record("goal.json", goal, mode=mode)
-        assert isinstance(checked, Checked) and checked.family == "goal" and checked.kind == "site" and len(checked.sha256) == 64
+        assert isinstance(checked, Checked) and checked.family == "goal" and checked.kind == "doc" and len(checked.sha256) == 64      # D785: a "title" charter
 
 
 def test_log_mode_turns_a_rejection_into_warnings_and_lets_the_write_go_on(golden, caplog):
@@ -401,7 +401,10 @@ def test_the_engine_hook_gets_the_library_validator_and_traces_a_rejection(monke
 
 # ============================================ one rule of one file at a time ================================================
 def test_goal_json_is_a_site_or_a_document_charter_by_its_product_name(golden):
-    assert R.gate_record("goal.json", first(golden["site"] / "run", "goal.json"), mode="strict").kind == "site"
+    new = first(golden["site"] / "run", "goal.json")      # D785: a run's charter names what it delivers in "title"
+    assert new.get("title") and "site_name" not in new and R.gate_record("goal.json", new, mode="strict").kind == "doc"
+    old = {**{k: v for k, v in new.items() if k != "title"}, "site_name": new["title"]}      # a website charter of before D785
+    assert R.gate_record("goal.json", old, mode="strict").kind == "site"
     charter = first(OLD_CHAIN, "stage-prd.json")["goal"]      # the PRD stage's charter of a run made before D472
     assert "product_name" in charter and R.gate_record("goal.v2.json", charter, mode="strict").kind == "doc"
 

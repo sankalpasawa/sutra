@@ -194,6 +194,17 @@ def _legacy_page_entry():
                                                  "workflow": {"template": "site-parts", "refs": "\\.html?(#|$)"}})
 
 
+TITLE_KEYS = ("title", "site_name", "product_name")      # D785: the charter's name, then what older charters held it in
+
+
+def title_of(goal, default=""):
+    """D785: the one reader of a charter's title: "title" (what Identity's charter asks for), else what an older charter held
+    ("site_name", "product_name"), else the first sentence of its statement, else default."""
+    g = goal if isinstance(goal, dict) else {}
+    name = next((g[k].strip() for k in TITLE_KEYS if isinstance(g.get(k), str) and g[k].strip()), "")
+    return name or re.split(r"(?<=[.!?])\s", str(g.get("statement") or "").strip())[0] or default
+
+
 def pinnable():
     """What a team may pin before a run (D780): a host's own outputs, by name. Every other deliverable is named by its run."""
     return list(HOST)

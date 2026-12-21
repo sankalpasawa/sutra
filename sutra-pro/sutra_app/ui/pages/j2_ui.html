@@ -412,10 +412,12 @@ function renderSteps(s){
   $("steps").innerHTML = Object.entries(s.steps).map(([n,l]) =>
     `<div class="st ${+n===s.step?"on":(+n<s.step?"past":"")}"><small class="code">${esc(l.split(" ")[0])}</small>${esc(dv(l.split(" ").slice(1).join(" ")))}</div>`).join("");
 }
+// D785: a charter's title is "title"; an older charter held it in site_name or product_name (j2_types.title_of)
+const gTitle = g => (g && (g.title || g.site_name || g.product_name)) || "";
 function renderGoal(s){
   const g = s.goal;
   if (!g) return `<p class="empty">Identity reads your brief (J2.a), asks you for anything it needs, records the charter, and the validator checks it before work starts.</p>`;
-  return `<h3>${esc(g.site_name || "Goal")} ${s.stamped ? '<span class="pill done">validated</span>' : ""}</h3>
+  return `<h3>${esc(gTitle(g) || "Goal")} ${s.stamped ? '<span class="pill done">validated</span>' : ""}</h3>
     <dl><dt>goal</dt><dd>${esc(g.statement)}</dd><dt>audience</dt><dd>${esc(g.audience)}</dd>
     <dt>standards</dt><dd>${(g.standards||[]).map(esc).join("<br>")}</dd><dt>rules</dt><dd>${(g.rules||[]).map(esc).join("<br>")}</dd>
     <dt>checklist</dt><dd>${(g.done_when||[]).map(esc).join("<br>")}</dd>
@@ -1115,7 +1117,7 @@ function sCrew(s, M){
 }
 // ---- what the run is doing, in one line
 function sTitle(s){ const g = s.goal || {}, first = (s.allChat || []).find(m => m.who === "user"), t = first ? String(first.text) : "", q = t.match(/["“]([^"”]{2,40})["”]/);
-  return g.site_name || (q ? `${q[1]} ${sNoun(s)}` : t ? sChipLabel(t) : "Your project"); }
+  return gTitle(g) || (q ? `${q[1]} ${sNoun(s)}` : t ? sChipLabel(t) : "Your project"); }
 const sNoun = s => (s.docset || []).length > 1 ? "design documents" : s.doc ? "document" : String(s.output_label || TYL(s.output, "project")).toLowerCase();      // the run's own output type
 function sPhase(s, open){      // one plain sentence for where the run is; no names of agents, no ids
   const what = sNoun(s);
@@ -1359,7 +1361,7 @@ function sViews(s, M, ready){
   const tab = tabs.find(t => t.k === v), team = v === "team";
   $("sframebox").classList.toggle("team", team); $("sframebox").classList.toggle("site", v === "site"); $("sframebox").classList.toggle("live", s.status === "running");
   $("steamwork").hidden = !team;
-  const host = s.goal && s.goal.site_name ? String(s.goal.site_name).toLowerCase().replace(/[^a-z0-9]+/g, "") : "";
+  const host = gTitle(s.goal).toLowerCase().replace(/[^a-z0-9]+/g, "");
   const url = team ? (ready || s.saved ? "how your project was made" : "your team, live") : v === "site" ? `${host ? host + " · " : ""}${s.status === "running" ? "live preview" : "preview"}` : `${tab.label} · ${s.status === "running" ? "being written" : "document"}`;
   if ($("surl").__t !== url){ $("surl").__t = url; $("surl").innerHTML = `<span>${esc(url)}</span>`; }
   if (team){ paint($("steamwork"), sTeamwork(s, M)); sSkTime($("steamwork")); }

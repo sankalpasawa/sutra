@@ -3262,7 +3262,7 @@ def mock_charter(text):
                                                                      "How to get in touch"])]
     items.append("Layout works on a phone")
     return {"statement": f"A one-page website for {name} where visitors find what they need and come in",
-            "site_name": name, "audience": "Local customers, mostly on phones",
+            "title": name, "audience": "Local customers, mostly on phones",
             "standards": ["Warm, modern feel", "Fast first screen on a phone"],
             "rules": ["Plain HTML/CSS/JS in one file", "No real customer data"],
             "done_when": items, "core": [bool(MOCK_CORE.search(d)) for d in items], "to_be_confirmed": [],
@@ -4958,7 +4958,7 @@ class J2Run:
         """What the agent read, summarised by code: [label, text] pairs. The full prompt is in calls.jsonl."""
         g, out = self.goal or {}, []
         if g:
-            out.append(["charter", f"{g.get('site_name') or 'the deliverable'}: {len(g.get('done_when') or [])} done-when items"
+            out.append(["charter", f"{j2_types.title_of(g, 'the deliverable')}: {len(g.get('done_when') or [])} done-when items"
                         + (f", {len(g['to_be_confirmed'])} to be confirmed" if g.get("to_be_confirmed") else "")])
         if fn != "identity":
             out.append(["ledger", f"budget {self.spent}/{self.budget} used, {self.budget - self.spent} left"])
@@ -5854,15 +5854,15 @@ class J2Run:
                 "settle": self._identity_settle,      # P52 (D468)
                 "send_confirm": self._identity_send_confirm}.get(h.get("kind"), self._identity_question)(h)
 
-    OPEN_CHARTER_FMT = ('{"statement": str, "site_name": str (the name of what is delivered, or of the business it is '
-                        'for), "audience": str, "standards": [str], "rules": [str], '
+    OPEN_CHARTER_FMT = ('{"statement": str, "title": str (the name of what is delivered, as the brief names it, else a '
+                        'short name for it), "audience": str, "standards": [str], "rules": [str], '
                         '"done_when": [str] (one outcome per item: one thing what is delivered shows or does, that passes '
                         'or fails on its own; never a step of the process; two features, or a feature and a separate rule, '
                         'are two items; each item names its subject, never "it" or "this"; '
                         f'at most {ITEM_MAX} characters: a longer one is split into several items), '      # P173 (D653)
                         '"core": [bool] (one per done-when item, same order: true for the brief\'s core facts and behaviours, '
                         'such as names, contact details, prices, dates and what it must do; these are never left out for '
-                        'budget), "business_type": str (one or two words for the kind of business or project), '
+                        'budget), '
                         '"to_be_confirmed": [{"item": int (done-when item number), "fact": str}], '
                         '"dropped_from_brief": [str], "facts": [str] (every concrete fact what is delivered must show or '
                         'use: dates, times, prices, ages, addresses, names, emails, phone numbers, counts; each copied '
@@ -7436,7 +7436,7 @@ class J2Run:
         if self._confirm_send({"r": r}):
             return True
         base = (self.stage_archive[0]["goal"] if self.stage_archive else self.goal) or {}
-        project = base.get("site_name") or base.get("product_name") or "Project"
+        project = j2_types.title_of(base, "Project")
         res = [r for w in self.workflows for a in w.get("atoms") or [] for r in a.get("results") or []]
         checks = (sum(1 for r in res if r.get("pass") is True), len(res))
         art = self._milestone_file()      # D780: the deliverable's own file (it was always site/index.html, a page's)
@@ -7647,9 +7647,8 @@ class J2Run:
         self._path_facts(goal)      # P66 (D485)
         self._code_facts(goal)      # P81 (D503), P82 (D504): the Requester's choice of deliverable, this computer
         goal.pop("open_inputs", None)
-        if self.doc:      # code reads site_name (titles, core facts) and business_type (playbooks) for every output
-            goal.setdefault("site_name", goal.get("product_name") or self.out["label"])      # P230 (D733): the model's values are kept
-            goal.setdefault("business_type", self.output)
+        if self.doc:      # code reads business_type (playbooks) for every output (D785: a title through j2_types.title_of)
+            goal.setdefault("business_type", self.output)      # P230 (D733): the model's values are kept
         goal["done_when"] = [(c.get("criterion") or c.get("text") or str(c)) if isinstance(c, dict) else c
                              for c in goal.get("done_when") or []]
         crit, core = goal["done_when"], goal.pop("core", None)
@@ -12388,7 +12387,7 @@ class J2Run:
                 self.save("workflows.json", self.workflows)
                 return self._handoff("coordination", kind="schedule")
             self.sections[sid] = {"owner": fn, "head": got[0], "body": got[1], "workflow": w["name"]}
-            title = (self.goal or {}).get("site_name") or "Site"
+            title = j2_types.title_of(self.goal, self.out["label"])
             html_out = assemble_doc(title, self.sections, self.out["sections"], j2_types.asks_assumptions(self.output))
             self.sites.append(html_out)
             os.makedirs(os.path.join(self.dir, "site"), exist_ok=True)
@@ -12822,7 +12821,7 @@ class J2Run:
             if f in named and f not in files:
                 files[f] = f"# {os.path.splitext(os.path.basename(f))[0]}\n\n" + "".join(f"- {c}\n" for c in crit if f in str(c))
             elif self.folder and f not in files and FILE_PATH.fullmatch(str(f)) and not os.path.isabs(str(f)):      # D780: every file the workflow lists
-                title = html.escape(str(g.get("product_name") or g.get("site_name") or "Product"))
+                title = html.escape(j2_types.title_of(g, self.out["label"]))
                 files[f] = ("<!doctype html><html><head><meta charset=\"utf-8\"><title>" + title + "</title></head><body><h1>" + title + "</h1>"
                             + "".join(f'<section id="i{self._no(c)}"><h2>{html.escape(c)}</h2></section>' for c in crit) + "</body></html>\n") \
                     if str(f).lower().endswith((".html", ".htm")) else \

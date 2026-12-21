@@ -1239,7 +1239,7 @@ def run_facts(run_dir):
         meta = first if first.get("meta") else {}
     except (OSError, ValueError):
         pass
-    return {"run": rid, "date": run_date(rid), "business": g.get("site_name") or g.get("product_name") or NOT_RECORDED,
+    return {"run": rid, "date": run_date(rid), "business": j2_types.title_of(g) or NOT_RECORDED,      # D785: the one title reader
             "business_type": g.get("business_type") or NOT_RECORDED,
             "mock": bool(meta["mock"]) if "mock" in meta else NOT_RECORDED,
             "provider": meta.get("provider") or NOT_RECORDED, "model": meta.get("model") or NOT_RECORDED}

@@ -353,7 +353,7 @@ def build_records(d, goal, workflows):
     (Conditions): the run's own records in the agent's shape, the originals untouched."""
     results = []
     if goal:
-        data = {"statement": _s(goal.get("statement")), "site_name": goal.get("site_name") if isinstance(goal.get("site_name"), str) else None,
+        data = {"statement": _s(goal.get("statement")), "site_name": j2_types.title_of(goal) or None,      # D785: the charter's title, any key
                 "audience": _s(goal.get("audience")), "business_type": _s(goal.get("business_type")),
                 **{k: [str(x) for x in goal.get(k) or []] for k in ("standards", "rules", "done_when", "core_items", "facts")},
                 **{k: list(goal.get(k) or []) for k in ("to_be_confirmed", "dropped_from_brief", "visitor_needs")}}
