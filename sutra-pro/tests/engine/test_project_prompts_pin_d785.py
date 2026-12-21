@@ -63,6 +63,8 @@ HARNESS = textwrap.dedent(r'''
         text = str(text)
         for r in roots:
             text = text.replace(r, "<base>")
+        # D785: a file written on Windows has CRLF line ends, so its size in a folder listing and its text differ from Linux's (CI)
+        text = re.sub(r"\(\d+ B\)", "(<size>)", text.replace("\r\n", "\n").replace("\\r\\n", "\\n"))
         return text.replace("\\\\", "/").replace("\\", "/")
     rows = [json.loads(line) for line in open(os.path.join(run.dir, "calls.jsonl"), encoding="utf-8") if line.strip()]
     print(json.dumps({"outcome": run.outcome, "calls": [[c["fn"], rec.digest(norm(c["system"])), rec.digest(norm(c["prompt"]))]

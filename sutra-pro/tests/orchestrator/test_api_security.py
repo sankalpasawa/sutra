@@ -256,9 +256,12 @@ def test_a_plain_text_response_of_the_engine_is_redacted_too(secretive):
     task = new_team(c)
     page = c.run_dir(task) / "site"
     page.mkdir(exist_ok=True)
-    (page / "index.html").write_text(f"<p>{SECRET} {KEY} {ENV_VALUE}</p>")
+    # D785: /api/code no longer serves an old run's whole page (S5); a run saved before D780 (its site/index.html) opens as its files,
+    # and /api/artifact serves a text file of it as text/plain, so that response is the one the redaction must reach
+    (page / "index.html").write_text("<p>old page</p>")
+    (page / "notes.txt").write_text(f"{SECRET} {KEY} {ENV_VALUE}")
     run_id = c.one("SELECT run_id FROM tasks WHERE id = ?", task)
-    response = c.client.get("/api/code", params={"dept": "web", "run": run_id, "deck": "work:website"})
+    response = c.client.get("/api/artifact", params={"dept": "web", "run": run_id, "name": "site/notes.txt"})
     assert response.status_code == 200 and response.headers["content-type"].startswith("text/plain") and "[redacted]" in response.text
     for needle in (SECRET, ENV_VALUE, KEY):
         assert needle not in response.text

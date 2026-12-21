@@ -177,6 +177,12 @@ def write(d):
     return r
 
 
+# D785: what the app itself writes into a run folder (the host's task, inbox, events, trace and logs: orchestrator.tasks.RUN_FOLDER_INTERNALS,
+# a test keeps them equal), never a file the run delivered, so an old run's file list leaves it out as the scanned list always did
+RUN_PLUMBING = frozenset({"handoff.json", "task.json", "inbox.jsonl", "events.jsonl", "trace.jsonl", "snapshot.json", "live.json",
+                          "settings.json", "run.stdout.log", "run.stderr.log", "choices.json", "node_context.json", "deliverable.json"})
+
+
 def files_only(d, types):
     """D785: the rows of a run saved before D780 (j2_types.pre_d780), which opens read-only as its files and its report: its records as
     any run lists them (the report, the chat, the summary), then every other file of its folder as a plain file (type "file"). Its page,
@@ -184,7 +190,7 @@ def files_only(d, types):
     out = [r for r in rows(d, types) if r["kind"] != "type"]
     have = {r["file"] for r in out}
     for f in _all_files(d):
-        if f in have:
+        if f in have or f in RUN_PLUMBING:
             continue
         sha, when = _stat(d, f)
         record = "/" not in f and f.endswith((".json", ".jsonl"))
