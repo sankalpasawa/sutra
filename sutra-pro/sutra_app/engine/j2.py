@@ -3882,33 +3882,26 @@ def clear_playbooks(path=None):
     return n
 
 
-def btype(x):
-    return " ".join(str(x or "").lower().split())
-
-
-def relevant_playbooks(pbs, business_type, text, n=MAX_PLAYBOOKS, include_test=False):
-    """Playbooks for the same business type only (a cafe's plan doesn't fit a clothing shop); among those, the ones
-    sharing most words with the brief, newest first on a tie. Test playbooks (J2_FORCE_AUDIT_FAIL runs) only with
-    include_test; playbooks written by mock runs never reach a live run."""
-    bt, want = btype(business_type), set(WORD.findall(str(text).lower()))
-    generic = bt in ("", "business")      # P177 (D658): a generic type matches by the brief's words alone, so at least one is shared
+def relevant_playbooks(pbs, text, n=MAX_PLAYBOOKS, include_test=False):
+    """The playbooks sharing the most words with the brief (at least one), newest first on a tie. D785: keyed on the brief alone; a
+    playbook saved with a business type (before D785) still loads and matches by its own brief's words. Test playbooks
+    (J2_FORCE_AUDIT_FAIL runs) only with include_test; playbooks written by mock runs never reach a live run."""
+    want = set(WORD.findall(str(text).lower()))
     scored = [(len(want & set(WORD.findall(str(x.get("brief")).lower()))), i, x) for i, x in enumerate(pbs)
-              if (generic and btype(x.get("business_type")) in ("", "business") or btype(x.get("business_type")) == bt)
-              and (include_test or not x.get("test")) and (llm.MOCK or not x.get("mock"))]
-    return [x for sc, i, x in sorted(scored, key=lambda t: (-t[0], -t[1])) if sc > 0 or not generic][:n]
+              if (include_test or not x.get("test")) and (llm.MOCK or not x.get("mock"))]
+    return [x for sc, i, x in sorted(scored, key=lambda t: (-t[0], -t[1])) if sc > 0][:n]
 
 
 WORD = re.compile(r"[a-z]{4,}")
 
 
-def relevant_lessons(lessons, text, n=MAX_LESSONS, include_test=False, output=None):
+def relevant_lessons(lessons, text, n=MAX_LESSONS, include_test=False):
     """The n lessons sharing the most words with the current gap; newest first on a tie. Test lessons (from a
-    J2_FORCE_AUDIT_FAIL run) are left out unless include_test (J2_MEMORY_TEST_LESSONS=1, demo runs only). output: only
-    that type's lessons (a lesson saved without one is from a website run); None: every type's.
+    J2_FORCE_AUDIT_FAIL run) are left out unless include_test (J2_MEMORY_TEST_LESSONS=1, demo runs only). D785: no filter by the
+    deliverable's name, which each run declares anew, so a lesson reaches any run whose gap shares its words.
     ponytail: word overlap, swap for embeddings if the lesson file grows past a few hundred lines."""
     want = set(WORD.findall(text.lower()))
-    lessons = [x for x in lessons if (include_test or not x.get("test")) and (llm.MOCK or not x.get("mock"))
-               and output in (None, x.get("output", LEGACY_OUTPUT))]      # a PRD's lessons never reach a page, and back
+    lessons = [x for x in lessons if (include_test or not x.get("test")) and (llm.MOCK or not x.get("mock"))]
     scored = [(len(want & set(WORD.findall(" ".join(str(x.get(k, "")) for k in ("problem", "cause", "fix")).lower()))),
                i, x) for i, x in enumerate(lessons)]
     return [x for sc, i, x in sorted(scored, key=lambda t: (-t[0], -t[1])) if sc > 0][:n]
@@ -7647,8 +7640,6 @@ class J2Run:
         self._path_facts(goal)      # P66 (D485)
         self._code_facts(goal)      # P81 (D503), P82 (D504): the Requester's choice of deliverable, this computer
         goal.pop("open_inputs", None)
-        if self.doc:      # code reads business_type (playbooks) for every output (D785: a title through j2_types.title_of)
-            goal.setdefault("business_type", self.output)      # P230 (D733): the model's values are kept
         goal["done_when"] = [(c.get("criterion") or c.get("text") or str(c)) if isinstance(c, dict) else c
                              for c in goal.get("done_when") or []]
         crit, core = goal["done_when"], goal.pop("core", None)
@@ -8979,14 +8970,14 @@ class J2Run:
         held = [{"id": w["id"], "name": w["name"]} for w in self.workflows if w["status"] == "held"]
         lessons = relevant_lessons(load_lessons(), " ".join([str(h.get("why") or ""), json.dumps(fails),
                                                              json.dumps((self.goal or {}).get("done_when"))]),
-                                   include_test=self.test_lessons, output=self.output) if self.memory else []
+                                   include_test=self.test_lessons) if self.memory else []
         offered = [{k: x.get(k) for k in ("id", "problem", "cause", "fix", "test") if x.get(k) is not None}
                    for x in lessons]
         g = self.goal or {}
-        pbs = relevant_playbooks(load_playbooks(), g.get("business_type"), " ".join([self.request, str(self.feedback or "")]),
+        pbs = relevant_playbooks(load_playbooks(), " ".join([self.request, str(self.feedback or "")]),
                                  include_test=self.test_lessons) \
             if self.memory and (not self.workflows or self.feedback) else []
-        pb_offer = [{k: x.get(k) for k in ("id", "business_type", "sections", "build_order", "watch_out", "advice",
+        pb_offer = [{k: x.get(k) for k in ("id", "brief", "sections", "build_order", "watch_out", "advice",
                                            "outcome", "test") if x.get(k) is not None} for x in pbs]
 
         crit = (self.goal or {}).get("done_when") or []
@@ -9088,9 +9079,8 @@ class J2Run:
                 r["say"] += f" Using lesson {offered[0]['id']}: {offered[0]['fix']}"
                 r["lesson_used"] = offered[0]["id"]
             if pb_offer and r.get("act") == "PROPOSE":
-                r["say"] += f" Using playbook {pb_offer[0]['id']} ({pb_offer[0]['business_type']}): same build order, " \
-                            "sections adjusted to this brief."
-                r.update(playbook_used=pb_offer[0]["id"], playbook_changes="Sections adjusted to this brief.")
+                r["say"] += f" Using playbook {pb_offer[0]['id']}: same build order, parts adjusted to this brief."
+                r.update(playbook_used=pb_offer[0]["id"], playbook_changes="Parts adjusted to this brief.")
             return json.dumps(r)
         g = self.goal or {}
         keep = [self._no(c) for c in crit if must_keep(c, g)]
@@ -9129,8 +9119,8 @@ class J2Run:
                          + (" A lesson marked test is a demo lesson; if you use one, call it a test lesson."
                             if any(x.get("test") for x in offered) else "")   # only with J2_MEMORY_TEST_LESSONS=1
                          if offered else "")
-                      + (f"\nPLAYBOOKS FROM EARLIER RUNS FOR SIMILAR BUSINESSES (closest first): "
-                         f"{json.dumps(pb_offer, ensure_ascii=False)}\nIf one fits, follow its sections and build order "
+                      + (f"\nPLAYBOOKS FROM EARLIER RUNS FOR SIMILAR BRIEFS (closest first): "
+                         f"{json.dumps(pb_offer, ensure_ascii=False)}\nIf one fits, follow its parts and build order "
                          "and adapt it to this brief: set playbook_used to its id, say in one clause which one you used, "
                          "and put what you changed in playbook_changes. Its watch_out items are mistakes to avoid."
                          if pb_offer else "")
@@ -13630,7 +13620,7 @@ class J2Run:
         if not top:
             return self.post("system", "Run not pushed: the runs folder is not inside a git repository.", warning=True)
         rel = os.path.relpath(self.dir, top)
-        biz = (self.goal or {}).get("business_type") or "not recorded"
+        biz = j2_types.title_of(self.goal, "not recorded")      # D785: no business type
         steps = [["git", "add", "--", rel],
                  ["git", "commit", "-m", f"run {rid} ({'mock' if llm.MOCK else llm.PROVIDER}, {biz}, by {run_author()})", "--", rel],
                  ["git", "pull", "--rebase", "--quiet"], ["git", "push", "--quiet"]]
@@ -14281,9 +14271,9 @@ class J2Run:
         return n
 
     def _save_playbook(self):
-        """J2.h learns plans: a run that ended Done leaves a playbook for its kind of business. Code records what
+        """J2.h learns plans: a run that ended Done leaves a playbook keyed on its brief (D785: no business type). Code records what
         happened (workflows in build order, costs, what failed and what fixed it, the measured outcome); Adaptation
-        writes the reusable part (sections, mistakes to avoid, advice). One per run; a later Done replaces it."""
+        writes the reusable part (its parts, mistakes to avoid, advice). One per run; a later Done replaces it."""
         g = self.goal or {}
         built = sorted((w for w in self.workflows if w["status"] == "done"), key=lambda w: w.get("version", 0))
         fixed = []
@@ -14298,20 +14288,20 @@ class J2Run:
                    "change_requests": [m["text"] for m in self.chat if m["who"] == "user" and m.get("change")]}
 
         def mock():
-            return json.dumps({"say": f"Playbook saved for a {g.get('business_type') or 'business'} deliverable.",
+            return json.dumps({"say": f"Playbook saved for {j2_types.title_of(g, 'this deliverable')}.",
                                "sections": [w["name"] for w in built], "watch_out": [x["problem"] for x in fixed][:5],
-                               "advice": "Build the scaffold first, then the main sections."})
-        r = self.call("adaptation", '{"say": str (one line for the chat), "sections": [str] (the parts a deliverable for '
-                      'this kind of business or project needs, in build order, named generally), "watch_out": [str] (what failed and '
+                               "advice": "Build what the other parts use first, then the parts that use it."})
+        r = self.call("adaptation", '{"say": str (one line for the chat), "sections": [str] (the parts a deliverable like this '
+                      'one needs, in build order, named generally), "watch_out": [str] (what failed and '
                       'what fixed it, one line each, reusable on another deliverable), "advice": str (one or two sentences for '
                       'the next run of this kind)}',
-                      f"THE RUN ENDED DONE. Write the playbook for a {g.get('business_type') or 'business'} deliverable.\n"
+                      f"THE RUN ENDED DONE. Write the playbook for a brief like this one: {self.request[:300]}\n"
                       f"WORKFLOWS IN BUILD ORDER: {json.dumps([{k: w.get(k) for k in ('name', 'purpose', 'cost', 'cycle')} for w in built], ensure_ascii=False)}"
                       f"\nWHAT FAILED AND WHAT FIXED IT (from Audit): {json.dumps(fixed, ensure_ascii=False)}\n"
                       f"OUTCOME (measured by code): {json.dumps(outcome, ensure_ascii=False)}", mock)
         pb = {"id": f"P-{self.run_id}", "run": self.run_id, "t": time.strftime("%Y-%m-%d %H:%M:%S"),
-              "business_type": str(g.get("business_type") or "business").lower(), "brief": self.request[:300],
-              "visitor_needs": g.get("visitor_needs") or [], "sections": r.get("sections") or [w["name"] for w in built],
+              "brief": self.request[:300], "deliverable": self.output,      # D785: keyed on the brief; no business type or visitor needs
+              "sections": r.get("sections") or [w["name"] for w in built],
               "build_order": [w["name"] for w in built],
               "workflows": [{k: w.get(k) for k in ("name", "cost", "cycle", "status", "revises")} for w in self._all_wfs()],
               "costs": {"used": self.spent, "budget": self.budget}, "what_failed": fixed,
@@ -14321,7 +14311,7 @@ class J2Run:
         save_playbook(pb)
         self.playbook_saved = pb["id"]
         self.agent_turns["adaptation"] = self.agent_turns.get("adaptation", 0) + 1
-        self._say("adaptation", (r.get("say") or "Playbook saved.") + f" Saved {pb['id']} ({pb['business_type']}).", None,
+        self._say("adaptation", (r.get("say") or "Playbook saved.") + f" Saved {pb['id']}.", None,
                   None, act="PLAYBOOK", playbook=pb["id"])
 
     def _learn(self, prev, cur):
