@@ -14,6 +14,4 @@ def test_a_limit_question_opens_with_why_the_team_stopped():
     assert 'never "the plan is in place" or other good news first' in src
 
 
-def test_audit_asks_about_an_unsettled_builder_assumption():
-    src = inspect.getsource(j2.J2Run)
-    assert "builder\\'s \"Assumption:\" line in the code that the brief and the Requester\\'s answers do not settle" in src
+# D785: test_audit_asks_about_an_unsettled_builder_assumption retired: the clause lived only in the page audit (_audit_site), deleted in the core slice

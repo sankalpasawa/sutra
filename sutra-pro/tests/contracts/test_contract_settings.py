@@ -108,15 +108,15 @@ def test_a_locked_or_unknown_field_is_refused_and_nothing_is_written(world):
 
 def test_what_the_route_writes_is_what_the_host_reads_and_the_layers_stack_in_order(world):
     data = world.t.settings.data_dir
-    assert world.client.put(PATH, json={"set": {"budget": 40, "board": True, "slim": False}}, headers=world.auth).status_code == 200
-    assert world.client.put(PATH, params={"dept": "web"}, json={"set": {"budget": 60, "fixes": 1}}, headers=world.auth).status_code == 200
+    assert world.client.put(PATH, json={"set": {"budget": 40, "milestone_emails": True, "slim": False}}, headers=world.auth).status_code == 200
+    assert world.client.put(PATH, params={"dept": "web"}, json={"set": {"budget": 60, "max_cycles": 3}}, headers=world.auth).status_code == 200
     paths = DataPaths.for_dept(data, "web")
     assert paths.engine_json == data / "engine.json" and paths.dept_engine_json == data / "departments" / "web" / "engine.json"
     for path in (paths.engine_json, paths.dept_engine_json):
         assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
-    assert json.loads(paths.engine_json.read_text()) == {"board": True, "budget": 40, "slim": False}
+    assert json.loads(paths.engine_json.read_text()) == {"budget": 40, "milestone_emails": True, "slim": False}
     host = EngineSettings.layered({}, read_settings_file(paths.engine_json), read_settings_file(paths.dept_engine_json), {})
-    assert (host.budget, host.board, host.slim, host.fixes) == (60, True, False, 1)            # the department beats the global file
+    assert (host.budget, host.milestone_emails, host.slim, host.max_cycles) == (60, True, False, 3)            # the department beats the global file
     shown = world.client.get(PATH, params={"dept": "web"}).json()
     assert shown["effective"] == host.model_dump()                                             # the Settings page shows what the host will use
     task = EngineSettings.layered({}, read_settings_file(paths.engine_json), read_settings_file(paths.dept_engine_json), {"J2_BUDGET": "5"})

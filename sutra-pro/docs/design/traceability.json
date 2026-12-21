@@ -4,7 +4,7 @@
   "decisions": 406,
   "packages": 78,
   "endpoints": 43,
-  "chips": 15,
+  "chips": 12,
   "steps": 7,
   "owner_rules": 7
  },
@@ -767,12 +767,10 @@
    "chip": "Workflow builder agents",
    "diagram_label": "Workflow builder agents",
    "modules": [
-    "sutra_app/engine/agents/j2/builder.md",
-    "sutra_app/engine/j2.py"
+    "sutra_app/engine/j2.py",
+    "sutra_app/engine/templates/agent/builder.md"
    ],
-   "flags": [
-    "template_library"
-   ],
+   "flags": [],
    "tests": [
     "tests/engine/test_engine_features.py"
    ]
@@ -786,9 +784,7 @@
     "sutra_app/engine/j2_artifact_models.py",
     "sutra_app/engine/j2_rules.py"
    ],
-   "flags": [
-    "artifact_schema"
-   ],
+   "flags": [],
    "tests": [
     "tests/engine/test_engine_features.py"
    ]
@@ -804,7 +800,6 @@
     "sutra_app/engine/j2_realization.py"
    ],
    "flags": [
-    "change",
     "realization"
    ],
    "tests": [
@@ -849,9 +844,7 @@
     "sutra_app/engine/j2.py",
     "sutra_app/engine/j2_board.py"
    ],
-   "flags": [
-    "board"
-   ],
+   "flags": [],
    "tests": [
     "tests/engine/test_engine_features.py"
    ]
@@ -859,9 +852,8 @@
   {
    "id": "site",
    "chip": "Site build and checks",
-   "diagram_label": "Site build + checks",
+   "diagram_label": "Document chain",
    "modules": [
-    "sutra_app/engine/conditions/website.json",
     "sutra_app/engine/j2.py",
     "sutra_app/engine/j2_check.py"
    ],
@@ -876,7 +868,7 @@
   {
    "id": "sends",
    "chip": "Sends and deeds",
-   "diagram_label": "Sends / deeds",
+   "diagram_label": "Site build + checks",
    "modules": [
     "sutra_app/engine/j2.py",
     "sutra_app/engine/j2_send.py"
@@ -893,7 +885,7 @@
   {
    "id": "views",
    "chip": "Run views",
-   "diagram_label": "Run views",
+   "diagram_label": "Sends / deeds",
    "modules": [
     "sutra_app/engine/j2.py",
     "sutra_app/engine/j2_map.py",
@@ -906,64 +898,13 @@
   },
   {
    "id": "library",
-   "chip": "Template library",
-   "diagram_label": "Template library",
+   "chip": "Template library (read only, D785)",
+   "diagram_label": "Run views",
    "modules": [
     "sutra_app/engine/j2_template_lib.py",
-    "sutra_app/engine/seed/library/",
     "sutra_app/engine/templates/"
    ],
-   "flags": [
-    "template_library"
-   ],
-   "tests": [
-    "tests/engine/test_engine_features.py"
-   ]
-  },
-  {
-   "id": "run_templates",
-   "chip": "Run templates and auto-reuse",
-   "diagram_label": "Charter change",
-   "modules": [
-    "sutra_app/engine/j2.py",
-    "sutra_app/engine/j2_template_lib.py"
-   ],
-   "flags": [
-    "auto_reuse",
-    "run_templates"
-   ],
-   "tests": [
-    "tests/engine/test_engine_features.py"
-   ]
-  },
-  {
-   "id": "change",
-   "chip": "Charter change",
-   "diagram_label": "Story + agent views",
-   "modules": [
-    "sutra_app/engine/j2.py",
-    "sutra_app/engine/j2_change.py"
-   ],
-   "flags": [
-    "change"
-   ],
-   "tests": [
-    "tests/engine/test_engine_features.py"
-   ]
-  },
-  {
-   "id": "schemas",
-   "chip": "Artifact schemas",
-   "diagram_label": "Plan + priorities",
-   "modules": [
-    "sutra_app/engine/j2_artifact_models.py",
-    "sutra_app/engine/j2_artifacts.py",
-    "sutra_app/engine/j2_rules.py",
-    "sutra_app/engine/j2_types.py"
-   ],
-   "flags": [
-    "artifact_schema"
-   ],
+   "flags": [],
    "tests": [
     "tests/engine/test_engine_features.py"
    ]
@@ -971,7 +912,7 @@
   {
    "id": "story",
    "chip": "Story and agent views",
-   "diagram_label": "",
+   "diagram_label": "Template library",
    "modules": [
     "sutra_app/engine/j2_agent.py",
     "sutra_app/engine/j2_story.py"
@@ -984,7 +925,7 @@
   {
    "id": "plan",
    "chip": "Plan and priorities",
-   "diagram_label": "",
+   "diagram_label": "Charter change",
    "modules": [
     "sutra_app/engine/j2.py",
     "sutra_app/engine/j2_map.py"

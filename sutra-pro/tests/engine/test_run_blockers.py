@@ -264,8 +264,8 @@ def prd_intake(make_run, monkeypatch, spec_doc):
     run.request = "A spec for Campus Pulse"
     run._apply_output(spec_doc)
     run.out = {**run.out, "min_done_when": 1}
-    run.started = []
-    monkeypatch.setattr(run, "_start_work", lambda *a: run.started.append(a))
+    run.started, real = [], run._handoff      # D785: work starts with the hand-off to Adaptation (_start_work went)
+    monkeypatch.setattr(run, "_handoff", lambda to, **k: run.started.append(k) if to == "adaptation" else real(to, **k))
     return run
 
 
@@ -283,7 +283,8 @@ def test_p54_check_intake_prompt_says_the_targets(j2, prd_intake, monkeypatch):
 
 def test_p54_check_charter_refused_once_then_work_starts(j2, prd_intake, monkeypatch):
     run, handed = prd_intake, []
-    monkeypatch.setattr(run, "_handoff", lambda to, **k: handed.append((to, k)))
+    monkeypatch.setattr(run, "_handoff", lambda to, **k: (handed.append((to, k)),
+                                                           to == "adaptation" and run.started.append(k)))
     agent_intake(run, monkeypatch, [OK_CHECK, chk("ids-unique", "All numbers")])
     assert not run.started and handed and handed[0][1]["attempt"] == 2, handed
     for part in ("item 2", "ids-unique", "'All numbers'", j2.TARGET_NEEDS["ids-unique"]):

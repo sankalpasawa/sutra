@@ -19,8 +19,4 @@ def test_the_studio_reads_the_planners_role_never_the_name(tmp_path):      # D73
 # D780: test_a_building_teams_persona_is_its_types retired: a model-written type with its own persona and rubric is gone (D780)
 
 
-def test_the_reference_rules_read_document_types_only(tmp_path):
-    with fresh_j2(tmp_path / "j2", J2_TYPES_DIR=tmp_path / "types") as j2:
-        run = j2.J2Run(run_dir=tmp_path / "runs" / "j2-20261216-140000-7f3a")
-        run.art_data = {"documents": {"s1": {"users": ["x"]}}}      # a folder type's data (agent form)
-        assert "documents" not in run._artifact_docs("website")
+# D785: test_the_reference_rules_read_document_types_only retired: the reference rules (_artifact_docs) went with the artifact schema (S2)
