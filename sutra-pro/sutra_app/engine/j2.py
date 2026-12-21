@@ -1198,15 +1198,52 @@ REAL_RUN_ENV_RULE = ('\nREAL RUN ENVIRONMENT: the script gets only PATH, HOME, U
                      '"secret_files": {"NAME": "/absolute/path"} (a file holding a secret that the Requester named in the brief '
                      'or an answer; the script gets NAME=<path> and reads the file itself; never a sign-in folder of Claude, '
                      'Codex or gh, nor the app\'s data). If the brief needs a secret and names no file, ask the Requester for '
-                     'one. Leave both out when the script needs nothing.')      # D452: no placeholder sentence
+                     'one. Leave both out when the script needs nothing.'
+                     ' A secret file the real_run also names in "secret_kinds": {"NAME": {"kind": "token" or '
+                     '"google_service_account", "hosts": ["the real run hosts it is sent to"]}} never enters the sandbox where '
+                     'the sandbox can keep it out: the script reads a stand-in at NAME instead (a token file holding a stand-in value, '
+                     'or the service-account key file with a private key of its own), and the real run\'s proxy puts the real '
+                     'secret in only on requests to those hosts (a token only in a request header, such as "Authorization: Bearer '
+                     '<token>"; a service account\'s signed token wherever it is sent). Give a secret its kind when it is one of these.')      # D452: no placeholder sentence; P282 (D799)
 
 
 def real_run_env_fields(rr):
     """P41 (D446): what _register stores of a checked real run: its settings and secret_files (~ written out and links
     resolved, so the env and srt's allowRead name the real file), each only when stated."""
     out = {"settings": dict(rr.get("settings") or {}),
-           "secret_files": {n: os.path.realpath(os.path.expanduser(p)) for n, p in (rr.get("secret_files") or {}).items()}}
+           "secret_files": {n: os.path.realpath(os.path.expanduser(p)) for n, p in (rr.get("secret_files") or {}).items()},
+           "secret_kinds": secret_kinds(rr)}      # P282 (D799)
     return {k: v for k, v in out.items() if v}
+
+
+SECRET_KINDS = ("token", "google_service_account")      # P282 (D799): what the real run's proxy can put in on the way out
+
+
+def secret_kind_problems(rr):
+    """P282 (D799): why a real run's secret_kinds is not usable ([] when usable or absent): an object naming its own secret_files, each
+    {"kind": one of SECRET_KINDS, "hosts": a non-empty list of the real run's own hosts}."""
+    k = rr.get("secret_kinds")
+    if k is None:
+        return []
+    if not isinstance(k, dict):
+        return ['real_run secret_kinds must be an object, {"NAME": {"kind": "token", "hosts": ["host"]}}']
+    out, files, hosts = [], rr.get("secret_files") if isinstance(rr.get("secret_files"), dict) else {}, set(real_hosts(rr))
+    for n, v in k.items():
+        if n not in files:
+            out.append(f"real_run secret_kinds names {n}, which is not one of its secret_files")
+        elif not isinstance(v, dict) or v.get("kind") not in SECRET_KINDS:
+            out.append(f"real_run secret_kinds {n}: kind must be one of {', '.join(SECRET_KINDS)}")
+        elif not (isinstance(v.get("hosts"), list) and v["hosts"] and all(isinstance(h, str) and h.strip().lower() in hosts for h in v["hosts"])):
+            out.append(f"real_run secret_kinds {n}: hosts must be a non-empty list of the real run's own hosts")
+    return out
+
+
+def secret_kinds(rr):
+    """P282 (D799): the usable entries of a real run's secret_kinds, {name: {"kind", "hosts"}}; {} when it has none."""
+    k, files = rr.get("secret_kinds"), rr.get("secret_files") if isinstance(rr.get("secret_files"), dict) else {}
+    if not isinstance(k, dict) or secret_kind_problems(rr):
+        return {}
+    return {n: {"kind": v["kind"], "hosts": [h.strip().lower() for h in v["hosts"]]} for n, v in k.items() if n in files}
 
 
 def _self_and_parents(p):
@@ -1247,6 +1284,7 @@ def real_run_env_problems(rr, source, run_dir):
                 out.append(f"real_run {key} {n} holds a line break")
     out += [f"real_run names {n} in both settings and secret_files" for n in sorted(
         {n.upper() for n in maps.get("settings", {})} & {n.upper() for n in maps.get("secret_files", {})})]
+    out += secret_kind_problems(rr)      # P282 (D799)
     # by file identity, not by name: a case variant names the same file on a case-insensitive disk (macOS, Windows)
     locked = [os.stat(x) for x in llm.login_homes() + [_repo_root(), run_dir] if os.path.exists(x)]
     for n, f in maps.get("secret_files", {}).items():
@@ -1364,13 +1402,19 @@ def real_run(out_dir, rr, timeout, capture=None, guard=None, progress=None):    
     t0, sidecars = time.time(), []      # P96 (D571): the files a Windows launch makes beside the settings file
     # P281 (D798): a dry run in the sandbox sends every request through its own proxy, which refuses the write list's calls in any language
     # (not yet on Windows: srt-win's httpProxyPort is unchecked)
-    px = egress.start(real_hosts(rr), guard["writes"], guard["log"], os.path.dirname(out_dir), cmd) if guard and cmd and os.name != "nt" else None
+    # P282 (D799): and a run with secret_kinds, whose secrets the proxy puts in on the way out: the sandbox gets stand-ins in its temp folder
+    kinds = secret_kinds(rr) if tmp else {}
+    px = egress.start(real_hosts(rr), guard["writes"] if guard else None, guard["log"] if guard else None, os.path.dirname(out_dir), cmd,
+                      [{"name": n, "kind": k["kind"], "file": os.path.realpath(os.path.expanduser(rr["secret_files"][n])),
+                        "stand_in": os.path.join(tmp, f".secret-{n}"), "hosts": k["hosts"]} for n, k in kinds.items()]) \
+        if (guard or kinds) and cmd and os.name != "nt" else None
+    kept = set(kinds) if px and px.port else set()      # P282 (D799): the secrets that stay outside the sandbox
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump({"network": {"allowedDomains": real_hosts(rr), "deniedDomains": [],      # P46 (D452): the plan's hosts
                                    **({"httpProxyPort": px.port} if px and px.port else {})},      # P281 (D798)
                        "filesystem": {"denyRead": ["~"], "allowRead": [out_dir, folder] + reads
-                                      + list((rr.get("secret_files") or {}).values())      # P41 (D446): the secret files' paths
+                                      + [f for n, f in (rr.get("secret_files") or {}).items() if n not in kept]      # P41 (D446): the secret files' paths; P282 (D799): but the kept ones
                                       + ([guard["dir"], guard["writes"]] if guard else [])      # P80 (D502): the guard and its list
                                       + ([tmp] if tmp else [])      # P192 (D676): its own temp folder
                                       + ([px.ca] if px and px.ca else []),      # P281 (D798): the run's certificate, never its key
@@ -1382,7 +1426,7 @@ def real_run(out_dir, rr, timeout, capture=None, guard=None, progress=None):    
         if guard:      # P80 (D502): the guard loads before the program and refuses every write call of the list
             extra = {**extra, "PYTHONPATH": guard["dir"], "SUTRA_DRY_RUN_WRITES": guard["writes"], "SUTRA_DRY_RUN_BLOCKED": guard["log"]}
         if px and px.env:      # P281 (D798): the program trusts its run's proxy
-            extra = {**extra, **px.env}
+            extra = {**extra, **px.env, **{n: os.path.join(tmp, f".secret-{n}") for n in kept}}      # P282 (D799): a kept secret's name gives its stand-in
         if built_module(rr["command"], out_dir):      # P266 (D777): after the guard's folder, which must load first
             extra = {**extra, "PYTHONPATH": os.pathsep.join(x for x in (extra.get("PYTHONPATH"), out_dir) if x)}
         if cmd:      # P96 (D571): llm's launch: under srt the names reach the script, never srt (`env NAME=value` in the -c string, on Windows a sidecar)
@@ -1402,7 +1446,7 @@ def real_run(out_dir, rr, timeout, capture=None, guard=None, progress=None):    
         last = next((x.strip() for x in reversed(out.splitlines()) if x.strip()), "no output")
         where = f"in the sandbox, writing only {folder}" if cmd else "without a sandbox"
         if px and px.why:      # P281 (D798): said, and the dry run goes on with the guard and the host list
-            where += f"; {px.why[:200]}"
+            where += f"; {px.why[:200]}" + ("; so its secret files were in the sandbox" if kinds else "")      # P282 (D799)
         if p.returncode and (w := built_folder_write(out, out_dir)):      # P92 (D561): said, never cut off
             last = f"could not write {w}: the folder it was built in is read-only when it runs; write under its working directory"
         return {"ran": True, "exit": p.returncode, "output": out, "stdout": j2_runenv.tail(p.stdout),      # P42 (D447): the end

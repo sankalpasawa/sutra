@@ -17652,6 +17652,93 @@ from . import runenv as j2_runenv'''),
 )
 # END P281_EDITS
 
+# BEGIN P282_EDITS
+P282_EDITS = (      # D799: a real run's secrets stay outside the sandbox; its proxy puts them in on the way out
+    Over('P282', 'j2.py', r'''                     'one. Leave both out when the script needs nothing.')      # D452: no placeholder sentence''',
+         r'''                     'one. Leave both out when the script needs nothing.'
+                     ' A secret file the real_run also names in "secret_kinds": {"NAME": {"kind": "token" or '
+                     '"google_service_account", "hosts": ["the real run hosts it is sent to"]}} never enters the sandbox where '
+                     'the sandbox can keep it out: the script reads a stand-in at NAME instead (a token file holding a stand-in value, '
+                     'or the service-account key file with a private key of its own), and the real run\'s proxy puts the real '
+                     'secret in only on requests to those hosts (a token only in a request header, such as "Authorization: Bearer '
+                     '<token>"; a service account\'s signed token wherever it is sent). Give a secret its kind when it is one of these.')      # D452: no placeholder sentence; P282 (D799)'''),
+    Over('P282', 'j2.py', r'''           "secret_files": {n: os.path.realpath(os.path.expanduser(p)) for n, p in (rr.get("secret_files") or {}).items()}}''',
+         r'''           "secret_files": {n: os.path.realpath(os.path.expanduser(p)) for n, p in (rr.get("secret_files") or {}).items()},
+           "secret_kinds": secret_kinds(rr)}      # P282 (D799)'''),
+    Over('P282', 'j2.py', r'''        {n.upper() for n in maps.get("settings", {})} & {n.upper() for n in maps.get("secret_files", {})})]''',
+         r'''        {n.upper() for n in maps.get("settings", {})} & {n.upper() for n in maps.get("secret_files", {})})]
+    out += secret_kind_problems(rr)      # P282 (D799)'''),
+    Over('P282', 'j2.py', r'''def _self_and_parents(p):''',
+         r'''SECRET_KINDS = ("token", "google_service_account")      # P282 (D799): what the real run's proxy can put in on the way out
+
+
+def secret_kind_problems(rr):
+    """P282 (D799): why a real run's secret_kinds is not usable ([] when usable or absent): an object naming its own secret_files, each
+    {"kind": one of SECRET_KINDS, "hosts": a non-empty list of the real run's own hosts}."""
+    k = rr.get("secret_kinds")
+    if k is None:
+        return []
+    if not isinstance(k, dict):
+        return ['real_run secret_kinds must be an object, {"NAME": {"kind": "token", "hosts": ["host"]}}']
+    out, files, hosts = [], rr.get("secret_files") if isinstance(rr.get("secret_files"), dict) else {}, set(real_hosts(rr))
+    for n, v in k.items():
+        if n not in files:
+            out.append(f"real_run secret_kinds names {n}, which is not one of its secret_files")
+        elif not isinstance(v, dict) or v.get("kind") not in SECRET_KINDS:
+            out.append(f"real_run secret_kinds {n}: kind must be one of {', '.join(SECRET_KINDS)}")
+        elif not (isinstance(v.get("hosts"), list) and v["hosts"] and all(isinstance(h, str) and h.strip().lower() in hosts for h in v["hosts"])):
+            out.append(f"real_run secret_kinds {n}: hosts must be a non-empty list of the real run's own hosts")
+    return out
+
+
+def secret_kinds(rr):
+    """P282 (D799): the usable entries of a real run's secret_kinds, {name: {"kind", "hosts"}}; {} when it has none."""
+    k, files = rr.get("secret_kinds"), rr.get("secret_files") if isinstance(rr.get("secret_files"), dict) else {}
+    if not isinstance(k, dict) or secret_kind_problems(rr):
+        return {}
+    return {n: {"kind": v["kind"], "hosts": [h.strip().lower() for h in v["hosts"]]} for n, v in k.items() if n in files}
+
+
+def _self_and_parents(p):'''),
+    Over('P282', 'j2.py', r'''    t0, sidecars = time.time(), []      # P96 (D571): the files a Windows launch makes beside the settings file
+    # P281 (D798): a dry run in the sandbox sends every request through its own proxy, which refuses the write list's calls in any language
+    # (not yet on Windows: srt-win's httpProxyPort is unchecked)
+    px = egress.start(real_hosts(rr), guard["writes"], guard["log"], os.path.dirname(out_dir), cmd) if guard and cmd and os.name != "nt" else None
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump({"network": {"allowedDomains": real_hosts(rr), "deniedDomains": [],      # P46 (D452): the plan's hosts
+                                   **({"httpProxyPort": px.port} if px and px.port else {})},      # P281 (D798)''',
+         r'''    t0, sidecars = time.time(), []      # P96 (D571): the files a Windows launch makes beside the settings file
+    # P281 (D798): a dry run in the sandbox sends every request through its own proxy, which refuses the write list's calls in any language
+    # (not yet on Windows: srt-win's httpProxyPort is unchecked)
+    # P282 (D799): and a run with secret_kinds, whose secrets the proxy puts in on the way out: the sandbox gets stand-ins in its temp folder
+    kinds = secret_kinds(rr) if tmp else {}
+    px = egress.start(real_hosts(rr), guard["writes"] if guard else None, guard["log"] if guard else None, os.path.dirname(out_dir), cmd,
+                      [{"name": n, "kind": k["kind"], "file": os.path.realpath(os.path.expanduser(rr["secret_files"][n])),
+                        "stand_in": os.path.join(tmp, f".secret-{n}"), "hosts": k["hosts"]} for n, k in kinds.items()]) \
+        if (guard or kinds) and cmd and os.name != "nt" else None
+    kept = set(kinds) if px and px.port else set()      # P282 (D799): the secrets that stay outside the sandbox
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump({"network": {"allowedDomains": real_hosts(rr), "deniedDomains": [],      # P46 (D452): the plan's hosts
+                                   **({"httpProxyPort": px.port} if px and px.port else {})},      # P281 (D798)''', supersedes=('P281',)),
+    Over('P282', 'j2.py', r'''                                      + list((rr.get("secret_files") or {}).values())      # P41 (D446): the secret files' paths''',
+         r'''                                      + [f for n, f in (rr.get("secret_files") or {}).items() if n not in kept]      # P41 (D446): the secret files' paths; P282 (D799): but the kept ones'''),
+    Over('P282', 'j2.py', r'''        if px and px.env:      # P281 (D798): the program trusts its run's proxy
+            extra = {**extra, **px.env}
+        if built_module(rr["command"], out_dir):      # P266 (D777): after the guard's folder, which must load first''',
+         r'''        if px and px.env:      # P281 (D798): the program trusts its run's proxy
+            extra = {**extra, **px.env, **{n: os.path.join(tmp, f".secret-{n}") for n in kept}}      # P282 (D799): a kept secret's name gives its stand-in
+        if built_module(rr["command"], out_dir):      # P266 (D777): after the guard's folder, which must load first''', supersedes=('P281',)),
+    Over('P282', 'j2.py', r'''        where = f"in the sandbox, writing only {folder}" if cmd else "without a sandbox"
+        if px and px.why:      # P281 (D798): said, and the dry run goes on with the guard and the host list
+            where += f"; {px.why[:200]}"''',
+         r'''        where = f"in the sandbox, writing only {folder}" if cmd else "without a sandbox"
+        if px and px.why:      # P281 (D798): said, and the dry run goes on with the guard and the host list
+            where += f"; {px.why[:200]}" + ("; so its secret files were in the sandbox" if kinds else "")      # P282 (D799)''', supersedes=('P281',)),
+)
+# END P282_EDITS
+
 TEMPLATE_EDITS = (      # D628: Adaptation writes a template for every workflow; code lints it and the judge asks TP1 and TP2 (P152)
     Over("P152", "j2_realization.py", r'''from . import j2_types
 from . import llm
@@ -18377,7 +18464,7 @@ P196_EDITS = (      # D683: "opened this run" cannot run when the builders were 
 # END P196_EDITS
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS + P238_EDITS + P239_EDITS + P240_EDITS + P241_EDITS + P242_EDITS + P243_EDITS + P244_EDITS + P245_EDITS + P246_EDITS + P247_EDITS + P248_EDITS + P249_EDITS + P250_EDITS + P251_EDITS + P252_EDITS + P253_EDITS + P254_EDITS + P255_EDITS + P256_EDITS + P257_EDITS + P258_EDITS + P259_EDITS + P260_EDITS + P261_EDITS + P262_EDITS + P263_EDITS + P264_EDITS + P265_EDITS + P266_EDITS + P267_EDITS + P268_EDITS + P269_EDITS + P270_EDITS + P271_EDITS + P272_EDITS + P273_EDITS + P281_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS + P238_EDITS + P239_EDITS + P240_EDITS + P241_EDITS + P242_EDITS + P243_EDITS + P244_EDITS + P245_EDITS + P246_EDITS + P247_EDITS + P248_EDITS + P249_EDITS + P250_EDITS + P251_EDITS + P252_EDITS + P253_EDITS + P254_EDITS + P255_EDITS + P256_EDITS + P257_EDITS + P258_EDITS + P259_EDITS + P260_EDITS + P261_EDITS + P262_EDITS + P263_EDITS + P264_EDITS + P265_EDITS + P266_EDITS + P267_EDITS + P268_EDITS + P269_EDITS + P270_EDITS + P271_EDITS + P272_EDITS + P273_EDITS + P281_EDITS + P282_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
     "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",
@@ -18423,6 +18510,7 @@ PATCH_NOTES = {
     "P161": "(D640) a real run's `folder` may be the team's working folder (J2_WORK_FOLDER) or a new folder inside it: `real_run_problems` no longer refuses it as not an existing folder, `make_work_folder` makes it, empty, before the real run and the dry run, the planner's rules name the folder (`work_folder_rule`), and a refusal names it too (`work_folder_hint`)",
     "P160": "(D637) `sandbox_settings`, the sandbox of a test rerun, sets `network.allowLocalBinding: true`: a test may open a server on this computer (a stand-in for the service the built client calls, on 127.0.0.1). `allowedDomains` stays empty, so the network beyond this computer stays closed",
     "P281": "(D798) A real-data dry run was guarded only inside Python (http.client): another language, httpx, aiohttp or a raw socket went past it. A dry run in the sandbox now sends every request through its own proxy (engine/egress.py: mitmproxy, installed once into its own environment, with a certificate authority made for the run), which refuses a host the plan does not name and every call of the write list, and logs it where the guard does. Not yet on Windows.",
+    "P282": "(D799) A real run's key files were readable inside its sandbox, so a program (or a prompt-injected one) could read and send them. A plan may now give a secret file its kind (secret_kinds: token or google_service_account, with the hosts it is for); where the run's own proxy starts, the sandbox gets a stand-in instead (a placeholder token, or the key file with a key of its own) and the proxy puts the real secret in on the way out, only to those hosts.",
     "P273": "(D785; prompt-changing per D249 only for the template generator, which no golden asks) `_prompt`: for the goal generic the generator is told the settings file's `goal.generator` (build the template from THE NEED's goal: a field or object per part the output holds, its rules, no page fields unless the goal is a page); for every generic the allowed types say an object's field may itself be list[<Object>] (categories that each hold products). The offline mock (`specialise` through `goal_fields`) gives a goal template one required string per output the work atom expects, described in its own words.",
     "P272": "(D784; prompt-changing per D249 only for the template generator, which no golden asks: its routing rules gain one sentence) `templates/library-settings.json` routing gains `coverage_min_facts` (3) and the rule sentence; `too_few_facts(need)`: with fewer facts, `route` skips rule b (reuse at full coverage), suggests create, records `too_few_facts: {facts, least}`, and `_accept` refuses a reuse or extend reply with the reason. The same need (rule a, same fingerprint) is still reused. The recorded run templ-check-1 j2-20261214-060307-5a57: W-9 reused another business's template at coverage 1.0 from 1 fact.",
     "P271": "(D783; prompt-changing per D249 only for the template generator's reply schema, which no golden records: the mock generator is not asked) The generator's reply schema gains `anchor_path` and `html_path` for a rule; `_norm_rule(r, gen)` gives an anchor_in_html rule sent as one `path` list its two paths in order, and takes any key a rule type needs that the reply left out from the generic's rule of the same type (the recorded run templ-check-1 j2-20261214-060307-5a57: W-3 to W-7 refused twice by rule 3). `applicable_rules`: a rule of a type the settings file lists under `generic_only_rules` (the page-HTML checks) is kept only when the generic it extends has one of that type, else skipped and said in the decision's reason, never refused.",

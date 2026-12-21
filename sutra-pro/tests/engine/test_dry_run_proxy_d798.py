@@ -25,7 +25,7 @@ def _dry_run(j2ft, tmp_path, monkeypatch, proxy):
     monkeypatch.setenv("J2_SANDBOX", "1")
     monkeypatch.setenv("J2_SANDBOX_CMD", shlex.join([sys.executable, "-c", "pass"]))
     monkeypatch.setattr(j2ft.llm, "sandbox_launch", capture)
-    monkeypatch.setattr(j2ft.egress, "start", lambda hosts, writes, log, scratch, sandbox=None: seen.update(hosts=hosts) or proxy)
+    monkeypatch.setattr(j2ft.egress, "start", lambda hosts, writes, log, scratch, sandbox=None, secrets=(): seen.update(hosts=hosts) or proxy)
     out, folder = tmp_path / "out", tmp_path / "folder"
     out.mkdir()
     folder.mkdir()
