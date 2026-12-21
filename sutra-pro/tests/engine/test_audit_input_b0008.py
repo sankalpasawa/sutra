@@ -32,7 +32,6 @@ def test_b0008_p104_a_folder_charter_keeps_an_item_that_names_javascript_errors(
     goal = charter(run, monkeypatch, ITEMS, [RUN_TEST, RUN_TEST])
     assert goal["done_when"] == ITEMS
     assert goal["item_checks"] == {REVIEW: RUN_TEST, SECOND: RUN_TEST}
-    assert j2ft.GATE_TEXT not in goal["done_when"] and j2ft.GATE_TEXT not in goal["item_checks"]
     assert all(c["type"] != "render-check" for c in goal["item_checks"].values())
 
 
@@ -46,7 +45,7 @@ def test_b0008_p104_a_document_charter_keeps_an_item_that_names_js_errors(j2ft, 
     heading = {"type": "heading-present", "target": "Overview", "expect": True}
     goal = charter(run, monkeypatch, [item, "The report has an overview."], [heading, heading])
     assert goal["done_when"] == [item, "The report has an overview."]
-    assert goal["item_checks"][item] == heading and j2ft.GATE_TEXT not in goal["item_checks"]
+    assert goal["item_checks"][item] == heading      # D785: no page gate item is ever added
 
 
 # D780: test_b0008_p104_a_page_charter_still_turns_that_item_into_the_gate retired: there is no page gate (D780)

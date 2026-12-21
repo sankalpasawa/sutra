@@ -513,9 +513,8 @@ def test_the_audit_notes_j2_writes_are_what_the_audit_checks_read(run):
     results, _ = r._audit_findings([{"id": "F-1", "item": 1, "criterion": "Menu is shown", "verdict": "PASS", "evidence": ""}], r.goal["done_when"])
     assert results[0]["note"].startswith(registry_module.NO_EVIDENCE_NOTE) and results[0]["verdict"] == "BLOCKED_BY_EVIDENCE"
     assert results[1]["note"] == registry_module.NO_FINDING_NOTE and results[1]["item"] == 2
-    rubric = r._audit_rubric([{"id": "R-2", "verdict": "PASS", "evidence": "fine"}], {"R-2": ["contrast is low"]})
-    row = next(x for x in rubric if x["id"] == "R-2")
-    assert row["verdict"] == "NEEDS_REVISION" and row["note"].startswith(registry_module.MEASURED_NOTE)
+    rubric = r._audit_rubric([{"id": "A-1", "verdict": "PASS", "evidence": "fine"}], (("A-1", "does its job"), ("D-2", "specific")))
+    assert [(x["id"], x["verdict"]) for x in rubric] == [("A-1", "PASS"), ("D-2", "BLOCKED_BY_EVIDENCE")]      # D785: no page measurement overrides a verdict
 
 
 def test_the_over_budget_and_envelope_lines_are_in_j2s_posts(j2):

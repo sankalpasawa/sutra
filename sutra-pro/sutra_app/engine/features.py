@@ -46,7 +46,7 @@ FEATURES: tuple[Feature, ...] = (
     Feature("J2.f", "step", "J2.f Coordination schedules, builders run", ("j2.py", "agents/j2/coordination.md"),
             _s("j2.py", "_turn_coordination", "_priority_envelope", "_turn_workflow_agent")),
     Feature("J2.g", "step", "J2.g Audit checks", ("j2.py", "agents/j2/audit.md"),
-            _s("j2.py", "_turn_audit", "_audit_site", "_audit_doc")),
+            _s("j2.py", "_turn_audit", "_audit_doc")),
     Feature("J2.h", "step", "J2.h Identity: workable?", ("j2.py",),
             _s("j2.py", "_identity_audit", "workable", "_identity_limit")),
 

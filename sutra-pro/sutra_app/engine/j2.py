@@ -146,26 +146,12 @@ MEMORY_FILE = os.getenv("J2_MEMORY_FILE") or os.path.join(HERE, "memory", "lesso
 MAX_LESSONS = 5            # lessons Adaptation reads at J2.b
 PLAYBOOK_FILE = os.getenv("J2_PLAYBOOK_FILE") or os.path.join(HERE, "memory", "playbooks.jsonl")
 MAX_PLAYBOOKS = 2          # playbooks Adaptation reads at its first J2.b of a brief
-# Audit's design and usability rubric, checked on the screenshot (360px and 1280px) and code's design measurements.
-# A failing item is a normal finding: the site isn't workable until every item passes.
-RUBRIC = (("R-1", "Consistent styling: the whole page uses the same fonts, colours, button and card "
-                  "styles)"),
-          ("R-2", "Readable contrast: text is easy to read against its background (WCAG AA)"),
-          ("R-3", "Clear hierarchy: one main heading, headings in order, the most important things stand out"),
-          ("R-4", "One obvious main action: a visitor can tell at once what to do next"),
-          ("R-5", "Easy navigation: a visitor can reach every section quickly, on a phone too"),
-          ("R-6", f"Tap targets are big enough on phones (at least {j2_check.TAP_MIN}x{j2_check.TAP_MIN}px; "
-                  f"{j2_check.TAP_DENSE}x{j2_check.TAP_DENSE}px for the cells or keys of a dense grid or keypad)"),
-          ("R-7", "Images have alt text"))
-WORKABLE_OUTCOME = ("Done: the site is workable. Every done-when item passes with Audit's evidence and the render "
-                    "check is clean.")
 MAX_TURNS = int(os.getenv("J2_MAX_TURNS", "30"))       # agent turns per cycle
 CHAT_FULL_CHARS = int(os.getenv("J2_CHAT_FULL_CHARS", "60000"))   # above this, summary + recent messages
 CHAT_TAIL = 40             # messages always shown in full once the chat is summarised
 SUMMARY_REFRESH = 20       # re-summarise once this many more messages have scrolled out of the tail
 SITE_LIMIT = 150_000       # characters of the site the workflow agents and Audit see
 INPUT_LIMIT = int(os.getenv("J2_INPUT_LIMIT", "20000"))   # characters of one file or depended-on section in a builder prompt
-SITE_WARN_BYTES = 60_000   # builder.md asks for a single page under ~60 KB
 def call_delay():
     """J2_DELAY: seconds between AI calls (default 0). 2 suits free-tier rate limits (.env.example). Read per call so
     tests can switch it; mock runs never wait."""
@@ -529,8 +515,6 @@ def mock_item_kind(criterion):
 # Leaving items out for budget: the no-errors gate and the items Identity marked core at J2.a (goal["core_items"])
 # always stay in. A charter without that mark has no core items but the gate.
 NO_ERRORS_GATE = re.compile(r"\b(?:javascript|js) errors\b", re.I)    # the gate item names JavaScript errors
-GATE_TEXT = ("The page has no JavaScript errors, no horizontal overflow at 360px and 1280px, and every in-page link "
-             "points to an existing section.")     # fixed by code at J2.a: Identity never adds features to it
 
 
 def must_keep(criterion, goal):
@@ -3686,8 +3670,6 @@ def doc_atom_for(secs, ids_in):
                 "how": {"kind": "AI", "agent": "Builder", "steps": f"Write the \"## {sec}\" section in markdown"},
                 "expected_output": exp, "verification": checks}
     return make
-
-
 
 
 # ---- what the department builds: one registry entry per output type. The flow, agents, budget, rulings, receipts
@@ -14572,7 +14554,7 @@ class J2Run:
                   workflow=fn, human_output=human, version=len(self.sites), section=sid, workflow_cost=w["cost"],
                   **({"board_read": board_read} if board_read else {}))
         self._built_note(w)      # P117 (D598): after the builder's own line
-        # P231 (D734): no fixed ~60 KB single-page warning; what Audit can read is SITE_LIMIT's warning (_audit_site)
+        # P231 (D734): no fixed ~60 KB single-page warning; what Audit can read is SITE_LIMIT's warning
         if failed:
             bad = sorted({r["atom"] for r in failed}) or [a["id"] for a in w["atoms"]]
             for a in w["atoms"]:
@@ -16905,12 +16887,8 @@ class J2Run:
         site = self.sites[-1] if self.sites else ""
         crit = (self.goal or {}).get("done_when", [])
         extra = {}
-        if self.doc or self.folder:      # a document or a folder: text checks; no browser, screenshot or design rubric
-            r, extra = self._audit_doc(site, crit)
-            mech, shot, measured = {}, None, {}
-        else:
-            r, mech, shot, measured, conds = self._audit_site(site, crit)
-            extra = {"conditions": conds}
+        r, extra = self._audit_doc(site, crit)      # D781: every output is audited from its text and code's checks; no page audit
+        mech, shot = {}, None
         results, extras = self._audit_findings(r.get("findings") or r.get("results") or [], crit)
         flipped = self._real_data_gate(results, r.get("findings") or r.get("results") or [])      # P80 (D502); P126 (D603): what it failed
         self._item_check_gate(results, site, mech)      # P30 (D433): a PASS needs its item's check to pass, run by code
@@ -16918,7 +16896,7 @@ class J2Run:
         if waiting := self.__dict__.pop("cond_not_run", None):      # P59 (D477): the folder conditions whose rerun did not run
             mech.setdefault("not_run", {}).update(waiting)
         self._flag_unpaid(results)
-        rubric = self._audit_rubric(r.get("rubric") or [], measured, self.out["rubric"])
+        rubric = self._audit_rubric(r.get("rubric") or [], self.out["rubric"])
         cut_text = [f"{x.get('id')} {n}" for x in results + extras for n in fit_text(x, Finding, "criterion", "note", "needs_requester_fact")] \
             + [f"{x.get('id')} {n}" for x in rubric for n in fit_text(x, RubricResult, "criterion", "note")] \
             + [f"assumption {k} {n}" for k, d in enumerate(extra.get("assumption_differences") or [], 1) if isinstance(d, dict)
@@ -16953,86 +16931,6 @@ class J2Run:
         failed = [f"workflow {w['id']} {w['name']} failed (envelope limits)" for w in self.workflows
                   if w["status"] == "failed" and w["cycle"] == self.cycle]
         self._handoff("identity", kind="audit", why=f"Failed workflows this cycle: {failed}" if failed else "")
-
-    def _audit_site(self, site, crit):
-        """J2.g for a website: the render check and screenshot in headless Chrome, then Audit's call.
-        Returns (reply, render check, screenshot path, measured design problems, necessary conditions)."""
-        if site and self._general():      # files beside the page (styles, scripts, images) resolve from site/
-            site = with_base(site, os.path.join(self.dir, "site"))
-        mech = j2_check.check(site) if site else {"available": False, "note": "no site built yet"}
-        if mech.get("available"):
-            mech["counts"] = [k for k in j2_check.RENDER_CHECKS if k == "no-js-errors"]      # D780: no form picks more
-        if site:
-            self.post("system", j2_check.summary(mech) + f" (site v{len(self.sites)})", mechanical=True)
-            for p in j2_check.problems(mech):
-                self.events.append({"agent": "system", "type": "mechanical", "detail": p, "msg": len(self.chat),
-                                    "cycle": self.cycle})
-        if len(site) > SITE_LIMIT:
-            self.post("system", f"Warning: site v{len(self.sites)} is {len(site):,} characters. Audit sees only the "
-                                f"first {SITE_LIMIT:,}, so findings about the end of the file may be wrong.", warning=True)
-        shot = None   # live runs: Audit looks at both widths; mock replies don't read images, so no Chrome run for them
-        if site and not llm.MOCK:
-            os.makedirs(os.path.join(self.dir, "site", "shots"), exist_ok=True)
-            shot = j2_check.screenshot(site, os.path.join(self.dir, "site", "shots", f"v{len(self.sites)}.png"))
-        tie = self.out.get("measures") or {}      # P226 (D729): a measurement counts against the rubric item the type ties it to
-        measured = {tie[k]: v for k, v in j2_check.design_problems(mech).items() if k in tie}
-        conds = self._conditions(site, mech)
-
-        def mock():
-            fs = []
-            for c in crit:
-                phone, i = "phone" in c.lower(), self._no(c)
-                ok = 'name="viewport"' in site if phone else f'data-item="{i}"' in site
-                fs.append({"id": f"F-{i}", "item": i, "criterion": c, "verdict": "PASS" if ok else "NEEDS_REVISION",
-                           "severity": "low" if ok else "high", "confidence": "high",
-                           "evidence": ("Viewport meta tag present; layout is fluid" if ok else "No viewport meta tag, so "
-                                        "phones render the page at desktop width") if phone else
-                                       ("Section present in the page" if ok else "No section for this item")})
-            n = sum(f["verdict"] == "NEEDS_REVISION" for f in fs)
-            rub = [{"id": rid, "verdict": "PASS", "evidence": "Mock: looks fine in the measurements"} for rid, _ in self.out["rubric"]]
-            # Checking a price item: Audit asks the workflow that built the products which attribute holds the
-            # price, rather than guessing from the markup (board, J2_BOARD=1).
-            changed = any(m.get("change") for m in self.chat)     # the demo's order: after the change request
-            ask = self._mock_board_ask("audit", self._board_owner_atom("product"), "the price attribute",
-                                       "Which attribute holds the price?") if changed else {}
-            return json.dumps({"say": "@Identity All criteria pass; done-when may hold." if not n else
-                               f"@Identity {n} finding needs revision.", "findings": fs, "rubric": rub,
-                               "next": "Identity", **ask})
-        r = self.call("audit", '{"say": str, "findings": [{"id": "F-1", "item": int|null (done-when item number; null '
-                      'for an extra issue), "criterion": str, "verdict": "PASS"|"PASS_WITH_WARNING"|'
-                      '"NEEDS_REVISION"|"BLOCKED_BY_EVIDENCE"|"POLICY_CONCERN", "severity": "low"|"medium"|"high"|'
-                      '"critical", "confidence": "low"|"medium"|"high", "evidence": str (one line: what you observed '
-                      'in the code or the mechanical check), "needs_requester_fact": str|null (the fact only the '
-                      'Requester knows that this item needs, e.g. "the business phone number"; also when the item rests on a '
-                      'builder\'s "Assumption:" line in the code that the brief and the Requester\'s answers do not settle: '      # P186 (D670)
-                      'say the guess and ask; null otherwise)}] '
-                      '(exactly one finding per done-when item, plus one per extra issue; a PASS needs evidence), '
-                      '"rubric": [{"id": ' + "|".join(json.dumps(i) for i, _ in self.out["rubric"]) + ', "verdict": "PASS"|"PASS_WITH_WARNING"|"NEEDS_REVISION", '
-                      '"evidence": str (one line: what you saw on the screenshot or in the measurements)}] (exactly '
-                      'one per rubric item), '
-                      + next_field(("identity",), "Identity: you file every finding to Identity, who decides J2.h") + "}",
-                      f"CRITERIA (file each finding under its item number; numbers never change, also after items are "
-                      f"dropped): {json.dumps([{'item': self._no(c), 'criterion': c} for c in crit], ensure_ascii=False)}\n"
-                      + (f"DROPPED BY THE REQUESTER (out of scope: file no finding for these): "
-                         f"{json.dumps((self.goal or {}).get('dropped_by_requester'), ensure_ascii=False)}\n"
-                         if (self.goal or {}).get("dropped_by_requester") else "")
-                      + self._real_run_note()
-                      + (f"THE PAGE'S OTHER FILES (code): it ships with {json.dumps(side[:200])}. They are in your working directory, the "
-                         "output folder: read any an item needs with Read, Glob or Grep (read only) before you judge it.\n"
-                         if (side := self._page_files()) and self._audit_tools() else "")      # P216 (D715)
-                      + f"MECHANICAL CHECK (run by code in headless Chrome; treat as evidence, and "
-                      f"use BLOCKED_BY_EVIDENCE only for what neither it nor the code can show): {json.dumps(mech)}\n"
-                      f"NECESSARY CONDITIONS (checked by code on the page; evidence; {WARN_NOTE}): {json.dumps(conds, ensure_ascii=False)}\n"
-                      f"DESIGN AND USABILITY RUBRIC (judge each item; a failing item is a normal finding): "
-                      f"{json.dumps(dict(self.out['rubric']), ensure_ascii=False)}"
-                      f"\nDESIGN MEASUREMENTS (code, both widths): {json.dumps(mech.get('design'), ensure_ascii=False)}\n"
-                      f"MEASURED PROBLEMS (code; you can't PASS these items): {json.dumps(measured, ensure_ascii=False)}\n"
-                      + ("SCREENSHOT ATTACHED: the first screen at 360px (left) and 1280px (right). Judge each rubric item "
-                         "the screen can show on what you see.\n" if shot else "No screenshot this time: judge from the code and the measurements.\n")
-                      + f"SITE v{len(self.sites)}:\n{site[:SITE_LIMIT]}", mock,
-                      max_tokens=1600, images=[shot] if shot else None,
-                      **({'tools': t} if self._page_files() and (t := self._audit_tools()) else {}))      # P216 (D715)
-        return r, mech, shot, measured, conds
 
     def _rerun_cause(self, rr, folder):
         """P59 (D477): the audit's entry, {"cause"[, "exit"]}, for a test rerun that did not run (rr: sandbox_rerun's result with
@@ -17338,9 +17236,8 @@ class J2Run:
                                 f"{RATES.get(kind, 0)}). (Audit's own note: {row.get('note') or 'none'})")
                 self._event("validator", "unpaid", f"item {row['item']} passes but no workflow covers it")
 
-    def _audit_rubric(self, rows, measured, rubric=RUBRIC):
-        """One result per rubric item. Missing, or a PASS without evidence, is BLOCKED_BY_EVIDENCE; an item code
-        measured as failing (contrast, hierarchy, tap targets, alt text) is NEEDS_REVISION whatever Audit said."""
+    def _audit_rubric(self, rows, rubric):
+        """One result per rubric item. Missing, or a PASS without evidence, is BLOCKED_BY_EVIDENCE."""
         by = {str(x.get("id")).upper(): x for x in rows if isinstance(x, dict)}
         out = []
         for rid, crit in rubric:
@@ -17350,10 +17247,6 @@ class J2Run:
                 verdict, note = "BLOCKED_BY_EVIDENCE", "Audit filed no result for this rubric item."
             elif verdict in ("PASS", "PASS_WITH_WARNING") and not note:
                 verdict, note = "BLOCKED_BY_EVIDENCE", "Marked PASS with no evidence."
-            if measured.get(rid):
-                if verdict in ("PASS", "PASS_WITH_WARNING"):
-                    self._event("audit", "invalid_move", f"{rid} passed although code measured: {measured[rid][0]}")
-                verdict, note = "NEEDS_REVISION", "Measured by code: " + "; ".join(measured[rid])
             out.append({"id": rid, "item": rid, "criterion": crit, "verdict": verdict, "note": note, "rubric": True,
                         "severity": "medium", "pass": verdict in ("PASS", "PASS_WITH_WARNING")})
         return out
