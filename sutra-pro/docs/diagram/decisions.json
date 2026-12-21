@@ -3580,5 +3580,10 @@
   "id": "D783",
   "label": "A coverage counts as a match only from a minimum number of facts (D783)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D784",
+  "label": "A goal template is built from the goal; a list may hold lists (D784)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

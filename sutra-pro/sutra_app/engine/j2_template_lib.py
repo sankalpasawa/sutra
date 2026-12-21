@@ -1368,6 +1368,9 @@ def specialise(gen, need, base=None, name=None):
             fields.append(FieldSpec(name="facts_used", type="list[string]", required=False, enum=vals,
                                     description=f"the charter facts this section is written from, copied exactly "
                                                 f"from {site}'s charter"))
+    if base is None and gen.artifact == j2_types.GOAL:      # P273 (D784): a goal template is built from the goal, one field per asked output
+        fields += goal_fields(need, {f.name for f in fields})
+        have = {f.name: f for f in fields}
     names = {o.name for o in objects}
     for f, objs in need.get("_derived") or []:
         if f.name in have:
@@ -1389,6 +1392,20 @@ def specialise(gen, need, base=None, name=None):
             + (f" plus {', '.join(added)}" if added else "") + f", from {len(facts)} charter fact(s)")
     return {"name": label[:80], "description": desc, "fields": [f.model_dump() for f in fields],
             "objects": [o.model_dump() for o in objects], "rules": own}
+
+
+def goal_fields(need, taken=()):
+    """P273 (D784): the fields a goal template's need asks for, from the work atom's expected outputs (what the goal says the output
+    holds): one required string per output, named from its first words and described in its own words. Nothing is invented: no
+    output asked, no field."""
+    out, seen = [], set(taken)
+    for text in (need.get("asks") or {}).get("expected_output") or []:
+        name = _ident(" ".join(str(text or "").split()[:4]))[:40].rstrip("_")
+        if not text or not NAME_RE.match(name) or "__" in name or name in seen or len(seen) >= MAX_FIELDS:
+            continue
+        seen.add(name)
+        out.append(FieldSpec(name=name, type="string", required=True, description=str(text)[:300]))
+    return out
 
 
 def mock_generator(need, gen, cands, hint):
@@ -1416,6 +1433,7 @@ def _prompt(need, gen, cands, hint, refused):
             + "\nTHE GENERIC TEMPLATE (keep every required field, with its type; you may narrow a string to an enum "
               "from the facts, add fields, and rewrite descriptions in this business's words): "
             + json.dumps(gen.model_dump(exclude={"sha"}), ensure_ascii=False)
+            + (f"\n{settings()['goal']['generator']}" if gen.artifact == j2_types.GOAL else "")      # P273 (D784)
             + "\nTOP CANDIDATES IN THE LIBRARY, scored by code (coverage of the need's facts and fields): "
             + json.dumps(show, ensure_ascii=False)
             + "\nTHE ROUTING RULES code holds every reply to (you decide; code only checks, and refuses with the reason):\n- "
@@ -1424,7 +1442,8 @@ def _prompt(need, gen, cands, hint, refused):
               "name@version as it is; "
               "extend = a new version of that template (template = its name@version, spec = the whole new spec); "
               "create = a new template (template null). Allowed field types: string, integer, boolean, list[string], "
-              f"list[<Object>], <Object> (objects defined in objects); at most {MAX_FIELDS} fields; rule types: "
+              "list[<Object>], <Object> (objects defined in objects; an object's field may itself be list[<Object>], a list "
+              f"inside a list, such as categories that each hold products); at most {MAX_FIELDS} fields; rule types: "
             + ", ".join(sorted(j2_rules.RULE_TYPES)) + ". Facts only: no fact that is not in the need."
             + (f"\nYOUR LAST REPLY WAS REFUSED: {refused}. Fix that." if refused else ""))
 

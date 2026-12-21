@@ -24,6 +24,7 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[2]
 NO_TEMPLATE_WHY = "test: the registry names no template for this type"
+GOAL_WHY = "test: the output type has no template of its own"
 
 
 # ---- 1. the registry decides ------------------------------------------------------------------------------------------------
@@ -137,6 +138,8 @@ def _child(work, mode):
     j2_check.find_chrome = lambda: None
     if "none" in mode:
         j2_types.template_artifact = lambda name, path=None, goal=False: (None, NO_TEMPLATE_WHY)
+    if "goal" in mode:      # P270 (D781): the output type has no template of its own, as a program or a local page type
+        j2_types.template_artifact = lambda name, path=None, goal=False: (j2_types.GOAL, GOAL_WHY) if goal else (None, NO_TEMPLATE_WHY)
     run = j2.J2Run()
     run.budget = 1400
 
@@ -224,6 +227,22 @@ def test_reply_path_type_without_template_gets_none_recorded(tmp_path):
     assert tpl["decisions"] == []
     assert tpl["no_template"] and all(r["action"] == "none" and r["reason"] == NO_TEMPLATE_WHY for r in tpl["no_template"])
     assert not any("YOUR TEMPLATE" in c["prompt"] for c in calls)
+    _library_reads(tpl)
+
+
+def test_tools_path_type_without_its_own_template_routes_a_goal_template(tmp_path):
+    """P270 (D781), P273 (D784): end to end, mock, builder tools on: every builder of an output with no template of its own gets a
+    goal template from the router, and its block opens with the goal brief, not the sentence about the html field."""
+    from sutra_app.engine import j2_template_lib
+    out, calls, tpl = _run(tmp_path, "tools", "goal")
+    builders = [c for c in calls if c["fn"].startswith("W-")]
+    assert builders and {d["workflow"] for d in tpl["decisions"]} == {c["fn"] for c in builders}
+    assert all(d["artifact"] == "goal" and d["section"] == "Work" for d in tpl["decisions"])
+    brief = j2_template_lib.settings()["goal"]["brief"]
+    for c in builders:
+        block = c["prompt"].split("\nYOUR TEMPLATE: ", 1)[1]
+        assert f"for Work. {brief} You write files, not a JSON reply.\nFIELDS" in block and "html field" not in block
+        assert "\n- purpose* (string): " in block
     _library_reads(tpl)
 
 
