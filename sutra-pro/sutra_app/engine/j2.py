@@ -763,7 +763,19 @@ def atom_missing(w):
 CHECK_TYPES = j2_types.form_check_types()          # D780: every check type code runs on the one path's folder
 DOC_CHECK_TYPES = ("facts-present", "heading-present", "section-not-empty", "ids-unique")  # the checks code runs on a markdown file's text: no browser
 PAGE_FILE = "index.html"     # D780: the HTML file a page check opens when the check names no other (and the mock plans' file)
-COUNTED = ("grep-count", "element-count", "tap-targets")     # target: a section id or class the atom says to create
+COUNTED = ("grep-count", "element-count", "tap-targets")
+# D780: what each check type reads on the one path, so what a check of it must name. "folder": the output folder as a whole; "file": one
+# file of it, named in the check's "file" (a page for the browser checks and the page tests, any text file for the others). This table and
+# the runners beside it (folder_check, run_check, doc_check, sandbox_rerun) are the only source of which checks exist.
+CHECK_READS = {"file-exists": "folder", "test-passed": "folder", "inside-folder": "folder", "facts-present": "folder",
+               "grep-count": "file", "heading-present": "file", "section-not-empty": "file", "ids-unique": "file",
+               "element-count": "file", "behavior-steps": "file", "tap-targets": "file", "named-test": "file"}
+TEXT_FILE_CHECKS = ("heading-present", "section-not-empty", "ids-unique")      # read as markdown text (doc_check)
+# HTML element names: a check may target one as it is (button, li, body); a builder is never told to create a kind of element.
+HTML_TAGS = frozenset("""a abbr address article aside audio b blockquote body br button canvas caption code dd details dialog div dl dt em
+fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hr html i iframe img input label legend li main mark menu meter nav ol
+optgroup option output p pre progress q section select small span strong summary sup sub svg table tbody td textarea tfoot th thead time
+tr u ul video""".split())     # target: a section id or class the atom says to create
 NAMED_TESTS = ("page-parses", "links-resolve", "form-has-submit")
 MAX_CHECK_ATTEMPTS = 3
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
@@ -1051,8 +1063,8 @@ def named_whole(g, source):
     """P31 (D434), amended in D448: source (squashed) names the path g whole: no path character just before it, and after
     it (a "/" allowed) the end, a space whose next word does not go on with a "/", a closing mark, or a sentence's end.
     source may be a list of texts (_fact_source(pieces=True)): then g is named whole in one of them (review R1-1)."""
-    pat = (r"(?<![\w.~/\\-])" + re.escape(squash(g).rstrip("/"))
-           + r"/?(?=$|\s(?![^\s/~]\S*/)|[,;:)'\"`]|[.?!]+(?:\s|$))")
+    pat = (r"(?<![\w.~/\\-])" + re.escape(squash(g).rstrip("/\\"))      # D780: a Windows path's backslashes too
+           + r"[/\\]?(?=$|\s(?![^\s/~]\S*[/\\])|[,;:)'\"`]|[.?!]+(?:\s|$))")
     return any(re.search(pat, s) for s in ([source] if isinstance(source, str) else source))
 
 
@@ -1921,7 +1933,7 @@ def squash(t):
     return re.sub(r"\s+", " ", str(t)).strip().lower()
 
 
-PATH_IN_TEXT = re.compile(r"(?<![\w.~/\\:-])~?/[^\s,;:)'\"`<>]+")      # P65 (D484): an absolute or ~ path, as a text writes it
+PATH_IN_TEXT = re.compile(r"(?<![\w.~/\\:-])(?:~?/|[A-Za-z]:[\\/])[^\s,;:)'\"`<>]+")      # D780: a drive-letter path too      # P65 (D484): an absolute or ~ path, as a text writes it
 
 
 def named_paths(text):
@@ -1941,8 +1953,8 @@ def real_run_named(f, source):
     rest stay refused by real_run_problems' next rule."""
     if any(named_whole(g, source) for g in {f, home_tilde(f)}) or work_folder_holds(f):      # P68 (D487): or the team's working folder
         return True
-    me = squash(os.path.expanduser(f).rstrip("/") or "/")
-    return any(squash(os.path.dirname(os.path.expanduser(p).rstrip("/"))) == me
+    me = squash(os.path.expanduser(f).rstrip("/\\") or "/")
+    return any(squash(os.path.dirname(os.path.expanduser(p).rstrip("/\\"))) == me
                for s in ([source] if isinstance(source, str) else source) for p in named_paths(s))
 
 
@@ -1966,7 +1978,7 @@ def css_problem(target, told, source, kind=None):
     own rule applies."""
     s = re.sub(r"\[[^\]]*\]|::?[\w-]+(?:\([^)]*\))?", "", str(target or "").strip())
     parts = [p for p in re.split(r"\s*[>+~]\s*|\s+", s) if p]
-    if kind not in (None, "tap-targets") or (len(parts) < 2 and len(re.findall(r"[#.]", s)) < 2):
+    if kind not in (None, "tap-targets", "element-count") or (len(parts) < 2 and len(re.findall(r"[#.]", s)) < 2):      # D780: element-count runs any selector in the browser too
         return False
     if not all(CSS_PART.match(p) for p in parts):
         return (f"targets {target!r}: only ids, classes and elements, joined by spaces or >, never a charter fact, "
@@ -2002,9 +2014,11 @@ def target_problem(target, told, source, kind=None, loose=False):
     bare charter value ("TL-K1", "+91 00000 11111") is still rejected, with facts-present named instead.
     (runs/j2-20261027-170831 lost its whole products section to this rule.) loose (J2_REALIZATION): css_problem first.
     """
-    if loose and (p := css_problem(target, told, source, kind)) is not False:
+    if (p := css_problem(target, told, source, kind)) is not False:      # D780: a compound selector, on every path
         return p
     s = str(target or "").strip()
+    if s.lower() in HTML_TAGS:      # D780: a kind of element (button, li): nothing the builder must be told to create
+        return None
     if kind == "grep-count" and LINK_TARGET.match(s) and not EMAIL.search(s):
         return None      # a link's address (wa.me, mailto:, tel:) is markup the page must contain, not prose
     m = SELECTOR.match(s)
@@ -2066,14 +2080,7 @@ def behavior_problems(steps, told, source, about, loose=False, date_control=None
             need = "wait" if p["verb"] == "expect-changed" else "click"
             if not any(q["verb"] == need for q in parsed[:i - 1]):
                 out.append(f"step {i} {p['verb']} needs a {need} step before it")
-    # A date-rule item (Identity's date_rule_items): the atom names the control that sets the date (date_control), and
-    # steps that expect a number or text set exactly that control first, never today's date. date_control None: no rule.
-    if date_control is not None and any(p["verb"] in ("expect-number", "expect-text") for p in parsed) and \
-            not (date_control and any(p["verb"] == "set" and p["sel"] == str(date_control).strip() for p in parsed)):
-        out.append("it covers a done-when item whose rule depends on a date: the atom must name the control that sets "
-                   "the date (date_control) and the steps must set exactly that control, never rely on today's date"
-                   + (f" (date_control {date_control!r} is never set)" if date_control else " (no date_control)"))
-    return out
+    return out      # D780: the date rule is check_problems', for the atom as a whole
 
 
 def fixed_step(st):
@@ -2237,7 +2244,7 @@ def repaired_checks(c, kind):
     return out if new != [c.get("target")] and all(map(target_ok, out)) else []
 
 
-def check_problems(a, source, types=CHECK_TYPES, upstream="", ranges=False, tag=False, rules=None):
+def check_problems(a, source, types=CHECK_TYPES, upstream="", ranges=False, tag=False, rules=None, folder=False):
     """J2.e's rules for one atom's checks. source: the charter and the Requester's answers, squashed. types: the
     check types the output allows (a website's, or DOC_CHECK_TYPES for a document). upstream: the how and constraints
     of the workflows this one depends on, squashed: an id one of them is told to create may be checked here too.
@@ -2290,9 +2297,7 @@ def check_problems(a, source, types=CHECK_TYPES, upstream="", ranges=False, tag=
                 out.append(f"{g}{lab} facts-present lists {bad}, not found in the charter or the Requester's answers")
         elif t == "behavior-steps":
             about = squash(json.dumps([a.get("goal"), a.get("how"), label], ensure_ascii=False))
-            out += [f"{lab} behavior {x}" for x in behavior_problems(
-                target, told, source, about, loose=ranges,
-                date_control=(a.get("date_control") or "") if rules.get("date") else None)]
+            out += [f"{lab} behavior {x}" for x in behavior_problems(target, told, source, about, loose=ranges)]
         elif t in COUNTED:
             if bad := target_problem(target, told, source, t, loose=ranges):
                 out.append(f"{g}{lab} {t} {bad}")
@@ -2302,16 +2307,31 @@ def check_problems(a, source, types=CHECK_TYPES, upstream="", ranges=False, tag=
             if nums and as_int(c.get("expect"), None) not in nums and not (
                     ranges and as_int(c.get("expect"), None) == 0 and NEGATED.search(label)):  # "no run of 10 digits": 0
                 out.append(f"{g}{lab} says {label!r} but expects {c.get('expect')!r}")
+    # D780: an item whose facts must appear exactly is proved by a check that reads them: facts-present, a named test, behavior steps, or a
+    # test the build runs (test-passed: its assertions can name them). A guess (Identity's mark): it warns on the general path.
     if rules.get("facts") and not any(
-            isinstance(c, dict) and c.get("type") in ("facts-present", "named-test", "behavior-steps") for c in checks):
+            isinstance(c, dict) and c.get("type") in ("facts-present", "named-test", "behavior-steps", "test-passed") for c in checks):
         out.append(f"{g}it covers a done-when item with facts that must appear exactly, but no check is facts-present, "
-                   "a named test or behavior steps")
-    if rules.get("date") and "behavior-steps" not in types and not (
-            str(a.get("date_case") or "").strip() and any(isinstance(c, dict) and c.get("type") in ("test-passed", "named-test")
-                                                         for c in checks)):
-        # an output with no page: its test must cover the date case (date_case names it), no selector needed
-        out.append(f"{g}it covers a done-when item whose rule depends on a date: a test check must cover the date case, "      # P189 (D673)
-                   "named in date_case")
+                   "a named test, behavior steps or a test it runs")
+    # D780: an item whose rule depends on a date is proved by a check that sets the date, never today's: behavior steps that set the
+    # control named in date_control, or a test (test-passed or a named test) whose case date_case names. Which of the two is the plan's
+    # choice; with neither type offered there is nothing to ask. Identity's date mark is a guess, so this warns on the general path.
+    if rules.get("date") and {"behavior-steps", "test-passed", "named-test"} & set(types):
+        ctl = str(a.get("date_control") or "").strip()
+        sets = bool(ctl) and any(isinstance(c, dict) and c.get("type") == "behavior-steps" and isinstance(c.get("target"), list)
+                                 and any(str(st).split()[:2] == ["set", ctl] for st in c["target"]) for c in checks)
+        tested = bool(str(a.get("date_case") or "").strip()) and any(
+            isinstance(c, dict) and c.get("type") in ("test-passed", "named-test") for c in checks)
+        if not (sets or tested):
+            out.append(f"{g}it covers a done-when item whose rule depends on a date: a check must set that date, never rely on "
+                       "today's: behavior steps that set the control named in date_control, or a test whose case date_case names")
+    if folder:      # D780: a check that reads one file of the folder names it (CHECK_READS); without it no runner can find it
+        for n, c in enumerate(checks, 1):
+            if isinstance(c, dict) and CHECK_READS.get(c.get("type")) == "file" and not (
+                    isinstance(c.get("file"), str) and c["file"].strip() and not os.path.isabs(c["file"])
+                    and ".." not in re.split(r"[/\\]", c["file"])):
+                lab = f"expected output item {c['item']}" if c.get("item") else f"check {n}"
+                out.append(f"{lab} {c.get('type')} reads one file: name it in \"file\", a path inside the folder")
     return out
 
 
@@ -2385,6 +2405,18 @@ def with_base(page, folder):
 OWN_FILES = re.compile(r"""(?:src|href)\s*=\s*["'](?!#|[a-z][a-z0-9+.-]*:|//)[^"']+""", re.I)      # P221 (D722): a page that loads its own files
 
 
+def file_check(c, folder):
+    """D780: {actual, pass, evidence} of a check that reads one file of the folder (CHECK_READS "file"), the file its "file" names: a markdown
+    check reads its text (doc_check), the others read it as the page they check (run_check). A file that is not in the folder fails."""
+    f = str(c.get("file") or "")
+    path = os.path.normpath(os.path.join(folder, f))
+    if not f or not path.startswith(os.path.normpath(folder) + os.sep) or not os.path.isfile(path):
+        return {"actual": None, "pass": False, "evidence": f"the file {c.get('file')!r} is not in the folder"}
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        text = fh.read()
+    return doc_check(c, text) if c.get("type") in TEXT_FILE_CHECKS else run_check(c, folder, text, False)
+
+
 def run_check(c, site_dir, page, doc=False):
     """{actual, pass, evidence} for one check against the built site (doc=True: page is a markdown document). Code
     only."""
@@ -2422,6 +2454,13 @@ def run_check(c, site_dir, page, doc=False):
         scan = PageScan(page)
         if t == "element-count":
             n, where = len(scan.matching(target)), ""
+            plain = bool(IDENT.match(str(target or "").strip())) and str(target).strip().lower() not in HTML_TAGS
+            if not plain:      # D780: an element name or a compound selector ("#menu li") is counted by the browser only
+                got = j2_check.rendered_count(live, str(target))
+                if got is None:
+                    return {"actual": None, "pass": None, "evidence": f"could not count {target!r}: no browser to run the selector in"}
+                return {"actual": got, "pass": got == as_int(expect, -1),
+                        "evidence": f"{got} element(s) match {target!r} in the rendered page, expected {expect}"}
             if n < as_int(expect, -1) and re.search(r"<script\b", page or "", re.I):
                 # elements the page's script builds count 0 in the static HTML: counted again once it has run
                 got = j2_check.rendered_count(live, str(target))
@@ -6913,7 +6952,8 @@ class J2Run:
     def _check_ok(self, c, k):
         """P148 (D625): a stored check this output can run: its type is one the form offers and its target can be met (the
         no-errors gate is code's own render check)."""
-        return isinstance(k, dict) and k.get("type") in self._open_check_types() and target_ok(k)
+        return isinstance(k, dict) and k.get("type") in self._open_check_types() and target_ok(k) and not (
+            self.folder and CHECK_READS.get(k.get("type")) == "file" and not str(k.get("file") or "").strip())      # D780: it names its file
 
     def _checks_missing(self):
         """P148 (D625): the done-when items with no check this output can run yet (none, or one that does not fit it)."""
@@ -11239,7 +11279,8 @@ class J2Run:
         self._fix_atoms(w, src, types, up, real)
         out = [f"work atom {n}: {x}" for n, a in enumerate(w["atoms"], 1)
                for x in expected_problems(a, types) or check_problems(cover_expected(copy.deepcopy(a)), src, types, up,
-                                                                      ranges=real, tag=True, rules=self._item_rules(w))]
+                                                                      ranges=real, tag=True, rules=self._item_rules(w),
+                                                                      folder=bool(self.folder))]
         guesses = [p for p in out if GUESS in p]
         if guesses and self._general():      # a guess warns, never rejects
             for p in guesses:
@@ -11291,6 +11332,7 @@ class J2Run:
                     f"Expected: {c.get('text') or c.get('type')}" for c in bad]
                 self._autofix(name, "unrun_check", f"work atom {n}: {len(bad)} check(s) of a type this output doesn't "
                                                    "run kept as constraints (Audit judges them)")
+            self._fix_check_files(w, a, n)      # D780
             if expected_problems(a, types):
                 continue
             probs = check_problems(cover_expected(copy.deepcopy(a)), src, types, up, ranges=real, rules=self._item_rules(w))
@@ -11301,6 +11343,25 @@ class J2Run:
                     f'Create the element(s) "{s}" this atom\'s checks use.' for s in sels]
                 self._autofix(name, "create_target", f"work atom {n}: its checks target {', '.join(sels)}, which its "
                                                      "how or constraints never mention, so a constraint now says to create it")
+
+    def _fix_check_files(self, w, a, n):
+        """D780: on a folder, a check that reads one file (CHECK_READS) and names none gets the file when the workflow's outputs hold exactly
+        one file it can read (an .html file for the browser checks and the page tests, a .md file for the markdown checks, any one file for
+        grep-count); logged (_autofix). More than one, or none: the validator names the missing "file" (check_problems)."""
+        if not self.folder:
+            return
+        outs = [str(o).replace("\\", "/") for o in (w.get("outputs") if isinstance(w.get("outputs"), list) else [])]
+        rel = self._out_rel() + "/"
+        outs = [o[len(rel):] if o.startswith(rel) else o.removeprefix("./") for o in outs]
+        pick = lambda t: [o for o in outs if (o.lower().endswith((".html", ".htm")) if t not in TEXT_FILE_CHECKS + ("grep-count",)
+                                              else o.lower().endswith(".md") if t in TEXT_FILE_CHECKS else True)]
+        for key in ("verification", "expected_output"):
+            for c in a.get(key) or []:
+                t = EXPECT_KINDS.get(c.get("kind")) if key == "expected_output" and isinstance(c, dict) else (c or {}).get("type")
+                if isinstance(c, dict) and CHECK_READS.get(t) == "file" and not str(c.get("file") or "").strip() and len(got := pick(t)) == 1:
+                    c["file"] = got[0]
+                    self._autofix(w.get("name") or "?", "check_file", f"work atom {n}: its {t} check names no file; it reads {got[0]}, "
+                                                                      "the one such file the workflow writes")
 
     def _priority_file_note(self, table):
         """J2_REALIZATION: what Priority needs to know about file workflows on the table ("" when there are none, so other
@@ -15256,8 +15317,10 @@ class J2Run:
         """P54 (D470): what target and expect mean for each check type this output offers, and its sections' id prefixes."""
         types = self._item_check_types()
         ids = {t["section"]: r["prefix"] for t in j2_types.template(self.output) for r in t.get("rules") or [] if r.get("rule") == "ids_sequential"}
+        reads = [t for t in types if CHECK_READS.get(t) == "file"] if self.folder else []
         return "".join(f"; {t}: {TARGET_NEEDS[t]}" for t in types if t in TARGET_NEEDS) + (
-            f"; the sections' id prefixes: {json.dumps(ids)}" if ids and "ids-unique" in types else "")
+            f"; the sections' id prefixes: {json.dumps(ids)}" if ids and "ids-unique" in types else "") + (
+            f"; a check of one file ({', '.join(reads)}) names it in \"file\", a path inside the folder" if reads else "")      # D780
 
     def _owned_items(self, w):
         """P30 (D433): the texts of the done-when items a workflow owns: those it covers, and the items of the findings
@@ -15400,7 +15463,8 @@ class J2Run:
                 rr = sandbox_rerun(folder, self.out["test_runner"], tg[0] if isinstance(tg, list) else tg, builder_timeout())
                 return {"pass": rr["pass"], "evidence": rr["evidence"],
                         **({"not_run": self._rerun_cause(rr, folder)} if rr["pass"] is None else {})}      # P59 (D477)
-            res = run_check(chk, folder or os.path.join(self.dir, "site"), built, self.doc)
+            res = file_check(chk, folder) if folder and CHECK_READS.get(t) == "file" else \
+                run_check(chk, folder or os.path.join(self.dir, "site"), built, self.doc)      # D780: a check of one file reads that file
             if res.get("pass") is None and t in ("tap-targets", "behavior-steps"):      # P59 (D477): a browser check that did not run
                 return {**res, "not_run": {"cause": "no_browser"}}
             return res
@@ -16504,12 +16568,8 @@ class J2Run:
         def one_check(c):
             if c.get("type") == "file-shape":      # P152 (D628): a template rule, with the pages this run fetched
                 return file_shape.run(c, self._tpl_root(w, folder), self._fetched_urls())
-            if folder and c.get("type") in ("element-count", "behavior-steps", "tap-targets"):      # P193 (D677): code's browser, on the file
-                path = os.path.normpath(os.path.join(folder, str(c.get("file") or "")))
-                if not c.get("file") or not path.startswith(os.path.normpath(folder) + os.sep) or not os.path.isfile(path):
-                    return {"actual": None, "pass": False, "evidence": f"the HTML file {c.get('file')!r} is not in the folder"}
-                with open(path, encoding="utf-8", errors="replace") as f:
-                    return run_check(c, folder, f.read(), False)
+            if folder and CHECK_READS.get(c.get("type")) == "file":      # P193 (D677), D780: a check of one file, by what it reads
+                return file_check(c, folder)
             if folder and c.get("type") in ("file-exists", "test-passed", "inside-folder"):
                 if c["type"] == "inside-folder":      # a change outside the folder stops the build before any check
                     return {"actual": True, "pass": True, "evidence": "nothing changed outside the folder"}

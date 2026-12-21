@@ -38,9 +38,13 @@ GENERIC = {
     "intake": "templates/agent/intake.md", "charter_format": "templates/agent/charter.txt",
     "conditions": "generic.json", "preview": "folder", "export": None,
     "test_runner": ["python3", "{target}"], "tests": True,
-    # every check type code has a runner for on a folder (j2.run_check, j2_check, sandbox_rerun): what may be checked is what can be run
-    "check_types": ["file-exists", "test-passed", "inside-folder", "facts-present", "element-count", "behavior-steps", "tap-targets"],
-    "advisory_checks": ["element-count", "behavior-steps", "tap-targets"],
+    # every check type code has a runner for on a folder (j2.CHECK_READS: what each reads; j2.file_check, run_check, doc_check, sandbox_rerun):
+    # what may be checked is what can be run. A check of one file names it ("file").
+    "check_types": ["file-exists", "test-passed", "inside-folder", "facts-present", "grep-count", "heading-present", "section-not-empty",
+                    "ids-unique", "named-test", "element-count", "behavior-steps", "tap-targets"],
+    # a failure of these is a warning on the result, never a gate: what they read is the plan's own guess at the file's shape
+    "advisory_checks": ["grep-count", "heading-present", "section-not-empty", "ids-unique", "element-count", "behavior-steps",
+                        "tap-targets"],
     "browser_checks": ["tap-targets", "behavior-steps"],
     "done": "Done: the {label} is workable. Every done-when item, rubric item and necessary condition passes, and every test it has "
             "passed when code reran it.",
