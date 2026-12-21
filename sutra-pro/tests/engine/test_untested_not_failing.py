@@ -304,9 +304,7 @@ def test_the_document_summary_lists_it_apart(j2ft):
 
 @pytest.mark.parametrize("case", ["item", "condition", "page"])
 def test_workable_lines_and_the_function_registry_agree(folder_run, j2ft, monkeypatch, case):
-    """AC-21: the line carries the status; the registry's copy gives the same lines."""
-    from sutra_app.engine.fnodes.registry import workable_problems
-    monkeypatch.setattr(sys.modules[j2ft.__name__.rpartition(".")[0]], "j2", j2ft)      # the registry asks the package's j2: this module's copy
+    """AC-21: the line carries the status (D785: the function registry asks j2's own workable, so there is no copy to compare)."""
     if case == "page":
         a = {"output": "website", "version": 1, "rubric": [], "conditions": [],
              "results": [{**passing_rows([TEST])[0], "verdict": "BLOCKED_BY_EVIDENCE", "pass": False}],
@@ -320,7 +318,7 @@ def test_workable_lines_and_the_function_registry_agree(folder_run, j2ft, monkey
             lines = [ITEM_LINE, f"necessary condition C2 not met: {c['text']} ({MACHINE})"]
         else:
             a, lines = audit(run, monkeypatch), [ITEM_LINE]
-    assert j2ft.workable(a) == lines and workable_problems(a) == lines
+    assert j2ft.workable(a) == lines
     assert j2ft.workable(a, machine=False) == []      # what the machine stopped is left out on request
 
 

@@ -232,6 +232,21 @@ def test_the_events_of_the_run_equal_the_golden_event_file(on):
     assert rec.encode_events(rec.normalized_events(on["events"])) == expected
 
 
+def test_the_workable_check_gives_j2s_own_verdict_on_every_audit_of_the_run(on):
+    """D785 (F01): the registry asks `j2.workable` itself: on each audit the run saved, the check at a run's end passes exactly when J2
+    finds nothing open, and the last audit of the golden run is workable."""
+    from sutra_app.engine import j2
+    from sutra_app.engine.fnodes.evidence import Evidence
+    from sutra_app.engine.fnodes.registry import REGISTRY
+    audits = [a for a in json.loads((on["run_dir"] / "audits.json").read_text(encoding="utf-8")) if a.get("kind") != "recheck"]
+    assert audits and j2.workable(audits[-1]) == []
+    turn = {"run_id": "j2-test", "dept_id": "web", "turn_no": 1, "function": "identity", "kind": "audit", "step": 8,
+            "step_label": "J2.h", "cycle": 1, "task": "test", "context": []}
+    for audit in audits:
+        ev = Evidence(turn=turn, outcome={"result": "ok", "next": None}, records={"audits.json": [audit]})
+        assert REGISTRY.run("workable", ev, ()).ok == (j2.workable(audit) == []), audit.get("version")
+
+
 def test_the_golden_atoms_file_tells_the_story_per_function():
     per = ATOMS["per_function"]
     assert set(per) == set(FUNCTIONS)
