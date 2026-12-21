@@ -142,10 +142,10 @@ def test_a_yes_sends_one_email_by_starttls_and_login_to_the_test_address(j2, mak
     run = site_with_email(make_run, "Yes")
     rec = only_record(j2, run)
     assert (rec["mode"], rec["sent"], rec["smtp_code"], rec["result"], rec["error"]) == ("live", True, 250, "sent", None), rec
-    assert rec["to_masked"] == "m***@example.invalid" and rec["to_hash"] == j2.j2_send.digest(ADDR)[:16] and rec["key"].endswith("/Email: Website done")
+    assert rec["to_masked"] == "m***@example.invalid" and rec["to_hash"] == j2.j2_send.digest(ADDR)[:16] and rec["key"].endswith("/Email: Product done")      # D780: the mock team names the deliverable "product"
     assert len(got) == 1 and got[0]["tls"], "one message, over STARTTLS"
     msg = message_from_string(got[0]["data"], policy=policy.default)
-    assert (msg["To"], msg["From"], msg["Subject"]) == (ADDR, FROM, "J2 · Brew Lab · Website done"), dict(msg)
+    assert (msg["To"], msg["From"], msg["Subject"]) == (ADDR, FROM, "J2 · Brew Lab · Product done"), dict(msg)
     assert run.outcome.startswith("Done") and len(asks(run)) == 1
     atom = next(a for a in json.loads((Path(run.dir) / "atoms.json").read_text())["atoms"] if a["id"] == rec["atom"])
     assert atom["status"] == "closed" and atom["notes"] == "Sent to your test address (m***@example.invalid)." and atom["details"]["mode"] == "live", atom

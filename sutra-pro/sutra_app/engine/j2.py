@@ -8333,7 +8333,7 @@ class J2Run:
         project = base.get("site_name") or base.get("product_name") or "Project"
         res = [r for w in self.workflows for a in w.get("atoms") or [] for r in a.get("results") or []]
         checks = (sum(1 for r in res if r.get("pass") is True), len(res))
-        art = "site/index.html"
+        art = self._milestone_file()      # D780: the deliverable's own file (it was always site/index.html, a page's)
         path = os.path.join(self.dir, art)
         text = open(path, encoding="utf-8").read() if os.path.isfile(path) else ""
         summary = re.split(r"(?<=[.!?])\s", str(base.get("statement") or ""))[0]
@@ -15051,6 +15051,26 @@ class J2Run:
                 + ("The files cut or not received are in your working directory, the output folder: read any an item needs with "
                    "Read, Glob or Grep (read only) before you judge it, and judge it from what you read. Say in read which files you "
                    "read.\n\n" if reads else rule.format("a file listed here")) + text)      # P175 (D655)
+
+    def _milestone_file(self):
+        """D780: the file a milestone email is about, relative to the run folder: a document's file; else the output folder's main
+        file, else its first text file in sorted order; else site/index.html (a page run saved before the one path)."""
+        if self.doc and self.out.get("file"):
+            return self.out["file"]
+        d, m = self._out_dir(), self._main_file()
+        rel = lambda p: os.path.relpath(p, self.dir).replace(os.sep, "/")      # noqa: E731
+        if d and m and os.path.isfile(os.path.join(d, m)):
+            return rel(os.path.join(d, m))
+        for root, dirs, files in os.walk(d) if d and os.path.isdir(d) else ():
+            dirs[:] = sorted(x for x in dirs if not x.startswith("."))
+            for f in sorted(files):
+                try:
+                    with open(os.path.join(root, f), encoding="utf-8") as fh:
+                        fh.read(1)
+                except (OSError, UnicodeDecodeError):
+                    continue
+                return rel(os.path.join(root, f))
+        return "site/index.html"
 
     def _publish_out(self, text):
         """A new version of the output: in sites, and where the rest of J2 reads it (a document's main file at its

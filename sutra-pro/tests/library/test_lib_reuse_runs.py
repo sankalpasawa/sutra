@@ -65,7 +65,11 @@ def test_strict_mode_accepts_every_file_of_the_run(runs, name):
 def test_the_flags_show_in_the_files_each_state_is_meant_to_write(runs):
     assert not (runs / "off" / "reuse.json").exists() and not (runs / "off" / "templates.json").exists()      # the library is off: no routing file
     auto = json.loads((runs / "auto" / "templates.json").read_text())
-    assert auto["auto_reuse"]["picked"] and auto["run_template"]["auto"] is True
+    # D780: the seed run templates were made from website and document runs; a run now builds the deliverable it names ("product"), so
+    # each is scored and none is taken, with the reason (a website template's page rows would not fit a folder)
+    picks = auto["auto_reuse"]
+    assert picks["picked"] is None and picks["asked_stages"] == ["product"] and picks["scores"]
+    assert all(not x["eligible"] and "is not this run's first (product)" in x["why_not"] for x in picks["scores"])
     assert not (runs / "auto" / "reuse.json").exists()
     tpl = json.loads((runs / "tpl" / "templates.json").read_text())
     assert tpl["run_template"]["selected"] == ["W-1", "W-3"] and tpl["run_template"]["id"] == "thread-boutique-website"

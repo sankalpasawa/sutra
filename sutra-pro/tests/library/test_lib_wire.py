@@ -176,7 +176,7 @@ def test_the_artifacts_the_run_listed_and_the_tree_it_served_are_accepted(runs, 
 
 
 def test_the_tree_keeps_nested_children_to_any_depth(runs):
-    tree = passes("artifacts_tree", load(runs["site"], "artifacts_tree.saved.json"))
+    tree = passes("artifacts_tree", load(runs["doc"], "artifacts_tree.saved.json"))      # D780: a host document has sections; a folder has none
     deliverable = next(g for g in tree.groups if g.id == "deliverables").items[0]
     sections = next(c for c in deliverable.children if c.name == "Sections")
     assert sections.count == len(sections.children) > 0 and sections.children[0].code.section
