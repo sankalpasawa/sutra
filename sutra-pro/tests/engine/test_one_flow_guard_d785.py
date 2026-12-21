@@ -1,0 +1,152 @@
+"""D785 (P274): the guard of the one flow. Every engine source a run reads (the Python under sutra_app/engine, the role files and data of
+agents/j2, templates/ and conditions/) is scanned, and the test fails when
+
+  (a) a prompt or post string, or a role, template or condition file, names a website, a page, a site or visitors as the thing built, or
+  (b) code branches on a form or an output name (`== "website"`, `form == "page"`, "agent" as a form, `is_page(`, `LEGACY_PAGE`,
+      `PAGE_FILE`, `rates_agent`, `templates/agent`, ...).
+
+Comments and docstrings are not read: they may explain history. A short allowlist names the few places that may still say such a word, each
+with why. A second test plants a form branch and a page word in a copy of an engine file and proves the scanner reports both."""
+import ast
+import io
+import os
+import re
+import tokenize
+
+ENGINE = os.path.normpath(os.path.join(os.path.dirname(__file__), "..", "..", "sutra_app", "engine"))
+
+# (a) words that name a page, a site or its visitors as the output. "page" alone is too common a word ("the project page", "a page of the
+# app") to ban; these are the phrases the old page flow used for what a run builds.
+OUTPUT_WORDS = re.compile(r"\b(?:web ?sites?|web ?pages?|landing pages?|home ?pages?|one-page sites?|the site|the page|site visitors?|"
+                          r"visitors?|on the page|your site|your page|site's|page's)\b", re.I)
+# (b) code that branches on a form or an output name, or a name that carries an old form
+FORM_CODE = re.compile(r"""==\s*["'](?:website|page|agent)["']|["'](?:website|page|agent)["']\s*[!=]=|"""
+                       r"""\bform\s*(?:==|!=|in)\s*[\(\["']|\bis_page\s*\(|\bLEGACY_PAGE\b|\bPAGE_FILE\b|\brates_agent\b|\brates_prd\b|"""
+                       r"""templates/agent\b|\bagent_file\b|\bsite_name\b|["']index\.html["']""")
+
+# The allowlist: (the file relative to the engine folder, as a regular expression; the rule; a regular expression the flagged text must
+# match). Keep it short; each entry says why.
+ALLOW = (
+    # history reader: runs saved before D780 called their folder form "agent"; the library's catalog still tells a program by it (views.is_program_form)
+    (r"views\.py", "b", r"form in \("),
+    # a folder run's preview shows the folder as a browser would, by its own index.html when it holds one; nothing writes or asks for it
+    (r"views\.py", "b", r"index\.html"),
+    # older charters held their name in site_name; it is read as a title only (j2_types.TITLE_KEYS and title_of, the saved charter's
+    # model, its views and the run list's output node)
+    (r"j2_types\.py|j2_agent_models\.py|j2_agent_views\.py|fnodes/output\.py", "b", r"site_name"),
+    # the read-only template library: its settings name the slot of an older charter's site_name, and its preset website template is
+    # the library's family, never a run's (j2_types.sections("website") is empty: test_one_path_d780)
+    (r"templates/library-settings\.json", "b", r"site_name"),
+    (r"templates/website/generic\.json", "a", r"website"),
+    # the host project capability keeps its own path (owner, 21 Dec): its charter names the project in site_name and its prompt tells
+    # Identity the work is not a website
+    (r"capabilities/project\.py", "b", r"site_name"),
+    (r"capabilities/project\.py", "a", r"website|visitors"),
+    # the browser runner of the HTML file checks (element-count, tap-targets, behavior-steps) opens the file in Chrome; its notes use the
+    # browser's own word for what it loaded
+    (r"j2_check\.py", "a", r"page"),
+)
+
+
+def _sources():
+    """Every engine file a run reads: Python, the role files and data, templates and conditions (not VENDORED.md, the patch history)."""
+    for root, dirs, files in os.walk(ENGINE):
+        dirs[:] = [d for d in dirs if d != "__pycache__"]
+        rel_root = os.path.relpath(root, ENGINE).replace(os.sep, "/")
+        for f in sorted(files):
+            rel = f if rel_root == "." else f"{rel_root}/{f}"
+            data_dir = rel.split("/")[0] in ("templates", "conditions") or rel.startswith("agents/j2/")
+            if f.endswith(".py") or (data_dir and f.endswith((".md", ".json"))):
+                yield rel
+
+
+def _docstring_lines(tree):
+    lines = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and node.body:
+            first = node.body[0]
+            if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant) and isinstance(first.value.value, str):
+                lines.update(range(first.lineno, first.end_lineno + 1))
+    return lines
+
+
+def scan_python(rel, text):
+    """(rel, line, rule, text) for each finding of a Python file: rule a in its string literals (not docstrings), rule b in its code with
+    the comments and docstrings taken out."""
+    out = []
+    docs = _docstring_lines(ast.parse(text))
+    code = {}
+    for tok in tokenize.generate_tokens(io.StringIO(text).readline):
+        if tok.type == tokenize.COMMENT or tok.start[0] in docs:
+            continue
+        if tok.type == tokenize.STRING:
+            for m in OUTPUT_WORDS.finditer(tok.string):
+                line = tok.start[0] + tok.string[:m.start()].count("\n")
+                out.append((rel, line, "a", m.group(0)))
+        code.setdefault(tok.start[0], []).append(tok.string)
+    for n, parts in sorted(code.items()):
+        line = " ".join(parts)
+        for m in FORM_CODE.finditer(line):
+            out.append((rel, n, "b", m.group(0)))
+    return out
+
+
+def scan_data(rel, text):
+    """(rel, line, rule, text) for a role, template or condition file: every line is read (they are prompts or the data prompts are made of)."""
+    out = []
+    for n, line in enumerate(text.splitlines(), 1):
+        out += [(rel, n, "a", m.group(0)) for m in OUTPUT_WORDS.finditer(line)]
+        out += [(rel, n, "b", m.group(0)) for m in FORM_CODE.finditer(line)]
+    return out
+
+
+def scan(rel, text):
+    return scan_python(rel, text) if rel.endswith(".py") else scan_data(rel, text)
+
+
+def allowed(finding):
+    rel, _, rule, hit = finding
+    return any(re.fullmatch(f, rel) and rule == r and re.search(p, hit) for f, r, p in ALLOW)
+
+
+def raw_findings():
+    out = []
+    for rel in _sources():
+        with open(os.path.join(ENGINE, rel), encoding="utf-8") as fh:
+            out += scan(rel, fh.read())
+    return out
+
+
+def findings():
+    return [x for x in raw_findings() if not allowed(x)]
+
+
+def test_no_engine_source_names_a_page_or_branches_on_a_form():
+    found = findings()
+    assert not found, "\n".join(f"{r}:{n} [{rule}] {hit}" for r, n, rule, hit in found)
+
+
+def test_every_allowlist_entry_is_still_needed():
+    """An entry that excuses nothing is taken out, so the allowlist only shrinks as history goes."""
+    raw = raw_findings()
+    for f, r, p in ALLOW:
+        assert any(re.fullmatch(f, rel) and rule == r and re.search(p, hit) for rel, _, rule, hit in raw), (f, r, p)
+
+
+def test_the_guard_reports_a_planted_form_branch_and_a_page_word(tmp_path):
+    """Planted case: a copy of j2_types.py with a branch on the name "website" and a prompt string naming the site is reported, on the lines
+    they were planted on; the untouched copy is not."""
+    rel = "j2_types.py"
+    with open(os.path.join(ENGINE, rel), encoding="utf-8") as fh:
+        text = fh.read()
+    clean = [x for x in scan(rel, text) if not allowed(x)]
+    planted = text + ('\n\ndef _planted(self):\n    if self.output == "website":\n'
+                      '        return "Build the site so visitors can book a table."\n')
+    copy = tmp_path / rel
+    copy.write_text(planted, encoding="utf-8")
+    got = [x for x in scan(rel, copy.read_text(encoding="utf-8")) if not allowed(x)]
+    new = [x for x in got if x not in clean]
+    first = text.count("\n") + 4
+    assert (rel, first, "b", '== "website"') in new, new
+    assert {(n, rule) for _, n, rule, _ in new} >= {(first, "b"), (first + 1, "a")}, new
+    assert not clean, clean

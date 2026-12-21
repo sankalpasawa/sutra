@@ -3570,5 +3570,10 @@
   "id": "D780",
   "label": "No type registry: every brief builds on one path (D780)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D785",
+  "label": "One flow for every brief: no page, form or rate card in the engine (D785)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

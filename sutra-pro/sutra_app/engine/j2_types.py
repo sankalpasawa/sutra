@@ -67,7 +67,7 @@ GENERIC_RUBRIC = (      # D785: the charter's own fields (statement, standards, 
 # P248 (D754): every output's rubric ends with one quality item, judged on the result in use.
 QUALITY_ID = "U-1"
 QUALITY_ITEM = ("Judged in use, not by its form: it does what the Requester's own words ask, as a careful expert would deliver it. Audit "
-                "looks at it working (opens the page, runs the program, or reads what it produced and compares a sample with its source "
+                "looks at it working (opens it in a browser, runs the program, or reads what it produced and compares a sample with its source "
                 "and with the brief's own test) and names its worst flaw; a flaw that breaks what the Requester asked for fails this item.")
 # {expected-output kind: the check type that verifies it}
 EXPECT_KINDS = {"section": "element-count", "element": "element-count", "facts": "facts-present", "file": "file-exists",

@@ -422,8 +422,7 @@ def test_the_module_imports_no_j2_module_so_importing_it_reads_no_environment():
 
 def test_the_two_form_words_and_what_is_a_document():
     from sutra_app.engine import forms
-    assert (forms.PAGE, forms.DOCUMENT) == ("page", "document")
+    assert forms.DOCUMENT == "document" and not hasattr(forms, "PAGE") and not hasattr(forms, "is_page")      # D785: no page form word is left
     assert forms.is_document({"form": "document"}) and not forms.is_document({"form": "page"}) and not forms.is_document(None) and not forms.is_document("document")
-    assert forms.is_page({"form": "page"}) and not forms.is_page({})
     assert forms.check_forms(FakeTypes()) is None      # D780: no forms to check, whatever a types module holds
     assert forms.check_forms(type("T", (), {"forms": staticmethod(lambda: {"page": {}})})) is None

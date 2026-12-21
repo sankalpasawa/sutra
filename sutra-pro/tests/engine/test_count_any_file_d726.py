@@ -18,4 +18,4 @@ def test_the_check_says_when_to_count_in_the_markup_only(tmp_path):
     assert r["pass"] is True and "in the markup" in r["evidence"], r
     r = j2.run_check({"type": "grep-count", "target": "intro", "file": "about.htm", "expect": 2}, str(tmp_path), "")
     assert r["pass"] is True, r      # no markup field: the whole file, a page too
-    assert "markup (optional): true to count only in the page's own markup" in j2.TARGET_NEEDS["grep-count"]
+    assert "markup (optional): true to count only in an HTML file's own markup" in j2.TARGET_NEEDS["grep-count"]

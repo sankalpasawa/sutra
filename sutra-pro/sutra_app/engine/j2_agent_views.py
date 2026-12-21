@@ -290,9 +290,9 @@ def _build_sections_of(d, decs, page):
             classes = sorted({c for m in _CLASS_ATTR.findall(body) for c in m.split()})
             data = {"id": sid, "anchor": ("#" + ids[0]) if ids else "", "implements": [], "html": body, "head": head,
                     "selectors_used": ["#" + i for i in ids] + ["." + c for c in classes]}
-            source = {"file": "sections.json", "built_by": "j2_agent_views.py", "from": "the page (the builder's reply was not kept)",
+            source = {"file": "sections.json", "built_by": "j2_agent_views.py", "from": "the built file (the builder's reply was not kept)",
                       "not_recorded": ["implements", "facts_used"]}
-            note = "implements, facts_used not recorded (built from the page)"
+            note = "implements, facts_used not recorded (built from the file)"
         if sid in saved:
             t, where = _template_for(d, decs, page, section, workflow=sid)
             if t is not None:
@@ -398,9 +398,9 @@ def build_audits(d, goal):
         lld = a.get("lld") if isinstance(a.get("lld"), dict) else {}
         judged = [f["criterion"] for f in findings if f["criterion"] in done_when] or [f["criterion"] for f in findings]
         goal_s = ("Check the done-when items: " + "; ".join(judged)) if judged else G.NOT_RECORDED
-        used = [k for k, on in (("the rubric", bool(rubric)), ("mechanical page checks", bool(mech.get("available"))),
+        used = [k for k, on in (("the rubric", bool(rubric)), ("mechanical checks", bool(mech.get("available"))),
                                 ("the necessary conditions", bool(conds)), ("the LLD match", bool(lld)), ("a screenshot", bool(a.get("screenshot")))) if on]
-        method = ("Judged each item against the page, using " + ", ".join(used)) if used else G.NOT_RECORDED
+        method = ("Judged each item against the deliverable, using " + ", ".join(used)) if used else G.NOT_RECORDED
         evidence = ([{"kind": "screenshot", "ref": str(a["screenshot"])}] if a.get("screenshot") else []) \
             + ([{"kind": "mechanical", "ref": "audits.json#mechanical", "note": f"{mech.get('bytes', '?')} bytes, {mech.get('forms', '?')} forms"}] if mech.get("available") else []) \
             + ([{"kind": "conditions", "ref": "conditions.json", "note": f"{sum(1 for c in conds if c['met'])} of {len(conds)} met"}] if conds else []) \

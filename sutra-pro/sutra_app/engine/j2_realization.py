@@ -1214,7 +1214,7 @@ def default_mocks(goal, documents=None):
                 p["workflows"].append(w)
             w["writes"] = lst(w.get("writes")) + [f]
         if rnd:
-            p["workflows"][1]["done_test"] = "Item 1 is on the page and its check passes"
+            p["workflows"][1]["done_test"] = "Item 1 is built and its check passes"
             p["changes"] = [{"workflow": "Build item 1", "weakest": "done_test", "remedy": "mock: named what to check",
                              "axis": "rewrite"}]
         return json.dumps(p)

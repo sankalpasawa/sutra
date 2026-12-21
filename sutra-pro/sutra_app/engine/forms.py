@@ -12,9 +12,8 @@ nothing of J2 itself). A third file form in J2 stops the engine at registration 
 """
 from collections.abc import Mapping
 
-__all__ = ["PAGE", "DOCUMENT", "FOLDER", "is_document", "is_page", "check_forms"]
+__all__ = ["DOCUMENT", "FOLDER", "is_document", "check_forms"]
 
-PAGE = "page"
 DOCUMENT = "document"
 FOLDER = "folder"          # the `output` of a form whose builder writes a folder with its tools (J2 sync 7)
 
@@ -22,10 +21,6 @@ FOLDER = "folder"          # the `output` of a form whose builder writes a folde
 def is_document(info) -> bool:
     """True when the type entry (`j2_types.info(name)`) has the document form."""
     return isinstance(info, Mapping) and info.get("form") == DOCUMENT
-
-
-def is_page(info) -> bool:
-    return isinstance(info, Mapping) and info.get("form") == PAGE
 
 
 def check_forms(j2_types) -> None:

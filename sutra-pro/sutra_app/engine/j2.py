@@ -2026,12 +2026,12 @@ TARGET_NEEDS = {
     "heading-present": "target is the heading's own text",
     "section-not-empty": "target is the heading's own text; expect is the minimum number of words (null: 1)",
     "facts-present": "target is the fact, or a list of facts, each copied exactly as the result must show it",
-    "file-exists": "target is one file's path inside the output folder, such as \"index.html\"",
+    "file-exists": "target is one file's path inside the output folder, such as \"notes/plan.md\"",
     "test-passed": "target is one test file's path inside the output folder",
     "grep-count": "target is the text to look for, such as a section id; expect is the exact count, a number of 0 or more; file "
-                  "(optional): the file to count in, a path inside the output folder, when it is not the page (code in a script file "
-                  "of its own, a guide); markup (optional): true to count only in the page's own markup, leaving out the text of its "
-                  "scripts and styles (an id or class the page shows), otherwise the whole file is counted",      # P221 (D722, R-78); P224 (D727)
+                  "(optional): the file to count in, a path inside the output folder (an HTML file, code in a script file of its own, "
+                  "a guide); markup (optional): true to count only in an HTML file's own markup, leaving out the text of its "
+                  "scripts and styles (an id or class it shows), otherwise the whole file is counted",      # P221 (D722, R-78); P224 (D727)
     "element-count": "target is one id or class; expect is the exact count, a number of 0 or more",
     "named-test": "target is one of " + ", ".join(NAMED_TESTS),
     "tap-targets": "target is one id or class; expect is the minimum size in px",
@@ -2148,7 +2148,7 @@ def check_problems(a, source, types=CHECK_TYPES, upstream="", ranges=False, tag=
         elif t == "named-test" and target not in NAMED_TESTS:
             out.append(f"{lab} names test {target!r}; allowed: {', '.join(NAMED_TESTS)}" + (
                 f" ({target!r} is a check type: use type {target!r} with a section id or class as its target)"
-                if target in types else " (to prove the page does something, use a behavior item with steps)"
+                if target in types else " (to prove an HTML file does something, use a behavior item with steps)"
                 if "behavior-steps" in types else ""))
         elif t == "facts-present":
             facts = target if isinstance(target, list) else [target]
@@ -2346,7 +2346,7 @@ def run_check(c, site_dir, page, doc=False):
                                          if r.get("dense") and lo < want else "")
             return {"actual": {k: r.get(k) for k in ("roots", "checked", "dense", "revealed", "small_count", "small")},
                     "pass": ok,
-                    "evidence": (f"nothing on the page matches {target!r}" if not r["roots"] else
+                    "evidence": (f"nothing in the HTML file matches {target!r}" if not r["roots"] else
                                  f"no buttons or links inside {target!r}" if not r["checked"] else
                                  f"{r['small_count']} of {r['checked']} tap target(s) in {target!r}{shown} under "
                                  f"{size} at 360px: {', '.join(r['small'])}" if r["small_count"] else
@@ -2356,7 +2356,7 @@ def run_check(c, site_dir, page, doc=False):
             facts = target if isinstance(target, list) else [target]
             missing = [f for f in facts if squash(f) not in text]
             return {"actual": {"missing": missing}, "pass": not missing,
-                    "evidence": f"missing from the page: {missing}" if missing else f"all {len(facts)} fact(s) on the page"}
+                    "evidence": f"missing from the build: {missing}" if missing else f"all {len(facts)} fact(s) in the build"}
         if target == "page-parses":
             body = any(x == "body" for x, _ in scan.tags)
             bad = scan.unclosed + [f"/{x}" for x in scan.stray]
@@ -2373,7 +2373,7 @@ def run_check(c, site_dir, page, doc=False):
             ok = bool(scan.forms) and all(scan.forms)
             return {"actual": scan.forms, "pass": ok,
                     "evidence": (f"{len(scan.forms)} form(s), each with a submit control" if ok else
-                                 "no form on the page" if not scan.forms else
+                                 "no form in the HTML file" if not scan.forms else
                                  f"{scan.forms.count(0)} of {len(scan.forms)} form(s) have no submit control")}
     except (OSError, ValueError) as e:
         return {"actual": None, "pass": False, "evidence": f"the check couldn't run: {e}"}
@@ -3173,7 +3173,7 @@ def brief_list(pos):
 MOCK_CORE = re.compile(r"\bprices?\b|\bhours\b|timings?|address|location|\bmaps?\b|contact|whatsapp|e-?mail|"
                        r"phone number|\bcall\b|\border", re.I)     # the mock Identity's core marks (mock only)
 MOCK_ITEMS = (("menu", "The menu with prices is shown"), ("hour", "Opening hours are listed"),
-              ("where", "The address and a map link are shown"), ("order", "Visitors can pre-order a coffee for pickup with a form"),
+              ("where", "The address and a map link are shown"), ("order", "A coffee can be pre-ordered for pickup with a form"),
               ("bean", "A section about the beans and the farms they come from"),
               ("loyalty", "A loyalty-card explainer (buy 9, get the 10th free)"),
               ("calculat", "A price calculator shows the total for the chosen items"))      # mock only: each when the brief's own words name it
@@ -3226,7 +3226,7 @@ def doc_atom_for(secs, ids_in):
 # ---- what the department builds: one registry entry per output type. The flow, agents, budget, rulings, receipts
 # and the 3-attempt rule are shared; an entry says what is built and how it is checked. A document type (sections
 # set) is markdown assembled in section order, checked by code with no browser, and exported at the end.
-DOC_NOTE = ("\nOUTPUT TYPE: {label} ({about}). Where a role file says site, website, page or HTML, read it as this output. "      # P230 (D733)
+DOC_NOTE = ("\nOUTPUT TYPE: {label} ({about}). "      # P230 (D733); D785: the role files name no site or page, so no note reads them as this output
             "There is no browser check or style guide; Audit uses this type's rubric and code checks its necessary conditions.")
 # D785: ONE plan format for every output, the folder's (a workflow writes files; its checks read them), with the output's own check
 # types and expected-output kinds. The host document adds one field, the sections a workflow writes; nothing else differs.
@@ -3535,7 +3535,7 @@ def doc_plan_data(kind):
             f"({ids.get(r['target'][5:].split('[]')[0], '')}1, ...)"
             for t in j2_types.template(kind) for r in t.get("rules") or []
             if r.get("rule") == "ref_exists" and str(r.get("target", "")).startswith("this.")]
-    return (f"\nTHE OUTPUT IS A {o['noun']} DOCUMENT ({o['file']}, markdown), not a website. ITS SECTIONS, in document "
+    return (f"\nTHE OUTPUT IS A {o['noun']} DOCUMENT ({o['file']}, markdown). ITS SECTIONS, in document "
             f"order (template library, templates/{kind}/generic.json): {json.dumps(data, ensure_ascii=False)}"
             "\nPLAN THE WORKFLOWS as you judge best; one workflow may write several sections. Each workflow names the "
             "section(s) it writes in \"sections\", using only the names above, and every section is written by exactly "
@@ -6065,8 +6065,8 @@ class J2Run:
         """A stage in words (stage_words)."""
         return self.stage_words()[k]
 
-    def _page_ready(self):
-        """The done message of a single output: its type's form's own ("Your website is ready.")."""
+    def _ready_line(self):
+        """The done message of a single output: its own ("Your <label> is ready.")."""
         return j2_types.info(self.output)["ready"]
 
     def _ready_or_open(self):
@@ -6079,7 +6079,7 @@ class J2Run:
 
     def _ready_text(self):
         """The done message of the run's output: the host document's, else the deliverable's own ("Your photo renamer is ready.")."""
-        return "Your document is ready." if self.doc else self._page_ready()
+        return "Your document is ready." if self.doc else self._ready_line()
 
     def _advance(self, i):
         """Start stage i (a send deed: the one stage with no agents, code does it all in _deed_stage), unless the credits left
@@ -6299,7 +6299,7 @@ class J2Run:
 
     def _stages_finished(self):
         """The last stage left is done (the sends after it were left out): the same closing as a normal Done."""
-        self.post("identity", self._page_ready() + "".join(f" {x}." for x in self._parked_lines()),
+        self.post("identity", self._ready_line() + "".join(f" {x}." for x in self._parked_lines()),
                   done=True, to_user=True, next="user")      # P52 (D468)
         self.outcome = self._chain_done(self.out["done"])
         self.turn = None      # review R5-1: a stage's blocked item is named
@@ -8531,8 +8531,8 @@ class J2Run:
                                                    "asked for is in it.", "to_agents": "", "clause": "done_when",
                                    "done": True, "next": "Requester"})
             if not fails:
-                return json.dumps({"to_requester": f"@Requester {self._page_ready()} Everything you asked for is on "
-                                                   "the page, and it works on phones and computers.",
+                return json.dumps({"to_requester": f"@Requester {self._ready_line()} Everything you asked for is "
+                                                   "in it.",
                                    "to_agents": "", "clause": "done_when", "done": True, "next": "Requester"})
             return json.dumps({"to_requester": "", "to_agents": "@Adaptation Not workable yet; the failing findings "
                                                                 "need rework.",
@@ -8557,7 +8557,7 @@ class J2Run:
                       "choice), fact when it asks for something only they know or that happened (only they, or code "
                       "from its records, can answer it); and item: the done-when item number it is about, or null. "
                       + DECIDE_RULE, mock,
-                      defaults=(self._page_ready(), "") if not fails else
+                      defaults=(self._ready_line(), "") if not fails else
                       (f"We're still working on the {self._noun()}.", "Not workable yet: rework the failing findings."))
         if not fails and r.get("done"):
             return self._goal_done(r)
@@ -8566,7 +8566,7 @@ class J2Run:
             # sent the accepted board size and N6 back to Adaptation for another fix round
             self.post("system", f"The {self._noun()} is workable. What is still open is what the Requester accepted as it is, so "
                                 "no fix round is started.")
-            return self._goal_done({"to_requester": r.get("to_requester") or self._page_ready()})
+            return self._goal_done({"to_requester": r.get("to_requester") or self._ready_line()})
         if fails and r.get("needs_decision"):
             return self._identity_limit({"reason": f"Identity: the {self._noun()} can't be finished as asked without your "      # P166 (D645)
                                                    "decision.", "budget_needed": as_int(r.get("budget_needed")) or None})
@@ -13572,7 +13572,7 @@ class J2Run:
                 fixed = {(r["type"], str(r["target"])): r["actual"] for r in bad}
                 ver = [{**c, "expect": fixed[k], "text": re.sub(r"\d+", str(fixed[k]), c.get("text") or "")}
                        if (k := (c.get("type"), str(c.get("target")))) in fixed else c for c in a0["verification"]]
-                return json.dumps({"say": f"@Coordination The check is wrong, not the build: the page has "
+                return json.dumps({"say": f"@Coordination The check is wrong, not the build: the build has "
                                           f"{bad[0]['actual']} and that is what the goal needs. Check corrected.",
                                    "verdict": "CHECK_WRONG", "atom": a0["id"], "verification": ver})
             return json.dumps({"say": "@Coordination The build is wrong: the section misses what the check asks for.",
