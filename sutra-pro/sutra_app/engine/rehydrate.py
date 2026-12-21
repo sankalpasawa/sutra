@@ -6,7 +6,7 @@ fresh `J2Run`, so the team keeps its charter, workflows, findings and files and 
 Otherwise it raises `RehydrateRefused(reason)` and the host starts a fresh run with the old files under `upstream/<old run id>/`
 (a refusal is not an error). Nothing is written until the source has been read and checked, and a copy that fails half-way is undone.
 
-Allowed (all of them, or the run is refused): the source `summary.json` says `done` or `done_with_open_items`; its `chat.jsonl`
+Allowed (all of them, or the run is refused): the source `summary.json` says it ended (`done`, `done_with_open_items`, `stopped` or `crashed`: D787); its `chat.jsonl`
 header says a page, or an output that never builds stages (project work, an app's folder); the run ran as one product (below);
 `goal.json` and `workflows.json` exist and can be read. Realization on or off is NOT a condition: the pause once seen with realization on was
 J2's mock reply without `estimated_resources` (the validator found every workflow free and refused it), not a defect here.
@@ -65,7 +65,6 @@ RESTORED_TYPE = ("output", "out", "doc")              # a single page stage when
 # D731 (P228): restoring the type also sets its atom rules, which carry its own plan_rules (website's)
 RESTORED_TYPE += ("ATOM_RULES",)
 SITE_VERSION = re.compile(r"v(\d+)\.(?:html|md)")
-ENDED = END_STATUSES[:2]                # `done`, `done_with_open_items`: a run that finished its work (the statuses are events.py's)
 
 CONTINUING = ("Continuing from run {run_id}: the team keeps its charter, workflows, findings and site and treats your "
               "message as a change request.")
@@ -222,17 +221,17 @@ def _plain_name(value) -> bool:
     return isinstance(value, str) and bool(value) and value == os.path.basename(value) and value not in (".", "..")
 
 
-def check_source(src_dir, *, resume=False) -> dict:
+def check_source(src_dir) -> dict:
     """Read and check the earlier run's folder. Returns the records `rehydrate` needs; raises `RehydrateRefused` otherwise.
-    Writes nothing. `resume` (D694, the owner's Continue on a stopped step): a run that stopped or crashed is continued too."""
+    Writes nothing. A run that stopped or crashed is continued like one that finished (D787: the owner's Continue and a
+    follow-up message alike), as long as it has a charter and its work."""
     src = Path(src_dir)
     if not src.is_dir() or src.is_symlink():
         raise RehydrateRefused("the earlier run's folder is not there")
     summary = _json(src, "summary.json", "the earlier run left no summary, so it never finished", dict)
     status = summary.get("status")
-    if status not in ENDED and not (resume and status in ("stopped", "crashed")):
-        raise RehydrateRefused({"stopped": "the earlier run was stopped before it finished",
-                                "crashed": "the earlier run crashed"}.get(status, f"the earlier run did not finish ({status or 'no status'})"))
+    if status not in END_STATUSES:
+        raise RehydrateRefused(f"the earlier run did not finish ({status or 'no status'})")
     chat = _jsonl(src, "chat.jsonl")
     if not chat or not chat[0].get("meta"):
         raise RehydrateRefused("the earlier run's chat.jsonl has no header")
@@ -317,13 +316,13 @@ def folder_version(run, summary=None) -> None:
         run.sites = [text] * count
 
 
-def rehydrate(run, src_dir, *, resume=False) -> dict:
+def rehydrate(run, src_dir) -> dict:
     """Continue the finished run in `src_dir` inside `run`, a fresh `J2Run` whose folder is the new run's. See the module
     docstring. Returns {"source", "files", "messages", "workflows", "sites", "realization"}; raises `RehydrateRefused`
     (nothing changed) when the earlier run cannot be continued, and ValueError when `run` has already started."""
     if run.chat or run.status != "idle" or run.goal or os.path.exists(os.path.join(run.dir, "chat.jsonl")):
         raise ValueError("rehydrate continues a run that has not started: this one already holds a chat")
-    rec = check_source(src_dir, resume=resume)
+    rec = check_source(src_dir)
     src, summary = Path(src_dir), rec["summary"]
     _copy(src, Path(run.dir), rec["files"])
     budget = summary.get("budget") if isinstance(summary.get("budget"), dict) else {}

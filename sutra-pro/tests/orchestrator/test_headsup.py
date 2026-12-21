@@ -40,8 +40,8 @@ def test_a_crash_of_two_hours_ago_is_a_problem_with_try_again_and_one_of_25_hour
     recent = put(world, 1, "web", "crashed", ended=NOW - 2 * HOUR, outcome="The team stopped unexpectedly.", title="Landing page")
     put(world, 2, "sales", "crashed", ended=NOW - 25 * HOUR)
     [item] = HeadsUp(db).items(NOW)
-    assert (item.kind, item.tone, item.task_id, item.retry, item.since_s) == ("problem", "err", recent, True, 2 * HOUR)
-    assert item.text == 'Web ran into a problem on "Landing page"' and item.outcome == "The team stopped unexpectedly."
+    assert (item.kind, item.tone, item.task_id, item.retry, item.since_s) == ("problem", "stop", recent, True, 2 * HOUR)      # D788: calm, not red
+    assert item.text == 'Web was interrupted on "Landing page"' and item.outcome == "The team stopped unexpectedly."
     assert item.dept_name == "Web" and item.status == "crashed" and item.at.endswith("Z")
 
 
