@@ -3660,5 +3660,10 @@
   "id": "D785",
   "label": "A goal template is built from the goal; a list may hold lists (D785)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D798",
+  "label": "A dry run sends through its own proxy (D798)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

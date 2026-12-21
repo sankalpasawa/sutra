@@ -17611,6 +17611,47 @@ def goal_fields(need, taken=()):
 )
 # END P273_EDITS
 
+# BEGIN P281_EDITS
+P281_EDITS = (      # D798: a real-data dry run sends through its own proxy, which refuses the write list in any language
+    Over('P281', 'j2.py', r'''    t0, sidecars = time.time(), []      # P96 (D571): the files a Windows launch makes beside the settings file
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump({"network": {"allowedDomains": real_hosts(rr), "deniedDomains": []},      # P46 (D452): the plan's hosts''',
+         r'''    t0, sidecars = time.time(), []      # P96 (D571): the files a Windows launch makes beside the settings file
+    # P281 (D798): a dry run in the sandbox sends every request through its own proxy, which refuses the write list's calls in any language
+    # (not yet on Windows: srt-win's httpProxyPort is unchecked)
+    px = egress.start(real_hosts(rr), guard["writes"], guard["log"], os.path.dirname(out_dir), cmd) if guard and cmd and os.name != "nt" else None
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump({"network": {"allowedDomains": real_hosts(rr), "deniedDomains": [],      # P46 (D452): the plan's hosts
+                                   **({"httpProxyPort": px.port} if px and px.port else {})},      # P281 (D798)'''),
+    Over('P281', 'j2.py', r'''                                      + ([tmp] if tmp else []),      # P192 (D676): its own temp folder
+                                      "allowWrite"''',
+         r'''                                      + ([tmp] if tmp else [])      # P192 (D676): its own temp folder
+                                      + ([px.ca] if px and px.ca else []),      # P281 (D798): the run's certificate, never its key
+                                      "allowWrite"''', supersedes=('P192',)),
+    Over('P281', 'j2.py', r'''        if built_module(rr["command"], out_dir):      # P266 (D777): after the guard's folder, which must load first''',
+         r'''        if px and px.env:      # P281 (D798): the program trusts its run's proxy
+            extra = {**extra, **px.env}
+        if built_module(rr["command"], out_dir):      # P266 (D777): after the guard's folder, which must load first''', supersedes=('P266',)),
+    Over('P281', 'j2.py', r'''        where = f"in the sandbox, writing only {folder}" if cmd else "without a sandbox"''',
+         r'''        where = f"in the sandbox, writing only {folder}" if cmd else "without a sandbox"
+        if px and px.why:      # P281 (D798): said, and the dry run goes on with the guard and the host list
+            where += f"; {px.why[:200]}"'''),
+    Over('P281', 'j2.py', r'''    finally:
+        os.unlink(conf)
+        if tmp:      # P192 (D676)''',
+         r'''    finally:
+        if px:      # P281 (D798)
+            px.stop()
+        os.unlink(conf)
+        if tmp:      # P192 (D676)''', supersedes=('P192',)),
+    Over('P281', 'j2.py', r'''from . import runenv as j2_runenv''',
+         r'''from . import egress      # P281 (D798)
+from . import runenv as j2_runenv'''),
+)
+# END P281_EDITS
+
 TEMPLATE_EDITS = (      # D628: Adaptation writes a template for every workflow; code lints it and the judge asks TP1 and TP2 (P152)
     Over("P152", "j2_realization.py", r'''from . import j2_types
 from . import llm
@@ -18336,7 +18377,7 @@ P196_EDITS = (      # D683: "opened this run" cannot run when the builders were 
 # END P196_EDITS
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS + P238_EDITS + P239_EDITS + P240_EDITS + P241_EDITS + P242_EDITS + P243_EDITS + P244_EDITS + P245_EDITS + P246_EDITS + P247_EDITS + P248_EDITS + P249_EDITS + P250_EDITS + P251_EDITS + P252_EDITS + P253_EDITS + P254_EDITS + P255_EDITS + P256_EDITS + P257_EDITS + P258_EDITS + P259_EDITS + P260_EDITS + P261_EDITS + P262_EDITS + P263_EDITS + P264_EDITS + P265_EDITS + P266_EDITS + P267_EDITS + P268_EDITS + P269_EDITS + P270_EDITS + P271_EDITS + P272_EDITS + P273_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS + P238_EDITS + P239_EDITS + P240_EDITS + P241_EDITS + P242_EDITS + P243_EDITS + P244_EDITS + P245_EDITS + P246_EDITS + P247_EDITS + P248_EDITS + P249_EDITS + P250_EDITS + P251_EDITS + P252_EDITS + P253_EDITS + P254_EDITS + P255_EDITS + P256_EDITS + P257_EDITS + P258_EDITS + P259_EDITS + P260_EDITS + P261_EDITS + P262_EDITS + P263_EDITS + P264_EDITS + P265_EDITS + P266_EDITS + P267_EDITS + P268_EDITS + P269_EDITS + P270_EDITS + P271_EDITS + P272_EDITS + P273_EDITS + P281_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
     "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",
@@ -18381,6 +18422,7 @@ PATCH_NOTES = {
     "P162": "(D641) a real run and its dry run get their own time limit, `real_run_timeout(rr)`: the plan's `real_run.timeout` (seconds), else J2_REAL_RUN_TIMEOUT, else 3600; no longer the AI call's `builder_timeout()` (600). The planner is told (REAL_RUN_TIME_RULE)",
     "P161": "(D640) a real run's `folder` may be the team's working folder (J2_WORK_FOLDER) or a new folder inside it: `real_run_problems` no longer refuses it as not an existing folder, `make_work_folder` makes it, empty, before the real run and the dry run, the planner's rules name the folder (`work_folder_rule`), and a refusal names it too (`work_folder_hint`)",
     "P160": "(D637) `sandbox_settings`, the sandbox of a test rerun, sets `network.allowLocalBinding: true`: a test may open a server on this computer (a stand-in for the service the built client calls, on 127.0.0.1). `allowedDomains` stays empty, so the network beyond this computer stays closed",
+    "P281": "(D798) A real-data dry run was guarded only inside Python (http.client): another language, httpx, aiohttp or a raw socket went past it. A dry run in the sandbox now sends every request through its own proxy (engine/egress.py: mitmproxy, installed once into its own environment, with a certificate authority made for the run), which refuses a host the plan does not name and every call of the write list, and logs it where the guard does. Not yet on Windows.",
     "P273": "(D785; prompt-changing per D249 only for the template generator, which no golden asks) `_prompt`: for the goal generic the generator is told the settings file's `goal.generator` (build the template from THE NEED's goal: a field or object per part the output holds, its rules, no page fields unless the goal is a page); for every generic the allowed types say an object's field may itself be list[<Object>] (categories that each hold products). The offline mock (`specialise` through `goal_fields`) gives a goal template one required string per output the work atom expects, described in its own words.",
     "P272": "(D784; prompt-changing per D249 only for the template generator, which no golden asks: its routing rules gain one sentence) `templates/library-settings.json` routing gains `coverage_min_facts` (3) and the rule sentence; `too_few_facts(need)`: with fewer facts, `route` skips rule b (reuse at full coverage), suggests create, records `too_few_facts: {facts, least}`, and `_accept` refuses a reuse or extend reply with the reason. The same need (rule a, same fingerprint) is still reused. The recorded run templ-check-1 j2-20261214-060307-5a57: W-9 reused another business's template at coverage 1.0 from 1 fact.",
     "P271": "(D783; prompt-changing per D249 only for the template generator's reply schema, which no golden records: the mock generator is not asked) The generator's reply schema gains `anchor_path` and `html_path` for a rule; `_norm_rule(r, gen)` gives an anchor_in_html rule sent as one `path` list its two paths in order, and takes any key a rule type needs that the reply left out from the generic's rule of the same type (the recorded run templ-check-1 j2-20261214-060307-5a57: W-3 to W-7 refused twice by rule 3). `applicable_rules`: a rule of a type the settings file lists under `generic_only_rules` (the page-HTML checks) is kept only when the generic it extends has one of that type, else skipped and said in the decision's reason, never refused.",

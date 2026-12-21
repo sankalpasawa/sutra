@@ -64,6 +64,7 @@ from . import j2_check
 from . import j2_map
 from . import j2_realization
 from . import j2_rules
+from . import egress      # P281 (D798)
 from . import runenv as j2_runenv      # P42 (D447): Sutra's copy of J2's j2_runenv.py, the environment a built script runs in
 from . import runout as j2_runout      # P49 (D464): Sutra's own module, the record code keeps of a real run
 from . import j2_schema
@@ -1361,13 +1362,18 @@ def real_run(out_dir, rr, timeout, capture=None, guard=None, progress=None):    
     fd, conf = tempfile.mkstemp(prefix=".realrun-", suffix=".json", dir=os.path.dirname(out_dir))
     tmp = tempfile.mkdtemp(prefix=".realrun-tmp-", dir=os.path.dirname(out_dir)) if cmd else None      # P192 (D676): its own temp folder
     t0, sidecars = time.time(), []      # P96 (D571): the files a Windows launch makes beside the settings file
+    # P281 (D798): a dry run in the sandbox sends every request through its own proxy, which refuses the write list's calls in any language
+    # (not yet on Windows: srt-win's httpProxyPort is unchecked)
+    px = egress.start(real_hosts(rr), guard["writes"], guard["log"], os.path.dirname(out_dir), cmd) if guard and cmd and os.name != "nt" else None
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump({"network": {"allowedDomains": real_hosts(rr), "deniedDomains": []},      # P46 (D452): the plan's hosts
+            json.dump({"network": {"allowedDomains": real_hosts(rr), "deniedDomains": [],      # P46 (D452): the plan's hosts
+                                   **({"httpProxyPort": px.port} if px and px.port else {})},      # P281 (D798)
                        "filesystem": {"denyRead": ["~"], "allowRead": [out_dir, folder] + reads
                                       + list((rr.get("secret_files") or {}).values())      # P41 (D446): the secret files' paths
                                       + ([guard["dir"], guard["writes"]] if guard else [])      # P80 (D502): the guard and its list
-                                      + ([tmp] if tmp else []),      # P192 (D676): its own temp folder
+                                      + ([tmp] if tmp else [])      # P192 (D676): its own temp folder
+                                      + ([px.ca] if px and px.ca else []),      # P281 (D798): the run's certificate, never its key
                                       "allowWrite": [folder] + ([os.path.dirname(guard["log"])] if guard else []) + ([tmp] if tmp else []),
                                       "denyWrite": list(SANDBOX_DENY_WRITE)}}, f)
         extra = {**(rr.get("settings") or {}), **(rr.get("secret_files") or {})}      # P41 (D446): only what the plan states
@@ -1375,6 +1381,8 @@ def real_run(out_dir, rr, timeout, capture=None, guard=None, progress=None):    
             extra = {**extra, "TMPDIR": tmp}
         if guard:      # P80 (D502): the guard loads before the program and refuses every write call of the list
             extra = {**extra, "PYTHONPATH": guard["dir"], "SUTRA_DRY_RUN_WRITES": guard["writes"], "SUTRA_DRY_RUN_BLOCKED": guard["log"]}
+        if px and px.env:      # P281 (D798): the program trusts its run's proxy
+            extra = {**extra, **px.env}
         if built_module(rr["command"], out_dir):      # P266 (D777): after the guard's folder, which must load first
             extra = {**extra, "PYTHONPATH": os.pathsep.join(x for x in (extra.get("PYTHONPATH"), out_dir) if x)}
         if cmd:      # P96 (D571): llm's launch: under srt the names reach the script, never srt (`env NAME=value` in the -c string, on Windows a sidecar)
@@ -1393,6 +1401,8 @@ def real_run(out_dir, rr, timeout, capture=None, guard=None, progress=None):    
             capture.update(stdout=p.stdout or "", stderr=p.stderr or "")
         last = next((x.strip() for x in reversed(out.splitlines()) if x.strip()), "no output")
         where = f"in the sandbox, writing only {folder}" if cmd else "without a sandbox"
+        if px and px.why:      # P281 (D798): said, and the dry run goes on with the guard and the host list
+            where += f"; {px.why[:200]}"
         if p.returncode and (w := built_folder_write(out, out_dir)):      # P92 (D561): said, never cut off
             last = f"could not write {w}: the folder it was built in is read-only when it runs; write under its working directory"
         return {"ran": True, "exit": p.returncode, "output": out, "stdout": j2_runenv.tail(p.stdout),      # P42 (D447): the end
@@ -1410,6 +1420,8 @@ def real_run(out_dir, rr, timeout, capture=None, guard=None, progress=None):    
                 "evidence": f"{shlex.join(rr['command'])} ran past {timeout:g}s {'in the sandbox' if cmd else 'without a sandbox'} "
                             "and was stopped"}
     finally:
+        if px:      # P281 (D798)
+            px.stop()
         os.unlink(conf)
         if tmp:      # P192 (D676)
             shutil.rmtree(tmp, ignore_errors=True)
