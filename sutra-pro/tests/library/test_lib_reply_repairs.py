@@ -103,7 +103,9 @@ def test_the_check_closes_recovered_for_a_cut_text():
 
 # ---- 3: the corrected checks of an atom verdict, as J2's prompt words them -----------------------------------------------------
 def test_the_checks_of_the_prompts_example_pass_the_atom_verdict():
-    example = j2.EXAMPLE_WORKFLOW["atoms"][0]["verification"]            # {text, type, target, expect}: what the prompt shows
+    # {text, type, target, expect}: the shape the plan format shows (D785: J2's page EXAMPLE_WORKFLOW is gone; the checks are written here)
+    example = [{"text": "One #contact section is in index.html", "type": "element-count", "target": "#contact", "expect": 1},
+               {"text": "The form has a submit button", "type": "named-test", "target": "form-has-submit", "expect": True}]
     verdict = {"say": "@Coordination The check is wrong.", "verdict": "CHECK_WRONG", "atom": "W-1.a1",
                "verification": [{**c, "item": n} for n, c in enumerate(example, 1)]}
     model = PARSER.parse("adaptation", json.dumps(verdict), kind="atom_verdict").model

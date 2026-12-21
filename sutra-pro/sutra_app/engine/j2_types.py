@@ -145,6 +145,11 @@ def register(entry, extras=None):
     HOST[name] = {"entry": entry, "extras": dict(extras or {})}
 
 
+def generic_text(key):
+    """D785: one of the one path's prompt files (GENERIC[key]: "atom_rules", "builder", "intake", "charter_format"), unfilled."""
+    return _text(GENERIC[key])
+
+
 def _text(rel):
     """A prompt file, its text exactly (the one newline that ends the file is not part of it)."""
     with open(os.path.join(HERE, rel), encoding="utf-8") as f:

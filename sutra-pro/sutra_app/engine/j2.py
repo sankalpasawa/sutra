@@ -645,21 +645,6 @@ def norm(wfs):
     return out
 
 
-EXAMPLE_WORKFLOW = {   # shown to Adaptation in the code-side prompt wrapper (J2Run.ATOM_RULES); a test registers it as is
-    "name": "Contact section", "goal_gap": "Visitors have no way to message the business", "outputs": ["#contact"],
-    "completion_check": "A contact form with a send button is on the page", "covers": [1],
-    "atoms": [{"id": "a1", "goal": "Visitors can send the business a message from a contact form.",
-               "constraints": ["Other sections stay unchanged", "Create only #contact and #contact-send"],
-               "context": ["charter item 1"],
-               "how": {"kind": "AI", "agent": "Builder", "steps": "Create section #contact holding a name field, an "
-                       "email field and a send button #contact-send"},
-               "expected_output": [{"text": "The contact section", "kind": "section", "target": "#contact"},
-                                   {"text": "The send button", "kind": "element", "target": "#contact-send"}],
-               "verification": [{"text": "One #contact section is on the page", "type": "element-count",
-                                 "target": "#contact", "expect": 1},
-                                {"text": "The form has a submit button", "type": "named-test",
-                                 "target": "form-has-submit", "expect": True}]}]}
-
 ATOM_FIELDS = ("goal", "constraints", "context", "how", "expected_output", "verification")
 
 
@@ -3312,10 +3297,42 @@ def doc_atom_for(secs, ids_in):
 # set) is markdown assembled in section order, checked by code with no browser, and exported at the end.
 DOC_NOTE = ("\nOUTPUT TYPE: {label} ({about}). Where a role file says site, website, page or HTML, read it as this output. "      # P230 (D733)
             "There is no browser check or style guide; Audit uses this type's rubric and code checks its necessary conditions.")
-# The plan format's check types and expected-output kinds, from the page form (artifacts/types.json); a document's
-# agents get their own in their place. The browser checks are left out of the type list: the atom rules describe them.
-WF_TYPES = "|".join(f'"{t}"' for t in CHECK_TYPES if t not in j2_types.GENERIC["browser_checks"])
-WF_KINDS = "|".join(f'"{k}"' for k in expect_kinds(CHECK_TYPES))
+# D785: ONE plan format for every output, the folder's (a workflow writes files; its checks read them), with the output's own check
+# types and expected-output kinds. The host document adds one field, the sections a workflow writes; nothing else differs.
+SECTIONS_FIELD = ('"sections": [str] (the section(s) of the document it writes, named exactly as in the section list: they are its '
+                  'files, and its steps name their headings), ')
+
+
+def wf_fmt(types=None, rubric_id=None, sections=False):
+    """The workflow format Adaptation fills: check types `types` (default: every type with a runner), finding ids such as `rubric_id`
+    (default the one path's first rubric item), and with `sections` the host document's sections field."""
+    types = tuple(CHECK_TYPES if types is None else types)
+    kinds = "|".join(f'"{k}"' for k in expect_kinds(types))
+    return ('[{"id": str, "name": str, "kind": "build"|"audit", "role": "writer"|"designer"|"developer" (who on the team makes it: the '
+            'words, the look, or what works; P235, D738), "needs_real_data": bool, "goal_gap": str, "expected_outcome": str, '      # P126 (D603)
+            '"outputs": [str], ' + (SECTIONS_FIELD if sections else '') + '"completion_check": str, '
+            '"check": "code"|"judge" (code: a test that code runs decides pass or fail, so one of its atoms has a verification '
+            'of type test-passed, named-test or behavior-steps, or an expected_output of kind test or behavior; judge: only '
+            'Audit\'s judgment decides, or a wrong result is expensive to undo), "check_reason": str (one sentence), '      # P89 (D558)
+            '"dependencies": [str], '
+            '"covers": [int] (the done-when item numbers this workflow builds), "fixes": [str] (the Audit finding ids '
+            f'it fixes, e.g. "F-3", "{rubric_id or j2_types.GENERIC_RUBRIC[0][0]}"), '
+            '"revises": str|null (registered workflow id whose files this one rewrites; null adds new files), "replaces": [str] '
+            '(ids of waiting workflows, registered or held, that this one replaces; they are then not built), '
+            '"estimated_resources": {"money": int, "calls": int, "time_minutes": int}, '
+            '"atoms": [{"id": str, "goal": str, "constraints": [str], "context": [str], "how": {"kind": "AI"|"code", '
+            '"agent": str, "steps": str (what to build, naming every file it writes, each a path inside the folder)}, '
+            '"date_case": str|null (when it covers a done-when item whose rule depends on a date: the test case that covers '
+            'the date), '
+            '"expected_output": [{"text": str, "kind": ' + kinds + ', "target": str|[str], "count": int (leave out)}], '
+            '"verification": [{"text": str, "type": ' + "|".join(f'"{t}"' for t in types)
+            + ', "target": str|[str], "expect": int|bool}]}]}]')
+
+
+def grant_fmt(wf):
+    """What Priority sends back for each workflow it funds in a ruling: the workflow, with its envelope."""
+    return wf[:-2] + (', "envelope": {"money_limit": int, "model_call_limit": int, "time_limit_minutes": int, '
+                      '"retry_limit": int, "stop_loss": str}}]')
 
 
 LEGACY_OUTPUT = "website"      # history only: what every run saved before output types built, and the page runs saved before D780
@@ -4257,32 +4274,13 @@ class J2Run:
         self.doc = bool(self.out) and bool(self.out.get("sections"))      # D780: only a host output that brings its own sections
         # a form whose output is a folder (types.json "output"): its conditions are checked on the folder (_folder_condition)
         self.folder = bool(self.out) and self.out.get("output") == "folder"
-        if not self.out:
+        if not self.out:      # D785: before a deliverable is declared, the one path's own format and rules (the base every later plan gets)
             self.WF_FMT, self.GRANT_FMT, self.ATOM_RULES = J2Run.WF_FMT, J2Run.GRANT_FMT, J2Run.ATOM_RULES + REAL_DATA_PLAN_RULE      # P126 (D603)
             return
-        types = "|".join(f'"{t}"' for t in self.out["check_types"])
-        # A document's agents get its own check types, finding ids and atom rules.
-        kinds = "|".join(f'"{k}"' for k in expect_kinds(self.out["check_types"]))
-        doc_fmt = lambda f: f.replace(WF_TYPES, types).replace(WF_KINDS, kinds).replace(
-            ' (section/element only, default 1)', ' (leave out)').replace(', "steps": [str] (behavior only)', '').replace('"R-6"', f'"{self.out["rubric"][0][0]}", "P2"').replace(
-            '"outputs": [str], ', '"outputs": [str], "sections": [str] (the section(s) it writes, named exactly as in '
-            'the section list), ')
-        # A folder's agents (code, scripts, configs) get the folder form's check types, and files where the page format
-        # says sections, class names and selectors: nothing of a web page is asked of a folder build.
-        folder_fmt = lambda f: f.replace(WF_TYPES, types).replace(WF_KINDS, kinds).replace(
-            ' (section/element only, default 1)', ' (leave out)').replace(', "steps": [str] (behavior only)', '').replace(
-            '"R-6"', f'"{self.out["rubric"][0][0]}"').replace(
-            'whose site section this one rewrites; null adds a new section)', 'whose files this one rewrites; null adds new files)').replace(
-            'naming every section id and class name it creates)', 'naming every file it writes, each a path inside the folder)').replace(
-            '"date_control": str|null (when it covers a done-when item whose rule depends on a date and its output is a '
-            'page: the selector of the control that sets the date, which its behavior steps set), "date_case": str|null '
-            '(the same with no page: the test case that covers the date), ',
-            '"date_case": str|null (when it covers a done-when item whose rule depends on a date: the test case that covers '
-            'the date), ')
-        fmt = doc_fmt if self.doc else folder_fmt      # D785: every output is the host document or a folder
-        self.WF_FMT = fmt(J2Run.WF_FMT)
-        self.GRANT_FMT = fmt(J2Run.GRANT_FMT)
-        self.ATOM_RULES = (self.out.get("atom_rules") or J2Run.ATOM_RULES) + (
+        # D785: one format; the output's own check types and finding ids, and the host document's sections field
+        self.WF_FMT = wf_fmt(self.out["check_types"], self.out["rubric"][0][0], sections=self.doc)
+        self.GRANT_FMT = grant_fmt(self.WF_FMT)
+        self.ATOM_RULES = self.out["atom_rules"] + (
             "\n" + self.out["plan_rules"] if self.out.get("plan_rules") else "")      # P228 (D731): the type's own planning rules
         if self.folder:      # one way to write a path, in the plan and in its checks: from inside the builder's folder
             self.ATOM_RULES += ("\nPATHS: every path in outputs, steps, expected_output and verification is written from inside "
@@ -8928,86 +8926,10 @@ class J2Run:
         self._handoff("adaptation", kind="propose", new_cycle=True, why=f"Nothing was registered last cycle ({why}).")
 
     # ------------------------------------------------------------------ J2.b / J2.c: Adaptation <-> Priority
-    WF_FMT = ('[{"id": str, "name": str, "kind": "build"|"audit", "role": "writer"|"designer"|"developer" (who on the team makes it: the words, the look, or what works; P235, D738), "needs_real_data": bool, "goal_gap": str, "expected_outcome": str, '      # P126 (D603)
-              '"outputs": [str], "completion_check": str, '
-              '"check": "code"|"judge" (code: a test that code runs decides pass or fail, so one of its atoms has a verification '
-              'of type test-passed, named-test or behavior-steps, or an expected_output of kind test or behavior; judge: only '
-              'Audit\'s judgment decides, or a wrong result is expensive to undo), "check_reason": str (one sentence), '      # P89 (D558)
-              '"dependencies": [str], '
-              '"covers": [int] (the done-when item numbers this workflow builds), "fixes": [str] (the Audit finding ids '
-              'it fixes, e.g. "F-3", "R-6"), '
-              '"revises": str|null (registered workflow id whose site section this one rewrites; null adds a new '
-              'section), "replaces": [str] (ids of waiting workflows, registered or held, that this one replaces; they '
-              'are then not built), "estimated_resources": {"money": int, "calls": int, "time_minutes": int}, '
-              '"atoms": [{"id": str, "goal": str, "constraints": [str], "context": [str], "how": {"kind": "AI"|"code", '
-              '"agent": str, "steps": str (what to build, naming every section id and class name it creates)}, '
-              '"date_control": str|null (when it covers a done-when item whose rule depends on a date and its output is a '
-              'page: the selector of the control that sets the date, which its behavior steps set), "date_case": str|null '
-              '(the same with no page: the test case that covers the date), '
-              '"expected_output": [{"text": str, "kind": ' + WF_KINDS + ', '
-              '"target": str|[str], "count": int (section/element only, default 1), "steps": [str] (behavior only)}], '
-              '"verification": [{"text": str, "type": ' + WF_TYPES + ', "target": str|[str], "expect": int|bool}]}]}]')
-    ATOM_RULES = ("\nWORK ATOMS: every workflow, fixes included, carries atoms: exactly one work atom for now, id \"a1\" "
-                  "(code renames it W-n.a1 at registration). goal: what must be true when it is done, one sentence. "
-                  "constraints: short strings, what must never break. context: references only, charter item numbers "
-                  "and section ids (e.g. \"charter item 3\", \"section W-2\"), never copied text. how: {kind: \"AI\" or "
-                  "\"code\", agent: who builds it, steps: what to build, naming every section id and class name it "
-                  "creates}. expected_output: written now, before any build: a short list of the concrete things that "
-                  "must exist on the page when the atom is done, each {text: the thing in plain words, kind, target}: "
-                  "section (target: the \"#id\" of the section the steps create; one must exist), element (target: "
-                  "\"#id\" or \".class\" the steps create; count: how many), facts (target: a list of strings shown "
-                  "on the page, copied exactly from the charter or the Requester's answers), file (target: a path in "
-                  "the build), test (target: page-parses, links-resolve or form-has-submit), tap (target: a section id "
-                  "or class whose buttons and fields must be big enough to tap), behavior (proves the page works, not "
-                  "only that things exist: text says what happens in plain words, e.g. \"choosing T-shirt yes shows "
-                  "the size field\"; steps: at most 8, each one of: \"set <selector> <value>\" (type into a field, "
-                  "pick an option, tick a box), \"click <selector>\", \"scroll-to <selector>\", \"wait <seconds>\" "
-                  "(at most 3), \"expect-visible <selector>\", \"expect-hidden <selector>\", \"expect-text <selector> "
-                  "<string>\", \"expect-number <selector> <expression>\" (arithmetic over numbers from the charter, "
-                  "the Requester's answers or the values the steps set, e.g. 500*0.9+2*250; never a total you worked "
-                  "out yourself), \"expect-changed <selector>\" (its text differs from before the last wait), "
-                  "\"expect-style-changed <selector> <css property>\" (computed value differs from before the last "
-                  "click), \"expect-class <selector> <class>\", \"press <key>\" (one key by its name, e.g. Space, Enter, Escape, "
-                  "ArrowLeft, F1 or a letter: a key pressed on the page; a browser can't start in the builder's sandbox, so keys are "
-                  "pressed with this step). Selectors: only \"#id\" or \".class\" names the "
-                  "atom's how.steps tells the builder to create. A rule that depends on a date (an early-bird price) "
-                  "needs a control the atom creates to set the date (e.g. #reg-date), and the steps set it; never "
-                  "rely on today's date). Every goal that describes an action (calculate, show/hide, validate, update, "
-                  "highlight, toggle) needs at least one behavior item. When the charter has them, write behavior "
-                  "items for: a calculator's total for a stated input; a field shown only when its trigger is set; a "
-                  "field required only when a rule holds; countdown text that changes after a wait; a menu link that "
-                  "gets the active class after scroll-to its section; a contrast toggle that changes the computed "
-                  "background-color of the body and of one section. Code turns each item into a check and "
-                  "reports it met or not met; an item no check can verify, or an empty list, is rejected. "
-                  "verification: the checks code runs on the built site after the builder writes it (the "
-                  "builder gets 3 attempts), each {text: the check in plain words, type, target, expect}. Only these "
-                  "types: file-exists (target: a path in the build, e.g. index.html; expect true); grep-count (target: a "
-                  "section id or class name; expect: how many times it appears in index.html); element-count (target: "
-                  "\"#id\" or \".class\"; expect: how many elements on the page match); named-test (target: page-parses, "
-                  "links-resolve or form-has-submit; expect true); facts-present (target: a list of strings that must all "
-                  "appear on the page; expect true); tap-targets (target: a section id or class; code measures every "
-                  "button, link and field inside it in a headless browser at 360px; expect: the minimum size in px, "
-                  "44; code itself allows 24 for the cells or keys of a dense grid or keypad, 9 or more of one control "
-                  "side by side). RUBRIC: a rubric item of this type that one of these check types can show also gets that "
-                  "check on the atoms it applies to; an item no check here can show is Audit's to judge, never a check. "      # P228 (D731)
-                  "Rules the validator enforces: each facts-present string is copied "
-                  "exactly from the charter or the Requester's answers (it can't be found otherwise, so no invented "
-                  "facts); prefer facts-present over counts for names, times, prices, numbers and emails. grep-count and "
-                  "element-count may only target a section id or class name that your how.steps or constraints tells "
-                  "the builder to create, never a generic string, a charter fact or an email. A count whose text "
-                  "contains a number expects exactly that number. A goal that names a time, price, number or email needs "
-                  "at least one facts-present check or named test. Every claim in the goal needs at least one check that "
-                  "would fail if the claim were false: a check that only proves a section exists is not enough for a goal "
-                  "that names specific content. A workflow whose atom breaks a rule or lacks a field is rejected.")
-
-    ATOM_RULES += ("\nTHE VALIDATOR REQUIRES (a reply that lacks any of this is rejected and costs a retry): every "
-                   "workflow has a non-empty name, goal_gap, outputs and completion_check; every atom has a non-empty "
-                   "goal, constraints, context, how, expected_output and verification. Every \"#id\" or \".class\" in a "
-                   "count check or a behaviour step must appear in that atom's how.steps or constraints, written out. "
-                   "EXAMPLE (one workflow, one atom, passes):\n" + json.dumps(EXAMPLE_WORKFLOW, ensure_ascii=False))
-
-    GRANT_FMT = WF_FMT[:-2] + (', "envelope": {"money_limit": int, "model_call_limit": int, "time_limit_minutes": int, '
-                               '"retry_limit": int, "stop_loss": str}}]')
+    # D785: the one path's format and atom rules (templates/generic/atom_rules.md); a run's output sets its own in _apply_output
+    WF_FMT = wf_fmt()
+    ATOM_RULES = "\n" + j2_types.generic_text("atom_rules")
+    GRANT_FMT = grant_fmt(WF_FMT)
     # P24 (D250): what Priority sends for each workflow it funds (both pricing turns): the proposal's id and the envelope
     PRICE_FMT = ('[{"id": str (the proposed workflow\'s id), "envelope": {"money_limit": int, "model_call_limit": int, '
                  '"time_limit_minutes": int, "retry_limit": int, "stop_loss": str}}]')
