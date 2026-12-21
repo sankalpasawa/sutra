@@ -3937,7 +3937,7 @@ def lanes(chat, workflows, thinking, turn, status, paused, step, write_lock):
         nxt = m.get("next") if m else None
         answered = nxt and any(x["who"] == nxt for x in chat[i + 1:])
         if live and (thinking == fn or (turn == fn and status == "running")):
-            lane.update(status="working", doing=(f"writing section {w['section']}: {w['name']}" if w else STEPS.get(step, "")))
+            lane.update(status="working", doing=(f"building {w['id']}: {w['name']}" if w else STEPS.get(step, "")))      # D785: no section
         elif w and w["status"] in ("held", "unfunded", "failed"):
             lane.update(status="blocked", doing=f"{w['status']}: {w.get('last_check') or w['name']}")
         elif fn == "identity" and paused:
@@ -3949,7 +3949,7 @@ def lanes(chat, workflows, thinking, turn, status, paused, step, write_lock):
             lane["test_lesson"] = tl[-1]
         if w:
             env = w.get("envelope") or {}
-            lane["progress"] = {"workflow": w["name"], "section": w.get("section"), "workflow_status": w["status"],
+            lane["progress"] = {"workflow": w["name"], "workflow_status": w["status"],
                                 "attempts": w.get("calls_used", 0), "attempt_limit": as_int(env.get("model_call_limit"), 1),
                                 "retries": w.get("retries_used", 0), "retry_limit": as_int(env.get("retry_limit")),
                                 "last_check": w.get("last_check"), "write_lock": write_lock == fn}
@@ -8605,6 +8605,14 @@ class J2Run:
                         out[("item", i)] = f"{text} (not checked yet)"
         return list(out.values()) or ([] if last else ["nothing has been checked yet"])
 
+    def _only_tbc(self, fails, last):
+        """Only the Requester can close what is left: every open done-when and rubric item of the last audit is to be confirmed, and no
+        problem the machine found is open. D785: on every output; the render check it also asked for ran only on a page, so on a folder
+        (whose audit has no render check) the limit never fired."""
+        open_items = [r for r in (last or {}).get("results", []) + (last or {}).get("rubric", []) if not r["pass"]]
+        return bool(fails and open_items and all(r["verdict"] == "TO_BE_CONFIRMED" for r in open_items)
+                    and not j2_check.problems((last or {}).get("mechanical") or {}))
+
     def _identity_audit(self, h):
         """J2.h: is the deliverable workable? Code decides that (workable()); Identity declares done with Audit's evidence.
         Not workable: back to J2.b, unless Audit needs a fact only the Requester knows (Identity asks), only
@@ -8666,10 +8674,7 @@ class J2Run:
         # Only the Requester can help when every remaining failure is a to-be-confirmed item: no other done-when item,
         # no rubric item, no render problem. (Checking done-when alone sent a lone rubric failure to the Requester as
         # a limit question: runs/j2-20261007-184146.) Anything else the department can fix loops back to J2.b.
-        open_items = [r for r in (last or {}).get("results", []) + (last or {}).get("rubric", []) if not r["pass"]]
-        only_tbc = bool(fails and open_items and all(r["verdict"] == "TO_BE_CONFIRMED" for r in open_items)
-                        and not j2_check.problems(last.get("mechanical") or {})
-                        and ((last.get("mechanical") or {}).get("available") or self.doc))
+        only_tbc = self._only_tbc(fails, last)
         if fails and not facts and (same or only_tbc or stuck):
             return self._identity_limit({"reason": "Only you can close what's left: these done-when items are to be "
                                                    "confirmed." if only_tbc else
@@ -9666,13 +9671,14 @@ class J2Run:
         """Code's proposal when Adaptation can't give one: a revision of each workflow whose atom failed its checks
         (escalated) and isn't being redone yet, re-running its builder with the checks corrected (heading targets as
         heading text, targets read as the document writes them), each estimated at what the workflow it revises cost
-        (D785: no rate card). No such workflow: the done-when items not built yet (_cheapest_fit)."""
+        (D785: no rate card). It writes the files the workflow it revises wrote (its outputs; on the host document, its section).
+        No such workflow: the done-when items not built yet (_cheapest_fit)."""
         redone = {x.get("revises") for x in self.workflows if x["status"] in ("registered", "held", "running", "done")}
         doc = self.sites[-1] if self.sites else ""
         wfs = []
         for w in self.workflows:
             esc = [a for a in w.get("atoms") or [] if a.get("status") == "escalated"]
-            if not esc or w["id"] in redone or w["section"] not in self.sections:
+            if not esc or w["id"] in redone or (self.doc and w["section"] not in self.sections):      # D785: a folder's sections are none
                 continue
             atoms = [{**{k: v for k, v in a.items() if k not in ("id", "results", "status", "attempts")},
                       "expected_output": [{k: v for k, v in x.items() if k != "met"}
@@ -10436,10 +10442,27 @@ class J2Run:
         self.post("system", f"Validator rejected '{name}': {reason}.", rejected=name)
         return f"{name} ({reason})"
 
+    def _takes_over(self, wid, src):
+        """(section, revises) of new workflow wid that revises the registered workflow src (None: it revises nothing). On the host
+        document it takes over src's section, one that exists and no waiting workflow already rewrites. D785: on a folder a workflow
+        owns the files it writes (its outputs), so it takes over src's work unless a waiting workflow already revises src; its section
+        key is its own id (a folder has no sections, so the revision was always dropped)."""
+        waiting = [x for x in self.workflows if x["status"] in ("registered", "held", "running")]
+        if self.doc:
+            sec = src["section"] if src and src["section"] in self.sections and src["section"] not in {x["section"] for x in waiting} \
+                else wid
+            return sec, (src["id"] if sec != wid else None)
+        return wid, (src["id"] if src and src["id"] not in {x.get("revises") for x in waiting} else None)
+
     def _owns(self, w):
         """What a registered workflow's agent owns, in words: a document workflow names the section(s) it writes (its
         "sections", wf_sections), a page workflow its section by name (the name of the workflow that made it), never
-        only the section's key, which is a workflow id (runs/j2-20261111-095315 said "W-2 Builder owns section W-1")."""
+        only the section's key, which is a workflow id (runs/j2-20261111-095315 said "W-2 Builder owns section W-1"). D785: on a
+        folder it writes files, its outputs, and a revision rewrites what the workflow it revises wrote."""
+        if not self.doc:
+            files = [str(o) for o in w.get("outputs") or [] if str(o).strip()]
+            what = f"writes {and_list(files[:4])}" + (" and more" if len(files) > 4 else "") if files else "writes its files"
+            return f"{w['agent']} {what}" + (f" (rewrites what {w['revises']} wrote)" if w.get("revises") else "")
         sec, prev = w["section"], self.sections.get(w["section"])
         heads = wf_sections(w, self.out["sections"]) if self.doc and self.out and self.out.get("sections") else []
         if heads:
@@ -11000,14 +11023,10 @@ class J2Run:
                 wf["sections"] = list(own)
             elif self.doc and (src_secs := (self._wf_any(str(w.get("revises") or "").upper()) or {}).get("sections")):
                 wf["sections"] = list(src_secs)      # a fix that names none rewrites the sections of what it revises
-            # J2.e: the workflow gets its own agent, which owns one marked section of the site file. "revises" hands
-            # an earlier workflow's section to it (only a section that exists and isn't already being rewritten).
+            # J2.e: the workflow gets its own agent. "revises" hands an earlier workflow's work to it (_takes_over)
             rv = str(w.get("revises") or "").upper()
             src = self._wf(rv)
-            taken = {x["section"] for x in self.workflows if x["status"] in ("registered", "held", "running")}
-            wf["section"] = src["section"] if src and src["section"] in self.sections and src["section"] not in taken \
-                else wf["id"]
-            wf["revises"] = rv if wf["section"] != wf["id"] else None
+            wf["section"], wf["revises"] = self._takes_over(wf["id"], src)
             if src:      # P135 (D613, amended): the planner's own statement that this replaces a registered workflow, kept also when it takes no section over
                 wf["fix_of"] = src["id"]
             if self.real is not None:   # J2_REALIZATION: stage and certainty zone, from the plan or inherited (_place_wf); the late judgement stays on it
@@ -13520,10 +13539,15 @@ class J2Run:
                              ask + rules, lambda: json.dumps(self._mock_board_answer_fn(target, entry)),
                              answer_only=True) or {}
         sec = self.sections.get(target.get("section")) or {}
-        recorded = {"workflow": target["id"], "name": target.get("name"), "section": target.get("section"),
+        recorded = {"workflow": target["id"], "name": target.get("name"),
+                    **({"section": target.get("section")} if self.doc else {"files": target.get("outputs") or []}),      # D785: a folder's are files
                     "status": target.get("status"), "version": target.get("version"), "cycle": target.get("cycle"),
                     "atoms": [{"atom": a["id"], "agent_output": a.get("agent_output"),
                                "human_output": a.get("human_output")} for a in target.get("atoms") or []]}
+        if not self.doc:      # D785: a folder workflow answers about the files it wrote; it has no section to correct here
+            return self.call(target["id"], '{"answer": str (plain words; say "not mine" if this isn\'t your area)}',
+                             ask + f"YOUR RECORDED WORK: {json.dumps(recorded, ensure_ascii=False)}\n" + rules,
+                             lambda: json.dumps({"answer": "not recorded"}), answer_only=True) or {}
         return self.call(target["id"],
                          '{"answer": str (plain words; say "not mine" if this isn\'t your area), "artifact_update": '
                          'null|{"body": str, "head": str} (only if your own section needs correcting)}',
