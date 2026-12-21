@@ -3660,5 +3660,10 @@
   "id": "D785",
   "label": "A goal template is built from the goal; a list may hold lists (D785)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D796",
+  "label": "The team is told the real run's sandbox (D796)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]
