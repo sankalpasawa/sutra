@@ -17,7 +17,6 @@ import os
 import re
 import time
 
-from . import j2_types
 from . import llm
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -372,7 +371,6 @@ def deliverable_faults(p, types=(), picked=False, workflows=True):
     if not names:
         return ["deliverables is empty: name the one deliverable this run builds"]
     out = [] if len(names) == 1 else [f"name one deliverable, not {len(names)} ({', '.join(names)}): one product is built per run"]
-    new = new_types(p)
     for n in names:
         if not re.fullmatch(r"[a-z][a-z0-9_]{1,40}", n):
             out.append(f"deliverable {n!r}: its name is lower case letters, digits and _ (2 to 41 characters)")
@@ -1019,94 +1017,10 @@ def plan_goal(goal, web=True, out_dir=None, log=print, mocks=None, extra="", typ
     return result
 
 
-# ---- decide workflows, done as Adaptation's analysis before the build (in J2 a function's thinking is not priced;
-# building is). The written decisions are what build workflows read.
-
-DECIDE_FMT = """{"decisions": [{"workflow": str (a decide workflow's name), "decision": str (the question it closes), "options": [{"option": str, "for": str, "against": str}] (2 or more), "chosen": str, "why": str, "failure_cases": [str] (1 or more: how this choice could still go wrong), "rules_for_builders": [str] (concrete things every workflow that reads it must do)}]}"""
-
+# ---- decide workflows: Adaptation's analysis before the build (in J2 a function's thinking is not priced; building is)
 
 def decide_workflows(p):
     return [w for w in lst(p.get("workflows")) if isinstance(w, dict) and kind(w) == "decide"]
-
-
-def decision_faults(r, p):
-    """Decisions by workflow name, and what the reply lacks: each decide workflow needs its question, 2+ options, the
-    choice and why, 1+ failure case and 1+ rule for builders."""
-    names = {w.get("name") for w in decide_workflows(p)}
-    got, out = {}, []
-    for d in lst((r or {}).get("decisions")):
-        n = d.get("workflow") if isinstance(d, dict) else None
-        if n not in names:
-            out.append(f"decision for {n!r}, which is not a decide workflow in the plan")
-            continue
-        if len([o for o in lst(d.get("options")) if isinstance(o, dict) and str(o.get("option") or "").strip()]) < 2:
-            out.append(f"{n}: weigh at least 2 options")
-        for k in ("decision", "chosen", "why"):
-            if not str(d.get(k) or "").strip():
-                out.append(f"{n}: {k} is empty")
-        for k in ("failure_cases", "rules_for_builders"):
-            if not [x for x in lst(d.get(k)) if str(x).strip()]:
-                out.append(f"{n}: {k} needs at least one entry")
-        got[n] = d
-    if miss := [n for n in names if n not in got]:
-        out.append(f"no decision for {', '.join(map(str, miss))}")
-    return got, out
-
-
-def decide_task(goal, p):
-    wfs = [{k: w.get(k) for k in ("name", "stage", "certainty", "approach", "goal", "done_test", "informs", "inputs_from")}
-           for w in decide_workflows(p)]
-    return (f"CHARTER (from Identity):\n{charter_text(goal)}\n\nTHE JUDGED PLAN:\n{json.dumps(p, ensure_ascii=False)}\n\n"
-            f"DO THE WORK OF THESE DECIDE WORKFLOWS NOW, as written analysis, in order (a decision that reads another "
-            f"follows it):\n{json.dumps(wfs, ensure_ascii=False)}\nEach decision must meet its workflow's done_test. "
-            "Facts come from the charter only; anything else is an assumption and says so. rules_for_builders are "
-            "what the build workflows that read this decision will be held to, so make them concrete and checkable."
-            f"\n\nReply format:\n{DECIDE_FMT}")
-
-
-def run_decisions(goal, p, log=print, mock=None):
-    """The decide workflows' work, one call (sent back once with its faults named). {"decisions": {name: entry},
-    "faults", "calls", "seconds", "trail"}."""
-    s = Session(log)
-    if not decide_workflows(p):
-        return {"decisions": {}, "faults": [], "calls": 0, "seconds": 0.0, "trail": []}
-    mock = mock or (lambda: mock_decisions(p))
-    task = decide_task(goal, p)
-    got, faults = decision_faults(s.ask("adaptation", planner_system(), task, mock), p)
-    if faults:
-        log(f"  decision faults: {len(faults)}; sent back once")
-        got2, f2 = decision_faults(s.ask("adaptation", planner_system(), task + "\n\nTHE DECISIONS LACKED:\n- "
-                                         + "\n- ".join(faults) + "\nSend every decision again.", mock), p)
-        if len(f2) <= len(faults):
-            got, faults = got2, f2
-    return {"decisions": got, "faults": faults, "calls": s.calls, "seconds": round(s.seconds, 1), "trail": s.trail}
-
-
-def decisions_md(decisions):
-    out = ["# Decisions", "", "Written by Adaptation before the build; each build workflow follows the ones it reads.", ""]
-    for n, d in decisions.items():
-        out += [f"## {n}", "", f"**Decision:** {d.get('decision')}", "", "**Options:**"]
-        out += [f"- {o.get('option')}: for {o.get('for') or '-'}; against {o.get('against') or '-'}"
-                for o in lst(d.get("options")) if isinstance(o, dict)]
-        out += ["", f"**Chosen:** {d.get('chosen')}", "", f"**Why:** {d.get('why')}", "", "**Could still fail if:**"]
-        out += [f"- {x}" for x in lst(d.get("failure_cases"))]
-        out += ["", "**Rules for builders:**"] + [f"- {x}" for x in lst(d.get("rules_for_builders"))] + [""]
-    return "\n".join(out)
-
-
-def decisions_for(p, decisions, names=(), items=()):
-    """The decisions a build workflow follows: decide workflows upstream of it by inputs_from, or that inform an item it
-    delivers (so a renamed workflow still gets the decisions about its items)."""
-    by = {w.get("name"): w for w in lst(p.get("workflows")) if isinstance(w, dict)}
-    up, stack = set(), [n for n in names if n in by]
-    while stack:
-        for d in lst(by[stack.pop()].get("inputs_from")):
-            if d not in up and d in by:
-                up.add(d)
-                stack.append(d)
-    return [{"from": n, "decision": d.get("decision"), "chosen": d.get("chosen"),
-             "rules_for_builders": lst(d.get("rules_for_builders")), "could_fail_if": lst(d.get("failure_cases"))}
-            for n, d in decisions.items() if n in up or set(lst(by.get(n, {}).get("informs"))) & set(items)]
 
 
 def run_order(wfs):
@@ -1244,14 +1158,6 @@ def mock_plan(goal):
                         "done_test": "Checks pass", "method": "builder checks", "owns_factors": [],
                         "inputs_from": ["product"]}],
             "workflows": wfs, "open_facts": [], "not_ready": []}
-
-
-def mock_decisions(p):
-    return json.dumps({"decisions": [
-        {"workflow": w.get("name"), "decision": f"How to approach {w.get('name')}",
-         "options": [{"option": "a", "for": "simple", "against": "plain"}, {"option": "b", "for": "rich", "against": "costly"}],
-         "chosen": "a", "why": "mock", "failure_cases": ["mock: visitors miss it"],
-         "rules_for_builders": ["mock: keep every charter fact exact"]} for w in decide_workflows(p)]})
 
 
 def mock_judge(spec, fail=None, note="no step for the goal", compare=None):

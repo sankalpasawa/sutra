@@ -78,12 +78,6 @@ def part_name(name):
     return (t[:1].upper() + t[1:]) if t else "A part"
 
 
-def _base(wfs, w):
-    """The workflow that first built w's section (a fix names it in "section")."""
-    return next((x for x in wfs if x.get("id") == w.get("section") and not x.get("revises")), None) \
-        or next((x for x in wfs if x.get("section") == w.get("section") and not x.get("revises")), None) or w
-
-
 def doc_of(snap):
     """The output a workflow belongs to: the run's (D785: a run builds one output; the documents record and the PRD/HLD/LLD names of
     runs saved before D472 went, and a folder's parts are its output's, not a "site")."""

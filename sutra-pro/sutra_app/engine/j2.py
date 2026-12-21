@@ -40,7 +40,6 @@ import json
 import math
 import os
 import re
-import secrets
 import shlex
 import shutil
 import subprocess
@@ -659,7 +658,6 @@ def atom_missing(w):
 
 
 # ---- work-atom checks: the only check types Adaptation may write. Code runs them; no agent reports a result.
-CHECK_TYPES = j2_types.form_check_types()          # D780: the one path's check types, cut to those with a runner below (CHECK_READS)
 DOC_CHECK_TYPES = ("facts-present", "heading-present", "section-not-empty", "ids-unique")  # the checks code runs on a markdown file's text: no browser
 COUNTED = ("grep-count", "element-count", "tap-targets")
 # D780: what each check type reads on the one path, so what a check of it must name. "folder": the output folder as a whole; "file": one
@@ -668,7 +666,8 @@ COUNTED = ("grep-count", "element-count", "tap-targets")
 CHECK_READS = {"file-exists": "folder", "test-passed": "folder", "inside-folder": "folder", "facts-present": "folder",
                "grep-count": "file", "heading-present": "file", "section-not-empty": "file", "ids-unique": "file",
                "element-count": "file", "behavior-steps": "file", "tap-targets": "file", "named-test": "file"}
-CHECK_TYPES = tuple(t for t in CHECK_TYPES if t in CHECK_READS)      # D780: a type with no runner is never offered, so it is refused by name
+# D780: the one path's check types that have a runner (CHECK_READS); a type with no runner is never offered, so it is refused by name
+CHECK_TYPES = tuple(t for t in j2_types.form_check_types() if t in CHECK_READS)
 TEXT_FILE_CHECKS = ("heading-present", "section-not-empty", "ids-unique")      # read as markdown text (doc_check)
 # HTML element names: a check may target one as it is (button, li, body); a builder is never told to create a kind of element.
 HTML_TAGS = frozenset("""a abbr address article aside audio b blockquote body br button canvas caption code dd details dialog div dl dt em
@@ -2621,32 +2620,6 @@ def md_blocks(doc):
     return out
 
 
-def md_inline(t):
-    return re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", html.escape(str(t)))
-
-
-def md_html(doc, title="Document"):
-    """The document rendered as a page, for the Preview tab."""
-    parts = []
-    for b in md_blocks(doc):
-        if b[0] == "h":
-            parts.append(f"<h{b[1]}>{md_inline(b[2])}</h{b[1]}>")
-        elif b[0] in ("ol", "ul"):
-            parts.append(f"<{b[0]}>" + "".join(f"<li>{md_inline(x)}</li>" for x in b[1]) + f"</{b[0]}>")
-        elif b[0] == "table":
-            rows = b[1]
-            parts.append("<table><tr>" + "".join(f"<th>{md_inline(x)}</th>" for x in rows[0]) + "</tr>"
-                         + "".join("<tr>" + "".join(f"<td>{md_inline(x)}</td>" for x in r) + "</tr>" for r in rows[1:])
-                         + "</table>")
-        else:
-            parts.append(f"<p>{md_inline(b[1])}</p>")
-    return (f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" '
-            f'content="width=device-width, initial-scale=1"><title>{html.escape(title)}</title><style>body{{font:16px/1.5 '
-            "system-ui;max-width:760px;margin:0 auto;padding:24px;color:#1f2933}table{border-collapse:collapse;width:100%}"
-            "th,td{border:1px solid #cbd2d9;padding:6px 8px;text-align:left;vertical-align:top}th{background:#f5f7f9}"
-            "</style></head><body>" + "".join(parts) + "</body></html>")
-
-
 def export_docx(doc, path):
     """Write the markdown document as a .docx: headings, numbered and bulleted lists, tables and bold come through.
     Returns None when written, else why not (python-docx missing); the markdown file is kept either way."""
@@ -4435,8 +4408,6 @@ class J2Run:
                                     "msg": len(self.chat) + 1, "cycle": self.cycle})
             else:
                 text = "@Requester " + to_requester(text, keep=self._fact_source())   # _ask_user shapes its own
-        if who == "identity" and meta.get("to_user"):
-            text = self._requester_noun(text)
         m = {"id": len(self.chat) + 1, "t": time.strftime("%H:%M:%S"), "who": who, "text": text, "step": self.step, **meta}
         if self.pending_calls.get(who):          # the AI calls behind this message, for the detail view
             m["calls"] = self.pending_calls.pop(who)
@@ -5316,8 +5287,8 @@ class J2Run:
         say = to_requester(say, question=not questions, keep=src)
         about = [q.get("about") or ("detail" if llm.MOCK else "unsaid") for q in questions]      # P52 (D468): the mock's questions say nothing
         questions = [{k: v for k, v in q.items() if k != "about"} for q in questions]
-        questions = [{**q, "question": self._requester_noun(requester_words(q["question"], src) or q["question"]),
-                      "options": [self._requester_noun(requester_words(o, src) or o) for o in q.get("options") or []]}
+        questions = [{**q, "question": requester_words(q["question"], src) or q["question"],
+                      "options": [requester_words(o, src) or o for o in q.get("options") or []]}
                      for q in questions]
         if gaps is not None:
             say += gap_list(gaps, gaps_title)     # the full list, one gap per line; the header's counts add up to it
@@ -8058,11 +8029,6 @@ class J2Run:
         """P166 (D645): what the Requester's messages call the product: its form's noun, "work" before a form is chosen."""
         return (self.out or {}).get("noun") or "work"
 
-    def _requester_noun(self, text):
-        """P225 (D728): the model's words as it wrote them. Code rewrote "site" to "document" in a document run's messages, a word
-        swap by code in the model's text; the model is told what it builds (its type's noun) and names it."""
-        return text
-
     def _fact_question(self, x):
         """Identity's question for a fact only the Requester knows (an Audit finding's needs_requester_fact), in the
         Requester's words: the item's charter number and short text, never an internal id or agent-facing wording."""
@@ -8270,7 +8236,6 @@ class J2Run:
         if USD_BUDGET and reason.startswith("Out of budget"):
             reason = (f"Out of budget: this run has used {fmt_usd(self.usd_used)} of {fmt_usd(self.usd_limit)} approved (API price), "
                       "and what is left does not fund the next step.")
-        fails = workable(last)
         items = [r for r in (last or {}).get("results", []) if not r["pass"]]
         left = h.get("left_out")          # after Priority's ruling: the done-when items nothing will build
         gaps = [f"{c} (not built yet)" for c in left] if left else self._open_list(last, items)
@@ -13478,35 +13443,6 @@ class J2Run:
                    f"{json.dumps(self._manifest(w), ensure_ascii=False)}" if slim() else
                    f"\nTHE WHOLE DOCUMENT NOW (v{len(self.sites)}, read only):\n{prev[:SITE_LIMIT]}"))
 
-    def _push_run(self):
-        """J2_PUSH_RUNS=1 (default off): the finished run folder is committed and pushed, so anyone's shelf has it
-        (founder, 13 Nov). Each step in its own try; a failure is one system line, never a stop."""
-        if os.environ.get("J2_PUSH_RUNS") != "1":
-            return
-        import subprocess
-        rid = os.path.basename(self.dir)
-        try:
-            top = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=self.dir, capture_output=True, text=True,
-                                 timeout=20).stdout.strip()
-        except Exception as e:
-            return self.post("system", f"Run not pushed: git not available ({type(e).__name__}).", warning=True)
-        if not top:
-            return self.post("system", "Run not pushed: the runs folder is not inside a git repository.", warning=True)
-        rel = os.path.relpath(self.dir, top)
-        biz = j2_types.title_of(self.goal, "not recorded")      # D785: no business type
-        steps = [["git", "add", "--", rel],
-                 ["git", "commit", "-m", f"run {rid} ({'mock' if llm.MOCK else llm.PROVIDER}, {biz}, by {run_author()})", "--", rel],
-                 ["git", "pull", "--rebase", "--quiet"], ["git", "push", "--quiet"]]
-        for cmd in steps:
-            try:
-                r = subprocess.run(cmd, cwd=top, capture_output=True, text=True, timeout=120)
-            except Exception as e:
-                return self.post("system", f"Run not pushed at '{' '.join(cmd[:2])}': {type(e).__name__}: {e}", warning=True)
-            if r.returncode != 0:
-                return self.post("system", f"Run not pushed at '{' '.join(cmd[:2])}': {(r.stderr or r.stdout).strip()[:300]}",
-                                 warning=True)
-        self.post("system", f"Run {rid} pushed to Git ({rel}).")
-
     def _receipt(self, a, c, attempt, res, **extra):
         """One line of receipts.jsonl: written by code only, never by an agent."""
         rec = {"atom": a["id"], "check": c.get("text"), "type": c.get("type"), "target": c.get("target"),
@@ -13900,8 +13836,6 @@ class J2Run:
             t = (charter_list(g, cond.get("charter_field")) or [""])[0]
             if not t:      # P200 (D688): no test named, none to rerun: met; each build's own tests were rerun by code already
                 return True, f"the charter names no {cond.get('charter_field')}, so there is no test to rerun"
-            if not t:      # P29 (D431): the charter names no test: building can't change it
-                c["from_charter"] = True
             rr = sandbox_rerun(folder, self.out.get("test_runner") or (), t, builder_timeout())
             waiting = self.__dict__.setdefault("cond_not_run", {})      # P59 (D477): a rerun that did not run leaves its cause here, by the
             waiting.pop(c["id"], None)                                  # condition's id, until this Audit turn builds the audit (_turn_audit);
@@ -14419,8 +14353,7 @@ class J2Run:
                           for c in (self.goal or {}).get("done_when") or []],
             "route_check_violations": [{"agent": e["agent"], "detail": e["detail"], "msg": e["msg"], "cycle": e["cycle"]}
                                        for e in self.events if e["type"] == "redirect"]})
-        self._write_artifacts()
-        self._push_run()      # J2_PUSH_RUNS=1: the finished run goes to Git; never stops the run
+        self._write_artifacts()      # D785: no push of the run folder (J2_PUSH_RUNS is fixed at 0 by the host, D177)
 
     def _write_artifacts(self):
         """artifacts.json: a new file listing what the run made (artifacts/types.json). Written with the summary and

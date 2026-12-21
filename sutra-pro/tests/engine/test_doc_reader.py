@@ -126,32 +126,21 @@ def section_html(h, sid, nxt):
     return h[h.index(f'id="{sid}"'):h.index(f'id="{nxt}"')]
 
 
-def test_key_flows_are_a_chain_of_their_own_steps_and_the_if_line_is_the_failure_path():
+# D785: test_key_flows_are_a_chain_of_their_own_steps_and_the_if_line_is_the_failure_path retired: no section name ("Key flows") is read
+# D785: test_the_context_picture_ends_approach_from_users_and_dependencies retired: no picture is drawn from section names (Users, Dependencies)
+# D785: test_the_architecture_ends_data_flow_from_components_and_its_x_to_y_lines retired: no picture is drawn from Components and Data flow
+
+
+def test_a_sections_name_changes_nothing_in_how_it_is_drawn():
+    """D785: the old PRD/HLD section names (Key flows, Users, Dependencies, Approach, Components, Data flow) are read like any other:
+    their lists are lists and no picture is drawn from them; every word is still in the preview."""
     h = r.reader_html(PICS, "d")
+    for gone in ('class="flowchain"', 'class="failpath"', 'figure class="context"', 'class="diagram arch"'):
+        assert gone not in h, gone
     flows = section_html(h, "key-flows", "dependencies")
-    assert '<ol class="flowchain" start="1"' in flows and flows.count("<li>") == 3
-    assert "The desk reads the new mail since the last run." in flows, "each step's words as written"
-    assert '<p class="failpath">If the inbox cannot be read: the summary says so' in flows
-
-
-def test_the_context_picture_ends_approach_from_users_and_dependencies():
-    h = r.reader_html(PICS, "d")
-    approach = section_html(h, "approach", "key-flows")
-    ctx = re.search(r'<figure class="context".*?</figure>', approach, re.S)[0]
-    assert re.findall(r'<span class="node">(.*?)</span>', ctx) == ["Team lead", "Support agent", "Inbox access", "Chat account"]
-    assert '<div class="core">Fixture — Picture Desk</div>' in ctx and "Drawn from Users and Dependencies." in ctx
-    assert "figure class=\"context\"" not in r.reader_html("# T\n\n## Users\n\n**A** b.\n\n## Approach\n\nx", "d"), "no Dependencies: no picture"
-
-
-def test_the_architecture_ends_data_flow_from_components_and_its_x_to_y_lines():
-    h = r.reader_html(PICS, "d")
-    flow = h[h.index('id="data-flow"'):]
-    arch = re.search(r'<figure class="diagram arch">.*?</figure>', flow, re.S)[0]
-    for label in (">C1 Mail reader<", ">C2 Sorter<", ">C3 Summary writer<", ">Mail<", ">Chat<"):
-        assert label in arch, label
-    assert 'aria-label="Architecture: Mail to C1 Mail reader; C1 Mail reader to C2 Sorter; C2 Sorter to C3 Summary writer; C3 Summary writer to Chat"' in arch
-    assert arch.count('class="dgn dgx"') == 2, "outside systems are dashed"
-    assert "Architecture, drawn from Components and Data flow." in arch
+    assert "<ol>" in flows and "The desk reads the new mail since the last run." in flows
+    assert "<p>If the inbox cannot be read: the summary says so" in flows
+    assert r.reader_html(PICS.replace("Key flows", "Order of work"), "d").count("<ol>") == h.count("<ol>"), "the same list under any name"
 
 
 def test_an_authored_diagram_wins_and_the_markdown_is_unchanged():
@@ -162,14 +151,7 @@ def test_an_authored_diagram_wins_and_the_markdown_is_unchanged():
     assert "\n".join(html.unescape(x) for x in re.findall(r"<span>(.*?)</span>", src, re.S)) == PICS
 
 
-def test_a_data_flow_written_as_steps_is_drawn_too():
-    """The Inbox Triage HLD of 27 Nov 2026 wrote its data flow as one paragraph of steps, not as "X to Y" lines."""
-    md = PICS.split("## Data flow")[0] + ("## Data flow\n\nDaily run: C1 reads new mail from the shared inbox; C2 sorts each message; "
-                                          "C3 sends the summary to the team lead only.\n\nMarks: the lead marks an item; C3 writes the mark to C1.\n")
-    arch = re.search(r'<figure class="diagram arch">.*?</figure>', r.reader_html(md, "d"), re.S)[0]
-    assert ('aria-label="Architecture: Shared inbox to C1 Mail reader; C1 Mail reader to C2 Sorter; C2 Sorter to C3 Summary writer; '
-            'C3 Summary writer to Team lead; C3 Summary writer to C1 Mail reader"') in arch
-    assert arch.count('class="dgn dgx"') == 2
+# D785: test_a_data_flow_written_as_steps_is_drawn_too retired: no architecture is drawn from a Data flow section
 
 
 SHAPES = """# Fixture — Shapes
@@ -207,7 +189,7 @@ SHAPES = """# Fixture — Shapes
 """
 
 
-def test_lists_that_are_tables_or_flows_take_that_shape_and_keep_their_words():
+def test_lists_that_are_tables_take_that_shape_and_keep_their_words():
     h = r.reader_html(SHAPES, "d")
     preview = h[:h.index('id="srcwrap"')]
     assert "&lt;!--" not in preview and "W-1:start" in h[h.index('id="srcwrap"'):], "a comment line: hidden in Preview, kept in Markdown"
@@ -217,13 +199,10 @@ def test_lists_that_are_tables_or_flows_take_that_shape_and_keep_their_words():
     matrix = re.search(r'<figure class="matrix">.*?</figure>', h, re.S)[0]
     assert matrix.count("&#9679;") == 3 and "Which goal each requirement serves" in matrix
     assert '<span class="pill pill-ok">read</span>' in h and '<span class="pill pill-ask">with_confirmation</span>' in h
-    steps = re.search(r'<ol class="stepflow".*?</ol>', h, re.S)[0]
-    assert '<li id="S1">' in steps and '<b>Read</b> <span class="kind">code</span>' in steps and "read new mail. Implements <a class=\"ref\" href=\"#R1\">R1</a>." in steps
+    steps = h[h.index('id="steps"'):h.index('id="components"')]      # D785: an id list, whatever its section is called
+    assert '<ol class="ids" role="list">' in steps and '<li id="S1">' in steps and "stepflow" not in steps
     comp = h[h.index('id="components"'):h.index('id="safety"')]
-    heads = re.findall(r"<th(?:\s[^>]*)?>(.*?)</th>", re.search(r"<thead>(.*?)</thead>", comp, re.S)[1])
-    assert heads == ["Id", "Name", "Kind", "Description", "Covers", "In", "Performs"]
-    assert 'data-label="Covers"><a class="ref" href="#R1">R1</a>, <a class="ref" href="#R2">R2</a></td>' in comp and 'title="not given">' in comp, "C2 performs nothing: a dash"
+    assert '<ol class="ids" role="list">' in comp and '<li id="C2">' in comp and "<thead>" not in comp
     assert '<p class="lab lab-assumption"><b>Assumption:</b> the inbox is a shared one.</p>' in comp
     safety = h[h.index('id="safety"'):]
-    assert re.findall(r"<th>(.*?)</th>", safety)[:3] == ["Question", "Answer", "Detail"]
-    assert safety.count('class="yn yn-yes"') == 2 and safety.count('class="yn yn-no"') == 1 and "Mail is written by outsiders." in safety
+    assert "<ul><li>Reads untrusted input: yes. Mail is written by outsiders.</li>" in safety and "yn-yes" not in safety

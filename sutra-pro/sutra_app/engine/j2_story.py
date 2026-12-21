@@ -8,7 +8,6 @@ adds the team labels (MAPLABEL in j2_ui.html) from each deliverable's tag, so th
 
 A run with no board.json gives {"has_board": false, "entries": []}, and the page hides the view.
 """
-import json
 import os
 
 from . import j2_artifacts as A

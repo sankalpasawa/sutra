@@ -3,18 +3,10 @@
 answer came from (docs/j2-handoff.md). D785: the J2_BOARD switch (the five functions asking too, board.json and
 board.jsonl) went; nothing here touches the disk.
 """
-import re
-
 SCHEMA = "board/1"
 ROUTED = "routed to Identity"      # a question for the Requester: only Identity talks to them
 STATUSES = ("open", "answered", "unanswered", "refused", ROUTED)
 ROLES = ("function", "builder")
-# Words the duplicate test drops before comparing two questions: they carry no subject of their own.
-STOPWORDS = frozenset(
-    "a about already an and any are as at be been being but by can could did do does doesnt for from get give got "
-    "had has have her his how i if in into is it its me my no not of on one or our out over should so some that the "
-    "their them then there these they this those to too us was we were what when where which who whom why will with "
-    "would you your yours".split())
 
 
 def new_board():
@@ -30,11 +22,6 @@ def new_entry(entry_id, asked_by, atom, to, about, question, cycle, attempt, ask
             "cycle": cycle, "attempt": attempt, "asked_by_role": asked_by_role, "answered_from": None,
             # a change to a document: every atom the content edges reach, with what its re-check found
             "impact": []}
-
-
-def content_words(text):
-    """The words a question is about: lowercase, stopwords and single letters removed, in order."""
-    return [w for w in re.findall(r"[a-z0-9]+", str(text or "").lower()) if len(w) > 1 and w not in STOPWORDS]
 
 
 # D785: write() and log_event() (board.json, board.jsonl) went with the J2_BOARD switch: a run keeps its board in memory only

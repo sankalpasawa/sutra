@@ -413,10 +413,6 @@ def runs(form=None, path=None):
     return bool(GENERIC.get("test_runner"))
 
 
-def templated_form(form=None, path=None):
-    return False
-
-
 def form_check_types(name=None, path=None):
     return tuple(GENERIC["check_types"])
 
@@ -431,14 +427,6 @@ def builder_tools(path=None):
     for k in ("builder", "atom_rules", "real_run"):
         d[k] = _text(d[k])
     return d
-
-
-def offered_checks(form=None, path=None):
-    return []
-
-
-def rules_problems(form=None, rules=None, path=None):
-    return []
 
 
 # ---- presets: the section templates of the template library (templates/<name>/generic.json) ---------------------------------------
@@ -534,14 +522,6 @@ def templated(path=None):
         if os.path.isdir(root):
             out += [n for n in sorted(os.listdir(root)) if os.path.isfile(os.path.join(root, n, "generic.json")) and n not in out]
     return out
-
-
-def template_artifact(name, path=None):
-    """P144 (D624): the preset a deliverable's builders fill: one of the same name, else none."""
-    name = str(name or "")
-    if name in HOST and os.path.isfile(template_path(name, path)):
-        return name, f"{name} has its own template"
-    return None, f"{name or 'the output'} fills no template: a deliverable's name never picks a preset (D780)"
 
 
 def sections(name):

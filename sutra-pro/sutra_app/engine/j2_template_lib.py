@@ -1196,7 +1196,6 @@ def _with_sha(files):
 
 
 def readable(t):
-    objs = _objs(t)
     row = lambda f: {"name": f.name, "type": f.type, "required": f.required, "description": f.description,
                      "enum": f.enum or [], "nullable": f.nullable}
     gen = generic(t.artifact, t.section) if t.kind == "specialised" else None

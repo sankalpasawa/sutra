@@ -19,7 +19,6 @@ Targets of ref_exists are "this.<path>" (the document this section belongs to, a
 "<type>.<path>" (an earlier document, by its type's name). Python 3.9: Optional/List/Dict.
 """
 import re
-from typing import Any, Dict, List, Optional
 
 from . import j2_types
 
