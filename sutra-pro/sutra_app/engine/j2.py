@@ -11355,13 +11355,24 @@ class J2Run:
         outs = [o[len(rel):] if o.startswith(rel) else o.removeprefix("./") for o in outs]
         pick = lambda t: [o for o in outs if (o.lower().endswith((".html", ".htm")) if t not in TEXT_FILE_CHECKS + ("grep-count",)
                                               else o.lower().endswith(".md") if t in TEXT_FILE_CHECKS else True)]
+        kept = []
         for key in ("verification", "expected_output"):
-            for c in a.get(key) or []:
+            for c in list(a.get(key) or []):
                 t = EXPECT_KINDS.get(c.get("kind")) if key == "expected_output" and isinstance(c, dict) else (c or {}).get("type")
-                if isinstance(c, dict) and CHECK_READS.get(t) == "file" and not str(c.get("file") or "").strip() and len(got := pick(t)) == 1:
+                if not (isinstance(c, dict) and CHECK_READS.get(t) == "file" and not str(c.get("file") or "").strip()):
+                    continue
+                if len(got := pick(t)) == 1:
                     c["file"] = got[0]
                     self._autofix(w.get("name") or "?", "check_file", f"work atom {n}: its {t} check names no file; it reads {got[0]}, "
                                                                       "the one such file the workflow writes")
+                elif self._general():      # no one file to read: kept as a constraint Audit judges, as a check no runner can run was
+                    a[key].remove(c)
+                    kept.append(f"Expected: {c.get('text') or t}")
+        if kept:
+            cons = a.get("constraints")
+            a["constraints"] = (list(cons) if isinstance(cons, list) else [cons] if cons else []) + kept
+            self._autofix(w.get("name") or "?", "check_file_kept", f"work atom {n}: {len(kept)} check(s) of one file named no file, and "
+                                                                   "the workflow writes no single such file: kept as constraints (Audit judges them)")
 
     def _priority_file_note(self, table):
         """J2_REALIZATION: what Priority needs to know about file workflows on the table ("" when there are none, so other
