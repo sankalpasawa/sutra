@@ -25,8 +25,8 @@ CODE = ("j2", "j2_agent", "j2_agent_models", "j2_agent_views", "j2_artifact_mode
         "j2_check", "j2_map", "j2_realization", "j2_rules", "j2_schema", "j2_send", "j2_story", "j2_studio", "j2_template_lib",
         "j2_types")
 SIBLINGS = set(CODE) | {"llm", "rehydrate"}
-ROLE_FILES = {"team.md", "identity.md", "adaptation.md", "priority.md", "coordination.md", "audit.md", "builder.md",
-              "confidence-judge.md", "rates.json", "stages.json"}
+ROLE_FILES = {"team.md", "identity.md", "adaptation.md", "priority.md", "coordination.md", "audit.md",
+              "confidence-judge.md", "rates.json", "stages.json"}      # D785: builder.md, the page builder's role, went
 ROW = re.compile(r"^\| `([^`]+)` \| `([^`]+)` \| ([^|]+?) \| `([0-9a-f]{64})` \| `([0-9a-f]{64})` \|$")
 
 
@@ -95,18 +95,17 @@ def test_every_vendored_module_imports_in_a_clean_process(tmp_path):
 # ---- the data files -----------------------------------------------------------------------------------------------------
 def test_the_data_files_are_all_there():
     assert {p.name for p in (ENGINE / "agents" / "j2").iterdir()} == ROLE_FILES
-    assert {p.name for p in (ENGINE / "conditions").iterdir()} == {"agent.json", "document.json", "website.json",      # agent.json: J2's folder form (sync 7)
-                                                                    "notes.json", "generic.json"}      # generic.json: D780, Sutra's own (P87), the one path's      # D472, Sutra's own (P87); D591: the conditions of prd, hld, lld and the agent documents are gone
+    assert {p.name for p in (ENGINE / "conditions").iterdir()} == {"generic.json"}      # generic.json: D780, Sutra's own (P87), the one path's; D785: agent, document, website and notes are gone (no run read them since D780)
     for generic in (ENGINE / "templates").glob("*/generic.json"):
         json.loads(generic.read_text(encoding="utf-8"))
     assert sorted(p.parent.name for p in (ENGINE / "templates").glob("*/generic.json")) == ["design", "website"]      # D591: the document types are gone
     # D161: the whole tree is vendored (18 type text files in sync 5, plus library-settings.json in sync 6, plus the agent form's four
     # files and the two shared builder texts in sync 7), but for templates/README.md and the 16 files of prd, hld, lld and business_report (D591);
-    # plus Sutra's own files (P87): the notes form (D472, 4 files) and the page form's intake and charter (D729, 2 files)
-    assert sum(1 for p in (ENGINE / "templates").rglob("*") if p.is_file()) == 31 - 16 + 4 + 2 and not (ENGINE / "templates" / "README.md").exists()
+    # D785: without the website's charter and intake, the document form (4 files) and Sutra's own notes and page forms (6 files)
+    assert sum(1 for p in (ENGINE / "templates").rglob("*") if p.is_file()) == 31 - 16 - 2 - 4 and not (ENGINE / "templates" / "README.md").exists()
     assert sorted(p.name for p in (ENGINE / "artifacts").iterdir()) == ["real_run.md"]      # sync 7: the artifacts tree; D780: no types.json
-    assert sorted(p.name for p in (ENGINE / "templates" / "document").iterdir()) == \
-        ["atom_rules.md", "builder.md", "charter.txt", "intake.md"]
+    assert sorted(p.name for p in (ENGINE / "templates" / "agent").iterdir()) == \
+        ["atom_rules.md", "builder.md", "charter.txt", "intake.md"]      # D785: the one path's prompt files (templates/document went)
     seed = ENGINE / "seed" / "library"
     assert sum(1 for p in seed.rglob("*") if p.is_file()) == 437 and len(list(seed.rglob("meta.json"))) == 107
 
@@ -164,7 +163,7 @@ def test_sutras_own_data_files_are_a_patch_and_never_a_row_of_the_j2_table():
     """P87: a file J2 does not have is in the second table, so `j2_diff_of_record.py` and test_j2_scope.py, which read the first one as
     J2's files, never look for it in J2."""
     own = own_rows()
-    assert len(own) == 8 and {patch for _, patch, _ in own} == {"P87"}      # D780: conditions/generic.json      # D591: the 18 files of the agent documents are gone
+    assert len(own) == 1 and {patch for _, patch, _ in own} == {"P87"}      # D785: the notes and page forms' six files went      # D780: conditions/generic.json      # D591: the 18 files of the agent documents are gone
     assert not {v for v, *_ in rows()} & {o for o, *_ in own}
 
 
@@ -240,7 +239,7 @@ def test_the_patch_table_has_p1_to_p70_without_p6_p13_p20_p32_sut19s_p36_to_p40_
 
 
 def test_a_patch_listed_for_a_file_leaves_its_mark_in_it():
-    marks = {"P54": ("j2.py", "def target_ok"), "P46": ("j2.py", "def _real_run_next"), "P80": ("j2.py", "def _real_data_held"), "P81": ("j2.py", "CODE_FACT_KINDS = (\"deliverable\", \"host\")"), "P82": ("j2_realization.py", "def host_faults"), "P83": ("j2.py", "def wake"), "P84": ("j2.py", "REMIND_MINUTES = "), "P85": ("j2.py", "def _over_budget"), "P86": ("j2.py", "P86 (D510)"), "P89": ("j2.py", "def _how_pick"), "P91": ("j2.py", "def _real_data_waits"), "P92": ("j2.py", "def built_folder_write"), "P93": ("j2.py", "def product_files_text"), "P94": ("j2.py", "P94 (D563)"), "P95": ("j2.py", "P95 (D565)"), "P96": ("j2.py", "P96 (D571)"), "P97": ("j2.py", "P97 (D571)"),"P42": ("j2.py", "def _env_install"), "P41": ("j2.py", "def real_run_env_problems"), "P35": ("j2.py", "def expect_mismatch"), "P34": ("j2.py", "ignore=shutil.ignore_patterns(\".claude\"))"), "P33": ("j2.py", "def _judge_real_run"), "P31": ("j2.py", "def home_expanded"), "P30": ("j2.py", "def _item_check_gate"), "P29": ("j2.py", "P29 (D431)"), "P28": ("j2.py", "def build_failure"), "P27": ("j2_artifacts.py", "key=_num) if os.path.isfile(p)]"), "P26": ("j2.py", "def _count_usd"), "P25": ("j2.py", "def budget_room"), "P24": ("j2.py", "PRICE_FMT = "), "P23": ("j2.py", "P23 (D247)"), "P22": ("j2.py", "def _repeat_stop"), "P21": ("j2.py", "from .rehydrate import HOST_FILES"), "P19": ("j2.py", "review_enabled"), "P3": ("j2.py", "run_dir=None"), "P4": ("j2.py", "def apply_override"), "P9": ("j2.py", "system_addendum"),
+    marks = {"P54": ("j2.py", "def target_ok"), "P46": ("j2.py", "def _real_run_next"), "P80": ("j2.py", "def _real_data_held"), "P81": ("j2.py", "CODE_FACT_KINDS = (\"deliverable\", \"host\")"), "P82": ("j2_realization.py", "def host_faults"), "P83": ("j2.py", "def wake"), "P84": ("j2.py", "REMIND_MINUTES = "), "P85": ("j2.py", "def _over_budget"), "P86": ("j2.py", "P86 (D510)"), "P89": ("j2.py", "def _how_pick"), "P91": ("j2.py", "def _real_data_waits"), "P92": ("j2.py", "def built_folder_write"), "P93": ("j2.py", "def product_files_text"), "P94": ("j2.py", "P94 (D563)"), "P95": ("j2.py", "P95 (D565)"), "P96": ("j2.py", "P96 (D571)"), "P97": ("j2.py", "P97 (D571)"),"P42": ("j2.py", "def _env_install"), "P41": ("j2.py", "def real_run_env_problems"), "P35": ("j2.py", "def expect_mismatch"), "P34": ("j2.py", "ignore_errors=True)      # P34 (D437)"), "P33": ("j2.py", "def _judge_real_run"), "P31": ("j2.py", "def home_expanded"), "P30": ("j2.py", "def _item_check_gate"), "P29": ("j2.py", "P29 (D431)"), "P28": ("j2.py", "def build_failure"), "P27": ("j2_artifacts.py", "key=_num) if os.path.isfile(p)]"), "P26": ("j2.py", "def _count_usd"), "P25": ("j2.py", "def budget_room"), "P24": ("j2.py", "PRICE_FMT = "), "P23": ("j2.py", "P23 (D247)"), "P22": ("j2.py", "def _repeat_stop"), "P21": ("j2.py", "from .rehydrate import HOST_FILES"), "P19": ("j2.py", "review_enabled"), "P3": ("j2.py", "run_dir=None"), "P4": ("j2.py", "def apply_override"), "P9": ("j2.py", "system_addendum"),
              "P55": ("j2.py", "P55 (D471)"), "P56": ("j2.py", "def _output_passed"), "P57": ("j2.py", "def _env_skip"), "P58": ("j2.py", "def _audit_text"), "P59": ("j2.py", "def not_run("), "P60": ("j2_realization.py", "P60 (D478)"), "P61": ("j2.py", "def _plan_assumptions"), "P62": ("j2.py", "def _known_gaps"), "P63": ("j2.py", "def _inputs_first"), "P64": ("j2.py", "def _gate_rejected"), "P65": ("j2.py", "def real_run_named"), "P66": ("j2.py", "def _path_facts"), "P67": ("j2.py", "def _built_names"), "P68": ("j2.py", "def spaced_paths"), "P69": ("j2.py", "def _send_held"), "P70": ("j2.py", "STEP_USD = "),"P52": ("j2.py", "def _settle_holds"),
              "P10": ("j2_template_lib.py", "def _mark_run_template_used"), "P11": ("j2.py", "def rehydrate"),
              "P14": ("j2.py", '(self.out or {}).get("single")'),

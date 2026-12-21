@@ -20,7 +20,7 @@ failure is a live try), `turn` (judged once at turn end on the whole turn) and `
 check that serves two phases tells them apart by `ev.outcome` (None before the turn has ended).
 
 J2's own functions are the oracle. `stamp_check` and `workable_problems` are ports of the vendored `j2.py` code (the parity tests tie
-them to it); `design_problems` and `problems` are `j2_check`'s own functions. What J2 holds as a value is READ from J2, at first use and never when
+them to it); `problems` is `j2_check`'s own function. What J2 holds as a value is READ from J2, at first use and never when
 this module is imported (J2 reads some of its own constants from the environment when it is imported, and the host sets the environment first;
 D188, rule R-1): the judge gate is `gate()` (`j2_realization.THRESHOLD`), the two regexes are `agent_content()` and `user_content()`, the
 dispute routes are `j2_routes()`. J2 deleted `NOT_CHECKABLE` in sync 7 (its group C, D189): `not_checkable()` went with it, and the charter
@@ -91,10 +91,9 @@ KEPT_PRICE_TAIL: Final = "code keeps the price it had already computed: "
 OVER_BUDGET_NOTE: Final = "Over budget: the granted work needs "      # D509 (P85); runs before it: "GRANT of N exceeds the remaining budget (M)"
 NO_FINDING_NOTE: Final = "Audit filed no finding for this item."
 NO_EVIDENCE_NOTE: Final = "Marked PASS with no evidence"
-MEASURED_NOTE: Final = "Measured by code: "
 CODE_HANDOFF: Final = "Hand-off by code"
 J2_STRINGS: Final = (CHARTER_ACCEPTED, REJECTED_PREFIX, KEPT_PRICE, KEPT_PRICE_TAIL, OVER_BUDGET_NOTE, "Budget {self.spent}/{self.budget} used",
-                     NO_FINDING_NOTE, NO_EVIDENCE_NOTE, MEASURED_NOTE, CODE_HANDOFF)
+                     NO_FINDING_NOTE, NO_EVIDENCE_NOTE, CODE_HANDOFF)
 
 _BUDGET_USED_RE: Final = re.compile(r"Budget (\d+)/(\d+) used")
 _LEFT_RE: Final = re.compile(r"(\d+) left")
@@ -642,45 +641,14 @@ def pass_needs_proof(ev: Evidence, args: tuple[str, ...]) -> Outcome:
     return _ok("; ".join([f"{passes} PASS rows, each with evidence", *downgraded]), changed=tuple(downgraded))
 
 
-def _measures(audit: Mapping) -> dict:
-    """D729: {measurement: rubric id} of the audited type, from its data (j2.py `_audit_site` reads the same); {} for a type the
-    store no longer has or whose rubric names no measurement."""
-    from sutra_app.engine import j2, j2_types
-    output = audit.get("output", _legacy_output())
-    if output == _legacy_output():      # D780: an audit of a run saved as a website, measured against that type's rubric (history only)
-        return dict(LEGACY_MEASURES)
-    return dict(j2.output_def(output).get("measures") or {}) if output in j2_types.names() else {}
-
-
-# D780: the website type's measured rubric items, as artifacts/types.json had them, for audits of runs saved before the one path
-LEGACY_MEASURES = {"contrast": "R-2", "headings": "R-3", "tap_targets": "R-6", "alt_text": "R-7"}
-
-
 def code_measure_wins(ev: Evidence, args: tuple[str, ...]) -> Outcome:
-    """Every rubric item that code measured as failing (`j2_check.design_problems`) is NEEDS_REVISION with `Measured by
-    code:`, whatever Audit said. Na for a document (no render measurements)."""
+    """D785: code measures no rubric item (the design measurements belonged to the page audit, gone since D780), so once an audit
+    is saved there is nothing measured to win: n/a. The check keeps its name for the function atoms saved with it."""
     if "audits.json" not in ev.saved_names:
         return _missing("audits.json not saved this turn")
-    audit = ev.last_audit()
-    if audit is None:
+    if ev.last_audit() is None:
         return _missing("no audit in audits.json")
-    mech = audit.get("mechanical")
-    if not mech:
-        return _na("no render measurements")
-    measured = {tie[k]: v for k, v in j2_check.design_problems(mech).items() if k in (tie := _measures(audit))}      # D729
-    by_id = {str(r.get("id")).upper(): r for r in _rows(audit, "rubric")}
-    wrong = []
-    for rid in measured:
-        row = by_id.get(rid)
-        if row is None:
-            wrong.append(f"{rid} measured but has no rubric row")
-        elif row.get("verdict") != "NEEDS_REVISION" or not str(row.get("note") or "").startswith(MEASURED_NOTE):
-            wrong.append(f"{rid} measured but recorded {row.get('verdict')}")
-    if wrong:
-        return _fail("; ".join(wrong))
-    if not measured:
-        return _ok("no design problems measured")
-    return _ok(f"{', '.join(measured)} measured, recorded NEEDS_REVISION")
+    return _na("no render measurements")
 
 
 def answer_recorded(ev: Evidence, args: tuple[str, ...]) -> Outcome:

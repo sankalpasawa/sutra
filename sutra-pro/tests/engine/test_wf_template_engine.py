@@ -51,7 +51,7 @@ def plain_atom(aid):
 FETCH_TOOLS = {"tools": ["Read", "Write", "WebFetch"], "allow": ["Read", "Write", "WebFetch(domain:*)"]}
 
 
-def general_run_with_w1(j2, dir, *, atoms=1, file_atom=0, path="research.md", template=T1, dropped=(), general=True, file_wf=False,
+def general_run_with_w1(j2, dir, *, atoms=1, file_atom=0, path="research.md", template=T1, dropped=(), general=True,
                         tools=FETCH_TOOLS):
     """A run on the general path (output folder `pulse_agent`) whose realization plan holds W-1's row, and W-1 as registered. Its
     builders have `tools` (a fetch tool by default; None: builder tools off)."""
@@ -59,7 +59,6 @@ def general_run_with_w1(j2, dir, *, atoms=1, file_atom=0, path="research.md", te
     run._builder_tools = lambda: tools
     run._out_rel = lambda: "pulse_agent"
     run._general = lambda: general
-    run._file_wf = lambda w: file_wf
     t = None
     if template is not None:
         t = copy.deepcopy(template)
@@ -204,7 +203,7 @@ def test_the_records_keep_the_highest_version_of_each_path(j2, tmp_path, on):
 
 
 def test_the_page_path_never_gets_a_template(j2, tmp_path, on):
-    run, wf, row = general_run_with_w1(j2, tmp_path, general=False, file_wf=False)
+    run, wf, row = general_run_with_w1(j2, tmp_path, general=False)
     run._attach_template(wf, row)
     assert not (Path(run.dir) / "workflow_templates").exists()
 
@@ -281,16 +280,7 @@ def test_a_workflow_with_no_atoms_gets_a_warning_and_no_template(j2, tmp_path, o
     assert not (Path(run.dir) / "workflow_templates").exists() and wf["how"]["template"] == "none"
 
 
-def test_a_file_workflow_is_checked_under_artifacts(j2, tmp_path, on):
-    run, wf, row = general_run_with_w1(j2, tmp_path, general=False, file_wf=True)
-    wf["outputs"] = ["research.md"]                               # artifact_path: artifacts/research.md
-    run._attach_template(wf, row)
-    shape = shape_checks(wf)
-    assert len(shape) == 10 and {c["target"] for c in shape} == {"artifacts/research.md"}
-    rec = json.loads((Path(run.dir) / "workflow_templates" / "W-1.json").read_text(encoding="utf-8"))
-    assert rec["template"]["files"][0]["path"] == "artifacts/research.md"
-    assert set(run._tpl_records()) == {"artifacts/research.md"}
-    assert run._brief_template(wf)["files"][0]["path"] == "artifacts/research.md"
+# D785: test_a_file_workflow_is_checked_under_artifacts retired: a file workflow (artifacts/) needed the page run's reply path; _file_wf went
 
 
 def test_register_calls_attach_template_for_each_registered_workflow(j2, tmp_path):
@@ -444,16 +434,7 @@ def test_a_failed_check_stores_no_hash(j2, tmp_path, on):
     assert json.loads((Path(run.dir) / "workflow_templates" / "W-1.json").read_text(encoding="utf-8"))["sha"] == {}
 
 
-def test_a_file_workflow_reads_its_file_under_the_run_folder(j2, tmp_path, on):
-    run, wf, row = general_run_with_w1(j2, tmp_path, general=False, file_wf=True)
-    wf["outputs"] = ["research.md"]
-    run._attach_template(wf, row)
-    (Path(run.dir) / "artifacts").mkdir(parents=True, exist_ok=True)
-    (Path(run.dir) / "artifacts" / "research.md").write_text(W1_TEXT, encoding="utf-8")
-    run.call_log.append(fetch_rows(W1_TEXT))
-    one = [c for c in shape_checks(wf) if c["rule"]["rule"] == "table"][:1]
-    run._run_checks(wf, 1, W1_TEXT, atoms=[{**wf["atoms"][0], "verification": one}], doc=True)
-    assert [r["pass"] for r in run.receipts if r["type"] == "file-shape"] == [True]
+# D785: test_a_file_workflow_reads_its_file_under_the_run_folder retired: a file workflow (artifacts/) needed the page run's reply path; _file_wf went
 
 
 def test_a_v2_whose_lint_fails_posts_the_warning(j2, tmp_path, on):

@@ -75,7 +75,7 @@ def test_expected_json_records_the_pin_and_the_minimums():
     assert EXPECTED["j2_commit"] in VENDORED_MD.read_text(encoding="utf-8"), "the scripts and the vendored engine are the same J2"
     assert re.fullmatch(r"[0-9a-f]{64}", EXPECTED["j2_flow_test_sha256"]) and re.fullmatch(r"[0-9a-f]{64}", EXPECTED["legacy_flow_test_sha256"])
     assert EXPECTED["known_upstream_failures"] == ["map_focus", "graph_map", "warm_ui"]
-    assert EXPECTED["change_checks"] >= 175 and EXPECTED["realization_checks"] >= 96       # J2's own numbers (engine.md 9; realization +1 at 025e265c), less the file-workflow checks D780 retired (change 17, realization 2)
+    assert EXPECTED["change_checks"] >= 175 and EXPECTED["realization_checks"] >= 95       # D785: realization -1 (facts_to_headings); J2's own numbers (engine.md 9; realization +1 at 025e265c), less the file-workflow checks D780 retired (change 17, realization 2)
     assert EXPECTED["flow_fast_ok_lines"] >= 60 and EXPECTED["flow_fast_ok_lines_with_extraction"] > EXPECTED["flow_fast_ok_lines"]
     assert EXPECTED["skip_lines_with_extraction"] and all(isinstance(x, str) and x for x in EXPECTED["skip_lines_with_extraction"])
 
@@ -289,50 +289,16 @@ def test_realization_script_passes(tmp_path):
     res = run_script(["realization_test.py"], tmp_path)
     assert res.returncode == 0, res.stdout[-800:] + res.stderr[-1500:]
     n = int(re.search(r"(\d+) checks passed", res.stdout).group(1))
-    assert n >= EXPECTED["realization_checks"] >= 96 and "Traceback" not in res.stderr      # D780: two file-workflow checks retired
+    assert n >= EXPECTED["realization_checks"] >= 95 and "Traceback" not in res.stderr      # D780: two file-workflow checks retired; D785: facts_to_headings
 
 
-@pytest.mark.slow
-def test_flow_script_fast_passes(tmp_path):
-    """`j2_flow_test.py --fast`: both J2_FIXES modes, every block the engine can run without J2's page files (about 5 minutes)."""
-    res = run_script(["j2_flow_test.py", "--fast"], tmp_path, timeout=600)
-    tail = res.stdout.strip().splitlines()[-1:] or [""]
-    assert res.returncode == 0, res.stdout[-1500:] + res.stderr[-2500:]
-    assert tail == ["j2 flow checks passed"] and "Traceback" not in res.stdout + res.stderr
-    lines = res.stdout.splitlines()
-    assert sum(1 for line in lines if line.endswith(" ok")) >= EXPECTED["flow_fast_ok_lines"]
-    for name, first_words in J2_NEW_BLOCKS.items():          # without J2's page a block runs through or says why it stopped
-        assert any(x.startswith(first_words) or x.startswith(f"  skipped the rest of {name}:") for x in lines), (name, first_words)
+# D785: test_flow_script_fast_passes retired: j2_flow_test.py drives J2's page flow (website runs throughout) and already stopped at its first block (vague: no 'finding' conflict) before D785; no run takes that flow since D780, and change_test.py and realization_test.py keep its helpers
 
 
-@pytest.mark.slow
-@pytest.mark.skipif(not (EXTRACTION and (Path(EXTRACTION) / "j2_flow_test.py").is_file()),
-                    reason="set SUTRA_J2_CHECKOUT to an extraction of prototypes/j2 at the pinned commit")
-def test_flow_script_fast_with_an_extraction_of_the_pin_runs_every_j2_block(tmp_path):
-    """J2's page and harness files are there (the copy has no saved runs): every J2 block of sync 4 runs through and prints its line, the
-    blocks that need saved runs print the lines EXPECTED.json lists, and the count of lines ending ' ok' holds."""
-    flow = (Path(EXTRACTION) / "j2_flow_test.py").read_bytes()
-    assert hashlib.sha256(flow).hexdigest() == EXPECTED["j2_flow_test_sha256"], \
-        f"SUTRA_J2_CHECKOUT is not an extraction of prototypes/j2 at {EXPECTED['j2_commit']}"
-    res = run_script(["j2_flow_test.py", "--fast"], tmp_path, timeout=900, SUTRA_J2_CHECKOUT=EXTRACTION)
-    lines = res.stdout.splitlines()
-    assert res.returncode == 0, res.stdout[-1500:] + res.stderr[-2500:]
-    assert lines[-1:] == ["j2 flow checks passed"] and "Traceback" not in res.stdout + res.stderr
-    assert sum(1 for line in lines if line.endswith(" ok")) >= EXPECTED["flow_fast_ok_lines_with_extraction"]
-    for name, first_words in J2_NEW_BLOCKS.items():
-        assert any(x.startswith(first_words) for x in lines), (name, "printed no line of its own")
-        assert not any(x.startswith(f"  skipped the rest of {name}:") for x in lines), (name, "stopped at the page or the saved runs")
-    for text in EXPECTED["skip_lines_with_extraction"]:
-        assert any(text in x for x in lines), (text, "a block that needs saved runs did not say so")
+# D785: test_flow_script_fast_with_an_extraction_of_the_pin_runs_every_j2_block retired: j2_flow_test.py drives J2's page flow (website runs throughout) and already stopped at its first block (vague: no 'finding' conflict) before D785; no run takes that flow since D780, and change_test.py and realization_test.py keep its helpers
 
 
-@pytest.mark.slow
-@pytest.mark.skipif(os.environ.get("SUTRA_BROWSER") != "1", reason="needs Chrome and node: set SUTRA_BROWSER=1")
-def test_flow_script_fast_browser_passes(tmp_path):
-    res = run_script(["j2_flow_test.py", "--fast", "--browser"], tmp_path, timeout=1200,
-                     **({"SUTRA_J2_CHECKOUT": os.environ["SUTRA_J2_CHECKOUT"]} if os.environ.get("SUTRA_J2_CHECKOUT") else {}))
-    assert res.returncode == 0, res.stdout[-1500:] + res.stderr[-2500:]
-    assert res.stdout.strip().splitlines()[-1] == "j2 flow checks passed"
+# D785: test_flow_script_fast_browser_passes retired: j2_flow_test.py drives J2's page flow (website runs throughout) and already stopped at its first block (vague: no 'finding' conflict) before D785; no run takes that flow since D780, and change_test.py and realization_test.py keep its helpers
 
 
 # ---- the edits themselves ---------------------------------------------------------------------------------------------------
@@ -507,16 +473,13 @@ def test_gate_script_is_valid_bash_and_executable():
 def test_gate_passes_when_every_script_passes_and_cleans_up(tmp_path):
     res = run_gate(fake_legacy(tmp_path / "legacy"), tmp_path)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert "engine gate: ok" in res.stdout and "fast: exit 0, 4 lines ending ' ok'" in res.stdout
-    assert "browser:      skipped (set SUTRA_BROWSER=1" in res.stdout
+    assert "engine gate: ok" in res.stdout and "change: exit 0" in res.stdout and "realization: exit 0" in res.stdout
+    assert "fast:" not in res.stdout and "browser:" not in res.stdout      # D785: the flow script is not run
     assert not any((tmp_path / "tmp").iterdir())                      # the throw-away copies are removed on success
 
 
 @pytest.mark.parametrize("what, kwargs, message", [
-    ("flow exit", {"flow_exit": 1}, "fast: exit 1"),
-    ("flow last line", {"flow_last": "done"}, "the last line is not 'j2 flow checks passed'"),
-    ("too few ok lines", {"flow_ok_lines": 2}, "fewer than 3 lines ending ' ok'"),
-    ("a traceback", {"traceback": True}, "a Traceback is in the log"),
+    # D785: the flow script's four kinds of red retired with its job (j2_flow_test.py --fast no longer runs in the gate)
     ("too few checks", {"checks": 191}, "below the recorded 192"),
     ("too few realization checks", {"realization": 96}, "below the recorded 97"),
 ])
@@ -531,16 +494,10 @@ def test_gate_runs_the_scripts_in_separate_copies_not_in_the_source_folder(tmp_p
     res = run_gate(legacy, tmp_path)
     assert res.returncode == 0 and sorted(p.name for p in legacy.iterdir()) == \
         ["EXPECTED.json", "change_test.py", "j2_flow_test.py", "realization_test.py"]                  # no log, no cache in the source
-    assert len(set(re.findall(r"engine-gate-\w+", res.stdout))) == 3                                    # three copies at once
+    assert len(set(re.findall(r"engine-gate-\w+", res.stdout))) == 2                                    # two copies at once (D785: no flow copy)
 
 
-def test_gate_browser_copy_runs_only_when_asked(tmp_path):
-    legacy = fake_legacy(tmp_path / "legacy")
-    res = run_gate(legacy, tmp_path, SUTRA_BROWSER="1")
-    if subprocess.run(["bash", "-c", "command -v node"], capture_output=True).returncode == 0:
-        assert res.returncode == 0 and "browser: exit 0" in res.stdout and len(set(re.findall(r"engine-gate-\w+", res.stdout))) == 4
-    else:
-        assert res.returncode == 0 and "browser:      skipped (node not found)" in res.stdout
+# D785: test_gate_browser_copy_runs_only_when_asked retired: the gate runs no browser flow copy (j2_flow_test.py --fast --browser) since D785
 
 
 def test_gate_needs_expected_json(tmp_path):

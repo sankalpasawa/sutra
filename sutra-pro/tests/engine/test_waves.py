@@ -242,9 +242,6 @@ class _Run:
     def _wf(self, i):
         return next((w for w in self.rows if w["id"] == i), None)
 
-    def _file_wf(self, w):
-        return False
-
     def _out_rel(self):
         return "out"
 

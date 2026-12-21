@@ -2610,11 +2610,7 @@ def test_p30_done_only_when_every_item_is_built_and_passes(site_run):
     run.sites = ["<html></html>"]
     assert f"{MORNING[1].rstrip('.')} blocked: needs a channel token. Send it as a follow-up to finish." in run._ship_outcome("on request")
     assert finish(run, {}).startswith("Done:") and run._ship_outcome("on request").startswith("Done:")
-    # the no-errors gate is code's own check: no workflow owns it, and it is not an open item for that
-    run.goal["item_checks"][MORNING[2]] = {"type": "render-check"}
-    run.workflows[0]["covers_text"] = MORNING[:1]
-    run._store_item_status(run.workflows[0], {"item_status": [{"item": 1, "status": "built", "reason": ""}]})
-    assert run._open_items() == []
+    # D785: the render-check part retired: no output offers render-check (the page's no-errors gate), so no item is left open for it
 
 
 def test_p30_a_charter_without_item_checks_behaves_as_before(site_run):
@@ -2635,8 +2631,7 @@ def test_p30_inside_folder_is_no_item_check_and_the_mock_folder_default_is_file_
     got = run._item_checks_from([{"type": "inside-folder", "target": "."}, {"type": "file-exists", "target": "sort_files.py"},
                                  {"type": "real-run"}], crit)
     assert set(got) == set(crit[1:])
-    assert j2ft.mock_item_check(run.out) == {"type": "file-exists", "target": "main.py", "expect": True}
-    assert "main.py" in j2ft.mock_form_folder_files(FT, {})      # the file the mock folder builder always writes
+    assert j2ft.mock_item_check(run.out) == {"type": "file-exists", "target": "main.py", "expect": True}      # D785: mock_form_folder_files went (unwired)
 
 
 # ---- P46 (D452): a planned real run runs once, unasked, when the rest is workable (P31's question is gone) --------------------

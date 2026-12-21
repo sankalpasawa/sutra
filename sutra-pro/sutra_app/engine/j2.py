@@ -36,7 +36,7 @@ J2_FIXES (default 0) picks the mode, so findings can compare the two:
 """
 import copy
 import hashlib
-from functools import lru_cache, partial
+from functools import lru_cache
 from typing import List
 import html
 import html.parser
@@ -322,11 +322,9 @@ WANTS_FMT = ('"documents": [{"file": str (a .md file name, e.g. "requirements.md
 def mock_item_check(out, n=None):
     """P30 (D433), mock only: a check the mock build passes, from the form's fields (never a type name). D780: on the one path, the file the
     scripted plan writes for item n (item-<n>.md), or main.py for a folder charter that lists its files."""
-    if out.get("output") == "folder":
-        return {"type": "file-exists", "target": f"item-{n}.md" if n is not None else "main.py", "expect": True}
-    if out.get("sections"):
+    if out.get("sections") and out.get("output") != "folder":
         return {"type": "heading-present", "target": out["sections"][0]}
-    return {"type": "file-exists", "target": PAGE_FILE, "expect": True}
+    return {"type": "file-exists", "target": f"item-{n}.md" if n is not None else "main.py", "expect": True}
 
 
 STAGE_SKILLS = {s["id"]: s["skill"] for s in j2_realization.load_stages() if s.get("skill")}      # stage -> persona file
@@ -346,11 +344,11 @@ def support_file(name):
             or ".test." in base or ".spec." in base)
 
 
-def system_prompt(fn, reply_format, builder="builder.md"):
+def system_prompt(fn, reply_format, builder=""):
     """team.md + the function's role file. builder: a workflow agent's role, a file in agents/j2 or the text itself
     (an output type's own builder prompt)."""
     parts = []
-    for name in ((builder,) if is_wf_agent(fn) else ("team.md", f"{fn}.md")):      # P246 (D752): team.md is the five functions' rules, not a builder's
+    for name in (((builder,) if builder else ()) if is_wf_agent(fn) else ("team.md", f"{fn}.md")):      # P246 (D752): team.md is the five functions' rules, not a builder's
         path = os.path.join(J2_DIR, name)
         if name.endswith(".md") and os.path.exists(path):
             with open(path, encoding="utf-8") as f:
@@ -2136,7 +2134,7 @@ CODE_NAME = re.compile(r"(?=[^\s]*(?:_|\.\w|\(\)|[a-z][A-Z]))[A-Za-z_][\w.]*(?:\
 
 
 # P54 (D470): what the target of an item's check must be, in one plain sentence per type: the intake prompt, the charter's refusal
-# and the gate's warning all say these words. A type that is not here reads no target (real-run, render-check).
+# and the gate's warning all say these words. A type that is not here reads no target (real-run).
 TARGET_NEEDS = {
     "ids-unique": 'target is an id prefix of 1 to 3 capital letters, such as "R" for R1, R2, ..., never a section\'s name',
     "heading-present": "target is the heading's own text",
@@ -2157,7 +2155,7 @@ TARGET_NEEDS = {
 def target_ok(c):
     """P54 (D470): False when no build could ever pass this check, because of how its target (or a counting type's expect) is
     written. Reads the check alone: never the built text, the item or the brief. A target that could pass but does not is
-    True: it still blocks. real-run and render-check read no target: True."""
+    True: it still blocks. real-run reads no target: True."""
     t, x = c.get("type"), c.get("target")
     if t == "ids-unique":
         return isinstance(x, str) and bool(re.fullmatch(r"[A-Z]{1,3}", x))
@@ -2632,44 +2630,6 @@ def cover_expected(a):
     return a
 
 
-def facts_to_headings(a, source):
-    """J2_REALIZATION, a file workflow's atom, in place: a facts-present string that is a short heading the file must
-    have ("Hint policy", "Palette") and not a charter value becomes a heading check. A planning doc's facts are its own
-    decisions, so facts-present could never find them in the charter (runs/j2-20261102-120952 refused all 4 planning
-    docs for this)."""
-    def heading(f):
-        return isinstance(f, str) and 0 < len(f.split()) <= 6 and not re.search(r"\d|@", f) and squash(f) not in source
-
-    items = a.get("expected_output") if isinstance(a.get("expected_output"), list) else []
-    ver = a.get("verification") if isinstance(a.get("verification"), list) else []
-    for n, x in enumerate(list(items), 1):
-        facts = x.get("target") if isinstance(x, dict) and x.get("kind") == "facts" else None
-        facts = facts if isinstance(facts, list) else [facts] if facts else []
-        heads = [f for f in facts if heading(f)]
-        if not heads:
-            continue
-        keep = [f for f in facts if f not in heads]
-        if keep:
-            x["target"] = keep
-        else:
-            x.update(kind="heading", target=heads.pop(0))
-        items += [{"text": f"The {h} section", "kind": "heading", "target": h} for h in heads]
-        ver[:] = [c for c in ver if not (isinstance(c, dict) and c.get("item") == n)]   # cover_expected derives it again
-    for c in list(ver):
-        facts = c.get("target") if isinstance(c, dict) and c.get("type") == "facts-present" and "item" not in c else None
-        facts = facts if isinstance(facts, list) else [facts] if facts else []
-        heads = [f for f in facts if heading(f)]
-        if heads:
-            keep = [f for f in facts if f not in heads]
-            if keep:
-                c["target"] = keep
-            else:
-                ver.remove(c)
-            ver += [{"text": f"The {h} section is present", "type": "heading-present", "target": h, "expect": True}
-                    for h in heads]
-    return a
-
-
 def normalise_checks(atoms):
     """Every heading check's target in these atoms as heading text, and every expected-output item covered by a
     check, in place, so workflows.json and the receipts store the form the check runs on."""
@@ -2853,19 +2813,9 @@ def load_conditions(name, practice=""):
             if "{practice}" in c["text"] or practice else c for c in conds]
 
 
-def cond_skip(cond, goal):
-    """Why a necessary condition doesn't apply to this charter, else None. "skip_when" in conditions/<type>.json:
-    {"charter": regex, "unless": regex, "why": str}, matched against the charter's statement and business_type."""
-    w, g = cond.get("skip_when") or {}, goal or {}
-    text = " ".join(str(g.get(k) or "") for k in ("statement", "business_type"))
-    hit = w.get("charter") and re.search(w["charter"], text, re.I) and not (
-        w.get("unless") and re.search(w["unless"], text, re.I))
-    return str(w.get("why") or "it doesn't apply to this charter") if hit else None
-
-
 def conditions_for(name, goal, practice=""):
-    """The necessary conditions of conditions/<name> that apply to this charter (cond_skip)."""
-    return [c for c in load_conditions(name, practice) if not cond_skip(c, goal)]
+    """The necessary conditions of conditions/<name>. D785: every condition applies (only the website's had a skip rule)."""
+    return load_conditions(name, practice)
 
 
 PHONE = re.compile(r"\+?\d[\d\s().-]{6,}\d")
@@ -2919,18 +2869,13 @@ def doc_assumptions(doc):
     return [m.group(1).strip() for ln in strip_md(body).splitlines() if (m := ASSUMPTION.search(ln))]
 
 
-def condition_met(cond, doc, goal, source, sections, page=None, mech=None, extra=""):      # P216 (D715): extra, the page's other files' text
-    """(met, evidence) for one necessary condition, checked by code. doc: the document, or a website's visible text;
-    page: a website's HTML; mech: its render check (j2_check.check). source: the charter and the Requester's own
-    words, squashed; sections: the output's required section headings."""
+def condition_met(cond, doc, goal, source, sections, extra=""):      # P216 (D715): extra, other files' text
+    """(met, evidence) for one necessary condition, checked by code. doc: the output's text. source: the charter and the
+    Requester's own words, squashed; sections: the output's required section headings."""
     k, g = cond.get("check"), goal or {}
-    if why := cond_skip(cond, goal):
-        return True, f"does not apply: {why}"
     if isinstance(k, list):             # several checks, all must hold
-        rs = [condition_met({**cond, "check": x}, doc, goal, source, sections, page, mech, extra) for x in k]
+        rs = [condition_met({**cond, "check": x}, doc, goal, source, sections, extra) for x in k]
         return all(m for m, _ in rs), "; ".join(e for _, e in rs)
-    if k in WEB_CONDITIONS:
-        return WEB_CONDITIONS[k](cond, page or "", mech or {})
     if k == "sections-present":
         need = max(1, as_int(cond.get("min_words"), 1))
         bad = [f"{s} ({'missing' if md_section(doc, s) is None else f'{md_words(md_section(doc, s))} words'})"
@@ -2947,13 +2892,9 @@ def condition_met(cond, doc, goal, source, sections, page=None, mech=None, extra
     if k == "no-invented-facts":
         src, skipped = source_numbers(source)
         skip = f"; range(s) over {RANGE_CAP} numbers not expanded: {', '.join(skipped[:4])}" if skipped else ""
-        if page is not None:      # a website: also the numbers and emails in its tel:, mailto:, wa.me links and form actions
-            doc = " ".join([doc] + [v for t, a in PageScan(page).tags for n, v in a.items()
-                                    if n in ("href", "action") and re.match(r"tel:|mailto:|https?://wa\.me/", v, re.I)])
         extra = sorted(x for x in doc_numbers(doc) if x.lower() not in src)
         return not extra, (f"not in the charter or the Requester's answers: {', '.join(extra[:8])}" if extra else
-                           f"every number{', phone' if page is not None else ''} and email comes from the charter or "
-                           "the Requester's answers") + skip
+                           "every number and email comes from the charter or the Requester's answers") + skip
     if k == "nothing-to-be-confirmed":
         # the placeholder markers are the condition's own data (conditions/<type>.json "markers"), never a list in code
         m = next((x for x in (re.search(rf"\b{re.escape(str(k))}\b", str(doc), re.I) for k in cond.get("markers") or [])
@@ -2969,11 +2910,11 @@ FOLDER_CHECKS = ("charter-files-present", "test-passed", "inside-folder", "chart
 CODE_FLAGS = j2_studio.UNSETTLED      # P115 (D597), P117 (D598), P136 (D614): keys code stamps on a workflow row (one tuple, j2_studio's); no agent's state of the workflows shows them
 
 
-def check_conditions(conds, doc, goal, source, sections, page=None, mech=None, extra=""):
+def check_conditions(conds, doc, goal, source, sections, extra=""):
     """Each condition's result. "severity": "warn" in the conditions file: shown, never blocks workable(). P4 with
     "names" also lists the document's Assumption: lines."""
     return [{"id": c["id"], "text": c["text"], "check": c["check"],
-             **dict(zip(("met", "evidence"), condition_met(c, doc, goal, source, sections, page, mech, extra))),
+             **dict(zip(("met", "evidence"), condition_met(c, doc, goal, source, sections, extra))),
              **({"severity": "warn"} if c.get("severity") == "warn" else {})} for c in conds]
 
 
@@ -2991,124 +2932,19 @@ def cond_line(c):
     return f"{c['id']}{' (warning only)' if c.get('severity') == 'warn' else ''}: {c['text']}"
 
 
-def _page_parses(cond, page, mech):
-    r = run_check({"type": "named-test", "target": "page-parses"}, "", page)
-    return bool(r["pass"]), r["evidence"]
-
-
-def _rendered(mech):
-    return None if mech.get("available") else f"could not run: {mech.get('note') or 'no render check'}"
-
-
-def _no_js_errors(cond, page, mech):
-    if _rendered(mech):
-        return False, _rendered(mech)
-    e = mech.get("js_errors") or []
-    return not e, f"{len(e)} JS error(s) on load: {'; '.join(e[:3])}" if e else "no JS errors on load"
-
-
-def _no_overflow(cond, page, mech):
-    if _rendered(mech):
-        return False, _rendered(mech)
-    widths = cond.get("widths") or list(j2_check.WIDTHS.values())
-    seen = {(mech.get(n) or {}).get("width", w): (mech.get(n) or {}).get("overflow_px") for n, w in j2_check.WIDTHS.items()}
-    bad = [f"{w}px {'not measured' if seen.get(w) is None else f'overflows by {seen[w]}px'}" for w in widths if seen.get(w) != 0]
-    return not bad, "; ".join(bad) if bad else f"no horizontal overflow at {' and '.join(f'{w}px' for w in widths)}"
-
-
-TEL = re.compile(r"tel:\+?[\d\-.() ]+", re.I)
-WA_ME = re.compile(r"https?://wa\.me/\d{8,15}(?:\?.*)?", re.I)
-
-
-def _links_well_formed(cond, page, mech):
-    scan = PageScan(page)
-    ids, hrefs = {a.get("id") for _, a in scan.tags}, [a["href"].strip() for t, a in scan.tags if t == "a" and a.get("href")]
-    bad = [f"{h} (no such id)" for h in hrefs if h.startswith("#") and len(h) > 1 and h[1:] not in ids]
-    bad += [h for h in hrefs if h.lower().startswith("tel:") and not (TEL.fullmatch(h) and len(re.sub(r"\D", "", h)) >= 7)]
-    bad += [h for h in hrefs if re.match(r"https?://(?:www\.)?wa\.me", h, re.I) and not WA_ME.fullmatch(h)]
-    n = sum(h.startswith("#") or re.match(r"tel:|https?://(?:www\.)?wa\.me", h, re.I) is not None for h in hrefs)
-    return not bad, f"broken or malformed: {', '.join(bad[:8])}" if bad else \
-        f"all {n} in-page, tel: and wa.me link(s) resolve and are well formed"
-
-
-def _forms_have_destination(cond, page, mech):
-    scan, bad = PageScan(page), []
-    for i, (subs, a) in enumerate(zip(scan.forms, scan.form_attrs), 1):
-        act = a.get("action", "").strip()
-        if not subs:
-            bad.append(f"form {i} has no submit control")
-        if not act or act.startswith("#") or act.lower().startswith("javascript:"):
-            bad.append(f"form {i} has no destination (action or mailto)")
-    return not bad, "; ".join(bad) if bad else (f"{len(scan.forms)} form(s), each with a submit control and a "
-                                                "destination" if scan.forms else "no forms on the page")
-
-
-def _nav_and_main_action(cond, page, mech):
-    """A <nav> whose in-page links reach every <section> outside the hero, and a link or button in the hero (not a nav
-    link). The hero: the element whose id or class says hero, else the first header or section."""
-    scan = PageScan(page)
-    tags, anc = scan.tags, scan.anc
-    hero = next((i for i, (t, a) in enumerate(tags) if "hero" in f"{a.get('id', '')} {a.get('class', '')}".lower()), None)
-    if hero is None:
-        hero = next((i for i, (t, _) in enumerate(tags) if t in ("header", "section")), None)
-    navs = {i for i, (t, _) in enumerate(tags) if t == "nav"}
-    in_nav = lambda i: bool(navs & set(anc[i]))
-    linked = {a["href"][1:] for i, (t, a) in enumerate(tags) if t == "a" and a.get("href", "").startswith("#") and in_nav(i)}
-    secs = [(i, a.get("id")) for i, (t, a) in enumerate(tags) if t == "section" and i != hero and hero not in anc[i]]
-    unreached = [f"#{sid}" if sid else f"section {n} (no id)" for n, (i, sid) in enumerate(secs, 1) if sid not in linked]
-    acts = [i for i, (t, a) in enumerate(tags) if hero is not None and hero in anc[i] and not in_nav(i)
-            and (t == "a" and a.get("href") or t == "button")]
-    bad = (["no <nav> on the page"] if not navs else
-           [f"the nav doesn't reach {', '.join(unreached[:8])}"] if unreached else []) \
-        + (["no hero"] if hero is None else ["no link or button in the hero"] if not acts else [])
-    return not bad, "; ".join(bad) if bad else (f"the nav reaches all {len(secs)} section(s); the hero has "
-                                                f"{len(acts)} main action(s)")
-
-
-WEB_CONDITIONS = {"page-parses": _page_parses, "no-js-errors": _no_js_errors, "no-overflow": _no_overflow,
-                  "links-well-formed": _links_well_formed, "forms-have-destination": _forms_have_destination,
-                  "nav-and-main-action": _nav_and_main_action}
-RENDER_CONDITIONS = ("no-js-errors", "no-overflow")     # the render check's own problems already list these
-
-
 def mock_atom(w):
-    """The work atom the mock Adaptation (and code's cheapest-fit proposal) writes for a workflow. A workflow with a
-    form part builds the section that holds buttons, so it also gets R-6 as a tap-targets check. A goal that describes
-    an action gets one behaviour item: a button that shows a result (mock_section builds both)."""
+    """The work atom the mock Adaptation (and code's cheapest-fit proposal) writes for a workflow: each file it writes is checked to be
+    there. D785: a workflow that names no file writes one named after it (no page section, no page checks)."""
     goal = w.get("completion_check") or w.get("goal_gap") or w.get("name") or "The workflow's change is live"
-    own = [str(o) for o in w.get("outputs") or [] if FILE_PATH.fullmatch(str(o)) and not str(o).lower().endswith((".html", ".htm"))]
-    if own:      # D780: a workflow that writes files of the folder: each is checked to be there
-        return {"goal": goal, "constraints": ["Write only the files this workflow lists"],
-                "context": [f"charter item {i}" for i in w.get("covers") or []] + [f"finding {f}" for f in w.get("fixes") or []]
-                or ["charter goal"],
-                "how": {"kind": "AI", "agent": "Builder", "steps": "Write " + ", ".join(own)},
-                "expected_output": [{"text": f"The file {f}", "kind": "file", "target": f} for f in own],
-                "verification": [{"text": f"{f} exists after the build.", "type": "file-exists", "target": f, "expect": True}
-                                 for f in own]}
-    a = {"goal": goal,
-         "constraints": ["Other workflows' sections stay unchanged", "The page loads with no console errors"],
-         "context": [f"charter item {i}" for i in w.get("covers") or []] + [f"finding {f}" for f in w.get("fixes") or []]
-         + ([f"section {w['revises']}"] if w.get("revises") else []) or ["charter goal"],
-         "how": {"kind": "AI", "agent": "Builder", "steps": "Write the workflow's section of index.html"},
-         "expected_output": [{"text": "The site file index.html", "kind": "file", "target": "index.html"},
-                             {"text": "A page whose tags are balanced", "kind": "test", "target": "page-parses"}],
-         "verification": [{"text": "The site file index.html exists after the build.", "type": "file-exists",
-                           "target": "index.html", "expect": True},
-                          {"text": "The page parses with balanced tags.", "type": "named-test",
-                           "target": "page-parses", "expect": True}]}
-    if "form" in (w.get("parts") or []):
-        a["how"]["steps"] += "; the order form goes in a section with class order-form"
-        a["verification"].append({"text": f"R-6: every button and field in the order form is at least "
-                                          f"{j2_check.TAP_MIN}x{j2_check.TAP_MIN}px on a phone", "type": "tap-targets",
-                                  "target": ".order-form", "expect": j2_check.TAP_MIN})
-        a["expected_output"].append({"text": "The order form's buttons and fields are big enough to tap on a phone",
-                                     "kind": "tap", "target": ".order-form"})
-    if ACTION_GOAL.search(str(goal)):
-        slug = (re.sub(r"[^a-z0-9]+", "-", str(w.get("name") or "act").lower()).strip("-") or "act")[:24]
-        a["how"]["steps"] += f"; the interactive part has a button with id {slug}-try and a result with id {slug}-result"
-        a["expected_output"].append({"text": "Using the interactive part shows its result", "kind": "behavior",
-                                     "steps": [f"click #{slug}-try", f"expect-visible #{slug}-result"]})
-    return a
+    own = [str(o) for o in w.get("outputs") or [] if FILE_PATH.fullmatch(str(o))] or [
+        (re.sub(r"[^a-z0-9]+", "-", str(w.get("name") or "").lower()).strip("-") or "output") + ".md"]
+    return {"goal": goal, "constraints": ["Write only the files this workflow lists"],
+            "context": [f"charter item {i}" for i in w.get("covers") or []] + [f"finding {f}" for f in w.get("fixes") or []]
+            or ["charter goal"],
+            "how": {"kind": "AI", "agent": "Builder", "steps": "Write " + ", ".join(own)},
+            "expected_output": [{"text": f"The file {f}", "kind": "file", "target": f} for f in own],
+            "verification": [{"text": f"{f} exists after the build.", "type": "file-exists", "target": f, "expect": True}
+                             for f in own]}
 
 
 def with_atoms(wfs, atom=None):
@@ -3629,28 +3465,6 @@ def mock_page(w, goal, sections, anchors=()):
                        + "</nav>" if more else "") + (items or '<div class="j2-extra"><p>Sample content.</p></div>')
 
 
-def mock_form_folder_charter(kind, text):
-    """Mock only: the charter of a type made from a folder form: a module, its test and an instructions file."""
-    m = re.search(r"\b(?:for|called)\s+([A-Z][\w']*(?:\s+[A-Z][\w']*)*)", text)
-    name, label = (m.group(1) if m else "the Requester"), j2_types.info(kind)["label"]
-    files = ["main.py", "test_main.py", "README.md"]
-    return {"statement": f"A {label.lower()} for {name}", "product_name": name, "site_name": name, "audience": "its users",
-            "facts": [], "standards": ["Plain and specific"], "rules": ["No invented facts"],
-            "may_touch": ["its own folder"], "never_do": ["Never write outside its own folder."], "files": files,
-            "test": "test_main.py", "done_when": [f"{f} is in the folder" for f in files] + ["Its test passes"],
-            "core": [True] * 4, "to_be_confirmed": [], "dropped_from_brief": [], "business_type": kind, "visitor_needs": []}
-
-
-def mock_form_folder_files(kind, goal):
-    """Mock only: the files a scripted folder builder writes (what its tools would write), from the mock charter."""
-    g = goal or {}
-    out = {f: f"# {f}\n" for f in g.get("files") or []}
-    out["main.py"] = 'def run(name):\n    return f"Hello, {name}!"\n'
-    out[g.get("test") or "test_main.py"] = 'import main\nassert main.run("Ada") == "Hello, Ada!"\nprint("ok")\n'
-    out["README.md"] = f"# {g.get('product_name') or 'Agent'}\n\n" + "".join(f"- {x}\n" for x in g.get("never_do") or [])
-    return out
-
-
 def doc_atom_for(secs, ids_in):
     """mock_doc_atom's twin for any document: heading and not-empty checks, plus unique ids where the document has them."""
     def make(w):
@@ -3935,16 +3749,10 @@ def is_page(kind):
 
 @lru_cache(maxsize=None)
 def _data_type(kind):
-    """j2_types.load, with what the data can only name made real here: the docx export, and the mock functions (migration only)."""
+    """j2_types.load, cached. D785: no output exports a docx or names a mock function by name (a host output's mocks come as
+    functions in its extras), so nothing is made real here."""
     t = j2_types.load(kind)
-    if t["export"] == "docx" and str(t.get("file") or "").endswith(".md"):
-        t["export"] = lambda doc, run_dir, name=t["file"][:-3] + ".docx": export_docx(doc, os.path.join(run_dir, name))
-    elif t["export"] == "docx":      # P56 (D472): a folder of written files is exported file by file (host/export.py), not here
-        t["export"] = None
-    for k, v in (t.pop("mock", None) or {}).items():      # a function name
-        if not (str(v).startswith("mock_") and callable(globals().get(v))):
-            raise ValueError(f"{kind}: mock {k} names no mock function: {v!r}")
-        t[f"mock_{k}"] = partial(globals()[v], kind) if v.startswith("mock_form_") else globals()[v]
+    t.pop("mock", None)
     return t
 
 
@@ -3981,34 +3789,6 @@ def doc_plan_data(kind):
             + "".join(f", or {parts[x]} for {x}" for x in big) + "; a workflow that writes several sections costs at least the sum; fixes with 'fix'. "
             + "".join(f"{x[0].upper() + x[1:]}. " for x in refs)
             + "Ids: " + "; ".join(f"{words(k)} {v}1, {v}2, ..." for k, v in ids.items()) + ".")
-
-
-# ---- the site file: one marked section per workflow agent, assembled by code
-def assemble(title, sections):
-    head = "".join(f"\n<!-- J2:{sid} head start (owner {x['owner']}) -->\n{x['head']}\n<!-- J2:{sid} head end -->"
-                   for sid, x in sections.items() if x.get("head"))
-    body = "".join(f"\n<!-- J2:{sid} start (owner {x['owner']}) -->\n{x['body']}\n<!-- J2:{sid} end -->"
-                   for sid, x in sections.items() if x.get("body"))
-    return (f'<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<title>{html.escape(title)}</title>'
-            f"{head}\n</head>\n<body>{body}\n</body>\n</html>\n")
-
-
-def parse_section(raw):
-    """(head, body) from a workflow agent's reply; ValueError with the reason when it can't be used."""
-    hm = re.search(r"```head\s*(.*?)```", raw, re.S | re.I)
-    bm = re.search(r"```(?:section|html)\s*(.*?)```", raw, re.S | re.I)
-    head, body = (hm.group(1).strip() if hm else ""), (bm.group(1).strip() if bm else "")
-    if not head and not body:
-        raise ValueError("the reply has no ```section or ```head block")
-    if re.search(r"<\s*(?:!doctype|html|body|head)\b", body, re.I):
-        raise ValueError("the section contains <html>, <head> or <body> tags; write only your section's markup")
-    if re.search(r"<\s*(?:!doctype|html|body)\b", head, re.I):
-        raise ValueError("the head block may hold only meta, link, style and script tags")
-    for form in re.findall(r"<form\b.*?</form>", body, re.S | re.I):    # the browser check's rule, before it ships
-        if not re.search(r"<button\b(?![^>]*\btype\s*=\s*[\"']?(?:button|reset)\b)|<input\b[^>]*\btype\s*=\s*[\"']?"
-                         r"(?:submit|image)\b", form, re.I):
-            raise ValueError('a <form> has no submit button; add <button type="submit"> inside it')
-    return head, body
 
 
 def parse_doc(raw):
@@ -4622,7 +4402,6 @@ class J2Run:
         # what the validator refused, by item text and by section (the reason the plan gap and the decision list give);
         # the sections of the workflow that last covered each item (proposed or refused): an item's section, never its words
         self.proposed_fields, self.v_refused, self.v_refused_secs, self.item_secs = {}, {}, {}, {}
-        self.declared_secs = {}      # a new type's sections as the deliverables plan declared them (_deliverables)
         self.turn, self.handoff, self.outcome = None, {}, None
         self.turn_no = 0            # P8: turns taken in this run, for the hooks
         self.paused = None          # {"kind", "questions", "to", "handoff", "msg"} while the run waits on the Requester
@@ -4995,15 +4774,13 @@ class J2Run:
         self.doc = bool(self.out) and bool(self.out.get("sections"))      # D780: only a host output that brings its own sections
         # a form whose output is a folder (types.json "output"): its conditions are checked on the folder (_folder_condition)
         self.folder = bool(self.out) and self.out.get("output") == "folder"
-        if self.doc and not self.out["sections"]:      # a new type with no template yet: the sections its plan declared
-            self.out = {**self.out, "sections": tuple(self.__dict__.get("declared_secs", {}).get(self.output) or ())}
         # J2_REALIZATION: no rate card; Adaptation estimates each workflow's budget (estimated_resources.money)
         load_rates(self.output, card=not (getattr(self, "realization", None) or realization_on()))
         if not self.out:
             self.WF_FMT, self.GRANT_FMT, self.ATOM_RULES = J2Run.WF_FMT, J2Run.GRANT_FMT, J2Run.ATOM_RULES + REAL_DATA_PLAN_RULE      # P126 (D603)
             return
         types = "|".join(f'"{t}"' for t in self.out["check_types"])
-        # A document's agents get its own check types, finding ids and atom rules; a website's prompts stay as they were.
+        # A document's agents get its own check types, finding ids and atom rules.
         kinds = "|".join(f'"{k}"' for k in expect_kinds(self.out["check_types"]))
         doc_fmt = lambda f: f.replace(WF_TYPES, types).replace(WF_KINDS, kinds).replace(
             ' (section/element only, default 1)', ' (leave out)').replace(', "steps": [str] (behavior only)', '').replace('"R-6"', f'"{self.out["rubric"][0][0]}", "P2"').replace(
@@ -5021,7 +4798,7 @@ class J2Run:
             '(the same with no page: the test case that covers the date), ',
             '"date_case": str|null (when it covers a done-when item whose rule depends on a date: the test case that covers '
             'the date), ')
-        fmt = doc_fmt if self.doc else folder_fmt if self.folder else (lambda f: f)
+        fmt = doc_fmt if self.doc else folder_fmt      # D785: every output is the host document or a folder
         self.WF_FMT = fmt(J2Run.WF_FMT)
         self.GRANT_FMT = fmt(J2Run.GRANT_FMT)
         self.ATOM_RULES = (self.out.get("atom_rules") or J2Run.ATOM_RULES) + (
@@ -5139,7 +4916,7 @@ class J2Run:
 
     def _placeholders(self):
         out = []
-        for fn in ("team", "builder", "identity", "adaptation", "priority", "coordination", "audit"):   # builder.md: workflow agents
+        for fn in ("team", "identity", "adaptation", "priority", "coordination", "audit"):
             p = os.path.join(J2_DIR, f"{fn}.md")
             if os.path.exists(p) and "PLACEHOLDER" in open(p, encoding="utf-8").read(300):
                 out.append(fn)
@@ -6678,22 +6455,6 @@ class J2Run:
                 "settle": self._identity_settle,      # P52 (D468)
                 "send_confirm": self._identity_send_confirm}.get(h.get("kind"), self._identity_question)(h)
 
-    CHARTER_FMT = ('{"statement": str, "site_name": str, "audience": str, "standards": [str], "rules": [str], '
-                   '"done_when": [str] (one outcome per item: one thing the site shows or lets a visitor do, that '
-                   'passes or fails on its own; two features, or a feature and a separate rule, are two items; a '
-                   'form\'s field list, an exact list of facts for one section, and the placeholder rule for a missing '
-                   'fact stay inside their item; each item names its subject, never "it" or "this"; '
-                   f'at most {ITEM_MAX} characters: a longer one is split into several items), '      # P173 (D653)
-                   '"core": [bool] (one per done-when item, same order: true for the business '
-                   'name and location, contact details, prices, hours, ordering and the no-errors check; these are '
-                   'never left out for budget), "business_type": str (one or two words, e.g. "florist"), "visitor_needs": [str] '
-                   '(what this business\'s visitors need, as confirmed), '
-                   '"to_be_confirmed": [{"item": int (done-when item number), "fact": str}], '
-                   '"dropped_from_brief": [str], "facts": [str] (every concrete fact the site must show: dates, '
-                   'times, prices, ages, addresses, names, emails, phone numbers, counts; each copied exactly, '
-                   'character for character, from the brief or the Requester\'s answers, never paraphrased or '
-                   'invented)}')
-
     OPEN_CHARTER_FMT = ('{"statement": str, "site_name": str (the name of what is delivered, or of the business it is '
                         'for), "audience": str, "standards": [str], "rules": [str], '
                         '"done_when": [str] (one outcome per item: one thing what is delivered shows or does, that passes '
@@ -6958,8 +6719,7 @@ class J2Run:
         return [t for t in self._item_check_types() if t != "real-run" or (self.out or {}).get("test_runner")]
 
     def _check_ok(self, c, k):
-        """P148 (D625): a stored check this output can run: its type is one the form offers and its target can be met (the
-        no-errors gate is code's own render check)."""
+        """P148 (D625): a stored check this output can run: its type is one the form offers and its target can be met."""
         return isinstance(k, dict) and k.get("type") in self._open_check_types() and target_ok(k) and not (
             self.folder and CHECK_READS.get(k.get("type")) == "file" and not str(k.get("file") or "").strip())      # D780: it names its file
 
@@ -7086,7 +6846,7 @@ class J2Run:
             if skill:
                 return skill
         # P148 (D625): before Adaptation chooses the type (Identity's charter) there is no output: a function agent has no builder
-        return getattr(self, "tools_builder", None) or (self.out or {}).get("builder") or "builder.md"
+        return getattr(self, "tools_builder", None) or (self.out or {}).get("builder") or ""
 
     def _sw(self, k):
         """A stage in words (stage_words)."""
@@ -8468,36 +8228,12 @@ class J2Run:
                       'true), "enough": bool, "questions": [{"question": str, "options": [str] '
                       '(0-4)' + (", " + ABOUT_FMT if self.auto else "") + '}] (when enough is false), "email_updates": bool (true only when the Requester asked to get '
                       'progress updates by email), ' + drop_fmt + kinds_fmt + '"goal": '
-                      + (self.OPEN_CHARTER_FMT if open_ else self.out.get("charter_fmt", self.CHARTER_FMT))
+                      + (self.OPEN_CHARTER_FMT if open_ else self.out["charter_fmt"])
                       + f'|null (when enough is true; done_when has at least {self._min_done_when()} item(s)), '
                       + next_field(("user", "adaptation"), "Requester when you ask; Adaptation once the charter is "
                                    "recorded") + "}",
                       f"REQUESTER'S BRIEF: {self.request}\nEARLIER QUESTIONS AND ANSWERS: {json.dumps(self.intake)}\n"
-                      f"{feedback}\n" + self._run_tpl_intake() + self._intake_documents() + (OPEN_INTAKE if open_ else self.out["intake"] if self.doc else
-                      self.out.get("intake") or "J2.a: is there enough information to work? You need enough to write the charter: "
-                      "goal, audience, standards, rules and a checkable done-when list. Never invent a missing fact.\n"
-                      "- Work out what kind of business this is and what its visitors usually need (for example a "
-                      "florist: browse bouquets, order, delivery areas; a photographer: portfolio, packages, booking; a "
-                      "dental clinic: services, prices, appointments). Don't assume: unless the brief already says what "
-                      "visitors must see or do, list what you think they need in one question and ask the Requester to "
-                      "confirm or change it. Record business_type and the confirmed visitor_needs in the charter.\n"
-                      "- Not enough: set enough=false and ask the Requester specific questions about what the brief "
-                      "leaves open (what the site is for, who it serves, what visitors must be able to see or do, hard "
-                      "rules). Offer options only for a choice between known alternatives. Don't ask about cost.\n"
-                      "- Enough: set enough=true and record the charter from the brief and the Requester's answers only. "
-                      "List in facts every concrete fact from the brief and the answers: dates, times, prices, ages, "
-                      "addresses, names, emails, phone numbers, counts, each copied exactly (code checks each one is in "
-                      "the brief or the answers, and that the site shows it exactly). "
-                      "Every done-when item must be checkable by reading the site file itself. Write one item per "
-                      "outcome: if one part could pass while another fails, or one could be dropped and the other kept, "
-                      "they are separate items (e.g. \"a gallery with a category filter and a full-screen view\" is "
-                      "three items; \"a form asking for name, email and phone\" is one). Content facts only the "
-                      "Requester knows (phone numbers, prices, addresses) are questions for the Requester: ask for them. "
-                      "Only if the Requester has said they can't supply a fact yet, record it in to_be_confirmed with the "
-                      "number of the done-when item it blocks: that item is not met until they confirm it. "
-                      "Keep everything the brief "
-                      "asks for; if the charter leaves any of it out, list it in dropped_from_brief with the reason. "
-                      "Don't plan costs or resources.") + BEHAVIOUR_RULE
+                      f"{feedback}\n" + self._run_tpl_intake() + self._intake_documents() + (OPEN_INTAKE if open_ else self.out["intake"]) + BEHAVIOUR_RULE
                       + ("\nRecord the charter now (enough=true) from what you have." if last else "") + drop_task, mock,
                       defaults=("Thanks, I have everything I need. I'm starting the build now.",
                                 "Charter is ready. Propose the first workflows."))
@@ -9353,7 +9089,7 @@ class J2Run:
         later = self.stages[self.stage_i + 1:] if self.doc and self.stages else []
         if (not short or (add > 0 if USD_BUDGET else self.budget + add - self.spent >= cheapest)) and not stale \
                 and (add or not (need if USD_BUDGET else h.get("budget_needed"))):      # P26: a dollar raise funds keep going
-            more = f"the team works on what is not right in {dw}" if dw else "you get more of the missing parts built"
+            more = f"the team works on what is not right in {dw}"
             opts.append((f"Add {fmt_usd(add)} and keep going: {more}. Or type your own amount" if add and USD_BUDGET else      # P26 (D422)
                          f"Add {add} work credits{' (the most allowed)' if add < want else ''} and keep going: {more}. "
                          f"{own_number(room)}" if add else
@@ -9374,13 +9110,13 @@ class J2Run:
         drop = [crit.index(t) + 1 for r in named for t in r.get("texts", [r["text"]])]
         shown = [f"{r['name']} ({r['status']})" for r in rows]      # the list under Identity's words
         if named:
-            opts.append(f"Leave out {and_list(r['name'] for r in named)}: you get {dw or 'the site'} without "
+            opts.append(f"Leave out {and_list(r['name'] for r in named)}: you get {dw} without "
                         f"{'it' if len(named) == 1 else 'them'}."
                         + "".join(f" {r['name']} stays as it is, {still(r['status'])}." for r in rows if not r["drop"]))
             budget.append(0)
             choices.append("drop")
         if self.sites:                    # finishing needs a site to finish
-            opts.append(f"Finish as it is: you get {dw or 'the site'} as it is now" + (f", with {len(gaps)} thing"
+            opts.append(f"Finish as it is: you get {dw} as it is now" + (f", with {len(gaps)} thing"
                         f"{'s' if len(gaps) > 1 else ''} still not right: {and_list(r['name'] for r in rows)}"
                         if gaps else "") + (THEN_ON + and_list(self._sw(k) for k in later) if later else ""))
             budget.append(0)
@@ -9395,7 +9131,7 @@ class J2Run:
             budget.append(0)
             choices.append("ship")
         say_choices = {"continue": "add more and keep going" if add else "keep going",
-                       "drop": "leave out the missing parts" if not dw else "leave out what is not right",
+                       "drop": "leave out what is not right",
                        "ship": "finish as it is" if self.sites else "stop here", "stop": "stop the whole run here"}
         ask = [say_choices[c] for c in choices]
         ask = ", ".join(ask[:-1]) + (", or " if len(ask) > 2 else " or ") + ask[-1] if len(ask) > 1 else ask[0]
@@ -9417,7 +9153,7 @@ class J2Run:
                     "Only you can give what's still missing." if reason.startswith("Only you") else
                     "The team needs your decision.")
         self._event("system", "limit", reason)
-        plain_missing = f"{dw[0].upper() + dw[1:]} isn't finished yet." if dw else "The site isn't finished yet."
+        plain_missing = f"{dw[0].upper() + dw[1:]} isn't finished yet."
         passed, funded = self._built_and_funded(last)
         r = {} if usd else self.call("identity", '{"say": str (to the Requester: first, in one plain sentence, why the team stopped: '      # P185 (D669)
                       'the LIMIT, naming the part and what was found missing or wrong, never "the plan is in place" or other good news first; '
@@ -9519,12 +9255,8 @@ class J2Run:
         for r in (last or {}).get("rubric", []) if not self.doc else []:     # a document lists its sections only
             if not r["pass"]:
                 out.setdefault(("rubric", r["id"]), r["criterion"])
-        mech = (last or {}).get("mechanical") or {}
-        for p in (j2_check.problems(mech) if mech.get("available") else ["the browser check didn't run"]) \
-                if last and not self.doc and not self.folder else []:      # a folder has no page: no browser check to miss
-            out.setdefault(("check", p), p)
         for c in (last or {}).get("conditions") or [] if not self.doc else []:   # by their text (the Requester reads it)
-            if blocks(c) and not (not self.doc and c.get("check") in RENDER_CONDITIONS):
+            if blocks(c):
                 out.setdefault(("condition", c["id"]), c["text"])
         if last and last["version"] < len(self.sites):
             for w in self.workflows:
@@ -10029,9 +9761,8 @@ class J2Run:
                 return json.dumps({"say": f"@Priority The Requester asked: \"{self.feedback}\". One workflow covers it.",
                                    "act": "PROPOSE", "next": "Priority",
                                    "workflows": [{"name": "Requester change", "goal_gap": self.feedback,
-                                                  "parts": ["agent_file"] if self.folder and not self.doc else ["page_section"],
-                                                  "covers": [self._no(crit[-1])],
-                                                  "outputs": ["CHANGES.md"] if self.folder and not self.doc else [PAGE_FILE],      # D780: a file of the folder
+                                                  "parts": ["agent_file"], "covers": [self._no(crit[-1])],
+                                                  "outputs": ["CHANGES.md"],      # D780: a file of the folder
                                                   "estimated_resources": {"money": 10},      # D780: priced like every other scripted row
                                                   "completion_check": "Change visible"}]})
             phone = next((f for f in fails if "phone" in str(f["criterion"]).lower()      # the done-when item, not R-6
@@ -10041,7 +9772,7 @@ class J2Run:
                                           "mechanical check found no overflow at 360px.", "act": "DISPUTE",
                                    "next": "Audit", "dispute": {"with": "Audit", "about": phone["id"],
                                                                 "reason": "Fluid layout, no overflow at 360px"}})
-            own = lambda f: [f"item-{f['item']}.md" if self.folder and not self.doc else PAGE_FILE]      # D780: the item's own file on the one path
+            own = lambda f: [f"item-{f['item']}.md"]      # D780: the item's own file on the one path
             others = [{"name": f"Cover item {f['item']}", "goal_gap": f["criterion"], "covers": [f["item"]],
                        "parts": [mock_item_kind(f["criterion"])], "outputs": own(f), "completion_check": f["criterion"],
                        "estimated_resources": {"money": 10}}
@@ -10061,7 +9792,7 @@ class J2Run:
             if others and self.cycle > 1:
                 return json.dumps({"say": "@Priority One fix per failing item.", "act": "PROPOSE", "next": "Priority",
                                    "workflows": others})
-            if self.cycle == 1 and not self.workflows and self.folder and not self.doc:      # D780: the one path's scripted plan
+            if self.cycle == 1 and not self.workflows:      # D780: the one path's scripted plan
                 rows = [(f"item-{self._no(c)}.md", [self._no(c)], "Write stories" if re.search(r"bean|farm", c, re.I)
                          else f"Write item {self._no(c)}") for c in crit]      # one file per item; a story item is the scripted dispute's
                 if not any(name == "Write stories" for *_, name in rows):      # the scripted dispute's row, as the website's script always had
@@ -10073,59 +9804,6 @@ class J2Run:
                                         "parts": ["agent_file"] * max(1, len(cov)), "covers": cov, "outputs": [f],
                                         "estimated_resources": {"money": 10 * max(1, len(cov))}, "completion_check": f"{f} is in the folder"}
                                        for f, cov, name in rows]})
-            if self.cycle == 1 and not self.workflows and (self.goal or {}).get("business_type") == "boutique":
-                timings = items(r"timings|address", {"page_section"})    # only when the brief gave them
-                return json.dumps({"say": "@Priority Proposal for cycle 1: scaffold and styling, products, order "
-                                          "on WhatsApp, and filter."
-                                          + (" Plus the store timings and address." if timings else ""),
-                                   "act": "PROPOSE", "next": "Priority", "workflows": [
-                                       {"name": "Scaffold and styling", "goal_gap": "No site exists",
-                                        "parts": ["page_section", "styling"], "covers": [self._no(crit[0])],
-                                        "outputs": [PAGE_FILE],
-                                        "completion_check": "index.html loads with a nav to every section and a main "
-                                                            "action in the hero"},
-                                       {"name": "Products", "goal_gap": "Each product's id and price are shown",
-                                        "parts": ["page_section"], "covers": items(r"id and price", {"page_section"}),
-                                        "outputs": [PAGE_FILE],
-                                        "completion_check": "Every product shows its id and price"}]
-                                   # before the other sections, so the timings sit in their own section
-                                   + ([{"name": "Store timings and address",
-                                        "goal_gap": "Visitors can't see when the shop is open or where it is",
-                                        "parts": ["page_section"], "covers": timings, "outputs": [PAGE_FILE],
-                                        "completion_check": "The timings and the address are on the page"}]
-                                      if timings else []) + [
-                                       {"name": "Order on WhatsApp", "goal_gap": "Order button opens a WhatsApp link",
-                                        "parts": ["form"], "covers": items(r"whatsapp", {"form"}),
-                                        "outputs": [PAGE_FILE],
-                                        "completion_check": "The order button opens WhatsApp with the product id "
-                                                            "and price"},
-                                       {"name": "Filter", "goal_gap": "Filter by size and price",
-                                        "parts": ["interactive_feature"], "covers": items(r"filter", {"interactive_feature"}),
-                                        "outputs": [PAGE_FILE], "completion_check": "The filters work together"}]})
-            if self.cycle == 1 and not self.workflows:
-                extra = r"bean|farm|loyal|phone"
-                core = [i for i in items(r".", {"page_section"}, extra) if i != self._no(crit[0])][:3] \
-                    + items(r".", {"form"}, extra)[:1]
-                return json.dumps({"say": "@Priority Proposal for cycle 1: scaffold and styling, the charter's core "
-                                          "sections, a stories section for warmth, and subtle animations.",
-                                   "act": "PROPOSE", "next": "Priority", "workflows": [
-                                       {"name": "Scaffold and styling", "goal_gap": "No site exists",
-                                        "parts": ["page_section", "styling"], "covers": [self._no(crit[0])], "outputs": [PAGE_FILE],
-                                        "completion_check": "index.html loads with a nav to every section and a main "
-                                                            "action in the hero"},
-                                       {"name": "Core sections", "goal_gap": "Every done-when section",
-                                        "parts": ["page_section", "page_section", "page_section", "form"], "covers": core,
-                                        "outputs": [PAGE_FILE], "completion_check": "All done-when sections present"},
-                                       {"name": "Stories section", "goal_gap": "Warm content: the beans, the farms and "
-                                        "the people behind the cafe", "parts": ["blog_post"] * 3, "covers": items(r"bean|farm"),
-                                        "outputs": ["stories section"], "completion_check": "3 stories visible"},
-                                       {"name": "Animations", "goal_gap": "Scroll and hover effects",
-                                        "parts": ["interactive_feature", "interactive_feature"], "outputs": ["CSS"],
-                                        "covers": items(r"loyal")[:1],
-                                        "completion_check": "Effects run on scroll"}]
-                                   + [{"name": f"Interactive item {self._no(c)}", "goal_gap": c, "covers": [self._no(c)],
-                                       "parts": ["interactive_feature"], "outputs": [PAGE_FILE],
-                                       "completion_check": c} for c in crit if ACTION_GOAL.search(str(c))][:1]})
             if not self.audits and self._cheapest_fit()["workflows"]:
                 return json.dumps(self._cheapest_fit())         # items left out earlier, now that credits were added
             return json.dumps({"say": "@Priority Nothing left to propose.", "act": "PROPOSE", "next": "Priority",
@@ -10138,8 +9816,7 @@ class J2Run:
             for x in self.real_summary["proposal_brief"]:
                 w_ = {"name": x["name"], "goal_gap": x.get("goal") or x["name"], "covers": x["covers"],
                       "parts": [mock_item_kind(crit[i - 1]) for i in x["covers"] if 0 < i <= len(crit)] or ["page_section"],
-                      "outputs": ([f"item-{i}.md" for i in x["covers"]] or [f"{re.sub(r'[^a-z0-9]+', '-', x['name'].lower()).strip('-')}.md"])
-                      if self.folder and not self.doc else [PAGE_FILE],      # D780: on the one path each item's own file
+                      "outputs": [f"item-{i}.md" for i in x["covers"]] or [f"{re.sub(r'[^a-z0-9]+', '-', x['name'].lower()).strip('-')}.md"],      # D780: each item's own file
                       "completion_check": x.get("done_test") or x["name"],
                       "dependencies": x["after"], "estimated_resources": {"money": 10, "calls": 2, "time_minutes": 5}}
                 if x.get("writes"):      # P56 (D472): a workflow that writes a named document outputs that file
@@ -10377,13 +10054,6 @@ class J2Run:
         self.bargain = {"start": time.time(), "calls": self.calls}      # J2.c starts: hops, minutes, spend
         self._handoff("priority", kind="proposal", table=wfs)
 
-    REAL_NOTE = ("\nTHIS PLAN RUNS IN J2. Every workflow becomes one funded J2 workflow with one output, run in "
-                 "dependency order. A workflow's output is either one section of the single-page site (index.html), "
-                 "checked by code (file, element and text checks, named tests, behaviour steps in a browser), or one "
-                 "file that later workflows read; every workflow that lists it in inputs_from, directly or through "
-                 "another, reads that file. Its done_test names what the output must contain. Checking the whole site "
-                 "is Audit's job: never plan check, review, QA, test or report workflows.")
-
     def _real_note(self):
         """The rules of the J2 system for the realization planner, for the run's declared deliverable (D780)."""
         t = j2_types.info(self.output)
@@ -10501,19 +10171,11 @@ class J2Run:
                    if left else ""))
 
     def _real_outputs_rule(self):
-        """P167 (D646): how the realization plan's rows name outputs and checks. A folder form (an app, an agent, a script):
-        the files each workflow writes in the folder, checked with the form's own check types, code proved by test-passed.
-        Else, as before: index.html for part of the site, or one file read as text."""
-        if not self.folder:
-            o = self.out or {}      # P231 (D734): the type's entry file and noun; none chosen yet: the page
-            page, noun = os.path.basename(o.get("file") or PAGE_FILE), o.get("noun") or "page"
-            return ("Give each one output in "
-                    f"outputs: {page} when it builds part of the {noun}, or one file that later workflows read (you "
-                    "choose its path, name and type, e.g. a .md or .json path; keep the same path in every reply). A file "
-                    f"workflow builds no part of the {noun}; its work atom's checks run on the file as text, so use only the check types file-exists, "
-                    "facts-present, heading-present and section-not-empty (expected_output kinds file, facts and heading). ")
-        types = ", ".join(self.out["check_types"])
-        return (f"Give each one its outputs: the files it writes in the {self.out['noun']}'s folder, by their paths from "
+        """P167 (D646): how the realization plan's rows name outputs and checks: the files each workflow writes in the folder,
+        checked with the form's own check types, code proved by test-passed (D785: every run the plan is made for builds a folder)."""
+        o = self.out or {}      # no deliverable named yet: the folder of the output
+        types = ", ".join(o.get("check_types") or ())
+        return (f"Give each one its outputs: the files it writes in the {o.get('noun') or 'output'}'s folder, by their paths from "
                 "inside it (keep the same path in every reply). Its work atom's checks use only the check types "
                 f"{types}. A workflow that builds code proves its done_test with test-passed on a test file it writes; "
                 "a workflow that writes a document proves it with file-exists and facts-present. ")
@@ -10747,7 +10409,7 @@ class J2Run:
                 "CHANGE" + (f" (revision round {round_no + 1}, after objections from its readers)" if round_no else "")
                 + ", and your workflow reads it. Do you agree with it? Object only if it breaks what you make or cannot "
                 "be built, and say why. Then say whether your own output has to change because of it, and what, or that "
-                "it is not affected." + self._artifact_context(reader))
+                "it is not affected.")
         a = None
         for _ in range(2):
             a = j2_change.parse_agreement(self.call(reader["id"], self.RELAY_AGREE_FMT, task, mock, json_reply=False))
@@ -11292,13 +10954,9 @@ class J2Run:
         miss = atom_missing(w)
         if miss:
             return ["missing " + ", ".join(miss)]
-        # a file workflow's checks run on its file as text, and "the file exists" (code confirms the file it wrote)
-        src, types = self._fact_source(), (DOC_CHECK_TYPES + ("file-exists",)) if self._file_wf(w) else self.out["check_types"]
+        src, types = self._fact_source(), self.out["check_types"]
         real = bool(getattr(self, "realization", False))
         up = self._known_names(w, pool) if real else ""      # base J2 stays as it was
-        if real and self._file_wf(w):
-            for a in w["atoms"]:
-                facts_to_headings(a, src)
         self._fix_atoms(w, src, types, up, real)
         out = [f"work atom {n}: {x}" for n, a in enumerate(w["atoms"], 1)
                for x in expected_problems(a, types) or check_problems(cover_expected(copy.deepcopy(a)), src, types, up,
@@ -11396,25 +11054,6 @@ class J2Run:
             a["constraints"] = (list(cons) if isinstance(cons, list) else [cons] if cons else []) + kept
             self._autofix(w.get("name") or "?", "check_file_kept", f"work atom {n}: {len(kept)} check(s) of one file named no file, and "
                                                                    "the workflow writes no single such file: kept as constraints (Audit judges them)")
-
-    def _priority_file_note(self, table):
-        """J2_REALIZATION: what Priority needs to know about file workflows on the table ("" when there are none, so other
-        runs' prompts are unchanged). They cover no done-when item by design; the build workflows after them read them."""
-        files = [w.get("name") for w in table if isinstance(w, dict) and self._file_wf(w)]
-        if not files:
-            return ""
-        return (f" FILE WORKFLOWS ON THE TABLE: {json.dumps(files, ensure_ascii=False)}. They come from the judged "
-                "realization plan (realization.md): each writes one file (a product spec, design guide or architecture) "
-                "that the build workflows after it read and follow, so they cover no done-when item by design and are "
-                "not optional extras. Judge them like any workflow: fund them when the build workflows that depend on "
-                "them are funded, and question only their cost. Folding their work into the build workflows' steps "
-                "is not the plan." + (" A workflow that writes a document the brief asks for covers that document's item."
-                                      if self.run_documents else ""))      # P56 (D472)
-
-    def _file_wf(self, w):
-        """A workflow whose output is a file later workflows read (J2_REALIZATION website runs only; a document run's
-        workflows write sections of its document as before)."""
-        return bool(getattr(self, "realization", False)) and not self.doc and is_artifact(w) and not self._general()
 
     def _next_wf_id(self, name, plan_ix=None):
         """The id a newly registered workflow gets: W-<its place in the realization plan> when it is planned and that id
@@ -11654,7 +11293,7 @@ class J2Run:
                          " come first by the change rule; never cut them. If the change plan doesn't fit, REFUSE and "
                          "say how much more it needs." if self.change and self.change["phase"] == "plan"
                          and self.change.get("docs") else "")
-                      + self._priority_file_note(table) + self._repeat_price_note(table))      # P28 (D431)
+                      + self._repeat_price_note(table))      # P28 (D431)
         p = self.call("priority", fmt, task, mock)
         for _ in range(2):      # a GRANT carries a price; the reply, not the workflow, is re-asked when it doesn't
             dec = str(p.get("decision") or "").lower()
@@ -12201,8 +11840,6 @@ class J2Run:
         output folder, for a file workflow its file under artifacts/. None on the page path."""
         if self._general():
             fw, outs = False, [wf_template.norm_path(o, self._out_rel()) for o in w.get("outputs") or []]
-        elif self._file_wf(w):
-            fw, outs = True, [wf_template.norm_path(artifact_path(w))]
         else:
             return None
         return fw, {self._tpl_key(o, fw): o for o in outs if o}
@@ -14001,7 +13638,7 @@ class J2Run:
             return ready[:1]
         rows = [{**w, "outputs": self._wave_outputs(w)} for w in self._all_wfs()]
         nodes = {x["id"]: x for x in j2_waves.build_graph(rows, alone=[w["id"] for w in rows if w.get("wave_alone") or w.get("real_run")])["nodes"]}
-        cand = [i for i in ready[:1] + [i for i in ready[1:] if i in named] if not self._file_wf(self._wf(i) or {})]
+        cand = ready[:1] + [i for i in ready[1:] if i in named]
         if not cand or cand[0] != ready[0]:
             return ready[:1]
         return j2_waves.pick_wave(cand, nodes, n)
@@ -14355,9 +13992,7 @@ class J2Run:
             return self._handoff("coordination", kind="schedule")
         fn, sid = w["id"], w["section"]
         brief, max_calls, max_retries = self._build_start(w)      # P150 (D626): shared with a wave's members
-        if self._file_wf(w):
-            return self._run_artifact(w, brief, max_calls)
-        if self._general():      # the general path: the builder writes files with its tools
+        if not self.doc or self._general():      # the general path: the builder writes files with its tools (D785: every output but the host document)
             return self._run_tools(w, brief, max_calls)
         art_kind, art_sec, art_model, art_tpl = self._pick_template(w)      # P144 (D624)
         art_sec_schema = None
@@ -14382,18 +14017,11 @@ class J2Run:
                         rep["section"] = j2_template_lib.fill_mock(art_tpl, rep.get("section"),
                                                                    (self.tpl_cur or {}).get("need"))
                     return json.dumps(rep, ensure_ascii=False)
-                if self.doc:
-                    return (json.dumps({"say": f"@Coordination {fn} done: {w['name']}. Section {sid} written.",
-                                        "human_output": f"I wrote the {w['name']} section ({sid}) of the document.",
-                                        "atom_human_output": "This adds a written part of the document that readers can use.",
-                                        "next": "Coordination", **board_extra})
-                            + f"\n```markdown\n{self.out['mock_section'](w, self.goal)}```")
-                head, body = mock_section(w, self.goal, self.sections)
                 return (json.dumps({"say": f"@Coordination {fn} done: {w['name']}. Section {sid} written.",
-                                    "human_output": f"I built the {w['name']} section ({sid}) of the page.",
-                                    "atom_human_output": "This adds a part of the page that visitors can read and use.",
+                                    "human_output": f"I wrote the {w['name']} section ({sid}) of the document.",
+                                    "atom_human_output": "This adds a written part of the document that readers can use.",
                                     "next": "Coordination", **board_extra})
-                        + (f"\n```head\n{head}\n```" if head else "") + (f"\n```section\n{body}\n```" if body else ""))
+                        + f"\n```markdown\n{self.out['mock_section'](w, self.goal)}```")
             # A failed check buys one more call than the envelope's model_call_limit, so all attempts can run.
             limit = max_calls + attempt - 1
 
@@ -14417,8 +14045,8 @@ class J2Run:
             def one_call():
                 """One model call for this attempt (retried within the envelope on an unusable reply). Pulled out
                 of line so a board Answer (item 3) can trigger a second pass within the same attempt: resuming A
-                (item 4) is just calling this again once self.board/self.given carry the answer, since _page_context
-                and _doc_prompt already read that state fresh on every call."""
+                (item 4) is just calling this again once self.board/self.given carry the answer, since _doc_prompt
+                already reads that state fresh on every call."""
                 got, raw, stop, last_err = None, "", None, None
                 while got is None:
                     if w["calls_used"] >= limit:
@@ -14426,32 +14054,7 @@ class J2Run:
                                                                                        if last_err else "")
                         break
                     w["calls_used"] += 1
-                    fmt_task = (self._doc_prompt(w, brief, sid, mine, attempt, evidence, last_err, prev)
-                                          if self.doc else (
-                                    'First line: a JSON object {"say": str (one short line reporting to @Coordination: '
-                                    'what you changed; code runs your checks and reports them, so don\'t claim they pass), '
-                                    '"human_output": str (1 to 3 plain sentences telling a person what you built; \"done.\" alone is rejected), "atom_human_output": str (1 or 2 plain sentences telling the Requester what this part created, in everyday words: no ids, no selectors, no \"units\"), "blocked_by": [str] (only when a check fails because of another workflow\'s work: the ids of those workflows, e.g. [\"W-2\"]; [] otherwise)' + ITEM_STATUS_FMT + ', "next": "Coordination", ' + (self.BOARD_FMT if j2_board.enabled() else '') + self.REASON + '}. '
-                                    + 'Then, '
-                                    'only if your section needs page-head tags, a ```head block (meta, link, style or script '
-                                    'tags only). Then a ```section block: your section\'s HTML only, no <html>, <head> or '
-                                    '<body> tags (inline <style> and <script> are fine).',
-                                    f"YOU ARE {NAMES[fn]}, the agent for one registered workflow.\nYOUR WORKFLOW: "
-                                    f"{json.dumps(brief, ensure_ascii=False)}\nYOU OWN SECTION {sid} of the site file. Code "
-                                    "puts your head block in the page head and your section in the body, in section order, "
-                                    "between markers. Write the whole section each time; don't repeat other sections. Build "
-                                    "only the done-when items your workflow covers and fix only its findings; other items "
-                                    "belong to other workflows. After you write it, code runs every check in your work atoms' "
-                                    f"verification on the whole page ({MAX_CHECK_ATTEMPTS} attempts)."
-                                    + "\nDESIGN RUBRIC (Audit checks every section against it; follow it):\n"
-                                    + "\n".join(f"{rid} {txt}" for rid, txt in self.out["rubric"][:6])
-                                    + (f"\nYOUR SECTION NOW (last written by {mine['owner']}):\n```head\n{mine['head']}\n```\n"
-                                       f"```section\n{mine['body']}\n```" if mine else "")
-                                    + (f"\nATTEMPT {attempt} OF {MAX_CHECK_ATTEMPTS}. CODE RAN YOUR CHECKS ON YOUR LAST "
-                                       f"ATTEMPT AND THESE FAILED:\n{evidence}\nFix the section so they pass." if evidence
-                                       else "")
-                                    + (f"\nYOUR LAST ATTEMPT WAS REJECTED: {last_err}. Fix that." if last_err else "")
-                                    + self._artifact_context(w)
-                                    + self._page_context(w, prev)))
+                    fmt_task = self._doc_prompt(w, brief, sid, mine, attempt, evidence, last_err, prev)
                     if art_model is not None:      # data, not markdown: one JSON object that follows the template
                         fmt_task = (self._artifact_reply_format(art_model),
                                     fmt_task[1] + self._artifact_task(art_kind, art_sec, art_model))
@@ -14472,7 +14075,7 @@ class J2Run:
                         if art_model is not None:      # J2_ARTIFACT_SCHEMA=1: data in, markdown rendered by code
                             parts = self._read_artifact(w, raw, art_kind, art_sec, art_model, sid, attempt)
                         else:
-                            parts = parse_doc(raw) if self.doc else parse_section(raw)
+                            parts = parse_doc(raw)
                         got = parts
                         w["last_check"] = "usable section" + (" and head tags" if got[0] else "")
                     except ValueError as e:
@@ -14514,12 +14117,10 @@ class J2Run:
             board_read = self._credit_board_used(meta) if j2_board.enabled() else []
             self.sections[sid] = {"owner": fn, "head": got[0], "body": got[1], "workflow": w["name"]}
             title = (self.goal or {}).get("site_name") or "Site"
-            html_out = assemble_doc(title, self.sections, self.out["sections"], j2_types.asks_assumptions(self.output)) \
-                if self.doc else assemble(title, self.sections)
+            html_out = assemble_doc(title, self.sections, self.out["sections"], j2_types.asks_assumptions(self.output))
             self.sites.append(html_out)
             os.makedirs(os.path.join(self.dir, "site"), exist_ok=True)
-            for name in ((f"site/v{len(self.sites)}.md", self.out.get("file")) if self.doc else
-                         (f"site/v{len(self.sites)}.html", "site/index.html")):
+            for name in (f"site/v{len(self.sites)}.md", self.out.get("file")):
                 with open(os.path.join(self.dir, name), "w", encoding="utf-8") as f:
                     f.write(html_out)
             self.save("sections.json", self.sections)
@@ -14561,8 +14162,7 @@ class J2Run:
                 if a["id"] in bad:
                     a["status"] = "failed"
             blocked = self._blocked_by(meta, fn) if early else []
-            owner = ((f"The builder names {', '.join(blocked)} as the cause (blocked_by). " + self._owner_note(failed, sid)
-                      if blocked else self._owner_note(failed, sid)) if early else "")
+            owner = f"The builder names {', '.join(blocked)} as the cause (blocked_by). " if early and blocked else ""
             self.post("system", f"{', '.join(bad)} failed its checks on " + (f"attempt {attempt}: {early}, so no more "
                                 f"attempts. {owner}" if early else f"all {MAX_CHECK_ATTEMPTS} attempts.") + " Code sends "
                                 "the receipts to Adaptation, which decides whether the check or the build is wrong.")
@@ -14588,10 +14188,6 @@ class J2Run:
             out.append(d)
         return sorted(out, key=lambda x: as_int(str(x["id"])[2:]))
 
-    def _artifact_inputs(self, w):
-        """The finished artifact workflows this workflow depends on (_dep_wfs), in id order."""
-        return [d for d in self._dep_wfs(w) if self._file_wf(d) and d.get("status") == "done"]
-
     def _capped(self, w, text, label, path):
         """One input for a builder's prompt, cut at INPUT_LIMIT. A cut is never silent: the prompt says so (and where
         the rest is, when the provider can read files), it is an event and a row of input_cuts.json."""
@@ -14603,104 +14199,6 @@ class J2Run:
         self.save("input_cuts.json", self.input_cuts)
         self._event("coordination", "input_cut", f"{w['id']}: {label} cut at {INPUT_LIMIT:,} of {len(text):,} characters")
         return text[:INPUT_LIMIT] + f"\n(cut at {INPUT_LIMIT} of {len(text)} characters{where})"
-
-    def _artifact_context(self, w):
-        """The text of every artifact this workflow reads, for its prompt ("" when it reads none)."""
-        parts = []
-        for d in self._artifact_inputs(w):
-            f = artifact_path(d)
-            path = os.path.join(self.dir, f)
-            try:
-                with open(path, encoding="utf-8") as fh:
-                    text = fh.read()
-            except OSError:
-                continue
-            parts.append(f"--- {f} (written by {d['id']} {d['name']}) ---\n{self._capped(w, text, f, path)}")
-        return ("\nARTIFACTS YOU READ (written by the workflows you depend on; follow their 'Rules for later "
-                "workflows'):\n" + "\n".join(parts)) if parts else ""
-
-    def _run_artifact(self, w, brief, max_calls):
-        """An artifact workflow's agent writes one file (its output, named by Adaptation) instead of a section of the
-        site. Code runs its work atom's checks on the file as text, up to MAX_CHECK_ATTEMPTS attempts, then reports to
-        Coordination like any workflow (or hands the receipts to Adaptation after the last failed attempt)."""
-        fn, f = w["id"], artifact_path(w)
-        path = os.path.join(self.dir, f)
-        fmt = ('First line: a JSON object {"say": str (one short line to @Coordination: what you wrote; code runs your '
-               'checks, so don\'t claim they pass), "human_output": str (1 to 3 plain sentences telling a person what '
-               'this file contains), "atom_human_output": str (1 or 2 plain sentences in everyday words: no ids, no '
-               'selectors)' + ITEM_STATUS_FMT + ', "next": "Coordination"}. Then the whole file between a line <<<FILE and a '
-               'line FILE>>>.')      # P30 (D433)
-        g = self.goal or {}
-        charter = {k: g.get(k) for k in ("statement", "audience", "standards", "rules", "done_when", "to_be_confirmed")}
-
-        def mock():
-            return (json.dumps({"say": f"@Coordination {fn} wrote {f}.", "human_output": f"I wrote {f} for the "
-                                "workflows after it.", "atom_human_output": "This sets what the later parts of the "
-                                "page follow.", "item_status": self._built_status(w), "next": "Coordination"})      # P30
-                    + f"\n<<<FILE\n# {w['name']}\n\nWhat {w['name']} sets for the workflows after it, from the charter.\n"
-                      "FILE>>>")
-        attempt, evidence, text, meta, failed = 0, "", None, {}, []
-        while attempt < MAX_CHECK_ATTEMPTS and w["calls_used"] < max_calls + attempt:
-            attempt += 1
-            w["calls_used"] += 1
-            try:
-                raw = self.call(fn, fmt, f"YOU ARE {NAMES[fn]}, the agent for one registered workflow.\nYOUR WORKFLOW: "
-                                f"{json.dumps(brief, ensure_ascii=False)}\nYOUR OUTPUT IS ONE FILE, {f}, which the "
-                                "workflows after you read and follow. It builds no part of the site. Write what your "
-                                "workflow's goal and work atom ask for, in the format the file's name says. Mark anything "
-                                "the charter doesn't give as an assumption. Code runs your work atom's checks on the file."
-                                f"\nCHARTER: {json.dumps(charter, ensure_ascii=False)}" + self._artifact_context(w)
-                                + (f"\nATTEMPT {attempt} OF {MAX_CHECK_ATTEMPTS}. THESE CHECKS FAILED ON YOUR LAST "
-                                   f"ATTEMPT:\n{evidence}\nFix the file so they pass." if evidence else ""),
-                                mock, max_tokens=8000, json_reply=False, timeout=builder_timeout())
-            except llm.CallTimeout as e:      # stopped twice at the time limit: nothing written, the next attempt runs
-                evidence = f"- your last reply never came: the AI call was stopped at the time limit ({e})"
-                continue
-            body = re.search(r"^<<<FILE[ \t]*\n(.*?)\n?^FILE>>>", raw or "", re.S | re.M)
-            head = str(raw or "").split("<<<FILE")[0].strip()
-            try:
-                meta = llm.extract_json(head)
-            except ValueError:
-                meta = {"say": head}
-            if not body:
-                evidence = "- the reply had no file between a line <<<FILE and a line FILE>>>"
-                continue
-            text = body[1].strip() + "\n"
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            with open(path, "w", encoding="utf-8") as fh:
-                fh.write(text)
-            failed = self._run_checks(w, attempt, text, doc=True)
-            if not failed:
-                break
-            evidence = "\n".join(f"- {r['check']} ({r['type']} {r['target']}, expect {r['expect']}): {r['evidence']}"
-                                 for r in failed)
-        self.write_lock = self.atom = None
-        if text is None:
-            w["status"] = "failed"
-            w["failure"] = ["no_artifact", evidence]      # P28 (D431): code's last evidence
-            self._say(fn, f"@Coordination {fn} failed: no usable artifact after {attempt} attempt(s). {f} was not "
-                          "written.", "coordination", None, workflow=fn)
-            self._event(fn, "limit_fail", f"{fn}: no usable artifact")
-            self.save("workflows.json", self.workflows)
-            return self._handoff("coordination", kind="schedule")
-        human = self._human_output(w, meta, w["section"])
-        self._atom_outputs(w, meta, attempt)
-        says = self._built_line(w, failed, human)      # P117 (D598)
-        w["status"], w["version"], w["artifact"] = "done", len(self.sites), f
-        self.save("workflows.json", self.workflows)
-        self._say(fn, f"@Coordination {says}", "coordination", None, workflow=fn, human_output=human,
-                  version=len(self.sites), section=w["section"], workflow_cost=w["cost"], artifact=f)
-        self._built_note(w)      # P117 (D598): after the builder's own line
-        if failed:
-            bad = sorted({r["atom"] for r in failed})
-            for a in w["atoms"]:
-                if a["id"] in bad:
-                    a["status"] = "failed"
-            self.post("system", f"{', '.join(bad)} failed its checks on all {attempt} attempts. Code sends the receipts "
-                                "to Adaptation, which decides whether the check or the artifact is wrong.")
-            return self._handoff("adaptation", kind="atom_failed", wid=fn, atoms=bad, attempt=attempt, owner_note="")
-        self._output_passed(w)      # P56 (D472)
-        self._handoff("coordination", kind="schedule")
 
     # ---- the general path (tools on, llm.tools_on): every builder writes files in the run's output folder with its
     # tools; code publishes the result where the checks, Audit and the views read it, and runs the work atoms' checks
@@ -14823,13 +14321,6 @@ class J2Run:
         """The output folder, relative to the run folder, with forward slashes."""
         return os.path.relpath(self._out_dir(), self.dir).replace(os.sep, "/")
 
-    def _page_files(self):
-        "P216 (D715, R-69): the files of a page's output folder besides the page itself (its code, tests, guide), [] for a folder output or a page alone."
-        if self.folder or self.doc or not self.out:
-            return []
-        m = self._main_file()
-        return [n for n, _, _ in self._out_files() if n != m]
-
     def _main_file(self):
         """The output's main file in the folder (its form's file name), None for a folder of files."""
         f = os.path.basename(str(self.out.get("entry_file") or ""))
@@ -14938,7 +14429,7 @@ class J2Run:
     def _audit_tools(self):
         """P175 (D655): Audit's read-only tools (Read, Glob, Grep) in the output folder, for a folder too big for its prompt; None when
         tools are off or the provider can't give them (then Audit judges what it received, as before). The limits are a builder's."""
-        if not llm.tools_on() or not (self.folder or self._page_files()) or (not llm.MOCK and not llm.can_use_tools()):      # P216 (D715)
+        if not llm.tools_on() or not self.folder or (not llm.MOCK and not llm.can_use_tools()):
             return None
         read = ["Read", "Glob", "Grep"]
         # P194 (D678): one Audit call reads the whole output (run ad04: 600,000 characters and the files read with tools passed a
@@ -15062,14 +14553,10 @@ class J2Run:
         if self.doc and j2_types.asks_assumptions(self.output):
             text = with_assumptions(text)
         self.sites.append(text)
-        d, m, n = self._out_dir(), self._main_file(), len(self.sites)
+        n = len(self.sites)
         os.makedirs(os.path.join(self.dir, "site"), exist_ok=True)
         if self.doc:
             names = (self.out["file"], f"site/v{n}.md")
-        elif m and self.out.get("output") != "folder":
-            shutil.copytree(d, os.path.join(self.dir, "site"), dirs_exist_ok=True,
-                            ignore=shutil.ignore_patterns(".claude"))      # P34 (D437)
-            names = (f"site/v{n}{os.path.splitext(m)[1]}",)
         else:
             names = ()
         for name in names:
@@ -15077,14 +14564,12 @@ class J2Run:
                 f.write(text)
 
     def _mock_tools(self, w, cwd, blocks=False):
-        """Mock only: what a scripted builder's tools would write (the form's mock files, a document's sections, or a
-        page naming every done-when item), then its reply. blocks (P146, D617): nothing is written; the reply carries the files."""
+        """Mock only: what a scripted builder's tools would write (the form's mock files, a document's sections, or the files
+        its workflow lists), then its reply. blocks (P146, D617): nothing is written; the reply carries the files."""
         g, m = self.goal or {}, self._main_file()
         crit = g.get("done_when") or []
         if self.out.get("mock_files"):
             files = self.out["mock_files"](g)
-        elif self.folder and not self.doc:      # D780: the one path writes the files its workflow lists (below), nothing else
-            files = {}
         elif self.doc:      # the form's mock sections, each workflow's replacing its own
             p = os.path.join(cwd, m)
             have = open(p, encoding="utf-8").read() if os.path.isfile(p) else ""
@@ -15093,13 +14578,8 @@ class J2Run:
             order = list(self.out["sections"])
             files = {m: "\n\n".join(parts[h].rstrip() for h in sorted(parts, key=lambda h: order.index(h)
                                                                         if h in order else len(order))) + "\n"}
-        else:
-            files = {m or "index.html": '<!doctype html><html><head><meta name="viewport" content="width=device-width, '
-                     'initial-scale=1"><title>' + html.escape(str(g.get("site_name") or "Site")) + "</title><style>nav a{display:inline-block;min-width:48px;min-height:48px}</style></head><body>"
-                     + "<h1>" + html.escape(str(g.get("site_name") or "Site")) + "</h1><nav>" + "".join(
-                         f'<a href="#i{self._no(c)}">{self._no(c)}</a> ' for c in crit) + "</nav>"
-                     + "".join(f'<section id="i{self._no(c)}" data-item="{self._no(c)}"><h2>{html.escape(c)}</h2></section>' for c in crit)
-                     + "</body></html>"}
+        else:      # D780: the one path writes the files its workflow lists (below), nothing else
+            files = {}
         named = {d["file"] for d in self.run_documents}      # P56 (D472): a named document the workflow writes
         pre = (self.out.get("folder") or "") + "/"
         for f in w.get("outputs") or []:
@@ -15197,7 +14677,6 @@ class J2Run:
                  + (f"\nGUIDANCE FOR A {label.upper()} (where it speaks of a reply's sections or code assembling them, "
                     f"write into the files instead):\n{guide}" if guide else "")
                  + (self._tools_template(w) if self.tpl_lib else "")      # P144 (D624): the router runs on the tools path too
-                 + self._artifact_context(w)
                  + self._wave_note(w))      # P150 (D626): only for a member of a wave
         attempt, evidence, r, failed, stop = 0, "", {}, [], None      # D452: no real-path leak check
         built = False      # P150 (D626): this workflow published a build (a wave member's siblings publish too)
@@ -15441,8 +14920,7 @@ class J2Run:
 
     def _open_items(self, skip=()):
         """P30 (D433): every done-when item whose builder did not set it built, with why ([] for a charter without item_checks).
-        The no-errors gate is code's own (render-check): no builder owns it, and the audit gate and workable() decide it.
-        Neither does a builder own an item a planned real run decides (_register refuses a builder that covers one): its
+        No builder owns an item a planned real run decides (_register refuses a builder that covers one): its
         receipt, Audit's reading of the output (P33), _real_run_pending and workable() decide it (review R1-1)."""
         if "item_checks" not in (self.goal or {}):
             return []
@@ -15454,7 +14932,7 @@ class J2Run:
             s = {"status": "blocked", "reason": REAL_DATA_OPEN} if t in self._real_data_open_items() else \
                 {"status": "blocked", "reason": tbc[t]} if t in tbc else \
                 states.get(t) or {"status": "not_built", "reason": "no workflow built it"}      # beta fix b: the charter's fact
-            if t not in tbc and (t in by_run or (self.goal["item_checks"].get(t) or {}).get("type") == "render-check"):
+            if t not in tbc and t in by_run:
                 continue
             if s["status"] == "blocked":      # beta fix d: the missing fact (an agent's field) and how to give it (code's text)
                 out.append(f"done-when item {self._no(t)}: {t.rstrip('.')} blocked: needs {s['reason'].rstrip('.')}. "
@@ -15523,12 +15001,6 @@ class J2Run:
                 ok = bool(self._real_run_receipt(text)[1])      # its output for this item (P33; review R1-4), never by a builder: the latest row (P54, D470)
                 return {"pass": ok, "evidence": "its real run exited 0 and Audit passed its output" if ok else
                         "its real run did not pass"}
-            if t == "render-check":
-                if not mech.get("available"):
-                    return {"pass": None, "evidence": f"the render check didn't run: {mech.get('note')}",
-                            "not_run": {"cause": "no_browser"}}      # P59 (D477)
-                probs = j2_check.problems(mech)
-                return {"pass": not probs, "evidence": "; ".join(probs) or "the render check found no problem"}
             if folder and t == "test-passed":
                 if not self.out.get("test_runner"):
                     return {"pass": None, "evidence": "this output's form names no test runner",
@@ -15585,7 +15057,7 @@ class J2Run:
                 continue
             if res.get("pass") is True:
                 continue
-            if res.get("pass") is False and not (rec and not good) and chk and chk.get("type") not in ("real-run", "render-check") and \
+            if res.get("pass") is False and not (rec and not good) and chk and chk.get("type") != "real-run" and \
                     self._rewrite_check(row, chk, res, built, mech):      # P237 (D740): question the check, not the work
                 continue
             ran = res.get("pass") is not None      # P59 (D477): None is a check that did not run, with its cause (check_error without one)
@@ -15607,7 +15079,7 @@ class J2Run:
         if c in tried:
             return None
         tried.append(c)
-        types = [t for t in self._open_check_types() if t not in ("real-run", "render-check")]
+        types = [t for t in self._open_check_types() if t != "real-run"]
         fmt = ('{"say": str, "check": {"type": one of ' + json.dumps(types) + ', "target": str|[str]|null, "expect": any|null, '
                '"file": str|null, "markup": bool|null} or null (null: the old check is right and the work is missing)'
                + self._target_rules() + '}')
@@ -15677,20 +15149,7 @@ class J2Run:
     def _agent_output(self, w, a, attempt):
         """What other agents read instead of searching: built by code from the section as written and the receipts of
         this attempt. Files, section names, element ids and selectors created, the checks and their results, the
-        receipt id (receipts.jsonl: atom and attempt). An artifact workflow: its file and headings."""
-        if self._file_wf(w):
-            f = artifact_path(w)
-            try:
-                with open(os.path.join(self.dir, f), encoding="utf-8") as fh:
-                    text = fh.read()
-            except OSError:
-                text = ""
-            recs = [r for r in self.receipts if r["atom"] == a["id"] and r["attempt"] == attempt and "check" in r]
-            return {"atom": a["id"], "attempt": attempt, "receipt": f"{a['id']}:{attempt}", "kind": "artifact",
-                    "file": f, "files": [f], "section_names": [w["name"]] + [m[2] for ln in text.splitlines()
-                                                                             if (m := MD_HEADING.match(ln))][:6],
-                    "checks": [{"check": r["check"], "type": r["type"], "target": r["target"], "pass": r["pass"]}
-                               for r in recs]}
+        receipt id (receipts.jsonl: atom and attempt)."""
         return build_agent_output(w, a, attempt, (self.sections.get(w["section"]) or {}).get("body") or "", self.receipts,
                                   self.audits[-1] if self.audits else None, len(self.sites), self.doc, self.out.get("file"))
 
@@ -15732,7 +15191,7 @@ class J2Run:
         current = {x["id"] for x in self.workflows}
         for d in self._dep_wfs(w, revised=True):
             sid = d.get("section")
-            if self._file_wf(d) or sid in seen:
+            if sid in seen:
                 continue
             f, secs = ("sections.json", self.sections) if d["id"] in current else next(
                 ((f"stage-{a['stage']}.json", a["sections"]) for a in reversed(self.stage_archive)
@@ -15748,18 +15207,6 @@ class J2Run:
             edges += [{"atom": a["id"], "why": self.DEP_WHY} for a in o.get("atoms") or []]
         return ("\nSECTIONS YOU DEPEND ON (full text, read only; written by the workflows you depend on):\n"
                 + "\n".join(parts) if parts else ""), edges
-
-    def _page_context(self, w, prev):
-        """What a builder sees of the rest of the site. Plain runs: the whole page (J2_SLIM=1: the sections it depends on
-        and the manifest)."""
-        manifest = ("\nOTHER SECTIONS (their atoms' agent_output; the rest of the page isn't shown): "
-                    f"{json.dumps(self._manifest(w), ensure_ascii=False)}")
-        deps, dep_edges = self._dep_sections(w) if slim() else ("", [])
-        self._record_given(w, dep_edges + (self._manifest_edges(w) if slim() else []) + self._board_edges(), whole=not slim())
-        board = self._board_context()
-        if slim():
-            return deps + manifest + board
-        return f"\nTHE WHOLE SITE FILE NOW (v{len(self.sites)}, read only):\n{prev[:SITE_LIMIT]}" + board
 
     # ---- atom/1 edges: what a builder's prompt actually held, recorded where the prompt is made (no prompt changes)
     def _record_given(self, w, edges, whole=False):
@@ -15818,7 +15265,7 @@ class J2Run:
         when same_as names no answered entry, or when the target isn't
         a built workflow or another function. A valid question gets one short answer-only call, which costs no
         credits: to the target's builder, given its recorded section and agent_output, or to the target function.
-        If a builder's answer corrects its own output, _apply_board_update bumps the site version ("Updated by Q-n")."""
+        A builder's correction of its own output is kept on the entry (artifact_update)."""
         builder = isinstance(asker, dict)
         role = role or ("builder" if builder else "function")      # what the entry records as asked_by_role
         asked_by = asker["id"] if builder else asker
@@ -15892,9 +15339,8 @@ class J2Run:
                 self.post("system", f"Board {entry['id']}: {answerer}'s change to the "
                                     f"{str(update.get('doc')).upper()} refused — {why}.")
                 return entry
-            if updated:
+            if updated:      # D785: recorded on the board entry; no output is reassembled from sections (that was the page build)
                 entry["artifact_update"] = update
-                self._apply_board_update(target["id"], update, entry["id"])
             self.post(answerer, f"@{label} {entry['id']}: {answer}" + (" (updated my section)" if updated else ""))
         j2_board.write(self.dir, self.board)
         j2_board.log_event(self.dir, {"event": entry["status"], "id": entry["id"],
@@ -15925,7 +15371,7 @@ class J2Run:
                          + (f"YOUR SECTION AS RECORDED ({target.get('section')}):\n```head\n{sec.get('head') or ''}"
                             f"\n```\n```section\n{sec.get('body') or ''}\n```\n" if sec else
                             "YOUR SECTION AS RECORDED: not recorded.\n") + rules,
-                         lambda: json.dumps(self._mock_board_answer(target["id"], entry)),
+                         lambda: json.dumps({"answer": "not recorded", "artifact_update": None}),      # D785: the mock read a page section
                          answer_only=True) or {}
 
     def _board_turn(self, fn, reply):
@@ -15941,35 +15387,6 @@ class J2Run:
         read = self._credit_board_used(reply, fn)
         if read:
             self.board_read[fn] = sorted(set((self.board_read.get(fn) or []) + read))
-
-    def _apply_board_update(self, wid, update, entry_id):
-        """An answer's artifact_update that changes the target's own section (website builds only; a document
-        section's update is recorded on the board but not re-applied, and a past stage's atom is out of reach since
-        _wf only finds the current stage's workflows): reassembles the page with the correction, bumping the site
-        version, and notes why on the atom's human_output."""
-        w = self._wf(wid)
-        if not w or self.doc:
-            return
-        sid = w["section"]
-        cur = self.sections.get(sid) or {}
-        body, head = update.get("body", cur.get("body")), update.get("head", cur.get("head"))
-        if body == cur.get("body") and head == cur.get("head"):
-            return
-        self.sections[sid] = {**cur, "body": body, "head": head}
-        title = (self.goal or {}).get("site_name") or "Site"
-        html_out = assemble(title, self.sections)
-        self.sites.append(html_out)
-        os.makedirs(os.path.join(self.dir, "site"), exist_ok=True)
-        with open(os.path.join(self.dir, f"site/v{len(self.sites)}.html"), "w", encoding="utf-8") as f:
-            f.write(html_out)
-        with open(os.path.join(self.dir, "site/index.html"), "w", encoding="utf-8") as f:
-            f.write(html_out)
-        self.save("sections.json", self.sections)
-        for a in w.get("atoms") or []:
-            if a.get("agent_output"):
-                ho = a.get("human_output") or {}
-                a["human_output"] = {**ho, "text": f"{ho.get('text') or ''} Updated by {entry_id}.".strip()}
-        self.save("workflows.json", self.workflows)
 
     def _save_audits(self):
         """audits.json: the audits."""
@@ -16072,31 +15489,6 @@ class J2Run:
                                       "text": "Which attributes hold this item's id and price?"}}
         return self._mock_board_reuse(w)
 
-    def _mock_board_answer(self, wid, entry=None):
-        """Mock mode's Answer (item 3) from a workflow: read out of its own recorded section. A question about an
-        attribute or a price names the section's data-* attributes (and offers the correction that records them); a
-        question about where something is names the section and its anchor. "not recorded" when the section holds
-        neither, never invented."""
-        w = next((x for x in self._all_wfs() if x["id"] == wid), None)
-        sid = (w or {}).get("section")
-        body = (self.sections.get(sid) or {}).get("body") or ""
-        asked = " ".join([str((entry or {}).get("about") or ""), str((entry or {}).get("question") or "")]).lower()
-        attrs = sorted(set(re.findall(r"\bdata-[\w-]+(?==)", body)))
-        if not re.search(r"where|which section|on the page", asked) and attrs:
-            note = f"<!-- board: {', '.join(attrs)} confirmed -->"
-            return {"answer": f"This section's items use {', '.join(attrs)}.",
-                    "artifact_update": None if note in body else {"body": body.rstrip() + "\n" + note}}
-        # "where": the section of its own body whose heading answers the question, by anchor and heading.
-        secs = re.findall(r'<section[^>]*\bid="([\w-]+)"[^>]*>\s*(?:<h[23][^>]*>([^<]*)</h[23]>)?', body)
-        want = j2_board.content_words(asked)
-        pick = next((s for s in secs if any(k in (s[1] or "").lower() for k in want)), secs[0] if secs else None)
-        if sid and pick:
-            return {"answer": f"Yes: it is in section {sid}, anchor #{pick[0]}"
-                              + (f', headed "{pick[1]}"' if pick[1] else "") + ".", "artifact_update": None}
-        if attrs:
-            return {"answer": f"This section's items use {', '.join(attrs)}.", "artifact_update": None}
-        return {"answer": "not recorded", "artifact_update": None}
-
     def _mock_board_answer_fn(self, fn, entry):
         """Mock mode's Answer (item 3) from a function: read out of the run's own record. Adaptation answers from the
         proposal it has on the table (self.a_pos), so it can say whether the work is new or a revise priced as a
@@ -16125,19 +15517,6 @@ class J2Run:
         if bad:
             self._event("validator", "blocked_by", f"{fn} named {bad} in blocked_by: no other workflow of this run")
         return [x for x in named if x not in bad]
-
-    def _owner_note(self, failed, sid):
-        """Evidence for Adaptation: which other workflow's atom holds the selector a failed check targets."""
-        for r in failed:
-            name = str(r.get("target") or "").lstrip("#.")
-            for k, x in self.sections.items():
-                if k != sid and name and re.search(rf"""(?:id=["']{re.escape(name)}["']|class=["'][^"']*\b"""
-                                                                  rf"""{re.escape(name)}\b)""", x.get("body") or ""):
-                    o = self._wf(str(x["owner"]).split()[0])
-                    a = ((o or {}).get("atoms") or [{}])[0].get("id")
-                    return (f"Owner atom: {a or x['owner']} (section {k}, {x['owner']}) also contains {r.get('target')}; "
-                            f"the cause is in its section, not the failing atom's.")
-        return ""
 
     def _doc_prompt(self, w, brief, sid, mine, attempt, evidence, last_err, prev):
         """(reply format, task) for a document section's workflow agent: markdown for its own section only."""
@@ -16656,10 +16035,6 @@ class J2Run:
                         "; its output ends: " + j2_runout.redactor()(rr["output"][-700:]))      # P191 (D675): which case failed and why
                     return {"actual": rr.get("exit"), "pass": rr["pass"], "evidence": rr["evidence"] + tail}
                 return run_check(c, folder, page, False)
-            if doc and c.get("type") == "file-exists" and self._file_wf(w):      # a file workflow: the file it wrote
-                f = artifact_path(w)
-                ok = os.path.isfile(os.path.join(self.dir, f))
-                return {"actual": ok, "pass": ok, "evidence": f"{f} {'exists' if ok else 'not found'} in the run"}
             if owned and c.get("type") == "ids-unique":
                 # only the ids defined in the sections it owns: another section citing them (a metrics table keyed by
                 # goal id) is not a duplicate (runs/j2-20261111-191311 W-3 deleted Users and Goals over that)
@@ -16667,9 +16042,6 @@ class J2Run:
                 res = run_check(c, site_dir, mine, doc)
                 return {**res, "evidence": res["evidence"].replace("in the document",
                                                                    f"in the sections it owns ({', '.join(owned)})")}
-            if folder and not doc and (m := self._main_file()) and not os.path.isfile(os.path.join(folder, m)):
-                # P220 (D721, R-76): no page yet (another workflow makes it): the folder's other files glued together are no page
-                return {"actual": None, "pass": None, "evidence": f"{m} is not in the folder yet, so this check of the page could not run"}
             return run_check(c, site_dir, page, doc)
         # A build must keep every section its workflow owns, present and not empty, whatever its atoms check
         # (runs/j2-20261111-191311: W-3 owned Problem, Users and Goals, checked only Problem and dropped the other two).
@@ -17037,14 +16409,10 @@ class J2Run:
         return not miss, (f"not in the folder's files: {'; '.join(miss)}" if miss else
                           f"all {len(items)} item(s) are in the folder's files")
 
-    def _conditions(self, built, mech=None):
-        """Code checks the output's necessary conditions on the latest build, saves conditions.json and posts the list.
-        A website is checked on its HTML (visible text for the facts) and its render check."""
-        page = None if self.doc or self.folder else built      # P229 (D732): a folder's build is not a page
-        text = built if self.doc or self.folder else " ".join(PageScan(built).visible)
-        conds = check_conditions(load_conditions(self.out["conditions"], self.out.get("practice", "")), text, self.goal,
-                                 self._fact_source(), self.out["sections"], page, mech,
-                                 "" if self.doc or self.folder else side_text(self._out_dir()))      # P216 (D715)
+    def _conditions(self, built):
+        """Code checks the output's necessary conditions on the latest build, saves conditions.json and posts the list."""
+        conds = check_conditions(load_conditions(self.out["conditions"], self.out.get("practice", "")), built, self.goal,
+                                 self._fact_source(), self.out["sections"])
         if self.folder:      # a folder's own conditions, checked on its files and its test rerun in the sandbox
             for c in conds:
                 if c["check"] in FOLDER_CHECKS:
@@ -17570,8 +16938,7 @@ class J2Run:
     def _review(self, metrics):
         """One extra model call, outside J2: a reviewer reads the run and writes learnings. Its scores are judgment."""
         roles = []
-        for name in ("team.md", "identity.md", "adaptation.md", "priority.md", "coordination.md", "audit.md",
-                     "builder.md"):
+        for name in ("team.md", "identity.md", "adaptation.md", "priority.md", "coordination.md", "audit.md"):
             path = os.path.join(J2_DIR, name)
             if os.path.exists(path):
                 with open(path, encoding="utf-8") as f:

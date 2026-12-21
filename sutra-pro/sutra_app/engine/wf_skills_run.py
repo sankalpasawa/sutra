@@ -42,9 +42,9 @@ def _view(w: dict) -> dict:
 
 
 def eligible(run: Any, w: dict) -> bool:
-    """A workflow whose builder reads a brief on the general path: not a single-file workflow, not a real run."""
+    """A workflow whose builder reads a brief on the general path: not a real run."""
     try:
-        return bool(run._general()) and not run._file_wf(w) and w.get("real_run") is None
+        return bool(run._general()) and w.get("real_run") is None
     except Exception:      # noqa: BLE001  (a provider that cannot give tools)
         return False
 

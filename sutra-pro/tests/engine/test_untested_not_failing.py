@@ -175,7 +175,7 @@ def test_a_result_without_a_cause_and_an_unknown_saved_code_read_as_check_error(
 
 
 @pytest.mark.parametrize("case,cause", [("no-sandbox-command", "no_sandbox_command"), ("could-not-start", "could_not_start"),
-                                        ("no-test-runner", "no_test_runner"), ("render-check", "no_browser"), ("tap-targets", "no_browser")])
+                                        ("no-test-runner", "no_test_runner"), ("tap-targets", "no_browser")])      # D785: the render-check case retired: no output offers render-check, its runner went
 def test_each_producer_names_its_cause(folder_run, site_run, j2, j2ft, monkeypatch, case, cause):
     """AC-12: the real producers, with no stand-in for the rerun."""
     if case in ("render-check", "tap-targets"):

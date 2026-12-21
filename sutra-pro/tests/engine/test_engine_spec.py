@@ -642,7 +642,7 @@ def test_files_of_later_packages_are_listed_apart():
 
 def test_the_loop_steps_name_the_methods_the_design_names():
     names = {f.id: {name for _, name in f.symbols} for f in FEATURES}
-    assert names["J2.a"] == {"_identity_intake", "CHARTER_FMT"}
+    assert names["J2.a"] == {"_identity_intake", "OPEN_CHARTER_FMT"}
     assert names["J2.e"] == {"_agree", "_register", "atom_missing"}
     assert names["J2.h"] == {"_identity_audit", "workable", "_identity_limit"}
     assert "builder.md" in " ".join(by_id()["builders"].files) and "agents/j2/audit.md" in by_id()["J2.g"].files
@@ -652,7 +652,7 @@ def test_the_table_is_the_design_as_it_was_written():
     """Section 8 of engine.md, transcribed. Change a row on purpose and this digest changes with it (and so must the design);
     `test_every_symbol_and_file_of_the_table_exists_in_j2` below checks the names against J2 itself."""
     blob = json.dumps([dataclasses.asdict(f) for f in FEATURES], sort_keys=True, separators=(",", ":"))
-    assert hashlib.sha256(blob.encode()).hexdigest() == "7ca6cbef74576daeb6769dfce7902f1d27def52c1f69996c5552966d97033eb3"      # D780: the schemas row names j2_types.py, not artifacts/types.json
+    assert hashlib.sha256(blob.encode()).hexdigest() == "9b91feeca9526141a704068cdc1e4174ca9083966cd8914f999b08021a808315"      # D780: the schemas row names j2_types.py, not artifacts/types.json; D785: OPEN_CHARTER_FMT, no _run_artifact, builder.md, website.json or assemble
 
 
 J2_CHECKOUT = os.environ.get("SUTRA_J2_CHECKOUT")

@@ -542,7 +542,7 @@ def test_the_vendored_role_files_are_not_touched_by_the_addendum():
     from pathlib import Path
     root = Path(capabilities.__file__).resolve().parents[1] / "agents" / "j2"
     manifest = (root.parent.parent / "VENDORED.md").read_text()
-    for name in ("identity.md", "adaptation.md", "audit.md", "builder.md"):
+    for name in ("identity.md", "adaptation.md", "audit.md"):      # D785: builder.md (the page builder's role) went
         assert hashlib.sha256((root / name).read_bytes()).hexdigest() in manifest
 
 

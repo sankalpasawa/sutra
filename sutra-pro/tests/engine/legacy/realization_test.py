@@ -412,13 +412,7 @@ doc = {"goal": "product-spec.md sets the hint policy", "constraints": ["Only the
        "verification": [{"text": "Sections", "type": "facts-present", "target": ["Hint policy", "Levels", "Sudoku"],
                          "expect": True, "item": 2},
                         {"text": "Palette", "type": "facts-present", "target": ["Palette"], "expect": True}]}
-src = j2.squash("Build me a Sudoku game")
-j2.facts_to_headings(doc, src)
-kinds = [(x["kind"], x["target"]) for x in doc["expected_output"]]
-ok(("facts", ["Sudoku"]) in kinds and ("heading", "Hint policy") in kinds and ("heading", "Levels") in kinds
-   and any(c["type"] == "heading-present" and c["target"] == "Palette" for c in doc["verification"])
-   and not any(c.get("item") == 2 for c in doc["verification"]),
-   "heading-like facts in a doc become heading items; a charter fact stays facts-present")
+print("D785 retired: heading-like facts in a planning doc become heading items (facts_to_headings went with the file workflows)")
 rd = j2.J2Run()
 rd.set_output("website")
 rd.realization, rd.request = True, "Build me a Sudoku game"

@@ -39,7 +39,7 @@ REQUIRED = {
     "atom-rules": {"pass", "fail", "na", "recovered"}, "judge-gate": {"pass", "fail", "na", "waived"},
     "price-kept": {"pass", "fail", "recovered"}, "within-budget": {"pass", "fail", "na", "recovered"},
     "order-registered": {"pass", "fail", "na", "recovered"}, "finding-per-item": {"pass", "fail", "recovered"},
-    "pass-needs-proof": {"pass", "fail", "recovered"}, "code-measure-wins": {"pass", "fail", "na"}, "answer-recorded": {"pass", "fail"},
+    "pass-needs-proof": {"pass", "fail", "recovered"}, "code-measure-wins": {"fail", "na"},      # D785: code measures nothing, so no pass case "answer-recorded": {"pass", "fail"},
 }
 CASE_FILES = sorted(p for p in FIXTURES.glob("*/*.json"))
 
@@ -463,13 +463,7 @@ def test_a_missing_output_means_what_j2_means_by_it_and_the_form_is_read_from_th
     assert workable_problems({**audit, "output": document}) == j2.workable({**audit, "output": document})
 
 
-def test_design_problems_are_j2_checks_own_function(j2):
-    assert registry_module.j2_check.design_problems.__name__ == "design_problems"
-    frame = lambda low=0, h1=1, skipped=0, alt=(): {"contrast": {"low_count": low, "low": ["a on b"] * low}, "headings": {"h1": h1, "skipped_levels": skipped},
-                                                    "images_without_alt": list(alt), "small_tap_targets": {"count": 2, "min_px": 44, "examples": ["a", "b"]}}
-    for design in ({}, {"phone": frame(), "desktop": frame()}, {"phone": frame(low=3), "desktop": frame(h1=2, skipped=1, alt=["x.png"])}):
-        assert registry_module.j2_check.design_problems({"design": design}) == j2.j2_check.design_problems({"design": design})
-    assert j2.j2_check.design_problems({}) == {} == registry_module.j2_check.design_problems({})
+# D785: test_design_problems_are_j2_checks_own_function retired: design_problems went with the page audit's measurements
 
 
 def test_the_dispute_routes_are_j2s_routes(j2):
@@ -483,7 +477,7 @@ def test_the_gate_is_the_judges_threshold(j2):
 def test_the_texts_j2_posts_are_still_what_the_checks_read(j2):
     source = Path(j2.__file__).read_text(encoding="utf-8")
     for text in J2_STRINGS:
-        if text in (registry_module.NO_FINDING_NOTE, registry_module.NO_EVIDENCE_NOTE, registry_module.MEASURED_NOTE,
+        if text in (registry_module.NO_FINDING_NOTE, registry_module.NO_EVIDENCE_NOTE,
                     registry_module.REJECTED_PREFIX, registry_module.KEPT_PRICE, registry_module.KEPT_PRICE_TAIL):
             continue                                # built from pieces or by behaviour: the tests below run J2
         assert text in source, f"j2.py no longer holds {text!r}"

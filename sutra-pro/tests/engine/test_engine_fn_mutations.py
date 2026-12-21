@@ -55,7 +55,7 @@ def test_a_check_that_always_says_ok_is_caught(check):
 def test_a_check_that_always_fails_is_caught(check):
     caught = flipped(check, lambda ev, args: Outcome(ok=False, evidence="always fail"))
     assert caught == {p.stem for p in cases_of(check) if load_case(p)[3]["ok"]}
-    assert any(n.startswith("pass") for n in caught)
+    assert any(n.startswith("pass") for n in caught) or check == "code-measure-wins" and caught      # D785: code measures nothing, so it has no pass case; its n/a cases flip
 
 
 # ---- outcome mutants ------------------------------------------------------------------------------------------------------
@@ -92,13 +92,7 @@ def test_a_pass_row_with_an_empty_note_fails_pass_needs_proof():
     assert ok.ok and not broken.ok and broken.evidence == "F-1 PASS without evidence"
 
 
-def test_a_rubric_item_measured_but_passed_fails_code_measure_wins():
-    def pass_the_measured_item(raw):
-        row = next(r for r in raw["records"]["audits.json"][0]["rubric"] if r["id"] == "R-2")
-        row.update(verdict="PASS", note="looks fine")
-        row["pass"] = True
-    ok, broken = base_and_mutant("code-measure-wins", "pass", pass_the_measured_item)
-    assert ok.ok and not broken.ok and broken.evidence == "R-2 measured but recorded PASS"
+# D785: test_a_rubric_item_measured_but_passed_fails_code_measure_wins retired: code measures no rubric item (no page audit)
 
 
 def test_a_charter_that_fails_the_stamp_fails_charter_stamp():

@@ -35,7 +35,7 @@ STEP_IDS = ("J2.a", "J2.b", "J2.c", "J2.d", "J2.e", "J2.f", "J2.g", "J2.h")
 
 FEATURES: tuple[Feature, ...] = (
     Feature("J2.a", "step", "J2.a Identity: enough to start?", ("j2.py", "agents/j2/identity.md"),
-            _s("j2.py", "_identity_intake", "CHARTER_FMT")),
+            _s("j2.py", "_identity_intake", "OPEN_CHARTER_FMT")),
     Feature("J2.b", "step", "J2.b Adaptation proposes", ("j2.py", "agents/j2/adaptation.md"),
             _s("j2.py", "_turn_adaptation", "_realization_plan"), ("realization",)),
     Feature("J2.c", "step", "J2.c Priority prices", ("j2.py", "agents/j2/priority.md", "agents/j2/rates.json"),
@@ -50,8 +50,8 @@ FEATURES: tuple[Feature, ...] = (
     Feature("J2.h", "step", "J2.h Identity: workable?", ("j2.py",),
             _s("j2.py", "_identity_audit", "workable", "_identity_limit")),
 
-    Feature("builders", "chip", "Workflow builder agents", ("j2.py", "agents/j2/builder.md"),
-            _s("j2.py", "_turn_workflow_agent", "_run_artifact", "_route_template", "_builder_for"),
+    Feature("builders", "chip", "Workflow builder agents", ("j2.py", "templates/agent/builder.md"),
+            _s("j2.py", "_turn_workflow_agent", "_route_template", "_builder_for"),
             ("template_library",)),
     Feature("validator", "chip", "Code validator", ("j2.py", "j2_rules.py", "j2_artifact_models.py"),
             _s("j2.py", "check_problems", "expected_problems", "run_check") + _s("j2_rules.py", "run_rules"),
@@ -64,8 +64,8 @@ FEATURES: tuple[Feature, ...] = (
     Feature("memory", "chip", "Memory", ("j2.py",),
             _s("j2.py", "load_lessons", "save_playbook", "_learn", "_save_playbook"), ("memory",)),
     Feature("board", "chip", "Message board", ("j2_board.py", "j2.py"), _s("j2.py", "_ask_board"), ("board",)),
-    Feature("site", "chip", "Site build and checks", ("j2.py", "j2_check.py", "conditions/website.json"),
-            _s("j2.py", "assemble", "PageScan"), ("chrome", "tap_min")),
+    Feature("site", "chip", "Site build and checks", ("j2.py", "j2_check.py"),
+            _s("j2.py", "PageScan") + _s("j2_check.py", "check"), ("chrome", "tap_min")),
     Feature("sends", "chip", "Sends and deeds", ("j2_send.py", "j2.py"), _s("j2.py", "_deed_stage", "_milestone"),
             ("send_mode", "send_cap", "milestone_emails")),
     Feature("views", "chip", "Run views", ("j2_map.py", "j2_schema.py", "j2.py"),
