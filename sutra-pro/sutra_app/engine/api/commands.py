@@ -174,7 +174,8 @@ class DeptCommands:
         folder = ctxmod.run_dir_of(self.services, self.dept_id, ref) if ref is not None else None
         published = read_published(folder) if folder else None
         out = (published.live.get("output") if published else None) or page.next_settings.get("J2_OUTPUT")
-        return _output_type(out)
+        name = str(out or "").strip().lower()      # D780: what the run makes is its own deliverable's name, not only a pin
+        return name if j2.j2_types.NAME_RE.match(name) or name == "auto" else None
 
 
 def _output_type(out: Any) -> Optional[str]:
