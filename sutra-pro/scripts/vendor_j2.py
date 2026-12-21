@@ -17659,6 +17659,65 @@ def goal_fields(need, taken=()):
 )
 # END P273_EDITS
 
+# BEGIN P276_EDITS
+P276_EDITS = (      # D793: a real run that declares sign_ins may use the owner's own Claude sign-in, read only
+    Over('P276', 'j2.py', r'''                     'Codex or gh, nor the app\'s data). If the brief needs a secret and names no file, ask the Requester for '
+                     'one. Leave both out when the script needs nothing.')      # D452: no placeholder sentence''',
+         r'''                     'Codex or gh, nor the app\'s data). If the brief needs a secret and names no file, ask the Requester for '
+                     'one. Leave both out when the script needs nothing. When the program itself runs the signed-in Claude Code '
+                     'command line (`claude -p`), the real_run also carries "sign_ins": ["claude"]: code then lets it use the '
+                     'Requester\'s own Claude sign-in, read only, and reach api.anthropic.com; never a key file for it.')      # D452: no placeholder sentence; P276 (D793)'''),
+    Over('P276', 'j2.py', r'''           "secret_files": {n: os.path.realpath(os.path.expanduser(p)) for n, p in (rr.get("secret_files") or {}).items()}}''',
+         r'''           "secret_files": {n: os.path.realpath(os.path.expanduser(p)) for n, p in (rr.get("secret_files") or {}).items()},
+           "sign_ins": sorted(set(rr.get("sign_ins") or [])) if isinstance(rr.get("sign_ins"), list) else []}      # P276 (D793)'''),
+    Over('P276', 'j2.py', r'''    out, maps, base = [], {}, {n.upper() for n in llm.RUN_PASS_NAMES}
+''',
+         r'''    out, maps, base = [], {}, {n.upper() for n in llm.RUN_PASS_NAMES}
+    s = rr.get("sign_ins")      # P276 (D793): only a sign-in code knows how to open, read only
+    if s is not None and not (isinstance(s, list) and all(isinstance(x, str) and x in llm.SIGN_INS for x in s)):
+        out.append(f"real_run sign_ins must be a list of: {', '.join(llm.SIGN_INS)}")
+'''),
+    Over('P276', 'j2.py', r'''    fd, conf = tempfile.mkstemp(prefix=".realrun-", suffix=".json", dir=os.path.dirname(out_dir))
+''',
+         r'''    si = llm.sign_in_access(rr.get("sign_ins") or [])      # P276 (D793): the owner's own sign-in, read only, when the plan declared it
+    fd, conf = tempfile.mkstemp(prefix=".realrun-", suffix=".json", dir=os.path.dirname(out_dir))
+'''),
+    Over('P276', 'j2.py', r'''            json.dump({"network": {"allowedDomains": real_hosts(rr), "deniedDomains": []},      # P46 (D452): the plan's hosts''',
+         r'''            json.dump({"network": {"allowedDomains": list(dict.fromkeys(real_hosts(rr) + si["hosts"])), "deniedDomains": []},      # P46 (D452): the plan's hosts; P276 (D793)'''),
+    Over('P276', 'j2.py', r'''                                      + list((rr.get("secret_files") or {}).values())      # P41 (D446): the secret files' paths
+''',
+         r'''                                      + list((rr.get("secret_files") or {}).values())      # P41 (D446): the secret files' paths
+                                      + si["reads"]      # P276 (D793): the sign-in's program and its credential, read only
+'''),
+    Over('P276', 'j2.py', r'''        extra = {**(rr.get("settings") or {}), **(rr.get("secret_files") or {})}      # P41 (D446): only what the plan states
+''',
+         r'''        extra = {**(rr.get("settings") or {}), **(rr.get("secret_files") or {})}      # P41 (D446): only what the plan states
+        if si["path"]:      # P276 (D793): the sign-in's program is found by its name
+            extra = {**extra, "PATH": os.pathsep.join(si["path"] + [os.environ.get("PATH", "")])}
+''', supersedes=('P192',)),
+    Over('P276', 'j2.py', r'''        res = real_run(out_dir, {**rr, "command": cmd[:cut] + ["--help"], "hosts": [], "secret_files": {}}, 60, capture)''',
+         r'''        res = real_run(out_dir, {**rr, "command": cmd[:cut] + ["--help"], "hosts": [], "secret_files": {}, "sign_ins": []}, 60, capture)''', supersedes=('P205',)),
+    Over('P276', 'j2.py', r'''        return "yes" if set(need["hosts"]) <= hosts and set(need["secret_files"]) <= keys else None''',
+         r'''        signs = {k for x in yes for k in x.get("sign_ins") or []}      # P276 (D793)
+        return "yes" if set(need["hosts"]) <= hosts and set(need["secret_files"]) <= keys and set(need.get("sign_ins") or []) <= signs else None'''),
+    Over('P276', 'j2.py', r'''        return {"hosts": dry_run_hosts(rr, dry_run_writes()), "secret_files": sorted((rr.get("secret_files") or {}).keys())}''',
+         r'''        return {"hosts": dry_run_hosts(rr, dry_run_writes()), "secret_files": sorted((rr.get("secret_files") or {}).keys()),
+                "sign_ins": sorted(rr.get("sign_ins") or [])}      # P276 (D793)'''),
+    Over('P276', 'j2.py', r'''        keys = sorted({k for _, n, _ in needs for k in n["secret_files"]})
+        lines = ''',
+         r'''        keys = sorted({k for _, n, _ in needs for k in n["secret_files"]})
+        signs = sorted({k for _, n, _ in needs for k in n.get("sign_ins") or []})      # P276 (D793): named in the question
+        lines = '''),
+    Over('P276', 'j2.py', r'''f"{', '.join(hosts) or 'no internet host'} with {', '.join(keys) or 'no key file'}, and it sends''',
+         r'''f"{', '.join(hosts) or 'no internet host'} with {', '.join(keys) or 'no key file'}"
+                       f"{''.join(f', using your own {s.capitalize()} sign-in' for s in signs)}, and it sends'''),
+    Over('P276', 'j2.py', r'''READ_APPROVAL, handoff={READ_APPROVAL: [wid for wid, _, _ in needs], "hosts": hosts, "secret_files": keys, "r": r})''',
+         r'''READ_APPROVAL, handoff={READ_APPROVAL: [wid for wid, _, _ in needs], "hosts": hosts, "secret_files": keys, "sign_ins": signs, "r": r})'''),
+    Over('P276', 'j2.py', r'''                                "hosts": h.get("hosts") or [], "secret_files": h.get("secret_files") or [],''',
+         r'''                                "hosts": h.get("hosts") or [], "secret_files": h.get("secret_files") or [], "sign_ins": h.get("sign_ins") or [],'''),
+)
+# END P276_EDITS
+
 TEMPLATE_EDITS = (      # D628: Adaptation writes a template for every workflow; code lints it and the judge asks TP1 and TP2 (P152)
     Over("P152", "j2_realization.py", r'''from . import j2_types
 from . import llm
@@ -18384,7 +18443,7 @@ P196_EDITS = (      # D683: "opened this run" cannot run when the builders were 
 # END P196_EDITS
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS + P238_EDITS + P239_EDITS + P240_EDITS + P241_EDITS + P242_EDITS + P243_EDITS + P244_EDITS + P245_EDITS + P246_EDITS + P247_EDITS + P248_EDITS + P249_EDITS + P250_EDITS + P251_EDITS + P252_EDITS + P253_EDITS + P254_EDITS + P255_EDITS + P256_EDITS + P257_EDITS + P258_EDITS + P259_EDITS + P260_EDITS + P261_EDITS + P262_EDITS + P263_EDITS + P264_EDITS + P265_EDITS + P266_EDITS + P267_EDITS + P268_EDITS + P269_EDITS + P270_EDITS + P271_EDITS + P272_EDITS + P273_EDITS + P274_EDITS + P275_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS + P238_EDITS + P239_EDITS + P240_EDITS + P241_EDITS + P242_EDITS + P243_EDITS + P244_EDITS + P245_EDITS + P246_EDITS + P247_EDITS + P248_EDITS + P249_EDITS + P250_EDITS + P251_EDITS + P252_EDITS + P253_EDITS + P254_EDITS + P255_EDITS + P256_EDITS + P257_EDITS + P258_EDITS + P259_EDITS + P260_EDITS + P261_EDITS + P262_EDITS + P263_EDITS + P264_EDITS + P265_EDITS + P266_EDITS + P267_EDITS + P268_EDITS + P269_EDITS + P270_EDITS + P271_EDITS + P272_EDITS + P273_EDITS + P274_EDITS + P275_EDITS + P276_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
     "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",
@@ -18429,6 +18488,7 @@ PATCH_NOTES = {
     "P162": "(D641) a real run and its dry run get their own time limit, `real_run_timeout(rr)`: the plan's `real_run.timeout` (seconds), else J2_REAL_RUN_TIMEOUT, else 3600; no longer the AI call's `builder_timeout()` (600). The planner is told (REAL_RUN_TIME_RULE)",
     "P161": "(D640) a real run's `folder` may be the team's working folder (J2_WORK_FOLDER) or a new folder inside it: `real_run_problems` no longer refuses it as not an existing folder, `make_work_folder` makes it, empty, before the real run and the dry run, the planner's rules name the folder (`work_folder_rule`), and a refusal names it too (`work_folder_hint`)",
     "P160": "(D637) `sandbox_settings`, the sandbox of a test rerun, sets `network.allowLocalBinding: true`: a test may open a server on this computer (a stand-in for the service the built client calls, on 127.0.0.1). `allowedDomains` stays empty, so the network beyond this computer stays closed",
+    "P276": "(D793) A program the team built that calls the signed-in Claude Code command line (claude -p) could not run in the sandbox: the program was not on PATH and its sign-in was locked (pulse-slack-29, 21 Dec: \"claude command not found\"). A real run that declares sign_ins [\"claude\"] now gets the program's own folder and its credential, read only, and api.anthropic.com; the read question names the sign-in.",
     "P275": "(D789) Items that need text worked out from the real data could not be fixed after the real run: its record is in run_output/, which no later step can read (the builder's cwd is the product folder), so only Audit saw it. The plan judge, a fix's builder (last_real_run) and Adaptation's fix task are now given what the latest real run made, redacted and capped, as Audit reads it, as P255 does for the latest dry run.",
     "P274": "(D786) Audit still named every output as a site, a page or text: its chat line said \"Site v3 checked\" for the Pulse folder, an unpaid item said \"Built on the page\", and a folder's audit was asked what \"the text says\", each section and its length, plus a D-5 rule no rubric has. The words now come from the type (label, noun) or say what was read or run.",
     "P273": "(D785; prompt-changing per D249 only for the template generator, which no golden asks) `_prompt`: for the goal generic the generator is told the settings file's `goal.generator` (build the template from THE NEED's goal: a field or object per part the output holds, its rules, no page fields unless the goal is a page); for every generic the allowed types say an object's field may itself be list[<Object>] (categories that each hold products). The offline mock (`specialise` through `goal_fields`) gives a goal template one required string per output the work atom expects, described in its own words.",

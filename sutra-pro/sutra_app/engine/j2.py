@@ -1197,14 +1197,17 @@ REAL_RUN_ENV_RULE = ('\nREAL RUN ENVIRONMENT: the script gets only PATH, HOME, U
                      '"secret_files": {"NAME": "/absolute/path"} (a file holding a secret that the Requester named in the brief '
                      'or an answer; the script gets NAME=<path> and reads the file itself; never a sign-in folder of Claude, '
                      'Codex or gh, nor the app\'s data). If the brief needs a secret and names no file, ask the Requester for '
-                     'one. Leave both out when the script needs nothing.')      # D452: no placeholder sentence
+                     'one. Leave both out when the script needs nothing. When the program itself runs the signed-in Claude Code '
+                     'command line (`claude -p`), the real_run also carries "sign_ins": ["claude"]: code then lets it use the '
+                     'Requester\'s own Claude sign-in, read only, and reach api.anthropic.com; never a key file for it.')      # D452: no placeholder sentence; P276 (D793)
 
 
 def real_run_env_fields(rr):
     """P41 (D446): what _register stores of a checked real run: its settings and secret_files (~ written out and links
     resolved, so the env and srt's allowRead name the real file), each only when stated."""
     out = {"settings": dict(rr.get("settings") or {}),
-           "secret_files": {n: os.path.realpath(os.path.expanduser(p)) for n, p in (rr.get("secret_files") or {}).items()}}
+           "secret_files": {n: os.path.realpath(os.path.expanduser(p)) for n, p in (rr.get("secret_files") or {}).items()},
+           "sign_ins": sorted(set(rr.get("sign_ins") or [])) if isinstance(rr.get("sign_ins"), list) else []}      # P276 (D793)
     return {k: v for k, v in out.items() if v}
 
 
@@ -1225,6 +1228,9 @@ def real_run_env_problems(rr, source, run_dir):
     answers (real_run_problems' rule), an existing file once resolved, and not in the repo, the run folder or a
     llm.login_homes() location."""
     out, maps, base = [], {}, {n.upper() for n in llm.RUN_PASS_NAMES}
+    s = rr.get("sign_ins")      # P276 (D793): only a sign-in code knows how to open, read only
+    if s is not None and not (isinstance(s, list) and all(isinstance(x, str) and x in llm.SIGN_INS for x in s)):
+        out.append(f"real_run sign_ins must be a list of: {', '.join(llm.SIGN_INS)}")
     for key in ("settings", "secret_files"):
         m = rr.get(key)
         if m is None:
@@ -1358,19 +1364,23 @@ def real_run(out_dir, rr, timeout, capture=None, guard=None, progress=None):    
                     "the plan folder with different contents; the plan must name which one"}
     argv0 = rr["command"][:1] + [os.path.join(out_dir, x) if x in built else x for x in rr["command"][1:]]
     argv0 = run_command(argv0, py) if py else argv0      # P163 (D642): what runs, not what the receipt says
+    si = llm.sign_in_access(rr.get("sign_ins") or [])      # P276 (D793): the owner's own sign-in, read only, when the plan declared it
     fd, conf = tempfile.mkstemp(prefix=".realrun-", suffix=".json", dir=os.path.dirname(out_dir))
     tmp = tempfile.mkdtemp(prefix=".realrun-tmp-", dir=os.path.dirname(out_dir)) if cmd else None      # P192 (D676): its own temp folder
     t0, sidecars = time.time(), []      # P96 (D571): the files a Windows launch makes beside the settings file
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump({"network": {"allowedDomains": real_hosts(rr), "deniedDomains": []},      # P46 (D452): the plan's hosts
+            json.dump({"network": {"allowedDomains": list(dict.fromkeys(real_hosts(rr) + si["hosts"])), "deniedDomains": []},      # P46 (D452): the plan's hosts; P276 (D793)
                        "filesystem": {"denyRead": ["~"], "allowRead": [out_dir, folder] + reads
                                       + list((rr.get("secret_files") or {}).values())      # P41 (D446): the secret files' paths
+                                      + si["reads"]      # P276 (D793): the sign-in's program and its credential, read only
                                       + ([guard["dir"], guard["writes"]] if guard else [])      # P80 (D502): the guard and its list
                                       + ([tmp] if tmp else []),      # P192 (D676): its own temp folder
                                       "allowWrite": [folder] + ([os.path.dirname(guard["log"])] if guard else []) + ([tmp] if tmp else []),
                                       "denyWrite": list(SANDBOX_DENY_WRITE)}}, f)
         extra = {**(rr.get("settings") or {}), **(rr.get("secret_files") or {})}      # P41 (D446): only what the plan states
+        if si["path"]:      # P276 (D793): the sign-in's program is found by its name
+            extra = {**extra, "PATH": os.pathsep.join(si["path"] + [os.environ.get("PATH", "")])}
         if tmp:      # P192 (D676): never the folder it runs in; to the program, never to srt (its own socket goes in TMPDIR)
             extra = {**extra, "TMPDIR": tmp}
         if guard:      # P80 (D502): the guard loads before the program and refuses every write call of the list
@@ -1450,7 +1460,7 @@ def planned_options_unknown(out_dir, rr):
     cut = next((k for k in range(first, len(cmd)) if cmd[k].startswith("-")), len(cmd))
     capture = {}
     try:
-        res = real_run(out_dir, {**rr, "command": cmd[:cut] + ["--help"], "hosts": [], "secret_files": {}}, 60, capture)
+        res = real_run(out_dir, {**rr, "command": cmd[:cut] + ["--help"], "hosts": [], "secret_files": {}, "sign_ins": []}, 60, capture)
     except Exception:  # noqa: BLE001  a help that cannot be read checks nothing
         return []
     if not res.get("ran") or res.get("exit") != 0:
@@ -8252,10 +8262,12 @@ class J2Run:
         yes = [x for x in rows if x.get("answer") == "yes"]
         hosts = {h for x in yes for h in x.get("hosts") or []}
         keys = {k for x in yes for k in x.get("secret_files") or []}
-        return "yes" if set(need["hosts"]) <= hosts and set(need["secret_files"]) <= keys else None
+        signs = {k for x in yes for k in x.get("sign_ins") or []}      # P276 (D793)
+        return "yes" if set(need["hosts"]) <= hosts and set(need["secret_files"]) <= keys and set(need.get("sign_ins") or []) <= signs else None
 
     def _read_need(self, rr):
-        return {"hosts": dry_run_hosts(rr, dry_run_writes()), "secret_files": sorted((rr.get("secret_files") or {}).keys())}
+        return {"hosts": dry_run_hosts(rr, dry_run_writes()), "secret_files": sorted((rr.get("secret_files") or {}).keys()),
+                "sign_ins": sorted(rr.get("sign_ins") or [])}      # P276 (D793)
 
     def _real_data_held(self, w, r):
         """P80 (D502): before w's real run, its program runs once with --dry-run on the real data (_dry_run_once), after the
@@ -8305,12 +8317,14 @@ class J2Run:
         needs = [(x["id"], self._read_need(x["real_run"]), x["real_run"]) for x in todo]
         hosts = sorted({h for _, n, _ in needs for h in n["hosts"]})
         keys = sorted({k for _, n, _ in needs for k in n["secret_files"]})
+        signs = sorted({k for _, n, _ in needs for k in n.get("sign_ins") or []})      # P276 (D793): named in the question
         lines = "; ".join(f"{wid}: {shown_args(rr['command'] + [DRY_RUN_FLAG])}" for wid, _, rr in needs)
         self._ask_user(f"Before the program runs for real, it does a dry run on your real data: it reads "
-                       f"{', '.join(hosts) or 'no internet host'} with {', '.join(keys) or 'no key file'}, and it sends, posts and changes "
+                       f"{', '.join(hosts) or 'no internet host'} with {', '.join(keys) or 'no key file'}"
+                       f"{''.join(f', using your own {s.capitalize()} sign-in' for s in signs)}, and it sends, posts and changes "
                        f"nothing outside its own copy of the folder. {lines}. Sending, if the program sends, is asked separately.",
                        [{"question": "Run it on your real data now, with nothing sent?", "options": ["Yes, read the real data", "No, not now"]}],
-                       READ_APPROVAL, handoff={READ_APPROVAL: [wid for wid, _, _ in needs], "hosts": hosts, "secret_files": keys, "r": r})
+                       READ_APPROVAL, handoff={READ_APPROVAL: [wid for wid, _, _ in needs], "hosts": hosts, "secret_files": keys, "sign_ins": signs, "r": r})
         return True
 
     def _read_answer(self, h, q, answer):
@@ -8320,7 +8334,7 @@ class J2Run:
         yes = i == 0 if i is not None else bool(re.match(r"\s*yes\b", answer, re.I))
         with open(os.path.join(self.dir, "receipts.jsonl"), "a", encoding="utf-8") as f:
             f.write(json.dumps({"type": READ_APPROVAL, "answer": "yes" if yes else "no", "workflows": h.get(READ_APPROVAL) or [],
-                                "hosts": h.get("hosts") or [], "secret_files": h.get("secret_files") or [],
+                                "hosts": h.get("hosts") or [], "secret_files": h.get("secret_files") or [], "sign_ins": h.get("sign_ins") or [],
                                 "t": time.strftime("%Y-%m-%dT%H:%M:%S"), "by": "requester"}, ensure_ascii=False) + "\n")
         self._event("requester", READ_APPROVAL, "yes" if yes else "no")
         self._goal_done(h.get("r") or {})
