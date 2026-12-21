@@ -283,7 +283,7 @@ class _Builder:
                             note = Note(id=note_id, kind="template", title=name,
                                         mtime=int(os.stat(spec_path).st_mtime), size=os.stat(spec_path).st_size, version=number, artifact=artifact,
                                         section=str(spec.get("section") or section), template_kind=str(spec.get("kind") or "specialised"), source="template",
-                                        root=os.path.realpath(vdir), handle=(spec_path, meta_path), type_label=(self.types.get(artifact, {}).get("label") or None),
+                                        root=os.path.realpath(vdir), handle=(spec_path, meta_path), type_label=self._template_label(artifact),
                                         origin=origin, made_by=made_by, business=LIB.business_of(meta), mock=mock, fields=LIB.field_count(spec), extends=LIB.extends_of(spec))
                             c.templates.append(note)
                             self.recorded[note_id] = LIB.recorded_runs(meta, origin)
@@ -295,6 +295,13 @@ class _Builder:
             if target and isinstance(spec, dict) and isinstance(spec.get("extends"), str):
                 c.relations.append(Relation(note.id, target, "note", "extends", {"section": note.section, "extends": spec["extends"][:200]}))
         c.templates.sort(key=lambda n: (-(n.mtime or 0), n.id))
+
+    def _template_label(self, artifact: str) -> str | None:
+        """A library template's type label: the label of the registry TYPE it is named after, never of a record. D781's goal generic
+        shares its name with the charter record `goal` ("Charter"), so a record's label would mislabel every goal template; with no
+        type the page shows the artifact's own name, as for design, prd, hld and lld."""
+        t = self.types.get(artifact) or {}
+        return (t.get("label") or None) if t.get("kind") == "type" else None
 
     def _generics(self) -> None:
         try:
@@ -311,7 +318,7 @@ class _Builder:
                 continue
             note = Note(id=f"library/{artifact}{GENERIC_SUFFIX}", kind="template", title=f"{artifact.upper()} generic template", mtime=int(os.stat(path).st_mtime),
                         version=_int(doc.get("version"), 1), artifact=artifact, template_kind="generic", source="generic", root=gen_root, handle=path,
-                        type_label=(self.types.get(artifact, {}).get("label") or None), origin=LIB.BASE, fields=LIB.field_count(doc))
+                        type_label=self._template_label(artifact), origin=LIB.BASE, fields=LIB.field_count(doc))
             self.corpus.templates.append(note)
             self.generic_ids[artifact] = note.id
 

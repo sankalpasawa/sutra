@@ -253,6 +253,18 @@ def test_a_template_item_says_what_it_is_who_made_it_and_for_whom(lib):
     assert isinstance(item["mtime"], int) and item["type_label"] == "Website", "the label is the engine's own for a type it still has"
 
 
+def test_a_goal_template_is_not_labelled_with_the_charter_records_name(lib):
+    """D781's goal generic is named `goal`, as the charter RECORD of types.json is (label "Charter"). A template takes the label of a type only,
+    so a goal template has none (the page shows `goal`, as it shows `design`), while a website template keeps "Website"."""
+    client, data, _ = lib
+    make_library_version(data, "goal", "work", "made-up-report-script", 1, name="Made-up report script", section="Work")
+    items = body(get(client, "/api/vault/library?kind=template&limit=100"))["items"]
+    labels = {(i["artifact"], i["template_kind"]): i["type_label"] for i in items}
+    assert labels[("goal", "generic")] is None and labels[("goal", "specialised")] is None, labels
+    assert labels[("website", "generic")] == "Website", "not vacuous: a template named after a type still takes that type's label"
+    assert "Charter" not in {i["type_label"] for i in items}
+
+
 # ---- k: the graph and the links show what the lists show (review 4, 5) ----------------------------------------------------------------------------
 def hidden_world(client, data):
     """The shipped seed library as an install holds it, one template an agent made (it extends the website generic), a team that follows a practice pack, and a run whose pages
