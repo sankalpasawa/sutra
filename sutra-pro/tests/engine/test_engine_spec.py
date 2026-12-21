@@ -632,7 +632,7 @@ def test_the_table_is_the_design_as_it_was_written():
     """Section 8 of engine.md, transcribed. Change a row on purpose and this digest changes with it (and so must the design);
     `test_every_symbol_and_file_of_the_table_exists_in_j2` below checks the names against J2 itself."""
     blob = json.dumps([dataclasses.asdict(f) for f in FEATURES], sort_keys=True, separators=(",", ":"))
-    assert hashlib.sha256(blob.encode()).hexdigest() == "48a65ee192062446b0c69377409e6593388bd687342aea73060ae0a98892006a"      # S3: J2.c judges estimates (no rates.json, no rates flag), budget names RATES_DEED not load_rates or price; D780: the schemas row names j2_types.py, not artifacts/types.json; D785: OPEN_CHARTER_FMT, no _run_artifact, builder.md, website.json or assemble; S2: no run templates, charter change or schemas rows, no reuse or board flags
+    assert hashlib.sha256(blob.encode()).hexdigest() == "be5b0e18eae957ffd12725903222b301862b347718de2a36b342a0ded3d6a12f"      # S4: one proposal format, no page ATOM_RULES or EXAMPLE_WORKFLOW, title_of; S3: J2.c judges estimates (no rates.json, no rates flag), budget names RATES_DEED not load_rates or price; D780: the schemas row names j2_types.py, not artifacts/types.json; D785: OPEN_CHARTER_FMT, no _run_artifact, builder.md, website.json or assemble; S2: no run templates, charter change or schemas rows, no reuse or board flags
 
 
 J2_CHECKOUT = os.environ.get("SUTRA_J2_CHECKOUT")
