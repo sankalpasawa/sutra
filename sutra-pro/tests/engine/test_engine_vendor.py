@@ -310,7 +310,7 @@ def test_p1_is_a_counted_rule_over_forty_three_import_lines():
     assert sum(module.P1_COUNTS.values()) == 43 and set(module.P1_COUNTS) <= {f"{n}.py" for n in CODE}
     for name in CODE:
         text = (ENGINE / f"{name}.py").read_text(encoding="utf-8")
-        deleted = {"j2": 4, "j2_types": 2, "j2_artifacts": -1, "j2_change": 1}.get(name, 0)      # D785: j2.py no longer imports j2_artifact_models, j2_template_lib or j2_rules, j2_change no longer llm      # D591: P137 deletes the import of j2_artifact_lib that P1 had made package-relative; D780: P269 rewrites j2_types, which imports no sibling, and adds one to j2_artifacts (code_text reads LEGACY_PAGE)
+        deleted = {"j2": 4, "j2_types": 2, "j2_artifacts": -1, "j2_change": 1, "j2_map": -1}.get(name, 0)      # D785: j2_map reads j2_types (one more); j2.py no longer imports j2_artifact_models, j2_template_lib or j2_rules, j2_change no longer llm      # D591: P137 deletes the import of j2_artifact_lib that P1 had made package-relative; D780: P269 rewrites j2_types, which imports no sibling, and adds one to j2_artifacts (code_text reads LEGACY_PAGE)
         assert len(module.p1_lines(text)) == module.P1_COUNTS.get(f"{name}.py", 0) - deleted, name
 
 
