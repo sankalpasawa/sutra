@@ -4148,8 +4148,8 @@ def workable(audit, machine=True):      # P59 (D477): machine=False leaves out w
     if not is_page(audit.get("output", LEGACY_OUTPUT)):
         # A document: Audit accepts (every item and document rubric item passes) and every necessary condition is met.
         return (out + [f"rubric {r['id']} ({r['verdict']}): {r['criterion']}" for r in audit.get("rubric", [])      # P231 (D734)
-                       if not r["pass"]]
-                + [cond(c) for c in audit.get("conditions") or [] if blocks(c) and keep(c)])      # P59 (D477)
+                       if not r["pass"] and r["id"] not in ok]      # D780: what the Requester finished with is accepted here too
+                + [cond(c) for c in audit.get("conditions") or [] if blocks(c) and c["id"] not in ok and keep(c)])      # P59 (D477)
     out += [f"design rubric {r['id']} ({r['verdict']}): {r['criterion']}" for r in audit.get("rubric", [])
             if not r["pass"] and r["id"] not in ok]
     out += [cond(c) for c in audit.get("conditions") or [] if blocks(c) and c["id"] not in ok and keep(c)]      # P59 (D477)
@@ -14870,11 +14870,12 @@ class J2Run:
             dirs[:] = sorted(x for x in dirs if not x.startswith("."))
             for name in sorted(files):
                 p = os.path.join(root, name)
+                rel = os.path.relpath(p, d).replace(os.sep, "/")      # D780: the same name on every computer (a folder is every run's output now)
                 try:
                     with open(p, encoding="utf-8") as f:
-                        out.append((os.path.relpath(p, d), f"--- {os.path.relpath(p, d)} ---\n{f.read()}", True))
+                        out.append((rel, f"--- {rel} ---\n{f.read()}", True))
                 except (OSError, UnicodeDecodeError):
-                    out.append((os.path.relpath(p, d), f"--- {os.path.relpath(p, d)} --- (not text)", False))
+                    out.append((rel, f"--- {rel} --- (not text)", False))
         return out
 
     @staticmethod

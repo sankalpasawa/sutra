@@ -1,5 +1,5 @@
 {
- "change_checks": 192,
+ "change_checks": 175,
  "flow_fast_ok_lines": 60,
  "flow_fast_ok_lines_with_extraction": 104,
  "j2_commit": "ee659fb54aec75bf7f5139516791aee20a0474fa",
@@ -10,7 +10,7 @@
   "warm_ui"
  ],
  "legacy_flow_test_sha256": "19faeee895163dd57aef5796a93cfeff4782044365d1308d57aaba4ebf562be9",
- "realization_checks": 98,
+ "realization_checks": 96,
  "skip_lines_with_extraction": [
   "replay test skipped: runs/j2-20261015-114723 not found",
   "skipped the rest of left_bar: no saved runs",

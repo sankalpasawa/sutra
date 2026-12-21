@@ -75,7 +75,7 @@ def test_expected_json_records_the_pin_and_the_minimums():
     assert EXPECTED["j2_commit"] in VENDORED_MD.read_text(encoding="utf-8"), "the scripts and the vendored engine are the same J2"
     assert re.fullmatch(r"[0-9a-f]{64}", EXPECTED["j2_flow_test_sha256"]) and re.fullmatch(r"[0-9a-f]{64}", EXPECTED["legacy_flow_test_sha256"])
     assert EXPECTED["known_upstream_failures"] == ["map_focus", "graph_map", "warm_ui"]
-    assert EXPECTED["change_checks"] >= 192 and EXPECTED["realization_checks"] >= 98       # J2's own numbers (engine.md 9; realization +1 at 025e265c)
+    assert EXPECTED["change_checks"] >= 175 and EXPECTED["realization_checks"] >= 96       # J2's own numbers (engine.md 9; realization +1 at 025e265c), less the file-workflow checks D780 retired (change 17, realization 2)
     assert EXPECTED["flow_fast_ok_lines"] >= 60 and EXPECTED["flow_fast_ok_lines_with_extraction"] > EXPECTED["flow_fast_ok_lines"]
     assert EXPECTED["skip_lines_with_extraction"] and all(isinstance(x, str) and x for x in EXPECTED["skip_lines_with_extraction"])
 
@@ -282,14 +282,14 @@ def test_change_script_passes(tmp_path):
     res = run_script(["change_test.py"], tmp_path)
     assert res.returncode == 0, res.stdout[-800:] + res.stderr[-1500:]
     n = int(re.search(r"(\d+) checks passed", res.stdout).group(1))
-    assert n >= EXPECTED["change_checks"] >= 192 and "Traceback" not in res.stderr
+    assert n >= EXPECTED["change_checks"] >= 175 and "Traceback" not in res.stderr      # D780: Task 8 and two rename checks retired
 
 
 def test_realization_script_passes(tmp_path):
     res = run_script(["realization_test.py"], tmp_path)
     assert res.returncode == 0, res.stdout[-800:] + res.stderr[-1500:]
     n = int(re.search(r"(\d+) checks passed", res.stdout).group(1))
-    assert n >= EXPECTED["realization_checks"] >= 97 and "Traceback" not in res.stderr
+    assert n >= EXPECTED["realization_checks"] >= 96 and "Traceback" not in res.stderr      # D780: two file-workflow checks retired
 
 
 @pytest.mark.slow

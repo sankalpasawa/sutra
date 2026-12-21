@@ -327,17 +327,17 @@ def test_a_follow_up_with_realization_on_reaches_done_when_adaptation_estimates_
     assert len(follow.workflows) == len(realized.workflows) + 1
 
 
-def test_without_estimates_the_realization_follow_up_pauses_as_it_does_without_rehydrate(j2, realized, new_run):
-    """The control: J2's mock Adaptation reply for a change after Done has no estimated_resources, and with realization on
-    there is no rate card, so every workflow costs 0 and the validator refuses it. Not a defect of rehydrate (design section 2)."""
+def test_the_realization_follow_up_ends_as_it_does_without_rehydrate(j2, realized, new_run):
+    """The control: a change after Done, with realization on (no rate card), ends the same rehydrated and in the same process. D780: the
+    mock's change row carries its estimate now, so neither is refused for "its cost is 0" (that was the mock's fault, not rehydrate's)."""
     follow = new_run()
     follow.rehydrate(realized.dir)
     say(follow, CHANGE)
-    assert follow.paused and follow.paused["kind"] == "limit"
-    assert any("its cost is 0" in m["text"] for m in follow.chat if m["who"] == "system")
     same_process = realized
     say(same_process, CHANGE)
-    assert same_process.paused and any("its cost is 0" in m["text"] for m in same_process.chat if m["who"] == "system")
+    for run in (follow, same_process):
+        assert not any("its cost is 0" in m["text"] for m in run.chat if m["who"] == "system"), run.outcome
+    assert follow.outcome.split(":")[0] == same_process.outcome.split(":")[0], (follow.outcome, same_process.outcome)
 
 
 # ---- (4) refusals -------------------------------------------------------------------------------------------------------

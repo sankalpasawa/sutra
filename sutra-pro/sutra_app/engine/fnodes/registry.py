@@ -225,8 +225,8 @@ def workable_problems(audit: Optional[Mapping]) -> list[str]:
            if not r["pass"] and r["criterion"] not in ok]
     if not _is_page(audit.get("output", _legacy_output())):
         return (out + [f"rubric {r['id']} ({r['verdict']}): {r['criterion']}" for r in audit.get("rubric", [])      # D734: j2's words
-                       if not r["pass"]]
-                + [cond(c) for c in audit.get("conditions") or [] if _blocks(c)])
+                       if not r["pass"] and r["id"] not in ok]      # D780: as j2's `workable`, what the Requester accepted no longer stops it
+                + [cond(c) for c in audit.get("conditions") or [] if _blocks(c) and c["id"] not in ok])
     out += [f"design rubric {r['id']} ({r['verdict']}): {r['criterion']}" for r in audit.get("rubric", [])
             if not r["pass"] and r["id"] not in ok]
     out += [cond(c) for c in audit.get("conditions") or [] if _blocks(c) and c["id"] not in ok]

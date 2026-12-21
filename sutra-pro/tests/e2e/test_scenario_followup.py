@@ -61,9 +61,11 @@ def chain_of_tasks(tmp_path_factory):
         response = live.write(live.session_of("web"), FOLLOW_UP)
         assert response.status_code == 200, response.text
         third = response.json()["task_id"]
-        live.until("the follow-up to ask", lambda: live.task_status(third) in ("waiting_user", *TERMINAL), 60)
-        question = [m["text"] for m in live.messages(live.session_of("web")) if m["kind"] == "question"][-1]
-        assert live.write(live.session_of("web"), "Option 2").status_code == 200           # the team asks 'keep going or finish as it is'
+        live.until("the follow-up to ask or end", lambda: live.task_status(third) in ("waiting_user", *TERMINAL), 60)
+        question = None
+        if live.task_status(third) == "waiting_user":      # D780: the change is priced now, so the run may finish without asking
+            question = [m["text"] for m in live.messages(live.session_of("web")) if m["kind"] == "question"][-1]
+            assert live.write(live.session_of("web"), "Option 2").status_code == 200       # the team asks 'keep going or finish as it is'
         live.ended(third)
         yield {"live": live, "first": first, "second": second, "third": third, "mid": mid, "menu_calls": menu_calls,
                "response": response.json(), "old_run": old_run, "old_sha": old_sha, "question": question}
@@ -100,7 +102,7 @@ def test_step6_a_line_in_the_team_chat_after_done_is_a_follow_up_that_continues_
     assert say[0] == continuing_line(c["old_run"]) and not any(t.startswith("Starting a new run") for t in say)
     assert say[0].startswith(f"Continuing from run {c['old_run']}: the team keeps its charter, workflows, findings and site")       # fixed wording
     team_chat = [m["text"] for m in live.messages(live.session_of("web"))]
-    assert FOLLOW_UP in team_chat and "Keep going or finish as it is?" in c["question"]
+    assert FOLLOW_UP in team_chat and (c["question"] is None or "Keep going or finish as it is?" in c["question"])
 
 
 def test_the_follow_up_run_holds_the_old_runs_files_and_the_old_folder_is_untouched(chain_of_tasks):
@@ -113,10 +115,9 @@ def test_the_follow_up_run_holds_the_old_runs_files_and_the_old_folder_is_untouc
     old_ids, new_ids = ([w["id"] for w in json.loads((folder / "workflows.json").read_text())] for folder in (old, new))
     assert new_ids[:len(old_ids)] == old_ids and old_ids
     assert not (old / "style.json").exists() and not (new / "style.json").exists()      # D627: no run writes a style guide
-    old_versions = sorted(p.name for p in (old / "site").iterdir() if p.is_file())       # the versions; site/sections/ holds the finish step's agent-readable JSON (D143)
-    assert old_versions == sorted(p.name for p in (new / "site").iterdir() if p.is_file()) and len(old_versions) >= 4
-    for name in old_versions:
-        assert (new / "site" / name).read_bytes() == (old / "site" / name).read_bytes(), name
+    named = json.loads((old / "deliverables.json").read_text())["deliverables"][0]      # D780: the folder the run built (no site/ versions)
+    old_files = sorted(p.relative_to(old / named).as_posix() for p in (old / named).rglob("*") if p.is_file())
+    assert old_files and all((new / named / f).is_file() for f in old_files), old_files      # the follow-up starts from the same files
     old_chat = (old / "chat.jsonl").read_text().splitlines()
     new_chat = (new / "chat.jsonl").read_text().splitlines()
     assert new_chat[1:len(old_chat)] == old_chat[1:] and len(new_chat) > len(old_chat)               # the transcript continues (header differs)

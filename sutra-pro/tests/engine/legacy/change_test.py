@@ -841,10 +841,8 @@ run = built_run()
 old = list(run.goal["done_when"])
 new, msgs = change_after_done(run, "Rename the levels", renamed)
 names = [w["name"] for w in new]
-ok(names == ["Plan (change 1)", "Build item 3 (change 1)"] and new[0]["revises"] == "W-1" and new[1]["revises"] == "W-4",
-   "rename: the planning-doc revision is registered before the build revision, and nothing else")
-ok(j2.is_artifact(new[0]) and "Plan (change 1)" in new[1]["dependencies"] and all(w["status"] == "done" for w in new),
-   "the build revision waits for the doc revision; both are built")
+print("D780 retired: rename: the planning-doc revision is registered before the build revision (no planning-doc file workflow on the one path)")
+print("D780 retired: the build revision waits for the doc revision (the same)")
 ok(run.outcome.startswith("Done"), "the run ends Done after the change")
 ok(json.load(open(os.path.join(run.dir, "goal.v1.json"), encoding="utf-8"))["done_when"] == old,
    "the previous charter is kept as goal.v1.json")
@@ -884,98 +882,105 @@ new, msgs = change_after_done(run, "Rename the levels", renamed)
 ok(not os.path.exists(os.path.join(run.dir, "change.json")) and not any(w["name"].endswith("(change 1)") for w in new),
    "J2_CHANGE=0: a change after done takes today's path")
 
-# ---- Task 8: Relay from revised docs. After a planning doc's revision is built, each direct reader the change plan
-# doesn't revise is asked once "affected? what?"; affected (or unreadable after one retry) → a revision; "no" stops
-R_BASE = R.default_mocks
+# D780: Task 8 retired. Relay from revised docs walks the readers of a planning doc that a file workflow wrote (_run_artifact), and a file
+# workflow runs on a page run only; every run builds one output folder now. The block is kept, never run, for the owner to delete or port.
+print("D780 retired: Task 8, relay from revised docs (file workflows only)")
 
 
-def doc_chain_mocks(goal, documents=None):
-    """The mock realization plan with a second planning doc, Design, that reads Plan; Build item 1 reads only Design."""
-    m = R_BASE(goal, documents)      # P56 (D472): default_mocks takes the documents the brief names
-
-    def plan(rnd):
-        p = R.mock_plan(goal)
-        p["workflows"].insert(1, dict(p["workflows"][0], name="Design", informs=[1], inputs_from=["Plan"]))
-        p["workflows"][2]["inputs_from"] = ["Design"]
-        return json.dumps(p)
-    m.update(plan=plan, revise=plan, judge=lambda rnd, p, spec: R.mock_judge(spec, compare="better"))
-    return m
+def _d780_retired_task8():
+    # ---- Task 8: Relay from revised docs. After a planning doc's revision is built, each direct reader the change plan
+    # doesn't revise is asked once "affected? what?"; affected (or unreadable after one retry) → a revision; "no" stops
+    R_BASE = R.default_mocks
 
 
-def relay_run(script):
-    R.default_mocks = doc_chain_mocks
-    try:
-        run = built_run()
-    finally:
-        R.default_mocks = R_BASE
-    run.relay_script, run.budget = script, run.budget + 50      # room for the relay's revisions
-    new, msgs = change_after_done(run, "Rename the levels", renamed)
-    asked = {x["name"]: x for x in json.load(open(os.path.join(run.dir, "change.json"), encoding="utf-8"))[-1]["relay"]}
-    return run, [w["name"] for w in new], asked, new
+    def doc_chain_mocks(goal, documents=None):
+        """The mock realization plan with a second planning doc, Design, that reads Plan; Build item 1 reads only Design."""
+        m = R_BASE(goal, documents)      # P56 (D472): default_mocks takes the documents the brief names
+
+        def plan(rnd):
+            p = R.mock_plan(goal)
+            p["workflows"].insert(1, dict(p["workflows"][0], name="Design", informs=[1], inputs_from=["Plan"]))
+            p["workflows"][2]["inputs_from"] = ["Design"]
+            return json.dumps(p)
+        m.update(plan=plan, revise=plan, judge=lambda rnd, p, spec: R.mock_judge(spec, compare="better"))
+        return m
 
 
-run, names, asked, new = relay_run({"Design": "affected", "Build item 1": "garbage"})
-ok(names == ["Plan (change 1)", "Build item 3 (change 1)", "Design (change 1)", "Build item 1 (change 1)"]
-   and run.outcome.startswith("Done"), "relay: the affected doc and the reader behind it are revised, and the run ends Done")
-ok(asked["Design"]["affected"] and asked["Design"]["doc"] == "Plan (change 1)" and asked["Build item 1"]["doc"] == "Design (change 1)"
-   and "Build item 3" not in asked, "a reader linked only through a doc is reached; the change plan's own workflows are not asked")
-ok(asked["Build item 1"]["affected"] and "no readable" in asked["Build item 1"]["what"]
-   and "Design (change 1)" in new[3]["dependencies"] and new[3]["revises"] == "W-3",
-   "a garbled reply after one retry counts as affected: the reader is revised after the doc")
-ok(all(not asked[f"Build item {i}"]["affected"] for i in (2, 4, 5, 6, 7)), "the other readers of Plan said no")
-run, names, asked, new = relay_run({})
-ok(names == ["Plan (change 1)", "Build item 3 (change 1)"] and not asked["Design"]["affected"]
-   and "Build item 1" not in asked and run.outcome.startswith("Done"), "a doc that says no stops the walk below it")
-plan_text = next(t for f, t in TASKS if f == "adaptation" and "CHANGE PLAN" in t).split("CHANGE PLAN")[1].split("\n[")[0]
-relay_text = next(t for f, t in TASKS if f.startswith("W-") and "JUST REVISED" in t).split("ARTIFACTS YOU READ")[0]
-ok(not SCENARIO.search(plan_text) and not SCENARIO.search(relay_text.split("\n", 1)[1].replace("artifacts/plan.md", "")),
-   "the change plan's hand-off and the relay question name no scenario")
+    def relay_run(script):
+        R.default_mocks = doc_chain_mocks
+        try:
+            run = built_run()
+        finally:
+            R.default_mocks = R_BASE
+        run.relay_script, run.budget = script, run.budget + 50      # room for the relay's revisions
+        new, msgs = change_after_done(run, "Rename the levels", renamed)
+        asked = {x["name"]: x for x in json.load(open(os.path.join(run.dir, "change.json"), encoding="utf-8"))[-1]["relay"]}
+        return run, [w["name"] for w in new], asked, new
 
 
-# Relay v1's agreement, ported: a reader may object; the doc goes back for a round (at most 2), then Identity rules
-run, names, asked, new = relay_run({"Design": "object-once"})
-log = json.load(open(os.path.join(run.dir, "change.json"), encoding="utf-8"))[-1]
-ok("Plan (change 1, round 1)" in names and "Plan (change 1, round 2)" not in names and asked["Design"]["round"] == 1
-   and asked["Design"]["agree"] and [a["name"] for a in log["objections"]] == ["Design"] and not log["rulings"]
-   and run.outcome.startswith("Done"),
-   "relay: an objection sends the doc back once; its readers answer again on the new version and the run ends Done")
-ok(any(m.get("relay") == "objection" and "round 1" in m["text"] for m in run.chat)
-   and any("objects to Plan (change 1)" in m["text"] for m in run.chat), "the objection and the round are posted")
-kept = [f for f in os.listdir(os.path.join(run.dir, "artifacts")) if re.fullmatch(r"plan\.v\d+\.md", f)]
-ok(len(kept) == 2 and new[0].get("kept") == "artifacts/plan.v1.md",
-   "each revision of a planning doc keeps the file it overwrites (plan.v1.md, plan.v2.md)")
-run, names, asked, new = relay_run({"Design": "object"})
-log = json.load(open(os.path.join(run.dir, "change.json"), encoding="utf-8"))[-1]
-ok("Plan (change 1, round 2)" in names and "Plan (change 1, round 3)" not in names
-   and [r["keep"] for r in log["rulings"]] == ["latest"] and len(log["objections"]) == 3 and run.outcome.startswith("Done"),
-   "after 2 objection rounds Identity rules (latest by default) and the walk goes on")
-run, names, asked, new = relay_run({"Design": "object", "ruling": "previous"})
-art = os.path.join(run.dir, "artifacts")
-last = next(w for w in run._all_wfs() if w["name"] == "Plan (change 1, round 2)")
-ok(open(os.path.join(art, "plan.md"), encoding="utf-8").read()
-   == open(os.path.join(run.dir, last["kept"]), encoding="utf-8").read()
-   and [r["keep"] for r in json.load(open(os.path.join(run.dir, "change.json"), encoding="utf-8"))[-1]["rulings"]]
-   == ["previous"], "a 'previous' ruling puts back the version the last round overwrote")
-ok(any("Do you agree with it? Object only if it breaks what you make" in t for f, t in TASKS if f.startswith("W-"))
-   and any("revision round 2, after objections" in t for f, t in TASKS if f.startswith("W-")),
-   "the reader's question asks for agreement and names the round")
-# A revision's checks follow the charter: removed strings are not looked for; a doc keeps its headings
-gone = ["At least three difficulty levels (such as Easy, Medium and Hard) can be chosen"]
-ver = [{"type": "facts-present", "target": ["Easy, Medium and Hard", "New Game"], "expect": True},
-       {"type": "facts-present", "target": "Easy, Medium and Hard", "expect": True},
-       {"type": "heading-present", "target": "Old", "expect": True}]
-out = ch.carry_checks(ver, gone, "# Plan\n\n## Levels\ntext\n## Levels\n")
-ok(out[0]["target"] == ["New Game"] and len([c for c in out if c["type"] == "facts-present"]) == 1
-   and [c["target"] for c in out if c["type"] == "heading-present"] == ["Plan", "Levels"] and ver[0]["target"][0].startswith("Easy"),
-   "carry_checks: removed charter strings dropped (a check left empty goes), the old file's headings kept, input untouched")
-ok(ch.parse_agreement('{"agree": false, "reason": "breaks the grid", "affected": true, "what": "x"}')["agree"] is False
-   and ch.parse_agreement('{"agree": true, "affected": false, "what": ""}') is None,
-   "an agreement reply needs agree, a reason, affected and what")
-run, names, asked, new = relay_run({})
-log = json.load(open(os.path.join(run.dir, "change.json"), encoding="utf-8"))[-1]
-ok(log["gone"] == [t for t in old if t not in run.goal["done_when"]] and len(log["gone"]) == 1
-   and log["objections"] == [] and log["rulings"] == [],
-   "change.json records the charter strings the change removed, and no objections or rulings when every reader agreed")
+    run, names, asked, new = relay_run({"Design": "affected", "Build item 1": "garbage"})
+    ok(names == ["Plan (change 1)", "Build item 3 (change 1)", "Design (change 1)", "Build item 1 (change 1)"]
+       and run.outcome.startswith("Done"), "relay: the affected doc and the reader behind it are revised, and the run ends Done")
+    ok(asked["Design"]["affected"] and asked["Design"]["doc"] == "Plan (change 1)" and asked["Build item 1"]["doc"] == "Design (change 1)"
+       and "Build item 3" not in asked, "a reader linked only through a doc is reached; the change plan's own workflows are not asked")
+    ok(asked["Build item 1"]["affected"] and "no readable" in asked["Build item 1"]["what"]
+       and "Design (change 1)" in new[3]["dependencies"] and new[3]["revises"] == "W-3",
+       "a garbled reply after one retry counts as affected: the reader is revised after the doc")
+    ok(all(not asked[f"Build item {i}"]["affected"] for i in (2, 4, 5, 6, 7)), "the other readers of Plan said no")
+    run, names, asked, new = relay_run({})
+    ok(names == ["Plan (change 1)", "Build item 3 (change 1)"] and not asked["Design"]["affected"]
+       and "Build item 1" not in asked and run.outcome.startswith("Done"), "a doc that says no stops the walk below it")
+    plan_text = next(t for f, t in TASKS if f == "adaptation" and "CHANGE PLAN" in t).split("CHANGE PLAN")[1].split("\n[")[0]
+    relay_text = next(t for f, t in TASKS if f.startswith("W-") and "JUST REVISED" in t).split("ARTIFACTS YOU READ")[0]
+    ok(not SCENARIO.search(plan_text) and not SCENARIO.search(relay_text.split("\n", 1)[1].replace("artifacts/plan.md", "")),
+       "the change plan's hand-off and the relay question name no scenario")
+
+
+    # Relay v1's agreement, ported: a reader may object; the doc goes back for a round (at most 2), then Identity rules
+    run, names, asked, new = relay_run({"Design": "object-once"})
+    log = json.load(open(os.path.join(run.dir, "change.json"), encoding="utf-8"))[-1]
+    ok("Plan (change 1, round 1)" in names and "Plan (change 1, round 2)" not in names and asked["Design"]["round"] == 1
+       and asked["Design"]["agree"] and [a["name"] for a in log["objections"]] == ["Design"] and not log["rulings"]
+       and run.outcome.startswith("Done"),
+       "relay: an objection sends the doc back once; its readers answer again on the new version and the run ends Done")
+    ok(any(m.get("relay") == "objection" and "round 1" in m["text"] for m in run.chat)
+       and any("objects to Plan (change 1)" in m["text"] for m in run.chat), "the objection and the round are posted")
+    kept = [f for f in os.listdir(os.path.join(run.dir, "artifacts")) if re.fullmatch(r"plan\.v\d+\.md", f)]
+    ok(len(kept) == 2 and new[0].get("kept") == "artifacts/plan.v1.md",
+       "each revision of a planning doc keeps the file it overwrites (plan.v1.md, plan.v2.md)")
+    run, names, asked, new = relay_run({"Design": "object"})
+    log = json.load(open(os.path.join(run.dir, "change.json"), encoding="utf-8"))[-1]
+    ok("Plan (change 1, round 2)" in names and "Plan (change 1, round 3)" not in names
+       and [r["keep"] for r in log["rulings"]] == ["latest"] and len(log["objections"]) == 3 and run.outcome.startswith("Done"),
+       "after 2 objection rounds Identity rules (latest by default) and the walk goes on")
+    run, names, asked, new = relay_run({"Design": "object", "ruling": "previous"})
+    art = os.path.join(run.dir, "artifacts")
+    last = next(w for w in run._all_wfs() if w["name"] == "Plan (change 1, round 2)")
+    ok(open(os.path.join(art, "plan.md"), encoding="utf-8").read()
+       == open(os.path.join(run.dir, last["kept"]), encoding="utf-8").read()
+       and [r["keep"] for r in json.load(open(os.path.join(run.dir, "change.json"), encoding="utf-8"))[-1]["rulings"]]
+       == ["previous"], "a 'previous' ruling puts back the version the last round overwrote")
+    ok(any("Do you agree with it? Object only if it breaks what you make" in t for f, t in TASKS if f.startswith("W-"))
+       and any("revision round 2, after objections" in t for f, t in TASKS if f.startswith("W-")),
+       "the reader's question asks for agreement and names the round")
+    # A revision's checks follow the charter: removed strings are not looked for; a doc keeps its headings
+    gone = ["At least three difficulty levels (such as Easy, Medium and Hard) can be chosen"]
+    ver = [{"type": "facts-present", "target": ["Easy, Medium and Hard", "New Game"], "expect": True},
+           {"type": "facts-present", "target": "Easy, Medium and Hard", "expect": True},
+           {"type": "heading-present", "target": "Old", "expect": True}]
+    out = ch.carry_checks(ver, gone, "# Plan\n\n## Levels\ntext\n## Levels\n")
+    ok(out[0]["target"] == ["New Game"] and len([c for c in out if c["type"] == "facts-present"]) == 1
+       and [c["target"] for c in out if c["type"] == "heading-present"] == ["Plan", "Levels"] and ver[0]["target"][0].startswith("Easy"),
+       "carry_checks: removed charter strings dropped (a check left empty goes), the old file's headings kept, input untouched")
+    ok(ch.parse_agreement('{"agree": false, "reason": "breaks the grid", "affected": true, "what": "x"}')["agree"] is False
+       and ch.parse_agreement('{"agree": true, "affected": false, "what": ""}') is None,
+       "an agreement reply needs agree, a reason, affected and what")
+    run, names, asked, new = relay_run({})
+    log = json.load(open(os.path.join(run.dir, "change.json"), encoding="utf-8"))[-1]
+    ok(log["gone"] == [t for t in old if t not in run.goal["done_when"]] and len(log["gone"]) == 1
+       and log["objections"] == [] and log["rulings"] == [],
+       "change.json records the charter strings the change removed, and no objections or rulings when every reader agreed")
+
 
 def weak_mocks(goal, plan, added):
     """No workflow owns the new item; its new workflow stays below the gate after its one repair."""
@@ -1007,8 +1012,8 @@ new, msgs = change_after_done(run, "Rename the levels", renamed)
 raised = next((i for i, m in enumerate(msgs) if m["who"] == "system" and m["text"].startswith("Budget raised")), None)
 reg = next((i for i, m in enumerate(msgs) if m["who"] == "validator" and "(change 1)" in m["text"]), None)
 ok(raised is not None and reg is not None and raised < reg
-   and [w["name"] for w in new] == ["Plan (change 1)", "Build item 3 (change 1)"],
-   "a change costing more than what's left asks for credits before Priority, then builds docs first")
+   and "Build item 3 (change 1)" in [w["name"] for w in new],      # D780: no planning-doc file workflow, so no "docs first"
+   "a change costing more than what's left asks for credits before Priority, then builds the change")
 ok(not json.load(open(os.path.join(run.dir, "change.json"), encoding="utf-8"))[-1].get("cut"),
    "funded in full: nothing in the change plan is cut")
 # live 1 Nov (runs/j2-20261101-130032): with 0 credits left the loop's out-of-budget check asked first, and after the
@@ -1017,7 +1022,7 @@ run = built_run()
 run.budget = run.spent
 new, msgs = change_after_done(run, "Rename the levels", renamed)
 ok(os.path.exists(os.path.join(run.dir, "change.json"))
-   and [w["name"] for w in new] == ["Plan (change 1)", "Build item 3 (change 1)"],
+   and "Build item 3 (change 1)" in [w["name"] for w in new],      # D780: no planning-doc file workflow ahead of it
    "a change that arrives with nothing left is still planned as a change once the Requester adds credits")
 
 
@@ -1056,7 +1061,7 @@ run.change = {"id": "C-1", "rows": [{"name": "Plan (change 1)", "covers": []}], 
               "allowed": ["Plan (change 1)", "Build item 3 (change 1)"], "asked": {}, "request": "x", "left_out": []}
 run.changes = [{"id": "C-1"}]
 got, refused, _ = run._register([twin(src, "Build item 3 (change 1)", revises=src["id"]),
-                                 twin(src, "Plan (change 1)", outputs=[])])
+                                 twin(src, "Plan (change 1)", atoms=[])])      # D780: a row every path refuses (no work atom; a folder needs no outputs list)
 ok(got and run.change["phase"] == "build" and not run.change.get("cut") and run.change.get("resend") == ["Plan (change 1)"],
    "a change row the validator refused is to be resent, not cut")
 got[0]["status"] = "done"
