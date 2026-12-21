@@ -18,9 +18,8 @@ What happens, in this order:
      continue where the old run stopped;
   3. these `J2Run` attributes are set, and no others: chat (the copied `chat.jsonl` without its header), goal, stamped,
      workflows, conflicts, audits, sections, style, sites, request, calls, cycle, spent, budget, receipts, decisions, done,
-     status, outcome and, when `realization.json` exists, real, real_base, real_summary and real_asked; and `auto_pick`, set to
-     `{}` (RESTORED_REUSE, D187: the run counts as having decided about auto-reuse, so a follow-up never scores the run templates again;
-     `run_tpl` is deliberately left as it is, None: NOT_RESTORED_REUSE).
+     status, outcome and, when `realization.json` exists, real, real_summary and real_asked (D785: auto-reuse and the change planner went, so
+     neither `auto_pick` nor `real_base` is set any more).
 
 A run that ran in stages is not continued (D591). Two kinds leave stage files: a run of one product followed by a send (a
 `stage-<product>.json` beside the send's receipt), and a chain of documents made before 1 December 2026 (PRD, HLD, LLD, then
@@ -30,10 +29,9 @@ upstream. A document chain's files are read as before everywhere else (Files, Do
 
 The first message then gets J2's change-request handling (`user_says` marks it `change` because `done` is true). The host
 calls `rehydrate` BEFORE it posts any line of its own (framing, the upstream list): the copied `chat.jsonl` must be the
-folder's first. Not restored (off by default or not needed for a change): the message board, the template-library state, the
-J2_CHANGE state, `call_log` (the old calls stay readable by id through calls.jsonl) and board re-checks in audits.json.
+folder's first. Not restored (not needed for a change): the message board, `call_log` (the old calls stay readable by id through
+calls.jsonl) and board re-checks in audits.json.
 """
-import copy
 import json
 import os
 import re
@@ -44,22 +42,17 @@ from . import forms
 from .events import END_STATUSES
 
 __all__ = ["RehydrateRefused", "check_source", "rehydrate", "continuing_line", "resuming_line", "fresh_line", "HOST_FILES", "RUN_TREES",
-           "RESTORED", "RESTORED_REALIZATION", "RESTORED_TYPE", "RESTORED_REUSE", "NOT_RESTORED_REUSE", "CHAIN_REFUSED",
+           "RESTORED", "RESTORED_REALIZATION", "RESTORED_TYPE", "CHAIN_REFUSED",
            "STAGES_REFUSED"]
 
 HOST_FILES = ("task.json", "settings.json", "snapshot.json", "live.json", "events.jsonl", "trace.jsonl", "inbox.jsonl",
               "choices.json", "node_context.json",           # the server's notes to a run's agents (D131, D132): plumbing, never a follow-up's seed
               "deliverable.json",                             # what the host recorded at the end of a run for the team's chat (D135)
               "agent_live.json")                              # the live view of an agent's call (D133); also kept out of a builder's writes (P21, D245)
-RUN_TREES = ("site", "artifacts", "workflow_templates", "workflow_skills")      # P152 (D628): a workflow template is kept on disk only; P195 (D679): so is what a builder was given of its skills
+RUN_TREES = ("site", "artifacts", "workflow_skills")      # P195 (D679): what a builder was given of its skills is kept on disk only (D785: workflow templates went)
 RESTORED = ("chat", "goal", "stamped", "workflows", "conflicts", "audits", "sections", "style", "sites", "request", "calls",
             "cycle", "spent", "budget", "receipts", "decisions", "done", "status", "outcome")
-RESTORED_REALIZATION = ("real", "real_base", "real_summary", "real_asked")
-# J2 sync 6 (D187): a follow-up is a change request on finished work, so it never re-fires auto-reuse and does not take the earlier run's run template.
-# `auto_pick = {}` is J2's own "already decided" marker (`_auto_reuse_pick` returns at once when it is not None); `run_tpl` stays None, because the
-# earlier run's template shaped its FIRST plan and its rows and per-workflow state would steer stages that are already done.
-RESTORED_REUSE = ("auto_pick",)
-NOT_RESTORED_REUSE = ("run_tpl",)
+RESTORED_REALIZATION = ("real", "real_summary", "real_asked")
 RESTORED_TYPE = ("output", "out", "doc")              # a single page stage when nothing was chosen for the new run: the earlier run's type (no default exists)
 # D731 (P228): restoring the type also sets its atom rules, which carry its own plan_rules (website's)
 RESTORED_TYPE += ("ATOM_RULES",)
@@ -326,12 +319,11 @@ def rehydrate(run, src_dir, *, resume=False) -> dict:
     # follow-up's first build or ruling
     run.receipts, run.decisions = [r for r in rec["receipts"] if "atom" in r and "check" in r], list(summary.get("questions_to_user") or [])
     run.done, run.status, run.outcome = True, "waiting", summary.get("outcome")
-    run.auto_pick = {}                      # D187: J2's own "already decided" marker; `run_tpl` stays None (NOT_RESTORED_REUSE)
     if rec["realization"] is not None:
         planned = summary.get("realization") if isinstance(summary.get("realization"), dict) else {}
-        run.real, run.real_base = rec["realization"], copy.deepcopy(run.goal)
+        run.real = rec["realization"]
         run.real_summary = {k: v for k, v in planned.items() if k != "applied"}
-        run.real_asked = True           # the plan's blocking facts were asked in the earlier run (needed for J2_CHANGE=1)
+        run.real_asked = True           # the plan's blocking facts were asked in the earlier run
     restore_documents(run, src)      # D472
     if run.out is None:                     # a single stage: the run is the earlier run's type (nothing is chosen for it: there is no default type)
         j2, _ = _types()

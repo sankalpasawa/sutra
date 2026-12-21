@@ -42,7 +42,7 @@ def test_the_first_attempt_has_no_brief_and_no_number(tenv):
 
 
 def test_attempt_two_is_told_how_attempt_one_ended_what_its_audit_met_and_what_was_left(tenv):
-    first = tenv.started(framing="The owner wants it by Friday.", settings={"J2_FIXES": "1"})
+    first = tenv.started(framing="The owner wants it by Friday.", settings={"J2_MEMORY": "0"})
     write(tenv, first, "summary.json", json.dumps(SUMMARY))
     atom(tenv, first, 1, "Write the menu section", "closed")
     atom(tenv, first, 2, "Add the opening hours", "verify_failed")
@@ -58,7 +58,7 @@ def test_attempt_two_is_told_how_attempt_one_ended_what_its_audit_met_and_what_w
     assert "Work it closed and checked: Write the menu section." in framing and "Work it did not finish: Add the opening hours (verify failed)." in framing
     assert framing.endswith("None of it counts as done or checked in this run.")
     row = tenv.row(new.id)
-    assert (row.seed_from, row.settings, attempt_in(tenv.db.conn(), new.id)) == (None, {"J2_FIXES": "1"}, 2)     # the J2 keys are untouched
+    assert (row.seed_from, row.settings, attempt_in(tenv.db.conn(), new.id)) == (None, {"J2_MEMORY": "0"}, 2)     # the J2 keys are untouched
 
 
 def test_attempt_three_lists_both_earlier_attempts_once_and_the_briefs_do_not_pile_up(tenv):

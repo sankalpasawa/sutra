@@ -745,11 +745,11 @@ def test_a_connector_event_refetches_the_health_once(browser, fake):
 def test_the_engine_group_shows_editable_fields_and_locked_ones_read_only(browser, fake):
     load(browser, fake)
     open_settings(browser, "engine")
-    browser.wait_for("document.querySelectorAll('#set-engine .setfield').length === 36")          # D423: 39 settings, the three credit ones hidden; the 37 settings of engine.json (`workspace`, D127, was the 31st; `builder_timeout`, D169, the 32nd; sync 6 added run_templates, auto_reuse, artifact_library, reviewer and reviewer_wait)
-    assert browser.count('.setfield[data-locked="false"] input[type="checkbox"]') == 13          # rates slim memory realization change board artifact_schema template_library fixes, then run_templates auto_reuse artifact_library reviewer (sync 6)
+    browser.wait_for("document.querySelectorAll('#set-engine .setfield').length === 27")          # D785: 30 settings in the fixture, nine fewer; D423: 39 settings, the three credit ones hidden; the 37 settings of engine.json (`workspace`, D127, was the 31st; `builder_timeout`, D169, the 32nd; sync 6 added run_templates, auto_reuse, artifact_library, reviewer and reviewer_wait)
+    assert browser.count('.setfield[data-locked="false"] input[type="checkbox"]') == 5          # rates slim memory realization reviewer (D785: change board artifact_schema template_library fixes run_templates auto_reuse artifact_library went)
     assert browser.count('.setfield[data-locked="false"] select') == 2                          # output and workspace
     assert browser.count('.setfield[data-locked="false"] input[type="number"]') == 11                          # D423: + usd_budget, usd_cap, - budget, budget_cap, limit_add ... the builder time limit (D169) and the reviewer wait (sync 6)
-    assert browser.count('.setfield[data-locked="true"]') == 10
+    assert browser.count('.setfield[data-locked="true"]') == 9      # D785: force_question went
     assert browser.count('.setfield[data-locked="true"] input, .setfield[data-locked="true"] select') == 0
     browser.wait_for("document.querySelector('.setfield[data-locked=true] .setlock').textContent.indexOf('/data/sutra-pro/engine.json') >= 0")      # the fake's data folder, read from About's info
     assert set(texts(browser, ".setfield[data-locked=true] .setlock")) == {"edit /data/sutra-pro/engine.json"}

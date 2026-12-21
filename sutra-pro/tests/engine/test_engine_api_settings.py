@@ -40,7 +40,7 @@ def codes(got):
 def test_get_without_dept_shows_the_global_scope(api):
     api.glob.write_text(json.dumps({"budget": 80}))
     body = api.client.get(URL).json()
-    assert set(body) == {"schema", "defaults", "global", "effective", "editable", "locked", "output_types", "effective_flags"}
+    assert set(body) == {"schema", "defaults", "global", "effective", "editable", "locked", "output_types"}      # D785: no effective_flags
     assert body["schema"] == SETTINGS_SCHEMA == "engine-settings/1"
     assert body["defaults"] == EngineSettings().model_dump() and body["global"] == {"budget": 80}
     assert body["effective"] == {**EngineSettings().model_dump(), "budget": 80}
@@ -49,11 +49,11 @@ def test_get_without_dept_shows_the_global_scope(api):
 
 
 def test_get_with_dept_adds_the_department_file_and_layers_it_over_the_global_one(api):
-    api.glob.write_text(json.dumps({"budget": 80, "fixes": 1}))
+    api.glob.write_text(json.dumps({"budget": 80, "memory": False}))
     api.web.write_text(json.dumps({"budget": 20}))
     body = api.client.get(URL + "?dept=web").json()
-    assert (body["global"], body["department"]) == ({"budget": 80, "fixes": 1}, {"budget": 20})
-    assert (body["effective"]["budget"], body["effective"]["fixes"]) == (20, 1)
+    assert (body["global"], body["department"]) == ({"budget": 80, "memory": False}, {"budget": 20})
+    assert (body["effective"]["budget"], body["effective"]["memory"]) == (20, False)
     assert api.client.get(URL + "?dept=sales").json()["department"] == {}          # no file yet
     assert api.client.get(URL + "?dept=sales").json()["effective"]["budget"] == 80
 
@@ -62,7 +62,7 @@ def test_with_a_team_the_body_says_what_the_next_run_would_use_and_without_one_i
     body = api.client.get(URL + "?dept=web").json()
     assert body["next_run"] == {"output": "auto"} == {"output": EngineSettings().output}, "the default: the engine picks (D129)"
     assert "next_run" not in api.client.get(URL).json(), "the global scope is no run"
-    assert set(body) == {"schema", "defaults", "global", "department", "next_run", "effective", "editable", "locked", "output_types", "effective_flags"}
+    assert set(body) == {"schema", "defaults", "global", "department", "next_run", "effective", "editable", "locked", "output_types"}
 
 
 def test_next_run_layers_the_files_and_the_start_pages_choice_and_effective_does_not(api):
@@ -128,15 +128,15 @@ def test_an_unreadable_settings_file_is_a_422_naming_it_and_put_does_not_overwri
     assert put(api, {"set": {"budget": 5}}).status_code == 422 and api.glob.read_text() == "{half"
     api.glob.write_text(json.dumps({"budget": 0}))                  # valid JSON, invalid setting
     assert api.client.get(URL).status_code == 422
-    assert put(api, {"set": {"fixes": 1}}).status_code == 422 and json.loads(api.glob.read_text()) == {"budget": 0}
+    assert put(api, {"set": {"memory": False}}).status_code == 422 and json.loads(api.glob.read_text()) == {"budget": 0}
 
 
 # ---- PUT ------------------------------------------------------------------------------------------------------------
 def test_put_writes_the_global_file_and_answers_like_get(api):
-    got = put(api, {"set": {"budget": 60, "board": True, "output": "project", "bargain_minutes": 20}})
-    assert got.status_code == 200 and got.json()["global"] == {"board": True, "bargain_minutes": 20, "budget": 60, "output": "project"}
+    got = put(api, {"set": {"budget": 60, "decide_for_me": True, "output": "project", "bargain_minutes": 20}})
+    assert got.status_code == 200 and got.json()["global"] == {"decide_for_me": True, "bargain_minutes": 20, "budget": 60, "output": "project"}
     assert got.json()["effective"]["budget"] == 60 and got.json() == api.client.get(URL).json()
-    assert read_settings_file(api.glob) == {"board": True, "bargain_minutes": 20, "budget": 60, "output": "project"}
+    assert read_settings_file(api.glob) == {"decide_for_me": True, "bargain_minutes": 20, "budget": 60, "output": "project"}
     assert not api.web.exists()
 
 
@@ -149,8 +149,8 @@ def test_put_with_dept_writes_that_departments_file_only(api):
 
 def test_put_merges_into_the_file_and_unset_removes_a_field(api):
     api.glob.write_text(json.dumps({"budget": 80, "send_mode": "mock"}))          # a hand-edited locked field must survive
-    put(api, {"set": {"fixes": 1}})
-    got = put(api, {"set": {"budget": 70}, "unset": ["fixes", "board"]})
+    put(api, {"set": {"memory": False}})
+    got = put(api, {"set": {"budget": 70}, "unset": ["memory", "decide_for_me"]})
     assert got.json()["global"] == {"budget": 70, "send_mode": "mock"}
     assert json.loads(api.glob.read_text()) == {"budget": 70, "send_mode": "mock"}
     assert put(api, {"unset": ["budget"]}).json()["effective"]["budget"] == 100
@@ -168,7 +168,7 @@ def test_put_refuses_unknown_and_locked_fields_with_422_validation(api):
 
 
 def test_put_checks_each_value_strictly_and_writes_nothing_on_any_problem(api):
-    cases = {"budget": ["50", 0, 1.5, True, None, 100001], "fixes": [2, "1", True], "board": ["yes", 1, None], "output": ["blog", 1],
+    cases = {"budget": ["50", 0, 1.5, True, None, 100001], "memory": [2, "1", None], "decide_for_me": ["yes", 1, None], "output": ["blog", 1],
              "bargain_minutes": ["x", -1, "nan"], "delay": [-0.5], "budget_cap": [0, "5"], "max_cycles": [0]}
     for field, values in cases.items():
         for value in values:
@@ -176,11 +176,11 @@ def test_put_checks_each_value_strictly_and_writes_nothing_on_any_problem(api):
             assert got.status_code == 422, (field, value, got.text[:200])
             assert {path for path, _ in codes(got)} == {f"set.{field}"}, (field, value)
     assert not api.glob.exists()
-    assert put(api, {"set": {"budget": 5, "fixes": 3}}).status_code == 422 and not api.glob.exists()          # one bad value blocks all
+    assert put(api, {"set": {"budget": 5, "memory": 3}}).status_code == 422 and not api.glob.exists()          # one bad value blocks all
 
 
 def test_put_accepts_what_the_models_own_types_allow(api):
-    ok = {"budget": 42, "budget_cap": 90, "fixes": 1, "bargain_minutes": 7, "delay": 0.5, "memory": False, "output": "project", "tap_min": 40}
+    ok = {"budget": 42, "budget_cap": 90, "bargain_minutes": 7, "delay": 0.5, "memory": False, "output": "project", "tap_min": 40}
     got = put(api, {"set": ok})
     assert got.status_code == 200 and got.json()["global"] == ok
     EngineSettings.layered({}, read_settings_file(api.glob), None, {})            # what the host reads validates
@@ -303,3 +303,13 @@ def test_the_dollar_budget_and_cap_are_editable_with_their_bounds(api):
     for bad in ({"usd_budget": 0.5}, {"usd_budget": 10_001}, {"usd_cap": 0}, {"usd_budget": "20"}):
         assert put(api, {"set": bad}).status_code == 422, bad
     assert json.loads(api.glob.read_text()) == {"usd_budget": 12.5}
+
+
+def test_put_into_a_file_that_still_holds_a_retired_setting_drops_it_and_writes_the_rest(api):
+    """D785: an engine.json written before the default-off features went may hold their switches; the page's next save writes the file
+    without them, and the GET reads it without them."""
+    api.glob.write_text(json.dumps({"budget": 80, "fixes": 1, "board": True, "template_library": True}))
+    assert api.client.get(URL).json()["global"] == {"budget": 80}
+    got = put(api, {"set": {"budget": 70}})
+    assert got.status_code == 200 and json.loads(api.glob.read_text()) == {"budget": 70}
+    assert put(api, {"set": {"fixes": 1}}).status_code == 422, "a retired name is not a setting a page may set"

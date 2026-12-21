@@ -1,19 +1,16 @@
-"""P10 (work package E1, engine design 3.4 and risk 12; four writers since sync 6, D181): the template library's index is read, changed
-and written back, so two runs storing different templates could lose one entry. `store`, `mark_used`, `note_version` and
-`mark_run_template_used` now run inside an `fcntl.flock` on
-`<library>/.lock`; a run that waits longer than `LOCK_WAIT_S` gets `LibraryBusy`, which the router turns into the generic
-template. The race is reproduced with real processes; the 30 s wait is cut down to a fraction of a second here."""
+"""P10 (work package E1, engine design 3.4 and risk 12): the template library's index is read, changed and written back, so two writers
+storing different templates could lose one entry. `store` runs inside an `fcntl.flock` on `<library>/.lock`; a writer that waits longer
+than `LOCK_WAIT_S` gets `LibraryBusy`. D785: no run makes or uses a template any more (the router went, with `mark_used`, `note_version`
+and `mark_run_template_used`); `store` is what the shared library's pull (D501) writes through. The race is reproduced with real
+processes; the 30 s wait is cut down to a fraction of a second here."""
 import ast
 import contextlib
-import importlib
 import json
 import os
-import shutil
 import subprocess
 import sys
 import textwrap
 import time
-import types
 from pathlib import Path
 
 import pytest
@@ -36,13 +33,13 @@ WRITER = textwrap.dedent('''
         time.sleep(0.002)
     gen = L.generic("website", "Section")
     for i in range(count):
-        need = L.make_need("website", "Section", "cafe", [f"{prefix} fact {i}"], f"Site {prefix}")
-        data = L.specialise(gen, need, name=f"{prefix} template {i}")
+        fact = f"{prefix} fact {i}"
         t = L.SpecialisedTemplate.model_validate({
-            **data, "artifact": "website", "section": "Section", "kind": "specialised",
-            "extends": L.generic_ref("website", "Section"),
+            "name": f"{prefix} template {i}", "description": fact, "fields": [x.model_dump() for x in gen.fields],
+            "objects": [o.model_dump() for o in gen.objects], "rules": [], "artifact": "website", "section": "Section",
+            "kind": "specialised", "extends": L.generic_ref("website", "Section"),
             "made_by": {"run": prefix, "workflow": "w1", "atom": "a1", "agent": "test"},
-            "context": {"business_type": "cafe", "facts_used": need["facts"], "fingerprint": need["fingerprint"]}})
+            "context": {"business_type": "cafe", "facts_used": [fact], "fingerprint": L.sha_of(fact)}})
         L.store(t)
     print("stored", count)
 ''')
@@ -87,12 +84,13 @@ def tpl(tmp_path, monkeypatch):
 
 
 def a_template(L, name="Cafe menu", fact="espresso"):
-    need = L.make_need("website", "Section", "cafe", [fact], "Brew Lab")
-    data = L.specialise(L.generic("website", "Section"), need, name=name)
+    """A specialised template as the shared library's pull hands `store` one (D785: the router that made them went)."""
+    gen = L.generic("website", "Section")
     return L.SpecialisedTemplate.model_validate({
-        **data, "artifact": "website", "section": "Section", "kind": "specialised", "extends": L.generic_ref("website", "Section"),
-        "made_by": {"run": "r1", "workflow": "w1", "atom": "a1", "agent": "test"},
-        "context": {"business_type": "cafe", "facts_used": need["facts"], "fingerprint": need["fingerprint"]}})
+        "name": name, "description": f"made from {fact}", "fields": [x.model_dump() for x in gen.fields],
+        "objects": [o.model_dump() for o in gen.objects], "rules": [], "artifact": "website", "section": "Section", "kind": "specialised",
+        "extends": L.generic_ref("website", "Section"), "made_by": {"run": "r1", "workflow": "w1", "atom": "a1", "agent": "test"},
+        "context": {"business_type": "cafe", "facts_used": [fact], "fingerprint": L.sha_of(fact)}})
 
 
 # ---- the race ------------------------------------------------------------------------------------------------------------
@@ -135,12 +133,7 @@ def test_store_gives_up_with_library_busy_after_the_wait(tpl, tmp_path):
     assert tpl.index()["templates"] == [], "nothing was written without the lock"
 
 
-def test_mark_used_gives_up_the_same_way(tpl, tmp_path):
-    t, _, _ = tpl.store(a_template(tpl))
-    with lock_held_by_another_process(tmp_path / "library"):
-        with pytest.raises(tpl.LibraryBusy):
-            tpl.mark_used(t, {"run": "r2", "workflow": "w1", "atom": "a1", "action": "reused"})
-    assert tpl.index()["templates"][0]["versions"][0]["used_by"] == []
+# D785: test_mark_used_gives_up_the_same_way retired: mark_used went with the template router (D785)
 
 
 def test_a_wait_that_ends_in_time_succeeds(tpl, tmp_path, monkeypatch):
@@ -170,87 +163,12 @@ def test_library_busy_is_a_runtime_error_and_lock_wait_is_30_seconds():
     assert issubclass(j2_template_lib.LibraryBusy, RuntimeError) and j2_template_lib.LOCK_WAIT_S == 30.0
 
 
-# ---- sync 6 (D181): the two more writers, and no wrapper calls another wrapper ----------------------------------------------------
-SEED = REPO / "sutra_app" / "engine" / "seed" / "library"
-RUN_TEMPLATE = "iron-grove-fitness-prd-hld-lld-and-website"       # a row of the seed's `run_templates`
-
-# Two writer processes of the sync 6 kind: one marks the run template used by many runs, the other adds provenance notes to the
-# versions of one section (what `route`'s adapt path does), both on the same index at the same time.
-USER = textwrap.dedent('''
-    import os, sys, time
-    from sutra_app.engine import j2_template_lib as L
-    tid, count, start = sys.argv[1], int(sys.argv[2]), sys.argv[3]
-    while not os.path.exists(start):
-        time.sleep(0.002)
-    for i in range(count):
-        L.mark_run_template_used(tid, {"run": f"run-{i}", "workflows": 1, "of": 20})
-    print("marked", count)
-''')
-NOTER = textwrap.dedent('''
-    import os, sys, time, types
-    from sutra_app.engine import j2_template_lib as L
-    count, start = int(sys.argv[1]), sys.argv[2]
-    while not os.path.exists(start):
-        time.sleep(0.002)
-    rows = [(e, v) for e in L.index()["templates"] for v in e["versions"] if L.load(e["artifact"], L.slug(e["section"]), e["slug"], v["version"])][:count]
-    for i, (e, v) in enumerate(rows):
-        spec = L.load(e["artifact"], L.slug(e["section"]), e["slug"], v["version"])[0]
-        t = types.SimpleNamespace(artifact=e["artifact"], section=e["section"], name=spec["name"], version=v["version"])
-        L.note_version(t, noted_by=f"noter-{i}")
-    print("noted", len(rows), flush=True)
-    assert len(rows) == count, len(rows)
-''')
+# D785: test_two_processes_use_one_run_template_and_adapt_a_section_at_once_without_losing_a_row retired: mark_run_template_used and note_version went with run templates and the router
+# D785: test_note_version_and_mark_run_template_used_give_up_with_library_busy retired: both writers went (D785)
+# D785: test_the_originals_are_kept_under_their_underscore_names_and_the_wrappers_take_the_lock retired: only `store` is wrapped now; test_the_library_lock_is_taken_by_store_alone_and_never_nested checks it
 
 
-def seeded_library(tmp_path) -> Path:
-    library = tmp_path / "library"
-    shutil.copytree(SEED, library)
-    return library
-
-
-def test_two_processes_use_one_run_template_and_adapt_a_section_at_once_without_losing_a_row(tmp_path):
-    library, start = seeded_library(tmp_path), tmp_path / "go"
-    before = json.loads((library / "index.json").read_text())
-    used_before = next(r["used_by"] for r in before["run_templates"] if r["id"] == RUN_TEMPLATE)
-    procs = [subprocess.Popen([sys.executable, "-c", code, *args, str(start)], env=child_env(library),
-                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-             for code, args in ((USER, (RUN_TEMPLATE, "25")), (NOTER, ("25",)))]
-    time.sleep(0.5)
-    start.write_text("go")
-    outs = [p.communicate(timeout=180) for p in procs]
-    assert [p.returncode for p in procs] == [0, 0], outs
-    after = json.loads((library / "index.json").read_text())
-    assert next(r["used_by"] for r in after["run_templates"] if r["id"] == RUN_TEMPLATE) == used_before + 25
-    template = json.loads((library / "run-templates" / RUN_TEMPLATE / "template.json").read_text())
-    assert len(template["used_by"]) == used_before + 25
-    noted = sorted(v["noted_by"] for e in after["templates"] for v in e["versions"] if "noted_by" in v)
-    assert noted == sorted(f"noter-{i}" for i in range(25)), "every note reached its index row"
-    assert len(after["templates"]) == len(before["templates"]) and len(after["run_templates"]) == len(before["run_templates"])
-
-
-def test_note_version_and_mark_run_template_used_give_up_with_library_busy(tpl, tmp_path):
-    shutil.copytree(SEED, tmp_path / "library")
-    entry = tpl.index()["templates"][0]
-    spec = tpl.load(entry["artifact"], tpl.slug(entry["section"]), entry["slug"], entry["versions"][0]["version"])[0]
-    t = types.SimpleNamespace(artifact=entry["artifact"], section=entry["section"], name=spec["name"], version=entry["versions"][0]["version"])
-    used = next(r["used_by"] for r in tpl.index()["run_templates"] if r["id"] == RUN_TEMPLATE)
-    with lock_held_by_another_process(tmp_path / "library"):
-        with pytest.raises(tpl.LibraryBusy):
-            tpl.note_version(t, adapted_from="x")
-        with pytest.raises(tpl.LibraryBusy):
-            tpl.mark_run_template_used(RUN_TEMPLATE, {"run": "r9", "workflows": 1, "of": 20})
-    row = tpl.index()["templates"][0]["versions"][0]
-    assert row.get("adapted_from") != "x" and next(r["used_by"] for r in tpl.index()["run_templates"] if r["id"] == RUN_TEMPLATE) == used
-    tpl.note_version(t, adapted_from="x")      # free again: the same call now works
-    assert tpl.index()["templates"][0]["versions"][0]["adapted_from"] == "x"
-
-
-def test_the_originals_are_kept_under_their_underscore_names_and_the_wrappers_take_the_lock():
-    from sutra_app.engine import j2_template_lib as L
-    for name in ("store", "mark_used", "note_version", "mark_run_template_used"):
-        assert callable(getattr(L, name)) and callable(getattr(L, "_" + name)), name
-
-
+# ---- D181: no function that takes the lock reaches another (D785: `store` is the one left)
 def module_functions(path: Path):
     tree = ast.parse(path.read_text(encoding="utf-8"))
     return {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)}
@@ -279,16 +197,16 @@ def reachable(funcs, start):
     return seen
 
 
-def test_the_library_lock_is_taken_by_exactly_the_four_wrappers_and_never_nested():
+def test_the_library_lock_is_taken_by_store_alone_and_never_nested():
     """The lock is a non-reentrant flock: a second acquire on a new descriptor of the same process waits LOCK_WAIT_S and then fails
-    (D181). No function that takes it may reach one that takes it, and `collect`, which the host runs under the lock in its finish
-    step, must reach none."""
+    (D181). No function that takes it may reach one that takes it. D785: `store` is the one writer left that takes it (`collect`, the
+    host's catalog step, went)."""
     funcs = module_functions(REPO / "sutra_app" / "engine" / "j2_template_lib.py")
     takers = lock_takers(funcs)
-    assert takers == {"store", "mark_used", "note_version", "mark_run_template_used"}
+    assert takers == {"store"} and "_store" in funcs
     for name in sorted(takers):
         assert not (reachable(funcs, name) & takers), f"{name} reaches a function that takes the library lock"
-    assert "collect" in funcs and not (reachable(funcs, "collect") & takers)
+    assert "collect" not in funcs
 
 
 def test_no_function_that_writes_the_index_runs_outside_the_lock_unless_it_is_a_developer_tool():
@@ -300,98 +218,11 @@ def test_no_function_that_writes_the_index_runs_outside_the_lock_unless_it_is_a_
     for name in takers:
         inside |= reachable(funcs, name)
     writers = {n for n, fn in funcs.items() if any(isinstance(x, ast.Call) and getattr(x.func, "id", "") == "_save_index" for x in ast.walk(fn))}
-    developer_tools = {"save_run_template", "move_versions", "collect"}      # `collect`: the host runs it under the lock (finish step)
+    developer_tools = {"save_run_template"}      # D785: the shared library's pull writes a run template through it; move_versions and collect went
     assert writers - inside - takers - developer_tools == set(), "an index writer that takes no lock"
 
 
-# ---- the run falls back to the generic template ------------------------------------------------------------------------------
-def fake_check(j2_check, html):
-    st = j2_check.static_checks(html)
-    return {"available": True, **st, "phone": {"width": 360, "overflow_px": 0}, "desktop": {"width": 1280, "overflow_px": 0},
-            "js_errors": [], "design": {}, "form_results": [{"index": i + 1, "has_submit": True, "submitted": True, "invalid": [],
-                                                           "errors_during": [], "ok": True} for i in range(st["forms"])]}
+# D785: test_a_run_that_cannot_get_the_lock_falls_back_to_the_generic_template retired: no run routes a template (the router went)
 
 
-@contextlib.contextmanager
-def fresh_j2(base: Path):
-    from sutra_app.engine import llm
-    package = importlib.import_module(ENGINE)
-    saved = {name: (sys.modules.pop(f"{ENGINE}.{name}", None), package.__dict__.pop(name, None)) for name in J2_MODULES}
-    with pytest.MonkeyPatch.context() as mp:
-        for name in list(os.environ):
-            if name.startswith(("J2_", "STUDIO_")):
-                mp.delenv(name)
-        for key, value in {"STUDIO_MOCK": "1", "J2_MEMORY": "0", "J2_REALIZATION": "0", "J2_TEMPLATE_LIBRARY": "1", "J2_BUDGET": "1400",
-                           "J2_MEMORY_FILE": base / "lessons.jsonl", "J2_PLAYBOOK_FILE": base / "playbooks.jsonl",
-                           "J2_RUNS_DIR": base / "runs", "J2_LIBRARY_DIR": base / "library"}.items():
-            mp.setenv(key, str(value))
-        mp.setattr(llm, "MOCK", True)
-        try:
-            mod = importlib.import_module(f"{ENGINE}.j2")
-            mod.j2_check.find_chrome = lambda: None
-            mod.j2_check.tap_targets = lambda html, selector, min_px=44: {"available": True, "roots": 1, "checked": 0,
-                                                                          "small_count": 0, "small": []}
-            mod.j2_check.check = lambda html: fake_check(mod.j2_check, html)
-            yield mod
-        finally:
-            for name, (old, attr) in saved.items():
-                sys.modules.pop(f"{ENGINE}.{name}", None)
-                package.__dict__.pop(name, None)
-                if old is not None:
-                    sys.modules[f"{ENGINE}.{name}"] = old
-                if attr is not None:
-                    package.__dict__[name] = attr
-
-
-PROJECT_BRIEF = ("Check the details of the app in the repo and update the J2 prototype so that its settings page matches the app: look at "
-                 "the settings code, list what differs, change the prototype page to match, and say what you verified and what is left to do.")
-
-
-def run_brew_lab(j2, base: Path):
-    """A mock run to its end; the one conflict question is answered with the simpler option, as J2's own tests do. D780: the library
-    fills sections, and only a host document has them, so the run builds the project output (the engine directly, as the records do)."""
-    from sutra_app.engine import capabilities
-    folder = base / "runs" / "j2-20261104-100001-7f3a"
-    folder.mkdir(parents=True)
-    capabilities.register(j2)
-    run = j2.J2Run(run_dir=folder)
-    run.set_output("project")
-    text = PROJECT_BRIEF
-    for _ in range(4):
-        assert run.user_says(text) is True
-        deadline = time.time() + 60
-        while run.status != "waiting":
-            assert time.time() < deadline, "the run did not stop"
-            time.sleep(0.003)
-        if not run.paused:
-            break
-        text = "Option 2" if run.paused["kind"] == "conflict" else "1"
-    return run, json.loads((folder / "templates.json").read_text())
-
-
-def test_a_run_that_cannot_get_the_lock_falls_back_to_the_generic_template(tmp_path, llm_reset, monkeypatch):
-    from sutra_app.engine import artifact_store
-    llm_reset.configure(mock=True)
-    # P56 (D472): every passed output is also stored in the shared library, under the same lock. `artifact_store` is Sutra's own module and is
-    # imported once per process, so it holds the j2_template_lib of whichever test imported it first, never the fresh one below: its wait is
-    # set where it reads it (alone, this test passed by luck of order; after any test that stored an artifact the run waited 30 s a call)
-    monkeypatch.setattr(artifact_store.L, "LOCK_WAIT_S", 0.2)
-    with fresh_j2(tmp_path) as j2:
-        j2.j2_template_lib.LOCK_WAIT_S = 0.2
-        with lock_held_by_another_process(tmp_path / "library"):
-            run, templates = run_brew_lab(j2, tmp_path)
-        assert run.outcome.startswith("Done"), run.outcome
-    decisions = templates["decisions"]
-    assert decisions and {d["action"] for d in decisions} == {"generic"}
-    assert any("LibraryBusy" in d["reason"] for d in decisions), decisions
-    assert not (tmp_path / "library" / "index.json").exists() or json.loads(
-        (tmp_path / "library" / "index.json").read_text())["templates"] == []
-
-
-def test_the_same_run_creates_its_templates_when_the_library_is_free(tmp_path, llm_reset):
-    llm_reset.configure(mock=True)
-    with fresh_j2(tmp_path) as j2:
-        run, templates = run_brew_lab(j2, tmp_path)
-        assert run.outcome.startswith("Done"), run.outcome
-    assert "created" in {d["action"] for d in templates["decisions"]}
-    assert json.loads((tmp_path / "library" / "index.json").read_text())["templates"]
+# D785: test_the_same_run_creates_its_templates_when_the_library_is_free retired: no run makes a template (the generator went)

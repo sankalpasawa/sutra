@@ -1,16 +1,8 @@
-"""board/1: a shared message board so a blocked agent (A) can ask the one that knows (B). B answers by updating a
-shared artifact or by saying what it recorded, A reads the answer and continues, and later agents reuse the same
-entry instead of asking again (docs/j2-handoff.md).
-
-Askers are the five functions (Identity, Adaptation, Priority, Coordination, Audit) and the workflow builders;
-targets are a workflow (including a done one from an earlier cycle) or another function. asked_by_role says which
-kind asked, answered_from where the answer came from.
-
-Behind J2_BOARD=1 (default off): write and log_event are no-ops unless the flag is set, so the plain flow never
-creates board.json or board.jsonl and plain_unchanged is unaffected. Everything else here is pure, no disk access.
+"""board/1: the questions a builder asks the one that knows (P243, D748), and their answers. The target is a workflow
+(including a done one from an earlier cycle) or a function; asked_by_role says which kind asked, answered_from where the
+answer came from (docs/j2-handoff.md). D785: the J2_BOARD switch (the five functions asking too, board.json and
+board.jsonl) went; nothing here touches the disk.
 """
-import json
-import os
 import re
 
 SCHEMA = "board/1"
@@ -23,10 +15,6 @@ STOPWORDS = frozenset(
     "had has have her his how i if in into is it its me my no not of on one or our out over should so some that the "
     "their them then there these they this those to too us was we were what when where which who whom why will with "
     "would you your yours".split())
-
-
-def enabled():
-    return os.environ.get("J2_BOARD") == "1"
 
 
 def new_board():
@@ -49,19 +37,4 @@ def content_words(text):
     return [w for w in re.findall(r"[a-z0-9]+", str(text or "").lower()) if len(w) > 1 and w not in STOPWORDS]
 
 
-def write(run_dir, board):
-    """board.json in the run folder. No-op unless J2_BOARD=1."""
-    if not enabled():
-        return
-    os.makedirs(run_dir, exist_ok=True)
-    with open(os.path.join(run_dir, "board.json"), "w", encoding="utf-8") as f:
-        json.dump(board, f, indent=2, ensure_ascii=False)
-
-
-def log_event(run_dir, event):
-    """Appends one JSON line to board.jsonl. No-op unless J2_BOARD=1."""
-    if not enabled():
-        return
-    os.makedirs(run_dir, exist_ok=True)
-    with open(os.path.join(run_dir, "board.jsonl"), "a", encoding="utf-8") as f:
-        f.write(json.dumps(event, ensure_ascii=False) + "\n")
+# D785: write() and log_event() (board.json, board.jsonl) went with the J2_BOARD switch: a run keeps its board in memory only

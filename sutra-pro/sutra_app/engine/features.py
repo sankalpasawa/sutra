@@ -1,7 +1,7 @@
 """Nothing of J2 is lost: engine design section 8 as data (ENG-02).
 
-`FEATURES` lists the eight steps of J2's loop (J2.a .. J2.h), the seventeen chips of the diagram (fifteen, and J2 sync 6's "Run templates and
-auto-reuse" and "Content door") and one row of extras. For each:
+`FEATURES` lists the eight steps of J2's loop (J2.a .. J2.h), the chips of the diagram (D591 took "Content door" and the document chain,
+D785 the default-off "Run templates and auto-reuse", "Charter change" and "Artifact schemas") and one row of extras. For each:
 
     files     paths relative to `sutra_app/engine/`; a name ending in `/` is a folder (package data)
     symbols   (file, name) pairs: a def, class or constant that file defines (J2's names; its line numbers move)
@@ -51,33 +51,25 @@ FEATURES: tuple[Feature, ...] = (
             _s("j2.py", "_identity_audit", "workable", "_identity_limit")),
 
     Feature("builders", "chip", "Workflow builder agents", ("j2.py", "templates/agent/builder.md"),
-            _s("j2.py", "_turn_workflow_agent", "_route_template", "_builder_for"),
-            ("template_library",)),
+            _s("j2.py", "_turn_workflow_agent", "_builder_for")),
     Feature("validator", "chip", "Code validator", ("j2.py", "j2_rules.py", "j2_artifact_models.py"),
-            _s("j2.py", "check_problems", "expected_problems", "run_check") + _s("j2_rules.py", "run_rules"),
-            ("artifact_schema",)),
+            _s("j2.py", "check_problems", "expected_problems", "run_check") + _s("j2_rules.py", "run_rules")),
     Feature("judge", "chip", "Confidence judge",
             ("j2_realization.py", "j2_change.py", "agents/j2/confidence-judge.md", "agents/j2/stages.json"),
-            _s("j2_realization.py", "judge_system", "plan_goal", "Session"), ("realization", "change")),
+            _s("j2_realization.py", "judge_system", "plan_goal", "Session"), ("realization",)),
     Feature("budget", "chip", "Budget and rate card", ("j2.py", "agents/j2/rates.json"),
             _s("j2.py", "BUDGET", "BUDGET_CAP", "load_rates", "price", "granted"), ("rates", "budget")),
     Feature("memory", "chip", "Memory", ("j2.py",),
             _s("j2.py", "load_lessons", "save_playbook", "_learn", "_save_playbook"), ("memory",)),
-    Feature("board", "chip", "Message board", ("j2_board.py", "j2.py"), _s("j2.py", "_ask_board"), ("board",)),
+    Feature("board", "chip", "Message board", ("j2_board.py", "j2.py"), _s("j2.py", "_ask_board")),
     Feature("site", "chip", "Site build and checks", ("j2.py", "j2_check.py"),
             _s("j2.py", "PageScan") + _s("j2_check.py", "check"), ("chrome", "tap_min")),
     Feature("sends", "chip", "Sends and deeds", ("j2_send.py", "j2.py"), _s("j2.py", "_deed_stage", "_milestone"),
             ("send_mode", "send_cap", "milestone_emails")),
     Feature("views", "chip", "Run views", ("j2_map.py", "j2_schema.py", "j2.py"),
             _s("j2_map.py", "build") + _s("j2_schema.py", "run_views") + _s("j2.py", "lanes", "snapshot", "saved_snapshot")),
-    Feature("library", "chip", "Template library", ("j2_template_lib.py", "templates/", "seed/library/"),
-            _s("j2_template_lib.py", "route", "store", "library_view"), ("template_library",)),
-    Feature("run_templates", "chip", "Run templates and auto-reuse", ("j2.py", "j2_template_lib.py"),
-            _s("j2.py", "set_run_template", "_auto_reuse_pick", "run_templates_on"), ("run_templates", "auto_reuse")),
-    Feature("change", "chip", "Charter change", ("j2_change.py", "j2.py"),
-            _s("j2.py", "_turn_change", "_change_relay"), ("change",)),
-    Feature("schemas", "chip", "Artifact schemas",
-            ("j2_artifact_models.py", "j2_rules.py", "j2_artifacts.py", "j2_types.py"), (), ("artifact_schema",)),
+    Feature("library", "chip", "Template library (read only, D785)", ("j2_template_lib.py", "templates/"),
+            _s("j2_template_lib.py", "store", "library_view")),
     Feature("story", "chip", "Story and agent views", ("j2_story.py", "j2_agent.py"),
             _s("j2_story.py", "build") + _s("j2_agent.py", "view")),
     Feature("plan", "chip", "Plan and priorities", ("j2_map.py", "j2.py"),
@@ -86,7 +78,7 @@ FEATURES: tuple[Feature, ...] = (
     Feature("extras", "extra",
             "Also: run report and reviewer, owner override, test switches, docx export, redaction, saved runs", ("j2.py",),
             _s("j2.py", "_make_report", "_review", "_override", "export_docx", "list_runs"),
-            ("force_audit_fail", "force_audit_note", "force_question", "reviewer", "reviewer_wait"), _s("api/reply.py", "redact")),
+            ("force_audit_fail", "force_audit_note", "reviewer", "reviewer_wait"), _s("api/reply.py", "redact")),
 )
 
 

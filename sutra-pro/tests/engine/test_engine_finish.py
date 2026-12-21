@@ -1,10 +1,8 @@
-"""The steps at the end of a run (J2 sync 4, lane D2, D142 and D143): the guarded runner, the `agent_views` step, the `catalog` step and the
-one call in `Host._conclude` that runs them.
+"""The steps at the end of a run (J2 sync 4, lane D2, D143): the guarded runner, the `agent_views` step and the one call in
+`Host._conclude` that runs them (D785: the `catalog` step went with the template library).
 
-The runner is proved with steps made here and a stand-in host. The two real steps are proved on this tree's own mock runs: a Brew Lab run
-in the host (J2's mock mode, Chrome faked) writes the run folder, and the steps read it. A mock run is left out of the catalog by design, so
-the catalog step is also called on the host of a finished mock run with its `mock` flag turned off, and one run with the template library on
-is carried through the host with the flag turned off after J2 was configured (only the finish steps read it).
+The runner is proved with steps made here and a stand-in host. The real step is proved on this tree's own mock runs: a Brew Lab run
+in the host (J2's mock mode, Chrome faked) writes the run folder, and the steps read it.
 """
 import json
 import os
@@ -20,7 +18,6 @@ from test_engine_host import (  # noqa: F401  (j2 is a fixture)
     BREW_LAB, QUIET, VAGUE, RaisingPort, Running, append_inbox, events, j2, jsonl, make_port_of, trace, wait_until,
 )
 
-from sutra_app import oslayer
 from sutra_app.engine.host import finish, loop
 from sutra_app.engine.port import NoModelAvailable
 
@@ -77,8 +74,8 @@ def test_a_run_that_did_not_end_well_gets_no_step_and_no_trace_line(status):
     assert log == [] and host.lines == []
 
 
-def test_the_default_steps_are_agent_views_then_catalog_and_the_good_endings_are_the_two_that_finished_the_work():
-    assert [name for name, _ in finish.STEPS] == ["agent_views", "export", "catalog"] and [name for name, _ in finish.NODE_STEPS] == ["handoff"]
+def test_the_default_steps_are_agent_views_then_export_and_the_good_endings_are_the_two_that_finished_the_work():
+    assert [name for name, _ in finish.STEPS] == ["agent_views", "export"] and [name for name, _ in finish.NODE_STEPS] == ["handoff"]      # D785: the catalog step went
     assert finish.ENDED_WELL == ("done", "done_with_open_items") and finish.STEP_SECONDS == 10.0 and finish.TRACE_TYPE == "finish.step"
 
 
@@ -111,10 +108,10 @@ def test_a_keyboard_interrupt_is_not_swallowed():
 
 def test_a_step_that_does_not_apply_is_a_skip_with_its_reason_and_not_a_failure():
     def not_here(host):
-        raise finish.Skip("the template library is off for this run")
+        raise finish.Skip("the run is not a node of a project")
     host = StandInHost()
-    rows = finish.run_steps(host, "done", (("catalog", not_here),), clock=Clock(0))
-    assert rows == [{"step": "catalog", "result": "skipped", "why": "the template library is off for this run", "seconds": 0}]
+    rows = finish.run_steps(host, "done", (("handoff", not_here),), clock=Clock(0))
+    assert rows == [{"step": "handoff", "result": "skipped", "why": "the run is not a node of a project", "seconds": 0}]
     assert host.lines == [("finish.step", rows[0])]
 
 
@@ -299,10 +296,9 @@ def test_a_finished_mock_run_has_its_agent_readable_json_before_run_ended_and_th
     assert {"agent/goal.json", "agent/workflows.json", "agent/receipts.json", "agent/conditions.json", "agent/audits/A-1.json"} <= agent_files, \
         "the files were there when run.ended was written"
     # D780: a website's sections got their JSON too (site/sections/); the run builds a folder now, which has no sections
-    assert [line["step"] for line in seen["trace"]] == ["agent_views", "export", "catalog"], "every line was written before run.ended too"     # export: D428
-    views, saved, library = seen["trace"]
+    assert [line["step"] for line in seen["trace"]] == ["agent_views", "export"], "every line was written before run.ended too"     # export: D428
+    views, saved = seen["trace"]      # D785: no catalog step
     assert views["result"] == "ok" and views["valid"] >= len(agent_files) and views["files"] == views["valid"] + len(views["invalid"])
-    assert library["result"] == "skipped" and library["why"] == "the template library is off for this run", "the library is off by default (D18)"
     assert saved["result"] == "skipped" and saved["why"] == "no project folder", "a team with no folder of its own gets no export (D428)"
 
 
@@ -357,160 +353,34 @@ def library_run(make_run_dir):
     return brew(make_run_dir, J2_TEMPLATE_LIBRARY="1", J2_ARTIFACT_SCHEMA="1")
 
 
-def finished(run_dir, *, mock=True, template_library=None):
-    """The host of a finished mock run, with the mock flag or the library setting changed the way another run would have them."""
-    running = Running(run_dir, "--mock")
-    assert running.wait() == 0
-    host = running.host
-    host.mock = mock
-    if template_library is not None:
-        host.settings = host.settings.model_copy(update={"template_library": template_library})
-    return host
+# D785: test_the_catalog_step_does_nothing_while_the_template_library_is_off retired: the catalog step went with the template library (D785)
 
 
-def catalog_row(host):
-    return finish.run_steps(host, "done", (("catalog", finish.catalog),))[0]
+# D785: test_the_catalog_step_runs_when_reuse_turns_the_library_on_by_implication retired: the catalog step went with the template library (D785)
 
 
-def hold_the_library_lock(host):
-    fd = os.open(host.paths.library_dir / ".lock", os.O_RDWR | oslayer.O_BINARY | os.O_CREAT, 0o600)
-    assert oslayer.try_lock(fd)
-    return fd
+# D785: test_the_catalog_step_leaves_a_mock_run_out retired: the catalog step went with the template library (D785)
 
 
-def release(fd):
-    oslayer.unlock(fd)
-    os.close(fd)
-
-
-def assert_the_library_lock_is_free(host):
-    fd = os.open(host.paths.library_dir / ".lock", os.O_RDWR | oslayer.O_BINARY)
-    try:
-        assert oslayer.try_lock(fd), "the library lock is free"
-        oslayer.unlock(fd)
-    finally:
-        os.close(fd)
-
-
-def test_the_catalog_step_does_nothing_while_the_template_library_is_off(j2, make_run_dir):
-    host = finished(brew(make_run_dir), mock=False)
-    assert host.settings.template_library is False
-    row = catalog_row(host)
-    assert row["result"] == "skipped" and row["why"] == "the template library is off for this run"
-
-
-@pytest.mark.parametrize("flag", ["auto_reuse"])
-def test_the_catalog_step_runs_when_reuse_turns_the_library_on_by_implication(j2, make_run_dir, flag):
-    """D178: J2 turns the template library on itself for `auto_reuse`, so the step reads `effective()`, not the stored flag."""
-    host = finished(brew(make_run_dir), mock=False)
-    host.settings = host.settings.model_copy(update={flag: True})
-    assert host.settings.template_library is False and host.settings.effective().template_library is True
-    row = catalog_row(host)
-    assert row["result"] == "skipped" and row["why"] == "the run stored no templates", "past the library check: it looked for the run's templates"
-
-
-def test_the_catalog_step_leaves_a_mock_run_out(j2, make_run_dir):
-    host = finished(library_run(make_run_dir))
-    assert host.mock is True and host.settings.template_library is True
-    index_before = (host.paths.library_dir / "index.json").read_bytes()
-    row = catalog_row(host)
-    assert row["result"] == "skipped" and row["why"] == "a mock run teaches the library nothing"
-    assert (host.paths.library_dir / "index.json").read_bytes() == index_before
-
-
-def test_the_catalog_step_needs_a_run_that_stored_templates_and_then_neither_locks_nor_rewrites_the_library(j2, make_run_dir, monkeypatch):
-    from sutra_app.engine import j2_template_lib as library
-    host = finished(brew(make_run_dir), mock=False, template_library=True)
-    assert not (host.paths.run_dir / "templates.json").exists()
-    monkeypatch.setattr(library, "_library_lock", lambda: pytest.fail("the lock is taken for a run with nothing to collect"))
-    index_before = (host.paths.library_dir / "index.json").read_bytes()
-    row = catalog_row(host)
-    assert row["result"] == "skipped" and row["why"] == "the run stored no templates"
-    assert (host.paths.library_dir / "index.json").read_bytes() == index_before
+# D785: test_the_catalog_step_needs_a_run_that_stored_templates_and_then_neither_locks_nor_rewrites_the_library retired: the catalog step went with the template library (D785)
 
 
 # D780: test_the_catalog_step_collects_this_run_under_the_library_lock_and_the_catalog_gains_its_row_and_provenance retired: no run of the app stores a specialised template now (a folder has no sections; the project output turns the library off, capabilities FORCE)
 
 
-def test_a_second_pass_over_the_same_run_changes_nothing(j2, make_run_dir):
-    from sutra_app.engine import j2_template_lib as library
-    host = finished(library_run(make_run_dir), mock=False)
-    first = catalog_row(host)
-    index = library.index()
-    again = catalog_row(host)
-    assert first["result"] == again["result"] == "ok" and (again["added"], again["renumbered"]) == (0, 0)
-    assert library.index() == index
+# D785: test_a_second_pass_over_the_same_run_changes_nothing retired: the catalog step went with the template library (D785)
 
 
-def test_a_library_that_stays_locked_skips_the_step_with_the_busy_message_and_changes_nothing(j2, make_run_dir, monkeypatch):
-    from sutra_app.engine import j2_template_lib as library
-    host = finished(library_run(make_run_dir), mock=False)
-    index_before = (host.paths.library_dir / "index.json").read_bytes()
-    monkeypatch.setattr(library, "LOCK_WAIT_S", 0.3)
-    fd = hold_the_library_lock(host)                                     # another run holds the library lock
-    try:
-        row = catalog_row(host)
-    finally:
-        release(fd)
-    assert row["result"] == "skipped" and "locked by another run" in row["why"] and "waited 0.3 s" in row["why"]
-    assert (host.paths.library_dir / "index.json").read_bytes() == index_before, "a skipped step writes nothing"
-    assert catalog_row(host)["result"] == "ok", "the next try, with the lock free, collects"
+# D785: test_a_library_that_stays_locked_skips_the_step_with_the_busy_message_and_changes_nothing retired: the catalog step went with the template library (D785)
 
 
-def test_a_lock_that_is_freed_in_time_lets_the_step_wait_and_finish(j2, make_run_dir, monkeypatch):
-    from sutra_app.engine import j2_template_lib as library
-    host = finished(library_run(make_run_dir), mock=False)
-    monkeypatch.setattr(library, "LOCK_WAIT_S", 10.0)
-    fd = hold_the_library_lock(host)
-    rows = []
-    worker = threading.Thread(target=lambda: rows.append(catalog_row(host)), daemon=True)
-    worker.start()
-    time.sleep(0.4)
-    assert worker.is_alive() and rows == [], "the step waits for the other writer"
-    release(fd)
-    worker.join(10)
-    assert rows[0]["result"] == "ok" and rows[0]["seconds"] >= 0.3
+# D785: test_a_lock_that_is_freed_in_time_lets_the_step_wait_and_finish retired: the catalog step went with the template library (D785)
 
 
-def test_a_failure_inside_collect_is_a_traced_failure_and_the_lock_is_released(j2, make_run_dir, monkeypatch):
-    from sutra_app.engine import j2_template_lib as library
-    host = finished(library_run(make_run_dir), mock=False)
-
-    def broken(runs_dir, runs=None):
-        raise ValueError("the index is not JSON")
-    monkeypatch.setattr(library, "collect", broken)
-    row = catalog_row(host)
-    assert row["result"] == "failed" and row["error"] == "ValueError: the index is not JSON"
-    assert_the_library_lock_is_free(host)
+# D785: test_a_failure_inside_collect_is_a_traced_failure_and_the_lock_is_released retired: the catalog step went with the template library (D785)
 
 
-def test_a_run_of_the_app_with_the_library_on_reaches_the_catalog_through_the_host_before_run_ended(j2, make_run_dir, monkeypatch):
-    """Not a mock run (the flag is turned off once J2 and the port are configured in mock mode; only the finish steps read it): the run's
-    row is in the catalog's index when `run.ended` is written, after the agent-readable files."""
-    run_dir = library_run(make_run_dir)
-    original = loop.Host._make_run
-
-    def make_run(self):
-        original(self)
-        self.mock = False
-
-    monkeypatch.setattr(loop.Host, "_make_run", make_run)
-    seen = {}
-    original_ended = loop.Host._emit_ended
-
-    def ended(self, status, outcome, code):
-        if "index" not in seen:
-            seen["index"] = json.loads((self.paths.library_dir / "index.json").read_text(encoding="utf-8"))
-            seen["trace"] = finish_lines(run_dir)
-            seen["agent"] = (run_dir / "agent" / "goal.json").is_file()
-        return original_ended(self, status, outcome, code)
-
-    monkeypatch.setattr(loop.Host, "_emit_ended", ended)
-    assert Running(run_dir, "--mock").wait() == 0
-    assert [line["step"] for line in seen["trace"]] == ["agent_views", "export", "catalog"]
-    assert seen["trace"][2]["result"] == "ok" and seen["trace"][2]["not_recorded"] == 0          # the catalog, after export (D428)
-    assert run_dir.name in seen["index"]["runs"] and seen["agent"] is True
-    assert events(run_dir)[-1]["t"] == "run.ended"
+# D785: test_a_run_of_the_app_with_the_library_on_reaches_the_catalog_through_the_host_before_run_ended retired: the catalog step went with the template library (D785)
 
 
 def test_the_statuses_that_get_the_steps_are_the_two_finished_ones_of_the_event_vocabulary():

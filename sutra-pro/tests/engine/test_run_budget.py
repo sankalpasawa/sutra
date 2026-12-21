@@ -600,42 +600,10 @@ def test_a_cap_leaves_only_stop(tmp_path, monkeypatch, mock_mode):
         assert run.usd_limit == limit and run.paused["handoff"].get("budget_stop")
 
 
-def test_a_run_stopped_while_its_stages_are_planned_plans_again_after_a_raise(tmp_path, monkeypatch, mock_mode):
-    with fresh_j2(tmp_path / "env", J2_USD_BUDGET="10000") as j2:
-        plan, tries = j2.J2Run._plan_stages, []
-
-        def refused_once(self):
-            tries.append(1)
-            if len(tries) == 1:
-                raise BudgetReached(1.0, 1.0, 0.1)
-            return plan(self)
-        monkeypatch.setattr(j2.J2Run, "_plan_stages", refused_once)
-        run = start(j2, tmp_path)
-        assert run.paused["handoff"].get("budget_stop") and run.goal is None
-        say(run, "Option 1")
-        assert run.outcome.startswith("Done") and run.request == BREW_LAB, run.outcome
+# D785: test_a_run_stopped_while_its_stages_are_planned_plans_again_after_a_raise retired: no stages are planned before the charter since D785 (_plan_stages planned only a run template's stages), so no budget stop can come from there
 
 
-def test_a_stop_while_an_answer_plans_the_stages_plans_them_again_after_a_raise(tmp_path, monkeypatch, mock_mode):
-    """The answer to a J2.a question plans the stages first: refused there, the run stops like anywhere else, and the answer is kept."""
-    with fresh_j2(tmp_path / "env", J2_USD_BUDGET="10000") as j2:
-        plan, tries = j2.J2Run._plan_stages, []
-
-        def refused_once(self):
-            tries.append(1)
-            if len(tries) == 1:
-                raise BudgetReached(1.0, 1.0, 0.1)
-            return plan(self)
-        monkeypatch.setattr(j2.J2Run, "_plan_stages", refused_once)
-        run = j2.J2Run(run_dir=tmp_path / "runs" / "j2-20261130-100002-7f3a")
-        run.request, run.cycle_limit = BREW_LAB, 6         # what its first message set
-        run.post("user", BREW_LAB)
-        run.paused = {"kind": "info", "questions": [{"question": "What is it called?", "options": []}], "to": "identity", "handoff": {"kind": "intake"}, "msg": 1}
-        say(run, "Brew Lab")
-        assert run.paused and run.paused["handoff"].get("budget_stop"), run.outcome
-        assert run.paused["handoff"]["handoff"]["answer"] == "Brew Lab" and len(rows_of(run, "budget_stop")) == 1
-        say(run, "Option 1")
-        assert run.outcome.startswith("Done") and len(tries) > 1, run.outcome
+# D785: test_a_stop_while_an_answer_plans_the_stages_plans_them_again_after_a_raise retired: no stages are planned before the charter since D785 (_plan_stages planned only a run template's stages), so no budget stop can come from there
 
 
 def test_a_raise_does_not_begin_the_stopped_cycle_twice(tmp_path, monkeypatch, mock_mode):

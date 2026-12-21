@@ -18,27 +18,31 @@ from sutra_app.orchestrator.models import TaskSettings
 from .test_contract_world import World, clock, db, events, ids, settings, tenv, world  # noqa: F401  (fixtures used by name)
 
 PATH = "/api/engine/settings"
-GOOD = {"J2_OUTPUT": "lld", "J2_BUDGET": "55", "J2_BUDGET_CAP": "99", "J2_FIXES": "1", "J2_MEMORY": "0", "J2_SLIM": "0", "J2_RATES": "0",
+GOOD = {"J2_OUTPUT": "lld", "J2_BUDGET": "55", "J2_BUDGET_CAP": "99", "J2_MEMORY": "0", "J2_SLIM": "0", "J2_RATES": "0",
         "J2_DECIDE_FOR_ME": "1"}
 FIELD_OF = {env: name for name, env in ENV_NAMES.items()}
 
 
 # ---- the task keys: orchestrator (writer) against engine (reader) -----------------------------------------------------------------
 
-def test_the_eleven_keys_are_the_same_list_on_both_sides():
+def test_the_eight_keys_are_the_same_list_on_both_sides():
     assert tuple(TaskSettings.model_fields) == TASK_SETTING_KEYS
-    assert len(TASK_SETTING_KEYS) == 11
-    assert [FIELD_OF[key] for key in TASK_SETTING_KEYS[:8]] == ["output", "budget", "budget_cap", "fixes", "memory", "slim", "rates", "decide_for_me"]
-    assert TASK_SETTING_KEYS[8:10] == ("J2_RUN_TEMPLATE", "J2_RUN_TEMPLATE_WORKFLOWS") and not {*TASK_SETTING_KEYS[8:10]} & set(FIELD_OF), \
-        "these two are task-only (D182): no engine setting"
-    assert TASK_SETTING_KEYS[10] == "J2_USD_BUDGET" and FIELD_OF["J2_USD_BUDGET"] == "usd_budget"      # D422: a request's dollar budget
+    assert len(TASK_SETTING_KEYS) == 8      # D785: J2_FIXES and the two run template keys went
+    assert [FIELD_OF[key] for key in TASK_SETTING_KEYS] == ["output", "budget", "budget_cap", "memory", "slim", "rates", "decide_for_me", "usd_budget"]      # D422: a request's dollar budget
+
+
+def test_a_task_stored_with_a_key_that_went_still_reads_on_both_sides():
+    """D785: a task row written before J2_FIXES and the run template keys went is read without them, by the writer and by the engine."""
+    old = {**GOOD, "J2_FIXES": "1", "J2_RUN_TEMPLATE": "thread-boutique-website", "J2_RUN_TEMPLATE_WORKFLOWS": "all"}
+    assert TaskSettings.model_validate(old).model_dump() == GOOD
+    assert EngineSettings.layered({}, None, None, old) == EngineSettings.layered({}, None, None, GOOD)
 
 
 def test_what_the_orchestrator_accepts_the_engine_reads_as_the_same_values():
     task = TaskSettings.model_validate(GOOD).model_dump()
     assert task == GOOD
     effective = EngineSettings.layered({}, None, None, task)
-    assert (effective.output, effective.budget, effective.budget_cap, effective.fixes) == ("lld", 55, 99, 1)
+    assert (effective.output, effective.budget, effective.budget_cap) == ("lld", 55, 99)
     assert (effective.memory, effective.slim, effective.rates, effective.decide_for_me) == (False, False, False, True)
 
 
@@ -46,7 +50,7 @@ def test_what_the_orchestrator_accepts_the_engine_reads_as_the_same_values():
     ("J2_BUDGET", "1", True), ("J2_BUDGET", "100000", True), ("J2_BUDGET", "0", False), ("J2_BUDGET", "100001", False),
     ("J2_BUDGET", "12.5", False), ("J2_BUDGET", "-3", False), ("J2_BUDGET_CAP", "1", True), ("J2_BUDGET_CAP", "100000", True),
     ("J2_BUDGET_CAP", "0", False), ("J2_BUDGET_CAP", "100001", False), ("J2_OUTPUT", "prd", True), ("J2_OUTPUT", "business_report", True), ("J2_OUTPUT", "9deck", False), ("J2_OUTPUT", "a", False),
-    ("J2_FIXES", "1", True), ("J2_FIXES", "2", False), ("J2_RATES", "0", True), ("J2_RATES", "2", False)])
+    ("J2_MEMORY", "1", True), ("J2_MEMORY", "2", False), ("J2_RATES", "0", True), ("J2_RATES", "2", False)])
 def test_both_sides_draw_the_line_at_the_same_value(key, value, ok):
     def writer() -> bool:
         try:

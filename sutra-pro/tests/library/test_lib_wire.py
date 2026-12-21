@@ -31,17 +31,14 @@ HARNESS = textwrap.dedent(r'''
     rec = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(rec)
     base = out / "work"
-    shutil.copytree(repo / "sutra_app" / "engine" / "seed" / "library", base / "library")
+    shutil.copytree(repo / "tests" / "engine" / "fixtures" / "library_d785", base / "library")      # D785: a cut of the seed library, which went
     for name in list(os.environ):
         if name.startswith(("J2_", "STUDIO_")):
             del os.environ[name]
     env = {**rec.SCENARIO_ENV, "J2_RUNS_DIR": base / "runs", "J2_MEMORY_FILE": base / "memory" / "lessons.jsonl",
            "J2_PLAYBOOK_FILE": base / "memory" / "playbooks.jsonl", "J2_LIBRARY_DIR": base / "library"}
-    if scenario == "board":
-        env["J2_FORCE_QUESTION"] = "identity,adaptation,priority,coordination,audit,W-2,W-3,W-4,W-5,hours,menu"
     if scenario == "late":      # realization on and a forced audit failure: the fix Priority is shown goes through the late judge (sync 4)
         env.update(J2_REALIZATION="1", J2_FORCE_AUDIT_FAIL="1")
-        del env["J2_FORCE_QUESTION"]
     for key, value in env.items():
         os.environ[key] = str(value)
     from sutra_app.engine import llm
@@ -114,7 +111,7 @@ def run_scenario(scenario: str, folder: Path) -> Path:
 @pytest.fixture(scope="module")
 def runs(tmp_path_factory) -> dict[str, Path]:
     base = tmp_path_factory.mktemp("wire")
-    return {name: run_scenario(name, base / name) for name in ("site", "doc", "board", "plan", "late", "plan_docs", "plan_types")}
+    return {name: run_scenario(name, base / name) for name in ("site", "doc", "plan", "late", "plan_docs", "plan_types")}      # D785: no "board" scenario (the J2_BOARD switch went)
 
 
 def load(folder: Path, name: str):
@@ -150,7 +147,7 @@ def says(errors, *words) -> bool:
 
 
 # ---- real J2 output ------------------------------------------------------------------------------------------------------
-@pytest.mark.parametrize("scenario", ["site", "doc", "board"])
+@pytest.mark.parametrize("scenario", ["site", "doc"])
 def test_the_map_j2_wrote_and_served_is_accepted_and_comes_back_unchanged(runs, scenario):
     folder = runs[scenario]
     for name in ("map.json", "map.live.json", "map.saved.json"):
@@ -165,7 +162,7 @@ def test_a_site_run_map_has_the_function_row_the_teams_and_the_constellations(ru
     assert any(e.kind == "speaks_to" and e.source.file == "chat.jsonl" for e in doc.edges)
 
 
-@pytest.mark.parametrize("scenario", ["site", "doc", "board"])
+@pytest.mark.parametrize("scenario", ["site", "doc"])
 def test_the_artifacts_the_run_listed_and_the_tree_it_served_are_accepted(runs, scenario):
     folder = runs[scenario]
     rows = passes("artifacts", load(folder, "artifacts.json")).rows
@@ -182,7 +179,7 @@ def test_the_tree_keeps_nested_children_to_any_depth(runs):
     assert sections.count == len(sections.children) > 0 and sections.children[0].code.section
 
 
-@pytest.mark.parametrize("scenario", ["site", "doc", "board"])
+@pytest.mark.parametrize("scenario", ["site", "doc"])
 def test_the_summary_j2_wrote_is_accepted_and_carries_the_budget(runs, scenario):
     summary = passes("run_summary", load(runs[scenario], "summary.json"))
     assert summary.budget.start <= summary.budget.granted and summary.budget.used >= 0
@@ -198,7 +195,7 @@ def test_the_summary_of_a_run_made_before_d472_has_the_export_and_the_design_doc
     assert summary.design_documents is not None and summary.design_documents.requested == ["prd", "hld", "lld"]
 
 
-@pytest.mark.parametrize("scenario", ["site", "doc", "board"])
+@pytest.mark.parametrize("scenario", ["site", "doc"])
 def test_every_agent_card_j2_served_is_accepted_even_for_an_agent_it_never_heard_of(runs, scenario):
     folder = runs[scenario]
     for who in ("identity", "adaptation", "priority", "coordination", "audit", "W-1"):
@@ -208,13 +205,7 @@ def test_every_agent_card_j2_served_is_accepted_even_for_an_agent_it_never_heard
     assert not stranger.found and stranger.thinking == [] and stranger.summary.calls == 0
 
 
-def test_the_board_a_run_with_questions_wrote_and_its_story_are_accepted(runs):
-    folder = runs["board"]
-    board = passes("board", load(folder, "board.json"))
-    assert board.entries and all(e.status == "answered" for e in board.entries)
-    story = passes("story", load(folder, "story.saved.json"))
-    assert story.has_board and story.numbers.questions == len(board.entries)
-    assert [e.id for e in story.entries] == [e.id for e in board.entries]
+# D785: test_the_board_a_run_with_questions_wrote_and_its_story_are_accepted retired: no run writes board.json since the J2_BOARD switch went (D785); the board/1 model is checked on hand-built documents below
 
 
 def test_a_run_without_a_board_has_an_empty_one_and_a_story_that_says_so(runs):

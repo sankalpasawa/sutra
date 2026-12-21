@@ -50,7 +50,7 @@ OWNER_GROUPS = {"about-you": "About you", "work": "Your work", "preferences": "H
 
 PACKAGE = Path(__file__).resolve().parents[2]                 # .../sutra_app
 GENERIC_DIR = PACKAGE / "engine" / "templates"
-SEED_INDEX = PACKAGE / "engine" / "seed" / "library" / "index.json"      # the shipped seed library's index: what a data-dir version is compared with to tell a built-in example from agent work
+SEED_INDEX = PACKAGE / "orchestrator" / "vault" / "former_seed.json"      # D785: the versions of the seed library the app shipped until D785 (the seed went): what a data-dir version is compared with to tell a built-in example from agent work
 RESERVED_LIBRARY = frozenset({"artifacts", "run-templates", "skills", "index.json"})   # folders of the library that are not `<artifact>/<section>/<slug>/v<N>`
 _AGENT_NAME = re.compile(r"^[A-Za-z0-9._-]{1,40}$")
 _VERSION_DIR = re.compile(r"^v(\d{1,6})$")

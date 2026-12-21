@@ -2,7 +2,6 @@
  "brief_sha": "6a12d07689eb",
  "budget": null,
  "env": {
-  "J2_FIXES": "0",
   "J2_MEMORY": "0",
   "J2_REALIZATION": "0",
   "STUDIO_MOCK": "1"

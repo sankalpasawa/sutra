@@ -5,6 +5,7 @@ import json
 import os
 import shutil
 import time
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -22,10 +23,11 @@ from sutra_app.orchestrator.vault.service import VaultService
 RUN = "j2-20261201-100000-1"
 SHA_A, SHA_B = "a" * 64, "b" * 64
 GENERICS = sorted(p.parent.name for p in sources.GENERIC_DIR.glob("*/generic.json"))
-REAL_SEED = sources.SEED_INDEX.parent
+REAL_SEED = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "library_d785"      # D785: a cut of the seed library the app shipped (it went); every version of it is in sources.SEED_INDEX
 # D591 deleted the document chain (PRD, HLD, LLD, business report, agent PRD, HLD and LLD) from the engine: it ships a generic template for two types now, `design` and `website`
 # (it shipped nine). The tests below that counted nine, or "at least five", count these two; `website` is the example family of the made-up template versions.
 TWO_GENERICS = ["design", "website"]
+STARTERS = sum(1 for t in json.loads((REAL_SEED / "index.json").read_text())["templates"] for v in t["versions"] if not v.get("mock"))      # the built-in examples of the cut
 
 
 def seed_index(path, rows):
@@ -71,7 +73,7 @@ def origins(client, **query):
 
 
 def install_seed(data):
-    """The library folder of an install: the shipped seed copied whole (the app seeds a new data folder itself; this makes it the same on every run)."""
+    """The library folder of an install that copied the seed before D785 (a cut of it: its website templates and their run template)."""
     shutil.rmtree(data / "library", ignore_errors=True)
     shutil.copytree(REAL_SEED, data / "library")
 
@@ -148,7 +150,7 @@ def test_the_shipped_seed_library_is_built_in_examples_and_mock_demos_and_nothin
 def test_pages_are_slices_of_the_one_ordered_list_with_no_repeat_and_no_gap(lib, monkeypatch):
     client, data, tmp = lib
     install_seed(data)
-    base = "/api/vault/library?kind=template&origin=base%2Cstarter&q=prd"
+    base = "/api/vault/library?kind=template&origin=base%2Cstarter&q=website"      # D785: the cut of the seed holds website templates only
     full = body(get(client, base + "&offset=0&limit=100"))
     paths = [i["path"] for i in full["items"]]
     assert full["total"] == len(paths) >= 5 and len(set(paths)) == len(paths)
@@ -270,7 +272,7 @@ def test_the_global_graph_draws_only_the_notes_the_tree_the_search_and_the_libra
     page, made = hidden_world(client, data)
     corpus = client.app.state.vault.corpus()
     hidden = {n.id for n in corpus.notes.values() if n.origin in ("mock", "pack", "base", "starter")}
-    assert len(hidden) > 100 and "library/skills/product-build.md" in hidden and any(n.mock for n in corpus.templates), "not vacuous: the seed holds 26 mock demos, built-ins and two packs"
+    assert len(hidden) > 15 and "library/skills/product-build.md" in hidden and any(n.mock for n in corpus.templates), "not vacuous: the cut of the seed holds 9 mock demos (D785), built-ins and two packs"
     graph = body(get(client, "/api/vault/graph?scope=global"))
     drawn = {n["id"] for n in graph["nodes"]}
     assert not drawn & hidden, "no mock demo, no built-in template, no practice pack"
@@ -337,7 +339,7 @@ def test_a_built_in_example_has_no_maker_and_an_agents_template_names_its_run(li
     by_origin: dict[str, list] = {}
     for item in answer["items"]:
         by_origin.setdefault(item["origin"], []).append(item["made_by"])
-    assert len(by_origin["starter"]) == 81 and set(map(repr, by_origin["starter"])) == {"None"}, "81 built-in examples, none with a maker"
+    assert len(by_origin["starter"]) == STARTERS and set(map(repr, by_origin["starter"])) == {"None"}, "the built-in examples, none with a maker"
     assert by_origin["base"] == [None] * len(TWO_GENERICS) and by_origin["agent"] == [{"run": "j2-made", "workflow": "W-3", "date": "2026-11-03 16:11:11"}], "the built-ins are the engine's two generics (nine before D591), none with a maker"
     rule = LIB.classify_version(("prd", "problem", "x", 1), {"made_by": {"run": "r1"}, "sha": "a" * 64}, {("prd", "problem", "x", 1): ("a" * 64, False)})
     assert rule == ("starter", None, False)
@@ -348,8 +350,8 @@ def test_the_body_of_a_built_in_example_names_no_maker_and_an_agents_template_ke
     client, data, _ = lib
     hidden_world(client, data)
     starters = body(get(client, "/api/vault/library?kind=template&origin=starter&limit=100"))["items"]
-    assert len(starters) == 81 and all(i["origin"] == "starter" for i in starters)
-    for item in (starters[0], starters[40], starters[-1]):                                       # a spread of the 81 shipped examples
+    assert len(starters) == STARTERS and all(i["origin"] == "starter" for i in starters)
+    for item in (starters[0], starters[len(starters) // 2], starters[-1]):                       # a spread of the shipped examples
         meta = json.loads((data / item["path"].removesuffix(".md").rsplit("/v", 1)[0] / f"v{item['version']}" / "meta.json").read_text())
         assert meta["made_by"]["run"], "the seed does carry a maker: the note must not repeat it"
         text = body(get(client, f"/api/vault/doc?path={item['path']}"))["content"]

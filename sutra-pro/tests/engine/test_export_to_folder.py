@@ -201,10 +201,10 @@ def test_d718_a_page_ships_its_output_folder_to_the_top_of_the_project_folder(tm
     assert export.export_run(run, folder, "j2-g2", rows).outside == ["game.js"]      # the owner's change is kept
 
 
-def test_export_is_a_finish_step_before_the_catalog():
-    """The catalog may wait 30 s for the library lock, and a step over the limit skips every later one: export must not be one of them."""
+def test_export_is_the_last_finish_step():
+    """A step over the limit skips every later one: export comes after the agent views (D785: the catalog step that came after it went)."""
     names = [name for name, _ in finish.STEPS]
-    assert "export" in names and names.index("export") < names.index("catalog")
+    assert names == ["agent_views", "export"]
 
 
 # ---- a real (mock) run to Done ----------------------------------------------------------------------------------------------------

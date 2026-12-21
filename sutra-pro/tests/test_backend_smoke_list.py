@@ -25,7 +25,7 @@ NAMED = {
 
 # the files that were once RED_FILES (out of CI, so main hid them) and the two added with them: a known failure in one is an xfail that names
 # its ticket, never a file left out of the gate
-ONCE_RED = ("tests/library/test_lib_records.py", "tests/library/test_lib_wire.py", "tests/library/test_lib_reuse_runs.py",
+ONCE_RED = ("tests/library/test_lib_records.py", "tests/library/test_lib_wire.py",      # D785: test_lib_reuse_runs.py went with run templates
             "tests/e2e/test_scenario_followup.py", "tests/live/test_live_app_smoke.py")
 # a ticket key: SUT-<number>, a filed key only (SUT-66: no SUT-TBD-<n> placeholder any more)
 TICKET = re.compile(r'reason\s*=\s*"SUT-\d+:')

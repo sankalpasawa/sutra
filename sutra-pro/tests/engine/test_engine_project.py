@@ -16,7 +16,7 @@ from sutra_app.connectors.workdir import WorkFolder
 from sutra_app.engine.capabilities import project as project_module
 from sutra_app.engine.capabilities.project import (CHECK_TYPES, CONDITIONS_FILE, DATA, PROJECT_BUILDER, PROJECT_INTAKE, PROJECT_RUBRIC, PROJECT_SECTIONS,
                                                    ProjectCapability, mock_project_charter, mock_project_section, project_spec)
-from sutra_app.engine.spec import EffectiveFlags, EngineSettings
+from sutra_app.engine.spec import EngineSettings
 
 from test_engine_host import BREW_LAB, QUIET, Running, chat, events, j2, jsonl, make_port_of, of, trace   # noqa: F401  (fixtures and helpers)
 
@@ -144,8 +144,7 @@ def test_p14_a_single_output_is_never_swapped_for_the_documents_the_brief_names(
         run = j2.J2Run()
         run.set_output(output)
         run.request = "update the PRD in the repo and the HLD"
-        run.intake = []
-        run._plan_stages()
+        run.intake = []      # D785: no _plan_stages (it planned a run template's stages only)
         run._charter_wants({"documents": [{"file": f, "why": "the brief asks"} for f in files]})      # P148 (D625): Identity's
         run.goal = {"statement": run.request, "done_when": ["one", "two", "three"]}
         run._choose_output()
@@ -216,52 +215,30 @@ def test_the_third_section_avoids_the_words_j2s_validator_refused_in_a_done_when
     assert "Verification" not in PROJECT_SECTIONS
 
 
-def test_with_artifact_schema_and_the_template_library_on_a_project_run_still_works_and_both_are_forced_off(j2, make_run_dir, data_dir):
-    (data_dir / "engine.json").write_text(json.dumps({"artifact_schema": True, "template_library": True}))
-    run_dir = make_run_dir(user_text=BRIEF, settings=PROJECT)
-    go(run_dir)
-    settings = json.loads((run_dir / "settings.json").read_text())
-    assert settings["artifact_schema"] is False and settings["template_library"] is False
-    assert trace(run_dir, "output.selected")[0]
-    assert events(run_dir)[-1]["status"] in ("done", "done_with_open_items")
-    assert not list(run_dir.glob("site/*.json")), "no artifact-schema section files: that machinery is off for a project run"
-    assert not (run_dir / "project.json").exists(), "J2 sync 5 treats every document type alike: no artifact-schema data, so no project.json guide"
+# D785: test_with_artifact_schema_and_the_template_library_on_a_project_run_still_works_and_both_are_forced_off retired: artifact_schema and template_library went (D785); test_project_work_runs_with_an_engine_json_that_still_holds_the_retired_reuse_switches covers a stored file that holds them
 
 
-def test_the_whole_reuse_chain_is_forced_off_for_project_work_whatever_the_owner_switched_on(j2, make_run_dir, data_dir):
-    """D178: forcing `template_library` alone would let J2's chain turn it on again through `auto_reuse`."""
+def test_project_work_runs_with_an_engine_json_that_still_holds_the_retired_reuse_switches(j2, make_run_dir, data_dir):
+    """D785: the reuse switches went (the project capability forced them off before, D178); an engine.json that still holds them is read
+    without them, so nothing is forced and the run is as any other project run."""
     chain = {"run_templates": True, "auto_reuse": True, "artifact_schema": True, "template_library": True}
     (data_dir / "engine.json").write_text(json.dumps(chain))
     run_dir = make_run_dir(user_text=BRIEF, settings=PROJECT)
     go(run_dir)
     settings = json.loads((run_dir / "settings.json").read_text())
-    assert {name: settings[name] for name in chain} == {name: False for name in chain}
-    assert EngineSettings(**settings).effective() == EffectiveFlags(False, False, False, False)
+    assert not set(chain) & set(settings) and set(settings) == set(EngineSettings.model_fields)
     selected = trace(run_dir, "output.selected")[0]["data"]
-    assert selected["forced"] == {name: False for name in chain}, "the host says so in its trace line"
+    assert selected["forced"] == {}, "no capability forces a setting now"
     assert events(run_dir)[-1]["status"] in ("done", "done_with_open_items")
     assert not (run_dir / "reuse.json").exists() and not (run_dir / "templates.json").exists()
 
 
-def test_the_project_capability_forces_four_flags_off_for_project_and_none_for_another_output():
+def test_the_project_capability_forces_no_setting_for_any_output():
     from sutra_app.engine.capabilities.project import ProjectCapability
-    assert ProjectCapability().force("project") == {"artifact_schema": False, "template_library": False, "run_templates": False,
-                                                    "auto_reuse": False}
-    assert ProjectCapability().force("website") == {}
-    assert set(ProjectCapability().force("project")) <= set(EngineSettings.model_fields)
+    assert ProjectCapability().force("project") == {} and ProjectCapability().force("website") == {}      # D785: the four flags it forced off went
 
 
-def test_other_outputs_keep_the_flags_the_owner_turned_on(j2, make_run_dir, data_dir):
-    (data_dir / "engine.json").write_text(json.dumps({"artifact_schema": True, "template_library": True}))
-    run_dir = make_run_dir(user_text="a one page site for a cafe called Brew Lab, with a menu, hours and a map, that works on phones and "
-                                     "feels warm, plus a loyalty card explainer and a short story about our beans", settings=QUIET)
-    running = Running(run_dir, "--mock")
-    from test_engine_host import Answerer, VAGUE
-    answerer = Answerer(run_dir, VAGUE[1:])
-    running.wait(60)
-    answerer.stop()
-    settings = json.loads((run_dir / "settings.json").read_text())
-    assert settings["output"] == "auto" and settings["artifact_schema"] is True and settings["template_library"] is True
+# D785: test_other_outputs_keep_the_flags_the_owner_turned_on retired: the artifact_schema and template_library switches went (D785)
 
 
 # ---- selection, end to end in the host ---------------------------------------------------------------------------------------
@@ -678,5 +655,4 @@ def test_a_project_run_makes_no_planner_call_and_its_prompts_carry_the_capabilit
 
 
 # D780: test_the_template_file_equals_what_j2_writes_for_a_new_type_of_the_five_sections retired: j2_types makes no type templates any more (D780): the capability's template file is its own
-
 

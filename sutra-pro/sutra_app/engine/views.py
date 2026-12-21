@@ -39,8 +39,7 @@ from sutra_app.config import silent_after_s
 from . import j2, j2_agent, j2_artifacts, j2_map, j2_story, j2_studio, j2_template_lib, llm
 from . import capabilities, doc_reader, forms, rawchat
 from .paths import pid_alive
-from .spec import (RUN_TEMPLATE_KEY_CHARS, RUN_TEMPLATE_KEYS_MAX, RUN_TEMPLATE_WORKFLOWS_MAX, EngineSettings, is_run_template_id,
-                   run_template_keys)
+from .spec import EngineSettings
 
 capabilities.register(j2)        # D126: the API process, the stdlib adapter and the tests see the same outputs as the run process
 
@@ -106,7 +105,6 @@ class RunCtx:
     vendor: Optional[str] = None                  # E2 addition: the folder of d3.min.js, stdlib adapter only
     library: Optional[str] = None                 # J2 sync 4: the one global template library's folder (`<data>/library`, D26); None: J2's own default
     decide_for_me: Optional[bool] = None          # J2 sync 4: the owner's choice for the team's next run (page.json), None: none made; shown where no live process holds the switch
-    run_templates_on: bool = False                # J2 sync 6 (D183): `run_templates` is on in the team's effective settings (never the server's os.environ), for `run_template`'s `enabled`
 
 
 @dataclass(frozen=True)
@@ -181,7 +179,7 @@ def idle_snapshot(settings: EngineSettings, memory: MemoryPaths, run_id: str) ->
     mock = llm.env_mock()
     out = j2.output_type(settings.output)
     memory_on = bool(settings.memory)
-    snap.update({"fixes": int(settings.fixes), "mock": mock, "model": None, "budget": settings.budget, "memory": memory_on,
+    snap.update({"fixes": 0, "mock": mock, "model": None, "budget": settings.budget, "memory": memory_on,
                  "decide_for_me": bool(settings.decide_for_me),
                  "lessons": _rows(memory.lessons) if memory_on else [], "playbooks": _rows(memory.playbooks) if memory_on else [],
                  **j2.output_info(out, missing, [], [])})
@@ -673,15 +671,14 @@ RUN_TEMPLATE_ID = re.compile(r"[a-z0-9-]+")
 
 
 def run_template(ctx: RunCtx, q: dict) -> Reply:
-    """One run template (run-template/1) with where each workflow's section template opens (J2 sync 6, D183). `enabled` is whether the
-    team's effective settings allow a run to start from a run template (`ctx.run_templates_on`), never the server's environment: the
-    page shows the Use buttons by it. An id that is not `[a-z0-9-]+`, or no such template: 404 `{"error": "no such run template"}`."""
+    """One run template (run-template/1) a library holds, read only (J2 sync 6, D183). `enabled` is always False since D785: no run starts
+    from a run template, so the page shows no Use buttons. An id that is not `[a-z0-9-]+`, or no such template: 404 `{"error": "no such run template"}`."""
     tid = str(q.get("id") or "")
     with _library(ctx):
         got = j2_template_lib.run_template_view(tid) if RUN_TEMPLATE_ID.fullmatch(tid) else None
     if not got:
         return _json({"error": "no such run template"}, 404)
-    return _json({**got, "enabled": bool(ctx.run_templates_on)})
+    return _json({**got, "enabled": False})
 
 
 def run_templates(ctx: RunCtx, q: dict) -> Reply:
@@ -1006,33 +1003,6 @@ def _say_usd_budget(body: dict) -> Tuple[Optional[str], Optional[str]]:
     return f"{raw:g}", None
 
 
-def _say_template(body: dict) -> Tuple[Optional[str], Optional[str], Optional[str]]:
-    """(template, workflows, the violation) of a `POST /api/say` body (J2 sync 6, D182). `template` is a run template id; `workflows` is `all`,
-    a comma list of workflow keys or a list of keys, and comes back as `all` or one comma list. An absent or empty value is None; `workflows`
-    without a template is dropped (J2 does the same: its server reads `workflows` only when a template is named). The limits are the task
-    setting's (`spec.py`: `RUN_TEMPLATE_*`, one owner), so a body this route takes is a body the task takes. The violation is the 400's text."""
-    template = body.get("template")
-    if template is None or template == "":
-        return None, None, None
-    if not is_run_template_id(template):
-        return None, None, "template must be a run template id: lower-case letters, digits and hyphens, up to 80 characters"
-    raw = body.get("workflows")
-    if raw is None or raw == "" or raw == []:
-        return template, None, None
-    if isinstance(raw, list) and all(isinstance(k, str) for k in raw):
-        raw = ",".join(k.strip() for k in raw)
-    elif not isinstance(raw, str):
-        return None, None, "workflows must be all, a comma list of workflow keys, or a list of keys"
-    if len(raw) > RUN_TEMPLATE_WORKFLOWS_MAX:
-        return None, None, f"workflows: at most {RUN_TEMPLATE_WORKFLOWS_MAX} characters in all"
-    keys = run_template_keys(raw)
-    if keys is None:
-        return None, None, (f"workflows: at most {RUN_TEMPLATE_KEYS_MAX} keys, each of letters, digits, - _ and ., up to {RUN_TEMPLATE_KEY_CHARS} characters")
-    seen: set = {"all"}      # J2 reads the keys case-blind: each key once, in the order given, and `all` only when it is the whole list
-    keys = [k for k in keys if k.lower() not in seen and not seen.add(k.lower())]
-    return template, ",".join(keys) or "all", None
-
-
 SAY_FILES_MAX = 10
 _SAY_FILES_WRONG = f"files must be a list of {{id, name}}, at most {SAY_FILES_MAX}"
 
@@ -1059,15 +1029,14 @@ def say(ctx: RunCtx, body: dict) -> Reply:
     text = text.strip() if isinstance(text, str) else ""
     if not text:
         return _json({"error": "empty"}, 400)
-    template, workflows, violation = _say_template(body)
     budget, too = _say_budget(body)
     usd, usd_wrong = _say_usd_budget(body)
     files, files_wrong = _say_files(body)
-    if violation or too or usd_wrong or files_wrong:
-        return _json({"error": violation or too or usd_wrong or files_wrong}, 400)
+    if too or usd_wrong or files_wrong:
+        return _json({"error": too or usd_wrong or files_wrong}, 400)
     if ctx.commands is None:
         return _no_commands()
-    extra = {**({"template": template, "workflows": workflows} if template else {}), **({"budget": budget} if budget else {}),
+    extra = {**({"budget": budget} if budget else {}),
              **({"usd_budget": usd} if usd else {}), **({"files": files} if files else {})}
     ok = bool(ctx.commands.say(text, **extra))
     return _json({"ok": ok}, 200 if ok else 409)

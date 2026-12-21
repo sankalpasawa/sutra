@@ -81,10 +81,10 @@
 
   /* ---------------------------------------------------------------- the engine fields */
   // [label, hint] for every field of EngineSettings (sutra_app/engine/spec.py). A field this table does not know is shown under its own name.
+  // D785: fixes, change, board, artifact_schema, template_library, run_templates, auto_reuse and force_question went with their features.
   const FIELD_TEXT = freeze({
     output: ["What to build", "The kind of result a new run makes; \"Let the team decide\" lets the team's planner choose it from the request"],
     builder_timeout: ["Builder time limit (seconds)", "A builder's AI call that runs longer is stopped and tried once more; 0 means no limit"],
-    fixes: ["Fix pass", "Let a run make a second pass to repair what the checks refused"],
     budget: ["Budget", "Work credits one run may spend"],
     budget_cap: ["Budget cap", "The most a run may spend; empty means no cap"],
     usd_budget: ["Budget (API price, $)", "What one run may use before the team stops and asks you. API price, estimated: runs use your Claude subscription; nobody is billed this amount."],
@@ -100,13 +100,6 @@
     slim: ["Shorter prompts", "Send each function only what it needs"],
     memory: ["Remember lessons", "Keep lessons from earlier runs"],
     realization: ["Realization pass", "Adaptation plans how each result is made"],
-    change: ["Change requests", "Allow a change request on a finished run"],
-    board: ["Board story", "Show the Board and its story"],
-    artifact_schema: ["Artifact schema", "Check artifacts against their schema"],
-    template_library: ["Template library", "Builders use the template library. While this is off, the catalog's \"By run\" list shows J2's development runs only."],
-    run_templates: ["Start from a run template", "A new run may start from a run template: the plan of an earlier run, whole or in part. Off by default; the Use buttons of the template library work only when this is on."],
-    auto_reuse: ["Reuse earlier work", "After the first charter the team picks a similar run template by itself and adapts the nearest section template before it makes a new one. Off by default. Turns on the template library and run templates with it."],
-    artifact_library: ["Reuse finished sections", "A section that an earlier run of this team already finished is served from that run, with no AI call. Off by default. Turns on Reuse earlier work with it."],
     reviewer: ["Reviewer notes", "When a run ends, a reviewer reads the run and writes notes on its report. This costs one more AI call per run; switch it off to save it."],
     reviewer_wait: ["Wait for the reviewer (seconds)", "How long a finished run waits for the reviewer's notes before it shows Done; later notes are dropped. 0 means do not wait"],
     tap_min: ["Smallest tap target (px)", "The least size a button may have on a phone"],
@@ -118,7 +111,6 @@
     chrome: ["Chrome path", ""],
     force_audit_fail: ["Force audit failures", "A test switch"],
     force_audit_note: ["Forced audit note", "A test switch"],
-    force_question: ["Forced question", "A test switch"],
     memory_test_lessons: ["Test lessons", "A test switch"],
     workspace: ["Working folder for agents", "Let the team's agents look at your working folder (about 3,000 more tokens per call)"],
   });
@@ -128,19 +120,17 @@
   const CHOICE_LABELS = freeze({workspace: freeze({auto: "Agents read the working folder", off: "Agents do not read it"})});
   const OUTPUT_AUTO = "Let the team decide";
   const NAME_SHAPE = /^[a-z][a-z0-9_]{1,40}$/;       // J2's own shape of a type name: what the page accepts when the engine has not listed its types
-  const FLAGS01 = freeze(["fixes"]);                   // 0 or 1 on the wire, a toggle on the page
+  const FLAGS01 = freeze([]);                         // 0 or 1 on the wire, a toggle on the page (D785: `fixes`, the one such field, went)
   const FLOATS = freeze(["bargain_minutes", "delay", "builder_timeout", "reviewer_wait", "usd_budget", "usd_cap"]); // JSON cannot tell 15.0 from 15, so the float fields are named
   const NULLABLE = freeze(["budget_cap", "usd_cap"]);  // empty means "not set" (null)
   const HIDDEN = freeze(["budget", "budget_cap", "limit_add"]);      // D423: the credit fields stay valid when stored, but the budget is set in dollars
-  // Sub-groups of the Engine group (J2 sync 6, D177 and D179): the fields that sit together under a heading, after the rest. Layout only: a field named here
-  // that the engine does not list is not drawn, and a field of the engine that is named nowhere stays in the main list.
+  // Sub-groups of the Engine group (J2 sync 6, D179): the fields that sit together under a heading, after the rest. Layout only: a field named here
+  // that the engine does not list is not drawn, and a field of the engine that is named nowhere stays in the main list. D785: the "Reuse" group went
+  // with run templates and auto reuse.
   const SUBGROUPS = freeze([
-    freeze({id: "reuse", title: "Reuse (experimental)", note: "Each of these is off by default. They let a run start from, adapt or copy what earlier runs made.",
-      fields: freeze(["run_templates", "auto_reuse", "artifact_library"])}),
     freeze({id: "report", title: "Run report", note: "What happens at the end of a run.", fields: freeze(["reviewer", "reviewer_wait"])}),
   ]);
   const SUBGROUPED = freeze([].concat(...SUBGROUPS.map(g => g.fields)));
-  const IMPLIED_TAG = "on (implied by Reuse earlier work)";
   const GROUPS = freeze({appearance: "Appearance", connectors: "Connectors", engine: "Engine", models: "Default model", about: "About"});
   const POLICY_PATH = "/api/connectors/policy";
   const MODELS_PATH = "/api/connectors/models";
@@ -227,14 +217,6 @@
     return scopedAnswer(settings) ? Object.assign({}, defaults, isObj(settings.global) ? settings.global : {}) : defaults;
   }
   const listOf = v => (Array.isArray(v) ? v.filter(f => typeof f === "string") : []);
-  // A switch that is off as stored (`effective`: what the owner chose) but on in `effective_flags` (what the engine will run with): another switch turned it on
-  // (D178: Reuse earlier work implies run templates and the template library, the template library implies the artifact schema). The stored value stays shown.
-  function impliedOf(settings, field) {
-    const effective = isObj(settings.effective) ? settings.effective : {};
-    const flags = isObj(settings.effective_flags) ? settings.effective_flags : {};
-    return flags[field] === true && effective[field] === false;
-  }
-
   // engineBody(settings, form) -> {set, unset}. `form` maps a field to what the page holds now. Only editable fields are looked at, only a
   // changed one is sent, and a field that goes back to the value of the layer below is removed from this layer (when this layer holds it) instead
   // of being pinned. A value that does not read is left out (engineErrors tells the page which).
@@ -249,7 +231,7 @@
       if (!hasOwn(form, field)) return;
       const parsed = parseValue(kindOf(field, defaults), form[field], field, settings);
       if (!parsed.ok) return;
-      const start = hasOwn(effective, field) ? effective[field] : defaults[field];      // what is stored, also for an implied switch
+      const start = hasOwn(effective, field) ? effective[field] : defaults[field];      // what is stored
       if (same(parsed.value, start === undefined ? null : start)) return;
       if (same(parsed.value, base[field] === undefined ? null : base[field]) && hasOwn(layer, field)) body.unset.push(field);
       else body.set[field] = parsed.value;
@@ -326,12 +308,10 @@
     const [label, hint] = textOf(field);
     const id = "setf-" + field;
     const source = sourceOf(settings, field);
-    const implied = impliedOf(settings, field);
     const value = hasOwn(shown, field) ? shown[field] : (hasOwn(effective, field) ? effective[field] : defaults[field]);
-    return '<div class="setfield" data-field="' + esc(field) + '" data-locked="false" data-kind="' + kind + '" data-source="' + source + '"' + (implied ? ' data-implied="true"' : "") + ">" +
+    return '<div class="setfield" data-field="' + esc(field) + '" data-locked="false" data-kind="' + kind + '" data-source="' + source + '">' +
       '<label class="setlabel" for="' + id + '">' + esc(label) + "</label>" + fieldInput(field, kind, value, id, settings) +
       (SOURCE_TAG[source] ? '<span class="settag">' + SOURCE_TAG[source] + "</span>" : "") +
-      (implied ? '<span class="settag setimplied">' + IMPLIED_TAG + "</span>" : "") +
       (hint ? '<span class="sethint">' + esc(hint) + "</span>" : "") +
       (errors[field] ? '<span class="seterr" role="alert">' + esc(errors[field]) + "</span>" : "") + "</div>";
   }

@@ -588,13 +588,13 @@ def test_a_factory_value_error_is_could_not_start_exit_3(j2, run_dir, monkeypatc
 # ---- settings, environment, library ------------------------------------------------------------------------------------------
 def test_settings_are_layered_written_and_exported_before_j2_is_imported(j2, make_run_dir, data_dir):
     (data_dir / "engine.json").write_text(json.dumps({"budget": 80, "max_cycles": 4}))
-    run_dir = make_run_dir(user_text=BREW_LAB, settings={**QUIET, "J2_BUDGET": "90", "J2_FIXES": "1"})
+    run_dir = make_run_dir(user_text=BREW_LAB, settings={**QUIET, "J2_BUDGET": "90", "J2_SLIM": "0", "J2_FIXES": "1"})      # D785: J2_FIXES went: a task that still holds it is read without it
     (data_dir / "departments" / "web" / "engine.json").write_text(json.dumps({"budget": 85}))
     Running(run_dir, "--mock").wait()
     written = json.loads((run_dir / "settings.json").read_text())
-    assert (written["budget"], written["max_cycles"], written["fixes"], written["memory"]) == (90, 4, 1, False)
+    assert (written["budget"], written["max_cycles"], written["slim"], written["memory"]) == (90, 4, False, False) and "fixes" not in written
     assert os.stat(run_dir / "settings.json").st_mode & 0o777 == 0o600
-    assert (os.environ["J2_BUDGET"], os.environ["J2_MAX_CYCLES"], os.environ["J2_FIXES"]) == ("90", "4", "1")
+    assert (os.environ["J2_BUDGET"], os.environ["J2_MAX_CYCLES"], os.environ["J2_SLIM"]) == ("90", "4", "0") and "J2_FIXES" not in os.environ
     assert os.environ["J2_RUNS_DIR"] == str(data_dir / "departments" / "web" / "runs")
     assert os.environ["J2_MEMORY_FILE"].endswith("departments/web/memory/lessons.jsonl")
     assert os.environ["J2_PLAYBOOK_FILE"].endswith("departments/web/memory/playbooks.jsonl")
@@ -628,16 +628,7 @@ def test_a_setting_key_that_is_not_a_j2_name_is_dropped_with_a_trace_line(j2, ma
     assert trace(run_dir, "task.settings_dropped")[0]["data"] == {"keys": ["evil"]}
 
 
-def test_the_template_library_is_seeded_once_and_never_overwritten(j2, make_run_dir, data_dir):
-    run_dir = make_run_dir(user_text=BREW_LAB, settings=QUIET)
-    Running(run_dir, "--mock").wait()
-    library = data_dir / "library"
-    assert (library / "index.json").is_file() and (library / "prd").is_dir()
-    (library / "mine.txt").write_text("owner's file")
-    second = make_run_dir(run_id="j2-20261104-100005-7f3a", user_text=BREW_LAB, settings=QUIET)
-    Running(second, "--mock").wait()
-    assert (library / "mine.txt").read_text() == "owner's file"
-    assert not [p for p in data_dir.iterdir() if p.name.startswith(".library")], "no half-copied folder is left"
+# D785: test_the_template_library_is_seeded_once_and_never_overwritten retired: the host no longer seeds <data>/library: the seed template library went (D785)
 
 
 # ---- the first lines of a run: framing, upstream, the seed ---------------------------------------------------------------------

@@ -54,7 +54,6 @@ sutra_app = [
     "engine/conditions/**/*",
     "engine/artifacts/**/*",
     "engine/templates/**/*",
-    "engine/seed/**/*",
     "engine/capabilities/data/*",
     "engine/run_output.json",
     "engine/dry_run_writes.json",      # D502 (P80): the write calls a real-data dry run may never make
@@ -63,6 +62,7 @@ sutra_app = [
     "engine/retired_settings.json",      # D591: the settings that went away, as data (spec.retired_settings)
     "engine/dry_run_guard/*",
     "orchestrator/agent/templates/*.md",
+    "orchestrator/vault/former_seed.json",      # D785: the former seed library's versions, so the vault still tells a built-in example from agent work
     "nodes/templates/*.md",
     "library/specs/*.json",
     "assets/*",

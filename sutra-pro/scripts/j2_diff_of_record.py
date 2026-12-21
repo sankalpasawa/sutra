@@ -177,6 +177,9 @@ _CHAIN = ("the files of J2's document chain: the module of its content door (`j2
           "types `prd`, `hld`, `lld` and `business_report`. A document is a file the plan writes since D472 and the chain was deleted in D591, so the engine "
           "does not take them from J2 (`REMOVED_TYPE_FILES` and `CODE` in scripts/vendor_j2.py, patch P138).")
 _CHAIN_AT = "docs/DECISIONS.md D591; sutra_app/engine/VENDORED.md P138"
+_SEED = ("J2's seed template library (`library/`: section templates and run templates of website, PRD, HLD and LLD runs). The template library's "
+         "router and generator, run templates and auto reuse went in D785, so no run reads it and the engine does not take it from J2 (P15 retired).")
+_SEED_AT = "docs/DECISIONS.md D785; sutra_app/engine/VENDORED.md P15"
 
 EXCLUDED: tuple[Exclusion, ...] = (
     Exclusion("studio.py", "older studio", _STUDIO, _STUDIO_AT),
@@ -224,6 +227,7 @@ EXCLUDED: tuple[Exclusion, ...] = (
     Exclusion("templates/business_report/generic.json", "J2's document chain", _CHAIN, _CHAIN_AT),
     *(Exclusion(f"templates/{t}/{f}", "J2's document chain", _CHAIN, _CHAIN_AT)      # the five files each of the three documents had, named one by one
       for t in ("prd", "hld", "lld") for f in ("atom_rules.md", "builder.md", "charter.txt", "generic.json", "intake.md")),
+    Exclusion("library/*", "J2's seed template library", _SEED, _SEED_AT),
 )
 
 

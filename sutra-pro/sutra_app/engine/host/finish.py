@@ -1,4 +1,4 @@
-"""The steps at the end of a run: the agent-readable JSON and the template catalog (J2 sync 4, D142 and D143).
+"""The steps at the end of a run: the agent-readable JSON and the export (J2 sync 4, D143; D785: the template catalog step went with the template library).
 
     finish.run_steps(host, status)
 
@@ -14,9 +14,6 @@ crashed run none.
     handoff       `handoff.json`, only for a node of a multi-agent project (the optional `node` block of `task.json`, `NODE_STEPS`: any other run does not even get a trace line for it): the files of
                   the run folder with their checksums and the run's own outcome sentence, for the server to check and scrub (handoff.py).
     export        the run's deliverables into its project's own folder, guarded by `<folder>/.sutra/manifest.json` (export.py, D428).
-    catalog       `j2_template_lib.collect(<team runs folder>, runs=[<this run>])` under the library lock (P10): the templates this run
-                  stored reach the catalog. Only when the template library is on for the run (`EngineSettings.effective()`, D178: `auto_reuse` turns it on in J2 too), the run is not a mock run (a scripted
-                  run teaches the library nothing) and it stored templates. A lock that stays taken for the whole wait skips the step.
 
 The steps run in the engine process (D14: files only, the server never writes the library) and every one of them is guarded. An exception,
 a `SystemExit` (`j2_agent_views.build` raises one for a folder that is not there) or a step that took more than `STEP_SECONDS` is traced
@@ -24,8 +21,8 @@ and never fails the run: the run ended well and stays ended well. A step over th
 step returns: a step cannot be cut short from outside without leaving a half-written file). The `finish.step` lines of `trace.jsonl`:
 
     {"step": "agent_views", "result": "ok", "seconds": 0.21, "files": 15, "valid": 14, "invalid": ["design.json"]}
-    {"step": "catalog", "result": "skipped", "why": "a mock run teaches the library nothing", "seconds": 0.0}
-    {"step": "catalog", "result": "failed", "error": "OSError: ...", "seconds": 0.02}
+    {"step": "export", "result": "skipped", "why": "...", "seconds": 0.0}
+    {"step": "export", "result": "failed", "error": "OSError: ...", "seconds": 0.02}
     {"step": ..., "result": ..., "seconds": 11.4, "slow": true}            # and every later step: "skipped", "why": "<step> took more than 10 s"
 
 The J2 modules are imported inside the steps, never here: the host sets the J2 environment before J2 is first imported, and this module
@@ -39,7 +36,7 @@ from sutra_app.library.types import clip
 
 from ..events import END_STATUSES
 
-__all__ = ["run_steps", "agent_views", "catalog", "export", "handoff", "Skip", "STEPS", "STOPPED_STEPS", "NODE_STEPS", "ENDED_WELL", "STEP_SECONDS", "TRACE_TYPE"]
+__all__ = ["run_steps", "agent_views", "export", "handoff", "Skip", "STEPS", "STOPPED_STEPS", "NODE_STEPS", "ENDED_WELL", "STEP_SECONDS", "TRACE_TYPE"]
 
 ENDED_WELL = END_STATUSES[:2]                      # the `run.ended` statuses that get the steps (`done`, `done_with_open_items`): the statuses have one owner, events.py (D188, R-3)
 STEP_SECONDS = 10.0                                # a step that takes longer ends the rest (D142)
@@ -68,26 +65,6 @@ def agent_views(host) -> dict:
     return {"files": len(built), "valid": len(built) - len(invalid), "invalid": invalid[:10]}
 
 
-def catalog(host) -> dict:
-    """This run's templates into the catalog (D142), under the library lock. `collect` writes `index.json` and version folders with no
-    lock of its own (P10 wraps only `store` and `mark_used`), so the whole read-modify-write happens inside `_library_lock()`."""
-    if not host.settings.effective().template_library:
-        raise Skip("the template library is off for this run")
-    if host.mock:
-        raise Skip("a mock run teaches the library nothing")
-    paths = host.paths
-    if not (paths.run_dir / "templates.json").is_file():
-        raise Skip("the run stored no templates")                  # nothing to collect: the library is neither locked nor rewritten
-    from .. import j2_template_lib as library
-    try:
-        with library._library_lock():                              # P10: waits up to 30 s for another writer, then raises LibraryBusy
-            report = library.collect(str(paths.runs_dir), runs=[paths.run_id])
-    except library.LibraryBusy as busy:
-        raise Skip(str(busy)) from None
-    row = report[0] if report else {}
-    return {key: len(row.get(key) or ()) for key in ("added", "renumbered", "same", "not_recorded")}
-
-
 def handoff(host) -> dict:
     """`handoff.json` for a node of a multi-agent project (D263, MAN-6): what the run leaves for the server to check, scrub and store. Only when `task.json` has a `node` block: any other run
     skips it, so a run that is not a node writes nothing new. The files and checksums are read from the run folder here, never from what an agent said."""
@@ -106,7 +83,7 @@ def export(host) -> dict:
     return export_module.step(host)
 
 
-STEPS: tuple[tuple[str, Step], ...] = (("agent_views", agent_views), ("export", export), ("catalog", catalog))      # export before the catalog: its lock may wait 30 s (D428)
+STEPS: tuple[tuple[str, Step], ...] = (("agent_views", agent_views), ("export", export))
 STOPPED_STEPS: tuple[tuple[str, Step], ...] = (("export", export),)      # D718 (R-72): a stopped run's files still reach the project folder
 NODE_STEPS: tuple[tuple[str, Step], ...] = (("handoff", handoff),)       # added after `STEPS` for the run of a node only: any other run has the steps (and the trace lines) it always had (MAN-6)
 

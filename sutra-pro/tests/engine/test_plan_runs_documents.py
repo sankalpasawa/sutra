@@ -106,9 +106,8 @@ def planned_docs(j2, make_run, monkeypatch, types, documents=(), sends=(), brief
 
 
 def choose(run):
-    """P148 (D625): nothing is planned before the charter; Adaptation chooses the output after it. True to go on, None when
-    the run stopped or waits on the Requester."""
-    run._plan_stages()
+    """P148 (D625): nothing is planned before the charter; Adaptation chooses the output after it (D785: no `_plan_stages` before it,
+    which planned only a run template's stages). True to go on, None when the run stopped or waits on the Requester."""
     run.goal = run.goal or {"statement": run.request, "done_when": ["one", "two", "three"]}
     return run._choose_output()
 

@@ -32,16 +32,14 @@ SLICE = 60      # D780: the one path's offline run needs 76 credits; at 60 its s
 @pytest.fixture
 def step_j2(tmp_path):
     """J2 as a project step makes it: the budget is the slice and so is the cap, and Audit fails three items."""
-    with fresh_j2(tmp_path, J2_BUDGET=SLICE, J2_BUDGET_CAP=SLICE, J2_FORCE_AUDIT_FAIL="1", J2_TEMPLATE_LIBRARY="1", J2_ARTIFACT_SCHEMA="1",
-                  J2_BOARD="1") as mod:
+    with fresh_j2(tmp_path, J2_BUDGET=SLICE, J2_BUDGET_CAP=SLICE, J2_FORCE_AUDIT_FAIL="1") as mod:      # D785: the library, schema and board switches it also set went
         yield mod
 
 
 @pytest.fixture
 def step_j2_two_cycles(tmp_path):
     """D780: the same step with the slice the one path's run needs to reach its second cycle (Audit's fixes), as the website run did at 82."""
-    with fresh_j2(tmp_path, J2_BUDGET=82, J2_BUDGET_CAP=82, J2_FORCE_AUDIT_FAIL="1", J2_TEMPLATE_LIBRARY="1", J2_ARTIFACT_SCHEMA="1",
-                  J2_BOARD="1") as mod:
+    with fresh_j2(tmp_path, J2_BUDGET=82, J2_BUDGET_CAP=82, J2_FORCE_AUDIT_FAIL="1") as mod:      # D785: the library, schema and board switches it also set went
         yield mod
 
 

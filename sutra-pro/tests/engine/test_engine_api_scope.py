@@ -270,7 +270,8 @@ def test_a_resolver_that_answers_with_another_teams_run_is_not_believed(api):
 
 
 # ---- the library is the data folder's: the server process never sets J2_LIBRARY_DIR (J2 sync 4, D141) ------------------------------
-SEED_LIBRARY = os.path.join(os.path.dirname(views.__file__), "seed", "library")
+# D785: the seed library went; this is a cut of it (its 12 website section templates, the run template that uses them, the 11 runs rows)
+SEED_LIBRARY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "library_d785")
 
 
 def specialised(groups):
@@ -284,9 +285,9 @@ def test_a_data_folder_that_holds_a_library_shows_its_templates_through_api_libr
     shutil.copytree(SEED_LIBRARY, api.data / "library")
     library = api.client.get("/api/library?dept=web").json()
     found = specialised(library["groups"])
-    assert len(found) == 81 and library["dir"] == str(api.data / "library")
+    assert len(found) == 12 and library["dir"] == str(api.data / "library")
     catalog = api.client.get("/api/catalog?dept=sales").json()
-    assert len(catalog["runs"]) == 11 and len(specialised(catalog["groups"])) == 81 and catalog["dir"] == str(api.data / "library"), "one library for every team"
+    assert len(catalog["runs"]) == 11 and len(specialised(catalog["groups"])) == 12 and catalog["dir"] == str(api.data / "library"), "one library for every team"
     t = found[0]
     item = api.client.get(f"/api/library/{t['artifact']}/{t['section_slug']}/{t['slug']}/v{t['versions'][0]['version']}?dept=web")
     assert item.status_code == 200 and item.json()["template"]["name"] == t["name"]
@@ -327,28 +328,18 @@ def test_the_catalog_of_a_team_is_read_over_that_teams_runs_folder_and_no_other(
 RT_PATH = "/api/run-template?id=thread-boutique-website"
 
 
-def test_run_template_says_enabled_from_the_teams_settings_whatever_the_servers_environment_holds(api, monkeypatch):
+def test_run_template_is_read_only_and_never_enabled_whatever_a_stored_file_or_the_environment_holds(api, monkeypatch):
+    """D785: no run starts from a run template, so `enabled` is always False; a stored file that still holds the retired switch is read
+    without it."""
     from sutra_app.engine.paths import DataPaths
     shutil.copytree(SEED_LIBRARY, api.data / "library")
-    for name in ("J2_RUN_TEMPLATES", "J2_AUTO_REUSE"):
-        monkeypatch.delenv(name, raising=False)
     enabled = lambda dept: (lambda r: (r.status_code, r.json().get("enabled")))(api.client.get(f"{RT_PATH}&dept={dept}"))
-    assert enabled("web") == (200, False) == enabled("sales"), "off by default"
+    assert enabled("web") == (200, False) == enabled("sales")
     for name in ("J2_RUN_TEMPLATES", "J2_AUTO_REUSE"):
         monkeypatch.setenv(name, "1")
-    assert enabled("web") == (200, False), "the server's own environment is not a layer"
-    for name in ("J2_RUN_TEMPLATES", "J2_AUTO_REUSE"):
-        monkeypatch.delenv(name)
-    write_engine(DataPaths.for_dept(api.data, "web").dept_engine_json, run_templates=True)
-    assert enabled("web") == (200, True) and enabled("sales") == (200, False), "one team's switch is that team's"
-    write_engine(DataPaths.for_dept(api.data, "web").dept_engine_json)
-    write_engine(DataPaths.for_dept(api.data, "sales").dept_engine_json, auto_reuse=True)
-    assert enabled("sales") == (200, True) and enabled("web") == (200, False), "implied by Reuse earlier work (D178), stored as it was"
-    write_engine(DataPaths.for_dept(api.data, "sales").dept_engine_json)
+    write_engine(DataPaths.for_dept(api.data, "web").dept_engine_json, run_templates=True, auto_reuse=True)
     write_engine(DataPaths.for_dept(api.data, "web").engine_json, run_templates=True)
-    assert enabled("web") == (200, True) and enabled("sales") == (200, True), "the all-teams file"
-    write_engine(DataPaths.for_dept(api.data, "sales").dept_engine_json, run_templates=False)
-    assert enabled("sales") == (200, False), "a team can switch it off again"
+    assert enabled("web") == (200, False) == enabled("sales")
 
 
 def test_run_template_of_an_unknown_or_malformed_id_is_404_and_needs_a_team(api):
@@ -360,18 +351,7 @@ def test_run_template_of_an_unknown_or_malformed_id_is_404_and_needs_a_team(api)
     assert api.client.get(RT_PATH + "&dept=nope").status_code == 404
 
 
-def test_say_takes_a_run_template_and_refuses_a_malformed_one_with_400_before_anything_is_delivered(api):
-    delivered = []
-    api.svc.deliver_to_department = lambda dept, text, settings=None: delivered.append((dept, text, settings)) or SimpleNamespace(delivered="task")
-    ok = api.client.post("/api/say?dept=web", json={"text": "a site", "template": "thread-boutique-website", "workflows": "w-1, W-2"}, headers=TOKEN)
-    assert (ok.status_code, ok.json()) == (200, {"ok": True})
-    assert delivered == [("web", "a site", {"J2_RUN_TEMPLATE": "thread-boutique-website", "J2_RUN_TEMPLATE_WORKFLOWS": "w-1,W-2"})]
-    delivered.clear()
-    for body in ({"template": "Bad id"}, {"template": 5}, {"template": "a", "workflows": "W 1"}, {"template": "a", "workflows": {"a": 1}},
-                 {"template": "a", "workflows": [f"W-{n}" for n in range(41)]}):
-        got = api.client.post("/api/say?dept=web", json={"text": "x", **body}, headers=TOKEN)
-        assert got.status_code == 400 and list(got.json()) == ["error"], body
-    assert delivered == [], "nothing refused reaches the orchestrator"
+# D785: test_say_takes_a_run_template_and_refuses_a_malformed_one_with_400_before_anything_is_delivered retired: `/api/say` reads no run template since D785 (its keys are ignored, as test_engine_api_commands shows)
 
 
 def test_two_teams_asking_at_once_read_the_one_library_without_mixing_the_environment(api, monkeypatch):

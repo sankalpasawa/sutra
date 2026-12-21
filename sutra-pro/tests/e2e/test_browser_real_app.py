@@ -4,7 +4,7 @@ against `create_app` + the real engine process on a temp data folder (the GAP-E2
 Runs only with SUTRA_BROWSER=1. One owner, one Chrome, one document for the first half: Home start page, a brief, the progress, `chart_change`
 and `task` cards, the graph that draws the new team, a read-only function node, Identity's question card, the answer typed in that card, the steps that turn
 green in the same document from `atom.updated` + `graph.updated`, the `Done` card; then the team's J2 page (`/d/web/`: Detailed view, Map, the
-Library tab with the run's template copies, Workflow graph, Org chart) and Home's Settings (Engine edit, Connectors Test of the stub). Zero console errors
+Workflow graph, Org chart; D785: no Library tab of template copies) and Home's Settings (Engine edit, Connectors Test of the stub). Zero console errors
 and zero failed requests are checked after EVERY step, which fails on any CSP violation or a 4xx/5xx the real routes answer.
 What the real app changes against the fake: the page's token is the real per-launch one (every write goes through `require_token`), the SSE
 stream is the real one, and the cards, statuses and atoms come from the projector, not from fixtures.
@@ -67,9 +67,8 @@ def browser():
 
 @pytest.fixture()
 def app(tmp_path):
-    """The real app, offline with the `stub` connector; the chat agent's model is scripted (the new-team replies); the engine plays J2's mock with
-    J2's template library on, so the team's page has a Library tab."""
-    live = LiveApp(tmp_path, connector=ScriptedConnector(new_team_script()), extra_env={"J2_TEMPLATE_LIBRARY": "1"}).start()
+    """The real app, offline with the `stub` connector; the chat agent's model is scripted (the new-team replies); the engine plays J2's mock."""
+    live = LiveApp(tmp_path, connector=ScriptedConnector(new_team_script())).start()      # D785: no J2_TEMPLATE_LIBRARY (it went)
     try:
         yield live
     finally:
@@ -221,7 +220,7 @@ def test_the_whole_first_day_walk_on_the_real_app(app, browser):
     clean(browser, "identity atoms")
     browser.click("[data-npclose]")
 
-    # 7. Open the team: the J2 page loads offline under its CSP; Detailed view, Map, Library with the run's template copies
+    # 7. Open the team: the J2 page loads offline under its CSP; Detailed view, Map
     browser.click('.c-done [data-act="open-team"]')
     browser.wait_for("window.DeptExt !== undefined && DeptExt.state().started === true")
     assert browser.js("location.pathname") == "/d/web/" and browser.js("document.title") == "Web · Sutra"
@@ -234,28 +233,7 @@ def test_the_whole_first_day_walk_on_the_real_app(app, browser):
     present(browser, "#pane-map .mapsvg")                                                    # the Map is where the Detailed view starts (its own tab button is a hidden one now)
     assert shown(browser, "#pane-map") and not shown(browser, "#pane-library")
     clean(browser, "detailed view and map")
-    browser.click('#rail [data-ri="library"]')                                               # the Library's item of the rail opens its fly-out ...
-    browser.wait_for("!document.getElementById('rfly').hidden")                              # (a fixed box has no offsetParent, so `shown` cannot say)
-    assert texts(browser, "#rflyh span") == ["Library"]
-    assert shown(browser, '#rfly [data-tab="library"]')                                      # ... with the run's templates: there because this run recorded its routing decisions
-    browser.click('#rfly [data-tab="library"]')
-    present(browser, "#pane-library [data-tplrow]")
-    assert shown(browser, "#pane-library") and not shown(browser, "#pane-map")
-    sources = attrs(browser, "#pane-library [data-tplsource]", "data-tplsource")
-    assert sources and set(sources) == {"from this run"}, sources                            # every routing decision has the run's own copy of its template
-    copies = live.settings.data_dir / "departments" / "web" / "runs"
-    assert list(copies.glob("*/templates.json")), "the run recorded its routing decisions"
-    first = attrs(browser, "#pane-library table [data-tplopen]", "data-tplopen")[0]
-    browser.click("#pane-library table [data-tplopen]")
-    present(browser, "#tplviewer [data-tplmeta]")                                            # the viewer opens on its Summary (J2 sync 4), with the source in its heading
-    assert shown(browser, "#tplviewer")
-    assert "from this run" in texts(browser, "#tplviewer h3")[0] and first.split("|")[2] in texts(browser, "#tplviewer h3")[0]
-    browser.click('#tplviewer [data-tplmode="human"]')                                       # Human-readable: the fields of the template, as a table
-    present(browser, "#tplviewer [data-tplreadable]")
-    browser.click('#tplviewer [data-tplmode="agent"]')                                       # Agent-readable: the files of the template, as stored
-    present(browser, "#tplviewer [data-tplfile]")
-    assert len(attrs(browser, "#tplviewer [data-tplfile]", "data-tplfile")) >= 1
-    clean(browser, "library")
+    # D785: no Library tab of the run's template copies: no run routes a template since the template library's router went
 
     # 8. the Workflow graph tab draws, the Org chart tab shows the team
     browser.click('.tabs [data-tab="graph"]')

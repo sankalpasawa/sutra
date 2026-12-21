@@ -309,7 +309,6 @@ def test_a_build_without_tools_keeps_no_replay(j2ft, tmp_path, monkeypatch, on):
     assert BODY.strip() in out and wf_skills_run.record(run, "W-1")["replay"] is None
 
 
-
 def test_a_source_pick_goes_only_to_the_need_it_was_named_for(j2ft, tmp_path, monkeypatch, on):
     """Round 2 F5: the reply leaves the first need open and covers the second; the first stays open."""
     src = tmp_path / "source" / "caption-review"
@@ -398,17 +397,4 @@ def test_the_replay_keeps_the_input_copies_where_the_builder_read_them(j2ft, tmp
     assert seen == [[True], [True]], "both arms read the same input copies, at the place the task names"
 
 
-def test_the_replay_is_the_folder_the_first_builder_call_saw_after_a_reuse(j2ft, tmp_path, monkeypatch, on):
-    """Round 5 F1: a reused build whose checks fail is fixed by a builder call; the replay keeps the reused files that builder saw."""
-    wf_skills.save("paged-services", DESC, BODY)
-    run, w, prompts, asked = a_run(j2ft, tmp_path, monkeypatch, adaptation={"assign": pick("paged-services")})
-
-    def reuse(wf, cwd):
-        Path(cwd, "reused.txt").write_text("from an earlier run\n", encoding="utf-8")
-        return "j2-20261201-100000-1"
-    monkeypatch.setattr(run, "_reuse_folder", reuse)
-    monkeypatch.setattr(run, "_env_install", lambda *a: None)
-    wf_skills_run.assign(run, [w])
-    build(run, w)
-    use, = wf_skills.uses("paged-services")
-    assert (Path(wf_skills.read_replay(use["replay"])["before"]) / "reused.txt").is_file()
+# D785: test_the_replay_is_the_folder_the_first_builder_call_saw_after_a_reuse retired: no build starts from a run template's files since D785 (_reuse_folder went)

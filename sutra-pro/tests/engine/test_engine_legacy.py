@@ -69,13 +69,13 @@ def run_python(code: str, tmp_path, **extra_env) -> subprocess.CompletedProcess:
 # ---- the recorded minimums --------------------------------------------------------------------------------------------------
 def test_expected_json_records_the_pin_and_the_minimums():
     assert set(EXPECTED) == {"j2_commit", "j2_flow_test_sha256", "legacy_flow_test_sha256", "flow_fast_ok_lines",
-                             "flow_fast_ok_lines_with_extraction", "change_checks", "realization_checks", "skip_lines_with_extraction",
+                             "flow_fast_ok_lines_with_extraction", "realization_checks", "skip_lines_with_extraction",
                              "known_upstream_failures"}
     assert EXPECTED["j2_commit"] == "ee659fb54aec75bf7f5139516791aee20a0474fa"
     assert EXPECTED["j2_commit"] in VENDORED_MD.read_text(encoding="utf-8"), "the scripts and the vendored engine are the same J2"
     assert re.fullmatch(r"[0-9a-f]{64}", EXPECTED["j2_flow_test_sha256"]) and re.fullmatch(r"[0-9a-f]{64}", EXPECTED["legacy_flow_test_sha256"])
     assert EXPECTED["known_upstream_failures"] == ["map_focus", "graph_map", "warm_ui"]
-    assert EXPECTED["change_checks"] >= 175 and EXPECTED["realization_checks"] >= 95       # D785: realization -1 (facts_to_headings); J2's own numbers (engine.md 9; realization +1 at 025e265c), less the file-workflow checks D780 retired (change 17, realization 2)
+    assert EXPECTED["realization_checks"] >= 95       # D785: realization -1 (facts_to_headings), change_test.py retired with J2_CHANGE; J2's own numbers (engine.md 9; realization +1 at 025e265c), less the file-workflow checks D780 retired (realization 2)
     assert EXPECTED["flow_fast_ok_lines"] >= 60 and EXPECTED["flow_fast_ok_lines_with_extraction"] > EXPECTED["flow_fast_ok_lines"]
     assert EXPECTED["skip_lines_with_extraction"] and all(isinstance(x, str) and x for x in EXPECTED["skip_lines_with_extraction"])
 
@@ -205,15 +205,7 @@ def test_the_sync_6_blocks_read_j2_files_through_the_checkout_never_beside_the_s
     assert text.count("os.path.dirname(os.path.abspath(__file__))") == 1, "only LEGACY_DIR is derived from the script's own folder"
 
 
-def test_the_auto_save_script_passes(tmp_path):
-    """`auto_save_test.py`: the run template a workable run saves by itself (D244), on a website's run; it imports the vendored engine and reads J2's
-    committed library as the engine's seed library. (J2's `artifact_lib_test.py`, `content_door_test.py` and `reuse_fixes_test.py` went with the
-    content door and the document chain, D591.)"""
-    for name, minimum in (("auto_save_test.py", 24),):
-        res = run_script([name], tmp_path, timeout=300)
-        assert res.returncode == 0, res.stdout[-800:] + res.stderr[-1500:]
-        n = int(re.search(r"(\d+) checks passed", res.stdout).group(1))
-        assert n >= minimum and "Traceback" not in res.stderr, (name, n)
+# D785: test_the_auto_save_script_passes retired: auto_save_test.py checked the run template a workable run saves by itself; run templates went
 
 
 def test_the_three_known_upstream_failures_are_named_and_a_fourth_still_fails(tmp_path):
@@ -267,8 +259,7 @@ def test_every_j2_block_of_sync_4_is_defined_called_and_guarded():
 
 
 def test_the_four_scripts_are_there_and_use_the_engine_package():
-    assert sorted(p.name for p in LEGACY.glob("*.py")) == ["auto_save_test.py", "change_test.py", "j2_flow_test.py", "j2_replay_size.py",
-                                                           "realization_test.py"]
+    assert sorted(p.name for p in LEGACY.glob("*.py")) == ["j2_flow_test.py", "j2_replay_size.py", "realization_test.py"]      # D785: auto_save_test.py and change_test.py went
     for path in LEGACY.glob("*.py"):
         text = path.read_text(encoding="utf-8")
         assert not re.search(r"(?m)^\s*import (?!j2_flow_test)(j2[a-z_]*|llm)( as \w+)?\s*(#.*)?$", text), path.name       # no bare sibling import left
@@ -278,11 +269,7 @@ def test_the_four_scripts_are_there_and_use_the_engine_package():
 
 
 # ---- the scripts as subprocesses ----------------------------------------------------------------------------------------------
-def test_change_script_passes(tmp_path):
-    res = run_script(["change_test.py"], tmp_path)
-    assert res.returncode == 0, res.stdout[-800:] + res.stderr[-1500:]
-    n = int(re.search(r"(\d+) checks passed", res.stdout).group(1))
-    assert n >= EXPECTED["change_checks"] >= 175 and "Traceback" not in res.stderr      # D780: Task 8 and two rename checks retired
+# D785: test_change_script_passes retired: change_test.py checked the charter change planner and Relay (J2_CHANGE), which went
 
 
 def test_realization_script_passes(tmp_path):
@@ -440,16 +427,14 @@ def test_demo_flags_refuse_to_write_into_this_repo_without_a_checkout(tmp_path):
 
 
 # ---- scripts/engine_gate.sh --------------------------------------------------------------------------------------------------
-def fake_legacy(folder: Path, *, flow_ok_lines=4, flow_exit=0, flow_last="j2 flow checks passed", checks=200, realization=100,
+def fake_legacy(folder: Path, *, flow_ok_lines=4, flow_exit=0, flow_last="j2 flow checks passed", realization=100,
                 traceback=False) -> Path:
     """Stand-ins for the three scripts: same names, same output conventions, no J2."""
     folder.mkdir()
-    (folder / "EXPECTED.json").write_text(json.dumps({"j2_commit": "x", "flow_fast_ok_lines": 3, "change_checks": 192,
-                                                       "realization_checks": 97}), encoding="utf-8")
+    (folder / "EXPECTED.json").write_text(json.dumps({"j2_commit": "x", "flow_fast_ok_lines": 3, "realization_checks": 97}), encoding="utf-8")
     flow = "import sys\n" + "print('step ok')\n" * flow_ok_lines + ("print('Traceback (most recent call last):')\n" if traceback else "") + \
         f"print('args', sys.argv[1:])\nprint({flow_last!r})\nsys.exit({flow_exit})\n"
     (folder / "j2_flow_test.py").write_text(flow, encoding="utf-8")
-    (folder / "change_test.py").write_text(f"print('change_test: {checks} checks passed')\n", encoding="utf-8")
     (folder / "realization_test.py").write_text(f"print('realization_test: {realization} checks passed')\n", encoding="utf-8")
     return folder
 
@@ -473,14 +458,14 @@ def test_gate_script_is_valid_bash_and_executable():
 def test_gate_passes_when_every_script_passes_and_cleans_up(tmp_path):
     res = run_gate(fake_legacy(tmp_path / "legacy"), tmp_path)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert "engine gate: ok" in res.stdout and "change: exit 0" in res.stdout and "realization: exit 0" in res.stdout
+    assert "engine gate: ok" in res.stdout and "change:" not in res.stdout and "realization: exit 0" in res.stdout      # D785: no change script
     assert "fast:" not in res.stdout and "browser:" not in res.stdout      # D785: the flow script is not run
     assert not any((tmp_path / "tmp").iterdir())                      # the throw-away copies are removed on success
 
 
 @pytest.mark.parametrize("what, kwargs, message", [
     # D785: the flow script's four kinds of red retired with its job (j2_flow_test.py --fast no longer runs in the gate)
-    ("too few checks", {"checks": 191}, "below the recorded 192"),
+    # D785: "too few checks" retired with change_test.py
     ("too few realization checks", {"realization": 96}, "below the recorded 97"),
 ])
 def test_gate_fails_on_each_kind_of_red(tmp_path, what, kwargs, message):
@@ -493,8 +478,8 @@ def test_gate_runs_the_scripts_in_separate_copies_not_in_the_source_folder(tmp_p
     legacy = fake_legacy(tmp_path / "legacy")
     res = run_gate(legacy, tmp_path)
     assert res.returncode == 0 and sorted(p.name for p in legacy.iterdir()) == \
-        ["EXPECTED.json", "change_test.py", "j2_flow_test.py", "realization_test.py"]                  # no log, no cache in the source
-    assert len(set(re.findall(r"engine-gate-\w+", res.stdout))) == 2                                    # two copies at once (D785: no flow copy)
+        ["EXPECTED.json", "j2_flow_test.py", "realization_test.py"]                  # no log, no cache in the source
+    assert len(set(re.findall(r"engine-gate-\w+", res.stdout))) == 1                                    # one copy (D785: no flow copy, no change script)
 
 
 # D785: test_gate_browser_copy_runs_only_when_asked retired: the gate runs no browser flow copy (j2_flow_test.py --fast --browser) since D785

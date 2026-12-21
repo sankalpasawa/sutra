@@ -16,10 +16,8 @@ order, `[function, sha(system), sha(prompt)]` (12 hex characters of the sha256 o
 same normalisation as J2's `plain_unchanged`). The engine is expected to ask the model for exactly the same text in the same order:
 `tests/engine/test_engine_prompts.py` runs the same scenarios against the vendored engine and compares.
 
-    brewlab_fixes0    the Brew Lab brief, J2_FIXES=0, realization off (the classic path of J2's flow test)
-    brewlab_fixes1    the same with J2_FIXES=1
+    brewlab_fixes0    the Brew Lab brief, realization off (the classic path of J2's flow test; D785: J2_FIXES went, the name stays)
     realization       the same with J2_REALIZATION=1 (J2's default: the planner of j2_realization.py runs)
-    template_library  J2_TEMPLATE_LIBRARY=1 with the Thread & Loom boutique brief into an empty library
     agent_answer      the `realization` run, then one question to Adaptation through `j2_agent.answer` with a stub in place of the
                       model: the one prompt J2's agent view adds. Its last call is `["adaptation", sha(system), sha(user)]`; the
                       user text lists the run's records, so the child fixes J2's time-of-day stamp (`time.strftime("%H:%M:%S")`)
@@ -52,10 +50,6 @@ BREW_LAB = ("A one-page website for Brew Lab, a small specialty coffee shop in I
             "see the menu with prices, the opening hours, and where to find us, and be able to pre-order a coffee for "
             "pickup. It should feel warm and modern and work well on a phone. Include a section about our beans and the "
             "farms they come from, and a simple loyalty-card explainer (buy 9, get the 10th free).")
-BOUTIQUE_BRIEF = ("make a website for my cousin's clothing boutique called Thread & Loom in Pune. it sells handloom "
-                  "kurtas (1499, 1699), sarees (3499), cotton shirts (1299) and dupattas (899). people should be able "
-                  "to browse products by category, filter by size and price, see a size guide, check new arrivals, "
-                  "and order on whatsapp (+91 00000 11111). it should feel earthy and elegant and work well on phones")
 
 COMMON_ENV = {"STUDIO_MOCK": "1", "J2_MEMORY": "0", "J2_REALIZATION": "0"}
 # D190: J2 reads the git user name (`run_author`, a subprocess) and may push the run folder; the recorders pin both, as the engine host does
@@ -64,11 +58,9 @@ PINNED_ENV = {"J2_RUN_BY": "sutra-pro", "J2_PUSH_RUNS": "0"}
 # name -> flags, the brief and the budget the run is given (J2 starts with 100; a document or library run is given more, as the flow test does).
 # "ask": after the run, this question to this function through `j2_agent.answer` (a stub for the model), recorded as one more call.
 SCENARIOS = {
-    "brewlab_fixes0": {"env": {"J2_FIXES": "0"}, "brief": BREW_LAB, "budget": None},
-    "brewlab_fixes1": {"env": {"J2_FIXES": "1"}, "brief": BREW_LAB, "budget": None},
-    "realization": {"env": {"J2_FIXES": "0", "J2_REALIZATION": "1"}, "brief": BREW_LAB, "budget": None},
-    "template_library": {"env": {"J2_FIXES": "0", "J2_TEMPLATE_LIBRARY": "1"}, "brief": BOUTIQUE_BRIEF, "budget": 1400},
-    "agent_answer": {"env": {"J2_FIXES": "0", "J2_REALIZATION": "1"}, "brief": BREW_LAB, "budget": None,
+    "brewlab_fixes0": {"env": {}, "brief": BREW_LAB, "budget": None},      # D785: the J2_FIXES=1 and J2_TEMPLATE_LIBRARY=1 scenarios went with their switches
+    "realization": {"env": {"J2_REALIZATION": "1"}, "brief": BREW_LAB, "budget": None},
+    "agent_answer": {"env": {"J2_REALIZATION": "1"}, "brief": BREW_LAB, "budget": None,
                      "ask": {"who": "adaptation", "q": "Why was W-3 scored below the gate?"}},
 }
 TIME_RE = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d")

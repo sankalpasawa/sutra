@@ -17,7 +17,6 @@ import pytest
 REPO = Path(__file__).resolve().parents[2]
 ENGINE = REPO / "sutra_app" / "engine"
 MD = ENGINE / "VENDORED.md"
-SEED_INDEX = ENGINE / "seed" / "library" / "index.json"
 PIN = "ee659fb54aec75bf7f5139516791aee20a0474fa"          # sync 8 (D244): J2 main, a sutra commit that touched prototypes/j2 (not tagged)
 PIN_TREE = "ddc9a7875b4e4d0d2d6af1d8f8764e1f0ddd2d37"     # `git rev-parse <PIN>:prototypes/j2`
 FILES = 512                                               # what the script builds from that extraction, VENDORED.md and the 5 pinned own files included (D588: 550 with 23; D591 deleted 18 own files and 20 J2 files)
@@ -106,8 +105,7 @@ def test_the_data_files_are_all_there():
     assert sorted(p.name for p in (ENGINE / "artifacts").iterdir()) == ["real_run.md"]      # sync 7: the artifacts tree; D780: no types.json
     assert sorted(p.name for p in (ENGINE / "templates" / "agent").iterdir()) == \
         ["atom_rules.md", "builder.md", "charter.txt", "intake.md"]      # D785: the one path's prompt files (templates/document went)
-    seed = ENGINE / "seed" / "library"
-    assert sum(1 for p in seed.rglob("*") if p.is_file()) == 437 and len(list(seed.rglob("meta.json"))) == 107
+    assert not (ENGINE / "seed").exists(), "D785: the seed template library is not vendored any more"
 
 
 def test_the_reference_docs_are_copied():
@@ -121,7 +119,7 @@ def test_the_reference_docs_are_copied():
 
 def test_the_manifest_carries_the_engine_data():
     text = (REPO / "MANIFEST.in").read_text(encoding="utf-8")
-    for tree in ("agents", "conditions", "artifacts", "templates", "seed"):
+    for tree in ("agents", "conditions", "artifacts", "templates"):      # D785: no seed
         assert f"recursive-include sutra_app/engine/{tree} *" in text
     assert "include sutra_app/engine/VENDORED.md" in text
 
@@ -239,9 +237,9 @@ def test_the_patch_table_has_p1_to_p70_without_p6_p13_p20_p32_sut19s_p36_to_p40_
 
 
 def test_a_patch_listed_for_a_file_leaves_its_mark_in_it():
-    marks = {"P54": ("j2.py", "def target_ok"), "P46": ("j2.py", "def _real_run_next"), "P80": ("j2.py", "def _real_data_held"), "P81": ("j2.py", "CODE_FACT_KINDS = (\"deliverable\", \"host\")"), "P82": ("j2_realization.py", "def host_faults"), "P83": ("j2.py", "def wake"), "P84": ("j2.py", "REMIND_MINUTES = "), "P85": ("j2.py", "def _over_budget"), "P86": ("j2.py", "P86 (D510)"), "P89": ("j2.py", "def _how_pick"), "P91": ("j2.py", "def _real_data_waits"), "P92": ("j2.py", "def built_folder_write"), "P93": ("j2.py", "def product_files_text"), "P94": ("j2.py", "P94 (D563)"), "P95": ("j2.py", "P95 (D565)"), "P96": ("j2.py", "P96 (D571)"), "P97": ("j2.py", "P97 (D571)"),"P42": ("j2.py", "def _env_install"), "P41": ("j2.py", "def real_run_env_problems"), "P35": ("j2.py", "def expect_mismatch"), "P34": ("j2.py", "ignore_errors=True)      # P34 (D437)"), "P33": ("j2.py", "def _judge_real_run"), "P31": ("j2.py", "def home_expanded"), "P30": ("j2.py", "def _item_check_gate"), "P29": ("j2.py", "P29 (D431)"), "P28": ("j2.py", "def build_failure"), "P27": ("j2_artifacts.py", "key=_num) if os.path.isfile(p)]"), "P26": ("j2.py", "def _count_usd"), "P25": ("j2.py", "def budget_room"), "P24": ("j2.py", "PRICE_FMT = "), "P23": ("j2.py", "P23 (D247)"), "P22": ("j2.py", "def _repeat_stop"), "P21": ("j2.py", "from .rehydrate import HOST_FILES"), "P19": ("j2.py", "review_enabled"), "P3": ("j2.py", "run_dir=None"), "P4": ("j2.py", "def apply_override"), "P9": ("j2.py", "system_addendum"),
+    marks = {"P54": ("j2.py", "def target_ok"), "P46": ("j2.py", "def _real_run_next"), "P80": ("j2.py", "def _real_data_held"), "P81": ("j2.py", "CODE_FACT_KINDS = (\"deliverable\", \"host\")"), "P82": ("j2_realization.py", "def host_faults"), "P83": ("j2.py", "def wake"), "P84": ("j2.py", "REMIND_MINUTES = "), "P85": ("j2.py", "def _over_budget"), "P86": ("j2.py", "P86 (D510)"), "P89": ("j2.py", "def _how_pick"), "P91": ("j2.py", "def _real_data_waits"), "P92": ("j2.py", "def built_folder_write"), "P93": ("j2.py", "def product_files_text"), "P94": ("j2.py", "P94 (D563)"), "P95": ("j2.py", "P95 (D565)"), "P96": ("j2.py", "P96 (D571)"), "P97": ("j2.py", "P97 (D571)"),"P42": ("j2.py", "def _env_install"), "P41": ("j2.py", "def real_run_env_problems"), "P35": ("j2.py", "def expect_mismatch"), "P34": ("j2.py", "ignore_errors=True)      # P34 (D437)"), "P33": ("j2.py", "def _judge_real_run"), "P31": ("j2.py", "def home_expanded"), "P30": ("j2.py", "def _item_check_gate"), "P29": ("j2.py", "P29 (D431)"), "P28": ("j2.py", "def build_failure"), "P27": ("j2_artifacts.py", "key=_num) if os.path.isfile(p)]"), "P26": ("j2.py", "def _count_usd"), "P25": ("j2.py", "def budget_room"), "P24": ("j2.py", "PRICE_FMT = "), "P22": ("j2.py", "def _repeat_stop"), "P21": ("j2.py", "from .rehydrate import HOST_FILES"), "P19": ("j2.py", "review_enabled"), "P3": ("j2.py", "run_dir=None"), "P4": ("j2.py", "def apply_override"), "P9": ("j2.py", "system_addendum"),
              "P55": ("j2.py", "P55 (D471)"), "P56": ("j2.py", "def _output_passed"), "P57": ("j2.py", "def _env_skip"), "P58": ("j2.py", "def _audit_text"), "P59": ("j2.py", "def not_run("), "P60": ("j2_realization.py", "P60 (D478)"), "P61": ("j2.py", "def _plan_assumptions"), "P62": ("j2.py", "def _known_gaps"), "P63": ("j2.py", "def _inputs_first"), "P64": ("j2.py", "def _gate_rejected"), "P65": ("j2.py", "def real_run_named"), "P66": ("j2.py", "def _path_facts"), "P67": ("j2.py", "def _built_names"), "P68": ("j2.py", "def spaced_paths"), "P69": ("j2.py", "def _send_held"), "P70": ("j2.py", "STEP_USD = "),"P52": ("j2.py", "def _settle_holds"),
-             "P10": ("j2_template_lib.py", "def _mark_run_template_used"), "P11": ("j2.py", "def rehydrate"),
+             "P10": ("j2_template_lib.py", "def _library_lock"), "P11": ("j2.py", "def rehydrate"),
              "P14": ("j2.py", '(self.out or {}).get("single")'),
              "P17": ("j2_types.py", "_STORE = os.getenv(\"J2_TYPES_DIR\")"), "P18": ("j2_types.py", "def register"),
              "P98": ("j2_types.py", "def take_repairs"),      # D572; D780: its notes in j2.py went with the type store
@@ -279,7 +277,7 @@ def test_p1_j2_imports_the_studio_module_relative_and_the_studio_module_imports_
     """j2_studio.py (studio/1, the Simple view's records) is a code module: j2.py's import block names it, and it needs no edit."""
     tree = ast.parse((ENGINE / "j2.py").read_text(encoding="utf-8"))
     relative = {n.names[0].name for n in tree.body if isinstance(n, ast.ImportFrom) and n.level == 1 and n.module is None}
-    assert {"j2_studio", "j2_send", "j2_template_lib", "llm"} <= relative
+    assert {"j2_studio", "j2_send", "llm"} <= relative and not {"j2_template_lib", "j2_artifact_models", "j2_rules"} & relative      # D785
     studio = ast.parse((ENGINE / "j2_studio.py").read_text(encoding="utf-8"))
     assert sorted({a.name for n in ast.walk(studio) if isinstance(n, ast.Import) for a in n.names}) == ["re"]
     assert not [n for n in ast.walk(studio) if isinstance(n, ast.ImportFrom)]
@@ -310,7 +308,7 @@ def test_p1_is_a_counted_rule_over_forty_three_import_lines():
     assert sum(module.P1_COUNTS.values()) == 43 and set(module.P1_COUNTS) <= {f"{n}.py" for n in CODE}
     for name in CODE:
         text = (ENGINE / f"{name}.py").read_text(encoding="utf-8")
-        deleted = {"j2": 1, "j2_types": 2, "j2_artifacts": -1}.get(name, 0)      # D591: P137 deletes the import of j2_artifact_lib that P1 had made package-relative; D780: P269 rewrites j2_types, which imports no sibling, and adds one to j2_artifacts (code_text reads LEGACY_PAGE)
+        deleted = {"j2": 4, "j2_types": 2, "j2_artifacts": -1, "j2_change": 1}.get(name, 0)      # D785: j2.py no longer imports j2_artifact_models, j2_template_lib or j2_rules, j2_change no longer llm      # D591: P137 deletes the import of j2_artifact_lib that P1 had made package-relative; D780: P269 rewrites j2_types, which imports no sibling, and adds one to j2_artifacts (code_text reads LEGACY_PAGE)
         assert len(module.p1_lines(text)) == module.P1_COUNTS.get(f"{name}.py", 0) - deleted, name
 
 
@@ -337,44 +335,16 @@ def test_p1_the_rule_rewrites_every_form_and_leaves_comments_alone():
 HOME_PATH = re.compile(r"/(?:Users|home)/[A-Za-z0-9_.-]+")        # a pattern, never a path (R5)
 
 
-def test_p15_no_file_of_the_seed_holds_an_absolute_home_folder_path():
-    found = {p.relative_to(ENGINE).as_posix() for p in (ENGINE / "seed").rglob("*") if p.is_file()
-             and HOME_PATH.search(p.read_text(encoding="utf-8", errors="replace"))}
-    assert found == set()
+# D785: test_p15_no_file_of_the_seed_holds_an_absolute_home_folder_path retired: the seed template library is not vendored any more (D785), so P15, its data patch, has nothing to patch
 
 
-def test_p15_the_six_home_paths_of_the_seed_index_read_not_recorded_and_the_five_tmp_values_stay():
-    index = json.loads(SEED_INDEX.read_text(encoding="utf-8"))
-    libraries = [r["library"] for r in index["runs"].values()]          # `runs` is keyed by run id
-    assert len(libraries) == 11 and libraries.count("not recorded") == 6
-    assert sorted(x for x in libraries if x != "not recorded") == ["/tmp/j2-auto-lib", "/tmp/j2-live-library", "/tmp/j2-live-library-2",
-                                                                    "/tmp/j2-rt-lib", "/tmp/j2-rt-lib"]
+# D785: test_p15_the_six_home_paths_of_the_seed_index_read_not_recorded_and_the_five_tmp_values_stay retired: the seed template library is not vendored any more (D785), so P15, its data patch, has nothing to patch
 
 
-def test_p15_is_the_only_patch_of_a_seed_file_and_the_table_names_its_lines():
-    seed = [(v, patches) for v, _, patches, _, _ in rows() if v.startswith("sutra_app/engine/seed/")]
-    assert [v for v, patches in seed if patches != "-"] == ["sutra_app/engine/seed/library/index.json"]
-    assert [patches for v, patches in seed if patches != "-"] == ["P15"]
-    table = MD.read_text(encoding="utf-8").split("## Files")[0]
-    row = next(line for line in table.splitlines() if line.startswith("| P15 |"))
-    lines = re.findall(r"seed/library/index.json:(\d+)", row)
-    assert len(lines) == 6
-    text = SEED_INDEX.read_text(encoding="utf-8").splitlines()
-    assert all('"library": "not recorded"' in text[int(n) - 1] for n in lines)
+# D785: test_p15_is_the_only_patch_of_a_seed_file_and_the_table_names_its_lines retired: the seed template library is not vendored any more (D785), so P15, its data patch, has nothing to patch
 
 
-def test_the_seed_holds_what_sync_6_counts():
-    """81 families and 107 versions (26 of them mock, 67 with `renamed_from` or `adapted_from`), 11 development runs and 4 run
-    templates (sync 5: 32, 39, 8 and none)."""
-    index = json.loads(SEED_INDEX.read_text(encoding="utf-8"))
-    versions = sum(len(t["versions"]) for t in index["templates"])
-    assert (len(index["templates"]), versions, len(index["runs"]), len(index["run_templates"])) == (81, 107, 11, 4)
-    assert sorted(r["mock"] for r in index["runs"].values()) == [False] * 5 + [True] * 6
-    assert sum(1 for t in index["templates"] for v in t["versions"] if v.get("renamed_from") or v.get("adapted_from")) == 67
-    for row in index["run_templates"]:
-        assert (ENGINE / "seed" / "library" / "run-templates" / row["id"] / "template.json").is_file()
-        assert (ENGINE / "seed" / "library" / "run-templates" / row["id"] / "schema.json").is_file()
-    assert sum(1 for t in index["templates"] for v in t["versions"] if v.get("mock") is True) == 26
+# D785: test_the_seed_holds_what_sync_6_counts retired: the seed template library went (D785)
 
 
 def test_the_patch_line_ranges_point_at_real_lines():
@@ -410,7 +380,7 @@ def _fake_build(monkeypatch, edits):
             return sorted(p for p in files if p.startswith(rel + "/"))
 
     for name, value in (("CODE", ()), ("ROLE_FILES", ("identity.md",)), ("REF_TOP", ()), ("REF_DOCS", ()), ("REF_TREES", ()),
-                        ("EDITS", tuple(module.Edit(*e) for e in edits)), ("scrub_seed_index", lambda text: (text, [])),
+                        ("EDITS", tuple(module.Edit(*e) for e in edits)),
                         ("TREES", (("artifacts", "sutra_app/engine/artifacts", ()),))):
         monkeypatch.setattr(module, name, value)
     return module, Fake()

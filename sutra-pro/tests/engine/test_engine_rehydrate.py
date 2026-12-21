@@ -216,8 +216,8 @@ def test_rehydrate_sets_exactly_the_listed_attributes(j2, finished, new_run):
     follow.rehydrate(finished.dir)
     after = vars(follow)
     changed = {k for k in after if after[k] is not before.get(k) and after[k] != before.get(k)}
-    assert changed <= set(R.RESTORED) | set(R.RESTORED_TYPE) | set(R.RESTORED_REUSE) \
-        and {"chat", "goal", "workflows", "done", "status", "outcome", "request", "auto_pick"} <= changed      # D780: no `sites`, the one path saves no site/vN
+    assert changed <= set(R.RESTORED) | set(R.RESTORED_TYPE) \
+        and {"chat", "goal", "workflows", "done", "status", "outcome", "request"} <= changed      # D785: no auto_pick (auto reuse went)      # D780: no `sites`, the one path saves no site/vN
     assert not (set(R.RESTORED_REALIZATION) & changed), "no realization.json: no real*"
     assert set(after) == set(before), "no attribute was added"
 
@@ -320,7 +320,7 @@ def test_a_follow_up_with_realization_on_reaches_done_when_adaptation_estimates_
     info = follow.rehydrate(realized.dir)
     assert info["realization"] is True and (Path(follow.dir) / "realization.json").is_file()
     assert follow.real == json.loads((Path(realized.dir) / "realization.json").read_text())
-    assert follow.real_base == follow.goal and follow.real_base is not follow.goal, "a copy of the charter"
+    assert "real_base" not in vars(follow), "D785: the change planner that diffed against it went"
     assert follow.real_asked is True and "applied" not in follow.real_summary and follow.real_summary["proposal_brief"]
     say(follow, CHANGE)
     assert follow.outcome.startswith("Done") and follow.paused is None, follow.outcome
@@ -508,44 +508,10 @@ def test_the_two_system_lines_are_fixed(j2):
 
 
 # ---- J2 sync 6 (D187): a follow-up never re-fires auto-reuse and does not take the earlier run's run template -------------------------------
-def test_the_reuse_attributes_are_named_and_a_continued_run_counts_as_having_decided(j2, finished, new_run):
-    from sutra_app.engine import rehydrate as R
-    assert R.RESTORED_REUSE == ("auto_pick",) and R.NOT_RESTORED_REUSE == ("run_tpl",)
-    assert "run_tpl" not in R.RESTORED_REUSE
-    follow = new_run()
-    assert follow.auto_pick is None and follow.run_tpl is None
-    follow.rehydrate(finished.dir)
-    assert follow.auto_pick == {}, "J2's own marker: `_auto_reuse_pick` returns at once"
-    assert follow.run_tpl is None, "the earlier run's template shaped its first plan; a follow-up is a change request"
+# D785: test_the_reuse_attributes_are_named_and_a_continued_run_counts_as_having_decided retired: auto reuse and run templates went (D785): nothing of them is restored
 
 
-def test_a_follow_up_with_auto_reuse_on_never_scores_the_run_templates_again(j2, finished, new_run, monkeypatch):
-    scored = []
-    monkeypatch.setenv("J2_AUTO_REUSE", "1")
-    monkeypatch.setattr(j2.j2_template_lib, "match_run_templates", lambda *a, **k: scored.append(a) or [])
-    follow = new_run()
-    follow.rehydrate(finished.dir)
-    say(follow, CHANGE, timeout=120)
-    assert follow.outcome.startswith("Done") and scored == [], "no match_run_templates call (D187)"
-    assert follow.auto_pick == {} and follow.run_tpl is None
-    fresh = new_run()
-    monkeypatch.setattr(j2.j2_template_lib, "match_run_templates", lambda *a, **k: scored.append(a) or [])
-    say(fresh, BREW_LAB, timeout=120)
-    assert len(scored) == 1, "the control: a first run does score them once, so the spy works"
-    assert fresh.auto_pick and fresh.auto_pick.get("picked") is None
+# D785: test_a_follow_up_with_auto_reuse_on_never_scores_the_run_templates_again retired: auto reuse went (D785)
 
 
-def test_a_follow_up_keeps_the_workflow_templates(j2, source, new_run):
-    """P152 (D628): template state lives on disk only (workflow_templates/<wid>.json), so a follow-up must copy the folder or it
-    loses every template, its stored hashes and its blame."""
-    rec = {"workflow": "W-1", "version": 2, "seq": 3, "plan": "research", "sha": {"research.md": "0" * 64},
-           "template": {"schema": "workflow-template/1", "unchecked": [],
-                        "files": [{"path": "research.md", "format": "text", "rules": [{"rule": "min_words", "min": 1, "from": "goal"}]}]}}
-    (source / "workflow_templates").mkdir()
-    (source / "workflow_templates" / "W-1.json").write_text(json.dumps(rec), encoding="utf-8")
-    follow = new_run()
-    info = follow.rehydrate(source)
-    assert "workflow_templates/W-1.json" in tree_sha(Path(follow.dir)) and info["files"] >= 1
-    got = follow._tpl_records()
-    assert list(got) == ["research.md"] and (got["research.md"]["wid"], got["research.md"]["version"], got["research.md"]["seq"]) == ("W-1", 2, 3)
-    assert got["research.md"]["sha"] == "0" * 64
+# D785: test_a_follow_up_keeps_the_workflow_templates retired: workflow templates went (D785): rehydrate copies no workflow_templates/ folder

@@ -1816,7 +1816,7 @@ function rtNewPaint(){
   el.hidden = false; el.dataset.rt = t.id; el.dataset.rtkeys = pick.chosen.join(",");
   el.innerHTML = `<span>Run template: <b>${esc(t.name)}</b> · ${esc(pick.chosen.length)} of ${esc(wfs.length)} workflows${pick.chosen.length < wfs.length ? " (" + esc(pick.chosen.join(", ")) + ")" : ""}</span><button type="button" data-rtdrop="1" aria-label="Remove the run template">Remove</button>`
     + (pick.added.length ? `<small>${esc(pick.added.join(", "))} added: the workflows you chose depend on ${pick.added.length === 1 ? "it" : "them"}.</small>` : "")
-    + (t.enabled ? "" : `<small>Run templates are off for this team, so this brief would run without the template. Turn on “Start from a run template” in Settings.</small>`);
+    + (t.enabled ? "" : `<small>A run no longer starts from a run template, so this brief runs without it.</small>`);
   const box = $("lbox");
   if (!box.value){ const slots = t.facts_slots || [];
     box.value = "Use this run template for my business." + (slots.length ? "\n" + slots.map(x => `${x[0].toUpperCase() + x.slice(1)}: `).join("\n") : "");
@@ -2771,7 +2771,7 @@ function rtPane(row, sk){      // sk: the template's skeleton (Shelf 2). Its nam
       + mine.map(w => `<tr data-rtwf="${esc(w.key)}"${auto.has(w.key) ? ' class="rtauto"' : ""}><td><input type="checkbox" data-rtpick="${esc(w.key)}" aria-label="Select ${esc(w.key)} ${esc(w.name)}"${pick.chosen.includes(w.key) ? " checked" : ""}${auto.has(w.key) ? " disabled" : ""}></td>`
         + `<td class="mono">${esc(w.key)}</td><td>${esc(w.name)}${(w.covers || []).length ? `<div class="empty">${w.covers.map(esc).join("<br>")}</div>` : ""}</td><td>${esc(w.section)}</td><td>${tplCell(w)}</td>`
         + `<td>${(w.depends_on || []).map(esc).join(", ") || '<span class="empty">nothing</span>'}${auto.has(w.key) ? `<div class="empty">added: ${esc(why(w.key).join(", "))} depends on it</div>` : ""}</td></tr>`).join("") + `</tbody></table></div>`; }).join("");
-  const note = t.enabled === false ? "Run templates are off for this team. Turn on “Start from a run template” in Settings to use one." : !want.length ? "Use the whole template, or tick only the steps you want. Anything they need is added for you." : `${plural(pick.chosen.length, "workflow")} of ${wfs.length} selected`
+  const note = t.enabled === false ? "A run no longer starts from a run template: it is shown here to read only." : !want.length ? "Use the whole template, or tick only the steps you want. Anything they need is added for you." : `${plural(pick.chosen.length, "workflow")} of ${wfs.length} selected`
     + (pick.added.length ? `; ${esc(pick.added.join(", "))} added because ${pick.added.length === 1 ? "a selected workflow depends on it" : "selected workflows depend on them"}` : "") + ".";
   return `<div class="aby" data-rtbundle="1">${(t.stages || []).map(k => esc(rtStage(t, k))).join(", ")} · ${plural(wfs.length, "workflow")} ${libBadge(t.mock)} · made from <a href="${runHref(t.made_from_run)}">${esc(t.made_from_run)}</a></div>`
     + `<p class="empty">${esc(t.description || "")}</p>`
