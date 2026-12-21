@@ -850,8 +850,8 @@
    ]
   },
   {
-   "id": "site",
-   "chip": "Site build and checks",
+   "id": "html_checks",
+   "chip": "HTML file checks",
    "diagram_label": "Document chain",
    "modules": [
     "sutra_app/engine/j2.py",

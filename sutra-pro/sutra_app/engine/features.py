@@ -62,8 +62,8 @@ FEATURES: tuple[Feature, ...] = (
     Feature("memory", "chip", "Memory", ("j2.py",),
             _s("j2.py", "load_lessons", "save_playbook", "_learn", "_save_playbook"), ("memory",)),
     Feature("board", "chip", "Message board", ("j2_board.py", "j2.py"), _s("j2.py", "_ask_board")),
-    Feature("site", "chip", "Site build and checks", ("j2.py", "j2_check.py"),
-            _s("j2.py", "PageScan") + _s("j2_check.py", "check"), ("chrome", "tap_min")),
+    Feature("html_checks", "chip", "HTML file checks", ("j2.py", "j2_check.py"),      # D785: an .html file of any folder, no site build
+            _s("j2.py", "PageScan", "run_check") + _s("j2_check.py", "check"), ("chrome", "tap_min")),
     Feature("sends", "chip", "Sends and deeds", ("j2_send.py", "j2.py"), _s("j2.py", "_deed_stage", "_milestone"),
             ("send_mode", "send_cap", "milestone_emails")),
     Feature("views", "chip", "Run views", ("j2_map.py", "j2_schema.py", "j2.py"),
