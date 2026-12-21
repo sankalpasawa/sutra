@@ -5879,3 +5879,9 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Rejected: a stronger judge question (the judge had R7 and missed it twice); faulting every plan with two loose parts anywhere (two programs of their own, each with its own command, share no core and need no joining); asking code to read imports to see what loads what (a plan has no code yet).
 - Tests: tests/engine/test_engine_patches.py (test_p269_*).
 - Diagram: band DEPARTMENT RUNTIME; label "Code checks R7: parts nothing joins (D781)".
+
+## D786 — Audit names the output by its own type, not as a site, a page or text (P274)
+- Date: 2026-12-21
+- Problem: after the website, PRD, HLD and LLD clean-up (D728-D735), Audit still had document and website words for every output. In pulse-slack-28 its chat line said "Site v19 checked" for the Pulse folder. An unpaid item's note said "Built on the page". A folder's audit was asked what "the text says", for each section and its length, and to quote claims "for D-5", a rubric item no type has.
+- Decided: the chat line uses the type's label, the unpaid note uses its noun, and the folder or document audit asks for what was read or run and judges each rubric item from that. The D-5 line is gone. The page form's render check, screenshot widths and website's own rubric and conditions stay as the page form's and website's data.
+- Tests: tests/engine/test_audit_names_the_output_d768.py.
