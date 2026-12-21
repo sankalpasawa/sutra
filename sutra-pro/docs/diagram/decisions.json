@@ -3730,5 +3730,10 @@
   "id": "D799",
   "label": "A real run's secrets stay outside its sandbox (D799)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D800",
+  "label": "Ten harness faults from pulse-slack-30 (D800)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

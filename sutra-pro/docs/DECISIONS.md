@@ -6057,3 +6057,21 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Checked live on macOS with made-up secrets: the program read only the stand-ins; httpbin.org echoed the real token; the placeholder sent to example.com (also allowed) was refused; the signed token came out signed with the real key (verified, kid kept).
 - Tests: tests/engine/test_proxy_keys_d799.py; tests/engine/test_engine_vendor.py (the patch list).
 - Diagram: band DEPARTMENT RUNTIME; label "a real run's secrets stay outside its sandbox (D799)".
+## D800 — Ten harness faults from pulse-slack-30 (P283, R-136)
+- Date: 2026-12-22
+- Sources: beta run j2-20261221-154414-f991 (pulse-slack-30, Pulse Lite), read by three investigations of its chat, calls and audits.
+- Decided:
+  - Audit's rerun (`run_tools_settings`) lets a command bind a local port (`network.allowLocalBinding`); no host is allowed, so the internet stays closed. Audit had failed `test_transport` only in its own sandbox.
+  - A run that counts dollars (`_dollars()`) takes a raise in a limit answer in dollars, whatever the question was asked for (P283). The owner's "$60" after a rounds-of-work stop had become 60 work credits; Identity's prompt names the unit.
+  - A fact question about a real run's item is still answered by its receipt, but when it is every question Identity has for the Requester and Identity set `needs_requester`, the questions are asked (P283). "Open Omkar's Sent folder" was dropped and the route to the Requester refused.
+  - Priority's move that names one workflow by an id not on the table, with no name, carries Adaptation's latest proposal when that was one workflow (`last_proposed`, P283). A grant of "W-23" for `fix-slack-answers-addressee-flags` was judged as an empty "?".
+  - The send question names Audit's open requests to the team (`also_asks`); the Requester decides, code does not hold the send (P283). The question was asked the second Audit asked to fix the masking first.
+  - C4 ("every never-do item is stated in the folder's files") leaves the agent conditions (P283): a never-do rule is behaviour, judged by Audit against the charter, and the builder may enforce it in code, which a text search cannot see. The notes form keeps its fact check.
+  - A contains-none check reads "must contain none of X" and, failing, "found, but must be absent: X".
+  - An extended template's chat line names the template it was made from and what that covered (P283); the new version holds the need's own facts, so "covers N of N" said nothing. The router itself is unchanged.
+  - The stop question leaves out of a ruling's left-out items what the latest audit passed (P283). Items 16 and 17, passed in three audits, were listed "not built".
+  - A charter fact whose text is a fact code wrote before (`CODE_FACT_KINDS`: this computer, the deliverable), copied back by Identity as plain text, is not refused (P283).
+- Open: a secret found inside the owner's data (a password in a Slack post) is not known to code, so nothing masks it in the chat, the review files or a builder's input. Recognising it needs the model; how is the owner's decision.
+- Prompt change (D249): Identity's limit-answer prompt only, and only in a run that counts dollars ("the dollars they asked to add"); no golden scenario counts dollars.
+- Tests: tests/engine/test_harness_d800.py; tests/connectors/test_router_run_tools.py (the fence's network key); tests/engine/test_engine_vendor.py (P283 in the table).
+- Diagram: band DEPARTMENT RUNTIME; label "Ten harness faults from pulse-slack-30 (D800)".

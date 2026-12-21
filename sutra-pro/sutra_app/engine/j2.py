@@ -6898,7 +6898,9 @@ class J2Run:
         paraphrased or invented. Every output's (P229, D732: a document's too)."""
         src = squash(" ".join([self.request, str(change or "")] + [x["answer"] for x in self.intake]
                               + [m["text"] for m in self.chat if m["who"] == "user"]
-                              + [d["picked"] for d in self.decisions if d.get("picked")]))      # P43 (D448)
+                              + [d["picked"] for d in self.decisions if d.get("picked")]      # P43 (D448)
+                              # P283 (D800): a fact code wrote before (this computer, the deliverable), copied back by Identity as plain text
+                              + [str(x.get("fact")) for x in (self.goal or {}).get("facts") or [] if isinstance(x, dict) and x.get("kind") in CODE_FACT_KINDS]))
         return [f for f in goal.get("facts") or [] if not str((f.get("fact") if isinstance(f, dict) else f) or "").strip()
                 or squash(f.get("fact") if isinstance(f, dict) else f) not in src and not (isinstance(f, dict) and f.get("kind") in CODE_FACT_KINDS)]      # P66 (D485): a path fact is {"fact", "kind"}; P81, P82: code's own facts
 
@@ -7623,7 +7625,7 @@ class J2Run:
                       + (f" and add {fmt_usd(add) if h.get('usd') else str(add) + ' work credits'}" if add else "") + ". Everything else stays as it is.", to_user=True,
                       next="user")
             self.decisions[-1]["left_out"] = gone      # said by _drop_stages (P54, D470)
-        if add and h.get("usd"):
+        if add and (h.get("usd") or self._dollars()):      # P283 (D800): a run that counts dollars takes a raise in dollars, whatever the question
             self._usd_add(add, answer, h.get("usd_rate"))      # P26 (D422)
         elif add:
             self._raise_budget(add, f"the Requester's answer: {answer}")
@@ -9343,7 +9345,7 @@ class J2Run:
                       "done-when item is not met until they confirm it)."
                       + (f"\nThis answers the decision question ({limit}). Read what they asked for: decision "
                          "continue (keep working), drop (leave out the failing items) or ship (finish as it is); add: "
-                         "work credits they asked to add; drop_items: the item numbers they named to leave out. Adding and "
+                         + ("the dollars" if self._dollars() else "work credits") + " they asked to add; drop_items: the item numbers they named to leave out. Adding and "
                          "leaving out can come together. Code applies it. The Requester's decision is final: you may "
                          "say what won't fit in the budget, never refuse it." if limit else "") + drop_task, mock)
         heard = not coded and self._hear_stages(r, h)      # P54 (D470): before the decision is acted on
@@ -9437,7 +9439,7 @@ class J2Run:
             self.save("goal.json", g)
             self.post("system", f"Left out on the Requester's decision: {names}.")
         if add and decision != "ship":
-            if h.get("usd"):
+            if h.get("usd") or self._dollars():      # P283 (D800): the owner's "$60" was 60 work credits (pulse-slack-30)
                 self._usd_add(add, answer, h.get("usd_rate"))      # P26 (D422)
             else:
                 self._raise_budget(add, f"the Requester's answer: {answer}")
@@ -9642,8 +9644,13 @@ class J2Run:
         sched = scheduled_sends([out])      # D559 (amends P69's text): a built schedule that sends is asked as a recurring send
         once = (f"It also sets up {and_list(sched)}, which sends again each time it runs, without asking you again." if sched
                 else "It runs for real once, only after your yes.")      # a schedule's sends are not once (at most 3 sentences)
+        # P283 (D800): what Audit asked the team and nobody has acted on yet is said with the question (pulse-slack-30: the send was asked while
+        # Audit's A-12 said to fix the masking first); the Requester decides, code does not hold the send on it
+        held = [a for a in self.__dict__.get("also_asks", []) if a["from"] == "audit" and a["to"] != "audit" and a["status"] == "open"]
+        held = (" Before you answer, Audit still has open requests: " + "; ".join(
+            f"{a['id']} to {NAMES.get(a['to'], a['to'])}: {a['do'][:200]}" for a in held) + ".") if held else ""
         self._ask_user(f"{wid}'s real run sends outside Sutra. Its dry run sent nothing and says it would send {total} "
-                       f"message{'s' if total != 1 else ''}: {lines}. {once}",
+                       f"message{'s' if total != 1 else ''}: {lines}. {once}{held}",
                        [{"question": f"Send {'them' if total != 1 else 'it'} for real now" + (", and on that schedule from now on?"
                                                                                                if sched else "?"),
                          "options": ["Yes, send now and on that schedule" if sched else "Yes, send them", "No, don't send"]}],
@@ -9729,6 +9736,8 @@ class J2Run:
         fails = workable(last)
         items = [r for r in (last or {}).get("results", []) if not r["pass"]]
         left = h.get("left_out")          # after Priority's ruling: the done-when items nothing will build
+        passed = {r.get("criterion") for r in (last or {}).get("results", []) if r.get("pass")}
+        left = [c for c in left if c not in passed] if left else left      # P283 (D800): a later audit passed it (pulse-slack-30: items 16, 17 "not built")
         gaps = [f"{c} (not built yet)" for c in left] if left else self._open_list(last, items)
         cheapest = min(RATES.values()) if RATES else 1
         room = budget_room(self.budget)
@@ -10066,7 +10075,8 @@ class J2Run:
                                                    "decision.", "budget_needed": as_int(r.get("budget_needed")) or None})
         questions = clean_questions(r.get("requester_questions"))
         if code_q := [q for q in questions if q.get("kind") == "fact" and q.get("item") in rr]:
-            questions = [q for q in questions if q not in code_q]      # whether a real run happened: code's answer
+            questions = [q for q in questions if q not in code_q] or (code_q if r.get("needs_requester") else [])      # whether a real run happened: code's answer;
+            # P283 (D800): unless it is all Identity asks the Requester: a fact beyond the receipt (pulse-slack-30: "open Omkar's Sent folder"); the receipt still decides the item
             self.post("system", "Real run, answered by code from receipts.jsonl: " + "; ".join(
                 f"item {a['item']}: {a['receipt']}" for a in map(self._real_run_answer, sorted({q["item"] for q in code_q}))) + ".")
         asked = {as_int(q.get("item")) for q in questions if q.get("item") is not None}      # P218 (D719, R-74): Identity asked it already
@@ -11304,7 +11314,8 @@ class J2Run:
                     if w.get("name") in bad:
                         self._refused_for(w, "no kind" if self._kind_problem(w) else "; ".join(bad[w["name"]]))
                 r = {**r, "workflows": [w for w in pool if w.get("name") not in bad]}
-        for w in norm(r.get("workflows")):
+        for w in (rows := norm(r.get("workflows"))):
+            self.__dict__["last_proposed"] = rows      # P283 (D800): the latest proposal, for a move that names it by another id (_carry)
             self.proposed_atoms[w.get("name")] = normalise_checks(w["atoms"])
             for k in (w.get("id"), w.get("name")):
                 if k:
@@ -11449,6 +11460,8 @@ class J2Run:
             [cover_expected(copy.deepcopy(x)) if isinstance(x, dict) else x for x in a] == b
         for w in wfs:
             src = (by.get(str(w.get("id"))) or by.get(str(w.get("name"))) or {}) if isinstance(w, dict) else {}
+            if not src and isinstance(w, dict) and not w.get("name") and len(wfs) == 1 and len(last := self.__dict__.get("last_proposed") or []) == 1:
+                src = last[0]      # P283 (D800): one move, and Adaptation's latest proposal was one workflow: Priority named it by another id (pulse-slack-30: "W-23")
             if src:
                 said += [f"{k} of '{src.get('name') or '?'}' to {json.dumps(w[k], ensure_ascii=False)[:200]}"
                          for k in sorted(w) if k not in self.PRIORITY_OWNS + self.NOT_SENT and not same(k, w[k], src.get(k))]
