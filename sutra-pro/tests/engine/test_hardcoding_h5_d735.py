@@ -16,12 +16,7 @@ def test_the_studio_reads_the_planners_role_never_the_name(tmp_path):      # D73
         assert '"role": "writer"|"designer"|"developer"' in j2.J2Run.WF_FMT
 
 
-def test_a_building_teams_persona_is_its_types(tmp_path):
-    with fresh_j2(tmp_path / "j2", J2_TYPES_DIR=tmp_path / "types") as j2:
-        assert j2.j2_types.entries() and next(e for e in j2.j2_types.entries() if e["name"] == "website")["persona"] == "Web Developer"
-        assert j2.j2_map.PERSONA["building"] is None      # no fixed web role in code
-        src = open(j2.j2_map.__file__, encoding="utf-8").read()
-        assert 'f"{wn[\'label\']} builder"' in src
+# D780: test_a_building_teams_persona_is_its_types retired: a model-written type with its own persona and rubric is gone (D780)
 
 
 def test_the_reference_rules_read_document_types_only(tmp_path):

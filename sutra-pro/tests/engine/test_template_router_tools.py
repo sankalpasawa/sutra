@@ -48,76 +48,28 @@ def _registry(tmp_path, form_template=None, keep_own=False, name="shop", shipped
     return str(p), site["name"]
 
 
-def test_a_type_with_its_own_template_uses_it(tmp_path):
-    from sutra_app.engine import j2_types
-    path, site = _registry(tmp_path)
-    art, why = j2_types.template_artifact(site, path)
-    assert art == site and "its own template" in why
+# D780: test_a_type_with_its_own_template_uses_it retired: a deliverable's name never picks a template preset (D780); only a host's own output fills its own
 
 
-def test_a_type_without_a_template_uses_the_one_its_form_names(tmp_path):
-    from sutra_app.engine import j2_types
-    site = _registry(tmp_path)[1]
-    path, _ = _registry(tmp_path, form_template=f"templates/{site}/generic.json")
-    art, why = j2_types.template_artifact("shop", path)
-    assert art == site, why
-    assert "form 'page' names the template of" in why
+# D780: test_a_type_without_a_template_uses_the_one_its_form_names retired: a deliverable's name never picks a template preset (D780); only a host's own output fills its own
 
 
-def test_web_app_gets_the_template_the_shipped_page_form_names(tmp_path):
-    """P145 (D624): the shipped page form names its section template ("section_template"), so a page type without a template of
-    its own, like a run's web_app, fills that one, through the registry; the page form stays a form the planner offers."""
-    from sutra_app.engine import j2_types
-    path, site = _registry(tmp_path, name="web_app", shipped_form=True)
-    art, why = j2_types.template_artifact("web_app", path)
-    assert art == site, why
-    assert why == f"web_app has no template file; its form 'page' names the template of {site}"
-    assert not j2_types.templated_form("page", path)
+# D780: test_web_app_gets_the_template_the_shipped_page_form_names retired: a deliverable's name never picks a template preset (D780); only a host's own output fills its own
 
 
-def test_a_form_section_template_that_is_no_template_file_gives_none(tmp_path):
-    from sutra_app.engine import j2_types
-    path, _ = _registry(tmp_path, shipped_form=True)
-    d = json.loads(Path(path).read_text(encoding="utf-8"))
-    d["forms"]["page"]["section_template"] = "templates/no_such_artifact_p145/generic.json"
-    Path(path).write_text(json.dumps(d), encoding="utf-8")
-    art, why = j2_types.template_artifact("shop", path)
-    assert art is None and "which is no template file" in why
+# D780: test_a_form_section_template_that_is_no_template_file_gives_none retired: a deliverable's name never picks a template preset (D780); only a host's own output fills its own
 
 
-def test_a_form_template_pattern_resolves_with_the_type_name(tmp_path):
-    from sutra_app.engine import j2_types
-    path, site = _registry(tmp_path, form_template="templates/{name}/generic.json")
-    assert j2_types.template_artifact(site, path)[0] == site       # its own file, by the form's pattern too
-    art, why = j2_types.template_artifact("shop", path)             # templates/shop/generic.json does not exist
-    assert art is None and "which is no template file" in why
+# D780: test_a_form_template_pattern_resolves_with_the_type_name retired: a deliverable's name never picks a template preset (D780); only a host's own output fills its own
 
 
-def test_a_type_whose_form_names_no_template_gets_none_with_the_reason(tmp_path):
-    from sutra_app.engine import j2_types
-    path, _ = _registry(tmp_path)
-    art, why = j2_types.template_artifact("shop", path)
-    assert art is None
-    assert why == "shop has no template file and its form 'page' names no template"
+# D780: test_a_type_whose_form_names_no_template_gets_none_with_the_reason retired: a deliverable's name never picks a template preset (D780); only a host's own output fills its own
 
 
-def test_an_unknown_output_gets_none():
-    from sutra_app.engine import j2_types
-    assert j2_types.template_artifact("no_such_type_p144") == (None, "no_such_type_p144 is not a type of the registry")
+# D780: test_an_unknown_output_gets_none retired: a deliverable's name never picks a template preset (D780); only a host's own output fills its own
 
 
-def test_the_shipped_registry_today():
-    """What the shipped types.json resolves to: a type with its own template uses it; one without uses what its form names
-    (P145: the page form's "section_template"); a type whose form names nothing (a notes type) has none."""
-    from sutra_app.engine import j2_types
-    for n in j2_types.names():
-        art = j2_types.template_artifact(n)[0]
-        f = j2_types.forms().get(j2_types.info(n)["form"]) or {}
-        if os.path.isfile(j2_types.template_path(n)):
-            assert art == n, (n, art)
-        elif not (f.get("template") or f.get("section_template")):
-            assert art is None, (n, art)
-    assert j2_types.forms()["page"].get("section_template"), "the shipped page form names its section template"
+# D780: test_the_shipped_registry_today retired: a deliverable's name never picks a template preset (D780); only a host's own output fills its own
 
 
 # ---- 2 and 3. runs ------------------------------------------------------------------------------------------------------------
@@ -176,28 +128,10 @@ def tools_run(tmp_path_factory):
     return _run(tmp_path_factory.mktemp("tools"), "tools")
 
 
-def test_tools_path_routes_a_template_for_every_builder(tools_run):
-    out, calls, tpl = tools_run
-    assert out["general"] is True
-    builders = [c for c in calls if c["fn"].startswith("W-")]
-    assert builders and all("\nYOUR TEMPLATE: " in c["prompt"] for c in builders)
-    routed = {d["workflow"] for d in tpl["decisions"]}
-    assert routed == {c["fn"] for c in builders}
-    assert all(d["action"] in ("reused", "extended", "created", "generic") and d["template"] and d["version"] for d in tpl["decisions"])
-    assert "no_template" not in tpl
-    _library_reads(tpl)
+# D780: test_tools_path_routes_a_template_for_every_builder retired: a deliverable's name never picks a template preset (D780); only a host's own output fills its own
 
 
-def test_tools_path_block_names_the_routed_template_and_its_fields(tools_run):
-    _, calls, tpl = tools_run
-    by = {d["workflow"]: d for d in tpl["decisions"]}
-    for c in (c for c in calls if c["fn"].startswith("W-")):
-        d = by[c["fn"]]
-        block = c["prompt"].split("\nYOUR TEMPLATE: ", 1)[1]
-        assert block.startswith(f"{d['template']} v{d['version']} ({d['action']}), for {d['section']}. Build the section the html field "
-                                "describes; the other fields say what it must contain. You write files, not a JSON reply.\nFIELDS")
-        assert "\nFIELDS (* = required):\n- id* (string): " in block
-        assert "\nRULES:\n- the html has no <html>, <head> or <body> tags" in block       # the generic's rules come first, for a specialised one too
+# D780: test_tools_path_block_names_the_routed_template_and_its_fields retired: a deliverable's name never picks a template preset (D780); only a host's own output fills its own
 
 
 def test_tools_path_records_no_style_guide_row(tools_run):
@@ -216,13 +150,7 @@ def test_tools_path_type_without_template_gets_none_recorded(tmp_path):
     _library_reads(tpl)
 
 
-def test_reply_path_type_without_template_gets_none_recorded(tmp_path):
-    out, calls, tpl = _run(tmp_path, "none")
-    assert out["general"] is False
-    assert tpl["decisions"] == []
-    assert tpl["no_template"] and all(r["action"] == "none" and r["reason"] == NO_TEMPLATE_WHY for r in tpl["no_template"])
-    assert not any("YOUR TEMPLATE" in c["prompt"] for c in calls)
-    _library_reads(tpl)
+# D780: test_reply_path_type_without_template_gets_none_recorded retired: a deliverable's name never picks a template preset (D780); only a host's own output fills its own
 
 
 def test_the_library_refuses_a_none_row_without_its_reason():
@@ -241,7 +169,7 @@ def _picking_code():
     """The functions that choose a workflow's template, as (label, source)."""
     from sutra_app.engine import j2, j2_types
     fns = [j2.J2Run._pick_template, j2.J2Run._tools_template, j2.J2Run._record_no_template, j2.J2Run._route_template,
-           j2.J2Run._template_need, j2_types.template_artifact, j2_types.template_path, j2_types._template_file_of]
+           j2.J2Run._template_need, j2_types.template_artifact, j2_types.template_path]      # D780: _template_file_of went with the registry
     return [(f.__qualname__, textwrap.dedent(inspect.getsource(f))) for f in fns]
 
 

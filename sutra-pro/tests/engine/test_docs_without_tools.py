@@ -96,8 +96,8 @@ def test_p146_the_realization_planner_note_names_the_documents_product_with_tool
     """With tools off the type list leaves out every folder type (the planner is not offered one), so the note read it from the type itself
     (it raised StopIteration, a crashed run, once a writing-only brief got this far)."""
     run, w, out = docs_run(j2, tmp_path)
-    assert "documents" not in [t["name"] for t in j2.j2_realization.type_list()]
-    assert "The run builds the Documents (documents/*, a notes)" in run._real_note()
+    assert j2.j2_realization.type_list() == []      # D780: no type list; the run's own deliverable is in the note
+    assert "The run builds the Documents (documents/*, a folder)" in run._real_note()
 
 
 # ---- end to end: each way tools are off, through the real call and a live (not mock) port ----------------------------------------
@@ -141,8 +141,8 @@ def test_p146_a_writing_only_brief_is_planned_and_built_with_tools_off(j2, tmp_p
     run._charter_wants({"documents": [{"file": "guide.md", "why": "the brief asks for it"}]})      # P148 (D625): Identity's
     run.goal = {"statement": run.request, "done_when": ["one", "two", "three"]}
     monkeypatch.setattr(run, "_type_choice", lambda picked=False: {"deliverables": [], "plan": {"deliverables": []}, "plan_faults": []})
-    assert run._choose_output() is True      # Adaptation named no type: a writing-only charter is the documents product
-    assert run.output == "documents" and not any("needs builder tools" in t for t in system_lines(run))
+    assert run._choose_output() is True      # D780: Adaptation named nothing: the run builds under a neutral name, on the one path
+    assert run.output == "product" and not any("needs builder tools" in t for t in system_lines(run))
     built, w, out = docs_run(j2, tmp_path / "b")
     build(built)
     assert w["status"] == "done", system_lines(built)

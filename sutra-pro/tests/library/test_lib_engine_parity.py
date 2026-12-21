@@ -88,7 +88,6 @@ CODE_WRITTEN_CHECKS = ("lld-slice", "deed-send", "file-shape")      # code write
 def test_the_librarys_check_names_are_the_ones_the_engines_forms_run():
     """D430: a form's check types (artifacts/types.json) are the one definition in the engine; the library keeps its own list
     (it imports nothing from the engine) and this test fails when the two drift."""
-    forms = [name for name in json.loads(Path(j2_types.TYPES_PATH).read_text(encoding="utf-8"))["forms"] if not name.startswith("_")]
-    engine = {c for form in forms for c in j2_types.form_check_types(form, j2_types.TYPES_PATH)}
+    engine = set(j2_types.form_check_types())      # D780: the one path's check types, every one code has a runner for
     engine |= set(project_checks.CHECK_TYPES)      # D591: ids-unique is offered by project work (a host type), no form of types.json
     assert set(PLUGIN_CHECKS) | set(J2_CHECKS) == engine | set(CODE_WRITTEN_CHECKS)

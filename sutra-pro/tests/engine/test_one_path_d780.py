@@ -23,10 +23,16 @@ def j2one(tmp_path_factory):
         yield mod
 
 
-def _run(j2one, tmp_path, monkeypatch, brief, n):
+NAMES = {"page": ("rosa_bakery_site", "Rosa's Bakery site"), "plan": ("onboarding_plan", "Onboarding plan"),
+         "script": ("photo_renamer", "Photo renamer")}
+
+
+def _run(j2one, tmp_path, monkeypatch, brief, n, named=None):
     monkeypatch.setattr(j2one.llm, "tools_on", lambda: True)
     run = j2one.J2Run(run_dir=tmp_path / "runs" / f"j2-20261221-120000-00{n:02d}")
     os.makedirs(run.dir, exist_ok=True)
+    if named:      # what the offline Adaptation names for this brief (the live one reads the charter)
+        run.mock_deliverables = [{"type": named[0], "new": {"label": named[1], "recommended_practice": False}}]
     run.post("user", brief)
     run._run()
     for _ in range(6):      # the mock team's scripted question (J2.d: the stories section): answered as the Requester would
@@ -44,11 +50,13 @@ def test_no_registry_file_is_left_in_the_engine():
 
 @pytest.mark.parametrize("kind", sorted(BRIEFS))
 def test_every_brief_builds_on_the_one_path(j2one, tmp_path, monkeypatch, kind):
-    run = _run(j2one, tmp_path, monkeypatch, BRIEFS[kind], sorted(BRIEFS).index(kind))
+    run = _run(j2one, tmp_path, monkeypatch, BRIEFS[kind], sorted(BRIEFS).index(kind), NAMES[kind])
     assert run.goal and run.stamped, run.outcome
     assert run.folder and not run.doc, "one path: a folder build, never a page or a document form"
     d = json.loads((tmp_path / "runs" / os.path.basename(run.dir) / "deliverables.json").read_text())
-    assert d["deliverables"] == [run.output]
+    assert d["deliverables"] == [NAMES[kind][0]] == [run.output] and run.out["label"] == NAMES[kind][1]
+    assert os.path.isdir(os.path.join(run.dir, NAMES[kind][0])), "its files are in a folder named for what it is"
+    assert set(run.out["check_types"]) == set(j2one.CHECK_READS), "the same check runners for every brief"
     assert not (tmp_path / "types").exists() or not any((tmp_path / "types").iterdir()), "nothing is written to a type store"
     assert run.outcome and run.outcome.startswith("Done"), run.outcome
 
@@ -71,3 +79,10 @@ def test_no_code_path_opens_a_registry_file(tmp_path, monkeypatch):
     with fresh_j2(tmp_path, J2_TYPES_DIR=tmp_path / "types") as j2fresh:
         run = _run(j2fresh, tmp_path, monkeypatch, BRIEFS["page"], 9)
     assert not opened and run.outcome.startswith("Done"), (opened, run.outcome)
+
+
+def test_the_one_rubric_names_the_deliverable_and_keeps_no_placeholder(j2one):
+    """What test_rubric_fill_d751 proved for each type, proved on the one path: the rubric is filled with the run's own label."""
+    j2one.j2_types.declare("photo_renamer", "Photo renamer")
+    rubric = dict(j2one.j2_types.load("photo_renamer")["rubric"])
+    assert "photo renamer" in rubric["A-1"] and not any("{" in t for t in rubric.values()) and "U-1" in rubric

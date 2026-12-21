@@ -333,6 +333,16 @@ def recorded(d, path=None):
     arts = {r.get("type"): r for r in (rd("artifacts.json") or {}).get("rows") or [] if isinstance(r, dict) and r.get("kind") == "type"}
     plan = (rd("deliverables.json") or {}).get("plan") or {}
     new = {x.get("type"): x.get("new") or {} for x in plan.get("deliverables") or [] if isinstance(x, dict)}
+    docs = rd("documents.json")
+    for k, v in (docs.items() if isinstance(docs, dict) else ()):      # a document run of before D472: each document was a type of its own
+        if k in known or not NAME_RE.match(str(k)) or not isinstance(v, dict):
+            continue
+        a, n = arts.get(k) or {}, new.get(k) or {}
+        label = str(a.get("name") or (n.get("label") if isinstance(n, dict) else "") or k.replace("_", " ").capitalize())
+        file = next((f for f in (v.get("file"), a.get("file")) if isinstance(f, str) and re.fullmatch(r"[\w.-]+\.md", f)), f"{k}.md")
+        out[k] = {**_entry(k, label), "form": "document", "file": file, "recorded": True,
+                  "depends_on": [x for x in a.get("depends_on") or [] if isinstance(x, str) and NAME_RE.match(x)],
+                  "workflow": {"template": "doc-sections", "refs": f"^{re.escape(file)}(#|$)"}}
     for k in list(arts) + [x for x in (rd("deliverables.json") or {}).get("deliverables") or [] if isinstance(x, str)]:
         if k in known or k in out or not NAME_RE.match(str(k)):
             continue

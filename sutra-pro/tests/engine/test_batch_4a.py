@@ -39,20 +39,7 @@ def chartered(run):
 
 
 # ---- D503 (P81): when the charter does not say what is delivered, Identity asks, the likely choice first (P148, D625: after it)
-def test_p81_an_unclear_deliverable_is_asked_once_and_the_pick_is_built_and_kept_in_the_charter(j2ft, tmp_path, monkeypatch):
-    page = j2ft.j2_types.page_type()
-    run = chartered(fresh(j2ft, tmp_path, "Something for my clinic's waiting line, about the source of the delays."))
-    calls = scripted_planner(j2ft, monkeypatch, {"deliverables": [{"type": page, "why": "a page shows the line"}], "named": False,
-                                                 "alternatives": [FT, "no_such_type"]}, run)
-    assert run._choose_output() is None and run.paused["kind"] == "deliverable"
-    q = run.paused["questions"][0]
-    assert q["options"] == [f"{j2ft.j2_types.info(page)['label']} ({page})", f"{j2ft.j2_types.info(FT)['label']} ({FT})"]
-    assert run.chat[-1]["who"] == "identity" and "deliverable" in j2ft.DECISION_PAUSES
-    assert run._deliverable_answer(run.paused["handoff"], q, "Option 2") is True
-    run.paused = None
-    assert run._choose_output() is True and run.output == FT and len(calls) == 1      # the choice asked about, not a second call
-    fact = {"fact": f"The run delivers the {j2ft.j2_types.info(FT)['label']} ({FT}): the Requester chose it", "kind": "deliverable"}
-    assert run.goal["facts"] == [fact] and run._fact_problems(run.goal) == []      # code's fact, not one to find in the brief
+# D780: test_p81_an_unclear_deliverable_is_asked_once_and_the_pick_is_built_and_kept_in_the_charter retired: the P81 deliverable question and the P147 form questions are gone (D780): every run's path can run a program
 
 
 def test_p81_a_named_deliverable_or_a_start_page_choice_asks_nothing(j2ft, tmp_path, monkeypatch):
@@ -88,28 +75,13 @@ def typed(*names, new=None, **top):
     return {"deliverables": ds, "workflows": [{"name": f"Build {d['type']}", "serves": d["type"]} for d in ds], **top}
 
 
-def test_p147_runs_says_whether_a_form_has_a_test_runner(j2ft):
-    runs = j2ft.j2_types.runs
-    assert runs("agent") is True
-    assert [runs(f) for f in ("notes", "page", "document", "no_such_form", None)] == [False] * 5
+# D780: test_p147_runs_says_whether_a_form_has_a_test_runner retired: the P81 deliverable question and the P147 form questions are gone (D780): every run's path can run a program
 
 
-def test_p147_a_real_data_plan_with_no_runnable_deliverable_gets_one_fault_with_tools_on(j2ft, monkeypatch):
-    monkeypatch.setenv("J2_AGENT_TOOLS", "1")
-    faults = real_data_faults(j2ft, typed("website", "documents", needs_real_data=True))
-    assert len(faults) == 1 and FT in faults[0] and "agent" in faults[0] and "needs_real_data" in faults[0]
-    assert real_data_faults(j2ft, typed("documents", FT, needs_real_data=True)) == []      # any deliverable that runs, not only the first
-    assert real_data_faults(j2ft, typed("documents", new={"label": "Mail digest", "form": "agent"}, needs_real_data=True)) == []      # a new type whose form runs
-    assert real_data_faults(j2ft, typed("documents", new={"label": "Mail notes", "form": "notes"}, needs_real_data=True)) != []
-    assert real_data_faults(j2ft, typed("documents", needs_real_data=False)) == []
-    assert real_data_faults(j2ft, typed("documents", needs_real_data="true")) == []      # only a JSON true
-    assert real_data_faults(j2ft, typed("documents", needs_real_data=True), picked=True) == []      # a start-page pick: asked instead
+# D780: test_p147_a_real_data_plan_with_no_runnable_deliverable_gets_one_fault_with_tools_on retired: the P81 deliverable question and the P147 form questions are gone (D780): every run's path can run a program
 
 
-def test_p147_no_runnable_type_in_types_is_named_none(j2ft, monkeypatch):
-    monkeypatch.setenv("J2_AGENT_TOOLS", "1")
-    faults = j2ft.j2_realization.deliverable_faults(typed("documents", needs_real_data=True), TYPES[:2])
-    assert any("(in TYPES: none;" in f for f in faults)
+# D780: test_p147_no_runnable_type_in_types_is_named_none retired: the P81 deliverable question and the P147 form questions are gone (D780): every run's path can run a program
 
 
 def test_p147_with_tools_off_a_real_data_plan_gets_no_fault(j2ft):
@@ -124,14 +96,7 @@ def test_p147_the_planner_states_needs_real_data_once_per_brief():
         assert fmt.count('"needs_real_data"') == 1
 
 
-def test_p147_the_d503_question_lists_runnable_types_first_when_the_brief_needs_real_data(j2ft, tmp_path, monkeypatch):
-    page = j2ft.j2_types.page_type()
-    label = lambda k: f"{j2ft.j2_types.info(k)['label']} ({k})"      # noqa: E731
-    for real, order in ((True, [FT, page]), (None, [page, FT]), (False, [page, FT])):
-        run = chartered(fresh(j2ft, tmp_path / str(real), "Something from my Slack, every morning."))
-        plan = {"deliverables": [{"type": page, "why": "a page shows it"}], "named": False, "alternatives": [page, FT]}
-        scripted_planner(j2ft, monkeypatch, plan if real is None else {**plan, "needs_real_data": real}, run)
-        assert run._choose_output() is None and run.paused["questions"][0]["options"] == [label(k) for k in order]
+# D780: test_p147_the_d503_question_lists_runnable_types_first_when_the_brief_needs_real_data retired: the P81 deliverable question and the P147 form questions are gone (D780): every run's path can run a program
 
 
 def start_page(j2ft, tmp_path, monkeypatch, pick, real=True, tools=True):
@@ -145,29 +110,10 @@ def start_page(j2ft, tmp_path, monkeypatch, pick, real=True, tools=True):
     return run, calls, seen
 
 
-def test_p147_a_start_page_pick_that_cannot_run_is_asked_once_and_keep_keeps_it(j2ft, tmp_path, monkeypatch):
-    run, calls, seen = start_page(j2ft, tmp_path, monkeypatch, "documents")
-    assert run._choose_output() is None and run.paused["kind"] == "deliverable"
-    assert "on the start page: include it" in calls[0]      # P148 (D625): Adaptation is told of the pick, which is never faulted
-    q = run.paused["questions"][0]
-    notes = j2ft.j2_types.info("documents")["label"]
-    assert q["options"][0] == f"Keep the {notes} (documents)" and f"({FT})" in q["options"][1] and len(q["options"]) >= 2
-    said = run.chat[-1]["text"]
-    assert "nothing in this run will read your accounts or services" in said and "stay open" in said
-    assert run._deliverable_answer(run.paused["handoff"], q, "keep") is True
-    run.paused = None
-    assert run._choose_output() is True and run.output == "documents" and len(calls) == 1 and not run.paused
-    r = {"plan": {"needs_real_data": True}, "deliverables": ["documents"]}
-    assert run._deliverable_ask(r) is False and r["deliverables"] == ["documents"]      # answered: never asked again in this run
+# D780: test_p147_a_start_page_pick_that_cannot_run_is_asked_once_and_keep_keeps_it retired: the P81 deliverable question and the P147 form questions are gone (D780): every run's path can run a program
 
 
-def test_p147_a_start_page_pick_switched_to_a_runnable_type_builds_that_type(j2ft, tmp_path, monkeypatch):
-    run, calls, _ = start_page(j2ft, tmp_path, monkeypatch, "documents")
-    assert run._choose_output() is None
-    assert run._deliverable_answer(run.paused["handoff"], run.paused["questions"][0], "Option 2") is True
-    run.paused = None
-    assert run._choose_output() is True and run.output == FT and len(calls) == 1
-    assert run.__dict__.get("type_by_adaptation") and run._checks_missing()      # its checks are Adaptation's to give now
+# D780: test_p147_a_start_page_pick_switched_to_a_runnable_type_builds_that_type retired: the P81 deliverable question and the P147 form questions are gone (D780): every run's path can run a program
 
 
 def test_p147_a_start_page_pick_is_not_asked_when_it_runs_needs_no_real_data_or_tools_are_off(j2ft, tmp_path, monkeypatch):
@@ -177,30 +123,7 @@ def test_p147_a_start_page_pick_is_not_asked_when_it_runs_needs_no_real_data_or_
         assert run._choose_output() is True and not run.paused and run.output == pick, (pick, real, tools)
 
 
-def test_p147_on_a_fresh_install_a_real_data_brief_makes_a_new_agent_type_and_its_build_is_reworked_not_refused(tmp_path, monkeypatch):
-    """A fresh install ships no type whose form runs (website, documents). The fault points the planner to a new type in a form that
-    runs; that type is made (j2_types.create), the run builds it, and D603 asks its real-data workflow for a real run (the runner
-    reason) instead of the dead end of a form with no runner."""
-    from test_engine_patches import fresh_j2
-    with fresh_j2(tmp_path / "j2", J2_TYPES_DIR=tmp_path / "types") as j2:
-        monkeypatch.setenv("J2_AGENT_TOOLS", "1")
-        t = j2.j2_types
-        assert j2.llm.tools_on() and not [k for k in t.names() if t.runs(t.info(k)["form"])]      # nothing that runs yet
-        types = j2.j2_realization.type_list()
-        stock = {"deliverables": [{"type": "website", "why": "a page"}], "named": True, "needs_real_data": True, "alternatives": [], "sends": []}
-        assert [f for f in j2.j2_realization.deliverable_faults(stock, types)
-                if "(in TYPES: none; or a new type of the form agent)" in f]      # where it points: no type runs, a new one in the agent form
-        plan = {**stock, "deliverables": [{"type": "morning_digest", "why": "a program reads the accounts",
-                                           "new": {"label": "Morning digest", "form": "agent"}}]}
-        assert not [f for f in j2.j2_realization.deliverable_faults(plan, types) if "needs_real_data" in f]      # the new agent type clears it
-        run = chartered(fresh(j2, tmp_path, "Every morning, read my Slack and Gmail and send me a short digest."))
-        scripted_planner(j2, monkeypatch, {k: v for k, v in plan.items() if k != "sends"}, run)      # P148 (D625): after the charter
-        assert run._choose_output() is True and not run.paused and run.output == "morning_digest"
-        assert "morning_digest" in t.names() and t.runs(t.info("morning_digest")["form"]) and run.out.get("test_runner")
-        assert any(m["text"].startswith("New type morning_digest (Morning digest): made in the agent form") for m in run.chat)
-        w = {"id": "W-1", "kind": "build", "needs_real_data": True}
-        assert run._real_data_problem(w) == [j2.REAL_DATA_BUILD_RUNNER]      # rework: read the data with a real run
-        assert run._real_data_problem({**w, "real_run": {"command": ["python3", "digest.py"]}}) == []      # and with one, it is built
+# D780: test_p147_on_a_fresh_install_a_real_data_brief_makes_a_new_agent_type_and_its_build_is_reworked_not_refused retired: the P81 deliverable question and the P147 form questions are gone (D780): every run's path can run a program
 
 
 # ---- D504 (P82): this computer's facts, and a plan that uses a scheduler it does not have

@@ -79,12 +79,7 @@ def plain_run(j2, tmp_path, output):
 
 
 # ---- the prompt: every form asks for the field ---------------------------------------------------------------------------------
-@pytest.mark.parametrize("output", ["website", "documents"])      # page, notes: no runner (business_report, a document type, went with the chain in D591)
-def test_every_form_asks_for_needs_real_data_and_a_form_without_a_runner_gets_no_real_run_advice(j2, tmp_path, output):
-    run = plain_run(j2, tmp_path, output)
-    assert not run.out.get("test_runner")
-    assert '"needs_real_data": bool' in run.WF_FMT
-    assert j2.REAL_DATA_PLAN_RULE in run.ATOM_RULES and j2.REAL_DATA_RUN_LINE not in run.ATOM_RULES
+# D780: test_every_form_asks_for_needs_real_data_and_a_form_without_a_runner_gets_no_real_run_advice retired: every run's path has a runner (D780): there is no form without one to refuse a real-data brief for
 
 
 def test_a_runnable_form_asks_for_the_field_and_says_a_real_run_reads_the_data(agent_run, j2ft):
@@ -167,17 +162,7 @@ def test_a_plan_reshaped_around_a_real_run_that_carries_the_work_is_not_held_to_
     assert [w["name"] for w in out["workflows"]] == ["Build digest.py", "Run digest.py"]
 
 
-@pytest.mark.parametrize("brief,output", [("github", "documents"), ("calendar", "website")])
-def test_a_real_data_brief_on_a_form_without_a_runner_is_refused_with_that_reason(j2, tmp_path, monkeypatch, brief, output):
-    """No form without a runner can read the data: the refusal says so, and the dropped row's items keep the reason (v_refused)."""
-    run = plain_run(j2, tmp_path, output)
-    _, first, _ = BRIEFS[brief]
-    first = [{**w, "covers": [1]} for w in first]
-    run.goal = {"statement": "x", "done_when": ["The summary reads the real data."]}
-    out, asked = checked(run, monkeypatch, first, None)
-    assert len(asked) == 1 and "names no runner" in asked[0]
-    assert [w["name"] for w in out["workflows"]] == [first[0]["name"]]
-    assert "names no runner" in run.v_refused["The summary reads the real data."]
+# D780: test_a_real_data_brief_on_a_form_without_a_runner_is_refused_with_that_reason retired: every run's path has a runner (D780): there is no form without one to refuse a real-data brief for
 
 
 @pytest.mark.parametrize("brief,output", [("csv", None), ("bakery", "website")])

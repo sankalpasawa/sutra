@@ -760,7 +760,7 @@ def atom_missing(w):
 
 
 # ---- work-atom checks: the only check types Adaptation may write. Code runs them; no agent reports a result.
-CHECK_TYPES = j2_types.form_check_types()          # D780: every check type code runs on the one path's folder
+CHECK_TYPES = j2_types.form_check_types()          # D780: the one path's check types, cut to those with a runner below (CHECK_READS)
 DOC_CHECK_TYPES = ("facts-present", "heading-present", "section-not-empty", "ids-unique")  # the checks code runs on a markdown file's text: no browser
 PAGE_FILE = "index.html"     # D780: the HTML file a page check opens when the check names no other (and the mock plans' file)
 COUNTED = ("grep-count", "element-count", "tap-targets")
@@ -770,6 +770,7 @@ COUNTED = ("grep-count", "element-count", "tap-targets")
 CHECK_READS = {"file-exists": "folder", "test-passed": "folder", "inside-folder": "folder", "facts-present": "folder",
                "grep-count": "file", "heading-present": "file", "section-not-empty": "file", "ids-unique": "file",
                "element-count": "file", "behavior-steps": "file", "tap-targets": "file", "named-test": "file"}
+CHECK_TYPES = tuple(t for t in CHECK_TYPES if t in CHECK_READS)      # D780: a type with no runner is never offered, so it is refused by name
 TEXT_FILE_CHECKS = ("heading-present", "section-not-empty", "ids-unique")      # read as markdown text (doc_check)
 # HTML element names: a check may target one as it is (button, li, body); a builder is never told to create a kind of element.
 HTML_TAGS = frozenset("""a abbr address article aside audio b blockquote body br button canvas caption code dd details dialog div dl dt em
@@ -2975,7 +2976,7 @@ def condition_met(cond, doc, goal, source, sections, page=None, mech=None, extra
 
 
 # conditions checked on an output folder's files (J2Run._folder_condition), not on its text
-FOLDER_CHECKS = ("charter-files-present", "test-passed", "inside-folder", "charter-fields-present")
+FOLDER_CHECKS = ("charter-files-present", "test-passed", "inside-folder", "charter-fields-present", "html-renders")      # html-renders: D780
 CODE_FLAGS = j2_studio.UNSETTLED      # P115 (D597), P117 (D598), P136 (D614): keys code stamps on a workflow row (one tuple, j2_studio's); no agent's state of the workflows shows them
 
 
@@ -4992,8 +4993,17 @@ class J2Run:
     def _apply_output(self, out):
         """Switch what is built (set_output before the first message; a design-document run at each stage)."""
         self.output = output_type(out)
+        if self.output and self.output not in j2_types.names() and self.output != LEGACY_OUTPUT:      # D780: a run resumed in another process
+            plan = ((_read(self.dir, "deliverables.json", {}) or {}).get("plan") or {}) if getattr(self, "dir", None) else {}
+            spec = next((d.get("new") for d in plan.get("deliverables") or [] if isinstance(d, dict) and d.get("type") == self.output
+                         and isinstance(d.get("new"), dict)), None)
+            if spec:      # the label its run recorded, declared again in this process
+                j2_types.declare(self.output, spec.get("label"), spec.get("recommended_practice") is True)
+                _data_type.cache_clear()
         # from artifacts/types.json (j2_types); None until a type is chosen (no agent is called before that)
         self.out = output_def(self.output) if self.output else None
+        if self.out:      # D780: only a check type that has a runner (CHECK_READS) is offered or accepted
+            self.out = {**self.out, "check_types": tuple(t for t in self.out["check_types"] if t in CHECK_READS)}
         # how it is built and checked follows its form (page or document), not its name
         self.doc = bool(self.out) and bool(self.out.get("sections"))      # D780: only a host output that brings its own sections
         # a form whose output is a folder (types.json "output"): its conditions are checked on the folder (_folder_condition)
@@ -6912,9 +6922,10 @@ class J2Run:
                 self._event("adaptation", "deliverables", "; ".join(r["plan_faults"]))
             new = j2_realization.new_types(r["plan"])
             main = next((k for k in r["deliverables"] if k not in j2_send.DEEDS), None)
+            if main is None:      # D780: nothing named, even after one revision: built under a neutral name, said once
+                main, new = j2_types.page_type(), {}
+                self.post("system", f"Adaptation named no deliverable, so this run builds it as \"{main}\".", warning=True)
             try:
-                if main is None:
-                    raise ValueError("Adaptation named no deliverable, even after one revision")
                 spec = new.get(main) or {}
                 j2_types.declare(main, spec.get("label") if isinstance(spec, dict) else None,
                                  isinstance(spec, dict) and spec.get("recommended_practice") is True)
@@ -10382,8 +10393,8 @@ class J2Run:
                  "is Audit's job: never plan check, review, QA, test or report workflows.")
 
     def _real_note(self):
-        """The rules of the J2 system for the realization planner, for the chosen type (artifacts/types.json)."""
-        t = next((x for x in j2_realization.type_list() if x["name"] == self.output), None) or j2_types.info(self.output)      # P146 (D617): the documents product with tools off is built but not offered
+        """The rules of the J2 system for the realization planner, for the run's declared deliverable (D780)."""
+        t = j2_types.info(self.output)
         return (f"\nTHIS PLAN RUNS IN J2. Every workflow becomes one funded J2 workflow with one output, run in "
                 f"dependency order. The run builds the {t['label']} ({t['file']}, a {t['form']}). A workflow's output is "
                 f"either one part of it, checked by code (check types: {', '.join(self.out['check_types'])}), or one "
@@ -17067,6 +17078,23 @@ class J2Run:
                 waiting[c["id"]] = self._rerun_cause(rr, folder)
             return rr["pass"] is True, ("code reran the test itself, on a copy of the folder, not the builder's own run: "
                                         + rr["evidence"]) if rr["pass"] is not None else rr["evidence"]
+        if k == "html-renders":      # D780: every HTML page the folder holds, in code's own browser (what the page form's render check did)
+            pages = sorted(os.path.relpath(os.path.join(d, f), folder) for d, ds, fs in os.walk(folder)
+                           if not ds.__setitem__(slice(None), [x for x in ds if not x.startswith(".") and x not in ("node_modules", "__pycache__")])
+                           for f in fs if f.lower().endswith((".html", ".htm")))
+            if not pages:
+                return True, "the folder holds no HTML page"
+            bad = []
+            for rel in pages[:5]:
+                with open(os.path.join(folder, rel), encoding="utf-8", errors="replace") as fh:
+                    mech = j2_check.check(with_base(fh.read(), os.path.dirname(os.path.join(folder, rel))))
+                if not mech.get("available"):
+                    return True, f"the render check could not run: {mech.get('note')}"
+                mech["counts"] = ("no-js-errors", "no-overflow")
+                bad += [f"{rel}: {p}" for p in j2_check.problems(mech)]
+            shown = len(pages[:5])
+            return not bad, "; ".join(bad) if bad else f"{shown} page(s) open with no JavaScript error and no overflow" + (
+                f" ({len(pages) - shown} more not checked)" if len(pages) > shown else "")
         if k == "inside-folder":      # a build that changed anything outside its folder is stopped before this
             return True, "no build changed anything outside the folder"
         items = [x for f in cond.get("charter_fields") or () for x in charter_list(g, f)]

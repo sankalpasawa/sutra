@@ -123,3 +123,15 @@ def test_the_folder_of_a_named_windows_file_is_named(j2v):
     src = [j2v.squash(BRIEF)]
     assert j2v.real_run_named(r"C:\Users\sam\keys", src) and j2v.real_run_named(r"D:\Downloads", src)
     assert not j2v.real_run_named(r"C:\Users\sam", src), "a folder further up is not named"
+
+
+def test_deleting_a_runner_row_takes_its_type_out_of_every_list(j2v, tmp_path, monkeypatch):
+    """Planted (review F5): with named-test's runner row gone, a run offers no named-test and refuses one by name."""
+    monkeypatch.delitem(j2v.CHECK_READS, "named-test")
+    run = j2v.J2Run(run_dir=tmp_path / "runs" / "j2-20261221-140000-0001")
+    j2v.j2_types.declare("runner_probe", "Runner probe")
+    run._apply_output("runner_probe")
+    assert "named-test" not in run.out["check_types"]
+    out = problems(j2v, atom([{"text": "p", "type": "named-test", "target": "page-parses", "expect": True, "file": "index.html"}]),
+                   run.out["check_types"])
+    assert any("'named-test'" in p and "allowed" in p for p in out), out

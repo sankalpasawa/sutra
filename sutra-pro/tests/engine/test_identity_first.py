@@ -66,11 +66,12 @@ def test_no_planner_before_the_charter_and_the_type_comes_after_it(j2ft, tmp_pat
     assert d["after_charter"] is True and d["deliverables"] == [run.output]
     assert d["plan"]["documents"] == [] and d["plan"]["sends"] == []
     # and the run goes on as before: Adaptation proposes, and it ends where the same brief with the type pinned ends
-    assert run.a_pos, run.outcome
+    assert run.a_pos or run.workflows, run.outcome      # D780: the offline run on the one path goes on to Done
     twin = fresh(j2ft, tmp_path, "", 9)
     twin.set_output(run.output)
     go(twin, BRIEF)
-    assert (run.outcome, [w.get("name") for w in run.a_pos]) == (twin.outcome, [w.get("name") for w in twin.a_pos])
+    names = lambda r: [w.get("name") for w in (r.a_pos or r.workflows)]      # noqa: E731
+    assert (run.outcome, names(run)) == (twin.outcome, names(twin))
 
 
 def test_identity_records_the_documents_and_the_sends(j2ft, tmp_path, monkeypatch):
@@ -174,7 +175,7 @@ def test_the_retry_asks_only_for_the_refused_items_and_keeps_the_rest(j2ft, tmp_
     go(run, BRIEF)
     asks = [t for fn, f, t in seen if fn == "adaptation" and '"item_checks"' in f and '"goal":' not in f]
     assert len(asks) == 2 and "\n2. " in asks[1] and "\n1. " not in asks[1] and "REFUSED" in asks[1]
-    assert not run._checks_missing() and run.a_pos, run.outcome
+    assert not run._checks_missing() and (run.a_pos or run.workflows), run.outcome
 
 
 # D780: test_the_p81_pick_is_what_the_record_names retired: the P81 deliverable question is gone: with one path the deliverable's type changes nothing built
@@ -247,7 +248,7 @@ def test_a_malformed_check_reply_is_refused_not_a_crash(j2ft, tmp_path, monkeypa
     seen = scripted_checks(run, monkeypatch, [bad])
     go(run, BRIEF)
     assert len([s for s in seen if s[0] == "adaptation" and '"item_checks"' in s[1] and '"goal":' not in s[1]]) == 2
-    assert not run._checks_missing() and run.a_pos, run.outcome
+    assert not run._checks_missing() and (run.a_pos or run.workflows), run.outcome
 
 
 def test_identity_kinds_in_an_open_charter_never_crash_intake(j2ft, tmp_path, monkeypatch):
