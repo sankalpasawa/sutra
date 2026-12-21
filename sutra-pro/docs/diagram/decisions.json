@@ -3642,6 +3642,11 @@
   "anchor": "band:DEPARTMENT RUNTIME"
  },
  {
+  "id": "D786",
+  "label": "Audit names the output by its own type, not as a site, a page or text (D786)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
   "id": "D782",
   "label": "No type is mapped to a template: its own generic, else the goal generic (D782)",
   "anchor": "band:DEPARTMENT RUNTIME"

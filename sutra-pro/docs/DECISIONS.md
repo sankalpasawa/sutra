@@ -5880,6 +5880,11 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Tests: tests/engine/test_engine_patches.py (test_p269_*).
 - Diagram: band DEPARTMENT RUNTIME; label "Code checks R7: parts nothing joins (D781)".
 
+## D786 — Audit names the output by its own type, not as a site, a page or text (P274)
+- Date: 2026-12-21
+- Problem: after the website, PRD, HLD and LLD clean-up (D728-D735), Audit still had document and website words for every output. In pulse-slack-28 its chat line said "Site v19 checked" for the Pulse folder. An unpaid item's note said "Built on the page". A folder's audit was asked what "the text says", for each section and its length, and to quote claims "for D-5", a rubric item no type has.
+- Decided: the chat line uses the type's label, the unpaid note uses its noun, and the folder or document audit asks for what was read or run and judges each rubric item from that. The D-5 line is gone. The page form's render check, screenshot widths and website's own rubric and conditions stay as the page form's and website's data.
+- Tests: tests/engine/test_audit_names_the_output_d768.py.
 ## D782 — No type is mapped to a template: a type's own generic, else the goal generic, and the router reuses, extends or creates from the goal (P270; amends D624, replaces P145)
 - Date: 2026-12-21
 - Sources: the owner's brief of 21 Dec 2026 (finish the template library: no hard-coded type-to-template mapping; each workflow's builder borrows a template from the library or one is generated from the goal, for any goal). D624 (P144, P145): `j2_types.template_artifact` gave a type without a template file the one its form named in types.json, so the page form's `"section_template": "templates/website/generic.json"` made every page type (a run's local `web_app`) fill website's section template, and a type of a form that named none (a notes type, an agent folder) got no template at all.
