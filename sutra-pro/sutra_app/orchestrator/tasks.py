@@ -82,10 +82,11 @@ OPEN_STATUSES = ("blocked", "queued", "starting", "running", "waiting_user")
 GOOD_END = ("done", "done_with_open_items")
 BAD_END = ("stopped", "crashed", "cancelled")
 OVERRIDE_BUSY_NOTE = "Owner override needs a team that is waiting for you."
+FINISHING_NOTE = "The team is finishing its run. Send this again in a minute: it then starts a follow-up."      # D809
 RUN_FOLDER_INTERNALS = frozenset({
     "handoff.json",                         # a node's own hand-off is never offered to a dependant: only what the server checked and scrubbed (`handoff.accepted.json`, MAN-6)
     "task.json", "inbox.jsonl", "events.jsonl", "trace.jsonl", "snapshot.json", "live.json", "settings.json", "run.stdout.log",
-    "run.stderr.log", "choices.json", "node_context.json", "deliverable.json",
+    "run.stderr.log", "choices.json", "node_context.json", "deliverable.json", "inbox.closed",
 })
 NODE_STATE_OF_TASK = {
     "blocked": "not_made", "queued": "not_made", "cancelled": "not_made", "starting": "running", "running": "running",
@@ -947,6 +948,8 @@ class TaskService:
                 result = self._answer(tx, live, sid, said, {"kind": "user", "text": said}, answered=True)
             elif answer_only:
                 raise Busy("That question is not open any more")                  # an answer is never turned into a new task (D415)
+            elif live is not None and live.status == "running" and live.run_id is not None and (Path(self.store.run_dir_of(live)) / "inbox.closed").exists():
+                raise Busy(FINISHING_NOTE)      # D809: the run is over and reads its inbox no more; an aside written now was lost
             elif live is not None and live.status == "running" and live.run_id is not None and not snapshot:
                 result = self._aside(tx, live, sid, said)      # D698: the owner talks to Identity while the team works
             elif live is not None:
