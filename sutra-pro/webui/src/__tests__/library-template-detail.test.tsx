@@ -119,8 +119,10 @@ describe('versions', () => {
       'v1First version2026-12-11',
     ])
     expect(items[0]).toHaveAttribute('aria-current', 'true')
-    expect(changeWords({ fieldsAdded: [], fieldsRemoved: ['old'], rulesAdded: [], rulesRemoved: [] })).toBe('−1 field: old')
-    expect(changeWords({ fieldsAdded: [], fieldsRemoved: [], rulesAdded: [], rulesRemoved: [] })).toBe('No field or rule changed')
+    const none = { fieldsAdded: [], fieldsRemoved: [], rulesAdded: [], rulesRemoved: [], valuesChanged: [] }
+    expect(changeWords({ ...none, fieldsRemoved: ['old'] })).toBe('−1 field: old')
+    expect(changeWords({ ...none, valuesChanged: ['anchor', 'facts_used'] })).toBe('allowed values changed: anchor, facts_used')
+    expect(changeWords(none)).toBe('Wording only (no field, allowed value or rule changed)')
   })
 
   it('the picker opens an older version in place (Back skips it, back to where the page was opened from), which says it is not the latest', async () => {

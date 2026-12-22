@@ -27,7 +27,7 @@ export function summaryWords(d: Detail): string {
 
 function UseRow({ u }: { u: TemplateUse }): ReactElement {
   const run = u.team ? (
-    <Link className="tpl-link" to={teamRoute(u.team, { run: u.run, tab: 'how' })}>
+    <Link className="tpl-link tpl-run" to={teamRoute(u.team, { run: u.run, tab: 'how' })}>
       {u.run}
     </Link>
   ) : (

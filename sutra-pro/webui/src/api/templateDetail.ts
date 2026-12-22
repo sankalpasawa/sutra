@@ -35,6 +35,8 @@ export interface TemplateChanges {
   fieldsRemoved: string[]
   rulesAdded: string[]
   rulesRemoved: string[]
+  /** Fields whose allowed values changed. */
+  valuesChanged: string[]
 }
 
 export interface TemplateVersionRow {
@@ -146,7 +148,13 @@ export function mapTemplateDetail(raw: unknown): TemplateDetail {
           created: opt(v.created),
           madeBy: origin(v.origin) === 'agent' && str(m.run) ? { run: str(m.run), workflow: opt(m.workflow) } : null,
           changes: c
-            ? { fieldsAdded: strings(c.fields_added), fieldsRemoved: strings(c.fields_removed), rulesAdded: strings(c.rules_added), rulesRemoved: strings(c.rules_removed) }
+            ? {
+                fieldsAdded: strings(c.fields_added),
+                fieldsRemoved: strings(c.fields_removed),
+                rulesAdded: strings(c.rules_added),
+                rulesRemoved: strings(c.rules_removed),
+                valuesChanged: strings(c.values_changed),
+              }
             : null,
         },
       ]
@@ -191,6 +199,7 @@ export function changeWords(c: TemplateChanges | null): string {
   const n = (k: number, one: string): string => `${k} ${one}${k === 1 ? '' : 's'}`
   if (c.fieldsAdded.length) parts.push(`+${n(c.fieldsAdded.length, 'field')}: ${c.fieldsAdded.join(', ')}`)
   if (c.fieldsRemoved.length) parts.push(`−${n(c.fieldsRemoved.length, 'field')}: ${c.fieldsRemoved.join(', ')}`)
+  if (c.valuesChanged.length) parts.push(`allowed values changed: ${c.valuesChanged.join(', ')}`)
   if (c.rulesAdded.length || c.rulesRemoved.length) parts.push('rules changed')
-  return parts.length ? parts.join(' · ') : 'No field or rule changed'
+  return parts.length ? parts.join(' · ') : 'Wording only (no field, allowed value or rule changed)'
 }

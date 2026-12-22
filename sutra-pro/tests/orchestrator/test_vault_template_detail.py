@@ -78,8 +78,8 @@ def test_versions_say_what_each_changed_and_an_older_version_opens(lib):  # noqa
     assert got["version"] == 2 and got["latest"] == 3 and [f["name"] for f in got["fields"] if f["depth"] == 0] == ["rows", "thread_count"]
     by = {v["version"]: v["changes"] for v in got["versions"]}
     assert by[1] is None
-    assert by[2] == {"fields_added": ["thread_count"], "fields_removed": [], "rules_added": ["rows are given"], "rules_removed": []}
-    assert by[3] == {"fields_added": ["sender_count"], "fields_removed": [], "rules_added": [], "rules_removed": []}
+    assert by[2] == {"fields_added": ["thread_count"], "fields_removed": [], "rules_added": ["rows are given"], "rules_removed": [], "values_changed": []}
+    assert by[3] == {"fields_added": ["sender_count"], "fields_removed": [], "rules_added": [], "rules_removed": [], "values_changed": []}
     assert [v["version"] for v in got["versions"]] == [3, 2, 1]
     assert [u["version"] for u in got["uses"]] == [3], "the uses are the template's, whichever version is open; each row says the version it used"
 
@@ -103,3 +103,14 @@ def test_a_built_in_generic_opens_with_its_fields(lib):  # noqa: F811
     got = body(client.get("/api/vault/template?entry=GOAL generic template"))
     assert got["kind"] == "generic" and got["origin"] == "base" and got["built_on"] is None and got["maker"] is None
     assert {"purpose", "facts_used"} <= {f["name"] for f in got["fields"]}
+
+
+def test_a_version_that_only_changed_allowed_values_says_which_fields(lib):  # noqa: F811
+    client, data, _ = lib
+    _version(data, 1)
+    vdir = _version(data, 2)
+    spec = json.loads((vdir / "spec.json").read_text())
+    spec["objects"] = [{**ROW_OBJ, "fields": [ROW_OBJ["fields"][0], {**ROW_OBJ["fields"][1], "enum": ["note", "bill", "receipt"]}]}]
+    (vdir / "spec.json").write_text(json.dumps(spec))
+    got = body(client.get(f"/api/vault/template?entry={NAME}@2"))
+    assert next(v for v in got["versions"] if v["version"] == 2)["changes"]["values_changed"] == ["Row.kind"]

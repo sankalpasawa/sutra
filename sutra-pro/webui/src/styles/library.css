@@ -664,3 +664,16 @@ a.card {
   border-color: var(--accent);
   box-shadow: 0 0 0 1px var(--accent), var(--shadow);
 }
+/* D805: a template card's footer says more ("not used yet · new today", "used 4× · last 2026-12-01"): it wraps onto a second line instead of
+   running past the card's edge or squeezing the maker to nothing */
+.grid-tpl .foot-row {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.grid-tpl .foot-row .by {
+  flex: 0 1 auto;
+}
+/* a run id is one token: it never breaks in the middle (the table scrolls sideways instead) */
+.tpl-run {
+  white-space: nowrap;
+}

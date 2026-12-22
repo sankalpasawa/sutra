@@ -117,23 +117,32 @@ def _generic(artifact: str | None, section: str | None) -> tuple[str | None, lis
     return None, []
 
 
-def _shape(spec: dict) -> tuple[set[str], set[str]]:
-    """The field names of a version (an object's as `Object.field`) and its rule names: what a version's changes are counted in."""
-    fields: set[str] = set()
+def _shape(spec: dict) -> tuple[dict[str, tuple], set[str]]:
+    """The fields of a version ({name: its allowed values, or ()}; an object's field as `Object.field`) and its rule names: what a version's
+    changes are counted in."""
+    fields: dict[str, tuple] = {}
     rules: set[str] = set()
     for s in _sections(spec):
-        fields |= {str(f.get("name")) for f in s.get("fields") or [] if isinstance(f, dict)}
-        fields |= {f"{o.get('name')}.{f.get('name')}" for o in s.get("objects") or [] if isinstance(o, dict) for f in o.get("fields") or [] if isinstance(f, dict)}
+        for f in s.get("fields") or []:
+            if isinstance(f, dict):
+                fields[str(f.get("name"))] = tuple(map(str, f.get("enum") or ()))
+        for o in s.get("objects") or []:
+            if isinstance(o, dict):
+                for f in o.get("fields") or []:
+                    if isinstance(f, dict):
+                        fields[f"{o.get('name')}.{f.get('name')}"] = tuple(map(str, f.get("enum") or ()))
         rules |= {_rule_key(r) for r in s.get("rules") or [] if isinstance(r, dict)}
     return fields, rules
 
 
 def _changes(prev: dict | None, cur: dict) -> dict | None:
-    """What a version changed against the one before it: fields and rules added and removed, by name (as `j2_template_lib.additions` counts them)."""
+    """What a version changed against the one before it: fields and rules added and removed, by name (as `j2_template_lib.additions` counts
+    them), and the fields whose allowed values changed. All empty: the new version changed only its wording."""
     if prev is None:
         return None
     (pf, pr), (cf, cr) = _shape(prev), _shape(cur)
-    return {"fields_added": sorted(cf - pf), "fields_removed": sorted(pf - cf), "rules_added": sorted(cr - pr), "rules_removed": sorted(pr - cr)}
+    return {"fields_added": sorted(set(cf) - set(pf)), "fields_removed": sorted(set(pf) - set(cf)), "rules_added": sorted(cr - pr),
+            "rules_removed": sorted(pr - cr), "values_changed": sorted(k for k in set(cf) & set(pf) if cf[k] != pf[k])}
 
 
 class _Runs:
