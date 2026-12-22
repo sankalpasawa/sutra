@@ -2788,6 +2788,72 @@ def condition_met(cond, doc, goal, source, sections, extra=""):      # P216 (D71
 FOLDER_CHECKS = ("charter-files-present", "test-passed", "inside-folder", "charter-fields-present", "html-renders")      # html-renders: D780
 CODE_FLAGS = j2_studio.UNSETTLED      # P115 (D597), P117 (D598), P136 (D614): keys code stamps on a workflow row (one tuple, j2_studio's); no agent's state of the workflows shows them
 
+# D785 (Stage B): a visual check for any output. Its trigger is a fact code sees in the built folder, never the deliverable's name or form: the
+# folder holds something that opens on a screen (an HTML file, an image a build's own tests or real run left, a style sheet). Audit then judges
+# one more rubric row, V-1, in its normal answer, with the pictures attached and code's measurements as evidence.
+VISUAL_ID = "V-1"
+VISUAL_ITEM = ("What it looks like on a desktop and a phone screen: text is readable with enough contrast, nothing is cut off, overlaps or runs "
+               "past the edge, and what is meant to be tapped is big enough. Judged from the pictures and code's measurements; where no picture "
+               "could be made, from the files, and that alone fails nothing.")
+VISUAL_FILES, VISUAL_PICTURES, PICTURE_BYTES = 3, 4, 3_750_000      # HTML files opened, pictures sent in all, the largest image sent (5 MB base64)
+PICTURE_MAGIC = (b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff", b"GIF87a", b"GIF89a")      # PNG, JPEG, GIF (and RIFF....WEBP): what a model call takes
+
+
+def screen_files(folder):
+    """D785 (Stage B): what in a folder opens on a screen, as sorted paths relative to it with forward slashes: (HTML files, image files, style
+    sheets). Hidden folders, node_modules and __pycache__ are left out, as the html-renders condition always left them."""
+    out = ([], [], [])
+    for d, ds, fs in os.walk(folder):
+        ds[:] = sorted(x for x in ds if not x.startswith(".") and x not in ("node_modules", "__pycache__"))
+        for f in fs:
+            low, rel = f.lower(), os.path.relpath(os.path.join(d, f), folder).replace(os.sep, "/")
+            k = 0 if low.endswith((".html", ".htm")) else 1 if low.endswith((".png", ".jpg", ".jpeg", ".gif", ".webp")) \
+                else 2 if low.endswith(".css") else None
+            if k is not None:
+                out[k].append(rel)
+    return tuple(sorted(x) for x in out)
+
+
+def picture_ok(path):
+    """D785 (Stage B): an image file a model call can take: a PNG, JPEG, GIF or WebP by its first bytes, of at most PICTURE_BYTES."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(12)
+        return os.path.getsize(path) <= PICTURE_BYTES and (head.startswith(PICTURE_MAGIC) or (head[:4] == b"RIFF" and head[8:12] == b"WEBP"))
+    except OSError:
+        return False
+
+
+def render_screen(html, shot=None):
+    """D785 (Stage B): code's own browser (j2_check) on one HTML text: (its render check with the design measurements, j2_check.check; the
+    picture of its first screen at 1280px and 360px side by side, saved at `shot` by j2_check.screenshot, else None). No picture without a
+    browser, and none offline: an offline Audit reads no image (the old page audit's rule). Tests replace this function with a fake."""
+    mech = j2_check.check(html)
+    return mech, (j2_check.screenshot(html, shot) if shot and mech.get("available") and not llm.MOCK else None)
+
+
+def visual_measures(mech):
+    """D785 (Stage B): code's measurements of one rendered HTML file (j2_check.check), each named by what it measures. [] without a browser."""
+    if not mech.get("available"):
+        return []
+    design, out = mech.get("design") or {}, []
+    for name, px in j2_check.WIDTHS.items():
+        c = (design.get(name) or {}).get("contrast") or {}
+        if "low_count" in c:
+            out.append(f"text contrast below 4.5:1 (3:1 for large text) at {px}px: {c['low_count']} of {c.get('checked', 0)} text elements"
+                       + (f" ({'; '.join(map(str, c['low']))})" if c.get("low") else ""))
+        if "overflow_px" in (mech.get(name) or {}):
+            out.append(f"content wider than the screen at {px}px: {mech[name]['overflow_px']}px")
+    if t := (design.get("phone") or {}).get("small_tap_targets"):
+        out.append(f"tap targets under {t.get('min_px')}px at {j2_check.WIDTHS['phone']}px: {t.get('count')}"
+                   + (f" ({'; '.join(map(str, t['examples']))})" if t.get("examples") else ""))
+    if d := design.get("desktop") or design.get("phone"):
+        alt = d.get("images_without_alt") or []
+        out += [f"images without alt text: {len(alt)}{' or more' if len(alt) >= 6 else ''} of {d.get('images', 0)}",
+                f"h1 headings: {(d.get('headings') or {}).get('h1', 0)}",
+                f"skipped heading levels: {(d.get('headings') or {}).get('skipped_levels', 0)}"]
+    return out + [f"JavaScript errors: {len(mech.get('js_errors') or [])}"]
+
 
 def check_conditions(conds, doc, goal, source, sections, extra=""):
     """Each condition's result. "severity": "warn" in the conditions file: shown, never blocks workable(). P4 with
@@ -12819,7 +12885,7 @@ class J2Run:
         rests.pop(fn, None)
         rests[fn] = chars
 
-    def _audit_call(self, doc, crit, fmt, prefix, mock):
+    def _audit_call(self, doc, crit, fmt, prefix, mock, images=None):
         """P125 (D602): Audit's call on a folder or a document. `prefix` is its task up to the text; the text follows, within the room the model
         has once the rest of the prompt is counted: the prefix, and what `call` puts around a task (the role's prompt, the state, the chat), as
         Audit's own last call measured it (`rest_chars["audit"]`, set in `call`), else as the last call of another function that was not a builder's
@@ -12830,7 +12896,7 @@ class J2Run:
         tools = self._audit_tools() if self.__dict__.pop("audit_reads", False) else None      # P175 (D655)
         if shell := self._audit_shell():      # P241 (D746): Audit may run commands, on a copy of the output
             tools, text = shell, text + self.AUDIT_SHELL_NOTE.format(copy=shell["cwd"])
-        return self.call("audit", fmt, prefix + text, mock, max_tokens=1600, tools=tools)      # P58 (D476)
+        return self.call("audit", fmt, prefix + text, mock, max_tokens=1600, tools=tools, images=images)      # P58 (D476); D785 (Stage B): V-1's pictures
 
     AUDIT_SHELL_NOTE = ("\n\nYOU CAN RUN COMMANDS (said by code): your working directory, {copy}, is a copy of the output folder made for this "
                         "audit. Besides Read, Glob and Grep you have Bash there, inside the same sandbox as a builder: run its tests, start "
@@ -14083,14 +14149,19 @@ class J2Run:
         crit = (self.goal or {}).get("done_when", [])
         extra = {}
         r, extra = self._audit_doc(site, crit)      # D781: every output is audited from its text and code's checks; no page audit
-        mech, shot = {}, None
+        mech, visual = {}, extra.get("visual")
+        shot = next((os.path.join(self.dir, p) for p in (visual or {}).get("pictures") or []), None)      # D785 (Stage B): the first picture
         results, extras = self._audit_findings(r.get("findings") or r.get("results") or [], crit)
         flipped = self._real_data_gate(results, r.get("findings") or r.get("results") or [])      # P80 (D502); P126 (D603): what it failed
         self._item_check_gate(results, site, mech)      # P30 (D433): a PASS needs its item's check to pass, run by code
         forced = self._force_fail(results)
         if waiting := self.__dict__.pop("cond_not_run", None):      # P59 (D477): the folder conditions whose rerun did not run
             mech.setdefault("not_run", {}).update(waiting)
-        rubric = self._audit_rubric(r.get("rubric") or [], self.out["rubric"])
+        rubric = self._audit_rubric(r.get("rubric") or [], tuple(self.out["rubric"]) + (((VISUAL_ID, VISUAL_ITEM),) if visual else ()))
+        if visual and not visual["pictures"]:      # D785 (Stage B): no picture could be made (no browser, nothing left): never a failure for that
+            for x in rubric:
+                if x["id"] == VISUAL_ID and x["verdict"] == "BLOCKED_BY_EVIDENCE":
+                    x.update(verdict="PASS_WITH_WARNING", note=f"{visual['note']} ({x['note']})", **{"pass": True})
         cut_text = [f"{x.get('id')} {n}" for x in results + extras for n in fit_text(x, Finding, "criterion", "note", "needs_requester_fact")] \
             + [f"{x.get('id')} {n}" for x in rubric for n in fit_text(x, RubricResult, "criterion", "note")] \
             + [f"assumption {k} {n}" for k, d in enumerate(extra.get("assumption_differences") or [], 1) if isinstance(d, dict)
@@ -14099,7 +14170,7 @@ class J2Run:
             self._event("audit", "item_capped", f"text cut to the library's limit: {', '.join(cut_text)}")
         audit = {"cycle": self.cycle, "version": len(self.sites), "form": "document" if self.doc else j2_types.FORM,      # D785: every audit names its form
                  "results": results, "extra_issues": extras,
-                 "rubric": rubric, "mechanical": mech, "screenshot": os.path.relpath(shot, self.dir) if shot else None,
+                 "rubric": rubric, "mechanical": mech, "screenshot": os.path.relpath(shot, self.dir).replace(os.sep, "/") if shot else None,
                  "all_pass": bool(results) and all(x.get("pass") for x in results + rubric)
                  and not any(blocks(c) for c in extra.get("conditions") or []), **extra}
         if self.accepted:
@@ -14207,15 +14278,12 @@ class J2Run:
             return rr["pass"] is True, ("code reran the test itself, on a copy of the folder, not the builder's own run: "
                                         + rr["evidence"]) if rr["pass"] is not None else rr["evidence"]
         if k == "html-renders":      # D780: every HTML page the folder holds, in code's own browser (what the page form's render check did)
-            pages = sorted(os.path.relpath(os.path.join(d, f), folder) for d, ds, fs in os.walk(folder)
-                           if not ds.__setitem__(slice(None), [x for x in ds if not x.startswith(".") and x not in ("node_modules", "__pycache__")])
-                           for f in fs if f.lower().endswith((".html", ".htm")))
+            pages = screen_files(folder)[0]      # D785 (Stage B): the same walk as V-1's evidence
             if not pages:
                 return True, "the folder holds no HTML file"
             bad = []
             for rel in pages[:5]:
-                with open(os.path.join(folder, rel), encoding="utf-8", errors="replace") as fh:
-                    mech = j2_check.check(with_base(fh.read(), os.path.dirname(os.path.join(folder, rel))))
+                mech = dict(self._render(folder, rel)[0])      # D785 (Stage B): rendered once per file, shared with V-1's evidence
                 if not mech.get("available"):
                     return True, f"the render check could not run: {mech.get('note')}"
                 mech["counts"] = ("no-js-errors", "no-overflow")
@@ -14289,10 +14357,77 @@ class J2Run:
                                 f"said \"{d['assumed']}\"; built: \"{d['built']}\".", warning=True)
         return out
 
+    def _render(self, folder, rel, shot=None):
+        """D785 (Stage B): render_screen on one HTML file of a folder (its relative files found through with_base), once per file as it is now
+        (path, size, time): V-1's evidence asks first, with a picture, and the html-renders condition reads the same render check."""
+        p = os.path.join(folder, rel)
+        st = os.stat(p)
+        key = f"{os.path.realpath(p)}|{st.st_size}|{st.st_mtime_ns}"
+        memo = self.__dict__.setdefault("rendered", {})
+        if key not in memo:
+            with open(p, encoding="utf-8", errors="replace") as fh:
+                html_text = with_base(fh.read(), os.path.dirname(p))
+            if shot:
+                os.makedirs(os.path.dirname(shot), exist_ok=True)
+            memo[key] = render_screen(html_text, shot)
+        return memo[key]
+
+    def _visual(self):
+        """D785 (Stage B): the evidence for rubric item V-1, or None when the output folder holds nothing that opens on a screen (then no row,
+        no picture, no extra call or cost). Code opens up to VISUAL_FILES HTML files in its own browser at 1280px and 360px (render_screen:
+        a picture and the measurements); images a build's own tests or real run left (in the output folder, then the last dry run's folder)
+        are sent as they are. At most VISUAL_PICTURES pictures go with Audit's normal call. {"files": [{"file", "picture" (relative to the run
+        folder, or None), "measured": [...], "note"?}], "images": [paths left by the build, relative to the run folder], "pictures": [the
+        pictures sent, relative to the run folder], "note"?: why no picture could be made}."""
+        folder = self._out_dir() if self.folder else ""
+        if not folder or not os.path.isdir(folder):
+            return None
+        htmls, images, sheets = screen_files(folder)
+        left = [os.path.join(folder, x) for x in images]
+        if dry := self._last_dry_run():
+            left += [os.path.join(dry, x) for x in screen_files(dry)[1]]
+        left = [x for x in left[:200] if picture_ok(x)][:50]      # a folder of many images: the first ones, in sorted order
+        if not (htmls or left or sheets):
+            return None
+        rel = lambda p: os.path.relpath(p, self.dir).replace(os.sep, "/")
+        files, pictures, browser = [], [], True
+        for i, f in enumerate(htmls[:VISUAL_FILES], 1):
+            mech, pic = self._render(folder, f, os.path.join(self.dir, "visual", f"v{len(self.sites)}", f"{i}.png"))
+            browser = browser and bool(mech.get("available"))
+            files.append({"file": f"{self._out_rel()}/{f}", "picture": rel(pic) if pic else None, "measured": visual_measures(mech),
+                          **({} if mech.get("available") else {"note": f"not opened: {mech.get('note') or 'no browser'}"})})
+            pictures += [pic] if pic else []
+        pictures = (pictures + left)[:VISUAL_PICTURES]
+        out = {"files": files, "images": [rel(x) for x in left], "pictures": [rel(x) for x in pictures]}
+        if not pictures:
+            out["note"] = ("no picture could be made: " + ("there is no browser on this computer to open the HTML files" if htmls and not browser
+                           else "no picture is made offline" if htmls else "the folder holds style sheets but no HTML file or image, so its "
+                           "screen exists only while the program runs, and no build left a screenshot") + ". This alone fails nothing.")
+        return out
+
+    def _visual_text(self, v):
+        """D785 (Stage B): V-1's evidence in Audit's prompt, each measurement named by what it measures; "" without any."""
+        if not v:
+            return ""
+        n = {p: i for i, p in enumerate(v["pictures"], 1)}
+        lines = [f"  - {f['file']}: " + (f"picture {n[f['picture']]} attached (the first screen 1280px wide on the left, 360px wide on the "
+                                         f"right). " if f.get("picture") in n else "no picture. ")
+                 + (f"Measured by code: {'; '.join(f['measured'])}." if f["measured"] else f"{f.get('note') or 'Not measured'}.")
+                 for f in v["files"]]
+        lines += [f"  - {p}: picture {n[p]} attached, an image file the build left (by its own tests, a real run or as part of the work)." for p in v["images"] if p in n]
+        if more := [p for p in v["images"] if p not in n]:
+            lines.append(f"  - also left by the build, not attached: {', '.join(more[:20])}")
+        return (f"ON A SCREEN (code opened what the folder holds that shows on a screen; evidence for rubric item {VISUAL_ID} and for any "
+                "other item a screen can show; a measured problem is a normal finding):\n" + "\n".join(lines) + "\n"
+                + (f"  {v['note']}\n" if v.get("note") else ""))
+
     def _audit_doc(self, doc, crit):
         """J2.g for a document: code checks the necessary conditions on the text (conditions.json), then Audit judges
         the done-when items and the document rubric from the text and says what it read. Returns (reply, the audit's
-        extra fields)."""
+        extra fields). D785 (Stage B): when the folder holds something that opens on a screen (_visual), the rubric gets V-1, its pictures go
+        with this same call and the extra fields carry "visual"."""
+        visual = self._visual()      # D785 (Stage B): before the conditions, so html-renders reads the same render (_render)
+        rubric = tuple(self.out["rubric"]) + (((VISUAL_ID, VISUAL_ITEM),) if visual else ())
         conds = self._conditions(doc)
         assumed = self._plan_assumptions()      # P61 (D479)
         real_data = bool(self.out.get("test_runner"))      # P80 (D502): a program: its items may depend on a service's real data (#26)
@@ -14315,7 +14450,7 @@ class J2Run:
             return json.dumps({"say": "@Identity All criteria pass." if not n else f"@Identity {n} finding needs revision.",
                                "read": f"Read {self.out.get('file') or 'the folder'} v{len(self.sites)}: {read}", "findings": fs,
                                "rubric": [{"id": rid, "verdict": "PASS", "evidence": "Mock: read from the text"}
-                                          for rid, _ in self.out["rubric"]], "next": "Identity"})
+                                          for rid, _ in rubric], "next": "Identity"})
         r = self._audit_call(doc, crit, '{"say": str, "read": str (what you read: each section and roughly how long it is), '
                       '"findings": [{"id": "F-1", "item": int|null (done-when item number; null for an extra issue), '
                       '"criterion": str, "verdict": "PASS"|"PASS_WITH_WARNING"|"NEEDS_REVISION"|"BLOCKED_BY_EVIDENCE"|'
@@ -14326,7 +14461,7 @@ class J2Run:
                       'and ask; null otherwise)'
                       + (', "needs_real_data": bool' if real_data else "") + '}] (exactly one '      # P80 (D502)
                       'finding per done-when item, plus one per extra issue; a PASS needs evidence), "rubric": [{"id": '
-                      f'"{self.out["rubric"][0][0]}".."{self.out["rubric"][-1][0]}", "verdict": "PASS"|"PASS_WITH_WARNING"|'
+                      f'"{rubric[0][0]}".."{rubric[-1][0]}", "verdict": "PASS"|"PASS_WITH_WARNING"|'
                       '"NEEDS_REVISION", "evidence": str (one line: what in the text shows it; for the item about invented facts, quote '
                       'each claim not in the brief that isn\'t labelled "Assumption:")}] (exactly one per rubric item), ' + next_field(("identity",), "Identity: you file every finding to Identity")
                       + (', "assumption_differences": [{"fact": str (a fact of PLAN ASSUMPTIONS, copied exactly), "built": str '
@@ -14350,15 +14485,18 @@ class J2Run:
                          "the builders wrote, gathered by code after their sections. No builder wrote it and none can "
                          f"change it; it is not one of the {self.out['noun']}'s sections.\n"
                          if md_section(doc, ASSUMPTIONS_HEADING) is not None else "")
+                      + self._visual_text(visual)      # D785 (Stage B)
                       + f"RUBRIC OF THE {str(self.out.get('noun') or 'output').upper()} (judge each item from the text; a failing item is a normal finding): "
-                      f"{json.dumps(dict(self.out['rubric']), ensure_ascii=False)}\nFACTS FROM THE BRIEF AND THE REQUESTER "
+                      f"{json.dumps(dict(rubric), ensure_ascii=False)}\nFACTS FROM THE BRIEF AND THE REQUESTER "
                       f"(anything else stated as fact is invented): {json.dumps(self.request, ensure_ascii=False)} "
                       f"{json.dumps([m['text'] for m in self.chat if m['who'] == 'user'], ensure_ascii=False)}\n"
                       f"Say in read what you read. {self.out['label'].upper()} v{len(self.sites)} "
-                      + ("(markdown):\n" if self.doc else "(every file in its folder, each after a --- path --- line):\n"), mock)      # P58 (D476), P125 (D602): _audit_call adds the text
+                      + ("(markdown):\n" if self.doc else "(every file in its folder, each after a --- path --- line):\n"), mock,
+                      images=[os.path.join(self.dir, p) for p in visual["pictures"]] if visual else None)      # D785 (Stage B)      # P58 (D476), P125 (D602): _audit_call adds the text
         if not str(r.get("read") or "").strip():
             self._event("audit", "invalid_move", "didn't say what it read")
         return r, {"output": self.output, "conditions": conds, "read": str(r.get("read") or "").strip() or None,
+                   **({"visual": visual} if visual else {}),      # D785 (Stage B)
                    **({"assumption_differences": self._assumption_differences(r, assumed)} if assumed else {})}      # P61 (D479)
 
     def _real_data_gate(self, results, findings):

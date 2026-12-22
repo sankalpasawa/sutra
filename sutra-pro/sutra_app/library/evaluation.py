@@ -182,6 +182,9 @@ class ResultEvaluation(Evaluation):
     conditions: Annotated[list[ConditionResult], Field(max_length=40)] = []
     mechanical: JsonObject = Field(default_factory=dict)                       # j2_check's render check: its own shape
     screenshot: Annotated[str, StringConstraints(min_length=1, max_length=500)] | None = None
+    # D785 (Stage B): what code opened on a screen for rubric item V-1 (J2Run._visual: files, images, pictures, note); absent when the folder
+    # holds nothing that opens on a screen
+    visual: JsonObject | None = None
     all_pass: bool
     accepted: Annotated[list[Annotated[str, StringConstraints(min_length=1, max_length=600)]], Field(max_length=200)] = []
     # items only the approved real run meets (D430); None when the run has no real run

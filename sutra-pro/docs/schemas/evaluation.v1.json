@@ -786,6 +786,21 @@
           "minimum": 0,
           "title": "Version",
           "type": "integer"
+        },
+        "visual": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/JsonValue"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Visual"
         }
       },
       "required": [
