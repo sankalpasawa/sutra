@@ -1,11 +1,20 @@
 import type { ReactElement } from 'react'
 import { Link } from 'react-router-dom'
+import { teamRoute } from '../../../lib/routes'
 import type { Overview, RunCard } from '../../../api/diagnostics'
 import { Badge, Card, Section, fmtDate, fmtDur, issueTone, runStatus } from './parts'
 
 /** System overview: how every project's recent runs went, the top three issues across them, and each project's runs with their issues.
  *  The layout of the Run Monitor prototype's "System overview", filled from GET /api/diagnostics/overview. */
-export function SystemOverview({ data, onAgent }: { data: Overview; onAgent: (taskId: string) => void }): ReactElement {
+export function SystemOverview({
+  data,
+  onAgent,
+  onSummary,
+}: {
+  data: Overview
+  onAgent: (taskId: string) => void
+  onSummary: (taskId: string, tab?: string) => void
+}): ReactElement {
   const m = data.metrics
   return (
     <>
@@ -14,8 +23,8 @@ export function SystemOverview({ data, onAgent }: { data: Overview; onAgent: (ta
           <span className="dg-eyebrow">System overview · recorded runs</span>
           <h2>See how your projects and runs are doing</h2>
           <p>
-            Issues are grouped across the runs recorded on this computer. Every number is read from the runs’ own records; a value a run did not record
-            shows as “—”, never as zero.
+            Issues are grouped across the runs recorded on this computer. Every number is read from the runs’ own records; a value a run did not record shows as
+            “—”, never as zero.
           </p>
         </div>
         <div className="dg-hero-mark" aria-hidden="true">
@@ -44,7 +53,7 @@ export function SystemOverview({ data, onAgent }: { data: Overview; onAgent: (ta
                 <p>{g.summary}</p>
                 <div className="dg-issue-runs">
                   {g.runs.map((r) => (
-                    <button type="button" className="btn dg-sm" key={r.task_id} onClick={() => onAgent(r.task_id)}>
+                    <button type="button" className="btn dg-sm" key={r.task_id} onClick={() => onSummary(r.task_id, 'issues')}>
                       {r.team} · {r.run_id ?? r.task_id}
                     </button>
                   ))}
@@ -59,7 +68,9 @@ export function SystemOverview({ data, onAgent }: { data: Overview; onAgent: (ta
       </Section>
 
       <Section className="dg-projects" title="Projects and their runs" sub="Open a project to see its individual runs and plain-language summaries.">
-        {data.projects.length === 0 && <p className="dg-small dg-muted">No run has been recorded on this computer yet. Start a project and its runs show here.</p>}
+        {data.projects.length === 0 && (
+          <p className="dg-small dg-muted">No run has been recorded on this computer yet. Start a project and its runs show here.</p>
+        )}
         {data.projects.map((p, pi) => {
           const attention = p.runs.filter((r) => r.attention > 0 || r.status === 'crashed' || r.status === 'stopped').length
           return (
@@ -80,7 +91,7 @@ export function SystemOverview({ data, onAgent }: { data: Overview; onAgent: (ta
               </summary>
               <div className="dg-run-list">
                 {p.runs.map((r) => (
-                  <RunArticle key={r.task_id} run={r} onAgent={onAgent} />
+                  <RunArticle key={r.task_id} run={r} onAgent={onAgent} onSummary={onSummary} />
                 ))}
               </div>
             </details>
@@ -91,7 +102,15 @@ export function SystemOverview({ data, onAgent }: { data: Overview; onAgent: (ta
   )
 }
 
-function RunArticle({ run, onAgent }: { run: RunCard; onAgent: (taskId: string) => void }): ReactElement {
+function RunArticle({
+  run,
+  onAgent,
+  onSummary,
+}: {
+  run: RunCard
+  onAgent: (taskId: string) => void
+  onSummary: (taskId: string, tab?: string) => void
+}): ReactElement {
   const [tone, word] = runStatus(run.status)
   return (
     <article className="dg-run">
@@ -126,10 +145,13 @@ function RunArticle({ run, onAgent }: { run: RunCard; onAgent: (taskId: string) 
         </div>
       </details>
       <div className="dg-run-actions">
-        <Link className="btn dg-sm" to={`/team/${encodeURIComponent(run.team_id)}`}>
+        <Link className="btn dg-sm" to={teamRoute(run.team_id)}>
           Open project →
         </Link>
-        <button type="button" className="btn primary dg-sm" onClick={() => onAgent(run.task_id)}>
+        <button type="button" className="btn primary dg-sm" onClick={() => onSummary(run.task_id)}>
+          Open run summary →
+        </button>
+        <button type="button" className="btn dg-sm" onClick={() => onAgent(run.task_id)}>
           Agent diagnostics →
         </button>
       </div>

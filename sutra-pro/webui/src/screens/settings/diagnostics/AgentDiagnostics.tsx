@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react'
 import type { RunDiagnostic } from '../../../api/diagnostics'
+import { WorkflowIntelligence } from './WorkflowIntelligence'
 import { saveBlob } from '../../../api/logs'
 import {
   Badge,
@@ -12,7 +13,6 @@ import {
   findingWord,
   fmtDate,
   fmtDur,
-  fmtM,
   fmtN,
   fmtTime,
   fmtUsd,
@@ -37,16 +37,12 @@ const safeName = (s: string): string => s.replace(/[^A-Za-z0-9._-]+/g, '-').slic
 /** Agent diagnostics for one run: findings and GitHub drafts, Workflow Intelligence, record coverage, stage scrutiny, rule checks, evidence
  *  coverage, telemetry gaps, the event sequence, the raw record and the deep dives. The layout of the Run Monitor prototype's "Agent
  *  diagnostics", filled from GET /api/diagnostics/runs/{taskId}. */
-export function AgentDiagnostics({ d }: { d: RunDiagnostic }): ReactElement {
+export function AgentDiagnostics({ d, onOpenTab }: { d: RunDiagnostic; onOpenTab?: (tab: string) => void }): ReactElement {
   const held = d.workflows.filter((w) => w.status === 'held').length
-  const c = d.finding_counts
-  const k = d.kpis
-  const root = d.findings.filter((f) => f.kind === 'confirmed').sort((a, b) => rank(a.severity) - rank(b.severity))[0]
   const fileBase = safeName(`${d.run.team}-${d.run.run_id ?? d.run.task_id}`)
-  const intelligence = { run: d.run, kpis: k, finding_counts: c, workflow_models: d.workflows, models: d.models }
   const present = d.run.folder
-    ? ['events and model calls', 'work items', 'checks', 'artifacts', 'timing'].filter((_, i) =>
-        [d.model_calls.length > 0, d.workflows.length > 0, d.checks.length > 0, d.artifacts.length > 0, d.timing.by_step.length > 0][i],
+    ? ['events and model calls', 'work items', 'checks', 'artifacts', 'timing'].filter(
+        (_, i) => [d.model_calls.length > 0, d.workflows.length > 0, d.checks.length > 0, d.artifacts.length > 0, d.timing.by_step.length > 0][i],
       )
     : []
 
@@ -65,7 +61,10 @@ export function AgentDiagnostics({ d }: { d: RunDiagnostic }): ReactElement {
         </div>
       </section>
 
-      <Section title="What happened" sub="A simple path through the run. Green means recorded and verified, amber means review, and red means stopped or not reached.">
+      <Section
+        title="What happened"
+        sub="A simple path through the run. Green means recorded and verified, amber means review, and red means stopped or not reached."
+      >
         <div className="dg-flow">
           {d.path.map((s, i) => (
             <div className="dg-step" key={s.id}>
@@ -101,102 +100,7 @@ export function AgentDiagnostics({ d }: { d: RunDiagnostic }): ReactElement {
         <Card label="Checks / record gaps" value={`${d.checks.length} / ${d.gaps.length}`} sub="Expected vs observed · missing evidence" />
       </div>
 
-      <Section
-        className="dg-wi"
-        title="Workflow Intelligence"
-        sub="Open findings and what recovered, time, tokens and cost, and the model each work item planned and used."
-        actions={
-          <button type="button" className="btn primary dg-sm" onClick={() => saveBlob(jsonBlob(intelligence), `workflow-intelligence-${fileBase}.json`)}>
-            Download Workflow Intelligence JSON
-          </button>
-        }
-      >
-        <div className="dg-grid dg-agent-metrics">
-          <Card label="Open → recovered" value={`${c.confirmed} → ${c.recovered}`} sub={`${c.unknown} need evidence`} />
-          <Card label="Time" value={fmtDur(k.wall_seconds)} sub={`${fmtDur(d.totals.inference_seconds)} of model time`} />
-          <Card label="Tokens" value={fmtM(k.tokens_total)} sub={`${fmtM(k.tokens_in)} in · ${fmtM(k.tokens_out)} out`} />
-          <Card label="Cost" value={fmtUsd(k.cost_usd)} sub={k.cost_cap_usd != null ? `${k.cost_pct_of_cap ?? '—'}% of ${fmtUsd(k.cost_cap_usd)} cap` : 'No cap recorded'} />
-        </div>
-        <p className="dg-small dg-root">
-          <b>Root cause:</b> {root ? root.title : 'none confirmed in the record'}
-        </p>
-        {d.workflows.length > 0 ? (
-          <Table
-            wide
-            head={
-              <tr>
-                <th>Work item</th>
-                <th>Status</th>
-                <th>Planned model</th>
-                <th>Used</th>
-                <th className="n">Calls</th>
-                <th className="n">Tokens in / out</th>
-                <th className="n">Cost</th>
-                <th className="n">Retries</th>
-              </tr>
-            }
-          >
-            {d.workflows.map((w) => (
-              <tr key={w.id}>
-                <td>
-                  <b>{w.id}</b> <span className="dg-small dg-muted">{w.name}</span>
-                </td>
-                <td>{w.status ?? '—'}</td>
-                <td>{cap(w.planned_model)}</td>
-                <td>
-                  {w.models_used.length ? (
-                    w.models_used.map((f) => (
-                      <Badge key={f} tone={w.off_plan_models.includes(f) ? 'bad' : 'info'}>
-                        {w.off_plan_models.includes(f) ? '⚠ ' : ''}
-                        {cap(f)}
-                      </Badge>
-                    ))
-                  ) : (
-                    <span className="dg-muted">Not run</span>
-                  )}
-                </td>
-                <td className="n">{w.calls}</td>
-                <td className="n">
-                  {fmtN(w.tokens_in)} / {fmtN(w.tokens_out)}
-                </td>
-                <td className="n">{fmtUsd(w.usd)}</td>
-                <td className="n">{w.retries ?? '—'}</td>
-              </tr>
-            ))}
-          </Table>
-        ) : (
-          <p className="dg-small dg-muted">No work item is recorded for this run.</p>
-        )}
-        {d.models.length > 0 && (
-          <Table
-            head={
-              <tr>
-                <th>Model</th>
-                <th className="n">Calls</th>
-                <th className="n">Incomplete</th>
-                <th className="n">Tokens in / out</th>
-                <th className="n">Cost</th>
-                <th className="n">Share of cost</th>
-              </tr>
-            }
-          >
-            {d.models.map((m) => (
-              <tr key={m.model}>
-                <td>
-                  <b>{cap(m.family)}</b> <span className="dg-small dg-muted dg-mono">{m.model}</span>
-                </td>
-                <td className="n">{m.calls}</td>
-                <td className="n">{m.incomplete}</td>
-                <td className="n">
-                  {fmtN(m.tokens_in)} / {fmtN(m.tokens_out)}
-                </td>
-                <td className="n">{fmtUsd(m.usd)}</td>
-                <td className="n">{m.share_of_cost_pct == null ? '—' : `${m.share_of_cost_pct}%`}</td>
-              </tr>
-            ))}
-          </Table>
-        )}
-      </Section>
+      <WorkflowIntelligence d={d} fileBase={fileBase} onOpenTab={onOpenTab} />
 
       <Section
         title="Detected findings and GitHub drafts"
@@ -236,7 +140,11 @@ export function AgentDiagnostics({ d }: { d: RunDiagnostic }): ReactElement {
                 </dl>
                 {f.github ? (
                   <>
-                    <button type="button" className="btn primary dg-sm" onClick={() => saveBlob(textBlob(githubDraft(f, d)), `github-issue-${f.rule}-${f.fingerprint}.md`)}>
+                    <button
+                      type="button"
+                      className="btn primary dg-sm"
+                      onClick={() => saveBlob(textBlob(githubDraft(f, d)), `github-issue-${f.rule}-${f.fingerprint}.md`)}
+                    >
                       Download GitHub issue draft
                     </button>
                     <p className="dg-small dg-muted">Draft only. Review it and search GitHub for this fingerprint before creating an issue.</p>
@@ -304,7 +212,11 @@ export function AgentDiagnostics({ d }: { d: RunDiagnostic }): ReactElement {
 
       <Section
         title="Rule checks"
-        sub={d.audit ? `The final review, cycle ${d.audit.cycle ?? '—'}. Each check keeps the expected behavior beside the recorded result.` : 'No final review is recorded for this run.'}
+        sub={
+          d.audit
+            ? `The final review, cycle ${d.audit.cycle ?? '—'}. Each check keeps the expected behavior beside the recorded result.`
+            : 'No final review is recorded for this run.'
+        }
       >
         {d.checks.length > 0 && (
           <Table
@@ -390,7 +302,10 @@ export function AgentDiagnostics({ d }: { d: RunDiagnostic }): ReactElement {
       </Section>
 
       <section className="dg-section">
-        <Fold className="dg-events" summary={`Complete recorded event sequence · ${d.timeline_total} events${d.timeline.length < d.timeline_total ? ` (first ${d.timeline.length} shown)` : ''}`}>
+        <Fold
+          className="dg-events"
+          summary={`Complete recorded event sequence · ${d.timeline_total} events${d.timeline.length < d.timeline_total ? ` (first ${d.timeline.length} shown)` : ''}`}
+        >
           {() => (
             <Table
               wide
@@ -436,8 +351,6 @@ export function AgentDiagnostics({ d }: { d: RunDiagnostic }): ReactElement {
   )
 }
 
-const rank = (s: string): number => ({ high: 0, medium: 1, low: 2, info: 3 })[s] ?? 9
-
 function Dive({ title, sub, children }: { title: string; sub: string; children: () => ReactElement }): ReactElement {
   return (
     <Fold
@@ -474,13 +387,23 @@ function Dives({ d }: { d: RunDiagnostic }): ReactElement {
               </dl>
             )}
             {d.done_when.length ? (
-              <Table head={<tr><th>Item</th><th>Done when</th><th>Result</th></tr>}>
+              <Table
+                head={
+                  <tr>
+                    <th>Item</th>
+                    <th>Done when</th>
+                    <th>Result</th>
+                  </tr>
+                }
+              >
                 {d.done_when.map((x, i) => (
                   <tr key={i}>
                     <td className="dg-mono">{String(x.item ?? i + 1)}</td>
                     <td>{x.criterion}</td>
                     <td>
-                      <Badge tone={x.pass === true ? 'ok' : x.pass === false ? 'bad' : 'info'}>{x.pass === true ? 'Passed' : x.pass === false ? 'Not passed' : 'Not recorded'}</Badge>
+                      <Badge tone={x.pass === true ? 'ok' : x.pass === false ? 'bad' : 'info'}>
+                        {x.pass === true ? 'Passed' : x.pass === false ? 'Not passed' : 'Not recorded'}
+                      </Badge>
                     </td>
                   </tr>
                 ))}
@@ -539,7 +462,16 @@ function Dives({ d }: { d: RunDiagnostic }): ReactElement {
         {() => (
           <>
             {d.artifacts.length ? (
-              <Table head={<tr><th>Artifact</th><th>Work items</th><th>Lifecycle</th><th>Time</th></tr>}>
+              <Table
+                head={
+                  <tr>
+                    <th>Artifact</th>
+                    <th>Work items</th>
+                    <th>Lifecycle</th>
+                    <th>Time</th>
+                  </tr>
+                }
+              >
                 {d.artifacts.map((a, i) => (
                   <tr key={i}>
                     <td>
@@ -566,7 +498,17 @@ function Dives({ d }: { d: RunDiagnostic }): ReactElement {
       <Dive title="Cost and time breakdown" sub="Recorded time, model calls, tokens and cost by stage and by step.">
         {() => (
           <>
-            <Table head={<tr><th>Stage</th><th className="n">Calls</th><th className="n">Model time</th><th className="n">Tokens in / out</th><th className="n">Cost</th></tr>}>
+            <Table
+              head={
+                <tr>
+                  <th>Stage</th>
+                  <th className="n">Calls</th>
+                  <th className="n">Model time</th>
+                  <th className="n">Tokens in / out</th>
+                  <th className="n">Cost</th>
+                </tr>
+              }
+            >
               {d.stages.map((s) => (
                 <tr key={s.id}>
                   <td>
@@ -582,7 +524,15 @@ function Dives({ d }: { d: RunDiagnostic }): ReactElement {
               ))}
             </Table>
             {d.timing.by_step.length > 0 && (
-              <Table head={<tr><th>Step (timing record)</th><th className="n">Seconds</th><th className="n">Calls</th></tr>}>
+              <Table
+                head={
+                  <tr>
+                    <th>Step (timing record)</th>
+                    <th className="n">Seconds</th>
+                    <th className="n">Calls</th>
+                  </tr>
+                }
+              >
                 {d.timing.by_step.map((s, i) => (
                   <tr key={i}>
                     <td>{s.name ?? '—'}</td>
@@ -593,8 +543,8 @@ function Dives({ d }: { d: RunDiagnostic }): ReactElement {
               </Table>
             )}
             <p className="dg-small dg-muted">
-              Wall time {fmtDur(d.totals.wall_seconds)} · model time {fmtDur(d.totals.inference_seconds)} · checks {fmtDur(d.totals.checks_seconds)} · waiting for you{' '}
-              {fmtDur(d.totals.requester_wait_seconds)}
+              Wall time {fmtDur(d.totals.wall_seconds)} · model time {fmtDur(d.totals.inference_seconds)} · checks {fmtDur(d.totals.checks_seconds)} · waiting
+              for you {fmtDur(d.totals.requester_wait_seconds)}
             </p>
           </>
         )}

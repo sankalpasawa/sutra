@@ -51,7 +51,19 @@ export function Badge({ tone, children, title }: { tone: Tone | 'neutral' | 'vio
   )
 }
 
-export function Section({ title, sub, actions, children, className }: { title: string; sub?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }): ReactElement {
+export function Section({
+  title,
+  sub,
+  actions,
+  children,
+  className,
+}: {
+  title: string
+  sub?: ReactNode
+  actions?: ReactNode
+  children: ReactNode
+  className?: string
+}): ReactElement {
   return (
     <section className={`dg-section${className ? ' ' + className : ''}`}>
       <div className="dg-section-head">
@@ -89,8 +101,8 @@ export function Table({ head, children, wide, className }: { head: ReactNode; ch
 }
 
 /** A fold whose body is built only once it is opened (the raw record and long tables stay cheap until asked for). */
-export function Fold({ summary, className, children, defaultOpen = false }: { summary: ReactNode; className?: string; children: () => ReactNode; defaultOpen?: boolean }): ReactElement {
-  const [open, setOpen] = useState(defaultOpen)
+export function Fold({ summary, className, children }: { summary: ReactNode; className?: string; children: () => ReactNode }): ReactElement {
+  const [open, setOpen] = useState(false)
   return (
     <details className={className} open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
       <summary>{summary}</summary>
@@ -114,7 +126,12 @@ export function useLoad<T>(key: string | null, read: (key: string) => Promise<T>
     setState({ status: 'loading' })
     readRef.current(key).then(
       (data) => live && setState({ status: 'ready', data }),
-      (err: unknown) => live && setState({ status: 'error', message: err instanceof Error ? err.message : String(err) }),
+      (err: unknown) =>
+        live &&
+        setState({
+          status: 'error',
+          message: err instanceof Error ? err.message : String(err),
+        }),
     )
     return () => {
       live = false

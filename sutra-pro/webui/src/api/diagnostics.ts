@@ -171,7 +171,39 @@ export interface RunDiagnostic {
     folder: boolean
     model: string | null
     provider: string | null
+    request: string | null
+    settings: Partial<Record<'artifact_library' | 'template_library' | 'run_templates' | 'auto_reuse' | 'memory', boolean>>
   }
+  budget: { credits_used: number | null; credits_granted: number | null; usd_used: number | null; usd_limit: number | null; raises: number }
+  links: Record<string, number>
+  plan: {
+    suggested: {
+      name: string
+      stage: string | null
+      goal: string | null
+      outcome: 'completed' | 'included' | 'not_started' | 'left_out' | 'not_proposed' | 'not_registered'
+      workflow_id: string | null
+      status: string | null
+    }[]
+    rejections: number
+    rounds: number | null
+    plan_confidence: number | null
+    review_counts: Record<string, number>
+    review_notes: { agent: string; type: string; detail: string; cycle: number | null }[]
+  }
+  workflow_times: Record<
+    string,
+    {
+      registered: string | null
+      start: string | null
+      end: string | null
+      last_status: string | null
+      waiting_events: number
+      model_seconds: number | null
+      duration_s: number | null
+      wait_before_start_s: number | null
+    }
+  >
   totals: {
     calls_ok: number
     calls_incomplete: number

@@ -52,7 +52,11 @@ const OVERVIEW = {
 
 const RUN = {
   schema: 'sutra.system-diagnostics/1',
-  run: { task_id: 'tsk_1', run_id: 'j2-run-1', team_id: 'coffee', team: 'Coffee site', title: 'Landing page', status: 'stopped', outcome: 'Stopped on request', created_at: 1, started_at: 1, ended_at: 2, started: '2026-12-01T10:00:00Z', ended: '2026-12-01T10:10:00Z', headline: 'The run stopped before the work was finished', lede: 'Stopped on request.', folder: true, model: null, provider: null },
+  run: { task_id: 'tsk_1', run_id: 'j2-run-1', team_id: 'coffee', team: 'Coffee site', title: 'Landing page', status: 'stopped', outcome: 'Stopped on request', created_at: 1, started_at: 1, ended_at: 2, started: '2026-12-01T10:00:00Z', ended: '2026-12-01T10:10:00Z', headline: 'The run stopped before the work was finished', lede: 'Stopped on request.', folder: true, model: null, provider: null, request: 'Build a coffee landing page', settings: { artifact_library: false } },
+  budget: { credits_used: 120, credits_granted: 400, usd_used: null, usd_limit: 20, raises: 1 },
+  links: { 'priority->W': 3 },
+  plan: { suggested: [{ name: 'build', stage: 'build', goal: 'Make the page', outcome: 'completed', workflow_id: 'W-1', status: 'done' }, { name: 'research', stage: 'research', goal: 'Look at rivals', outcome: 'left_out', workflow_id: null, status: null }], rejections: 1, rounds: 2, plan_confidence: 0.8, review_counts: { refused: 1 }, review_notes: [] },
+  workflow_times: { 'W-1': { registered: '2026-12-01T10:00:00Z', start: '2026-12-01T10:01:00Z', end: '2026-12-01T10:05:00Z', last_status: 'done', waiting_events: 0, model_seconds: 8, duration_s: 240, wait_before_start_s: 60 } },
   totals: { calls_ok: 1, calls_incomplete: 1, tokens_in: null, tokens_out: null, usd: null, inference_seconds: 8, wall_seconds: 600, checks_seconds: null, requester_wait_seconds: null },
   path: [{ id: 'identity', label: 'Request understood', tone: 'ok', state: 'Recorded', note: 'The request was turned into a project goal.' }],
   stages: [{ id: 'identity', label: 'Identity', verify: 'recorded', calls: 1, incomplete: 0, tokens_in: 1000, tokens_out: 200, usd: 0.5, seconds: 8, start: '2026-12-01T10:00:10Z', end: '2026-12-01T10:00:10Z', turns: 1, functions: ['identity'], steps: ['J2.a'] }],
@@ -180,5 +184,36 @@ describe('Settings: System overview · Agent diagnostics', () => {
     renderAt('/settings/diagnostics?view=agent')
     await flush()
     expect(screen.getByText(/No run has been recorded on this computer yet/)).toBeTruthy()
+  })
+
+  it('"Open run summary →" opens the run report with all 13 tabs, each tab renders, and it only reads', async () => {
+    stubFetch()
+    renderAt('/settings/diagnostics')
+    await flush()
+    fireEvent.click(screen.getByRole('button', { name: 'Open run summary →' }))
+    await flush()
+    await flush()
+    expect(screen.getByRole('heading', { level: 1, name: 'Overview' })).toBeInTheDocument()
+    expect(screen.getByText('A plain-English account of what happened in this run.')).toBeInTheDocument()
+    expect(screen.getByText('Stopped before delivery')).toBeInTheDocument()
+    expect(screen.getByText('Build a coffee landing page')).toBeInTheDocument()
+    const nav = screen.getByRole('navigation', { name: 'Run summary sections' })
+    const labels = within(nav).getAllByRole('button').map((b) => b.textContent)
+    expect(labels).toEqual(['Overview', 'Workflow Intelligence', 'Work plan', 'Checks', 'Activity', 'Files', 'Issues', 'Time & cost', 'Time profile', 'Tokens & calls', 'Agents & parallelism', 'Compare runs', 'Optimisation'])
+    for (const label of labels) {
+      fireEvent.click(within(nav).getByRole('button', { name: label as string }))
+      await flush()
+      expect(screen.getByRole('heading', { level: 1, name: label as string })).toBeInTheDocument()
+    }
+    fireEvent.click(within(nav).getByRole('button', { name: 'Work plan' }))
+    await flush()
+    expect(screen.getAllByText('Left out').length).toBe(2)
+    fireEvent.click(within(nav).getByRole('button', { name: 'Issues' }))
+    await flush()
+    expect(screen.getAllByText('The final review found work that did not pass').length).toBeGreaterThan(0)
+    expect(calls.every((c) => c.method === 'GET' && c.url.startsWith('/api/diagnostics'))).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: '← All projects and runs' }))
+    await flush()
+    expect(screen.getByRole('heading', { level: 1, name: 'System overview' })).toBeInTheDocument()
   })
 })

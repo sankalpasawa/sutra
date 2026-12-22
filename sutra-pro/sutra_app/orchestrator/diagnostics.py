@@ -574,6 +574,80 @@ def _gaps(rec: dict[str, Any], task: dict[str, Any]) -> list[dict[str, Any]]:
     return gaps
 
 
+TERMINAL_STEP = ("done", "done_unchecked", "filed", "fault", "left_open", "failed", "not_made")
+
+
+def _workflow_times(events: list[dict[str, Any]], calls: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Per work item, from its `step` events: first seen (registered), first running, last terminal state, and the time it spent waiting
+    before it first ran. Its model calls give the time it was really working. Missing events leave a value None."""
+    out: dict[str, dict[str, Any]] = {}
+    for e in events:
+        if e.get("t") != "step":
+            continue
+        sid, at, status = _str(e.get("step")), _str(e.get("at")), _str(e.get("status"))
+        if not sid or not at:
+            continue
+        w = out.setdefault(sid, {"registered": at, "start": None, "end": None, "last_status": None, "waiting_events": 0})
+        w["last_status"] = status
+        if status == "running" and w["start"] is None:
+            w["start"] = at
+        if status == "waiting":
+            w["waiting_events"] += 1
+        if status in TERMINAL_STEP and w["start"] is not None and w["end"] is None:
+            w["end"] = at                                   # its first finished state (a later sweep at the run's end is not when it finished)
+    for sid, w in out.items():
+        mine = [c for c in calls if (c["fn"] == sid or c["step"] == sid) and c["ok"]]
+        w["model_seconds"] = sum(c["seconds"] for c in mine if c["seconds"] is not None) if mine else None
+        w["duration_s"] = _secs(w["start"], w["end"])
+        w["wait_before_start_s"] = _secs(w["registered"], w["start"])
+    return out
+
+
+def _secs(a: str | None, b: str | None) -> float | None:
+    from datetime import datetime
+    if not a or not b:
+        return None
+    try:
+        d = (datetime.fromisoformat(b.replace("Z", "+00:00")) - datetime.fromisoformat(a.replace("Z", "+00:00"))).total_seconds()
+    except ValueError:
+        return None
+    return d if d >= 0 else None
+
+
+def _plan(summary: dict[str, Any], report: dict[str, Any], workflows: list[dict[str, Any]]) -> dict[str, Any]:
+    """Suggested work (the realization's proposal brief), what was included, completed or left out, and what happened in review."""
+    real = _dict(summary.get("realization"))
+    by_name = {w["name"]: w for w in workflows}
+    rejected = {_str(r.get("workflow")) for r in _list(summary.get("validator_rejections")) if isinstance(r, dict)}
+    not_proposed = {_str(x) for x in _list(_dict(real.get("proposed")).get("not_proposed"))}
+    suggested = []
+    seen = set()
+    for b in _list(real.get("proposal_brief")):
+        if not isinstance(b, dict) or not _str(b.get("name")):
+            continue
+        name = _str(b.get("name"))
+        seen.add(name)
+        w = by_name.get(name)
+        outcome = ("completed" if w["status"] == "done" else "not_started" if w["status"] in ("held", "registered", "blocked") else "included") if w else (
+            "left_out" if name in rejected else "not_proposed" if name in not_proposed else "not_registered")
+        suggested.append({"name": name, "stage": _str(b.get("stage")) or None, "goal": _clip(_str(b.get("goal")), 300) or None,
+                          "outcome": outcome, "workflow_id": w["id"] if w else None, "status": w["status"] if w else None})
+    for w in workflows:                                     # registered work the brief did not list (revisions, fixes)
+        if w["name"] not in seen:
+            suggested.append({"name": w["name"], "stage": w["stage"], "goal": w["purpose"],
+                              "outcome": "completed" if w["status"] == "done" else "not_started" if w["status"] in ("held", "registered", "blocked") else "included",
+                              "workflow_id": w["id"], "status": w["status"]})
+    ev = [e for e in _list(report.get("events")) if isinstance(e, dict)]
+    counts: dict[str, int] = {}
+    for e in ev:
+        k = _str(e.get("type"))
+        counts[k] = counts.get(k, 0) + 1
+    notes = [{"agent": _str(e.get("agent")), "type": _str(e.get("type")), "detail": _clip(_str(e.get("detail")), 300), "cycle": _int(e.get("cycle"))}
+             for e in ev if e.get("type") in ("refused", "auto_fix", "late_judge", "budget_raise", "budget_stop", "limit", "repeat", "invalid_move", "parked")][:40]
+    return {"suggested": suggested, "rejections": len(rejected), "rounds": _int(real.get("rounds")), "plan_confidence": _num(real.get("plan_confidence")),
+            "review_counts": counts, "review_notes": notes}
+
+
 def _headline(task: dict[str, Any], findings: list[dict[str, Any]]) -> tuple[str, str]:
     status = task["status"]
     open_ = [f for f in findings if f["status"] == "Needs attention"]
@@ -612,12 +686,20 @@ def diagnose_run(task: dict[str, Any], team: str, folder: Path | None, rec: dict
     started = next((_str(e.get("at")) for e in events if e.get("t") == "run.started"), None)
     ended = next((_str(e.get("at")) for e in reversed(events) if e.get("t") == "run.ended"), None)
     counts = {k: sum(1 for f in findings if f["kind"] == k) for k in ("confirmed", "recovered", "unknown", "info")}
+    sb = _dict(summary.get("budget"))
     return {
         "schema": SCHEMA,
         "run": {"task_id": task["id"], "run_id": task.get("run_id"), "team_id": task["dept_id"], "team": team, "title": _str(task.get("title")),
                 "status": task["status"], "outcome": _str(task.get("outcome")), "created_at": task.get("created_at"), "started_at": task.get("started_at"),
                 "ended_at": task.get("ended_at"), "started": started, "ended": ended, "headline": headline, "lede": lede, "folder": bool(rec["_folder"]),
-                "model": _str(summary.get("model")) or None, "provider": _str(summary.get("provider")) or None},
+                "model": _str(summary.get("model")) or None, "provider": _str(summary.get("provider")) or None,
+                "request": _clip(_str(task.get("user_text")), 1500) or None,
+                "settings": {k: settings.get(k) for k in ("artifact_library", "template_library", "run_templates", "auto_reuse", "memory") if isinstance(settings.get(k), bool)}},
+        "budget": {"credits_used": _int(sb.get("used")), "credits_granted": _int(sb.get("granted")), "usd_used": _num(budget.get("used")), "usd_limit": cap,
+                   "raises": len(_list(sb.get("raises")))},
+        "links": {k: v for k, v in _dict(summary.get("links")).items() if isinstance(v, int)},
+        "plan": _plan(summary, report, workflows),
+        "workflow_times": _workflow_times(events, calls),
         "totals": totals,
         "path": _stage_path(task, calls, workflows, summary, audit),
         "stages": _stages(calls, timing, events),
@@ -695,7 +777,7 @@ class DiagnosticsReader:
         self._lock = threading.Lock()
 
     def _rows(self, limit: int, task_id: str | None = None) -> list[dict[str, Any]]:
-        sql = ("SELECT t.id, t.dept_id, t.title, t.status, t.run_id, t.outcome, t.created_at, t.started_at, t.ended_at, d.home_dir, o.name AS team "
+        sql = ("SELECT t.id, t.dept_id, t.title, t.user_text, t.status, t.run_id, t.outcome, t.created_at, t.started_at, t.ended_at, d.home_dir, o.name AS team "
                "FROM tasks t LEFT JOIN departments d ON d.id = t.dept_id LEFT JOIN org_nodes o ON o.id = t.dept_id ")
         with self.db.read() as conn:
             if task_id is not None:
@@ -729,7 +811,7 @@ class DiagnosticsReader:
             if found is not None:
                 self._cache.move_to_end(key)
                 return found
-        task = {k: row[k] for k in ("id", "dept_id", "title", "status", "run_id", "outcome", "created_at", "started_at", "ended_at")}
+        task = {k: row[k] for k in ("id", "dept_id", "title", "user_text", "status", "run_id", "outcome", "created_at", "started_at", "ended_at")}
         made = diagnose_run(task, row.get("team") or row["dept_id"], folder)
         with self._lock:
             self._cache[key] = made

@@ -74,6 +74,29 @@ def test_one_run_is_read_into_calls_totals_workflows_checks_and_artifacts(tmp_pa
     assert d["timeline"] and all(r["kind"] not in ("heartbeat", "usage") for r in d["timeline"])
 
 
+def test_the_run_summary_fields_plan_work_item_times_budget_and_request(tmp_path):
+    folder = _write_run(tmp_path / "run")
+    summary = json.loads((folder / "summary.json").read_text(encoding="utf-8"))
+    summary.update({"budget": {"usd": {"limit": 20.0}, "used": 120, "granted": 400, "raises": [{"by": 100}]}, "links": {"priority->W": 3, "bad": "x"},
+                    "validator_rejections": [{"workflow": "research", "reason": "no test check"}],
+                    "realization": {"proposal_brief": [{"name": "build", "stage": "build", "goal": "Make the page"},
+                                                       {"name": "research", "stage": "research", "goal": "Look at rivals"},
+                                                       {"name": "spec", "stage": "product", "goal": "Write the spec"}],
+                                    "proposed": {"not_proposed": ["spec"]}, "rounds": 2}})
+    (folder / "summary.json").write_text(json.dumps(summary), encoding="utf-8")
+    (folder / "report.json").write_text(json.dumps({"events": [{"agent": "validator", "type": "refused", "detail": "no test check", "cycle": 1}]}), encoding="utf-8")
+    d = diagnose_run(_task(user_text="Build a landing page"), "Web", folder)
+    assert d["run"]["request"] == "Build a landing page"
+    assert d["budget"] == {"credits_used": 120, "credits_granted": 400, "usd_used": None, "usd_limit": 20.0, "raises": 1}
+    assert d["links"] == {"priority->W": 3}
+    outcome = {s["name"]: s["outcome"] for s in d["plan"]["suggested"]}
+    assert outcome == {"build": "completed", "research": "left_out", "spec": "not_proposed", "docs": "not_started"}
+    assert d["plan"]["review_counts"] == {"refused": 1} and d["plan"]["rounds"] == 2
+    w1 = d["workflow_times"]["W-1"]
+    assert w1["start"] == "2026-12-01T10:01:00Z" and w1["end"] is None and w1["duration_s"] is None     # never reached a finished state: unknown, not 0
+    assert w1["model_seconds"] == 30.0                                                                    # only the call that finished
+
+
 def test_findings_keep_recovered_attempts_and_open_failures_apart(tmp_path):
     d = diagnose_run(_task(), "Web", _write_run(tmp_path / "run"))
     by_rule = {f["rule"]: f for f in d["findings"]}

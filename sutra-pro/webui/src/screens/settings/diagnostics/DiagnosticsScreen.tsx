@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom'
 import { fetchOverview, fetchRunDiagnostic, OVERVIEW_LIMIT } from '../../../api/diagnostics'
 import { GROUPS } from '../parts'
 import { AgentDiagnostics } from './AgentDiagnostics'
+import { RunSummary } from './RunSummary'
 import { SystemOverview } from './SystemOverview'
 import { LoadLine, fmtDate, useLoad } from './parts'
 
@@ -17,18 +18,23 @@ export const DIAGNOSTICS_PATH = '/settings/diagnostics'
 export function DiagnosticsScreen(): ReactElement {
   const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
-  const agent = params.get('view') === 'agent'
+  const view = params.get('view')
+  const agent = view === 'agent'
+  const summary = view === 'summary'
+  const single = agent || summary
   const overview = useLoad('overview', () => fetchOverview(OVERVIEW_LIMIT))
   const runs = overview.state.status === 'ready' ? overview.state.data.projects.flatMap((p) => p.runs) : []
   const asked = params.get('run')
-  const runId = agent ? (asked ?? runs[0]?.task_id ?? null) : null
+  const runId = single ? (asked ?? runs[0]?.task_id ?? null) : null
   const run = useLoad(runId, fetchRunDiagnostic)
 
   const openAgent = (taskId: string): void => setParams({ view: 'agent', run: taskId })
+  const openSummary = (taskId: string, tab = 'overview'): void => setParams({ view: 'summary', run: taskId, tab })
+  const pick = (taskId: string): void => (summary ? openSummary(taskId, params.get('tab') ?? 'overview') : openAgent(taskId))
   const back = (): void => setParams({})
   const refresh = (): void => {
     overview.reload()
-    if (agent) run.reload()
+    if (single) run.reload()
   }
 
   return (
@@ -62,19 +68,30 @@ export function DiagnosticsScreen(): ReactElement {
             <div className="dg-top">
               <div>
                 <div className="dg-small dg-muted">Settings &amp; logs / System analytics</div>
-                <h1 className="bric">{agent ? 'Agent diagnostics' : 'System overview'}</h1>
-                <p>{agent ? 'Detailed run movement, checks, evidence, and gaps for investigation.' : 'A quick, visual view of project health and what needs attention.'}</p>
+                <h1 className="bric">{agent ? 'Agent diagnostics' : summary ? 'Run summary' : 'System overview'}</h1>
+                <p>
+                  {agent
+                    ? 'Detailed run movement, checks, evidence, and gaps for investigation.'
+                    : summary
+                      ? 'One run, explained in plain language, with its time, tokens, agents and what to improve.'
+                      : 'A quick, visual view of project health and what needs attention.'}
+                </p>
               </div>
               <div className="dg-toolbar">
-                {agent && (
+                {single && (
                   <button type="button" className="btn" onClick={back}>
                     ← Back to system overview
                   </button>
                 )}
-                {agent && runs.length > 0 && (
+                {agent && runId && (
+                  <button type="button" className="btn" onClick={() => openSummary(runId)}>
+                    Run summary
+                  </button>
+                )}
+                {single && runs.length > 0 && (
                   <label className="dg-run-pick">
                     <span className="dg-small dg-muted">Run</span>
-                    <select value={runId ?? ''} onChange={(e) => openAgent(e.target.value)}>
+                    <select value={runId ?? ''} onChange={(e) => pick(e.target.value)}>
                       {asked && !runs.some((r) => r.task_id === asked) && <option value={asked}>{asked}</option>}
                       {runs.map((r) => (
                         <option key={r.task_id} value={r.task_id}>
@@ -90,28 +107,61 @@ export function DiagnosticsScreen(): ReactElement {
               </div>
             </div>
 
-            {!agent && (
+            {!single && (
               <>
                 <LoadLine state={overview.state} what="the recorded runs" onRetry={overview.reload} />
-                {overview.state.status === 'ready' && <SystemOverview data={overview.state.data} onAgent={openAgent} />}
+                {overview.state.status === 'ready' && <SystemOverview data={overview.state.data} onAgent={openAgent} onSummary={openSummary} />}
               </>
             )}
-            {agent && runId == null && overview.state.status === 'ready' && (
+            {single && runId == null && overview.state.status === 'ready' && (
               <div className="dg-empty" role="status">
                 No run has been recorded on this computer yet, so there is nothing to inspect.
               </div>
             )}
-            {agent && runId == null && overview.state.status !== 'ready' && <LoadLine state={overview.state} what="the recorded runs" onRetry={overview.reload} />}
+            {single && runId == null && overview.state.status !== 'ready' && (
+              <LoadLine state={overview.state} what="the recorded runs" onRetry={overview.reload} />
+            )}
             {agent && runId != null && (
               <>
                 <LoadLine state={run.state} what="this run’s record" onRetry={run.reload} />
-                {run.state.status === 'ready' && <AgentDiagnostics d={run.state.data} />}
+                {run.state.status === 'ready' && <AgentDiagnostics d={run.state.data} onOpenTab={(t) => openSummary(runId, t)} />}
+              </>
+            )}
+            {summary && runId != null && (
+              <>
+                <LoadLine state={run.state} what="this run’s record" onRetry={run.reload} />
+                {run.state.status === 'ready' && (
+                  <RunSummary
+                    d={run.state.data}
+                    tab={params.get('tab') ?? 'overview'}
+                    runs={runs}
+                    compareWith={params.get('with')}
+                    onTab={(t) =>
+                      setParams({
+                        view: 'summary',
+                        run: runId,
+                        tab: t,
+                        ...(params.get('with') ? { with: params.get('with') as string } : {}),
+                      })
+                    }
+                    onBack={back}
+                    onAgent={() => openAgent(runId)}
+                    onCompare={(w) =>
+                      setParams({
+                        view: 'summary',
+                        run: runId,
+                        tab: 'compare',
+                        with: w,
+                      })
+                    }
+                  />
+                )}
               </>
             )}
 
             <p className="dg-scope">
-              Data scope: the {OVERVIEW_LIMIT} most recent runs recorded on this computer, read from each run’s own folder. This page only reads; it does
-              not start, stop or change any run.
+              Data scope: the {OVERVIEW_LIMIT} most recent runs recorded on this computer, read from each run’s own folder. This page only reads; it does not
+              start, stop or change any run.
             </p>
           </div>
         </div>
