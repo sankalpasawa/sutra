@@ -1,12 +1,15 @@
-"""D816 to D823: nine general improvements after the short test run of 22 December (j2-20261222-112154-8aee), each checked here on
+"""D816 to D824: ten general improvements after the short test run of 22 December (j2-20261222-112154-8aee), each checked here on
 goals that are not that run's. Offline only."""
 import json
 
 import pytest
 
+import test_builder_retry_sut77 as retry
 from sutra_app.engine import j2_realization, model_choice, wf_skills, wf_skills_run
 from test_engine_patches import inbox_run, j2ft  # noqa: F401
 from test_wf_skills_engine import BODY, DESC, a_run, lib, on, pick  # noqa: F401
+
+WF = retry.wf
 
 
 # ---- D816: one meaning for what the parts share
@@ -125,3 +128,21 @@ def test_d823_a_guessed_test_name_runs_the_builders_own_test(j2ft, inbox_run, mo
     chk = {"type": "test-passed", "target": "tests/test_guess.py"}
     assert inbox_run._run_item_check(item, chk, "", {})["pass"] is True
     assert ran == [want] and chk["target"] == "tests/test_guess.py"
+
+
+# ---- D824: what would send the real run back is told to the builder while it has attempts
+def test_d824_a_real_run_that_could_not_start_goes_back_to_its_own_builder(j2ft, tmp_path, monkeypatch):  # noqa: F811
+    why = ["no built program writes send_preview.json", ""]
+    monkeypatch.setattr(retry, "wf", lambda *a: {**WF(*a), "real_run": {"command": ["python3", "post.py"], "sends": True}})
+    monkeypatch.setattr(j2ft.J2Run, "_real_run_unready", lambda self, rr: why.pop(0))
+    _, w, prompts = retry._build(j2ft, tmp_path, monkeypatch, [{"blocked": False, "blocked_reason": None, "write": True}])
+    assert len(prompts) == 2 and "writes send_preview.json" in prompts[1].split("ATTEMPT 2 OF", 1)[1] and w["status"] == "done"
+
+
+@pytest.mark.parametrize("sends,code,ready", [(True, "print('posted')", False), (True, "open('send_preview.json', 'w')", True),
+                                              (False, "print('counted')", True), (False, "import no_such_package_a1", False)])
+def test_d824_what_a_real_run_needs_before_it_starts(inbox_run, tmp_path, sends, code, ready):  # noqa: F811
+    (tmp_path / "post.py").write_text(code, encoding="utf-8")
+    inbox_run._out_dir = lambda *a: str(tmp_path)
+    why = inbox_run._real_run_unready({"command": ["python3", "post.py"], "sends": sends})
+    assert (why == "") is ready and ("send_preview.json" in why) is (sends and not ready), why

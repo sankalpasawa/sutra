@@ -6923,20 +6923,29 @@ class J2Run:
         why = self.env_why.get(p["hash"]) or p["problem"]
         return None, "its packages are not installed" + (": " + why if why else " yet")
 
-    def _env_stops_real_run(self, w, rr):
-        """P42 (D447): before the real run. A real run whose packages are not installed, or whose script imports a module
-        that does not resolve in the python that runs it (only looked up, nothing is run), is a build failure (P46's
-        _real_run_back: never a question): True. Else False; with an environment, one info line names its packages."""
+    def _real_run_unready(self, rr):
+        """P42 (D447): why a real run cannot start on this build ("" when it can): its packages are not installed, or its script
+        imports a module that does not resolve in the python that runs it (only looked up, nothing is run). P278 (D824): or it can send
+        and nothing built writes the preview its dry run owes; and its own builder is told all of it while it has attempts left."""
         env, why = self._run_env()
         if why:
-            return self._real_run_back(w, why)
+            return why
         script = j2_runenv.script_of(rr["command"], self._out_dir()) if j2_runenv.is_python(rr["command"][0]) else None
         missing = (not_built(j2_runenv.missing_imports(run_command(rr["command"], env)[0], script), self._out_dir()) if script else None) or []      # P267 (D778)
         if missing:
-            return self._real_run_back(
-                w, f"{os.path.basename(script)} imports {and_list(missing)}, not installed in the Python that runs it: "
-                   "name each one's PyPI package in requirements.txt with its exact version (name==1.2.3, one per "
-                   "line), or take the import out")
+            return (f"{os.path.basename(script)} imports {and_list(missing)}, not installed in the Python that runs it: "
+                    "name each one's PyPI package in requirements.txt with its exact version (name==1.2.3, one per "
+                    "line), or take the import out")
+        if rr.get("sends") is True and not any(SEND_PREVIEW in t for _, t in _texts_under([self._out_dir()], CODE_SUFFIXES)):
+            return f"no built program writes {SEND_PREVIEW}, which its dry run must leave.{SCRIPT_SEND_RULE}"
+        return ""
+
+    def _env_stops_real_run(self, w, rr):
+        """P42 (D447): before the real run. One that cannot start (_real_run_unready) is a build failure (P46's
+        _real_run_back: never a question): True. Else False; with an environment, one info line names its packages."""
+        if why := self._real_run_unready(rr):
+            return self._real_run_back(w, why)
+        env = self._run_env()[0]
         if env:
             self.post("system", f"{w['id']}'s real run uses packages installed in an environment of its own (Python "
                                 f"{env.get('python_version')}): {', '.join(env['packages']) or 'none'}.", real_run=w["id"])
@@ -13488,7 +13497,7 @@ class J2Run:
                 if unmet:      # refused before its checks
                     evidence = unmet
                     continue
-                if bad := self._env_install(w, cwd):      # its packages, installed with no question; a failure goes back
+                if bad := self._env_install(w, cwd) or (w.get("real_run") and self._real_run_unready(w["real_run"])):      # its packages, installed with no question; a failure goes back; P278 (D824)
                     evidence = bad
                     continue
                 text = self._out_text()

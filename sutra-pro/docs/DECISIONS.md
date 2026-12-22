@@ -6243,3 +6243,13 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Not checked: a live run.
 - Tests: tests/engine/test_improvements_d816.py.
 - Diagram label: A guessed test name runs the builder's own test (D823)
+
+## D824 — What would send the real run back is told to its builder while it has attempts (P278)
+
+- Date: 2026-12-22
+- Source: the owner in chat on 22 December: "you can go ahead and finish everything", "keep things in sutra simple"; found in run j2-20261222-145503-09cd.
+- What: The check that stops a real run which cannot start (its packages are not installed, an import does not resolve: D447) also runs after each attempt of the workflow that holds the real run, and its answer goes back to that builder. The check has one more condition: a program that can send must write send_preview.json. The builder's guide now says that a program's packages go in requirements.txt.
+- Why: In that run both faults were found one after the other, later: the packages after the whole audit, the preview after a dry run of 14 minutes on real data. Each cost a repair workflow and another audit. No prompt had told a builder about requirements.txt, and the guide said to write nothing else.
+- Not checked: a live run. The condition looks for the file's name in the code, not for its right shape; the dry run still checks that.
+- Tests: tests/engine/test_improvements_d816.py.
+- Diagram label: A builder hears at once what its real run still needs (D824)

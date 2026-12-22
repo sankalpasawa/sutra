@@ -3820,5 +3820,10 @@
   "id": "D823",
   "label": "A guessed test name runs the builder's own test (D823)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D824",
+  "label": "A builder hears at once what its real run still needs (D824)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]
