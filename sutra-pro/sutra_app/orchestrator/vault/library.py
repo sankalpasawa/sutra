@@ -23,7 +23,7 @@ from sutra_app.orchestrator.errors import AppError
 from sutra_app.orchestrator.vault.model import Corpus, Note
 
 __all__ = ["BASE", "STARTER", "AGENT", "MOCK", "UNVERIFIED", "PACK", "VERSION", "LISTED", "RULES_SHOWN", "PAGE_DEFAULT", "PAGE_MAX", "SeedKey", "seed_rows", "classify_version", "in_vault",
-           "parse_origins", "library_page", "field_count", "extends_of", "recorded_runs", "reuse_counts"]
+           "parse_origins", "library_page", "field_count", "extends_of", "recorded_runs", "reuse_counts", "reuse_runs", "family_of", "run_date"]
 
 BASE, STARTER, AGENT = "base", "starter", "agent"
 MOCK, UNVERIFIED, PACK = "mock", "unverified", "pack"
@@ -141,7 +141,12 @@ def recorded_runs(meta: Any, origin: str | None) -> frozenset[str]:
 
 
 def reuse_counts(corpus: Corpus, recorded: Mapping[str, Iterable[str]] | None = None) -> dict[str, int]:
-    """`{note id: how many distinct runs used it}` for every template a run points at. A run counts once however many of its documents followed the template, and
+    """`{note id: how many distinct runs used it}`: the sizes of `reuse_runs`."""
+    return {nid: len(runs) for nid, runs in reuse_runs(corpus, recorded).items()}
+
+
+def reuse_runs(corpus: Corpus, recorded: Mapping[str, Iterable[str]] | None = None) -> dict[str, frozenset[str]]:
+    """`{note id: the distinct runs that used it}` for every template a run points at. A run counts once however many of its documents followed the template, and
     the run that made a template never counts as reusing it. Two records are read and joined by run id: the typed `extends` relations of the corpus (a document of a run
     followed the template: its `templates.json`) and `recorded`, the runs each version's own `meta.used_by` names (`recorded_runs`). `followed` is not read: it is the
     practice pack a team follows NOW, and no run records which pack it used. The corpus's relations are already bounded by its cap, so this is one pass over them: it
@@ -154,11 +159,11 @@ def reuse_counts(corpus: Corpus, recorded: Mapping[str, Iterable[str]] | None = 
         if source is None or target is None or not source.run or target.kind != "template":
             continue                                                                      # a template that extends its generic has no run: that is lineage, not use
         runs.setdefault(target.id, set()).add(source.run)
-    out: dict[str, int] = {}
+    out: dict[str, frozenset[str]] = {}
     for nid, used in runs.items():
         note = corpus.notes.get(nid.lower())
         maker = note.made_by.get("run") if note is not None and note.made_by else None
-        out[nid] = len(used - {maker} if maker else used)
+        out[nid] = frozenset(used - {maker} if maker else used)
     return out
 
 
@@ -208,19 +213,64 @@ def _matches(note: Note, needle: str, kind: str) -> bool:
     return any(needle in f.lower() for f in fields)
 
 
+def family_of(note: Note) -> str:
+    """The template a library version belongs to: its folder without the version (`library/goal/work/<slug>`). A packaged generic is a family of its own."""
+    head, _, last = note.id.rpartition("/")
+    return head if note.source == "template" and head and last.startswith("v") else note.id
+
+
+def run_date(run_id: str) -> str | None:
+    """The day a run started, from its id (`j2-20261221-083022-ca1f` -> `2026-12-21`); None for an id of another shape."""
+    parts = str(run_id or "").split("-")
+    day = parts[1] if len(parts) > 2 and parts[0] == "j2" else ""
+    return f"{day[:4]}-{day[4:6]}-{day[6:8]}" if len(day) == 8 and day.isdigit() else None
+
+
+def _families(shown: list[Note]) -> list[list[Note]]:
+    """D803: the versions shown, one list per template (newest version first), in the order of each template's newest version."""
+    groups: dict[str, list[Note]] = {}
+    for n in shown:
+        groups.setdefault(family_of(n), []).append(n)
+    out = [sorted(g, key=lambda n: (-(n.version or 0), n.id)) for g in groups.values()]
+    return sorted(out, key=lambda g: _sort_key(g[0]))
+
+
+def _card(group: list[Note]) -> dict[str, Any]:
+    """D803: one card for a template: its newest version shown, every version shown under it, and its use counted once per run across all of them."""
+    top = group[0]
+    runs = frozenset().union(*(n.used_runs for n in group))
+    days = [d for d in (run_date(r) for r in runs) if d]
+    return {**_item(top, "template"), "family": family_of(top), "version_count": len(group), "used_runs": len(runs), "last_used": max(days) if days else None,
+            "versions": [{"version": n.version, "path": n.id, "origin": n.origin, "made_by": n.made_by, "mtime": n.mtime, "reused": n.reused} for n in group]}
+
+
 def library_page(corpus: Corpus, kind: str, origins: Iterable[str] = LISTED, q: str = "", offset: int = 0, limit: int = PAGE_DEFAULT) -> dict[str, Any]:
     """One page of the Library. `kind` is `template` or `skill`; `origins` narrows templates (a skill is listed only when an agent made it, so it has no choice to make).
     `total` is after `origins` and `q`; `counts` ignore both and say what the whole library holds, hidden items included; `truncated` says template versions beyond the
     listing cap were left out (so `counts` and `total` are short of what is on disk). The order is total and stable: origin rank
-    (`base`, `agent`, `starter`), artifact label, title, path, so pages never overlap or skip."""
+    (`base`, `agent`, `starter`), artifact label, title, path, so pages never overlap or skip.
+    D803: templates are one item per TEMPLATE, not per version (`_card`: its newest version shown, `versions` lists every one shown), and `total` and `counts` count
+    templates: a template with versions of two origins (a built-in example an agent extended) counts once in each origin's count and once in `all`."""
     pool = corpus.skills if kind == "skill" else corpus.templates
+    slots = {BASE: "base", STARTER: "starter", AGENT: "agent", MOCK: "hidden_mock", UNVERIFIED: "unverified"}
     counts = {"base": 0, "starter": 0, "agent": 0, "hidden_mock": 0, "unverified": 0}
-    for n in pool:
-        slot = {BASE: "base", STARTER: "starter", AGENT: "agent", MOCK: "hidden_mock", UNVERIFIED: "unverified"}.get(n.origin or "")
-        if slot:
-            counts[slot] += 1
+    if kind == "skill":
+        for n in pool:
+            if slots.get(n.origin or ""):
+                counts[slots[n.origin or ""]] += 1
+    else:
+        seen: dict[str, set[str]] = {s: set() for s in counts}
+        for n in pool:
+            if slots.get(n.origin or ""):
+                seen[slots[n.origin or ""]].add(family_of(n))
+        counts = {s: len(f) for s, f in seen.items()}
+        counts["all"] = len({family_of(n) for n in pool if n.origin in LISTED})
     wanted = {AGENT} if kind == "skill" else set(origins)
     needle = (q or "").strip().lower()
     shown = sorted((n for n in pool if n.origin in wanted and (not needle or _matches(n, needle, kind))), key=_sort_key)
+    if kind == "template":
+        cards = _families(shown)
+        return {"kind": kind, "items": [_card(g) for g in cards[offset:offset + limit]], "total": len(cards), "offset": offset, "limit": limit, "counts": counts,
+                "truncated": corpus.library_truncated}
     return {"kind": kind, "items": [_item(n, kind) for n in shown[offset:offset + limit]], "total": len(shown), "offset": offset, "limit": limit, "counts": counts,
             "truncated": corpus.library_truncated}
