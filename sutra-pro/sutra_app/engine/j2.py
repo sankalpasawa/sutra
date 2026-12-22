@@ -65,6 +65,7 @@ from . import j2_studio
 from . import j2_template_lib
 from . import j2_types
 from . import wf_template, file_shape      # P152 (D628): Sutra's own modules, the workflow template and the check of one file against it
+from . import wf_template_lib      # P278 (D815): Sutra's own module, the library of templates that passed
 from . import wf_skills_run      # P195 (D679): Sutra's own module, what a run does with workflow skills (while J2_WORKFLOW_SKILLS is on)
 from . import llm
 from . import model_choice      # P89 (D558): Sutra's own module, the table that picks a workflow's model and effort
@@ -1302,13 +1303,14 @@ def real_run(out_dir, rr, timeout, capture=None, guard=None, progress=None):    
             launch = llm.sandbox_launch(cmd, conf, argv0, extra, cwd=folder, scratch=os.path.dirname(out_dir))
             sidecars += launch.cleanup
             if launch.refused:
-                return {"ran": False, "exit": None, "sha256": shas, "evidence": f"not run: {launch.refused}"}
+                return {"ran": False, "exit": None, "sha256": shas, "could_not_start": True, "evidence": f"not run: {launch.refused}"}      # P278 (D813)
             argv, penv = launch.argv, launch.env
         else:
             argv, penv = argv0, llm.run_env(extra)      # P41 (D446): a clean environment
         p = run_progress(argv, folder, timeout, penv, progress)      # P48 (D463): the plan's folder; P203 (D691): said while it runs
         if cmd and (why := llm.launch_failure(p.returncode, p.stderr or "")):      # P96 (D571): the sandbox could not start: the program never ran, nothing failed
-            return {"ran": False, "exit": None, "sha256": shas, "evidence": f"not run: the sandbox could not start: {why}"}
+            return {"ran": False, "exit": None, "sha256": shas, "could_not_start": True,      # P278 (D813)
+                    "evidence": "not run: the sandbox could not start: " + why.removeprefix("the sandbox could not start: ")}
         out = ((p.stdout or "") + (p.stderr or ""))[-1500:]
         if capture is not None:      # P49 (D464): all of it for the caller's record; the receipt keeps the ends, as before
             capture.update(stdout=p.stdout or "", stderr=p.stderr or "")
@@ -2371,6 +2373,25 @@ def with_base(page, folder):
 OWN_FILES = re.compile(r"""(?:src|href)\s*=\s*["'](?!#|[a-z][a-z0-9+.-]*:|//)[^"']+""", re.I)      # P221 (D722): a page that loads its own files
 
 
+def found_check(c, folder):
+    """P278 (D809): (c, "") or, when the one file c reads is not in the folder, c reading the only built file of that name, and the path it
+    is at. The checklist's checks are written before the plan, so the folder in their path is a guess (run 8aee: `pulse/web/index.html` for
+    a page the plan put in `web/`, and a fix round moved four working files to it). No such file, or two of them: c as it is."""
+    t = c.get("type")
+    key = "file" if CHECK_READS.get(t) == "file" else "target" if t == "test-passed" else None
+    named = c.get(key) if key else None
+    named = named[0] if isinstance(named, list) and len(named) == 1 else named
+    if not isinstance(named, str) or not named.strip() or os.path.exists(os.path.join(folder, named)):
+        return c, ""
+    name = os.path.basename(named.replace("\\", "/")).lower()
+    at = [os.path.relpath(os.path.join(d, f), folder).replace(os.sep, "/") for d, dirs, files in os.walk(folder)
+          if not dirs.__setitem__(slice(None), [x for x in dirs if not x.startswith(".") and x not in NOT_BUILT_DIRS]) for f in files if f.lower() == name]
+    return ({**c, key: at[0]}, at[0]) if name and len(at) == 1 else (c, "")
+
+
+NOT_BUILT_DIRS = ("node_modules", "__pycache__", "venv", "site-packages")      # P278 (D809): a package's own index.html is never the product's
+
+
 def file_check(c, folder):
     """D794: {actual, pass, evidence} of a check that reads one file of the folder (CHECK_READS "file"), the file its "file" names: a markdown
     check reads its text (doc_check), the others read it as the page they check (run_check). A file that is not in the folder fails."""
@@ -2381,7 +2402,8 @@ def file_check(c, folder):
     if not path.startswith(os.path.normpath(folder) + os.sep):
         return {"actual": None, "pass": False, "evidence": f"the file {c.get('file')!r} is not a path inside the folder"}
     if not os.path.isfile(path):      # P220 (D721): another workflow may make it later: the check could not run, it did not fail
-        return {"actual": None, "pass": None, "evidence": f"the file {c.get('file')!r} is not in the folder yet, so this check could not run"}
+        return {"actual": None, "pass": None, "missing": True,      # P278 (D809)
+                "evidence": f"the file {c.get('file')!r} is not in the folder yet, so this check could not run"}
     with open(path, encoding="utf-8", errors="replace") as fh:
         text = fh.read()
     return doc_check(c, text) if c.get("type") in TEXT_FILE_CHECKS else run_check(c, folder, text, False)
@@ -3511,6 +3533,10 @@ SCRIPT_MACHINE_PATH_RULE = (" Never write a path of this computer (an interprete
                             "started (shutil.which, sys.executable), never a guess.")      # P155 (D632)
 SCRIPT_SAMPLE_DATA_RULE = (" Test the code on made-up sample input you write in your folder; do not read the Requester's accounts, keys or "
                            "home folder. A real run reads the real data.")
+REAL_PARTS_RULE = (" When your part reads, serves or calls another part that is already in the folder (a client and the server it calls, a "      # P278 (D811)
+                   "program and its store), read that part's file first and use the names it really uses: its fields, routes, headers and "
+                   "arguments. Your test runs the real parts together, as they are in the folder, and fakes only what is outside this "
+                   "computer (a mailbox, a paid service, an AI). Never invent a stand-in for a part that is there.")
 REAL_DATA_BUILD_RUNNER = ("needs_real_data is true and it has no real_run: the Requester's accounts and services are read by a real run, "
                           "not by a build workflow. Give the workflow that builds the program a real_run (its dry run reads the real "
                           "data first and sends nothing), put this step inside that workflow, or leave it out; what only the real data "
@@ -7392,6 +7418,8 @@ class J2Run:
         self._event("code", "dry_run", f"{wid}: {res.get('evidence')}" + (f"; {back}" if back else ""))
         self.post("system", "Dry run on the real data, nothing sent: " + str(res.get("evidence")) + "." + (f" {back[0].upper()}{back[1:]}." if back else ""),
                   warning=not passed)
+        if res.get("could_not_start"):      # P278 (D813): the program never ran, so no change to it can help: said, and its items stay open
+            return self._dry_run_refused(w, r, str(res.get("evidence") or "").removeprefix("not run: "))
         if back:
             return self._real_run_back(w, back)
         return False
@@ -9231,7 +9259,10 @@ class J2Run:
         reads = {**t, "usd": float(agent_setting("J2_AGENT_USD"))} if self.audits and (t := self._audit_tools()) else None
         if reads:
             task += ("\nTHE BUILT FOLDER: you can read it with Read, Glob and Grep (read only). Before you propose a fix, read the "
-                     "files the findings and the failed checks name, so the fix is planned on the code as it is."
+                     "files the findings and the failed checks name, so the fix is planned on the code as it is. Fixes that meet are one "      # P278 (D812)
+                     "workflow: the same file, or a file one makes and another uses, or the two sides of one connection; it lists every file "
+                     "it writes. Propose separate workflows only for work that does not touch. Never move or rename a working file to suit "
+                     "a check: a check that names the wrong place is corrected, not the build."
                      + (f" The last dry run's folder is readable the same way: {d} (what the program wrote on the real data: its "
                         "run record, logs and state). When a dry run failed, read what it recorded before you propose a fix."
                         if (d := self._last_dry_run()) else ""))      # P213 (D706)
@@ -9434,7 +9465,7 @@ class J2Run:
                                 "every workflow before anything is built.")
             self.plan_t0 = time.time()      # P209 (D702): planning says how it goes, in plain words
             try:
-                r = j2_realization.plan_goal({**self.goal, "requester_brief": self.request}, web=llm.tools_on(), log=self._plan_progress, extra=self._real_note(),      # P183 (D667)
+                r = j2_realization.plan_goal({**self.goal, "requester_brief": self.request}, web=llm.tools_on(), log=self._plan_progress, extra=self._real_note() + wf_template_lib.offer(self),      # P278 (D815); P183 (D667)
                                              documents=self.run_documents or None, keep=self._keep_reply,      # P56 (D472); D796
                                              folder=os.path.basename(self._out_rel()) if self.folder else None,      # D798
                                              mocks=j2_realization.file_mocks({**self.goal, "requester_brief": self.request}, self.run_documents or None))      # D795: offline only
@@ -12011,7 +12042,7 @@ class J2Run:
         """One line per part of this run that is not built because nothing settled its problem: left unbuilt (until the workflow that
         ends its line of work is done), or still on hold, or waiting for such a part. Every ending lists them."""
         by, out = {w["id"]: w for w in self._all_wfs()}, []
-        waits = {r["id"]: r["waits_for"] for r in self._schedule_rows([w for w in self._all_wfs() if w["status"] == "registered"])}
+        waits = {r["id"]: r["waits_for"] for r in self._schedule_rows([w for w in self._all_wfs() if w["status"] in ("registered", "held")])}
         for w in self._all_wfs():
             end = w
             for _ in by:      # at most one step per workflow, whatever a record says
@@ -12020,8 +12051,8 @@ class J2Run:
             if (w.get("failure") or [None])[0] == "parked" and end["status"] != "done" and not named and self._left_open(w):
                 out.append(f"{self._called(w['name'])} is not built: {w['failure'][1]}")
             if (w["status"] == "held" or waits.get(w["id"])) and self._left_open(w):
-                out.append(f"{self._called(w['name'])} is not built: " + ("it was on hold and the team did not settle why" if w["status"] == "held"
-                                                                          else "it waits for a part that is not built"))
+                out.append(f"{self._called(w['name'])} is not built: " + ("it waits for a part that is not built" if waits.get(w["id"])      # P278 (D814): held only for its turn
+                                                                          else "it was on hold and the team did not settle why"))
         return list(dict.fromkeys(out))
 
     def _parked_items(self):
@@ -13369,6 +13400,7 @@ class J2Run:
                  + (SCRIPT_SEND_RULE if runner else "")      # P69 (D488)
                  + (SCRIPT_DRY_RUN_RULE if runner else "")      # P80 (D502)
                  + (SCRIPT_SAMPLE_DATA_RULE if runner else "")      # P126 (D603)
+                 + (REAL_PARTS_RULE if runner else "")      # P278 (D811)
                  + (f" COPIES of the input files the brief names are in {os.path.relpath(tools['extra'][0], cwd)}/ (a file that holds a key or "
                     "token is left out): read them to see the real data's shape. Your program still reads the real paths, and your tests "
                     "use made-up data shaped like them." if tools.get("extra") else "")      # P170 (D650)
@@ -13426,7 +13458,9 @@ class J2Run:
                     if entry and entry["status"] == "answered":      # its next attempts carry the answer
                         task0 += f"\nTHE ANSWER TO YOUR QUESTION {entry['id']} ({entry['answered_by']}): {entry['answer']}"
                 if isinstance(r, dict) and r.get("blocked") is True:      # P107 (D594): the builder says a retry can't help; only the boolean counts
-                    if attempt >= MAX_CHECK_ATTEMPTS or w["calls_used"] >= max_calls + attempt:      # P155 (D632): its last attempt
+                    last = attempt >= MAX_CHECK_ATTEMPTS or w["calls_used"] >= max_calls + attempt      # P155 (D632)
+                    if last and (j2_runenv.bad_lines(j2_runenv.plan(cwd)) or self._env_install(w, cwd)
+                                 or not self._proven(w, self._run_checks(w, attempt, self._out_text(), folder=cwd))):      # P278 (D810): nothing is published
                         break
                     if bad := j2_runenv.bad_lines(j2_runenv.plan(cwd)) or self._env_install(w, cwd):      # P260 (D769): its packages first, as for any other attempt
                         evidence = f"- you answered blocked ({str(r.get('blocked_reason') or 'no reason').strip()[:300]}); attempts are left.\n{bad}"
@@ -13435,6 +13469,12 @@ class J2Run:
                     self._publish_out(text)
                     built = True
                     failed = self._run_checks(w, attempt, text, folder=cwd)
+                    if self._proven(w, failed):      # P278 (D810): what it could not do is not part of what it owes
+                        self.post("system", f"{fn}'s builder said something stopped it ({str(r.get('blocked_reason') or 'no reason').strip()[:300]}), "
+                                            "and every check of its work passed, its tests included. It counts as built; Audit judges the rest.")
+                        self._event(fn, "blocked_but_passed", f"{fn}: {str(r.get('blocked_reason') or 'no reason').strip()[:300]}")
+                        r = {**r, "blocked": False}
+                        break
                     evidence = (f"- you answered blocked ({str(r.get('blocked_reason') or 'no reason').strip()[:300]}); that counts as "
                                 "a failed attempt, and attempts are left: use THIS COMPUTER's facts and fix the files.\n"
                                 + "\n".join(f"- {x['check']} ({x['type']} {x['target']}, expect {x['expect']}): {x['evidence']}" for x in failed))
@@ -13470,6 +13510,7 @@ class J2Run:
         blocked = (str(meta.get("blocked_reason") or "").strip()[:600] or "its builder gave no reason") if meta.get("blocked") is True else ""      # P107 (D594, SUT-57)
         wf_skills_run.settle(self, w, meta, not (stop or blocked or failed) and built,      # D806
                              attempt)      # P195 (D679): each skill's use, with pass or fail and the builder's notes
+        wf_template_lib.keep(self, w, not (stop or blocked or failed) and built)      # P278 (D815)
         if stop or not built and not blocked:      # P150 (D626): its own build; D806: alone too, never one another workflow published
             w["status"] = "failed"
             why = stop or f"no usable build after {attempt} attempt(s)"
@@ -13696,6 +13737,10 @@ class J2Run:
         runners the work atoms' checks use. Amended in P59 (D477): a result that did not run names its cause, "not_run":
         {"cause"[, "exit"]} (the codes of NOT_RUN)."""
         t, folder = chk.get("type"), self._out_dir() if self.folder else None
+        if folder:      # P278 (D809): the file where the plan put it
+            named, (chk, at) = chk, found_check(chk, folder)
+            if at:
+                self._event("validator", "item_check", f"item {self._no(text)}: its check names {named.get('file') or named.get('target')!r}; read from {at!r}, the only file of that name")
         try:
             if t == "real-run":      # decided by its real run's receipt (ran, exit 0, expect matched) and Audit's reading of
                 ok = bool(self._real_run_receipt(text)[1])      # its output for this item (P33; review R1-4), never by a builder: the latest row (P54, D470)
@@ -13757,7 +13802,7 @@ class J2Run:
                 continue
             if res.get("pass") is True:
                 continue
-            if res.get("pass") is False and not (rec and not good) and chk and chk.get("type") != "real-run" and \
+            if (res.get("pass") is False or res.get("missing")) and not (rec and not good) and chk and chk.get("type") != "real-run" and \
                     self._rewrite_check(row, chk, res, built, mech):      # P237 (D740): question the check, not the work
                 continue
             ran = res.get("pass") is not None      # P59 (D477): None is a check that did not run, with its cause (check_error without one)
@@ -14354,6 +14399,12 @@ class J2Run:
         self.save("workflows.json", self.workflows)
         self.check_times.append({"who": w["id"], "step": self.step, "seconds": round(time.time() - t0, 2)})
         return failed
+
+    def _proven(self, w, failed):
+        """P278 (D810): every check of w's work ran and passed, and one of them ran a test. A file that exists or a word in it proves
+        nothing against a builder that says it is blocked."""
+        recs = [x for a in w.get("atoms") or [] for x in a.get("results") or []]
+        return not failed and all(x.get("pass") is True for x in recs) and any(x.get("type") == "test-passed" for x in recs)
 
     def _adaptation_atom_failed(self, h):
         """E: a work atom failed its checks on every attempt. Adaptation reads the receipts (all attempts, the check

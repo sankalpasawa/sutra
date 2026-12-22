@@ -6090,3 +6090,76 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Risk: as D793: a program the owner approved can read the sign-in while it runs.
 - Tests: tests/engine/test_windows_sign_in_d808.py; tests/engine/test_claude_sign_in_d793.py.
 - Diagram label: On Windows a declared Claude sign-in opens that one file (D808)
+
+## D809 — A checklist check reads the file where the plan put it (P278)
+
+- Date: 2026-12-22
+- Source: the owner's Pulse Mini run j2-20261222-112154-8aee on the beta, read after it stopped, and the owner's word in chat on 22 December: "yes, fix the engine problems, rebuild beta".
+- What: `found_check`, used by `_run_item_check` only: when the file a checklist check names (or a `test-passed` target) is not in the output folder and exactly one built file has the same name, code reads that one and logs it. Dot folders, `node_modules`, `__pycache__`, `venv` and `site-packages` are not searched, and the stored check is not changed. With no such file or several, the result is marked `missing` and Audit gets its one turn to give another check (D740), which code must run and pass. A workflow's own checks are unchanged.
+- Why: The checklist is written before the plan, so a folder in its paths is a guess. It named `pulse/web/index.html`, the plan built `web/index.html`, and a repair round of about $4 moved working files to suit the check.
+- Not checked: a live run; a build that holds one unrelated file of the same name, which would be read.
+- Tests: tests/engine/test_run_repairs_d809.py.
+- Diagram label: A checklist check reads the file where the plan put it (D809)
+
+## D810 — A blocked answer over passing checks counts as built (P278)
+
+- Date: 2026-12-22
+- Source: the owner's Pulse Mini run j2-20261222-112154-8aee on the beta, read after it stopped, and the owner's word in chat on 22 December: "yes, fix the engine problems, rebuild beta".
+- What: When a builder answers `blocked`, code installs its packages and runs its checks as before. When every check ran and passed and one of them is a test, the workflow is built, the builder's reason is posted in the chat, and no further attempt is made. The same holds on its last attempt, where nothing is published unless the checks pass. A test that failed or did not run, or a file that is only there, changes nothing.
+- Why: W-13 said it was blocked because it could not do the real run, which is code's own step, with all 15 of its checks passing, and was built again for about $0.76.
+- Not checked: a live run.
+- Tests: tests/engine/test_run_repairs_d809.py.
+- Diagram label: A blocked answer over passing tests counts as built (D810)
+
+## D811 — Parts that use each other are tested together (P278)
+
+- Date: 2026-12-22
+- Source: the owner's Pulse Mini run j2-20261222-112154-8aee on the beta, read after it stopped, and the owner's word in chat on 22 December: "yes, fix the engine problems, rebuild beta".
+- What: `REAL_PARTS_RULE` in the brief of a builder whose form runs tests: read the real part you read, serve or call, use the names it uses, test the two together, and fake only what is outside this computer. Rule R7 in adaptation.md asks the same of the plan.
+- Why: The page and the server were each built and tested against made-up data. Each passed alone, and the page could not read what the server sent.
+- Not checked: whether builders follow it, which only a live run shows. It is an instruction; code checks only that the plan joins its parts (D781).
+- Tests: tests/engine/test_run_repairs_d809.py.
+- Diagram label: Parts that use each other are tested together (D811)
+
+## D812 — Fixes that meet are one workflow (P278)
+
+- Date: 2026-12-22
+- Source: the owner's Pulse Mini run j2-20261222-112154-8aee on the beta, read after it stopped, and the owner's word in chat on 22 December: "yes, fix the engine problems, rebuild beta".
+- What: The fix round's task says that fixes in the same file, a file one makes and another uses, or the two sides of one connection are one workflow, and that a working file is never moved or renamed to suit a check.
+- Why: The first repair round split one connected fix into two workflows that needed each other; one was refused and planned again.
+- Not checked: whether Adaptation follows it, which only a live run shows. It is an instruction, not a check.
+- Tests: tests/engine/test_run_repairs_d809.py.
+- Diagram label: Fixes that meet are one workflow (D812)
+
+## D813 — A sandbox that did not start is not the program's failure (P278)
+
+- Date: 2026-12-22
+- Source: the owner's Pulse Mini run j2-20261222-112154-8aee on the beta, read after it stopped, and the owner's word in chat on 22 December: "yes, fix the engine problems, rebuild beta".
+- What: The refusal "The session would grant a path that reaches one excluded" is known to `winsandbox`. `real_run` marks a launch the sandbox refused `could_not_start`, and the dry run then records that nothing ran and leaves its items open, where before it sent the program back to its builder.
+- Why: Every dry run was refused before the program started, and W-20 was paid to repair a program that had never run. D808 removed that refusal's cause; this is for the next one.
+- Not checked: a live run.
+- Tests: tests/engine/test_run_repairs_d809.py.
+- Diagram label: A sandbox that did not start is not the program's failure (D813)
+
+## D814 — Work that only waited its turn is not called unsettled (P278)
+
+- Date: 2026-12-22
+- Source: the owner's Pulse Mini run j2-20261222-112154-8aee on the beta, read after it stopped, and the owner's word in chat on 22 December: "yes, fix the engine problems, rebuild beta".
+- What: `_parked_lines` reads what held workflows wait for as well: one that waits for an unbuilt part says so. "It was on hold and the team did not settle why" stays for a hold with no such part.
+- Why: Run j2-20261222-043444-2b23 stopped at its budget and said of parts that were only waiting that the team had not settled why.
+- Not checked: a live run.
+- Tests: tests/engine/test_run_repairs_d809.py.
+- Diagram label: Work that only waited its turn says so (D814)
+
+## D815 — A workflow template whose files passed is kept in the library, and later plans may start from it (P278)
+
+- Date: 2026-12-22
+- Source: the owner in chat on 22 December: "yes, save templates to the library too", after hearing that skills are kept in the library and the templates of D628 stay in their run.
+- What: Sutra's own module `engine/wf_template_lib.py`, on while `J2_WORKFLOW_TEMPLATES` is on and a library folder is named. When a workflow is built and every file of its template passed, the template is kept as `library/workflow-templates/<name>/` (`template.json`, and `v<N>.md` to read). The same rules are one version with one more use; other rules are the next version. A template that holds a secret, a home path or an email is not kept, and the run's events say so. The first planning call is shown the kept templates whose name and purpose share enough words with the goal, at most 12 and 9000 characters. A template started from one names it in `base`, and becomes its next version. The Library lists the newest version of each. No model call is added, and an error in the library is a warning, never a stop.
+- Why not the template library of D782: it writes templates of another kind (fields and sections a builder is told to follow, which code does not check on the tools path). Turning it on would not have kept these.
+- Checked by hand: the 13 templates of run j2-20261222-112154-8aee against a temporary library. The 12 of finished workflows gave 11 kept and one refused for an email; the thirteenth's workflow had failed. The run's own brief was offered kept ones, and an unrelated goal none.
+- Limits: templates of runs before this are not brought in. The fit is by shared words, so a template whose name and purpose use other words than the goal is not offered. A change plan and a fix round are not shown the library.
+- Not checked: a live run, so whether the planner uses what it is shown is not known.
+- Prompt change (D249): the planning calls only, and only with the switch on and a fitting template in the library; no golden has one.
+- Tests: tests/engine/test_wf_template_library_d815.py; tests/orchestrator/test_vault_workflow_templates_d815.py.
+- Diagram label: Workflow templates that passed are kept for later plans (D815)

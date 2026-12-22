@@ -1,14 +1,14 @@
 {
  "schema": "traceability/1",
  "counts": {
-  "decisions": 749,
+  "decisions": 756,
   "packages": 78,
   "endpoints": 42,
   "chips": 13,
   "steps": 7,
   "owner_rules": 7
  },
- "max_decision": 808,
+ "max_decision": 815,
  "owner_rules": [
   {
    "rule": "This is a new app, no relation to the old sutra-ui. Its design is the J2 prototype's design.",
@@ -938,7 +938,14 @@
     "D799",
     "D806",
     "D807",
-    "D808"
+    "D808",
+    "D809",
+    "D810",
+    "D811",
+    "D812",
+    "D813",
+    "D814",
+    "D815"
    ],
    "modules": [
     "docs/DECISIONS.md",
@@ -10559,6 +10566,76 @@
    "title": "On Windows a real run that declared the Claude sign-in can read that one file (P278)",
    "packages": [
     "E0",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D809",
+   "title": "A checklist check reads the file where the plan put it (P278)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D810",
+   "title": "A blocked answer over passing checks counts as built (P278)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D811",
+   "title": "Parts that use each other are tested together (P278)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D812",
+   "title": "Fixes that meet are one workflow (P278)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D813",
+   "title": "A sandbox that did not start is not the program's failure (P278)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D814",
+   "title": "Work that only waited its turn is not called unsettled (P278)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D815",
+   "title": "A workflow template whose files passed is kept in the library, and later plans may start from it (P278)",
+   "packages": [
     "GAP-E1B"
    ],
    "status": "implemented",

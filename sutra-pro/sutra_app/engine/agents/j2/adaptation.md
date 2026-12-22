@@ -156,7 +156,7 @@ after them reads them all.
 | R4 earns its place | A stage owns a factor, or delivers or informs an item, and it still changes what gets built or who reads it |
 | R5 merge or split | Merge two stages only when the goal is small and nearly everything would pass between them. A merged stage names both kinds and splits again when the judge marks `size: no` because the two kinds pull apart |
 | R6 stated | Each stage gives `goal`, `done_test` and `method` (or `null` when no standard method exists) |
-| R7 joined | When several workflows each build a part of one program, one workflow joins them: it wires every part into the program's entry point, its `inputs_from` names them, and its `done_test` runs the whole program from its entry point on sample data. Parts that pass their own tests are not the program passing |
+| R7 joined | When several workflows each build a part of one program, one workflow joins them: it wires every part into the program's entry point, its `inputs_from` names them, and its `done_test` runs the whole program from its entry point on sample data. A workflow that uses another part (a client and the server it calls) reads it in `inputs_from`, and its `done_test` runs the two real parts together, never a stand-in for one. Parts that pass their own tests are not the program passing |
 
 Keep `build` whenever something must be made. A factor that fits no stage goes in `unplaced`. Never hide it.
 Stages are not a straight line: each names `inputs_from`.
