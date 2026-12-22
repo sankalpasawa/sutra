@@ -12,13 +12,15 @@ the person's own GitHub login (`gh`). A person reviews and merges it on GitHub; 
                             {"ok", "branch", "pr": "<url>" | None, "note": "<plain words>", ...the fields above}
 
 `kind` and `ref` name the item:
+    "template"       {"artifact", "section", "slug", "version"}    a section template of the app's library (section and slug as the library spells them)
+    "run-template"   {"id"}                                         a run template of the app's library
     "program"        {"run", "type"}                                the program a run of the asking team built: its code and tests only
-(D785: the "template" and "run-template" kinds went with the template library.)
 
 What is refused, in plain words, before anything leaves this computer:
     no shared library is set, or it cannot be pulled now (the version number comes from the shared repository as it is now)
     `gh` is not installed or not signed in (the login is who made the item, and whose pull request it is)
-    the item is not there, or it is no program
+    the item is not there, or J2's own check refuses it
+    a run template that names a section template the shared repository does not hold yet (share that template first)
     ANY finding of the cleaning check: a secret, a home path, an email, a name this computer knows, a link, run data, size, a kind of
     file the item may not carry
     the same content is already shared (`already`): there is nothing to send
@@ -35,7 +37,8 @@ import re
 import shutil
 import tempfile
 
-from . import run_shelf, shared_clean, shared_library, shared_repo
+from . import j2_template_lib as L
+from . import shared_clean, shared_library, shared_repo
 
 __all__ = ["KINDS", "what", "send", "login", "open_pr", "known_names", "github_repo", "Refused"]
 
@@ -140,6 +143,83 @@ def _json(path):
     return got if isinstance(got, dict) else None
 
 
+def _template_sha(folder):
+    spec = _json(os.path.join(folder, "spec.json"))
+    try:
+        return L.SpecialisedTemplate.model_validate({**spec, "used_by": []}).compute_sha() if spec else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _pack_template(ref, copy, **_):
+    parts = [ref.get("artifact"), ref.get("section"), ref.get("slug")]
+    version = ref.get("version")
+    if not all(isinstance(p, str) and shared_library.NAME.fullmatch(p) for p in parts) or not isinstance(version, int) or isinstance(version, bool):
+        raise Refused(NOT_THERE)
+    got = L.load(*parts, version)
+    if not got:
+        raise Refused(NOT_THERE)
+    try:
+        t = L.SpecialisedTemplate.model_validate({**got[0], "used_by": []})
+    except Exception:  # noqa: BLE001
+        raise Refused("The template library's own check refuses this template, so it is not shared.") from None
+    parts = [t.artifact, L.slug(t.section), L.slug(t.name)]
+    there = _shared_versions(copy, "template", parts)
+    sha = t.compute_sha()
+    already = next((n for n, folder in sorted(there.items()) if _template_sha(folder) == sha), None)
+    n = max(there, default=0) + 1
+    spec = t.model_dump(exclude={"used_by"})
+    spec["version"], spec["sha"] = n, sha
+    return parts, t.name, n, already, {"spec.json": spec}, []
+
+
+def _same_run_template(a, b):
+    drop = {"created", "used_by"}
+    return a.model_dump(by_alias=True, exclude=drop) == b.model_dump(by_alias=True, exclude=drop)
+
+
+def _pack_run_template(ref, copy, **_):
+    rt = L.get_run_template(ref.get("id")) if isinstance(ref.get("id"), str) and shared_library.NAME.fullmatch(ref["id"]) else None
+    if rt is None:
+        raise Refused(NOT_THERE)
+    data = rt.model_dump(by_alias=True)
+    data["used_by"] = []
+    missing = []
+    for w in data["workflows"]:                                  # each section template by its number in the SHARED repository
+        if w.get("section_template_kind") != "specialised":
+            continue
+        name, _, num = str(w.get("section_template") or "").rpartition("@")
+        got = L.load(w["artifact"], L.slug(w["section"]), L.slug(name), int(num)) if name and num.isdigit() else None
+        sha = None
+        if got:
+            try:
+                sha = L.SpecialisedTemplate.model_validate({**got[0], "used_by": []}).compute_sha()
+            except Exception:  # noqa: BLE001
+                sha = None
+        there = _shared_versions(copy, "template", [w["artifact"], L.slug(w["section"]), L.slug(name)])
+        shared_n = next((n for n, folder in sorted(there.items()) if sha and _template_sha(folder) == sha), None)
+        if shared_n is None:
+            missing.append(name or str(w.get("section_template")))
+        else:
+            w["section_template"] = f"{name}@{shared_n}"
+    if missing:
+        raise Refused("This run template uses section templates that are not in the shared library yet. Share them first: " + ", ".join(sorted(set(missing))) + ".")
+    try:
+        out = L.RunTemplate.model_validate(data)
+    except Exception:  # noqa: BLE001
+        raise Refused("The template library's own check refuses this run template, so it is not shared.") from None
+    there = _shared_versions(copy, "run-template", [out.id])
+    already = None
+    for n, folder in sorted(there.items()):
+        old = _json(os.path.join(folder, "template.json"))
+        try:
+            if old and _same_run_template(L.RunTemplate.model_validate(old), out):
+                already = n
+        except Exception:  # noqa: BLE001
+            pass
+    return [out.id], out.name, max(there, default=0) + 1, already, {"template.json": out.model_dump(by_alias=True)}, []
+
+
 NOT_A_PROGRAM = "This is not a program a run built, so it has no code to share."
 
 
@@ -152,7 +232,7 @@ def _pack_program(ref, copy, runs_dir=None, **_):
     if not views.is_program_form(views.run_forms(d).get(kind)):      # a program only (D475, D500): a website or a folder of notes is no program
         raise Refused(NOT_A_PROGRAM)
     try:
-        row = next((x for x in run_shelf.run_artifacts(d) if x.get("type") == kind), None)
+        row = next((x for x in L.run_artifacts(d) if x.get("type") == kind), None)
     except Exception:  # noqa: BLE001
         row = None
     listing = row.get("listing") if isinstance(row, dict) else None
@@ -172,7 +252,7 @@ def _pack_program(ref, copy, runs_dir=None, **_):
             files["files/" + rel] = fh.read()
     if not files:
         raise Refused("This program has no code or test files to share.")
-    parts = [run_shelf.slug(folder)]
+    parts = [L.slug(folder)]
     there = _shared_versions(copy, "program", parts)
     import hashlib
     digest = shared_library.item_digest({k: hashlib.sha256(v).hexdigest() for k, v in files.items()})
@@ -181,7 +261,7 @@ def _pack_program(ref, copy, runs_dir=None, **_):
     return parts, folder, max(there, default=0) + 1, already, files, sorted(left)
 
 
-PACKERS = {"program": _pack_program}
+PACKERS = {"template": _pack_template, "run-template": _pack_run_template, "program": _pack_program}
 
 
 def _pack(kind, ref, data_dir, library, runs_dir, author, made_with, out):
@@ -190,7 +270,8 @@ def _pack(kind, ref, data_dir, library, runs_dir, author, made_with, out):
     if kind not in PACKERS or not isinstance(ref, dict):
         raise Refused(NOT_THERE)
     copy = shared_library.repo_dir(data_dir)
-    parts, name, version, already, files, left = PACKERS[kind](ref, copy, runs_dir=runs_dir)
+    with shared_library._library(library):
+        parts, name, version, already, files, left = PACKERS[kind](ref, copy, runs_dir=runs_dir)
     rel = "/".join([shared_library.LAYOUT[kind][0], *parts, f"v{version}"])
     folder = os.path.join(out, *rel.split("/"))
     table = {}

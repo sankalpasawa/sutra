@@ -1,7 +1,5 @@
 # The shared Sutra library: design, ownership and next engineering steps
 
-> **D785 (F1, 2026-12-22):** the template library was deleted, its read side too: `j2_template_lib.py`, `j2_artifact_models.py`, `j2_rules.py`, `templates/website`, `templates/design`, `templates/library-settings.json`, `library/templates.py`, `library/rules.py`, the shelf of templates (Shelf 2), the run templates, `/api/library`, `/api/run-template(s)`, the Vault's template notes and the shared library's `template` and `run-template` kinds. What stays: the finished-work shelf (Shelf 1, `engine/run_shelf.py`), programs and their sharing, the passed outputs (`artifact_store.py`) and workflow skills. The rows below that name the template library describe what it was.
-
 > **D591 (2026-12-08):** the content door (`j2_artifact_lib.py`, `reuse.json` as a thing a run writes, `J2_ARTIFACT_LIBRARY` and the setting `artifact_library`) was deleted with the document chain. The rows below that name it describe what it was; the template library, the run templates, the shelves and the seed stay. A run made before then still holds a `reuse.json`, which the library's models read.
 
 _Status: Proposed · Date: 2026-11-13 · Branch: `lane/s6-library-docs` · Version context: Sutra Pro 0.4.0, J2 pin `cut-off/2026-11-12`, moving to J2 main `1adb8ecd` in sync 6 · Decisions: D194 to D200 · Companions: `docs/design/j2-sync-6.md` (D176 to D193), `docs/design/library.md` (the Interface library), `docs/design/memory-evaluation.md`, `docs/design/external-software-plan.md`_

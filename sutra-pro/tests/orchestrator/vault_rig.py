@@ -1,11 +1,11 @@
-"""Builders for the Vault tests: a data folder with departments, runs, documents, workflow skills and transcripts, and the SQLite rows that go with
+"""Builders for the Vault tests: a data folder with departments, runs, documents, a template library and transcripts, and the SQLite rows that go with
 them, written through the real schema (foreign keys on) so a test never stands on a mock of the store. Fixtures only (the tests that use it import it, as they
 import `projects_rig`)."""
 import json
 import os
 from pathlib import Path
 
-__all__ = ["seed_org", "add_task", "make_run", "make_library_version", "make_workflow_skill", "set_owner_notes", "set_team_pack", "hide_dept", "make_transcript", "encode_cwd", "routes_under", "NOW"]
+__all__ = ["seed_org", "add_task", "make_run", "make_library_version", "set_owner_notes", "set_team_pack", "hide_dept", "make_transcript", "encode_cwd", "routes_under", "NOW"]
 
 NOW = 1_793_786_404                         # a fixed clock, as the J2 fixtures use
 
@@ -59,8 +59,7 @@ _DEFAULT_MADE_BY = {"run": "j2-made", "workflow": "W-3", "date": "2026-11-03 16:
 def make_library_version(data_dir, artifact: str, section_slug: str, slug: str, version: int, *, name: str, section: str, fields: list[dict] | None = None,
                          extends: str | None = None, kind: str = "specialised", used_by: int = 0, sha: str | None = None, made_by: dict | None = _DEFAULT_MADE_BY,
                          mock: bool | None = None) -> Path:
-    """A template version `<data>/library/<artifact>/<section slug>/<slug>/v<N>/{spec,meta}.json`, as an install that saved templates before D785 still holds one.
-    D785: the Vault no longer shows such a version; the tests make one to prove it stays out. By default it is made by a run here (`made_by`), carries no content stamp
+    """A template version `<data>/library/<artifact>/<section slug>/<slug>/v<N>/{spec,meta}.json`. By default it is made by a run here (`made_by`), carries no content stamp
     and is not mock: pass `sha=` to stamp it, `made_by=None` for a version no run claims, `mock=True` for a demo one."""
     vdir = Path(data_dir) / "library" / artifact / section_slug / slug / f"v{version}"
     vdir.mkdir(parents=True, exist_ok=True)
@@ -78,18 +77,6 @@ def make_library_version(data_dir, artifact: str, section_slug: str, slug: str, 
         meta["mock"] = mock
     (vdir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
     return vdir
-
-
-def make_workflow_skill(data_dir, name: str, *, made_by: dict | None = None) -> str:
-    """A workflow skill (D679) an agent made, saved through the engine's own store under `<data>/library/skills/`. Returns its Vault note id."""
-    from sutra_app.engine import wf_skills
-    got = wf_skills.save(name, "How to read every page of a paged web service. Use when a builder lists more items than one reply holds.",
-                         "## Steps\n\n1. Read the service's own page on paging before you write the loop.\n2. Ask for the next page with the token the last reply gave, until "
-                         "a reply gives none.\n\n## Gotchas\n\n- A page may come back empty while a token is still given: go on.\n",
-                         source={"kind": "written", "need": "paging"}, made_by=made_by or {"run": "j2-20261201-100000-1", "workflow": "W-2"},
-                         lib=str(Path(data_dir) / "library"), now=1796119200)
-    assert got.get("ok"), got
-    return f"library/workflow-skills/{got['name']}.md"
 
 
 def set_owner_notes(db, notes: list[dict]) -> None:

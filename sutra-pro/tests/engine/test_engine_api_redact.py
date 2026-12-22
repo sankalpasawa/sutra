@@ -21,8 +21,8 @@ SECRET = "PLANTED-SECRET-VALUE-12345"
 LIVE_SECRET = "fake-token-0123456789"      # in the live fixture's audit tool line
 LIVE_FIXTURE = os.path.join(os.path.dirname(__file__), "..", "ui", "fixtures", "live", "agent_live.json")
 TOKEN = {"X-Sutra-Token": "fake-token-fake-token-0123"}
-GET_PATHS = ["/api/state", "/api/runs", "/api/call?id=1", "/api/preview?atom=a", "/api/docs", "/api/map", "/api/plan",      # D785 (F1): no template library routes
-             "/api/artifacts", "/api/agent?who=identity", "/api/artifacts/tree", "/api/artifact?name=prd.md",
+GET_PATHS = ["/api/state", "/api/runs", "/api/call?id=1", "/api/preview?atom=a", "/api/docs", "/api/map", "/api/plan", "/api/library",
+             "/api/run-templates", "/api/artifacts", "/api/agent?who=identity", "/api/artifacts/tree", "/api/artifact?name=prd.md",
              "/api/artifact?name=site/v1.html", "/api/story", "/api/board", "/api/audits", "/api/refs", "/file/prd.md", "/site/latest",
              "/site/v1", "/api/engine/settings", "/api/runlist", "/api/changes", "/view?name=site/v1.html"]
 

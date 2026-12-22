@@ -77,6 +77,15 @@ _WORKFLOW_ROW = {f"{g}[].{k}" for g in ("deliverables", "records") for k in (
 _VERSION_KEYS = ("version", "sha256", "time", "stored", "team", "run", "mock", "workflow", "workflow_name", "stage", "zone")
 _LIBRARY_ARTIFACTS = ({"library_artifacts"} | {f"library_artifacts[].{k}" for k in ("slug", "name", "product", "file", "versions", "latest", "text")}
                       | {f"library_artifacts[].versions[].{k}" for k in _VERSION_KEYS} | {f"library_artifacts[].latest.{k}" for k in _VERSION_KEYS})
+# D475: a template's answer carries the library page's view of it (`shelf`) with a run folder too. J2 gives it only without one (the idle shape of the
+# golden has exactly these paths); views.library_item adds J2's own template_skeleton to the live and the saved answers, nothing of Sutra's.
+_SHELF_VIEW = ({"shelf", "shelf.schema", "shelf.agent", "shelf.agent[].name", "shelf.agent[].text", "shelf.human", "shelf.human.format", "shelf.human.skeleton", "shelf.summary"}
+               | {f"shelf.human.skeleton.{k}" for k in ("artifact", "description", "extends", "facts", "fields", "kind", "name", "objects", "rules", "section", "version")}
+               | {f"shelf.human.skeleton.fields[].{k}" for k in ("description", "enum", "name", "nullable", "required", "type")}
+               | {f"shelf.human.skeleton.rules[].{k}" for k in ("from", "name", "path", "rule", "values")}
+               | {f"shelf.summary.{k}" for k in ("adapted_from", "artifact", "extends", "fields", "generic_key", "key", "kind", "made_by", "made_by.run", "made_by.workflow", "mock",
+                                                "name", "outputs", "section", "version")}
+               | {f"shelf.summary.outputs[].{k}" for k in ("id", "label", "run", "section", "type", "workflow")})
 # D475, D500: the form of an artifact's type and whether it makes a program (views.artifact_extra); a program's recorded facts are their own request
 _ARTIFACT_EXTRA = {"artifacts[].form", "artifacts[].is_program"}
 # D558 (P89): how a workflow with a zone runs, and its failed check runs (the J2 the golden is recorded from has neither)
@@ -106,15 +115,17 @@ REMOVED = {"state": _PRE_D780 | _STYLE_GUIDE_ROW | _DEAD_SWITCHES, "state_since"
                    "edges[].sources[].field", "edges[].sources[].file", "edges[].sources[].value", "edges[].sources[].workflow",
                    "nodes[].team_reads", "nodes[].team_reads.made_by", "nodes[].team_reads.read_by", "nodes[].team_reads.sources", "nodes[].team_reads.sources[].field", "nodes[].team_reads.sources[].file", "nodes[].team_reads.sources[].value", "nodes[].team_reads.sources[].workflow"},
            "artifacts_tree": {"groups[].*[].read_by"},
-           "artifacts_groups": {"groups[].*[].made_in", "groups[].*[].read_by", "site"},      # D785: the page's sections group went
-           "catalog": {"schema", "dir", "run_templates", "groups", "runs", "shelf"}}      # D785 (F1): the template library's part of the catalog went
+           "artifacts_groups": {"groups[].*[].made_in", "groups[].*[].read_by", "site"}}      # D785: the page's sections group went
 # D730 (P227): the render checks an audit counted, the type's own pick (an audit saved before has none and counts all)
 _RENDER_COUNTS = {"audits[].mechanical.counts"}
+# D784 (P272): a template decision whose need had fewer facts than coverage_min_facts says so (none on a need with enough facts)
+_TOO_FEW_FACTS = {"decisions[].too_few_facts", "decisions[].too_few_facts.facts", "decisions[].too_few_facts.least"}
 ADDITIVE = {"state": _CALL_LOG | _LIVE_STATE | _DONE_BUILT | _HOW | _CODE_FLAGS | _SETTLED | _REQUESTER_LINE | _RENDER_COUNTS,
             "state_since": _CALL_LOG | _LIVE_STATE | _DONE_BUILT | _HOW | _CODE_FLAGS | _SETTLED | _REQUESTER_LINE | _RENDER_COUNTS,
             "call": {"provider", "usd"},
-            "artifacts": _WORKFLOW_ROW, "catalog": _LIBRARY_ARTIFACTS | _ARTIFACT_EXTRA,
+            "artifacts": _WORKFLOW_ROW, "catalog": _LIBRARY_ARTIFACTS | _ARTIFACT_EXTRA, "library_item": _SHELF_VIEW,
             "record_art": {"method[].settled"},
+            "run_templates": _TOO_FEW_FACTS,
             "record_part": {"how", "history[].settled"} | {f"how[].{k}" for k in ("workflow", "model", "effort", "template", "skills", "reason")}}
 
 
@@ -174,7 +185,7 @@ POSTS = ("output_prd", "say_empty", "say", "ask", "ask_refused", "settings", "se
 
 
 def slug(text):
-    """The slug rule of run_shelf.slug (J2's j2_template_lib.slug)."""
+    """j2_template_lib.slug."""
     return re.sub(r"[^a-z0-9]+", "-", str(text or "").lower()).strip("-") or "template"
 
 

@@ -15,13 +15,13 @@ file would be ported) into a new, empty folder:
 `--j2` is always such an extraction. `--commit` names the commit it was taken from: a `git archive` folder is not a repository, so
 the script cannot ask git; without the flag it asks git about the folder and says "unknown" when that fails.
 
-The page is J2's `j2_ui.html` with 89 edits (E1 to E13, E19 to E27, E30, E31, E32, E34, E35, E36, E37, E38, E40, E41, E42, E43, E44; no E28 or E29, deleted in D452, and no E39 or E45, deleted in D785 with E20a, E20b, E20f2, E24a, E24c to E24f, E44a and E44b; the letters E2a to E2c, E9b, E20c to E20i with E20f1, E24b, E25a to E25d, E26a to E26c, E27a to E27e, E30a to E30d, E32a to E32f, E34a, E34b, E35a to E35i, E36a to E36j, E37a to E37d, E38a, E38b, E40a, E40b, E41, E42a, E42b, E43 and E44c count). Every edit is `Edit(id, old, new, count)`:
+The page is J2's `j2_ui.html` with 105 edits (E1 to E13, E19 to E27, E30, E31, E32, E34, E35, E36, E37, E38, E39, E40, E41, E42, E43, E44, E45; no E28 or E29, deleted in D452; the letters E2a to E2c, E9b, E20a to E20i with E20f1 and E20f2, E24a to E24f, E25a to E25d, E26a to E26c, E27a to E27e, E30a to E30d, E32a to E32f, E34a, E34b, E35a to E35i, E36a to E36j, E37a to E37d, E38a, E38b, E39a to E39d, E40a, E40b, E41, E42a, E42b, E43, E44a to E44c and E45a, E45b count). Every edit is `Edit(id, old, new, count)`:
 `old` is a literal or a compiled regex and `count` is the number of places it must match in J2's file. Every count is checked against
 J2's own text first, so no edit anchors on another edit's output. A count that is not met means J2 changed under the port: the port
 stops, names every edit that no longer matches and writes nothing. Re-port; never hand-edit the copy.
 
 What it writes, under `sutra_app/ui/` of the repository the script lives in (or `--root`):
-    pages/j2_ui.html            the page after the 89 edits
+    pages/j2_ui.html            the page after the 105 edits
     pages/j2_ui_render.js       J2's render harness, three small changes (sutra_ctx.js runs first; d3 and its tag test move)
     pages/j2_graph_layout.js    J2's layout harness, one change (sutra_ctx.js runs first)
     static/css/j2.css           the page's `<style>` block, byte for byte (the leading newline included)
@@ -219,15 +219,15 @@ PAGE_EDITS: tuple[Edit, ...] = (
     # examples that fill the box, and sit inside the form next to Start); the module output_pick.js fills it
     Edit("E19", '<div class="slrow">', '<div class="slrow"><div class="soutpick" id="soutpick"></div>', 1),
     # E20: the template library is a page of the team, not of the root (D141): every root path J2 builds goes through SutraCtx
-    # D785: E20a retired: tplLine, the Template line that linked a run's template into the library, went with the template library's read side
-    # D785: E20b retired: libHref, the link to one template on the library page, went with the template library's read side
+    Edit("E20a", "`/library?q=${encodeURIComponent(t.name)}`", "`${SutraCtx.libraryPath}?q=${encodeURIComponent(t.name)}`", 1),
+    Edit("E20b", "const libHref = (art, sec, name, ver) => `/library?open=", "const libHref = (art, sec, name, ver) => `${SutraCtx.libraryPath}?open=", 1),
     Edit("E20c", "const runHref = id => `/?run=${encodeURIComponent(id)}&view=detail&tab=library`;",
-         "const runHref = id => `${SutraCtx.pagePath}?run=${encodeURIComponent(id)}&view=detail&tab=artifacts`;", 1),      # D785: the run's Library tab went; a run opens on its Artifacts
+         "const runHref = id => `${SutraCtx.pagePath}?run=${encodeURIComponent(id)}&view=detail&tab=library`;", 1),
     Edit("E20d", _LIBRARY_PATH, "SutraCtx.onLibrary()", 2),       # `setView` and the catalog's `CAT.on`
     Edit("E20e", "const back = view => `/?${viewRun", "const back = view => `${SutraCtx.pagePath}?${viewRun", 1),
     # E20f: the Artifacts and Artifact templates buttons of the run list (J2 sync 6 made the one anchor two buttons)
     Edit("E20f1", 'data-catgo="/library?view=artifacts${rq}"', 'data-catgo="${SutraCtx.libraryPath}?view=artifacts${rq}"', 1),
-    # D785: E20f2 retired: the rail's Artifact templates button (Shelf 2) went with the template library's read side
+    Edit("E20f2", 'data-catgo="/library?view=templates${rq}"', 'data-catgo="${SutraCtx.libraryPath}?view=templates${rq}"', 1),
     # the studio's start page: a static link (no script can write the team into markup, so it is relative: /d/<id>/ gives /d/<id>/library, and
     # J2's own root gives /library), the Recent work list, and New project, which goes back to the start page
     Edit("E20g", '<a class="slq" href="/library?view=detail">Template library</a>', '<a class="slq" href="library?view=detail">Template library</a>', 1),
@@ -243,12 +243,15 @@ PAGE_EDITS: tuple[Edit, ...] = (
     Edit("E23", _E23_OLD, "/* no web fonts in the app (UI-D3): the studio's Google Fonts link is not added to a generated document */", 1),
     # E24 (sync 6, D191): the root-absolute URLs of the shelves and of the run templates; each would leave the team's page for the studio's root.
     # E24c and E24f take the place of the studio pin's E20j and E20k (the same two anchors, written out in full)
-    # D785: E24a retired: shelfHref linked Shelf 2 and the template rows of Shelf 1; both went with the template library's read side
+    Edit("E24a", 'const shelfHref = (view, open, extra) => `/library?view=', 'const shelfHref = (view, open, extra) => `${SutraCtx.libraryPath}?view=', 1),
     Edit("E24b", 'history.replaceState(history.state, "", "/library?" + q.toString()', 'history.replaceState(history.state, "", SutraCtx.libraryPath + "?" + q.toString()', 1),
-    # D785: E24c retired: the run template summary of a run's Library tab went with the template library's read side
-    # D785: E24d retired: the run template's Summary on Shelf 2 went with the template library's read side
-    # D785: E24e retired: the section template's Summary on Shelf 2 went with the template library's read side
-    # D785: E24f retired: rtHref, the start page link of a run template, went with the template library's read side
+    Edit("E24c", '<a href="/library?view=templates&rt=${encodeURIComponent(u.id)}" data-rtlink="1">',
+         '<a href="${SutraCtx.libraryPath}?view=templates&rt=${encodeURIComponent(u.id)}" data-rtlink="1">', 1),
+    Edit("E24d", '`<a href="${esc(`/library?view=artifacts&run=${encodeURIComponent(s.made_by.run)}`)}">${esc(s.made_by.run)}</a>` : nr',
+         '`<a href="${esc(`${SutraCtx.libraryPath}?view=artifacts&run=${encodeURIComponent(s.made_by.run)}`)}">${esc(s.made_by.run)}</a>` : nr', 1),
+    Edit("E24e", '`<a href="${esc(`/library?view=artifacts&run=${encodeURIComponent(s.made_by.run)}`)}">${esc(s.made_by.run)}</a> ${esc(s.made_by.workflow',
+         '`<a href="${esc(`${SutraCtx.libraryPath}?view=artifacts&run=${encodeURIComponent(s.made_by.run)}`)}">${esc(s.made_by.run)}</a> ${esc(s.made_by.workflow', 1),
+    Edit("E24f", 'const rtHref = (id, keys) => `/?view=simple&template=', 'const rtHref = (id, keys) => `${SutraCtx.pagePath}?view=simple&template=', 1),
     # E25 (D423, amends D251 and D252): the start page's Budget chip (budget_chip.js) in dollars (API price): the team's own budget (GET
     # /api/engine/settings?dept=, effective.usd_budget), drawn once that answers; half, double or a typed amount go with this request only as
     # `usd_budget` (the route makes it the task setting J2_USD_BUDGET). Nothing is sent for the team default.
@@ -256,7 +259,7 @@ PAGE_EDITS: tuple[Edit, ...] = (
          '<div class="schips" id="schips"></div><span id="lbudget" style="font-size:13px"></span><button class="sgo" id="lsend" type="submit"', 1),
     Edit("E25b", "async function sendText(text){", "async function sendText(text, usdBudget){", 1),
     Edit("E25c", "body:JSON.stringify(RTNEW.id && !RTNEW.sent ? {text, template: RTNEW.id, workflows: RTNEW.keys} : {text})",
-         "body:JSON.stringify({text, ...(usdBudget ? {usd_budget: usdBudget} : {}), ...(window.StartFiles ? StartFiles.fields() : {})})", 1),     # E30 (D451): + the files of this send, only when it has some; D785: no run template or workflows in the body
+         "body:JSON.stringify({...(RTNEW.id && !RTNEW.sent ? {text, template: RTNEW.id, workflows: RTNEW.keys} : {text}), ...(usdBudget ? {usd_budget: usdBudget} : {}), ...(window.StartFiles ? StartFiles.fields() : {})})", 1),     # E30 (D451): + the files of this send, only when it has some
     Edit("E25d", '$("lform").addEventListener("submit", e => { e.preventDefault(); const t = $("lbox").value.trim(); if (!t) return; $("lbox").value = ""; '
                  '$("lsend").disabled = true; sendText(t); });',
          _lines(
@@ -320,7 +323,7 @@ PAGE_EDITS: tuple[Edit, ...] = (
     Edit("E30b", '<form class="scbox" id="sform"><input id="sbox"', '<div class="sfiles" id="sfiles"></div><form class="scbox" id="sform"><span id="sattach"></span><input id="sbox"', 1),
     Edit("E30c", '  if (!text) return;\n  await fetch("/api/say", {method:"POST", headers:{"Content-Type":"application/json"}, ',
          '  if (!text) return;\n  const said = await fetch("/api/say", {method:"POST", headers:{"Content-Type":"application/json"}, ', 1),
-    Edit("E30d", "  if (RTNEW.id) RTNEW.sent = true;\n}", "  if (window.StartFiles) StartFiles.answered(said);      // E30 (D451): the files of this send are cleared, or a refusal is said and the words come back\n}", 1),
+    Edit("E30d", "  if (RTNEW.id) RTNEW.sent = true;\n}", "  if (RTNEW.id) RTNEW.sent = true;\n  if (window.StartFiles) StartFiles.answered(said);      // E30 (D451): the files of this send are cleared, or a refusal is said and the words come back\n}", 1),
     # E31 (D452): a real run runs unasked, so the Deliverables' "Run for real" line says whether it ran automatically; a row
     # written before D452 still carries `approved` and says what happened then (review R1-6)
     Edit("E31", '      + ` · ${r.approved ? "approved by you" : "not approved"}</span>',
@@ -378,18 +381,16 @@ PAGE_EDITS: tuple[Edit, ...] = (
     # of /api/catalog): its record, its rows and pane, its tab, its title, sentence and count, its place in the address. Its empty state is D475's own
     # wording (E36b): with nothing kept it says why (an output is kept when its workflow's checks pass, in runs of this version on), and a search or a
     # filter that matches nothing says that instead; D472's shelf said "Nothing yet" and "Nothing to show."
-    # D785: Shelf 2 (artifact templates, run templates) went with the template library's read side: E36a, E36d to E36g, E36i and E36j keep their anchors and
-    # write only Shelf 1 and Shelf 3 (the rest of Shelf 2's J2 text was taken out of the committed page by hand, as D785 S5.2 did)
-    Edit("E36a", 'arts: [], rts: [], types: [], sel: {art: "", sec: "", rt: ""}', 'arts: [], outs: [], sel: {art: "", out: ""}', 1),
+    Edit("E36a", 'arts: [], rts: [], types: [], sel: {art: "", sec: "", rt: ""}', 'arts: [], outs: [], rts: [], types: [], sel: {art: "", sec: "", rt: "", out: ""}', 1),
     Edit("E36b", 'function renderCatBody(){      // the list and the details pane of the chosen shelf', '// Shelf 3 (D472): every workflow output whose checks passed, from every team (library_artifacts of /api/catalog)\nconst wfoRows = () => (CAT.outs || []).filter(o => !(CAT.hideMock && (o.latest || {}).mock === true)).filter(o => catMatch(o.name, o.product, o.file, (o.latest || {}).team, (o.latest || {}).workflow_name, (o.latest || {}).stage));\nconst wfoCur = rows => { rows = rows || wfoRows(); return rows.find(o => o.slug === CAT.sel.out) || rows[0] || null; };\nfunction renderWfoRows(){\n  const rows = wfoRows(); if (!rows.length) return (CAT.outs || []).length ? \'<p class="empty">Nothing matches your search or filter.</p>\' : \'<p class="empty">Nothing is kept here yet.</p>\';\n  const cur = wfoCur(rows);\n  return rows.map(o => { const l = o.latest || {}; return catRow("out|" + o.slug, esc(o.name), `${esc(o.product)} · ${esc(l.team || "")} · ${esc(l.workflow || "")} ${esc(l.workflow_name || "")}`, `<span class="mappill">v${esc(l.version || 1)}</span>`, o === cur, ""); }).join("");\n}\nfunction wfoPane(o){\n  if (!o) return (CAT.outs || []).length ? \'<p class="empty">Nothing matches your search or filter.</p>\' : \'<p class="empty" data-shelfempty="outputs">No workflow output is kept here yet. An output is added when its workflow\u2019s checks pass, in a run started with this version of the app or a later one. Work from earlier runs is on the Artifacts shelf.</p>\';\n  const l = o.latest || {};\n  return `<h2 data-shelftitle="1">${esc(o.name)} <span class="empty">${esc(o.product)}</span></h2>`\n    + `<div class="aby">${esc(l.team || "")} · ${esc(l.run || "")} · ${esc(l.workflow || "")} ${esc(l.workflow_name || "")} · stage ${esc(l.stage || "")} · zone ${esc(l.zone || "")} · ${plural((o.versions || []).length, "version")}</div>`\n    + (typeof o.text === "string" ? `<pre class="outtext" data-outtext="1">${esc(o.text)}</pre>` : \'<p class="empty">This version is kept as a record only (too large or not text).</p>\');\n}\nfunction renderCatBody(){      // the list and the details pane of the chosen shelf', 1),
     Edit("E36c", '  if (CAT.view === "artifacts"){ const cur = shelfCurArt();', '  if (CAT.view === "outputs"){ const cur = wfoCur();\n    return `<div class="agwrap" data-agroup="catalog" data-shelf="outputs"><div class="aglist" aria-label="Workflow outputs">${renderWfoRows()}</div><div class="agpane" data-apane="${esc(cur ? cur.slug : "")}">${wfoPane(cur)}</div></div>`; }\n  if (CAT.view === "artifacts"){ const cur = shelfCurArt();', 1),
-    Edit("E36d", 'aria-selected="${CAT.view === "templates"}">Artifact template', 'aria-selected="${CAT.view === "outputs"}">Workflow output', 1),
-    Edit("E36e", '"Artifacts" : "Artifact templates";', '"Artifacts" : "Workflow outputs";', 1),
-    Edit("E36f", '"Finished work from the projects saved on this computer" : "Starting points', '"Finished work from the projects saved on this computer" : "Every workflow output that passed its checks, from every team', 1),
-    Edit("E36g", 'plural((CAT.arts || []).length, "artifact") : `${plural((CAT.rts', 'plural((CAT.arts || []).length, "artifact") : plural((CAT.outs || []).length, "output")', 1),
+    Edit("E36d", 'aria-selected="${CAT.view === "templates"}">Artifact template', 'aria-selected="${CAT.view === "templates"}">Artifact templates</button> <button type="button" role="tab" data-catview="outputs" aria-selected="${CAT.view === "outputs"}">Workflow output', 1),
+    Edit("E36e", '"Artifacts" : "Artifact templates";', '"Artifacts" : CAT.view === "outputs" ? "Workflow outputs" : "Artifact templates";', 1),
+    Edit("E36f", '"Finished work from the projects saved on this computer" : "Starting points', '"Finished work from the projects saved on this computer" : CAT.view === "outputs" ? "Every workflow output that passed its checks, from every team" : "Starting points', 1),
+    Edit("E36g", 'plural((CAT.arts || []).length, "artifact") : `${plural((CAT.rts', 'plural((CAT.arts || []).length, "artifact") : CAT.view === "outputs" ? plural((CAT.outs || []).length, "output") : `${plural((CAT.rts', 1),
     Edit("E36h", '    if (CAT.view === "artifacts"){ const a = shelfCurArt(); if (a && CAT.sel.art) q.set("open", a.id); }', '    if (CAT.view === "artifacts"){ const a = shelfCurArt(); if (a && CAT.sel.art) q.set("open", a.id); }\n    else if (CAT.view === "outputs"){ const o = wfoCur(); if (o && CAT.sel.out) q.set("open", o.slug); }', 1),
-    Edit("E36i", 'CAT.arts = d.artifacts || []; CAT.rts = sh.run_templates || [];', 'CAT.arts = d.artifacts || []; CAT.outs = d.library_artifacts || [];', 1),
-    Edit("E36j", 'templates: "templates", artifact: "templates"}[q.get("view")]', 'templates: "artifacts", artifact: "artifacts", outputs: "outputs"}[q.get("view")]', 1),
+    Edit("E36i", 'CAT.arts = d.artifacts || []; CAT.rts = sh.run_templates || [];', 'CAT.arts = d.artifacts || []; CAT.outs = d.library_artifacts || []; CAT.rts = sh.run_templates || [];', 1),
+    Edit("E36j", 'templates: "templates", artifact: "templates"}[q.get("view")]', 'templates: "templates", artifact: "templates", outputs: "outputs"}[q.get("view")]', 1),
     # E37 (D475, library bug 16): on the Artifacts shelf the badge says how the artifact's run ended (done, done with open items, stopped, crashed, not recorded), from the
     # row's own `status`; it said "live" for every run that was not a practice run, a stopped or crashed one too. A practice run keeps "mock".
     Edit("E37a", 'const libBadge = m => m === true ?', 'const artBadge = a => (a || {}).mock === true ? libBadge(true) : (st => st === "done" ? \'<span class="libbadge live">done</span>\' : `<span class="libbadge">${esc(st.replace(/_/g, " "))}</span>`)(String((a || {}).status || "not recorded"));      // E37 (D475): how the artifact\'s run ended; a practice run keeps "mock"\nconst libBadge = m => m === true ?', 1),
@@ -402,10 +403,10 @@ PAGE_EDITS: tuple[Edit, ...] = (
     Edit("E38b", '${shelfView("artifact", cur.id)}', '${startFromBtn(cur)}${shelfView("artifact", cur.id)}', 1),
     # E39 (D475, library bug 4): with run templates off for the team, "Use this template" and "Use selected workflows" are drawn disabled and the note under them
     # says so in plain words with the name of the switch; the brief box's line named a developer's setting (J2_RUN_TEMPLATES=1) and now names the same switch.
-    # D785: E39a retired: the run template's Use buttons and the start page's run template line went with the template library's read side
-    # D785: E39b retired: the run template's Use buttons and the start page's run template line went with the template library's read side
-    # D785: E39c retired: the run template's Use buttons and the start page's run template line went with the template library's read side
-    # D785: E39d retired: the run template's Use buttons and the start page's run template line went with the template library's read side
+    Edit("E39a", '`<div class="rtuse"><a class="ghost rtmain" data-rtuse="all" href="${esc(rtHref(t.id, "all"))}">Use this template</a>`', '`<div class="rtuse">${t.enabled === false ? `<a class="ghost rtmain" data-rtuse="all" role="link" aria-disabled="true">Use this template</a>` : `<a class="ghost rtmain" data-rtuse="all" href="${esc(rtHref(t.id, "all"))}">Use this template</a>`}`', 1),
+    Edit("E39b", '(want.length ? `<a class="ghost" data-rtuse="sel" href=', '(t.enabled !== false && want.length ? `<a class="ghost" data-rtuse="sel" href=', 1),
+    Edit("E39c", '<small>Run templates are off on this server (J2_RUN_TEMPLATES=1 turns them on), so this brief would run without the template.</small>', '<small>A run no longer starts from a run template, so this brief runs without it.</small>', 1),
+    Edit("E39d", 'const note = !want.length ? "Use the whole template, or tick only', 'const note = t.enabled === false ? "A run no longer starts from a run template: it is shown here to read only." : !want.length ? "Use the whole template, or tick only', 1),
     # E40 (D475, library bug 6): an Artifacts shelf with nothing on it says why and what to do next (no finished work yet; start a project on the team's page);
     # it said only "Nothing to show." A search or a filter that matches nothing says that instead.
     Edit("E40a", 'const pane = !cur ? \'<p class="empty">Nothing to show.</p>\' : `<h2 data-shelftitle="1">${esc(cur.label)}', 'const pane = !cur ? ((CAT.arts || []).length ? \'<p class="empty">Nothing matches your search or filter.</p>\' : `<p class="empty" data-shelfempty="1">No finished work yet. When a project finishes, what it made is kept on this shelf. <a href="${SutraCtx.pagePath}">Start one on the team’s page</a>.</p>`) : `<h2 data-shelftitle="1">${esc(cur.label)}', 1),
@@ -417,20 +418,20 @@ PAGE_EDITS: tuple[Edit, ...] = (
     # run page's Files tab (result_view.js). A program's row says "Program, N files" (it said "0 sections": a program has files, not sections); `is_program` is on
     # the row, set by views.catalog from the form's own data (D500: the program's recorded facts are asked for when its detail opens).
     Edit("E42a", '<li data-shelffilepath="${esc(f.path)}"><span class="code">${esc(f.path)}</span>', '<li data-shelffilepath="${esc(f.path)}"><button type="button" class="linkbtn mono" data-shelffile="${esc(f.path)}">${esc(f.path)}</button>', 1),
-    Edit("E42b", '${esc(a.run)} · ${plural((a.sections || []).length, "section")}`', '${esc(a.run)}${a.is_program && a.listing ? " · Program, " + plural((a.listing.files || []).length, "file") : ""}`', 1),
+    Edit("E42b", '${esc(a.run)} · ${plural((a.sections || []).length, "section")}`', '${esc(a.run)} · ${a.is_program && a.listing ? "Program, " + plural((a.listing.files || []).length, "file") : plural((a.sections || []).length, "section")}`', 1),
     # E43 (D501, the central library): a place in the tools row above the shelves for the Shared layer's line (when it last synced, how many items it took, a
     # Sync button). The page only makes the place; shared_library.js fills it from /api/shared-library and leaves it hidden when no shared library is set.
     Edit("E43", ' produced or used</span>` : ""}</div><div id="catbody"></div>`;', ' produced or used</span>` : ""}<span class="sharedlib" id="sharedlib" data-sharedlib="1" hidden></span></div><div id="catbody"></div>`;', 1),
     # E44 (D501, the central library): a Share button on a library item: a business's section template (its row), a run template and a folder a run built (the
     # Artifacts shelf, a program only: is_program, D500). The page only draws the buttons, hidden; shared_library.js shows them once a shared library is set, asks the app what a share would send
     # (the cleaning check runs first) and, on the owner's yes, has the app open the pull request.
-    # D785: E44a retired: the section template rows of Shelf 2 (and their Share button) went with the template library's read side
-    # D785: E44b retired: the run template pane of Shelf 2 (and its Share button) went with the template library's read side
+    Edit("E44a", ' ${v.generic ? "" : libBadge(v.mock)} ${shelfMark(v.highlight)}`', ' ${v.generic ? "" : libBadge(v.mock)} ${shelfMark(v.highlight)}${v.generic ? "" : ` <button type="button" class="ghost" data-share="template" data-sharekey="${esc(v.key)}" hidden>Share</button>`}`', 1),
+    Edit("E44b", '</h2><div class="aby">A whole project you can start again for a new business.', '</h2><button type="button" class="ghost" data-share="run-template" data-sharekey="${esc(rt.id)}" hidden>Share</button><div class="aby">A whole project you can start again for a new business.', 1),
     Edit("E44c", '${shelfMark(cur.highlight ? "run" : "")}</h2><div class="aby">${esc(cur.run)} · ', '${shelfMark(cur.highlight ? "run" : "")}</h2>${cur.is_program && cur.listing ? `<button type="button" class="ghost" data-share="program" data-sharerun="${esc(cur.run)}" data-sharetype="${esc(cur.type)}" hidden>Share</button>` : ""}<div class="aby">${esc(cur.run)} · ', 1),
     # E45 (D501, the central library): a section template or a run template that came from the shared library says so and who made it (`shared` on its row,
     # added by views.catalog from this computer's record of what it took). The page's own badge; a row of this computer's own is drawn as before.
-    # D785: E45a retired: the section template rows of Shelf 2 went with the template library's read side
-    # D785: E45b retired: the run template pane of Shelf 2 went with the template library's read side
+    Edit("E45a", '<b>${esc(v.name)}</b>${v.generic ? "" : " v" + esc(v.version)}</button> `', '<b>${esc(v.name)}</b>${v.generic ? "" : " v" + esc(v.version)}</button> ${v.shared ? `<span class="libbadge" data-sharedmark="1">shared</span> <span class="empty">by ${esc(v.shared.author)}</span> ` : ""}`', 1),
+    Edit("E45b", '<h2 data-rtname="1">${esc(rt.name)} ${shelfMark(rt.highlight)}', '<h2 data-rtname="1">${esc(rt.name)} ${shelfMark(rt.highlight)}${rt.shared ? ` <span class="libbadge" data-sharedmark="1">shared</span> <span class="empty">by ${esc(rt.shared.author)}</span>` : ""}', 1),
 )
 
 # The harnesses. Their command lines and JSON output do not change (docs/design/ui.md section 5, "The two harnesses").

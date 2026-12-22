@@ -115,17 +115,17 @@ def test_the_engine_serves_exactly_the_j2_routes_the_page_lists_plus_the_two_set
     posts -= shared_posts
     templated = {path for path in gets if "{" in path}
     assert {path for (method, path) in table if method == "PUT"} == {SETTINGS_PATH, SANDBOX_PROMPT, SANDBOX_BYPASS}
-    assert len(gets - {SETTINGS_PATH, CAPABILITIES_PATH}) == 28 and len(posts) == 7      # 28 GET paths (/site/{key} answers two rows), J2 sync 4's and /api/timing (sync 5) included; D785: no /shot/{n}; F1: no template library routes
-    assert len(table) == (28 + 7 + 2 + 1 + len(RAWCHAT_PATHS) + 3 + 2 + len(artifact_files.PATHS) + len(artifact_files.POSTS)      # D500: an artifact's own routes;
+    assert len(gets - {SETTINGS_PATH, CAPABILITIES_PATH}) == 32 and len(posts) == 7      # 32 GET paths (/site/{key} answers two rows), J2 sync 4's, /api/timing (sync 5) and /api/run-template (sync 6) included; D785: no /shot/{n}
+    assert len(table) == (32 + 7 + 2 + 1 + len(RAWCHAT_PATHS) + 3 + 2 + len(artifact_files.PATHS) + len(artifact_files.POSTS)      # D500: an artifact's own routes;
                           + len(audit_scores_routes.PATHS)      # D569: the audit scores route;
                           + len(agent_counters_routes.PATHS)      # D578: the agent counters route;
                           + len(SANDBOX_PATHS)      # D571, D574: the sandbox's four routes;
                           + 4)      # D501: the central library's four routes; the settings GET and PUT, the capabilities GET, the Raw AI chat routes and the five real-run result routes
-    assert len(templated) == 3 and all(any(path.startswith(prefix) for prefix in prefixes) for path in templated)
+    assert len(templated) == 4 and all(any(path.startswith(prefix) for prefix in prefixes) for path in templated)
     for prefix in prefixes:
         assert any(path.startswith(prefix) for path in templated), prefix
-    assert (gets | posts) - templated - {SETTINGS_PATH, CAPABILITIES_PATH} == set(exact)     # the page's list and the table name the same 32
-    assert len(exact) == 32 and len(prefixes) == 3      # D785: no /shot/; F1: no /api/library, /api/library/, /api/run-template, /api/run-templates
+    assert (gets | posts) - templated - {SETTINGS_PATH, CAPABILITIES_PATH} == set(exact)     # the page's list and the table name the same 35 (34 + /api/run-template, sync 6)
+    assert len(exact) == 35 and len(prefixes) == 4      # D785: no /shot/
 
 
 def test_no_route_copy_under_a_team_path_and_no_team_header_or_cookie(world):

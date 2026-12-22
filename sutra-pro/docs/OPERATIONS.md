@@ -62,7 +62,7 @@ and runs are the part that grows.
   engine.json                        optional global engine settings (what `config set` writes)                  tiny
   logs/server.log (+ .1 to .5)       the server log, rotated at 5 MB, five old files kept                         up to 30 MB in all
   backups/                           sutra-pro-backup-*.tar.gz (newest 7 kept) and pre-upgrade-*.sqlite3        0.06 MB for a new folder
-  library/                           the library: passed outputs and workflow skills (D785: no templates)        grows with passed outputs
+  library/                           the template library (index.json and one folder per template)               ~0.5 MB seeded
   types/                             engine-owned: the types a run made (types.local.json, templates/<name>/) and their .lock    tiny
   agents/j2/                         engine-owned: the agent prompts a run reads
   connectors/policy.json             optional connector routing policy (the app ships a default)                 tiny
@@ -261,9 +261,9 @@ field, as before. Nothing is stored in a new table; the card is an ordinary chat
 ## 15. The Vault: a read-only view of the documents the agents wrote (`SUTRA_VAULT_V1`, off by default)
 
 Start the app with `SUTRA_VAULT_V1=1 sutra-pro` and it answers seven reads under `/api/vault/` (`tree`, `doc`, `search`, `resolve`, `filing`, `links`, `graph`): one place to read what the agents wrote,
-with `[[links]]`, backlinks and a graph. The notes are the `.md` documents of every run (a team's PRD, HLD and LLD, and the files its builders wrote under `artifacts/`), the workflow skills (D785: the template library went), the
+with `[[links]]`, backlinks and a graph. The notes are the `.md` documents of every run (a team's PRD, HLD and LLD, and the files its builders wrote under `artifacts/`), the template library, the
 practice packs, your notes and the Claude transcripts of each run. The Vault **only reads**: it writes no file and no table, and a note it shows is the file as it is on disk. A link comes from
-the document's own words (`[[name]]`) or from what Sutra already records: which run and which builder made a document, which document it depends on and which
+the document's own words (`[[name]]`) or from what Sutra already records: which run and which builder made a document, which document it depends on, which template its sections followed and which
 practice pack the team follows now. Nothing is stored, so a document that is deleted is gone from the Vault within a few seconds.
 
 What it never shows: a file whose name is a credential (`.env`, `*.pem`, `secrets.md`, `credentials.md`), a link a program made inside a run folder (it is not followed, listed or read), a team you

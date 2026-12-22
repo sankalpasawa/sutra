@@ -7,8 +7,8 @@ result of validating the data against that class, never assumed. What a saved ru
 NOT_RECORDED, so an agent can tell "missing" from "empty".
 
 Nothing here assumes a website: a run may deliver documents, guides, a page or any office deliverable. The models
-for the PRD, HLD, LLD, the style guide and a website section went with j2_artifact_models.py (artifact-schema/1, D785);
-this file has the kinds that had no structured form: the guides a planning workflow writes, the run's own records
+for the PRD, HLD, LLD, the style guide and a website section stay in j2_artifact_models.py (artifact-schema/1);
+this file adds the kinds that had no structured form: the guides a planning workflow writes, the run's own records
 (charter, workflow plan, check receipts, necessary conditions) and the audits, treated as workflows.
 
 Python 3.9: Optional/List/Dict, never "X | None".

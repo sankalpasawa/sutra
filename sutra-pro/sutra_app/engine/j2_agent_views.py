@@ -3,12 +3,14 @@
 Each artifact of a run folder gets a Pydantic-validated JSON where j2_artifacts.agent_view() looks for it, so the
 Artifacts pane's Agent-readable tab shows its model, its schema and the real "valid" mark:
   guides       artifacts/<name>.md        -> artifacts/<name>.json            (j2_agent_models.Guide and its kinds)
+  documents    <type>.md                  -> <type>.json                      (artifact-schema/1 data, "model" and "valid" added)
+  sections     site/index.html            -> site/sections/<id>.json          (artifact-schema/1 page section)
+The document types and their files are the ones the host outputs and their templates name (D785: no run writes a style guide).
   records      goal.json, workflows.json, receipts.jsonl, conditions.json -> agent/<name>.json
   audits       audits.json                -> agent/audits/A-1.json, A-2.json, ...
 Data a run did not save is written as "not recorded"; nothing is guessed, and "valid" is always the result of the
-validation that just ran. Files the run keeps are read, never rewritten. Nothing here reads .env, calls.jsonl or any secret.
-D785: the documents and sections steps (artifact-schema/1 data checked against the template library's templates) went with the
-template library and the artifact schema.
+validation that just ran. Files the run keeps are read, never rewritten, except the artifact-schema JSONs, which only
+gain top-level keys. Nothing here reads .env, calls.jsonl or any secret.
 """
 import glob
 import json
@@ -19,9 +21,28 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 # P1: the siblings are package-relative, nothing is put on the import path
 from . import j2_agent_models as G      # noqa: E402
+from . import j2_artifact_models as AM      # noqa: E402
+from . import j2_template_lib as L      # noqa: E402
 from . import j2_types      # noqa: E402
 
 RUNS_DIR = os.environ.get("J2_RUNS_DIR") or os.path.join(HERE, "runs")
+
+
+def _named_sections(kind):
+    """True when a type's template (templates/<type>/generic.json) names its sections: more than one section template,
+    or a template for the whole artifact. A template with one section template repeats it, once per workflow (the rule
+    j2_artifact_models.model_for already follows). The template says which; no form or type name is read."""
+    return j2_types.document(kind) is not None or len(j2_types.sections(kind)) > 1
+
+
+def doc_kinds():
+    """The types built section by named section, in the order of artifacts/types.json (_named_sections)."""
+    return tuple(n for n in j2_types.names() if j2_types.sections(n) and _named_sections(n))
+
+
+def repeating_kinds():
+    """The types whose one section template is filled once per workflow, in the order of artifacts/types.json."""
+    return tuple(n for n in j2_types.names() if j2_types.sections(n) and not _named_sections(n))
 
 
 def delivered_md():
@@ -139,7 +160,157 @@ def build_guides(d, workflows, facts):
     return results
 
 
-# ---------------------------------------------------------------------------------------------------- step 2: records and audits
+# ---------------------------------------------------------------------------------------------------- step 2: documents
+_ID_ATTR = re.compile(r'\sid="([^"]+)"')
+_CLASS_ATTR = re.compile(r'\sclass="([^"]+)"')
+
+
+def _decisions(d):
+    """The run's template routing decisions (templates.json), oldest first; [] when the run kept none."""
+    rec = _read_json(os.path.join(d, "templates.json"), {}) or {}
+    return [x for x in (rec.get("decisions") or []) if isinstance(x, dict)]
+
+
+def _template_for(d, decs, artifact, section, workflow=None):
+    """(template, where) the run used for one section: the decision's saved copy in the run, else the library's copy,
+    else the generic template; (None, why) when a specialised template is nowhere to be found."""
+    mine = [x for x in decs if x.get("artifact") == artifact and x.get("section") == section
+            and (workflow is None or x.get("workflow") == workflow)]
+    if not mine:
+        g = L.generic(artifact, section)
+        return (g, "the generic template (no routing decision recorded)") if g else (None, "no template for this section")
+    dec = mine[-1]
+    if dec.get("kind") == "generic":
+        return L.generic(artifact, section), "the generic template (the run's decision)"
+    sd = L.run_saved_dir(d, dec)
+    if sd:
+        got = L.load_dir(sd)
+        if got:
+            return L.SpecialisedTemplate.model_validate({**got[0], "used_by": (got[1] or {}).get("used_by") or []}), "the run's saved copy"
+    t = L.get(f"{dec.get('template')}@{dec.get('version')}", artifact, section)
+    if t is not None:
+        return t, "the library's copy"
+    return None, f"template {dec.get('template')} v{dec.get('version')} is neither saved in the run nor in the library"
+
+
+def _validate_sections(d, kind, sections, decs):
+    """{section: {model, template, valid, errors, from}} for an artifact-schema/1 data file's sections, each against the
+    template the run routed it to (the specialised class, then the generic model on its fields), as j2.py did at the time."""
+    out = {}
+    for name, data in (sections or {}).items():
+        gmodel = AM.section_models(kind).get(name)
+        if gmodel is None:
+            out[name] = {"model": None, "template": None, "valid": False, "errors": [f"no model for a {kind} section named {name!r}"], "from": None}
+            continue
+        t, where = _template_for(d, decs, kind, name)
+        if t is None:
+            obj, errs = G.validate(gmodel, AM.normalise(gmodel, data))
+            out[name] = {"model": gmodel.__name__, "template": None, "valid": obj is not None,
+                         "errors": errs + [f"checked against the generic model: {where}"], "from": where}
+            continue
+        got, errs = L.validate(t, data)
+        out[name] = {"model": L.class_name(t), "template": f"{t.name} v{t.version}", "valid": not errs, "errors": errs, "from": where}
+    return out
+
+
+def _doc_model_name(kind):
+    """The name of an artifact's whole-document model (the type's own name when its template has none)."""
+    return getattr(AM.doc_model(kind), "__name__", None) or kind
+
+
+def _stamp(rec, kind, validation):
+    """The top-level keys the Agent-readable tab reads, added to an artifact-schema/1 data file; every existing key kept."""
+    rec["model"] = _doc_model_name(kind)
+    rec["valid"] = bool(validation) and all(v["valid"] for v in validation.values())
+    rec["validation"] = validation
+    rec["agent_views"] = G.SCHEMA
+    return rec
+
+
+def build_documents(d, decs):
+    """<type>.json beside each document: artifact-schema/1 data (the builders' own replies), each section validated
+    against its model, and "model" / "valid" added at the top. A document with a .md and no data file is reported, not
+    invented."""
+    results = []
+    for kind in doc_kinds():
+        info = j2_types.info(kind)
+        md, data = os.path.join(d, info["file"]), os.path.join(d, f"{kind}.json")
+        if not os.path.isfile(md):
+            continue
+        rec = _read_json(data)
+        if not isinstance(rec, dict) or not isinstance(rec.get("sections"), dict):
+            results.append(_result(f"document: {info['noun']}", _doc_model_name(kind), f"{kind}.json", False,
+                                   "not recorded: the run saved no artifact-schema data for this document"))
+            continue
+        validation = _validate_sections(d, kind, rec["sections"], decs)
+        _write_json(data, _stamp(rec, kind, validation))
+        missing = [s for s in j2_types.sections(kind) if s not in rec["sections"]]
+        results.append(_result(f"document: {info['noun']}", rec["model"], f"{kind}.json", rec["valid"],
+                               ("sections not recorded: " + ", ".join(missing)) if missing else ""))
+    return results
+
+
+def build_sections(d, decs):
+    """<the type's folder>/sections/<id>.json for every section a workflow built of each type that repeats one section
+    template (repeating_kinds), from sections.json: the builder's own data when the type's data file kept it (J2 keeps
+    the last reply), else the section as the built file holds it, marked so; validated as the type's section model.
+    An entry of sections.json that no workflow of the run owns under its own id (the style guide's) is not a section."""
+    results = []
+    for kind in repeating_kinds():
+        results += _build_sections_of(d, decs, kind)
+    return results
+
+
+def _build_sections_of(d, decs, page):
+    model = AM.model_for(page, None)
+    built = str(j2_types.info(page).get("file") or "")
+    if model is None or not built:      # the type has no template or no file: nothing to validate a section against
+        return []
+    section = model.SECTION
+    secs = _read_json(os.path.join(d, "sections.json"), {}) or {}
+    if not isinstance(secs, dict) or not os.path.isfile(os.path.join(d, built)):
+        return []
+    made = {str(w.get("id")) for w in _read_json(os.path.join(d, "workflows.json"), []) or [] if isinstance(w, dict)}
+    saved = {}
+    for e in ((_read_json(os.path.join(d, f"{page}.json"), {}) or {}).get("sections") or {}).values():
+        if isinstance(e, dict) and e.get("id"):
+            saved[str(e["id"])] = e
+    results = []
+    for sid, e in secs.items():
+        if not isinstance(e, dict) or (made and sid not in made):
+            continue
+        body, head = str(e.get("body") or ""), str(e.get("head") or "")
+        if sid in saved:
+            data = {k: v for k, v in saved[sid].items() if k in model.model_fields}
+            extra = {k: v for k, v in saved[sid].items() if k not in model.model_fields}
+            source = {"file": f"{page}.json", "built_by": "j2_agent_views.py", "from": "the builder's reply", **({"also": extra} if extra else {})}
+            note = ""
+        else:
+            ids = _ID_ATTR.findall(body)
+            classes = sorted({c for m in _CLASS_ATTR.findall(body) for c in m.split()})
+            data = {"id": sid, "anchor": ("#" + ids[0]) if ids else "", "implements": [], "html": body, "head": head,
+                    "selectors_used": ["#" + i for i in ids] + ["." + c for c in classes]}
+            source = {"file": "sections.json", "built_by": "j2_agent_views.py", "from": "the built file (the builder's reply was not kept)",
+                      "not_recorded": ["implements", "facts_used"]}
+            note = "implements, facts_used not recorded (built from the file)"
+        if sid in saved:
+            t, where = _template_for(d, decs, page, section, workflow=sid)
+            if t is not None:
+                got, errs = L.validate(t, data)
+                env = {"schema": AM.SCHEMA, "model": L.class_name(t), "template": f"{t.name} v{t.version}", "valid": not errs, "errors": errs,
+                       "source": {**source, "checked_against": where}, "data": got if got is not None else data}
+            else:
+                env = G.envelope(model, AM.normalise(model, data), {**source, "checked_against": where})
+        else:
+            env = G.envelope(model, data, source)
+        env["schema"] = AM.SCHEMA
+        out = f"{os.path.dirname(built) or '.'}/sections/{sid}.json"
+        _write_json(os.path.join(d, out), env)
+        results.append(_result(f"{page} section {sid}", env.get("model") or model.__name__, out, env["valid"], note))
+    return results
+
+
+# ---------------------------------------------------------------------------------------------------- step 3: records and audits
 def _agent(d, name, model, data, source, kind):
     env = G.envelope(model, data, source)
     out = f"agent/{name}.json"
@@ -253,6 +424,9 @@ def build(d, quiet=False):
     facts = [str(x) for x in (goal.get("facts") or []) if isinstance(x, str)]
     results = []
     results += build_guides(d, workflows, facts)
+    decs = _decisions(d)
+    results += build_documents(d, decs)
+    results += build_sections(d, decs)
     results += build_records(d, goal, workflows)
     results += build_audits(d, goal)
     if not quiet:

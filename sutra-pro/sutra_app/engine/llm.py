@@ -51,6 +51,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from collections.abc import Callable, Iterator, Mapping
@@ -74,7 +75,7 @@ from .run_budget import BudgetReached, CallGate, RunBudget
 
 __all__ = [
     "ask", "call_models", "audit_limit", "CallTimeout", "can_read_files", "tools_on", "can_use_tools", "keep_sessions_on", "kept_session", "sandbox_on", "sandbox_status", "sandbox_state", "SandboxState", "grant_sandbox_flags", "sandbox_cmd", "bundled_srt",
-    "sandbox_launch", "sandbox_setup_command", "launch_failure", "real_run_refusal", "REAL_RUN_REFUSAL_MARK", "BYPASS_STATES", "bypass_possible", "sandbox_bypass", "COULD_NOT_START_EXIT", "inside", "TOOLS", "configure", "tagged", "current_tag", "bind_atom", "bound_atom", "env_mock", "step_label", "ScriptedPort",
+    "sandbox_launch", "take_back", "sandbox_setup_command", "launch_failure", "real_run_refusal", "REAL_RUN_REFUSAL_MARK", "BYPASS_STATES", "bypass_possible", "sandbox_bypass", "COULD_NOT_START_EXIT", "inside", "TOOLS", "configure", "tagged", "current_tag", "bind_atom", "bound_atom", "env_mock", "step_label", "ScriptedPort",
     "EmptyReply", "extract_json", "close_json", "extract_html", "partial_html", "LAST_META", "MOCK", "PROVIDER", "MODEL",
     "MOCK_ENV", "TAG_HOOKS", "PROGRESS_HOOKS", "NodeMeter", "NodeCapReached", "meter_hold", "CAP_WORDS", "CAP_STOP", "cap_outcome", "cap_reached", "BudgetReached", "RunBudget", "set_budget",
     "RUN_PASS_NAMES", "RUN_LOADER_NAMES", "run_env", "is_loader_name", "login_homes",
@@ -255,6 +256,7 @@ COULD_NOT_START_EXIT = winsandbox.COULD_NOT_START_EXIT      # what the stand-in 
 
 
 log = logging.getLogger("sutra_app.engine.llm")
+TAKE_BACK_SECONDS = 120.0      # D767: the launch that hands back what a stopped program left
 SRT_DIR = Path(__file__).resolve().parents[1] / "vendor" / "srt"     # the bundled, patched srt (D462): scripts/vendor_srt.py writes it
 SRT_PACKAGE = "node_modules/@anthropic-ai/sandbox-runtime"
 SRT_NODE_MIN = (22, 12, 0)                                            # srt 0.0.83's engines.node
@@ -359,7 +361,10 @@ def node_env(environ: Optional[Mapping[str, str]] = None) -> dict[str, str]:
     return run_env(({"ELECTRON_RUN_AS_NODE": "1"} if env.get("SUTRA_ELECTRON_NODE") else None), env)
 
 
-def sandbox_cmd() -> str:
+ANY_HOST = "--sutra-any-host"      # D768: srt.mjs reads it: a site no rule names is allowed (srt's own question for such a site, answered yes)
+
+
+def sandbox_cmd(*, any_host: bool = False) -> str:
     """The sandbox command J2 launches (D462): J2_SANDBOX_CMD when set (logged as a WARNING every time: the bundled srt is not used), else
     the bundled srt, else `refusal_cmd`. Never "": an empty command would make the install step run unsandboxed (runenv.install). On Windows the
     bundled srt is used only when `srt-win.exe user status` says the sandbox is set up (D571); else the stand-in says what to do."""
@@ -376,7 +381,7 @@ def sandbox_cmd() -> str:
         return shlex.join(refusal_cmd(problem))
     if winsandbox.is_windows() and (why := _windows_problem())[0]:
         return shlex.join(refusal_cmd(*why))
-    return shlex.join(argv)
+    return shlex.join([*argv, ANY_HOST] if any_host else argv)
 
 
 def sandbox_launch(cmd: str, conf: str, run: list[str], extra: Optional[Mapping[str, str]] = None, *, cwd: str, scratch: str) -> winsandbox.Launch:
@@ -396,6 +401,32 @@ def sandbox_launch(cmd: str, conf: str, run: list[str], extra: Optional[Mapping[
     guarded = False if override else winsandbox.profile_guarded(winsandbox.srt_win_exe(SRT_DIR, SRT_PACKAGE))      # D681: srt's own profile grant holds
     return winsandbox.windows_launch(prefix, conf, run, extra, cwd=cwd, scratch=scratch, base_env=run_env() if override else node_env(),
                                      home_guarded=guarded)
+
+
+def take_back(folders: list[str], scratch: str) -> None:
+    """D767: the host's own turn to hand back, for a program stopped at its time limit (P259): one more launch in the Windows sandbox, of a program that does nothing, whose wrapper
+    then gives what lies in `folders` the rights of its parent (winwrap.hand_back). Nothing elsewhere, and never raises: it is a clean-up, the run's result stands."""
+    here = [f for f in folders if f and os.path.isdir(f)]
+    if not winsandbox.is_windows() or not here:
+        return
+    conf, launch = "", None
+    try:
+        fd, conf = tempfile.mkstemp(prefix=".take-back-", suffix=".json", dir=scratch)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump({"network": {"allowedDomains": [], "deniedDomains": []},
+                       "filesystem": {"denyRead": ["~"], "allowRead": here, "allowWrite": here, "denyWrite": []}}, f)
+        launch = sandbox_launch(sandbox_cmd(), conf, [sys.executable, "-I", "-c", ""], None, cwd=here[0], scratch=scratch)
+        if not launch.refused:
+            done = subprocess.run(launch.argv, cwd=here[0], env=launch.env, capture_output=True, timeout=TAKE_BACK_SECONDS)
+            if done.returncode:
+                log.warning("what a stopped program left in the sandbox could not be handed back (exit %s)", done.returncode)
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        log.warning("what a stopped program left in the sandbox could not be handed back: %s", type(exc).__name__)
+    finally:
+        for x in [conf, *(launch.cleanup if launch else [])]:
+            with contextlib.suppress(OSError):
+                if x:
+                    os.unlink(x)
 
 
 def sandbox_setup_command(environ: Optional[Mapping[str, str]] = None) -> tuple[list[str], dict[str, str]] | str:
@@ -555,6 +586,36 @@ def is_loader_name(name: str) -> bool:
     """D446, D449: True when name (upper-cased) is in RUN_LOADER_NAMES, or starts with one of its "_"-ending prefixes."""
     n = name.upper()
     return any(n.startswith(x) if x.endswith("_") else n == x for x in RUN_LOADER_NAMES)
+
+
+SIGN_INS = ("claude",)      # D793: the sign-ins a real run may declare it uses (`real_run.sign_ins`)
+SIGN_IN_HOSTS = {"claude": ("api.anthropic.com",)}
+
+
+def sign_in_access(names, environ: Optional[Mapping[str, str]] = None) -> dict:
+    """D793: what a real run that declared `sign_ins` may reach so the program it runs can use the owner's own sign-in, read only:
+    {"reads": paths srt may read, "hosts": hosts it may reach, "path": folders to put first on PATH}. For "claude", the Claude Code
+    program the app itself uses (`connector_config`: the owner's chosen file, PATH, the known folders), resolved: the folder it really
+    lives in goes on PATH and is read, or the outermost `.app` bundle it is in; its sign-in, which macOS keeps in the Keychain and
+    other systems in `<CLAUDE_CONFIG_DIR or ~/.claude>/.credentials.json`. Nothing else of ~/.claude (other sessions) is opened.
+    Tested on macOS with the bundled srt (`claude -p` answers); a program not found adds no read and no PATH folder."""
+    env = os.environ if environ is None else environ
+    reads, hosts, path = [], [], []
+    if "claude" in (names or ()):
+        from sutra_app.connectors.discover import connector_config      # lazily: the app's own discovery of the CLI
+        from . import paths
+        exe = connector_config(paths.default_data_dir(env), environ=env).claude_exe or ""
+        if os.path.isabs(exe) and os.path.exists(exe):
+            real = os.path.realpath(exe)
+            path.append(os.path.dirname(real))
+            bundle = real[:real.find(".app" + os.sep) + 4] if ".app" + os.sep in real else os.path.dirname(real)
+            reads.append(bundle)
+        home = os.path.expanduser(env.get("CLAUDE_CONFIG_DIR") or "~/.claude")
+        reads += [p for p in [os.path.join(home, ".credentials.json")] if os.path.isfile(p)]
+        if sys.platform == "darwin":
+            reads.append(os.path.expanduser("~/Library/Keychains"))
+        hosts += SIGN_IN_HOSTS["claude"]
+    return {"reads": list(dict.fromkeys(reads)), "hosts": list(dict.fromkeys(hosts)), "path": list(dict.fromkeys(path))}
 
 
 def login_homes(environ: Optional[Mapping[str, str]] = None) -> list[str]:
@@ -938,9 +999,11 @@ def ask(system, user, mock, max_tokens=1500, effort="high", on_progress=None, js
     if tools is not None and not MOCK:      # mock mode ignores tools, as J2's own mock does
         if bad := _tool_problems(tools):
             raise RuntimeError("; ".join(bad))
-        sandbox, ready = grant_sandbox_flags(sandbox_state(), winsandbox.is_windows())      # D571: the Claude CLI has no sandbox on native Windows; D604: and whether it is READY, from the same read
+        state = sandbox_state()
+        sandbox, ready = grant_sandbox_flags(state, winsandbox.is_windows())      # D571: the Claude CLI has no sandbox on native Windows; D604: and whether it is READY, from the same read
         grant = ToolGrant(tools=tuple(tools["tools"]), allow=tuple(tools["allow"]), cwd=os.path.realpath(tools["cwd"]),
                           root=os.path.realpath(tools["root"]), usd=float(tools["usd"]), log_chars=int(tools["log_chars"]),
+                          own_sandbox=winsandbox.is_windows() and state.state == "ready",      # D768
                           extra=tuple(tools.get("extra") or ()), sandbox=sandbox, sandbox_ready=ready,
                           resume=tools.get("resume") or None)      # D753
     images = [p for p in images or [] if p and os.path.exists(p)]

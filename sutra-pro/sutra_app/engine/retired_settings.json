@@ -5,8 +5,6 @@
     "fixes": "the fixes switch (J2_FIXES: Identity's ruling repriced once, a change request at J2.a first) went; the default, a change request goes to Adaptation, stays (D785)",
     "change": "the change planner and the Relay protocol (J2_CHANGE, change.json) went; a change request after Done stays (D785)",
     "board": "the message board switch (J2_BOARD, board.json) went; a builder's question still reaches who can answer it (D785)",
-    "artifact_schema": "artifact schemas (J2_ARTIFACT_SCHEMA) went with the template library (D785)",
-    "template_library": "the template library's router and generator (J2_TEMPLATE_LIBRARY) went; no run makes or uses a template (D785)",
     "run_templates": "run templates (J2_RUN_TEMPLATES) went: no run starts from one (D785)",
     "auto_reuse": "auto reuse (J2_AUTO_REUSE) went with run templates (D785)",
     "force_question": "the forced-question test switch (J2_FORCE_QUESTION) asked through the message board's switch, which went (D785)"

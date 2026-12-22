@@ -115,6 +115,10 @@ class ToolGrant(BaseModel):
     # D619: a fact the router sets, never a reading of the tools' names: every tool of this grant is one the Claude program runs in its own process under its permission rules (the router took the
     # grant down to the rights table, `connectors/node_tools.narrow`). A grant that says nothing about it is not confined: whatever else it holds is fenced by the sandbox or by nothing.
     confined: bool = False
+    # D768: native Windows only. `own_sandbox`: the app's own sandbox (srt) is ready there, so a command can be fenced although the Claude program has none. `commands`: the router's answer to
+    # it: a grant that asked for a shell and lost it gets `run_command` (connectors/tools/shell_tools.py) instead, with the internet when the grant opens it to its shell elsewhere.
+    own_sandbox: bool = False
+    commands: bool = False
     # D753: the Claude session of this workflow's earlier call to continue (`--resume`), so a retry or a fix remembers what it built and
     # read instead of starting from nothing; None starts a new session, as every call did before
     resume: Optional[str] = None

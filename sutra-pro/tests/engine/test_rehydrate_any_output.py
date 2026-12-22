@@ -41,12 +41,13 @@ def test_check_source_accepts_a_single_output_run_and_lists_its_file(j2, make_ru
     assert "project.md" in found["files"] and "chain" not in found
 
 
-def test_an_unfinished_run_is_still_refused(j2, make_run_dir):
+def test_a_stopped_run_is_continued_and_a_running_one_is_still_refused(j2, make_run_dir):      # D787
     first = first_project_run(make_run_dir)
     summary = json.loads((first / "summary.json").read_text())
-    summary["status"] = "stopped"
-    (first / "summary.json").write_text(json.dumps(summary))
-    with pytest.raises(rh.RehydrateRefused, match="stopped before it finished"):
+    (first / "summary.json").write_text(json.dumps({**summary, "status": "stopped"}))
+    assert "project.md" in rh.check_source(first)["files"]
+    (first / "summary.json").write_text(json.dumps({**summary, "status": "running"}))
+    with pytest.raises(rh.RehydrateRefused, match="did not finish"):
         rh.check_source(first)
 
 
@@ -71,3 +72,49 @@ def test_a_folder_output_run_is_continuable_with_its_whole_folder(j2, tmp_path, 
 def test_a_plain_document_without_its_chain_is_not_continuable(j2, monkeypatch):
     monkeypatch.setattr(rh, "_output_info", lambda kind, src=None: {"output": "file", "folder": None, "file": "prd.md", "single": False})
     assert rh._continuable("prd", None) is False
+
+
+# ---- D776: the version of a folder output -----------------------------------------------------------------------------------------------
+
+class FolderRun:
+    """What `folder_version` reads of a run."""
+    def __init__(self, text="the folder", output="folder", workflows=(), sites=()):
+        self.out, self.workflows, self.sites, self._out_text = {"output": output}, list(workflows), list(sites), lambda: text
+
+
+# mutation: take the number from the summary alone, or leave the earlier versions out -> red
+@pytest.mark.parametrize("workflows, summary, versions", [
+    ([{"status": "done", "version": 5}, {"status": "done", "version": 4}], {}, 5), ([{"status": "held", "version": 9}], {"site_versions": 2}, 2), ([], {}, 0),
+    ([{"status": "done", "version": None}], {"site_versions": None}, 0)])
+def test_a_continued_folder_run_has_the_versions_the_earlier_one_made(workflows, summary, versions):
+    """Run j2-20261220-165929-1dc4: every file was there, the run said version 0, and three right items could never pass."""
+    run = FolderRun(workflows=workflows)
+    rh.folder_version(run, summary)
+    assert run.sites == ["the folder"] * versions
+
+
+def test_a_page_an_empty_folder_and_the_owners_edits():
+    page = FolderRun(output="file", workflows=[{"status": "done", "version": 2}])
+    rh.folder_version(page, {"site_versions": 2})
+    assert page.sites == [], "a page's versions are its files in site/"
+    empty = FolderRun(text="", workflows=[{"status": "done", "version": 1}])
+    rh.folder_version(empty, {})
+    assert empty.sites == []
+    edited = FolderRun(text="with my edit", sites=["old", "old"])
+    rh.folder_version(edited)
+    assert edited.sites == ["with my edit"] * 2, "the number stays, the text is the folder's"
+
+
+def test_rehydrate_restores_it_from_the_files_it_copied(j2, tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    src, new = tmp_path / "src", tmp_path / "new"
+    (src / "tool").mkdir(parents=True)
+    (src / "tool" / "main.py").write_text("print(1)")
+    new.mkdir()
+    rec = {"summary": {"site_versions": 3}, "files": ["tool/main.py"], "chat": [], "goal": {}, "workflows": [], "conflicts": [], "audits": [], "sections": [], "style": None, "sites": [],
+           "calls_logged": [], "receipts": [], "realization": None}
+    monkeypatch.setattr(rh, "check_source", lambda src_dir: rec)      # D787: no `resume`, every ended run is continued
+    monkeypatch.setattr(rh, "restore_documents", lambda run, src: None)
+    run = SimpleNamespace(chat=[], status="idle", goal=None, dir=str(new), budget=0, past_workflows=[], out={"output": "folder"})
+    run._out_text = lambda: (new / "tool" / "main.py").read_text()
+    assert rh.rehydrate(run, str(src))["sites"] == 3 and run.sites[-1] == "print(1)"

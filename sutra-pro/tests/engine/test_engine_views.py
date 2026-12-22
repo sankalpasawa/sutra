@@ -33,14 +33,14 @@ from sutra_app.engine import capabilities
 
 REPO = Path(__file__).resolve().parents[2]
 ENGINE = "sutra_app.engine"
-J2_MODULES = ("j2", "j2_agent", "j2_agent_models", "j2_agent_views", "j2_artifacts", "j2_board", "j2_change",
-              "j2_check", "j2_map", "j2_realization", "j2_schema", "j2_send", "j2_story", "j2_studio", "run_shelf",
+J2_MODULES = ("j2", "j2_agent", "j2_agent_models", "j2_agent_views", "j2_artifact_models", "j2_artifacts", "j2_board", "j2_change",
+              "j2_check", "j2_map", "j2_realization", "j2_rules", "j2_schema", "j2_send", "j2_story", "j2_studio", "j2_template_lib",
               "rehydrate", "views", "j2_server")
 GOLD = json.loads((REPO / "tests" / "engine" / "golden" / "api_shapes.json").read_text(encoding="utf-8"))
 SITE_ID, DOC_ID = "j2-20261104-100004-7f3a", "j2-20261104-100005-7f3a"
 DOC_BRIEF = ("Check the details of the app in the repo and update the J2 prototype so that its settings page matches the app: look at the "
              "settings code, list what differs, change the prototype page to match, and say what you verified and what is left to do.")
-NAMES = {"index", "vendor", "state", "runs", "call", "preview", "docs", "map", "plan",      # D785 (F1): library, library_item, run_template, run_templates went
+NAMES = {"index", "vendor", "state", "runs", "call", "preview", "docs", "map", "plan", "library", "library_item", "run_template", "run_templates",
          "artifacts", "agent", "code", "artifacts_tree", "artifact", "story", "board", "audits", "refs", "file", "site",
          "say", "playbooks_clear", "lessons_clear", "output", "reset", "runlist", "changes", "plan_map", "activity", "catalog",
          "artifacts_groups", "ask", "record", "doc", "view", "settings", "timing"}
@@ -119,7 +119,7 @@ class Server:
 @pytest.fixture(scope="module")
 def w(tmp_path_factory):
     base = tmp_path_factory.mktemp("views")
-    (base / "library").mkdir(parents=True)      # D785 (F1): an empty library (the template library's fixture went)
+    shutil.copytree(REPO / "tests" / "engine" / "fixtures" / "library_d785", base / "library")
     with fresh_engine(base) as mods:
         site = mods.j2.J2Run(run_dir=base / "runs" / SITE_ID)
         finish(site, rec.BREW_LAB)
@@ -238,7 +238,11 @@ def test_the_golden_pins_the_studio_keys_of_the_state_and_the_new_routes_answer_
     assert GOLD["post"]["ask_refused"]["status"] == 400 and GOLD["post"]["settings"]["keys"] == ["decide_for_me", "ok"]
 
 
-# D785: test_the_golden_has_the_template_copy_keys_of_the_j2_sync retired: the template library's read side went (D785, F1): no /api/library, /api/library/<...>, /api/run-template or /api/run-templates
+def test_the_golden_has_the_template_copy_keys_of_the_j2_sync():
+    keys = GOLD["get"]["live"]
+    assert {"decisions[].source", "decisions[].saved"} <= set(keys["run_templates"]["keys"])
+    assert {"source", "saved"} <= set(keys["library_item"]["keys"])
+    assert GOLD["get"]["idle"]["run_templates"]["keys"] == ["decisions"]
 
 
 def test_key_paths_collapse_maps_and_skip_opaque_values():
@@ -250,11 +254,12 @@ def test_key_paths_collapse_maps_and_skip_opaque_values():
 # D780: the golden was recorded from J2's website run. Inside these answers the keys are the data of what that run built (its page's atoms and
 # sections, its browser checks, the templates it filled, the teams and files of its map), which the one path's folder run has not: only their
 # top-level keys are compared. Every other route is compared to the last key, as before.
-BUILT_DATA = frozenset({"state", "state_since", "map", "catalog", "activity", "artifacts_tree", "artifacts_groups", "story", "record_art"})
+BUILT_DATA = frozenset({"state", "state_since", "map", "library_item", "catalog", "run_templates", "activity", "artifacts_tree", "artifacts_groups",
+                        "story", "record_art"})
 # D780: a status and type that are the built thing's own: a deck (a section's code) only a run with sections has, and a file's type is its own
 BUILT_STATUS = frozenset({"code", "artifact"})
-# D785 (F1): the template library's routes went with its read side; the golden (J2's answers) still has them, and each is now a 404
-GONE_ROUTES = frozenset({"library", "library_item", "library_missing", "run_templates"})
+# D780: the one path's run filled no template, so the template asked for is the library's, which has no `saved` (as the golden's idle answer)
+NO_TEMPLATE_FILLED = {"library_item": {"saved"}}
 
 
 def top_keys(keys):
@@ -267,25 +272,22 @@ def shape_problems(w, mode, run, run_q):
     probe = w.j2_server.RUN
     w.j2_server.RUN = w.site
     try:
-        state, tree, arts = (srv.json(p) for p in ("/api/state", "/api/artifacts/tree", "/api/artifacts"))
+        state, tree, lib, arts = (srv.json(p) for p in ("/api/state", "/api/artifacts/tree", "/api/library", "/api/artifacts"))
+        decisions = srv.json("/api/run-templates")["decisions"]
     finally:
         w.j2_server.RUN = probe
-    paths = rec.paths_for(state, tree, {}, arts, run_q, ())      # D785 (F1): no library view and no template decisions to ask
+    paths = rec.paths_for(state, tree, lib, arts, run_q, decisions)
     w.j2_server.RUN = run
     problems = []
     try:
         for name, path in paths.items():
             got, gold = rec.shape(*srv.ask("GET", path)), GOLD["get"][mode][name]
-            if name in GONE_ROUTES:
-                if got["status"] != 404:
-                    problems.append(f"{name}: {got['status']} instead of 404 (D785: the route went)")
-                continue
             if (got["status"], got["ctype"]) != (gold["status"], gold["ctype"]) and name not in BUILT_STATUS:
                 problems.append(f"{name}: {got['status']} {got['ctype']} instead of {gold['status']} {gold['ctype']}")
             gold_keys, got_keys = set(gold.get("keys", ())), set(got.get("keys", ()))
             if name in BUILT_DATA:
                 gold_keys, got_keys = top_keys(gold_keys), top_keys(got_keys)
-            missing = gold_keys - got_keys - rec.REMOVED.get(name, set())
+            missing = gold_keys - got_keys - rec.REMOVED.get(name, set()) - NO_TEMPLATE_FILLED.get(name, set())      # D627: what only the style guide gave
             extra = got_keys - gold_keys - rec.ADDITIVE.get(name, set())
             if missing or extra:
                 problems.append(f"{name}: missing {sorted(missing)[:6]} extra {sorted(extra)[:6]}")
@@ -294,7 +296,11 @@ def shape_problems(w, mode, run, run_q):
     return problems
 
 
-# D785: test_the_shelf_view_a_run_answer_gains_is_exactly_the_one_j2_gives_without_a_run retired: the template library's read side went (D785, F1): no /api/library, /api/library/<...>, /api/run-template or /api/run-templates
+def test_the_shelf_view_a_run_answer_gains_is_exactly_the_one_j2_gives_without_a_run():
+    """D475: what `library_item` adds for a live or a saved run is J2's own view, path for path: the golden's idle answer has it, its live and saved answers do not."""
+    idle, live, saved = (GOLD["get"][mode]["library_item"]["keys"] for mode in ("idle", "live", "saved"))
+    assert rec.ADDITIVE["library_item"] == {k for k in idle if k == "shelf" or k.startswith("shelf.")}
+    assert not any(k.startswith("shelf") for k in live + saved)
 
 
 def test_every_get_route_of_a_live_run_has_the_shape_j2_gave(w):
@@ -335,11 +341,11 @@ def test_the_recorder_reproduces_the_golden_from_an_extraction_of_prototypes_j2(
 
 
 # ---- the registry ------------------------------------------------------------------------------------------------------
-def test_the_views_are_the_38_handlers_of_the_design(w):
+def test_the_views_are_the_42_handlers_of_the_design(w):
     v = w.views
     assert set(v.VIEWS) == NAMES and all(callable(f) for f in v.VIEWS.values())
     assert v.VIEWS["site"] is v.site and callable(v.site_saved) and callable(v.site_live)
-    assert v.HANDLER_COUNT == 38 == len(v.VIEWS) - 1 + 2          # "site" has two rows (saved and live), one entry; D785: `shot` went, and the four template library rows (F1)
+    assert v.HANDLER_COUNT == 42 == len(v.VIEWS) - 1 + 2          # "site" has two rows (saved and live), one entry; D785: `shot` went
     assert not hasattr(v, "PATCH_VIEWS"), "runlist and changes are J2's own routes: no view is a patch's"
     assert v.LIVE_VIEWS <= set(v.VIEWS) and {"artifacts_groups", "record"} <= v.LIVE_VIEWS
 
@@ -631,7 +637,40 @@ def test_plan_reads_the_folder(w):
     assert jbody(call(w, "plan", idle_ctx(w))) == w.j2.j2_map.plan_view(None)
 
 
-# D785: test_library_lists_every_template_by_artifact_and_section retired: the template library's read side went (D785, F1): no /api/library, /api/library/<...>, /api/run-template or /api/run-templates
+# ---- the library and the run's own copy of its templates (J2 sync 2026-11-04) -----------------------------------------
+# D780: a run's own deliverable fills no template (templates.json records it under no_template); project work, a host's output with its own
+# sections, still does, so the run-template rows read the project run. The library holds no host output's templates (P18), so a run's own copy
+# of a library template is read from a run saved as a website that copied one (old_site_template).
+SEED_TEMPLATE = ("website", "section", "flow-pilates-studio-filter", 1)
+
+
+@pytest.fixture()
+def old_site_template(w, tmp_path):
+    """D780: a run saved as a website before D780 whose one section used a seed library template and copied it into the run (templates.json
+    and templates/), made by hand. (its live context, its saved context, its decision)."""
+    d, _, _ = saved_website(tmp_path)
+    artifact, section, tslug, version = SEED_TEMPLATE
+    src = REPO / "tests" / "engine" / "fixtures" / "library_d785" / artifact / section / tslug / f"v{version}"
+    spec = json.loads((src / "spec.json").read_text(encoding="utf-8"))
+    rel = f"templates/{artifact}/{section}/{tslug}@v{version}"
+    shutil.copytree(src, d / rel)
+    decision = {"run": d.name, "workflow": "W-1", "atom": "W-1.a1", "artifact": artifact, "section": spec["section"], "template": spec["name"],
+                "version": version, "kind": "specialised", "action": "reused", "saved": rel}
+    (d / "templates.json").write_text(json.dumps({"schema": "template-library/1", "decisions": [decision]}), encoding="utf-8")
+    live = w.views.RunCtx("live", d.name, str(d), str(d.parent), d.name, w.memory, snap={}, extras={})
+    saved = w.views.RunCtx("saved", d.name, str(d), str(d.parent), d.name, w.memory)
+    return SimpleNamespace(live=live, saved=saved, decision=decision)
+
+
+def item_q(w, d):
+    return dict(artifact=d["artifact"], section=w.views.j2_template_lib.slug(d["section"]), slug=w.views.j2_template_lib.slug(d["template"]),
+                version=f"v{d['version']}")
+
+
+def test_library_lists_every_template_by_artifact_and_section(w):
+    body = jbody(call(w, "library", idle_ctx(w)))
+    assert body["schema"] == "template-library/1" and set(body["groups"]) >= {"website"}      # D785: the library holds the cut of the seed (website templates)
+    assert body == w.views.j2_template_lib.library_view()
 
 
 # D785: test_run_templates_answers_each_decision_with_where_its_template_is_read_from retired: no run writes templates.json or its own template copies since the router went (D785); test_library_item_serves_the_runs_own_copy_first_and_then_the_library reads an old run's copy
@@ -640,16 +679,49 @@ def test_plan_reads_the_folder(w):
 # D785: test_run_templates_falls_back_to_the_library_and_then_to_not_recorded retired: no run writes templates.json or its own template copies since the router went (D785); test_library_item_serves_the_runs_own_copy_first_and_then_the_library reads an old run's copy
 
 
-# D785: test_library_item_serves_the_runs_own_copy_first_and_then_the_library retired: the template library's read side went (D785, F1): no /api/library, /api/library/<...>, /api/run-template or /api/run-templates
+def test_library_item_serves_the_runs_own_copy_first_and_then_the_library(w, old_site_template):
+    d = old_site_template.decision
+    q = item_q(w, d)
+    mine = jbody(call(w, "library_item", old_site_template.live, **q))
+    assert mine["source"] == "from this run" and mine["saved"] == d["saved"] and mine["template"]["name"] == d["template"]
+    assert "example" in mine and set(mine["files"]) == {"spec.json", "model.py", "schema.json", "meta.json"}
+    assert jbody(call(w, "library_item", old_site_template.saved, **q))["source"] == "from this run"
+    lib = jbody(call(w, "library_item", idle_ctx(w), **q))
+    assert lib["source"] == "from library" and "example" not in lib and lib["template"] == mine["template"]
 
 
-# D785: test_library_item_carries_the_shelf_view_for_a_team_with_a_run_too retired: the template library's read side went (D785, F1): no /api/library, /api/library/<...>, /api/run-template or /api/run-templates
+def test_library_item_carries_the_shelf_view_for_a_team_with_a_run_too(w, old_site_template):
+    """D475 (library bug 7): the library page reads `shelf` from this answer. J2's template_view adds it only without a run folder, so a team with
+    any run got an answer without it and the page said "Could not open this." It is the same view with a live run, a saved run and no run."""
+    lib = w.views.j2_template_lib
+    q = item_q(w, old_site_template.decision)
+    idle = jbody(call(w, "library_item", idle_ctx(w), **q))
+    assert idle["shelf"] == lib.template_skeleton("/".join(q[k] for k in ("artifact", "section", "slug", "version")))
+    assert set(idle["shelf"]) == {"schema", "summary", "agent", "human"} and idle["shelf"]["summary"]["kind"] == "specialised"
+    for ctx in (old_site_template.live, old_site_template.saved):
+        got = jbody(call(w, "library_item", ctx, **q))
+        assert got["source"] == "from this run" and got["shelf"] == idle["shelf"]          # the run's own copy, and the page's view beside it
+    section = lib.slug(next(iter(lib.library_view()["groups"]["website"])))
+    generic = {"artifact": "website", "section": section, "slug": "generic", "version": "v1"}
+    blank = jbody(call(w, "library_item", idle_ctx(w), **generic))["shelf"]
+    assert blank["summary"]["kind"] == "generic"
+    assert jbody(call(w, "library_item", live_ctx(w, w.site), **generic))["shelf"] == blank       # the blank template of a section, for a team with a run
 
 
 # D785: test_library_item_of_a_template_only_a_run_recorded_has_no_shelf_view retired: no run writes templates.json or its own template copies since the router went (D785); test_library_item_serves_the_runs_own_copy_first_and_then_the_library reads an old run's copy
 
 
-# D785: test_library_item_refuses_what_is_not_a_template_path retired: the template library's read side went (D785, F1): no /api/library, /api/library/<...>, /api/run-template or /api/run-templates
+def test_library_item_refuses_what_is_not_a_template_path(w, old_site_template):
+    ctx = old_site_template.live
+    good = item_q(w, old_site_template.decision)
+    for bad in ({"artifact": "nope"}, {"section": "../x"}, {"slug": "A B"}, {"slug": ""}, {"version": "3"}, {"version": "vx"},
+                {"version": "v-1"}, {"version": "v1.5"}, {"section": "none"}, {"version": "v999"}):
+        r = call(w, "library_item", ctx, **{**good, **bad})
+        assert r.code == 404 and json.loads(r.body) == {"error": "no such template"}, bad
+    assert call(w, "library_item", ctx, **good).code == 200
+    section = w.views.j2_template_lib.slug(next(iter(w.views.j2_template_lib.library_view()["groups"]["website"])))
+    generic = jbody(call(w, "library_item", idle_ctx(w), artifact="website", section=section, slug="generic", version="v1"))
+    assert generic["source"] == "from library" and generic["meta"]["kind"] == "generic"
 
 
 # ---- artifacts, agent, code, artifact ----------------------------------------------------------------------------------
@@ -743,7 +815,7 @@ def made_up_program(w, tmp_path, monkeypatch):
     listed = []
     monkeypatch.setattr(w.j2.j2_artifacts, "listing", lambda folder: listed.append(folder) or {"deliverables": [{"type": "made-up-kind", "form": w.j2.j2_types.FORM},
                                                                                                                  {"type": "made-up-notes", "form": "notes"}]})      # D780: the one path, and a folder of notes saved before it
-    monkeypatch.setattr(w.views.run_shelf, "run_artifacts", lambda folder: [dict(row)])
+    monkeypatch.setattr(w.views.j2_template_lib, "run_artifacts", lambda folder: [dict(row)])
     w.views._FORMS.clear()
     opened = []
     real = open
@@ -1231,22 +1303,23 @@ def test_the_route_table_of_the_adapter_names_a_view_for_every_get_path(w):
     route = w.j2_server.route
     assert route("/") == ("index", {}) and route("/index.html") == ("index", {}) and route("/vendor/d3.min.js") == ("vendor", {})
     assert route("/library") == ("index", {}), "J2's own /library is the same page showing the catalog"
-    assert route("/api/artifacts/tree") == ("artifacts_tree", {})
-    for gone in ("/api/library", "/api/library/prd/goals/acme/v3", "/api/run-template", "/api/run-templates"):      # D785 (F1): the template library's routes went
-        assert route(gone) is None, gone
+    assert route("/api/library") == ("library", {}) and route("/api/artifacts/tree") == ("artifacts_tree", {})
+    assert route("/api/library/prd/goals/acme/v3") == ("library_item", {"artifact": "prd", "section": "goals", "slug": "acme", "version": "v3"})
+    assert route("/api/library/prd/goals")[1] == {"artifact": "", "section": "", "slug": "", "version": ""}
     assert route("/shot/4") is None and route("/file/prd.md") == ("file", {"name": "prd.md"})      # D785: no screenshot row
     assert route("/doc/prd") == ("doc", {"name": "prd"}) and route("/view") == ("view", {})
     assert route("/site/latest") == ("site", {"key": "latest"}) and route("/nothing") is None
     names = {route(p)[0] for p in ("/api/state", "/api/runs", "/api/call", "/api/preview", "/api/docs", "/api/map", "/api/plan",
-                                   "/api/artifacts", "/api/agent", "/api/code", "/api/artifact", "/api/story",
+                                   "/api/run-templates", "/api/run-template", "/api/artifacts", "/api/agent", "/api/code", "/api/artifact", "/api/story",
                                    "/api/board", "/api/audits", "/api/refs")}
-    assert names == {"state", "runs", "call", "preview", "docs", "map", "plan", "artifacts", "agent", "code",
+    assert names == {"state", "runs", "call", "preview", "docs", "map", "plan", "run_templates", "run_template", "artifacts", "agent", "code",
                      "artifact", "story", "board", "audits", "refs"}
     assert {route(p)[0] for p in ("/api/runlist", "/api/changes", "/api/plan-map", "/api/catalog", "/api/activity", "/api/artifacts/groups",
                                   "/api/record")} == {"runlist", "changes", "plan_map", "catalog", "activity", "artifacts_groups", "record"}
     every_get = {view for view in NAMES if view not in ("say", "ask", "settings", "playbooks_clear", "lessons_clear", "output", "reset")}
     reached = {route(p)[0] for p in ("/", "/vendor/d3.min.js", "/api/state", "/api/runs", "/api/runlist", "/api/changes", "/api/call", "/api/preview",
-                                     "/api/docs", "/api/map", "/api/plan", "/api/plan-map", "/api/catalog", "/api/artifacts", "/api/agent", "/api/activity", "/api/record", "/api/code",
+                                     "/api/docs", "/api/map", "/api/plan", "/api/plan-map", "/api/library", "/api/library/a/b/c/v1", "/api/catalog",
+                                     "/api/run-templates", "/api/run-template", "/api/artifacts", "/api/agent", "/api/activity", "/api/record", "/api/code",
                                      "/api/artifacts/tree", "/api/artifacts/groups", "/api/artifact", "/api/story", "/api/board", "/api/audits",
                                      "/api/refs", "/file/x", "/doc/x", "/view", "/site/latest", "/api/timing")}
     assert reached == every_get, "every GET view is reached by some path of the adapter, and no other"
@@ -1395,15 +1468,34 @@ def test_activity_is_one_functions_feed_from_the_run_folder(w):
     assert jbody(call(w, "activity", idle_ctx(w), who="adaptation")) == {"schema": "activity/1", "who": "adaptation", "found": False, "events": []}
 
 
-# D785: test_catalog_shows_a_runs_library_folder_only_when_it_is_this_apps_own retired: the template library's read side went (D785, F1): no /api/library, /api/library/<...>, /api/run-template or /api/run-templates
+def test_catalog_shows_a_runs_library_folder_only_when_it_is_this_apps_own(w, tmp_path):
+    """D475 (library bug 13): the seed's rows name the folder of the machine they were made on (a developer's /tmp/j2-...). J2's catalog_view still
+    has them (the seed is vendored data and is not changed); the page's answer says "not recorded" for every folder that is not this app's library."""
+    lib = w.views.j2_template_lib
+    theirs = [r["library"] for r in lib.catalog_view()["runs"]]
+    assert sum(1 for x in theirs if x.startswith("/tmp/j2-")) == 5, "the seed still carries the five temp paths"
+    mine = [r["library"] for r in jbody(call(w, "catalog", idle_ctx(w)))["runs"]]
+    assert len(mine) == len(theirs) and set(mine) == {"not recorded"}, mine
+    assert "/tmp/" not in json.dumps(jbody(call(w, "catalog", idle_ctx(w)))["runs"])
+    own = lib.lib_dir()
+    assert w.views.own_library(own, own) == own                                            # a run made with this app's library names it
+    link = tmp_path / "link-to-the-library"
+    link.symlink_to(own, target_is_directory=True)
+    assert w.views.own_library(str(link), own) == str(link)                                # the same folder by another path
+    for other in ("/tmp/j2-rt-lib", str(tmp_path), "", None, 7, "not recorded", "relative/library"):
+        assert w.views.own_library(other, own) == "not recorded", other
 
 
 def test_catalog_is_the_one_global_library_and_does_not_read_the_run(w):
     body = jbody(call(w, "catalog", idle_ctx(w)))
-    assert set(body) == {"artifacts", "library_artifacts"}      # D472; D785 (F1): no templates, run templates, template runs or template shelf
-    theirs = w.views.run_shelf.shelf_artifacts()
-    assert body["artifacts"] and [{k: v for k, v in a.items() if k not in ("form", "is_program")} for a in body["artifacts"]] == theirs["artifacts"]      # D475, D500: the two keys views adds to a row
-    assert not {"made_from", "run_template", "sections"} & {k for a in body["artifacts"] for k in a}, "D785 (F1): a finished artifact names no template"
+    assert set(body) == {"schema", "dir", "run_templates", "groups", "runs", "artifacts", "shelf", "library_artifacts"}      # D472
+    theirs = w.views.j2_template_lib.catalog_view()
+    assert {k: v for k, v in body.items() if k not in ("library_artifacts", "runs", "artifacts")} == {k: v for k, v in theirs.items() if k not in ("runs", "artifacts")}
+    assert [{k: v for k, v in a.items() if k not in ("form", "is_program")} for a in body["artifacts"]] == theirs["artifacts"]      # D475, D500: the two keys views adds to a row
+    drop = lambda rows: [{k: v for k, v in r.items() if k != "library"} for r in rows]      # noqa: E731  (D475: the library folder is the one value views changes)
+    assert drop(body["runs"]) == drop(theirs["runs"])
+    assert body["groups"] and body["runs"], "the seed library names the runs that gave it templates"
+    assert len(body["run_templates"]) == 1 and {"run_templates", "types"} <= set(body["shelf"]), "sync 6: the run templates and the second shelf (D785: the cut holds one)"
     for ctx in (live_ctx(w, w.site), saved_ctx(w, SITE_ID), saved_ctx(w, "j2-20200101-000000")):
         assert jbody(call(w, "catalog", ctx)) == body
 
@@ -1587,13 +1679,29 @@ def test_settings_sets_the_switch_or_reads_it_and_answers_in_j2s_shape(w):
 
 
 # ---- the library is the data folder's, read per call (the server never sets J2_LIBRARY_DIR) ---------------------------------------
-# D785: test_the_library_views_point_j2_at_the_contexts_library_for_one_call_and_put_the_environment_back retired: the template library's read side went (D785, F1): no /api/library, /api/library/<...>, /api/run-template or /api/run-templates
+def test_the_library_views_point_j2_at_the_contexts_library_for_one_call_and_put_the_environment_back(w, tmp_path, monkeypatch):
+    shutil.copytree(REPO / "tests" / "engine" / "fixtures" / "library_d785", tmp_path / "data-library")
+    ctx = idle_ctx(w, library=str(tmp_path / "data-library"))
+    monkeypatch.delenv("J2_LIBRARY_DIR")                                    # the server process has none
+    seed_runs = jbody(call(w, "catalog", ctx))["runs"]
+    assert len(seed_runs) == 11 and jbody(call(w, "catalog", ctx))["dir"] == str(tmp_path / "data-library")
+    assert os.environ.get("J2_LIBRARY_DIR") is None, "put back: it was not set"
+    monkeypatch.setenv("J2_LIBRARY_DIR", str(w.base / "library"))
+    special = [t for sections in jbody(call(w, "library", ctx))["groups"].values() for slot in sections.values()
+               for t in slot["templates"] if t.get("kind") != "generic"]
+    assert special and os.environ["J2_LIBRARY_DIR"] == str(w.base / "library"), "put back: it was another folder"
+    plain = jbody(call(w, "library", idle_ctx(w)))                          # no library given: J2's own resolution, here the fixture's folder
+    assert jbody(call(w, "library", idle_ctx(w, library=str(w.base / "library")))) == plain
 
 
-def test_a_data_folder_without_a_library_shows_no_passed_output_and_the_catalog_still_answers(w, tmp_path, monkeypatch):
+def test_a_data_folder_without_a_library_shows_no_specialised_template_and_the_views_still_answer(w, tmp_path, monkeypatch):
     monkeypatch.delenv("J2_LIBRARY_DIR")
     ctx = idle_ctx(w, library=str(tmp_path / "no-library-here"))
-    assert jbody(call(w, "catalog", ctx))["library_artifacts"] == []      # D785 (F1): the template views that also answered here went
+    groups = jbody(call(w, "library", ctx))["groups"]
+    assert not [t for sections in groups.values() for slot in sections.values() for t in slot["templates"] if t.get("kind") != "generic"]
+    assert jbody(call(w, "catalog", ctx))["runs"] == []
+    assert call(w, "library_item", ctx, artifact="prd", section="goals", slug="nothing", version="v1").code == 404
+    assert jbody(call(w, "run_templates", ctx)) == {"decisions": []}
 
 
 # ---- J2 sync 6: the run template views and the team's runs folder (D183, D184) -------------------------------------------------
@@ -1612,7 +1720,7 @@ def seen_env(monkeypatch, w, *names):
 def test_the_library_views_also_point_j2s_runs_folder_at_the_asking_teams_runs_and_put_it_back(w, tmp_path, monkeypatch):
     lib, runs = tmp_path / "data-library", tmp_path / "team-a" / "runs"
     seen, spy = seen_env(monkeypatch, w, "J2_LIBRARY_DIR", "J2_RUNS_DIR")
-    monkeypatch.setattr(w.views.run_shelf, "shelf_artifacts", spy("catalog", {"artifacts": []}))
+    monkeypatch.setattr(w.views.j2_template_lib, "catalog_view", spy("catalog", {"artifacts": []}))
     monkeypatch.setenv("J2_RUNS_DIR", "elsewhere")
     ctx = w.views.RunCtx("idle", None, None, str(runs), None, w.memory, snap={}, library=str(lib))
     assert jbody(call(w, "catalog", ctx)) == {"artifacts": [], "library_artifacts": []}      # D472: the shared library's outputs too
@@ -1628,26 +1736,63 @@ def test_the_library_views_also_point_j2s_runs_folder_at_the_asking_teams_runs_a
 
 def test_two_teams_asking_in_turn_each_see_their_own_runs_and_neither_leaks_into_the_other(w, tmp_path, monkeypatch):
     seen, spy = seen_env(monkeypatch, w, "J2_RUNS_DIR")
-    monkeypatch.setattr(w.views.run_shelf, "shelf_artifacts", spy("catalog", {"artifacts": []}))
+    monkeypatch.setattr(w.views.j2_template_lib, "catalog_view", spy("catalog", {}))
     for team in ("a", "b", "a"):
         call(w, "catalog", w.views.RunCtx("idle", None, None, str(tmp_path / team / "runs"), None, w.memory, snap={}, library=str(tmp_path / "lib")))
     assert [e["J2_RUNS_DIR"] for _, e in seen] == [str(tmp_path / t / "runs") for t in "aba"]
 
 
-# D785: test_run_template_answers_the_view_read_only_and_never_enabled retired: the template library's read side went (D785, F1): no /api/library, /api/library/<...>, /api/run-template or /api/run-templates
+def test_run_template_answers_the_view_read_only_and_never_enabled(w, tmp_path, monkeypatch):
+    """D785: no run starts from a run template, so `enabled` is False whatever the environment holds."""
+    seen, spy = seen_env(monkeypatch, w, "J2_LIBRARY_DIR")
+    row = {"schema": "run-template/1", "id": "thread-boutique-website", "workflows": []}
+    monkeypatch.setattr(w.views.j2_template_lib, "run_template_view", spy("view", dict(row)), raising=False)
+    ctx = w.views.RunCtx("idle", None, None, str(w.runs_dir), None, w.memory, snap={}, library=str(tmp_path / "lib"))
+    for env in ({}, {"J2_RUN_TEMPLATES": "1", "J2_AUTO_REUSE": "1"}):
+        for key in ("J2_RUN_TEMPLATES", "J2_AUTO_REUSE"):
+            monkeypatch.delenv(key, raising=False)
+        for key, value in env.items():
+            monkeypatch.setenv(key, value)
+        assert jbody(call(w, "run_template", ctx, id="thread-boutique-website")) == {**row, "enabled": False}, env
+    assert seen[0] == ("view", {"J2_LIBRARY_DIR": str(tmp_path / "lib")}), "read under the library of the data folder"
+    assert not hasattr(w.views.RunCtx("idle", None, None, "", None, w.memory), "run_templates_on")
 
 
-# D785: test_run_template_refuses_an_id_that_is_not_lowercase_letters_digits_and_hyphens_without_asking_j2 retired: the template library's read side went (D785, F1): no /api/library, /api/library/<...>, /api/run-template or /api/run-templates
+@pytest.mark.parametrize("tid", ["", "Thread", "a b", "a/b", "../x", "a_b", "a.b", "é", "x" * 90 + "!"])
+def test_run_template_refuses_an_id_that_is_not_lowercase_letters_digits_and_hyphens_without_asking_j2(w, monkeypatch, tid):
+    monkeypatch.setattr(w.views.j2_template_lib, "run_template_view", lambda t: pytest.fail("J2 was asked for " + t), raising=False)
+    r = call(w, "run_template", idle_ctx(w), id=tid)
+    assert (r.code, json.loads(r.body)) == (404, {"error": "no such run template"})
+    assert call(w, "run_template", idle_ctx(w)).code == 404, "no id at all"
 
 
-# D785: test_run_template_of_an_unknown_id_is_404_and_a_non_string_id_is_too retired: the template library's read side went (D785, F1): no /api/library, /api/library/<...>, /api/run-template or /api/run-templates
+def test_run_template_of_an_unknown_id_is_404_and_a_non_string_id_is_too(w, monkeypatch):
+    monkeypatch.setattr(w.views.j2_template_lib, "run_template_view", lambda t: None, raising=False)
+    for tid in ("nothing-here", ["a"], 5):
+        r = call(w, "run_template", idle_ctx(w), id=tid)
+        assert (r.code, json.loads(r.body)) == (404, {"error": "no such run template"}), tid
 
 
-# D785: test_run_templates_adds_the_run_template_and_the_reuse_rows_only_for_a_run_that_has_one retired: the template library's read side went (D785, F1): no /api/library, /api/library/<...>, /api/run-template or /api/run-templates
+def test_run_templates_adds_the_run_template_and_the_reuse_rows_only_for_a_run_that_has_one(w, monkeypatch):
+    lib = w.views.j2_template_lib
+    rows = [{"template": "t", "version": 1, "source": "from library"}]
+    monkeypatch.setattr(lib, "run_templates", lambda d: list(rows))
+    monkeypatch.setattr(lib, "run_template_use", lambda d: None, raising=False)
+    monkeypatch.setattr(lib, "reuse_rows", lambda decs, run_dir=None: pytest.fail("rows are widened only for a run template"), raising=False)
+    ctx = live_ctx(w, w.site)
+    assert jbody(call(w, "run_templates", ctx)) == {"decisions": rows}, "no run template: J2's answer as before"
+    use = {"id": "thread-boutique-website", "name": "Thread", "selected": 5, "of": 5}
+    monkeypatch.setattr(lib, "run_template_use", lambda d: dict(use), raising=False)
+    monkeypatch.setattr(lib, "reuse_rows", lambda decs, run_dir=None: [{**d, "group": "website", "kind_shown": "reused"} for d in decs], raising=False)
+    assert jbody(call(w, "run_templates", ctx)) == {"decisions": [{**rows[0], "group": "website", "kind_shown": "reused"}], "run_template": use}
+    monkeypatch.setattr(lib, "run_templates", lambda d: [])
+    monkeypatch.setattr(lib, "run_template_use", lambda d: pytest.fail("a run without decisions has no use"), raising=False)
+    assert jbody(call(w, "run_templates", ctx)) == {"decisions": []}
+    assert jbody(call(w, "run_templates", idle_ctx(w))) == {"decisions": []}
 
 
-def test_the_stdlib_adapter_routes_no_run_template_and_its_say_reads_no_template(w, monkeypatch):
-    assert w.j2_server.route("/api/run-template") is None      # D785 (F1): the route went
+def test_the_stdlib_adapter_routes_run_template_and_its_say_reads_no_template(w, monkeypatch):
+    assert w.j2_server.route("/api/run-template") == ("run_template", {})
     said = []
     fresh = w.j2.J2Run(run_dir=w.base / "runs" / "j2-unused")
     monkeypatch.setattr(fresh, "user_says", lambda text: said.append(("say", text)) or True)
@@ -1660,9 +1805,9 @@ def test_the_stdlib_adapter_routes_no_run_template_and_its_say_reads_no_template
 
 def test_the_artifacts_shelf_of_a_team_lists_its_own_finished_runs_and_no_other_teams(w, tmp_path, monkeypatch):
     """D184: two teams over one global library. Team A holds the two finished runs of the fixture, team B none; each sees only its own, and the
-    library's passed outputs are the same for both (D785, F1: the templates and run templates went)."""
+    templates, the run templates and the `runs` rows of the index are the same for both."""
     lib = tmp_path / "data-library"
-    lib.mkdir()
+    shutil.copytree(REPO / "tests" / "engine" / "fixtures" / "library_d785", lib)
     monkeypatch.delenv("J2_LIBRARY_DIR")
     monkeypatch.delenv("J2_RUNS_DIR")
     team_b_runs = tmp_path / "team-b" / "runs"
@@ -1672,13 +1817,23 @@ def test_the_artifacts_shelf_of_a_team_lists_its_own_finished_runs_and_no_other_
     mine = {x["id"] for x in a["artifacts"]}
     assert len(mine) == 2, "team A's two finished runs are on its shelf"
     assert b["artifacts"] == [], "team B has no finished run: its shelf is empty, not team A's"
-    assert a["library_artifacts"] == b["library_artifacts"], "the library is one"
+    assert {k: a[k] for k in ("groups", "run_templates", "runs")} == {k: b[k] for k in ("groups", "run_templates", "runs")}, "the library is one"
+    assert [t["type"] for t in a["shelf"]["types"]] == [t["type"] for t in b["shelf"]["types"]] and a["shelf"]["schema"] == b["shelf"]["schema"]
 
     assert "J2_RUNS_DIR" not in os.environ and "J2_LIBRARY_DIR" not in os.environ, "both put back"
     assert ask(w.runs_dir)["artifacts"] == a["artifacts"], "asking again, after the other team, gives the first answer"
 
 
-# D785: test_the_run_template_view_reads_a_saved_run_template_through_the_real_j2 retired: the template library's read side went (D785, F1): no /api/library, /api/library/<...>, /api/run-template or /api/run-templates
+def test_the_run_template_view_reads_a_saved_run_template_through_the_real_j2(w, tmp_path, monkeypatch):
+    lib = tmp_path / "data-library"
+    shutil.copytree(REPO / "tests" / "engine" / "fixtures" / "library_d785", lib)      # D785: a cut of the seed library, which went
+    monkeypatch.delenv("J2_LIBRARY_DIR")
+    assert sorted(p.name for p in (lib / "run-templates").iterdir()) == ["thread-boutique-website"]
+    ctx = w.views.RunCtx("idle", None, None, str(w.runs_dir), None, w.memory, snap={}, library=str(lib))
+    got = jbody(call(w, "run_template", ctx, id="thread-boutique-website"))
+    assert got["enabled"] is False and got["id"] == "thread-boutique-website" and len(got["workflows"]) == 5 and all("ref" in x for x in got["workflows"])
+    assert got["stage_labels"] and isinstance(got["used_by"], list)
+    assert call(w, "run_template", ctx, id="no-such-template").code == 404
 
 
 def test_the_asking_cap_of_a_question_is_the_note_cap_of_the_orchestrator(w):
@@ -1691,7 +1846,7 @@ def test_the_stdlib_adapter_serves_the_new_routes(w, monkeypatch):
     monkeypatch.setattr(w.j2_server, "RUN", w.site)
     srv = w.server
     assert srv.json("/api/plan-map") == {"found": False} and srv.json("/api/activity?who=adaptation")["found"] is True
-    assert set(srv.json("/api/catalog")) == {"artifacts", "library_artifacts"}      # D785 (F1)
+    assert srv.json("/api/catalog")["schema"] == w.views.j2_template_lib.SCHEMA
     assert [g["id"] for g in srv.json("/api/artifacts/groups")["groups"]] == ["plan", "guides", "documents", "records"]
     sec = srv.json("/api/state")["studio"]["parts"][0]["sec"]
     assert srv.json(f"/api/record?sec={sec}")["sec"] == sec and srv.ask("GET", "/api/record?sec=nothing")[0] == 404

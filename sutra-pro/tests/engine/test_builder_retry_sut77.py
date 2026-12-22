@@ -49,6 +49,25 @@ def test_d632_blocked_with_attempts_left_is_a_failed_attempt_and_gets_the_failin
     assert "notes/W-1.md" in again.split("ATTEMPT 2 OF", 1)[1], "the failing check's output is fed back"
 
 
+# mutation: drop P260's _env_install from the blocked branch -> red
+def test_d769_a_blocked_builders_packages_are_installed_before_its_checks(j2ft, tmp_path, monkeypatch):
+    """Beta run j2-20261220-132515-35b4: "No shell ... is available", three times; `requests` was never installed, so its test failed on every attempt."""
+    order = []
+    monkeypatch.setattr(j2ft.J2Run, "_env_install", lambda self, w, cwd: order.append("install") or "")
+    checks = j2ft.J2Run._run_checks
+    monkeypatch.setattr(j2ft.J2Run, "_run_checks", lambda self, *a, **kw: order.append("checks") or checks(self, *a, **kw))
+    _, w, _ = _build(j2ft, tmp_path, monkeypatch, [{"blocked": True, "blocked_reason": BLOCKED}, {"blocked": False, "blocked_reason": None, "write": True}])
+    assert order == ["install", "checks"] * 2 and w["status"] == "done", order
+
+
+def test_d769_a_failed_install_goes_back_to_a_blocked_builder_without_running_its_checks(j2ft, tmp_path, monkeypatch):
+    said = iter(["- installing the packages in requirements.txt failed: no such version", ""])
+    monkeypatch.setattr(j2ft.J2Run, "_env_install", lambda self, w, cwd: next(said))
+    _, w, prompts = _build(j2ft, tmp_path, monkeypatch, [{"blocked": True, "blocked_reason": BLOCKED}, {"blocked": False, "blocked_reason": None, "write": True}])
+    again = prompts[1].split("ATTEMPT 2 OF", 1)[1]
+    assert "no such version" in again and "you answered blocked" in again and w["status"] == "done"
+
+
 def test_d632_builders_get_the_computers_pythons_and_the_machine_path_rule(j2ft, tmp_path, monkeypatch):
     _, _, prompts = _build(j2ft, tmp_path, monkeypatch, [{"blocked": False, "blocked_reason": None, "write": True}])
     assert f"THIS COMPUTER (found by code): Python interpreters: {FAKE_PY} (Python 3.12.4)." in prompts[0]

@@ -12,7 +12,7 @@
    Reads: GET /api/chats/cs_org and its messages, /api/chart, /api/chart/changes, /api/graph?level=chart, /api/departments, /api/needs-you, /api/health,
    /api/engine/settings, /api/heads-up, /api/find (the rail's search, team_find.js; the Org chart pane also reads /api/chart/notes). Writes (each with X-Sutra-Token, through SutraCtx.api): POST /api/chats/cs_org/messages and .../retry, POST /api/chats/{department
    session}/messages (an answer to a team's question, never to cs_org), the connector Test and Sign in calls, PUT /api/engine/settings, POST
-   /api/tasks/{id}/retry (Try again, from the Heads up lane or a done card).
+   /api/tasks/{id}/retry (Try again, from the Heads up lane or a done card), /api/tasks/{id}/continue (Continue where we left off, a done card, D788).
 
    Gap package attention: the strip shows how long each ask has waited and a Heads up lane (HeadsUpView); the badge, the strip's count and the tab
    title count the asks plus the problems not marked "Got it"; ChatAttention sends one desktop notice per new one while the window is not in front.
@@ -812,8 +812,8 @@
       if (box) answerNeeds(card, box.value);
     } else if (act === "retry") {
       retryTurn();
-    } else if (act === "retry-task") {
-      retryTask(b.dataset.task, b);
+    } else if (act === "retry-task" || act === "continue-task") {
+      retryTask(b.dataset.task, b, act === "continue-task");
     } else if (act === "start-from") {
       startFrom(b);
     } else if (act === "retry-direct") {
@@ -1102,7 +1102,7 @@
     else if (act === "fd-approve" || act === "fd-decline") decideFront(b.dataset.msg, b.dataset.text || (act === "fd-approve" ? "Yes" : "No"));
     else if (act === "fd-name") nameAdd(b.dataset.change, b.dataset.ref, b.dataset.name);
     else if (act === "fd-choose") { const id = Number(b.dataset.msg); if (Number.isInteger(id)) { S.answers[id] = b.dataset.text || ""; send(b.dataset.text || b.dataset.option, {message_id: id, option: b.dataset.option || b.dataset.text}).then(renderFrontLatest); } }
-    else if (act === "fd-retry" || act === "retry-task") retryTask(b.dataset.task, b);
+    else if (act === "fd-retry" || act === "retry-task" || act === "continue-task") retryTask(b.dataset.task, b, act === "continue-task");
     else if (act === "fd-seen" || act === "headsup-seen") {
       S.seen[text(b.dataset.task)] = true;
       if (HV()) protect("seen", () => HV().saveSeen(storage(), S.seen, S.heads));
@@ -1219,11 +1219,12 @@
   }
 
   // Try again: the existing POST /api/tasks/{id}/retry (a new task with the same words, parent_task_id = this one), then the lane again.
-  async function retryTask(taskId, button) {
+  // `keep` (D788): Continue where we left off, POST .../continue (D699), the run goes on with its work; otherwise Try again, fresh.
+  async function retryTask(taskId, button, keep = false) {
     if (!/^tsk_[0-9a-f]{12}$/.test(text(taskId))) return false;
     if (button) button.disabled = true;
     try {
-      await api.post("/api/tasks/" + enc(taskId) + "/retry");
+      await api.post("/api/tasks/" + enc(taskId) + (keep ? "/continue" : "/retry"));
       clearBanner();
     } catch (e) {
       showBanner(errorWords(e));

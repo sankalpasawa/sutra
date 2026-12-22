@@ -6,7 +6,7 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 from orchestrator.test_projects_adopt import BASE, make_app
-from orchestrator.vault_rig import NOW, add_task, make_library_version, make_run, make_transcript, make_workflow_skill, routes_under, seed_org, set_owner_notes
+from orchestrator.vault_rig import NOW, add_task, make_library_version, make_run, make_transcript, routes_under, seed_org, set_owner_notes
 
 RUN = "j2-20261201-100000-1"
 RUN2 = "j2-20261202-100000-2"
@@ -258,19 +258,19 @@ def test_a_transcript_is_a_note_off_its_run_and_only_this_runs_transcripts_are_s
     assert "sess-9" not in get(client, "tree").text and "Mine." not in get(client, "search?q=Mine").text
 
 
-def test_skills_and_the_owners_notes_are_notes_too_and_a_saved_template_is_not(vault):
-    # D785: was test_templates_skills_and_the_owners_notes_are_notes_too; the template library went, its read side too: a version saved on disk is not shown
+def test_templates_skills_and_the_owners_notes_are_notes_too(vault):
     client, services, _ = vault
-    make_library_version(services.settings.data_dir, "website", "pages", "zebra-pages", 1, name="Zebra pages", section="Pages")
-    skill = make_workflow_skill(services.settings.data_dir, "paged-services")
+    make_library_version(services.settings.data_dir, "website", "pages", "checkout-pages", 1, name="Checkout pages", section="Pages")
     set_owner_notes(services.db, [{"id": 1, "group": "about-you", "text": "I run a small shop."}])
     tree = body(get(client, "tree"))
-    assert tree["library"] == {"skills": [tree["library"]["skills"][0]]} and tree["library"]["skills"][0]["path"] == skill and tree["library"]["skills"][0]["origin"] == "agent"
-    for gone in ("library/website/pages/zebra-pages/v1.md", "library/website/generic.md"):
-        assert get(client, f"doc?path={gone}").status_code == 404, gone
-    assert "Zebra" not in get(client, "tree").text and body(get(client, "search?q=Zebra"))["documents"] == []
+    mine = [r for r in tree["library"]["templates"] if r["path"] == "library/website/pages/checkout-pages/v1.md"]
+    assert len(mine) == 1 and mine[0]["template_kind"] == "specialised" and mine[0]["artifact"] == "website" and mine[0]["section"] == "Pages", "(the app's own seed library is listed beside it)"
+    assert mine[0].get("type_label") is None, "D780: no list of types labels a template's artifact; a run's own row labels its documents"
+    assert not any(r["template_kind"] == "generic" for r in tree["library"]["templates"]) and {r["origin"] for r in tree["library"]["templates"]} == {"agent"}, "the built-ins are not listed"
+    generic = body(get(client, "doc?path=library/website/generic.md"))      # the engine ships a generic template for `website` and `design` only (D591 deleted the PRD, HLD and LLD ones)
+    assert generic["frontmatter"]["template_kind"] == "generic" and "type_label" not in generic["frontmatter"], "and still open by path (D780: no label)"
     assert [r["path"] for r in tree["notes"]] == ["notes/about-you.md"]
     assert "I run a small shop." in body(get(client, "doc?path=notes/about-you.md"))["content"]
-    assert "paging" in body(get(client, f"doc?path={skill}"))["content"]
+    assert "# Checkout pages" in body(get(client, "doc?path=library/website/pages/checkout-pages/v1.md"))["content"]
     assert "never enforces" in body(get(client, "doc?path=library/skills/money-movement.md"))["content"]
     assert body(get(client, "search?q=small shop"))["documents"][0]["path"] == "notes/about-you.md"

@@ -258,7 +258,7 @@ describe('Vault tree: states', () => {
   })
 
   it('an empty vault says nothing has been filed, and lists no sample rows', async () => {
-    h = routeFetch({ [TREE_URL]: { departments: [], unfiled: [], library: { skills: [] }, notes: [], transcripts: [], doc_rows: 0, truncated: false } })
+    h = routeFetch({ [TREE_URL]: { departments: [], unfiled: [], library: { templates: [], skills: [] }, notes: [], transcripts: [], doc_rows: 0, truncated: false } })
     mount('/vault')
     expect(await screen.findByText('Nothing has been filed in the vault yet.')).toBeInTheDocument()
     expect(items()).toHaveLength(0)

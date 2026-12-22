@@ -12,6 +12,11 @@
       "agent"
     ]
   },
+  "artifact_data": {
+    "1": [
+      "artifact_data"
+    ]
+  },
   "artifact_reuse": {
     "1": [
       "artifact_reuse"
@@ -208,9 +213,40 @@
       "run_summary"
     ]
   },
+  "run_template.bundle": {
+    "1": [
+      "run_template.bundle"
+    ]
+  },
   "story": {
     "1": [
       "story"
+    ]
+  },
+  "template": {
+    "1": [
+      "generic",
+      "specialised"
+    ]
+  },
+  "template.decision": {
+    "1": [
+      "template.decision"
+    ]
+  },
+  "template.file": {
+    "1": [
+      "template.file"
+    ]
+  },
+  "template.meta": {
+    "1": [
+      "template.meta"
+    ]
+  },
+  "template.run": {
+    "1": [
+      "template.run"
     ]
   },
   "workflow": {

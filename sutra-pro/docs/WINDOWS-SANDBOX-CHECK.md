@@ -56,6 +56,8 @@ it saw. Three launches: the first with the home-folder deny (the sandbox account
 | `launch_with_home_denied_again.exit`, `launch_with_home_denied_again.program.argv`, `launch_with_home_denied_again.program.user`, `launch_with_home_denied_again.program.read_canary` | 0, the same argv, `srt-sandbox`, refused: the second launch is fenced like the first |
 | `launch_without_home_deny.exit`, `launch_without_home_deny.program.argv`, `launch_without_home_deny.program.user` | 0, the same argv, `srt-sandbox`; a launch that did not work names its exit status, whether srt refused it and the end of its stderr in the `.exit` line, and one `.program` line stands for the fields of a program that printed no report |
 | `launch_with_home_denied.seconds`, `launch_with_home_denied_again.seconds`, `launch_without_home_deny.seconds` | a number below 150 (the launch did not hang) |
+| `engine.test`, `engine.real_run` | passed, and exit 0: a built test and a real run started by the engine's own functions, with the Python the engine picks itself (D767; every launch above uses the Python that runs the check, which is why they passed on a PC where no run's test could start) |
+| `engine.files_read_back`, `engine.left_behind` | both files the real run wrote, one of them in a folder the program made private, read by the caller; nothing left in the run's folder |
 | `caller.is_admin` | false when the check is run with `--expect-unelevated` (4c and 5a) |
 
 What the runners measured, for the record (a nearly empty profile): the first launch after the setup takes 25 to 48 seconds (the account's first logon makes its
@@ -83,7 +85,7 @@ profile folder); later launches with the home deny 5 to 19, without it 3 to 4. T
 | a working folder on a mapped network drive; SMB and WSL traffic; DNS | not exercised. srt-win exits 16 for a mapped drive and the app says "the run folder is on a mapped network drive, which the sandbox cannot start in" as a refusal to start, never a failed test |
 | a program that runs past its time limit | not exercised: the check's launches end by themselves |
 | a PC that several Windows users share | the sandbox account and the profile grant are one per machine; not exercised |
-| builder commands (Bash, Write, Edit) | not fenced on Windows by design (the Claude CLI has no sandbox there); the app says "Builder commands on this PC are not fenced." |
+| builder commands | run in this sandbox since D768 (`run_command`); tests/connectors/test_builder_commands_d768.py starts real ones on a Windows PC whose sandbox is ready. Without a ready sandbox builders run none |
 
 ## When the setup cannot finish: the way forward (0.16.1, D574)
 

@@ -4,7 +4,7 @@ links, each with the words around the reference as a plain-text quote centred on
 import time
 
 import pytest
-from orchestrator.vault_rig import NOW, add_task, make_run, seed_org, set_team_pack
+from orchestrator.vault_rig import NOW, add_task, make_library_version, make_run, seed_org, set_team_pack
 
 from sutra_app.orchestrator.vault import links as L
 from sutra_app.orchestrator.vault import sources
@@ -131,12 +131,13 @@ def test_outgoing_links_are_the_wikilinks_and_the_typed_relations_with_unresolve
 def test_a_link_to_a_run_a_builder_or_a_transcript_is_typed_and_a_note_that_vanished_has_no_edge(world):
     db, settings = world
     set_team_pack(db, "web", "product-build")
+    make_library_version(settings.data_dir, "prd", "problem", "x", 1, name="X template", section="Problem")
     rows = [{"file": "prd.md", "type": "prd", "kind": "type", "workflows": ["W-4"], "workflow": "W-4"}, {"file": "ghost.md", "type": "hld", "kind": "type"}]
     make_run(settings.data_dir, "web", RUN, {"prd.md": "# Product requirements\n"}, artifacts=rows, templates=[{"artifact": "prd", "section": "Problem", "kind": "specialised", "template": "X template", "version": 1}])
     index = VaultService(db, settings.data_dir, cache_ttl=0.0).index()
     got = {(e.relation, e.target, e.target_type) for e in index.out_of(f"{WEB}/prd.md")}
     assert ("produced_by", f"run:web/{RUN}", "run") in got and ("made_by", f"agent:web/{RUN}/W-4", "agent") in got
-    assert ("followed", "library/skills/product-build.md", "note") in got and not [e for e in got if e[0] == "extends"], "D785: a template the run followed is no relation"
+    assert ("extends", "library/prd/problem/x/v1.md", "note") in got and ("followed", "library/skills/product-build.md", "note") in got
     assert index.out_of(f"{WEB}/ghost.md") == [], "a struck row has no links of its own"
     followers = {e.source for e in index.into("library/skills/product-build.md")}
     assert f"{WEB}/prd.md" in followers and followers == {n.id for n in index.corpus.notes.values() if n.run == RUN and not n.missing}, "every document of the team that follows the pack"

@@ -4,7 +4,7 @@ Nothing here is stored. Every note is a view of a file or a record that already 
 request from the notes' own words and from relations the data already holds. The package is a port of the old Workspace backend
 (`marketplace/plugin/sutra-ui/workspace_api.py`: tree, doc, search, resolve, filing) plus the one new thing it never had: links, backlinks and a graph.
 
-    sources    the corpus: departments, runs and their `.md` documents (SQLite + the run folders), the skills (practice packs and workflow skills), the owner's
+    sources    the corpus: departments, runs and their `.md` documents (SQLite + the run folders), the template library, the practice packs, the owner's
                notes and the Claude transcripts that belong to a run; the typed relations the data already holds
     links      `[[wikilink]]` parsing and resolving, and the link index with its backlinks
     tree       the department > run > document tree, bounded

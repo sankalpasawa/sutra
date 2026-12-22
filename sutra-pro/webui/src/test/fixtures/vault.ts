@@ -40,7 +40,8 @@ export const TREE = {
   ],
   unfiled: [{ ...row('departments/web/loose.md', 'A loose file'), department: 'web' }],
   library: {
-    skills: [row('library/skills/payments.md', 'Payments skill', { kind: 'skill' })],
+    templates: [row('library/prd/generic.md', 'PRD generic template', { kind: 'template' })],
+    skills: [],
   },
   notes: [row('notes/mine.md', 'My own note', { kind: 'note' })],
   transcripts: [{ run: 'r1', dept: 'web', title: 'Build it', count: 1, docs: [row('transcripts/web/r1/chat.md', 'Chat log', { kind: 'transcript' })] }],
@@ -56,7 +57,7 @@ export function bigTree(n: number): typeof TREE {
     ...TREE,
     departments: [{ ref: 'web', name: 'Web', count: n, runs: [{ id: 'r1', title: 'Build it', status: 'done', task_id: 't1', mtime: 1, count: n, docs }] }],
     unfiled: [],
-    library: { skills: [] },
+    library: { templates: [], skills: [] },
     notes: [],
     transcripts: [],
     doc_rows: n,

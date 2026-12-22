@@ -72,7 +72,8 @@ def test_a_run_that_declares_website_builds_its_folder_like_any_other_name(j2one
     assert not j2one.j2_types.pre_d780(run.dir) and not hasattr(j2one, "is_page") and not hasattr(j2one, "page_audit")      # D785: no page reader is left
     assert run.audits and all(a.get("form") == "folder" for a in run.audits)
     assert j2one.j2_types.sections("website") == () and j2one.j2_types.id_prefixes("website") == {}
-    assert not hasattr(j2one.j2_types, "preset_sections") and j2one.j2_types.preset("website") == (), "D785 (F1): the template library and its website preset went"
+    assert j2one.j2_types.template("website") == () and j2one.j2_types.template_artifact("website", goal=True)[0] == j2one.j2_types.GOAL, \
+        "the template library's website preset is library data: a run named website takes the goal generic like any other name"
     assert run.outcome and run.outcome.startswith("Done"), run.outcome
     j2one.j2_types.forget("website")      # the same run read in another process: still its folder, not a page
     assert j2one.j2_types.info("website")["file"] == "website/*"

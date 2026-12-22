@@ -10,7 +10,7 @@ Two readers, one format:
 A URL lives in exactly one file. To add a read: add its URL and body here, then add the URL to the route's list in the gate.
 
 The data holds the shapes that failed in the field, on purpose: a Vault note whose `filing` is objects, five chat cards with `text: ""`, a 1,621-character
-needs-you question, a table-bearing note, a team whose purpose is 300 characters.
+needs-you question, a table-bearing note, 120 templates (24 to a page), a team whose purpose is 300 characters.
 
 What the audit's INTERACTIONS need (`scripts/layout/config.mjs` `interactions`, FIX2-AUDIT): a page that hides something (an open menu, a Session view, a document
 tab) is opened by read-only steps and measured open, so each state it reaches has its reads recorded here.
@@ -23,5 +23,5 @@ tab) is opened by read-only steps and measured open, so each state it reaches ha
   of `plan.json` names it after `bean-there`, so the project page's Page tab (`/project/prj_0a1b2c3d4e5f?tab=page`) has two teams to choose between.
 - A Claude session (`/api/chats/<sid>/transcript?limit=100`) is the golden page of `src/__tests__/fixtures/session/page-claude.json` with its session id changed,
   with one long tool command and one long reply, so the Session view is measured with a chat that used tools.
-- The sidebar's sections hold an ARCHIVED section, the Vault's Library holds 60 skills (a group of more than 50 rows has a pager) and one run holds notes of two
+- The sidebar's sections hold an ARCHIVED section, the Vault's Library holds 60 templates (a group of more than 50 rows has a pager) and one run holds notes of two
   agents (an agent group), and the Library holds three skills (one with 14 rules), a catalog, a team's rules and the packs.

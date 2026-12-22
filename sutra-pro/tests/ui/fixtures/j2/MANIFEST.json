@@ -145,8 +145,8 @@
       "sha256": "b429ba025aeeb8963f98b408bbcea1ac1ddfc3b44b3a9cb085449c869ad6e208"
     },
     "catalog.json": {
-      "bytes": 423,
-      "sha256": "2359e9797de0e5191aeac5dd07b2d64d2397465daac44ebfa8121ebb23c536d5"
+      "bytes": 314740,
+      "sha256": "2fb93f7bf47be4bac710d23d6a4df1a41f2c471b92acbe37ae66124f284383c4"
     },
     "changes.json": {
       "bytes": 15,

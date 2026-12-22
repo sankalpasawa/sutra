@@ -9,6 +9,7 @@ import { settingsRoutes } from '../test/fixtures/settingsRoutes'
 import { closeSettings, openSettings } from '../test/openSettings'
 import {
   BUILDER_NOTE,
+  BUILDER_NOTE_NOT_READY,
   RUNNING,
   SANDBOX_MAC,
   SANDBOX_WIN_BROKEN,
@@ -23,7 +24,7 @@ import type { SandboxWire } from '../test/fixtures/sandbox'
 const GET = 'GET /api/engine/sandbox'
 const GET_FRESH = 'GET /api/engine/sandbox?fresh=1'
 const POST_SETUP = 'POST /api/engine/sandbox/setup'
-const EXPLAIN = 'The sandbox covers real runs, test reruns and package installs. The commands builders run themselves (Bash, Write, Edit) are not fenced on Windows.'
+const EXPLAIN = 'The sandbox covers real runs, test reruns, package installs and the commands builders run. The files builders write go only into their own folder.'
 const WITHOUT = 'On a PC that uses made-up data only, you can run real work without the sandbox.'
 const REFUSAL =
   "W-1's real run did not pass: this PC has no sandbox ready (it needs one-time setup), so the real run was not started. Open Settings > Engine and press Set up the sandbox, or turn on Run without the sandbox there for a PC that uses made-up data"
@@ -57,7 +58,7 @@ describe('the card says what is true now', () => {
     await card({ [GET]: j(SANDBOX_MAC) })
     expect(await screen.findByText(SANDBOX_MAC.reason)).toBeInTheDocument()
     expect(buttons()).toEqual([])
-    expect(screen.queryByText(new RegExp(BUILDER_NOTE))).toBeNull()
+    expect(screen.queryByText(/^Builders run/)).toBeNull()
     expect(calls()).toEqual([GET])
   })
 
@@ -72,7 +73,8 @@ describe('the card says what is true now', () => {
   ])('Windows, %s: its sentence, the builder line, the buttons it may have', async (_name, body, want, withoutLine) => {
     await card({ [GET]: j(body) })
     expect(await screen.findByText(body.reason)).toBeInTheDocument()
-    expect(screen.getByText(`${BUILDER_NOTE} ${EXPLAIN}`)).toBeInTheDocument()      // said plainly next to the status, on every Windows state
+    expect(screen.getByText(`${body.builder_note} ${EXPLAIN}`)).toBeInTheDocument()      // said plainly next to the status, on every Windows state
+    expect(body.builder_note).toBe(body.state === 'ready' ? BUILDER_NOTE : BUILDER_NOTE_NOT_READY)
     expect(buttons()).toEqual(want)
     expect(!!screen.queryByText(WITHOUT)).toBe(withoutLine)
     expect(calls()).toEqual([GET])
@@ -148,7 +150,7 @@ describe('Settings > Engine', () => {
     expect(await within(group).findByRole('heading', { name: 'Sandbox' })).toBeInTheDocument()
     expect(await within(group).findByText('The sandbox needs one-time setup on this PC.')).toBeInTheDocument()
     expect(within(group).getByRole('button', { name: 'Set up the sandbox' })).toBeInTheDocument()      // after a No it is still here
-    expect(within(group).getByText(`${BUILDER_NOTE} ${EXPLAIN}`)).toBeInTheDocument()
+    expect(within(group).getByText(`${BUILDER_NOTE_NOT_READY} ${EXPLAIN}`)).toBeInTheDocument()
     const terms = Array.from(group.querySelectorAll('.sg-locked dt')).map((t) => t.textContent)
     expect(terms).not.toContain('Sandbox')
     expect(h.calls().filter((c) => c.url.startsWith('/api/engine/sandbox')).map((c) => `${c.method} ${c.url}`)).toEqual([GET.slice(4)].map((u) => `GET ${u}`))
@@ -174,7 +176,7 @@ describe('a refused real run in the project chat', () => {
     await chat(`Done with open items: ${REFUSAL}.`, { [GET]: j(SANDBOX_WIN_NEEDS_SETUP), [POST_SETUP]: j(withSetup(SANDBOX_WIN_NEEDS_SETUP, 'running', RUNNING)) })
     expect(screen.getByText(/this PC has no sandbox ready \(it needs one-time setup\)/)).toBeInTheDocument()
     expect(await screen.findByText('The sandbox needs one-time setup on this PC.')).toBeInTheDocument()
-    expect(screen.getByText(`${BUILDER_NOTE} ${EXPLAIN}`)).toBeInTheDocument()
+    expect(screen.getByText(`${BUILDER_NOTE_NOT_READY} ${EXPLAIN}`)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Set up the sandbox' }))
     expect(await screen.findByText(RUNNING)).toBeInTheDocument()
     expect(calls()).toEqual([GET, POST_SETUP])

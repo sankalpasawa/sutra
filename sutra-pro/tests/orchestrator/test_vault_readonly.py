@@ -9,7 +9,7 @@ import re
 from pathlib import Path
 
 import pytest
-from orchestrator.vault_rig import NOW, add_task, make_library_version, make_run, make_transcript, make_workflow_skill, seed_org, set_owner_notes, set_team_pack
+from orchestrator.vault_rig import NOW, add_task, make_library_version, make_run, make_transcript, seed_org, set_owner_notes, set_team_pack
 
 import sutra_app.orchestrator.api.vault as vault_api
 import sutra_app.orchestrator.vault as vault_pkg
@@ -102,15 +102,14 @@ def test_running_every_read_leaves_every_file_and_every_table_exactly_as_it_was(
                    artifacts=[{"file": "pages.md", "type": "website", "kind": "type", "workflows": ["W-1"]}, {"file": "copy.md", "type": "website", "kind": "type", "depends_on": []},
                               {"file": "gone.md", "kind": "type", "type": "documents"}],
                    templates=[{"artifact": "website", "section": "Contact", "kind": "generic", "template": "WEBSITE/1 · Contact", "version": 1}])
-    make_library_version(settings.data_dir, "website", "pages", "x", 1, name="X template", section="Pages")      # D785: an old saved template: never read, never shown
-    skill = make_workflow_skill(settings.data_dir, "paged-services")
+    make_library_version(settings.data_dir, "website", "pages", "x", 1, name="X template", section="Pages")
     projects = tmp_path / "projects"
     make_transcript(projects, os.path.realpath(run), "sess-1")
     before = snapshot(tmp_path, db)
     s = VaultService(db, settings.data_dir, projects_dir=projects, cache_ttl=0.0)
     base = "departments/web/runs/j2-20261201-100000-1"
     s.tree()
-    for path in (f"{base}/pages.md", f"{base}/copy.md", "library/skills/product-build.md", skill, "notes/work.md",
+    for path in (f"{base}/pages.md", f"{base}/copy.md", "library/skills/product-build.md", "library/website/pages/x/v1.md", "library/website/generic.md", "notes/work.md",
                  "transcripts/j2-20261201-100000-1/sess-1.md"):
         s.doc(path)
         s.filing(path)

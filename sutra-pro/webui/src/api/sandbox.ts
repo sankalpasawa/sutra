@@ -43,7 +43,7 @@ export interface SandboxInfo {
   setupPossible: boolean
   setup: SandboxSetup
   prompt: 'ask' | 'not_now'
-  /** "Builder commands on this PC are not fenced." on Windows; null elsewhere. */
+  /** Whether builders run commands in the sandbox now (D768), one sentence, on Windows; null elsewhere. */
   builderNote: string | null
   bypass: SandboxBypass
 }

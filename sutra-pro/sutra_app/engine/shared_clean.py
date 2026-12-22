@@ -1,6 +1,6 @@
 """The cleaning check of the central library (D501): what may leave this computer, and what may come in. Sutra's own module.
 
-One item (a program artifact; D785: the template and run-template kinds went with the template library) is one folder. `check(folder, kind)` reads every file
+One item (a section template, a run template or a program artifact) is one folder. `check(folder, kind)` reads every file
 of it and answers a list of findings; an empty list is the only pass. A share is refused on any finding, and a pulled item
 with a finding is not taken into the library (shared_library.py). Nothing here writes, and no finding quotes what it found:
 a finding names the file, the line and the rule, never the secret, the address or the path itself.
@@ -13,7 +13,8 @@ a finding names the file, the line and the rule, never the secret, the address o
     item-size       the item over MAX_ITEM_BYTES in all
     secret-file     a key, token or credentials file by its name (artifact_store.SECRET_NAMES)
     run-data        a run's own records by name: logs, chat, receipts, inboxes, events, a real run's output (RUN_DATA)
-    kind            a file a program artifact may not carry: only code and tests (PROGRAM_EXT)
+    kind            a file a program artifact may not carry: only code and tests (PROGRAM_EXT); for a template, a file that
+                    is not one of its own (TEMPLATE_FILES)
     executable      a file that may be run as a program by its mode
     not-text        a file that is not UTF-8 text
     secret          text with the shape of a credential (connectors/egress.py's shapes, the ones every outgoing prompt is
@@ -22,7 +23,7 @@ a finding names the file, the line and the rule, never the secret, the address o
     email           an email address, other than one at a made-up domain (EXAMPLE_DOMAINS)
     name            one of the names given in `names` (the people this computer knows: the caller passes them), as a whole word
 
-    check(folder, kind, names=(), redact=None) -> [{"file", "line", "rule", "words"}]      kind: "program"
+    check(folder, kind, names=(), redact=None) -> [{"file", "line", "rule", "words"}]      kind: "template" | "run-template" | "program"
     refusal(findings)                           -> plain words for a person, or "" when there are none
 
 A personal name the caller does not pass cannot be found by code; the pull request's review is the last check for that.
@@ -36,10 +37,10 @@ from sutra_app.connectors.egress import scan
 
 from .artifact_store import SECRET_NAMES
 
-__all__ = ["KINDS", "MAX_FILES", "MAX_FILE_BYTES", "MAX_ITEM_BYTES", "RUN_DATA", "PROGRAM_EXT", "EXAMPLE_DOMAINS", "ITEM_FILE",
+__all__ = ["KINDS", "MAX_FILES", "MAX_FILE_BYTES", "MAX_ITEM_BYTES", "RUN_DATA", "PROGRAM_EXT", "TEMPLATE_FILES", "EXAMPLE_DOMAINS", "ITEM_FILE",
            "files_of", "check", "refusal"]
 
-KINDS = ("program",)
+KINDS = ("template", "run-template", "program")
 ITEM_FILE = "item.json"                 # the item's own table of files (shared_library.py); always allowed, and checked like any text
 MAX_FILES = 200
 MAX_FILE_BYTES = 256 * 1024
@@ -50,6 +51,7 @@ RUN_DATA = ("*.log", "*.jsonl", "chat*", "receipts*", "inbox*", "events*", "trac
             "audits.json", "run_output", "run_output.*", "*.sqlite3", "*.db")
 PROGRAM_EXT = frozenset({".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".sh", ".rb", ".go", ".rs", ".java", ".kt", ".swift", ".c", ".h",
                          ".cpp", ".hpp", ".cs", ".php", ".lua", ".sql", ".css", ".html", ".md", ".txt", ".toml", ".cfg", ".ini"})
+TEMPLATE_FILES = {"template": frozenset({"spec.json"}), "run-template": frozenset({"template.json"})}
 EXAMPLE_DOMAINS = ("example.com", "example.org", "example.net")      # and every name under .example, .test and .invalid (RFC 2606)
 EXAMPLE_ENDINGS = (".example", ".test", ".invalid")
 
@@ -161,9 +163,14 @@ def check(folder, kind, names=(), redact=None):
         if _matches(rel, RUN_DATA):
             found.append(_finding(rel, "run-data"))
             continue
-        if rel != ITEM_FILE and not (rel.startswith("files/") and os.path.splitext(rel)[1].lower() in PROGRAM_EXT):
-            found.append(_finding(rel, "kind"))
-            continue
+        if rel != ITEM_FILE:
+            if kind == "program":
+                inside = rel.startswith("files/") and os.path.splitext(rel)[1].lower() in PROGRAM_EXT
+            else:
+                inside = rel in TEMPLATE_FILES[kind]
+            if not inside:
+                found.append(_finding(rel, "kind"))
+                continue
         if mode & 0o111:
             found.append(_finding(rel, "executable"))
             continue

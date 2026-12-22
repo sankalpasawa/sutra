@@ -51,18 +51,22 @@ def redact(text):
 
 def route(path):
     """(view name, extra query entries) of a GET path, or None. The parts of a path become query entries, as `views` expects."""
-    if path in ("/", "/index.html", "/library"):         # /library: the same page, showing the catalog (J2's own route; the app serves /d/{dept}/library)
+    if path in ("/", "/index.html", "/library"):         # /library: the same page, showing the template catalog (J2's own route; the app serves /d/{dept}/library)
         return "index", {}
     if path == "/vendor/d3.min.js":
         return "vendor", {}
     fixed = {"/api/state": "state", "/api/runs": "runs", "/api/call": "call", "/api/preview": "preview", "/api/docs": "docs",
-             "/api/map": "map", "/api/plan": "plan", "/api/plan-map": "plan_map",
-             "/api/catalog": "catalog", "/api/artifacts": "artifacts", "/api/agent": "agent",      # D785: the template library's routes went
+             "/api/map": "map", "/api/plan": "plan", "/api/plan-map": "plan_map", "/api/library": "library",
+             "/api/catalog": "catalog", "/api/run-template": "run_template", "/api/run-templates": "run_templates", "/api/artifacts": "artifacts", "/api/agent": "agent",
              "/api/activity": "activity", "/api/record": "record", "/api/code": "code", "/api/artifacts/tree": "artifacts_tree",
              "/api/artifacts/groups": "artifacts_groups", "/api/artifact": "artifact", "/api/story": "story", "/api/board": "board",
              "/api/audits": "audits", "/api/refs": "refs", "/api/runlist": "runlist", "/api/changes": "changes", "/api/timing": "timing", "/view": "view"}
     if path in fixed:
         return fixed[path], {}
+    if path.startswith("/api/library/"):      # /api/library/<artifact>/<section>/<slug>/v<N>
+        parts = path[len("/api/library/"):].split("/")
+        parts = parts if len(parts) == 4 else ["", "", "", ""]
+        return "library_item", dict(zip(("artifact", "section", "slug", "version"), parts))
     last = path.rsplit("/", 1)[-1]
     if path.startswith("/file/"):
         return "file", {"name": last}

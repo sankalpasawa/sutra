@@ -2,7 +2,7 @@
 
 Three groups, none of them needs a browser or the J2 source:
   1. the committed files (sutra_app/ui/pages/j2_ui.html, static/css/j2.css, static/vendor/*, the two harness copies, and the frozen
-     static/css/j2-shell.css that Home and the console keep): edit by edit (the 89 page edits) against a table written out here, and
+     static/css/j2-shell.css that Home and the console keep): edit by edit (the 105 page edits) against a table written out here, and
      the invariants the design lists;
   2. scripts/port_j2_ui.py on a miniature J2 built below: the same table holds for what the script produces, J2 drift stops the
      port, `--check`, `--commit`, J2 is never written, two ports give the same bytes;
@@ -37,10 +37,9 @@ _spec.loader.exec_module(port)
 SANDBOX = "allow-scripts allow-forms allow-popups"
 MODULES = ["avatars", "sutra_events", "graph_layout", "chart_marks", "graph_render", "graph_view", "orgchart_view", "fnode_view",
            "chat_view", "node_panel", "function_chat", "output_pick", "budget_chip", "chat_search", "attach_bar", "start_files", "project_context_view", "result_view", "dept_ext"]
-# The 31 exact data routes under /api/ of J2's server (sutra_ctx.js J2_EXACT has them and /view, the studio's output page), written out again
-# here. The page calls 30 of them: /api/output is posted by output_pick.js, not by the page (and /view is a frame's address, not a fetch).
-# D785: no /api/library, /api/run-templates or /api/run-template (the template library's read side went)
-J2_API = ["state", "runs", "runlist", "changes", "call", "preview", "docs", "map", "plan", "plan-map", "catalog",
+# The 34 exact data routes under /api/ of J2's server (sutra_ctx.js J2_EXACT has them and /view, the studio's output page), written out again
+# here. The page calls 33 of them: /api/output is posted by output_pick.js, not by the page (and /view is a frame's address, not a fetch).
+J2_API = ["state", "runs", "runlist", "changes", "call", "preview", "docs", "map", "plan", "plan-map", "library", "catalog", "run-templates", "run-template",
           "artifacts", "artifacts/tree", "artifacts/groups", "artifact", "agent", "activity", "record", "code", "story", "board", "audits", "refs",
           "timing", "say", "ask", "output", "settings", "reset", "playbooks/clear", "lessons/clear"]
 NOT_FETCHED = {"output"}
@@ -67,18 +66,20 @@ PAGE = read(UI / "pages" / "j2_ui.html")
 # A fragment sometimes spans a neighbouring line: that pins where the new text was put.
 # ----------------------------------------------------------------------------------------------------------------------
 EDIT_IDS = ["E1", "E2a", "E2b", "E2c", "E3", "E4", "E5", "E6a", "E6b", "E7", "E8", "E9", "E9b", "E10", "E11", "E12", "E13a", "E13b", "E13c", "E13d",
-            "E19", "E20c", "E20d", "E20e", "E20f1", "E20g", "E20h", "E20i", "E21", "E22", "E23",
-            "E24b", "E25a", "E25b", "E25c", "E25d", "E26a", "E26b", "E26c", "E27a", "E27b", "E27c", "E27d", "E27e",
+            "E19", "E20a", "E20b", "E20c", "E20d", "E20e", "E20f1", "E20f2", "E20g", "E20h", "E20i", "E21", "E22", "E23",
+            "E24a", "E24b", "E24c", "E24d", "E24e", "E24f", "E25a", "E25b", "E25c", "E25d", "E26a", "E26b", "E26c", "E27a", "E27b", "E27c", "E27d", "E27e",
             "E30a", "E30b", "E30c", "E30d", "E31", "E32a", "E32b", "E32c", "E32d", "E32e", "E32f", "E34a", "E34b",
             "E35a", "E35b", "E35c", "E35d", "E35e", "E35f", "E35g", "E35h", "E35i",
             "E36a", "E36b", "E36c", "E36d", "E36e", "E36f", "E36g", "E36h", "E36i", "E36j",
             "E37a", "E37b", "E37c", "E37d",
             "E38a", "E38b",
+            "E39a", "E39b", "E39c", "E39d",
             "E40a", "E40b",
             "E41",
             "E42a", "E42b",
             "E43",
-            "E44c"]      # D785: no E20a, E20b, E20f2, E24a, E24c to E24f, E39a to E39d, E44a, E44b, E45a or E45b (the template library's read side went)
+            "E44a", "E44b", "E44c",
+            "E45a", "E45b"]
 COUNTS = {edit: 1 for edit in EDIT_IDS} | {"E13b": 3, "E20d": 2, "E20i": 2, "E27d": 2}
 E1_HEAD = ('<link rel="stylesheet" href="/ui/css/j2.css">\n'
            '<link rel="stylesheet" href="/ui/css/sutra-graph.css"><link rel="stylesheet" href="/ui/css/sutra-panel.css">\n'
@@ -145,31 +146,33 @@ CASES = {
     "E13d": ([("Funded, in registration order; Coordination sets the run order", 1)], ["Funded, in the order it ranked them"]),
     "E19": ([('<div class="slrow"><div class="soutpick" id="soutpick"></div><button type="button" class="screwg" id="slandteam"', 1)],
             ['<div class="slrow"><button', 'id="outsel"', "OUTS", "EFFOUT", "PICKEDOUT"]),
-    # D785: E20a retired: tplLine, the Template line that linked a run's template into the library, went with the template library's read side
-    # D785: E20b retired: libHref, the link to one template on the library page, went with the template library's read side
-    "E20c": ([("const runHref = id => `${SutraCtx.pagePath}?run=${encodeURIComponent(id)}&view=detail&tab=artifacts`;", 1)],      # D785: no run Library tab
+    "E20a": ([("`${SutraCtx.libraryPath}?q=${encodeURIComponent(t.name)}`", 1)], ["`/library?q="]),
+    "E20b": ([("const libHref = (art, sec, name, ver) => `${SutraCtx.libraryPath}?open=", 1)], ["`/library?open="]),
+    "E20c": ([("const runHref = id => `${SutraCtx.pagePath}?run=${encodeURIComponent(id)}&view=detail&tab=library`;", 1)],
              ["`/?run=${encodeURIComponent(id)}&view=detail"]),
     "E20d": ([("SutraCtx.onLibrary()", 2), ("if (SutraCtx.onLibrary()) return;", 1), ("const CAT = {on: SutraCtx.onLibrary(), ", 1)],
              ['location.pathname === "/library"']),
     "E20e": ([("const back = view => `${SutraCtx.pagePath}?${viewRun", 1)], ["const back = view => `/?${viewRun"]),
     "E20f1": ([('data-catgo="${SutraCtx.libraryPath}?view=artifacts${rq}"', 1)], ['data-catgo="/library?view=artifacts']),
-    # D785: E20f2 retired: the rail's Artifact templates button (Shelf 2) went with the template library's read side
+    "E20f2": ([('data-catgo="${SutraCtx.libraryPath}?view=templates${rq}"', 1)], ['data-catgo="/library?view=templates']),
     "E20g": ([('<a class="slq" href="library?view=detail">Template library</a>', 1)], ['href="/library?view=detail"']),
     "E20h": ([('`<a href="${SutraCtx.pagePath}?run=${encodeURIComponent(x.id)}&view=simple">', 1)], ['`<a href="/?run=']),
     "E20i": ([('location.href = SutraCtx.pagePath + "?view=simple"', 2)], ['location.href = "/?view=simple"']),
     # E24 (sync 6, D191): the root-absolute URLs J2 added for the shelves and the run templates (E24c and E24f replace the studio pin's E20j and E20k)
-    # D785: E24a retired: shelfHref linked Shelf 2 and the template rows of Shelf 1; both went with the template library's read side
+    "E24a": ([("const shelfHref = (view, open, extra) => `${SutraCtx.libraryPath}?view=", 1)], ["const shelfHref = (view, open, extra) => `/library"]),
     "E24b": ([('history.replaceState(history.state, "", SutraCtx.libraryPath + "?" + q.toString()', 1)], ['history.replaceState(history.state, "", "/library?"']),
-    # D785: E24c retired: the run template summary of a run's Library tab went with the template library's read side
-    # D785: E24d retired: the run template's Summary on Shelf 2 went with the template library's read side
-    # D785: E24e retired: the section template's Summary on Shelf 2 went with the template library's read side
-    # D785: E24f retired: rtHref, the start page link of a run template, went with the template library's read side
+    "E24c": ([('<a href="${SutraCtx.libraryPath}?view=templates&rt=${encodeURIComponent(u.id)}" data-rtlink="1">', 1)],
+             ['<a href="/library?view=templates&rt=']),
+    "E24d": ([("`${SutraCtx.libraryPath}?view=artifacts&run=${encodeURIComponent(s.made_by.run)}`)}\">${esc(s.made_by.run)}</a>` : nr", 1)],
+             ["`/library?view=artifacts&run=${encodeURIComponent(s.made_by.run)}`)}\">${esc(s.made_by.run)}</a>` : nr"]),
+    "E24e": ([("`${SutraCtx.libraryPath}?view=artifacts&run=${encodeURIComponent(s.made_by.run)}`)}\">${esc(s.made_by.run)}</a> ${esc(s.made_by.workflow", 1)],
+             ["`/library?view=artifacts&run=${encodeURIComponent(s.made_by.run)}`)}\">${esc(s.made_by.run)}</a> ${esc(s.made_by.workflow"]),
+    "E24f": ([("const rtHref = (id, keys) => `${SutraCtx.pagePath}?view=simple&template=", 1)], ["const rtHref = (id, keys) => `/?view=simple"]),
     # E25 (D423): the start page's Budget chip in dollars (API price), sent with the next request only as `usd_budget`
     "E25a": ([('<div class="schips" id="schips"></div><span id="lbudget" style="font-size:13px"></span><button', 1)],
              ['<div class="schips" id="schips"></div><button', "work credits) <input"]),
     "E25b": ([("async function sendText(text, usdBudget){", 1)], ["async function sendText(text){"]),
-    "E25c": ([("body:JSON.stringify({text, ...(usdBudget ? {usd_budget: usdBudget} : {}), ...(window.StartFiles ? StartFiles.fields() : {})})", 1)],
-             ["body:JSON.stringify(RTNEW.id && !RTNEW.sent ?", "template: RTNEW.id"]),      # D785: no run template or workflows in the say body
+    "E25c": ([("...(usdBudget ? {usd_budget: usdBudget} : {}), ...(window.StartFiles ? StartFiles.fields() : {})})", 1)], ["body:JSON.stringify(RTNEW.id && !RTNEW.sent ?"]),
     "E25d": ([("const b = LCHIP ? LCHIP.value() : null; $(\"lbox\").value = \"\"; $(\"lsend\").disabled = true; sendText(t, b); if (LCHIP) LCHIP.reset(); });", 1),
               ('SutraCtx.api.get("/api/engine/settings", {dept: SutraCtx.dept})', 1)], ['$("lsend").disabled = true; sendText(t); });', "const lbudget"]),
     # E26 (D420): Stop on the studio's send button while the run is live, after a confirm, through the existing stop ladder
@@ -191,7 +194,7 @@ CASES = {
     "E30a": ([('<div class="sfiles" id="lfiles"></div>\n        <div class="sbrow"><span id="lattach"></span>', 1)], ['</textarea>\n        <div class="sbrow"><div class="schips"']),
     "E30b": ([('<div class="sfiles" id="sfiles"></div><form class="scbox" id="sform"><span id="sattach"></span><input id="sbox"', 1)], ['<form class="scbox" id="sform"><input id="sbox"']),
     "E30c": ([('  const said = await fetch("/api/say", {method:"POST"', 1)], ['  if (!text) return;\n  await fetch("/api/say"']),
-    "E30d": ([("  if (window.StartFiles) StartFiles.answered(said);", 1)], ["RTNEW.sent"]),
+    "E30d": ([("  if (window.StartFiles) StartFiles.answered(said);", 1)], []),
     # E31 (D452): the "Run for real" line says whether it ran automatically; only a row written before D452 says "approved by you"
     "E31": ([('      + ` · ${"approved" in r ? (r.approved ? "approved by you" : "not approved") : r.ran ? "ran automatically" : "did not start"}</span>', 1)],
             ['      + ` · ${r.approved ? "approved by you" : "not approved"}</span>']),
@@ -222,16 +225,16 @@ CASES = {
     "E35h": ([("artMark(r.ran && !r.not_judged ? r.exit === 0 : null)", 1)], ["artMark(r.ran ? r.exit === 0 : null)"]),
     "E35i": ([('${r.not_judged ? esc(` Not judged: ${r.not_judged}.`) : ""}</span></span></li>`)}</div>` : "")\n    + artFiles(x); }', 1)], []),
     # E36 (D475): the workflow-outputs shelf of the library page (D472's, recorded as edits so a fresh port gives the committed page)
-    'E36a': ([('arts: [], outs: [], sel: {art: "", out: ""}', 1)], ['arts: [], rts: [], types: [], sel: {art: "", sec: "", rt: ""}']),
+    'E36a': ([('arts: [], outs: [], rts: [], types: [], sel: {art: "", sec: "", rt: "", out: ""}', 1)], ['arts: [], rts: [], types: [], sel: {art: "", sec: "", rt: ""}']),
     'E36b': ([('// Shelf 3 (D472): every workflow output whose checks passed, from every team (library_artifacts of /api/catalog)\n', 1), ('function renderWfoRows(){', 1), ('function wfoPane(o){', 1), ('data-shelfempty="outputs">No workflow output is kept here yet. An output is added when its workflow\u2019s checks pass, in a run started with this version of the app or a later one. Work from earlier runs is on the Artifacts shelf.</p>', 1), ('\n}\nfunction renderCatBody(){      // the list and the details pane of the chosen shelf', 1)], []),
     'E36c': ([('  if (CAT.view === "outputs"){ const cur = wfoCur();\n', 1), ('data-agroup="catalog" data-shelf="outputs"><div class="aglist" aria-label="Workflow outputs">', 1)], []),
-    'E36d': ([('aria-selected="${CAT.view === "outputs"}">Workflow output', 1)], ['aria-selected="${CAT.view === "templates"}">Artifact template']),
-    'E36e': ([('"Artifacts" : "Workflow outputs";', 1)], ['"Artifacts" : "Artifact templates";']),
-    'E36f': ([('saved on this computer" : "Every workflow output that passed its checks, from every team', 1)], ['"Starting points']),
-    'E36g': ([('plural((CAT.arts || []).length, "artifact") : plural((CAT.outs || []).length, "output")', 1)], ['plural((CAT.rts']),
+    'E36d': ([('<button type="button" role="tab" data-catview="outputs" aria-selected="${CAT.view === "outputs"}">', 1)], ['>Artifact templates</button></div>`']),
+    'E36e': ([('"Artifacts" : CAT.view === "outputs" ? "Workflow outputs" : "Artifact templates";', 1)], ['"Artifacts" : "Artifact templates";']),
+    'E36f': ([('CAT.view === "outputs" ? "Every workflow output that passed its checks, from every team" : "Starting points', 1)], []),
+    'E36g': ([('CAT.view === "outputs" ? plural((CAT.outs || []).length, "output") : ', 1)], []),
     'E36h': ([('q.set("open", a.id); }\n    else if (CAT.view === "outputs"){ const o = wfoCur(); if (o && CAT.sel.out) q.set("open", o.slug); }', 1)], []),
-    'E36i': ([('CAT.arts = d.artifacts || []; CAT.outs = d.library_artifacts || [];', 1)], ['CAT.arts = d.artifacts || []; CAT.rts', 'sh.run_templates']),
-    'E36j': ([('templates: "artifacts", artifact: "artifacts", outputs: "outputs"}[q.get("view")]', 1)], ['artifact: "templates"}[q.get("view")]', 'artifact: "templates", outputs']),
+    'E36i': ([('CAT.arts = d.artifacts || []; CAT.outs = d.library_artifacts || []; CAT.rts = sh.run_templates || [];', 1)], ['CAT.arts = d.artifacts || []; CAT.rts']),
+    'E36j': ([('artifact: "templates", outputs: "outputs"}[q.get("view")]', 1)], ['artifact: "templates"}[q.get("view")]']),
     # E37 (D475, library bug 16): on the Artifacts shelf the badge says how the artifact's run ended (done, done with open items, stopped, crashed, not recorded), from the
     # row's own `status`; it said "live" for every run that was not a practice run, a stopped or crashed one too. A practice run keeps "mock".
     'E37a': ([('const artBadge = a => (a || {}).mock === true ? libBadge(true) : ', 1), ('\nconst libBadge = m => m === true ?', 1)], []),
@@ -244,10 +247,10 @@ CASES = {
     'E38b': ([('${startFromBtn(cur)}${shelfView("artifact", cur.id)}', 1)], []),
     # E39 (D475, library bug 4): with run templates off for the team, "Use this template" and "Use selected workflows" are drawn disabled and the note under them
     # says so in plain words with the name of the switch; the brief box's line named a developer's setting (J2_RUN_TEMPLATES=1) and now names the same switch.
-    # D785: E39a retired: the run template's Use buttons went with the template library's read side
-    # D785: E39b retired: the run template's Use buttons went with the template library's read side
-    # D785: E39c retired: the start page's run template line went with the template library's read side
-    # D785: E39d retired: the run template's note went with the template library's read side
+    'E39a': ([('`<div class="rtuse">${t.enabled === false ? `<a class="ghost rtmain" data-rtuse="all" role="link" aria-disabled="true">Use this template</a>` : ', 1)], []),
+    'E39b': ([('(t.enabled !== false && want.length ? `<a class="ghost" data-rtuse="sel" href=', 1)], ['+ (want.length ? `<a class="ghost" data-rtuse="sel" href=']),
+    'E39c': ([('<small>A run no longer starts from a run template, so this brief runs without it.</small>', 1)], ['J2_RUN_TEMPLATES=1 turns them on']),
+    'E39d': ([('const note = t.enabled === false ? "A run no longer starts from a run template: it is shown here to read only." : !want.length ? ', 1)], []),
     # E40 (D475, library bug 6): an Artifacts shelf with nothing on it says why and what to do next (no finished work yet; start a project on the team's page);
     # it said only "Nothing to show." A search or a filter that matches nothing says that instead.
     'E40a': ([('data-shelfempty="1">No finished work yet. When a project finishes, what it made is kept on this shelf. <a href="${SutraCtx.pagePath}">Start one on the team’s page</a>.</p>', 1), ('(CAT.arts || []).length ? \'<p class="empty">Nothing matches your search or filter.</p>\' : `<p class="empty" data-shelfempty="1">', 1)], ['const pane = !cur ? \'<p class="empty">Nothing to show.</p>\' : `<h2 data-shelftitle']),
@@ -259,16 +262,16 @@ CASES = {
     # run page's Files tab (result_view.js). A program's row says "Program, N files" (it said "0 sections": a program has files, not sections); `is_program` is on
     # the row, set by views.catalog from the form's own data (D500: the program's recorded facts are asked for when its detail opens).
     'E42a': ([('<li data-shelffilepath="${esc(f.path)}"><button type="button" class="linkbtn mono" data-shelffile="${esc(f.path)}">${esc(f.path)}</button>', 1)], ['<span class="code">${esc(f.path)}</span><span class="empty">${esc(f.bytes)} bytes</span>']),
-    'E42b': ([('${esc(a.run)}${a.is_program && a.listing ? " · Program, " + plural((a.listing.files || []).length, "file") : ""}`', 1)], ['plural((a.sections || []).length, "section")']),
+    'E42b': ([('a.is_program && a.listing ? "Program, " + plural((a.listing.files || []).length, "file") : plural((a.sections || []).length, "section")', 1)], []),
     # E43 (D501, the central library): the tools row above the shelves has a place for the Shared layer's line; shared_library.js fills it, and it is hidden until then
     'E43': ([('produced or used</span>` : ""}<span class="sharedlib" id="sharedlib" data-sharedlib="1" hidden></span></div><div id="catbody"></div>`;', 1)], ['produced or used</span>` : ""}</div><div id="catbody"></div>`;']),
     # E44 (D501, the central library): a hidden Share button on a business's section template, a run template and a folder a run built; shared_library.js shows and wires them
-    # D785: E44a retired: the section template rows of Shelf 2 and their Share button went with the template library's read side
-    # D785: E44b retired: the run template pane of Shelf 2 and its Share button went with the template library's read side
+    'E44a': ([('${shelfMark(v.highlight)}${v.generic ? "" : ` <button type="button" class="ghost" data-share="template" data-sharekey="${esc(v.key)}" hidden>Share</button>`}`', 1)], []),
+    'E44b': ([('</h2><button type="button" class="ghost" data-share="run-template" data-sharekey="${esc(rt.id)}" hidden>Share</button><div class="aby">A whole project you can start again', 1)], ['</h2><div class="aby">A whole project you can start again']),
     'E44c': ([('</h2>${cur.is_program && cur.listing ? `<button type="button" class="ghost" data-share="program" data-sharerun="${esc(cur.run)}" data-sharetype="${esc(cur.type)}" hidden>Share</button>` : ""}<div class="aby">${esc(cur.run)} · ', 1)], ['${shelfMark(cur.highlight ? "run" : "")}</h2><div class="aby">${esc(cur.run)} · ']),
     # E45 (D501, the central library): a row that came from the shared library says "shared" and who made it
-    # D785: E45a retired: the section template rows of Shelf 2 went with the template library's read side
-    # D785: E45b retired: the run template pane of Shelf 2 went with the template library's read side
+    'E45a': ([('</button> ${v.shared ? `<span class="libbadge" data-sharedmark="1">shared</span> <span class="empty">by ${esc(v.shared.author)}</span> ` : ""}`', 1)], []),
+    'E45b': ([('${shelfMark(rt.highlight)}${rt.shared ? ` <span class="libbadge" data-sharedmark="1">shared</span> <span class="empty">by ${esc(rt.shared.author)}</span>` : ""}', 1)], []),
     "E21": ([(E21_HYDRATE, 1)], ["Object.assign(FEED, v); } } catch (e) {}\n  paintFeed();"]),
     "E22": ([('runsettings: "appearance and saved runs"};', 1)], ["appearance, what to build, saved runs"]),
     "E23": ([("/* no web fonts in the app (UI-D3): the studio's Google Fonts link is not added to a generated document */ }", 1)],
@@ -293,9 +296,9 @@ def test_edit_is_in_the_committed_page(case):
 
 
 def test_every_edit_has_a_case_here_and_the_count_is_the_design_tables():
-    assert len(EDIT_IDS) == len(set(EDIT_IDS)) == 89 and sorted(CASES) == sorted(EDIT_IDS)
+    assert len(EDIT_IDS) == len(set(EDIT_IDS)) == 105 and sorted(CASES) == sorted(EDIT_IDS)
     assert [COUNTS[f"E13{letter}"] for letter in "abcd"] == [1, 3, 1, 1] and COUNTS["E20d"] == COUNTS["E20i"] == 2
-    assert sum(1 for count in COUNTS.values() if count == 1) == 85
+    assert sum(1 for count in COUNTS.values() if count == 1) == 101
 
 
 def test_the_retired_edits_left_nothing_behind():
@@ -441,7 +444,7 @@ def fetch_sites(script: str) -> list[str]:
 
 def test_every_fetch_goes_to_a_j2_route_or_through_artUrl_so_the_wrapper_covers_the_whole_page():
     sites = fetch_sites(INLINE_SCRIPT.findall(PAGE)[1])
-    assert len(sites) == 36 and sites.count("artUrl(f)") == 1          # D785: 9 fewer (the template library's read side and its run templates went)
+    assert len(sites) == 45 and sites.count("artUrl(f)") == 1
     routes = set()
     for site in sites:
         if site == "artUrl(f)":
@@ -451,11 +454,13 @@ def test_every_fetch_goes_to_a_j2_route_or_through_artUrl_so_the_wrapper_covers_
         assert path, site
         route = path.group(1)
         assert route.startswith("/api/"), site
+        if route == "/api/library/":                                  # one template version: /api/library/<artifact>/<section>/<slug>/v<N>
+            continue
         if route[len("/api/"):] in NOT_IN_ENGINE_YET:
             continue
         assert route[len("/api/"):] in J2_API, site
         routes.add(route[len("/api/"):])
-    assert routes == set(J2_API) - NOT_FETCHED                       # 30 routes, and never /api/output (output_pick.js posts it)
+    assert routes == set(J2_API) - NOT_FETCHED                       # 34 routes, and never /api/output (output_pick.js posts it)
     assert "const artUrl = f => `/api/artifact?name=${encodeURIComponent(f)}${runQ()}`;" in PAGE
 
 
@@ -465,7 +470,7 @@ def test_the_page_uses_no_transport_the_fetch_wrapper_could_not_cover_and_none_t
     # the studio has one timer (a function, never a string: nothing for the CSP to allow) and J2's favicon is the one data: URL
     assert PAGE.count("setInterval") == 1 and re.search(r"setInterval\(\(\) =>", PAGE) and not re.search(r"setInterval\([\"'`]", PAGE)
     assert re.findall(r"data:image/[\w+]+,", PAGE) == ["data:image/svg+xml,"] and '<link rel="icon" href="data:image/svg+xml,' in PAGE
-    assert PAGE.count("localStorage") == 23 and PAGE.count("navigator.clipboard") == 3      # D785 (F1): the template viewer's copy button went
+    assert PAGE.count("localStorage") == 23 and PAGE.count("navigator.clipboard") == 4
 
 
 def test_the_style_sheet_is_the_moved_style_block_and_the_page_holds_none_of_it():
@@ -815,7 +820,7 @@ def test_check_is_quiet_about_files_in_step_and_writes_nothing(ported, capsys):
     j2, root = ported
     before = tree(root)
     code, out, err = run(capsys, "--j2", j2, "--root", root, "--check")
-    assert (code, err) == (0, "") and out.startswith("ok: the 89 anchors of the page edits match their counts, ")
+    assert (code, err) == (0, "") and out.startswith("ok: the 105 anchors of the page edits match their counts, ")
     assert "and the 7 committed files equal a fresh port of J2 " in out
     assert tree(root) == before
 
@@ -1042,7 +1047,7 @@ def test_e13_words_are_the_four_pairs_of_the_design_and_the_script_prints_them_a
 
 def test_the_edit_table_has_the_design_ids_and_counts():
     assert [(edit.id, edit.count) for edit in port.PAGE_EDITS] == [(edit, COUNTS[edit]) for edit in EDIT_IDS]
-    assert len(port.PAGE_EDITS) == 89
+    assert len(port.PAGE_EDITS) == 105
     assert [(e.id, e.count) for e in port.RENDER_EDITS] == [("H1", 1), ("H2", 1), ("H3", 1)]
     assert [(e.id, e.count) for e in port.LAYOUT_EDITS] == [("H1", 1)]
     for retired in ("RUN_SETTINGS_EDITS", "OUTPUT_EDITS", "RUN_SETTINGS_CSS"):
@@ -1073,5 +1078,5 @@ def test_a_fresh_port_of_the_real_j2_equals_the_committed_files_and_leaves_j2_al
     before = [p.read_bytes() for p in watched]
     code, out, err = run(capsys, "--j2", j2, "--commit", PIN, "--check")
     assert (code, err) == (0, ""), out + err
-    assert out.startswith("ok: the 89 anchors of the page edits match their counts, and the 7 committed files equal a fresh port of J2 ")
+    assert out.startswith("ok: the 105 anchors of the page edits match their counts, and the 7 committed files equal a fresh port of J2 ")
     assert [p.read_bytes() for p in watched] == before

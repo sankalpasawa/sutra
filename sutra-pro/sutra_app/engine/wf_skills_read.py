@@ -38,7 +38,7 @@ _SLUG = re.compile(r"[^a-z0-9]+")
 
 
 def lib_dir() -> str:
-    """The library folder, as run_shelf.lib_dir reads it."""
+    """The library folder, as j2_template_lib.lib_dir reads it."""
     return os.environ.get("J2_LIBRARY_DIR") or os.path.join(HERE, "library")
 
 

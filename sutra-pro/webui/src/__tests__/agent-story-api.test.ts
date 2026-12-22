@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { fetchActivity, fetchMade, fetchStory, madeGroup, mapActivity, mapMade, mapStory } from '../api/agentStory'
+import { fetchActivity, fetchLibraryUses, fetchMade, fetchStory, madeGroup, mapActivity, mapLibraryUses, mapMade, mapStory } from '../api/agentStory'
 import { bootServed, routeFetch, type Harness } from '../test/liveHarness'
 
 /* The reads the project page's agent cards, step stories, agent logs and file list draw from. Each fetcher is matched by its EXACT method + URL;
@@ -112,7 +112,27 @@ describe('what one agent did: GET /api/activity', () => {
   })
 })
 
-// D785: the library entries a run used (GET /api/run-templates) went with the template library's read side.
+describe('the library entries a run used: GET /api/run-templates', () => {
+  it('maps the template, version, what was done with it, the section and the workflow; drops a decision with no template', () => {
+    expect(
+      mapLibraryUses({
+        decisions: [
+          { workflow: 'W-3', artifact: 'prd', section: 'Problem', action: 'reused', template: 'prd-problem', version: 2, kind_shown: 'reused' },
+          { workflow: 'W-4', section: 'Users', action: 'created', template: 'prd-users' },
+          { workflow: 'W-5', section: 'Nothing', action: 'generic' },
+        ],
+      }),
+    ).toEqual([
+      { workflow: 'W-3', template: 'prd-problem', version: '2', action: 'reused', section: 'Problem' },
+      { workflow: 'W-4', template: 'prd-users', version: '', action: 'created', section: 'Users' },
+    ])
+  })
+
+  it('asks for the run by its exact URL', async () => {
+    net({ 'GET /api/run-templates?dept=web-design&run=j2-1': { decisions: [] } })
+    expect(await fetchLibraryUses('web-design', 'j2-1')).toEqual([])
+  })
+})
 
 describe('what the team made: GET /api/artifacts', () => {
   it('groups by the output type’s form first, then the file’s own extension', () => {

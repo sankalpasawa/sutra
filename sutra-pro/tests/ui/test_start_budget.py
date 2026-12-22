@@ -21,7 +21,7 @@ def node(body: str, *, usd=20):
           "const mk = () => ({value: '', disabled: false, innerHTML: '', on: {}, addEventListener(k, f){ this.on[k] = f; }, contains: () => true,\n"
           "  querySelector: () => null});\n"
           "const EL = {lbox: mk(), lsend: mk(), lform: mk(), lbudget: mk()}; const $ = id => EL[id];\n"
-          "const SENT = []; const GETS = [];\n"
+          "const SENT = []; let RTNEW = {id: '', keys: [], sent: false}; const GETS = [];\n"
           "const fetch = async (url, o) => { SENT.push([url, JSON.parse(o.body)]); return {}; };\n"
           f"const SutraCtx = {{dept: 'web', api: {{get: async (p, q) => {{ GETS.push([p, q]); return {{effective: {{usd_budget: {json.dumps(usd)}}}}}; }}}}}};\n"
           "const window = {BudgetChip: require(" + json.dumps(str(ROOT / "sutra_app" / "ui" / "static" / "js" / "budget_chip.js")) + ")};\n"
@@ -67,11 +67,9 @@ def test_without_the_settings_answer_there_is_no_chip_and_no_budget():
 
 
 @needs_node
-def test_send_text_carries_usd_budget_and_no_run_template():
-    """D785: the say body has no run template or workflows any more (test_send_text_carries_usd_budget_beside_a_run_template is rewritten to this)."""
-    got = node("await sendText('use it', 12.5); console.log(JSON.stringify(SENT));")
-    assert got == [["/api/say", {"text": "use it", "usd_budget": 12.5}]]
-    assert "RTNEW" not in PAGE
+def test_send_text_carries_usd_budget_beside_a_run_template():
+    got = node("RTNEW = {id: 'cafe-site', keys: ['W-1'], sent: false}; await sendText('use it', 12.5); console.log(JSON.stringify(SENT));")
+    assert got == [["/api/say", {"text": "use it", "template": "cafe-site", "workflows": ["W-1"], "usd_budget": 12.5}]]
 
 
 def test_only_the_start_form_sends_a_budget():

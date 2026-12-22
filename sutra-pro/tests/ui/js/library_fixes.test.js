@@ -41,18 +41,22 @@ test("a status the page has never seen is shown in plain words, escaped", () => 
   assert.equal(text(artBadge({mock: false, status: "made_up_state"})), "made up state");
   assert.equal(artBadge({mock: false, status: "<b>x</b>"}), '<span class="libbadge">&lt;b&gt;x&lt;/b&gt;</span>');
 });
-test("the Artifacts shelf draws its three badges with it", () => {      // D785: the run templates' live-or-mock badge went with Shelf 2
+test("the Artifacts shelf draws its three badges with it and the other shelves keep theirs", () => {
   assert.equal(PAGE.split("artBadge(").length - 1, 3, "the row, the header and the Summary");
   assert.ok(PAGE.includes('artBadge(a), a === cur, a.highlight ? "run" : "")'), "the row");
   assert.ok(PAGE.includes("${esc(cur.date)} ${artBadge(cur)}</div>"), "the header");
   assert.ok(PAGE.includes('shelfRow("Run ended", artBadge(s))'), "the Summary");
+  assert.ok(PAGE.includes("libBadge(t.mock), t === curRt"), "a run template still says live or mock");
 });
 
-// D785: E39 (bug 4): "with run templates off the page names the switch in Settings, never a developer's setting" retired: the Use buttons and the
-// brief box's run template line went with the template library's read side
-test("the page names no run template switch and draws no run template line", () => {
+// ---- E39 (bug 4): the Use buttons and the brief box's line while run templates are off -------------------------------
+test("with run templates off the page names the switch in Settings, never a developer's setting", () => {
   assert.ok(!PAGE.includes("J2_RUN_TEMPLATES"), "the setting's name is not in the page");
-  assert.ok(!PAGE.includes("A run no longer starts from a run template") && !PAGE.includes("data-rtuse") && !PAGE.includes("RTNEW"));
+  assert.equal(PAGE.split("A run no longer starts from a run template").length - 1, 2, "the note under the Use buttons, and the brief box's line");      // D785: no setting turns them on
+  assert.equal(PAGE.split("\u201cStart from a run template\u201d in Settings").length - 1, 0);
+  assert.ok(PAGE.includes('${t.enabled === false ? `<a class="ghost rtmain" data-rtuse="all" role="link" aria-disabled="true">Use this template</a>`'), "Use this template is drawn disabled");
+  assert.ok(PAGE.includes("(t.enabled !== false && want.length ? `<a class=\"ghost\" data-rtuse=\"sel\" href="), "Use selected workflows too");
+  assert.ok(PAGE.includes('if (use.getAttribute("aria-disabled") !== "true") rtUse(use.getAttribute("href"))'), "and a disabled one does nothing when it is pressed");
 });
 
 // ---- bug 5: the arrow keys of the library page's tabs (library_ext.js) -------------------------------------------------
@@ -153,9 +157,8 @@ test("a file name is escaped wherever it is drawn", () => {
   const html = LibraryExt.viewerHtml({RV: ResultView, tree: RunResult.jsonTree, path: '<b>"x".txt', name: 'made-up-program/<b>"x".txt', run: RUN, kind: "text", text: "ok"});
   assert.ok(!html.includes("<b>\"x\"") && html.includes("&lt;b&gt;&quot;x&quot;.txt"));
 });
-test("a program's row says Program and its number of files; any other row names no count (D785: a catalog row has no sections)", () => {
-  assert.ok(PAGE.includes('${esc(a.run)}${a.is_program && a.listing ? " · Program, " + plural((a.listing.files || []).length, "file") : ""}`'));
-  assert.ok(!PAGE.includes("(a.sections || [])"));
+test("a program's row says Program and its number of files; any other row keeps its sections", () => {
+  assert.ok(PAGE.includes('a.is_program && a.listing ? "Program, " + plural((a.listing.files || []).length, "file") : plural((a.sections || []).length, "section")'));
 });
 
 // ---- a program's scripts: grouped by what the run recorded, then by the kind of file (library_ext.js) --------------------
@@ -264,5 +267,5 @@ test("the script asks for the facts by run and type, and the page's row reads th
   assert.ok(src.includes('const deptQ = () => { const c = root.SutraCtx; return c && typeof c.dept === "string" && c.dept !== "" ? "&dept=" + enc(c.dept) : ""; };'));
   const ctx = require(path.join(ROOT, "static/js/sutra_ctx.js"));
   assert.equal((ctx.J2_PATHS || ctx.SutraCtx && ctx.SutraCtx.J2_PATHS).matches("/api/artifact/program"), false, "not one of J2's paths: nothing adds the team for us");
-  assert.ok(PAGE.includes('a.is_program && a.listing ? " · Program, "') && !PAGE.includes("a.program &&"));
+  assert.ok(PAGE.includes('a.is_program && a.listing ? "Program, "') && !PAGE.includes("a.program &&"));
 });

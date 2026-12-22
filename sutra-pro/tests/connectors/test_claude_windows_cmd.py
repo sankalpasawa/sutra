@@ -368,15 +368,19 @@ def test_the_connector_reports_a_line_windows_cannot_create_in_plain_words(monke
 # ---- the residual risk: what else is on the line ----------------------------------------------------------------------------------------
 
 def realistic_schemas() -> dict[str, dict]:
-    """Every JSON schema the app sends natively with the CLI's `--json-schema`: the chat agent's stages and the reviewer's verdict (D785, F1: the
-    artifact replies went with the artifact schema and j2_artifact_models)."""
+    """Every JSON schema the app sends natively with the CLI's `--json-schema`: the chat agent's stages, each built-in artifact reply (with the status list; no builder
+    writes a style guide since D627), and the reviewer's verdict. A specialised template created at run time is not in the code, so it is not here."""
     import sutra_app.orchestrator.agent.agent  # noqa: F401  (registers the families the chat agent asks for)
+    from sutra_app.engine import j2, j2_artifact_models as models
     from sutra_app.library.registry import REGISTRY
     from sutra_app.nodes import reviewer
 
     found: dict[str, dict] = {}
     for family, kw in (("chat_turn", {"kind": "decide"}), ("chat_turn", {"kind": "assignments"}), ("chart_change_request", {}), ("node_plan", {})):
         found[f"chat agent {family} {kw.get('kind', '')}".strip()] = REGISTRY.transport_schema(family, **kw)
+    for kind in models.kinds():
+        for section, model in models.section_models(kind).items():
+            found[f"artifact {kind} / {section}"] = models.reply_schema(model, {"item_status": j2.ITEM_STATUS_SCHEMA})
     found["reviewer verdict"] = reviewer.VERDICT_SCHEMA
     return found
 
@@ -416,4 +420,4 @@ def test_the_longest_realistic_line_on_windows_leaves_room(conn, monkeypatch, tm
     assert len(set(prompt_only)) == 1 and prompt_only[0] < 1_000, prompt_only            # the prompt never reaches the line: its length does not change it
     longest = max(lines, key=lines.get)
     assert lines[longest] < ROOM_CEILING, f"{longest}: {lines[longest]} characters of cmd.exe's {CMD_EXE_LIMIT}; {len(lines)} call shapes measured: {sorted(lines.values())[-3:]}"
-    assert len(lines) >= 10                                                            # the schemas were really enumerated, not an empty loop (D591: 13 call shapes; the seven document types had made it more than 60; D785 F1: 10, the artifact replies went)
+    assert len(lines) > 10                                                             # the schemas were really enumerated, not an empty loop (D591: 13 call shapes; the seven document types had made it more than 60)

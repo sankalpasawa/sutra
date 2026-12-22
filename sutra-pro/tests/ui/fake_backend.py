@@ -1143,12 +1143,14 @@ def _parse_body(raw: bytes) -> Any:
 
 
 J2_GET_PATHS = (    # the GET names of J2_EXACT (sutra_ctx.js); sync 4 added plan-map, activity, catalog, artifacts/groups, runlist, changes and record
-    "/api/state", "/api/runs", "/api/call", "/api/preview", "/api/docs", "/api/map", "/api/plan",      # D785: no /api/library, /api/run-templates or /api/run-template
-    "/api/artifacts", "/api/agent", "/api/code", "/api/artifacts/tree", "/api/artifact", "/api/story",
-    "/api/board", "/api/audits", "/api/refs", "/api/timing",     # sync 5 (D168): Run settings' time per step
+    "/api/state", "/api/runs", "/api/call", "/api/preview", "/api/docs", "/api/map", "/api/plan", "/api/library",
+    "/api/run-templates", "/api/run-template", "/api/artifacts", "/api/agent", "/api/code", "/api/artifacts/tree", "/api/artifact", "/api/story",
+    "/api/board", "/api/audits", "/api/refs", "/api/timing",     # sync 5 (D168): Run settings' time per step; sync 6 (D183): one run template
     "/api/plan-map", "/api/activity", "/api/catalog", "/api/artifacts/groups", "/api/runlist", "/api/changes",
     "/api/record",               # the studio redesign (pin 025e265): the record of a part or of a deliverable
 )
+RUN_TEMPLATE_ID = re.compile(r"[a-z0-9-]+")
+RUN_TEMPLATES_DIR = Path(__file__).resolve().parent / "fixtures" / "run-templates"      # D785: copies of the four run templates of the seed library, which went
 J2_POST_PATHS = ("/api/say", "/api/playbooks/clear", "/api/lessons/clear", "/api/output", "/api/reset", "/api/ask", "/api/settings")
 J2_PATH_SET = frozenset(J2_GET_PATHS + J2_POST_PATHS)      # the names whose forced failures have J2's body shape (the fetches the client wrapper adds ?dept= to)
 J2_PAGE_PATHS = ("/view",)   # pages the Simple view puts in its frame (with /doc/<name>): the page's own URL builders add ?dept=, so they are no fetch of the wrapper
@@ -1742,7 +1744,7 @@ def register_j2(app: FastAPI, state: FakeState) -> None:
     # the reads that answer a capture of J2's own server byte for byte. Since sync 4 `/api/runlist` and `/api/changes` are J2's routes too (patch P13 is
     # retired: D140), so their answers are captures like the rest and nothing is derived here any more
     for path, name in (("/api/runs", "runs.json"), ("/api/docs", "docs.json"), ("/api/map", "map.json"), ("/api/plan", "plan.json"),
-                       ("/api/plan-map", "plan-map.json"), ("/api/artifacts", "artifacts.json"),
+                       ("/api/plan-map", "plan-map.json"), ("/api/run-templates", "run-templates.json"), ("/api/artifacts", "artifacts.json"),
                        ("/api/artifacts/tree", "artifacts-tree.json"), ("/api/artifacts/groups", "artifacts-groups.json"),
                        ("/api/story", "story.json"), ("/api/board", "board.json"), ("/api/audits", "audits.json"),
                        ("/api/runlist", "runlist.json"), ("/api/changes", "changes.json")):
@@ -1754,9 +1756,24 @@ def register_j2(app: FastAPI, state: FakeState) -> None:
 
         app.add_api_route(path, make(name), methods=["GET"])
 
+    @app.get("/api/run-template")
+    def j2_run_template(dept: str | None = None, id: str = ""):
+        """One run template (J2 `run_template_view`) from a copy of the seed's `template.json`, with `enabled` False, as the real route answers since
+        D785 (no run starts from a run template). An id that is not [a-z0-9-]+ or not one of the copies: 404."""
+        scope(dept, None)
+        found = RUN_TEMPLATE_ID.fullmatch(id) and RUN_TEMPLATES_DIR / id / "template.json"
+        if not found or not found.is_file():
+            raise J2Reject(404, {"error": "no such run template"})
+        return JSONResponse({**json.loads(found.read_text(encoding="utf-8")), "enabled": False}, headers=secure)
+
+    @app.get("/api/library")
+    def j2_library(dept: str | None = None):
+        scope(dept, None)
+        return raw_json("library.json")
+
     @app.get("/api/catalog")
     def j2_catalog(dept: str | None = None):
-        """The /library page's data: the finished artifacts (Shelf 1) and the passed workflow outputs (Shelf 3). Global: a `run` is ignored."""
+        """The /library page's data: the committed library and the runs that gave it templates. Global like /api/library: a `run` is ignored."""
         scope(dept, None)
         return raw_json("catalog.json")
 
@@ -1813,6 +1830,11 @@ def register_j2(app: FastAPI, state: FakeState) -> None:
         """The Simple view's output tab of any file the run lists, as a page."""
         scope(dept, run)
         return page_of(view_fixture("view", name))
+
+    @app.get("/api/library/{artifact}/{section}/{slug}/{ver}")
+    def j2_library_item(artifact: str, section: str, slug: str, ver: str, dept: str | None = None, run: str | None = None):
+        scope(dept, run)
+        raise J2Reject(404, {"error": "no such template"})
 
     @app.get("/api/call")
     def j2_call(id: int = 0, dept: str | None = None, run: str | None = None):

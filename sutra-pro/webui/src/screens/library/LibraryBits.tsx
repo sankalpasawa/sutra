@@ -63,12 +63,12 @@ export function useCommitSearch(): (text: string) => void {
 
 /** Under the list of a tab opened on an entry (`?entry=`), when none of the cards shown is it: said plainly, so the person is never left to wonder.
  *  `whole` is true when the list holds every match on this one page (then the entry is simply not listed); otherwise it may be on another page. */
-export function EntryNote({ entry, whole }: { entry: LibraryEntry; what: 'skill'; whole: boolean }): ReactElement {
+export function EntryNote({ entry, what, whole }: { entry: LibraryEntry; what: 'template' | 'skill'; whole: boolean }): ReactElement {
   const words = entryWords(entry)
   return (
     <p className="lib-note" role="status">
       {whole
-        ? `The library does not list “${words}”. A skill is listed only when an agent wrote it.`
+        ? `The library does not list “${words}”. ${what === 'template' ? 'A template made by a test run, or with no recorded maker, is never listed.' : 'A skill is listed only when an agent wrote it.'}`
         : `“${words}” is not on this page of the list. Go to the next page to look for it.`}
     </p>
   )
@@ -124,7 +124,7 @@ export function LibrarySearch({
   )
 }
 
-/** Who made an item: "Run <id>" in mono, one line, the whole id in the tooltip. Nothing when the server recorded no maker. */
+/** Who made an item: "Run <id>" in mono, one line, the whole id in the tooltip. Nothing for a built-in: `mapTemplate` keeps a maker only for an agent-made template. */
 export function Maker({ by, workflow = false }: { by: MadeBy | null; workflow?: boolean }): ReactElement | null {
   if (!by) return null
   const full = [`Run ${by.run}`, by.workflow ? `workflow ${by.workflow}` : '', by.date ?? ''].filter(Boolean).join(' · ')

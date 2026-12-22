@@ -23,7 +23,7 @@ const STATUS = {
   error: '',
   counts: { taken: 4, shared: 1, refused: 1 },
   items: [
-    { kind: 'program', key: 'program/launch', name: 'Launch brief', version: 2, author: 'mina', state: 'taken' },
+    { kind: 'template', key: 'brief/intro/launch/v2', name: 'Launch brief', version: 2, author: 'mina', state: 'taken' },
     { kind: 'program', key: 'program/csv', name: 'csv', state: 'refused', why: 'A link was found.' },
     { kind: 'x', key: 'bad', name: 'bad', state: 'nonsense' }, // an unknown state is dropped
   ],

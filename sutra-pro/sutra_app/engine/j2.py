@@ -51,6 +51,7 @@ import concurrent.futures      # P150 (D626): a wave's builder calls run at once
 import contextvars      # P150 (D626): each call of a wave runs in a copy of the engine thread's context (its tags)
 
 from . import j2_artifacts
+from . import j2_artifact_models
 from . import j2_board
 from . import j2_change
 from . import j2_check
@@ -61,6 +62,7 @@ from . import runout as j2_runout      # P49 (D464): Sutra's own module, the rec
 from . import j2_schema
 from . import j2_send
 from . import j2_studio
+from . import j2_template_lib
 from . import j2_types
 from . import wf_template, file_shape      # P152 (D628): Sutra's own modules, the workflow template and the check of one file against it
 from . import wf_skills_run      # P195 (D679): Sutra's own module, what a run does with workflow skills (while J2_WORKFLOW_SKILLS is on)
@@ -872,6 +874,12 @@ def sandbox_on():
     return llm.sandbox_on()
 
 
+def artifact_schema_on():
+    """J2_ARTIFACT_SCHEMA=1 (default off): a builder follows its artifact template (j2_artifact_models). On the one path that template
+    reaches the builders with tools (`_tools_template`). Read per call so tests can switch it."""
+    return os.environ.get("J2_ARTIFACT_SCHEMA") == "1" or j2_template_lib.enabled()   # the library implies it
+
+
 # Paths the sandbox runtime (srt) leaves writable by default; a rerun closes them (measured 2026-11-12, srt 0.0.81)
 SANDBOX_DENY_WRITE = ("/tmp/claude", "/private/tmp/claude")
 DENIED_WRITE = re.compile(r"(?:not permitted|permission denied|read-only file system)[:,]?\s*(?:open\s+)?'([^']+)'", re.I)
@@ -1098,14 +1106,17 @@ REAL_RUN_ENV_RULE = ('\nREAL RUN ENVIRONMENT: the script gets only PATH, HOME, U
                      '"secret_files": {"NAME": "/absolute/path"} (a file holding a secret that the Requester named in the brief '
                      'or an answer; the script gets NAME=<path> and reads the file itself; never a sign-in folder of Claude, '
                      'Codex or gh, nor the app\'s data). If the brief needs a secret and names no file, ask the Requester for '
-                     'one. Leave both out when the script needs nothing.')      # D452: no placeholder sentence
+                     'one. Leave both out when the script needs nothing. When the program itself runs the signed-in Claude Code '
+                     'command line (`claude -p`), the real_run also carries "sign_ins": ["claude"]: code then lets it use the '
+                     'Requester\'s own Claude sign-in, read only, and reach api.anthropic.com; never a key file for it.')      # D452: no placeholder sentence; P276 (D793)
 
 
 def real_run_env_fields(rr):
     """P41 (D446): what _register stores of a checked real run: its settings and secret_files (~ written out and links
     resolved, so the env and srt's allowRead name the real file), each only when stated."""
     out = {"settings": dict(rr.get("settings") or {}),
-           "secret_files": {n: os.path.realpath(os.path.expanduser(p)) for n, p in (rr.get("secret_files") or {}).items()}}
+           "secret_files": {n: os.path.realpath(os.path.expanduser(p)) for n, p in (rr.get("secret_files") or {}).items()},
+           "sign_ins": sorted(set(rr.get("sign_ins") or [])) if isinstance(rr.get("sign_ins"), list) else []}      # P276 (D793)
     return {k: v for k, v in out.items() if v}
 
 
@@ -1126,6 +1137,9 @@ def real_run_env_problems(rr, source, run_dir):
     answers (real_run_problems' rule), an existing file once resolved, and not in the repo, the run folder or a
     llm.login_homes() location."""
     out, maps, base = [], {}, {n.upper() for n in llm.RUN_PASS_NAMES}
+    s = rr.get("sign_ins")      # P276 (D793): only a sign-in code knows how to open, read only
+    if s is not None and not (isinstance(s, list) and all(isinstance(x, str) and x in llm.SIGN_INS for x in s)):
+        out.append(f"real_run sign_ins must be a list of: {', '.join(llm.SIGN_INS)}")
     for key in ("settings", "secret_files"):
         m = rr.get(key)
         if m is None:
@@ -1194,6 +1208,22 @@ def run_progress(argv, cwd, timeout, env, progress=None, every=300):
     return box["p"]
 
 
+def not_built(names, out_dir):
+    """P267 (D778): the imported names (runenv.missing_imports; None: it could not look) that are no module of the build itself: a folder or a
+    .py file at its top. A script in a package's folder (`pkg/__main__.py`) names its own package, which nobody can install from PyPI;
+    whether the script finds it is seen when it runs."""
+    return names if names is None else [x for x in names if not (os.path.isdir(os.path.join(out_dir, x)) or os.path.isfile(os.path.join(out_dir, x + ".py")))]
+
+
+def built_module(command, out_dir):
+    """P266 (D777): whether a command starts a module the build holds (`python3 -m pulse run`: a folder pulse or a file pulse.py in it). A
+    script is started by its path; a module is looked for by name, so its run needs the built folder on Python's path."""
+    if not (len(command) > 2 and command[1] == "-m" and j2_runenv.is_python(command[0])):
+        return False
+    top = os.path.join(out_dir, str(command[2]).split(".", 1)[0])
+    return os.path.isdir(top) or os.path.isfile(top + ".py")
+
+
 def real_run(out_dir, rr, timeout, capture=None, guard=None, progress=None):      # P49 (D464): capture, a dict, is given all it printed (stdout, stderr); P80 (D502): guard, a dry run's
     """Run a planned real run once, in the plan's folder (its working directory; P48, D463, D466: every argument
     that names a built file, but for the outputs its expect names, is that file's absolute path), within the builder's time limit. With J2_SANDBOX=1 inside the
@@ -1243,23 +1273,29 @@ def real_run(out_dir, rr, timeout, capture=None, guard=None, progress=None):    
                     "the plan folder with different contents; the plan must name which one"}
     argv0 = rr["command"][:1] + [os.path.join(out_dir, x) if x in built else x for x in rr["command"][1:]]
     argv0 = run_command(argv0, py) if py else argv0      # P163 (D642): what runs, not what the receipt says
+    si = llm.sign_in_access(rr.get("sign_ins") or [])      # P276 (D793): the owner's own sign-in, read only, when the plan declared it
     fd, conf = tempfile.mkstemp(prefix=".realrun-", suffix=".json", dir=os.path.dirname(out_dir))
     tmp = tempfile.mkdtemp(prefix=".realrun-tmp-", dir=os.path.dirname(out_dir)) if cmd else None      # P192 (D676): its own temp folder
     t0, sidecars = time.time(), []      # P96 (D571): the files a Windows launch makes beside the settings file
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump({"network": {"allowedDomains": real_hosts(rr), "deniedDomains": []},      # P46 (D452): the plan's hosts
+            json.dump({"network": {"allowedDomains": list(dict.fromkeys(real_hosts(rr) + si["hosts"])), "deniedDomains": []},      # P46 (D452): the plan's hosts; P276 (D793)
                        "filesystem": {"denyRead": ["~"], "allowRead": [out_dir, folder] + reads
                                       + list((rr.get("secret_files") or {}).values())      # P41 (D446): the secret files' paths
+                                      + si["reads"]      # P276 (D793): the sign-in's program and its credential, read only
                                       + ([guard["dir"], guard["writes"]] if guard else [])      # P80 (D502): the guard and its list
                                       + ([tmp] if tmp else []),      # P192 (D676): its own temp folder
                                       "allowWrite": [folder] + ([os.path.dirname(guard["log"])] if guard else []) + ([tmp] if tmp else []),
                                       "denyWrite": list(SANDBOX_DENY_WRITE)}}, f)
         extra = {**(rr.get("settings") or {}), **(rr.get("secret_files") or {})}      # P41 (D446): only what the plan states
+        if si["path"]:      # P276 (D793): the sign-in's program is found by its name
+            extra = {**extra, "PATH": os.pathsep.join(si["path"] + [os.environ.get("PATH", "")])}
         if tmp:      # P192 (D676): never the folder it runs in; to the program, never to srt (its own socket goes in TMPDIR)
             extra = {**extra, "TMPDIR": tmp}
         if guard:      # P80 (D502): the guard loads before the program and refuses every write call of the list
             extra = {**extra, "PYTHONPATH": guard["dir"], "SUTRA_DRY_RUN_WRITES": guard["writes"], "SUTRA_DRY_RUN_BLOCKED": guard["log"]}
+        if built_module(rr["command"], out_dir):      # P266 (D777): after the guard's folder, which must load first
+            extra = {**extra, "PYTHONPATH": os.pathsep.join(x for x in (extra.get("PYTHONPATH"), out_dir) if x)}
         if cmd:      # P96 (D571): llm's launch: under srt the names reach the script, never srt (`env NAME=value` in the -c string, on Windows a sidecar)
             launch = llm.sandbox_launch(cmd, conf, argv0, extra, cwd=folder, scratch=os.path.dirname(out_dir))
             sidecars += launch.cleanup
@@ -1285,6 +1321,8 @@ def real_run(out_dir, rr, timeout, capture=None, guard=None, progress=None):    
     except OSError as e:      # P48 (D463): a folder it cannot start in (no permission) is not run, as a missing one
         return {"ran": False, "exit": None, "sha256": shas, "evidence": f"not run: {e.strerror or e} for {folder}"}
     except subprocess.TimeoutExpired as e:
+        if cmd:      # P259 (D767): stopped, it handed nothing back
+            llm.take_back([folder] + ([tmp] if tmp else []), os.path.dirname(out_dir))
         if capture is not None:      # P49 (D464): what it had printed when it was stopped
             capture.update(stdout=j2_runout.text_of(e.stdout), stderr=j2_runout.text_of(e.stderr))
         return {"ran": True, "exit": None, "sha256": shas, "seconds": round(time.time() - t0, 2),
@@ -1331,7 +1369,7 @@ def planned_options_unknown(out_dir, rr):
     cut = next((k for k in range(first, len(cmd)) if cmd[k].startswith("-")), len(cmd))
     capture = {}
     try:
-        res = real_run(out_dir, {**rr, "command": cmd[:cut] + ["--help"], "hosts": [], "secret_files": {}}, 60, capture)
+        res = real_run(out_dir, {**rr, "command": cmd[:cut] + ["--help"], "hosts": [], "secret_files": {}, "sign_ins": []}, 60, capture)
     except Exception:  # noqa: BLE001  a help that cannot be read checks nothing
         return []
     if not res.get("ran") or res.get("exit") != 0:
@@ -1373,6 +1411,34 @@ SCRIPT_NET_RULE += (" It reaches the internet through the proxy settings in its 
                     "real run reaches its hosts only through them.")
 
 
+def names_file(calls, cwd, name):
+    """P264 (D773): whether a tool call names `name`, a file the app keeps in the run folder. The name counts as a whole:
+    `source_snapshot.json` does not name `snapshot.json`. A file tool's own path is exact, so one inside `cwd`, the call's folder, is not the
+    app's. In a command any mention counts: code can't tell what folder it stands in by then."""
+    whole, own = re.compile(r"(?<![\w.-])" + re.escape(name) + r"(?![\w-]|\.\w)"), os.path.realpath(cwd)
+    def texts(x, key=""):
+        if isinstance(x, str):
+            if not (key in ("file_path", "notebook_path") and os.path.realpath(os.path.join(own, x)).startswith(own + os.sep)):
+                yield x
+        elif isinstance(x, dict):
+            for k, y in x.items():
+                yield from texts(y, k)
+        elif isinstance(x, list):
+            for y in x:
+                yield from texts(y)
+    return any(whole.search(t) for c in calls or [] if isinstance(c, dict) for t in texts(c.get("input")))
+
+
+def host_wrote(run, name):
+    """P264 (D773): whether the file holds, byte for byte, what the app itself wrote there in this run (`run.host_sums`, which the app fills
+    before each write). Then the change is the app's, whatever a call said."""
+    try:
+        with open(os.path.join(run.dir, name), "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest() in getattr(run, "host_sums", {}).get(name, ())
+    except OSError:
+        return False
+
+
 def _tree_diff(before, after):
     """{created, deleted, changed}: relative paths, from two _tree() snapshots."""
     return {"created": sorted(set(after) - set(before)), "deleted": sorted(set(before) - set(after)),
@@ -1399,7 +1465,7 @@ def sandbox_rerun(folder, runner, target, timeout):
     if env_missing(env):      # never with another python
         # P159 (D636): unless every import of the test resolves in the form's own python: it needs none of the packages
         # ponytail: the test file's top-level imports only; a built module it imports that needs a package fails the test with ModuleNotFoundError
-        if not j2_runenv.is_python(argv[0]) or j2_runenv.missing_imports(argv[0], path) != []:
+        if not j2_runenv.is_python(argv[0]) or not_built(j2_runenv.missing_imports(argv[0], path), folder) != []:      # P267 (D778)
             return {"pass": None, "exit": None, "sha256": sha, "not_run": "env_not_installed",      # P59 (D477): a result that did not run names its cause
                     "evidence": "the test was not rerun: " + env_missing(env)}
         env = None      # P159 (D636): run as written, with the form's python
@@ -1434,6 +1500,8 @@ def sandbox_rerun(folder, runner, target, timeout):
         return {"pass": p.returncode == 0, "exit": p.returncode, "sha256": sha, "seconds": round(time.time() - t0, 2),
                 "output": out, "evidence": f"{shlex.join(argv)} exited {p.returncode} {where} ({last[:160]})"}
     except subprocess.TimeoutExpired:
+        if cmd:      # P259 (D767): stopped, it handed nothing back, and the copy could not be removed
+            llm.take_back([copy, tmp], parent)
         return {"pass": False, "exit": None, "sha256": sha, "evidence": f"{shlex.join(argv)} ran past {timeout:g}s "
                                                                          + ("in the sandbox" if cmd else "without a sandbox")
                                                                          + " and was stopped"}
@@ -2284,6 +2352,13 @@ class PageScan(html.parser.HTMLParser):
                 or (kind != "#" and name in a.get("class", "").split())]
 
 
+def named_element(target):
+    """P265 (D775): the selector of the elements whose id or class is the bare name `target` ("" when it is written as a selector: with
+    a mark, a space, an attribute). A plan names "one id or class", and PageScan.matching reads a bare name so; to a browser it is a tag."""
+    t = str(target or "").strip()
+    return f"#{t}, .{t}" if re.fullmatch(r"-?[A-Za-z_][\w-]*", t) else ""
+
+
 def with_base(page, folder):
     """The page with a <base> naming its folder, so a page checked from a temporary file finds its relative files."""
     tag = f'<base href="file://{os.path.realpath(folder)}/">'
@@ -2356,13 +2431,17 @@ def run_check(c, site_dir, page, doc=False):
                         "evidence": f"{got} element(s) match {target!r} in the rendered file, expected {expect}"}
             if n < as_int(expect, -1) and re.search(r"<script\b", page or "", re.I):
                 # elements the page's script builds count 0 in the static HTML: counted again once it has run
-                got = j2_check.rendered_count(live, str(target))
+                got = j2_check.rendered_count(live, named_element(target) or str(target))      # P265 (D775)
+                if got == 0 and named_element(target):      # no such id or class: then the name of a tag
+                    got = j2_check.rendered_count(live, str(target))
                 if got is not None:
                     n, where = got, " in the rendered file"
             return {"actual": n, "pass": n == as_int(expect, -1),
                     "evidence": f"{n} element(s) match {target!r}{where}, expected {expect}"}
         if t == "tap-targets":
             r, want = j2_check.tap_targets(live, str(target), as_int(expect, j2_check.TAP_MIN)), as_int(expect, j2_check.TAP_MIN)
+            if r.get("available") and not r["roots"] and (named := named_element(target)):      # P265 (D775)
+                r = j2_check.tap_targets(live, named, want)
             if not r.get("available"):      # no browser: the check didn't run, which says nothing about the build
                 return {"actual": None, "pass": None, "evidence": f"could not run: {r.get('note')}"}
             ok = r["roots"] > 0 and r["checked"] > 0 and not r["small_count"]
@@ -3071,7 +3150,13 @@ def shorts(texts, n=12):
 
 
 PRODUCT_FILES_MAX = 300      # P93 (D562): a folder with a browser download in it lists this many, then says how many more
-PRODUCT_FILES_SKIP = ("node_modules", "__pycache__", "venv", "env")      # and every hidden folder (.venv, .cache)
+PRODUCT_FILES_SKIP = ("node_modules", "__pycache__")      # and every hidden folder (.venv, .cache), and a virtual environment (installed_folder)
+
+
+def installed_folder(parent, name):
+    """P263 (D772): whether this folder of the product holds what a tool put there (a package manager, Python), not the team's own work. A virtual environment is
+    known by the file Python writes into each, not by its name: a product may have a folder of its own called env."""
+    return name in PRODUCT_FILES_SKIP or os.path.isfile(os.path.join(parent, name, "pyvenv.cfg"))
 
 
 def product_files(folder, limit=PRODUCT_FILES_MAX):
@@ -3079,7 +3164,7 @@ def product_files(folder, limit=PRODUCT_FILES_MAX):
     never a file's text. Hidden files and folders, node_modules, __pycache__ and virtual environments are skipped."""
     rows = []
     for d, sub, fs in os.walk(folder or ""):
-        sub[:] = sorted(x for x in sub if not x.startswith(".") and x not in PRODUCT_FILES_SKIP)
+        sub[:] = sorted(x for x in sub if not x.startswith(".") and not installed_folder(d, x))      # P263 (D772)
         for f in sorted(x for x in fs if not x.startswith(".")):
             try:
                 n = os.path.getsize(os.path.join(d, f))
@@ -3116,6 +3201,15 @@ AFTER_REAL_RUN_RULE = ('\nAFTER THE REAL RUN: a workflow that needs what a real 
                        'the planned real runs have run, and gives its builder their receipts (the folder, the files they created and '
                        'changed); until then its items wait with the real run. A workflow that can be built without the real '
                        'output does not say it.')      # P153 (D630)
+
+
+TEMPLATE_ROW_RULE = ('\nTEMPLATE CHECKS: code adds the plan\'s template of a workflow to its checks by the workflow\'s name, also when you '
+                     'propose it again or replace it; they are the file-shape checks with a "tpl" label. When your row tells the builder '
+                     'something those checks contradict (another file name, another exact text), correct them in the row: put every file-shape '
+                     'check of that file in verification, {"text", "type": "file-shape", "target": the file, "format", "rule": the whole rule '
+                     'with its "from"}, changed where the decision changed and copied where it did not. They then are the checks of that file. '
+                     'Each "from" must still have a rule: a correction never drops one. The exact text a file must hold belongs in a file-shape '
+                     'check, not in facts-present.')      # P261 (D770)
 
 
 SHELL_NAMES = ("sh", "bash", "zsh", "dash")      # P156 (D633)
@@ -3252,6 +3346,16 @@ def parse_decision(answer, q, choices, crit, nums=None):
     else:
         decision = picked
     return {"decision": decision, "add": add, "drop_items": drops}
+
+
+def template_line(wid, rec):
+    """The one chat line for a workflow's template decision: what was reused, extended or created and how much of
+    the need it covers; an overruled extend shows the coverage that overruled it; the generic template, its reason."""
+    verb = {"reused": "reused", "extended": "extended", "created": "created"}.get(rec["action"])
+    if not verb:
+        return f"{wid} template: generic {rec['template']} ({rec['reason']})"
+    why = rec["reason"] if rec.get("overruled") else rec.get("covers") or rec["reason"]
+    return f"{wid} template: {verb} {rec['template']} v{rec['version']} ({why})"
 
 
 def brief_list(pos):
@@ -4187,6 +4291,12 @@ class J2Run:
         self.sections, self.write_lock, self.bargain = {}, None, None   # section id -> {owner, head, body, workflow}
         self.memory = memory_on()
         self.call_log, self.pending_calls = [], {}     # every AI call (calls.jsonl); calls not yet shown in a message
+        self.schemas = artifact_schema_on()      # J2_ARTIFACT_SCHEMA=1 (artifact-schema/1; the library implies it): a builder's template
+        # J2_TEMPLATE_LIBRARY=1 (template-library/1): the template each workflow's builder follows, chosen by the router
+        self.tpl_lib = j2_template_lib.enabled()
+        self.tpl_routes, self.tpl_decisions, self.tpl_cur = {}, [], None
+        self.tpl_none = []      # P144 (D624): the workflows whose output has no template, each with the reason
+        self.tpl_similar = {}      # how similar each other business's templates were found to this run's (j2_template_lib.route)
         self.playbooks_used, self.playbook_saved = [], None
         self.lessons_used, self.lessons_saved = [], []
         self.fail_floor = 0          # audits before this index don't count for "same failure twice in a row"
@@ -4268,6 +4378,8 @@ class J2Run:
         self.ATOM_RULES += REAL_DATA_PLAN_RULE + (REAL_DATA_RUN_LINE if self.out.get("test_runner") else "")      # P126 (D603): every form
         if llm.tools_on() and self.out.get("tools") and self.out.get("test_runner"):      # P153 (D630), P156 (D633): where a real run can be planned
             self.ATOM_RULES += AFTER_REAL_RUN_RULE + REAL_RUN_FORM_RULE
+        if wf_template.on():      # P261 (D770): how a row corrects the checks its template gives it
+            self.ATOM_RULES += TEMPLATE_ROW_RULE
 
     def _begin_cycle(self, advance=True):
         if advance:
@@ -4692,7 +4804,9 @@ class J2Run:
             s["charter"] = self._builder_charter(w)
         return json.dumps({**{k: s[k] for k in keep}, "findings_to_fix": found,
                            **({"last_dry_run": t.strip()} if (w.get("fixes") or w.get("revises") or w.get("fix_of"))
-                              and (t := self._last_dry_run_text()) else {})}, ensure_ascii=False)      # P255 (D762)
+                              and (t := self._last_dry_run_text()) else {}),
+                           **({"last_real_run": t.strip()} if (w.get("fixes") or w.get("revises") or w.get("fix_of"))
+                              and (t := self._last_real_run_text()) else {})}, ensure_ascii=False)      # P255 (D762); P275 (D789)
 
     def _fix_findings(self, w):
         """P251 (D758): the Audit findings w fixes, each as Audit last wrote it: what its builder is given (findings_to_fix), and what the
@@ -5277,8 +5391,7 @@ class J2Run:
         from sutra_app.oslayer import temp_target
         from .rehydrate import HOST_FILES
         m = llm.LAST_META
-        said = json.dumps([c.get("input") for c in m.get("tool_calls") or [] if isinstance(c, dict)], ensure_ascii=False)
-        host = lambda k: (lambda t: t in HOST_FILES and t not in said and os.path.join(self.dir, t) not in said)(temp_target(k) or k)
+        host = lambda k: (lambda t: t in HOST_FILES and (host_wrote(self, t) or not names_file(m.get("tool_calls"), tools["cwd"], t)))(temp_target(k) or k)      # P264 (D773)
         outside = list(view["outside"]) if view else sorted(k for k in set(before) | set(after)
                          if not mine(k) and before.get(k) != after.get(k) and os.path.normpath(k) not in self.wrote and not host(k))
         held = [k for k in after if mine(k)]
@@ -6790,7 +6903,7 @@ class J2Run:
         if why:
             return self._real_run_back(w, why)
         script = j2_runenv.script_of(rr["command"], self._out_dir()) if j2_runenv.is_python(rr["command"][0]) else None
-        missing = (j2_runenv.missing_imports(run_command(rr["command"], env)[0], script) if script else None) or []
+        missing = (not_built(j2_runenv.missing_imports(run_command(rr["command"], env)[0], script), self._out_dir()) if script else None) or []      # P267 (D778)
         if missing:
             return self._real_run_back(
                 w, f"{os.path.basename(script)} imports {and_list(missing)}, not installed in the Python that runs it: "
@@ -7120,10 +7233,12 @@ class J2Run:
         yes = [x for x in rows if x.get("answer") == "yes"]
         hosts = {h for x in yes for h in x.get("hosts") or []}
         keys = {k for x in yes for k in x.get("secret_files") or []}
-        return "yes" if set(need["hosts"]) <= hosts and set(need["secret_files"]) <= keys else None
+        signs = {k for x in yes for k in x.get("sign_ins") or []}      # P276 (D793)
+        return "yes" if set(need["hosts"]) <= hosts and set(need["secret_files"]) <= keys and set(need.get("sign_ins") or []) <= signs else None
 
     def _read_need(self, rr):
-        return {"hosts": dry_run_hosts(rr, dry_run_writes()), "secret_files": sorted((rr.get("secret_files") or {}).keys())}
+        return {"hosts": dry_run_hosts(rr, dry_run_writes()), "secret_files": sorted((rr.get("secret_files") or {}).keys()),
+                "sign_ins": sorted(rr.get("sign_ins") or [])}      # P276 (D793)
 
     def _real_data_held(self, w, r):
         """P80 (D502): before w's real run, its program runs once with --dry-run on the real data (_dry_run_once), after the
@@ -7173,12 +7288,14 @@ class J2Run:
         needs = [(x["id"], self._read_need(x["real_run"]), x["real_run"]) for x in todo]
         hosts = sorted({h for _, n, _ in needs for h in n["hosts"]})
         keys = sorted({k for _, n, _ in needs for k in n["secret_files"]})
+        signs = sorted({k for _, n, _ in needs for k in n.get("sign_ins") or []})      # P276 (D793): named in the question
         lines = "; ".join(f"{wid}: {shown_args(rr['command'] + [DRY_RUN_FLAG])}" for wid, _, rr in needs)
         self._ask_user(f"Before the program runs for real, it does a dry run on your real data: it reads "
-                       f"{', '.join(hosts) or 'no internet host'} with {', '.join(keys) or 'no key file'}, and it sends, posts and changes "
+                       f"{', '.join(hosts) or 'no internet host'} with {', '.join(keys) or 'no key file'}"
+                       f"{''.join(f', using your own {s.capitalize()} sign-in' for s in signs)}, and it sends, posts and changes "
                        f"nothing outside its own copy of the folder. {lines}. Sending, if the program sends, is asked separately.",
                        [{"question": "Run it on your real data now, with nothing sent?", "options": ["Yes, read the real data", "No, not now"]}],
-                       READ_APPROVAL, handoff={READ_APPROVAL: [wid for wid, _, _ in needs], "hosts": hosts, "secret_files": keys, "r": r})
+                       READ_APPROVAL, handoff={READ_APPROVAL: [wid for wid, _, _ in needs], "hosts": hosts, "secret_files": keys, "sign_ins": signs, "r": r})
         return True
 
     def _read_answer(self, h, q, answer):
@@ -7188,7 +7305,7 @@ class J2Run:
         yes = i == 0 if i is not None else bool(re.match(r"\s*yes\b", answer, re.I))
         with open(os.path.join(self.dir, "receipts.jsonl"), "a", encoding="utf-8") as f:
             f.write(json.dumps({"type": READ_APPROVAL, "answer": "yes" if yes else "no", "workflows": h.get(READ_APPROVAL) or [],
-                                "hosts": h.get("hosts") or [], "secret_files": h.get("secret_files") or [],
+                                "hosts": h.get("hosts") or [], "secret_files": h.get("secret_files") or [], "sign_ins": h.get("sign_ins") or [],
                                 "t": time.strftime("%Y-%m-%dT%H:%M:%S"), "by": "requester"}, ensure_ascii=False) + "\n")
         self._event("requester", READ_APPROVAL, "yes" if yes else "no")
         self._goal_done(h.get("r") or {})
@@ -7309,6 +7426,20 @@ class J2Run:
         text = self._created_texts(row, (self._wf(row.get("workflow")) or {}).get("real_run") or row) if row else ""
         return (f"\n\nTHE LATEST DRY RUN ON THE REAL DATA ({row.get('workflow')}, nothing sent) CREATED (by code, redacted; not in the "
                 f"product folder):\n{text}") if text else ""
+
+    def _last_real_run_text(self):
+        """P275 (D789): what the latest real run made, redacted, as Audit read it ("" when none): its main result
+        (runout.audit_result_line) or, with none, the files it created (_created_texts). Its record is in run_output/, which no
+        later step can read (the builder's cwd is the product folder; R-126), so the plan judge, a fix's builder and Adaptation's
+        fix task are given it as text, as P255 gives the latest dry run."""
+        row = next((x for x in reversed(self._receipt_rows("real_run")) if x.get("id")), None)
+        if not row:
+            return ""
+        main = (j2_runout.load(self.dir, row["id"]) or {}).get("main_result")
+        text = (j2_runout.audit_result_line(self.dir, row) if main
+                else self._created_texts(row, (self._wf(row.get("workflow")) or {}).get("real_run") or row))
+        return (f"\n\nTHE LATEST REAL RUN ({row.get('workflow')}, exit {row.get('exit')}) MADE (by code, redacted; not in the "
+                f"product folder):\n{text}") if text and text.strip() else ""
 
     def _judge_real_run(self, w, res, diff, items, extra=None, dry=False):
         """P33 (D436): one Audit call reads a real run's output (exit 0) and what it did to its folder (diff, D452) against
@@ -9102,6 +9233,8 @@ class J2Run:
                      + (f" The last dry run's folder is readable the same way: {d} (what the program wrote on the real data: its "
                         "run record, logs and state). When a dry run failed, read what it recorded before you propose a fix."
                         if (d := self._last_dry_run()) else ""))      # P213 (D706)
+        if self.audits and (t := self._last_real_run_text()):      # P275 (D789): what the last real run made, for a fix planned after it
+            task += t + "\nWhen an item needs text worked out from the real data, plan the fix on what this real run made."
         if last := self._last_real_run():      # P214 (D709)
             rr = last["real_run"]
             task += (f"\nTHE LAST REAL RUN PLANNED ({last['id']}): command {json.dumps(rr.get('command'))}, settings "
@@ -10617,6 +10750,7 @@ class J2Run:
             for e in t.get("files") if isinstance(t.get("files"), list) else []:
                 k = self._tpl_key(e.get("path"), fw) if isinstance(e, dict) else None
                 files.append(e if k is None else {**e, "path": need.get(k) or wf_template.norm_path(e["path"], "" if fw else self._out_rel())})
+            files, taken = self._row_shapes(wf, fw, outs, t, files, src, done_when)      # P261 (D770): the row's own file-shape checks, when it corrects the plan's
             faults = wf_template.lint({**t, "files": files}, src, done_when)
             if faults:
                 warn(faults[0])
@@ -10631,7 +10765,7 @@ class J2Run:
                     warn("none of its files is one of its outputs")
             if own and named:      # found through the planned name (a fix, a revision): a templated path keeps its newest record
                 took = {self._tpl_key(p, fw) for p in recs}
-                own = [e for e in own if self._tpl_key(e["path"], fw) not in took]
+                own = [e for e in own if self._tpl_key(e["path"], fw) not in took - taken]      # P261 (D770)
         label = f"{wid} template v1"
         checks = wf_template.compile_checks({**t, "files": own}, label) if own else []
         have = {self._tpl_key(e["path"], fw) for e in own}
@@ -10654,6 +10788,46 @@ class J2Run:
                 wf["how"]["template"] = label
         elif checks and isinstance(wf.get("how"), dict):      # checked only against another workflow's template (a fix, a revision)
             wf["how"]["template"] = checks[0]["tpl"]
+
+    def _row_shapes(self, wf, fw, outs, t, files, src, done_when):
+        """P261 (D770): (the template's files, the keys of the files the row corrects). The plan's template is found by the workflow's name, so
+        a workflow that replaced another got the checks of the first plan again, also when its own steps said otherwise (a file name Identity had ruled on), and
+        nobody could change them: a right build failed. A row that carries file-shape checks of its own for a templated file gives that file's rules: they
+        take the place of the plan's and leave the atom, where the template's checks are put afterwards. A correction changes what a rule asks and never drops
+        one: for each rule of the plan there is one of the same kind for the same field, or, when the file turns out to be no text (the format binary), a signature
+        for that field; and the same lint holds it. One that does not changes nothing, with a warning that says why."""
+        mine = {}
+        for a in wf.get("atoms") or []:
+            for c in (a.get("verification") or []) if isinstance(a, dict) else []:
+                if isinstance(c, dict) and c.get("type") == "file-shape" and isinstance(c.get("target"), str):
+                    mine.setdefault(self._tpl_key(c["target"], fw), []).append(c)
+        keys = {self._tpl_key(e["path"], fw) for e in files if isinstance(e, dict) and isinstance(e.get("path"), str)} & set(mine) & set(outs)
+        if not keys:
+            return files, set()
+        new = [{**e, "format": mine[k][0].get("format"), "rules": [c.get("rule") for c in mine[k]]}
+               if isinstance(e, dict) and (k := self._tpl_key(e.get("path"), fw)) in keys else e for e in files]
+        faults = []
+        for old, e in zip(files, new):
+            if e is old:
+                continue
+            if len({c.get("format") for c in mine[self._tpl_key(e.get("path"), fw)]}) > 1:
+                faults.append(f"{e['path']} has checks of more than one format")
+            left = [(r.get("rule"), str(r.get("from"))) for r in e["rules"] if isinstance(r, dict)]
+            for r in old.get("rules") or []:
+                want = ("signature" if e["format"] == "binary" != old.get("format") else r.get("rule"), str(r.get("from")))
+                if want not in left:
+                    faults.append(f"{e['path']} has no rule {want[0]} for {want[1]} any more")
+                elif want[0] == r.get("rule"):
+                    left.remove(want)
+        faults = faults or wf_template.lint({**t, "files": new}, src, done_when)
+        if faults:
+            self.post("system", f"Warning: {wf['id']}'s own file-shape checks don't replace its template's: {faults[0]}", warning=True)
+            return files, set()
+        gone = {id(c) for k in keys for c in mine[k]}
+        for a in wf["atoms"]:
+            if isinstance(a, dict) and isinstance(a.get("verification"), list):
+                a["verification"] = [c for c in a["verification"] if id(c) not in gone]
+        return new, keys
 
     def _brief_template(self, w):
         """P152 (D628): what a builder's brief carries of its templates, rebuilt from its own file-shape checks so the brief and
@@ -10914,7 +11088,7 @@ class J2Run:
             s = j2_realization.Session(log=lambda m: None)
             rounds, note = [], None
             try:
-                jgoal = {**self.goal, "product_files": product_files_text(self._out_dir(), judge=True) + self._last_dry_run_text(),      # P93 (D562); P255 (D762)
+                jgoal = {**self.goal, "product_files": product_files_text(self._out_dir(), judge=True) + self._last_dry_run_text() + self._last_real_run_text(),      # P93 (D562); P255 (D762); P275 (D789)
                          "requester_brief": self.request}      # P183 (D667)
                 sc = j2_change.judged(s, jgoal, jplan, checklist, mock, [name]).get(name)
                 if sc:
@@ -12426,7 +12600,8 @@ class J2Run:
         folder = os.path.relpath(cwd, self.dir)
         said = json.dumps([c.get("input") for r in results.values() for c in r["meta"].get("tool_calls") or [] if isinstance(c, dict)],
                           ensure_ascii=False)
-        host = lambda k: (lambda t: t in HOST_FILES and t not in said and os.path.join(self.dir, t) not in said)(temp_target(k) or k)
+        done = [c for r in results.values() for c in r["meta"].get("tool_calls") or []]
+        host = lambda k: (lambda t: t in HOST_FILES and (host_wrote(self, t) or not names_file(done, cwd, t)))(temp_target(k) or k)      # P264 (D773)
         own = lambda k: os.path.normpath(k) in getattr(self, "own_writes", set()) and k not in said      # P239 (D742, R-93): J2's, as _tool_record's self.wrote
         changed = sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k) and not host(k) and not own(k))
         mem = [{"id": m["id"], "writes": self._wave_outputs(m["w"]),      # every member's outputs stay claimed until the wave ends
@@ -12832,10 +13007,16 @@ class J2Run:
     def _out_files(self):
         """P58 (D476): [(path, block, is_text)] for every file of the output folder, in the order and by the rules
         _out_text had: folders that start with a dot are skipped, folders and files are walked in sorted order. A block
-        is the file's "--- path ---" line and its text, or one line ending "(not text)" for a file that is not UTF-8."""
+        is the file's "--- path ---" line and its text, or one line ending "(not text)" for a file that is not UTF-8.
+        P263 (D772): a folder of installed packages (installed_folder) is one line that names it; nothing in it is read, as
+        everywhere else the product's files are listed."""
         d, out = self._out_dir(), []
         for root, dirs, files in os.walk(d):
             dirs[:] = sorted(x for x in dirs if not x.startswith("."))
+            for x in [x for x in dirs if installed_folder(root, x)]:      # P263 (D772)
+                p = os.path.relpath(os.path.join(root, x), d)
+                out.append((p, f"--- {p} --- (a folder of installed packages, not the team's own work: not shown)", False))
+                dirs.remove(x)
             for name in sorted(files):
                 p = os.path.join(root, name)
                 rel = os.path.relpath(p, d).replace(os.sep, "/")      # D780: the same name on every computer (a folder is every run's output now)
@@ -13162,6 +13343,7 @@ class J2Run:
                  + f"\nCHARTER: {json.dumps(self._builder_charter(w), ensure_ascii=False)}"      # P246 (D752)
                  + ("\nRUBRIC (Audit judges the result against it):\n" + "\n".join(f"{i} {t}" for i, t in self.out["rubric"]))
                  + (f"\nGUIDANCE FOR A {label.upper()}:\n{guide}" if guide else "")
+                 + (self._tools_template(w) if self.tpl_lib else "")      # P144 (D624): the router runs on the tools path
                  + self._wave_note(w))      # P150 (D626): only for a member of a wave
         attempt, evidence, r, failed, stop = 0, "", {}, [], None      # D452: no real-path leak check
         built = False      # P150 (D626): this workflow published a build (a wave member's siblings publish too)
@@ -13211,6 +13393,9 @@ class J2Run:
                 if isinstance(r, dict) and r.get("blocked") is True:      # P107 (D594): the builder says a retry can't help; only the boolean counts
                     if attempt >= MAX_CHECK_ATTEMPTS or w["calls_used"] >= max_calls + attempt:      # P155 (D632): its last attempt
                         break
+                    if bad := j2_runenv.bad_lines(j2_runenv.plan(cwd)) or self._env_install(w, cwd):      # P260 (D769): its packages first, as for any other attempt
+                        evidence = f"- you answered blocked ({str(r.get('blocked_reason') or 'no reason').strip()[:300]}); attempts are left.\n{bad}"
+                        continue
                     text = self._out_text()      # P155 (D632): a failed attempt while attempts are left: its checks are run and sent back
                     self._publish_out(text)
                     built = True
@@ -13388,6 +13573,14 @@ class J2Run:
         for w in self.workflows:
             if w.get("status") == "done" or (w.get("status") == "failed" and (w.get("failure") or [None])[0] == "real_run_setup"):
                 out.update({t: {**s, "wid": w["id"]} for t, s in (w.get("item_status") or {}).items()})
+        # P268 (D779): a builder's "not built" speaks of the version it left. When the latest audit read a later one and passed the item (its
+        # "pass" holds only when code's own check passed too, _item_check_gate), another workflow built it since. Blocked waits for a fact: it stays
+        last = self.audits[-1] if self.audits else {}
+        passed = {r.get("criterion") for r in last.get("results") or [] if r.get("pass") is True}
+        left = {w["id"]: as_int(w.get("version")) for w in self.workflows if w.get("version")}
+        for t, s in out.items():
+            if s.get("status") == "not_built" and t in passed and 0 < left.get(s["wid"], 0) < as_int(last.get("version")):
+                out[t] = {**s, "status": "built", "reason": ""}
         return out
 
     def _open_items(self, skip=()):
@@ -13867,6 +14060,165 @@ class J2Run:
                 + (f"{deps}\nOTHER SECTIONS (their atoms' agent_output; the rest isn't shown): "
                    f"{json.dumps(self._manifest(w), ensure_ascii=False)}" if slim() else
                    f"\nTHE WHOLE DOCUMENT NOW (v{len(self.sites)}, read only):\n{prev[:SITE_LIMIT]}"))
+
+    # ---- J2_TEMPLATE_LIBRARY=1 (template-library/1): the router picks the template a workflow's builder follows (the tools path)
+    def _pick_template(self, w, tools=False):
+        """P144 (D624), P270 (D782): the template one workflow's builder follows. The artifact comes from j2_types.template_artifact: a host
+        output's own template, else on the tools path the goal generic (no name is mapped to a template); the section is the workflow's
+        heading (a document) or its name. J2_TEMPLATE_LIBRARY=1: the router reuses, extends, creates or keeps the generic; an output with no
+        template gets none, recorded with the reason. (kind, section, model, specialised template or None)."""
+        self.tpl_cur = None
+        if not self.schemas:      # J2_ARTIFACT_SCHEMA=1 (the library implies it)
+            return None, None, None, None
+        fn = w["id"]
+        kind, why = j2_types.template_artifact(self.output, goal=tools)      # P270 (D782): no type is mapped to a template
+        sec = next((x.get("target") for a in w.get("atoms") or [] for x in a.get("expected_output") or []
+                    if isinstance(x, dict) and x.get("kind") == "heading"), None) if self.doc else None
+        sec = sec or w.get("name")
+        model = j2_artifact_models.model_for(kind, sec) if kind else None
+        if model is None:
+            why = why if kind is None else f"{kind} has no section template for {sec!r}"
+            self._event("system", "artifact_schema", f"{fn}: no artifact template for {self.output} {sec!r} ({why}); "
+                                                     + ("its builder gets no template" if tools else "this builder keeps the plain reply"))
+            if self.tpl_lib:
+                self._record_no_template(w, sec, why)
+            return None, None, None, None
+        if not self.doc:      # one section template takes the workflow whatever it is called
+            sec = model.SECTION or sec
+        tpl = None
+        if self.tpl_lib:      # J2_TEMPLATE_LIBRARY=1: reuse, extend, create, or generic
+            tpl = self._route_template(w, kind, model.SECTION or sec, tools=tools)
+            if tpl is not None:
+                sec = tpl.section
+                model = j2_template_lib.build_model(tpl)
+        return kind, sec, model, tpl
+
+    def _tools_template(self, w):
+        """P144 (D624): the template block of a tools-path builder's task: the template the router chose for this workflow
+        (or the generic it kept), its fields, objects and rules, for a builder that writes files instead of a JSON reply.
+        "" when the output has no template (recorded in templates.json's "no_template")."""
+        kind, sec, model, tpl = self._pick_template(w, tools=True)
+        t = tpl or (j2_template_lib.generic(kind, model.SECTION or sec) if model is not None else None)
+        if t is None:
+            return ""
+        ref = self._tpl_ref()
+        gen = j2_template_lib.generic(kind, t.section) if tpl is not None else None      # a specialised one keeps its generic's rules too
+        rules = [r for i, r in enumerate([*(gen.rules if gen else []), *t.rules])
+                 if (r.get("name") or r.get("rule")) not in [x.get("name") or x.get("rule") for x in [*(gen.rules if gen else []), *t.rules][:i]]]
+
+        def field(f):
+            return (f"- {f.name}{'*' if f.required else ''} ({f.type}): {f.description or 'no description'}"
+                    + (f"; one of: {', '.join(f.enum)}" if f.enum else ""))
+        what = (j2_template_lib.settings()["goal"]["brief"] if kind == j2_types.GOAL      # P270 (D782): a goal template has no html field
+                else "Build the section the html field describes; the other fields say what it must contain.")
+        return (f"\nYOUR TEMPLATE: {ref.get('template') or t.name} v{ref.get('version') or t.version} ({ref.get('action') or 'generic'}), "
+                f"for {t.section}. {what} "
+                "You write files, not a JSON reply."
+                + "\nFIELDS (* = required):\n" + "\n".join(field(f) for f in t.fields)
+                + ("".join(f"\nOBJECT {o.name}:\n" + "\n".join(field(f) for f in o.fields) for o in t.objects))
+                + ("\nRULES:\n" + "\n".join(f"- {r.get('name') or r.get('rule')}" for r in rules) if rules else ""))
+
+    def _tpl_record(self):
+        """P144 (D624): what templates.json holds beside the decisions: the workflows whose output has no template ("no_template",
+        only when there is one). D785: no run template and no auto reuse (both went)."""
+        return {"no_template": self.tpl_none} if self.tpl_none else {}
+
+    def _record_no_template(self, w, section, why):
+        """P144 (D624): templates.json's "no_template" keeps one row per workflow whose output has no template."""
+        wid = w["id"]
+        if any(r.get("workflow") == wid for r in self.tpl_none):
+            return
+        self.tpl_none.append({"run": os.path.basename(self.dir), "t": time.strftime("%Y-%m-%dT%H:%M:%S"), "workflow": wid,
+                              "atom": (w.get("atoms") or [{}])[0].get("id") or "", "output": self.output,
+                              "section": str(section or ""), "action": "none", "reason": why})
+        self.save("templates.json", {"schema": j2_template_lib.SCHEMA, "library": j2_template_lib.lib_dir(),
+                                     "decisions": self.tpl_decisions, **self._tpl_record()})
+
+    def _route_template(self, w, kind, section, tools=False):
+        """Once per workflow, after J2.e registered it and before its builder runs: reuse, extend or create a
+        specialised template, or fall back to the generic one. Records the decision in templates.json, the use in the
+        library, and one system line in the chat. Returns the SpecialisedTemplate, or None for the generic."""
+        wid = w["id"]
+        if wid in self.tpl_routes:
+            t, rec, need = self.tpl_routes[wid]
+            self.tpl_cur = {"template": t, "rec": rec, "need": need}
+            return t
+        need = self._template_need(w, kind, section)
+        aid = (w.get("atoms") or [{}])[0].get("id") or ""
+        run_id = os.path.basename(self.dir)
+        ctx = {"run": run_id, "workflow": wid, "atom": aid,
+               "agent": "template generator (mock)" if llm.MOCK else f"template generator ({llm.PROVIDER})"}
+        ctx["similar"] = self.tpl_similar      # one finding per other business for the whole run (sections with few facts take it)
+        self.tpl_cur = {"wid": wid}
+        try:
+            t, rec = j2_template_lib.route(need, ctx, ask=self._template_ask)
+        except Exception as e:      # the router never blocks a run: the builder follows the generic template
+            gen = j2_template_lib.generic(kind, section)
+            t, rec = None, {"workflow": wid, "atom": aid, "artifact": kind, "section": section, "action": "generic",
+                            "template": gen.name if gen else "not recorded", "version": j2_artifact_models.VERSION,
+                            "kind": "generic", "score": None, "rule": "e",
+                            "reason": f"the router could not run ({type(e).__name__}: {e})"}
+        rec = {"run": run_id, "t": time.strftime("%Y-%m-%dT%H:%M:%S"), **rec}
+        self.tpl_routes[wid] = (t, rec, need)
+        self.tpl_decisions.append(rec)
+        for d in self.tpl_decisions[-2:]:      # the run keeps its own copy of each template it used (once per version)
+            if "saved" not in d:
+                try:
+                    d["saved"] = j2_template_lib.save_into_run(self.dir, d, t if d is rec else None)
+                except Exception as e:      # a copy that fails never blocks the run: it is "not recorded"
+                    d["saved"] = None
+                    self._event("system", "template_save", f"{wid}: {type(e).__name__}: {e}")
+        self.save("templates.json", {"schema": j2_template_lib.SCHEMA, "library": j2_template_lib.lib_dir(),
+                                     "decisions": self.tpl_decisions, **self._tpl_record()})
+        self.post("system", template_line(wid, rec) + (f"; adapted from {rec['adapted_from']}" if rec.get("adapted_from") else ""),
+                  template_route={k: rec.get(k) for k in ("workflow", "atom", "action", "template", "version", "score")})
+        self.tpl_cur = {"template": t, "rec": rec, "need": need}
+        return t
+
+    def _template_need(self, w, kind, section):
+        """What this workflow's template must carry, from recorded data only: the done-when items it covers and the
+        charter facts behind them (a document section is written from the whole charter; a workflow of a folder from the
+        facts its items and its name share words with), the work atom's ask, and no input document."""
+        g = self.goal or {}
+        crit = [str(x) for x in g.get("done_when") or []]
+        items = [str(x) for x in w.get("covers_text") or []] or [crit[as_int(i) - 1] for i in w.get("covers") or []
+                                                                 if 1 <= as_int(i) <= len(crit)]
+        charter = [str(f.get("fact") if isinstance(f, dict) else f) for f in g.get("facts") or []
+                   if str((f.get("fact") if isinstance(f, dict) else f) or "").strip()]      # P66 (D485)
+        site = j2_types.title_of(g) or "not recorded"      # D785: the charter's name, through the one accessor
+        if self.doc:
+            facts = items + charter
+        else:
+            name = j2_template_lib.words(site)
+            about = j2_template_lib.words(" ".join(items + [str(w.get("name") or ""), str(w.get("purpose") or "")]))
+            facts = items + [f for f in charter if (j2_template_lib.words(f) - name) & about]
+        atom = (w.get("atoms") or [{}])[0]
+        need = j2_template_lib.make_need(kind, section, g.get("business_type"), facts, site, [], workflow=w["id"],
+                                         atom=atom.get("id") or "")
+        need["label"] = re.sub(r"^(?:Write|Build)\s+", "", str(w.get("name") or section))
+        need["asks"] = {"goal": atom.get("goal"), "expected_output": [x.get("text") for x in atom.get("expected_output")
+                                                                      or [] if isinstance(x, dict)],
+                        "context": atom.get("context"), "constraints": atom.get("constraints")}
+        need["inputs"] = {}      # no earlier document: a document is a file of the product (D472, D591)
+        return need
+
+    def _template_ask(self, system, user, mock, schema):
+        """The generator's one LLM call (the mock replies deterministically from the need's facts). Logged to
+        template_calls.jsonl, beside calls.jsonl, so the builders' call records stay as they were."""
+        t0 = time.time()
+        raw = _ask(self._ask_tag("template", "template"), system, user, mock, max_tokens=8000, effort="low", json_mode=True,
+                   schema=schema)
+        os.makedirs(self.dir, exist_ok=True)
+        with open(os.path.join(self.dir, "template_calls.jsonl"), "a", encoding="utf-8") as f:
+            f.write(json.dumps({"t": time.strftime("%H:%M:%S"), "workflow": (self.tpl_cur or {}).get("wid"),
+                                "seconds": round(time.time() - t0, 2), "model": None if llm.MOCK else llm.MODEL,
+                                "schema_sha": j2_template_lib.sha_of(schema), "system": system, "prompt": user,
+                                "raw": raw}, ensure_ascii=False) + "\n")
+        return llm.extract_json(raw)
+
+    def _tpl_ref(self):
+        rec = (self.tpl_cur or {}).get("rec") or {}
+        return {k: rec.get(k) for k in ("template", "version", "kind", "action")}
 
     def _receipt(self, a, c, attempt, res, **extra):
         """One line of receipts.jsonl: written by code only, never by an agent."""
@@ -14451,18 +14803,18 @@ class J2Run:
                                "read": f"Read {self.out.get('file') or 'the folder'} v{len(self.sites)}: {read}", "findings": fs,
                                "rubric": [{"id": rid, "verdict": "PASS", "evidence": "Mock: read from the text"}
                                           for rid, _ in rubric], "next": "Identity"})
-        r = self._audit_call(doc, crit, '{"say": str, "read": str (what you read: each section and roughly how long it is), '
+        r = self._audit_call(doc, crit, '{"say": str, "read": str (what you read or ran, and roughly how much), '      # P274 (D786)
                       '"findings": [{"id": "F-1", "item": int|null (done-when item number; null for an extra issue), '
                       '"criterion": str, "verdict": "PASS"|"PASS_WITH_WARNING"|"NEEDS_REVISION"|"BLOCKED_BY_EVIDENCE"|'
                       '"POLICY_CONCERN", "severity": "low"|"medium"|"high"|"critical", "confidence": "low"|"medium"|"high", '
-                      '"evidence": str (one line: what the text says), "needs_requester_fact": str|null (the fact only the '
+                      '"evidence": str (one line: what you read or ran that shows it), "needs_requester_fact": str|null (the fact only the '
                       'Requester knows that this item needs, e.g. "the business phone number"; also when the item rests on a '
                       'builder\'s "Assumption:" line that the brief and the Requester\'s answers do not settle: say the guess '
                       'and ask; null otherwise)'
                       + (', "needs_real_data": bool' if real_data else "") + '}] (exactly one '      # P80 (D502)
                       'finding per done-when item, plus one per extra issue; a PASS needs evidence), "rubric": [{"id": '
                       f'"{rubric[0][0]}".."{rubric[-1][0]}", "verdict": "PASS"|"PASS_WITH_WARNING"|'
-                      '"NEEDS_REVISION", "evidence": str (one line: what in the text shows it; for the item about invented facts, quote '
+                      '"NEEDS_REVISION", "evidence": str (one line: what you read or ran that shows it; for the item about invented facts, quote '
                       'each claim not in the brief that isn\'t labelled "Assumption:")}] (exactly one per rubric item), ' + next_field(("identity",), "Identity: you file every finding to Identity")
                       + (', "assumption_differences": [{"fact": str (a fact of PLAN ASSUMPTIONS, copied exactly), "built": str '
                          '(one line: what the text does instead)}] (one per plan assumption the text does not follow; [] when '
@@ -14486,7 +14838,7 @@ class J2Run:
                          f"change it; it is not one of the {self.out['noun']}'s sections.\n"
                          if md_section(doc, ASSUMPTIONS_HEADING) is not None else "")
                       + self._visual_text(visual)      # D785 (Stage B)
-                      + f"RUBRIC OF THE {str(self.out.get('noun') or 'output').upper()} (judge each item from the text; a failing item is a normal finding): "
+                      + f"RUBRIC OF THE {str(self.out.get('noun') or 'output').upper()} (judge each item from what you read or ran; a failing item is a normal finding): "      # P274 (D786)
                       f"{json.dumps(dict(rubric), ensure_ascii=False)}\nFACTS FROM THE BRIEF AND THE REQUESTER "
                       f"(anything else stated as fact is invented): {json.dumps(self.request, ensure_ascii=False)} "
                       f"{json.dumps([m['text'] for m in self.chat if m['who'] == 'user'], ensure_ascii=False)}\n"

@@ -348,6 +348,11 @@ def test_agent_views_on_a_folder_that_is_gone_is_a_traced_failure_not_a_crash(tm
 
 # ---- catalog ----------------------------------------------------------------------------------------------------------------------
 
+def library_run(make_run_dir):
+    """A mock run with the template library on: it stores templates in the library and keeps its decisions in `templates.json`."""
+    return brew(make_run_dir, J2_TEMPLATE_LIBRARY="1", J2_ARTIFACT_SCHEMA="1")
+
+
 # D785: test_the_catalog_step_does_nothing_while_the_template_library_is_off retired: the catalog step went with the template library (D785)
 
 
@@ -379,7 +384,8 @@ def test_agent_views_on_a_folder_that_is_gone_is_a_traced_failure_not_a_crash(tm
 
 
 def test_the_statuses_that_get_the_steps_are_the_two_finished_ones_of_the_event_vocabulary():
-    """D188 (R-3): one owner for the words. `finish.ENDED_WELL` and `rehydrate.ENDED` read `events.END_STATUSES`."""
-    from sutra_app.engine import events, rehydrate
-    assert finish.ENDED_WELL == rehydrate.ENDED == ("done", "done_with_open_items") == events.END_STATUSES[:2]
+    """D188 (R-3): one owner for the words. `finish.ENDED_WELL` reads `events.END_STATUSES` (D787: `rehydrate` takes all four, so it has
+    no `ENDED` of its own)."""
+    from sutra_app.engine import events
+    assert finish.ENDED_WELL == ("done", "done_with_open_items") == events.END_STATUSES[:2]
     assert set(events.END_STATUSES) - set(finish.ENDED_WELL) == {"stopped", "crashed"}

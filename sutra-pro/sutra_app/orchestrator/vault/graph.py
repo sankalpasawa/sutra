@@ -9,7 +9,7 @@ them. Bounded by `LOCAL_MAX_NODES`. GLOBAL: every note, with its runs and builde
 super-node per department (DV3) and `expand=<group>` answers that group's notes, with the other groups it links to still as super-nodes.
 
 A transcript is never a graph node (DV5), a struck row is never one, and an unresolved link is no edge. A note the Vault's lists hide (`library.in_vault`: a mock demo, a
-unproven workflow skill, a packaged practice pack) is never a node either, and no edge reaches it: the graph shows what the tree, the search and the Library show.
+built-in or unproven template, a packaged practice pack) is never a node either, and no edge reaches it: the graph shows what the tree, the search and the Library show.
 """
 from typing import Any
 
@@ -26,7 +26,7 @@ PALETTE = 12                          # department colours cycle through this ma
 
 
 def _group_of(n: Note) -> str:
-    return n.dept or ("library" if n.kind == "skill" else "notes" if n.kind == "note" else "")
+    return n.dept or ("library" if n.kind in ("template", "skill") else "notes" if n.kind == "note" else "")
 
 
 def _color(corpus: Corpus, group: str) -> int:

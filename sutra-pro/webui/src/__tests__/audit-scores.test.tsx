@@ -19,6 +19,7 @@ const DEPT = 'd_1'
 const RUN = 'r_1'
 const SCORES = `GET /api/audit-scores?dept=${DEPT}&run=${RUN}`
 const STORY = `GET /api/state?dept=${DEPT}&since=0&run=${RUN}`
+const LIBRARY = `GET /api/run-templates?dept=${DEPT}&run=${RUN}`
 const MADE = `GET /api/artifacts?dept=${DEPT}&run=${RUN}`
 
 const item = (n: number, verdict = 'PASS', passed: boolean | null = true) => ({ item: n, verdict, passed })
@@ -85,7 +86,7 @@ afterEach(() => {
 })
 
 function story(table: RouteTable = {}): void {
-  h = routeFetch({ ...docReads(DEPT, RUN), [STORY]: { status: 'saved', chat: [] }, [MADE]: FILES, [SCORES]: BODY, ...table })
+  h = routeFetch({ ...docReads(DEPT, RUN), [STORY]: { status: 'saved', chat: [] }, [LIBRARY]: { decisions: [] }, [MADE]: FILES, [SCORES]: BODY, ...table })
   render(<StepStory run={RUNNING} onPick={() => {}} />)
 }
 const score = async (): Promise<HTMLElement> => {
@@ -215,7 +216,7 @@ describe('a step’s score in its story', () => {
     story({ [SCORES]: () => errorEnvelope(500, 'internal', 'the run folder is gone') })
     const box = await score()
     expect(await within(box).findByRole('alert')).toHaveTextContent('the run folder is gone')
-    expect(await screen.findByRole('region', { name: 'Files it made' })).toBeInTheDocument()
+    expect(await screen.findByText('It used nothing from the library.')).toBeInTheDocument()
     expect(await screen.findByRole('button', { name: /Open Product requirements|Product requirements/ })).toBeInTheDocument()
     expect(screen.queryByText('PASS')).toBeNull()
     expect(document.querySelector('.aud-chip')).toBeNull()

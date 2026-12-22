@@ -3,8 +3,8 @@
   "Also write a menu page." -> the chat agent REUSES the Web team (no chart change of substance) and a second task runs;
   a line written in the department chat after Done is a follow-up: a new task with `seed_from`, a new run folder and process,
   the old folder untouched, J2's change-request handling, Done again;
-  a run made as a DOCUMENT CHAIN (PRD, HLD, LLD) before 1 December 2026 is not continued (D591): like a stopped run, its
-  follow-up starts the next run fresh, with the old files as upstream and the fixed system line naming why.
+  a run made as a DOCUMENT CHAIN (PRD, HLD, LLD) before 1 December 2026 is not continued (D591): like a run stopped before it
+  had a charter (D787), its follow-up starts the next run fresh, with the old files as upstream and the fixed system line naming why.
 
 Everything runs the real engine process in J2's mock mode (see harness.py). Draw.io step 1 (reuse first) and step 6 (the graph
 and the chats follow the engine) are the ones these tests lean on.
@@ -196,7 +196,7 @@ def test_a_follow_up_after_a_stopped_run_starts_fresh_with_the_old_files_as_upst
         assert [m["text"] for m in live.messages(live.session_of("web")) if m["who"] == "user"][-1] == "Please start the page again"
         live.until("the fresh run to speak", lambda: any(e["t"] == "say" for e in live.events_of(second)))
         line = [e["text"] for e in live.events_of(second) if e["t"] == "say"][0]
-        assert line == fresh_line(old_run, "the earlier run was stopped before it finished")
+        assert line == fresh_line(old_run, "the earlier run has no page and no document chain")      # D787: stopped at its first question, before it had a type
         assert line.startswith(f"Starting a new run. Your earlier files from run {old_run} are in upstream/{old_run}/ for reference. Reason: ")
         assert json.loads(live.task_row(second)["settings_json"]) == {"_seed_from": old_run}          # asked to continue, refused, ran fresh
         assert live.task_row(second)["framing"].startswith("Earlier the team asked the owner: ")         # the question the stop left open

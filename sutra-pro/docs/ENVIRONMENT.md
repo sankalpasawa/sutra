@@ -87,9 +87,9 @@ two `engine.json` files. `J2_PUSH_RUNS` (always `0`: Sutra never pushes a run fo
 | `J2_CHANGE` | `change` | `0` | no | no | `1`: the charter of the last full plan is kept and a change request is handled as a change |
 | `J2_BOARD` | `board` | `0` | no | no | `1`: the message board between the function nodes |
 | `J2_ARTIFACT_SCHEMA` | `artifact_schema` | `0` | no | no | `1`: a builder answers with one JSON object that the three artifact layers check |
-| `J2_TEMPLATE_LIBRARY` | `template_library` | `0` | no | no | removed (D785): the template library went, its read side too (F1); the variable is not read |
-| `J2_RUN_TEMPLATES` | `run_templates` | `0` | no | no | removed (D785): the template library went, its read side too (F1); the variable is not read |
-| `J2_AUTO_REUSE` | `auto_reuse` | `0` | no | no | removed (D785): the template library went, its read side too (F1); the variable is not read |
+| `J2_TEMPLATE_LIBRARY` | `template_library` | `0` | no | no | `1`: each workflow's builder fills a template chosen from the library (implies the artifact schema) |
+| `J2_RUN_TEMPLATES` | `run_templates` | `0` | no | no | experimental: `1` lets a run start from a run template (a named bundle of the workflows of one finished run), whole or with selected workflows, from the Templates page; implied by `auto_reuse` (J2 sync 6, D177) |
+| `J2_AUTO_REUSE` | `auto_reuse` | `0` | no | no | experimental: `1` takes the best-matching run template (score 0.6 or more) after the first charter and adapts the nearest section template before a new one is made; implies `run_templates`, `template_library` and the artifact schema (D177, D178) |
 | `J2_SEND_MODE` | `send_mode` | `dry-run` | yes | no | `dry-run`, `mock` (tests) or `live`; live also needs the SMTP login of section 3 |
 | `J2_SEND_CAP` | `send_cap` | `10` | yes | no | at most this many live emails per run |
 | `J2_MILESTONE_EMAILS` | `milestone_emails` | `0` | yes | no | `1`: one milestone email per goal reached |
@@ -133,6 +133,7 @@ These are optional, mostly for the Mac launcher, for development and for tests.
 | `SUTRA_BROWSER_APP` | `unset` | another application to open instead of Chrome (an application name on macOS, an executable elsewhere); beaten only by `--browser default` |
 | `SUTRA_NODE_ID` | `unset` | set by Sutra, never by you, in the environment of a run that is a node of a multi-agent project (a plain id like `nd_3f9a1c0b2d44`, not a secret): programs the node starts can say whose they are. Whatever the server's own environment holds under this name is not passed on |
 | `SUTRA_RUN_UNFENCED` | `unset` | set by Sutra, never by you, to `1` in the environment of an engine run that the owner's switch "Run without the sandbox" frees (Windows only, D574), together with `J2_SANDBOX=0`: the engine host reads it once, removes it, and says "This run was not fenced (you chose this on this PC)." in the run's own feed. Whatever the server's own environment, a task or a test holds under this name is not passed on |
+| `SUTRA_SANDBOXED` | `unset` | set to `1` by the app for a program it runs in the Windows sandbox (a builder's command, a built test, a real run, a package install; D768), never read by the app: a browser that program starts must then leave out a sandbox of its own (`--no-sandbox`), which cannot be made inside this one |
 | `SUTRA_CLAUDE_MODEL` | `unset` | overrides the model the Claude connector asks for (the policy default is `sonnet`); wins over `CLAUDE_CLI_MODEL` |
 | `CLAUDE_CLI_MODEL` | `unset` | the same, under J2's old name |
 | `SUTRA_DOCUMENTS_DIR` | `unset` | the folder that holds `Sutra Pro/<project name>`, the folder a new project gets when the owner picks none (D426); unset is the system's Documents folder. For tests and local checks that must not write into the owner's Documents |

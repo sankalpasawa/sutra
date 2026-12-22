@@ -57,14 +57,11 @@ def read_old(old: Path) -> dict[str, list[dict]]:
 
 
 def _presets(root: Path) -> list[str]:
-    """The engine's template presets (a folder of `templates/` with a template file; D785: none since the template library went) and the
-    host's outputs, read from `j2_types` in `root`."""
+    """The engine's template presets (a folder of `templates/` with a template file) and the host's outputs, read from `j2_types` in `root`."""
     if str(root) not in sys.path:
         sys.path.insert(0, str(root))
     from sutra_app.engine import j2_types
-    folder = root / "sutra_app" / "engine" / "templates"
-    own = sorted(p.parent.name for p in folder.glob("*/generic.json")) if folder.is_dir() else []
-    return [*own, *j2_types.pinnable()]
+    return [*j2_types.templated(), *j2_types.pinnable()]
 
 
 def pro_seeds(root: Path = HERE) -> dict[str, set[str]]:

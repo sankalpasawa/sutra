@@ -3,7 +3,7 @@
     tree      the department > run > document tree, with `unfiled`, `library`, `notes` and `transcripts`            (the old `/tree`)
     doc       one note: its text, its filing, its frontmatter and the first of its backlinks                         (the old `/doc`, now with the content)
     search    notes by title, then by body, newest first, with server-built plain-text snippets, paged             (the old `/search`)
-    library   the skills an agent made, with their `origin`, paged                                                     (NEW)
+    library   the templates or skills an agent made or that are built in, with their `origin`, paged                  (NEW)
     resolve   a path, a `[[name]]`, a department or a run id to a TYPED target, collisions listed                    (the old `/resolve`)
     filing    where a note is filed: department, run, builder                                                        (the old `/charter`, re-pointed, DV2)
     links     a note's outgoing links and its backlinks, with the typed relations                                    (NEW)
@@ -142,7 +142,8 @@ class VaultService:
         words = word_count(text)
         title = sources.rendered_title(note)
         frontmatter = {"kind": note.kind, "title": title, "department": note.dept, "run": note.run, "type": note.type, "agent": note.agent, "version": note.version,
-                       "mtime": note.mtime, "bytes": size, "words": words, "label": note.label, "name": note.stem, "type_label": note.type_label}
+                       "mtime": note.mtime, "bytes": size, "words": words, "artifact": note.artifact, "section": note.section, "template_kind": note.template_kind,
+                       "label": note.label, "name": note.stem, "type_label": note.type_label}
         seen: dict[str, Note] = {}
         for edge in snap.index.into(note.id):
             src = corpus.note(edge.source)
@@ -173,7 +174,7 @@ class VaultService:
         title_hits: list[tuple[int, str, Note]] = []
         body_hits: list[tuple[int, str, Note]] = []
         for n in corpus.notes.values():
-            if n.missing or n.kind not in sources.LINKABLE_KINDS or not LIB.in_vault(n):          # a practice pack, an earlier version or an unproven skill is not a hit (it still opens by path)
+            if n.missing or n.kind not in sources.LINKABLE_KINDS or not LIB.in_vault(n):          # a built-in, a mock or an unproven library note is not a hit (it still opens by path)
                 continue
             if tl in n.title.lower():
                 title_hits.append((n.mtime or 0, n.id, n))
@@ -202,9 +203,9 @@ class VaultService:
                 "truncated": offset + len(documents) < len(ordered) or offset + len(page) < len(records)}
 
     # ---- library
-    def library(self, kind: str = "skill", q: str = "", offset: int = 0, limit: int = LIB.PAGE_DEFAULT) -> dict[str, Any]:
-        """One page of the Library: the skills the server can prove an agent made (`library.py`). `kind` is only `skill`: D785 took `template` away, and it is refused."""
-        return LIB.library_page(self.corpus(), kind, q, offset, limit)
+    def library(self, kind: str = "template", origin: str | None = None, q: str = "", offset: int = 0, limit: int = LIB.PAGE_DEFAULT) -> dict[str, Any]:
+        """One page of the Library: the templates or the skills the server can prove an agent made, or that are built in (`library.py`). `origin` is the raw comma list."""
+        return LIB.library_page(self.corpus(), kind, LIB.parse_origins(origin), q, offset, limit)
 
     # ---- resolve
     def resolve(self, ref: Any, source: Any = None) -> dict[str, Any]:
@@ -257,7 +258,7 @@ class VaultService:
     # ---- links
     @staticmethod
     def _hidden_relation(corpus: Corpus, edge: L.Edge, other: str) -> bool:
-        """Whether a typed relation (`followed`, `refs`) has a hidden note (`LIB.in_vault`) at its other end: it is no row of `links`, as it is no edge of the graph. A
+        """Whether a typed relation (`followed`, `extends`, `refs`) has a hidden note (`LIB.in_vault`) at its other end: it is no row of `links`, as it is no edge of the graph. A
         `[[wikilink]]` someone wrote is not a relation the data made up, and it still resolves to a hidden note, so it stays."""
         if edge.kind != "typed" or edge.target_type != "note":
             return False

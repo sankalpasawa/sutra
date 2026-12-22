@@ -80,6 +80,7 @@ const TASK_URL = 'GET /api/tasks/t_1'
 const AGENTS_URL = 'GET /api/teams/d_1/agents?run=r_1'
 // what an opened step reads under its agents (project-step-story.test.tsx is about these three)
 const STORY_URL = 'GET /api/state?dept=d_1&since=0&run=r_1'
+const LIBRARY_URL = 'GET /api/run-templates?dept=d_1&run=r_1'
 const MADE_URL = 'GET /api/artifacts?dept=d_1&run=r_1'
 const SCORES_URL = 'GET /api/audit-scores?dept=d_1&run=r_1'
 
@@ -106,6 +107,7 @@ function boot(extra: RouteTable = {}): void {
     [TASK_URL]: TASK,
     [AGENTS_URL]: [READER, WRITER, OTHER_RUN],
     [STORY_URL]: { status: 'idle', outcome: '', paused: null, chat: [], live: {} },
+    [LIBRARY_URL]: { decisions: [] },
     [MADE_URL]: { deliverables: [], records: [] },
     [SCORES_URL]: NOTHING_SCORED,
     [tailUrl('cs_writer')]: page({ session_id: 'cs_writer', events: [userPrompt(1, 'write the digest')] }),
@@ -131,10 +133,10 @@ describe('a plan step opens onto the agents of its run', () => {
     fireEvent.click(stepButton('Read Gmail'))
     await screen.findByRole('list', { name: 'The agents of this run' })
     expect(stepButton('Read Gmail')).toHaveAttribute('aria-expanded', 'true')
-    await waitFor(() => expect(h!.calls()).toHaveLength(5))
+    await waitFor(() => expect(h!.calls()).toHaveLength(6))
     const asked = h!.calls().map((c) => `${c.method} ${c.url}`)
     expect(asked.slice(0, 2)).toEqual([TASK_URL, AGENTS_URL])
-    expect(asked.slice(2).sort()).toEqual([MADE_URL, SCORES_URL, STORY_URL].sort())
+    expect(asked.slice(2).sort()).toEqual([LIBRARY_URL, MADE_URL, SCORES_URL, STORY_URL].sort())
   })
 
   it('shows only the agents of that run', async () => {

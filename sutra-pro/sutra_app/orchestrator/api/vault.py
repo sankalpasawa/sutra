@@ -7,16 +7,20 @@ token is needed or checked, as for every read of the app.
     GET /api/vault/search?q=[&offset=0&limit=20] -> `documents` (one page: title hits before body hits, newest first, server-built plain-text snippets), `records`
                                                     (departments and runs: the same `offset` and `limit` page them), `counts` (the whole numbers of both), `truncated`
                                                     (more documents or records follow this page)
-    GET /api/vault/library?kind=skill[&q=&offset=0&limit=24]
-                                                 -> `kind`, `items`, `total`, `offset`, `limit`, `counts` (`agent`, `unverified`): only the skills the server can prove an
-                                                    agent made; the unproven are counted, never listed. Every item has `made_by`, `mtime` and `reused` (how many runs, other
-                                                    than the one that made it, used the skill). D785: `kind=template` went with the template library and is a 422
+    GET /api/vault/library?kind=template|skill[&origin=base,starter,agent&q=&offset=0&limit=24]
+                                                 -> `items`, `total`, `offset`, `limit`, `counts`, `truncated`: only what the server can prove an agent made (`agent`)
+                                                    or that is built in (`base`, `starter`); the mock and the unproven are counted in `counts`, never listed; only an
+                                                    `agent` item has a `made_by`; `truncated` says versions beyond the listing cap were left out. Every item has `mtime` and
+                                                    `reused` (how many runs, other than the one that made it, used the template: counted once per build from the runs'
+                                                    `extends` relations and the version's own record, never per request; always 0 for a skill, as no run records which skill it
+                                                    used); a template also has `fields` (how many its record lists, a generic across its
+                                                    sections) and `extends` (the id of the template it extends), each null when the record says none
     GET /api/vault/resolve?ref=[&source=]        -> `{target: {type: doc|department|run|agent, ...}, also?}`: a path, a `[[name]]`, a department, a run id or a typed ref
     GET /api/vault/filing?path=                  -> where the note is filed: department, run, builder
     GET /api/vault/links?path=                   -> `outgoing` (wikilinks and typed relations), `backlinks` with a quote, the note's `run` with its transcripts
     GET /api/vault/graph?scope=local&path=[&depth=1..3]
     GET /api/vault/graph?scope=global[&expand=<group>]   -> `nodes`, `edges`; clustered above a cap, `expand` opens one group; a note the tree, the search and the Library
-                                                    hide (an unproven workflow skill, an earlier version of one, a practice pack) is no node and has no edge
+                                                    hide (a mock demo, a built-in or unproven template, a practice pack) is no node and has no edge
 
 A note is named by its vault path (the data-relative path of its file; generated notes have a path of their own: `library/...`, `notes/...`, `transcripts/...`); a record
 (a department, a run, a builder) is named by its ref. Errors are the app's envelope `{error: {code, message, details}}`; a missing, malformed or escaping path is the
@@ -80,10 +84,10 @@ def build_router() -> APIRouter:
                      limit: int = Query(20, ge=1, le=50)) -> RedactedJSONResponse:
         return _json(request, await run_blocking(lambda: _service(request).search(q, offset, limit)))
 
-    @router.get("/library", summary="The skills an agent made, one page at a time")
-    async def library(request: Request, kind: Literal["skill"] = Query("skill"), q: str = Query("", max_length=300),
+    @router.get("/library", summary="The templates or skills an agent made, or that are built in, one page at a time")
+    async def library(request: Request, kind: Literal["template", "skill"] = Query("template"), origin: str = Query("", max_length=60), q: str = Query("", max_length=300),
                       offset: int = Query(0, ge=0, le=100000), limit: int = Query(24, ge=1, le=100)) -> RedactedJSONResponse:
-        return _json(request, await run_blocking(lambda: _service(request).library(kind, q, offset, limit)))
+        return _json(request, await run_blocking(lambda: _service(request).library(kind, origin, q, offset, limit)))
 
     @router.get("/resolve", summary="A path, a [[name]], a department, a run or a typed ref to a typed target")
     async def resolve(request: Request, ref: str = Query("", max_length=1000), link: str = Query("", max_length=1000),

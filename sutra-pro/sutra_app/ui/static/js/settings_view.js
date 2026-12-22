@@ -81,7 +81,7 @@
 
   /* ---------------------------------------------------------------- the engine fields */
   // [label, hint] for every field of EngineSettings (sutra_app/engine/spec.py). A field this table does not know is shown under its own name.
-  // D785: fixes, change, board, artifact_schema, template_library, run_templates, auto_reuse and force_question went with their features.
+  // D785: fixes, change, board, run_templates, auto_reuse and force_question went with their features (artifact_schema and template_library stay).
   const FIELD_TEXT = freeze({
     output: ["What to build", "The kind of result a new run makes; \"Let the team decide\" lets the team's planner choose it from the request"],
     builder_timeout: ["Builder time limit (seconds)", "A builder's AI call that runs longer is stopped and tried once more; 0 means no limit"],
@@ -100,6 +100,8 @@
     slim: ["Shorter prompts", "Send each function only what it needs"],
     memory: ["Remember lessons", "Keep lessons from earlier runs"],
     realization: ["Realization pass", "Adaptation plans how each result is made"],
+    artifact_schema: ["Artifact schema", "Check artifacts against their schema"],
+    template_library: ["Template library", "Builders follow a template from the template library, or one written from the work's goal. Off by default."],
     reviewer: ["Reviewer notes", "When a run ends, a reviewer reads the run and writes notes on its report. This costs one more AI call per run; switch it off to save it."],
     reviewer_wait: ["Wait for the reviewer (seconds)", "How long a finished run waits for the reviewer's notes before it shows Done; later notes are dropped. 0 means do not wait"],
     tap_min: ["Smallest tap target (px)", "The least size a button may have on a phone"],

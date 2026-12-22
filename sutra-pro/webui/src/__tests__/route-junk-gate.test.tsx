@@ -12,7 +12,7 @@
  *    4. `junkIn(document.body)` finds nothing.
  *
  *  The fixtures hold the shapes that failed in the field: a Vault note whose `filing` is OBJECTS, five card types with `text: ""`, a
- *  1,621-character needs-you question, a table-bearing note and a team whose purpose is 300 characters (see the
+ *  1,621-character needs-you question, a table-bearing note, 120 templates and a team whose purpose is 300 characters (see the
  *  "fixtures hold the field shapes" test). No request leaves the process; nothing starts a run or spends model quota. */
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
@@ -65,7 +65,7 @@ const ROUTE_URLS: RouteCase[] = [
   },
   { path: '/work', heading: 'Work', shows: 'Write the menu for my cafe', urls: ['/api/work?limit=50', '/api/work/count', '/api/work/tags'] },
   { path: '/recipes', heading: 'Recipes', shows: 'Send the weekly invoices', urls: ['/api/recipes'] },
-  { path: '/library', heading: 'Library', shows: 'Reading a request', urls: ['/api/vault/library?kind=skill&offset=0&limit=12'] },
+  { path: '/library', heading: 'Library', shows: 'Template 1', urls: ['/api/vault/library?kind=template&offset=0&limit=24'] },
   { path: '/vault', shows: 'Pick a note', urls: ['/api/vault/tree'] },
   {
     path: `/vault?note=${ENC_REPORT}`,
@@ -240,6 +240,7 @@ describe('the fixtures hold the shapes that failed in the field', () => {
   const messages = (LIVE_FIXTURES['/api/chats/cs_org/messages?after=0&limit=200'] as { messages: Array<{ kind: string; text: string; card?: { type: string } }> }).messages
   const needs = LIVE_FIXTURES['/api/needs-you'] as Array<{ text: string }>
   const departments = LIVE_FIXTURES['/api/departments'] as Array<{ id: string; purpose: string }>
+  const templates = LIVE_FIXTURES['/api/vault/library?kind=template&offset=0&limit=24'] as { total: number }
 
   it('a Vault note whose filing is OBJECTS, and whose body holds a table', () => {
     expect(typeof doc.filing.department).toBe('object')
@@ -257,8 +258,8 @@ describe('the fixtures hold the shapes that failed in the field', () => {
     expect(needs[0].text.split('\nOption 1')[0]).toHaveLength(1621)
   })
 
-  // D785: the 120 templates went with the template library's read side; the Library opens on Skills.
-  it('a team whose purpose is 300 characters', () => {
+  it('120 templates, and a team whose purpose is 300 characters', () => {
+    expect(templates.total).toBe(120)
     expect(departments.find((d) => d.id === 'web-design')?.purpose).toHaveLength(300)
   })
 

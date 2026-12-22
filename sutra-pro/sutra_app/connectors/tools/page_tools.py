@@ -15,11 +15,13 @@ import sys
 import tempfile
 from typing import Optional
 
+from . import shell_tools
 from .mcp_server import McpServer, serve
 from .profiles import ToolError, ToolSpec
 
 SERVER_NAME = "sutra_page"                      # Claude's tool: mcp__sutra_page__page_check
 TOOL = f"mcp__{SERVER_NAME}__page_check"
+COMMAND_TOOL = f"mcp__{SERVER_NAME}__{shell_tools.NAME}"      # D768
 
 
 def _page(root: str, name: str) -> tuple[str, str]:
@@ -75,8 +77,13 @@ def tool_specs(root: str) -> list[ToolSpec]:
 def main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(prog="sutra_app.connectors.tools.page_tools")
     parser.add_argument("--root", required=True, help="the only folder whose pages may be opened")
+    parser.add_argument("--commands", metavar="STATE", help="also offer run_command, a command line in the app's Windows sandbox; STATE is the folder for its own files (D768)")
+    parser.add_argument("--any-host", action="store_true", help="its commands may reach any site on the internet")
     args = parser.parse_args(argv)
-    serve(McpServer(tool_specs(args.root)), sys.stdin, sys.stdout)
+    args.root = os.path.realpath(args.root)
+    if sys.platform.startswith("win"):      # D768: Windows looks for a program by name in the current folder first, and the CLI starts this in the builder's own
+        os.chdir(os.environ.get("SystemRoot") or r"C:\Windows")
+    serve(McpServer(tool_specs(args.root) + (shell_tools.tool_specs(args.root, args.commands, any_host=args.any_host) if args.commands else [])), sys.stdin, sys.stdout)
     return 0
 
 

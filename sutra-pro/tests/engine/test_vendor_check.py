@@ -296,10 +296,10 @@ def test_the_pins_hold_every_patch_of_the_table_p1_to_p98_with_its_edit_and_its_
     module = vendor_module()
     ids = md_patch_ids()
     assert set(module.PATCH_NOTES) == set(ids), "VENDORED.md is the script's own render: the same patches"
-    # every patch is made of Edits (D785: P15, the seed's data patch, went with the seed library; F1: P10 and P138 with the template library); P1 is the counted rule and has its anchor edit besides
+    # every patch is made of Edits (D785: P15, the seed's data patch, went with the seed library); P1 is the counted rule and has its anchor edit besides
     assert {e.patch for e in module.EDITS} == set(ids)
     missing = [f"P{n}" for n in range(1, 99) if f"P{n}" not in ids]
-    assert missing == ["P6", "P10", "P13", "P15", "P20", "P32", "P36", "P37", "P38", "P39", "P40", "P44", "P45", "P53"] + [f"P{n}" for n in range(71, 80)] + ["P88", "P90"], \
+    assert missing == ["P6", "P13", "P15", "P20", "P32", "P36", "P37", "P38", "P39", "P40", "P44", "P45", "P53"] + [f"P{n}" for n in range(71, 80)] + ["P88", "P90"], \
         "every patch number up to P98 is in the table but the ones that never were or were retired (VENDORED.md, test_engine_vendor.py)"
 
 
@@ -316,7 +316,7 @@ def test_the_pinned_own_files_are_the_second_table_and_the_files_on_disk():
     module = vendor_module()
     section = MD.read_text(encoding="utf-8").split("## Sutra's own data files")[1]
     table = dict(re.findall(r"^\| `([^`]+)` \| P87 \| `([0-9a-f]{64})` \|$", section, re.M))
-    assert table == module.OWN_FILES and len(table) == 5      # D780: conditions/generic.json; D785: the notes and page forms' files went; S4a: templates/generic/ (4)
+    assert table == module.OWN_FILES and len(table) == 6      # D780: conditions/generic.json; D785: the notes and page forms' files went; S4a: templates/generic/ (4); D782: the goal generic
     for rel, digest in module.OWN_FILES.items():
         assert sha((REPO / rel).read_bytes()) == digest, rel
 
@@ -345,7 +345,7 @@ def test_the_checkout_is_exactly_what_the_pin_and_the_patches_make(capsys):
     module = vendor_module()
     assert module.main(["--from-git", "--check"]) == 0
     out = capsys.readouterr().out
-    assert out.splitlines()[-1] == "vendor_j2 --check: 514 files, ok", out      # D729: +2 own files
+    assert out.splitlines()[-1] == "vendor_j2 --check: 515 files, ok", out      # D729: +2 own files; D782: +1 (templates/goal/generic.json)
 
 
 def managed_copy(module, files, tmp_path):

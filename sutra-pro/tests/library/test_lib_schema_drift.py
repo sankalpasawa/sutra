@@ -31,8 +31,7 @@ def test_the_index_lists_every_schema_file_and_every_file_is_a_json_schema():
     index = json.loads((SCHEMAS / "index.json").read_text(encoding="utf-8"))
     files = sorted(p.name for p in SCHEMAS.glob("*.v*.json"))
     assert files == sorted(f"{family}.v{version}.json" for family, versions in index.items() for version in versions)
-    assert len(index) > 30 and {"atom", "node", "org_chart", "goal", "run_message", "receipt"} <= set(index)
-    assert not {"template", "template.file", "template.meta", "template.decision", "template.run", "run_template.bundle", "artifact_data"} & set(index)      # D785 (F1)
+    assert len(index) > 35 and {"atom", "node", "org_chart", "goal", "run_message", "receipt", "template.file"} <= set(index)
     schema = json.loads((SCHEMAS / "atom.v1.json").read_text(encoding="utf-8"))
     assert schema["type"] == "object" and "id" in schema["properties"]
 
@@ -62,4 +61,4 @@ def test_docs_schemas_holds_no_copy_of_the_generic_templates_or_the_section_mode
     assert not (SCHEMAS / "templates").exists()
     assert not list(SCHEMAS.glob("artifact.*.json"))
     index = json.loads((SCHEMAS / "index.json").read_text(encoding="utf-8"))
-    assert not [name for name in index if name.startswith("artifact.")] and "artifact_data" not in index      # D785 (F1): the artifact schema went
+    assert not [name for name in index if name.startswith("artifact.")] and "artifact_data" in index

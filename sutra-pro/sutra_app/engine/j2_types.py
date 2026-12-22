@@ -457,8 +457,8 @@ def builder_tools(path=None):
     return d
 
 
-# ---- presets: the section templates of a host output (its spec's template, in the template-library/1 format) ------------------------
-# D785: the template library went, and its presets (templates/website, templates/design) with it; a host output's own file stays
+# ---- presets: the section templates of the template library (templates/<name>/generic.json) and of a host output (its spec's template)
+# D785: a preset is library data: no run's deliverable reads one by its name; the template library reads them, and a host output its own
 
 def template_path(name, path=None):
     """Where a preset's template file is: a host output's own (its spec's template), else templates/<name>/generic.json, else the local
@@ -501,8 +501,16 @@ def preset(name):
 preset.cache_clear = _TEMPLATES.clear
 
 
+def preset_section(name, section):
+    return next((t for t in preset(name) if t.get("section") == section), None)
+
+
 def preset_document(name):
     return next((t for t in template_file(name) if t.get("section") == DOCUMENT), None)
+
+
+def preset_sections(name):
+    return tuple(t["section"] for t in preset(name))
 
 
 def template(name):
@@ -528,6 +536,39 @@ def asks_assumptions(name, path=None):
             return json.load(f).get("assumptions_section") is True
     except (OSError, ValueError):
         return False
+
+
+def style_guide(path=None):
+    """The design preset (templates/design/generic.json): the template library's data, read by the library only."""
+    return "design" if os.path.isfile(template_path("design")) else None
+
+
+def templated(path=None):
+    """Every preset with a template file: templates/<name>/generic.json and the local library's, by name (the template library's
+    artifacts)."""
+    out = []
+    for root in (TEMPLATES_DIR, LOCAL_LIBRARY_DIR):
+        if os.path.isdir(root):
+            out += [n for n in sorted(os.listdir(root)) if os.path.isfile(os.path.join(root, n, "generic.json")) and n not in out]
+    return out
+
+
+GOAL = "goal"      # P270 (D782): the artifact of templates/goal/generic.json, the generic of last resort; no output type is called so
+
+
+def template_artifact(name, path=None, goal=False):
+    """P144 (D624), P270 (D782): the template-library artifact a run's builders fill, and why. No name is mapped to a template: only a
+    host output brings its own; any other output, with builder tools (`goal`, the tools path), takes the goal generic (GOAL), from which
+    the router reuses or extends a goal template of the library or the generator writes one from the workflow's goal; without tools
+    there is none. A deliverable's name never picks a preset (D780). (artifact or None, reason)."""
+    name = str(name or "")
+    if name in HOST and os.path.isfile(template_path(name, path)):
+        return name, f"{name} has its own template"
+    if not goal:
+        return None, f"{name or 'the output'} has no template of its own; a builder without tools keeps its plain reply (a goal template needs builder tools)"
+    if not os.path.isfile(template_path(GOAL, path)):
+        return None, f"{name or 'the output'} has no template of its own and there is no goal template ({template_path(GOAL, path)})"
+    return GOAL, f"{name or 'the output'} has no template of its own; its template comes from the library or from the workflow's goal"
 
 
 def sections(name):

@@ -12,13 +12,16 @@ writes the result to `<run>/settings.json`, exports `to_env()` before it imports
 The files hold field names (`{"memory": true}`); the environment and the task hold J2's variable names (`J2_MEMORY=1`).
 
 `J2_PUSH_RUNS` and `J2_RUN_BY` are not fields at all: `DataPaths.j2_env()` fixes them (D177). D785: the default-off website and PRD features
-went with their settings (`retired_settings.json` names each): fixes, change, board, artifact_schema, template_library, run_templates and auto_reuse,
-and the task keys J2_FIXES, J2_RUN_TEMPLATE and J2_RUN_TEMPLATE_WORKFLOWS. Workflow templates (workflow_templates, D628) stay: the owner's word, 22 Dec 2026.
+went with their settings (`retired_settings.json` names each): fixes, change, board, run_templates and auto_reuse, and the task keys J2_FIXES,
+J2_RUN_TEMPLATE and J2_RUN_TEMPLATE_WORKFLOWS. Workflow templates (workflow_templates, D628) and the template library (template_library, with
+artifact_schema, which it implies) stay: the owner's word, 22 Dec 2026. `EngineSettings.effective()` computes the flag J2 implies from another
+once (D178).
 """
 import json
 import math
 import re
 from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, Optional, Union, get_args, get_origin
 
@@ -26,7 +29,7 @@ from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, ValidationError,
 
 __all__ = [
     "DEPT_ID_RE", "RUN_ID_RE", "SETTING_KEY_RE", "TASK_SCHEMA", "TASK_SETTING_KEYS", "CONNECTORS", "is_dept_id",
-    "is_run_id", "OUTPUT_NAME_RE", "is_output_name", "TaskSpec", "NodeSpec", "NodeCapsSpec", "EngineSettings", "LOCKED_FIELDS", "EDITABLE_FIELDS", "ENV_NAMES",
+    "is_run_id", "OUTPUT_NAME_RE", "is_output_name", "TaskSpec", "NodeSpec", "NodeCapsSpec", "EngineSettings", "EffectiveFlags", "LOCKED_FIELDS", "EDITABLE_FIELDS", "ENV_NAMES",
     "SettingsError", "read_settings_file", "SETTINGS_SCHEMA",
 ]
 
@@ -43,6 +46,15 @@ CONNECTORS = ("auto", "claude", "codex", "stub")
 OUTPUT_NAME_RE = r"[a-z][a-z0-9_]{1,40}"
 # Every one is an `EngineSettings` field (D785: J2_FIXES and the two run template keys went).
 TASK_SETTING_KEYS = ("J2_OUTPUT", "J2_BUDGET", "J2_BUDGET_CAP", "J2_MEMORY", "J2_SLIM", "J2_RATES", "J2_DECIDE_FOR_ME", "J2_USD_BUDGET")
+
+
+@dataclass(frozen=True)
+class EffectiveFlags:
+    """The library flags after J2's implication (`EngineSettings.effective()`): each is what J2 will see as on in the run. D785: run
+    templates and auto reuse went, so only the template library and the artifact schema it implies are left."""
+
+    template_library: bool
+    artifact_schema: bool
 
 
 def is_dept_id(value: object) -> bool:
@@ -219,6 +231,8 @@ class EngineSettings(BaseModel):
     workspace: Literal["auto", "off"] = "auto"      # the workspace capability (D127): agents read the owner's working folder; "off" gives them none
     builder_timeout: float = Field(600, ge=0, allow_inf_nan=False)      # J2 sync 5: seconds a builder's AI call may run before it is stopped and tried once more; 0 = no limit (J2_BUILDER_TIMEOUT)
     parallel_builders: int = Field(3, ge=1, le=4)      # D626 (P150), D629: how many builders of one Coordination turn may build at the same time; 1 = one at a time, 3 by default (J2_PARALLEL_BUILDERS)
+    artifact_schema: bool = False
+    template_library: bool = False  # the template library (J2_TEMPLATE_LIBRARY): a builder with tools follows a template the router picks or writes from the goal (D782); implies artifact_schema
     workflow_templates: bool = False  # D628 (P152): Adaptation writes a template for every workflow and code checks the files against it (J2_WORKFLOW_TEMPLATES)
     workflow_skills: bool = True      # D679 (P195), on by default (the owner, 15 Dec 2026): Adaptation states what each workflow needs and names a skill for it; the skill's text goes into the builder's brief (J2_WORKFLOW_SKILLS)
     decide_for_me: bool = False     # J2 sync 4: the team answers its own questions with the suggested option; the Simple view's switch (J2_DECIDE_FOR_ME)
@@ -231,6 +245,12 @@ class EngineSettings(BaseModel):
     # D565: the five function agents' turns, the planner and the judge keep their Claude session, as a builder's tools call does (D549). Off by default; Sutra's own, not J2's: `llm.ask` reads it
     # (`llm.keep_sessions_on`). Its variable is SUTRA_KEEP_SESSIONS (see ENV_NAMES), the one engine setting that is not J2_*: it is the app's switch, not J2's
     keep_sessions: bool = False
+
+    def effective(self) -> "EffectiveFlags":
+        """The flags as J2 computes them, once (D178): `artifact_schema` is on when `template_library` is. J2 does the implying inside the
+        run (`j2.artifact_schema_on`); the app asks here, so there is one copy of the rule. The settings are not rewritten: what the owner
+        chose stays what is stored."""
+        return EffectiveFlags(template_library=self.template_library, artifact_schema=self.artifact_schema or self.template_library)
 
     def to_env(self) -> dict[str, str]:
         """The J2 environment for these settings: `J2_<FIELD>` with "1"/"0" for flags; empty values (an empty string or

@@ -4,6 +4,7 @@ import type { KeyboardEvent, ReactElement } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useTeamList } from '../hooks/useTeamList'
 import { TeamPicker } from './library/TeamPicker'
+import { TemplatesTab } from './library/TemplatesTab'
 import { SkillsTab } from './library/SkillsTab'
 import { CatalogView } from './library/CatalogView'
 import { RulesEditor } from './library/RulesEditor'
@@ -11,19 +12,20 @@ import { LibrarySearch, useCommitSearch } from './library/LibraryBits'
 import { LIBRARY_TABS, addressOf, isLibraryTab, libraryParams, queryOf } from './library/libraryParams'
 import type { LibraryTab } from './library/libraryParams'
 
-/** Library (deck screen 10): three tabs that live in the address (`?tab=skills|catalog|rules`), each with its own search and,
- *  where it lists many things, its own pager. A skill is listed only when an agent made it (the server proves it). Catalog and Rules are
- *  about one team (`?team=`; the first team when none is given). User-facing name is "Library", never "Obsidian". */
+/** Library (deck screen 10): four tabs that live in the address (`?tab=templates|skills|catalog|rules`), each with its own search and,
+ *  where it lists many things, its own pager. Templates and Skills are separate: a template is listed when it is built in or an agent
+ *  made it, a skill only when an agent made it (the server proves both). Catalog and Rules are about one team (`?team=`; the first
+ *  team when none is given). User-facing name is "Library", never "Obsidian". */
 export function LibraryScreen(): ReactElement {
   const [params, setParams] = useSearchParams()
   const tab = addressOf(params).tab
   const team = params.get('team') ?? ''
   const tabRefs = useRef<Partial<Record<LibraryTab, HTMLButtonElement | null>>>({})
 
-  // An address that names a tab that does not exist is the Skills tab, and the address says so.
+  // An address that names a tab that does not exist is the Templates tab, and the address says so.
   const named = params.get('tab')
   useEffect(() => {
-    if (named !== null && !isLibraryTab(named)) setParams(libraryParams({ tab: 'skills', team: team || undefined }), { replace: true })
+    if (named !== null && !isLibraryTab(named)) setParams(libraryParams({ tab: 'templates', team: team || undefined }), { replace: true })
   }, [named, team, setParams])
 
   // Switching tab keeps only the team: the search, the origin choice and the page belong to the tab they were made in.
@@ -52,8 +54,8 @@ export function LibraryScreen(): ReactElement {
         <div>
           <h1 className="bric">Library</h1>
           <div className="sub">
-            The work your agents keep: the <strong>skills</strong> they wrote, the <strong>finished artifacts</strong> they produce,
-            and the <strong>standing rules</strong> you give each team.
+            The work your agents keep: the <strong>templates</strong> they fill, the <strong>skills</strong> they wrote, the
+            <strong> finished artifacts</strong> they produce, and the <strong>standing rules</strong> you give each team.
           </div>
         </div>
       </div>
@@ -80,6 +82,7 @@ export function LibraryScreen(): ReactElement {
       </div>
 
       <div className="lib-panel" role="tabpanel" id={`lib-panel-${tab}`} aria-labelledby={`lib-tab-${tab}`}>
+        {tab === 'templates' && <TemplatesTab />}
         {tab === 'skills' && <SkillsTab />}
         {(tab === 'catalog' || tab === 'rules') && <TeamPanel tab={tab} />}
       </div>
@@ -88,7 +91,7 @@ export function LibraryScreen(): ReactElement {
 }
 
 /** The two tabs that are about one team: a search and the team choice side by side, then the catalog or the rules. The teams are read
- *  (the shared team list, GET /api/departments) only here, so the Skills tab asks nothing but its own page. */
+ *  (the shared team list, GET /api/departments) only here, so the Templates and Skills tabs ask nothing but their own page. */
 function TeamPanel({ tab }: { tab: 'catalog' | 'rules' }): ReactElement {
   const [params, setParams] = useSearchParams()
   const teams = useTeamList()

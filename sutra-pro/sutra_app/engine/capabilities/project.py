@@ -33,6 +33,10 @@ TYPE = "project"        # the one definition of this capability's type name (D18
 PROJECT_SECTIONS = ("Findings", "Changes", "Confirmation", "Open items", "Outcome")
 DATA = Path(__file__).resolve().parent / "data"
 CONDITIONS_FILE = str(DATA / "project.json")
+# A project has no data model and no template, so the template library is switched off for it (the host says so in a trace line):
+# `EngineSettings.effective()` is false for both when these are, because J2 would otherwise turn `artifact_schema` on again through
+# `template_library` (D178). D785: run templates and auto reuse went, so they are no longer forced off.
+FORCE = {"artifact_schema": False, "template_library": False}
 CHECK_TYPES = ("facts-present", "heading-present", "section-not-empty", "ids-unique")      # what the document atom rules let a check use here
 
 PROJECT_RUBRIC = (
@@ -385,6 +389,9 @@ class ProjectCapability(Capability):
     def select(self, brief: str, ctx: EngineContext) -> Optional[Selection]:
         from .select import choose_output          # select.py reads TYPE and DATA from this module
         return choose_output(brief, ctx.has_folder, ctx.seed_output, ctx.settings.output)
+
+    def force(self, output: str) -> dict:
+        return dict(FORCE) if output == TYPE else {}
 
     def addendum(self, fn: str, ctx: EngineContext) -> str:
         if ctx.output != TYPE:

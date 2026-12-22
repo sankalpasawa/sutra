@@ -65,15 +65,43 @@ class Shared:
 
 @pytest.fixture
 def world(tmp_path, monkeypatch):
-    """(None, shared, data, library): a made-up shared repository, the app's data folder and its library (D785, F1: no template library)."""
+    """(L, shared, data, library): J2's template library at a temp folder, a made-up shared repository, the app's data folder."""
     for key in [k for k in os.environ if k.startswith(("J2_", "STUDIO_", "GIT_"))] + [shared_library.ENV_NAME]:
         monkeypatch.delenv(key, raising=False)
     data, library = tmp_path / "data", tmp_path / "data" / "library"
     library.mkdir(parents=True)
     monkeypatch.setenv("J2_LIBRARY_DIR", str(library))
+    from sutra_app.engine import j2_template_lib as L
+    monkeypatch.setattr(L, "LOCK_WAIT_S", 0.5)
     shared = Shared(tmp_path)
     (data / shared_library.SETTINGS_FILE).write_text(json.dumps({"repo": shared.address}), encoding="utf-8")
-    return None, shared, data, library
+    return L, shared, data, library
+
+
+def a_template(L, name="Made-up cafe menu", fact="made-up espresso", version=1):
+    """A specialised template as another computer's library holds it (D785: built from the generic by hand; the router that made them went)."""
+    gen = L.generic("website", "Section")
+    t = L.SpecialisedTemplate.model_validate({
+        "name": name, "description": f"made from {fact}", "fields": [x.model_dump() for x in gen.fields], "objects": [o.model_dump() for o in gen.objects],
+        "rules": [], "artifact": "website", "section": "Section", "kind": "specialised", "extends": L.generic_ref("website", "Section"), "version": version,
+        "made_by": {"run": "r1", "workflow": "w1", "atom": "a1", "agent": "test"},
+        "context": {"business_type": "cafe", "facts_used": [fact], "fingerprint": L.sha_of(fact)}})
+    t.sha = t.compute_sha()
+    return t
+
+
+def share_template(L, shared, t, **over):
+    spec = t.model_dump(exclude={"used_by"})
+    return shared.item("template", [t.artifact, L.slug(t.section), L.slug(t.name)], t.version, {"spec.json": spec}, name=t.name, **over)
+
+
+def a_run_template(L, tid="made-up-cafe-site", ref="Made-up cafe menu@1"):
+    return {"schema": L.RUN_TEMPLATE_SCHEMA, "id": tid, "name": tid, "description": "", "business_type": "cafe", "made_from_run": "j2-20260101-000000-0000",
+            "mock": True, "stages": ["website"],
+            "workflows": [{"key": "W-1", "name": "The menu section", "stage": "website", "artifact": "website", "section": "Section",
+                           "section_template": ref, "section_template_kind": "specialised", "depends_on": [], "covers": ["The menu is listed"],
+                           "made_from": "W-1", "fix": False}],
+            "facts_slots": [], "made_by": {}, "used_by": [], "created": ""}
 
 
 def sync(world):
@@ -163,10 +191,10 @@ def test_run_data_secret_files_other_kinds_links_and_size_are_refused(tmp_path):
                    "files/link.py": "link", "files/linked": "link"}
 
 
-def test_a_kind_that_is_not_a_program_is_refused_and_too_many_files_or_bytes_are_refused(tmp_path):
+def test_a_template_item_holds_its_one_file_and_too_many_files_or_bytes_are_refused(tmp_path):
     root = folder_of(tmp_path, {"item.json": "{}", "spec.json": "{}", "notes.md": "extra\n"})
-    for gone in ("template", "run-template"):      # D785 (F1): the kinds went with the template library
-        assert rules(shared_clean.check(str(root), gone)) == [("", "kind")], gone
+    assert rules(shared_clean.check(str(root), "template")) == [("notes.md", "kind")]
+    assert rules(shared_clean.check(str(root), "run-template")) == [("notes.md", "kind"), ("spec.json", "kind")]
     assert rules(shared_clean.check(str(root), "made-up-kind")) == [("", "kind")] and rules(shared_clean.check(str(tmp_path / "none"), "program")) == [("", "kind")]
     many = tmp_path / "many"
     (many / "files").mkdir(parents=True)
@@ -258,7 +286,7 @@ def test_a_link_in_the_shared_repository_is_checked_out_as_text_and_no_hook_runs
 
 # ---- the Shared layer ----------------------------------------------------------------------------------------------------------
 def test_no_address_nothing_happens(world, monkeypatch):
-    _, shared, data, library = world
+    L, shared, data, library = world
     (data / shared_library.SETTINGS_FILE).unlink()
     called = []
     got = shared_library.sync(str(data), str(library), pull=lambda *a: called.append(a))
@@ -268,39 +296,87 @@ def test_no_address_nothing_happens(world, monkeypatch):
     assert shared_library.address(str(data)) == "/made/up/place", "the environment wins"
 
 
-# D785: test_a_shared_template_is_taken_into_the_library_and_j2_finds_it_like_a_local_one retired: the template and run-template kinds went with the template library (D785, F1): nothing is taken into the library and no shelf is marked
+def test_a_shared_template_is_taken_into_the_library_and_j2_finds_it_like_a_local_one(world):
+    L, shared, data, library = world
+    t = a_template(L)
+    share_template(L, shared, t)
+    commit = shared.push()
+    got = sync(world)
+    assert got["connected"] is True and got["error"] == "" and got["commit"] == commit and got["repo"] == shared.address and got["last_ok"] == got["last_synced"]
+    row = by_key(got)["template/website/section/made-up-cafe-menu@1"]
+    assert (row["state"], row["author"], row["name"], row["why"]) == ("taken", AUTHOR, "Made-up cafe menu", "")
+    assert row["local"] == {"artifact": "website", "section_slug": "section", "slug": "made-up-cafe-menu", "version": 1}
+    assert got["counts"] == {"taken": 1, "shared": 0, "refused": 0}
+    # J2's own index and J2's own lookup: the template is a library template like any other
+    entry = next(e for e in L.index()["templates"] if e["slug"] == "made-up-cafe-menu")
+    assert [v["sha"] for v in entry["versions"]] == [t.compute_sha()]
+    assert L.get("Made-up cafe menu@1", "website", "Section").compute_sha() == t.compute_sha()
+    # D785: no router reads candidates any more; the library's own index and lookup above are what a shared template must reach
+    assert shared_library.origins(str(data)) == {"website/section/made-up-cafe-menu@1": {"author": AUTHOR, "version": 1, "kind": "template"}}
+    # a second sync changes nothing and writes no second version
+    again = sync(world)
+    assert by_key(again)["template/website/section/made-up-cafe-menu@1"]["state"] == "taken" and len(L.index()["templates"]) == 1
+    assert len(next(e for e in L.index()["templates"] if e["slug"] == "made-up-cafe-menu")["versions"]) == 1
 
 
-# D785: test_a_local_item_is_never_replaced_and_the_shared_number_can_differ_from_the_local_one retired: the template and run-template kinds went with the template library (D785, F1): nothing is taken into the library and no shelf is marked
+def test_a_local_item_is_never_replaced_and_the_shared_number_can_differ_from_the_local_one(world):
+    L, shared, data, library = world
+    mine, _, _ = L.store(a_template(L, fact="made-up flat white"))                  # this computer's own "Made-up cafe menu", version 1
+    theirs = a_template(L, fact="made-up espresso")
+    share_template(L, shared, theirs)
+    shared.push()
+    row = by_key(sync(world))["template/website/section/made-up-cafe-menu@1"]
+    assert row["state"] == "taken" and row["local"]["version"] == 2, "the shared one is the family's next version here"
+    assert L.get("Made-up cafe menu@1", "website", "Section").compute_sha() == mine.compute_sha(), "the local one is as it was"
+    assert L.get("Made-up cafe menu@2", "website", "Section").compute_sha() == theirs.compute_sha()
+    assert shared_library.origins(str(data)) == {"website/section/made-up-cafe-menu@2": {"author": AUTHOR, "version": 1, "kind": "template"}}
 
 
-# D785: test_a_run_template_is_taken_with_its_section_template_named_by_its_number_here retired: the template and run-template kinds went with the template library (D785, F1): nothing is taken into the library and no shelf is marked
+def test_a_run_template_is_taken_with_its_section_template_named_by_its_number_here(world):
+    L, shared, data, library = world
+    L.store(a_template(L, fact="made-up flat white"))                               # so the shared template becomes version 2 here
+    share_template(L, shared, a_template(L))
+    shared.item("run-template", ["made-up-cafe-site"], 1, {"template.json": a_run_template(L)})
+    shared.push()
+    got = by_key(sync(world))
+    assert got["run-template/made-up-cafe-site@1"]["state"] == "taken" and got["run-template/made-up-cafe-site@1"]["local"] == {"id": "made-up-cafe-site"}
+    rt = L.get_run_template("made-up-cafe-site")
+    assert rt.workflows[0].section_template == "Made-up cafe menu@2" and [r["id"] for r in L.run_template_list()] == ["made-up-cafe-site"]
+    assert shared_library.origins(str(data))["run-template/made-up-cafe-site"] == {"author": AUTHOR, "version": 1, "kind": "run-template"}
+    assert by_key(sync(world))["run-template/made-up-cafe-site@1"]["state"] == "taken"
 
 
-# D785: test_a_local_run_template_of_the_same_name_is_kept retired: the template and run-template kinds went with the template library (D785, F1): nothing is taken into the library and no shelf is marked
+def test_a_local_run_template_of_the_same_name_is_kept(world):
+    L, shared, data, library = world
+    L.save_run_template(L.RunTemplate.model_validate({**a_run_template(L), "description": "this computer's own"}))
+    shared.item("run-template", ["made-up-cafe-site"], 1, {"template.json": a_run_template(L)})
+    shared.push()
+    row = by_key(sync(world))["run-template/made-up-cafe-site@1"]
+    assert row["state"] == "refused" and "local one is kept" in row["why"]
+    assert L.get_run_template("made-up-cafe-site").description == "this computer's own" and shared_library.origins(str(data)) == {}
 
 
 def test_a_program_artifact_stays_in_the_shared_layer(world):
-    _, shared, data, library = world
+    L, shared, data, library = world
     shared.item("program", ["made-up-digest"], 1, {"files/tool.py": "print('made up')\n", "files/test_tool.py": "assert True\n"}, name="Made-up digest")
     shared.push()
     got = sync(world)
     row = by_key(got)["program/made-up-digest@1"]
     assert (row["state"], row["local"], row["name"]) == ("shared", None, "Made-up digest") and got["counts"] == {"taken": 0, "shared": 1, "refused": 0}
-    assert not (library / "artifacts").exists() and not (library / "index.json").exists(), "nothing of it is in the library: it is listed, to view and to copy"
+    assert not (library / "artifacts").exists() and L.index()["templates"] == [], "nothing of it is in the library: it is listed, to view and to copy"
     assert (data / "library-shared" / "repo" / "programs" / "made-up-digest" / "v1" / "files" / "tool.py").exists()
 
 
-def test_a_dirty_item_is_skipped_and_named_and_the_others_are_listed(world):
-    _, shared, data, library = world
-    shared.item("program", ["clean"], 1, {"files/tool.py": "x = 1\n"})
+def test_a_dirty_item_is_skipped_and_named_and_the_others_are_taken(world):
+    L, shared, data, library = world
+    share_template(L, shared, a_template(L))
     shared.item("program", ["with-a-secret"], 1, {"files/tool.py": "KEY = '" + MADE_UP_SECRET + "'\n"})
     shared.item("program", ["with-a-home-path"], 1, {"files/tool.py": "OUT = '/Users/someone/out.txt'\n"})
     shared.item("program", ["with-an-email"], 1, {"files/tool.py": "TO = 'someone@made-up-company.io'\n"})
     shared.item("program", ["with-a-log"], 1, {"files/tool.py": "x = 1\n", "files/run.log": "made-up\n"})
     got = shared.push() and sync(world)
     rows = by_key(got)
-    assert got["counts"] == {"taken": 0, "shared": 1, "refused": 4} and got["error"] == ""
+    assert got["counts"] == {"taken": 1, "shared": 0, "refused": 4} and got["error"] == ""
     for name, words in (("with-a-secret", "the shape of a secret"), ("with-a-home-path", "home folder"), ("with-an-email", "an email address"),
                         ("with-a-log", "a run's own record")):
         row = rows[f"program/{name}@1"]
@@ -310,7 +386,7 @@ def test_a_dirty_item_is_skipped_and_named_and_the_others_are_listed(world):
 
 
 def test_a_file_that_differs_from_its_record_or_is_not_listed_is_refused(world):
-    _, shared, data, library = world
+    L, shared, data, library = world
     wrong = shared.item("program", ["wrong-sha"], 1, {"files/tool.py": "x = 1\n"})
     (wrong / "files" / "tool.py").write_text("x = 2\n", encoding="utf-8")
     extra = shared.item("program", ["an-extra-file"], 1, {"files/tool.py": "x = 1\n"})
@@ -319,58 +395,61 @@ def test_a_file_that_differs_from_its_record_or_is_not_listed_is_refused(world):
     shared.item("program", ["no-author"], 1, {"files/tool.py": "x = 1\n"}, author="not a login!")
     moved = shared.item("program", ["moved"], 1, {"files/tool.py": "x = 1\n"})
     shutil.move(str(moved), str(moved.parent / "v2"))
-    old = shared.work / "templates" / "website" / "section" / "made-up-menu" / "v1"      # D785 (F1): a template folder is not read any more
-    old.mkdir(parents=True)
-    (old / "spec.json").write_text(json.dumps({"name": "made up"}), encoding="utf-8")
-    (old / "item.json").write_text(json.dumps({"schema": shared_library.ITEM_SCHEMA, "kind": "template", "name": "made up", "version": 1,
-                                               "author": AUTHOR, "files": {"spec.json": sha(old / "spec.json")}}), encoding="utf-8")
+    template = a_template(L)
+    shared.item("template", ["website", "section", "another-name"], 1, {"spec.json": template.model_dump(exclude={"used_by"})})
+    shared.item("template", ["website", "section", "not-a-template"], 1, {"spec.json": {"name": "made up"}})
     shared.push()
     rows = by_key(sync(world))
     why = {k.split("/", 1)[1]: r["why"] for k, r in rows.items()}
-    assert all(r["state"] == "refused" for r in rows.values()) and len(rows) == 5 and all(k.startswith("program/") for k in rows)
+    assert all(r["state"] == "refused" for r in rows.values()) and len(rows) == 7
     assert "sha256 differs" in why["wrong-sha@1"] and "not the ones its record lists" in why["an-extra-file@1"] and "no item record" in why["no-record@1"]
     assert "who made it" in why["no-author@1"] and "does not match the folder" in why["moved@2"]
-    assert not (library / "index.json").exists()
+    assert "not the one its folder names" in why["website/section/another-name@1"] and "own check refused it" in why["website/section/not-a-template@1"]
+    assert L.index()["templates"] == []
 
 
-def test_a_version_that_changes_after_it_was_shared_is_refused(world):
-    _, shared, data, library = world
-    first = {"files/tool.py": "x = 1\n"}
-    shared.item("program", ["made-up-digest"], 1, first)
+def test_a_version_that_changes_after_it_was_shared_is_refused_and_the_copy_taken_before_is_kept(world):
+    L, shared, data, library = world
+    first = a_template(L)
+    share_template(L, shared, first)
     shared.push()
-    assert by_key(sync(world))["program/made-up-digest@1"]["state"] == "shared"
-    shared.item("program", ["made-up-digest"], 1, {"files/tool.py": "x = 2\n"})      # the same name and number, other content
+    assert by_key(sync(world))["template/website/section/made-up-cafe-menu@1"]["state"] == "taken"
+    changed = a_template(L, fact="made-up cold brew")                              # the same name and number, other content
+    share_template(L, shared, changed)
     shared.push()
-    row = by_key(sync(world))["program/made-up-digest@1"]
-    assert row["state"] == "refused" and "Versions never change" in row["why"] and row["local"] is None
-    # the change as a new version is listed
-    shared.item("program", ["made-up-digest"], 1, first)
-    shared.item("program", ["made-up-digest"], 2, {"files/tool.py": "x = 2\n"})
+    row = by_key(sync(world))["template/website/section/made-up-cafe-menu@1"]
+    assert row["state"] == "refused" and "Versions never change" in row["why"] and row["local"]["version"] == 1
+    entry = next(e for e in L.index()["templates"] if e["slug"] == "made-up-cafe-menu")
+    assert [v["sha"] for v in entry["versions"]] == [first.compute_sha()], "nothing new was written"
+    # the change as a new version is taken
+    share_template(L, shared, first)
+    share_template(L, shared, a_template(L, fact="made-up cold brew", version=2))
     shared.push()
     rows = by_key(sync(world))
-    assert rows["program/made-up-digest@1"]["state"] == "shared" and rows["program/made-up-digest@2"]["state"] == "shared"
+    assert rows["template/website/section/made-up-cafe-menu@1"]["state"] == "taken" and rows["template/website/section/made-up-cafe-menu@2"]["state"] == "taken"
+    assert len(next(e for e in L.index()["templates"] if e["slug"] == "made-up-cafe-menu")["versions"]) == 2
 
 
-def test_offline_the_last_copy_and_everything_listed_stay(world):
-    _, shared, data, library = world
-    shared.item("program", ["made-up-digest"], 1, {"files/tool.py": "x = 1\n"})
+def test_offline_the_last_copy_and_everything_taken_stay(world):
+    L, shared, data, library = world
+    share_template(L, shared, a_template(L))
     shared.push()
     before = sync(world)
     shutil.move(str(shared.bare), str(shared.bare.parent / "unreachable.git"))
     after = sync(world)
     assert after["connected"] is True and after["error"] and after["last_ok"] == before["last_ok"] and after["commit"] == before["commit"]
-    assert after["items"] == before["items"] and after["counts"] == {"taken": 0, "shared": 1, "refused": 0}
-    assert (data / "library-shared" / "repo" / "programs" / "made-up-digest" / "v1" / "files" / "tool.py").exists()
+    assert after["items"] == before["items"] and after["counts"] == {"taken": 1, "shared": 0, "refused": 0}
+    assert L.get("Made-up cafe menu@1", "website", "Section") is not None
     assert shared_library.status(str(data)) == after
 
 
 def test_a_repository_that_is_not_a_shared_library_gives_nothing_and_a_pull_that_raises_is_an_answer(world):
-    _, shared, data, library = world
+    L, shared, data, library = world
     (shared.work / "library.json").write_text(json.dumps({"schema": "something-else/1"}), encoding="utf-8")
-    shared.item("program", ["made-up-digest"], 1, {"files/tool.py": "x = 1\n"})
+    share_template(L, shared, a_template(L))
     shared.push()
     got = sync(world)
-    assert got["items"] == [] and got["error"] == ""
+    assert got["items"] == [] and got["error"] == "" and L.index()["templates"] == []
 
     def boom(address, dest):
         raise RuntimeError("made-up failure")
@@ -379,7 +458,7 @@ def test_a_repository_that_is_not_a_shared_library_gives_nothing_and_a_pull_that
 
 
 def test_an_address_with_a_password_is_never_shown_or_pulled(world):
-    _, shared, data, library = world
+    L, shared, data, library = world
     (data / shared_library.SETTINGS_FILE).write_text(json.dumps({"repo": "https://someone:made-up-password@github.com/made-up/library"}), encoding="utf-8")
     got = sync(world)
     assert got["connected"] is False and got["repo"] == "" and "password" in got["error"] and "made-up-password" not in json.dumps(got)
@@ -388,10 +467,43 @@ def test_an_address_with_a_password_is_never_shown_or_pulled(world):
 
 
 # ---- the mark on a row that came from the shared repository --------------------------------------------------------------------
-# D785: test_the_template_shelf_marks_what_came_from_the_shared_repository_and_who_made_it retired: the template and run-template kinds went with the template library (D785, F1): nothing is taken into the library and no shelf is marked
+def test_the_template_shelf_marks_what_came_from_the_shared_repository_and_who_made_it(world):
+    L, shared, data, library = world
+    L.store(a_template(L, name="Made-up local menu", fact="made-up flat white"))      # this computer's own
+    share_template(L, shared, a_template(L))
+    shared.item("run-template", ["made-up-cafe-site"], 1, {"template.json": a_run_template(L)})
+    shared.push()
+    sync(world)
+    L.save_run_template(L.RunTemplate.model_validate({**a_run_template(L, tid="made-up-local-site"), "made_from_run": "j2-20260102-000000-0000"}))
+    shelf = L.shelf_templates(root=str(data / "no-runs"))
+    marked = shared_library.mark_shelf(shelf, str(data))
+    rows = {v["key"]: v for t in marked["types"] for s in t["sections"] for v in s["variants"]}
+    assert rows["website/section/made-up-cafe-menu/v1"]["shared"] == {"author": AUTHOR, "version": 1}
+    assert "shared" not in rows["website/section/made-up-local-menu/v1"], "a row of this computer's own is as it was"
+    rts = {r["id"]: r for r in marked["run_templates"]}
+    assert rts["made-up-cafe-site"]["shared"] == {"author": AUTHOR, "version": 1} and "shared" not in rts["made-up-local-site"]
+    assert all("shared" not in v for t in shelf["types"] for s in t["sections"] for v in s["variants"]), "the shelf J2 gave is not changed"
+    assert all("shared" not in s["generic"] for t in marked["types"] for s in t["sections"])
+    assert {k: v for k, v in marked.items() if k not in ("types", "run_templates")} == {k: v for k, v in shelf.items() if k not in ("types", "run_templates")}
 
 
-# D785: test_a_shelf_with_nothing_shared_or_one_that_cannot_be_read_comes_back_as_it_is retired: the template and run-template kinds went with the template library (D785, F1): nothing is taken into the library and no shelf is marked
+def test_a_shelf_with_nothing_shared_or_one_that_cannot_be_read_comes_back_as_it_is(world, tmp_path):
+    L, shared, data, library = world
+    shelf = L.shelf_templates(root=str(data / "no-runs"))
+    assert shared_library.mark_shelf(shelf, str(data)) is shelf, "nothing was taken: nothing to mark"
+    for odd in (None, [], "x", {"types": "x"}, {"types": [{"sections": [{"variants": [{"key": 7}]}]}]}):
+        assert shared_library.mark_shelf(odd, str(data)) == odd
+    assert shared_library.mark_shelf(shelf, str(tmp_path / "no-such-data")) is shelf
 
 
-# D785: test_the_catalog_view_marks_its_shelf_from_the_data_folder_beside_the_library retired: the template and run-template kinds went with the template library (D785, F1): nothing is taken into the library and no shelf is marked
+def test_the_catalog_view_marks_its_shelf_from_the_data_folder_beside_the_library(world, monkeypatch):
+    L, shared, data, library = world
+    from types import SimpleNamespace
+
+    from sutra_app.engine import views
+    asked = []
+    monkeypatch.setattr(views.j2_template_lib, "catalog_view", lambda: {"schema": "catalog/1", "shelf": {"types": [], "run_templates": []}, "artifacts": [], "runs": []})
+    monkeypatch.setattr(shared_library, "mark_shelf", lambda shelf, where: asked.append(where) or {**shelf, "marked": True})
+    monkeypatch.setattr(views, "library_artifacts", lambda lib: [])
+    reply = views.catalog(SimpleNamespace(library=str(library), runs_dir=""), {})
+    assert json.loads(reply.body)["shelf"]["marked"] is True and asked == [str(data)]

@@ -98,7 +98,7 @@ def test_the_registry_adds_the_project_type_and_leaves_the_others_alone(j2):
 def test_the_project_type_is_no_planners_choice_and_no_template_librarys_artifact(j2):
     register(j2)
     entry = next(e for e in j2.j2_types.entries() if e.get("name") == "project")
-    assert entry["deliverable"] is False and entry["host"] == "project"      # D785 (F1): there is no template library to hold it
+    assert entry["deliverable"] is False and entry["host"] == "project" and "project" not in j2.j2_types.templated()
     assert json.loads(json.dumps(entry)) == entry, "no callable in an entry that a route may dump"
     for kind in j2.j2_types.names():
         assert j2.j2_types.info(kind)["name"] == kind

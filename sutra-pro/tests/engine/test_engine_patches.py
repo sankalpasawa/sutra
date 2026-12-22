@@ -25,8 +25,8 @@ import pytest
 from test_sandbox_runtime import needs_bundled_srt      # D462: the real-srt tests run the bundled srt
 
 ENGINE = "sutra_app.engine"
-J2_MODULES = ("j2", "j2_agent", "j2_agent_models", "j2_agent_views", "j2_artifacts", "j2_board", "j2_change",
-              "j2_check", "j2_map", "j2_realization", "j2_schema", "j2_send", "j2_story", "j2_studio", "run_shelf",
+J2_MODULES = ("j2", "j2_agent", "j2_agent_models", "j2_agent_views", "j2_artifact_models", "j2_artifacts", "j2_board", "j2_change",
+              "j2_check", "j2_map", "j2_realization", "j2_rules", "j2_schema", "j2_send", "j2_story", "j2_studio", "j2_template_lib",
               "j2_types", "rehydrate")
 BREW_LAB = ("A one-page website for Brew Lab, a small specialty coffee shop in Indiranagar, Bengaluru. Visitors should "
             "see the menu with prices, the opening hours, and where to find us, and be able to pre-order a coffee for "
@@ -976,8 +976,9 @@ def test_p18_a_registered_type_is_known_chosen_by_default_and_carries_its_extras
 def test_p18_a_host_type_is_not_a_planner_choice_and_not_a_template_library_artifact(jt, tmp_path):
     jt.register(host_entry(tmp_path, jt))
     realization = importlib.import_module(f"{ENGINE}.j2_realization")
-    assert not hasattr(jt, "templated"), "D785 (F1): the template library went, and its list of presets with it"
+    assert "host_doc" not in jt.templated()
     assert "host_doc" not in str(realization.type_list())
+    assert "website" in jt.templated()
 
 
 def test_p18_every_entry_stays_json_serialisable_with_a_callable_in_the_extras(jt, tmp_path):
@@ -1179,6 +1180,15 @@ def test_p21_host_files_written_during_a_tools_call_are_not_the_builders_writes(
     assert {"agent_live.json", "snapshot.json", "events.jsonl"} <= set(HOST_FILES)
 
 
+def test_d780_the_engine_log_written_mid_build_is_not_the_builders_write(j2, make_run):
+    # The Pulse run of 2026-12-21: the engine printed a warning to run.stderr.log during a build and blamed the builder for it.
+    run = make_run()
+    run.post("user", "go")
+    (Path(run.dir) / "run.stderr.log").write_text("")
+    tools_call(j2, run, extra={"run.stderr.log": "could not write agent_live.json (PermissionError)\n", "run.stdout.log": "x\n"})
+    assert not [e for e in run.events if e["type"] == "outside_write"]
+
+
 def test_p21_a_host_file_the_cli_names_and_any_other_file_outside_are_still_stopped(j2, make_run):
     run = make_run()
     run.post("user", "go")
@@ -1188,6 +1198,187 @@ def test_p21_a_host_file_the_cli_names_and_any_other_file_outside_are_still_stop
     run.post("user", "go")
     with pytest.raises(j2.BuilderToolFault, match="notes.txt"):
         tools_call(j2, run, extra={"notes.txt": "x"})                                         # not a host file: outside its folder
+
+
+def test_p264_a_file_of_the_build_whose_name_holds_the_hosts_is_not_the_hosts(j2, make_run):
+    """Run j2-20261220-161049-63b3: Audit read the build's own source_snapshot.json, the host rewrote its snapshot.json meanwhile, and the run crashed with every part built."""
+    for said, inside in (({"command": "python -c \"import json; json.load(open('source_snapshot.json'))\""}, {"source_snapshot.json": "{}"}),
+                         ({"file_path": "data/snapshot.json"}, {"data/snapshot.json": "{}"}), ({"command": "cat snapshot.json.bak"}, {"snapshot.json.bak": "{}"})):
+        run = make_run()
+        run.post("user", "go")
+        tools_call(j2, run, said=said, inside=inside)
+        assert not [e for e in run.events if e["type"] == "outside_write"], said
+
+
+# mutation: leave a mention out because the build has a file of that name -> red
+def test_p264_any_mention_in_a_command_counts_and_a_file_tools_path_is_exact(j2, tmp_path):
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "snapshot.json").write_text("{}")      # the build's own, which must not hide a write to the app's
+    name = lambda given: j2.names_file([{"input": given}], str(out), "snapshot.json")      # noqa: E731
+    for text in ("echo x > ../snapshot.json", "cd .. && echo x > snapshot.json", "echo x > $PWD/../snapshot.json", r"del ..\snapshot.json", "cat snapshot.json"):
+        assert name({"command": text}) is True, text
+    assert name({"command": "cat source_snapshot.json my-snapshot.json x.snapshot.json snapshot.json5"}) is False
+    assert name({"file_path": "snapshot.json"}) is False and name({"file_path": str(out / "snapshot.json")}) is False
+    assert name({"file_path": "../snapshot.json"}) is True and name({"file_path": str(tmp_path / "snapshot.json")}) is True
+
+
+# mutation: ask names_file before host_wrote, or take any content for the host's -> red
+def test_p264_what_the_host_itself_wrote_is_the_hosts_whatever_a_command_says(j2, make_run):
+    import hashlib
+    for mine in (True, False):
+        run = make_run()
+        run.post("user", "go")
+        run.host_sums = {"snapshot.json": {hashlib.sha256(json.dumps({"turn": "W-1"} if mine else {"turn": "other"}).encode()).hexdigest()}}
+        if mine:
+            tools_call(j2, run, said={"command": "cat snapshot.json"})
+            assert not [e for e in run.events if e["type"] == "outside_write"]
+        else:
+            with pytest.raises(j2.BuilderToolFault, match="snapshot.json"):
+                tools_call(j2, run, said={"command": "cd .. && echo x > snapshot.json"})
+
+
+def test_p264_the_publisher_leaves_the_sum_of_the_very_bytes_it_writes(j2, tmp_path):
+    from types import SimpleNamespace
+    from sutra_app.engine.host import publisher
+    run = SimpleNamespace(dir=str(tmp_path))
+    text = json.dumps({"a": "\u00e9 line"}, ensure_ascii=False) + "\n"
+    publisher.StatePublisher._mine(SimpleNamespace(run=run), "snapshot.json", text)
+    publisher._text_file_write(str(tmp_path / "snapshot.json"), text)
+    assert j2.host_wrote(run, "snapshot.json") is True
+    (tmp_path / "snapshot.json").write_text("forged")
+    assert j2.host_wrote(run, "snapshot.json") is False and j2.host_wrote(run, "live.json") is False
+
+
+# ---- P266 (D777): a real run of `python -m package` -------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("guarded", [False, True])
+def test_p266_a_built_package_runs_as_a_module_in_the_plans_folder(j2, monkeypatch, tmp_path, guarded):
+    """Runs j2-20261201-023933-7369 and -050819-3795: `python -m pulse.main --once` ended `No module named pulse`."""
+    import sys
+    monkeypatch.setenv("J2_SANDBOX", "0")
+    out, folder, guard = tmp_path / "out", tmp_path / "work", None
+    for d in (out / "pulse", folder):
+        d.mkdir(parents=True)
+    (out / "pulse" / "__init__.py").write_text("")
+    (out / "pulse" / "__main__.py").write_text("import os, sys\nopen('ran.txt', 'w').write(' '.join(sys.argv[1:]))\nprint('in', os.path.basename(os.getcwd()))\n")
+    if guarded:
+        (tmp_path / "guard").mkdir()
+        (tmp_path / "guard" / "sitecustomize.py").write_text("print('guard first')\n")
+        guard = {"dir": str(tmp_path / "guard"), "writes": str(tmp_path / "w.json"), "log": str(tmp_path / "blocked.log")}
+    monkeypatch.setattr(j2, "form_python_env", lambda program="python3": None)
+    got = j2.real_run(str(out), {"command": [sys.executable, "-m", "pulse", "run"], "folder": str(folder)}, 60, guard=guard)
+    assert got["exit"] == 0 and "in work" in got["output"], got
+    assert (folder / "ran.txt").read_text() == "run" and ("guard first" in got["output"]) is guarded
+
+
+def test_p266_only_a_module_the_build_holds(j2, tmp_path):
+    (tmp_path / "one.py").write_text("")
+    (tmp_path / "pkg").mkdir()
+    for command, held in ((["python3", "-m", "one"], True), (["python3", "-m", "pkg.sub", "x"], True), (["python3", "-m", "http.server"], False), (["python3", "one.py"], False),
+                          (["python3", "-m"], False), (["node", "-m", "one"], False)):
+        assert j2.built_module(command, str(tmp_path)) is held, command
+
+
+# ---- P267 (D778): the build's own package ------------------------------------------------------------------------------------------------
+
+# mutation: look only beside the script, as before -> red: the builder is told to take its own package from PyPI
+def test_p267_a_package_the_build_holds_is_no_missing_download(j2, tmp_path):
+    """Run j2-20261220-182003-ee34: "__main__.py imports relwatch, not installed ...: name each one's PyPI package in requirements.txt"."""
+    import sys
+    (tmp_path / "relwatch").mkdir()
+    (tmp_path / "helper.py").write_text("")
+    script = tmp_path / "relwatch" / "__main__.py"
+    script.write_text("import json\nimport helper\nimport no_such_package_a1\nfrom relwatch import store\n")
+    found = j2.j2_runenv.missing_imports(sys.executable, str(script))
+    assert set(found) == {"helper", "no_such_package_a1", "relwatch"}
+    assert j2.not_built(found, str(tmp_path)) == ["no_such_package_a1"]
+    assert j2.not_built(None, str(tmp_path)) is None and j2.not_built([], str(tmp_path)) == []
+
+
+# ---- P269 (D781): R7 joined, checked by code -------------------------------------------------------------------------------------------
+
+def _wf(name, files, reads=(), writes=()):
+    return {"name": name, "inputs_from": list(reads), "writes": list(writes),
+            "template": {"files": [{"path": f} for f in files]}}
+
+
+# mutation: drop join_faults from plan_faults, or count a part read by a later part as loose -> red
+def test_p269_parts_built_on_one_core_that_nothing_joins_fault_the_plan_until_one_workflow_joins_them():
+    """Run j2-20261221-031312-6ed4: a dashboard core, then three panels on it; none registered in the server, found by Audit a cycle later."""
+    from sutra_app.engine import j2_realization as r
+    core = _wf("Dashboard core", ["pulse/server.py", "pulse/cli_serve.py", "pulse/web/index.html"])
+    panels = [_wf("Top panel", ["pulse/routes_top.py", "pulse/web/top.js", "tests/test_top.py"], ["Dashboard core"]),
+              _wf("Threads tab", ["pulse/routes_threads.py", "pulse/web/threads.js"], ["Dashboard core"]),
+              _wf("Filters", ["pulse/web/filters.js"], ["Dashboard core", "Threads tab"]),
+              _wf("Other tabs", ["pulse/routes_tabs.py", "pulse/web/tabs.js"], ["Dashboard core"])]
+    readme = _wf("README", ["README.md"], ["Top panel", "Filters", "Other tabs"])
+    tests = _wf("Test coverage", ["tests/test_required.py"], ["Top panel", "Filters", "Other tabs"])
+    faults = r.join_faults([core, *panels, readme, tests])
+    assert len(faults) == 1 and faults[0].startswith("R7: ") and "'Dashboard core'" in faults[0]
+    assert all(f"'{n}'" in faults[0] for n in ("Top panel", "Filters", "Other tabs")) and "'Threads tab'" not in faults[0], "read by Filters, so joined through it"
+    joiner = _wf("Assemble the dashboard", ["pulse/cli_serve.py", "pulse/web/index.html"], ["Top panel", "Filters", "Other tabs"])
+    assert r.join_faults([core, *panels, readme, tests, joiner]) == []
+    # the pipeline of that run: ten parts read by one workflow that builds on them is joined; a document or test reader never joins
+    assert r.join_faults([_wf("Skeleton", ["pulse/config.py"]), _wf("Gmail", ["pulse/gmail.py"], ["Skeleton"]),
+                          _wf("Slack", ["pulse/slack.py"], ["Skeleton"]), _wf("Pipeline", ["pulse/pipeline.py"], ["Gmail", "Slack"])]) == []
+    assert r.join_faults([core, _wf("Spec", ["docs/spec.md"], ["Dashboard core"]), _wf("Tests", ["tests/test_a.py", "web/a.test.js"], ["Dashboard core"])]) == []
+
+
+def test_p269_plan_faults_says_r7_and_adaptation_is_told_code_checks_it():
+    from pathlib import Path
+    from sutra_app.engine import j2_realization as r
+    plan = {"factors": [{"name": "f", "source": "general", "why": "w", "stages": []}], "unplaced": [], "open_facts": [],
+            "stages": [{"id": "build", "thinking": "t", "tiers": ["implementation"], "goal": "g", "done_test": "d", "method": None,
+                        "owns_factors": [], "inputs_from": []}],
+            "workflows": [{**_wf("Core", ["app/main.py"]), "stage": "build", "goal": "g", "done_test": "d", "delivers": [1]},
+                          {**_wf("A", ["app/a.py"], ["Core"]), "stage": "build", "goal": "g", "done_test": "d"},
+                          {**_wf("B", ["app/b.py"], ["Core"]), "stage": "build", "goal": "g", "done_test": "d"}]}
+    assert any(f.startswith("R7: ") for f in r.plan_faults(plan, {"done_when": ["one"]}))
+    text = (Path(r.__file__).parent / "agents" / "j2" / "adaptation.md").read_text(encoding="utf-8")
+    assert "Code checks R1, R2, R3, R6 and R7." in text
+
+
+# ---- D780: an import inside a function stops a real run as surely as one at the top ---------------------------------------------------
+
+# mutation: look at the script's top-level imports only, as before -> red: the Pulse real run failed on ModuleNotFoundError at its first Gmail call
+def test_d780_an_import_the_code_needs_anywhere_is_looked_up_before_the_real_run(j2, tmp_path):
+    import sys
+    (tmp_path / "pkg").mkdir()
+    (tmp_path / "pkg" / "gmail.py").write_text(
+        "def read():\n    from no_such_mail_lib_b2.auth import x\n    import json\n    return x\n"
+        "try:\n    import no_such_optional_c3\nexcept ImportError:\n    no_such_optional_c3 = None\n"
+        "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    import no_such_typing_d4\n"
+        "import sys\nif sys.platform == 'win32':\n    import winreg\nelse:\n    import fcntl\n")
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_gmail.py").write_text("import no_such_test_only_e5\n")
+    (tmp_path / "venv").mkdir()
+    (tmp_path / "venv" / "pyvenv.cfg").write_text("home = x\n")
+    (tmp_path / "venv" / "lib.py").write_text("import no_such_installed_f6\n")
+    script = tmp_path / "run.py"
+    script.write_text("import pkg.gmail\n")
+    assert j2.j2_runenv.needed_imports(str(tmp_path)) == ["pkg", "no_such_mail_lib_b2"]
+    assert j2.not_built(j2.j2_runenv.missing_imports(sys.executable, str(script)), str(tmp_path)) == ["no_such_mail_lib_b2"]
+
+
+# ---- P265 (D775): a bare name in an element check ------------------------------------------------------------------------------------
+
+def test_p265_a_bare_name_is_an_id_or_a_class_in_the_rendered_page_too(j2, monkeypatch, tmp_path):
+    """Run j2-20261220-163823-6a5a: the charter's check named `country-row`, as it was told to; the page's script made 20 of that class, the browser looked for a tag and counted 0."""
+    asked = []
+    there = {"#country-row, .country-row": 20, "main": 1}
+    monkeypatch.setattr(j2.j2_check, "rendered_count", lambda html, sel: asked.append(sel) or there.get(sel, 0))
+    page = "<html><body><main></main><script>make()</script></body></html>"
+    count = lambda target, n: j2.run_check({"type": "element-count", "target": target, "expect": n}, str(tmp_path), page)["pass"]      # noqa: E731
+    assert count("country-row", 20) is True and asked == ["#country-row, .country-row"]
+    assert count("main", 1) is True, "a name that is no id and no class may be a tag"
+    asked.clear()
+    assert count(".country-row", 20) is False and count("#t th", 9) is False and asked == [".country-row", "#t th"], "a selector goes as it is written"
+
+
+@pytest.mark.parametrize("target, selector", [("dial", "#dial, .dial"), ("code-line", "#code-line, .code-line"), (".dial", ""), ("#x", ""), ("[data-a]", ""), ("a b", ""), ("9x", ""), (None, "")])
+def test_p265_only_a_bare_name_is_read_as_one(j2, target, selector):
+    assert j2.named_element(target) == selector
 
 
 @pytest.mark.parametrize("wrote, raised", [("notes.txt", "BuilderToolFault"), ("", "BudgetReached")])
@@ -2518,6 +2709,20 @@ def test_p30_done_only_when_every_item_is_built_and_passes(site_run):
     assert f"{MORNING[1].rstrip('.')} blocked: needs a channel token. Send it as a follow-up to finish." in run._ship_outcome("on request")
     assert finish(run, {}).startswith("Done:") and run._ship_outcome("on request").startswith("Done:")
     # D785: the render-check part retired: no output offers render-check (the page's no-errors gate), so no item is left open for it
+
+
+# mutation: leave out the version, or let "blocked" end too -> red
+@pytest.mark.parametrize("status, left, audited, passed, open_", [
+    ("not_built", 3, 12, True, False), ("not_built", 12, 12, True, True), ("not_built", None, 12, True, True), ("not_built", 3, 12, False, True), ("blocked", 3, 12, True, True)])
+def test_p268_not_built_ends_when_a_later_version_passed_the_item(site_run, status, left, audited, passed, open_):
+    """Run j2-20261220-182003-ee34: two items' tests were another workflow's to write; they were written and passed, Audit passed both items, and the run still closed with them open."""
+    run = site_run
+    morning_goal(run)
+    run.workflows = [{"id": "W-2", "name": "Fetch", "status": "done", "covers_text": list(MORNING), "cycle": 1, **({"version": left} if left else {})}]
+    run._store_item_status(run.workflows[0], {"item_status": [{"item": i, "status": status if i == 1 else "built", "reason": "its test is another's" if i == 1 else ""} for i in (1, 2, 3)]})
+    run.audits = [{"version": audited, "results": [{**r, "pass": passed or r["item"] != 1} for r in passing_rows(MORNING)]}]
+    assert any("done-when item 1" in x for x in run._open_items()) is open_
+    assert not any("done-when item 2" in x for x in run._open_items())
 
 
 def test_p30_a_charter_without_item_checks_behaves_as_before(site_run):
@@ -4703,6 +4908,9 @@ def test_p42_runenv_is_j2s_module_below_its_docstring():
     assert ours.count(P42_D474) == 1, "D474's one marked block is in plan(), once"
     assert ours.count(P42_D474_DOC) == 1, "D474's one line in plan()'s docstring, once"
     undone = ours.replace(P42_D469, "").replace(P42_D474, "").replace(P42_D474_DOC, "")
+    for mine, js in P42_D767:      # D767: on Windows the engine's own python, and an environment the sandbox can read
+        assert undone.count(mine) == 1, f"D767's place, once: {mine[:60]!r}"
+        undone = undone.replace(mine, js)
     for mine, js in P42_D571:      # D571: the launch is llm's (a sidecar on Windows), a sandbox that cannot start is said so
         assert undone.count(mine) == 1, f"D571's place, once: {mine[:60]!r}"
         undone = undone.replace(mine, js)
@@ -4712,8 +4920,61 @@ def test_p42_runenv_is_j2s_module_below_its_docstring():
     for mine, js in P42_D636:      # D636: the sandbox may read the links on the way to the environment's python
         assert undone.count(mine) == 1, f"D636's place, once: {mine[:60]!r}"
         undone = undone.replace(mine, js)
-    assert code(theirs) == undone, "but for D469's argument, D474's block and docstring line, D571's places, D591's python test and D636's links, the code is J2's"
+    for mine, js in P42_D780:      # D780: the imports the folder's code needs wherever they stand are looked up too
+        assert undone.count(mine) == 1, f"D780's place, once: {mine[:60]!r}"
+        undone = undone.replace(mine, js)
+    assert code(theirs) == undone, "but for D469's argument, D474's block and docstring line, D571's places, D591's python test, D636's links, D767's Windows interpreter and D780's imports anywhere, the code is J2's"
 
+
+# D767's differences: each (what ours has, what it was before: J2's, or D620's line, which P42_D591 then undoes)
+P42_D767 = [(
+    'def own_first():\n'
+    '    """D767: on Windows the engine\'s own interpreter (in the app, the one inside it) is used before any other on the PATH. The sandbox there is another Windows\n'
+    "    user, and srt-win must change the access rights of the interpreter's folder to let it in, which only the folder's owner can: the Microsoft Store's Python\n"
+    '    (C:\\\\Program Files\\\\WindowsApps) and every Python installed for all users belong to the system, and each launch was refused ("1 of 6 path(s) could not be\n'
+    '    granted"). The engine\'s own already runs the wrapper of every launch, so it asks for no folder that is not granted anyway."""\n'
+    '    return sys.platform.startswith("win") and bool(sys.executable) and "%d.%d" % sys.version_info[:2] in VERSIONS\n'
+    '\n'
+    '\n'
+    'def base_python(d):\n'
+    '    """D767: the python an environment is made with. On Windows the real file in the interpreter\'s base folder: uv\'s base is a junction, pip resolves the\n'
+    '    environment\'s home through it, and the sandbox account may read the folder but not the junction. Elsewhere, and when there is no such file, as described."""\n'
+    '    real = os.path.join(os.path.realpath(d["base"]), "python.exe") if sys.platform.startswith("win") else ""\n'
+    '    return real if real and os.path.isfile(real) else d["python"]\n'
+    '\n'
+    '\n'
+    'def made_here(rec):\n'
+    '    """D767: whether a recorded environment was made from the interpreter in use now. Asked on Windows only: one made earlier from a Python of the system can\n'
+    '    never start in the sandbox, so it is made again. True elsewhere, and when there is no interpreter to compare with."""\n'
+    '    if not sys.platform.startswith("win"):\n'
+    '        return True\n'
+    '    d, _ = interpreter()\n'
+    '    return not d or os.path.normcase(os.path.realpath(str(rec.get("base") or ""))) == os.path.normcase(os.path.realpath(d["base"]))\n'
+    '\n'
+    '\n', ''), (
+    '*(() if own_first() else ("python" + v for v in VERSIONS)), sys.executable or "", *also]      # D767\n', '*("python" + v for v in VERSIONS), sys.executable or "", *also]\n'), (
+    '    if own_first() and (d := describe(sys.executable)):      # D767\n        return d, ""\n', ''), (
+    ' and made_here(rec):      # D767\n', ':\n'), (
+    '        if sandbox:      # D767: stopped, it handed nothing back, and the folder could not be removed\n            from . import llm\n'
+    '            llm.take_back([env_dir], os.path.dirname(env_dir))\n', ''), (
+    '[base_python(base), "-m", "venv", env_dir]', '[base["python"], "-m", "venv", env_dir]'), (
+    '# D767: pip started so that it writes where each of its threads stands when it has not ended after STALL_SECONDS. One install stood still in the Windows sandbox for its\n'
+    '# whole time limit with no connection and no output, so nothing said why; now the receipt does.\n'
+    'STALL_SECONDS = 240\n'
+    'PIP = ("import faulthandler, runpy, sys; faulthandler.dump_traceback_later(int(sys.argv.pop(1)), file=sys.stderr); "\n'
+    '       "runpy.run_module(\'pip\', run_name=\'__main__\', alter_sys=True)")\n'
+    '\n'
+    '\n'
+    'def stood_at(text):\n'
+    '    """D767: the line pip\'s main thread stood at, out of the dump PIP asks for (the main thread is its last); "" when there is none."""\n'
+    '    _, found, last = tail(text).rpartition("(most recent call first):")\n'
+    '    return next((x.strip() for x in last.splitlines() if x.strip()), "") if found else ""\n'
+    '\n'
+    '\n', ''), (
+    '            run = [py, "-c", PIP, str(STALL_SECONDS), *cmd[3:]] if sys.platform.startswith("win") else cmd      # D767\n', ''), (
+    'llm.sandbox_launch(sandbox, conf, run, {', 'llm.sandbox_launch(sandbox, conf, cmd, {'), (
+    '        at = stood_at(e.stderr)      # D767\n', ''), (
+    ' + (f"; it stood at {at}" if at else ""))', ')')]
 
 # D636's differences from J2's j2_runenv.py: each (what ours has, what J2 has)
 P42_D636 = [(
@@ -7800,3 +8061,7 @@ def test_p123_a_rule_about_the_row_wins_the_key_over_a_budget_that_is_also_short
     run._register([digest_row("", id="big", name="big", covers=[1], estimated_resources={"money": 800})])      # no completion_check, and over the budget
     (rej,) = run.rejections
     assert rej["key"][0] == "missing" and rej["reason"].startswith("required field(s) missing"), rej
+
+
+# D780's differences: (what ours has, what J2's has)
+P42_D780 = [('_OPTIONAL_ERRORS = {"ImportError", "ModuleNotFoundError", "Exception", "BaseException"}\n_NOT_RUN_DIRS = {"tests", "test", "__pycache__", "node_modules", ".venv", "venv", "site-packages", ".git"}\n\n\ndef _optional(handlers):\n    """Whether a try\'s handlers catch a failed import (a bare except, ImportError, ModuleNotFoundError or wider): what it imports is optional."""\n    for h in handlers:\n        kinds = h.type.elts if isinstance(h.type, ast.Tuple) else [h.type]\n        if h.type is None or any(isinstance(k, ast.Name) and k.id in _OPTIONAL_ERRORS for k in kinds):\n            return True\n    return False\n\n\ndef needed_imports(folder):\n    """D780: the modules the code of a built folder imports wherever the import stands (inside a function too), by their first name, when a\n    missing one would stop it: not one in a test, an installed folder (one with a pyvenv.cfg), an `if TYPE_CHECKING:` block or a `try` that\n    catches the failed import, and never a module of Python\'s own library (one only some platforms have, `fcntl`, `winreg`, included).\n    The Pulse run of 2026-12-21 imported google.auth and requests inside its functions, wrote no requirements.txt, and its first real run\n    failed on a ModuleNotFoundError that the look at the script\'s top-level imports had not seen."""\n    stdlib = set(getattr(sys, "stdlib_module_names", ())) | set(sys.builtin_module_names)\n    names = []\n\n    def walk(node, skip):\n        if isinstance(node, ast.Try):\n            inner = skip or _optional(node.handlers)\n            for n in node.body:\n                walk(n, inner)\n            for n in node.handlers + node.orelse + node.finalbody:\n                walk(n, skip)\n            return\n        if isinstance(node, ast.If) and "TYPE_CHECKING" in ast.dump(node.test):\n            for n in node.orelse:\n                walk(n, skip)\n            return\n        if not skip and isinstance(node, ast.Import):\n            names.extend(a.name.split(".")[0] for a in node.names)\n        elif not skip and isinstance(node, ast.ImportFrom) and not node.level and node.module and node.module != "__future__":\n            names.append(node.module.split(".")[0])\n        for n in ast.iter_child_nodes(node):\n            walk(n, skip)\n\n    for here, dirs, files in os.walk(folder):\n        dirs[:] = sorted(d for d in dirs if d not in _NOT_RUN_DIRS and not os.path.isfile(os.path.join(here, d, "pyvenv.cfg")))\n        for name in sorted(files):\n            if not name.endswith(".py") or name.startswith("test_") or name.endswith("_test.py") or name == "conftest.py":\n                continue\n            try:\n                with open(os.path.join(here, name), encoding="utf-8") as f:\n                    walk(ast.parse(f.read()), False)\n            except (OSError, SyntaxError, ValueError):\n                continue\n    return [n for n in dict.fromkeys(names) if n not in stdlib]\n\n\n', ''), ('    """The top-level imports of a script, and (D780) the imports the code of its folder needs wherever they stand (`needed_imports`), that do not\n    resolve with this python (the script\'s own folder counts, so a module built beside it resolves). Nothing is imported or run: only looked\n    up. None when the lookup could not run."""\n    names = list(dict.fromkeys(top_imports(script) + needed_imports(os.path.dirname(os.path.abspath(script)))))\n', '    """The top-level imports of a script that do not resolve with this python (the script\'s own folder counts, so a\n    module built beside it resolves). Nothing is imported or run: only looked up. None when the lookup could not run."""\n    names = top_imports(script)\n')]

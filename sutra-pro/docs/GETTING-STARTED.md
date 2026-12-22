@@ -76,7 +76,7 @@ sutra-pro
 The server takes the first free port from 8780 to 8799 (`--port N` or `SUTRA_PORT` means exactly that port), prints the address
 and opens Chrome on it (or your default browser when Chrome is missing; `--browser default` forces the default). Add `--no-browser`
 to open nothing. The first start creates the data folder (`~/.sutra-pro` when installed, `./data` in a checkout; `--data-dir D` or
-`SUTRA_DATA_DIR` choose another one) (D785: there is no template library to seed).
+`SUTRA_DATA_DIR` choose another one) and seeds the template library.
 
 To try it with no model at all, start it offline: `sutra-pro --offline`. The stub connector answers in place of Claude and Codex and
 the engine plays its mock mode, so nothing is spent and nothing needs a login. The answers are canned; it is for looking at the screens.

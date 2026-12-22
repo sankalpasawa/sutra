@@ -55,7 +55,7 @@ def test_no_quoted_type_name_and_no_type_table(path):
 def test_the_list_covers_the_files_the_design_names():
     names = {p.name for p in FILES}
     assert {"views.py", "spec.py", "runlist.py", "loop.py", "settings.py", "commands.py", "select.py", "project.py", "forms.py", "rehydrate.py",
-            "records.py", "finish.py", "registry.py"} <= names      # D785 (F1): library/templates.py went with the template library
+            "records.py", "templates.py", "finish.py", "registry.py"} <= names
     assert not VENDORED & {p.name for p in FILES if p.parent == ENGINE}, "the vendored modules are outside the list"
 
 

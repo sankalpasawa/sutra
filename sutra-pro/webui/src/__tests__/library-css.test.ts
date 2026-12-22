@@ -1,6 +1,7 @@
 import library from '../styles/library.css?raw'
 import libraryPro from '../styles/library-pro.css?raw'
 import layout from '../styles/layout.css?raw'
+import templatesTab from '../screens/library/TemplatesTab.tsx?raw'
 import skillsTab from '../screens/library/SkillsTab.tsx?raw'
 
 /** Every stylesheet and every Library source file, by path under src/ (a gate that scans nothing proves nothing). */
@@ -19,8 +20,9 @@ function rule(css: string, selector: string): string {
 }
 
 describe('Library cards are the shared .card primitive', () => {
-  it('the Skills tab draws `card` (a flex column that may shrink) and no file in screens/library names `lib-card`', () => {
+  it('both tabs draw `card` (a flex column that may shrink) and name no `lib-card` anywhere in screens/library', () => {
     expect(Object.keys(libraryScreens).length).toBeGreaterThan(5)
+    expect(templatesTab).toMatch(/<article className="card"[\s>]/)
     expect(skillsTab).toMatch(/<article className="card"[\s>]/)
     expect(Object.entries(libraryScreens).filter(([, code]) => code.includes('lib-card')).map(([file]) => file)).toEqual([])
     const primitive = rule(layout, '.card')
@@ -52,12 +54,15 @@ describe('Library card alignment contract', () => {
   it('the foot row is the primitive\'s `.card-foot`: pinned to the bottom of the card by layout.css, not by a rule of its own', () => {
     expect(rule(layout, '.card > .card-foot')).toContain('margin-top: auto')
     expect(library).not.toMatch(/\.foot-row\s*\{[^}]*margin-top/)
+    expect(templatesTab).toMatch(/<div className="foot-row card-foot">/)
     expect(skillsTab).toMatch(/<div className="foot-row card-foot">/)
   })
 
   it('a name holds two lines whatever it says; the meta clamps in the markup', () => {
     expect(rule(library, '.cname')).toContain('min-height: calc(2 * 1.3em)')
     expect(rule(library, '.cname')).toContain('line-height: 1.3')
+    expect(templatesTab).toMatch(/className="cname clamp-2"/)
+    expect(templatesTab).toMatch(/className="cmeta clamp-3"/)
     expect(skillsTab).toMatch(/className="cname clamp-2"/)
   })
 

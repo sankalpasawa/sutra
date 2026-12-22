@@ -145,7 +145,8 @@ Every workflow lists:
 
 #### Rules
 
-Code checks R1, R2, R3 and R6.
+Code checks R1, R2, R3, R6 and R7. For R7 code faults two or more workflows that build parts on the same workflow when no workflow
+after them reads them all.
 
 | Id | Rule |
 |---|---|
@@ -413,13 +414,15 @@ template is a plan fault.
 `path` is a file inside the output folder, as the workflow names it; every file the workflow writes has an entry.
 
 **Rules.** The list is closed: a rule of another type, or of another format, is a fault.
-- Any format: `contains_all` (`values`), `contains_none` (`values`), `min_words` (`min`, `max_words`), `urls` (`domains`, `opened_this_run`).
+- Any text format: `contains_all` (`values`), `contains_none` (`values`), `min_words` (`min`, `max_words`), `urls` (`domains`, `opened_this_run`).
 - `markdown` also: `heading` (`text`, where `*` matches any text; `level` 1 to 6; `min_lines`, `max_lines`, `min_words`, `max_words`),
   `block` (`starts`: the first words of a paragraph), `table` (`columns`, `min_rows`, `max_rows`), `values_cover` (`column`, `values`:
   each value is in that column), `list` (`min_items`, `max_items`).
 - `json` also: `fields` (`fields`: [{`name`, `type`: string|integer|number|boolean|list|object, `required`, `nullable`, `enum`}]).
 - `python` also: `defines` (`names`), `imports_none` (`modules`).
 - `text`: the any-format rules only.
+- `binary`, for a file that is no text (a font, an image, an archive): `signature` (`text`: the ASCII characters the file starts
+  with, or `hex`: the same as hex digits) and `min_bytes` (`min`). No any-format rule: it has no words to look for.
 A rule may take `within`: the `text` of a `heading` rule of the same file; it then reads only that section.
 
 **`from` and `unchecked`.** Every rule names in `from` the field of the workflow it checks: `goal`, `done_test`, `approach`,

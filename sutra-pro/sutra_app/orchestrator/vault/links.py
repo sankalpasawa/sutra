@@ -4,7 +4,7 @@ A note's OUTGOING links are the union of two things, and nothing is stored for e
 
     explicit   `[[name]]`, `[[name|alias]]`, `[[name#heading]]` and `![[name]]` parsed from the body (a link inside a code fence or a code span is not one),
                each resolved by `Resolver` (the old `/resolve`, `WA:758-820`): a path resolves directly, a bare name resolves over the notes, newest wins
-    typed      the relations `sources.py` found in the data (`produced_by`, `made_by`, `refs`, `followed`, `transcript_of`)
+    typed      the relations `sources.py` found in the data (`produced_by`, `made_by`, `refs`, `extends`, `followed`, `transcript_of`)
 
 A note's BACKLINKS are the exact inverse: every note whose outgoing links, of either kind, name it, with the words around the reference as a plain-text quote.
 A reference that resolves to nothing is kept as an unresolved outgoing link (shown dimmed, as Obsidian shows it) and is in no backlink list and no graph.
@@ -182,7 +182,7 @@ class Edge:
     target: str
     target_type: str                   # note | run | agent
     kind: str                          # wikilink | typed
-    relation: str                      # wikilink | produced_by | made_by | refs | followed | transcript_of
+    relation: str                      # wikilink | produced_by | made_by | refs | extends | followed | transcript_of
     resolved: bool = True
     label: str = ""                    # the alias, or the text as written
     heading: str = ""

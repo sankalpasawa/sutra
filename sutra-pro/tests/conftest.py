@@ -111,6 +111,7 @@ for _reason, _ids in {
         "tests/engine/test_engine_events.py::test_new_files_are_private",
         "tests/engine/test_engine_events.py::test_the_writer_appends_to_the_file_the_orchestrator_made",
         "tests/engine/test_engine_host.py::test_settings_are_layered_written_and_exported_before_j2_is_imported",
+        "tests/engine/test_engine_library_lock.py::test_the_lock_file_lives_in_the_library_and_is_private",
         "tests/engine/test_engine_paths.py::test_run_dir_is_made_the_way_the_orchestrator_makes_one",
         "tests/engine/test_engine_publisher.py::test_snapshot_and_live_are_replaced_atomically_and_only_when_they_changed",
         "tests/ops/test_api_ops.py::test_the_zip_lists_department_folders_with_their_sizes_and_no_file_content",
@@ -220,6 +221,11 @@ WINDOWS_SKIP.update({
     "tests/release/test_macos_bundle.py::test_an_unsafe_archive_is_refused_before_anything_is_written": "runs the workflow's bash step with a minimal environment, which Windows' bash does not start in",
 
 
+    "tests/engine/test_engine_library_lock.py::test_a_run_that_cannot_get_the_lock_falls_back_to_the_generic_template": "a child script takes the library lock with fcntl; the lock itself is oslayer.try_lock, proved by tests/ops/test_oslayer.py",
+    "tests/engine/test_engine_library_lock.py::test_a_wait_that_ends_in_time_succeeds": "a child script takes the library lock with fcntl; the lock itself is oslayer.try_lock, proved by tests/ops/test_oslayer.py",
+    "tests/engine/test_engine_library_lock.py::test_mark_used_gives_up_the_same_way": "a child script takes the library lock with fcntl; the lock itself is oslayer.try_lock, proved by tests/ops/test_oslayer.py",
+    "tests/engine/test_engine_library_lock.py::test_store_gives_up_with_library_busy_after_the_wait": "a child script takes the library lock with fcntl; the lock itself is oslayer.try_lock, proved by tests/ops/test_oslayer.py",
+    "tests/engine/test_engine_library_lock.py::test_note_version_and_mark_run_template_used_give_up_with_library_busy": "a child script takes the library lock with fcntl; the lock itself is oslayer.try_lock, proved by tests/ops/test_lock.py",
     "tests/engine/test_engine_paths.py::test_a_process_of_another_user_counts_as_alive": "POSIX pid semantics (another user's pid) and path strings",
     "tests/engine/test_engine_paths.py::test_j2_env_names_the_departments_files_and_the_global_library": "POSIX pid semantics (another user's pid) and path strings",
     "tests/engine/test_engine_paths.py::test_pid_alive_sends_signal_zero_only": "POSIX pid semantics (another user's pid) and path strings",

@@ -47,7 +47,7 @@ def test_p56_store_never_fails_the_run(tmp_path, monkeypatch):
     f.write_text("x", encoding="utf-8")
 
     def busy(path):
-        raise S.LibraryBusy("busy")
+        raise S.L.LibraryBusy("busy")
     monkeypatch.setattr(S, "_lock", busy)
     assert S.store(lib(tmp_path), str(f), "app", "app/a.md", {}) == {"skipped": "busy"}
     monkeypatch.undo()
@@ -71,7 +71,7 @@ def test_p56_item_refuses_paths(tmp_path):
         assert S.item(lib(tmp_path), bad, 1) is None
     assert S.item(lib(tmp_path), "app--a-md", 9) is None
     index = json.loads((tmp_path / "lib" / "index.json").read_text(encoding="utf-8"))
-    assert index["artifacts"][0]["slug"] == "app--a-md" and "templates" not in index      # D785: no template list is started
+    assert index["artifacts"][0]["slug"] == "app--a-md" and "templates" in index
 
 
 def test_p56_fix_each_run_is_its_own_artifact(tmp_path):

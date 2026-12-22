@@ -91,7 +91,7 @@ def test_d562_the_judge_adaptation_and_coordination_see_the_products_files(j2ft,
     run, out = inbox_run, inbox_run._out_dir()
     _write(out, "pulse.py", "x" * 2048)
     _write(out, "tests/test_docs_match.py", "SECRET TEXT\n")
-    for skip in (".venv/lib/a.py", "venv/lib/b.py", "node_modules/p/i.js", "__pycache__/x.pyc", ".cache/ms-playwright/chrome"):
+    for skip in (".venv/lib/a.py", "venv/pyvenv.cfg", "venv/lib/b.py", "node_modules/p/i.js", "__pycache__/x.pyc", ".cache/ms-playwright/chrome"):
         _write(out, skip, "big")
     assert j2ft.product_files(out) == (["pulse.py (2.0 KB)", "tests/test_docs_match.py (12 B)"], 0)
     assert j2ft.product_files(out, limit=1) == (["pulse.py (2.0 KB)"], 1)

@@ -15,15 +15,12 @@ lines (`record_warning <file> (saved as written): ...`) and J2's write, already 
 and a file that is neither in the catalogue nor in `UNCHECKED` is rejected too.
 
 Files that have a closed model elsewhere in the library are checked as that model. The rest are small payloads registered
-HERE (`receipt`, `call_log`, `condition_result`, `chain_row`, `run_file.object`, `run_file.list`): they have no
+HERE (`receipt`, `call_log`, `condition_result`, `artifact_data`, `chain_row`, `run_file.object`, `run_file.list`): they have no
 other home, and the catalogue is the only reader. `run_file.*` is bounded open JSON, for the J2 files whose keys no
 package has modelled yet (documents.json, sections.json, stage-*.json, report.json, change.json, workflow_templates/<wid>.json).
 
 Importing this module imports the whole library, so the registry is complete when the engine process (which imports only
 this module) starts checking.
-
-D785: the template library and the artifact schema went, their records too: templates.json, a run's template copies and a type's
-artifact-schema data file (`<kind>.json`, `artifact_data`) are no longer in the catalogue (a run saved before keeps them as files).
 """
 import json
 import logging
@@ -37,7 +34,7 @@ from pydantic import Field, JsonValue, StringConstraints, ValidationError, model
 from pydantic_core import InitErrorDetails
 
 from . import (  # noqa: F401  (imported for what they register)
-    atom, chat, department, evaluation, functions, goal, node, org_chart, wire, workflow,
+    atom, chat, department, evaluation, functions, goal, node, org_chart, templates, wire, workflow,
 )
 from .base import Value
 from .evaluation import ConditionResult
@@ -48,7 +45,7 @@ from .workflow import registered_from_j2
 
 __all__ = [
     "RECORD_MODES", "RECORD_FAMILIES", "UNCHECKED", "RecordRejected", "Route", "route_for", "check_record", "gate_record",
-    "record_mode", "Receipt", "CallLog", "ChainRow", "RunObject", "RunList", "ArtifactReuse", "ReuseDecision",
+    "record_mode", "Receipt", "CallLog", "ArtifactData", "ChainRow", "RunObject", "RunList", "ArtifactReuse", "ReuseDecision",
     "ReuseSource", "REUSE_SCHEMA",
 ]
 
@@ -56,6 +53,7 @@ log = logging.getLogger("sutra.library")
 
 RECORD_MODES: Final = ("log", "strict")
 MAX_WARNINGS_SHOWN: Final = 3        # violations a log-mode warning names; the rest is counted
+ARTIFACT_SCHEMA: Final = "artifact-schema/1"    # the "schema" key of <kind>.json (J2 j2_artifact_models.SCHEMA)
 REUSE_SCHEMA: Final = "artifact-reuse/1"        # the "schema" key of reuse.json (the content door of J2, deleted in D591: a run made before then holds one)
 MAX_LIST: Final = 5000               # rows of a list file (workflows, audits, conflicts, conditions, chain, change)
 
@@ -174,6 +172,37 @@ def _problems(title: str, found: list[tuple[tuple[str | int, ...], str]]) -> Val
         InitErrorDetails(type="value_error", loc=loc, input=None, ctx={"error": ValueError(text)}) for loc, text in found])
 
 
+class ArtifactData(Value):
+    """<kind>.json and site/<kind>-vN.json: the data beside a document, written by code from what the builders sent
+    (J2 `_save_artifact_data`). `schema` is checked and not stored (a field of that name would need an alias that is not a
+    Python keyword, design rule 7); `to_json()` puts it back. The kind is a name by shape and each section is a bounded
+    JSON object: which sections a type has, and their fields, are the type's template in J2's data (D171), not code here."""
+
+    template: Annotated[str, StringConstraints(min_length=1, max_length=80)]
+    artifact: ArtifactName
+    version: Annotated[int, Field(ge=1, le=999_999)]
+    sections: Annotated[dict[Annotated[str, StringConstraints(min_length=1, max_length=80)], JsonObject], Field(max_length=40)]
+    # what the `agent_views` step at the end of a run stamps on the data file (D143, `j2_agent_views._stamp`, through no `J2Run.save`): the whole document's model, whether
+    # every section is valid, each section's check, and the schema of the agent-readable view
+    model: Optional[Annotated[str, StringConstraints(min_length=1, max_length=200)]] = None
+    valid: Optional[bool] = None
+    validation: Optional[Annotated[dict[Annotated[str, StringConstraints(min_length=1, max_length=80)], JsonObject], Field(max_length=40)]] = None
+    agent_views: Optional[Annotated[str, StringConstraints(min_length=1, max_length=80)]] = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _schema_key(cls, data: Any) -> Any:
+        if isinstance(data, Mapping) and "schema" in data:
+            if data["schema"] != ARTIFACT_SCHEMA:
+                raise ValueError(f"schema must be {ARTIFACT_SCHEMA!r}, not {data['schema']!r}")
+            data = {k: v for k, v in data.items() if k != "schema"}
+        return data
+
+    def to_json(self) -> dict[str, Any]:
+        stamped = ("model", "valid", "validation", "agent_views")
+        return {"schema": ARTIFACT_SCHEMA, **{k: v for k, v in self.model_dump(by_alias=True, mode="json").items() if k not in stamped or v is not None}}
+
+
 class ReuseSource(Value):
     """The section a content-door decision points at: the source run and its workflow, the sha of the served data, the template
     it was made with, and what the source stage's audit and receipts said (the content door of J2, deleted in D591)."""
@@ -231,7 +260,7 @@ class ArtifactReuse(Value):
 
 
 for _name, _cls in (("condition_result", ConditionResult), ("run_file.object", RunObject), ("run_file.list", RunList),
-                    ("chain_row", ChainRow), ("receipt", Receipt), ("call_log", CallLog),
+                    ("chain_row", ChainRow), ("receipt", Receipt), ("call_log", CallLog), ("artifact_data", ArtifactData),
                     ("artifact_reuse", ArtifactReuse)):
     REGISTRY.register_payload(_name, 1, _cls)
 
@@ -345,6 +374,26 @@ def _p_chat(name: str, data: Any) -> Prepared:
     return [("run_header", d)] if d.get("meta") is True else [("run_message", d)]       # the first line is the run header
 
 
+def _p_templates_file(name: str, data: Any) -> Prepared:
+    """templates.json. A decision's `saved` (J2 33aeeda) is where the run keeps its copy of the template: it must be the folder
+    `run_tpl_rel` gives for that decision, so a path cannot point at another template's copy."""
+    d = _object(data)
+    for index, row in enumerate(d.get("decisions") or []):
+        if isinstance(row, Mapping) and row.get("saved") is not None and isinstance(row.get("version"), int):
+            try:
+                want = templates.run_tpl_rel(row)
+            except (KeyError, TypeError):
+                continue                     # a decision without the keys of a path: the model reports it
+            if row["saved"] != want:
+                raise _Refused("saved_mismatch", f"saved is {clip(str(row['saved']), 120)!r}, this decision's copy is {want!r}",
+                               f"decisions.{index}.saved")
+    return [("template.file", d)]
+
+
+def _p_template_spec(name: str, data: Any) -> Prepared:
+    return [("template", _object(data))]
+
+
 @dataclass(frozen=True)
 class Route:
     """How one family of file names is checked. `label` is the pattern as shown in the catalogue, `family` what the file is
@@ -355,11 +404,15 @@ class Route:
     family: str
     prepare: Callable[[str, Any], Prepared]
     rows: bool = False            # a list file (or an envelope of documents): `gate_record` returns None, paths name the row
+    by_content: bool = False      # the name alone does not decide (a type's data file is `<type>.json`): the file must say so
 
 
-def _r(label: str, regex: str, family: str, prepare: Callable[[str, Any], Prepared], rows: bool = False) -> Route:
-    return Route(label, re.compile(regex), family, prepare, rows)
+def _r(label: str, regex: str, family: str, prepare: Callable[[str, Any], Prepared], rows: bool = False,
+       by_content: bool = False) -> Route:
+    return Route(label, re.compile(regex), family, prepare, rows, by_content)
 
+
+_TPL = r"templates/[a-z0-9-]+/[a-z0-9-]+/[a-z0-9-]+@v[0-9]+"        # a run's copy of one template version (J2 33aeeda)
 
 ROUTES: Final[tuple[Route, ...]] = (
     _r("goal.json, goal.v<N>.json", r"goal(\.v[0-9]+)?\.json", "goal", _p_goal),
@@ -373,6 +426,10 @@ ROUTES: Final[tuple[Route, ...]] = (
     _r("receipts.jsonl", r"receipts\.jsonl", "receipt", _p_receipt),
     _r("chat.jsonl", r"chat\.jsonl", "run_message", _p_chat),
     _r("calls.jsonl", r"calls\.jsonl", "call_log", _p_lines("call_log")),
+    _r("templates.json", r"templates\.json", "template.file", _p_templates_file),
+    _r("templates/<artifact>/<section>/<slug>@v<N>/spec.json", _TPL + r"/spec\.json", "template", _p_template_spec),
+    _r("templates/<artifact>/<section>/<slug>@v<N>/meta.json", _TPL + r"/meta\.json", "template.meta", _p_one("template.meta")),
+    _r("templates/<artifact>/<section>/<slug>@v<N>/schema.json", _TPL + r"/schema\.json", "run_file.object", _p_run_object),
     _r("reuse.json", r"reuse\.json", "artifact_reuse", _p_one("artifact_reuse")),        # the content door (J2 sync 6), flag on only
     _r("chain.json", r"chain\.json", "chain_row (rows)", _p_each("chain_row"), rows=True),
     _r("documents.json", r"documents\.json", "run_file.object", _p_run_object),
@@ -390,6 +447,10 @@ ROUTES: Final[tuple[Route, ...]] = (
     _r("workflow_templates/<wid>.json", r"workflow_templates/[A-Za-z0-9_-]+\.json", "run_file.object", _p_run_object),   # P152 (D628): a workflow's template
     _r("workflow_skills/<wid>.json", r"workflow_skills/[A-Za-z0-9_-]+\.json", "run_file.object", _p_run_object),   # P195 (D679): the skills a workflow's builder was given
     *(_r(file, re.escape(file), family, _p_one(family)) for file, family in wire.WIRE_FILES.items()),
+    # last, so every exact name above wins: a type's data file is `<type>.json` (the type is a name by shape, read from
+    # J2's data, never listed here)
+    _r("<kind>.json, site/<kind>-v<N>.json", r"(site/)?[a-z][a-z0-9_]{1,40}(-v[0-9]+)?\.json",
+       "artifact_data", _p_one("artifact_data"), by_content=True),
 )
 
 # file => family, the catalogue as library design section 10 shows it
@@ -398,7 +459,9 @@ RECORD_FAMILIES: Final[dict[str, str]] = {r.label: r.family for r in ROUTES}
 # Files J2 writes that no closed model covers and the catalogue does not check. `gate_record` accepts them in both modes.
 UNCHECKED: Final[tuple[tuple[re.Pattern, str], ...]] = tuple((re.compile(p), why) for p, why in (
     (r"outputs\.jsonl", "J2's workflow outputs: appended by code outside save(); no model yet"),
+    (r"template_calls\.jsonl", "the template generator's calls: appended by code outside save(); no model yet"),
     (r"board\.jsonl", "the board's event log: appended by code outside save(); board.json is the checked document"),
+    (_TPL + r"/model\.py", "Python source generated from spec.json, not a record"),
     (r"([A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+\.(md|docx|html|png|txt)", "a rendered document or a screenshot, not a record"),
 ))
 
@@ -416,6 +479,11 @@ def route_for(name: str) -> Optional[Route]:
     if text.startswith("/") or ".." in text.split("/"):
         return None
     return next((r for r in ROUTES if r.pattern.fullmatch(text)), None)
+
+
+def _claims_artifact_data(data: Any) -> bool:
+    """A `<kind>.json` is a type's data file when it carries the `schema` key of one (any version: a wrong one is refused)."""
+    return isinstance(data, Mapping) and str(data.get("schema", "")).startswith("artifact-schema/")
 
 
 def is_unchecked(name: str) -> bool:
@@ -444,6 +512,8 @@ def check_record(name: str, data: Any) -> Optional[list[Checked]]:
     route = route_for(name)
     if route is None:
         return None
+    if route.by_content and not _claims_artifact_data(data):
+        return None                      # a name of the right shape that is not a type's data file: not in the catalogue
     try:
         prepared = route.prepare(_normal(name), _plain(data))
     except (TypeError, ValueError, RecursionError) as exc:

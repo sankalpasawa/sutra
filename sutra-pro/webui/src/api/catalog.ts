@@ -41,6 +41,7 @@ export interface LiveArtifact {
   file: string
   files?: string[]
   preview?: string | null
+  sections?: unknown[]
   /** views.artifact_extra (:527): the form of the type, and whether that form makes a program. */
   form?: string | null
   is_program?: boolean

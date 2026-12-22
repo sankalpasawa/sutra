@@ -2,8 +2,8 @@
 
     from sutra_app.library import all as library        # or: import sutra_app.library.all
 
-The order is the dependency order of the design (section 17, risk 10): foundations, then the models (D785: `rules` and `templates`
-went with the template library), then `wire` (L9), then the catalogue `records` (which registers the payloads only it reads) and the schema router
+The order is the dependency order of the design (section 17, risk 10): foundations, then the models, then `rules` and
+`templates`, then `wire` (L9), then the catalogue `records` (which registers the payloads only it reads) and the schema router
 `api`. `export` imports this module to find the registry, so `docs/schemas/` is exactly what is registered here.
 
 This module does NOT freeze the registry at import. The orchestrator registers four more families of its own
@@ -12,7 +12,7 @@ which module the process imported first. The process that builds the app calls `
 """
 from . import (  # noqa: F401  (imported for what they register)
     atom, base, chat, department, evaluation, functions, gate, goal, node, org_chart, records, registry, replies,
-    types, wire, workflow,
+    templates, types, wire, workflow,
 )
 from . import api  # noqa: F401  (after records: the router checks with the catalogue's registry)
 from .gate import GATE

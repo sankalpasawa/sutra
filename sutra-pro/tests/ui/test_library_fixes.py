@@ -1,18 +1,19 @@
 """The library page after the template library audit of 1 Dec 2026 (D475): the real page in Chrome, against the fake backend.
 
 Runs only with SUTRA_BROWSER=1 (the gate skips the browser tests). The fake backend serves the real pages and the real style sheets; its captured catalog
-holds one artifact, too few to overflow a pane, so each test gets a made-up catalog instead: 40 artifacts (one of them a folder of 27 files) and 40
-workflow outputs. Every name, business and run id in it is invented. D785: the Artifact templates shelf, its run templates (bug 4) and their Used by table
-(bug 12) went with the template library's read side; their tests are retired below.
+holds one artifact and 27 sections, too few to overflow a pane, so each test gets a made-up catalog instead: 84 sections under 12 types, 40 artifacts (one of
+them a folder of 27 files) and 40 workflow outputs. Every name, business and run id in it is invented.
 
-  bugs 1 and 14   the list and the detail of both shelves (Artifacts, Workflow outputs) scroll inside the pane, the last row can be
+  bugs 1 and 14   the list and the detail of all three shelves (Artifacts, Artifact templates, Workflow outputs) scroll inside the pane, the last row can be
                   reached with the mouse wheel, and a 27-file list scrolls: at 1280x700 and at 1920x1080
   bug 2           after 60 presses of Tab the shelf tabs and the search box are still in view
   bug 3           the left rail fits a window 700px and 600px tall, on the library page and on a team page: every entry is on screen, the page does not
                   scroll, the rail does not scroll, and a label still opens to its right
+  bug 4           with run templates off for the team the two Use buttons are disabled and the note names the switch in Settings; no developer wording
   bug 5           the two tab lists answer the arrow keys, Home and End; the open tab is the one Tab reaches; each tab names its panel
   bug 6           an Artifacts shelf with no finished work says so and links to the team's page; a search that matches nothing says that instead
   bug 10          the library page asks for no run's timing when it loads; a team's page still does
+  bug 12          a column header of the Used by table is on one line, never cut inside a word, and the table stays inside the pane
   bug 15          each file of a folder artifact opens in the detail pane by its kind (code, text, JSON tree, table, a frame with no script); a long text
                   shows its first part and Show all; All files goes back; a program's row says "Program, N files"
   scripts         a program's files are drawn in groups: Scripts first (the entry and the test the run recorded, then other code), Documents, Data and
@@ -36,7 +37,7 @@ browser_only = pytest.mark.browser
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 DEPT = "web"
 SIZES = ((1280, 700), (1920, 1080))
-SHELVES = ("artifacts", "outputs")      # D785: no Artifact templates shelf
+SHELVES = ("templates", "artifacts", "outputs")
 FILES = 27
 OUTCOMES = ("done", "done_with_open_items", "stopped", "crashed", "not recorded")
 PROGRAM_RUN = "j2-19990101-040000"
@@ -51,13 +52,25 @@ PROGRAM_FACTS = {"entry": ["start_here.py"], "entry_from": "real run", "command"
 def made_up_catalog(captured: dict) -> dict:
     """The captured catalog's shape with invented rows: enough of them to overflow every pane at 1080px of height."""
     catalog = json.loads(json.dumps(captured))
+    types = []
+    for t in range(12):
+        kind = f"madeup{t:02d}"
+        sections = []
+        for s in range(7):
+            name = f"part-{s}"
+            sections.append({"section": name, "whole": False,
+                             "generic": {"key": f"{kind}/{name}/generic/v1", "name": f"Made-up/{t} · Part {s}", "version": 1, "fields": 2, "outputs": 0, "highlight": None},
+                             "variants": [{"key": f"{kind}/{name}/example-shop-{v}/v1", "name": f"Example shop {v} part {s}", "version": 1, "mock": True,
+                                           "made_by_run": f"j2-19990101-0000{v:02d}", "fields": 3, "outputs": 0, "highlight": None} for v in range(2)]})
+        types.append({"type": kind, "label": f"Made-up type {t}", "tag": "Doc", "is_type": True, "sections": sections})
+    catalog["shelf"]["types"] = types
     row = catalog["artifacts"][0]
     artifacts = []
     for a in range(40):
         item = json.loads(json.dumps(row))
         run = f"j2-19990101-01{a:04d}"
         item.update({"id": f"{run}/website", "run": run, "label": f"Made-up artifact {a}", "business": f"Example shop {a}", "business_type": "example", "date": "1999-01-01 00:00:00",
-                     "mock": True, "status": "not recorded", "data_file": None, "listing": None, "files": []})
+                     "mock": True, "status": "not recorded", "highlight": False, "sections": [], "data_file": None, "listing": None, "files": []})
         artifacts.append(item)
     for n, status in enumerate(OUTCOMES, start=1):          # five runs that were not practice runs, one per way a run can end
         artifacts[n].update({"mock": False, "status": status, "label": f"Made-up artifact that ended {status}"})
@@ -226,12 +239,12 @@ def test_an_artifacts_list_of_27_files_scrolls_to_its_last_file(library, width, 
 @browser_only
 @pytest.mark.parametrize("width, height", SIZES)
 def test_after_sixty_tabs_the_shelf_tabs_and_the_search_box_are_still_in_view(library, width, height):
-    page = library.open("outputs", width, height)      # D785: the Artifact templates shelf it opened went
+    page = library.open("templates", width, height)
     page.b.click("#catq")
     for _ in range(60):
         page.b.press("Tab")
     assert page.js("document.getElementById('pane-catalog').scrollTop") == 0, "focus scrolled the clipped pane"
-    for selector in ('.libviews [data-catview="artifacts"]', '.libviews [data-catview="outputs"]', "#catq"):
+    for selector in ('.libviews [data-catview="artifacts"]', '.libviews [data-catview="templates"]', '.libviews [data-catview="outputs"]', "#catq"):
         on_screen = page.js(f"(() => {{ const r = document.querySelector({json.dumps(selector)}).getBoundingClientRect(); return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight; }})()")
         assert on_screen is True, f"{selector} is no longer in view after 60 Tabs"
     focused = page.js("(() => { const e = document.activeElement, r = e.getBoundingClientRect(); return {tag: e.tagName, top: r.top, bottom: r.bottom}; })()")
@@ -379,7 +392,59 @@ def test_a_rail_entrys_label_still_opens_to_its_right_in_a_short_window(library)
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# D785: test_the_use_buttons_are_disabled_with_a_plain_reason_while_run_templates_are_off retired: rtPane and its Use buttons went with the template library's read side
+# bug 4: the Use buttons while run templates are off
+# ---------------------------------------------------------------------------------------------------------------------
+RT_PANE = """(() => { const row = {id: "made-up-template", key: "rt/made-up-template", name: "Made-up template"};
+    const base = {id: row.id, name: row.name, stages: ["build"], facts_slots: [], used_by: [],
+                  workflows: [{key: "W-1", name: "Made-up step", stage: "build", section: "Part", depends_on: []}, {key: "W-2", name: "Another made-up step", stage: "build", section: "Part", depends_on: []}]};
+    const draw = (enabled, picked) => { RTP.data[row.id] = Object.assign({}, base, enabled === undefined ? {} : {enabled}); RTP.picked[row.id] = picked;
+        const host = document.createElement("div"); host.innerHTML = rtPane(row, null);
+        const all = host.querySelector('[data-rtuse="all"]'), sel = host.querySelector('[data-rtuse="sel"]');
+        return {all: {disabled: all.getAttribute("aria-disabled"), href: all.getAttribute("href")}, sel: {disabled: sel.getAttribute("aria-disabled"), href: sel.getAttribute("href")},
+                note: host.querySelector("[data-rtnote]").textContent}; };
+    return {off: draw(false, ["W-1"]), offNone: draw(false, []), on: draw(true, ["W-1"]), onNone: draw(true, []), unknown: draw(undefined, ["W-1"])}; })()"""
+
+
+@browser_only
+def test_the_use_buttons_are_disabled_with_a_plain_reason_while_run_templates_are_off(library):
+    """The page's own rtPane, drawn in Chrome from a made-up run template: off for the team, on, and an answer that does not say (an older server)."""
+    page = library.open("templates", 1280, 700)
+    got = page.js(RT_PANE)
+    reason = "A run no longer starts from a run template: it is shown here to read only."
+    for case in ("off", "offNone"):
+        assert got[case]["all"] == {"disabled": "true", "href": None} and got[case]["sel"] == {"disabled": "true", "href": None}, case
+        assert got[case]["note"] == reason, case
+    assert got["on"]["all"]["disabled"] is None and "template=made-up-template&workflows=all" in got["on"]["all"]["href"]
+    assert got["on"]["sel"]["disabled"] is None and "workflows=W-1" in got["on"]["sel"]["href"] and got["on"]["note"].startswith("1 workflow of 2 selected")
+    assert got["onNone"]["sel"] == {"disabled": "true", "href": None} and got["onNone"]["note"].startswith("Use the whole template, or tick only")      # as before: nothing ticked
+    assert got["unknown"] == got["on"], "an answer without `enabled` keeps the buttons: only a team that has them off loses them"
+    shown = page.js("document.documentElement.innerHTML")
+    assert "J2_RUN_TEMPLATES" not in shown, "no developer's setting name is on the page"
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# bug 6: the Artifacts shelf with nothing on it
+# ---------------------------------------------------------------------------------------------------------------------
+@browser_only
+def test_an_empty_artifacts_shelf_says_why_and_what_to_do_next(empty_library):
+    page = empty_library.open("artifacts", 1280, 700)
+    pane = page.js("document.querySelector('#catbody .agpane').innerText.trim()")
+    assert pane == "No finished work yet. When a project finishes, what it made is kept on this shelf. Start one on the team\u2019s page."
+    assert page.js("document.querySelector('#catbody .agpane [data-shelfempty] a').getAttribute('href')") == f"/d/{DEPT}/"
+    assert page.js("document.querySelector('#catbody .aglist').innerText.trim()") == "No finished work yet."
+    assert "Nothing to show" not in page.js("document.getElementById('pane-catalog').innerText")
+    where = shots_dir()
+    if where:
+        page.b.shot(where / "artifacts-shelf-empty-1280x700.png")
+
+
+@browser_only
+def test_a_search_that_matches_no_artifact_says_that_and_not_that_there_is_no_work(library):
+    page = library.open("artifacts", 1280, 700)
+    page.b.type("#catq", "zzzz no such thing")
+    page.b.wait_for("document.querySelectorAll('#catbody .aglist .agrow').length === 0")
+    assert page.js("document.querySelector('#catbody .agpane').innerText.trim()") == "Nothing matches your search or filter."
+    assert page.js("document.querySelector('#catbody .aglist').innerText.trim()").startswith("Nothing matches.")
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -387,7 +452,7 @@ def test_a_rail_entrys_label_still_opens_to_its_right_in_a_short_window(library)
 # ---------------------------------------------------------------------------------------------------------------------
 @browser_only
 def test_the_library_page_asks_for_no_runs_timing_and_a_teams_page_still_does(library):
-    page = library.open("outputs", 1280, 700)      # D785: the Artifact templates shelf it opened went
+    page = library.open("templates", 1280, 700)
     page.b.wait_for("CAT.loaded === true")
     assert [r["path"] for r in page.server.client.log("/api/timing")] == [], "the library page shows no run: it asks for no timing"
     assert page.b.console_errors == [] and page.b.failed_requests == []
@@ -400,7 +465,29 @@ def test_the_library_page_asks_for_no_runs_timing_and_a_teams_page_still_does(li
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# D785: test_a_column_header_of_the_used_by_table_is_never_cut_inside_a_word retired: rtUsedBy, the run template's Used by table, went with the template library's read side
+# bug 12: a column header is not cut inside a word
+# ---------------------------------------------------------------------------------------------------------------------
+USED_BY = """(() => { const scopes = ["documents", "website", "design", "report", "notes"].map(k => ({key: k, label: "Made-up " + k}));
+    const runs = Array.from({length: 6}, (_, n) => ({run: "j2-19990101-03000" + n + "-a-long-made-up-run-id-that-needs-room", workflows: 3, of: 20, scopes,
+        counts: Object.fromEntries(scopes.map(s => [s.key, {reused: 2, adapted: 1, created: 4}]))}));
+    const pane = document.querySelector('#catbody .agpane'); pane.innerHTML = rtUsedBy({used_by: runs});
+    const box = pane.getBoundingClientRect(), table = pane.querySelector('table').getBoundingClientRect();
+    return {heads: Array.from(pane.querySelectorAll('thead th'), th => { const r = document.createRange(); r.selectNodeContents(th);
+                const lines = new Set(Array.from(r.getClientRects(), c => Math.round(c.top))); return [th.textContent, lines.size, getComputedStyle(th).overflowWrap]; }),
+            inside: table.right <= box.right + 1, paneOverflow: pane.scrollWidth - pane.clientWidth, cellWrap: getComputedStyle(pane.querySelector('tbody td')).overflowWrap}; })()"""
+
+
+@browser_only
+@pytest.mark.parametrize("width, height", ((1280, 700), (1440, 900), (1920, 1080)))
+def test_a_column_header_of_the_used_by_table_is_never_cut_inside_a_word(library, width, height):
+    """The page's own rtUsedBy, drawn in the detail pane from six made-up runs with five groups of types (seven columns)."""
+    page = library.open("templates", width, height)
+    got = page.js(USED_BY)
+    heads = {text: (lines, wrap) for text, lines, wrap in got["heads"]}
+    assert heads["Workflows"] == (1, "normal") and heads["Run"] == (1, "normal"), heads
+    assert all(lines <= 2 and wrap == "normal" for lines, wrap in heads.values()), heads          # "Made-up documents" may take two lines: it breaks at its space
+    assert got["cellWrap"] == "anywhere", "the cells keep J2's rule: a long run id still wraps instead of widening the page"
+    assert got["inside"] is True and got["paneOverflow"] <= 1, got
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -427,14 +514,14 @@ def ready(page: LibraryPage) -> None:
 
 @browser_only
 def test_the_shelf_tabs_answer_the_arrow_keys_and_name_their_panel(library):
-    page = library.open("outputs", 1280, 700)          # D785: two shelves, Artifacts and Workflow outputs
+    page = library.open("templates", 1280, 700)
     ready(page)
     tabs = page.js(SHELF_TABS)
-    assert [(t["view"], t["on"], t["tabindex"], t["controls"]) for t in tabs] == [("artifacts", "false", "-1", "catbody"), ("outputs", "true", "0", "catbody")]
-    assert page.js("[document.getElementById('catbody').getAttribute('role'), document.getElementById('catbody').getAttribute('aria-label')]") == ["tabpanel", "Workflow outputs"]
-    page.js("document.querySelector('.libviews [data-catview=\"outputs\"]').focus()")
-    for name, view, label in (("ArrowRight", "artifacts", "Artifacts"), ("ArrowRight", "outputs", "Workflow outputs"), ("ArrowLeft", "artifacts", "Artifacts"),
-                             ("End", "outputs", "Workflow outputs"), ("Home", "artifacts", "Artifacts"), ("ArrowLeft", "outputs", "Workflow outputs")):
+    assert [(t["view"], t["on"], t["tabindex"], t["controls"]) for t in tabs] == [("artifacts", "false", "-1", "catbody"), ("templates", "true", "0", "catbody"), ("outputs", "false", "-1", "catbody")]
+    assert page.js("[document.getElementById('catbody').getAttribute('role'), document.getElementById('catbody').getAttribute('aria-label')]") == ["tabpanel", "Artifact templates"]
+    page.js("document.querySelector('.libviews [data-catview=\"templates\"]').focus()")
+    for name, view, label in (("ArrowRight", "outputs", "Workflow outputs"), ("ArrowRight", "artifacts", "Artifacts"), ("ArrowLeft", "outputs", "Workflow outputs"),
+                             ("Home", "artifacts", "Artifacts"), ("End", "outputs", "Workflow outputs"), ("ArrowLeft", "templates", "Artifact templates")):
         if view == "artifacts":
             page.b.expect_failed("/api/artifact", 404)          # the made-up run of the first artifact has no file to preview
         key(page, name)
@@ -444,7 +531,7 @@ def test_the_shelf_tabs_answer_the_arrow_keys_and_name_their_panel(library):
         assert page.js("document.getElementById('catbody').getAttribute('aria-label')") == label
         assert page.js(f"document.querySelector('#catbody .agwrap').dataset.shelf") == view
     page.b.press("ArrowDown")          # not one of the four keys: nothing moves
-    assert page.js("CAT.view") == "outputs"
+    assert page.js("CAT.view") == "templates"
 
 
 @browser_only
@@ -544,7 +631,7 @@ def test_a_programs_row_says_program_and_its_number_of_files(library):
     page = library.open("artifacts", 1280, 700)
     rows = dict(page.js("Array.from(document.querySelectorAll('#catbody .aglist .agrow'), r => [r.querySelector('.agt b').textContent, r.querySelector('.agt span').textContent])"))
     assert rows["Made-up program"].endswith(f"Program, {len(PROGRAM_FILES)} files") and "section" not in rows["Made-up program"]
-    assert rows["Made-up artifact 9"] == "Example shop 9 · j2-19990101-010009", "an artifact that is not a program names no count (D785: a catalog row has no sections)"
+    assert rows["Made-up artifact 9"].endswith("0 sections"), "an artifact that is not a program keeps its sections"
 
 
 @browser_only

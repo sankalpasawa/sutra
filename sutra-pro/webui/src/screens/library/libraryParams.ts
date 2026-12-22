@@ -1,8 +1,11 @@
-/** The Library's address: `?tab=skills|catalog|rules[&team=][&q=][&entry=<name>@<version>][&page=][&size=]`.
+/** The Library's address: `?tab=templates|skills|catalog|rules[&team=][&q=][&origin=builtin|agent][&entry=<name>@<version>][&page=][&size=]`.
  *  Pure helpers; the page and the size belong to `usePagedList` (mode 'url'), which keeps the keys here in front of its own. */
-export type LibraryTab = 'skills' | 'catalog' | 'rules'
+import type { OriginFilter } from '../../api/libraryItems'
+
+export type LibraryTab = 'templates' | 'skills' | 'catalog' | 'rules'
 
 export const LIBRARY_TABS: ReadonlyArray<{ key: LibraryTab; label: string }> = [
+  { key: 'templates', label: 'Templates' },
   { key: 'skills', label: 'Skills' },
   { key: 'catalog', label: 'Catalog' },
   { key: 'rules', label: 'Rules' },
@@ -14,15 +17,20 @@ export const SEARCH_MAX = 300
 
 export const isLibraryTab = (v: string | null): v is LibraryTab => LIBRARY_TABS.some((t) => t.key === v)
 
-/** The open tab; an absent value is Skills, an unknown one is Skills too (the screen then replaces the address). */
+/** The open tab; an absent value is Templates, an unknown one is Templates too (the screen then replaces the address). */
 export const tabOf = (params: URLSearchParams): LibraryTab => {
   const v = params.get('tab')
-  return isLibraryTab(v) ? v : 'skills'
+  return isLibraryTab(v) ? v : 'templates'
+}
+
+export const originFilterOf = (params: URLSearchParams): OriginFilter => {
+  const v = params.get('origin')
+  return v === 'builtin' || v === 'agent' ? v : 'all'
 }
 
 export const queryOf = (params: URLSearchParams): string => (params.get('q') ?? '').trim().slice(0, SEARCH_MAX)
 
-/** A skill the address names to show and select: its name and, when the address says it, its version (`prd-problem@2`: the engine's own
+/** A template or a skill the address names to show and select: its name and, when the address says it, its version (`prd-problem@2`: the engine's own
  *  `name@N`, as a step's story writes the library entries it used). */
 export interface LibraryEntry {
   name: string
@@ -53,17 +61,19 @@ export interface LibraryAddress {
   tab: LibraryTab
   team?: string
   q?: string
+  origin?: OriginFilter
   entry?: string
   size?: string | null
 }
 
-/** The address params in their one order (`tab, team, q, entry, size`); empty values are left out and `page` is never carried:
+/** The address params in their one order (`tab, team, q, origin, entry, size`); empty values are left out and `page` is never carried:
  *  a change of tab, filter or search starts at page 1. */
 export function libraryParams(a: LibraryAddress): URLSearchParams {
   const p = new URLSearchParams()
   p.set('tab', a.tab)
   if (a.team) p.set('team', a.team)
   if (a.q) p.set('q', a.q)
+  if (a.origin && a.origin !== 'all') p.set('origin', a.origin)
   if (a.entry) p.set('entry', a.entry)
   if (a.size) p.set('size', a.size)
   return p
@@ -75,6 +85,7 @@ export function addressOf(params: URLSearchParams): LibraryAddress {
     tab: tabOf(params),
     team: params.get('team') ?? undefined,
     q: queryOf(params) || undefined,
+    origin: originFilterOf(params),
     entry: params.get('entry') || undefined,
     size: params.get('size'),
   }

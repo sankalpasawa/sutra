@@ -6,6 +6,8 @@
  *        `W-3`. 404 = the team has no run yet (an empty story, never an error).
  *    GET /api/activity?dept=&run=&who=        engine/views.py `activity` -> j2_agent.activity: everything one agent did, in order, from the run's own
  *        records: the messages it sent or was sent, its planning, judging and revising, the changes it handled. `{found:false}` = nothing recorded.
+ *    GET /api/run-templates?dept=&run=        engine/views.py `run_templates`: the run's library decisions, one per section it filled: the template
+ *        used and what was done with it (created, extended, reused or the generic one).
  *    GET /api/artifacts?dept=[&run=]          engine/views.py `artifacts` -> j2_artifacts.listing: the files the run made (`deliverables`), each with
  *        the workflows that wrote it and its version.
  *
@@ -123,6 +125,40 @@ export function mapActivity(raw: unknown): LogRow[] {
 /** GET /api/activity?dept=&run=&who=: what one agent did in a run, newest first. */
 export async function fetchActivity(dept: string, run: string, who: string): Promise<LogRow[]> {
   return mapActivity(await api.get<unknown>(`/api/activity?dept=${enc(dept)}&run=${enc(run)}&who=${enc(who)}`))
+}
+
+/* ---------------- the library a run used ---------------- */
+
+/** One library decision of a run: which template a section was filled from, and what was done with it. */
+export interface LibraryUse {
+  /** The workflow (`W-3`) that asked for it. */
+  workflow: string
+  template: string
+  version: string
+  /** `created`, `extended`, `reused` or `generic` (the recorded words). */
+  action: string
+  section: string
+}
+
+export function mapLibraryUses(raw: unknown): LibraryUse[] {
+  const r = isObj(raw) ? raw : {}
+  return list(r.decisions).flatMap((d): LibraryUse[] => {
+    if (!isObj(d) || !str(d.template)) return []
+    return [
+      {
+        workflow: str(d.workflow),
+        template: str(d.template),
+        version: d.version === null || d.version === undefined ? '' : String(d.version),
+        action: str(d.action),
+        section: str(d.section),
+      },
+    ]
+  })
+}
+
+/** GET /api/run-templates?dept=&run=: the library entries a run used. */
+export async function fetchLibraryUses(dept: string, run: string): Promise<LibraryUse[]> {
+  return mapLibraryUses(await api.get<unknown>(`/api/run-templates?dept=${enc(dept)}&run=${enc(run)}`))
 }
 
 /* ---------------- what the team made ---------------- */

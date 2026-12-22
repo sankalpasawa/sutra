@@ -58,15 +58,17 @@ test("the library page loads the script, and the page has the place for the line
 });
 
 // ---- sharing one item (the page's E44) ----
-const SEEN = {ok: true, kind: "program", key: "program/made-up-cafe-menu", name: "Made-up cafe menu", version: 2, digest: "d".repeat(64),
-  files: [{path: "spec.json", bytes: 1234}], left_out: [], findings: [], refusal: "", already: null, branch: "share/program-made-up-cafe-menu-v2"};
+const SEEN = {ok: true, kind: "template", key: "template/website/section/made-up-cafe-menu", name: "Made-up cafe menu", version: 2, digest: "d".repeat(64),
+  files: [{path: "spec.json", bytes: 1234}], left_out: [], findings: [], refusal: "", already: null, branch: "share/template-made-up-cafe-menu-v2"};
 const button = data => ({dataset: data});
 
 test("a Share button names its item for the app, and marks this script did not make name nothing", () => {
+  assert.deepEqual(SharedLibrary.refOf(button({share: "template", sharekey: "website/section/made-up-cafe-menu/v2"})),
+    {kind: "template", artifact: "website", section: "section", slug: "made-up-cafe-menu", version: 2});
+  assert.deepEqual(SharedLibrary.refOf(button({share: "run-template", sharekey: "made-up-cafe-site"})), {kind: "run-template", id: "made-up-cafe-site"});
   assert.deepEqual(SharedLibrary.refOf(button({share: "program", sharerun: "j2-19990101-040000", sharetype: "madeup07"})), {kind: "program", run: "j2-19990101-040000", type: "madeup07"});
-  // D785: the section template and the run template are no kind a Share button names any more
-  for (const bad of [{share: "template", sharekey: "website/section/made-up-cafe-menu/v2"}, {share: "run-template", sharekey: "made-up-cafe-site"},
-    {share: "program", sharerun: "../x", sharetype: "a"},
+  for (const bad of [{share: "template", sharekey: "website/section/x"}, {share: "template", sharekey: "website/../x/1"}, {share: "template", sharekey: "a/b/c/v0"}, {share: "template", sharekey: "a/b/c/2"},
+    {share: "template", sharekey: "a/b/c/v1.5"}, {share: "run-template", sharekey: "../x"}, {share: "run-template"}, {share: "program", sharerun: "../x", sharetype: "a"},
     {share: "program", sharerun: "j2-1", sharetype: "a/b"}, {share: "constructor", sharekey: "x"}, {share: "made-up", sharekey: "x"}, {}]) {
     assert.equal(SharedLibrary.refOf(button(bad)), null, JSON.stringify(bad));
   }
@@ -78,7 +80,7 @@ test("the box first says it is checking, in the page's own box", () => {
 });
 test("a clean item shows its name, version and files, says nothing is added without review, and offers the pull request", () => {
   const html = SharedLibrary.boxHtml({seen: SEEN});
-  assert.ok(html.includes('<p><b>Made-up cafe menu</b> v2 <span class="empty">program</span></p>'));
+  assert.ok(html.includes('<p><b>Made-up cafe menu</b> v2 <span class="empty">section template</span></p>'));
   assert.ok(html.includes('<h5>Files</h5><ul><li><span class="mono">spec.json</span> <span class="empty">1234 bytes</span></li></ul>'));
   assert.ok(html.includes("<p>Nothing is added to the shared library until the pull request is reviewed and merged.</p>"));
   assert.ok(html.includes('<button type="button" class="send" data-sharedo="send">Open a pull request</button> <button type="button" class="ghost" data-sharedo="cancel">Cancel</button>'));
@@ -103,7 +105,7 @@ test("an item that cannot be shared for another reason says why in the page's al
   assert.ok(SharedLibrary.boxHtml({failed: "The app is not responding."}).includes('<p data-sf="note" role="alert">The app is not responding.</p>'));
 });
 test("after sending the box links the pull request, or says where the branch is, and that review comes first", () => {
-  const done = SharedLibrary.boxHtml({seen: SEEN, done: {ok: true, branch: "share/program-made-up-cafe-menu-v2", pr: "https://github.com/made-up/library/pull/7", note: ""}});
+  const done = SharedLibrary.boxHtml({seen: SEEN, done: {ok: true, branch: "share/template-made-up-cafe-menu-v2", pr: "https://github.com/made-up/library/pull/7", note: ""}});
   assert.ok(done.includes('The pull request is open: <a href="https://github.com/made-up/library/pull/7" target="_blank" rel="noopener noreferrer">https://github.com/made-up/library/pull/7</a>'));
   assert.ok(done.includes("Nothing is added to the shared library until the pull request is reviewed and merged.") && !done.includes('data-sharedo="send"'));
   const noPr = SharedLibrary.boxHtml({seen: SEEN, done: {ok: true, branch: "share/x-v1", pr: null, note: "The branch was pushed, but the pull request could not be opened."}});
@@ -122,7 +124,7 @@ test("the script names its two share routes in full and sends the item's marks a
   assert.ok(src.includes('post("/api/shared-library/share/check", ref)'));
   assert.ok(src.includes('post("/api/shared-library/share", Object.assign({}, x.ref, {digest: x.o.seen.digest}))'));
   const page = fs.readFileSync(path.join(ROOT, "pages/j2_ui.html"), "utf8");
-  assert.equal((page.match(/data-share="(template|run-template|program)"[^>]* hidden>Share<\/button>/g) || []).length, 1, "the page draws the program's button hidden (E44c); D785: no template or run-template button");
+  assert.equal((page.match(/data-share="(template|run-template|program)"[^>]* hidden>Share<\/button>/g) || []).length, 3, "the page draws the three buttons hidden (E44)");
   const css = fs.readFileSync(path.join(ROOT, "static/css/sutra-panel.css"), "utf8");
   assert.ok(css.includes("#pane-catalog [data-share][hidden]{display:none}") && css.includes("#pane-catalog .sharebox .sharewhat{"));
 });

@@ -1,14 +1,14 @@
 {
  "schema": "traceability/1",
  "counts": {
-  "decisions": 715,
+  "decisions": 742,
   "packages": 78,
-  "endpoints": 38,
-  "chips": 11,
+  "endpoints": 42,
+  "chips": 13,
   "steps": 7,
   "owner_rules": 7
  },
- "max_decision": 785,
+ "max_decision": 793,
  "owner_rules": [
   {
    "rule": "This is a new app, no relation to the old sutra-ui. Its design is the J2 prototype's design.",
@@ -903,8 +903,33 @@
     "D764",
     "D765",
     "D766",
+    "D767",
+    "D768",
+    "D769",
+    "D770",
+    "D771",
+    "D772",
+    "D773",
+    "D774",
+    "D775",
+    "D776",
+    "D777",
+    "D778",
+    "D779",
     "D780",
-    "D785"
+    "D781",
+    "D782",
+    "D783",
+    "D784",
+    "D785",
+    "D786",
+    "D787",
+    "D788",
+    "D789",
+    "D790",
+    "D791",
+    "D792",
+    "D793"
    ],
    "modules": [
     "docs/DECISIONS.md",
@@ -1079,7 +1104,9 @@
     "sutra_app/engine/j2.py",
     "sutra_app/engine/templates/generic/builder.md"
    ],
-   "flags": [],
+   "flags": [
+    "template_library"
+   ],
    "tests": [
     "tests/engine/test_engine_features.py"
    ]
@@ -1089,9 +1116,13 @@
    "chip": "Code validator",
    "diagram_label": "Code validator",
    "modules": [
-    "sutra_app/engine/j2.py"
+    "sutra_app/engine/j2.py",
+    "sutra_app/engine/j2_artifact_models.py",
+    "sutra_app/engine/j2_rules.py"
    ],
-   "flags": [],
+   "flags": [
+    "artifact_schema"
+   ],
    "tests": [
     "tests/engine/test_engine_features.py"
    ]
@@ -1204,9 +1235,41 @@
    ]
   },
   {
+   "id": "library",
+   "chip": "Template library",
+   "diagram_label": "Run views",
+   "modules": [
+    "sutra_app/engine/j2_template_lib.py",
+    "sutra_app/engine/templates/"
+   ],
+   "flags": [
+    "template_library"
+   ],
+   "tests": [
+    "tests/engine/test_engine_features.py"
+   ]
+  },
+  {
+   "id": "schemas",
+   "chip": "Artifact schemas",
+   "diagram_label": "Template library",
+   "modules": [
+    "sutra_app/engine/j2_artifact_models.py",
+    "sutra_app/engine/j2_artifacts.py",
+    "sutra_app/engine/j2_rules.py",
+    "sutra_app/engine/j2_types.py"
+   ],
+   "flags": [
+    "artifact_schema"
+   ],
+   "tests": [
+    "tests/engine/test_engine_features.py"
+   ]
+  },
+  {
    "id": "story",
    "chip": "Story and agent views",
-   "diagram_label": "Run views",
+   "diagram_label": "Charter change",
    "modules": [
     "sutra_app/engine/j2_agent.py",
     "sutra_app/engine/j2_story.py"
@@ -1219,7 +1282,7 @@
   {
    "id": "plan",
    "chip": "Plan and priorities",
-   "diagram_label": "Template library",
+   "diagram_label": "Artifact schemas",
    "modules": [
     "sutra_app/engine/j2.py",
     "sutra_app/engine/j2_map.py"
@@ -1393,6 +1456,77 @@
   },
   {
    "n": 10,
+   "name": "library",
+   "method": "GET",
+   "path": "/api/library",
+   "handler": "sutra_app/engine/views.py",
+   "adapter": "sutra_app/engine/api/library.py",
+   "in_ui_list": true,
+   "golden_keys": [
+    "library",
+    "library_missing"
+   ],
+   "tests": [
+    "tests/engine/test_engine_views.py",
+    "tests/engine/golden/api_shapes.json",
+    "tests/engine/test_engine_api_scope.py",
+    "tests/contracts/test_contract_route_table.py"
+   ]
+  },
+  {
+   "n": 11,
+   "name": "library_item",
+   "method": "GET",
+   "path": "/api/library/{artifact}/{section}/{slug}/{version}",
+   "handler": "sutra_app/engine/views.py",
+   "adapter": "sutra_app/engine/api/library.py",
+   "in_ui_list": false,
+   "golden_keys": [
+    "library_item"
+   ],
+   "tests": [
+    "tests/engine/test_engine_views.py",
+    "tests/engine/golden/api_shapes.json",
+    "tests/engine/test_engine_api_scope.py",
+    "tests/contracts/test_contract_route_table.py"
+   ]
+  },
+  {
+   "n": 12,
+   "name": "run_template",
+   "method": "GET",
+   "path": "/api/run-template",
+   "handler": "sutra_app/engine/views.py",
+   "adapter": "sutra_app/engine/api/library.py",
+   "in_ui_list": true,
+   "golden_keys": [],
+   "tests": [
+    "tests/engine/test_engine_views.py",
+    "tests/engine/golden/api_shapes.json",
+    "tests/engine/test_engine_api_scope.py",
+    "tests/contracts/test_contract_route_table.py"
+   ]
+  },
+  {
+   "n": 13,
+   "name": "run_templates",
+   "method": "GET",
+   "path": "/api/run-templates",
+   "handler": "sutra_app/engine/views.py",
+   "adapter": "sutra_app/engine/api/library.py",
+   "in_ui_list": true,
+   "golden_keys": [
+    "run_templates"
+   ],
+   "tests": [
+    "tests/engine/test_engine_views.py",
+    "tests/engine/golden/api_shapes.json",
+    "tests/engine/test_engine_api_scope.py",
+    "tests/contracts/test_contract_route_table.py"
+   ]
+  },
+  {
+   "n": 14,
    "name": "artifacts",
    "method": "GET",
    "path": "/api/artifacts",
@@ -1410,7 +1544,7 @@
    ]
   },
   {
-   "n": 11,
+   "n": 15,
    "name": "agent",
    "method": "GET",
    "path": "/api/agent",
@@ -1428,7 +1562,7 @@
    ]
   },
   {
-   "n": 12,
+   "n": 16,
    "name": "code",
    "method": "GET",
    "path": "/api/code",
@@ -1447,7 +1581,7 @@
    ]
   },
   {
-   "n": 13,
+   "n": 17,
    "name": "artifacts_tree",
    "method": "GET",
    "path": "/api/artifacts/tree",
@@ -1465,7 +1599,7 @@
    ]
   },
   {
-   "n": 14,
+   "n": 18,
    "name": "artifact",
    "method": "GET",
    "path": "/api/artifact",
@@ -1484,7 +1618,7 @@
    ]
   },
   {
-   "n": 15,
+   "n": 19,
    "name": "story",
    "method": "GET",
    "path": "/api/story",
@@ -1502,7 +1636,7 @@
    ]
   },
   {
-   "n": 16,
+   "n": 20,
    "name": "board",
    "method": "GET",
    "path": "/api/board",
@@ -1520,7 +1654,7 @@
    ]
   },
   {
-   "n": 17,
+   "n": 21,
    "name": "audits",
    "method": "GET",
    "path": "/api/audits",
@@ -1538,7 +1672,7 @@
    ]
   },
   {
-   "n": 18,
+   "n": 22,
    "name": "refs",
    "method": "GET",
    "path": "/api/refs",
@@ -1556,7 +1690,7 @@
    ]
   },
   {
-   "n": 19,
+   "n": 23,
    "name": "file",
    "method": "GET",
    "path": "/file/{name}",
@@ -1574,7 +1708,7 @@
    ]
   },
   {
-   "n": 20,
+   "n": 24,
    "name": "site (saved)",
    "method": "GET",
    "path": "/site/{key}?run=",
@@ -1594,7 +1728,7 @@
    ]
   },
   {
-   "n": 21,
+   "n": 25,
    "name": "site (live)",
    "method": "GET",
    "path": "/site/{key}",
@@ -1614,7 +1748,7 @@
    ]
   },
   {
-   "n": 22,
+   "n": 26,
    "name": "say",
    "method": "POST",
    "path": "/api/say",
@@ -1633,7 +1767,7 @@
    ]
   },
   {
-   "n": 23,
+   "n": 27,
    "name": "playbooks_clear",
    "method": "POST",
    "path": "/api/playbooks/clear",
@@ -1651,7 +1785,7 @@
    ]
   },
   {
-   "n": 24,
+   "n": 28,
    "name": "lessons_clear",
    "method": "POST",
    "path": "/api/lessons/clear",
@@ -1669,7 +1803,7 @@
    ]
   },
   {
-   "n": 25,
+   "n": 29,
    "name": "output",
    "method": "POST",
    "path": "/api/output",
@@ -1688,7 +1822,7 @@
    ]
   },
   {
-   "n": 26,
+   "n": 30,
    "name": "reset",
    "method": "POST",
    "path": "/api/reset",
@@ -1706,7 +1840,7 @@
    ]
   },
   {
-   "n": 27,
+   "n": 31,
    "name": "runlist",
    "method": "GET",
    "path": "/api/runlist",
@@ -1724,7 +1858,7 @@
    ]
   },
   {
-   "n": 28,
+   "n": 32,
    "name": "changes",
    "method": "GET",
    "path": "/api/changes",
@@ -1742,7 +1876,7 @@
    ]
   },
   {
-   "n": 29,
+   "n": 33,
    "name": "plan_map",
    "method": "GET",
    "path": "/api/plan-map",
@@ -1760,7 +1894,7 @@
    ]
   },
   {
-   "n": 30,
+   "n": 34,
    "name": "activity",
    "method": "GET",
    "path": "/api/activity",
@@ -1778,7 +1912,7 @@
    ]
   },
   {
-   "n": 31,
+   "n": 35,
    "name": "catalog",
    "method": "GET",
    "path": "/api/catalog",
@@ -1796,7 +1930,7 @@
    ]
   },
   {
-   "n": 32,
+   "n": 36,
    "name": "artifacts_groups",
    "method": "GET",
    "path": "/api/artifacts/groups",
@@ -1814,7 +1948,7 @@
    ]
   },
   {
-   "n": 33,
+   "n": 37,
    "name": "ask",
    "method": "POST",
    "path": "/api/ask",
@@ -1833,7 +1967,7 @@
    ]
   },
   {
-   "n": 34,
+   "n": 38,
    "name": "record",
    "method": "GET",
    "path": "/api/record",
@@ -1853,7 +1987,7 @@
    ]
   },
   {
-   "n": 35,
+   "n": 39,
    "name": "doc",
    "method": "GET",
    "path": "/doc/{name}",
@@ -1871,7 +2005,7 @@
    ]
   },
   {
-   "n": 36,
+   "n": 40,
    "name": "view",
    "method": "GET",
    "path": "/view",
@@ -1890,7 +2024,7 @@
    ]
   },
   {
-   "n": 37,
+   "n": 41,
    "name": "settings",
    "method": "POST",
    "path": "/api/settings",
@@ -1909,7 +2043,7 @@
    ]
   },
   {
-   "n": 38,
+   "n": 42,
    "name": "timing",
    "method": "GET",
    "path": "/api/timing",
@@ -3689,6 +3823,7 @@
    "title": "A finished run is collected into the catalog by a Sutra-owned step under the library lock",
    "packages": [
     "GAP-W1",
+    "L7",
     "UI-7"
    ],
    "status": "implemented",
@@ -3699,7 +3834,8 @@
    "id": "D143",
    "title": "The agent-readable JSON is built at the end of a run by a Sutra-owned step; the two J2 modules are vendored with P1 only",
    "packages": [
-    "GAP-W1"
+    "GAP-W1",
+    "L8"
    ],
    "status": "implemented",
    "superseded_by": [],
@@ -4022,6 +4158,7 @@
    "id": "D171",
    "title": "The library's mirrors of J2's former section models are retired; template artifact names are data",
    "packages": [
+    "L7",
     "L8"
    ],
    "status": "implemented",
@@ -4089,8 +4226,11 @@
   {
    "id": "D178",
    "title": "Implied flags are computed once by `EngineSettings.effective()`; the finish step and the project force read it",
-   "packages": [],
-   "status": "documented only",
+   "packages": [
+    "E0",
+    "E4"
+   ],
+   "status": "implemented",
    "superseded_by": [],
    "diagram": "label \"implied flags: effective()\", pill on band:DEPARTMENT RUNTIME."
   },
@@ -4122,8 +4262,10 @@
   {
    "id": "D181",
    "title": "P10 covers the two runtime writers J2 added: `note_version` and `mark_run_template_used`",
-   "packages": [],
-   "status": "documented only",
+   "packages": [
+    "E1"
+   ],
+   "status": "implemented",
    "superseded_by": [],
    "diagram": "label \"library lock covers 4 writers\", pill on Template library."
   },
@@ -4132,6 +4274,7 @@
    "title": "The `say` carrier is in scope: `template` and `workflows` travel as two task-only settings keys; the start page gets no control of its own",
    "packages": [
     "E0",
+    "E2",
     "E4"
    ],
    "status": "implemented",
@@ -4142,7 +4285,9 @@
    "id": "D183",
    "title": "The run-template views read the team's resolved settings, never the server's environment",
    "packages": [
-    "E2"
+    "E2",
+    "E4",
+    "UI-0"
    ],
    "status": "implemented",
    "superseded_by": [],
@@ -4710,7 +4855,8 @@
    "id": "D244",
    "title": "The pin moves to J2 main `ee659fb5` (sync 8): Kaivan's reuse fixes (#205) and the dry-run fix (#206)",
    "packages": [
-    "E1"
+    "E1",
+    "L7"
    ],
    "status": "implemented",
    "superseded_by": [],
@@ -4757,6 +4903,7 @@
     "L4",
     "L5",
     "L6",
+    "L7",
     "L8",
     "L9",
     "ORCH-1",
@@ -6510,6 +6657,7 @@
     "L4",
     "L5",
     "L6",
+    "L7",
     "L8",
     "L9",
     "ORCH-1",
@@ -7224,6 +7372,8 @@
    "title": "The central library: templates and program artifacts are shared through one git repository, pulled into a read-only Shared layer and shared by pull request (E43 to E45)",
    "packages": [
     "CT-1",
+    "E1",
+    "E2",
     "E4",
     "UI-0",
     "UI-2",
@@ -8125,6 +8275,7 @@
     "GAP-E1B",
     "L3",
     "L4",
+    "L7",
     "L8",
     "ORCH-6",
     "UI-0"
@@ -8272,7 +8423,9 @@
    "id": "D624",
    "title": "The template router runs on the tools path too, and a workflow's template comes from the type registry only (P144, P145)",
    "packages": [
-    "E1"
+    "E1",
+    "GAP-E1B",
+    "L7"
    ],
    "status": "implemented",
    "superseded_by": [],
@@ -8335,6 +8488,7 @@
    "title": "The style guide is gone: no builder writes one, none follows one (P151)",
    "packages": [
     "E1",
+    "E2",
     "E5",
     "GAP-E1B",
     "GAP-E2E",
@@ -8480,6 +8634,7 @@
     "GAP-E1B",
     "L3",
     "L4",
+    "L7",
     "L8",
     "ORCH-6",
     "UI-0"
@@ -8572,6 +8727,7 @@
     "GAP-E1B",
     "L3",
     "L4",
+    "L7",
     "L8",
     "ORCH-6",
     "UI-0"
@@ -8989,6 +9145,7 @@
     "E8",
     "L3",
     "L4",
+    "L7",
     "L8",
     "ORCH-6",
     "UI-0"
@@ -9038,6 +9195,7 @@
     "L4",
     "L5",
     "L6",
+    "L7",
     "L8",
     "L9",
     "ORCH-1",
@@ -9242,9 +9400,11 @@
    "id": "D699",
    "title": "Continue from where it stopped, on the team page",
    "packages": [
+    "GAP-CONSOLE",
     "ORCH-1",
     "ORCH-5",
-    "ORCH-6"
+    "ORCH-6",
+    "UI-6"
    ],
    "status": "implemented",
    "superseded_by": [],
@@ -9925,6 +10085,380 @@
    "diagram": ""
   },
   {
+   "id": "D767",
+   "title": "On Windows a sandboxed run starts with the engine's own Python, and what it wrote comes back to the owner (P259)",
+   "packages": [
+    "E0",
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"On Windows a sandboxed run starts with the engine's own Python and its files come back (D767)\"."
+  },
+  {
+   "id": "D768",
+   "title": "A builder on Windows has a command line, in the app's own sandbox",
+   "packages": [
+    "CN-7",
+    "E0",
+    "GAP-E1B",
+    "GAP-OPS-1",
+    "GAP-W1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band CONNECTOR LAYER; label \"A builder on Windows has a command line, in the app's own sandbox (D768)\"."
+  },
+  {
+   "id": "D769",
+   "title": "A blocked builder's packages are installed before its checks (P260)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"A blocked builder's packages are installed before its checks (D769)\"."
+  },
+  {
+   "id": "D770",
+   "title": "A row that corrects its template's checks is checked against the correction (P261; amends D628)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"A row can correct its template's checks (D770)\"."
+  },
+  {
+   "id": "D771",
+   "title": "A template can check a file that is no text, and the planner knows that reruns have no internet (P262; amends D628)",
+   "packages": [
+    "L2"
+   ],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"A template can check a file that is no text (D771)\"."
+  },
+  {
+   "id": "D772",
+   "title": "What a package manager installed is not read as the team's own work (P263)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"Audit does not read installed packages (D772)\"."
+  },
+  {
+   "id": "D773",
+   "title": "A call names the app's own file only by its path (P264; amends D245)",
+   "packages": [
+    "E3",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"A call names the app's own file only by its path (D773)\"."
+  },
+  {
+   "id": "D774",
+   "title": "No terminal window opens over the owner's work (S4)",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"No terminal window opens for a sandboxed command (D774)\"."
+  },
+  {
+   "id": "D775",
+   "title": "A bare name in an element check is an id or a class everywhere (P265)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"A bare name in an element check is an id or a class (D775)\"."
+  },
+  {
+   "id": "D776",
+   "title": "A continued folder run keeps the version it had (amends D699)",
+   "packages": [
+    "GAP-E1B",
+    "GAP-W1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"A continued folder run keeps its version (D776)\"."
+  },
+  {
+   "id": "D777",
+   "title": "`python -m package` is a real run like any other (P266; amends D463)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"A real run can start a package (D777)\"."
+  },
+  {
+   "id": "D778",
+   "title": "The build's own package is no download (P267; amends D447)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"The build's own package is no download (D778)\"."
+  },
+  {
+   "id": "D779",
+   "title": "\"Not built\" ends when a later version passed the item (P268; amends D433)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"Not built ends when a later version passed (D779)\"."
+  },
+  {
+   "id": "D780",
+   "title": "What the beta Pulse run of 21 December taught: seven fixes in Sutra, none in the product",
+   "packages": [
+    "CT-1",
+    "E0",
+    "E1",
+    "E2",
+    "E3",
+    "E4",
+    "E5",
+    "E8",
+    "GAP-E1B",
+    "GAP-E2E",
+    "GAP-LIVE",
+    "GAP-TUNE",
+    "GAP-W1",
+    "L8",
+    "L9",
+    "ORCH-6",
+    "ORCH-8",
+    "UI-2",
+    "UI-3"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"Seven fixes from the Pulse beta run (D780)\"."
+  },
+  {
+   "id": "D781",
+   "title": "Code checks R7: parts that nothing joins fault the plan (P269; amends D656)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"Code checks R7: parts nothing joins (D781)\"."
+  },
+  {
+   "id": "D791",
+   "title": "The validator's refusals are added up by rule across runs (SUT-80 part 5)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"refusals counted by rule across runs (D791)\"."
+  },
+  {
+   "id": "D790",
+   "title": "A Claude turn names the model that did it, not the first one the CLI lists (R-127)",
+   "packages": [
+    "E1",
+    "E5",
+    "GAP-E1B",
+    "GAP-W1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band CONNECTOR LAYER; label \"a turn names the model that did it (D790)\"."
+  },
+  {
+   "id": "D789",
+   "title": "A fix after the real run is given what the real run made (P275, R-126)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"a fix after the real run is given what it made (D789)\"."
+  },
+  {
+   "id": "D787",
+   "title": "A follow-up continues a stopped or crashed run, and steps back past a run with no work (R-124; amends D714)",
+   "packages": [
+    "E3",
+    "GAP-E1B",
+    "GAP-E2E",
+    "GAP-W1",
+    "UI-6"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"a follow-up continues a stopped run and steps back past one with no work (D787)\"."
+  },
+  {
+   "id": "D788",
+   "title": "A crashed run's card says the team was interrupted, keeps calm, and offers Continue where we left off (R-125)",
+   "packages": [
+    "GAP-CONSOLE",
+    "UI-6"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"a crashed run is told as interrupted, with Continue where we left off (D788)\"."
+  },
+  {
+   "id": "D786",
+   "title": "Audit names the output by its own type, not as a site, a page or text (P274)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D782",
+   "title": "No type is mapped to a template: a type's own generic, else the goal generic, and the router reuses, extends or creates from the goal (P270; amends D624, replaces P145)",
+   "packages": [
+    "E0",
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"no type is mapped to a template: its own generic, else the goal generic (P270)\", band DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D783",
+   "title": "A generated template carries the rule fields the validator needs; a rule that cannot apply to the output is skipped, not refused (P271)",
+   "packages": [
+    "CN-5",
+    "CN-6",
+    "CT-1",
+    "E0",
+    "E1",
+    "E2",
+    "E3",
+    "E4",
+    "E5",
+    "E6",
+    "E7",
+    "GAP-CONSOLE",
+    "GAP-E1B",
+    "GAP-LIVE",
+    "L3",
+    "L4",
+    "L5",
+    "L6",
+    "L7",
+    "L8",
+    "L9",
+    "ORCH-1",
+    "ORCH-3",
+    "ORCH-6",
+    "UI-0",
+    "UI-2",
+    "UI-4",
+    "UI-6",
+    "UI-8"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"a generated template carries its rules' fields; page rules skip an output with no HTML (P271)\", band DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D784",
+   "title": "A coverage counts as a match only from a minimum number of facts; below it the router creates (P272)",
+   "packages": [
+    "E1",
+    "E5",
+    "E6",
+    "E8",
+    "L3",
+    "L4",
+    "L7",
+    "L8",
+    "ORCH-6",
+    "UI-0"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"a coverage counts as a match only from coverage_min_facts facts (P272)\", band DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D785",
+   "title": "A goal template is built from the goal itself, for any goal; the generator may nest a list inside a list (P273)",
+   "packages": [
+    "CT-1",
+    "E0",
+    "E1",
+    "E2",
+    "E3",
+    "E4",
+    "E5",
+    "E7",
+    "E8",
+    "GAP-DEMO",
+    "GAP-DOCS",
+    "GAP-E1B",
+    "GAP-E2E",
+    "GAP-E2E-UI",
+    "GAP-OPS-1",
+    "GAP-TUNE",
+    "GAP-W1",
+    "L3",
+    "L5",
+    "L8",
+    "L9",
+    "ORCH-1",
+    "ORCH-6",
+    "ORCH-8",
+    "UI-0",
+    "UI-2",
+    "UI-3",
+    "UI-7"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"a goal template is built from the goal; a list may hold lists (P273)\", band DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D793",
+   "title": "A real run that declares `sign_ins` may use the owner's own Claude sign-in, read only (P276, R-129)",
+   "packages": [
+    "E0",
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"a real run may use the owner's Claude sign-in (D793)\"."
+  },
+  {
+   "id": "D792",
+   "title": "The grant line names the builder tools the call really gets",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
    "id": "D780",
    "title": "No type registry: every brief builds on one path (P269)",
    "packages": [
@@ -9956,7 +10490,6 @@
    "id": "D785",
    "title": "One flow for every brief: no page, form or rate card in the engine (P274)",
    "packages": [
-    "ABS-11",
     "CT-1",
     "E0",
     "E1",
@@ -9964,6 +10497,7 @@
     "E3",
     "E4",
     "E5",
+    "E7",
     "E8",
     "GAP-DEMO",
     "GAP-DOCS",
@@ -9975,7 +10509,6 @@
     "GAP-W1",
     "L3",
     "L5",
-    "L7",
     "L8",
     "L9",
     "ORCH-1",
@@ -9984,8 +10517,7 @@
     "UI-0",
     "UI-2",
     "UI-3",
-    "UI-7",
-    "UI-8"
+    "UI-7"
    ],
    "status": "implemented",
    "superseded_by": [],

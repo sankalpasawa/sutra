@@ -7,7 +7,7 @@ One run is one process. The orchestrator makes the run folder, writes `task.json
 
  1. checks the folder and reads `task.json` (a bad folder or task: `run.ended{crashed, start_failed}` and exit 2);
  2. resolves the settings, writes `settings.json`, exports the J2 environment BEFORE `engine.j2` is imported (J2 reads it at
-    import) (D785: no template library is seeded);
+    import), seeds the global template library once;
  3. builds the model port (`ScriptedPort` in mock mode, else the connector layer's `make_port` + `preflight`; a failure is
     `run.ended{crashed, start_failed}` and exit 3), binds the call tag and the run overhead atom key (`llm`);
  4. picks the hooks (`SUTRA_HOOKS`, default the function-node layer, falling back to `EventHooks`), imports J2 and makes the
@@ -563,14 +563,44 @@ class Host:
         if source.is_symlink() or not source.is_dir() or source == paths.run_dir:
             self.trace("seed.skipped", {"seed_from": task.seed_from, "reason": "not a run of this department"})
             return "fresh", []
-        resume = bool(task.resume)      # D694, D714: the owner's Continue (a later attempt that seeds from its own earlier attempt) continues that run, stopped or not; a follow-up also seeds from its parent's run and is not one
+        source = self._seed_with_work(source)
+        seed = source.name
+        resume = bool(task.resume)      # D694, D714: the owner's Continue (a later attempt that seeds from its own earlier attempt); only the line differs (D787)
         try:
-            rh.rehydrate(self.run, str(source), resume=True) if resume else self.run.rehydrate(str(source))
+            self.run.rehydrate(str(source))
         except rh.RehydrateRefused as refused:
-            self.trace("seed.refused", {"seed_from": task.seed_from, "reason": refused.reason})
-            self._copy_seed_files(source, paths.upstream_dir / task.seed_from)
-            return "fresh", [rh.fresh_line(task.seed_from, refused.reason)]
-        return "rehydrated", [(rh.resuming_line if resume else rh.continuing_line)(task.seed_from)] + self._start_from_folder()
+            self.trace("seed.refused", {"seed_from": seed, "reason": refused.reason})
+            self._copy_seed_files(source, paths.upstream_dir / seed)
+            return "fresh", [rh.fresh_line(seed, refused.reason)]
+        return "rehydrated", [(rh.resuming_line if resume else rh.continuing_line)(seed)] + self._start_from_folder()
+
+    def _seed_with_work(self, source: Path) -> Path:
+        """D787: a run that ended before it had a charter and workflows (stopped at its first question or while planning) holds no
+        work to continue, so the follow-up continues the run that one came from (its own `seed_from`), back along the chain until a
+        run has both. Only runs of this department, never a link, never this run; the chain is followed at most 20 steps."""
+        def has_work(run: Path) -> bool:
+            return (run / "goal.json").is_file() and (run / "workflows.json").is_file()
+
+        start, seen = source, {source}
+        for _ in range(20):
+            if has_work(source):
+                break
+            try:
+                back = json.loads((source / "task.json").read_text(encoding="utf-8")).get("seed_from")
+            except (OSError, ValueError, AttributeError):
+                break
+            if not isinstance(back, str) or not back or back != Path(back).name:
+                break
+            earlier = self.paths.runs_dir / back
+            if earlier in seen or earlier.is_symlink() or not earlier.is_dir() or earlier == self.paths.run_dir:
+                break
+            seen.add(earlier)
+            source = earlier
+        if not has_work(source):
+            return start          # no run on the chain has work: the first one is refused in its own words
+        if source != start:
+            self.trace("seed.walked", {"seed_from": start.name, "continues": source.name})
+        return source
 
     def _start_from_folder(self) -> list[str]:
         """Named projects, R2.2: a continued run starts from the files Sutra wrote into the team's own folder (its manifest), so an edit the
@@ -589,6 +619,8 @@ class Host:
         self.trace("seed.folder", {"folder": str(grant), "edited": edited[:50], "count": len(edited)})
         if not edited:
             return []
+        from .. import rehydrate as rh
+        rh.folder_version(self.run)      # D776: the version the checks read is the folder with the owner's edits
         shown = ", ".join(edited[:10]) + (f" and {len(edited) - 10} more" if len(edited) > 10 else "")
         return [f"Starting from your edits in {grant}: {shown}"]
 

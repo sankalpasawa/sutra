@@ -58,6 +58,13 @@ ALLOW = (
     # Identity the work is not a website
     (r"capabilities/project\.py", "b", r"site_name"),
     (r"capabilities/project\.py", "a", r"website|visitors|pages?"),
+    # the template library's own data, restored at main's version with the library (the owner, 22 Dec 2026): its settings file and its
+    # website preset describe the templates of a page as data; no rule of a run reads them by a deliverable's name (j2_types.template_artifact
+    # gives a run's builders the goal generic, or a host output its own)
+    (r"templates/library-settings\.json|templates/website/generic\.json", "a", r"website|page"),
+    (r"templates/library-settings\.json", "b", r"site_name"),
+    # ... and the library's module reads the name older charters held (site_name) when it names a business in a template's need
+    (r"j2_template_lib\.py", "b", r"site_name"),
     # the app's own pages, not a run's output: the start page (capabilities/select.py), the department's page.json (paths.py, api/ctx.py)
     # and the document reader's "On this page" navigation (doc_reader.py renders a written document for the owner)
     (r"capabilities/select\.py|paths\.py|api/ctx\.py|doc_reader\.py", "a", r"^page$"),

@@ -112,3 +112,10 @@ def test_a_folders_plan_rules_say_how_a_path_is_written(j2ft, j2, run_of):
     rules = run_of(j2ft, FT).ATOM_RULES
     assert f'never "{FT}/run.py"' in rules and "PATHS:" in rules
     assert "PATHS:" in run_of(j2, "website").ATOM_RULES      # D780: a run named website builds a folder too
+
+
+# mutation: add TEMPLATE_ROW_RULE whatever the switch says -> red
+@pytest.mark.parametrize("switch", ["1", "0"])
+def test_adaptation_is_told_how_a_row_corrects_its_template_only_while_templates_are_on(j2ft, run_of, monkeypatch, switch):
+    monkeypatch.setenv("J2_WORKFLOW_TEMPLATES", switch)
+    assert (j2ft.TEMPLATE_ROW_RULE in run_of(j2ft, FT).ATOM_RULES) is (switch == "1")      # D770

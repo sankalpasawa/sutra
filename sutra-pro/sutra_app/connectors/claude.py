@@ -68,6 +68,10 @@ PROBED_FLAGS = (
 ISOLATION_ENV = {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1"}
 _MCP_SERVER = "sutra"
 _ALLOWED_TOOLS = f"mcp__{_MCP_SERVER}__*"
+# D780: said to every call that gets the app's own command line (D768, Windows) in place of the Claude program's Bash. Audit's note said "you have Bash", the
+# Pulse run of 2026-12-21's Audit called Bash, was refused, and judged the build from its code text alone.
+COMMANDS_NOTE = (f"COMMANDS ON THIS COMPUTER: there is no Bash tool here. Run every command with the {page_tools.COMMAND_TOOL} tool: it runs in the "
+                 "same sandbox and folder that Bash would have. Wherever these instructions say Bash or a shell, use it.")
 # with an owner's working folder (GAP3-workdir): the only tools are the four read-only ones (with "edit": and the three that change files, and
 # four read-only git commands), and everything else that writes, runs a command or reaches the network is denied by name as well, so no setting
 # or later default can widen it
@@ -458,7 +462,7 @@ class ClaudeParser(LineParser):
         self.cum_usd = total
         self.cum_usage = self.plan.cum_usage + usage
         models = res.get("modelUsage") if isinstance(res.get("modelUsage"), dict) else {}
-        model = next(iter(models), None) or self.init_model
+        model = self._main_model(models)
         duration = res.get("duration_ms")
         session = res.get("session_id") if isinstance(res.get("session_id"), str) else self.session_id
         return TurnResult(
@@ -466,6 +470,17 @@ class ClaudeParser(LineParser):
             usd_basis="reported", quota=self.quota,
             duration_ms=int(duration) if isinstance(duration, (int, float)) and not isinstance(duration, bool) else None,
             subtype=res.get("subtype") if isinstance(res.get("subtype"), str) else None, tool_record=self.tool_record(res))
+
+    def _main_model(self, models: dict) -> Optional[str]:
+        """D790: the model that did the turn. `modelUsage` also lists the models the CLI uses for its own small jobs in a tools session
+        (Haiku, for one), in no promised order, so its first key could name Haiku for a turn Sonnet did (pulse-slack-28: three fix
+        builders logged as Haiku). The model the session started with (`system/init`) when it is listed, else the one that cost the most."""
+        if self.init_model and (self.init_model in models or not models):
+            return self.init_model
+        def cost(name: str) -> float:
+            v = models[name].get("costUSD") if isinstance(models[name], dict) else None
+            return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else 0.0
+        return max(models, key=cost) if models else None
 
     def tool_record(self, res: Optional[dict], stop: Optional[str] = None) -> Optional[dict]:
         """J2's LAST_META record of a builder tools call (J2 `llm._tool_meta`): the tool calls in order, how many the rules refused, and why it stopped (done, budget,
@@ -477,9 +492,12 @@ class ClaudeParser(LineParser):
         sub = res.get("subtype")
         return {"tool_calls": list(self.tool_calls), "denied": len(res.get("permission_denials") or []), "session": session,
                 "allowed": list(self.plan.run_tools.allow),          # D604: what the program was really started with (after the router narrowed it), for J2's record: the rules,
-                "offered": list(self.plan.run_tools.tools),          # the tools (`--tools`),
+                "offered": [*self.plan.run_tools.tools, *([page_tools.COMMAND_TOOL] if self.plan.run_tools.commands else [])],      # the tools (`--tools`, and D768's command line),
                 "sandboxed": bool(self.plan.run_tools.sandbox),      # and whether the CLI's own sandbox was asked for (`run_tools_settings`)
                 "stop": stop or ("done" if sub == "success" else "budget" if sub == "error_max_budget_usd" else sub or "no result")}
+
+
+OPEN_WEB = "WebFetch(domain:*)"      # the allow rule that also opens the network of a builder's shell (artifacts/types.json, `builder_tools`)
 
 
 def _short(value: Any, limit: int) -> Any:
@@ -600,12 +618,32 @@ class ClaudeConnector(ModelConnector):
                               "args": ["-m", "sutra_app.connectors.tools.mcp_server", "--profile", profile],
                               "env": {"PYTHONPATH": root, "SUTRA_DB_RO": str(Path(self.cfg.data_dir) / DB_FILENAME)}}}
 
-    def _page_server(self, folder: str) -> dict[str, Any]:
+    def after_tools_call(self, grant: Any) -> None:
+        """D768: a command that was running when the call was cut off gets its files handed back to the owner (`Commands.settle`)."""
+        if not grant.commands:
+            return
+        from .tools import shell_tools
+        try:
+            shell_tools.Commands(grant.cwd, self._commands_state(), any_host=False).settle()
+        except OSError as exc:
+            log.warning("what a stopped command left could not be handed back: %s", type(exc).__name__)
+
+    def _commands_state(self) -> str:
+        return os.path.join(os.path.realpath(str(self.cfg.data_dir)), "shell")
+
+    def _page_server(self, folder: str, commands: Any = None) -> dict[str, Any]:
         """D750: the MCP entry of `tools/page_tools.py` for one folder. The CLI starts it outside the sandbox (Chrome does not start inside);
-        it opens only HTML files inside `folder`. Its env holds a path, never a secret."""
+        it opens only HTML files inside `folder`. Its env holds a path, never a secret. `commands` (D768), a grant the router
+        gave the app's own command line to, adds `run_command`: the folder for its Python and temp files, and whether the internet is open (as for the grant's shell elsewhere)."""
         import sutra_app
-        return {"command": self.cfg.python, "args": ["-m", "sutra_app.connectors.tools.page_tools", "--root", os.path.realpath(folder or ".")],
-                "env": {"PYTHONPATH": str(Path(sutra_app.__file__).resolve().parent.parent)}}
+        return {"command": self.cfg.python,
+                "args": ["-m", "sutra_app.connectors.tools.page_tools",
+                         *(["--commands", self._commands_state(), *(["--any-host"] if OPEN_WEB in commands.allow else [])] if commands else []),
+                         "--root", os.path.realpath(folder or ".")],
+                # D768: the CLI starts this in the builder's own folder, and it runs outside the sandbox: no module is ever taken from there (nor a program: page_tools.main leaves the folder)
+                "env": {"PYTHONPATH": str(Path(sutra_app.__file__).resolve().parent.parent), "PYTHONSAFEPATH": "1",
+                        **({"J2_DATA_DIR": os.path.realpath(str(self.cfg.data_dir)),      # where the environments code tests in are kept (runenv.data_dir)
+                            **{n: os.environ[n] for n in ("SUTRA_ELECTRON_NODE",) if n in os.environ}} if commands else {})}}      # the node the sandbox runs on in the packaged app
 
     # ---- the four hooks --------------------------------------------------------------------------------------------------------
     def _worker_sandbox_on(self) -> bool:
@@ -642,6 +680,8 @@ class ClaudeConnector(ModelConnector):
         return str(folder)
 
     def build_command(self, plan: TurnPlan) -> Command:
+        if plan.run_tools is not None and plan.run_tools.commands:      # D780: whatever the role's own words say of a shell, its shell here is the app's command line
+            plan = replace(plan, system=f"{plan.system}\n\n{COMMANDS_NOTE}".lstrip())
         argv = [self.cfg.claude_exe, "-p", "--output-format", "stream-json", "--verbose", "--model", plan.model,
                 "--effort", plan.effort]
         files = ""
@@ -682,7 +722,7 @@ class ClaudeConnector(ModelConnector):
                 argv += ["--input-format", "stream-json"]
                 stdin = self._image_line(plan)
             if grant is not None:            # D750: page_check, a browser outside the sandbox that opens only this call's own folder's pages (no secret in it: inline)
-                argv += ["--mcp-config", json.dumps({"mcpServers": {page_tools.SERVER_NAME: self._page_server(grant.cwd)}}, ensure_ascii=False)]
+                argv += ["--mcp-config", json.dumps({"mcpServers": {page_tools.SERVER_NAME: self._page_server(grant.cwd, grant if grant.commands else None)}}, ensure_ascii=False)]
             elif plan.tools:
                 if not files:
                     files = str(self._private_dir("files"))
@@ -694,7 +734,7 @@ class ClaudeConnector(ModelConnector):
                 # D745, D750: `--safe-mode` also turns off every plugin and MCP server, the library's skills and page_check too, so a tools call runs
                 # without it; the owner's settings, plugins, hooks and CLAUDE.md stay out by `--setting-sources ""` and ISOLATION_ENV, and other MCP
                 # servers by `--strict-mcp-config` (checked on CLI 2.1: only Claude's built-in plugins load; with --safe-mode no MCP server starts)
-                argv += ["--allowedTools", " ".join([page_tools.TOOL] + list(grant.allow) + (["Skill"] if plugin else [])), "--restricted", "--permission-mode", "dontAsk",
+                argv += ["--allowedTools", " ".join([page_tools.TOOL] + ([page_tools.COMMAND_TOOL] if grant.commands else []) + list(grant.allow) + (["Skill"] if plugin else [])), "--restricted", "--permission-mode", "dontAsk",
                          "--permission-prompts", "none", "--settings",
                          json.dumps(run_tools_settings(grant, self._withheld()), ensure_ascii=False),
                          "--max-budget-usd", format(float(grant.usd), "g")]
