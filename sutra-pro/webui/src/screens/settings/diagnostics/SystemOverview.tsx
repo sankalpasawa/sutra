@@ -119,7 +119,7 @@ function RunArticle({
       <div className="dg-run-head">
         <div>
           <b>
-            {run.title || 'Run'} · {fmtDate(run.started_at ?? run.created_at)}
+            {run.title?.replace(/^#+\s*/, '') || 'Run'} · {fmtDate(run.started_at ?? run.created_at)}
           </b>
           <Badge tone={tone}>{word}</Badge>
         </div>
@@ -145,7 +145,7 @@ function RunArticle({
           ))}
           {rest > 0 && (
             <p className="dg-small dg-muted">
-              {rest} other {rest === 1 ? 'note was' : 'notes were'} fixed on their own or are for information. The run summary has the details.
+              {rest} more {rest === 1 ? 'note is' : 'notes are'} in the run summary.
             </p>
           )}
         </div>
