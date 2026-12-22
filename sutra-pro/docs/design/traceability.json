@@ -1,14 +1,14 @@
 {
  "schema": "traceability/1",
  "counts": {
-  "decisions": 756,
+  "decisions": 763,
   "packages": 78,
   "endpoints": 42,
   "chips": 13,
   "steps": 7,
   "owner_rules": 7
  },
- "max_decision": 815,
+ "max_decision": 822,
  "owner_rules": [
   {
    "rule": "This is a new app, no relation to the old sutra-ui. Its design is the J2 prototype's design.",
@@ -945,7 +945,14 @@
     "D812",
     "D813",
     "D814",
-    "D815"
+    "D815",
+    "D816",
+    "D817",
+    "D818",
+    "D819",
+    "D820",
+    "D821",
+    "D822"
    ],
    "modules": [
     "docs/DECISIONS.md",
@@ -10639,6 +10646,76 @@
     "GAP-E1B"
    ],
    "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D816",
+   "title": "What the parts of a result share is given one meaning before the plan (P278)",
+   "packages": [
+    "E1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D817",
+   "title": "A pass that names something missing is no pass (P278)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D818",
+   "title": "A template says which example the workflow's test must prove (P278)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D819",
+   "title": "A part that joins the work of five others or more is built by the stronger model (P278)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D820",
+   "title": "A repair says what is wrong and where before it is planned (P278)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D821",
+   "title": "Coordination is asked again only when there is work it has not scheduled (P278)",
+   "packages": [
+    "E1",
+    "GAP-E1B",
+    "GAP-TUNE"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D822",
+   "title": "A repair counts against the skills the repaired work was built with (P278)",
+   "packages": [],
+   "status": "documented only",
    "superseded_by": [],
    "diagram": ""
   }

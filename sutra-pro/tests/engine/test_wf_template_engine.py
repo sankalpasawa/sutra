@@ -30,7 +30,8 @@ W1 = {"name": "research-service-interfaces", "goal": "R-1 states how the service
       "done_test": "R-1 has the question, the sources and one line on what changes in the plan",
       "approach": "Read the official docs of Google, Slack and Microsoft", "delivers": [],
       "research": {"question": "q", "feeds": "f", "min_sources": 3, "output": "research.md#R-1"}}
-RULE = "Write every file so that it meets its template: code checks each rule after every attempt."
+RULE = "Write every file so that it meets its template: code checks each rule after every attempt. " \
+       "Where unchecked gives an example (given, expect), write a test that proves it."
 URL = re.compile(r"https?://[^\s|)>\]`\"'<]+")
 
 

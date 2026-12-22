@@ -606,7 +606,7 @@
   }
  },
  "prompts": {
-  "calls": 19,
+  "calls": 17,
   "digest": [
    [
     "identity",
@@ -621,7 +621,7 @@
    [
     "adaptation",
     "9b6826d230503a90",
-    "a768d4a0477b7e40"
+    "0924931700aa9dc3"
    ],
    [
     "adaptation",
@@ -674,19 +674,9 @@
     "339b695bee8b30bf"
    ],
    [
-    "coordination",
-    "3934936fdf501f01",
-    "bdbb009742f55ee7"
-   ],
-   [
     "W-2",
     "8c512d581c462ca5",
     "6046478f639c1ea9"
-   ],
-   [
-    "coordination",
-    "3934936fdf501f01",
-    "acf0a0fec933f380"
    ],
    [
     "W-3",
@@ -695,7 +685,7 @@
    ],
    [
     "audit",
-    "3963106fc7b98788",
+    "389cf9948369280e",
     "798b23384f0798f8"
    ],
    [
@@ -722,8 +712,8 @@
  "touches_miss": {},
  "usage": {
   "on_builder_atoms": 3,
-  "on_function_atoms": 16,
+  "on_function_atoms": 14,
   "on_other": 1,
-  "rows": 20
+  "rows": 18
  }
 }

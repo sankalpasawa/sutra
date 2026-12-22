@@ -898,7 +898,9 @@ def choose_text(types=()):
 
 
 QUALITY_TEXT = (f"Also write quality: 1 to {QUALITY_MAX} points on which THIS deliverable is judged, beyond the done-when items. Each "
-                "is one quality a reviewer can check in the result, in one sentence (for example: every number carries its unit). A "
+                "is one quality a reviewer can check in the result, in one sentence (for example: every number carries its unit). Write "
+                "these first: for each word or number that could be read in two ways, and each record one part of the result writes and "
+                "another reads, a point that fixes it for every part (its one meaning and how it is worked out, or its field names). A "      # P278 (D816)
                 "done-when item is checked already: do not repeat one. Code adds the points to the rubric Audit judges, as Q-1, Q-2 "
                 "and so on.")      # D795 (Stage A)
 

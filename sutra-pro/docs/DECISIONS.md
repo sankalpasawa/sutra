@@ -6163,3 +6163,73 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Prompt change (D249): the planning calls only, and only with the switch on and a fitting template in the library; no golden has one.
 - Tests: tests/engine/test_wf_template_library_d815.py; tests/orchestrator/test_vault_workflow_templates_d815.py.
 - Diagram label: Workflow templates that passed are kept for later plans (D815)
+
+## D816 — What the parts of a result share is given one meaning before the plan (P278)
+
+- Date: 2026-12-22
+- Source: the owner in chat on 22 December, on the review of run j2-20261222-112154-8aee: "I want to implement everything that you have recommended", and "do it step by step ... keep things in sutra simple".
+- What: The call that names the deliverable and writes its quality points (D795) is told to write first a point for each word or number that could be read in two ways, and for each record one part writes and another reads: its one meaning and how it is worked out, or its field names. The points are already rubric items, so every builder is given them and Audit judges each one with evidence. One sentence of prompt; no new field, no new call.
+- Why: That run counted days in two ways, and its client and server used different field names, which cost a review and two fixes. D811 already makes a builder read the part it connects to, and rule R7 faults parts nothing joins; what was missing was a meaning written before anyone builds.
+- Not checked: a live run.
+- Tests: tests/engine/test_improvements_d816.py.
+- Diagram label: What the parts share gets one written meaning (D816)
+
+## D817 — A pass that names something missing is no pass (P278)
+
+- Date: 2026-12-22
+- Source: the owner in chat on 22 December, on the review of run j2-20261222-112154-8aee: "I want to implement everything that you have recommended", and "do it step by step ... keep things in sutra simple".
+- What: Each finding and each rubric result of Audit carries `missing`: a part of what the item asks for that Audit saw is absent or does not work, or null. Code turns a pass (with a warning or without) that names one into NEEDS_REVISION and adds it to the note. audit.md now says what PASS_WITH_WARNING is for: a remark beyond what the item asks. What only the planned real run or the Requester can still show is not missing.
+- Why: The reviewer was never told what a warning means. In that run it wrote "no 'ignored' status is ever stored" and "the Ignored filter is always empty", and passed both items with a warning, so the build was called done. A last review as the Requester was also asked for: rubric item U-1 (D754) is that review already, and it passed the same way, so it needed this rule and no code of its own.
+- Not checked: a live run; it may cost one more repair round where a run used to end early.
+- Tests: tests/engine/test_improvements_d816.py.
+- Diagram label: A pass that names something missing goes back (D817)
+
+## D818 — A template says which example the workflow's test must prove (P278)
+
+- Date: 2026-12-22
+- Source: the owner in chat on 22 December, on the review of run j2-20261222-112154-8aee: "I want to implement everything that you have recommended", and "do it step by step ... keep things in sutra simple".
+- What: Where a workflow's done_test states behaviour, its template's `unchecked` entry says the example that proves it: given a case, a hard one, expect the exact result. The builder's brief already carries `unchecked`, and its rule now says to write that test. The library keeps the example with the template (D815). Prompt text only.
+- Why: A template checks a file's text. All templates of that run passed while the parts did not work together.
+- Not checked: a live run.
+- Tests: tests/engine/test_improvements_d816.py holds no test of its own for prompt text; the prompts are in the goldens.
+- Diagram label: A template names the example its test proves (D818)
+
+## D819 — A part that joins the work of five others or more is built by the stronger model (P278)
+
+- Date: 2026-12-22
+- Source: the owner in chat on 22 December, on the review of run j2-20261222-112154-8aee: "I want to implement everything that you have recommended", and "do it step by step ... keep things in sutra simple".
+- What: `model_choice.how` takes how many workflows this one reads. From `joins_at` (5, in model_choice.json) a decided workflow gets the row of an open one: sonnet instead of haiku when a test decides.
+- Why: Measured on the eight runs of 20 to 22 December: haiku built 59 parts. Of the 16 that read five others or more, 5 were repaired later (31%); of the other 43, 1 was (2%). How many parts depend on a part showed no such difference, so that rule, which was also proposed, is not built.
+- Not checked: a live run. The runs measured are few and most built the same kind of program.
+- Tests: tests/engine/test_improvements_d816.py; tests/engine/test_model_choice.py.
+- Diagram label: A part that joins five others gets the stronger model (D819)
+
+## D820 — A repair says what is wrong and where before it is planned (P278)
+
+- Date: 2026-12-22
+- Source: the owner in chat on 22 December, on the review of run j2-20261222-112154-8aee: "I want to implement everything that you have recommended", and "do it step by step ... keep things in sutra simple".
+- What: Adaptation, which already reads the built folder before it plans a repair (D690, D812), is told to find the cause first and to write in the repair's goal_gap what is wrong and where. When the files are right and the check, a missing fact or the computer is at fault, it disputes the finding or asks, and plans no build. Prompt text only; both routes existed.
+- Why: Repairs of that run were planned for checks that named the wrong place and for a computer that could not open a file.
+- Not checked: a live run.
+- Tests: tests/engine/test_improvements_d816.py holds no test of its own for prompt text.
+- Diagram label: A repair names its cause first (D820)
+
+## D821 — Coordination is asked again only when there is work it has not scheduled (P278)
+
+- Date: 2026-12-22
+- Source: the owner in chat on 22 December, on the review of run j2-20261222-112154-8aee: "I want to implement everything that you have recommended", and "do it step by step ... keep things in sutra simple".
+- What: After Coordination has scheduled a set of workflows, code makes the next schedules of the same set from the dependencies, with the reply the offline runs already use. Coordination is asked again when a new workflow is registered, or while it holds one for a reason that is not a dependency. The turn check `order-registered` does not apply to a turn without a call.
+- Why: Measured on the runs of December: 235 schedules, 197 priced calls, $35.43. Of 1,367 holds they wrote, 1,357 named a dependency code had listed for them, 5 a file clash code also prevents (D626), and 5, all in one run, a reason of its own.
+- Not checked: a live run.
+- Tests: tests/engine/test_improvements_d816.py; the function goldens (two calls fewer).
+- Diagram label: Coordination is asked only about new work (D821)
+
+## D822 — A repair counts against the skills the repaired work was built with (P278)
+
+- Date: 2026-12-22
+- Source: the owner in chat on 22 December, on the review of run j2-20261222-112154-8aee: "I want to implement everything that you have recommended", and "do it step by step ... keep things in sutra simple".
+- What: When a workflow that fixes a finding is built, each skill the repaired workflow used gets one failed use, noted "repaired later by W-n". The list Adaptation picks from is ordered by passes less failures. Templates are not marked: they check a file's shape, and a repair is about what the file does.
+- Why: A use was recorded when the workflow's own checks passed, so work that Audit sent back still counted as a success.
+- Not checked: a live run. A repair may have another cause than the skill.
+- Tests: tests/engine/test_improvements_d816.py.
+- Diagram label: A skill loses its place when its work is repaired later (D822)

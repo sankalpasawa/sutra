@@ -9259,7 +9259,9 @@ class J2Run:
         reads = {**t, "usd": float(agent_setting("J2_AGENT_USD"))} if self.audits and (t := self._audit_tools()) else None
         if reads:
             task += ("\nTHE BUILT FOLDER: you can read it with Read, Glob and Grep (read only). Before you propose a fix, read the "
-                     "files the findings and the failed checks name, so the fix is planned on the code as it is. Fixes that meet are one "      # P278 (D812)
+                     "files the findings and the failed checks name, so the fix is planned on the code as it is. Find the cause first: each "
+                     "fix's goal_gap says what is wrong and where, as you read it there. When the files are right and the check, a missing "
+                     "fact or this computer is at fault, no builder can fix it: DISPUTE the finding, or ask. Fixes that meet are one "      # P278 (D812, D820)
                      "workflow: the same file, or a file one makes and another uses, or the two sides of one connection; it lists every file "
                      "it writes. Propose separate workflows only for work that does not touch. Never move or rename a working file to suit "
                      "a check: a check that names the wrong place is corrected, not the build."
@@ -10702,7 +10704,8 @@ class J2Run:
 
     # ------------------------------------------------------------------ P152 (D628): the workflow templates, while J2_WORKFLOW_TEMPLATES is on
     TPL_DIR = "workflow_templates"
-    TPL_RULE = "Write every file so that it meets its template: code checks each rule after every attempt."
+    TPL_RULE = ("Write every file so that it meets its template: code checks each rule after every attempt. Where unchecked gives an "
+                "example (given, expect), write a test that proves it.")      # P278 (D818)
 
     def _tpl_key(self, p, file_wf):
         """P152 (D628): a path as the templates compare it: normalised (no `./`, no output-folder prefix; a file workflow's file
@@ -11524,7 +11527,7 @@ class J2Run:
             if self.real is not None:   # J2_REALIZATION: stage and certainty zone, from the plan or inherited (_place_wf); the late judgement stays on it
                 self._place_wf(wf, w, src)
                 how = model_choice.how(wf.get("certainty"), w.get("check"), w.get("check_reason"), self._check_signals(wf),
-                                       self._has_tools())      # P89 (D558): its zone and its check pick its model and effort; D794: the floor is for builders with tools
+                                       self._has_tools(), reads=len(wf.get("dependencies") or ()))      # P278 (D819); P89 (D558): its zone and its check pick its model and effort; D794: the floor is for builders with tools
                 if how is not None:
                     wf["how"] = how
             add_workflow_agent(wf["id"])
@@ -12170,7 +12173,9 @@ class J2Run:
                                "rule": "dependencies first, then registration order", "order": ids, "ready_now": ready,
                                "holds": [{"id": i, "missing": f"waits for {', '.join(d)} to finish"}
                                          for i, d in waits.items() if d]})
-        sched = self.call("coordination", '{"say": str, "rule": str (your scheduling rule), "order": [workflow id], '
+        # P278 (D821): asked again only for work it has not scheduled before; what it scheduled only waits for its dependencies, which code reads
+        ask = lambda fmt, task: self.call("coordination", fmt, task, mock) if set(ids) - self.__dict__.get("scheduled", set()) else json.loads(mock())      # noqa: E731
+        sched = ask('{"say": str, "rule": str (your scheduling rule), "order": [workflow id], '
                           '"ready_now": [workflow id] (every workflow that can start now: its waits_for is empty and '
                           'what it writes doesn\'t collide with another ready workflow; several may be ready at once), '
                           '"holds": [{"id": str, "missing": str}]}',
@@ -12183,7 +12188,7 @@ class J2Run:
                            if any(r.get("dead_dependencies") for r in rows) else "") +      # P124 (D601)
                           f"writes: what it writes): {json.dumps(rows, ensure_ascii=False)}\nDONE OR FAILED: "
                           f"{json.dumps([[w['id'], w['status']] for w in self.workflows if w not in todo])}\n"
-                          + (WAVE_TASK.format(n=j2_waves.cap()) if j2_waves.cap() > 1 else WAVE_TASK_SERIAL), mock)      # P150 (D626)
+                          + (WAVE_TASK.format(n=j2_waves.cap()) if j2_waves.cap() > 1 else WAVE_TASK_SERIAL))      # P150 (D626)
         sorder = [i for i in sched.get("order") or [] if i in ids]
         order = sorder + [i for i in ids if i not in sorder]
         notes = [f"Not in Coordination's order, so added at the end: {', '.join(i for i in ids if i not in sorder)}."] \
@@ -12195,6 +12200,7 @@ class J2Run:
             notes.append("Refused as ready: " + "; ".join(f"{i} waits for {', '.join(waits[i])}" for i in early) + ".")
         named = [i for i in named if not waits[i]]
         held = {x.get("id"): x.get("missing") for x in sched.get("holds") or [] if x.get("id") in ids}
+        self.scheduled = {i for i in ids if i not in held or waits[i]}      # P278 (D821): one it holds for a reason of its own stays its call
         for r in rows:      # P124 (D601): a workflow that needs work this run will not build is held whatever Coordination says (a lifted hold, below, stays lifted)
             if r.get("dead_dependencies"):
                 held.setdefault(r["id"], self._dead_plain(self._wf(r["id"])))
@@ -14511,6 +14517,12 @@ class J2Run:
         self._handoff("coordination", kind="schedule")
 
     # ------------------------------------------------------------------ J2.g: Audit
+    @staticmethod
+    def _held_to(x, verdict, note):
+        """P278 (D817): a pass whose own "missing" names a part that is not there is no pass: (verdict, note)."""
+        gone = str(x.get("missing") or "").strip()
+        return ("NEEDS_REVISION", f"{note} Missing: {gone}") if gone and verdict in ("PASS", "PASS_WITH_WARNING") else (verdict, note)
+
     def _audit_findings(self, findings, crit):
         """One result per done-when item, matched by item number. A missing item, or a PASS with no evidence, becomes
         BLOCKED_BY_EVIDENCE (audit.md: when evidence is absent, don't guess). Other findings are extra issues."""
@@ -14522,6 +14534,7 @@ class J2Run:
                    "verdict": str(f.get("verdict", "")).upper(), "note": str(f.get("evidence") or "").strip(),
                    "severity": f.get("severity"), "confidence": f.get("confidence"),
                    "needs_requester_fact": str(f.get("needs_requester_fact") or "").strip() or None}
+            row["verdict"], row["note"] = self._held_to(f, row["verdict"], row["note"])      # P278 (D817)
             n = self._finding_item(as_int(f.get("item"), 0), row["criterion"], crit, orig, dropped)
             if n == -1:     # a dropped item is out of scope: never a finding, never an extra issue
                 self._event("audit", "invalid_move", f"{row['id']} is about a dropped item: ignored")
@@ -14893,7 +14906,9 @@ class J2Run:
                       '"findings": [{"id": "F-1", "item": int|null (done-when item number; null for an extra issue), '
                       '"criterion": str, "verdict": "PASS"|"PASS_WITH_WARNING"|"NEEDS_REVISION"|"BLOCKED_BY_EVIDENCE"|'
                       '"POLICY_CONCERN", "severity": "low"|"medium"|"high"|"critical", "confidence": "low"|"medium"|"high", '
-                      '"evidence": str (one line: what you read or ran that shows it), "needs_requester_fact": str|null (the fact only the '
+                      '"evidence": str (one line: what you read or ran that shows it), "missing": str|null (a part of what the item asks for '
+                      'that you saw is absent or does not work, however small; null when all of it is there. What only the planned real '
+                      'run or the Requester can still show is not missing), "needs_requester_fact": str|null (the fact only the '
                       'Requester knows that this item needs, e.g. "the business phone number"; also when the item rests on a '
                       'builder\'s "Assumption:" line that the brief and the Requester\'s answers do not settle: say the guess '
                       'and ask; null otherwise)'
@@ -14901,7 +14916,7 @@ class J2Run:
                       'finding per done-when item, plus one per extra issue; a PASS needs evidence), "rubric": [{"id": '
                       f'"{rubric[0][0]}".."{rubric[-1][0]}", "verdict": "PASS"|"PASS_WITH_WARNING"|'
                       '"NEEDS_REVISION", "evidence": str (one line: what you read or ran that shows it; for the item about invented facts, quote '
-                      'each claim not in the brief that isn\'t labelled "Assumption:")}] (exactly one per rubric item), ' + next_field(("identity",), "Identity: you file every finding to Identity")
+                      'each claim not in the brief that isn\'t labelled "Assumption:"), "missing": str|null (as in findings)}] (exactly one per rubric item), ' + next_field(("identity",), "Identity: you file every finding to Identity")
                       + (', "assumption_differences": [{"fact": str (a fact of PLAN ASSUMPTIONS, copied exactly), "built": str '
                          '(one line: what the text does instead)}] (one per plan assumption the text does not follow; [] when '
                          'it follows them all or does not show)' if assumed else "") + "}",      # P61 (D479)
@@ -14987,6 +15002,7 @@ class J2Run:
                 verdict, note = "BLOCKED_BY_EVIDENCE", "Audit filed no result for this rubric item."
             elif verdict in ("PASS", "PASS_WITH_WARNING") and not note:
                 verdict, note = "BLOCKED_BY_EVIDENCE", "Marked PASS with no evidence."
+            verdict, note = self._held_to(x, verdict, note)      # P278 (D817)
             out.append({"id": rid, "item": rid, "criterion": crit, "verdict": verdict, "note": note, "rubric": True,
                         "severity": "medium", "pass": verdict in ("PASS", "PASS_WITH_WARNING")})
         return out

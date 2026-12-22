@@ -199,7 +199,7 @@ def index(lib: Optional[str] = None, cfg: Optional[dict] = None) -> List[dict]:
             c = counts(rec, lib)
             rows.append({"name": n, "description": h["description"], "status": h["status"], "version": h["version"],
                          "used": c["used"], "passed": c["passed"]})
-    rows.sort(key=lambda r: (r["status"] != PROVEN, -r["passed"], -r["used"], r["name"]))
+    rows.sort(key=lambda r: (r["status"] != PROVEN, r["used"] - 2 * r["passed"], -r["used"], r["name"]))      # D822: passes less failures
     return rows[:int((cfg or settings(lib)).get("index_max", 40))]
 
 

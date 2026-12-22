@@ -3780,5 +3780,40 @@
   "id": "D815",
   "label": "Workflow templates that passed are kept for later plans (D815)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D816",
+  "label": "What the parts share gets one written meaning (D816)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D817",
+  "label": "A pass that names something missing goes back (D817)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D818",
+  "label": "A template names the example its test proves (D818)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D819",
+  "label": "A part that joins five others gets the stronger model (D819)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D820",
+  "label": "A repair names its cause first (D820)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D821",
+  "label": "Coordination is asked only about new work (D821)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D822",
+  "label": "A skill loses its place when its work is repaired later (D822)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

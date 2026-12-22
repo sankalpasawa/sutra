@@ -429,7 +429,8 @@ A rule may take `within`: the `text` of a `heading` rule of the same file; it th
 `research` or `delivers: <n>` (a done-when item it delivers). Every one of those fields the workflow has is named by a rule,
 or listed in `unchecked` with `why` a file cannot show it (a schedule, a reaction, a real run).
 A template reads a file's text and never runs the file. When `done_test` states behaviour (what a function returns, what a
-click does), give the part the text shows a rule and name `done_test` in `unchecked` too, with the `why` "proved by the tests".
+click does), give the part the text shows a rule and name `done_test` in `unchecked` too; its `why` is the
+example the tests must prove: "given <a case, a hard one>, expect <the exact result>".
 
 **Never stricter than the workflow.** A rule asks only for what its field states: no exact heading, value, count or maximum
 the workflow does not state. A maximum (`max_lines`, `max_words`, `max_items`, `max_rows`) only where that field says

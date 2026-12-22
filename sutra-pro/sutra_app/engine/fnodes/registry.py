@@ -512,11 +512,12 @@ def order_registered(ev: Evidence, args: tuple[str, ...]) -> Outcome:
         return _missing("workflows.json at turn start")
     registered = [str(w["id"]) for w in workflows if isinstance(w, dict) and w.get("status") in ("registered", "held") and "id" in w]
     reply = ev.reply if isinstance(ev.reply, dict) else None
+    posts = [m for m in ev.posted if m.get("who") == "coordination" and "schedule" in m]
     if reply is None:
-        return _na("no workflow is registered, nothing to schedule") if not registered else _missing("no Coordination reply")
+        return _na("no workflow is registered, nothing to schedule") if not registered else \
+            _na("code scheduled: no new workflow to ask Coordination about") if posts else _missing("no Coordination reply")      # D821
     ordered = [str(i) for i in reply.get("order") or []]
     held = [str(h.get("id")) for h in reply.get("holds") or [] if isinstance(h, dict) and str(h.get("id")) in registered]
-    posts = [m for m in ev.posted if m.get("who") == "coordination" and "schedule" in m]
     scheduled = [str(i) for i in posts[-1]["schedule"] or []] if posts else [i for i in ordered if i not in held]
     problems = [f"{i} is not registered" for i in dict.fromkeys(scheduled) if i not in registered]
     problems += [f"{i} is scheduled twice" for i in dict.fromkeys(scheduled) if scheduled.count(i) > 1]

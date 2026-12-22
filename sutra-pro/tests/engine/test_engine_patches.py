@@ -202,7 +202,7 @@ def test_a_mock_brew_lab_run_reaches_done_in_process(j2, make_run):
     assert run.outcome.startswith("Done: the Product is workable"), run.outcome      # D794: the mock team names the deliverable "product"
     summary = json.loads((Path(run.dir) / "summary.json").read_text())
     assert summary["status"] == "done" and summary["mock"] is True
-    assert len(run.workflows) >= 4 and run.sites and run.calls >= 20
+    assert len(run.workflows) >= 4 and run.sites and run.calls >= 17      # D821: Coordination is asked once a queue
     assert (Path(run.dir) / "calls.jsonl").is_file() and (Path(run.dir) / "chat.jsonl").is_file()
 
 
@@ -392,7 +392,7 @@ def test_p7_every_agent_call_carries_its_function_step_and_the_hosts_base_tag(j2
     run, port = tagged_run(j2, make_run, mock_mode)
     logged = [json.loads(line) for line in (Path(run.dir) / "calls.jsonl").read_text(encoding="utf-8").splitlines()]
     agent = [r for r in port.requests if r.tag.purpose == "agent_turn"]
-    assert len(agent) == len(logged) > 20
+    assert len(agent) == len(logged) > 16
     for req, rec in zip(agent, logged):
         t = req.tag
         assert (t.run_id, t.dept_id, t.task_id) == (BASE_RUN, "web", "tsk_a1b2c3d4e5f6")
@@ -746,7 +746,7 @@ def test_p9_an_empty_addendum_leaves_every_prompt_byte_identical(j2, make_run, m
     say(plain, BREW_LAB)
     run, rec = hooked_run(j2, make_run, mock_mode)
     assert rec.addendum == "" and len(rec.of("system_addendum")) == len(run.call_log), "asked before every agent call"
-    assert system_prompts(run) == system_prompts(plain) and len(system_prompts(plain)) > 20
+    assert system_prompts(run) == system_prompts(plain) and len(system_prompts(plain)) > 16
 
 
 def test_p9_an_addendum_is_appended_to_that_functions_system_prompt_only(j2, make_run, mock_mode):
@@ -7885,6 +7885,7 @@ def test_p124_the_coordination_prompt_names_a_dead_dependency_only_when_there_is
     assert "dead_dependencies" not in seen[-1][2]
     run.workflows[0]["dependencies"] = ["u"]
     run._register([digest_row(id="u", name="u", covers=[1], completion_check="")])
+    run.scheduled = set()      # D821: as when it has not scheduled this workflow yet
     run._turn_coordination({"kind": "schedule"})
     assert "dead_dependencies: " in seen[-1][2] and '"dead_dependencies": {"u": "refused"}' in seen[-1][2]
 

@@ -6,15 +6,11 @@
   ["priority", "4ff1afab63d1", "e1e97a6deb89"],
   ["coordination", "b2d3686b42f7", "98cadf63f069"],
   ["W-1", "aed526556714", "0effff17d1f8"],
-  ["coordination", "b2d3686b42f7", "bce380951ce3"],
   ["W-2", "f5448a3d40fb", "9e63bc5a2472"],
-  ["coordination", "b2d3686b42f7", "5d7701eb6779"],
   ["W-3", "2b350d99b191", "ee66e5794788"],
-  ["coordination", "b2d3686b42f7", "a88f611c5a3a"],
   ["W-4", "a468c216f44c", "ac5f2b7da52c"],
-  ["coordination", "b2d3686b42f7", "0f5ccba9a2c6"],
   ["W-5", "50b928467a86", "6894ca248a99"],
-  ["audit", "841ea7dd62c7", "c4f1afdd383c"],
+  ["audit", "62285d3d7261", "c4f1afdd383c"],
   ["identity", "c4465400e251", "69714cfa26d3"]
  ]},
  "tools1": {"outcome": "Done: the project work report is workable. Every done-when item, rubric item and necessary condition passes.", "calls": [
@@ -24,15 +20,11 @@
   ["priority", "4ff1afab63d1", "e1e97a6deb89"],
   ["coordination", "b2d3686b42f7", "98cadf63f069"],
   ["W-1", "223e628bc908", "dc414ec9be02"],
-  ["coordination", "b2d3686b42f7", "1fb89c7302ab"],
   ["W-2", "d8a5c4000637", "92a8cb22a6e1"],
-  ["coordination", "b2d3686b42f7", "0d658aca52e0"],
   ["W-3", "a72a28748d22", "9cba8b1e983f"],
-  ["coordination", "b2d3686b42f7", "61f4451272c6"],
   ["W-4", "9072144e03aa", "bd6bc876e885"],
-  ["coordination", "b2d3686b42f7", "d178e1e2088e"],
   ["W-5", "5b6fd423a68d", "f5e949298f78"],
-  ["audit", "841ea7dd62c7", "ba8196177467"],
+  ["audit", "62285d3d7261", "ba8196177467"],
   ["identity", "c4465400e251", "0d9fbbd4a771"]
  ]}
 }
