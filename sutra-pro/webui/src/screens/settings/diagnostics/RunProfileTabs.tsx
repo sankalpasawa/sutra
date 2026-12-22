@@ -9,6 +9,9 @@ import { Fold, LoadLine, Table, cap, fmtDate, fmtDur, fmtM, fmtN, fmtTime, fmtUs
 
 type Go = (tab: string) => void
 const S = ['var(--dg-s1)', 'var(--dg-s2)', 'var(--dg-s3)', 'var(--dg-s4)', 'var(--dg-s5)', 'var(--dg-s6)']
+/** Agents and builders get colours of their own: builders (W-*) blue, agents from the rest, a failed call red. */
+const BUILDER = 'var(--dg-s1)'
+const AG = ['var(--dg-s3)', 'var(--dg-s2)', 'var(--dg-s4)', 'var(--muted-2)']
 const ms = (iso: string | null | undefined): number => (iso ? Date.parse(iso) : NaN)
 const pct = (v: number | null | undefined, t: number | null | undefined): number | null => (v != null && t ? Math.round((v / t) * 100) : null)
 const isBuilder = (fn: string | null): boolean => !!fn && /^W-\d+[a-z]?$/.test(fn)
@@ -221,7 +224,7 @@ export function TimeTab({ d }: { d: RunDiagnostic }): ReactElement {
   const wall = t.wall_seconds
   const segs: [string, number, string][] = d.stages.filter((s) => (s.seconds ?? 0) > 0).map((s, i) => [s.label, s.seconds ?? 0, S[i % S.length]])
   const model = segs.reduce((a, s) => a + s[1], 0)
-  if (wall != null && wall > model) segs.push(['Not in a model call (checks, waiting, scheduling)', wall - model, 'var(--line-2)'])
+  if (wall != null && wall > model) segs.push(['Outside model calls', wall - model, 'var(--line-2)'])
   segs.sort((a, b) => b[1] - a[1])
   const top = segs[0]
   const wfs = d.workflows.map((w) => ({ w, t: d.workflow_times[w.id] })).filter((x) => x.t)
@@ -259,50 +262,46 @@ export function TimeTab({ d }: { d: RunDiagnostic }): ReactElement {
           </>
         }
       />
-      <div className="dg-pv-hero">
+      <div className="dg-pv-tiles six">
+        <Tile label="Work span" sub="first start → last finish" value={fmtDur(span)} />
+        <Tile label="Builders' AI time" value={fmtDur(sum(started.map((x) => x.t.model_seconds)))} tone="ok" />
+        <Tile label="Waiting to start" value={fmtDur(sum(started.map((x) => x.t.wait_before_start_s)))} tone="warn" sub="waits overlap" />
+        <Tile label="Longest item" value={longest ? fmtDur(longest.t.duration_s) : '—'} sub={longest ? `${longest.w.id} · ${longest.w.name}` : undefined} />
+        <Tile label="Checks" value={fmtDur(t.checks_seconds)} />
+        <Tile label="Waiting for you" value={fmtDur(t.requester_wait_seconds)} />
+      </div>
+      <div className="dg-pv-two">
         <Panel
           title="Where the time went"
           sub={model > (wall ?? Infinity) ? 'Model calls overlapped (builders in parallel), so the parts add up to more than the run time.' : undefined}
         >
           <Donut segs={segs} centre={fmtDur(wall)} sub="total" fmt={fmtDur} />
         </Panel>
-        <div className="dg-pv-tiles">
-          <Tile label="Work items (first start → last finish)" value={fmtDur(span)} />
-          <Tile label="Builders' AI working time" value={fmtDur(sum(started.map((x) => x.t.model_seconds)))} tone="ok" />
-          <Tile label="Waiting before they started" value={fmtDur(sum(started.map((x) => x.t.wait_before_start_s)))} tone="warn" sub="waits overlap" />
-          <Tile
-            label="Longest work item"
-            value={longest ? fmtDur(longest.t.duration_s) : '—'}
-            sub={longest ? `${longest.w.id} · ${longest.w.name}` : undefined}
+        <Panel title="Slowest work items · waiting vs working">
+          <Bars
+            rows={slow.map((x) => ({
+              label: x.w.id,
+              sub: x.w.name,
+              segs: [
+                [x.t.wait_before_start_s ?? 0, 'var(--dg-s4)', `Waiting ${fmtDur(x.t.wait_before_start_s)}`],
+                [x.t.duration_s ?? 0, 'var(--dg-s1)', `Working ${fmtDur(x.t.duration_s)}`],
+              ],
+              text: (
+                <>
+                  {fmtDur(x.t.duration_s)} <small>+{fmtDur(x.t.wait_before_start_s)} waiting</small>
+                </>
+              ),
+            }))}
+            empty="No work item started."
           />
-          <Tile label="Checks" value={fmtDur(t.checks_seconds)} />
-          <Tile label="Waiting for you" value={fmtDur(t.requester_wait_seconds)} />
-        </div>
+          <Key
+            items={[
+              ['var(--dg-s4)', 'Waiting before it started'],
+              ['var(--dg-s1)', 'Running (start → first finished state)'],
+            ]}
+          />
+        </Panel>
       </div>
-      <Panel title="Slowest work items · waiting vs working">
-        <Bars
-          rows={slow.map((x) => ({
-            label: x.w.id,
-            sub: x.w.name,
-            segs: [
-              [x.t.wait_before_start_s ?? 0, 'var(--dg-s4)', `Waiting ${fmtDur(x.t.wait_before_start_s)}`],
-              [x.t.duration_s ?? 0, 'var(--dg-s1)', `Working ${fmtDur(x.t.duration_s)}`],
-            ],
-            text: (
-              <>
-                {fmtDur(x.t.duration_s)} <small>+{fmtDur(x.t.wait_before_start_s)} waiting</small>
-              </>
-            ),
-          }))}
-          empty="No work item started."
-        />
-        <Key
-          items={[
-            ['var(--dg-s4)', 'Waiting before it started'],
-            ['var(--dg-s1)', 'Running (start → first finished state)'],
-          ]}
-        />
-      </Panel>
       {Number.isFinite(t0) && Number.isFinite(t1) && wfs.length > 0 && (
         <Panel title="Timeline" sub="Hover a bar for its times.">
           <Lanes
@@ -476,7 +475,7 @@ export function TokensTab({ d }: { d: RunDiagnostic }): ReactElement {
     .filter((c) => c.ok)
     .sort((a, b) => (b.tokens_in ?? 0) + (b.tokens_out ?? 0) - ((a.tokens_in ?? 0) + (a.tokens_out ?? 0)))
     .slice(0, 6)
-  const color = (k: string, i: number) => (k.endsWith('others') ? 'var(--line-2)' : isBuilder(k) ? 'var(--dg-s5)' : S[i % S.length])
+  const color = (k: string, i: number) => (k.endsWith('others') ? 'var(--line-2)' : isBuilder(k) ? BUILDER : AG[i % AG.length])
   return (
     <>
       <Head
@@ -667,7 +666,7 @@ export function AgentsTab({ d }: { d: RunDiagnostic }): ReactElement {
     .sort((a, b) => b[1] - a[1])
     .slice(0, 8)
   const stuck = d.workflows.filter((w) => ['held', 'blocked', 'registered', 'failed'].includes(w.status ?? ''))
-  const colorOf = (k: string, i: number) => (isBuilder(k) ? 'var(--dg-s5)' : S[i % 4])
+  const colorOf = (k: string): string => (isBuilder(k) ? BUILDER : 'var(--dg-s3)')
   return (
     <>
       <Head
@@ -695,20 +694,20 @@ export function AgentsTab({ d }: { d: RunDiagnostic }): ReactElement {
           <Lanes
             t0={t0}
             t1={t1}
-            rows={agents.map((a, i) => ({
+            rows={agents.map((a) => ({
               label: a.key,
               bars: a.xs.map((x) => ({
                 s: x.s,
                 e: x.e,
-                color: x.c.ok ? colorOf(a.key, i) : 'var(--red)',
+                color: x.c.ok ? colorOf(a.key) : 'var(--red)',
                 tip: `${a.key} · call ${x.c.n} · ${fmtDur(x.c.seconds)}${x.c.ok ? '' : ' · did not finish'}`,
               })),
             }))}
           />
           <Key
             items={[
-              ['var(--dg-s1)', 'Agents'],
-              ['var(--dg-s5)', 'Builders (W-*)'],
+              ['var(--dg-s3)', 'Agents'],
+              [BUILDER, 'Builders (W-*)'],
               ['var(--red)', 'Call did not finish'],
             ]}
           />
@@ -722,7 +721,7 @@ export function AgentsTab({ d }: { d: RunDiagnostic }): ReactElement {
                 const [f, to] = k.split('->')
                 return (
                   <div className="dg-pv-flow" key={k}>
-                    <span>{cap(f)}</span>
+                    <span>{f === 'W' ? 'Builders' : cap(f)}</span>
                     <i>→</i>
                     <span>{to === 'W' ? 'Builders' : cap(to)}</span>
                     <b>×{n}</b>

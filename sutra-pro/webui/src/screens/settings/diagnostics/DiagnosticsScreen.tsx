@@ -37,6 +37,26 @@ export function DiagnosticsScreen(): ReactElement {
     if (single) run.reload()
   }
 
+  const picker =
+    runs.length > 0 ? (
+      <label className="dg-run-pick">
+        <span className="dg-small dg-muted">Run</span>
+        <select value={runId ?? ''} onChange={(e) => pick(e.target.value)}>
+          {asked && !runs.some((r) => r.task_id === asked) && <option value={asked}>{asked}</option>}
+          {runs.map((r) => (
+            <option key={r.task_id} value={r.task_id}>
+              {r.team} · {fmtDate(r.started_at ?? r.created_at)} · {r.run_id ?? r.task_id}
+            </option>
+          ))}
+        </select>
+      </label>
+    ) : null
+  const refreshButton = (
+    <button type="button" className="btn" onClick={refresh}>
+      Refresh
+    </button>
+  )
+
   return (
     <div className="set">
       <div className="topbar set-top">
@@ -64,48 +84,36 @@ export function DiagnosticsScreen(): ReactElement {
         </nav>
 
         <div className="set-scroll sg-scroll">
-          <div className="dg">
-            <div className="dg-top">
-              <div>
-                <div className="dg-small dg-muted">Settings &amp; logs / System analytics</div>
-                <h1 className="bric">{agent ? 'Agent diagnostics' : summary ? 'Run summary' : 'System overview'}</h1>
-                <p>
-                  {agent
-                    ? 'Detailed run movement, checks, evidence, and gaps for investigation.'
-                    : summary
-                      ? 'One run, explained in plain language, with its time, tokens, agents and what to improve.'
-                      : 'A quick, visual view of project health and what needs attention.'}
-                </p>
+          <div className={summary ? 'dg dg-page-run' : 'dg'}>
+            {!summary && (
+              <div className="dg-top">
+                <div>
+                  <div className="dg-small dg-muted">Settings &amp; logs / System analytics</div>
+                  <h1 className="bric">{agent ? 'Agent diagnostics' : summary ? 'Run summary' : 'System overview'}</h1>
+                  <p>
+                    {agent
+                      ? 'Detailed run movement, checks, evidence, and gaps for investigation.'
+                      : summary
+                        ? 'One run, explained in plain language, with its time, tokens, agents and what to improve.'
+                        : 'A quick, visual view of project health and what needs attention.'}
+                  </p>
+                </div>
+                <div className="dg-toolbar">
+                  {single && (
+                    <button type="button" className="btn" onClick={back}>
+                      ← Back to system overview
+                    </button>
+                  )}
+                  {agent && runId && (
+                    <button type="button" className="btn" onClick={() => openSummary(runId)}>
+                      Run summary
+                    </button>
+                  )}
+                  {single && picker}
+                  {refreshButton}
+                </div>
               </div>
-              <div className="dg-toolbar">
-                {single && (
-                  <button type="button" className="btn" onClick={back}>
-                    ← Back to system overview
-                  </button>
-                )}
-                {agent && runId && (
-                  <button type="button" className="btn" onClick={() => openSummary(runId)}>
-                    Run summary
-                  </button>
-                )}
-                {single && runs.length > 0 && (
-                  <label className="dg-run-pick">
-                    <span className="dg-small dg-muted">Run</span>
-                    <select value={runId ?? ''} onChange={(e) => pick(e.target.value)}>
-                      {asked && !runs.some((r) => r.task_id === asked) && <option value={asked}>{asked}</option>}
-                      {runs.map((r) => (
-                        <option key={r.task_id} value={r.task_id}>
-                          {r.team} · {fmtDate(r.started_at ?? r.created_at)} · {r.run_id ?? r.task_id}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-                <button type="button" className="btn" onClick={refresh}>
-                  Refresh
-                </button>
-              </div>
-            </div>
+            )}
 
             {!single && (
               <>
@@ -129,6 +137,11 @@ export function DiagnosticsScreen(): ReactElement {
             )}
             {summary && runId != null && (
               <>
+                {run.state.status !== 'ready' && (
+                  <button type="button" className="dg-rr-back" onClick={back}>
+                    ← All projects and runs
+                  </button>
+                )}
                 <LoadLine state={run.state} what="this run’s record" onRetry={run.reload} />
                 {run.state.status === 'ready' && (
                   <RunSummary
@@ -145,6 +158,12 @@ export function DiagnosticsScreen(): ReactElement {
                       })
                     }
                     onBack={back}
+                    tools={
+                      <>
+                        {picker}
+                        {refreshButton}
+                      </>
+                    }
                     onAgent={() => openAgent(runId)}
                     onCompare={(w) =>
                       setParams({
@@ -159,10 +178,12 @@ export function DiagnosticsScreen(): ReactElement {
               </>
             )}
 
-            <p className="dg-scope">
-              Data scope: the {OVERVIEW_LIMIT} most recent runs recorded on this computer, read from each run’s own folder. This page only reads; it does not
-              start, stop or change any run.
-            </p>
+            {!summary && (
+              <p className="dg-scope">
+                Data scope: the {OVERVIEW_LIMIT} most recent runs recorded on this computer, read from each run’s own folder. This page only reads; it does not
+                start, stop or change any run.
+              </p>
+            )}
           </div>
         </div>
       </div>

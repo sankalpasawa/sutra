@@ -13,14 +13,38 @@
   padding: 20px 26px 48px;
   color: var(--ink);
 }
+.dg-page-run {
+  max-width: 1320px;
+  padding: 22px 28px 56px;
+}
+.dg-page-run .dg-rr {
+  max-width: none;
+  padding: 0;
+}
+.dg-rr-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.dg-rr-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dg-rr-tools .dg-run-pick select {
+  max-width: 420px;
+}
 .dg-rr-head {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 10px 20px;
-  padding-bottom: 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 20px;
+  padding-bottom: 12px;
 }
 .dg-rr-back {
-  grid-column: 1 / -1;
   width: max-content;
   border: 0;
   background: none;
@@ -30,7 +54,7 @@
   padding: 0;
 }
 .dg-rr-head > div {
-  grid-column: 1;
+  min-width: 0;
 }
 .dg-rr-head small {
   color: var(--muted);
@@ -44,9 +68,8 @@
   color: var(--muted);
 }
 .dg-run-state {
-  grid-column: 2;
-  grid-row: 2;
-  align-self: center;
+  flex: none;
+  margin-top: 22px;
   padding: 8px 11px;
   border-radius: 9px;
   background: var(--amber-bg);
@@ -67,10 +90,10 @@
 }
 .dg-rr-nav {
   display: flex;
-  gap: 7px;
-  overflow: auto;
+  flex-wrap: wrap;
+  gap: 6px;
   position: sticky;
-  top: 0;
+  top: -22px;
   z-index: 8;
   padding: 9px 0 11px;
   border-bottom: 1px solid var(--line);
@@ -80,12 +103,15 @@
   flex: none;
   border: 1px solid var(--line-2);
   border-radius: 18px;
-  padding: 8px 13px;
+  padding: 6px 12px;
   background: var(--surface);
   color: var(--ink);
   font: inherit;
-  font-size: 13px;
+  font-size: 12.5px;
   cursor: pointer;
+}
+.dg-rr-nav button:hover {
+  border-color: var(--accent);
 }
 .dg-rr-nav button[aria-current='page'] {
   background: var(--ink);
@@ -236,7 +262,81 @@
 .dg-rs-two {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
   gap: 12px;
+}
+.dg-rs-steps {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.dg-rs-step {
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border-top: 3px solid var(--line-2);
+  background: var(--surface-2);
+  cursor: help;
+}
+.dg-rs-step small,
+.dg-rs-step b {
+  display: block;
+}
+.dg-rs-step small {
+  color: var(--muted);
+  font-size: 11px;
+}
+.dg-rs-step b {
+  margin-top: 3px;
+  font-size: 13px;
+}
+.dg-rs-step.t-ok {
+  border-top-color: var(--green);
+}
+.dg-rs-step.t-ok b {
+  color: var(--green);
+}
+.dg-rs-step.t-warn {
+  border-top-color: var(--amber);
+}
+.dg-rs-step.t-warn b {
+  color: var(--amber);
+}
+.dg-rs-step.t-bad {
+  border-top-color: var(--red);
+}
+.dg-rs-step.t-bad b {
+  color: var(--red);
+}
+.dg-rs-step.t-info {
+  border-top-color: var(--blue);
+}
+.dg-rs-step.t-info b {
+  color: var(--blue);
+}
+.dg-rs-step.t-miss b {
+  color: var(--muted);
+}
+.dg-rs-inline {
+  padding: 0;
+  font-size: inherit;
+}
+.dg-rs-fold > summary {
+  color: var(--link);
+  cursor: pointer;
+  font-size: 13px;
+}
+.dg-rs-md {
+  max-height: 440px;
+  overflow: auto;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  font-size: 13px;
 }
 .dg-rs-two .dg-rs-card {
   margin: 6px 0;
@@ -404,6 +504,127 @@
   color: var(--muted);
 }
 
+/* a list with one line per row: name and note side by side */
+.dg-rs-compact summary {
+  padding: 7px 0;
+}
+.dg-rs-compact summary > span {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+.dg-rs-compact summary b {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dg-rs-compact summary small {
+  flex: 1 1 0;
+}
+.dg-rs-compact summary > em {
+  flex: none;
+}
+.dg-rs-list em.ok {
+  color: var(--green);
+}
+.dg-rs-list em.bad {
+  color: var(--amber);
+}
+.dg-rs-compact summary small {
+  margin-top: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dg-plan-done {
+  margin-top: 10px;
+}
+.dg-plan-done > .dg-rs-list {
+  margin-top: 8px;
+}
+
+/* Activity: one compact line per step */
+.dg-act-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 10px;
+}
+.dg-act-filters button {
+  border: 1px solid var(--line-2);
+  border-radius: 16px;
+  padding: 4px 11px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.dg-act-filters button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--surface);
+}
+.dg-act-filters small {
+  opacity: 0.7;
+}
+.dg-act {
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--surface);
+  overflow: hidden;
+}
+.dg-act-row {
+  display: grid;
+  grid-template-columns: 34px 76px minmax(140px, 260px) minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: baseline;
+  padding: 6px 12px;
+  border-top: 1px solid var(--line);
+  font-size: 12.5px;
+}
+.dg-act-row:first-child {
+  border-top: 0;
+}
+.dg-act-row > i,
+.dg-act-row > time {
+  color: var(--muted);
+  font-style: normal;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+.dg-act-row > b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.dg-act-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.dg-act-row > em {
+  font-style: normal;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.dg-lines {
+  margin: 4px 0 0;
+  padding-left: 16px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.dg-lines li {
+  margin: 2px 0;
+  overflow-wrap: anywhere;
+}
+
 /* profiling tabs */
 .dg-pv-head {
   padding: 14px 0 6px;
@@ -434,6 +655,10 @@
 }
 .dg-pv-tiles.four {
   grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 10px 0;
+}
+.dg-pv-tiles.six {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   margin: 10px 0;
 }
 .dg-pv-tile {
@@ -516,6 +741,7 @@
 }
 .dg-pv-donut {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 20px;
 }
@@ -543,6 +769,7 @@
   color: var(--muted);
 }
 .dg-pv-donut ul {
+  min-width: 220px;
   display: grid;
   gap: 7px;
   margin: 0;
@@ -554,9 +781,12 @@
 }
 .dg-pv-donut li {
   display: grid;
-  grid-template-columns: 12px 1fr auto;
+  grid-template-columns: 12px minmax(0, 1fr) auto;
   gap: 8px;
   align-items: center;
+}
+.dg-pv-donut li b {
+  white-space: nowrap;
 }
 .dg-pv-donut li i,
 .dg-pv-key i {
@@ -570,7 +800,7 @@
 }
 .dg-pv-bar {
   display: grid;
-  grid-template-columns: minmax(120px, 190px) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(120px, 230px) minmax(0, 1fr) auto;
   gap: 12px;
   align-items: center;
 }
@@ -877,6 +1107,23 @@
   line-height: 1.5;
 }
 
+/* the run report sits beside the app's sidebar and the Settings index: below this window width two panels side by side are too narrow */
+@media (max-width: 1280px) {
+  .dg-pv-two,
+  .dg-pv-hero,
+  .dg-rs-two {
+    grid-template-columns: 1fr;
+  }
+  .dg-pv-tiles.six {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 1100px) {
+  .dg-pv-tiles.six,
+  .dg-rs-steps {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
 @media (max-width: 900px) {
   .dg-pv-hero,
   .dg-pv-two,
@@ -906,6 +1153,12 @@
   }
   .dg-cost-row {
     grid-template-columns: minmax(100px, 1fr) 1fr 60px;
+  }
+  .dg-act-row {
+    grid-template-columns: 30px 64px minmax(0, 1fr) auto;
+  }
+  .dg-act-detail {
+    display: none;
   }
   .dg-cost-row > small {
     grid-column: 2 / 4;

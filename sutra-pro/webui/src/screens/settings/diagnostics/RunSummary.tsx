@@ -1,5 +1,5 @@
 import '../../../styles/diagnostics-run.css'
-import type { ReactElement } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 import type { RunCard, RunDiagnostic } from '../../../api/diagnostics'
 import { fmtDate } from './parts'
 import { AgentsTab, CompareTab, OptimiseTab, TimeTab, TokensTab } from './RunProfileTabs'
@@ -44,6 +44,7 @@ export function RunSummary({
   compareWith,
   onTab,
   onBack,
+  tools,
   onAgent,
   onCompare,
 }: {
@@ -53,6 +54,7 @@ export function RunSummary({
   compareWith: string | null
   onTab: (tab: string) => void
   onBack: () => void
+  tools?: ReactNode
   onAgent: () => void
   onCompare: (taskId: string) => void
 }): ReactElement {
@@ -62,10 +64,13 @@ export function RunSummary({
   const fileBase = d.run.run_id ?? d.run.task_id
   return (
     <div className="dg-rr">
-      <header className="dg-rr-head">
+      <div className="dg-rr-bar">
         <button type="button" className="dg-rr-back" onClick={onBack}>
           ← All projects and runs
         </button>
+        {tools && <div className="dg-rr-tools">{tools}</div>}
+      </div>
+      <header className="dg-rr-head">
         <div>
           <small>
             {d.run.team} · individual run · {d.run.run_id ?? d.run.task_id}

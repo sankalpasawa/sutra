@@ -1,7 +1,8 @@
+import { useState } from 'react'
 import type { ReactElement } from 'react'
 import type { RunDiagnostic } from '../../../api/diagnostics'
 import { saveBlob } from '../../../api/logs'
-import { Badge, Card, Section, Table, cap, fmtDur, fmtM, fmtN, fmtUsd, jsonBlob } from './parts'
+import { Badge, Card, Section, Table, cap, fmtDur, fmtM, fmtUsd, jsonBlob } from './parts'
 
 const rank = (s: string): number => ({ high: 0, medium: 1, low: 2, info: 3 })[s] ?? 9
 
@@ -9,6 +10,8 @@ const rank = (s: string): number => ({ high: 0, medium: 1, low: 2, info: 3 })[s]
  *  each work item planned and used (an off-plan model is flagged), and the cost per model. Shown in Agent diagnostics and as a tab of the
  *  run summary. */
 export function WorkflowIntelligence({ d, fileBase, onOpenTab }: { d: RunDiagnostic; fileBase: string; onOpenTab?: (tab: string) => void }): ReactElement {
+  const [all, setAll] = useState(false)
+  const shown = all ? d.workflows : d.workflows.slice(0, 12)
   const c = d.finding_counts
   const k = d.kpis
   const root = d.findings.filter((f) => f.kind === 'confirmed').sort((a, b) => rank(a.severity) - rank(b.severity))[0]
@@ -52,7 +55,6 @@ export function WorkflowIntelligence({ d, fileBase, onOpenTab }: { d: RunDiagnos
       </p>
       {d.workflows.length > 0 ? (
         <Table
-          wide
           head={
             <tr>
               <th>Work item</th>
@@ -66,7 +68,7 @@ export function WorkflowIntelligence({ d, fileBase, onOpenTab }: { d: RunDiagnos
             </tr>
           }
         >
-          {d.workflows.map((w) => (
+          {shown.map((w) => (
             <tr key={w.id}>
               <td>
                 <b>{w.id}</b> <span className="dg-small dg-muted">{w.name}</span>
@@ -87,16 +89,20 @@ export function WorkflowIntelligence({ d, fileBase, onOpenTab }: { d: RunDiagnos
               </td>
               <td className="n">{w.calls}</td>
               <td className="n">
-                {fmtN(w.tokens_in)} / {fmtN(w.tokens_out)}
+                {fmtM(w.tokens_in)} / {fmtM(w.tokens_out)}
               </td>
               <td className="n">{fmtUsd(w.usd)}</td>
               <td className="n">{w.retries ?? '—'}</td>
             </tr>
           ))}
         </Table>
-      ) : (
-        <p className="dg-small dg-muted">No work item is recorded for this run.</p>
+      ) : null}
+      {d.workflows.length > 12 && (
+        <button type="button" className="dg-rs-link" onClick={() => setAll(!all)}>
+          {all ? 'Show the first 12 work items' : `Show all ${d.workflows.length} work items`}
+        </button>
       )}
+      {d.workflows.length === 0 && <p className="dg-small dg-muted">No work item is recorded for this run.</p>}
       {d.models.length > 0 && (
         <Table
           head={
@@ -118,7 +124,7 @@ export function WorkflowIntelligence({ d, fileBase, onOpenTab }: { d: RunDiagnos
               <td className="n">{m.calls}</td>
               <td className="n">{m.incomplete}</td>
               <td className="n">
-                {fmtN(m.tokens_in)} / {fmtN(m.tokens_out)}
+                {fmtM(m.tokens_in)} / {fmtM(m.tokens_out)}
               </td>
               <td className="n">{fmtUsd(m.usd)}</td>
               <td className="n">{m.share_of_cost_pct == null ? '—' : `${m.share_of_cost_pct}%`}</td>

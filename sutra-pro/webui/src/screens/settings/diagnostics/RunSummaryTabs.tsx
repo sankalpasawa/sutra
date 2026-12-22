@@ -1,6 +1,38 @@
+import { useState } from 'react'
 import type { ReactElement, ReactNode } from 'react'
+import { Markdown } from '../../../components/chat/markdown'
 import type { RunDiagnostic } from '../../../api/diagnostics'
-import { cap, fmtDate, fmtDur, fmtM, fmtTime, fmtUsd } from './parts'
+import { Fold, cap, fmtDate, fmtDur, fmtM, fmtTime, fmtUsd } from './parts'
+
+/** Plain text of a markdown source, for a short excerpt: headings, emphasis, list marks and code fences dropped, spaces folded. */
+export function plainExcerpt(src: string, max: number): [text: string, cut: boolean] {
+  const plain = src
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/^\s{0,3}(#{1,6}|[-*+]|\d+\.)\s+/gm, '')
+    .replace(/[*_`>]+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (plain.length <= max) return [plain, false]
+  const cut = plain.slice(0, max)
+  const at = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf(' '))
+  return [(at > max * 0.6 ? cut.slice(0, at + 1) : cut).trim() + ' …', true]
+}
+
+/** A long sentence shown short, with a button to show it whole. */
+function MoreText({ text, max }: { text: string; max: number }): ReactElement {
+  const [open, setOpen] = useState(false)
+  const [short, cut] = plainExcerpt(text, max)
+  return (
+    <>
+      {open || !cut ? text : short}{' '}
+      {cut && (
+        <button type="button" className="dg-rs-link dg-rs-inline" onClick={() => setOpen(!open)}>
+          {open ? 'Show less' : 'Show all'}
+        </button>
+      )}
+    </>
+  )
+}
 
 /** The plain-language tabs of one run's summary: Overview, Work plan, Checks, Activity, Files, Issues, Time & cost. Every sentence is built
  *  from the run's own record; a value it did not record reads "—". */
@@ -56,7 +88,7 @@ export function OverviewTab({ d, go }: { d: RunDiagnostic; go: Go }): ReactEleme
           <h2>{d.run.headline}</h2>
           <p>
             {total ? `${done(d)} of ${total} planned tasks were completed. ` : ''}
-            {d.run.lede}
+            <MoreText text={d.run.lede} max={240} />
           </p>
         </div>
         <b>{followWord(d.run.status)}</b>
@@ -86,21 +118,30 @@ export function OverviewTab({ d, go }: { d: RunDiagnostic; go: Go }): ReactEleme
       </div>
       <section className="dg-rs-card">
         <h3>From request to result</h3>
-        <div className="dg-rs-flow">
-          {d.path.map((s, i) => (
-            <span key={s.id} className="dg-rs-flowstep">
-              {i > 0 && <i aria-hidden="true">→ </i>}
-              <span title={s.note} className={`dg-ps-${s.tone}`}>
-                {s.label}: {s.state}
-              </span>
-            </span>
+        <ol className="dg-rs-steps">
+          {d.path.map((s) => (
+            <li key={s.id} className={`dg-rs-step t-${s.tone}`} title={s.note}>
+              <small>{s.label}</small>
+              <b>{s.state}</b>
+            </li>
           ))}
-        </div>
+        </ol>
       </section>
       <div className="dg-rs-two">
         <section className="dg-rs-card">
           <h3>What this run was asked to do</h3>
-          <p>{d.run.request ?? 'The request text is not recorded.'}</p>
+          {d.run.request ? (
+            <>
+              <p>{plainExcerpt(d.run.request, 320)[0]}</p>
+              {plainExcerpt(d.run.request, 320)[1] && (
+                <Fold className="dg-rs-fold" summary="Show the whole request">
+                  {() => <Markdown text={d.run.request ?? ''} className="dg-rs-md" />}
+                </Fold>
+              )}
+            </>
+          ) : (
+            <p>The request text is not recorded.</p>
+          )}
           <small>
             {d.run.team} · {fmtDate(d.run.started ?? d.run.started_at ?? d.run.created_at)}
           </small>
@@ -138,12 +179,43 @@ const OUTCOME: Record<string, [string, string]> = {
   not_registered: ['Not registered', 'Suggested, but no work item of this name was registered.'],
 }
 
+function PlanList({ items }: { items: RunDiagnostic['plan']['suggested'] }): ReactElement {
+  return (
+    <div className="dg-rs-list dg-rs-compact">
+      {items.map((s) => {
+        const [word, note] = OUTCOME[s.outcome] ?? ['—', '']
+        return (
+          <details key={s.name + (s.workflow_id ?? '')}>
+            <summary>
+              <span>
+                <b>
+                  {s.workflow_id ? `${s.workflow_id} · ` : ''}
+                  {s.name}
+                </b>
+                <small>{note}</small>
+              </span>
+              <em>{word}</em>
+            </summary>
+            <div>
+              {s.goal ?? 'No goal recorded.'}
+              {s.stage ? ` (stage: ${s.stage.replace(/_/g, ' ')})` : ''}
+            </div>
+          </details>
+        )
+      })}
+    </div>
+  )
+}
+
 export function PlanTab({ d }: { d: RunDiagnostic }): ReactElement {
   const p = d.plan
   const included = p.suggested.filter((s) => s.workflow_id).length
   const left = p.suggested.filter((s) => !s.workflow_id).length
   const models = [...new Set(d.model_calls.map((c) => c.model).filter(Boolean))] as string[]
   const counts = p.review_counts
+  // what did not get done comes first; the completed ones wait in a fold
+  const finished = p.suggested.filter((x) => x.outcome === 'completed')
+  const open = p.suggested.filter((x) => x.outcome !== 'completed')
   return (
     <>
       <Intro eyebrow="Work plan" title="How the work was planned">
@@ -188,30 +260,13 @@ export function PlanTab({ d }: { d: RunDiagnostic }): ReactElement {
       </section>
       <section className="dg-rs-card">
         <h3>Suggested tasks and results</h3>
-        <div className="dg-rs-list">
-          {p.suggested.length === 0 && <p>No plan is recorded for this run.</p>}
-          {p.suggested.map((s) => {
-            const [word, note] = OUTCOME[s.outcome] ?? ['—', '']
-            return (
-              <details key={s.name + (s.workflow_id ?? '')}>
-                <summary>
-                  <span>
-                    <b>
-                      {s.workflow_id ? `${s.workflow_id} · ` : ''}
-                      {s.name}
-                    </b>
-                    <small>{note}</small>
-                  </span>
-                  <em>{word}</em>
-                </summary>
-                <div>
-                  {s.goal ?? 'No goal recorded.'}
-                  {s.stage ? ` (stage: ${s.stage.replace(/_/g, ' ')})` : ''}
-                </div>
-              </details>
-            )
-          })}
-        </div>
+        {p.suggested.length === 0 && <p>No plan is recorded for this run.</p>}
+        {open.length > 0 && <PlanList items={open} />}
+        {finished.length > 0 && (
+          <Fold className="dg-rs-fold dg-plan-done" summary={`${finished.length} completed task(s)`}>
+            {() => <PlanList items={finished} />}
+          </Fold>
+        )}
       </section>
       <section className="dg-rs-card">
         <h3>Saved examples and AI models</h3>
@@ -252,17 +307,17 @@ export function ChecksTab({ d, go }: { d: RunDiagnostic; go: Go }): ReactElement
       <section className="dg-rs-card">
         <h3>The final review, item by item</h3>
         {d.checks.length ? (
-          <div className="dg-rs-list">
+          <div className="dg-rs-list dg-rs-compact">
             {d.checks.map((c, i) => (
               <details key={`${c.id}-${i}`}>
                 <summary>
                   <span>
-                    <b>{c.check || c.id}</b>
+                    <b title={c.check || c.id || undefined}>{c.check || c.id}</b>
                     <small>
                       {c.id} · {c.group}
                     </small>
                   </span>
-                  <em>{word(c.pass)}</em>
+                  <em className={c.pass === true ? 'ok' : c.pass === false ? 'bad' : undefined}>{word(c.pass)}</em>
                 </summary>
                 <div>{c.note ?? 'No reviewer note recorded.'}</div>
               </details>
@@ -292,37 +347,78 @@ const KIND_WORD: Record<string, string> = {
   'run.ended': 'Run',
 }
 
+type ActRow = { n: number; at: string | null; kind: string; who: string; what: string; status: string; detail: string; times: number; last: string | null }
+const ACT_FILTERS: [id: string, label: string, keep: (r: ActRow) => boolean][] = [
+  ['all', 'All', () => true],
+  ['work', 'Work items', (r) => r.kind === 'step'],
+  ['agents', 'Agents', (r) => r.kind === 'node'],
+  ['messages', 'Messages', (r) => r.kind === 'say'],
+  ['run', 'Run start and end', (r) => r.kind.startsWith('run.')],
+]
+const ACT_PAGE = 100
+
 export function ActivityTab({ d }: { d: RunDiagnostic }): ReactElement {
-  const rows = d.timeline.filter((t) => !(t.kind === 'node' && (t.status === 'idle' || !t.who)) && !(t.kind === 'step' && t.status === 'idle'))
+  const [filter, setFilter] = useState('all')
+  const [limit, setLimit] = useState(ACT_PAGE)
+  // the same agent or work item reporting the same state again and again is one row with a count, not one row each time
+  const rows: ActRow[] = []
+  for (const t of d.timeline) {
+    if ((t.kind === 'node' && (t.status === 'idle' || !t.who)) || (t.kind === 'step' && t.status === 'idle')) continue
+    const w = t.kind === 'step' ? d.workflows.find((x) => x.id === t.who) : undefined
+    const who = w ? `${w.id} · ${w.name}` : t.kind === 'say' ? `${cap(t.who)} said` : cap(t.who ?? t.kind)
+    const status = (t.status ?? '').replace(/_/g, ' ') || (t.kind === 'say' ? 'message' : 'recorded')
+    const prev = rows[rows.length - 1]
+    if (prev && prev.kind === t.kind && prev.who === who && prev.status === status && t.kind !== 'say') {
+      prev.times += 1
+      prev.last = t.at
+      if (t.detail) prev.detail = t.detail
+      continue
+    }
+    rows.push({ n: t.n, at: t.at, kind: t.kind, who, what: KIND_WORD[t.kind] ?? t.kind, status, detail: t.detail ?? '', times: 1, last: null })
+  }
+  const keep = (ACT_FILTERS.find((f) => f[0] === filter) ?? ACT_FILTERS[0])[2]
+  const shown = rows.filter(keep)
   return (
     <>
       <Intro eyebrow="Activity" title="What happened, in order">
-        {rows.length} recorded steps
-        {d.timeline.length < d.timeline_total ? ` (the first ${d.timeline.length} of ${d.timeline_total} events were read)` : ''}. Open one for its time and
-        detail.
+        {rows.length} steps{d.timeline.length < d.timeline_total ? ` (from the first ${d.timeline.length} of ${d.timeline_total} events)` : ''}. A state
+        repeated in a row is shown once, with how many times.
       </Intro>
-      <div className="dg-rs-list">
-        {rows.length === 0 && <p>No activity is recorded.</p>}
-        {rows.map((t, i) => {
-          const w = t.kind === 'step' ? d.workflows.find((x) => x.id === t.who) : undefined
-          return (
-            <details key={t.n}>
-              <summary>
-                <i>{String(i + 1).padStart(2, '0')}</i>
-                <span>
-                  <b>{w ? `${w.id} · ${w.name}` : t.kind === 'say' ? `${cap(t.who)} said` : cap(t.who ?? t.kind)}</b>
-                  <small>{KIND_WORD[t.kind] ?? t.kind}</small>
-                </span>
-                <em>{(t.status ?? '').replace(/_/g, ' ') || 'Recorded'}</em>
-              </summary>
-              <div>
-                {fmtTime(t.at)}
-                {t.detail ? ` · ${t.detail}` : ''}
-              </div>
-            </details>
-          )
-        })}
+      <div className="dg-act-filters" role="group" aria-label="Show">
+        {ACT_FILTERS.map(([id, label, f]) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={filter === id}
+            onClick={() => {
+              setFilter(id)
+              setLimit(ACT_PAGE)
+            }}
+          >
+            {label} <small>{rows.filter(f).length}</small>
+          </button>
+        ))}
       </div>
+      <div className="dg-act">
+        {shown.length === 0 && <p className="dg-small dg-muted">Nothing of this kind is recorded.</p>}
+        {shown.slice(0, limit).map((r, i) => (
+          <div className="dg-act-row" key={r.n} title={r.detail || undefined}>
+            <i>{String(i + 1).padStart(3, '0')}</i>
+            <time>{fmtTime(r.at)}</time>
+            <b>{r.who}</b>
+            <span className="dg-act-detail">{r.detail}</span>
+            <em>
+              {r.status}
+              {r.times > 1 ? ` ×${r.times}` : ''}
+            </em>
+          </div>
+        ))}
+      </div>
+      {shown.length > limit && (
+        <button type="button" className="dg-rs-link" onClick={() => setLimit(limit + ACT_PAGE)}>
+          Show {Math.min(ACT_PAGE, shown.length - limit)} more of {shown.length - limit} left
+        </button>
+      )}
     </>
   )
 }
@@ -356,7 +452,9 @@ export function FilesTab({ d }: { d: RunDiagnostic }): ReactElement {
                   <b>{a.name}</b>
                   <small>
                     {a.file ?? ''} · {a.lifecycle.join(' → ')}
-                    {a.workflows.length ? ` · by ${a.workflows.join(', ')}` : ''}
+                    {a.workflows.length
+                      ? ` · by ${a.workflows.slice(0, 4).join(', ')}${a.workflows.length > 4 ? ` and ${a.workflows.length - 4} more` : ''}`
+                      : ''}
                     {failedNames.size && a.file && [...failedNames].some((n) => n.includes((a.file ?? '').toLowerCase())) ? ' · named in a failing check' : ''}
                   </small>
                 </li>
@@ -387,6 +485,27 @@ export function FilesTab({ d }: { d: RunDiagnostic }): ReactElement {
 }
 
 /* ------------------------------------------------------------------ Issues */
+/** A finding's evidence, one line per item: the first 3, and a button for the rest. */
+function Lines({ text }: { text: string }): ReactElement {
+  const [open, setOpen] = useState(false)
+  const lines = text.split('\n').filter((l) => l.trim())
+  const shown = open ? lines : lines.slice(0, 3)
+  return (
+    <>
+      <ul className="dg-lines">
+        {shown.map((l, i) => (
+          <li key={i}>{l}</li>
+        ))}
+      </ul>
+      {lines.length > 3 && (
+        <button type="button" className="dg-rs-link dg-rs-inline" onClick={() => setOpen(!open)}>
+          {open ? 'Show less' : `Show all ${lines.length}`}
+        </button>
+      )}
+    </>
+  )
+}
+
 export function IssuesTab({ d }: { d: RunDiagnostic }): ReactElement {
   const rank = (s: string) => ({ high: 0, medium: 1, low: 2, info: 3 })[s] ?? 9
   const sorted = [...d.findings].sort((a, b) => (a.status === 'Resolved' ? 1 : 0) - (b.status === 'Resolved' ? 1 : 0) || rank(a.severity) - rank(b.severity))
@@ -400,26 +519,30 @@ export function IssuesTab({ d }: { d: RunDiagnostic }): ReactElement {
       </Intro>
       {root && (
         <section className="dg-rs-card root">
+          <small>Main issue · {root.status}</small>
           <h3>{root.title}</h3>
           <p>{root.impact}</p>
+          <Lines text={root.actual} />
         </section>
       )}
       <div className="dg-rs-issues">
         {sorted.length === 0 && <p className="dg-muted">No rule found a problem in this run’s records.</p>}
-        {sorted.map((f) => (
-          <article key={f.fingerprint}>
-            <i className={f.status === 'Resolved' ? 'ok' : ''} aria-hidden="true">
-              {f.status === 'Resolved' ? '✓' : '!'}
-            </i>
-            <div>
-              <header>
-                <b>{f.title}</b>
-                <em>{f.status}</em>
-              </header>
-              <p>{f.actual}</p>
-            </div>
-          </article>
-        ))}
+        {sorted
+          .filter((f) => f !== root)
+          .map((f) => (
+            <article key={f.fingerprint}>
+              <i className={f.status === 'Resolved' ? 'ok' : ''} aria-hidden="true">
+                {f.status === 'Resolved' ? '✓' : '!'}
+              </i>
+              <div>
+                <header>
+                  <b>{f.title}</b>
+                  <em>{f.status}</em>
+                </header>
+                <Lines text={f.actual} />
+              </div>
+            </article>
+          ))}
       </div>
       <section className="dg-rs-card">
         <h3>About missing run details</h3>
