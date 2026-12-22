@@ -72,7 +72,7 @@ export function SystemOverview({
           <p className="dg-small dg-muted">No run has been recorded on this computer yet. Start a project and its runs show here.</p>
         )}
         {data.projects.map((p, pi) => {
-          const attention = p.runs.filter((r) => r.attention > 0 || r.status === 'crashed' || r.status === 'stopped').length
+          const attention = p.runs.filter((r) => r.serious > 0).length
           return (
             <details className="dg-project" key={p.team_id} open={pi === 0}>
               <summary>
@@ -112,6 +112,8 @@ function RunArticle({
   onSummary: (taskId: string, tab?: string) => void
 }): ReactElement {
   const [tone, word] = runStatus(run.status)
+  const open = run.issues.filter((x) => x.status === 'Needs attention' && (x.severity === 'high' || x.severity === 'medium'))
+  const rest = run.issues.length - open.length
   return (
     <article className="dg-run">
       <div className="dg-run-head">
@@ -123,25 +125,29 @@ function RunArticle({
         </div>
         <span className="dg-small dg-muted">{fmtDur(run.wall_seconds)}</span>
       </div>
-      <p>
-        {run.headline}. {run.lede}
-      </p>
+      <ul className="dg-run-points">
+        {run.points.map((pt) => (
+          <li key={pt}>{pt}</li>
+        ))}
+      </ul>
       <details className="dg-run-issues">
         <summary>
-          <b>Issues in this run</b>
-          <span>{run.issues.length} recorded · Show issues</span>
+          <b>What needs a look</b>
+          <span>{open.length ? `${open.length} · Show` : 'Nothing'}</span>
         </summary>
         <div className="dg-run-issue-list">
-          {run.issues.length === 0 && <p className="dg-small dg-muted">No issue was found in this run’s records.</p>}
-          {run.issues.map((x) => (
+          {open.length === 0 && <p className="dg-small dg-muted">Nothing in this run needs a look.</p>}
+          {open.map((x) => (
             <div className="dg-run-issue" key={x.fingerprint}>
-              <div>
-                <b>{x.title}</b>
-                <small>{x.actual.split('\n')[0]}</small>
-              </div>
-              <Badge tone={issueTone(x.status)}>{x.status}</Badge>
+              <b>{x.title}</b>
+              <Badge tone={issueTone(x.status)}>{x.severity === 'high' ? 'Important' : 'Worth checking'}</Badge>
             </div>
           ))}
+          {rest > 0 && (
+            <p className="dg-small dg-muted">
+              {rest} other {rest === 1 ? 'note was' : 'notes were'} fixed on their own or are for information. The run summary has the details.
+            </p>
+          )}
         </div>
       </details>
       <div className="dg-run-actions">

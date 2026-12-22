@@ -39,6 +39,7 @@ export interface RunCard {
   usd: number | null
   attention: number
   serious: number
+  points: string[]
   issues: RunIssue[]
 }
 
@@ -259,5 +260,4 @@ export const OVERVIEW_LIMIT = 50
 
 export const fetchOverview = (limit: number = OVERVIEW_LIMIT): Promise<Overview> => api.get<Overview>(`/api/diagnostics/overview?limit=${limit}`)
 
-export const fetchRunDiagnostic = (taskId: string): Promise<RunDiagnostic> =>
-  api.get<RunDiagnostic>(`/api/diagnostics/runs/${encodeURIComponent(taskId)}`)
+export const fetchRunDiagnostic = (taskId: string): Promise<RunDiagnostic> => api.get<RunDiagnostic>(`/api/diagnostics/runs/${encodeURIComponent(taskId)}`)

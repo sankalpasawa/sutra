@@ -158,6 +158,16 @@ def test_need_attention_counts_serious_open_issues_not_a_plain_stop(tmp_path):
     assert overview([calm, failing])["metrics"]["need_attention"] == 1
 
 
+def test_a_run_card_has_short_plain_points_without_engine_wording(tmp_path):
+    d = diagnose_run(_task(), "Web", _write_run(tmp_path / "p"))
+    card = overview([d])["projects"][0]["runs"][0]
+    assert 3 <= len(card["points"]) <= 5
+    assert all(len(p) <= 90 for p in card["points"]), card["points"]
+    assert card["points"][0] == "Finished, and the result was delivered."
+    assert any(p.startswith("Final review: ") for p in card["points"])
+    assert not any("W-" in p or "F-" in p or "/" in p for p in card["points"]), "no work-item ids, check ids or paths"
+
+
 # ---- the routes ----------------------------------------------------------------------------------------------------------------------
 
 @pytest.fixture

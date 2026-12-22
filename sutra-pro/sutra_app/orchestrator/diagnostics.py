@@ -730,6 +730,62 @@ def diagnose_run(task: dict[str, Any], team: str, folder: Path | None, rec: dict
 
 # ---- across runs ---------------------------------------------------------------------------------------------------------------------
 
+def _human_time(seconds: Any) -> str | None:
+    if not isinstance(seconds, (int, float)) or seconds <= 0:
+        return None
+    m = int(round(seconds / 60))
+    if m < 1:
+        return "under a minute"
+    h, m = divmod(m, 60)
+    return f"{h} h {m} min" if h else f"{m} min"
+
+
+def run_points(d: dict[str, Any]) -> list[str]:
+    """Three to five short, plain sentences about one run, for its card in the overview. Built only from counts the record already holds;
+    the engine's own wording (work-item ids, paths, rule names) stays in the run summary."""
+    run, status = d["run"], d["run"]["status"]
+    lede = (run.get("lede") or "").lower()
+    budget = d.get("budget") or {}
+    out: list[str] = []
+    if status in FINISHED_OK:
+        out.append("Finished, and the result was delivered.")
+    elif status in FINISHED_PARTLY:
+        out.append("Finished, but some parts were left undone.")
+    elif status in LIVE:
+        out.append("Still running.")
+    elif status == "stopped":
+        used, limit = budget.get("usd_used"), budget.get("usd_limit")
+        if "budget" in lede and isinstance(used, (int, float)) and isinstance(limit, (int, float)):
+            out.append(f"Stopped because it ran out of budget (${used:,.2f} of ${limit:,.2f}).")
+        elif "budget" in lede:
+            out.append("Stopped because it ran out of budget.")
+        else:
+            out.append("Stopped before it finished.")
+    elif status == "crashed":
+        out.append("Ended unexpectedly: it ran out of working time." if "out of time" in lede else "Ended unexpectedly, before it finished.")
+    else:
+        out.append(f"Ended as {status.replace('_', ' ')}.")
+    work = [w for w in d.get("workflows") or [] if w.get("status") != "superseded"]
+    if work:
+        done = sum(1 for w in work if w.get("status") == "done")
+        failed = sum(1 for w in work if w.get("status") == "failed")
+        rest = len(work) - done - failed
+        tail = [f"{failed} failed"] if failed else []
+        if rest:
+            tail.append(f"{rest} not finished")
+        out.append(f"{done} of {len(work)} pieces of work done" + (f" ({', '.join(tail)})." if tail else "."))
+    checks = [c for c in d.get("checks") or [] if isinstance(c.get("pass"), bool)]
+    if checks:
+        ok = sum(1 for c in checks if c["pass"])
+        out.append("Final review: every check passed." if ok == len(checks) else f"Final review: {ok} of {len(checks)} checks passed.")
+    took, usd = _human_time(d["totals"].get("wall_seconds")), d["totals"].get("usd")
+    if "budget" in out[0]:                       # the budget figure is already given; a second dollar amount would only confuse
+        usd = None
+    if took or isinstance(usd, (int, float)):
+        out.append("Took " + (took or "an unknown time") + (f" and cost about ${usd:,.2f}." if isinstance(usd, (int, float)) else "."))
+    return out
+
+
 def run_card(d: dict[str, Any]) -> dict[str, Any]:
     """The overview's slice of one run's diagnostic record."""
     open_ = [f for f in d["findings"] if f["status"] == "Needs attention"]
@@ -738,6 +794,7 @@ def run_card(d: dict[str, Any]) -> dict[str, Any]:
             # what makes a run count as needing attention: an open finding of high or medium severity. A stop on its own is the owner's
             # choice, not a defect (it is an info finding); a crash counts through its own high finding.
             "serious": sum(1 for f in open_ if f["severity"] in ("high", "medium")),
+            "points": run_points(d),
             "issues": [{k: f[k] for k in ("fingerprint", "rule", "title", "actual", "status", "kind", "severity")} for f in d["findings"]]}
 
 

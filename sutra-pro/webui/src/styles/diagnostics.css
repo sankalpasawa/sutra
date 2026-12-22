@@ -382,6 +382,22 @@
 .dg-run > p {
   margin: 10px 0;
 }
+.dg-run-points {
+  margin: 10px 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.dg-run-points li::marker {
+  color: var(--muted);
+}
+.dg-run-issue-list > p {
+  margin: 0;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
 .dg-run-issues {
   margin: 12px 0;
   border: 1px solid var(--line);
@@ -408,7 +424,7 @@
 .dg-run-issue {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
+  align-items: center;
   gap: 12px;
   padding: 10px 0;
   border-top: 1px solid var(--line);

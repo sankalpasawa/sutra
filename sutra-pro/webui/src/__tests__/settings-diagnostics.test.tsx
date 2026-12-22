@@ -32,7 +32,13 @@ const OVERVIEW = {
   metrics: { projects: 1, runs: 1, completed: 0, need_attention: 1, running: 0 },
   issue_groups: 1,
   top_issues: [
-    { key: 'review_failed_checks', title: 'The final review found work that did not pass', summary: 'The result does not yet meet the brief.', severity: 'high', runs: [{ task_id: 'tsk_1', team: 'Coffee site', run_id: 'j2-run-1' }] },
+    {
+      key: 'review_failed_checks',
+      title: 'The final review found work that did not pass',
+      summary: 'The result does not yet meet the brief.',
+      severity: 'high',
+      runs: [{ task_id: 'tsk_1', team: 'Coffee site', run_id: 'j2-run-1' }],
+    },
   ],
   projects: [
     {
@@ -40,10 +46,34 @@ const OVERVIEW = {
       team: 'Coffee site',
       runs: [
         {
-          task_id: 'tsk_1', run_id: 'j2-run-1', team_id: 'coffee', team: 'Coffee site', title: 'Landing page', status: 'stopped', outcome: 'Stopped on request',
-          created_at: 1765190000, started_at: 1765190000, ended_at: 1765190600, headline: 'The run stopped before the work was finished', lede: 'Stopped on request.',
-          wall_seconds: 600, usd: 1.75, attention: 1,
-          issues: [{ fingerprint: 'a1b2c3d4e5f60718', rule: 'review_failed_checks', title: 'The final review found work that did not pass', actual: 'F-2', status: 'Needs attention', kind: 'confirmed', severity: 'high' }],
+          task_id: 'tsk_1',
+          run_id: 'j2-run-1',
+          team_id: 'coffee',
+          team: 'Coffee site',
+          title: 'Landing page',
+          status: 'stopped',
+          outcome: 'Stopped on request',
+          created_at: 1765190000,
+          started_at: 1765190000,
+          ended_at: 1765190600,
+          headline: 'The run stopped before the work was finished',
+          lede: 'Stopped on request.',
+          wall_seconds: 600,
+          usd: 1.75,
+          attention: 1,
+          serious: 1,
+          points: ['Stopped before it finished.', '2 of 3 pieces of work done (1 failed).', 'Took 10 min and cost about $1.75.'],
+          issues: [
+            {
+              fingerprint: 'a1b2c3d4e5f60718',
+              rule: 'review_failed_checks',
+              title: 'The final review found work that did not pass',
+              actual: 'F-2',
+              status: 'Needs attention',
+              kind: 'confirmed',
+              severity: 'high',
+            },
+          ],
         },
       ],
     },
@@ -52,24 +82,154 @@ const OVERVIEW = {
 
 const RUN = {
   schema: 'sutra.system-diagnostics/1',
-  run: { task_id: 'tsk_1', run_id: 'j2-run-1', team_id: 'coffee', team: 'Coffee site', title: 'Landing page', status: 'stopped', outcome: 'Stopped on request', created_at: 1, started_at: 1, ended_at: 2, started: '2026-12-01T10:00:00Z', ended: '2026-12-01T10:10:00Z', headline: 'The run stopped before the work was finished', lede: 'Stopped on request.', folder: true, model: null, provider: null, request: 'Build a coffee landing page', settings: { artifact_library: false } },
+  run: {
+    task_id: 'tsk_1',
+    run_id: 'j2-run-1',
+    team_id: 'coffee',
+    team: 'Coffee site',
+    title: 'Landing page',
+    status: 'stopped',
+    outcome: 'Stopped on request',
+    created_at: 1,
+    started_at: 1,
+    ended_at: 2,
+    started: '2026-12-01T10:00:00Z',
+    ended: '2026-12-01T10:10:00Z',
+    headline: 'The run stopped before the work was finished',
+    lede: 'Stopped on request.',
+    folder: true,
+    model: null,
+    provider: null,
+    request: 'Build a coffee landing page',
+    settings: { artifact_library: false },
+  },
   budget: { credits_used: 120, credits_granted: 400, usd_used: null, usd_limit: 20, raises: 1 },
   links: { 'priority->W': 3 },
-  plan: { suggested: [{ name: 'build', stage: 'build', goal: 'Make the page', outcome: 'completed', workflow_id: 'W-1', status: 'done' }, { name: 'research', stage: 'research', goal: 'Look at rivals', outcome: 'left_out', workflow_id: null, status: null }], rejections: 1, rounds: 2, plan_confidence: 0.8, review_counts: { refused: 1 }, review_notes: [] },
-  workflow_times: { 'W-1': { registered: '2026-12-01T10:00:00Z', start: '2026-12-01T10:01:00Z', end: '2026-12-01T10:05:00Z', last_status: 'done', waiting_events: 0, model_seconds: 8, duration_s: 240, wait_before_start_s: 60 } },
-  totals: { calls_ok: 1, calls_incomplete: 1, tokens_in: null, tokens_out: null, usd: null, inference_seconds: 8, wall_seconds: 600, checks_seconds: null, requester_wait_seconds: null },
+  plan: {
+    suggested: [
+      { name: 'build', stage: 'build', goal: 'Make the page', outcome: 'completed', workflow_id: 'W-1', status: 'done' },
+      { name: 'research', stage: 'research', goal: 'Look at rivals', outcome: 'left_out', workflow_id: null, status: null },
+    ],
+    rejections: 1,
+    rounds: 2,
+    plan_confidence: 0.8,
+    review_counts: { refused: 1 },
+    review_notes: [],
+  },
+  workflow_times: {
+    'W-1': {
+      registered: '2026-12-01T10:00:00Z',
+      start: '2026-12-01T10:01:00Z',
+      end: '2026-12-01T10:05:00Z',
+      last_status: 'done',
+      waiting_events: 0,
+      model_seconds: 8,
+      duration_s: 240,
+      wait_before_start_s: 60,
+    },
+  },
+  totals: {
+    calls_ok: 1,
+    calls_incomplete: 1,
+    tokens_in: null,
+    tokens_out: null,
+    usd: null,
+    inference_seconds: 8,
+    wall_seconds: 600,
+    checks_seconds: null,
+    requester_wait_seconds: null,
+  },
   path: [{ id: 'identity', label: 'Request understood', tone: 'ok', state: 'Recorded', note: 'The request was turned into a project goal.' }],
-  stages: [{ id: 'identity', label: 'Identity', verify: 'recorded', calls: 1, incomplete: 0, tokens_in: 1000, tokens_out: 200, usd: 0.5, seconds: 8, start: '2026-12-01T10:00:10Z', end: '2026-12-01T10:00:10Z', turns: 1, functions: ['identity'], steps: ['J2.a'] }],
-  model_calls: [{ n: 1, at: '2026-12-01T10:00:10Z', fn: 'identity', step: 'J2.a', atom: 'a-1', provider: 'claude', model: 'claude-sonnet-5-5', purpose: 'agent_turn', ok: true, tokens_in: 1000, tokens_out: 200, usd: 0.5, seconds: 8, detail: null }],
-  models: [{ model: 'claude-sonnet-5-5', family: 'sonnet', provider: 'claude', calls: 1, incomplete: 0, tokens_in: 1000, tokens_out: 200, usd: 0.5, share_of_cost_pct: 100 }],
-  workflows: [{ id: 'W-1', name: 'build', status: 'done', stage: null, agent: null, purpose: null, cycle: 1, planned_model: 'haiku', models_used: ['sonnet'], off_plan_models: ['sonnet'], calls: 1, incomplete: 0, tokens_in: 1, tokens_out: 1, usd: 0.1, calls_used: 1, retries: 0, outputs: [], dependencies: [], completion_check: null }],
+  stages: [
+    {
+      id: 'identity',
+      label: 'Identity',
+      verify: 'recorded',
+      calls: 1,
+      incomplete: 0,
+      tokens_in: 1000,
+      tokens_out: 200,
+      usd: 0.5,
+      seconds: 8,
+      start: '2026-12-01T10:00:10Z',
+      end: '2026-12-01T10:00:10Z',
+      turns: 1,
+      functions: ['identity'],
+      steps: ['J2.a'],
+    },
+  ],
+  model_calls: [
+    {
+      n: 1,
+      at: '2026-12-01T10:00:10Z',
+      fn: 'identity',
+      step: 'J2.a',
+      atom: 'a-1',
+      provider: 'claude',
+      model: 'claude-sonnet-5-5',
+      purpose: 'agent_turn',
+      ok: true,
+      tokens_in: 1000,
+      tokens_out: 200,
+      usd: 0.5,
+      seconds: 8,
+      detail: null,
+    },
+  ],
+  models: [
+    {
+      model: 'claude-sonnet-5-5',
+      family: 'sonnet',
+      provider: 'claude',
+      calls: 1,
+      incomplete: 0,
+      tokens_in: 1000,
+      tokens_out: 200,
+      usd: 0.5,
+      share_of_cost_pct: 100,
+    },
+  ],
+  workflows: [
+    {
+      id: 'W-1',
+      name: 'build',
+      status: 'done',
+      stage: null,
+      agent: null,
+      purpose: null,
+      cycle: 1,
+      planned_model: 'haiku',
+      models_used: ['sonnet'],
+      off_plan_models: ['sonnet'],
+      calls: 1,
+      incomplete: 0,
+      tokens_in: 1,
+      tokens_out: 1,
+      usd: 0.1,
+      calls_used: 1,
+      retries: 0,
+      outputs: [],
+      dependencies: [],
+      completion_check: null,
+    },
+  ],
   checks: [{ id: 'F-2', group: 'Done-when', check: 'The form sends', verdict: 'FAIL', pass: false, note: 'no handler', severity: null, confidence: null }],
   audit: { cycle: 1, version: 1, all_pass: false },
   done_when: [],
   verification: null,
   artifacts: [],
   missing_artifacts: [],
-  findings: [finding(), finding({ fingerprint: 'ffff000011112222', rule: 'model_call_incomplete', kind: 'recovered', status: 'Resolved', title: 'Some AI requests did not finish', github: false })],
+  findings: [
+    finding(),
+    finding({
+      fingerprint: 'ffff000011112222',
+      rule: 'model_call_incomplete',
+      kind: 'recovered',
+      status: 'Resolved',
+      title: 'Some AI requests did not finish',
+      github: false,
+    }),
+  ],
   finding_counts: { confirmed: 1, recovered: 1, unknown: 0, info: 0 },
   coverage: { dimensions: ['Turn events'], rows: [{ comp: 'Identity', cells: ['ok'], note: '' }] },
   gaps: [{ cat: 'notrecorded', area: 'Timing', text: 'timing.json is not in the run folder.', source: 'timing.json' }],
@@ -94,7 +254,13 @@ function stubFetch(over: Record<string, [number, unknown]> = {}): void {
       const method = init?.method ?? 'GET'
       calls.push({ method, url })
       const path = url.split('?')[0]
-      const [status, body] = over[path] ?? (path === '/api/diagnostics/overview' ? [200, OVERVIEW] : path === '/api/diagnostics/runs/tsk_1' ? [200, RUN] : [404, { error: { code: 'not_found', message: 'nope' } }])
+      const [status, body] =
+        over[path] ??
+        (path === '/api/diagnostics/overview'
+          ? [200, OVERVIEW]
+          : path === '/api/diagnostics/runs/tsk_1'
+            ? [200, RUN]
+            : [404, { error: { code: 'not_found', message: 'nope' } }])
       return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
     }),
   )
@@ -111,9 +277,10 @@ const renderAt = (path: string) =>
     </MemoryRouter>,
   )
 
-const flush = () => act(async () => {
-  await new Promise((r) => setTimeout(r, 0))
-})
+const flush = () =>
+  act(async () => {
+    await new Promise((r) => setTimeout(r, 0))
+  })
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -146,6 +313,10 @@ describe('Settings: System overview · Agent diagnostics', () => {
     expect(screen.getAllByText('The final review found work that did not pass').length).toBeGreaterThan(0)
     expect(screen.getByText('Coffee site', { selector: 'b' })).toBeTruthy()
     expect(screen.getByText('Stopped before delivery')).toBeTruthy()
+    // the run card is short plain points, never the engine's own wording
+    expect(screen.getByText('2 of 3 pieces of work done (1 failed).')).toBeTruthy()
+    expect(screen.queryByText(/Stopped on request\./)).toBeNull()
+    expect(screen.getByText('What needs a look')).toBeTruthy()
     expect(calls.every((c) => c.method === 'GET' && c.url.startsWith('/api/diagnostics/'))).toBe(true)
   })
 
@@ -180,7 +351,12 @@ describe('Settings: System overview · Agent diagnostics', () => {
   })
 
   it('with no runs recorded the overview says so', async () => {
-    stubFetch({ '/api/diagnostics/overview': [200, { ...OVERVIEW, metrics: { projects: 0, runs: 0, completed: 0, need_attention: 0, running: 0 }, top_issues: [], projects: [] }] })
+    stubFetch({
+      '/api/diagnostics/overview': [
+        200,
+        { ...OVERVIEW, metrics: { projects: 0, runs: 0, completed: 0, need_attention: 0, running: 0 }, top_issues: [], projects: [] },
+      ],
+    })
     renderAt('/settings/diagnostics?view=agent')
     await flush()
     expect(screen.getByText(/No run has been recorded on this computer yet/)).toBeTruthy()
@@ -198,8 +374,24 @@ describe('Settings: System overview · Agent diagnostics', () => {
     expect(screen.getByText('Stopped before delivery')).toBeInTheDocument()
     expect(screen.getByText('Build a coffee landing page')).toBeInTheDocument()
     const nav = screen.getByRole('navigation', { name: 'Run summary sections' })
-    const labels = within(nav).getAllByRole('button').map((b) => b.textContent)
-    expect(labels).toEqual(['Overview', 'Workflow Intelligence', 'Work plan', 'Checks', 'Activity', 'Files', 'Issues', 'Time & cost', 'Time profile', 'Tokens & calls', 'Agents & parallelism', 'Compare runs', 'Optimisation'])
+    const labels = within(nav)
+      .getAllByRole('button')
+      .map((b) => b.textContent)
+    expect(labels).toEqual([
+      'Overview',
+      'Workflow Intelligence',
+      'Work plan',
+      'Checks',
+      'Activity',
+      'Files',
+      'Issues',
+      'Time & cost',
+      'Time profile',
+      'Tokens & calls',
+      'Agents & parallelism',
+      'Compare runs',
+      'Optimisation',
+    ])
     for (const label of labels) {
       fireEvent.click(within(nav).getByRole('button', { name: label as string }))
       await flush()
