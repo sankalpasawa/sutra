@@ -10104,6 +10104,12 @@ class J2Run:
                  if r.get("done") and fails else
                  "The site is workable, but Identity didn't declare done. Back to J2.b with Identity's reason."
                  if not fails else None)
+        if r.get("done") and fails and as_int((last or {}).get("version")) > 0 and self.__dict__.get("done_recheck") != len(self.audits):
+            # P285 (D802): Identity's done and code's verdict disagree; the audit code read may be older than the evidence Identity read
+            # (pulse-slack-30: a receipt came back after it). Audit re-checks once before a fix round; a second "done" on that re-check goes on below.
+            self.__dict__["done_recheck"] = len(self.audits) + 1
+            self.post("system", "Identity declared done, but the latest audit isn't workable. Audit re-checks first, then Identity decides again.")
+            return self._handoff("audit", kind="audit")
         nxt, note = self._pick("identity", r.get("next"), ("adaptation",), "adaptation")
         self._reply(r, nxt, note0 or note, done=False)
         self._handoff("adaptation", kind="propose", new_cycle=True,
@@ -10157,8 +10163,14 @@ class J2Run:
             fails = [r for r in (last["results"] + last.get("rubric", []) + last.get("extra_issues", []) if last else [])
                      if not r.get("pass")]
             num = lambda r: self._no(r["criterion"]) if r in last["results"] else r.get("item")    # charter number
-            f = next((r for r in fails if about.lower() in (str(r.get("id")).lower(), f"item {num(r)}",
-                                                             str(num(r)))), None)
+            hit = lambda a: next((r for r in fails if a.lower() in (str(r.get("id")).lower(), f"item {num(r)}", str(num(r)))), None)
+            f, self.__dict__["dispute_also"] = hit(about), []
+            if not f:      # P285 (D802): one dispute may name several failing findings ("F-4, F-18, F-19"): each id or number in it
+                taken = {i for c in self.conflicts if c["topic"] != "proposal" for i in [c["about"], *(c.get("also") or [])]}
+                many = [x for x in map(hit, re.findall(r"[\w-]+", about)) if x and x["id"] not in taken]
+                many = [x for i, x in enumerate(many) if x not in many[:i]]
+                f = many[0] if many else None
+                self.__dict__["dispute_also"] = [x["id"] for x in many[1:]]
             if not f:
                 return False, f"no failing Audit finding '{about}'"
             sid = f["id"]
@@ -10169,7 +10181,7 @@ class J2Run:
             sid = w["id"]
         else:
             return False, "Adaptation can dispute only an Audit finding or a Coordination HOLD"
-        done = next((c for c in self.conflicts if c["about"] == sid and c["topic"] != "proposal"), None)
+        done = next((c for c in self.conflicts if sid in (c["about"], *(c.get("also") or [])) and c["topic"] != "proposal"), None)      # P285 (D802)
         return (False, f"{sid} was already disputed in {done['id']}") if done else (True, sid)
 
     def _turn_dispute(self, fn, h):
@@ -10253,9 +10265,12 @@ class J2Run:
                                  f"{r.get('instruction') or ''} Reshape the work so the missing condition is met, or park it.")
         # finding
         audit = self.audits[-1]
-        f = next((x for x in audit["results"] + audit.get("rubric", []) + audit.get("extra_issues", []) if x.get("id") == sid), None)
+        fs = [x for x in audit["results"] + audit.get("rubric", []) + audit.get("extra_issues", [])
+              if x.get("id") in (sid, *(c.get("also") or []))]      # P285 (D802): every finding the dispute named
+        f, sid = (fs[0] if fs else None), ", ".join(dict.fromkeys(x["id"] for x in fs)) or sid
         if winner == "adaptation" and f:
-            f.update({"pass": True, "verdict": "WITHDRAWN", "note": f"{f.get('note', '')} (withdrawn in {c['id']})"})
+            for f in fs:
+                f.update({"pass": True, "verdict": "WITHDRAWN", "note": f"{f.get('note', '')} (withdrawn in {c['id']})"})
             audit["all_pass"] = all(x.get("pass") for x in audit["results"] + audit.get("rubric", []))
             self._save_audits()
             self._settle(c, winner, f"Finding {sid} withdrawn.", by)
@@ -10704,11 +10719,15 @@ class J2Run:
             if ok:
                 topic = "finding" if other == "audit" else "hold"
                 src = next((x for x in fails if x["id"] == sid), None) if topic == "finding" else self._wf(sid)
+                also = self.__dict__.pop("dispute_also", None) or [] if topic == "finding" else []      # P285 (D802): the other findings it names
+                src = [src] + [x for x in fails if x["id"] in also] if also else src
                 if topic == "hold" and isinstance(src, dict):          # P89 (D558): the held workflow goes into the dispute's prompts
                     src = {k: v for k, v in src.items() if k not in self.HOW_KEYS}
                 c = self._open_conflict(topic, ["adaptation", other], sid,
-                                        f"{'finding' if topic == 'finding' else 'HOLD on'} {sid}",
+                                        f"{'finding' if topic == 'finding' else 'HOLD on'} {sid}" + (f" (with {', '.join(also)})" if also else ""),
                                         detail=json.dumps(src, ensure_ascii=False))
+                if also:
+                    c["also"] = also      # P285 (D802)
                 m = self._say("adaptation", r.get("say", ""), other, None, act="DISPUTE", conflict=c["id"], attempt=1,
                               agree=False)
                 self._attempt(c, "adaptation", r.get("say"), d.get("reason"), m, False, 1)
@@ -15836,7 +15855,7 @@ class J2Run:
         passed = {r.get("criterion") for r in last.get("results") or [] if r.get("pass") is True}
         left = {w["id"]: as_int(w.get("version")) for w in self.workflows if w.get("version")}
         for t, s in out.items():
-            if s.get("status") == "not_built" and t in passed and 0 < left.get(s["wid"], 0) < as_int(last.get("version")):
+            if s.get("status") == "not_built" and t in passed and 0 < left.get(s["wid"], 0) <= as_int(last.get("version")):      # P285 (D802): or the same one
                 out[t] = {**s, "status": "built", "reason": ""}
         return out
 
