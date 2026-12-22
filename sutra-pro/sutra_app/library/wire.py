@@ -887,6 +887,8 @@ class PlanWorkflow(Value):
     hold: Optional[Literal["waiting_on_identity", "waiting_on_dependency"]] = None
     experiment: Optional[PlanExperiment] = None
     research: Optional[PlanResearch] = None
+    template: Optional[dict[str, Free]] = None      # P152 (D628): while J2_WORKFLOW_TEMPLATES is on, the shape of each file it writes (workflow-template/1,
+                                                     # wf_template.lint checks it; null for a workflow that writes no file)
 
     @model_validator(mode="after")
     def _research_workflows_deliver_nothing(self) -> Self:
@@ -1088,6 +1090,12 @@ class LateEntry(Value):
     note: Optional[Text] = None
 
 
+class TemplateDropped(Value):
+    """P152 (D628): a workflow whose template still failed its lint, TP1 or TP2 after the last round, so it lost it (never the workflow)."""
+    workflow: Optional[Line] = None
+    reasons: seq(Text, 50)
+
+
 class RealizationDoc(Wire):
     """realization.json: the whole planning record of a run (j2_realization.plan_goal)."""
 
@@ -1109,6 +1117,7 @@ class RealizationDoc(Wire):
     plan_faults: seq(Text, 200)
     calls: Count
     seconds: Seconds
+    templates_dropped: Optional[seq(TemplateDropped, 200)] = None      # P152 (D628): only while J2_WORKFLOW_TEMPLATES is on, the templates the judge cost
     late: seq(LateEntry, 200) = []      # J2 sync 4 (D145): the late judge's entries; a run that never judged one late leaves the key out
 
     @model_validator(mode="after")

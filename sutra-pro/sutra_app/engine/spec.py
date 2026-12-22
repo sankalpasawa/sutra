@@ -12,8 +12,8 @@ writes the result to `<run>/settings.json`, exports `to_env()` before it imports
 The files hold field names (`{"memory": true}`); the environment and the task hold J2's variable names (`J2_MEMORY=1`).
 
 `J2_PUSH_RUNS` and `J2_RUN_BY` are not fields at all: `DataPaths.j2_env()` fixes them (D177). D785: the default-off website and PRD features
-went with their settings (`retired_settings.json` names each): fixes, change, board, artifact_schema, template_library, run_templates, auto_reuse
-and workflow_templates, and the task keys J2_FIXES, J2_RUN_TEMPLATE and J2_RUN_TEMPLATE_WORKFLOWS.
+went with their settings (`retired_settings.json` names each): fixes, change, board, artifact_schema, template_library, run_templates and auto_reuse,
+and the task keys J2_FIXES, J2_RUN_TEMPLATE and J2_RUN_TEMPLATE_WORKFLOWS. Workflow templates (workflow_templates, D628) stay: the owner's word, 22 Dec 2026.
 """
 import json
 import math
@@ -219,6 +219,7 @@ class EngineSettings(BaseModel):
     workspace: Literal["auto", "off"] = "auto"      # the workspace capability (D127): agents read the owner's working folder; "off" gives them none
     builder_timeout: float = Field(600, ge=0, allow_inf_nan=False)      # J2 sync 5: seconds a builder's AI call may run before it is stopped and tried once more; 0 = no limit (J2_BUILDER_TIMEOUT)
     parallel_builders: int = Field(3, ge=1, le=4)      # D626 (P150), D629: how many builders of one Coordination turn may build at the same time; 1 = one at a time, 3 by default (J2_PARALLEL_BUILDERS)
+    workflow_templates: bool = False  # D628 (P152): Adaptation writes a template for every workflow and code checks the files against it (J2_WORKFLOW_TEMPLATES)
     workflow_skills: bool = True      # D679 (P195), on by default (the owner, 15 Dec 2026): Adaptation states what each workflow needs and names a skill for it; the skill's text goes into the builder's brief (J2_WORKFLOW_SKILLS)
     decide_for_me: bool = False     # J2 sync 4: the team answers its own questions with the suggested option; the Simple view's switch (J2_DECIDE_FOR_ME)
     reviewer: bool = True           # J2 sync 6 (D179): the reviewer's notes in the run report; read by the host, not by J2 (J2_REVIEWER)

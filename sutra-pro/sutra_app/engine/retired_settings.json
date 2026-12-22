@@ -9,7 +9,6 @@
     "template_library": "the template library's router and generator (J2_TEMPLATE_LIBRARY) went; no run makes or uses a template (D785)",
     "run_templates": "run templates (J2_RUN_TEMPLATES) went: no run starts from one (D785)",
     "auto_reuse": "auto reuse (J2_AUTO_REUSE) went with run templates (D785)",
-    "workflow_templates": "workflow templates (J2_WORKFLOW_TEMPLATES, P152/D628) went (D785)",
     "force_question": "the forced-question test switch (J2_FORCE_QUESTION) asked through the message board's switch, which went (D785)"
   }
 }

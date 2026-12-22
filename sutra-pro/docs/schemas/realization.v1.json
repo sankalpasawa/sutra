@@ -1096,6 +1096,21 @@
           "title": "Stage",
           "type": "string"
         },
+        "template": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/JsonValue"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Template"
+        },
         "writes": {
           "default": [],
           "items": {
@@ -1553,6 +1568,39 @@
       "title": "StageConfidence",
       "type": "object"
     },
+    "TemplateDropped": {
+      "additionalProperties": false,
+      "description": "P152 (D628): a workflow whose template still failed its lint, TP1 or TP2 after the last round, so it lost it (never the workflow).",
+      "properties": {
+        "reasons": {
+          "items": {
+            "maxLength": 100000,
+            "type": "string"
+          },
+          "maxItems": 50,
+          "title": "Reasons",
+          "type": "array"
+        },
+        "workflow": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Workflow"
+        }
+      },
+      "required": [
+        "reasons"
+      ],
+      "title": "TemplateDropped",
+      "type": "object"
+    },
     "WaitingOnIdentity": {
       "additionalProperties": false,
       "properties": {
@@ -1769,6 +1817,22 @@
       },
       "title": "Stages",
       "type": "object"
+    },
+    "templates_dropped": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/TemplateDropped"
+          },
+          "maxItems": 200,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Templates Dropped"
     },
     "waiting_on_identity": {
       "items": {

@@ -178,3 +178,56 @@ def test_a_project_brief_reaches_done_on_its_own_path_through_the_same_five_func
     assert list(dict.fromkeys(kind(f) for f in fns)) == FLOW, fns
     assert json.loads((run_dir / "summary.json").read_text())["output_type"] == "project"
     assert (run_dir / "project.md").is_file() and (run_dir / "report.md").is_file()
+
+
+# ---- P152 (D628): workflow templates on the one flow (kept, the owner's word of 22 Dec 2026) -----------------------------------------
+REPORT = "Write a short report on this week's support tickets: a summary, the open tickets by owner, and the risks for next week."
+
+
+@pytest.fixture(scope="module")
+def templated(tmp_path_factory):
+    """A report brief and a script brief with J2_WORKFLOW_TEMPLATES=1 (realization on). The first build of the first templated file is
+    left empty once, so its template's rule fails on the first attempt and the builder is sent back with it."""
+    base = tmp_path_factory.mktemp("one-flow-templates")
+    with fresh_j2(base, J2_TYPES_DIR=base / "types", J2_REALIZATION="1", J2_WORKFLOW_TEMPLATES="1") as mod:
+        mp = pytest.MonkeyPatch()
+        spoiled = {}
+        real = mod.J2Run._mock_tools
+
+        def once_empty(self, w, cwd, blocks=False):
+            reply = real(self, w, cwd, blocks)
+            mine = [o for o in w.get("outputs") or [] if (w.get("how") or {}).get("template", "none") != "none"]
+            if mine and self.dir not in spoiled and not blocks:
+                f = os.path.join(cwd, os.path.basename(mine[0]))
+                open(f, "w", encoding="utf-8").close()      # an empty file: the template's min_words rule fails
+                spoiled[self.dir] = (w["id"], os.path.basename(mine[0]))
+            return reply
+        mp.setattr(mod.J2Run, "_mock_tools", once_empty)
+        try:
+            yield mod, {"report": _run(mod, base, mp, REPORT, 21, ("ticket_report", "Ticket report")),
+                        "script": _run(mod, base, mp, BRIEFS["script"], 22, NAMES["script"])}, spoiled
+        finally:
+            mp.undo()
+
+
+def test_with_templates_on_each_workflow_gets_a_template_code_runs_its_checks_and_a_failed_rule_goes_back_to_the_builder(templated):
+    """P152 (D628) on the one flow: a report and a script brief each get a template on every workflow that writes a file (saved as
+    workflow_templates/<wid>.json and named in its how), code runs the file-shape checks of those templates after the build, and a rule
+    that fails goes back to the same builder, whose next attempt is told what failed and passes. No page, form or kind of output is read."""
+    mod, by, spoiled = templated
+    for k, run in by.items():
+        assert run.outcome and run.outcome.startswith("Done"), (k, run.outcome)
+        writes = [w for w in run.workflows if (w.get("outputs") or []) and not str(w["outputs"][0]).endswith("plan.md")]
+        assert writes and all(str((w.get("how") or {}).get("template", "")).startswith(f"{w['id']} template v") for w in writes), \
+            (k, [(w["id"], (w.get("how") or {}).get("template")) for w in run.workflows])
+        assert all(os.path.isfile(os.path.join(run.dir, "workflow_templates", f"{w['id']}.json")) for w in writes), k
+        rec = [json.loads(x) for x in open(os.path.join(run.dir, "receipts.jsonl"), encoding="utf-8")]
+        shape = [r for r in rec if r.get("type") == "file-shape"]
+        assert {r["atom"].split(".")[0] for r in shape} >= {w["id"] for w in writes}, k
+        wid, f = spoiled[run.dir]
+        mine = [r for r in shape if r["atom"].startswith(wid + ".")]
+        assert [r["pass"] for r in mine][:1] == [False] and mine[-1]["pass"] is True, (k, [(r["attempt"], r["pass"]) for r in mine])
+        calls = [json.loads(x) for x in open(os.path.join(run.dir, "calls.jsonl"), encoding="utf-8")]
+        again = [c for c in calls if c.get("fn") == wid][1:]
+        assert again and mine[0]["check"] in again[0]["prompt"], (k, "the builder's second attempt is told which rule failed")
+    assert set(by["script"].goal.get("files") or []) == {"main.py", "test_main.py"}

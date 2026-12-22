@@ -774,7 +774,7 @@ def test_the_late_entry_class_is_closed_strict_and_frozen_like_every_wire_part()
     entry = W.LateEntry.model_validate(LATE)
     with pytest.raises(ValidationError):
         entry.score = 0.1
-    assert list(W.RealizationDoc.model_fields)[-2:] == ["seconds", "late"], "late comes after seconds"
+    assert list(W.RealizationDoc.model_fields)[-3:] == ["seconds", "templates_dropped", "late"], "late comes after seconds (P152: templates_dropped between)"
 
 
 # ---- summary.json --------------------------------------------------------------------------------------------------------
