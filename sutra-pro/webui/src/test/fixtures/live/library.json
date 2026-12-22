@@ -803,5 +803,177 @@
       "unverified": 0
     },
     "items": []
+  },
+  "/api/vault/template?entry=Template%203%401": {
+    "schema": "template-detail/1",
+    "name": "Template 3",
+    "path": "library/prd/specs/spec-3/v2.md",
+    "family": "library/prd/specs/spec-3",
+    "artifact": "prd",
+    "type_label": "PRD",
+    "section": "specs",
+    "kind": "specialised",
+    "origin": "agent",
+    "version": 1,
+    "latest": 2,
+    "business": "a neighbourhood bakery that takes orders online",
+    "description": "What a product requirements document for this kind of goal holds: the problem, who has it, what done looks like and what is left out.",
+    "built_on": {
+      "id": "prd/specs@generic",
+      "name": "Specs",
+      "entry": "specs"
+    },
+    "maker": {
+      "run": "j2-20261105-032237-632e",
+      "workflow": "W-6",
+      "date": "2026-11-05 03:22:37",
+      "team": "web-design"
+    },
+    "summary": {
+      "fields": 3,
+      "rules": 2,
+      "uses": 2,
+      "runs": 1,
+      "last_used": "2026-11-09"
+    },
+    "fields": [
+      {
+        "name": "problem",
+        "type": "string",
+        "required": true,
+        "description": "The problem in the Requester's own words.",
+        "allowed": null,
+        "depth": 0,
+        "section": null
+      },
+      {
+        "name": "priority",
+        "type": "string",
+        "required": true,
+        "description": "How soon it is needed.",
+        "allowed": [
+          "now",
+          "next",
+          "later"
+        ],
+        "depth": 0,
+        "section": null
+      },
+      {
+        "name": "acceptance_checks",
+        "type": "list[Check]",
+        "required": false,
+        "description": null,
+        "allowed": null,
+        "depth": 0,
+        "section": null
+      },
+      {
+        "name": "statement_of_what_done_looks_like_for_this_check",
+        "type": "string",
+        "required": true,
+        "description": "A sentence a person can check without reading the code.",
+        "allowed": null,
+        "depth": 1,
+        "section": null
+      }
+    ],
+    "rules": [
+      {
+        "text": "Every requirement names who it is for.",
+        "type": "defines",
+        "fields": [
+          "problem"
+        ],
+        "from": "generic"
+      },
+      {
+        "text": "Each acceptance check is a sentence that can be proven true or false.",
+        "type": "judge",
+        "fields": [
+          "acceptance_checks",
+          "statement_of_what_done_looks_like_for_this_check"
+        ],
+        "from": "this template"
+      }
+    ],
+    "versions": [
+      {
+        "version": 2,
+        "path": "library/prd/specs/spec-3/v2.md",
+        "origin": "agent",
+        "created": "2026-11-09 10:00:00",
+        "made_by": {
+          "run": "j2-20261109-100000-aaaa",
+          "workflow": "W-2"
+        },
+        "changes": {
+          "fields_added": [
+            "priority"
+          ],
+          "fields_removed": [],
+          "rules_added": [],
+          "rules_removed": [],
+          "values_changed": []
+        }
+      },
+      {
+        "version": 1,
+        "path": "library/prd/specs/spec-3/v1.md",
+        "origin": "agent",
+        "created": "2026-11-05 03:22:37",
+        "made_by": {
+          "run": "j2-20261105-032237-632e",
+          "workflow": "W-6"
+        },
+        "changes": null
+      }
+    ],
+    "uses": [
+      {
+        "run": "j2-20261109-100000-aaaa",
+        "team": "web-design",
+        "date": "2026-11-09 10:00:00",
+        "workflow": "W-2",
+        "workflow_name": "Write the requirements for online ordering",
+        "action": "extended",
+        "reason": "The goal also asks how soon each item is needed, which no field held.",
+        "version": 1,
+        "too_few_facts": null,
+        "outputs": [
+          {
+            "name": "documents/requirements-for-online-ordering-and-collection-times.md",
+            "exists": true
+          }
+        ],
+        "checks": "passed",
+        "made_here": false
+      },
+      {
+        "run": "j2-20261105-032237-632e",
+        "team": null,
+        "date": "2026-11-05 03:22:37",
+        "workflow": "W-6",
+        "workflow_name": null,
+        "action": "created",
+        "reason": null,
+        "version": 1,
+        "too_few_facts": {
+          "facts": 1,
+          "least": 3
+        },
+        "outputs": [],
+        "checks": "not recorded",
+        "made_here": true
+      }
+    ],
+    "uses_total": 2,
+    "same_name": []
+  },
+  "/api/vault/template?entry=Missing%20template%404": {
+    "__status": 404,
+    "body": {
+      "detail": "not_found"
+    }
   }
 }

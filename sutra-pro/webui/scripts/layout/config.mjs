@@ -59,7 +59,7 @@ export default {
     '/library?tab=skills',
     '/library?tab=catalog',
     '/library?tab=rules',
-    // a step's story links a library entry: the Library opens on it (D570), and says so when it is not listed
+    // a step's story links a library entry: a template's own page opens (D805), or it says the library does not list it
     '/library?entry=Template%203%401&tab=templates',
     '/library?entry=Missing%20template%404&tab=templates',
     '/vault',
@@ -667,7 +667,7 @@ export default {
    *  the component and why its sideways scroll is the design; add one only with that reason, never to silence a finding. */
   hscrollers: [
     { selector: 'pre, .md-pre, .msg-code, .as-pre, .rc-pre, .pcx-pre, .tr-text, .tr-code', reason: 'code and plain-text blocks (the Files tab code view included) keep their line breaks and scroll sideways rather than wrap' },
-    { selector: '.md-tw, .tr-table-wrap, .logs-table-wrap', reason: 'a table keeps its columns and scrolls sideways inside its own wrapper (a markdown table, a CSV, the logs table)' },
+    { selector: '.md-tw, .tr-table-wrap, .logs-table-wrap, .tpl-table-wrap', reason: 'a table keeps its columns and scrolls sideways inside its own wrapper (a markdown table, a CSV, the logs table, a template page’s tables)' },
     { selector: '.lc-switch', reason: 'the chat switcher is one row of tabs (flex:none, nowrap) that scrolls sideways in a narrow pane' },
     { selector: '.agent-strip', reason: 'the project page agent strip is one row of agent cards that scrolls sideways (min-width 158px each)' },
     { selector: '.orgcards', reason: 'the Agent Org team strip is ONE horizontal row of team cards by design (workflow-graph.css)' },

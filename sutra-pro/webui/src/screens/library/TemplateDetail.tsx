@@ -31,7 +31,7 @@ function UseRow({ u }: { u: TemplateUse }): ReactElement {
       {u.run}
     </Link>
   ) : (
-    <span className="tpl-mono" title="This computer no longer lists the run">
+    <span className="tpl-mono tpl-run" title="This computer no longer lists the run">
       {u.run}
     </span>
   )
@@ -266,9 +266,9 @@ export function TemplateDetail({ entry, family }: { entry: LibraryEntry; family:
               <tbody>
                 {d.rules.map((r, i) => (
                   <tr key={`${r.text}.${i}`}>
-                    <td>{r.text}</td>
+                    <td className="tpl-reason">{r.text}</td>
                     <td className="tpl-mono">{r.fields.length ? r.fields.join(', ') : 'the whole output'}</td>
-                    <td>{r.from === 'generic' ? 'the generic template' : 'this template'}</td>
+                    <td className="nowrap">{r.from === 'generic' ? 'the generic template' : 'this template'}</td>
                   </tr>
                 ))}
               </tbody>

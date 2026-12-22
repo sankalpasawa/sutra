@@ -4,7 +4,8 @@
 //
 // Fixture format (src/test/fixtures/live/*.json): each file is ONE JSON object whose keys are exact request URLs
 // (path + query string, e.g. "/api/departments" or "/api/chats?limit=50") and whose values are the response bodies.
-// Several files merge into one table. Nothing is guessed: a GET that no file names is a 404 AND is reported as
+// A read the real server refuses (a template the library does not list) is recorded as `{ "__status": 404, "body": ... }`: answered with that status, and it
+// counts as recorded. Several files merge into one table. Nothing is guessed: a GET that no file names is a 404 AND is reported as
 // `unmapped-read`, so a fixture that rots (the app asks for a URL nobody recorded) fails the audit.
 //
 // Read-only: any non-GET is answered 405 and reported as a write. `/api/events` is held open with a `server.hello`.
@@ -147,6 +148,8 @@ export async function startFixtureServer({ distDir, fixturesDir, port = 0, boot 
           res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' })
           return res.end(body)
         }
+        // a recorded refusal (see the header): the status the real server gives, not an unmapped read
+        if (body && typeof body === 'object' && Number.isInteger(body.__status)) return json(body.__status, body.body)
         return json(200, body)
       }
       log.unmapped.push({ method, url })

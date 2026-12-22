@@ -664,14 +664,21 @@ a.card {
   border-color: var(--accent);
   box-shadow: 0 0 0 1px var(--accent), var(--shadow);
 }
-/* D805: a template card's footer says more ("not used yet · new today", "used 4× · last 2026-12-01"): it wraps onto a second line instead of
-   running past the card's edge or squeezing the maker to nothing */
+/* D805: a template card's footer says more ("not used yet · new today", "used 4× · last 2026-12-01"): it is two lines in every card (the badge and maker,
+   then the use), so it neither runs past the card's edge nor starts higher in one card than in the next (audit rule card-rows) */
 .grid-tpl .foot-row {
   flex-wrap: wrap;
   row-gap: 6px;
 }
 .grid-tpl .foot-row .by {
-  flex: 0 1 auto;
+  flex: 1 1 0;                                  /* takes what the badge leaves and truncates: a long run id never adds a line */
+  text-align: right;
+}
+.grid-tpl .foot-row .reuse {
+  flex: 0 0 100%;                               /* the use words are always the second line, so every card's footer is the same height */
+  margin-left: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 /* a run id is one token: it never breaks in the middle (the table scrolls sideways instead) */
 .tpl-run {

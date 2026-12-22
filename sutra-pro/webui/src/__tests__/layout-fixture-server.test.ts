@@ -109,6 +109,20 @@ describe('GET /api/* from fixtures', () => {
     expect(s.takeLog().unmapped).toEqual([]) // taking the log forgets it
   })
 
+  it('answers a recorded refusal with its status, and does not report it as unmapped', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'layout-refusal-'))
+    writeFileSync(join(dir, 'a.json'), JSON.stringify({ '/api/vault/template?entry=x%401': { __status: 404, body: { detail: 'not_found' } } }))
+    const s = await startFixtureServer({ distDir: dist, fixturesDir: dir })
+    try {
+      const res = await fetch(`${s.url}/api/vault/template?entry=x%401`)
+      expect(res.status).toBe(404)
+      expect(await res.json()).toEqual({ detail: 'not_found' })
+      expect(s.takeLog().unmapped).toEqual([])
+    } finally {
+      await s.close()
+    }
+  })
+
   it('holds /api/events open with a server.hello', async () => {
     const s = await start()
     const ctl = new AbortController()
