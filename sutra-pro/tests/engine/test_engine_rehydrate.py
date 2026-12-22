@@ -417,6 +417,13 @@ def test_a_run_named_website_continues_as_a_folder_and_a_page_run_saved_before_d
     follow.rehydrate(source)
     assert follow.output == "website" and follow.doc is False and follow.folder
     (source / "site").mkdir(exist_ok=True)
+    for page in ("index.html", "v3.html"):      # D785 (F7): a run of the one path is never old, whatever html its site/ holds
+        (source / "site" / page).write_text("<!doctype html><html><body><h1>Brew Lab</h1></body></html>", encoding="utf-8")
+        assert not j2.j2_types.pre_d780(str(source)), page
+        (source / "site" / page).unlink()
+    dv = json.loads((source / "deliverables.json").read_text(encoding="utf-8"))
+    assert dv.pop(j2.j2_types.ONE_PATH) is True, "every run of the one path marks its deliverables.json"
+    (source / "deliverables.json").write_text(json.dumps(dv), encoding="utf-8")      # as a page run saved before D780 wrote it
     for page in ("index.html", "v3.html"):
         (source / "site" / page).write_text("<!doctype html><html><body><h1>Brew Lab</h1></body></html>", encoding="utf-8")
         assert j2.j2_types.pre_d780(str(source))

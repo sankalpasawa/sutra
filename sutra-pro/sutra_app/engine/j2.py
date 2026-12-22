@@ -5913,7 +5913,7 @@ class J2Run:
                 _data_type.cache_clear()      # its definition carries the label just declared
             except ValueError as e:
                 self.post("system", f"{e}, so nothing is built.", warning=True)
-                self.save("deliverables.json", {**r, "after_charter": True})
+                self.save("deliverables.json", {**r, "after_charter": True, j2_types.ONE_PATH: True})
                 self.outcome, self.turn = "Stopped: Adaptation named nothing J2 can build.", None
                 return None
             for k in r["deliverables"]:
@@ -5924,7 +5924,7 @@ class J2Run:
                    if isinstance(d, dict) and d.get("type") == main and str(d.get("why") or "").strip()]
             self.post("adaptation", f"What I build: the {j2_types.info(main)['label']}" + (f", because {why[0]}" if why else "") + ".")
         r["plan"] = {**r["plan"], "documents": list(self.run_documents), "sends": list(self.plan_sends)}
-        self.save("deliverables.json", {**r, "after_charter": True})      # read by the Artifacts tree, rehydrate, j2_types.recorded
+        self.save("deliverables.json", {**r, "after_charter": True, j2_types.ONE_PATH: True})      # read by the Artifacts tree, rehydrate, j2_types.recorded
         self._wire_product(main)
         self.output_chosen = True
         return True

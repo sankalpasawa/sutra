@@ -81,6 +81,23 @@ def test_a_new_runs_state_holds_one_output_definition(runs):
         assert json.loads(open(os.path.join(run.dir, "deliverables.json"), encoding="utf-8").read())["deliverables"] == [NAMES[k][0]]
 
 
+def test_a_new_folder_run_with_an_html_file_in_its_site_folder_is_not_read_as_old(runs, tmp_path):
+    """D785 (F7): the mark of a run of the one path (deliverables.json's ONE_PATH) comes before the file test, so a new run that ever
+    holds index.html or v<n>.html in its site/ folder still continues; without the mark the same folder reads as a page run."""
+    import shutil
+    mod, by = runs
+    run = next(iter(by.values()))
+    copy = tmp_path / os.path.basename(run.dir)
+    shutil.copytree(run.dir, copy)
+    (copy / "site").mkdir(exist_ok=True)
+    (copy / "site" / "index.html").write_text("<!doctype html><p>copied</p>", encoding="utf-8")
+    assert not mod.j2_types.pre_d780(str(copy))
+    dv = json.loads((copy / "deliverables.json").read_text(encoding="utf-8"))
+    dv.pop(mod.j2_types.ONE_PATH)
+    (copy / "deliverables.json").write_text(json.dumps(dv), encoding="utf-8")
+    assert mod.j2_types.pre_d780(str(copy)), "the html test still marks a page run saved before D780"
+
+
 def test_after_done_every_done_when_item_has_an_audit_row_the_files_are_in_the_folder_and_the_report_exists(runs):
     """Property (postcondition): after Done every done-when item has a row in the last audit, the deliverable's files are in its
     folder, and report.md is written."""

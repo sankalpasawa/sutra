@@ -185,17 +185,31 @@ def pre_d780(d):
     """D785: True for a run folder saved before D780 in a shape the one path no longer reads: a page run (its site/ folder holds index.html
     or a page version v<n>.html) or a chain of documents made before D472 (documents.json, or a design_documents record in its summary).
     Such a run opens read-only as its files and its report (j2_artifacts.listing) and is not continued (rehydrate). The saved files are
-    the mark, never a name: a run that declares "website" builds its folder like any other."""
+    the mark, never a name: a run that declares "website" builds its folder like any other. A run whose deliverables.json carries
+    ONE_PATH (every run of the one path writes it) is never read as a page run, whatever an html file in its site/ folder is called;
+    deliverables.json alone is no mark, since page runs wrote it from 0.17.0 on (fixtures/run_0_17_0)."""
     if not d or not os.path.isdir(str(d)):
         return False
     site = os.path.join(str(d), "site")
-    if os.path.isdir(site) and any(LEGACY_SITE.fullmatch(f) for f in os.listdir(site)):
+    if not one_path(d) and os.path.isdir(site) and any(LEGACY_SITE.fullmatch(f) for f in os.listdir(site)):
         return True
     if os.path.isfile(os.path.join(str(d), "documents.json")):
         return True
     try:
         with open(os.path.join(str(d), "summary.json"), encoding="utf-8") as fh:
             return isinstance((json.load(fh) or {}).get("design_documents"), dict)
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+ONE_PATH = "one_path"      # D785: the key every run of the one path writes into deliverables.json (pre_d780 reads it first)
+
+
+def one_path(d):
+    """D785: True when the run folder's deliverables.json was written by the one path (it carries ONE_PATH)."""
+    try:
+        with open(os.path.join(str(d), "deliverables.json"), encoding="utf-8") as fh:
+            return (json.load(fh) or {}).get(ONE_PATH) is True
     except (OSError, ValueError, AttributeError):
         return False
 
