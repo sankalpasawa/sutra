@@ -73,6 +73,7 @@ from . import j2_template_lib
 from . import j2_types
 from . import wf_template, file_shape      # P152 (D628): Sutra's own modules, the workflow template and the check of one file against it
 from . import wf_skills_run      # P195 (D679): Sutra's own module, what a run does with workflow skills (while J2_WORKFLOW_SKILLS is on)
+from . import wf_templates_run      # P290 (D807): Sutra's own module, Adaptation's template choice (while J2_TEMPLATE_CHOICE is on)
 from . import llm
 from . import model_choice      # P89 (D558): Sutra's own module, the table that picks a workflow's model and effort
 from . import hooks as _hooks                    # P3, P8: NullHooks, TurnInfo, CallInfo, TurnOutcome
@@ -13269,6 +13270,7 @@ class J2Run:
             sig = json.loads(self.prop_sig.get(name) or "{}")      # P52 (D468): as proposed, without what it replaces
             self.wf_sig[wf["id"]] = work_sig({**sig, "replaces": None}) if sig else None
         wf_skills_run.assign(self, registered)      # P195 (D679): Adaptation states each new workflow's needs and names its skills
+        wf_templates_run.choose(self, registered)      # P290 (D807): Adaptation names the template each new workflow reuses, extends or creates
         self._recalc_spent()
         self.save("workflows.json", self.workflows)
         if batch:      # P123 (D601): the last row's refusal too
@@ -16516,6 +16518,19 @@ class J2Run:
         self.save("templates.json", {"schema": j2_template_lib.SCHEMA, "library": j2_template_lib.lib_dir(),
                                      "decisions": self.tpl_decisions, **self._run_tpl_record()})
 
+    def _template_target(self, w):
+        """P290 (D807): (artifact, section) the router will be asked for this workflow, worked out as _pick_template does and with no
+        side effect (the tools path when builders work with tools). (None, None) without the template library, for a single-file
+        workflow, or for an output type with no section template."""
+        if not (self.schemas and self.tpl_lib) or self._file_wf(w):
+            return None, None
+        kind, _ = j2_types.template_artifact(self.output, goal=self._general())
+        sec = next((x.get("target") for a in w.get("atoms") or [] for x in a.get("expected_output") or []
+                    if isinstance(x, dict) and x.get("kind") == "heading"), None) if self.doc else None
+        sec = sec or w.get("name")
+        model = j2_artifact_models.model_for(kind, sec) if kind else None
+        return (kind, model.SECTION or sec) if model is not None else (None, None)
+
     def _route_template(self, w, kind, section, tools=False):
         """Once per workflow, after J2.e registered it and before its builder runs: reuse, extend or create a
         specialised template, or fall back to the generic one. Records the decision in templates.json, the use in the
@@ -16533,10 +16548,15 @@ class J2Run:
         if self.run_tpl and auto_reuse_on():      # J2_AUTO_REUSE=1: on a tie the router prefers this run template's own section templates
             ctx["run_template"] = self.run_tpl["id"]
         ctx["similar"] = self.tpl_similar      # one finding per other business for the whole run (sections with few facts take it)
+        ctx["part"] = w.get("fix_of") or w.get("revises") or wid      # P290 (D807): a fix updates the version of the workflow it fixes
+        if w.get("role"):
+            ctx["role"] = w["role"]      # P290 (D807): the card's role, the planner's own
+        choice = wf_templates_run.pick(self, w)      # P290 (D807): Adaptation's pick (None: the router decides as before)
         self.tpl_cur = {"wid": wid}
         first = self._run_tpl_first(w, kind, section)      # J2_RUN_TEMPLATES=1: the run template's section template first
         try:
-            t, rec = j2_template_lib.route(need, ctx, ask=self._template_ask, **({"first": first} if first else {}))
+            t, rec = j2_template_lib.route(need, ctx, ask=self._template_ask, **({"first": first} if first else {}),
+                                           **({"choice": choice} if choice is not None else {}))
         except Exception as e:      # the router never blocks a run: the builder fills the generic template
             gen = j2_template_lib.generic(kind, section)
             t, rec = None, {"workflow": wid, "atom": aid, "artifact": kind, "section": section, "action": "generic",

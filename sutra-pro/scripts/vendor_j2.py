@@ -18295,6 +18295,60 @@ def _settle_use(t, run, workflow, passed):
                     v["used_by"] = meta["used_by"]
     _save_index(idx)
     return hit''', supersedes=('P290',)),
+    Over('P290', 'j2.py', r'''from . import wf_skills_run      # P195 (D679): Sutra's own module, what a run does with workflow skills (while J2_WORKFLOW_SKILLS is on)''', r'''from . import wf_skills_run      # P195 (D679): Sutra's own module, what a run does with workflow skills (while J2_WORKFLOW_SKILLS is on)
+from . import wf_templates_run      # P290 (D807): Sutra's own module, Adaptation's template choice (while J2_TEMPLATE_CHOICE is on)'''),
+    Over('P290', 'j2.py', r'''        wf_skills_run.assign(self, registered)      # P195 (D679): Adaptation states each new workflow's needs and names its skills''', r'''        wf_skills_run.assign(self, registered)      # P195 (D679): Adaptation states each new workflow's needs and names its skills
+        wf_templates_run.choose(self, registered)      # P290 (D807): Adaptation names the template each new workflow reuses, extends or creates''', supersedes=('P195',)),
+    Over('P290', 'j2.py', r'''    def _route_template(self, w, kind, section, tools=False):''', r'''    def _template_target(self, w):
+        """P290 (D807): (artifact, section) the router will be asked for this workflow, worked out as _pick_template does and with no
+        side effect (the tools path when builders work with tools). (None, None) without the template library, for a single-file
+        workflow, or for an output type with no section template."""
+        if not (self.schemas and self.tpl_lib) or self._file_wf(w):
+            return None, None
+        kind, _ = j2_types.template_artifact(self.output, goal=self._general())
+        sec = next((x.get("target") for a in w.get("atoms") or [] for x in a.get("expected_output") or []
+                    if isinstance(x, dict) and x.get("kind") == "heading"), None) if self.doc else None
+        sec = sec or w.get("name")
+        model = j2_artifact_models.model_for(kind, sec) if kind else None
+        return (kind, model.SECTION or sec) if model is not None else (None, None)
+
+    def _route_template(self, w, kind, section, tools=False):'''),
+    Over('P290', 'j2.py', r'''        ctx["similar"] = self.tpl_similar      # one finding per other business for the whole run (sections with few facts take it)
+        self.tpl_cur = {"wid": wid}
+        first = self._run_tpl_first(w, kind, section)      # J2_RUN_TEMPLATES=1: the run template's section template first
+        try:
+            t, rec = j2_template_lib.route(need, ctx, ask=self._template_ask, **({"first": first} if first else {}))''', r'''        ctx["similar"] = self.tpl_similar      # one finding per other business for the whole run (sections with few facts take it)
+        ctx["part"] = w.get("fix_of") or w.get("revises") or wid      # P290 (D807): a fix updates the version of the workflow it fixes
+        if w.get("role"):
+            ctx["role"] = w["role"]      # P290 (D807): the card's role, the planner's own
+        choice = wf_templates_run.pick(self, w)      # P290 (D807): Adaptation's pick (None: the router decides as before)
+        self.tpl_cur = {"wid": wid}
+        first = self._run_tpl_first(w, kind, section)      # J2_RUN_TEMPLATES=1: the run template's section template first
+        try:
+            t, rec = j2_template_lib.route(need, ctx, ask=self._template_ask, **({"first": first} if first else {}),
+                                           **({"choice": choice} if choice is not None else {}))'''),
+    Over('P290', 'j2_template_lib.py', r'''    base["chosen_by"] = "adaptation"
+    base["pick"] = {"action": act or None, "template": ref or None, "reason": reason, "add": add or None}''', r'''    by = "code" if choice.get("by") == "code" else "adaptation"      # code: the library had no card for it, so nothing was asked
+    base["chosen_by"] = by
+    base["pick"] = {"action": act or None, "template": ref or None, "reason": reason, "add": add or None}''', supersedes=('P290',)),
+    Over('P290', 'j2_template_lib.py', r'''        return {"action": "create", "template": None, "reason": reason or "no template of the library fits", "add": None, "score": 0.0}''', r'''        return {"action": "create", "template": None, "reason": reason or "no template of the library fits", "add": None, "score": 0.0,
+                "by": by}''', supersedes=('P290',)),
+    Over('P290', 'j2_template_lib.py', r'''    return {"action": act, "template": ref, "reason": reason, "add": add or None, "score": c["score"]}''', r'''    return {"action": act, "template": ref, "reason": reason, "add": add or None, "score": c["score"], "by": by}''', supersedes=('P290',)),
+    Over('P290', 'j2_template_lib.py', r'''                    f"Adaptation chose {pick['template']}: {pick['reason']}", rule="p")''', r'''                    f"{pick['by'].capitalize()} chose {pick['template']}: {pick['reason']}", rule="p")''', supersedes=('P290',)),
+    Over('P290', 'j2_template_lib.py', r'''                    note = f"Adaptation chose to {pick['action']}" + (f" {pick['template']}" if pick["template"] else "") \
+                        + f": {pick['reason']}; " + note''', r'''                    note = f"{pick['by'].capitalize()} chose to {pick['action']}" + (f" {pick['template']}" if pick["template"] else "") \
+                        + f": {pick['reason']}; " + note''', supersedes=('P290',)),
+    Over('P290', 'j2_template_lib.py', r'''    if not hit:
+        return 0
+    _write(os.path.join(d, "meta.json"), meta)''', r'''    if not hit:
+        return 0
+    seen, kept = [], []      # collect adds the run's copy of a use again (no "passed" on it): marked now, it is the same use
+    for u in meta["used_by"]:
+        if u not in seen:
+            seen.append(u)
+            kept.append(u)
+    meta["used_by"] = kept
+    _write(os.path.join(d, "meta.json"), meta)''', supersedes=('P290',)),
 )
 # END P290_EDITS
 

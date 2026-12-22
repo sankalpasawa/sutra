@@ -1677,7 +1677,8 @@ def _chosen(choice, cands, need, base):
     reason = " ".join(str(choice.get("reason") or "").split())[:400]
     add = " ".join(str(choice.get("add") or "").split())[:400]
     rejected = [r for r in choice.get("rejected") or [] if isinstance(r, dict)]
-    base["chosen_by"] = "adaptation"
+    by = "code" if choice.get("by") == "code" else "adaptation"      # code: the library had no card for it, so nothing was asked
+    base["chosen_by"] = by
     base["pick"] = {"action": act or None, "template": ref or None, "reason": reason, "add": add or None}
 
     def create(why=None):
@@ -1685,7 +1686,8 @@ def _chosen(choice, cands, need, base):
             rejected.append({"action": act or None, "template": ref or None, "why": why})
         if rejected:
             base["pick_rejected"] = rejected
-        return {"action": "create", "template": None, "reason": reason or "no template of the library fits", "add": None, "score": 0.0}
+        return {"action": "create", "template": None, "reason": reason or "no template of the library fits", "add": None, "score": 0.0,
+                "by": by}
 
     if act not in ("reuse", "extend", "create"):
         return create(f"the action {act or 'none'!s} is not reuse, extend or create")
@@ -1708,7 +1710,7 @@ def _chosen(choice, cands, need, base):
         return create(f"{ref} requires {and_words(misfit)}, which this section does not hold")
     if rejected:
         base["pick_rejected"] = rejected
-    return {"action": act, "template": ref, "reason": reason, "add": add or None, "score": c["score"]}
+    return {"action": act, "template": ref, "reason": reason, "add": add or None, "score": c["score"], "by": by}
 
 
 def one_template(data, need, gen):
@@ -1763,6 +1765,12 @@ def _settle_use(t, run, workflow, passed):
             u["passed"], hit = bool(passed), hit + 1
     if not hit:
         return 0
+    seen, kept = [], []      # collect adds the run's copy of a use again (no "passed" on it): marked now, it is the same use
+    for u in meta["used_by"]:
+        if u not in seen:
+            seen.append(u)
+            kept.append(u)
+    meta["used_by"] = kept
     _write(os.path.join(d, "meta.json"), meta)
     idx = index()
     for e in idx["templates"]:
@@ -1905,7 +1913,7 @@ def route(need, ctx, ask=None, first=None, closest=None, choice=None):
     pick = _chosen(choice, cands, need, base) if choice is not None else None      # P290 (D807): Adaptation chose; code guarded it
     if pick is not None and pick["action"] == "reuse":
         return done(get(pick["template"], need["artifact"], need["section"]), "reused", pick["score"],
-                    f"Adaptation chose {pick['template']}: {pick['reason']}", rule="p")
+                    f"{pick['by'].capitalize()} chose {pick['template']}: {pick['reason']}", rule="p")
     # b) a candidate that covers everything; P272 (D784): only a need with at least coverage_min_facts facts has a coverage that counts
     full = routing("reuse_without_asking")["coverage"]
     few = too_few_facts(need)
@@ -2002,7 +2010,7 @@ def route(need, ctx, ask=None, first=None, closest=None, choice=None):
                 if action == "create":
                     note = why_new + note
                 if pick is not None:      # P290 (D807): Adaptation's words first, then what the generator did
-                    note = f"Adaptation chose to {pick['action']}" + (f" {pick['template']}" if pick["template"] else "") \
+                    note = f"{pick['by'].capitalize()} chose to {pick['action']}" + (f" {pick['template']}" if pick["template"] else "") \
                         + f": {pick['reason']}; " + note
                 if str(reply.get("use_when") or "").strip():
                     extra["use_when"] = " ".join(str(reply["use_when"]).split())[:300]

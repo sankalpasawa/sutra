@@ -446,6 +446,7 @@ ROUTES: Final[tuple[Route, ...]] = (
     _r("graph.json", r"graph\.json", "run_file.object", _p_run_object),           # P149 (D626): the workflow graph and its waves
     _r("workflow_templates/<wid>.json", r"workflow_templates/[A-Za-z0-9_-]+\.json", "run_file.object", _p_run_object),   # P152 (D628): a workflow's template
     _r("workflow_skills/<wid>.json", r"workflow_skills/[A-Za-z0-9_-]+\.json", "run_file.object", _p_run_object),   # P195 (D679): the skills a workflow's builder was given
+    _r("template_choice/<wid>.json", r"template_choice/[A-Za-z0-9_-]+\.json", "run_file.object", _p_run_object),   # P290 (D807): Adaptation's template pick for a workflow
     *(_r(file, re.escape(file), family, _p_one(family)) for file, family in wire.WIRE_FILES.items()),
     # last, so every exact name above wins: a type's data file is `<type>.json` (the type is a name by shape, read from
     # J2's data, never listed here)
