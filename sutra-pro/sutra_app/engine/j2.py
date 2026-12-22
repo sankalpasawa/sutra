@@ -3923,10 +3923,9 @@ def saved_snapshot_dir(d, name, since=0):
             "audits": audits, "versions": versions, "cycle": s.get("cycles") or 0, "calls": s.get("ai_calls") or len(calls),
             "atoms_v1": {v["id"]: v for v in (_read(d, "atoms.json", {}).get("atoms") or j2_schema.run_views(wfs, ended=True)[0])},
             "error": None, "done": True, "turn": None, "cycle_turns": 0, "max_turns": MAX_TURNS, "paused": None,
-            "mock": head.get("mock"), "model": head.get("model"), "fixes": head.get("j2_fixes", 0), "placeholders": [],
+            "mock": head.get("mock"), "model": head.get("model"), "placeholders": [],      # D785: fixes, force_question and has_templates went with their features
             "force_audit_fail": head.get("force_audit_fail"), "test_lessons": bool(head.get("test_lessons")),
-            "force_question": head.get("force_question"), "has_board": os.path.isfile(os.path.join(d, "board.json")),
-            "has_templates": os.path.isfile(os.path.join(d, "templates.json")),
+            "has_board": os.path.isfile(os.path.join(d, "board.json")),
             "report": _read(d, "report.json"), "outcome": s.get("outcome"),
             "decide_for_me": bool((_read(d, "settings.json", {}) or {}).get("decide_for_me")),
             "studio": j2_studio.build({"workflows": wfs, "chat": chat, "status": "saved", "audits": audits, "saved": name, "output": out,
@@ -4226,10 +4225,9 @@ class J2Run:
                 "studio": self.studio_view(),     # the Simple view's parts, people and team stream (j2_studio.py, studio/1)
                 "playbooks": load_playbooks() if self.memory else [], "playbooks_used": self.playbooks_used,
                 "playbook_saved": self.playbook_saved,
-                "mock": llm.MOCK, "model": None if llm.MOCK else llm.MODEL, "fixes": 0,      # D785: the J2_FIXES switch went; the key stays for readers
+                "mock": llm.MOCK, "model": None if llm.MOCK else llm.MODEL,      # D785: fixes, force_question and has_templates went with their features
                 "force_audit_fail": self.force_fail or None, "test_lessons": self.test_lessons,
-                "force_question": None, "has_board": bool(self.board["entries"]),
-                "has_templates": False,      # D785: no run routes a template; the key stays for the page, which hides its Library tab by it
+                "has_board": bool(self.board["entries"]),
                 "placeholders": self._placeholders(), "report": self.report,
                 "sections": [{"id": k, "owner": x["owner"], "workflow": x.get("workflow"),
                               "bytes": len((x["head"] + x["body"]).encode("utf-8"))} for k, x in self.sections.items()],
@@ -4419,9 +4417,8 @@ class J2Run:
         self.__dict__.setdefault("own_writes", set()).add("chat.jsonl")      # P239 (D742)
         with open(os.path.join(self.dir, "chat.jsonl"), "a", encoding="utf-8") as f:
             if m["id"] == 1:   # first line of the file: which mode and model produced this run
-                f.write(json.dumps({"meta": True, "run": self.run_id, "output": self.output, "j2_fixes": 0,      # D785: the J2_FIXES and J2_FORCE_QUESTION switches went; the keys stay for readers
+                f.write(json.dumps({"meta": True, "run": self.run_id, "output": self.output,      # D785: j2_fixes and force_question went with their switches
                                     "force_audit_fail": self.force_fail or None,
-                                    "force_question": None,
                                     "test_lessons": self.test_lessons or None,
                                     "realization": int(self.realization),
                                     "provider": None if llm.MOCK else llm.PROVIDER, "model": None if llm.MOCK else llm.MODEL,
@@ -14288,7 +14285,7 @@ class J2Run:
         except Exception as e:
             self._event("system", "atoms_json", f"atoms.json not written: {e}")
         self.save("summary.json", {
-            "run": self.run_id, "output_type": self.output, "j2_fixes": 0,
+            "run": self.run_id, "output_type": self.output,      # D785: no j2_fixes or force_question (their switches went)
             **({"realization": {"applied": self.real is not None, **(self.real_summary or {})}} if self.realization else {}),
             "provider": None if llm.MOCK else llm.PROVIDER,
             "sections": [{"heading": h, "words": md_words(b)} for lv, h, b in md_sections(self.sites[-1]) if lv == 2]
@@ -14304,7 +14301,7 @@ class J2Run:
             **({"export": {"file": self.out["file"][:-3] + ".docx", "written": not self.export_note,
                            "note": self.export_note}} if self.doc else {}),
             "force_audit_fail": self.force_fail or None, "test_lessons": self.test_lessons,
-            "force_question": None, "has_board": bool(self.board["entries"]),
+            "has_board": bool(self.board["entries"]),
             "model": None if llm.MOCK else llm.MODEL, "mock": llm.MOCK, "brief": self.request,
             "change_requests": [m["text"] for m in self.chat if m["who"] == "user" and m.get("change")],
             "status": status, "outcome": o,

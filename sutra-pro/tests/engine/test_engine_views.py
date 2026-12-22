@@ -353,7 +353,7 @@ def test_the_views_are_the_42_handlers_of_the_design(w):
 # ---- publishing: live_state, read_published, idle_snapshot ------------------------------------------------------------
 def test_live_state_builds_the_snapshot_and_the_live_dict_of_a_run(w):
     snap, live = w.views.live_state(w.site)
-    assert snap == {**w.site.snapshot(0), "saved": None} and len(snap) == 59 and len(w.site.snapshot(0)) == 58      # D785: no page, docset(_files), style
+    assert snap == {**w.site.snapshot(0), "saved": None} and len(snap) == 56 and len(w.site.snapshot(0)) == 55      # D785: no page, docset(_files), style; no fixes, force_question, has_templates (review F6)
     assert set(live) == {"schema", "pid", "at", "output", "doc", "out_label", "stages", "stage_i", "board", "sites"}      # D591: no documents of a chain
     assert live["schema"] == "engine-live/1" and live["pid"] == os.getpid() and live["sites"] == len(w.site.sites) > 0
     assert (live["output"], live["doc"], live["out_label"]) == ("product", False, "Product")      # D780: the deliverable the offline team names
@@ -383,7 +383,7 @@ def test_read_published_reads_both_files_and_the_pid(w, tmp_path):
 def test_idle_snapshot_has_the_keys_of_a_fresh_j2_snapshot(w):
     fresh = w.j2.J2Run().snapshot(0)
     idle = w.views.idle_snapshot(w.views.EngineSettings(), w.memory, "j2-idle")
-    assert set(idle) == set(fresh) and len(idle) == 58
+    assert set(idle) == set(fresh) and len(idle) == 55      # D785 (review F6): no fixes, force_question, has_templates
     assert idle["chat"] == [] and idle["status"] == "idle" and idle["output"] is None, "no default type (D165)"
 
 
@@ -396,7 +396,7 @@ def test_idle_snapshot_overlays_the_departments_settings(w, tmp_path, monkeypatc
     monkeypatch.delenv("SUTRA_OFFLINE", raising=False)                # an offline machine (SUTRA_OFFLINE=1) means mock mode: the test asserts mock is off
     settings = w.views.EngineSettings(output="project", budget=50, memory=True)
     snap = w.views.idle_snapshot(settings, memory, "j2-idle")
-    assert (snap["output"], snap["output_label"], snap["doc"], snap["fixes"], snap["budget"]) == ("project", "Project work", True, 0, 50)      # D785: fixes is always 0, the switch went
+    assert (snap["output"], snap["output_label"], snap["doc"], snap["budget"]) == ("project", "Project work", True, 50) and "fixes" not in snap      # D785 (review F6): the fixes switch went, and its key
     assert snap["memory"] is True and snap["lessons"] == [{"id": "L1"}, {"id": "L2"}] and snap["playbooks"] == [{"id": "P1"}]
     assert snap["rubric"][0][0] == "PJ-1" and snap["model"] is None and snap["mock"] is False
     assert not hasattr(w.j2, "RATES") and not hasattr(w.j2, "OUTPUT"), "D785: no rate card, so no module globals to put back"

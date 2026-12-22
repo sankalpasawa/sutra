@@ -265,8 +265,7 @@ class Host:
         if not path.exists():
             chosen = self.settings.output if self.settings and self.settings.output != "auto" else None       # no type chosen yet (D165)
             lines.append({"meta": True, "run": self.paths.run_id[3:], "output": chosen,
-                          "j2_fixes": 0, "force_audit_fail": None,
-                          "force_question": None, "test_lessons": None,
+                          "force_audit_fail": None, "test_lessons": None,
                           "realization": int(self.settings.realization) if self.settings else 1, "provider": None,
                           "model": None, "mock": False})
         lines.append({"id": 1, "t": time.strftime("%H:%M:%S"), "who": "system", "text": f"Could not start: {text}", "step": 0})

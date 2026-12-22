@@ -1385,9 +1385,17 @@
       "type": "integer"
     },
     "j2_fixes": {
-      "minimum": 0,
-      "title": "J2 Fixes",
-      "type": "integer"
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "J2 Fixes"
     },
     "lessons": {
       "$ref": "#/$defs/SummaryMemory"
@@ -1666,7 +1674,6 @@
   "required": [
     "run",
     "output_type",
-    "j2_fixes",
     "sections",
     "has_board",
     "mock",

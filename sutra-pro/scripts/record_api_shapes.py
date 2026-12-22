@@ -107,7 +107,9 @@ _STYLE_GUIDE_ROW = {"workflows[].style_guide"}
 # D785: a run saved before D780 opens as its files and report, so the snapshot's keys that only such a run filled went: the page, the
 # design-document set and the style guide
 _PRE_D780 = {"docset", "docset_files", "page", "style"} | _STYLE_GUIDE
-REMOVED = {"state": _PRE_D780 | _STYLE_GUIDE_ROW, "state_since": _PRE_D780 | _STYLE_GUIDE_ROW,      # keys of J2's answer the engine no longer gives
+# D785 (review F6): the keys of the deleted features (the fixes switch, the forced question, the template router) are not written
+_DEAD_SWITCHES = {"fixes", "force_question", "has_templates"}
+REMOVED = {"state": _PRE_D780 | _STYLE_GUIDE_ROW | _DEAD_SWITCHES, "state_since": _PRE_D780 | _STYLE_GUIDE_ROW | _DEAD_SWITCHES,      # keys of J2's answer the engine no longer gives
            "map": {"constellations.*.inputs[].file", "constellations.*.inputs[].id", "constellations.*.inputs[].label",
                    "constellations.*.inputs[].section", "constellations.*.inputs[].team", "edges[].readers", "edges[].sources",
                    "edges[].sources[].field", "edges[].sources[].file", "edges[].sources[].value", "edges[].sources[].workflow",

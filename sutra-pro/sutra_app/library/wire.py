@@ -1348,7 +1348,7 @@ class RunSummary(Wire):
 
     run: Id
     output_type: Optional[Id]         # None when the run ended before a type was chosen (D430)
-    j2_fixes: Count
+    j2_fixes: Optional[Count] = None      # D785: a run saved before the fixes switch went has it; a new run does not
     realization: Optional[SummaryRealization] = None
     design_documents: Optional[SummaryDocuments] = None
     provider: Optional[Id] = None
@@ -1358,7 +1358,7 @@ class RunSummary(Wire):
     export: Optional[SummaryExport] = None
     force_audit_fail: Free = None
     test_lessons: Free = False
-    force_question: Optional[Id] = None
+    force_question: Optional[Id] = None      # D785: only a run saved before its switch went has it
     has_board: bool
     model: Optional[Id] = None
     mock: bool

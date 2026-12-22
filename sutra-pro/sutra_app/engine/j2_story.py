@@ -106,6 +106,5 @@ def build(d, live=None):
                "receipts": sum(1 for r in receipts if r.get("trigger")), "duplicate_edges": _duplicate_edges(atoms)}
     return {"schema": SCHEMA, "run": os.path.basename(d), "has_board": bool(board.get("entries")),
             "entries": entries, "numbers": numbers, "facts": _facts(d, rows, summary, board),
-            "flags": {"mock": head.get("mock"), "provider": head.get("provider"), "model": head.get("model"),
-                      "force_question": head.get("force_question")},
+            "flags": {"mock": head.get("mock"), "provider": head.get("provider"), "model": head.get("model")},      # D785: no force_question
             "steps": list(STEPS), "not_recorded": nr}

@@ -79,6 +79,11 @@ def test_a_new_runs_state_holds_one_output_definition(runs):
         assert run.folder and not run.doc
         assert not mod.j2_types.pre_d780(run.dir), "a new run is never read as an old one"
         assert json.loads(open(os.path.join(run.dir, "deliverables.json"), encoding="utf-8").read())["deliverables"] == [NAMES[k][0]]
+        summary = json.loads(open(os.path.join(run.dir, "summary.json"), encoding="utf-8").read())
+        head = json.loads(open(os.path.join(run.dir, "chat.jsonl"), encoding="utf-8").readline())
+        snap = run.snapshot(0)
+        dead = ("fixes", "j2_fixes", "force_question", "has_templates")      # D785 (F6): the keys of deleted features are not written
+        assert not [x for x in dead if x in summary or x in head or x in snap], (k, [x for x in dead if x in summary or x in head or x in snap])
 
 
 def test_a_new_folder_run_with_an_html_file_in_its_site_folder_is_not_read_as_old(runs, tmp_path):

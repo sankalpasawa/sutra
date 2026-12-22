@@ -167,7 +167,7 @@ def _rows(path: str) -> List[dict]:
 
 
 def idle_snapshot(settings: EngineSettings, memory: MemoryPaths, run_id: str) -> dict:
-    """What `/api/state` answers while the department has no run (the 56 keys of `J2Run.snapshot`; `state` adds `saved`): the
+    """What `/api/state` answers while the department has no run (the 55 keys of `J2Run.snapshot`; `state` adds `saved`): the
     snapshot of a throw-away `J2Run` (its folder does not exist and is never made), with the department's settings laid over it. The
     throw-away is built under a lock (D785: it no longer sets the rate card's module globals, `RATES` and `OUTPUT`, which went)."""
     missing = os.path.join(tempfile.gettempdir(), f"sutra-idle-{os.getpid()}", str(run_id))
@@ -176,7 +176,7 @@ def idle_snapshot(settings: EngineSettings, memory: MemoryPaths, run_id: str) ->
     mock = llm.env_mock()
     out = j2.output_type(settings.output)
     memory_on = bool(settings.memory)
-    snap.update({"fixes": 0, "mock": mock, "model": None, "budget": settings.budget, "memory": memory_on,
+    snap.update({"mock": mock, "model": None, "budget": settings.budget, "memory": memory_on,
                  "decide_for_me": bool(settings.decide_for_me),
                  "lessons": _rows(memory.lessons) if memory_on else [], "playbooks": _rows(memory.playbooks) if memory_on else [],
                  **j2.output_info(out, missing, [])})
