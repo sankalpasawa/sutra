@@ -16,6 +16,7 @@ BAD = '{"factors": ["a "quoted" word"], "workflows": []}'
     (r'{"pattern": "^\d+\s$", "ok": "a\nb"}', {"pattern": r"^\d+\s$", "ok": "a\nb"}),
     (r'{"path": "D:\Work\\x", "u": "\u00e9 \user"}', {"path": r"D:\Work\x", "u": "\u00e9 \\user"}),
     ('{"text": "line one\nline\ttwo"}', {"text": "line one\nline\ttwo"}),
+    ('{"signals": ["facts_given":"yes", "open:no", "known" : "no"], "a": "b"}', {"signals": ["facts_given:yes", "open:no", "known:no"], "a": "b"}),
     ('```json\n{"body": "a {b}\n```\nc", "n": 1}\n```', {"body": "a {b}\n```\nc", "n": 1}),
 ])
 def test_the_slips_of_a_long_reply_are_read(text, want):
@@ -83,3 +84,9 @@ def test_the_run_keeps_the_replies_and_stops(j2ft, inbox_run, monkeypatch):
     n = len(run.chat)
     run._plan_progress("  adaptation: 95s (reply was not JSON)")
     assert len(run.chat) == n
+
+
+def test_a_pair_is_joined_only_inside_a_list():
+    for text in ('{"a": "b": "c"}', '{"a": ["k": 1]}', '{"a": ["k": {"b": 1}]}'):
+        with pytest.raises(ValueError):
+            extract_json(text)
