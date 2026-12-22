@@ -537,6 +537,25 @@
       "title": "Section",
       "type": "string"
     },
+    "shape_fit": {
+      "anyOf": [
+        {
+          "items": {
+            "additionalProperties": {
+              "$ref": "#/$defs/JsonValue"
+            },
+            "type": "object"
+          },
+          "maxItems": 25,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Shape Fit"
+    },
     "t": {
       "anyOf": [
         {

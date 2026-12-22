@@ -237,3 +237,37 @@ def test_settle_use_marks_only_that_runs_workflows_use_as_passed_or_failed():
     assert [(u["run"], u.get("passed")) for u in uses] == [("test-run-1", None), ("test-run-3", False)]
     row = next(e for e in L.index()["templates"] if e["name"] == "Test Leaf menu")["versions"][0]
     assert row["used_by"] == uses, "the index row says the same"
+
+
+VISIT = ["The visit part has a WhatsApp order button with the test number",
+         "The visit part shows the test opening hours 0800 to 2200",
+         "The visit part names the test street"]
+
+
+def test_a_pick_goes_through_when_its_required_fields_are_named_by_the_sections_facts_and_the_decision_says_which_words():
+    """Shape guard, option 1: the visit section lists no field, but its facts say WhatsApp, so a template that requires
+    whatsapp_url and whatsapp_label fits; the decision records the word that let each field through."""
+    _made("Test Leaf visit", ["whatsapp_url", "whatsapp_label"], wid="W-3", facts=VISIT)
+    _, rec = L.route(_sec_need(["The visit section has a WhatsApp order link", "It shows the test hours"], wid="W-13"),
+                     _sec_ctx(wid="W-13"), ask=_maker("never", []),
+                     choice={"action": "reuse", "template": "Test Leaf visit@1", "reason": "the same visit part"})
+    assert rec["action"] == "reused" and rec["needed_fields"] == []
+    assert rec["shape_fit"] == [{"field": "whatsapp_label", "by": "fact word", "words": ["whatsapp"]},
+                                {"field": "whatsapp_url", "by": "fact word", "words": ["whatsapp"]}]
+
+
+def test_a_field_the_need_asks_for_fits_as_a_need_field():
+    _made("Test Leaf menu", ["items"])
+    need = _sec_need(MENU + ["The menu has a test footnote"])      # its facts give the field items, and it is not the same need
+    assert need["fields"] == ["items"]
+    _, rec = L.route(need, _sec_ctx(), ask=_maker("never", []),
+                     choice={"action": "reuse", "template": "Test Leaf menu@1", "reason": "the same menu"})
+    assert (rec["rule"], rec["shape_fit"]) == ("p", [{"field": "items", "by": "need field"}])
+
+
+def test_a_plain_word_of_a_field_name_never_lets_it_through():
+    """'name' is in every menu's facts ("each with its name"); cafe_name still needs the word cafe."""
+    _made("Test Leaf header", ["cafe_name"], wid="W-1", facts=["The header shows the test cafe name in large type"])
+    _, rec = L.route(_sec_need(MENU_REWORDED), _sec_ctx(), ask=_maker("Test Leaf menu", ["items"]),
+                     choice={"action": "reuse", "template": "Test Leaf header@1", "reason": "it has a name"})
+    assert rec["action"] == "created" and rec["pick_rejected"][0]["why"].endswith("requires cafe_name, which this section does not hold")

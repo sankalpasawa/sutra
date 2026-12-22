@@ -1650,14 +1650,27 @@ def own_parts(t, gen):
     return {f"field:{f.name}" for f in t.fields if f.name not in gf} | {f"rule:{r.get('name')}" for r in t.rules if r.get("name") not in gr}
 
 
-def shape_misfits(t, gen, need):
-    """The fields a template requires that this need gives no ground for: a field required beyond the generic's, that is not a
-    field of the need and whose name has no word in the need's facts, name or purpose. A whole-page template offered for one
-    section requires the other sections' fields, so it does not fit."""
+SHAPE_PLAIN_WORDS = {"url", "id", "name", "list"}      # a word of a field's name that says nothing about what the section is
+
+
+def shape_fit(t, gen, need):
+    """(fits, misfits) for each field a template requires beyond the generic's. A field fits when it is a field of the need
+    ({"field", "by": "need field"}) or a word of its name is a word of the need's facts ({"field", "by": "fact word", "words"}); else it
+    is a misfit: this need gives no ground for it. A whole-page template offered for one section requires the other sections' fields,
+    so it does not fit. The plain words of a name (SHAPE_PLAIN_WORDS) never make a field fit."""
     gf = {f.name for f in (gen.fields if gen else [])}
     said = _tokens(" ".join(list(need.get("facts") or []) + [str(need.get("_about") or "")]))
-    return sorted(f.name for f in t.fields if f.required and f.name not in gf and f.name not in set(need.get("fields") or [])
-                  and not (_tokens(f.name.replace("_", " ")) - {"url", "id", "name", "list"}) & said)
+    asked = set(need.get("fields") or [])
+    fits, misfits = [], []
+    for f in sorted((f for f in t.fields if f.required and f.name not in gf), key=lambda f: f.name):
+        words = sorted((_tokens(f.name.replace("_", " ")) - SHAPE_PLAIN_WORDS) & said)
+        if f.name in asked:
+            fits.append({"field": f.name, "by": "need field"})
+        elif words:
+            fits.append({"field": f.name, "by": "fact word", "words": words})
+        else:
+            misfits.append(f.name)
+    return fits, misfits
 
 
 def template_business(e, v=None):
@@ -1705,9 +1718,11 @@ def _chosen(choice, cands, need, base):
     site = str(need.get("site") or "")
     if theirs and site and site != NOT_RECORDED and not same_site(theirs, site):
         return create(f"{ref} was made for {theirs}, not {site}")
-    misfit = shape_misfits(t, generic(need["artifact"], need["section"]), need)
+    fits, misfit = shape_fit(t, generic(need["artifact"], need["section"]), need)
     if misfit:
         return create(f"{ref} requires {and_words(misfit)}, which this section does not hold")
+    if fits:
+        base["shape_fit"] = fits      # which of its required fields fit, and how (a need field, or the fact words that let it through)
     if rejected:
         base["pick_rejected"] = rejected
     return {"action": act, "template": ref, "reason": reason, "add": add or None, "score": c["score"], "by": by}

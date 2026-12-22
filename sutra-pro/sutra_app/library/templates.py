@@ -719,6 +719,7 @@ class TemplateDecision(Value):
     chosen_by: Optional[Literal["adaptation", "code"]] = None                             # who chose: code only when the library had no card
     pick: Optional[JsonObject] = None                                                     # {action, template, reason, add}: the pick as given
     pick_rejected: Optional[Annotated[list[JsonObject], Field(max_length=10)]] = None     # [{action, template, why}]: refused picks
+    shape_fit: Optional[Annotated[list[JsonObject], Field(max_length=25)]] = None         # [{field, by, words}]: how each required field fit
     same_template: Optional[JsonObject] = None                                            # {template, match}: a created spec that was that template
     use_when: Optional[Text1000] = None                                                    # the generator's line: when to use the template
 
