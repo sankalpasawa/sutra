@@ -309,12 +309,29 @@ WANTS_FMT = ('"documents": [{"file": str (a .md file name, e.g. "requirements.md
              'when it runs is not a send of this run, and a sentence that forbids sending is not one; [] when none), ')
 
 
-def mock_item_check(out, n=None):
+def mock_python(f, goal):
+    """Mock only (D785): what the scripted builder writes into a .py file: a test_<m>.py imports the module <m> beside it and checks it;
+    any other is a script that runs (its run() is what the test calls)."""
+    base = os.path.basename(str(f))[:-3]
+    if base.startswith("test_") and base[5:]:
+        return ("import os\nimport sys\n\nsys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))\n"
+                f"import {base[5:]}  # noqa: E402\n\n\ndef test_run():\n    assert {base[5:]}.run([\"a\", \"b\"]) == [\"a\", \"b\"]\n\n\n"
+                "if __name__ == \"__main__\":\n    test_run()\n    print(\"1 test passed\")\n")
+    items = "".join(f"# - {str(c)[:200]}\n" for c in (goal or {}).get("done_when") or [])
+    return (f"# {' '.join(j2_types.title_of(goal, base).split())}\n{items}import sys\n\n\ndef run(args):\n    return list(args)\n\n\n"
+            "if __name__ == \"__main__\":\n    print(run(sys.argv[1:]))\n")
+
+
+def mock_item_check(out, n=None, goal=None):
     """P30 (D433), mock only: a check the mock build passes, from the form's fields (never a type name). D780: on the one path, the file the
-    scripted plan writes for item n (item-<n>.md), or main.py for a folder charter that lists its files."""
+    scripted plan writes for item n (mock_item_file: item-<n>.md, or a file the charter lists), or main.py with no item; D785: the charter's
+    test file is checked by running it (test-passed)."""
     if out.get("sections"):      # D785: only a host output brings sections (self.doc); a folder never has them
         return {"type": "heading-present", "target": out["sections"][0]}
-    return {"type": "file-exists", "target": f"item-{n}.md" if n is not None else "main.py", "expect": True}
+    f = mock_item_file(goal, n) if n is not None else "main.py"
+    if goal and f == str(goal.get("test") or ""):
+        return {"type": "test-passed", "target": f, "expect": True}
+    return {"type": "file-exists", "target": f, "expect": True}
 
 
 STAGE_SKILLS = {s["id"]: s["skill"] for s in j2_realization.load_stages() if s.get("skill")}      # stage -> persona file
@@ -2798,7 +2815,8 @@ def mock_atom(w):
             "how": {"kind": "AI", "agent": "Builder", "steps": "Write " + ", ".join(own)},
             "expected_output": [{"text": f"The file {f}", "kind": "file", "target": f} for f in own],
             "verification": [{"text": f"{f} exists after the build.", "type": "file-exists", "target": f, "expect": True}
-                             for f in own]}
+                             for f in own] + [{"text": f"{f} passes when code runs it.", "type": "test-passed", "target": f, "expect": True}
+                                              for f in own if re.fullmatch(r"(?:.*/)?test_\w+\.py", f)]}      # D785: the mock's test is run
 
 
 def with_atoms(wfs, atom=None):
@@ -3180,17 +3198,42 @@ MOCK_ITEMS = (("menu", "The menu with prices is shown"), ("hour", "Opening hours
               ("calculat", "A price calculator shows the total for the chosen items"))      # mock only: each when the brief's own words name it
 
 
-def mock_charter(text):
+MOCK_EXTRA = ("Write a summary", "summary.md", "summary")      # mock only (D785): the extra workflow of the scripted dispute (name, file, word)
+MOCK_CODE = re.compile(r"\b(?:script|program)\b", re.I)      # mock only: a brief that asks for code ...
+MOCK_TEST = re.compile(r"\btests?\b", re.I)                    # ... with a test: the scripted builder writes both (D785)
+MOCK_SCRIPT_FILES = ("main.py", "test_main.py")      # mock only: the script and its test, the charter's files and test
+
+
+def mock_clauses(sentence):
+    """Mock only: a one-sentence brief's parts, split where it lists them (after a colon or a semicolon, before ", and" or ", with")."""
+    parts = re.split(r"\s*[:;]\s*|,\s+(?=(?:and|with)\b)", sentence.strip().rstrip(".!?"))
+    parts = [re.sub(r"^(?:and|with)\s+", "", p).strip() for p in parts]
+    return [p[:1].upper() + p[1:ITEM_MAX] for p in parts if p]
+
+
+def mock_charter(text, answers=()):
     """Mock only: the scripted Identity's charter, from the brief's words: its title (the name after "for" or "called"), its first
-    sentence as the statement, an item for each thing MOCK_ITEMS finds named, else one per further sentence of the brief, an item
-    for phones only when the brief names one, and general items up to the open charter's minimum."""
-    t = text.lower()
-    m = re.search(r"\b(?:for|called)\s+([A-Z][\w']*(?:\s+[A-Z][\w']*)*)", text)
+    sentence as the statement, an item for each thing MOCK_ITEMS finds named, else one per further sentence of the brief (or per part
+    of a one-sentence brief), an item for phones only when the brief names one, and general items up to the open charter's minimum.
+    D785: done_when comes from the brief only; the Requester's answers fill facts (a name the brief lacks), never items. A brief that
+    asks for a script or program with a test gets the script and its test as the charter's files and test (MOCK_SCRIPT_FILES)."""
+    t, said = text.lower(), " ".join([text] + [str(a) for a in answers])
+    m = re.search(r"\b(?:for|called)\s+([A-Z][\w']*(?:\s+[A-Z][\w']*)*)", text) or \
+        re.search(r"\b(?:for|called)\s+([A-Z][\w']*(?:\s+[A-Z][\w']*)*)", said)
     name = m.group(1) if m else "The deliverable"
     sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", text.strip()) if s.strip()]
+    code = bool(MOCK_CODE.search(text) and MOCK_TEST.search(text))
     items = [d for k, d in MOCK_ITEMS if k in t]
-    if len(items) < 2:      # the brief names none of them: what it asks, sentence by sentence
-        items += [s.rstrip(".!?")[:ITEM_MAX] for s in sentences[1:4]]
+    if len(items) < 2:      # the brief names none of them: what it asks, sentence by sentence, or part by part
+        more = [s.rstrip(".!?")[:ITEM_MAX] for s in sentences[1:4]]
+        if not more and sentences:
+            parts = mock_clauses(sentences[0])
+            more = [p for p in parts if not (code and MOCK_TEST.search(p))] if len(parts) > 1 else []
+        items += more
+    if code:      # the script's own item, then the test's (charter.txt: one for the test when there is one)
+        main, test = MOCK_SCRIPT_FILES
+        items = [f"{main}: " + (items[0] if items else (sentences[0] if sentences else text).rstrip(".!?")[:ITEM_MAX])] + items[1:]
+        items.append(f"{test} tests {main} and passes")
     if re.search(r"\bphones?\b|\bmobile\b", t):
         items.append("Layout works on a phone")
     for x in (f"{name} does what the brief asks", f"{name} states only facts from the brief",
@@ -3200,7 +3243,21 @@ def mock_charter(text):
     return {"statement": (sentences[0] if sentences else text)[:300], "title": name, "audience": "The people the brief is for",
             "standards": ["Clear and complete", "Nothing invented"], "rules": ["No real personal data"],
             "done_when": items, "core": [bool(MOCK_CORE.search(d)) for d in items], "to_be_confirmed": [],
-            "dropped_from_brief": [], "facts": [name] if name in text else []}
+            "dropped_from_brief": [], "facts": [name] if name in said else [],
+            **({"files": list(MOCK_SCRIPT_FILES), "test": MOCK_SCRIPT_FILES[1]} if code else {})}
+
+
+def mock_item_file(goal, n):
+    """Mock only (D785): the file the scripted builder writes for done-when item n. A charter that lists files gives its test to the
+    item that names the test and its first other file to the first item that does not; any other item writes item-<n>.md."""
+    items, test = (goal or {}).get("done_when") or [], str((goal or {}).get("test") or "")
+    files = [f for f in charter_list(goal, "files") if f != test]
+    if files and n is not None and 1 <= n <= len(items):
+        if test and test in str(items[n - 1]):
+            return test
+        if n == next((i for i, d in enumerate(items, 1) if not (test and test in str(d))), None):
+            return files[0]
+    return f"item-{n}.md"
 
 
 def doc_atom_for(secs, ids_in):
@@ -5982,7 +6039,7 @@ class J2Run:
 
             def mock(miss=miss):
                 return json.dumps({"say": "Checks for each item.",
-                                   "item_checks": [{"item": self._no(c), **mock_item_check(self.out, self._no(c))} for c in miss]})
+                                   "item_checks": [{"item": self._no(c), **mock_item_check(self.out, self._no(c), self.goal)} for c in miss]})
             r = self.call("adaptation", fmt, task, mock)
             by_no = {self._no(c): c for c in miss}
             for x in r.get("item_checks") if isinstance(r.get("item_checks"), list) else []:
@@ -7396,7 +7453,7 @@ class J2Run:
             return json.dumps({"to_requester": "Thanks, I have everything I need. I'm starting the build now.",
                                "to_agents": "@Adaptation Charter recorded from the brief"
                                       + (" and the Requester's answers." if self.intake else "; it had enough to work."),
-                               "enough": True, "next": "Adaptation", "goal": mock_charter(text)})
+                               "enough": True, "next": "Adaptation", "goal": mock_charter(self.request, [x["answer"] for x in self.intake])})
         said = " ".join([self.request] + [x["answer"] for x in self.intake])
         mock_reply = mock
         open_ = self._open_charter()      # P148 (D625): no type yet, or Adaptation chose it: Identity writes WHAT only
@@ -7511,7 +7568,7 @@ class J2Run:
             if kept:
                 goal["item_checks"] = kept
         else:
-            mocked = [mock_item_check(self.out, n) for n in range(1, len(crit) + 1)] if llm.MOCK and not checks else []      # mock only: any mock reply
+            mocked = [mock_item_check(self.out, n, goal) for n in range(1, len(crit) + 1)] if llm.MOCK and not checks else []      # mock only: any mock reply
             goal["item_checks"] = {**kept, **self._item_checks_from(checks or mocked, crit)}
         # Identity's exact facts and date-rule items, stored by item text (item numbers are charter positions here)
         at = lambda n: crit[as_int(n) - 1] if 1 <= as_int(n) <= len(crit) else None
@@ -7660,32 +7717,17 @@ class J2Run:
                      "or a value trade-off the charter leaves open), set resolved=false and put ONE decision-ready "
                      "question for the Requester in user_question. Don't rewrite either position.")
 
-        def mock():
+        def mock():      # D785: the scripted dispute is neutral: Identity rules a split by the charter's standards
             names = [w["name"] for w in pos.get("priority") or []] if proposal else []
             extra = [w["name"] for w in pos.get("adaptation") or [] if w["name"] not in names] if proposal else []
-            split = {"ruling": "split", "workflows": names + extra}
-            beans = next((d for d in (self.goal or {}).get("done_when", []) if re.search(r"bean|farm", d, re.I)), None)
             if not proposal:
                 return json.dumps({"to_agents": f"Clause: done_when. {NAMES[b]}'s position stands.", "clause": "done_when",
                                    "resolved": True, "ruling": b, "instruction": "Carry on."})
-            if answer:
-                fund = re.search(r"\b1\b|fund|include|add a section", answer, re.I)
-                return json.dumps({"to_agents": "The Requester chose. " + ("The stories section is funded as Adaptation "
-                                   "proposed; Priority's other cuts stand." if fund else "Priority's position stands: "
-                                   "no stories section, the reserve stays."), "clause": "Requester's decision",
-                                   "resolved": True, "instruction": "Register and build.",
-                                   **(split if fund else {"ruling": "priority"})})
-            if beans:
-                return json.dumps({"to_agents": f"Clause: done_when \"{beans}\". The stories cover that item, so they're in; "
-                                          "Priority's cut to the animations stands.", "clause": f"done_when: {beans}",
-                                   "facts": ["The charter names the beans and farms content"], "resolved": True,
-                                   "instruction": "Register the split.", **split})
-            return json.dumps({"to_agents": "", "to_requester": "@Requester One choice is up to you. Stories add more than the "
-                                      "brief's facts, but they take longer to build.", "clause": "done_when; standards",
-                               "resolved": False, "ruling": None, "instruction": "", "user_question": {
-                                   "question": "Do you want the stories added?",
-                                   "options": ["Add the stories (takes a bit longer)",
-                                               "Keep it simple, no stories"], "plan_option": 2}})
+            std = ((self.goal or {}).get("standards") or ["Clear and complete"])[0]
+            return json.dumps({"to_agents": f"Clause: standards \"{std}\". The {MOCK_EXTRA[2]} serves that standard for the people "
+                                      "the work is for, so it's in; Priority's other cuts stand.", "clause": f"standards: {std}",
+                               "facts": [f"The charter's standards include \"{std}\""], "resolved": True,
+                               "instruction": "Register the split.", "ruling": "split", "workflows": names + extra})
         r = self.call("identity", fmt, task, mock)
         ruling = key(r.get("ruling"))
         c["identity"].append({"say": r.get("to_agents") or r.get("say"), "clause": r.get("clause"), "resolved": bool(r.get("resolved")),
@@ -8865,15 +8907,16 @@ class J2Run:
                 return json.dumps({"say": "@Priority One fix per failing item.", "act": "PROPOSE", "next": "Priority",
                                    "workflows": others})
             if self.cycle == 1 and not self.workflows:      # D780: the one path's scripted plan
-                rows = [(f"item-{self._no(c)}.md", [self._no(c)], "Write stories" if re.search(r"bean|farm", c, re.I)
-                         else f"Write item {self._no(c)}") for c in crit]      # one file per item; a story item is the scripted dispute's
-                if not any(name == "Write stories" for *_, name in rows):      # the scripted dispute's row, as the website's script always had
-                    rows.append(("stories.md", [], "Write stories"))
+                rows = [(mock_item_file(self.goal, self._no(c)), [self._no(c)], f"Write item {self._no(c)}") for c in crit]      # one file per item
+                rows.append((MOCK_EXTRA[1], [], MOCK_EXTRA[0]))      # D785: the extra workflow the scripted dispute is about
                 rows += [(d["file"], [], f"Write {d['file']}") for d in self.run_documents]      # and every document the charter asks for
+                after = {f: name for f, _, name in rows}
+                test, main = str((self.goal or {}).get("test") or ""), mock_item_file(self.goal, 1)
                 return json.dumps({"say": "@Priority Proposal for cycle 1: one workflow per item of the charter.", "act": "PROPOSE",
                                    "next": "Priority", "workflows": [
                                        {"name": name, "kind": "build", "goal_gap": f"{f} is not in the folder",
                                         "covers": cov, "outputs": [f],
+                                        **({"dependencies": [after[main]]} if test and f == test and main in after and main != f else {}),
                                         "estimated_resources": {"money": 10 * max(1, len(cov))}, "completion_check": f"{f} is in the folder"}
                                        for f, cov, name in rows]})
             if not self.audits and self._cheapest_fit()["workflows"]:
@@ -8887,7 +8930,7 @@ class J2Run:
             wfs = []
             for x in self.real_summary["proposal_brief"]:
                 w_ = {"name": x["name"], "goal_gap": x.get("goal") or x["name"], "covers": x["covers"],
-                      "outputs": [f"item-{i}.md" for i in x["covers"]] or [f"{re.sub(r'[^a-z0-9]+', '-', x['name'].lower()).strip('-')}.md"],      # D780: each item's own file
+                      "outputs": [mock_item_file(self.goal, i) for i in x["covers"]] or [f"{re.sub(r'[^a-z0-9]+', '-', x['name'].lower()).strip('-')}.md"],      # D780: each item's own file
                       "completion_check": x.get("done_test") or x["name"],
                       "dependencies": x["after"], "estimated_resources": {"money": 10, "calls": 2, "time_minutes": 5}}
                 if x.get("writes"):      # P56 (D472): a workflow that writes a named document outputs that file
@@ -9901,22 +9944,14 @@ class J2Run:
         c = self._proposal_conflict()
 
         def mock():
-            if dec == "refuse" or self.exchanges in (1, 3) and self.cycle == 1:
-                beans = [self._no(c) for c in (self.goal or {}).get("done_when") or [] if re.search(r"bean|farm", c, re.I)]
-                stories = {"name": "Stories section", "goal_gap": "Stories: what the brief names beyond the bare facts",
-                           "covers": beans,
-                           "estimated_resources": {"money": 20}, "outputs": ["stories section"], "completion_check": "2 stories"}
-                if self.folder:      # D780: the one path's story row writes its item's file
-                    stories = {"name": "Write stories", "kind": "build", "goal_gap": stories["goal_gap"], "covers": beans,
-                               "outputs": [f"item-{beans[0]}.md" if beans else "stories.md"],
-                               "estimated_resources": {"money": 10 * max(1, len(beans))}, "completion_check": "the stories are in the folder"}
-                say = ("@Priority The stories carry what the brief asks for beyond the bare facts. I can shrink them to "
-                       "two (20)." if self.exchanges == 1 else
-                       "@Priority Without them the work says only the bare facts. I can't accept zero.")
-                # P24 (D250): the cut to the animations is Adaptation's to make (Priority sends only a money limit of 10)
-                cut = [{**w, "estimated_resources": {**(w.get("estimated_resources") or {}), "money": 10}} if "anim" in str(w.get("name")).lower()
-                       and as_int((w.get("envelope") or {}).get("money_limit")) == 10 else w for w in offer]
-                return json.dumps({"say": say, "act": "REVISE", "workflows": with_atoms(cut + [stories], self.out.get("mock_atom")),
+            if dec == "refuse" or self.exchanges in (1, 3) and self.cycle == 1:      # D785: the scripted dispute, neutral
+                extra = {"name": MOCK_EXTRA[0], "kind": "build", "goal_gap": f"A {MOCK_EXTRA[2]} of what was made, for a reader who "
+                         "has not read the brief", "covers": [], "outputs": [MOCK_EXTRA[1]], "estimated_resources": {"money": 10},
+                         "completion_check": f"{MOCK_EXTRA[1]} is in the folder"}
+                say = (f"@Priority The {MOCK_EXTRA[2]} lets the people it is for use the work without the brief beside it. It costs "
+                       "10." if self.exchanges == 1 else
+                       f"@Priority Without the {MOCK_EXTRA[2]} the work has no overview. I can't accept zero.")
+                return json.dumps({"say": say, "act": "REVISE", "workflows": with_atoms(list(offer) + [extra], self.out.get("mock_atom")),
                                    "next": "Priority"})
             return json.dumps({"say": "@Priority Accepted.", "act": "ACCEPT", "workflows": [], "next": "Priority"})
         fmt = ('{"say": str, "act": "ACCEPT"|"REVISE"|"PARK", "workflows": ' + self.WF_FMT
@@ -9982,13 +10017,12 @@ class J2Run:
                                  "retry_limit": 1, "stop_loss": "stop if the build fails twice"}}
 
         def mock():
-            if self.cycle == 1 and len(table) >= 4 and any("stories" in w["name"].lower() for w in table):
-                offer = [env({**w, "cost": 10} if "anim" in w["name"].lower() else w)
-                         for w in table if "stories" not in w["name"].lower()]
-                say = ("@Adaptation The core work: granted. The stories serve no done-when item, refused. "
-                       "Animations cut to 10. I'm keeping the rest in reserve for Audit fixes."
+            if self.cycle == 1 and len(table) >= 4 and any(w["name"] == MOCK_EXTRA[0] for w in table):      # D785: the neutral dispute
+                offer = [env(w) for w in table if w["name"] != MOCK_EXTRA[0]]
+                say = (f"@Adaptation The core work: granted. The {MOCK_EXTRA[2]} serves no done-when item, refused. "
+                       "I'm keeping the rest in reserve for Audit fixes."
                        if self.exchanges == 0 else
-                       "@Adaptation Still no on the stories. The charter's items are in; the reserve stays.")
+                       f"@Adaptation Still no on the {MOCK_EXTRA[2]}. The charter's items are in; the reserve stays.")
                 # The first counter deliberately names Identity, to show the route check in mock mode.
                 return json.dumps({"say": say, "decision": "COUNTER", "workflows": offer,
                                    "next": "Identity" if self.exchanges == 0 else "Adaptation"})
@@ -12655,7 +12689,7 @@ class J2Run:
                 title = html.escape(j2_types.title_of(g, self.out["label"]))
                 files[f] = ("<!doctype html><html><head><meta charset=\"utf-8\"><title>" + title + "</title></head><body><h1>" + title + "</h1>"
                             + "".join(f'<section id="i{self._no(c)}"><h2>{html.escape(c)}</h2></section>' for c in crit) + "</body></html>\n") \
-                    if str(f).lower().endswith((".html", ".htm")) else \
+                    if str(f).lower().endswith((".html", ".htm")) else mock_python(f, g) if str(f).endswith(".py") else \
                     f"# {os.path.splitext(os.path.basename(f))[0]}\n\n" + "".join(f"- {c}\n" for c in crit)
         reply = json.dumps({"say": f"@Coordination {w['id']} wrote its files.", "human_output": f"I wrote {w['name']}.",
                             "atom_human_output": "This adds a working part of the result.",

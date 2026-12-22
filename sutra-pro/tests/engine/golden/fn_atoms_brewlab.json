@@ -461,7 +461,6 @@
   },
   {
    "checks": [
-    "reply-valid",
     "turn-posted",
     "order-registered"
    ],
@@ -472,182 +471,6 @@
     "status": "closed"
    },
    "id": "a-1fdfdb1650-04",
-   "ledger": "closed",
-   "node": "web.coordination",
-   "step": "J2.f Coordination schedules, workflow agents build",
-   "transitions": [
-    {
-     "attempt": 0,
-     "outcome": "opened",
-     "status": "open"
-    },
-    {
-     "attempt": 1,
-     "outcome": "closed",
-     "status": "closed"
-    }
-   ],
-   "work_kind": "llm"
-  },
-  {
-   "checks": [
-    "turn-posted",
-    "within-budget"
-   ],
-   "failing_check": null,
-   "final": {
-    "abandon_code": null,
-    "display": "closed",
-    "status": "closed"
-   },
-   "id": "a-cfc75f3f46-06",
-   "ledger": "closed",
-   "node": "web.priority",
-   "step": "J2.f Coordination schedules, workflow agents build",
-   "transitions": [
-    {
-     "attempt": 0,
-     "outcome": "opened",
-     "status": "open"
-    },
-    {
-     "attempt": 1,
-     "outcome": "closed",
-     "status": "closed"
-    }
-   ],
-   "work_kind": "bash"
-  },
-  {
-   "checks": [
-    "reply-valid",
-    "turn-posted",
-    "order-registered"
-   ],
-   "failing_check": null,
-   "final": {
-    "abandon_code": null,
-    "display": "closed",
-    "status": "closed"
-   },
-   "id": "a-1fdfdb1650-05",
-   "ledger": "closed",
-   "node": "web.coordination",
-   "step": "J2.f Coordination schedules, workflow agents build",
-   "transitions": [
-    {
-     "attempt": 0,
-     "outcome": "opened",
-     "status": "open"
-    },
-    {
-     "attempt": 1,
-     "outcome": "closed",
-     "status": "closed"
-    }
-   ],
-   "work_kind": "llm"
-  },
-  {
-   "checks": [
-    "turn-posted",
-    "within-budget"
-   ],
-   "failing_check": null,
-   "final": {
-    "abandon_code": null,
-    "display": "closed",
-    "status": "closed"
-   },
-   "id": "a-cfc75f3f46-07",
-   "ledger": "closed",
-   "node": "web.priority",
-   "step": "J2.f Coordination schedules, workflow agents build",
-   "transitions": [
-    {
-     "attempt": 0,
-     "outcome": "opened",
-     "status": "open"
-    },
-    {
-     "attempt": 1,
-     "outcome": "closed",
-     "status": "closed"
-    }
-   ],
-   "work_kind": "bash"
-  },
-  {
-   "checks": [
-    "reply-valid",
-    "turn-posted",
-    "order-registered"
-   ],
-   "failing_check": null,
-   "final": {
-    "abandon_code": null,
-    "display": "closed",
-    "status": "closed"
-   },
-   "id": "a-1fdfdb1650-06",
-   "ledger": "closed",
-   "node": "web.coordination",
-   "step": "J2.f Coordination schedules, workflow agents build",
-   "transitions": [
-    {
-     "attempt": 0,
-     "outcome": "opened",
-     "status": "open"
-    },
-    {
-     "attempt": 1,
-     "outcome": "closed",
-     "status": "closed"
-    }
-   ],
-   "work_kind": "llm"
-  },
-  {
-   "checks": [
-    "turn-posted",
-    "within-budget"
-   ],
-   "failing_check": null,
-   "final": {
-    "abandon_code": null,
-    "display": "closed",
-    "status": "closed"
-   },
-   "id": "a-cfc75f3f46-08",
-   "ledger": "closed",
-   "node": "web.priority",
-   "step": "J2.f Coordination schedules, workflow agents build",
-   "transitions": [
-    {
-     "attempt": 0,
-     "outcome": "opened",
-     "status": "open"
-    },
-    {
-     "attempt": 1,
-     "outcome": "closed",
-     "status": "closed"
-    }
-   ],
-   "work_kind": "bash"
-  },
-  {
-   "checks": [
-    "turn-posted",
-    "order-registered"
-   ],
-   "failing_check": null,
-   "final": {
-    "abandon_code": null,
-    "display": "closed",
-    "status": "closed"
-   },
-   "id": "a-1fdfdb1650-07",
    "ledger": "closed",
    "node": "web.coordination",
    "step": "J2.f Coordination schedules, workflow agents build",
@@ -727,224 +550,11 @@
     }
    ],
    "work_kind": "llm"
-  },
-  {
-   "checks": [
-    "reply-valid",
-    "turn-posted",
-    "atom-rules",
-    "judge-gate"
-   ],
-   "failing_check": null,
-   "final": {
-    "abandon_code": null,
-    "display": "closed",
-    "status": "closed"
-   },
-   "id": "a-a5c837cee8-04",
-   "ledger": "closed",
-   "node": "web.adaptation",
-   "step": "J2.b Adaptation proposes workflows",
-   "transitions": [
-    {
-     "attempt": 0,
-     "outcome": "opened",
-     "status": "open"
-    },
-    {
-     "attempt": 1,
-     "outcome": "closed",
-     "status": "closed"
-    }
-   ],
-   "work_kind": "llm"
-  },
-  {
-   "checks": [
-    "reply-valid",
-    "turn-posted",
-    "price-kept",
-    "within-budget"
-   ],
-   "failing_check": null,
-   "final": {
-    "abandon_code": null,
-    "display": "closed",
-    "status": "closed"
-   },
-   "id": "a-cfc75f3f46-09",
-   "ledger": "closed",
-   "node": "web.priority",
-   "step": "J2.c Priority prices the proposal",
-   "transitions": [
-    {
-     "attempt": 0,
-     "outcome": "opened",
-     "status": "open"
-    },
-    {
-     "attempt": 1,
-     "outcome": "closed",
-     "status": "closed"
-    }
-   ],
-   "work_kind": "llm"
-  },
-  {
-   "checks": [
-    "reply-valid",
-    "turn-posted",
-    "order-registered"
-   ],
-   "failing_check": null,
-   "final": {
-    "abandon_code": null,
-    "display": "closed",
-    "status": "closed"
-   },
-   "id": "a-1fdfdb1650-08",
-   "ledger": "closed",
-   "node": "web.coordination",
-   "step": "J2.f Coordination schedules, workflow agents build",
-   "transitions": [
-    {
-     "attempt": 0,
-     "outcome": "opened",
-     "status": "open"
-    },
-    {
-     "attempt": 1,
-     "outcome": "closed",
-     "status": "closed"
-    }
-   ],
-   "work_kind": "llm"
-  },
-  {
-   "checks": [
-    "turn-posted",
-    "within-budget"
-   ],
-   "failing_check": null,
-   "final": {
-    "abandon_code": null,
-    "display": "closed",
-    "status": "closed"
-   },
-   "id": "a-cfc75f3f46-10",
-   "ledger": "closed",
-   "node": "web.priority",
-   "step": "J2.f Coordination schedules, workflow agents build",
-   "transitions": [
-    {
-     "attempt": 0,
-     "outcome": "opened",
-     "status": "open"
-    },
-    {
-     "attempt": 1,
-     "outcome": "closed",
-     "status": "closed"
-    }
-   ],
-   "work_kind": "bash"
-  },
-  {
-   "checks": [
-    "turn-posted",
-    "order-registered"
-   ],
-   "failing_check": null,
-   "final": {
-    "abandon_code": null,
-    "display": "closed",
-    "status": "closed"
-   },
-   "id": "a-1fdfdb1650-09",
-   "ledger": "closed",
-   "node": "web.coordination",
-   "step": "J2.f Coordination schedules, workflow agents build",
-   "transitions": [
-    {
-     "attempt": 0,
-     "outcome": "opened",
-     "status": "open"
-    },
-    {
-     "attempt": 1,
-     "outcome": "closed",
-     "status": "closed"
-    }
-   ],
-   "work_kind": "bash"
-  },
-  {
-   "checks": [
-    "reply-valid",
-    "turn-posted",
-    "finding-per-item",
-    "pass-needs-proof",
-    "code-measure-wins"
-   ],
-   "failing_check": null,
-   "final": {
-    "abandon_code": null,
-    "display": "closed",
-    "status": "closed"
-   },
-   "id": "a-fa7470f5d8-02",
-   "ledger": "closed",
-   "node": "web.audit",
-   "step": "J2.g Audit checks result",
-   "transitions": [
-    {
-     "attempt": 0,
-     "outcome": "opened",
-     "status": "open"
-    },
-    {
-     "attempt": 1,
-     "outcome": "closed",
-     "status": "closed"
-    }
-   ],
-   "work_kind": "llm"
-  },
-  {
-   "checks": [
-    "reply-valid",
-    "turn-posted",
-    "workable",
-    "audience-split"
-   ],
-   "failing_check": null,
-   "final": {
-    "abandon_code": null,
-    "display": "closed",
-    "status": "closed"
-   },
-   "id": "a-a810960e61-06",
-   "ledger": "closed",
-   "node": "web.identity",
-   "step": "J2.h Is the deliverable workable?",
-   "transitions": [
-    {
-     "attempt": 0,
-     "outcome": "opened",
-     "status": "open"
-    },
-    {
-     "attempt": 1,
-     "outcome": "closed",
-     "status": "closed"
-    }
-   ],
-   "work_kind": "llm"
   }
  ],
  "per_function": {
   "adaptation": {
-   "atoms": 4,
+   "atoms": 3,
    "steps": [
     "J2.b Adaptation proposes workflows"
    ],
@@ -953,7 +563,7 @@
    ]
   },
   "audit": {
-   "atoms": 2,
+   "atoms": 1,
    "steps": [
     "J2.g Audit checks result"
    ],
@@ -962,7 +572,7 @@
    ]
   },
   "coordination": {
-   "atoms": 9,
+   "atoms": 4,
    "steps": [
     "J2.f Coordination schedules, workflow agents build"
    ],
@@ -972,7 +582,7 @@
    ]
   },
   "identity": {
-   "atoms": 6,
+   "atoms": 5,
    "steps": [
     "J2.a Enough information to work?",
     "J2.d Identity resolves conflict",
@@ -984,7 +594,7 @@
    ]
   },
   "priority": {
-   "atoms": 10,
+   "atoms": 5,
    "steps": [
     "J2.c Priority prices the proposal",
     "J2.f Coordination schedules, workflow agents build"
@@ -996,7 +606,7 @@
   }
  },
  "prompts": {
-  "calls": 32,
+  "calls": 19,
   "digest": [
    [
     "identity",
@@ -1011,152 +621,87 @@
    [
     "adaptation",
     "f12a6923f370daf6",
-    "96281c3e46398986"
+    "7e46f456dad72ff2"
    ],
    [
     "adaptation",
     "c9163775398ccecf",
-    "633bfe24610db519"
+    "9cb22b236f3fc901"
    ],
    [
     "adaptation",
     "b5268366116afc1e",
-    "8809e186f5c2561c"
+    "4b4590ca984708cc"
    ],
    [
     "priority",
     "4ff1afab63d1d701",
-    "c97b847a152e4aa8"
+    "d1bc6362e55c7c44"
    ],
    [
     "adaptation",
     "169fb090e7b1d327",
-    "d646911ee93212af"
+    "441f6c34e8fcad21"
    ],
    [
     "priority",
     "4ff1afab63d1d701",
-    "b34131df968bd15b"
+    "3471a0689536d5e5"
    ],
    [
     "adaptation",
     "169fb090e7b1d327",
-    "9e1251ab48d1857c"
+    "73dcf3df0302cdde"
    ],
    [
     "identity",
     "325c89198e9709bf",
-    "c470fadaf5d4a02a"
+    "2f4464147acfaabe"
    ],
    [
     "adaptation",
     "6e0d642184e803e1",
-    "5617d6206791ac10"
+    "6b3ac3461aae33c4"
    ],
    [
     "coordination",
     "3934936fdf501f01",
-    "1559824201980e8f"
+    "d98d7e8e88c74410"
    ],
    [
     "W-1",
     "1e7c7ab451a5ed64",
-    "f4e6391916d2e668"
+    "d7eeed1ec4367ec1"
    ],
    [
     "coordination",
     "3934936fdf501f01",
-    "9dc7e0ab9a931a2f"
+    "bdbb009742f55ee7"
    ],
    [
     "W-2",
     "8c512d581c462ca5",
-    "5a5624fdd666d9d9"
+    "1de3ef10c383d14e"
    ],
    [
     "coordination",
     "3934936fdf501f01",
-    "f0a07c148e7cbf28"
+    "acf0a0fec933f380"
    ],
    [
     "W-3",
     "5295a62f17cdd74f",
-    "6d2e8fb2df48617f"
-   ],
-   [
-    "coordination",
-    "3934936fdf501f01",
-    "b78d59ae50dd16e3"
-   ],
-   [
-    "W-4",
-    "5424c5a5e1b496ef",
-    "14894ca4289365d1"
-   ],
-   [
-    "coordination",
-    "3934936fdf501f01",
-    "8be0c0286f595061"
-   ],
-   [
-    "W-5",
-    "c44a8492df6c06c4",
-    "793303c47ecbf3cd"
-   ],
-   [
-    "coordination",
-    "3934936fdf501f01",
-    "1b0b4b2e247be926"
-   ],
-   [
-    "W-6",
-    "59153080c883ecca",
-    "52f82560bc7e2d7f"
+    "503cfb6007cb3a29"
    ],
    [
     "audit",
     "5dbbbfaf93a971f0",
-    "c6c190b567961282"
+    "65103d484843c0a2"
    ],
    [
     "identity",
     "c4465400e25181ef",
-    "7be52ee4e3fe7da5"
-   ],
-   [
-    "adaptation",
-    "b5268366116afc1e",
-    "3a3f2150ee08b0f1"
-   ],
-   [
-    "priority",
-    "4ff1afab63d1d701",
-    "2837bcc4ded5ecd0"
-   ],
-   [
-    "adaptation",
-    "6e0d642184e803e1",
-    "731df7696b8f9133"
-   ],
-   [
-    "coordination",
-    "3934936fdf501f01",
-    "1d1a700ad2ff3cb7"
-   ],
-   [
-    "W-7",
-    "4c7023ff91b93086",
-    "954b865a55a21787"
-   ],
-   [
-    "audit",
-    "5dbbbfaf93a971f0",
-    "ebf868e9c80a9bda"
-   ],
-   [
-    "identity",
-    "c4465400e25181ef",
-    "68a911bd51944387"
+    "6168e28945cf8411"
    ]
   ]
  },
@@ -1176,9 +721,9 @@
  "schema": "fn-atoms-golden/1",
  "touches_miss": {},
  "usage": {
-  "on_builder_atoms": 7,
-  "on_function_atoms": 25,
+  "on_builder_atoms": 3,
+  "on_function_atoms": 16,
   "on_other": 1,
-  "rows": 33
+  "rows": 20
  }
 }

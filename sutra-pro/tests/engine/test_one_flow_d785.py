@@ -53,6 +53,50 @@ def test_three_briefs_reach_done_through_the_same_functions_in_the_same_order(ru
     assert shapes["page"][0] == "identity" and shapes["page"][-2:] == ["audit", "identity"], "Identity declares done on Audit's evidence"
 
 
+
+def test_the_script_brief_builds_a_script_and_a_test_that_passes_and_the_others_keep_their_files(runs):
+    """Review F2: the offline team is the wiring's proof, not the prompts'. The script brief ("... with a test") gets a charter that lists
+    main.py and test_main.py with the test named; the scripted builder writes a script that runs and a test that imports it; code's own
+    rerun of the test passed (C2), and so does running it here. The plan and the page keep their item files and write no Python."""
+    import subprocess
+    import sys
+    _, by = runs
+    run = by["script"]
+    folder = os.path.join(run.dir, NAMES["script"][0])
+    assert run.goal.get("files") == ["main.py", "test_main.py"] and run.goal.get("test") == "test_main.py", run.goal
+    assert {"main.py", "test_main.py"} <= set(os.listdir(folder)), os.listdir(folder)
+    c2 = next(c for c in run.audits[-1]["conditions"] if c["id"] == "C2")
+    assert c2["met"] is True and "code reran the test itself" in c2["evidence"] and "exited 0" in c2["evidence"], c2
+    done = subprocess.run([sys.executable, "test_main.py"], cwd=folder, capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0 and "1 test passed" in done.stdout, done.stdout + done.stderr
+    ran = subprocess.run([sys.executable, "main.py", "x"], cwd=folder, capture_output=True, text=True, timeout=60)
+    assert ran.returncode == 0, ran.stderr
+    for k in ("page", "plan"):
+        files = os.listdir(os.path.join(by[k].dir, NAMES[k][0]))
+        assert any(f.startswith("item-") and f.endswith(".md") for f in files) and not any(f.endswith(".py") for f in files), (k, files)
+
+
+def test_the_charter_items_come_from_the_brief_and_the_dispute_is_neutral(runs):
+    """Review F2: the Requester's answers ("Option 2") fill no done-when item; the scripted Adaptation-Priority dispute is about one extra
+    workflow (a summary): Priority's COUNTER refuses it, Adaptation revises twice, Identity rules a split by the charter's standards (the
+    validator keeps Priority's refusal of the summary). No
+    story or animation is left in the offline team's words."""
+    mod, by = runs
+    for k, run in by.items():
+        assert not [d for d in run.goal["done_when"] if "Option" in d], (k, run.goal["done_when"])
+        text = " ".join(m.get("text") or "" for m in run.chat).lower()
+        assert "stories" not in text and "animation" not in text, k
+    plain = [run for run in by.values() if not run.realization]
+    for run in plain:      # realization off: the scripted cycle-1 plan carries the extra workflow, so the dispute runs
+        said = [m for m in run.chat if m["who"] == "priority" and m.get("decision") == "counter"]
+        assert said and "summary serves no done-when item" in said[0]["text"], [m["text"] for m in run.chat if m["who"] == "priority"]
+        revised = [m for m in run.chat if m["who"] == "adaptation" and "summary" in (m.get("text") or "").lower()]
+        assert len(revised) >= 2, [m["text"] for m in revised]
+        ruled = [m for m in run.chat if m["who"] == "identity" and "Clause: standards" in (m.get("text") or "")]
+        # the split names the summary, and the validator still holds Priority's refusal of it (priority_refused), as it held the
+        # website script's stories before D785: the same calls, the same registration
+        assert ruled and [r for r in run.rejections if r["workflow"] == mod.MOCK_EXTRA[0] and r["key"][0] == "priority_refused"], run.rejections
+
 def test_priority_funds_each_workflow_at_least_at_its_estimate_and_the_charge_is_the_grant(runs):
     """Property (precondition and invariant): a registered workflow has Priority's envelope; its money_limit is at least Adaptation's
     estimate, and what is charged is the granted limit (granted(): the limit, else the estimate). The run's spend is their sum."""

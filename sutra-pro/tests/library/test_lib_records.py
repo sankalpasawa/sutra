@@ -429,7 +429,7 @@ def test_audits_json_rows_are_results_or_rechecks_by_their_trigger(golden):
                "results": [{"atom": "W-1.a1", "check": "c", "pass": True, "evidence": "ok"}]}
     assert R.check_record("audits.json", [recheck])[0].kind == "recheck"
     assert rejected("audits.json", [{**recheck, "doc": ""}]).violations
-    assert rejected("audits.json", mutated(rows, 0, "all_pass", True)).violations[0].path.startswith("0.")
+    assert rejected("audits.json", mutated(rows, 0, "all_pass", not rows[0]["all_pass"])).violations[0].path.startswith("0.")      # D785 review F2: the first audit may pass now
 
 
 def test_conflicts_and_conditions_are_checked_row_by_row(golden):
