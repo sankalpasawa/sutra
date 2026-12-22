@@ -146,3 +146,13 @@ def test_d824_what_a_real_run_needs_before_it_starts(inbox_run, tmp_path, sends,
     inbox_run._out_dir = lambda *a: str(tmp_path)
     why = inbox_run._real_run_unready({"command": ["python3", "post.py"], "sends": sends})
     assert (why == "") is ready and ("send_preview.json" in why) is (sends and not ready), why
+
+
+def test_d824_packages_that_did_not_install_are_not_the_builders_fault(inbox_run, tmp_path, monkeypatch):  # noqa: F811
+    (tmp_path / "post.py").write_text("import no_such_package_a1", encoding="utf-8")
+    inbox_run._out_dir, back = lambda *a: str(tmp_path), []
+    inbox_run._run_env = lambda: (None, "its packages are not installed: the sandbox could not start")
+    inbox_run._real_run_back = lambda w, why: back.append(why) or True
+    rr = {"command": ["python3", "post.py"], "sends": True}
+    assert inbox_run._real_run_unready(rr) == ""
+    assert inbox_run._env_stops_real_run({"id": "W-1"}, rr) is True and "sandbox could not start" in back[0]

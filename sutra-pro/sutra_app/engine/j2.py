@@ -6924,12 +6924,12 @@ class J2Run:
         return None, "its packages are not installed" + (": " + why if why else " yet")
 
     def _real_run_unready(self, rr):
-        """P42 (D447): why a real run cannot start on this build ("" when it can): its packages are not installed, or its script
-        imports a module that does not resolve in the python that runs it (only looked up, nothing is run). P278 (D824): or it can send
-        and nothing built writes the preview its dry run owes; and its own builder is told all of it while it has attempts left."""
+        """P278 (D824): what in the build itself keeps a real run from starting ("" when nothing does), told to its own builder while it has
+        attempts left: its script imports a module that does not resolve in the python that runs it (D447: only looked up, nothing is
+        run), or it can send and nothing built writes the preview its dry run owes. Packages that did not install are not its builder's."""
         env, why = self._run_env()
         if why:
-            return why
+            return ""
         script = j2_runenv.script_of(rr["command"], self._out_dir()) if j2_runenv.is_python(rr["command"][0]) else None
         missing = (not_built(j2_runenv.missing_imports(run_command(rr["command"], env)[0], script), self._out_dir()) if script else None) or []      # P267 (D778)
         if missing:
@@ -6941,11 +6941,11 @@ class J2Run:
         return ""
 
     def _env_stops_real_run(self, w, rr):
-        """P42 (D447): before the real run. One that cannot start (_real_run_unready) is a build failure (P46's
-        _real_run_back: never a question): True. Else False; with an environment, one info line names its packages."""
-        if why := self._real_run_unready(rr):
+        """P42 (D447): before the real run. One whose packages are not installed, or that cannot start (_real_run_unready), is a build
+        failure (P46's _real_run_back: never a question): True. Else False; with an environment, one info line names its packages."""
+        env, why = self._run_env()
+        if why := why or self._real_run_unready(rr):
             return self._real_run_back(w, why)
-        env = self._run_env()[0]
         if env:
             self.post("system", f"{w['id']}'s real run uses packages installed in an environment of its own (Python "
                                 f"{env.get('python_version')}): {', '.join(env['packages']) or 'none'}.", real_run=w["id"])
