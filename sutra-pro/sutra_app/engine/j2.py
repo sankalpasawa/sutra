@@ -461,7 +461,7 @@ def must_keep(criterion, goal):
 
 def granted(w):
     """The money Priority granted (envelope.money_limit); without a limit, Adaptation's estimate. P24 (D250): the limit
-    is what is charged. D785: no rate card, so no floor under it."""
+    is what is charged. D785: the floor under a limit is the workflow's own estimate (_register refuses a limit below it)."""
     m = as_int((w.get("envelope") or {}).get("money_limit"))
     return m if m > 0 else wf_cost(w)
 
@@ -477,7 +477,7 @@ REJECT_FIELDS = ("goal_gap", "purpose", "outputs", "completion_check", "dependen
 # a new rule cannot be left out of either set.
 REJECT_RULES = {
     "parked": {"money_or_scope"}, "audit_job": {"money_or_scope"}, "priority_refused": {"money_or_scope"},
-    "counter_limit": {"money_or_scope"}, "cost_zero": {"money_or_scope"}, "over_budget": {"money_or_scope"},      # D785: the rate-card rules went
+    "counter_limit": {"money_or_scope"}, "floor": {"money_or_scope"}, "cost_zero": {"money_or_scope"}, "over_budget": {"money_or_scope"},      # D785: the rate-card rules went; the floor is the estimate
     "real_run_covers": {"batch"}, "real_run_checks": {"batch"}, "dependencies": {"batch"}, "atom_problems": {"batch"}, "dependency_refused": {"batch"},
     "missing": set(), "sections": set(), "no_section": set(), "judge": set(), "inputs_first": set(), "cause_change": set(),
     "real_run": set(), "real_run_expect": set(), "real_run_env": set(), "real_run_hosts": set(), "real_run_sends": set(),
@@ -10642,7 +10642,8 @@ class J2Run:
         """J2.e, plain code: every proposal is checked before it is registered, including one from an Identity ruling.
         Checks: required fields present, a price (Priority's money limit, else Adaptation's estimate), nothing Priority
         refused, cost fits what's left. P24 (D250): the money limit is charged; a COUNTER (`counter`) without one is
-        rejected. D785: no rate card, so no floor and no minimum per item.
+        rejected. D785: no rate card; a money limit below the workflow's own estimate is refused (the floor, P24 with the estimate
+        as the price), so what is charged never under-reports the work.
         With realization on, a proposal the plan has not judged (a fix, a replacement, a relay revision) is judged first
         (_late_judge), and every workflow is placed in a stage with a certainty zone (_place_wf)."""
         remaining, registered, refused, defaults = self.budget - self.spent, [], [], []
@@ -10686,6 +10687,7 @@ class J2Run:
                 self._note_refusal(batch[nth - 1], nth - 1, mark, refused_at)
                 mark = len(self.rejections)
             c, name = granted(w), w.get("name") or "?"
+            est = wf_cost(w)      # D785: the floor under Priority's money limit is the workflow's own estimate
             if got := self._parked_by(w):      # P52 (D468): left unbuilt, and the Requester has said nothing since
                 refused.append(self._reject(name, f"it redoes {got['name']}, which is not built because nothing settled its problem; it "
                                                   "waits for the Requester", ("parked",)))
@@ -10724,6 +10726,8 @@ class J2Run:
                       else f"{self.p_refused[name]}, so it can't be registered" if name in self.p_refused
                       else "a counter must state its money limit"      # P24 (D250)
                       if counter and as_int((w.get("envelope") or {}).get("money_limit")) <= 0
+                      else (f"its money limit {c} is below its estimate {est}: lower the estimate with a smaller scope, or raise "
+                            "the limit") if est > 0 and c < est      # P24 (D250); D785: the estimate is the floor
                       else (f"the judge scored it {w['judge']['score']:.2f}, below the {j2_realization.THRESHOLD:.2f} gate"
                             f" (weakest: {w['judge'].get('weakest')}" + (f": {w['judge']['missing'][0]}" if w['judge'].get('missing') else "") + ")"
                             + (self.INPUTS_FIRST if w['judge'].get('weakest') == "inputs" else ""))      # P63 (D481)
@@ -10756,6 +10760,7 @@ class J2Run:
                     (("no_section",), no_sec),
                     (("priority_refused",), name in self.p_refused),
                     (("counter_limit",), counter and as_int((w.get("envelope") or {}).get("money_limit")) <= 0),
+                    (("floor",), est > 0 and c < est),
                     (("judge", (w.get("judge") or {}).get("weakest"), self._plan_name(name)),      # P64 (D482): by workflow and weakest check
                      (w.get("judge") or {}).get("ready") is False),
                     (("inputs_first",), self._inputs_first(w) and not (w.get("judge") or {}).get("ready")),      # P63 (D481); P258 (D766)

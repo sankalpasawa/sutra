@@ -1519,13 +1519,15 @@ def p24_counter(j2, run, table, workflows=None):
     return [m for m in run.chat if m["who"] == "validator"]
 
 
-def test_p24_the_counter_of_run_4a9c_is_charged_6_7_5_and_adaptation_is_told_of_f10(j2hp, hp_run):
-    run, table = hp_run()      # no rate card, as in the run: Priority's limits 6, 7 and 5 are charged
+def test_p24_the_counter_of_run_4a9c_is_refused_by_the_floor_and_adaptation_is_told_of_f10(j2hp, hp_run):
+    """D785 (F5): run 4a9c's COUNTER granted 6, 7 and 5 for workflows Adaptation estimated at 8, 9 and 7. With no rate card the floor
+    is the estimate, so each limit below it is refused (it was charged before, under-reporting the work by 6)."""
+    run, table = hp_run()
+    before = run.spent
     said = p24_counter(j2hp, run, table)
-    new = [w for w in run.workflows if w["id"] not in ("W-1", "W-2", "W-3")]
-    assert [(w["id"], w["cost"], w["envelope"]["money_limit"]) for w in new] == [("W-4", 6, 6), ("W-5", 7, 7), ("W-6", 5, 5)], run.rejections
-    assert all(w["fixes"] == ["D-3"] for w in new), [w["fixes"] for w in new]          # the proposal's, not the move's
-    assert said[-1].get("charged") == 18 and "Budget: 90/100 used." in said[-1]["text"], said[-1]
+    assert [w["id"] for w in run.workflows] == ["W-1", "W-2", "W-3"] and run.spent == before, run.workflows
+    assert [r["reason"].split(":")[0] for r in run.rejections] == [f"its money limit {c} is below its estimate {e}"
+                                                                   for c, e in ((6, 8), (7, 9), (5, 7))], run.rejections
     note = said[0]["text"]
     assert note.startswith("@Adaptation Priority also set ") and said[0].get("audience") == "adaptation", note
     for name in ("Fix unlabelled claims in roles and sourcing", "Fix unlabelled claims in selection, fairness and privacy",
@@ -1552,7 +1554,37 @@ def test_p24_a_grant_without_a_money_limit_still_keeps_the_proposals_price(j2hp,
     assert not lost and [j2hp.granted(w) for w in wfs] == [8, 9, 7]
 
 
-# D785: test_p24_with_the_rate_card_on_it_is_a_floor_never_the_price retired: no rate card, so no floor; Priority's money limit is charged
+def _p24_priced(run, table, money, limit):
+    """P24's counter with each proposal estimated at `money` (the table Priority was shown, and what code keeps of it) and granted
+    `limit` (D785: the estimate is the floor)."""
+    for w in list(table) + list(run.proposed_fields.values()):
+        w["cost"], w["estimated_resources"] = money, {**(w.get("estimated_resources") or {}), "money": money}
+    rows = json.loads(json.dumps(P24["counter"]["workflows"]))
+    for w in rows:
+        w["estimated_resources"] = {**(w.get("estimated_resources") or {}), "money": money}
+        w["envelope"] = {**(w.get("envelope") or {}), "money_limit": limit}
+    return rows
+
+
+def test_p24_a_counter_below_the_workflows_own_estimate_is_refused_the_floor(j2hp, hp_run):
+    """D785 (F5): no rate card, so the floor under Priority's money limit is the workflow's own estimate (P24/D250 with the estimate as
+    the price): a COUNTER of 1 for a workflow estimated at 40 is refused, so what is charged never under-reports the work."""
+    run, table = hp_run()
+    before = run.spent
+    p24_counter(j2hp, run, table, _p24_priced(run, table, 40, 1))
+    assert [w["id"] for w in run.workflows] == ["W-1", "W-2", "W-3"] and run.spent == before, run.workflows
+    assert [r["reason"] for r in run.rejections] == ["its money limit 1 is below its estimate 40: lower the estimate with a smaller "
+                                                     "scope, or raise the limit"] * 3, run.rejections
+    assert {tuple(r["key"]) for r in run.rejections} == {("floor",)} and "floor" in j2hp.NOT_EDITABLE
+
+
+def test_p24_a_grant_equal_to_the_estimate_is_registered_and_charged(j2hp, hp_run):
+    run, table = hp_run()
+    before = run.spent
+    p24_counter(j2hp, run, table, _p24_priced(run, table, 6, 6))
+    new = [w for w in run.workflows if w["id"] not in ("W-1", "W-2", "W-3")]
+    assert len(new) == 3 and not run.rejections, run.rejections
+    assert all(j2hp.granted(w) == 6 == w["envelope"]["money_limit"] for w in new) and run.spent == before + 18
 
 
 def test_p24_priority_is_asked_for_the_id_and_the_envelope_only(j2hp):
@@ -7517,7 +7549,7 @@ def test_p123_every_rule_of_the_validator_is_a_row_of_the_table_that_says_what_i
 
 
 def test_p123_the_two_sets_are_what_the_table_flags(j2):
-    assert j2.NOT_EDITABLE == {"audit_job", "priority_refused", "counter_limit", "cost_zero", "over_budget", "parked"}      # as they were before the table (D785: no change_plan, the change planner went; the rate-card rules no_price, parts, floor, sections_cost and underpriced went with the card)
+    assert j2.NOT_EDITABLE == {"audit_job", "priority_refused", "counter_limit", "floor", "cost_zero", "over_budget", "parked"}      # as they were before the table (D785: no change_plan, the change planner went; the rate-card rules no_price, parts, sections_cost and underpriced went with the card; the floor stays, under the estimate)
     assert j2.BATCH_RULES == {"real_run_covers", "real_run_checks", "dependencies", "atom_problems", "dependency_refused",
                               "after_real_run"}      # P153 (D630): a real_run on another row of the batch settles it
     assert j2.NOT_EDITABLE.isdisjoint(j2.BATCH_RULES)
