@@ -71,14 +71,16 @@ def test_a_run_where_identity_asked_the_owner_and_ruled_on_a_conflict(j2, make_r
 
     metrics = written(run_dir, "report.json")["metrics"]
     kinds = metrics["requester_questions"]["by_kind"]
-    assert kinds == {"info": 1, "conflict": 1}, "the run is what the test below says it is: two questions, one of them about a conflict"
-    assert body["identity"]["questions"] == metrics["requester_questions"]["total"] == 2
+    # D785 review F2: the offline team's dispute is neutral and Identity rules it by the charter's standards, so the owner is asked once
+    # (the brief's facts) and no conflict question is put to them
+    assert kinds == {"info": 1}, "the run is what the test below says it is: one question, and a conflict Identity rules itself"
+    assert body["identity"]["questions"] == metrics["requester_questions"]["total"] == 1
     asked = [m for m in written(run_dir, "chat.jsonl") if m.get("who") == "identity" and m.get("pause")]
-    assert [m["pause"] for m in asked] == ["info", "conflict"] and body["identity"]["questions"] == len(asked)
+    assert [m["pause"] for m in asked] == ["info"] and body["identity"]["questions"] == len(asked)
     rulings = {c["id"]: c["resolved_by"] for c in metrics["conflicts"]["list"]}
     # D780: the one path's offline run has the one conflict Identity rules on after the owner answers; the website run's second one (the
     # phone-layout dispute with Audit, settled by the agents) came from its page audit, which is gone
-    assert rulings == {"C-1": "identity_after_user"}, "Identity ruled on the conflict after the owner answered"
+    assert rulings == {"C-1": "identity"}, "Identity ruled on the conflict by the charter (D785 review F2: no question to the owner)"
     assert body["identity"]["conflicts_decided"] == 1
     assert body["adaptation"]["workflows_planned"] + body["adaptation"]["fixes_proposed"] == metrics["workflows"]["registered"]
     assert body["audit"]["sent_back"] == sum(a["fail"] for a in metrics["audits"])

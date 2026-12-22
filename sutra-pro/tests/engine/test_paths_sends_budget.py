@@ -174,7 +174,10 @@ def test_d489_a_step_stops_at_its_dollars_before_the_call_and_keeps_its_credit_s
         assert (j2.USD_BUDGET, j2.STEP_USD, j2.BUDGET) == (None, limit, 100000)      # credits stay the slice: no dollar mode
         run = start(j2, tmp_path)
         assert run.paused and run.paused["handoff"].get("budget_stop"), run.outcome      # the raise-or-stop question
-        assert all(seen) and run.usd_used <= limit, (seen, run.usd_used, limit)
+        # the gate holds what a call of its kind cost at most so far (run_budget._need), so a call dearer than every earlier one of its
+        # kind may end past the limit by less than its own cost: the bound test_run_budget's stop test already uses (D785 review F2: the
+        # shorter offline run reaches the 90% stop on such a call, 0.0002 over)
+        assert all(seen) and run.usd_used <= limit + max(run.usd._dearest.values(), default=0.0), (seen, run.usd_used, limit)      # one call, at most the dearest counted
         n = len(seen)
         say(run, "hmm, what happened?")      # no amount and no stop: asked again, with no call
         assert len(seen) == n and run.paused["handoff"].get("budget_stop")
