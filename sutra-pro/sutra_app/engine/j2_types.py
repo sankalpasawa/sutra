@@ -102,21 +102,34 @@ HOST = {}
 
 def _entry(name, label=None, practice=False, extra=None):
     label = str(label or "").strip() or str(name).replace("_", " ").capitalize()
+    extra = {k: v for k, v in (extra or {}).items() if k != "quality" or v}      # D785: no points, no key
     return {"name": name, "kind": "type", "label": label, "tag": label, "color": "--other", "form": FORM, "deliverable": True,
             "depends_on": [], "file": f"{name}/*", "workflow": {k: v.replace("{name}", name) for k, v in GENERIC["workflow"].items()},
             **({"recommended_practice": True} if practice is True else {}), **(extra or {})}
 
 
-def declare(name, label=None, practice=False):
+def declare(name, label=None, practice=False, quality=None):
     """A deliverable this run builds: a name NAME_RE accepts and a label. Kept in this process only; the run saves it in its own
-    deliverables.json. Declaring a name again replaces its label. ValueError on a bad name or a host type's name."""
+    deliverables.json. Declaring a name again replaces its label. ValueError on a bad name or a host type's name. D785 (Stage A):
+    quality, the points Adaptation wrote for THIS deliverable (texts, already checked by j2_realization.quality_points), become rubric
+    items Q-1..Q-n between GENERIC_RUBRIC and the quality item U-1 (`load`)."""
     name = str(name or "").strip()
     if not NAME_RE.match(name):
         raise ValueError(f"deliverable {name!r}: the name must be lower case letters, digits and _ (2 to 41 characters)")
     if name in HOST:
         raise ValueError(f"deliverable {name}: the host already has an output of that name")
-    _DECLARED[name] = _entry(name, label, practice)
+    _DECLARED[name] = _entry(name, label, practice, {"quality": quality_rows(quality)})
     return dict(_DECLARED[name])
+
+
+def quality_rows(texts):
+    """D785 (Stage A): [{"id": "Q-1", "text"}, ...] of the quality points' texts, as deliverables.json saves them ("rubric")."""
+    return [{"id": f"Q-{i}", "text": str(t).strip()} for i, t in enumerate(texts or [], 1)]
+
+
+def quality_of(name):
+    """D785 (Stage A): the texts of the quality points declared for this deliverable in this process ([] for none or a host output)."""
+    return [r["text"] for r in (_DECLARED.get(name) or {}).get("quality") or []]
 
 
 def forget(name=None):
@@ -316,7 +329,8 @@ def load(name, path=None):
     fill = _fill(name, e)
     out = {"label": e.get("output_label") or e["label"], "noun": e.get("noun") or e["label"], "sections": (),
            "conditions": GENERIC["conditions"],
-           "rubric": tuple((i, fill(t)) for i, t in GENERIC_RUBRIC) + ((QUALITY_ID, QUALITY_ITEM),),
+           "rubric": tuple((i, fill(t)) for i, t in GENERIC_RUBRIC) + tuple((r["id"], r["text"]) for r in e.get("quality") or ())
+           + ((QUALITY_ID, QUALITY_ITEM),),      # D785 (Stage A): this deliverable's own points, Q-1..Q-n, before U-1
            "measures": {}, "gate": None, "plan_rules": None,
            "recommended_practice": e.get("recommended_practice") is True,
            "practice": fill("{practice}"), "check_types": tuple(GENERIC["check_types"]),

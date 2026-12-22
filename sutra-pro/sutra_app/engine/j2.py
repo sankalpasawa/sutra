@@ -3209,6 +3209,8 @@ MOCK_ITEMS = (("menu", "The menu with prices is shown"), ("hour", "Opening hours
 MOCK_EXTRA = ("Write a summary", "summary.md", "summary")      # mock only (D785): the extra workflow of the scripted dispute (name, file, word)
 MOCK_CODE = re.compile(r"\b(?:script|program)\b", re.I)      # mock only: a brief that asks for code ...
 MOCK_TEST = re.compile(r"\btests?\b", re.I)                    # ... with a test: the scripted builder writes both (D785)
+MOCK_QUALITY = ("Every number in the deliverable carries its unit or says what it counts",      # mock only (D785, Stage A): the quality
+                "Each part of the deliverable says plainly what it is for, in words its audience uses")      # points it writes, for any brief
 MOCK_SCRIPT_FILES = ("main.py", "test_main.py")      # mock only: the script and its test, the charter's files and test
 
 
@@ -4152,13 +4154,22 @@ class J2Run:
     def _apply_output(self, out):
         """Switch what is built (set_output before the first message; a design-document run at each stage)."""
         self.output = output_type(out)
+        saved = (_read(self.dir, "deliverables.json", {}) or {}) if self.output and getattr(self, "dir", None) else {}
+        saved = saved if isinstance(saved, dict) else {}
+        # D785 (Stage A): the quality points its run saved (Q-1..Q-n), for the deliverable the run built; a follow-up keeps judging them
+        quality = [r["text"] for r in saved.get("rubric") or [] if isinstance(r, dict) and isinstance(r.get("text"), str)] \
+            if self.output in (saved.get("deliverables") or []) and self.output not in j2_types.HOST else []
         if self.output and self.output not in j2_types.names():      # D780: a run resumed in another process (D785: "website" too)
-            plan = ((_read(self.dir, "deliverables.json", {}) or {}).get("plan") or {}) if getattr(self, "dir", None) else {}
+            plan = saved.get("plan") or {}
             spec = next((d.get("new") for d in plan.get("deliverables") or [] if isinstance(d, dict) and d.get("type") == self.output
                          and isinstance(d.get("new"), dict)), None)
-            if spec:      # the label its run recorded, declared again in this process
-                j2_types.declare(self.output, spec.get("label"), spec.get("recommended_practice") is True)
+            if spec or quality:      # the label its run recorded, declared again in this process
+                j2_types.declare(self.output, (spec or {}).get("label"), (spec or {}).get("recommended_practice") is True, quality)
                 _data_type.cache_clear()
+        elif quality and quality != j2_types.quality_of(self.output):      # declared in this process without them (a test's forget, another run)
+            e = next((x for x in j2_types.entries() if x["name"] == self.output), {})
+            j2_types.declare(self.output, e.get("label"), e.get("recommended_practice") is True, quality)
+            _data_type.cache_clear()
         # from artifacts/types.json (j2_types); None until a type is chosen (no agent is called before that)
         self.out = output_def(self.output) if self.output else None
         if self.out:      # D780: only a check type that has a runner (CHECK_READS) is offered or accepted
@@ -5767,6 +5778,7 @@ class J2Run:
     mock_sends = None             # offline: the planner's sends, set per test (default: the mock's reading of the brief, P54)
     mock_deliverables = None      # offline: the planner's choice, set per test (default: the types the brief names, j2_types.named)
     mock_real_data = False        # offline: P147 (D616), whether Adaptation's choice says the charter reads the Requester's accounts
+    mock_quality = None           # offline: D785 (Stage A), the quality points the mock Adaptation writes, a list or f(attempt); None: MOCK_QUALITY
     mock_documents = None         # offline: the documents the planner names, [{file, why}], set per test (default: none; D591: no word of a brief names one)
 
     def _wire_product(self, main):
@@ -5896,11 +5908,18 @@ class J2Run:
     def _type_choice(self, picked=False):
         """P148 (D625), D780: Adaptation names what this run delivers, after the charter: one call, sent back once with its faults named;
         no plan and no judge. Every run is built on the one path, so the reply is a name and a label ("new"), never a type from a list.
-        Offline, the mock names mock_deliverables, else "product". {"deliverables", "plan" (the reply), "plan_faults"}."""
+        D785 (Stage A): the same reply writes this deliverable's quality points (j2_realization.quality_points); a fault in them is sent
+        back with the others in the one revision. Offline, the mock names mock_deliverables, else "product", and writes mock_quality,
+        else MOCK_QUALITY. {"deliverables", "plan" (the reply), "plan_faults", "quality" (texts, [] when unusable), "quality_faults"}."""
+        tries = []
+
         def mock():
             raw = self.mock_deliverables(0) if callable(self.mock_deliverables) else self.mock_deliverables
             new = {d.get("type"): d.get("new") for d in raw or [] if isinstance(d, dict)}      # a test's own label
+            q = self.mock_quality if self.mock_quality is not None else MOCK_QUALITY
+            tries.append(1)
             return json.dumps({"say": "I name what this run delivers.", "named": True, "alternatives": [],
+                               "quality": q(len(tries) - 1) if callable(q) else q,
                                "needs_real_data": bool(self.mock_real_data),      # P147 (D616): offline, what a test says
                                "deliverables": [{"type": k, "why": "the brief names it",
                                                  "new": new.get(k) or {"label": k.replace("_", " ").capitalize(),
@@ -5908,15 +5927,20 @@ class J2Run:
                                                 for k in self._offline_types()]})
         task = (f"{j2_realization.charter_block(self.goal)}\n\n{j2_realization.choose_text()}\n\nThe charter is "
                 "recorded. Before you plan, name what this run delivers. Name only: no stages, no workflows.")
+        task += f"\n{j2_realization.QUALITY_TEXT}"      # D785 (Stage A)
+        done = (self.goal or {}).get("done_when") or []
+        faults_of = lambda x: j2_realization.deliverable_faults(x, workflows=False) + j2_realization.quality_points(x, done)[1]
         r = self.call("adaptation", j2_realization.TYPE_FMT, task, mock)
-        faults = j2_realization.deliverable_faults(r, workflows=False)
+        faults = faults_of(r)
         if faults:
             r2 = self.call("adaptation", j2_realization.TYPE_FMT, task + "\n\nYOUR CHOICE WAS REFUSED:\n- "
                            + "\n- ".join(faults) + "\nChoose again.", mock)
-            f2 = j2_realization.deliverable_faults(r2, workflows=False)
+            f2 = faults_of(r2)
             if len(f2) < len(faults) or not j2_realization.deliverables(r):
-                r, faults = r2, f2
-        return {"deliverables": j2_realization.deliverables(r), "plan": r, "plan_faults": faults}
+                r = r2
+        quality, quality_faults = j2_realization.quality_points(r, done)
+        return {"deliverables": j2_realization.deliverables(r), "plan": r,
+                "plan_faults": j2_realization.deliverable_faults(r, workflows=False), "quality": quality, "quality_faults": quality_faults}
 
     def _choose_output(self):
         """P148 (D625), D780: once, after the charter. With no output yet Adaptation names what this run delivers (_type_choice) and it is
@@ -5933,6 +5957,11 @@ class J2Run:
                 r = self._type_choice()
             if r["plan_faults"]:
                 self._event("adaptation", "deliverables", "; ".join(r["plan_faults"]))
+            quality = r.pop("quality", [])
+            if qf := r.pop("quality_faults", []):      # D785 (Stage A): asked once more already; the run goes on with the generic rubric
+                self._event("adaptation", "quality", "; ".join(qf))
+                self.post("system", "Adaptation wrote no usable quality points for this deliverable, so Audit judges it on the general "
+                                    "rubric alone.", warning=True)
             new = j2_realization.new_types(r["plan"])
             main = next((k for k in r["deliverables"] if k not in j2_send.DEEDS), None)
             if main is None:      # D780: nothing named, even after one revision: built under a neutral name, said once
@@ -5941,7 +5970,7 @@ class J2Run:
             try:
                 spec = new.get(main) or {}
                 j2_types.declare(main, spec.get("label") if isinstance(spec, dict) else None,
-                                 isinstance(spec, dict) and spec.get("recommended_practice") is True)
+                                 isinstance(spec, dict) and spec.get("recommended_practice") is True, quality)
                 _data_type.cache_clear()      # its definition carries the label just declared
             except ValueError as e:
                 self.post("system", f"{e}, so nothing is built.", warning=True)
@@ -5956,6 +5985,8 @@ class J2Run:
                    if isinstance(d, dict) and d.get("type") == main and str(d.get("why") or "").strip()]
             self.post("adaptation", f"What I build: the {j2_types.info(main)['label']}" + (f", because {why[0]}" if why else "") + ".")
         r["plan"] = {**r["plan"], "documents": list(self.run_documents), "sends": list(self.plan_sends)}
+        if rows := j2_types.quality_rows(j2_types.quality_of(main)):      # D785 (Stage A): Q-1..Q-n, restored by a follow-up (_apply_output)
+            r["rubric"] = rows
         self.save("deliverables.json", {**r, "after_charter": True, j2_types.ONE_PATH: True})      # read by the Artifacts tree, rehydrate, j2_types.recorded
         self._wire_product(main)
         self.output_chosen = True

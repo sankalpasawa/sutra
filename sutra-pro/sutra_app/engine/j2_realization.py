@@ -719,8 +719,11 @@ DELIVERABLES_FMT = (',\n "deliverables": [{"type": str (the deliverable\'s name:
 # P148 (D625): Adaptation's choice of the deliverable after the charter: the deliverables part of the plan's format,
 # without the documents and sends (Identity's) and without workflows; it keeps P147's needs_real_data (D616)
 _D = DELIVERABLES_FMT
-TYPE_FMT = ('{"say": str (one sentence to the team: what this run delivers and why)' + _D[:_D.index(',\n "documents"')]
-            + _D[_D.index(',\n "needs_real_data"'):])      # needs_real_data: P147 (D616), kept
+QUALITY_MAX, QUALITY_LEN = 9, 300      # D785 (Stage A): the count and length limits of D729's model-written rubric (P226), for any deliverable
+QUALITY_FMT = (f',\n "quality": [str] (1 to {QUALITY_MAX} quality points for THIS deliverable: each one quality a reviewer can check in '
+               f'the result, one sentence of at most {QUALITY_LEN} characters; none repeats a done-when item or another point)')
+TYPE_FMT = ('{"say": str (one sentence to the team: what this run delivers and why)' + QUALITY_FMT + _D[:_D.index(',\n "documents"')]
+            + _D[_D.index(',\n "needs_real_data"'):])      # needs_real_data: P147 (D616), kept; quality: D785 (Stage A)
 
 
 def plan_fmt(types=None, revise=False, writes=False):
@@ -822,6 +825,39 @@ def choose_text(types=()):
             "recommended_practice: true when it is guidance people follow (it may give labelled good practice), else false. A written "
             "document the charter asks for is a file inside it. Set named to false only when the charter does not say clearly what is "
             "delivered.")
+
+
+QUALITY_TEXT = (f"Also write quality: 1 to {QUALITY_MAX} points on which THIS deliverable is judged, beyond the done-when items. Each "
+                "is one quality a reviewer can check in the result, in one sentence (for example: every number carries its unit). A "
+                "done-when item is checked already: do not repeat one. Code adds the points to the rubric Audit judges, as Q-1, Q-2 "
+                "and so on.")      # D785 (Stage A)
+
+
+def _flat(s):
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", str(s).lower()).split())
+
+
+def quality_points(p, done_when=()):
+    """D785 (Stage A): the quality points Adaptation wrote for THIS deliverable (its reply's "quality") and what is wrong with them:
+    (points, faults). The shape of D729's check of a model-written rubric (a list of 1 to QUALITY_MAX sentences), with a length limit,
+    no point twice and no point that repeats a done-when item (compared without case and punctuation). Any fault: no points ([])."""
+    raw = (p or {}).get("quality") if isinstance(p, dict) else None
+    if not isinstance(raw, list) or not 1 <= len(raw) <= QUALITY_MAX:
+        n = f"{len(raw)} points" if isinstance(raw, list) else "none"
+        return [], [f"quality: write 1 to {QUALITY_MAX} quality points for this deliverable, each a sentence (it has {n})"]
+    out, faults, items = [], [], {_flat(c): i for i, c in enumerate(done_when or [], 1)}
+    for n, t in enumerate(raw, 1):
+        if not isinstance(t, str) or not t.strip():
+            faults.append(f"quality point {n}: it must be a sentence, not {t!r}")
+        elif len(t.strip()) > QUALITY_LEN:
+            faults.append(f"quality point {n}: at most {QUALITY_LEN} characters (it has {len(t.strip())})")
+        elif _flat(t) in items:
+            faults.append(f"quality point {n}: it repeats done-when item {items[_flat(t)]}, which is checked already")
+        elif _flat(t) in [_flat(x) for x in out]:
+            faults.append(f"quality point {n}: it repeats another point")
+        else:
+            out.append(t.strip())
+    return ([] if faults else out), faults
 
 
 def types_text(types=()):
