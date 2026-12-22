@@ -6075,3 +6075,10 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Prompt change (D249): Identity's limit-answer prompt only, and only in a run that counts dollars ("the dollars they asked to add"); no golden scenario counts dollars.
 - Tests: tests/engine/test_harness_d800.py; tests/connectors/test_router_run_tools.py (the fence's network key); tests/engine/test_engine_vendor.py (P283 in the table).
 - Diagram: band DEPARTMENT RUNTIME; label "Ten harness faults from pulse-slack-30 (D800)".
+## D801 — A send the team held while it fixed the program is offered on the final build (P284, R-137)
+- Date: 2026-12-22
+- Sources: beta run j2-20261221-154414-f991 (pulse-slack-30). W-21's real run sent the digest (21 Dec, after the owner's yes). To fix the owner's two points without sending again, the team gave W-23, W-24 and W-25 real runs of `python3 pulse.py --dry-run`. Audit passed the fixes on the real data, and the run ended with nothing offered: the owner had to ask why no digest came.
+- Problem: a send is asked only for a real run whose command can send (`_send_held`, P69); a later real run with the dry-run flag never asks, and nothing offered the earlier send again on the fixed build.
+- Decided (P284): `_held_send_next`, in `_goal_done` after the planned real runs: when a real run that sends ran and passed, and a later workflow's real run with the command's own dry-run flag (`dry_flag`) ran, that real run is offered again once on the build the run ends with: its dry run on the real data (`_real_data_held`), then the send question with its preview (`_send_held`); a yes runs it (`_real_run_once`), a no writes the usual not-run row. Once per build: a yes on this build followed by its row, or a try in this process, ends it. Code reads only receipts.jsonl and the dry-run flag; no word of the command is matched.
+- Tests: tests/engine/test_held_send_d801.py; tests/engine/test_engine_vendor.py (P284 in the table).
+- Diagram: band DEPARTMENT RUNTIME; label "A held send is offered on the final build (D801)".
