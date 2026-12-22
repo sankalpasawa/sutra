@@ -2826,7 +2826,7 @@ def test_p30_done_only_when_every_item_is_built_and_passes(site_run):
 
 # mutation: leave out the version, or let "blocked" end too -> red
 @pytest.mark.parametrize("status, left, audited, passed, open_", [
-    ("not_built", 3, 12, True, False), ("not_built", 12, 12, True, True), ("not_built", None, 12, True, True), ("not_built", 3, 12, False, True), ("blocked", 3, 12, True, True)])
+    ("not_built", 3, 12, True, False), ("not_built", 12, 12, True, False), ("not_built", 13, 12, True, True), ("not_built", None, 12, True, True), ("not_built", 3, 12, False, True), ("blocked", 3, 12, True, True)])
 def test_p268_not_built_ends_when_a_later_version_passed_the_item(site_run, status, left, audited, passed, open_):
     """Run j2-20261220-182003-ee34: two items' tests were another workflow's to write; they were written and passed, Audit passed both items, and the run still closed with them open."""
     run = site_run
