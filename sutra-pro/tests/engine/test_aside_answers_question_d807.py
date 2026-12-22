@@ -1,4 +1,4 @@
-"""D794 (P277, R-130): pulse-slack-30 (j2-20261221-154414-f991). The Requester's note about the signed-in `claude -p` reached Identity while
+"""D807 (P277, R-130): pulse-slack-30 (j2-20261221-154414-f991). The Requester's note about the signed-in `claude -p` reached Identity while
 it was asking where the Anthropic key is; Identity's aside reply said it understood, yet the question card stayed open and the run stayed
 paused. Now the reply sees the open question, the model says whether the note answers it, and code then goes on with the note as the
 answer, as a click would. Code decides nothing about the words."""

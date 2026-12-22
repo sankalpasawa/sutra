@@ -259,7 +259,7 @@ def turn_step(fn, kind, current):
 ASIDE_POST_LOCK = threading.RLock()      # P206 (D698)
 ASIDE_FMT = ('{"say": str (to the Requester), "change": str|null (what they ask to change or add, in their own words; null for a question '
              'or a remark), "answers": bool (true only when a question of yours is open and what they wrote answers it), '
-             '"raise": number|null (how much they ask to add to the run\'s budget now, in its unit; null when they ask for none)}')      # P219 (D720); P277 (D794); P278 (D795)
+             '"raise": number|null (how much they ask to add to the run\'s budget now, in its unit; null when they ask for none)}')      # P219 (D720); P277 (D807); P278 (D795)
 ASIDE_MOCK = lambda: '{"say": "The team is still working. I passed your message on, and everyone will read it at their next step."}'      # P215 (D725): a callable, as CompletionRequest.scripted requires
 ASIDE_TASK = ("The Requester wrote to you while the team works. The run goes on; nothing is paused. Reply now as yourself, in two to five "
               "short, plain, friendly sentences, the way you would talk to someone who is not technical: say what the team is doing and "
@@ -6442,7 +6442,7 @@ class J2Run:
 
     def _aside_reply(self, text):
         state = "; ".join(f"{w.get('id')} {w.get('name')}: {w.get('status')}" for w in list(self.workflows)) or "no workflows yet"
-        p = self.paused      # P277 (D794): the note may have crossed a question of yours; you judge whether it answers it
+        p = self.paused      # P277 (D807): the note may have crossed a question of yours; you judge whether it answers it
         asked = "\n".join(q["question"] for q in p["questions"]) or PAUSES.get(p["kind"], "") if p else ""
         task = (ASIDE_TASK + f"\n\nTHE RUN NOW: step {self.step}, cycle {self.cycle}, status {self.status}; workflows: {state}"
                 + (f"\n\nYOUR OPEN QUESTION (the run is paused on it, waiting for the Requester):\n{asked}\nIf what they wrote answers "
@@ -6498,7 +6498,7 @@ class J2Run:
             self._raise_budget(int(add), f"the Requester's note: {text[:200]}")
 
     def _aside_answers(self, p, text):
-        """P277 (D794): Identity judged that the Requester's note answers the question the run is paused on: the run goes on with
+        """P277 (D807): Identity judged that the Requester's note answers the question the run is paused on: the run goes on with
         the note as the answer, as a click would (wake's path), unless the question was answered or changed meanwhile."""
         if not self.lock.acquire(blocking=False):
             return False
@@ -7925,7 +7925,7 @@ class J2Run:
             return False
         last["after_real_run"] = [t for t in last["after_real_run"] if t not in waits]
         self._save_audits()
-        rows = [r for w in self.workflows if w.get("real_run") and (r := self._real_run_row(w["id"]))]      # P288 (D805): say what happened
+        rows = [r for w in self.workflows if w.get("real_run") and (r := self._real_run_row(w["id"]))]      # P290 (D808): say what happened
         head = "The real runs have run." if any(r.get("ran") for r in rows) else \
             "No real run ran (" + "; ".join(dict.fromkeys(str(r.get("evidence") or "not run") for r in rows)) + ")."
         self.post("system", f"{head} {len(waits)} done-when item{'s' if len(waits) != 1 else ''} that needed "
@@ -16014,7 +16014,7 @@ class J2Run:
             chk = checks.get(row["criterion"])
             if not row["pass"] and chk and row.get("verdict") == "BLOCKED_BY_EVIDENCE" and chk.get("type") not in ("real-run", "render-check") \
                     and row["criterion"] not in set(self._real_run_items()) and row.get("item") not in self.__dict__.get("real_data_said", ()):
-                # P288 (D805): Audit said it could not get the evidence (pulse-slack-31: its sandbox had no pytest and could not open the
+                # P290 (D808): Audit said it could not get the evidence (pulse-slack-31: its sandbox had no pytest and could not open the
                 # build's own environment). Code runs the item's own check, where the build runs; its pass is the evidence. Code reads the verdict field only.
                 res = self._run_item_check(row["criterion"], chk, built, mech)
                 if res.get("pass") is True:
@@ -17713,7 +17713,7 @@ class J2Run:
         said = {as_int(f.get("item")) for f in findings if isinstance(f, dict) and f.get("needs_real_data") is True}
         decided = self._real_run_nums()
         flipped = set()      # P126 (D603)
-        self.__dict__["real_data_said"] = said      # P288 (D805): what only real data shows, code's own check never decides (_item_check_gate)
+        self.__dict__["real_data_said"] = said      # P290 (D808): what only real data shows, code's own check never decides (_item_check_gate)
         for row in results:
             if row.get("pass") and row.get("item") in said and row["item"] not in decided:
                 row.update(verdict="NEEDS_REVISION", **{"pass": False},

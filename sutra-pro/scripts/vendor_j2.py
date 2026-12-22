@@ -17718,14 +17718,14 @@ P276_EDITS = (      # D793: a real run that declares sign_ins may use the owner'
 )
 # END P276_EDITS
 # BEGIN P277_EDITS
-P277_EDITS = (      # D794: Identity judges whether an owner's note answers the question the run is paused on
+P277_EDITS = (      # D807: Identity judges whether an owner's note answers the question the run is paused on
     Over('P277', 'j2.py', r'''ASIDE_FMT = ('{"say": str (to the Requester), "change": str|null (what they ask to change or add, in their own words; null for a question '
              'or a remark)}')      # P219 (D720)''',
          r'''ASIDE_FMT = ('{"say": str (to the Requester), "change": str|null (what they ask to change or add, in their own words; null for a question '
-             'or a remark), "answers": bool (true only when a question of yours is open and what they wrote answers it)}')      # P219 (D720); P277 (D794)''', supersedes=('P219',)),
+             'or a remark), "answers": bool (true only when a question of yours is open and what they wrote answers it)}')      # P219 (D720); P277 (D807)''', supersedes=('P219',)),
     Over('P277', 'j2.py', r'''        task = (ASIDE_TASK + f"\n\nTHE RUN NOW: step {self.step}, cycle {self.cycle}, status {self.status}; workflows: {state}"
                 + f"\n\nTHE REQUESTER WROTE:\n{text}")''',
-         r'''        p = self.paused      # P277 (D794): the note may have crossed a question of yours; you judge whether it answers it
+         r'''        p = self.paused      # P277 (D807): the note may have crossed a question of yours; you judge whether it answers it
         asked = "\n".join(q["question"] for q in p["questions"]) or PAUSES.get(p["kind"], "") if p else ""
         task = (ASIDE_TASK + f"\n\nTHE RUN NOW: step {self.step}, cycle {self.cycle}, status {self.status}; workflows: {state}"
                 + (f"\n\nYOUR OPEN QUESTION (the run is paused on it, waiting for the Requester):\n{asked}\nIf what they wrote answers "
@@ -17741,7 +17741,7 @@ P277_EDITS = (      # D794: Identity judges whether an owner's note answers the 
     Over('P277', 'j2.py', r'''    def apply_override(self, cmd):
         """P4: the owner's override''',
          r'''    def _aside_answers(self, p, text):
-        """P277 (D794): Identity judged that the Requester's note answers the question the run is paused on: the run goes on with
+        """P277 (D807): Identity judged that the Requester's note answers the question the run is paused on: the run goes on with
         the note as the answer, as a click would (wake's path), unless the question was answered or changed meanwhile."""
         if not self.lock.acquire(blocking=False):
             return False
@@ -17763,9 +17763,9 @@ P277_EDITS = (      # D794: Identity judges whether an owner's note answers the 
 
 # BEGIN P278_EDITS
 P278_EDITS = (      # D795: the Requester may raise the budget in a note while the team works
-    Over('P278', 'j2.py', r''''or a remark), "answers": bool (true only when a question of yours is open and what they wrote answers it)}')      # P219 (D720); P277 (D794)''',
+    Over('P278', 'j2.py', r''''or a remark), "answers": bool (true only when a question of yours is open and what they wrote answers it)}')      # P219 (D720); P277 (D807)''',
          r''''or a remark), "answers": bool (true only when a question of yours is open and what they wrote answers it), '
-             '"raise": number|null (how much they ask to add to the run\'s budget now, in its unit; null when they ask for none)}')      # P219 (D720); P277 (D794); P278 (D795)''', supersedes=('P277',)),
+             '"raise": number|null (how much they ask to add to the run\'s budget now, in its unit; null when they ask for none)}')      # P219 (D720); P277 (D807); P278 (D795)''', supersedes=('P277',)),
     Over('P278', 'j2.py', r'''                + f"\n\nTHE REQUESTER WROTE:\n{text}")
         try:''',
          r'''                + f"\n\nTHE BUDGET: {self._aside_budget()} If they ask to add to it, put the amount in raise: code adds it at "
@@ -18236,25 +18236,25 @@ REAL_DATA_BUILD_RUNNER = ('''),
 )
 # END P287_EDITS
 
-# BEGIN P288_EDITS
-P288_EDITS = (      # D805: code's own check decides an item Audit could not check; the real-run message says whether any ran
-    Over('P288', 'j2.py', r'''        self.post("system", f"The real runs have run. {len(waits)} done-when item{'s' if len(waits) != 1 else ''} that needed "
+# BEGIN P290_EDITS
+P290_EDITS = (      # D808: code's own check decides an item Audit could not check; the real-run message says whether any ran
+    Over('P290', 'j2.py', r'''        self.post("system", f"The real runs have run. {len(waits)} done-when item{'s' if len(waits) != 1 else ''} that needed "
                             "their real data " + ("is" if len(waits) == 1 else "are") + " audited again, on their output.")
 ''',
-         r'''        rows = [r for w in self.workflows if w.get("real_run") and (r := self._real_run_row(w["id"]))]      # P288 (D805): say what happened
+         r'''        rows = [r for w in self.workflows if w.get("real_run") and (r := self._real_run_row(w["id"]))]      # P290 (D808): say what happened
         head = "The real runs have run." if any(r.get("ran") for r in rows) else \
             "No real run ran (" + "; ".join(dict.fromkeys(str(r.get("evidence") or "not run") for r in rows)) + ")."
         self.post("system", f"{head} {len(waits)} done-when item{'s' if len(waits) != 1 else ''} that needed "
                             "their real data " + ("is" if len(waits) == 1 else "are") + " audited again, " + ("on their output." if "have run" in head else "without it."))
 '''),
-    Over('P288', 'j2.py', r'''            chk = checks.get(row["criterion"])
+    Over('P290', 'j2.py', r'''            chk = checks.get(row["criterion"])
             if not row["pass"]:
                 continue
 ''',
          r'''            chk = checks.get(row["criterion"])
             if not row["pass"] and chk and row.get("verdict") == "BLOCKED_BY_EVIDENCE" and chk.get("type") not in ("real-run", "render-check") \
                     and row["criterion"] not in set(self._real_run_items()) and row.get("item") not in self.__dict__.get("real_data_said", ()):
-                # P288 (D805): Audit said it could not get the evidence (pulse-slack-31: its sandbox had no pytest and could not open the
+                # P290 (D808): Audit said it could not get the evidence (pulse-slack-31: its sandbox had no pytest and could not open the
                 # build's own environment). Code runs the item's own check, where the build runs; its pass is the evidence. Code reads the verdict field only.
                 res = self._run_item_check(row["criterion"], chk, built, mech)
                 if res.get("pass") is True:
@@ -18266,7 +18266,7 @@ P288_EDITS = (      # D805: code's own check decides an item Audit could not che
             if not row["pass"]:
                 continue
 '''),
-    Over('P288', 'j2.py', r'''                   **({"assumption_differences": self._assumption_differences(r, assumed)} if assumed else {})}      # P61 (D479)
+    Over('P290', 'j2.py', r'''                   **({"assumption_differences": self._assumption_differences(r, assumed)} if assumed else {})}      # P61 (D479)
 
     def _real_data_gate(self, results, findings):
         """P80 (D502, #26): an item Audit passed only on a test with made-up data while it depends on a service's real data
@@ -18299,7 +18299,7 @@ P288_EDITS = (      # D805: code's own check decides an item Audit could not che
         said = {as_int(f.get("item")) for f in findings if isinstance(f, dict) and f.get("needs_real_data") is True}
         decided = self._real_run_nums()
         flipped = set()      # P126 (D603)
-        self.__dict__["real_data_said"] = said      # P288 (D805): what only real data shows, code's own check never decides (_item_check_gate)
+        self.__dict__["real_data_said"] = said      # P290 (D808): what only real data shows, code's own check never decides (_item_check_gate)
         for row in results:
             if row.get("pass") and row.get("item") in said and row["item"] not in decided:
                 row.update(verdict="NEEDS_REVISION", **{"pass": False},
@@ -18312,7 +18312,7 @@ P288_EDITS = (      # D805: code's own check decides an item Audit could not che
 
 ''', supersedes=('P80',)),
 )
-# END P288_EDITS
+# END P290_EDITS
 
 # BEGIN P289_EDITS
 P289_EDITS = (      # D806: Audit's shell reads the build's own Python environment
@@ -19103,7 +19103,7 @@ P196_EDITS = (      # D683: "opened this run" cannot run when the builders were 
 # END P196_EDITS
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS + P238_EDITS + P239_EDITS + P240_EDITS + P241_EDITS + P242_EDITS + P243_EDITS + P244_EDITS + P245_EDITS + P246_EDITS + P247_EDITS + P248_EDITS + P249_EDITS + P250_EDITS + P251_EDITS + P252_EDITS + P253_EDITS + P254_EDITS + P255_EDITS + P256_EDITS + P257_EDITS + P258_EDITS + P259_EDITS + P260_EDITS + P261_EDITS + P262_EDITS + P263_EDITS + P264_EDITS + P265_EDITS + P266_EDITS + P267_EDITS + P268_EDITS + P269_EDITS + P270_EDITS + P271_EDITS + P272_EDITS + P273_EDITS + P274_EDITS + P275_EDITS + P276_EDITS + P277_EDITS + P278_EDITS + P279_EDITS + P280_EDITS + P281_EDITS + P282_EDITS + P283_EDITS + P284_EDITS + P285_EDITS + P286_EDITS + P287_EDITS + P288_EDITS + P289_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS + P238_EDITS + P239_EDITS + P240_EDITS + P241_EDITS + P242_EDITS + P243_EDITS + P244_EDITS + P245_EDITS + P246_EDITS + P247_EDITS + P248_EDITS + P249_EDITS + P250_EDITS + P251_EDITS + P252_EDITS + P253_EDITS + P254_EDITS + P255_EDITS + P256_EDITS + P257_EDITS + P258_EDITS + P259_EDITS + P260_EDITS + P261_EDITS + P262_EDITS + P263_EDITS + P264_EDITS + P265_EDITS + P266_EDITS + P267_EDITS + P268_EDITS + P269_EDITS + P270_EDITS + P271_EDITS + P272_EDITS + P273_EDITS + P274_EDITS + P275_EDITS + P276_EDITS + P277_EDITS + P278_EDITS + P279_EDITS + P280_EDITS + P281_EDITS + P282_EDITS + P283_EDITS + P284_EDITS + P285_EDITS + P286_EDITS + P287_EDITS + P290_EDITS + P289_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
     "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",
@@ -19152,13 +19152,13 @@ PATCH_NOTES = {
     "P285": "(D802, R-138) Three faults from pulse-slack-30. (1) Identity declared done while code's latest audit failed on evidence older than a receipt; code sent the work back to a fix round. Now Audit re-checks once first. (2) A dispute naming several findings (\"F-4, F-18, F-19, F-20\") was refused; now each id or number in it counts, and the ruling applies to all. (3) A builder's \"not built\" outlived an Audit pass on the same version; now a pass on the same or a later version ends it.",
     "P286": "(D803, R-139) Audit judged a real run only against the checklist: pulse-slack-30's digest listed 1 of 65 threads and left out a locked-out customer, and Audit said nothing was missed. Now Audit also reads the result as its reader would, looking at what the run left out or ranked low; each miss quotes the output, code checks the quote is in what Audit was shown, and the item fails.",
     "P287": "(D804, R-140) pulse-slack-30's plan turned which threads reach the CEO into fixed code rules (a colleague tagged means leave it out), so a locked-out customer was dropped. For a program, Adaptation is now told to give the meaning part of picking, dropping or ordering things for a person to a model call in the program and keep mechanics in code, and the builder is told the same.",
-    "P288": "(D805, R-141) pulse-slack-31: Audit marked \"the test suite passes\" BLOCKED_BY_EVIDENCE because its sandbox had no pytest and could not open the build's environment, while the item had its own test-passed check code could run; and after the owner declined the real-data run, the run said \"The real runs have run\". Now code runs the item's own check when Audit was blocked (not real-run or render checks, not items a real run decides) and passes it on code's evidence; the message says no real run ran and why.",
+    "P290": "(D808, R-141) pulse-slack-31: Audit marked \"the test suite passes\" BLOCKED_BY_EVIDENCE because its sandbox had no pytest and could not open the build's environment, while the item had its own test-passed check code could run; and after the owner declined the real-data run, the run said \"The real runs have run\". Now code runs the item's own check when Audit was blocked (not real-run or render checks, not items a real run decides) and passes it on code's evidence; the message says no real run ran and why.",
     "P289": "(D806, R-142) pulse-slack-31's Audit could not run the build's tests: its shell had the system Python 3.9 without pytest, and the build's own 3.11 environment sits in the app's data folder, which every tools call is denied. Audit's shell now gets that environment's paths to read (never write) and is told its Python.",
     "P276": "(D793) A program the team built that calls the signed-in Claude Code command line (claude -p) could not run in the sandbox: the program was not on PATH and its sign-in was locked (pulse-slack-29, 21 Dec: \"claude command not found\"). A real run that declares sign_ins [\"claude\"] now gets the program's own folder and its credential, read only, and api.anthropic.com; the read question names the sign-in.",
     "P275": "(D789) Items that need text worked out from the real data could not be fixed after the real run: its record is in run_output/, which no later step can read (the builder's cwd is the product folder), so only Audit saw it. The plan judge, a fix's builder (last_real_run) and Adaptation's fix task are now given what the latest real run made, redacted and capped, as Audit reads it, as P255 does for the latest dry run.",
     "P274": "(D786) Audit still named every output as a site, a page or text: its chat line said \"Site v3 checked\" for the Pulse folder, an unpaid item said \"Built on the page\", and a folder's audit was asked what \"the text says\", each section and its length, plus a D-5 rule no rubric has. The words now come from the type (label, noun) or say what was read or run.",
     "P278": "(D795) The Requester could raise the budget only by answering the question at its limit; a note asking for more while the team works was answered in words and changed nothing (pulse-slack-30, 21 Dec). Identity's note reply now sees the budget and returns raise, the amount the Requester asked for; code adds it as an approved raise (capped, above BIG_RAISE times the limit only at the limit question) and posts the new limit.",
-    "P277": "(D794) A note the Requester wrote while Identity was asking a question (pulse-slack-30, 21 Dec) got a reply on its own thread that said it understood, yet the question card stayed open and the run stayed paused. When a question is open, Identity's reply to a note now sees it and says whether the note answers it (answers); when it does, the run goes on with the note as the answer, as a click would.",
+    "P277": "(D807) A note the Requester wrote while Identity was asking a question (pulse-slack-30, 21 Dec) got a reply on its own thread that said it understood, yet the question card stayed open and the run stayed paused. When a question is open, Identity's reply to a note now sees it and says whether the note answers it (answers); when it does, the run goes on with the note as the answer, as a click would.",
     "P279": "(D796) The team was never told what the real run's sandbox is: pulse-slack-30's Gmail client (httplib2 without PySocks) went around the proxy and failed with \"Unable to find the server\", which read as a missing host. The builder and the planner now get the sandbox's facts as code makes it: internet only through the HTTP proxy (no direct lookup), the allow-list refusal, an unreadable and unwritable home folder, writes only in its folder and TMPDIR, no input, packages only from requirements.txt. Not said on Windows, whose sandbox is another.",
     "P280": "(D797) A builder learned how the real run's sandbox treats its program only from a failed real dry run (pulse-slack-30: a flag --help hides, a client that went around the proxy). A workflow with a real run now gives its builder's tools call the real run's hosts (trial_hosts), and the call is offered try_real_run: its program in the real run's sandbox, with no key file or sign-in, for 60 seconds.",
     "P281": "(D798) A real-data dry run was guarded only inside Python (http.client): another language, httpx, aiohttp or a raw socket went past it. A dry run in the sandbox now sends every request through its own proxy (engine/egress.py: mitmproxy, installed once into its own environment, with a certificate authority made for the run), which refuses a host the plan does not name and every call of the write list, and logs it where the guard does. Not yet on Windows.",

@@ -1,4 +1,4 @@
-"""D805 (P288, R-141): code's own check decides an item Audit could not check; the real-run message says whether any ran. No network, no model."""
+"""D808 (P290, R-141): code's own check decides an item Audit could not check; the real-run message says whether any ran. No network, no model."""
 from test_engine_host import j2  # noqa: F401  (fixture)
 from test_engine_patches import MORNING, j2ft, make_run, morning_goal, passing_rows, site_run  # noqa: F401  (fixtures and helpers)
 
