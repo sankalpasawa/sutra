@@ -45,10 +45,10 @@ def test_b0008_p104_a_document_charter_keeps_an_item_that_names_js_errors(j2ft, 
     heading = {"type": "heading-present", "target": "Overview", "expect": True}
     goal = charter(run, monkeypatch, [item, "The report has an overview."], [heading, heading])
     assert goal["done_when"] == [item, "The report has an overview."]
-    assert goal["item_checks"][item] == heading      # D785: no page gate item is ever added
+    assert goal["item_checks"][item] == heading      # D795: no page gate item is ever added
 
 
-# D780: test_b0008_p104_a_page_charter_still_turns_that_item_into_the_gate retired: there is no page gate (D780)
+# D794: test_b0008_p104_a_page_charter_still_turns_that_item_into_the_gate retired: there is no page gate (D794)
 
 
 def test_b0008_p104_the_folder_item_is_judged_by_its_own_test_and_can_pass(j2ft, sort_run, monkeypatch):

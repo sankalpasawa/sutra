@@ -27,7 +27,7 @@ import pytest
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 GOLDEN = HERE / "golden"
-NAMES = ("brewlab_fixes0", "realization", "agent_answer")      # D591: the PRD and design-docs scenarios went with the chain; D785: fixes1 and template_library with their switches
+NAMES = ("brewlab_fixes0", "realization", "agent_answer")      # D591: the PRD and design-docs scenarios went with the chain; D795: fixes1 and template_library with their switches
 
 
 def _load_recorder():

@@ -79,7 +79,7 @@ def plain_run(j2, tmp_path, output):
 
 
 # ---- the prompt: every form asks for the field ---------------------------------------------------------------------------------
-# D780: test_every_form_asks_for_needs_real_data_and_a_form_without_a_runner_gets_no_real_run_advice retired: every run's path has a runner (D780): there is no form without one to refuse a real-data brief for
+# D794: test_every_form_asks_for_needs_real_data_and_a_form_without_a_runner_gets_no_real_run_advice retired: every run's path has a runner (D794): there is no form without one to refuse a real-data brief for
 
 
 def test_a_runnable_form_asks_for_the_field_and_says_a_real_run_reads_the_data(agent_run, j2ft):
@@ -162,7 +162,7 @@ def test_a_plan_reshaped_around_a_real_run_that_carries_the_work_is_not_held_to_
     assert [w["name"] for w in out["workflows"]] == ["Build digest.py", "Run digest.py"]
 
 
-# D780: test_a_real_data_brief_on_a_form_without_a_runner_is_refused_with_that_reason retired: every run's path has a runner (D780): there is no form without one to refuse a real-data brief for
+# D794: test_a_real_data_brief_on_a_form_without_a_runner_is_refused_with_that_reason retired: every run's path has a runner (D794): there is no form without one to refuse a real-data brief for
 
 
 @pytest.mark.parametrize("brief,output", [("csv", None), ("bakery", "website")])

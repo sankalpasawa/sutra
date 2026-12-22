@@ -60,7 +60,7 @@ def test_the_four_documents_exist_and_have_substance(real):
 
 def test_the_documents_name_the_real_number_of_doctor_checks(real):
     from sutra_app.ops.doctor import CHECK_IDS
-    assert len(CHECK_IDS) == 13      # D785: the library check went with the seed template library
+    assert len(CHECK_IDS) == 13      # D795: the library check went with the seed template library
     assert "thirteen checks" in real["docs/GETTING-STARTED.md"] and "thirteen checks" in real["docs/OPERATIONS.md"]
 
 
@@ -137,7 +137,7 @@ def test_resolve_names_an_unknown_command_and_what_exists(cli):
 
 def test_the_real_parser_reports_its_tree_help_and_flags(cli):
     assert "serve" in cli.children(()) and "doctor" in cli.children(())
-    assert cli.children(("config",)) == ["show", "set", "init"]      # D785: sync-library went with the seed template library
+    assert cli.children(("config",)) == ["show", "set", "init"]      # D795: sync-library went with the seed template library
     assert cli.children(("doctor",)) == [] and cli.children(("serve",)) == []
     assert "--no-browser" in cli.help(()) and "--no-browser" in cli.help(("serve",))
     assert "--generate-override-key" in cli.help(("config", "init"))

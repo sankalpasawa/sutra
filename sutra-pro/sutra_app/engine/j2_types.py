@@ -1,6 +1,6 @@
-"""What a run builds, with no type registry (D780, P269): every brief is built on ONE generic path.
+"""What a run builds, with no type registry (D794, P277): every brief is built on ONE generic path.
 
-Until D780 this module read artifacts/types.json (four forms: page, document, agent, notes; two named types: website and documents) and a
+Until D794 this module read artifacts/types.json (four forms: page, document, agent, notes; two named types: website and documents) and a
 local store of the types runs made (types.local.json). Neither file exists any more and nothing is read from one:
 
   * the path: a builder with tools writes a folder of files and runs the test it writes; code runs every check type it has a runner for
@@ -28,9 +28,9 @@ _STORE = os.getenv("J2_TYPES_DIR")      # P17: the host's per-user folder; only 
 LOCAL_LIBRARY_DIR = os.path.join(_STORE, "templates") if _STORE else os.path.join(HERE, "library", "types")
 LOCAL_LIBRARY_REL = "library/types"
 FORM = "folder"      # the one path's name, where a record still asks for a form
-LEGACY_SITE = re.compile(r"(index|v\d+)\.html")      # D785: what a page run saved before D780 kept in its site/ folder (pre_d780); no new run writes one
+LEGACY_SITE = re.compile(r"(index|v\d+)\.html")      # D795: what a page run saved before D794 kept in its site/ folder (pre_d794); no new run writes one
 
-# The one path. Its prompt files are Sutra's own (templates/generic/*, D785: the agent form's files, made neutral); {lower}, {label},
+# The one path. Its prompt files are Sutra's own (templates/generic/*, D795: the agent form's files, made neutral); {lower}, {label},
 # {name}, {runner} and {practice} are filled per run.
 GENERIC = {
     "about": "a folder of files a builder writes with its tools and code checks, whatever the deliverable is made of",
@@ -56,7 +56,7 @@ GENERIC = {
                      "the charter or the Requester's answers",
 }
 # Judged by Audit on every result; an item that does not apply to what was built (a test for a folder of documents) is met by saying so.
-GENERIC_RUBRIC = (      # D785: the charter's own fields (statement, standards, rules), not the agent form's job, may-touch and never-do
+GENERIC_RUBRIC = (      # D795: the charter's own fields (statement, standards, rules), not the agent form's job, may-touch and never-do
     ("A-1", "The {lower} is what the charter's statement names, for its audience, and nothing else"),
     ("A-2", "It keeps every rule the charter states"),
     ("A-3", "It meets every standard the charter states, and every must-never-do item is kept in the {lower}'s own code or text"),
@@ -78,7 +78,7 @@ BUILDER_TOOLS = {"tools": ["Read", "Write", "Edit", "Glob", "Grep", "Bash", "Web
                  "builder": "templates/builder.md", "atom_rules": "templates/atom_rules.md", "real_run": "artifacts/real_run.md",
                  "folder": "out"}
 # The evidence a run keeps, as the Artifacts tab lists it (kind "record"): name, label, the form its viewer opens it as, its file.
-# D785: the screenshots and the requirement chain of runs saved before D780 went (such a run lists them as plain files).
+# D795: the screenshots and the requirement chain of runs saved before D794 went (such a run lists them as plain files).
 RECORDS = (("atoms", "Work atoms", "data", "atoms.json"),
            ("audits", "Audits", "data", "audits.json"), ("receipts", "Receipts", "data", "receipts.jsonl"),
            ("conditions", "Necessary conditions", "data", "conditions.json"),
@@ -102,7 +102,7 @@ HOST = {}
 
 def _entry(name, label=None, practice=False, extra=None):
     label = str(label or "").strip() or str(name).replace("_", " ").capitalize()
-    extra = {k: v for k, v in (extra or {}).items() if k != "quality" or v}      # D785: no points, no key
+    extra = {k: v for k, v in (extra or {}).items() if k != "quality" or v}      # D795: no points, no key
     return {"name": name, "kind": "type", "label": label, "tag": label, "color": "--other", "form": FORM, "deliverable": True,
             "depends_on": [], "file": f"{name}/*", "workflow": {k: v.replace("{name}", name) for k, v in GENERIC["workflow"].items()},
             **({"recommended_practice": True} if practice is True else {}), **(extra or {})}
@@ -110,7 +110,7 @@ def _entry(name, label=None, practice=False, extra=None):
 
 def declare(name, label=None, practice=False, quality=None):
     """A deliverable this run builds: a name NAME_RE accepts and a label. Kept in this process only; the run saves it in its own
-    deliverables.json. Declaring a name again replaces its label. ValueError on a bad name or a host type's name. D785 (Stage A):
+    deliverables.json. Declaring a name again replaces its label. ValueError on a bad name or a host type's name. D795 (Stage A):
     quality, the points Adaptation wrote for THIS deliverable (texts, already checked by j2_realization.quality_points), become rubric
     items Q-1..Q-n between GENERIC_RUBRIC and the quality item U-1 (`load`)."""
     name = str(name or "").strip()
@@ -123,12 +123,12 @@ def declare(name, label=None, practice=False, quality=None):
 
 
 def quality_rows(texts):
-    """D785 (Stage A): [{"id": "Q-1", "text"}, ...] of the quality points' texts, as deliverables.json saves them ("rubric")."""
+    """D795 (Stage A): [{"id": "Q-1", "text"}, ...] of the quality points' texts, as deliverables.json saves them ("rubric")."""
     return [{"id": f"Q-{i}", "text": str(t).strip()} for i, t in enumerate(texts or [], 1)]
 
 
 def quality_of(name):
-    """D785 (Stage A): the texts of the quality points declared for this deliverable in this process ([] for none or a host output)."""
+    """D795 (Stage A): the texts of the quality points declared for this deliverable in this process ([] for none or a host output)."""
     return [r["text"] for r in (_DECLARED.get(name) or {}).get("quality") or []]
 
 
@@ -160,7 +160,7 @@ def register(entry, extras=None):
 
 
 def generic_text(key):
-    """D785: one of the one path's prompt files (GENERIC[key]: "atom_rules", "builder", "intake", "charter_format"), unfilled."""
+    """D795: one of the one path's prompt files (GENERIC[key]: "atom_rules", "builder", "intake", "charter_format"), unfilled."""
     return _text(GENERIC[key])
 
 
@@ -194,8 +194,8 @@ def _find(name):
     raise ValueError(f"{name!r}: a deliverable's name is lower case letters, digits and _ (2 to 41 characters)")
 
 
-def pre_d780(d):
-    """D785: True for a run folder saved before D780 in a shape the one path no longer reads: a page run (its site/ folder holds index.html
+def pre_d794(d):
+    """D795: True for a run folder saved before D794 in a shape the one path no longer reads: a page run (its site/ folder holds index.html
     or a page version v<n>.html) or a chain of documents made before D472 (documents.json, or a design_documents record in its summary).
     Such a run opens read-only as its files and its report (j2_artifacts.listing) and is not continued (rehydrate). The saved files are
     the mark, never a name: a run that declares "website" builds its folder like any other. A run whose deliverables.json carries
@@ -215,11 +215,11 @@ def pre_d780(d):
         return False
 
 
-ONE_PATH = "one_path"      # D785: the key every run of the one path writes into deliverables.json (pre_d780 reads it first)
+ONE_PATH = "one_path"      # D795: the key every run of the one path writes into deliverables.json (pre_d794 reads it first)
 
 
 def one_path(d):
-    """D785: True when the run folder's deliverables.json was written by the one path (it carries ONE_PATH)."""
+    """D795: True when the run folder's deliverables.json was written by the one path (it carries ONE_PATH)."""
     try:
         with open(os.path.join(str(d), "deliverables.json"), encoding="utf-8") as fh:
             return (json.load(fh) or {}).get(ONE_PATH) is True
@@ -227,11 +227,11 @@ def one_path(d):
         return False
 
 
-TITLE_KEYS = ("title", "site_name", "product_name")      # D785: the charter's name, then what older charters held it in
+TITLE_KEYS = ("title", "site_name", "product_name")      # D795: the charter's name, then what older charters held it in
 
 
 def title_of(goal, default=""):
-    """D785: the one reader of a charter's title: "title" (what Identity's charter asks for), else what an older charter held
+    """D795: the one reader of a charter's title: "title" (what Identity's charter asks for), else what an older charter held
     ("site_name", "product_name"), else the first sentence of its statement, else default."""
     g = goal if isinstance(goal, dict) else {}
     name = next((g[k].strip() for k in TITLE_KEYS if isinstance(g.get(k), str) and g[k].strip()), "")
@@ -239,12 +239,12 @@ def title_of(goal, default=""):
 
 
 def pinnable():
-    """What a team may pin before a run (D780): a host's own outputs, by name. Every other deliverable is named by its run."""
+    """What a team may pin before a run (D794): a host's own outputs, by name. Every other deliverable is named by its run."""
     return list(HOST)
 
 
 def entry(name):
-    """A deliverable's entry by its name (declared, a host's, else from the name alone): any well-formed name is a deliverable (D780)."""
+    """A deliverable's entry by its name (declared, a host's, else from the name alone): any well-formed name is a deliverable (D794)."""
     return dict(_find(name))
 
 
@@ -267,7 +267,7 @@ def take_repairs():
 
 
 def default(path=None):
-    """The output chosen before the first message: J2_OUTPUT when it names a host's own output (the only thing a team can pin, D780), else
+    """The output chosen before the first message: J2_OUTPUT when it names a host's own output (the only thing a team can pin, D794), else
     None: Adaptation declares the deliverable after the charter."""
     t = str(os.getenv("J2_OUTPUT") or "").strip().lower()
     return t if t in HOST else None
@@ -330,7 +330,7 @@ def load(name, path=None):
     out = {"label": e.get("output_label") or e["label"], "noun": e.get("noun") or e["label"], "sections": (),
            "conditions": GENERIC["conditions"],
            "rubric": tuple((i, fill(t)) for i, t in GENERIC_RUBRIC) + tuple((r["id"], r["text"]) for r in e.get("quality") or ())
-           + ((QUALITY_ID, QUALITY_ITEM),),      # D785 (Stage A): this deliverable's own points, Q-1..Q-n, before U-1
+           + ((QUALITY_ID, QUALITY_ITEM),),      # D795 (Stage A): this deliverable's own points, Q-1..Q-n, before U-1
            "measures": {}, "gate": None, "plan_rules": None,
            "recommended_practice": e.get("recommended_practice") is True,
            "practice": fill("{practice}"), "check_types": tuple(GENERIC["check_types"]),
@@ -365,7 +365,7 @@ def _load_host_doc(name, h):
 
 
 def template_for(name, label, secs):
-    """A template library entry for a host output's sections (D780: no run makes a type; a host output and a test may) (templates/<name>/generic.json), complete enough to build each
+    """A template library entry for a host output's sections (D794: no run makes a type; a host output and a test may) (templates/<name>/generic.json), complete enough to build each
     section's model and checks from: one generic template per section, its text required and its assumptions optional,
     the rule that the text is written, and the lines the data is rendered as. It is the type's source from then on: a
     person may edit its fields, rules and render lines."""
@@ -416,7 +416,7 @@ def recorded(d, path=None):
     plan = (rd("deliverables.json") or {}).get("plan") or {}
     new = {x.get("type"): x.get("new") or {} for x in plan.get("deliverables") or [] if isinstance(x, dict)}
     for k in list(arts) + [x for x in (rd("deliverables.json") or {}).get("deliverables") or [] if isinstance(x, str)] \
-            + [x for x in [(rd("summary.json") or {}).get("output_type")] if isinstance(x, str)]:      # D780: the name the run ended with
+            + [x for x in [(rd("summary.json") or {}).get("output_type")] if isinstance(x, str)]:      # D794: the name the run ended with
         if k in known or k in out or not NAME_RE.match(str(k)):
             continue
         a, n = arts.get(k) or {}, new.get(k) or {}
@@ -458,7 +458,7 @@ def builder_tools(path=None):
 
 
 # ---- presets: the section templates of the template library (templates/<name>/generic.json) and of a host output (its spec's template)
-# D785: a preset is library data: no run's deliverable reads one by its name; the template library reads them, and a host output its own
+# D795: a preset is library data: no run's deliverable reads one by its name; the template library reads them, and a host output its own
 
 def template_path(name, path=None):
     """Where a preset's template file is: a host output's own (its spec's template), else templates/<name>/generic.json, else the local
@@ -514,7 +514,7 @@ def preset_sections(name):
 
 
 def template(name):
-    """D785: the section templates a run's output is written by: only a host output brings them. A deliverable a run declares has none,
+    """D795: the section templates a run's output is written by: only a host output brings them. A deliverable a run declares has none,
     whatever its name (a preset file of the same name is never the run's)."""
     return preset(name) if str(name or "") in HOST else ()
 
@@ -560,7 +560,7 @@ def template_artifact(name, path=None, goal=False):
     """P144 (D624), P270 (D782): the template-library artifact a run's builders fill, and why. No name is mapped to a template: only a
     host output brings its own; any other output, with builder tools (`goal`, the tools path), takes the goal generic (GOAL), from which
     the router reuses or extends a goal template of the library or the generator writes one from the workflow's goal; without tools
-    there is none. A deliverable's name never picks a preset (D780). (artifact or None, reason)."""
+    there is none. A deliverable's name never picks a preset (D794). (artifact or None, reason)."""
     name = str(name or "")
     if name in HOST and os.path.isfile(template_path(name, path)):
         return name, f"{name} has its own template"
@@ -581,4 +581,4 @@ def id_prefixes(name):
 
 
 if __name__ == "__main__":
-    sys.exit("j2_types has no command: there is no type registry to promote into (D780)")
+    sys.exit("j2_types has no command: there is no type registry to promote into (D794)")

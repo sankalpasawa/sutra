@@ -10,9 +10,9 @@ from sutra_app.engine import j2_types
 PLACEHOLDER = re.compile(r"\{(name|label|lower|noun|sections|practice|runner)\}")
 
 
-# D780: test_an_agent_type_rubric_names_the_output_and_keeps_no_placeholder retired: rubrics are the one path's (j2_types.GENERIC_RUBRIC), filled per run; there is no type whose rubric a form fills (D780)
+# D794: test_an_agent_type_rubric_names_the_output_and_keeps_no_placeholder retired: rubrics are the one path's (j2_types.GENERIC_RUBRIC), filled per run; there is no type whose rubric a form fills (D794)
 
 
-# D780: test_every_shipped_type_comes_out_filled retired: rubrics are the one path's (j2_types.GENERIC_RUBRIC), filled per run; there is no type whose rubric a form fills (D780)
+# D794: test_every_shipped_type_comes_out_filled retired: rubrics are the one path's (j2_types.GENERIC_RUBRIC), filled per run; there is no type whose rubric a form fills (D794)
 
 

@@ -175,7 +175,7 @@ def test_a_result_without_a_cause_and_an_unknown_saved_code_read_as_check_error(
 
 
 @pytest.mark.parametrize("case,cause", [("no-sandbox-command", "no_sandbox_command"), ("could-not-start", "could_not_start"),
-                                        ("no-test-runner", "no_test_runner"), ("tap-targets", "no_browser")])      # D785: the render-check case retired: no output offers render-check, its runner went
+                                        ("no-test-runner", "no_test_runner"), ("tap-targets", "no_browser")])      # D795: the render-check case retired: no output offers render-check, its runner went
 def test_each_producer_names_its_cause(folder_run, site_run, j2, j2ft, monkeypatch, case, cause):
     """AC-12: the real producers, with no stand-in for the rerun."""
     if case in ("render-check", "tap-targets"):
@@ -304,12 +304,12 @@ def test_the_document_summary_lists_it_apart(j2ft):
 
 @pytest.mark.parametrize("case", ["item", "condition", "page"])
 def test_workable_lines_and_the_function_registry_agree(folder_run, j2ft, monkeypatch, case):
-    """AC-21: the line carries the status (D785: the function registry asks j2's own workable, so there is no copy to compare)."""
+    """AC-21: the line carries the status (D795: the function registry asks j2's own workable, so there is no copy to compare)."""
     if case == "page":
         a = {"output": "website", "version": 1, "rubric": [], "conditions": [],
              "results": [{**passing_rows([TEST])[0], "verdict": "BLOCKED_BY_EVIDENCE", "pass": False}],
              "mechanical": {"available": False, "note": "no Chrome", "not_run": {"F-1": {"cause": "no_browser"}}}}
-        lines = [f"done-when item 1: {TEST} (could not be checked: the browser check did not run on this computer)"]      # D785: no render check line
+        lines = [f"done-when item 1: {TEST} (could not be checked: the browser check did not run on this computer)"]      # D795: no render check line
     else:
         run = folder_run()
         stop_rerun(monkeypatch, j2ft)

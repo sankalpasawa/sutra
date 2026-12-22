@@ -1,5 +1,5 @@
 """The steps at the end of a run (J2 sync 4, lane D2, D143): the guarded runner, the `agent_views` step and the one call in
-`Host._conclude` that runs them (D785: the `catalog` step went with the template library).
+`Host._conclude` that runs them (D795: the `catalog` step went with the template library).
 
 The runner is proved with steps made here and a stand-in host. The real step is proved on this tree's own mock runs: a Brew Lab run
 in the host (J2's mock mode, Chrome faked) writes the run folder, and the steps read it.
@@ -75,7 +75,7 @@ def test_a_run_that_did_not_end_well_gets_no_step_and_no_trace_line(status):
 
 
 def test_the_default_steps_are_agent_views_then_export_and_the_good_endings_are_the_two_that_finished_the_work():
-    assert [name for name, _ in finish.STEPS] == ["agent_views", "export"] and [name for name, _ in finish.NODE_STEPS] == ["handoff"]      # D785: the catalog step went
+    assert [name for name, _ in finish.STEPS] == ["agent_views", "export"] and [name for name, _ in finish.NODE_STEPS] == ["handoff"]      # D795: the catalog step went
     assert finish.ENDED_WELL == ("done", "done_with_open_items") and finish.STEP_SECONDS == 10.0 and finish.TRACE_TYPE == "finish.step"
 
 
@@ -295,9 +295,9 @@ def test_a_finished_mock_run_has_its_agent_readable_json_before_run_ended_and_th
     agent_files = {name for name in seen["files"] if name.startswith("agent/") and name.endswith(".json")}
     assert {"agent/goal.json", "agent/workflows.json", "agent/receipts.json", "agent/conditions.json", "agent/audits/A-1.json"} <= agent_files, \
         "the files were there when run.ended was written"
-    # D780: a website's sections got their JSON too (site/sections/); the run builds a folder now, which has no sections
+    # D794: a website's sections got their JSON too (site/sections/); the run builds a folder now, which has no sections
     assert [line["step"] for line in seen["trace"]] == ["agent_views", "export"], "every line was written before run.ended too"     # export: D428
-    views, saved = seen["trace"]      # D785: no catalog step
+    views, saved = seen["trace"]      # D795: no catalog step
     assert views["result"] == "ok" and views["valid"] >= len(agent_files) and views["files"] == views["valid"] + len(views["invalid"])
     assert saved["result"] == "skipped" and saved["why"] == "no project folder", "a team with no folder of its own gets no export (D428)"
 
@@ -353,34 +353,34 @@ def library_run(make_run_dir):
     return brew(make_run_dir, J2_TEMPLATE_LIBRARY="1", J2_ARTIFACT_SCHEMA="1")
 
 
-# D785: test_the_catalog_step_does_nothing_while_the_template_library_is_off retired: the catalog step went with the template library (D785)
+# D795: test_the_catalog_step_does_nothing_while_the_template_library_is_off retired: the catalog step went with the template library (D795)
 
 
-# D785: test_the_catalog_step_runs_when_reuse_turns_the_library_on_by_implication retired: the catalog step went with the template library (D785)
+# D795: test_the_catalog_step_runs_when_reuse_turns_the_library_on_by_implication retired: the catalog step went with the template library (D795)
 
 
-# D785: test_the_catalog_step_leaves_a_mock_run_out retired: the catalog step went with the template library (D785)
+# D795: test_the_catalog_step_leaves_a_mock_run_out retired: the catalog step went with the template library (D795)
 
 
-# D785: test_the_catalog_step_needs_a_run_that_stored_templates_and_then_neither_locks_nor_rewrites_the_library retired: the catalog step went with the template library (D785)
+# D795: test_the_catalog_step_needs_a_run_that_stored_templates_and_then_neither_locks_nor_rewrites_the_library retired: the catalog step went with the template library (D795)
 
 
-# D780: test_the_catalog_step_collects_this_run_under_the_library_lock_and_the_catalog_gains_its_row_and_provenance retired: no run of the app stores a specialised template now (a folder has no sections; the project output turns the library off, capabilities FORCE)
+# D794: test_the_catalog_step_collects_this_run_under_the_library_lock_and_the_catalog_gains_its_row_and_provenance retired: no run of the app stores a specialised template now (a folder has no sections; the project output turns the library off, capabilities FORCE)
 
 
-# D785: test_a_second_pass_over_the_same_run_changes_nothing retired: the catalog step went with the template library (D785)
+# D795: test_a_second_pass_over_the_same_run_changes_nothing retired: the catalog step went with the template library (D795)
 
 
-# D785: test_a_library_that_stays_locked_skips_the_step_with_the_busy_message_and_changes_nothing retired: the catalog step went with the template library (D785)
+# D795: test_a_library_that_stays_locked_skips_the_step_with_the_busy_message_and_changes_nothing retired: the catalog step went with the template library (D795)
 
 
-# D785: test_a_lock_that_is_freed_in_time_lets_the_step_wait_and_finish retired: the catalog step went with the template library (D785)
+# D795: test_a_lock_that_is_freed_in_time_lets_the_step_wait_and_finish retired: the catalog step went with the template library (D795)
 
 
-# D785: test_a_failure_inside_collect_is_a_traced_failure_and_the_lock_is_released retired: the catalog step went with the template library (D785)
+# D795: test_a_failure_inside_collect_is_a_traced_failure_and_the_lock_is_released retired: the catalog step went with the template library (D795)
 
 
-# D785: test_a_run_of_the_app_with_the_library_on_reaches_the_catalog_through_the_host_before_run_ended retired: the catalog step went with the template library (D785)
+# D795: test_a_run_of_the_app_with_the_library_on_reaches_the_catalog_through_the_host_before_run_ended retired: the catalog step went with the template library (D795)
 
 
 def test_the_statuses_that_get_the_steps_are_the_two_finished_ones_of_the_event_vocabulary():

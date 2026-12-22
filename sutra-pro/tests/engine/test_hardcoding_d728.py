@@ -5,7 +5,7 @@ from test_engine_patches import inbox_run, j2ft  # noqa: F401
 
 def test_code_no_longer_rewrites_the_models_words(inbox_run, monkeypatch):
     monkeypatch.setattr(type(inbox_run), "doc", True, raising=False)
-    assert not hasattr(inbox_run, "_requester_noun")      # D785: the stub that returned the model's words unchanged went
+    assert not hasattr(inbox_run, "_requester_noun")      # D795: the stub that returned the model's words unchanged went
     text = "Your website is ready: the site has a contact page."
     inbox_run.post("identity", text, to_user=True)
     assert inbox_run.chat[-1]["text"].endswith(text)

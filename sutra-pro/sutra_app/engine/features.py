@@ -1,7 +1,7 @@
 """Nothing of J2 is lost: engine design section 8 as data (ENG-02).
 
 `FEATURES` lists the eight steps of J2's loop (J2.a .. J2.h), the chips of the diagram (D591 took "Content door" and the document chain,
-D785 the default-off "Run templates and auto-reuse" and "Charter change") and one row of extras. For each:
+D795 the default-off "Run templates and auto-reuse" and "Charter change") and one row of extras. For each:
 
     files     paths relative to `sutra_app/engine/`; a name ending in `/` is a folder (package data)
     symbols   (file, name) pairs: a def, class or constant that file defines (J2's names; its line numbers move)
@@ -60,11 +60,11 @@ FEATURES: tuple[Feature, ...] = (
             ("j2_realization.py", "j2_change.py", "agents/j2/confidence-judge.md", "agents/j2/stages.json"),
             _s("j2_realization.py", "judge_system", "plan_goal", "Session"), ("realization",)),
     Feature("budget", "chip", "Budget and rate card", ("j2.py", "agents/j2/rates.json"),
-            _s("j2.py", "BUDGET", "BUDGET_CAP", "RATES_DEED", "granted"), ("rates", "budget")),      # D785: the card prices send deeds only
+            _s("j2.py", "BUDGET", "BUDGET_CAP", "RATES_DEED", "granted"), ("rates", "budget")),      # D795: the card prices send deeds only
     Feature("memory", "chip", "Memory", ("j2.py",),
             _s("j2.py", "load_lessons", "save_playbook", "_learn", "_save_playbook"), ("memory",)),
     Feature("board", "chip", "Message board", ("j2_board.py", "j2.py"), _s("j2.py", "_ask_board")),
-    Feature("html_checks", "chip", "HTML file checks", ("j2.py", "j2_check.py"),      # D785: an .html file of any folder, no site build
+    Feature("html_checks", "chip", "HTML file checks", ("j2.py", "j2_check.py"),      # D795: an .html file of any folder, no site build
             _s("j2.py", "PageScan", "run_check") + _s("j2_check.py", "check"), ("chrome", "tap_min")),
     Feature("sends", "chip", "Sends and deeds", ("j2_send.py", "j2.py"), _s("j2.py", "_deed_stage", "_milestone"),
             ("send_mode", "send_cap", "milestone_emails")),

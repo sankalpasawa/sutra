@@ -46,7 +46,7 @@ HARNESS = textwrap.dedent(r'''
     rec = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(rec)
     base = out / "work"
-    (base / "library").mkdir(parents=True)      # D785: no seed template library
+    (base / "library").mkdir(parents=True)      # D795: no seed template library
     for name in list(os.environ):
         if name.startswith(("J2_", "STUDIO_")):
             del os.environ[name]
@@ -96,7 +96,7 @@ def run_scenario(scenario: str, folder: Path) -> Path:
 @pytest.fixture(scope="module")
 def golden(tmp_path_factory) -> dict[str, Path]:
     base = tmp_path_factory.mktemp("records")
-    return {name: run_scenario(name, base / name) for name in ("site", "doc", "late", "auto")}      # D785: no "board" scenario (the J2_BOARD switch went)
+    return {name: run_scenario(name, base / name) for name in ("site", "doc", "late", "auto")}      # D795: no "board" scenario (the J2_BOARD switch went)
 
 
 def documents(run_dir: Path):
@@ -161,7 +161,7 @@ def test_every_json_file_of_a_mock_run_is_accepted_in_strict_mode(golden):
     assert {"goal.json, goal.v<N>.json", "workflows.json", "atoms.json", "audits.json", "conflicts.json", "conditions*.json",
             "graph.json", "receipts.jsonl",      # D627: no run writes style.json now (an older run's is still checked: test_style_json_...); D626: graph.json "chat.jsonl", "calls.jsonl", "templates.json", "map.json", "board.json",
             "artifacts.json", "summary.json", "chain.json", "documents.json", "sections.json", "stage-<kind>.json",
-            "report.json", "settings.json", "realization.json"} <= seen_routes      # D785: no run writes artifact data or template copies
+            "report.json", "settings.json", "realization.json"} <= seen_routes      # D795: no run writes artifact data or template copies
 
 
 LATE_KEYS = {"workflow", "revises", "t", "cycle", "calls", "seconds", "score", "weakest", "missing", "rounds", "ready", "zone", "stage", "note"}
@@ -180,7 +180,7 @@ def test_a_forced_failure_run_with_the_late_judge_is_accepted_in_strict_mode_and
     row = next(w for w in rows if w["name"] == real["late"][0]["workflow"])
     assert row["judge"]["score"] == real["late"][0]["score"] and {"stage_from", "certainty", "certainty_from"} <= set(row)
     assert R.gate_record("workflows.json", rows, mode="strict") is None
-    assert [r["version"] for r in rows if r["name"] == "Plan"] == [1], "D780: the Plan's file is in the output folder, its first version"
+    assert [r["version"] for r in rows if r["name"] == "Plan"] == [1], "D794: the Plan's file is in the output folder, its first version"
 
 
 def test_a_registered_late_row_is_accepted_and_keeps_the_keys_the_workflow_model_has(golden):
@@ -193,7 +193,7 @@ def test_a_registered_late_row_is_accepted_and_keeps_the_keys_the_workflow_model
     assert (kept.id, kept.stage, kept.version, kept.revises) == (row["id"], row["stage"], row["version"], row["revises"])
     assert not {"judge", "stage_from", "certainty_from"} & set(kept.model_dump())
     plan = registered_from_j2(next(w for w in rows if w["name"] == "Plan"))
-    assert plan.version == 1, "D780: the Plan's file is the output folder's first version"
+    assert plan.version == 1, "D794: the Plan's file is the output folder's first version"
 
 
 def test_a_workflow_version_may_be_zero_and_never_negative(golden):
@@ -229,19 +229,19 @@ def test_the_first_chat_line_is_a_run_header_and_every_other_line_a_run_message(
     assert R.gate_record("chat.jsonl", chat[1], mode="strict").family == "run_message"
 
 
-# D785: test_a_run_keeps_its_own_copy_of_every_template_it_used retired: no run writes templates.json since the template library's router went (D785); the record model stays for runs saved before
+# D795: test_a_run_keeps_its_own_copy_of_every_template_it_used retired: no run writes templates.json since the template library's router went (D795); the record model stays for runs saved before
 
 
-# D785: test_a_decision_may_have_no_saved_key_or_a_null_one retired: no run writes templates.json since the template library's router went (D785); the record model stays for runs saved before
+# D795: test_a_decision_may_have_no_saved_key_or_a_null_one retired: no run writes templates.json since the template library's router went (D795); the record model stays for runs saved before
 
 
-# D785: test_a_saved_path_that_leaves_the_run_or_names_another_version_is_refused retired: no run writes templates.json since the template library's router went (D785); the record model stays for runs saved before
+# D795: test_a_saved_path_that_leaves_the_run_or_names_another_version_is_refused retired: no run writes templates.json since the template library's router went (D795); the record model stays for runs saved before
 
 
-# D785: test_the_run_templates_api_rows_pass_the_template_run_family retired: no run writes templates.json since the template library's router went (D785); the record model stays for runs saved before
+# D795: test_the_run_templates_api_rows_pass_the_template_run_family retired: no run writes templates.json since the template library's router went (D795); the record model stays for runs saved before
 
 
-# D785: test_a_template_file_with_the_old_schema_string_is_refused retired: no run writes templates.json since the template library's router went (D785); the record model stays for runs saved before
+# D795: test_a_template_file_with_the_old_schema_string_is_refused retired: no run writes templates.json since the template library's router went (D795); the record model stays for runs saved before
 
 
 # ============================================ the catalogue =================================================================
@@ -304,7 +304,7 @@ def test_a_good_record_returns_its_checked_document_in_both_modes(golden):
     goal = first(golden["site"] / "run", "goal.json")
     for mode in ("log", "strict"):
         checked = R.gate_record("goal.json", goal, mode=mode)
-        assert isinstance(checked, Checked) and checked.family == "goal" and checked.kind == "doc" and len(checked.sha256) == 64      # D785: a "title" charter
+        assert isinstance(checked, Checked) and checked.family == "goal" and checked.kind == "doc" and len(checked.sha256) == 64      # D795: a "title" charter
 
 
 def test_log_mode_turns_a_rejection_into_warnings_and_lets_the_write_go_on(golden, caplog):
@@ -401,9 +401,9 @@ def test_the_engine_hook_gets_the_library_validator_and_traces_a_rejection(monke
 
 # ============================================ one rule of one file at a time ================================================
 def test_goal_json_is_a_site_or_a_document_charter_by_its_product_name(golden):
-    new = first(golden["site"] / "run", "goal.json")      # D785: a run's charter names what it delivers in "title"
+    new = first(golden["site"] / "run", "goal.json")      # D795: a run's charter names what it delivers in "title"
     assert new.get("title") and "site_name" not in new and R.gate_record("goal.json", new, mode="strict").kind == "doc"
-    old = {**{k: v for k, v in new.items() if k != "title"}, "site_name": new["title"]}      # a website charter of before D785
+    old = {**{k: v for k, v in new.items() if k != "title"}, "site_name": new["title"]}      # a website charter of before D795
     assert R.gate_record("goal.json", old, mode="strict").kind == "site"
     charter = first(OLD_CHAIN, "stage-prd.json")["goal"]      # the PRD stage's charter of a run made before D472
     assert "product_name" in charter and R.gate_record("goal.v2.json", charter, mode="strict").kind == "doc"
@@ -429,7 +429,7 @@ def test_audits_json_rows_are_results_or_rechecks_by_their_trigger(golden):
                "results": [{"atom": "W-1.a1", "check": "c", "pass": True, "evidence": "ok"}]}
     assert R.check_record("audits.json", [recheck])[0].kind == "recheck"
     assert rejected("audits.json", [{**recheck, "doc": ""}]).violations
-    assert rejected("audits.json", mutated(rows, 0, "all_pass", not rows[0]["all_pass"])).violations[0].path.startswith("0.")      # D785 review F2: the first audit may pass now
+    assert rejected("audits.json", mutated(rows, 0, "all_pass", not rows[0]["all_pass"])).violations[0].path.startswith("0.")      # D795 review F2: the first audit may pass now
 
 
 def test_conflicts_and_conditions_are_checked_row_by_row(golden):
@@ -481,7 +481,7 @@ def test_calls_jsonl_lines_carry_the_call_and_its_texts(golden):
     assert rejected("calls.jsonl", {**call, "surprise": 1}).violations
 
 
-# D785: no run writes artifact data now (artifact schemas went); a data file of a run saved before is read by this model
+# D795: no run writes artifact data now (artifact schemas went); a data file of a run saved before is read by this model
 ARTIFACT_DATA = {"schema": "artifact-schema/1", "template": "Project/1", "artifact": "project", "version": 5,
                  "sections": {"Findings": {"text": "t", "assumptions": []}, "Outcome": {"text": "o", "assumptions": []}}}
 
@@ -521,7 +521,7 @@ def test_the_four_files_a_run_of_sync_5_writes_are_accepted_in_strict_mode():
     assert R.check_record("autofix.json", []) is not None and R.check_record("input_cuts.json", []) is not None
 
 
-# D785: test_a_document_file_and_its_site_copy_have_the_same_shape retired: no run writes a data file and its site copy since artifact schemas went (D785)
+# D795: test_a_document_file_and_its_site_copy_have_the_same_shape retired: no run writes a data file and its site copy since artifact schemas went (D795)
 
 
 def test_chain_rows_name_requirement_component_section_and_atoms(golden):

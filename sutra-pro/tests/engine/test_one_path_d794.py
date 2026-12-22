@@ -1,4 +1,4 @@
-"""D780 (P269): there is no type registry. Every brief builds on one path: a builder with tools writes a folder, code runs every check
+"""D794 (P277): there is no type registry. Every brief builds on one path: a builder with tools writes a folder, code runs every check
 type it has a runner for on that folder, and Adaptation declares what is built in the run (a name and a label), never in a store."""
 import json
 import os
@@ -63,13 +63,13 @@ def test_every_brief_builds_on_the_one_path(j2one, tmp_path, monkeypatch, kind):
 
 
 def test_a_run_that_declares_website_builds_its_folder_like_any_other_name(j2one, tmp_path, monkeypatch):
-    """D785: "website" is a name a run may declare, not a page: its files go in its folder website/, no site/index.html is written, its
+    """D795: "website" is a name a run may declare, not a page: its files go in its folder website/, no site/index.html is written, its
     audits are read with the one path's verdict, and the preset templates/website (the library's) gives it no sections."""
     run = _run(j2one, tmp_path, monkeypatch, BRIEFS["page"], 7, ("website", "Website"))
     assert run.output == "website" and run.folder and not run.doc
     assert os.path.isdir(os.path.join(run.dir, "website")) and os.listdir(os.path.join(run.dir, "website"))
     assert not os.path.exists(os.path.join(run.dir, "site", "index.html"))
-    assert not j2one.j2_types.pre_d780(run.dir) and not hasattr(j2one, "is_page") and not hasattr(j2one, "page_audit")      # D785: no page reader is left
+    assert not j2one.j2_types.pre_d794(run.dir) and not hasattr(j2one, "is_page") and not hasattr(j2one, "page_audit")      # D795: no page reader is left
     assert run.audits and all(a.get("form") == "folder" for a in run.audits)
     assert j2one.j2_types.sections("website") == () and j2one.j2_types.id_prefixes("website") == {}
     assert j2one.j2_types.template("website") == () and j2one.j2_types.template_artifact("website", goal=True)[0] == j2one.j2_types.GOAL, \
@@ -83,7 +83,7 @@ def test_a_run_that_declares_website_builds_its_folder_like_any_other_name(j2one
 
 def test_no_code_path_opens_a_registry_file(tmp_path, monkeypatch):
     """Planted: from the engine's import on, any open of a file named types.json or types.local.json raises, a bogus one sits in the type
-    store's folder, and a whole run still reaches Done: nothing reads a registry. (On the engine before D780 the import itself fails.)"""
+    store's folder, and a whole run still reaches Done: nothing reads a registry. (On the engine before D794 the import itself fails.)"""
     import builtins
     real_open, opened = builtins.open, []
 

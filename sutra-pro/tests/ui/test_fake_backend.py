@@ -667,10 +667,10 @@ def test_engine_settings_follow_the_engine_sections_field_list():
     settings = load("engine-settings.json")
     assert settings["schema"] == "engine-settings/1"
     locked = ["send_mode", "send_cap", "milestone_emails", "test_email", "test_slack_target", "chrome", "force_audit_fail",
-              "force_audit_note", "memory_test_lessons"]  # engine.md LOCKED_FIELDS (D785: force_question went)
+              "force_audit_note", "memory_test_lessons"]  # engine.md LOCKED_FIELDS (D795: force_question went)
     assert settings["locked"] == locked
     assert settings["editable"] == [f for f in settings["defaults"] if f not in locked]
-    assert len(settings["defaults"]) == 30 and settings["defaults"]["usd_budget"] == 20.0 and settings["defaults"]["usd_cap"] is None and settings["defaults"]["builder_timeout"] == 600.0       # J2 sync 5 (D169); sync 6 (D179): reviewer, reviewer_wait; D785: nine settings went
+    assert len(settings["defaults"]) == 30 and settings["defaults"]["usd_budget"] == 20.0 and settings["defaults"]["usd_cap"] is None and settings["defaults"]["builder_timeout"] == 600.0       # J2 sync 5 (D169); sync 6 (D179): reviewer, reviewer_wait; D795: nine settings went
     flags = {f: settings["defaults"][f] for f in ("reviewer", "reviewer_wait")}
     assert flags == {"reviewer": True, "reviewer_wait": 120.0}
     types = settings["output_types"]                                                  # D166: the pages' choices; the names are data
@@ -1270,7 +1270,7 @@ def test_engine_settings_get_has_the_documented_shape_for_all_teams_and_for_one(
     fake.stage("2")
     es = load("engine-settings.json")
     everyone = ok(fake, "/api/engine/settings")
-    assert set(everyone) == {"schema", "defaults", "global", "effective", "editable", "locked", "output_types"}  # no `department` without dept; D785: no effective_flags
+    assert set(everyone) == {"schema", "defaults", "global", "effective", "editable", "locked", "output_types"}  # no `department` without dept; D795: no effective_flags
     assert everyone["defaults"] == es["defaults"] and everyone["global"] == es["global"]
     assert everyone["effective"] == {**es["defaults"], **es["global"]} and everyone["editable"] == es["editable"]
     one = ok(fake, "/api/engine/settings", dept="web")
@@ -1306,7 +1306,7 @@ def test_engine_settings_put_sets_unsets_and_answers_like_the_get(fake):
     ("chrome", "/x", "only be changed by hand"),
     ("output", "poster", "unknown output type poster"),
     ("output", "Poster", "must be auto or a type name"),
-    ("fixes", 1, "is not a setting"),      # D785: a setting that went
+    ("fixes", 1, "is not a setting"),      # D795: a setting that went
     ("rates", "yes", "must be true or false"),
     ("rates", 1, "must be true or false"),
     ("budget", 0, "at least 1"),
@@ -2594,7 +2594,7 @@ def test_say_to_a_team_that_is_working_is_busy_and_to_a_team_that_is_idle_a_foll
     assert texts[-1] == "Add a gallery"
 
 
-# D785: test_the_fake_says_the_effective_flags_with_the_implication_chain_of_the_engine retired: effective_flags and the reuse switches they chained went (D785)
+# D795: test_the_fake_says_the_effective_flags_with_the_implication_chain_of_the_engine retired: effective_flags and the reuse switches they chained went (D795)
 
 
 def test_the_fake_answers_one_run_template_and_it_is_never_enabled(fake_server, fake):
@@ -2602,7 +2602,7 @@ def test_the_fake_answers_one_run_template_and_it_is_never_enabled(fake_server, 
     path = "/api/run-template?id=thread-boutique-website"
     status, _, raw = j2_get(fake_server, path, dept="web")
     body = json.loads(raw)
-    assert status == 200 and body["id"] == "thread-boutique-website" and body["enabled"] is False, "D785: no run starts from a run template"
+    assert status == 200 and body["id"] == "thread-boutique-website" and body["enabled"] is False, "D795: no run starts from a run template"
     other = next(d["id"] for d in ok(fake, "/api/departments") if d["id"] != "web")
     assert json.loads(j2_get(fake_server, path, dept=other)[2])["enabled"] is False
     for bad in ("", "Thread", "a%20b", "nothing-here"):
@@ -2611,7 +2611,7 @@ def test_the_fake_answers_one_run_template_and_it_is_never_enabled(fake_server, 
     assert j2_get(fake_server, path)[0] == 400, "the team is required, as on every J2 route"
 
 
-# D785: test_say_with_a_run_template_takes_the_shapes_of_the_real_route_and_refuses_the_rest retired: /api/say reads no run template since D785
+# D795: test_say_with_a_run_template_takes_the_shapes_of_the_real_route_and_refuses_the_rest retired: /api/say reads no run template since D795
 
 
 @pytest.mark.parametrize("body", [{"text": ""}, {"text": "   "}, {}, {"text": 5}, [], "text"])

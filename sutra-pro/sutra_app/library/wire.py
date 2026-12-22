@@ -1357,7 +1357,7 @@ class RunSummary(Wire):
 
     run: Id
     output_type: Optional[Id]         # None when the run ended before a type was chosen (D430)
-    j2_fixes: Optional[Count] = None      # D785: a run saved before the fixes switch went has it; a new run does not
+    j2_fixes: Optional[Count] = None      # D795: a run saved before the fixes switch went has it; a new run does not
     realization: Optional[SummaryRealization] = None
     design_documents: Optional[SummaryDocuments] = None
     provider: Optional[Id] = None
@@ -1367,7 +1367,7 @@ class RunSummary(Wire):
     export: Optional[SummaryExport] = None
     force_audit_fail: Free = None
     test_lessons: Free = False
-    force_question: Optional[Id] = None      # D785: only a run saved before its switch went has it
+    force_question: Optional[Id] = None      # D795: only a run saved before its switch went has it
     has_board: bool
     model: Optional[Id] = None
     mock: bool
@@ -1400,7 +1400,7 @@ class RunSummary(Wire):
     lessons: SummaryMemory
     playbooks: SummaryPlaybooks
     business_type: Optional[Id] = None
-    style_guide: Optional[bool] = None      # D785: only a run saved before D785 wrote it (no run makes a style guide since D627)
+    style_guide: Optional[bool] = None      # D795: only a run saved before D795 wrote it (no run makes a style guide since D627)
     rubric: seq(SummaryRubric, 200)
     done_when: seq(SummaryDoneWhen, 200)
     route_check_violations: seq(SummaryRouteViolation, 500)

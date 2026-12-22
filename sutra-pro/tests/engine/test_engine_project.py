@@ -144,7 +144,7 @@ def test_p14_a_single_output_is_never_swapped_for_the_documents_the_brief_names(
         run = j2.J2Run()
         run.set_output(output)
         run.request = "update the PRD in the repo and the HLD"
-        run.intake = []      # D785: no _plan_stages (it planned a run template's stages only)
+        run.intake = []      # D795: no _plan_stages (it planned a run template's stages only)
         run._charter_wants({"documents": [{"file": f, "why": "the brief asks"} for f in files]})      # P148 (D625): Identity's
         run.goal = {"statement": run.request, "done_when": ["one", "two", "three"]}
         run._choose_output()
@@ -215,11 +215,11 @@ def test_the_third_section_avoids_the_words_j2s_validator_refused_in_a_done_when
     assert "Verification" not in PROJECT_SECTIONS
 
 
-# D785: test_with_artifact_schema_and_the_template_library_on_a_project_run_still_works_and_both_are_forced_off retired: artifact_schema and template_library went (D785); test_project_work_runs_with_an_engine_json_that_still_holds_the_retired_reuse_switches covers a stored file that holds them
+# D795: test_with_artifact_schema_and_the_template_library_on_a_project_run_still_works_and_both_are_forced_off retired: artifact_schema and template_library went (D795); test_project_work_runs_with_an_engine_json_that_still_holds_the_retired_reuse_switches covers a stored file that holds them
 
 
 def test_project_work_runs_with_an_engine_json_that_still_holds_the_retired_reuse_switches(j2, make_run_dir, data_dir):
-    """D785: the reuse switches went (the project capability forced them off before, D178); an engine.json that still holds them is read
+    """D795: the reuse switches went (the project capability forced them off before, D178); an engine.json that still holds them is read
     without them, so nothing is forced and the run is as any other project run."""
     chain = {"run_templates": True, "auto_reuse": True, "artifact_schema": True, "template_library": True}
     (data_dir / "engine.json").write_text(json.dumps(chain))
@@ -235,10 +235,10 @@ def test_project_work_runs_with_an_engine_json_that_still_holds_the_retired_reus
 
 def test_the_project_capability_forces_no_setting_for_any_output():
     from sutra_app.engine.capabilities.project import ProjectCapability
-    assert ProjectCapability().force("project") == {} and ProjectCapability().force("website") == {}      # D785: the four flags it forced off went
+    assert ProjectCapability().force("project") == {} and ProjectCapability().force("website") == {}      # D795: the four flags it forced off went
 
 
-# D785: test_other_outputs_keep_the_flags_the_owner_turned_on retired: the artifact_schema and template_library switches went (D785)
+# D795: test_other_outputs_keep_the_flags_the_owner_turned_on retired: the artifact_schema and template_library switches went (D795)
 
 
 # ---- selection, end to end in the host ---------------------------------------------------------------------------------------
@@ -264,7 +264,7 @@ def test_a_team_with_no_folder_and_no_project_words_gets_a_page_the_planner_chos
     assert running.wait(60) == 0
     answerer.stop()
     assert json.loads((run_dir / "output.json").read_text())["rule"] == "planner"
-    named = json.loads((run_dir / "deliverables.json").read_text())["deliverables"]      # D780: the planner names the deliverable
+    named = json.loads((run_dir / "deliverables.json").read_text())["deliverables"]      # D794: the planner names the deliverable
     assert len(named) == 1 and named != ["project"] and (run_dir / named[0]).is_dir(), "J2's planner named what it builds, a folder"
     assert not [m for m in chat(run_dir) if m["text"].startswith(("Working on this as", "Treating this as"))]
 
@@ -286,10 +286,10 @@ def test_a_folder_that_is_set_leaves_an_unclear_request_to_the_planner(j2, make_
     assert not [m for m in chat(run_dir) if "project work" in m["text"]]
 
 
-# D780: test_the_owners_choice_in_the_team_settings_beats_the_words retired: only a host's own output can be pinned (D780): a team's choice of a page type is gone, and the choice of project work has its own tests
+# D794: test_the_owners_choice_in_the_team_settings_beats_the_words retired: only a host's own output can be pinned (D794): a team's choice of a page type is gone, and the choice of project work has its own tests
 
 
-# D780: test_the_task_settings_choice_beats_the_words_too retired: only a host's own output can be pinned (D780): a team's choice of a page type is gone, and the choice of project work has its own tests
+# D794: test_the_task_settings_choice_beats_the_words_too retired: only a host's own output can be pinned (D794): a team's choice of a page type is gone, and the choice of project work has its own tests
 
 
 def seed_run(data_dir, run_id, output, dept="web"):
@@ -519,7 +519,7 @@ def test_the_vendored_role_files_are_not_touched_by_the_addendum():
     from pathlib import Path
     root = Path(capabilities.__file__).resolve().parents[1] / "agents" / "j2"
     manifest = (root.parent.parent / "VENDORED.md").read_text()
-    for name in ("identity.md", "adaptation.md", "audit.md"):      # D785: builder.md (the page builder's role) went
+    for name in ("identity.md", "adaptation.md", "audit.md"):      # D795: builder.md (the page builder's role) went
         assert hashlib.sha256((root / name).read_bytes()).hexdigest() in manifest
 
 
@@ -654,5 +654,5 @@ def test_a_project_run_makes_no_planner_call_and_its_prompts_carry_the_capabilit
     assert "## Project work" in systems["audit"]
 
 
-# D780: test_the_template_file_equals_what_j2_writes_for_a_new_type_of_the_five_sections retired: j2_types makes no type templates any more (D780): the capability's template file is its own
+# D794: test_the_template_file_equals_what_j2_writes_for_a_new_type_of_the_five_sections retired: j2_types makes no type templates any more (D794): the capability's template file is its own
 

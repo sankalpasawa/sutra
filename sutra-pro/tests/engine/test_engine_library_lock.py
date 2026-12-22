@@ -1,6 +1,6 @@
 """P10 (work package E1, engine design 3.4 and risk 12): the template library's index is read, changed and written back, so two writers
 storing different templates could lose one entry. `store` runs inside an `fcntl.flock` on `<library>/.lock`; a writer that waits longer
-than `LOCK_WAIT_S` gets `LibraryBusy`. D785: no run makes or uses a template any more (the router went, with `mark_used`, `note_version`
+than `LOCK_WAIT_S` gets `LibraryBusy`. D795: no run makes or uses a template any more (the router went, with `mark_used`, `note_version`
 and `mark_run_template_used`); `store` is what the shared library's pull (D501) writes through. The race is reproduced with real
 processes; the 30 s wait is cut down to a fraction of a second here."""
 import ast
@@ -84,7 +84,7 @@ def tpl(tmp_path, monkeypatch):
 
 
 def a_template(L, name="Cafe menu", fact="espresso"):
-    """A specialised template as the shared library's pull hands `store` one (D785: the router that made them went)."""
+    """A specialised template as the shared library's pull hands `store` one (D795: the router that made them went)."""
     gen = L.generic("website", "Section")
     return L.SpecialisedTemplate.model_validate({
         "name": name, "description": f"made from {fact}", "fields": [x.model_dump() for x in gen.fields],
@@ -133,7 +133,7 @@ def test_store_gives_up_with_library_busy_after_the_wait(tpl, tmp_path):
     assert tpl.index()["templates"] == [], "nothing was written without the lock"
 
 
-# D785: test_mark_used_gives_up_the_same_way retired: mark_used went with the template router (D785)
+# D795: test_mark_used_gives_up_the_same_way retired: mark_used went with the template router (D795)
 
 
 def test_a_wait_that_ends_in_time_succeeds(tpl, tmp_path, monkeypatch):
@@ -163,12 +163,12 @@ def test_library_busy_is_a_runtime_error_and_lock_wait_is_30_seconds():
     assert issubclass(j2_template_lib.LibraryBusy, RuntimeError) and j2_template_lib.LOCK_WAIT_S == 30.0
 
 
-# D785: test_two_processes_use_one_run_template_and_adapt_a_section_at_once_without_losing_a_row retired: mark_run_template_used and note_version went with run templates and the router
-# D785: test_note_version_and_mark_run_template_used_give_up_with_library_busy retired: both writers went (D785)
-# D785: test_the_originals_are_kept_under_their_underscore_names_and_the_wrappers_take_the_lock retired: only `store` is wrapped now; test_the_library_lock_is_taken_by_store_alone_and_never_nested checks it
+# D795: test_two_processes_use_one_run_template_and_adapt_a_section_at_once_without_losing_a_row retired: mark_run_template_used and note_version went with run templates and the router
+# D795: test_note_version_and_mark_run_template_used_give_up_with_library_busy retired: both writers went (D795)
+# D795: test_the_originals_are_kept_under_their_underscore_names_and_the_wrappers_take_the_lock retired: only `store` is wrapped now; test_the_library_lock_is_taken_by_store_alone_and_never_nested checks it
 
 
-# ---- D181: no function that takes the lock reaches another (D785: `store` is the one left)
+# ---- D181: no function that takes the lock reaches another (D795: `store` is the one left)
 def module_functions(path: Path):
     tree = ast.parse(path.read_text(encoding="utf-8"))
     return {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)}
@@ -199,7 +199,7 @@ def reachable(funcs, start):
 
 def test_the_library_lock_is_taken_by_store_alone_and_never_nested():
     """The lock is a non-reentrant flock: a second acquire on a new descriptor of the same process waits LOCK_WAIT_S and then fails
-    (D181). No function that takes it may reach one that takes it. D785: `store` is the one writer left that takes it (`collect`, the
+    (D181). No function that takes it may reach one that takes it. D795: `store` is the one writer left that takes it (`collect`, the
     host's catalog step, went)."""
     funcs = module_functions(REPO / "sutra_app" / "engine" / "j2_template_lib.py")
     takers = lock_takers(funcs)
@@ -218,11 +218,11 @@ def test_no_function_that_writes_the_index_runs_outside_the_lock_unless_it_is_a_
     for name in takers:
         inside |= reachable(funcs, name)
     writers = {n for n, fn in funcs.items() if any(isinstance(x, ast.Call) and getattr(x.func, "id", "") == "_save_index" for x in ast.walk(fn))}
-    developer_tools = {"save_run_template"}      # D785: the shared library's pull writes a run template through it; move_versions and collect went
+    developer_tools = {"save_run_template"}      # D795: the shared library's pull writes a run template through it; move_versions and collect went
     assert writers - inside - takers - developer_tools == set(), "an index writer that takes no lock"
 
 
-# D785: test_a_run_that_cannot_get_the_lock_falls_back_to_the_generic_template retired: no run routes a template (the router went)
+# D795: test_a_run_that_cannot_get_the_lock_falls_back_to_the_generic_template retired: no run routes a template (the router went)
 
 
-# D785: test_the_same_run_creates_its_templates_when_the_library_is_free retired: no run makes a template (the generator went)
+# D795: test_the_same_run_creates_its_templates_when_the_library_is_free retired: no run makes a template (the generator went)

@@ -1,5 +1,5 @@
 """The judge and improve calls the late judgement of a workflow uses (j2.py `_late_judge`), and the plan and revision-chain helpers
-they need (through j2_realization's Session). D785: the charter change planner and the Relay protocol (J2_CHANGE, change.json) went;
+they need (through j2_realization's Session). D795: the charter change planner and the Relay protocol (J2_CHANGE, change.json) went;
 a change request after Done is planned by Adaptation as any other proposal.
 Nothing here names a stage, a document or a workflow: everything comes from the run."""
 from . import j2_realization as R
@@ -102,4 +102,4 @@ def improve(s, goal, plan, low, mock):
     return plan, [n for n in low if n not in got]
 
 
-# D785: the charter change planner (plan_change, its match, edit, place and break-down calls) and the Relay graph went with J2_CHANGE
+# D795: the charter change planner (plan_change, its match, edit, place and break-down calls) and the Relay graph went with J2_CHANGE

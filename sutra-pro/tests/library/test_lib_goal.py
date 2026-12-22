@@ -167,7 +167,7 @@ def test_a_site_draft_refuses(change, where, code):
 
 
 def test_a_doc_draft_is_named_by_its_title_or_an_older_product_name_and_refuses_what_is_not_a_document_key():
-    # D785: the one path's charter names what is delivered in "title"; an older document charter's product_name still reads
+    # D795: the one path's charter names what is delivered in "title"; an older document charter's product_name still reads
     titled = {**{k: v for k, v in DOC_DRAFT.items() if k != "product_name"}, "title": "QuickQueue"}
     assert DocGoalDraft.model_validate(titled).title == "QuickQueue" and goal_kind(titled) == "doc"
     assert goal_kind(DOC_DRAFT) == "doc" and goal_kind({"statement": "s", "site_name": "n", "done_when": ["x"]}) == "site"

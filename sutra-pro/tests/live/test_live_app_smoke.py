@@ -392,7 +392,7 @@ def test_the_dry_run_goes_through_every_path_against_the_fake_clis_without_a_mod
     assert [s["status"] for s in report["steps"]] == ["ok"] * 6
     app = steps["app"]["detail"]["run"]
     assert app["status"] == "done" and app["open_atoms_at_end"] == 0 and all(app["function_atoms"].get(fn, 0) >= 1 for fn in ls.FUNCTIONS)
-    assert app["audit"]["verdict"] == "PASS" and app["site"] == {"exists": False, "renders": False, "browser": "none"}      # D780: the offline team writes item files, no page
+    assert app["audit"]["verdict"] == "PASS" and app["site"] == {"exists": False, "renders": False, "browser": "none"}      # D794: the offline team writes item files, no page
     assert steps["app"]["calls"] == 3 and report["totals"]["usd"] == 0                     # the chat agent's three fake calls, free
     assert steps["followup"]["detail"]["seeded"] is True and steps["followup"]["detail"]["run"]["status"] == "done"
     assert set(steps["image"]["detail"]["results"]) == {"claude", "codex"} and steps["budget"]["detail"]["outcome"] in ("accepted", "stopped")

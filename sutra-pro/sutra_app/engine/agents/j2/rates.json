@@ -1,5 +1,5 @@
 {
-  "_note_deed": "PLACEHOLDER price of a send deed (test sends only): 5 each, not measured. J2_RATES=0 makes it free. D785: there is no rate card for workflows; a workflow costs Adaptation's own estimate (estimated_resources.money), judged by Priority.",
+  "_note_deed": "PLACEHOLDER price of a send deed (test sends only): 5 each, not measured. J2_RATES=0 makes it free. D795: there is no rate card for workflows; a workflow costs Adaptation's own estimate (estimated_resources.money), judged by Priority.",
   "rates_deed": {
     "send_email": 5,
     "send_slack_message": 5

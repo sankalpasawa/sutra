@@ -26,7 +26,7 @@ def settings_of_tasks(services) -> list[dict]:
 # ---- the body is closed ---------------------------------------------------------------------------------------------------------------
 
 BAD = ["prd", "nonesuch", "a_name_of_the_right_shape", "Website", "web site", "", 7, True, ["website"],
-       "website", "documents"]      # D780: no form is offered; the engine names the deliverable, and only a host output can be pinned
+       "website", "documents"]      # D794: no form is offered; the engine names the deliverable, and only a host output can be pinned
 
 
 def test_a_type_the_picker_cannot_offer_is_422_on_the_project_route_and_stores_nothing(tmp_path):
@@ -51,7 +51,7 @@ def test_a_type_the_picker_cannot_offer_is_422_on_the_chat_route_and_stores_noth
 
 
 def test_the_types_of_the_pick_list_and_auto_are_accepted_and_kept_as_sent(tmp_path):
-    """`project` is what the picker lists today (D780: the host's output; the forms are gone); `auto` is the engine's own value (the Start screen never sends it, A5, but the wire may)."""
+    """`project` is what the picker lists today (D794: the host's output; the forms are gone); `auto` is the engine's own value (the Start screen never sends it, A5, but the wire may)."""
     # mutation: in `known_output` (models.py) change `if value is None or value == "auto":` to `if value is None:` -> the "auto" body answers 422 and this test goes red
     app, connector = make_app(tmp_path, nodes_v1=True)
     with TestClient(app, base_url=BASE) as client:

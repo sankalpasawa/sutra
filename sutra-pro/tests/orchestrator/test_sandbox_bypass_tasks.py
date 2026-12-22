@@ -38,7 +38,7 @@ def test_a_delivery_to_a_team_refuses_it_the_same_way(tenv, name):
 
 
 def test_what_a_run_is_started_with_never_holds_the_sandbox_unless_the_launcher_put_it_there(tenv):
-    """A run that was accepted (the eight keys at their widest, D785) is started with an environment that has neither name; only `unfenced=True` adds them."""
+    """A run that was accepted (the eight keys at their widest, D795) is started with an environment that has neither name; only `unfenced=True` adds them."""
     widest = {"J2_OUTPUT": "auto", "J2_BUDGET": "90", "J2_BUDGET_CAP": "200", "J2_MEMORY": "0", "J2_SLIM": "0", "J2_RATES": "0",
               "J2_DECIDE_FOR_ME": "1", "J2_USD_BUDGET": "12.50"}
     spec = RunSpec.model_validate({"run_id": "j2-20261207-100000-aaaa", "task_id": "tsk_000000000001", "dept_id": "web", "dept_label": "Web", "user_text": "x", "settings": widest})

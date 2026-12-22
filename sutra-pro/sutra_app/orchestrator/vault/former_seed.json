@@ -1,6 +1,6 @@
 {
  "schema": "former-seed/1",
- "_note": "D785: the versions of the seed template library the app shipped until D785 (artifact, section, template, version, sha, mock). The seed went with the template library's router and run templates; an install that copied it still holds these versions, and the vault shows them as built-in examples by this list.",
+ "_note": "D795: the versions of the seed template library the app shipped until D795 (artifact, section, template, version, sha, mock). The seed went with the template library's router and run templates; an install that copied it still holds these versions, and the vault shows them as built-in examples by this list.",
  "templates": [
   {
    "artifact": "hld",

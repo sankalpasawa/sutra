@@ -1,4 +1,4 @@
-"""The doctor (GAP-OPS-1, gaps G08): thirteen checks (D785: the library check went with the seed), each with a status and a fix hint; offline skips the CLI and browser checks."""
+"""The doctor (GAP-OPS-1, gaps G08): thirteen checks (D795: the library check went with the seed), each with a status and a fix hint; offline skips the CLI and browser checks."""
 import json
 import os
 import shutil
@@ -298,16 +298,16 @@ def test_a_second_instance_is_a_warning_and_this_process_holding_the_folder_is_n
         held.release()
 
 
-# D785: test_the_seed_library_is_checked_and_synced_without_overwriting retired: the seed template library and its sync went (D785)
+# D795: test_the_seed_library_is_checked_and_synced_without_overwriting retired: the seed template library and its sync went (D795)
 
 
-# D785: test_the_library_check_names_missing_templates_and_versions_and_writes_nothing retired: the seed template library and its sync went (D785)
+# D795: test_the_library_check_names_missing_templates_and_versions_and_writes_nothing retired: the seed template library and its sync went (D795)
 
 
-# D785: test_a_library_that_lacks_only_versions_is_a_warning_too retired: the seed template library and its sync went (D785)
+# D795: test_a_library_that_lacks_only_versions_is_a_warning_too retired: the seed template library and its sync went (D795)
 
 
-# D785: test_an_index_that_is_not_json_is_a_warning_and_the_fix_does_not_promise_the_sync_repairs_it retired: the seed template library and its sync went (D785)
+# D795: test_an_index_that_is_not_json_is_a_warning_and_the_fix_does_not_promise_the_sync_repairs_it retired: the seed template library and its sync went (D795)
 
 
 def test_the_default_browser_check(tmp_path):

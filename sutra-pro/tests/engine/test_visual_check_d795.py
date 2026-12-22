@@ -1,4 +1,4 @@
-"""D785 Stage B: a neutral visual check.
+"""D795 Stage B: a neutral visual check.
 
 The trigger is a fact code sees in the built folder, never the deliverable's name: the folder holds something that opens on a screen (an HTML
 file, an image the build's own tests or real run left, a style sheet). Code opens each HTML file in its own browser (render_screen, replaced
@@ -9,7 +9,7 @@ import os
 import pytest
 
 from test_engine_patches import fresh_j2
-from test_one_path_d780 import BRIEFS, NAMES, _run
+from test_one_path_d794 import BRIEFS, NAMES, _run
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32      # enough of a PNG for picture_ok (its first bytes)
 MECH = {"available": True, "phone": {"width": 360, "overflow_px": 0}, "desktop": {"width": 1280, "overflow_px": 0}, "js_errors": [],

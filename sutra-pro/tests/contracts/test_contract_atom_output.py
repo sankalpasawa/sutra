@@ -29,7 +29,7 @@ def test_every_atom_of_the_recorded_run_reaches_the_page_with_its_words_and_its_
             assert body["produced"] and all(set(item) == ITEM and item["verb"] in ("make", "do") and item["name"] and item["ref"] for item in body["produced"]), atom["id"]
             assert body["reply"] is None or (set(body["reply"]) == {"text", "clipped"} and len(body["reply"]["text"]) <= REPLY_TEXT_MAX), atom["id"]
             assert (body["reply"] is not None) == (body["work"]["dispatch_kind"] == "llm"), atom["id"]      # an AI call gave a reply; code and the owner gave none
-    assert seen == 18                                                                                  # the 18 function atoms of the recorded run (D785 review F2: the recorded run's charter comes from its vague brief only (the owner's answer fills facts), 3 items, not 7)
+    assert seen == 18                                                                                  # the 18 function atoms of the recorded run (D795 review F2: the recorded run's charter comes from its vague brief only (the owner's answer fills facts), 3 items, not 7)
 
 
 def test_a_reply_that_reached_the_page_is_the_object_the_model_sent_and_says_when_it_was_cut(replayed):
@@ -49,7 +49,7 @@ def test_the_words_of_the_recorded_run_say_what_each_function_made(replayed):
     assert "the charter: Brew Lab, 3 done-when items" in said["identity"] and any(n.startswith("asked you 3 questions:") for n in said["identity"])
     assert any(n.startswith("you answered:") for n in said["identity"])                                # the manual atom of the question
     assert any(n.startswith("a proposal of") for n in said["adaptation"]) and any(n.startswith(("GRANT", "COUNTER")) for n in said["priority"])
-    assert any(n.startswith("scheduled 3 workflows in this order: W-1, W-2, W-3") for n in said["coordination"])      # D780: one per charter item (D785 review F2: the recorded run's charter comes from its vague brief only (the owner's answer fills facts), 3 items, not 7)
+    assert any(n.startswith("scheduled 3 workflows in this order: W-1, W-2, W-3") for n in said["coordination"])      # D794: one per charter item (D795 review F2: the recorded run's charter comes from its vague brief only (the owner's answer fills facts), 3 items, not 7)
     assert any(n.startswith("code posted 1 message: Queue empty") for n in said["coordination"])      # a turn that was only a hand-off by code
-    assert any("findings and rubric rows: 10 pass" in n for n in said["audit"])      # D785 review F2: nothing fails in the recorded run now (its F-5 was the item the website script's refused stories row held); a failing finding's words: test_agent_counters_real_run's forced audit failure
+    assert any("findings and rubric rows: 10 pass" in n for n in said["audit"])      # D795 review F2: nothing fails in the recorded run now (its F-5 was the item the website script's refused stories row held); a failing finding's words: test_agent_counters_real_run's forced audit failure
     assert all(any(n.startswith("posted ") for n in names) for names in said.values())                  # every function posted a message in the run

@@ -15,7 +15,7 @@ def j2local(tmp_path):
 
 
 # ---------------------------------------------------------------------------------------------- Task 1: document forms are not offered
-# D780: test_p56_type_list_has_no_templated_form retired: there is no type list, form or documents product (D780): a written document is a file of the one folder
+# D794: test_p56_type_list_has_no_templated_form retired: there is no type list, form or documents product (D794): a written document is a file of the one folder
 
 
 def test_p56_needs_follow_depends_on_for_every_form(j2):
@@ -30,17 +30,17 @@ def test_p56_local_document_type_is_hidden(j2local, monkeypatch):
     assert "operating_design" not in [t["name"] for t in j2local.j2_realization.type_list()]
 
 
-# D780: test_p56_create_refuses_templated_form retired: there is no type list, form or documents product (D780): a written document is a file of the one folder
+# D794: test_p56_create_refuses_templated_form retired: there is no type list, form or documents product (D794): a written document is a file of the one folder
 
 
-# D780: test_p56_picker_pins_no_document retired: there is no type list, form or documents product (D780): a written document is a file of the one folder
+# D794: test_p56_picker_pins_no_document retired: there is no type list, form or documents product (D794): a written document is a file of the one folder
 
 
 # ---------------------------------------------------------------------------------------------- Task 2: the notes folder form
-# D780: test_p56_notes_form_loads retired: there is no type list, form or documents product (D780): a written document is a file of the one folder
+# D794: test_p56_notes_form_loads retired: there is no type list, form or documents product (D794): a written document is a file of the one folder
 
 
-# D780: test_p56_agent_form_still_needs_test_runner retired: there is no type list, form or documents product (D780): a written document is a file of the one folder
+# D794: test_p56_agent_form_still_needs_test_runner retired: there is no type list, form or documents product (D794): a written document is a file of the one folder
 
 
 # ---------------------------------------------------------------------------------------------- Task 3: documents are named files
@@ -106,7 +106,7 @@ def planned_docs(j2, make_run, monkeypatch, types, documents=(), sends=(), brief
 
 
 def choose(run):
-    """P148 (D625): nothing is planned before the charter; Adaptation chooses the output after it (D785: no `_plan_stages` before it,
+    """P148 (D625): nothing is planned before the charter; Adaptation chooses the output after it (D795: no `_plan_stages` before it,
     which planned only a run template's stages). True to go on, None when the run stopped or waits on the Requester."""
     run.goal = run.goal or {"statement": run.request, "done_when": ["one", "two", "three"]}
     return run._choose_output()
@@ -125,7 +125,7 @@ def test_p56_plan_app_plus_documents(j2ft, make_run_ft, monkeypatch):
     assert not any("each from the one before" in t for t in texts(run))
 
 
-# D780: test_p56_plan_doc_type_named_anyway retired: there is no type list, form or documents product (D780): a written document is a file of the one folder
+# D794: test_p56_plan_doc_type_named_anyway retired: there is no type list, form or documents product (D794): a written document is a file of the one folder
 
 
 def test_p56_plan_second_product_noted(j2ft, make_run_ft, monkeypatch):
@@ -135,7 +135,7 @@ def test_p56_plan_second_product_noted(j2ft, make_run_ft, monkeypatch):
     assert run.output == "website" and f"Only one product is built per run: {FT} is left out." in texts(run)
 
 
-# D780: test_p56_plan_documents_only_tools_off retired: there is no type list, form or documents product (D780): a written document is a file of the one folder
+# D794: test_p56_plan_documents_only_tools_off retired: there is no type list, form or documents product (D794): a written document is a file of the one folder
 
 
 def test_p56_plan_send_needs_a_file(j2, make_run, monkeypatch):
@@ -158,7 +158,7 @@ def local_doc_types(j2local, monkeypatch, *names):
             j2local.j2_types.create(n, n.replace("_", " ").capitalize(), ["Scope"], f"{n}.md", form="document")
 
 
-# D780: test_p56_j2_output_doc_type_ignored retired: there is no type list, form or documents product (D780): a written document is a file of the one folder
+# D794: test_p56_j2_output_doc_type_ignored retired: there is no type list, form or documents product (D794): a written document is a file of the one folder
 
 
 # ---------------------------------------------------------------------------------------------- Task 5: each named document written once
@@ -233,7 +233,7 @@ def test_p56_agent_run_writes_named_document_inside_folder(j2ft, tmp_path, monke
     run.mock_deliverables, run.mock_sends = [FT], []      # P148 (D625): Adaptation's choice, after Identity's charter
     run.mock_documents = [{"file": "prd.md", "why": "the brief asks for a short PRD"}]      # Identity records the document
     say(run, "A script that greets people by name, with a test. Also write a short PRD.", timeout=240)
-    if run.paused:      # D780: the offline Identity is J2's own, and it asks about a brief this short; the answer gives it enough
+    if run.paused:      # D794: the offline Identity is J2's own, and it asks about a brief this short; the answer gives it enough
         say(run, "It is a small command-line script in Python for our team; greet by first name; one test file.", timeout=240)
     assert [d["file"] for d in run.run_documents] == ["prd.md"] and not run.doc and run.output == FT, [(m["who"], m["text"][:100]) for m in run.chat][:12]
     assert run.real and "document prd.md is written by no workflow" not in run.real["plan_faults"]
@@ -394,12 +394,12 @@ def test_p56_docs_tab_lists_a_new_runs_named_documents(j2, tmp_path):
 
 
 # ---------------------------------------------------------------------------------------------- final review fixes
-# D780: test_p56_fix_website_only_plan_has_no_deliverable_fault retired: there is no type list, form or documents product (D780): a written document is a file of the one folder
+# D794: test_p56_fix_website_only_plan_has_no_deliverable_fault retired: there is no type list, form or documents product (D794): a written document is a file of the one folder
 
 
 def test_p56_fix_a_named_document_in_the_folder_is_flagged_exported_and_sent(j2, make_run, tmp_path):
-    """D785: a named document is found in the run's folder (here the folder a run that declares "website" writes), never in site/: site/
-    held the page of runs saved before D780, and a document written there is not the run's."""
+    """D795: a named document is found in the run's folder (here the folder a run that declares "website" writes), never in site/: site/
+    held the page of runs saved before D794, and a document written there is not the run's."""
     from pathlib import Path
     run = make_run()
     run._apply_output("website")
@@ -424,10 +424,10 @@ def test_p56_fix_output_outside_the_run_is_never_read(j2, make_run, tmp_path):
         assert run._output_passed({"id": "W-1", "name": "x", "outputs": [bad]}) == [], bad
 
 
-# D780: test_p56_fix_dropped_document_types_become_documents retired: there is no type list, form or documents product (D780): a written document is a file of the one folder
+# D794: test_p56_fix_dropped_document_types_become_documents retired: there is no type list, form or documents product (D794): a written document is a file of the one folder
 
 
-# D780: test_d591_a_retired_chain_type_named_by_the_plan_is_no_document_and_no_product retired: there is no type list, form or documents product (D780): a written document is a file of the one folder
+# D794: test_d591_a_retired_chain_type_named_by_the_plan_is_no_document_and_no_product retired: there is no type list, form or documents product (D794): a written document is a file of the one folder
 
 
 def test_p56_fix_follow_up_keeps_the_named_documents(j2, tmp_path):

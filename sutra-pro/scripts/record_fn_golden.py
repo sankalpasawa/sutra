@@ -59,7 +59,7 @@ BREW_LAB = ("A one-page website for Brew Lab, a small specialty coffee shop in I
 SETTINGS = {"J2_MEMORY": "0", "J2_REALIZATION": "0"}       # the engine tests' QUIET settings: no lessons file, no realization plan
 CLOCK_START = 1_793_795_000                                 # epoch seconds of the fake clock (a fixed point in 2026)
 FIXED_AT = "2026-11-04T10:00:00Z"
-MACHINE_FACTS = "\nTHIS COMPUTER (found by code): Python interpreters: python3 (Python 3.11.0)."      # D780: the same on every machine
+MACHINE_FACTS = "\nTHIS COMPUTER (found by code): Python interpreters: python3 (Python 3.11.0)."      # D794: the same on every machine
 CLOCK_RE = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d")
 GOLDEN_EVENT_TYPES = ("run.started", "say", "atom", "usage", "run.ended")
 FUNCTIONS = ("identity", "adaptation", "priority", "coordination", "audit")
@@ -178,7 +178,7 @@ def _isolated(base: Path, nodes: str):
             raise ValueError(f"nodes must be on, off or default, not {nodes!r}")
         j2 = importlib.import_module(f"{ENGINE}.j2")
         _fake_chrome(j2.j2_check)
-        j2.J2Run._machine_facts = lambda self: MACHINE_FACTS      # D780: the folder path's builder prompt names this computer's Pythons; pinned
+        j2.J2Run._machine_facts = lambda self: MACHINE_FACTS      # D794: the folder path's builder prompt names this computer's Pythons; pinned
         yield
     finally:
         for name, (old, attr) in saved_mods.items():

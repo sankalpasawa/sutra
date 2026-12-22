@@ -10,7 +10,7 @@ def test_no_website_or_document_words_written_by_code(tmp_path):
     with fresh_j2(tmp_path / "j2", J2_TYPES_DIR=tmp_path / "types") as j2:
         assert "not a website" not in j2.DOC_NOTE and "{about}" in j2.DOC_NOTE
         assert not j2.USER_CONTENT.search("your shop is ready") and j2.USER_CONTENT.search("would you like more?")
-        j2.j2_types.declare("browser_game", "Browser game")      # D780: a run's own deliverable, on the one path
+        j2.j2_types.declare("browser_game", "Browser game")      # D794: a run's own deliverable, on the one path
         run = j2.J2Run(run_dir=tmp_path / "runs" / "j2-20261216-130000-7f3a")
         run._apply_output("browser_game")
         rule = run._real_outputs_rule()

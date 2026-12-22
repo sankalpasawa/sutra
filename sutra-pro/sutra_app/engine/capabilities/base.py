@@ -72,10 +72,10 @@ class OutputSpec:
     mock_charter: Optional[Callable] = None
     mock_section: Optional[Callable] = None
     mock_atom: Optional[Callable] = None
-    mock_plan: Optional[Callable] = None        # D785: (run, fails) -> the scripted Adaptation's proposal for this output
-    mock_identity: Optional[Callable] = None    # D785: (run, text, last) -> the scripted Identity's reply (JSON text)
-    mock_files: Optional[Callable] = None       # D785: (run, workflow, folder) -> {file: text} the scripted builder writes
-    wants_fmt: str = ""                         # D785: this output's own words for the documents and sends Identity records
+    mock_plan: Optional[Callable] = None        # D795: (run, fails) -> the scripted Adaptation's proposal for this output
+    mock_identity: Optional[Callable] = None    # D795: (run, text, last) -> the scripted Identity's reply (JSON text)
+    mock_files: Optional[Callable] = None       # D795: (run, workflow, folder) -> {file: text} the scripted builder writes
+    wants_fmt: str = ""                         # D795: this output's own words for the documents and sends Identity records
     single: bool = False
     workspace: str = "read"
     deliver: bool = False
@@ -86,7 +86,7 @@ class OutputSpec:
 
     def to_type_entry(self, owner: str) -> dict:
         """The JSON-safe `kind: "type"` entry of a document-form type that no planner lists (`deliverable: false`), owned by capability
-        `owner`. Everything it leaves out comes from the `document` form of `types.json`. D785: no cost block (no rate card); a
+        `owner`. Everything it leaves out comes from the `document` form of `types.json`. D795: no cost block (no rate card); a
         workflow costs Adaptation's estimate."""
         return {"name": self.name, "kind": "type", "label": self.label, "tag": self.tag or self.label.split()[0], "color": "--other",
                 "form": forms.DOCUMENT, "file": self.file, "noun": self.noun, "export": None, "template": self.template,

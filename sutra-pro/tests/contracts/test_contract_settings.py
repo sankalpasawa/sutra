@@ -27,12 +27,12 @@ FIELD_OF = {env: name for name, env in ENV_NAMES.items()}
 
 def test_the_eight_keys_are_the_same_list_on_both_sides():
     assert tuple(TaskSettings.model_fields) == TASK_SETTING_KEYS
-    assert len(TASK_SETTING_KEYS) == 8      # D785: J2_FIXES and the two run template keys went
+    assert len(TASK_SETTING_KEYS) == 8      # D795: J2_FIXES and the two run template keys went
     assert [FIELD_OF[key] for key in TASK_SETTING_KEYS] == ["output", "budget", "budget_cap", "memory", "slim", "rates", "decide_for_me", "usd_budget"]      # D422: a request's dollar budget
 
 
 def test_a_task_stored_with_a_key_that_went_still_reads_on_both_sides():
-    """D785: a task row written before J2_FIXES and the run template keys went is read without them, by the writer and by the engine."""
+    """D795: a task row written before J2_FIXES and the run template keys went is read without them, by the writer and by the engine."""
     old = {**GOOD, "J2_FIXES": "1", "J2_RUN_TEMPLATE": "thread-boutique-website", "J2_RUN_TEMPLATE_WORKFLOWS": "all"}
     assert TaskSettings.model_validate(old).model_dump() == GOOD
     assert EngineSettings.layered({}, None, None, old) == EngineSettings.layered({}, None, None, GOOD)

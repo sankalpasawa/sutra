@@ -45,7 +45,7 @@ def test_before_a_fix_round_a_kept_change_joins_the_checklist_first(done_run, mo
     """D743 (P240), R-94: run pantry-notes (j2-20261217-100746-f501) built the Requester's search and favourites from their notes, Audit
     found one item to fix, and the validator refused every fix that named them: the change waited for the end, which never came."""
     done_run.audits = [{"results": []}]
-    # D785: patch the module the run was made from (the fixture's fresh j2); patching the imported `engine` held only while a
+    # D795: patch the module the run was made from (the fixture's fresh j2); patching the imported `engine` held only while a
     # "website" run failed workable() on its own (no render check), which a folder run no longer does
     monkeypatch.setattr(j2, "workable", lambda a, machine=True: ["item 6 needs revision"])
     done_run.aside_changes = ["a search box", "a Clear search button"]

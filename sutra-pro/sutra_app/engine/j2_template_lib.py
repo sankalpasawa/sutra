@@ -886,13 +886,13 @@ def type_data(name, run_dir=None):
     types.json does not have is read from the run's own record of it (artifacts.json's row for that type). None when
     neither names it. No form or type name is compared anywhere: the fields say what the type is ("form", "output",
     "folder", "file", "label")."""
-    d = {"types": j2_types.entries(), "forms": j2_types.forms()}      # D780: what this process declared, and the records
+    d = {"types": j2_types.entries(), "forms": j2_types.forms()}      # D794: what this process declared, and the records
     e = next((t for t in d["types"] if t.get("name") == name), None)
     if e is None and run_dir:
         rows = (_read(os.path.join(run_dir, "artifacts.json")) or {}).get("rows") or []
         e = next((r for r in rows if isinstance(r, dict) and r.get("type") == name and r.get("kind") == "type"), None)
         e = {**e, "label": e.get("label") or e.get("name"), "name": name} if e else None
-    if e is None and j2_types.NAME_RE.match(str(name or "")):      # D780: any well-formed name a run recorded is a deliverable
+    if e is None and j2_types.NAME_RE.match(str(name or "")):      # D794: any well-formed name a run recorded is a deliverable
         e = j2_types.entry(name)
     if e is None:
         return None
@@ -2123,7 +2123,7 @@ def run_facts(run_dir):
         meta = first if first.get("meta") else {}
     except (OSError, ValueError):
         pass
-    return {"run": rid, "date": run_date(rid), "business": j2_types.title_of(g) or NOT_RECORDED,      # D785: the one title reader
+    return {"run": rid, "date": run_date(rid), "business": j2_types.title_of(g) or NOT_RECORDED,      # D795: the one title reader
             "business_type": g.get("business_type") or NOT_RECORDED,
             "mock": bool(meta["mock"]) if "mock" in meta else NOT_RECORDED,
             "provider": meta.get("provider") or NOT_RECORDED, "model": meta.get("model") or NOT_RECORDED}
@@ -2550,7 +2550,7 @@ def run_types(run_dir):
     types only the run's own artifacts.json records."""
     names = list(j2_types.names())
     for r in (_read(os.path.join(run_dir, "artifacts.json")) or {}).get("rows") or []:
-        if isinstance(r, dict) and r.get("kind") in ("type", None) and r.get("type") and r["type"] not in names:      # D780: no list to find it in
+        if isinstance(r, dict) and r.get("kind") in ("type", None) and r.get("type") and r["type"] not in names:      # D794: no list to find it in
             names.append(r["type"])
     return {n: t for n in names for t in [type_data(n, run_dir)] if t}
 
@@ -3135,7 +3135,7 @@ def run_artifacts(run_dir):
         file = str(t.get("file") or "")
         if not (files if folder else file and "*" not in file and os.path.isfile(os.path.join(run_dir, file))):
             continue
-        known = k in artifacts() and k in j2_types.HOST      # D785: never a declared name, and no page of a run saved before D780
+        known = k in artifacts() and k in j2_types.HOST      # D795: never a declared name, and no page of a run saved before D794
         secs, seen = [], {}
         for d in decs:
             if d.get("artifact") != k or d.get("kind") == "run-template":

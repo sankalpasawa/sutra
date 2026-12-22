@@ -17,7 +17,7 @@ def test_an_unknown_pinned_type_is_dropped_with_a_line_that_says_so_and_the_plan
     assert record["reason"] == "no_such_type is not a type this version has: the team's planner chooses"
     assert json.loads((run_dir / "settings.json").read_text())["output"] == "auto"
     seen = trace(run_dir, "output.unknown")[0]["data"]
-    assert seen["output"] == "no_such_type" and seen["known"] == ["project"], "what a team can pin: a host's own output (D780)"
+    assert seen["output"] == "no_such_type" and seen["known"] == ["project"], "what a team can pin: a host's own output (D794)"
     said = [m["text"] for m in chat(run_dir) if m["who"] == "system"]
     assert any("no_such_type" in t and "not one this version has" in t for t in said)
 

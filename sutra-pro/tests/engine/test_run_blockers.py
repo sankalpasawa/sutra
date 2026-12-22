@@ -264,7 +264,7 @@ def prd_intake(make_run, monkeypatch, spec_doc):
     run.request = "A spec for Campus Pulse"
     run._apply_output(spec_doc)
     run.out = {**run.out, "min_done_when": 1}
-    run.started, real = [], run._handoff      # D785: work starts with the hand-off to Adaptation (_start_work went)
+    run.started, real = [], run._handoff      # D795: work starts with the hand-off to Adaptation (_start_work went)
     monkeypatch.setattr(run, "_handoff", lambda to, **k: run.started.append(k) if to == "adaptation" else real(to, **k))
     return run
 
@@ -1328,7 +1328,7 @@ def test_p54_item_same_number_as_the_finding(folder_run, j2ft, monkeypatch):
     reg, refused, _ = run._register([folder_run.check(run, checks=(), fixes=("F-3",))])
     assert reg and run.goal["done_when"][-1] == LIVE, refused
     assert run._owned_items(run.workflows[1]) == [] and run._owned_items(reg[0]) == []
-    # D785: the UNPAID flag (_flag_unpaid) went with the rate card, so a passing item is never turned into a finding
+    # D795: the UNPAID flag (_flag_unpaid) went with the rate card, so a passing item is never turned into a finding
     _, extras = run._audit_findings([{"id": "F-3", "item": 99, "criterion": "Another thing", "verdict": "FAIL", "evidence": "x", "note": "x"}],
                                     run.goal["done_when"])
     assert all(int(x["id"][2:]) > 3 for x in extras), extras

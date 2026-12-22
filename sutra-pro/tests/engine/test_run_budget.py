@@ -438,7 +438,7 @@ def test_an_answer_that_is_no_pick_no_amount_and_no_plain_no_is_asked_again(stop
     assert "couldn't tell which option" in next(m["text"] for m in run.chat if m["id"] == run.paused["msg"])
 
 
-@pytest.mark.parametrize("text, raised", [("$1", 1.0), ("1.25 dollars", 1.25), ("Add $1", 1.0), ("Add $1.25 and keep going", 1.25)])      # D785 review F2: the Brew Lab run is cheaper (no fix round), so its half-way limit is lower and $1.50 is over five times it (a question, not a raise)
+@pytest.mark.parametrize("text, raised", [("$1", 1.0), ("1.25 dollars", 1.25), ("Add $1", 1.0), ("Add $1.25 and keep going", 1.25)])      # D795 review F2: the Brew Lab run is cheaper (no fix round), so its half-way limit is lower and $1.50 is over five times it (a question, not a raise)
 def test_an_amount_and_nothing_else_is_the_raise(stopped_run, text, raised):
     _, run, limit = stopped_run
     say(run, text)
@@ -600,10 +600,10 @@ def test_a_cap_leaves_only_stop(tmp_path, monkeypatch, mock_mode):
         assert run.usd_limit == limit and run.paused["handoff"].get("budget_stop")
 
 
-# D785: test_a_run_stopped_while_its_stages_are_planned_plans_again_after_a_raise retired: no stages are planned before the charter since D785 (_plan_stages planned only a run template's stages), so no budget stop can come from there
+# D795: test_a_run_stopped_while_its_stages_are_planned_plans_again_after_a_raise retired: no stages are planned before the charter since D795 (_plan_stages planned only a run template's stages), so no budget stop can come from there
 
 
-# D785: test_a_stop_while_an_answer_plans_the_stages_plans_them_again_after_a_raise retired: no stages are planned before the charter since D785 (_plan_stages planned only a run template's stages), so no budget stop can come from there
+# D795: test_a_stop_while_an_answer_plans_the_stages_plans_them_again_after_a_raise retired: no stages are planned before the charter since D795 (_plan_stages planned only a run template's stages), so no budget stop can come from there
 
 
 def test_a_raise_does_not_begin_the_stopped_cycle_twice(tmp_path, monkeypatch, mock_mode):

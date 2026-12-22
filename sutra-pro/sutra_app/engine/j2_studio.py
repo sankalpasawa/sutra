@@ -79,7 +79,7 @@ def part_name(name):
 
 
 def doc_of(snap):
-    """The output a workflow belongs to: the run's (D785: a run builds one output; the documents record and the PRD/HLD/LLD names of
+    """The output a workflow belongs to: the run's (D795: a run builds one output; the documents record and the PRD/HLD/LLD names of
     runs saved before D472 went, and a folder's parts are its output's, not a "site")."""
     return snap.get("output")
 

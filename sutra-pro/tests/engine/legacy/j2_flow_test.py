@@ -366,7 +366,7 @@ def summary(run):
         s = json.load(f)
     with open(os.path.join(run.dir, "chat.jsonl"), encoding="utf-8") as f:
         head = json.loads(f.readline())
-    assert head["meta"] and head["j2_fixes"] == s["j2_fixes"] == 0, (head, s["j2_fixes"])      # D785: the J2_FIXES switch went; the key stays 0
+    assert head["meta"] and head["j2_fixes"] == s["j2_fixes"] == 0, (head, s["j2_fixes"])      # D795: the J2_FIXES switch went; the key stays 0
     return s
 
 

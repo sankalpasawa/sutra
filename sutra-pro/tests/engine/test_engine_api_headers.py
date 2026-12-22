@@ -23,7 +23,7 @@ def api(fake_services):
     svc = fake_services
     ref = svc.add_run("web", status="waiting_user", files={
         "chat.jsonl": json.dumps({"meta": True, "run": "x", "output": "prd"}) + "\n", "summary.json": {"output_type": "prd"},
-        "documents.json": {"prd": {"workflows": []}},      # D591, D785: a run made before D472 opens as its files (served by /api/artifact)
+        "documents.json": {"prd": {"workflows": []}},      # D591, D795: a run made before D472 opens as its files (served by /api/artifact)
         "site/v1.html": PAGE, "site/shots/v1.png": b"\x89PNG-bytes", "prd.md": "# Title", "prd.docx": b"PK\x03\x04docx",
         "site/prd-v1.md": "# Title"})
     folder = svc.data_dir / ref.dir
@@ -47,7 +47,7 @@ def test_sites_and_html_artifacts_carry_the_sandbox_csp(api):
     for url in (live("/site/latest"), live("/site/v1"), saved(api, "/site/latest"), saved(api, "/site/v1"),
                 saved(api, "/api/artifact?name=site/v1.html")):
         got = api.client.get(url)
-        assert got.status_code == 200 and (got.text == PAGE if "artifact" in url else "The files of this run" in got.text), url      # D785: an old run's site is its files
+        assert got.status_code == 200 and (got.text == PAGE if "artifact" in url else "The files of this run" in got.text), url      # D795: an old run's site is its files
         assert got.headers["content-security-policy"] == CSP, url
         assert got.headers["content-type"] == "text/html; charset=utf-8"
 
@@ -55,13 +55,13 @@ def test_sites_and_html_artifacts_carry_the_sandbox_csp(api):
 def test_the_stub_pages_and_a_rendered_document_are_sandboxed_too(api):
     api.svc.add_run("sales", files={"chat.jsonl": "{}\n"})
     assert api.client.get(live("/site/latest").replace("web", "sales")).headers["content-security-policy"] == CSP      # "will appear" stub
-    assert "The files of this run" in api.client.get(saved(api, "/site/v9")).text      # D785: a run saved before D780 opens as its files
+    assert "The files of this run" in api.client.get(saved(api, "/site/v9")).text      # D795: a run saved before D794 opens as its files
     assert api.client.get(saved(api, "/site/v9")).headers["content-security-policy"] == CSP
 
 
 def test_other_replies_have_nosniff_and_no_referrer_and_no_csp(api):
     for url in (live("/api/state"), saved(api, "/api/artifact?name=site/shots/v1.png"), saved(api, "/api/artifact?name=prd.md"),
-                saved(api, "/api/artifact?name=prd.docx"), live("/api/refs"), live("/api/runs")):      # D785: no /shot/; an old run's files come through /api/artifact
+                saved(api, "/api/artifact?name=prd.docx"), live("/api/refs"), live("/api/runs")):      # D795: no /shot/; an old run's files come through /api/artifact
         got = api.client.get(url)
         assert got.status_code == 200, url
         for name, value in SECURITY_HEADERS.items():
@@ -91,7 +91,7 @@ def test_no_response_sets_a_cookie(api):
 def test_text_replies_are_utf8_and_not_cached_png_and_docx_are_raw(api):
     got = api.client.get(live("/api/state"))
     assert got.headers["content-type"] == "application/json; charset=utf-8" and got.headers["cache-control"] == "no-store"
-    png = api.client.get(saved(api, "/api/artifact?name=site/shots/v1.png"))      # D785: a file of an old run, no screenshot route
+    png = api.client.get(saved(api, "/api/artifact?name=site/shots/v1.png"))      # D795: a file of an old run, no screenshot route
     assert (png.headers["content-type"], png.content, png.headers["cache-control"]) == ("image/png", b"\x89PNG-bytes", "no-store")
     docx = api.client.get(saved(api, "/api/artifact?name=prd.docx"))
     assert docx.content == b"PK\x03\x04docx" and docx.headers["content-type"] == views.DOCX

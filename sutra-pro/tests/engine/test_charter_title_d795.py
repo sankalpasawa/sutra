@@ -1,4 +1,4 @@
-"""D785 (S4b.5): the charter names what is delivered in one neutral key, "title", read everywhere through j2_types.title_of; a charter
+"""D795 (S4b.5): the charter names what is delivered in one neutral key, "title", read everywhere through j2_types.title_of; a charter
 written before (site_name for a website, product_name for a document or project) still reads the same. The charter Identity is asked
 for has no business_type or visitor_needs."""
 import pytest

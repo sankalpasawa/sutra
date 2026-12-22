@@ -185,7 +185,7 @@ def register_revision(folder_run, run, over="W-2"):
 def test_the_engine_records_which_workflow_a_revision_replaces_also_without_a_section(folder_run):
     run = checked_run(folder_run)
     w3 = register_revision(folder_run, run)
-    assert w3["revises"] == "W-2" and w3["fix_of"] == "W-2"      # D785: on a folder a revision takes over the files of the workflow it fixes
+    assert w3["revises"] == "W-2" and w3["fix_of"] == "W-2"      # D795: on a folder a revision takes over the files of the workflow it fixes
     assert "fix_of" not in run._wf("W-2") and "fix_of" not in run._wf("W-1")
 
 

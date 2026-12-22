@@ -138,7 +138,7 @@ def test_c1_the_template_lint_is_opt_in(on, goal):
     assert any("template" in f for f in j2_realization.plan_faults(p, goal, templates=True))
 
 
-# D785: test_c1_a_charter_change_does_not_replan_for_a_dropped_or_missing_template retired: the charter change planner (j2_change.plan_change) went in D785; a change request goes to Adaptation, whose plan is linted at registration
+# D795: test_c1_a_charter_change_does_not_replan_for_a_dropped_or_missing_template retired: the charter change planner (j2_change.plan_change) went in D795; a change request goes to Adaptation, whose plan is linted at registration
 
 
 def test_m6_a_row_still_without_a_template_after_the_last_round_is_named(on, goal):

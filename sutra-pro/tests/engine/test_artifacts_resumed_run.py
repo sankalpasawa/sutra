@@ -1,5 +1,5 @@
-"""D461: a run that stopped (artifacts.json written) and was resumed lists the deliverables it built after that file. D785: the deliverable
-is the folder the run declared (a page of a run saved before D780 is no deliverable any more: such a run lists its files)."""
+"""D461: a run that stopped (artifacts.json written) and was resumed lists the deliverables it built after that file. D795: the deliverable
+is the folder the run declared (a page of a run saved before D794 is no deliverable any more: such a run lists its files)."""
 import json
 import os
 

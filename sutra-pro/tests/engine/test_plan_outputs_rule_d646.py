@@ -7,12 +7,12 @@ from test_engine_patches import inbox_run, j2ft, mock_mode  # noqa: F401
 def test_p167_a_folder_run_is_told_its_files_and_its_own_check_types(inbox_run):
     rule = inbox_run._real_outputs_rule()
     assert inbox_run.folder
-    assert "index.html" not in rule and "site" not in rule, rule      # D780: heading-present is a check of the one path (one markdown file)
+    assert "index.html" not in rule and "site" not in rule, rule      # D794: heading-present is a check of the one path (one markdown file)
     for t in inbox_run.out["check_types"]:
         assert t in rule
     assert "test-passed" in rule or "test-passed" not in inbox_run.out["check_types"]
 
 
-# D780: test_p167_a_page_run_keeps_the_old_rule retired: no run builds a page form (D780)
+# D794: test_p167_a_page_run_keeps_the_old_rule retired: no run builds a page form (D794)
 
 

@@ -504,4 +504,4 @@ def test_p108_a_gap_goes_first_when_the_same_rejection_repeats(sort_run):
     assert run.turn == "adaptation" and run.handoff["kind"] == "propose" and asked == [], (run.turn, run.handoff, asked)
 
 
-# D785: test_p108_the_change_plan_phase_is_not_sent_back retired: the change plan's phase went with the change protocol (S2); its other half is test_p108_a_rejected_core_proposal_goes_back_to_adaptation_at_registration
+# D795: test_p108_the_change_plan_phase_is_not_sent_back retired: the change plan's phase went with the change protocol (S2); its other half is test_p108_a_rejected_core_proposal_goes_back_to_adaptation_at_registration

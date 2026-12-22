@@ -8,7 +8,7 @@
   "steps": 7,
   "owner_rules": 7
  },
- "max_decision": 793,
+ "max_decision": 795,
  "owner_rules": [
   {
    "rule": "This is a new app, no relation to the old sutra-ui. Its design is the J2 prototype's design.",
@@ -929,7 +929,9 @@
     "D790",
     "D791",
     "D792",
-    "D793"
+    "D793",
+    "D794",
+    "D795"
    ],
    "modules": [
     "docs/DECISIONS.md",
@@ -10227,25 +10229,10 @@
    "id": "D780",
    "title": "What the beta Pulse run of 21 December taught: seven fixes in Sutra, none in the product",
    "packages": [
-    "CT-1",
-    "E0",
     "E1",
-    "E2",
-    "E3",
-    "E4",
-    "E5",
-    "E8",
     "GAP-E1B",
-    "GAP-E2E",
-    "GAP-LIVE",
-    "GAP-TUNE",
     "GAP-W1",
-    "L8",
-    "L9",
-    "ORCH-6",
-    "ORCH-8",
-    "UI-2",
-    "UI-3"
+    "ORCH-6"
    ],
    "status": "implemented",
    "superseded_by": [],
@@ -10405,34 +10392,7 @@
    "id": "D785",
    "title": "A goal template is built from the goal itself, for any goal; the generator may nest a list inside a list (P273)",
    "packages": [
-    "CT-1",
-    "E0",
-    "E1",
-    "E2",
-    "E3",
-    "E4",
-    "E5",
-    "E7",
-    "E8",
-    "GAP-DEMO",
-    "GAP-DOCS",
-    "GAP-E1B",
-    "GAP-E2E",
-    "GAP-E2E-UI",
-    "GAP-OPS-1",
-    "GAP-TUNE",
-    "GAP-W1",
-    "L3",
-    "L5",
-    "L8",
-    "L9",
-    "ORCH-1",
-    "ORCH-6",
-    "ORCH-8",
-    "UI-0",
-    "UI-2",
-    "UI-3",
-    "UI-7"
+    "E1"
    ],
    "status": "implemented",
    "superseded_by": [],
@@ -10459,8 +10419,8 @@
    "diagram": ""
   },
   {
-   "id": "D780",
-   "title": "No type registry: every brief builds on one path (P269)",
+   "id": "D794",
+   "title": "No type registry: every brief builds on one path (P277)",
    "packages": [
     "CT-1",
     "E0",
@@ -10487,8 +10447,8 @@
    "diagram": ""
   },
   {
-   "id": "D785",
-   "title": "One flow for every brief: no page, form or rate card in the engine (P274)",
+   "id": "D795",
+   "title": "One flow for every brief: no page, form or rate card in the engine (P278)",
    "packages": [
     "CT-1",
     "E0",

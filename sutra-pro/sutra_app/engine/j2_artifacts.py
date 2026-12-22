@@ -1,4 +1,4 @@
-"""Artifacts of a run, listed from what the run declared it builds and the records it keeps (j2_types; D780: no types.json).
+"""Artifacts of a run, listed from what the run declared it builds and the records it keeps (j2_types; D794: no types.json).
 
 rows(run_dir) scans a run folder against the list: one row per deliverable the run built and per record file it kept.
 write(run_dir) saves those rows as artifacts.json at the end of a run; listing(run_dir) reads that file, or scans an older
@@ -13,7 +13,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OPEN = {"document": "text", "data": "text", "image": "image"}      # how the Artifacts tab shows a form; any other: text
-FILE = {"label": "File", "tag": "File", "color": "--other"}      # D785: a file of a run saved before D780 (files_only), by no type
+FILE = {"label": "File", "tag": "File", "color": "--other"}      # D795: a file of a run saved before D794 (files_only), by no type
 TEXT = {".md": "text/markdown", ".json": "application/json", ".jsonl": "text/plain", ".txt": "text/plain",
         ".html": "text/html", ".png": "image/png"}
 MAX_BYTES = 2_000_000
@@ -21,7 +21,7 @@ MAX_BYTES = 2_000_000
 
 def load_types(run=None):
     """The deliverables this process declared and the host's outputs, then the records (j2_types.entries); with a run folder, also the
-    deliverable that run recorded (j2_types.recorded), after the others. D780: there is no registry file to read."""
+    deliverable that run recorded (j2_types.recorded), after the others. D794: there is no registry file to read."""
     import copy
     from . import j2_types
     d = {"types": copy.deepcopy(j2_types.entries()), "forms": j2_types.forms()}
@@ -177,14 +177,14 @@ def write(d):
     return r
 
 
-# D785: what the app itself writes into a run folder (the host's task, inbox, events, trace and logs: orchestrator.tasks.RUN_FOLDER_INTERNALS,
+# D795: what the app itself writes into a run folder (the host's task, inbox, events, trace and logs: orchestrator.tasks.RUN_FOLDER_INTERNALS,
 # a test keeps them equal), never a file the run delivered, so an old run's file list leaves it out as the scanned list always did
 RUN_PLUMBING = frozenset({"handoff.json", "task.json", "inbox.jsonl", "events.jsonl", "trace.jsonl", "snapshot.json", "live.json",
                           "settings.json", "run.stdout.log", "run.stderr.log", "choices.json", "node_context.json", "deliverable.json"})
 
 
 def files_only(d, types):
-    """D785: the rows of a run saved before D780 (j2_types.pre_d780), which opens read-only as its files and its report: its records as
+    """D795: the rows of a run saved before D794 (j2_types.pre_d794), which opens read-only as its files and its report: its records as
     any run lists them (the report, the chat, the summary), then every other file of its folder as a plain file (type "file"). Its page,
     documents and sections are not read as such; a top-level JSON or JSONL file is a record, anything else a file it delivered."""
     out = [r for r in rows(d, types) if r["kind"] != "type"]
@@ -202,11 +202,11 @@ def files_only(d, types):
 def listing(d):
     """What the Artifacts tab shows: the saved artifacts.json when the run has one, plus any deliverable built after it
     (a resumed run), else the same rows built by scanning the folder. Each row gets its type's label, tag, colour, how
-    to open it and whether it came from the saved file. A run saved before D780 lists its files (files_only)."""
+    to open it and whether it came from the saved file. A run saved before D794 lists its files (files_only)."""
     from . import j2_types
     types = load_types(d)
     by = {t["name"]: t for t in types["types"]}
-    old = j2_types.pre_d780(d)
+    old = j2_types.pre_d794(d)
     saved = None if old else _read(d, "artifacts.json") if d else None
     base = [{**r, "saved": True} for r in saved["rows"]] if saved else \
         [{**r, "saved": False} for r in (files_only(d, types) if old else rows(d, types))]
@@ -282,7 +282,7 @@ def _code_summary(text):
 
 
 def code_text(d, deck, section=None):
-    """The text a Sections row opens: one section's text; None if unknown (D785: the full page of a run saved before D780 went)."""
+    """The text a Sections row opens: one section's text; None if unknown (D795: the full page of a run saved before D794 went)."""
     from . import j2_map
     if not d or not os.path.isdir(d) or section is None:
         return None
@@ -469,8 +469,8 @@ def tree_files(t):
 
 # ------------------------------------------------------------------------------------------------------------- the groups
 # The Artifacts section as four groups (artifacts-groups/1): Run plan, Guides the makers read, Documents, Run records. A guide is one row
-# per output file (its first workflow, then every workflow that rewrote it, as versions; D785: the page's sections of runs saved before
-# D780 went). Makers are the Map's (j2_map.build); anything the run did not record is None, never guessed. File
+# per output file (its first workflow, then every workflow that rewrote it, as versions; D795: the page's sections of runs saved before
+# D794 went). Makers are the Map's (j2_map.build); anything the run did not record is None, never guessed. File
 # contents are not included: the page fetches a file (/api/artifact) or a section's code (/api/code) only when it is opened.
 CHANGE = re.compile(r"\s*\(change (\d+)\)\s*$")
 
@@ -765,7 +765,7 @@ def _deliverable_extras(d):
 def _template_of(d, name):
     """The template that made a type's output, relative to this folder: the type's own template file, else its form's builder text."""
     from . import j2_types
-    p = j2_types.template_path(name) if name in j2_types.HOST else ""      # D785: only a host output has a template; a preset of the same name is the library's
+    p = j2_types.template_path(name) if name in j2_types.HOST else ""      # D795: only a host output has a template; a preset of the same name is the library's
     if p and os.path.isfile(p):
         return os.path.relpath(p, HERE)
     e = next((t for t in load_types(d)["types"] if t["name"] == name), {})

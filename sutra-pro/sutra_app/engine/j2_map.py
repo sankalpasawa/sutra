@@ -28,7 +28,7 @@ NAMES = {"identity": "Identity", "adaptation": "Adaptation", "priority": "Priori
 FN_TAB = {"identity": "charter", "adaptation": "workflows", "priority": "conflicts", "coordination": "timeline", "audit": "audit"}
 # a team's persona when the stage records no role (the realization stages do): from what its step does, else what it makes
 PERSONA_VERB = {"Write": "drafting", "Build": "building", "Send": "sending"}
-PERSONA_TAG = {"Send": "sending"}      # D785: the PRD/HLD/LLD and Site tags of runs saved before D780 went
+PERSONA_TAG = {"Send": "sending"}      # D795: the PRD/HLD/LLD and Site tags of runs saved before D794 went
 PERSONA = {"drafting": None, "building": None,      # P232 (D735): the type's
            "sending": "Messenger"}
 
@@ -41,7 +41,7 @@ def send_word(detail):
         else f"{m.group(1).lower()} ({m.group(2)})" if m else "skipped (cap)" if d.startswith("Not sent: the cap of") else "failed" if d.startswith("Not sent:") else ""
 
 
-STEP_VERB = {"doc-sections": "Write", "send": "Send", "decide": "Write"}      # what the workflows of that kind do (D785: the page and style-guide kinds of runs saved before D780 went)
+STEP_VERB = {"doc-sections": "Write", "send": "Send", "decide": "Write"}      # what the workflows of that kind do (D795: the page and style-guide kinds of runs saved before D794 went)
 LEGEND = [
     {"key": "function", "label": "function", "drawn": True},
     {"key": "engine", "label": "engine", "drawn": True},
@@ -180,7 +180,7 @@ def _functions(chat, calls, snap, requester_waiting, nr):
 def _work_lines(d, work, nr):
     """speaks_to edges from a function to a work box it acted on, from recorded data only: Identity to the Charter
     (goal.json); Audit to every box that has an audit in stage-*.json. Nothing else is drawn: the rest is listed as not recorded,
-    never guessed (D785: the call ranges documents.json recorded before D472 went)."""
+    never guessed (D795: the call ranges documents.json recorded before D472 went)."""
     audits = {}
     for f in sorted(os.listdir(d)):
         m = re.fullmatch(r"stage-(\w+)\.json", f)
@@ -231,7 +231,7 @@ def _board_note(row):
 
 
 def _one_per_type(rows):
-    """D780: one row per deliverable. A folder deliverable writes many files, one artifacts row each; the Map shows the deliverable
+    """D794: one row per deliverable. A folder deliverable writes many files, one artifacts row each; the Map shows the deliverable
     once, on the folder its files share, with every workflow that wrote one of them and the latest version."""
     out, at = [], {}
     for r in rows:
@@ -501,7 +501,7 @@ def build(d, live=None):
         nr.append("AI calls per function (calls.jsonl)")
     funcs = _functions(chat, calls, snap if live else None, waiting, nr)
     speaks = _speaks(chat, bool(chat))
-    for st in steps:      # which functions made a step: not recorded (D785: only documents.json of runs saved before D472 held call ranges)
+    for st in steps:      # which functions made a step: not recorded (D795: only documents.json of runs saved before D472 held call ranges)
         st["made_by"] = None
     lines = _work_lines(d, work, nr)
     if state == "not recorded":
@@ -844,7 +844,7 @@ def plan_map(d):
                        "zone": (conf.get(sid) or {}).get("zone"), "confidence": (conf.get(sid) or {}).get("confidence"),
                        "workflows": [n["id"] for n in nodes if n["stage"] == sid]})
     goal = _read(d, "goal.json", {}) or {}
-    return {"found": True, "goal": j2_types.title_of(goal),      # D785: the one title reader "statement": goal.get("statement") or "",
+    return {"found": True, "goal": j2_types.title_of(goal),      # D795: the one title reader "statement": goal.get("statement") or "",
             "zone": (p.get("certainty_assessment") or {}).get("zone"), "confidence": rz.get("plan_confidence"), "threshold": R.THRESHOLD,
             "stages": stages, "workflows": nodes, "unplaced": [n["id"] for n in nodes if n["stage"] not in known],
             "changes": [{"id": c.get("id") or f"C-{i}", "request": c.get("request") or "", "phase": c.get("phase"), "closed": c.get("closed")}

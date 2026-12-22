@@ -75,7 +75,7 @@ def test_expected_json_records_the_pin_and_the_minimums():
     assert EXPECTED["j2_commit"] in VENDORED_MD.read_text(encoding="utf-8"), "the scripts and the vendored engine are the same J2"
     assert re.fullmatch(r"[0-9a-f]{64}", EXPECTED["j2_flow_test_sha256"]) and re.fullmatch(r"[0-9a-f]{64}", EXPECTED["legacy_flow_test_sha256"])
     assert EXPECTED["known_upstream_failures"] == ["map_focus", "graph_map", "warm_ui"]
-    assert EXPECTED["realization_checks"] >= 95       # D785: realization -1 (facts_to_headings), change_test.py retired with J2_CHANGE; J2's own numbers (engine.md 9; realization +1 at 025e265c), less the file-workflow checks D780 retired (realization 2)
+    assert EXPECTED["realization_checks"] >= 95       # D795: realization -1 (facts_to_headings), change_test.py retired with J2_CHANGE; J2's own numbers (engine.md 9; realization +1 at 025e265c), less the file-workflow checks D794 retired (realization 2)
     assert EXPECTED["flow_fast_ok_lines"] >= 60 and EXPECTED["flow_fast_ok_lines_with_extraction"] > EXPECTED["flow_fast_ok_lines"]
     assert EXPECTED["skip_lines_with_extraction"] and all(isinstance(x, str) and x for x in EXPECTED["skip_lines_with_extraction"])
 
@@ -205,7 +205,7 @@ def test_the_sync_6_blocks_read_j2_files_through_the_checkout_never_beside_the_s
     assert text.count("os.path.dirname(os.path.abspath(__file__))") == 1, "only LEGACY_DIR is derived from the script's own folder"
 
 
-# D785: test_the_auto_save_script_passes retired: auto_save_test.py checked the run template a workable run saves by itself; run templates went
+# D795: test_the_auto_save_script_passes retired: auto_save_test.py checked the run template a workable run saves by itself; run templates went
 
 
 def test_the_three_known_upstream_failures_are_named_and_a_fourth_still_fails(tmp_path):
@@ -259,7 +259,7 @@ def test_every_j2_block_of_sync_4_is_defined_called_and_guarded():
 
 
 def test_the_four_scripts_are_there_and_use_the_engine_package():
-    assert sorted(p.name for p in LEGACY.glob("*.py")) == ["j2_flow_test.py", "j2_replay_size.py", "realization_test.py"]      # D785: auto_save_test.py and change_test.py went
+    assert sorted(p.name for p in LEGACY.glob("*.py")) == ["j2_flow_test.py", "j2_replay_size.py", "realization_test.py"]      # D795: auto_save_test.py and change_test.py went
     for path in LEGACY.glob("*.py"):
         text = path.read_text(encoding="utf-8")
         assert not re.search(r"(?m)^\s*import (?!j2_flow_test)(j2[a-z_]*|llm)( as \w+)?\s*(#.*)?$", text), path.name       # no bare sibling import left
@@ -269,23 +269,23 @@ def test_the_four_scripts_are_there_and_use_the_engine_package():
 
 
 # ---- the scripts as subprocesses ----------------------------------------------------------------------------------------------
-# D785: test_change_script_passes retired: change_test.py checked the charter change planner and Relay (J2_CHANGE), which went
+# D795: test_change_script_passes retired: change_test.py checked the charter change planner and Relay (J2_CHANGE), which went
 
 
 def test_realization_script_passes(tmp_path):
     res = run_script(["realization_test.py"], tmp_path)
     assert res.returncode == 0, res.stdout[-800:] + res.stderr[-1500:]
     n = int(re.search(r"(\d+) checks passed", res.stdout).group(1))
-    assert n >= EXPECTED["realization_checks"] >= 95 and "Traceback" not in res.stderr      # D780: two file-workflow checks retired; D785: facts_to_headings
+    assert n >= EXPECTED["realization_checks"] >= 95 and "Traceback" not in res.stderr      # D794: two file-workflow checks retired; D795: facts_to_headings
 
 
-# D785: test_flow_script_fast_passes retired: j2_flow_test.py drives J2's page flow (website runs throughout) and already stopped at its first block (vague: no 'finding' conflict) before D785; no run takes that flow since D780, and change_test.py and realization_test.py keep its helpers
+# D795: test_flow_script_fast_passes retired: j2_flow_test.py drives J2's page flow (website runs throughout) and already stopped at its first block (vague: no 'finding' conflict) before D795; no run takes that flow since D794, and change_test.py and realization_test.py keep its helpers
 
 
-# D785: test_flow_script_fast_with_an_extraction_of_the_pin_runs_every_j2_block retired: j2_flow_test.py drives J2's page flow (website runs throughout) and already stopped at its first block (vague: no 'finding' conflict) before D785; no run takes that flow since D780, and change_test.py and realization_test.py keep its helpers
+# D795: test_flow_script_fast_with_an_extraction_of_the_pin_runs_every_j2_block retired: j2_flow_test.py drives J2's page flow (website runs throughout) and already stopped at its first block (vague: no 'finding' conflict) before D795; no run takes that flow since D794, and change_test.py and realization_test.py keep its helpers
 
 
-# D785: test_flow_script_fast_browser_passes retired: j2_flow_test.py drives J2's page flow (website runs throughout) and already stopped at its first block (vague: no 'finding' conflict) before D785; no run takes that flow since D780, and change_test.py and realization_test.py keep its helpers
+# D795: test_flow_script_fast_browser_passes retired: j2_flow_test.py drives J2's page flow (website runs throughout) and already stopped at its first block (vague: no 'finding' conflict) before D795; no run takes that flow since D794, and change_test.py and realization_test.py keep its helpers
 
 
 # ---- the edits themselves ---------------------------------------------------------------------------------------------------
@@ -458,14 +458,14 @@ def test_gate_script_is_valid_bash_and_executable():
 def test_gate_passes_when_every_script_passes_and_cleans_up(tmp_path):
     res = run_gate(fake_legacy(tmp_path / "legacy"), tmp_path)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert "engine gate: ok" in res.stdout and "change:" not in res.stdout and "realization: exit 0" in res.stdout      # D785: no change script
-    assert "fast:" not in res.stdout and "browser:" not in res.stdout      # D785: the flow script is not run
+    assert "engine gate: ok" in res.stdout and "change:" not in res.stdout and "realization: exit 0" in res.stdout      # D795: no change script
+    assert "fast:" not in res.stdout and "browser:" not in res.stdout      # D795: the flow script is not run
     assert not any((tmp_path / "tmp").iterdir())                      # the throw-away copies are removed on success
 
 
 @pytest.mark.parametrize("what, kwargs, message", [
-    # D785: the flow script's four kinds of red retired with its job (j2_flow_test.py --fast no longer runs in the gate)
-    # D785: "too few checks" retired with change_test.py
+    # D795: the flow script's four kinds of red retired with its job (j2_flow_test.py --fast no longer runs in the gate)
+    # D795: "too few checks" retired with change_test.py
     ("too few realization checks", {"realization": 96}, "below the recorded 97"),
 ])
 def test_gate_fails_on_each_kind_of_red(tmp_path, what, kwargs, message):
@@ -479,10 +479,10 @@ def test_gate_runs_the_scripts_in_separate_copies_not_in_the_source_folder(tmp_p
     res = run_gate(legacy, tmp_path)
     assert res.returncode == 0 and sorted(p.name for p in legacy.iterdir()) == \
         ["EXPECTED.json", "j2_flow_test.py", "realization_test.py"]                  # no log, no cache in the source
-    assert len(set(re.findall(r"engine-gate-\w+", res.stdout))) == 1                                    # one copy (D785: no flow copy, no change script)
+    assert len(set(re.findall(r"engine-gate-\w+", res.stdout))) == 1                                    # one copy (D795: no flow copy, no change script)
 
 
-# D785: test_gate_browser_copy_runs_only_when_asked retired: the gate runs no browser flow copy (j2_flow_test.py --fast --browser) since D785
+# D795: test_gate_browser_copy_runs_only_when_asked retired: the gate runs no browser flow copy (j2_flow_test.py --fast --browser) since D795
 
 
 def test_gate_needs_expected_json(tmp_path):

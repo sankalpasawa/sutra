@@ -35,7 +35,7 @@ def test_the_four_markdown_files_of_the_engines_run_are_the_notes_and_nothing_el
     notes = {n.rel: n for n in corpus.notes.values() if n.run == RUN}
     assert [(notes[k].type, notes[k].type_label) for k in ("prd.md", "hld.md", "lld.md")] == [
         ("prd", "Website product requirements"), ("hld", "Website high-level design"), ("lld", "Website low-level design")], \
-        "the types and the names the rows recorded are kept: D780, a document is labelled by its own run's record, with no list of types to ask"
+        "the types and the names the rows recorded are kept: D794, a document is labelled by its own run's record, with no list of types to ask"
     assert notes["report.md"].type is None, "the run report is a record, not a document type"
     assert [(notes[k].agent, len(notes[k].agents)) for k in ("prd.md", "hld.md", "lld.md")] == [("W-11", 11), ("W-17", 6), ("W-22", 5)], "the latest writer and every writer, as the engine recorded them"
 
@@ -66,7 +66,7 @@ def test_the_requirement_chain_the_engine_recorded_is_the_graph_the_vault_draws(
 def test_a_real_documents_text_is_served_whole_and_found_by_search_and_by_a_bare_name(svc):
     doc = svc.doc(f"{BASE}/prd.md")
     assert doc["content"] == (FIXTURE / "prd.md").read_text(encoding="utf-8") and doc["frontmatter"]["type"] == "prd"
-    assert doc["frontmatter"]["type_label"] == "Website product requirements", "D780: the name its run recorded"
+    assert doc["frontmatter"]["type_label"] == "Website product requirements", "D794: the name its run recorded"
     assert doc["filing"]["agent"] == {"name": "W-11", "agents": [f"W-{i}" for i in range(1, 12)]}
     found = svc.search("coffee lovers")
     assert any(d["path"] == f"{BASE}/prd.md" for d in found["documents"]) and all(d["snippet"]["ranges"] for d in found["documents"] if d["path"].endswith("prd.md"))
@@ -93,4 +93,4 @@ def test_a_document_of_a_type_the_engine_still_has_is_labelled_by_the_engine(svc
     assert svc.doc(f"{BASE}/pages.md")["frontmatter"]["type"] == "website" and svc.doc(f"{BASE}/pages.md")["frontmatter"]["type_label"] == "Website"
     row = next(d for d in svc.tree()["departments"][0]["runs"][0]["docs"] if d["path"] == f"{BASE}/pages.md")
     assert (row["type"], row["type_label"]) == ("website", "Website")
-    assert svc.corpus().note(f"{BASE}/prd.md").type_label == "Website product requirements", "and the old chain's documents keep the names their run recorded (D780)"
+    assert svc.corpus().note(f"{BASE}/prd.md").type_label == "Website product requirements", "and the old chain's documents keep the names their run recorded (D794)"

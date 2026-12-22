@@ -246,16 +246,16 @@ ok([r["name"] for r in s["proposal_brief"]] == ["Plan"] + [f"Build item {i}" for
    "Adaptation's task carries every planned workflow in run order, and says it estimates each budget itself")
 plan_wf = next(w for w in run._all_wfs() if w["name"] == "Plan")
 ok(plan_wf["id"] == "W-1" and plan_wf["status"] == "done" and plan_wf["cost"] == 5 and not plan_wf["covers"]
-   and os.path.exists(os.path.join(run._out_dir(), "artifacts", "plan.md"))      # D780: in the output folder, which every builder shares
+   and os.path.exists(os.path.join(run._out_dir(), "artifacts", "plan.md"))      # D794: in the output folder, which every builder shares
    and all(a["status"] == "passed" for a in plan_wf["atoms"]),
    "the planning workflow is a funded J2 workflow, W-1, costs Adaptation's estimate, and writes the file it named "
    "with its checks passing")
-ok(not hasattr(j2, "RATES") and not hasattr(j2, "load_rates"), "no run has a rate card (D785)")
+ok(not hasattr(j2, "RATES") and not hasattr(j2, "load_rates"), "no run has a rate card (D795)")
 ok(plan_wf.get("stage") == "product" and all(w.get("stage") == "build" for w in run._all_wfs() if w["name"].startswith("Build item")),
    "each workflow records its plan stage when registered")
 ok(any(r_["check"] == "artifacts/plan.md exists." and r_["pass"] for a in plan_wf["atoms"] for r_ in a.get("results") or []),
    "a file workflow's 'file exists' check passes on the file it wrote")
-print("D780 retired: Priority is told the file workflows are planned inputs to fund (no file workflow on the one path: the Plan is a folder workflow)")
+print("D794 retired: Priority is told the file workflows are planned inputs to fund (no file workflow on the one path: the Plan is a folder workflow)")
 rf = j2.J2Run()
 rf.set_output("website")      # a page run (the planner chooses at the first message; none is sent here)
 rf.realization = True
@@ -264,7 +264,7 @@ fw = {"outputs": ["specs/plan.md"], "dependencies": [], "atoms": [{"goal": "The 
       "expected_output": [{"text": "The file is written", "kind": "file", "target": "specs/plan.md"}],
       "verification": [{"text": "The file exists", "type": "file-exists", "target": "specs/plan.md", "expect": True, "item": 1}]}]}
 ok(rf._atom_problems(fw) == [], "the validator accepts 'the file exists' for a file workflow")
-print("D780 retired: site builders read the artifact of the workflow they depend on (every builder works in the one output folder, the Plan's file included)")
+print("D794 retired: site builders read the artifact of the workflow they depend on (every builder works in the one output folder, the Plan's file included)")
 ok(not any('"decisions_to_follow"' in p for p in prompts), "no side channel: builders get no decisions_to_follow")
 ok(any(m["who"] == "adaptation" and m.get("realization") for m in run.chat), "Adaptation posts the plan in the chat")
 
@@ -412,7 +412,7 @@ doc = {"goal": "product-spec.md sets the hint policy", "constraints": ["Only the
        "verification": [{"text": "Sections", "type": "facts-present", "target": ["Hint policy", "Levels", "Sudoku"],
                          "expect": True, "item": 2},
                         {"text": "Palette", "type": "facts-present", "target": ["Palette"], "expect": True}]}
-print("D785 retired: heading-like facts in a planning doc become heading items (facts_to_headings went with the file workflows)")
+print("D795 retired: heading-like facts in a planning doc become heading items (facts_to_headings went with the file workflows)")
 rd = j2.J2Run()
 rd.set_output("website")
 rd.realization, rd.request = True, "Build me a Sudoku game"

@@ -298,7 +298,7 @@ def _owner_decides(data_dir: Any) -> Callable[[Any], bool]:
 
 
 async def start_services(services: AppServices) -> AppServices:
-    """Orchestrator 5.1 steps 2, 3, 5, 6 and 7, in this order: migrate (D785: no seed template library is synced any more); bootstrap the chart when there is no root; sweep empty
+    """Orchestrator 5.1 steps 2, 3, 5, 6 and 7, in this order: migrate (D795: no seed template library is synced any more); bootstrap the chart when there is no root; sweep empty
     department folders and refresh stale function nodes; reconcile the tasks a previous run left (ends with `server.resync`
     restart) and close the org-chat requests it accepted and never answered (`TurnRunner.recover`); the scheduler's catch-up tick and loop
     (recurring.py: one run for the time the app was away); start queued work.

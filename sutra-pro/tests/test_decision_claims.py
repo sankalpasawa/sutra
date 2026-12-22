@@ -36,7 +36,7 @@ def test_d603_says_what_a_builder_can_reach_and_names_who_decides_the_open_item_
     """D603 first said a builder has "no network"; the default builder grant has WebSearch and WebFetch. It also names the boolean that
     decides `_real_data_open`, the limits of the memory of refused rows, and the event for a flag that is no JSON bool."""
     d603 = section("D603")
-    grant = (ROOT / "sutra_app" / "engine" / "j2_types.py").read_text(encoding="utf-8")      # D780: the builder grant is BUILDER_TOOLS
+    grant = (ROOT / "sutra_app" / "engine" / "j2_types.py").read_text(encoding="utf-8")      # D794: the builder grant is BUILDER_TOOLS
     assert "WebFetch" in grant and "WebFetch" in d603, "the decision names the tool the builder has"
     assert not re.search(r"no network|and no network|no internet", d603, re.I)
     assert "public" in d603 and "refused anyway" in d603, "a public-data job flagged true is refused, and D603 says so"

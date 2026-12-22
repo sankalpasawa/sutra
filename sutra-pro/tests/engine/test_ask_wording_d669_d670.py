@@ -15,7 +15,7 @@ def test_a_limit_question_opens_with_why_the_team_stopped():
 
 
 def test_audit_asks_about_an_unsettled_builder_assumption():
-    """D785 (S4a): the clause lived in the page audit (_audit_site) until the core slice deleted it; it is back on _audit_doc, the
+    """D795 (S4a): the clause lived in the page audit (_audit_site) until the core slice deleted it; it is back on _audit_doc, the
     audit every run uses, so an item that rests on a builder's guess reaches Identity's _fact_question."""
     src = inspect.getsource(j2.J2Run._audit_doc)
     assert "builder\\'s \"Assumption:\" line that the brief and the Requester\\'s answers do not settle: say the guess" in src

@@ -302,7 +302,7 @@ def test_a_capability_with_an_output_that_has_a_report_file_gets_its_document_ro
                             "human": {"format": "markdown", "file": "thing.md"}}, "the three tabs are J2's own views() of the row"
 
 
-# D785: test_the_row_is_in_the_shape_of_j2s_own_document_rows retired: J2's own document rows were a run's saved before D472, which now opens as its files
+# D795: test_the_row_is_in_the_shape_of_j2s_own_document_rows retired: J2's own document rows were a run's saved before D472, which now opens as its files
 
 
 def test_an_output_that_is_not_this_capabilitys_gets_no_row_even_when_the_file_is_there(tmp_path):
@@ -417,12 +417,12 @@ def test_the_module_imports_no_j2_module_so_importing_it_reads_no_environment():
 
 
 # ---- the forms (engine/forms.py, D188) ---------------------------------------------------------------------------------------------------
-# D780: test_register_stops_by_name_when_j2_has_another_list_of_forms retired: there are no forms to check: check_forms is a no-op and registration never stops on a forms list
+# D794: test_register_stops_by_name_when_j2_has_another_list_of_forms retired: there are no forms to check: check_forms is a no-op and registration never stops on a forms list
 
 
 def test_the_two_form_words_and_what_is_a_document():
     from sutra_app.engine import forms
-    assert forms.DOCUMENT == "document" and not hasattr(forms, "PAGE") and not hasattr(forms, "is_page")      # D785: no page form word is left
+    assert forms.DOCUMENT == "document" and not hasattr(forms, "PAGE") and not hasattr(forms, "is_page")      # D795: no page form word is left
     assert forms.is_document({"form": "document"}) and not forms.is_document({"form": "page"}) and not forms.is_document(None) and not forms.is_document("document")
-    assert forms.check_forms(FakeTypes()) is None      # D780: no forms to check, whatever a types module holds
+    assert forms.check_forms(FakeTypes()) is None      # D794: no forms to check, whatever a types module holds
     assert forms.check_forms(type("T", (), {"forms": staticmethod(lambda: {"page": {}})})) is None

@@ -182,7 +182,7 @@ def test_the_registry_is_installed_before_the_first_call_and_the_run_has_a_conte
     run_dir = make_run_dir(user_text=BREW_LAB, settings=QUIET)
     running = Running(run_dir, "--mock")
     assert running.wait() == 0
-    assert running.host.context.run is running.host.run and running.host.context.output == "product"      # D780
+    assert running.host.context.run is running.host.run and running.host.context.output == "product"      # D794
 
 
 def test_the_prompts_are_not_changed_by_the_capability(j2, make_run_dir):

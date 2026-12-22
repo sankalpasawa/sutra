@@ -271,7 +271,7 @@ def test_audit_input_cut_one_audit_call(sort_run, monkeypatch):
 
 
 # ------------------------------------------------------------------------------------------------ AC-12
-# D780: test_audit_input_cut_a_page_audit_is_as_before retired: there is no page audit for a new run (D780)
+# D794: test_audit_input_cut_a_page_audit_is_as_before retired: there is no page audit for a new run (D794)
 
 
 # ------------------------------------------------------------------------------------------------ AC-15
@@ -682,7 +682,7 @@ def test_audit_input_window_asks_for_the_audit_tag(j2ft, sort_run, monkeypatch):
     assert run.calls == before + 1      # and it is the number the call itself used
 
 
-# D780: test_audit_input_window_the_new_limit_is_read_only_by_audit_text retired: it drives the page audit, which no new run reaches (D780)
+# D794: test_audit_input_window_the_new_limit_is_read_only_by_audit_text retired: it drives the page audit, which no new run reaches (D794)
 
 
 # mutation: walk into PRODUCT_FILES_SKIP again -> red

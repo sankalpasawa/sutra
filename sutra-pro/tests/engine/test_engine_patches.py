@@ -199,7 +199,7 @@ def with_timeout(fn, seconds=3.0):
 def test_a_mock_brew_lab_run_reaches_done_in_process(j2, make_run):
     run = make_run()
     say(run, BREW_LAB)
-    assert run.outcome.startswith("Done: the Product is workable"), run.outcome      # D780: the mock team names the deliverable "product"
+    assert run.outcome.startswith("Done: the Product is workable"), run.outcome      # D794: the mock team names the deliverable "product"
     summary = json.loads((Path(run.dir) / "summary.json").read_text())
     assert summary["status"] == "done" and summary["mock"] is True
     assert len(run.workflows) >= 4 and run.sites and run.calls >= 20
@@ -373,7 +373,7 @@ def test_p2_j2_agents_dir_replaces_the_folder(tmp_path):
     with fresh_j2(tmp_path / "env", J2_AGENTS_DIR=custom) as mod:
         assert mod.J2_DIR == str(custom) and mod.j2_realization.AGENTS == str(custom)
         assert mod.j2_types.AGENTS_DIR == str(custom), "P2, third edit: a page type's builder is a role file"
-        # D780: a page type's builder was a role file; the one path's builder prompt is a template file (templates/generic), not a role
+        # D794: a page type's builder was a role file; the one path's builder prompt is a template file (templates/generic), not a role
         assert "CUSTOM-MARKER-X" in mod.system_prompt("identity", "{}")
         assert "CUSTOM-MARKER-X" not in mod.system_prompt("audit", "{}")
 
@@ -398,7 +398,7 @@ def test_p7_every_agent_call_carries_its_function_step_and_the_hosts_base_tag(j2
         assert (t.run_id, t.dept_id, t.task_id) == (BASE_RUN, "web", "tsk_a1b2c3d4e5f6")
         assert t.function == rec["fn"] and t.step == rec["step"] and t.cycle == rec["cycle"] and t.call_no == rec["id"]
         assert t.stage in ("product", None, "deliverables") and req.allowance is None, "the engine sends no allowance (S1-contracts-06)"
-    stages = [r.tag.stage for r in agent]      # P148 (D625): Identity's charter has no type yet, then Adaptation names it (D780: "product")
+    stages = [r.tag.stage for r in agent]      # P148 (D625): Identity's charter has no type yet, then Adaptation names it (D794: "product")
     assert stages[0] is None and stages[-1] == "product"
     assert {r.tag.function for r in agent} >= {"identity", "adaptation", "priority", "coordination", "audit", "W-1"}
 
@@ -440,7 +440,7 @@ def test_p7_a_session_call_in_a_change_turn_has_the_purpose_change(j2, mock_mode
     assert [(r.tag.role, r.tag.purpose) for r in port.requests] == [("judge", "judge"), ("planner", "change")]
 
 
-# D785: test_p7_the_template_generator_is_tagged retired: the template generator went (D785)
+# D795: test_p7_the_template_generator_is_tagged retired: the template generator went (D795)
 
 
 def test_p7_the_turn_tag_does_not_leak_out_of_the_turn(j2, make_run, mock_mode):
@@ -520,7 +520,7 @@ def test_p8_the_turn_info_is_complete(j2, make_run, mock_mode):
     assert why.task and why.task != why.kind, "the handoff's why is the task"
 
 
-# D785: test_p8_a_charter_change_turn_is_adaptations retired: the charter change turn went with J2_CHANGE (D785)
+# D795: test_p8_a_charter_change_turn_is_adaptations retired: the charter change turn went with J2_CHANGE (D795)
 
 
 def test_p8_the_step_told_at_the_start_is_the_step_of_the_first_call(j2, make_run, mock_mode):
@@ -588,7 +588,7 @@ def test_p8_run_status_reports_running_and_waiting(j2, make_run, mock_mode):
 def test_p8_record_saved_gets_the_name_and_the_data_that_was_written(j2, make_run, mock_mode):
     run, rec = hooked_run(j2, make_run, mock_mode)
     saved = {name: data for name, data in rec.of("record_saved")}
-    assert {"goal.json", "workflows.json", "summary.json", "audits.json"} <= set(saved)      # D780: sections.json is a document's; this run builds a folder
+    assert {"goal.json", "workflows.json", "summary.json", "audits.json"} <= set(saved)      # D794: sections.json is a document's; this run builds a folder
     assert saved["goal.json"] == json.loads((Path(run.dir) / "goal.json").read_text())
     assert saved["summary.json"]["status"] == "done"
 
@@ -899,7 +899,7 @@ def test_p14_a_run_with_no_output_yet_plans_its_stages_without_crashing(j2, make
     assert run.error is None and run.out is not None, "the planner chose the type"
 
 
-# D785: test_p14_a_single_output_returns_before_the_planner_call retired: _plan_stages went (D785): it planned only a run template's stages
+# D795: test_p14_a_single_output_returns_before_the_planner_call retired: _plan_stages went (D795): it planned only a run template's stages
 
 
 # ---- P17 and P18: j2_types (sync 5) ---------------------------------------------------------------------------------------------
@@ -918,7 +918,7 @@ def package_dir(jt):
 
 
 def test_p17_create_declares_in_the_process_and_writes_no_file(jt, tmp_path):
-    """D780: a new deliverable is declared in this process (the run saves it in its own deliverables.json); no store file is written."""
+    """D794: a new deliverable is declared in this process (the run saves it in its own deliverables.json); no store file is written."""
     store, package = tmp_path / "store", package_dir(jt)
     before = sorted(p.relative_to(package).as_posix() for p in package.rglob("*") if p.is_file())
     entry = jt.create("brew_notes", "Brew notes", None, form="agent")
@@ -927,8 +927,8 @@ def test_p17_create_declares_in_the_process_and_writes_no_file(jt, tmp_path):
     assert not store.exists() or not list(store.rglob("*"))
 
 
-# D780: test_p17_without_the_store_j2s_own_places_apply retired: there is no local types store (types.local.json) to place
-# D780: test_p17_a_held_lock_gives_a_value_error_and_writes_nothing retired: creating a deliverable writes no file, so there is no lock
+# D794: test_p17_without_the_store_j2s_own_places_apply retired: there is no local types store (types.local.json) to place
+# D794: test_p17_a_held_lock_gives_a_value_error_and_writes_nothing retired: creating a deliverable writes no file, so there is no lock
 
 
 def test_p17_two_threads_creating_different_types_lose_neither(jt, tmp_path):
@@ -945,13 +945,13 @@ def test_p17_two_threads_creating_different_types_lose_neither(jt, tmp_path):
     for t in threads:
         t.join(30)
     assert errors == []
-    assert set(names) <= set(jt.names())      # D780: declared in the process, none lost
+    assert set(names) <= set(jt.names())      # D794: declared in the process, none lost
 
 
 def host_entry(tmp_path, jt, name="host_doc", owner="tests", **extra):
     template = tmp_path / f"{name}.generic.json"
     template.write_text(json.dumps(jt.template_for(name, "Host doc", SECTIONS), indent=1) + "\n", encoding="utf-8")
-    from sutra_app.engine.capabilities import project      # D780: a host output brings its own texts (no form fills them in); the project's
+    from sutra_app.engine.capabilities import project      # D794: a host output brings its own texts (no form fills them in); the project's
     texts = {k: v for k, v in project.project_spec(SimpleNamespace(doc_atom_for=lambda *a, **k: None)).to_type_entry(owner).items()      # are real files, so the entry is a complete one
              if k in ("conditions", "builder", "intake", "charter_format", "atom_rules", "rubric", "check_types", "done")}
     return {"name": name, "kind": "type", "label": "Host doc", "tag": "Host", "color": "--other", "form": "document",
@@ -968,7 +968,7 @@ def test_p18_a_registered_type_is_known_chosen_by_default_and_carries_its_extras
     out = jt.load("host_doc")
     assert out["single"] is True and out["workspace"] == "edit" and out["mock_charter"] is calls
     assert out["sections"] == tuple(SECTIONS) and out["file"] == "host_doc.md"
-    jt.declare("product", "Product")      # D780: a declared deliverable, not a registry type
+    jt.declare("product", "Product")      # D794: a declared deliverable, not a registry type
     assert jt.load("product").get("single") is None, "the extras belong to the type that registered them"
     jt.forget("product")
 
@@ -990,7 +990,7 @@ def test_p18_every_entry_stays_json_serialisable_with_a_callable_in_the_extras(j
 
 
 def test_p18_a_name_the_data_has_is_refused_the_same_owner_replaces_another_owner_is_refused(jt, tmp_path):
-    # D780: there is no registry, so no name is "already a type"; only another owner's host output is refused (below)
+    # D794: there is no registry, so no name is "already a type"; only another owner's host output is refused (below)
     jt.register(host_entry(tmp_path, jt, label="First"))
     jt.register(host_entry(tmp_path, jt, label="Second"))
     assert [e["label"] for e in jt.entries() if e["name"] == "host_doc"] == ["Second"] and list(jt.HOST) == ["host_doc"]
@@ -1022,7 +1022,7 @@ def test_p18_register_clears_the_cache_so_the_type_shows_at_once(jt, tmp_path):
 # ---- sync 6: P7 on a run template's planner call, P8 order at the run end, P9 and the delay, P19 the reviewer switch ------------------
 
 
-# D785: test_p7_p146_a_run_template_run_makes_no_planner_call_before_the_charter retired: run templates went (D785)
+# D795: test_p7_p146_a_run_template_run_makes_no_planner_call_before_the_charter retired: run templates went (D795)
 
 
 def test_p8_the_run_end_hook_fires_after_the_report_is_made_and_the_reviewer_is_running(j2, make_run, mock_mode):
@@ -1654,13 +1654,13 @@ PENDING = dict(fail=True, after_real_run=["the script has been run on the folder
 ACCEPTED = dict(fail=True, accepted=["the script has been run on the folder"])             # finished as it is
 
 
-# D785: test_p23_ended_workable_is_true_only_for_a_clean_done retired: ended_workable went with run templates and folder reuse, its only readers (D785)
+# D795: test_p23_ended_workable_is_true_only_for_a_clean_done retired: ended_workable went with run templates and folder reuse, its only readers (D795)
 
 
-# D785: test_p23_a_run_that_ended_with_open_items_is_never_saved_as_a_run_template retired: run templates went (D785)
+# D795: test_p23_a_run_that_ended_with_open_items_is_never_saved_as_a_run_template retired: run templates went (D795)
 
 
-# D785: test_p23_a_run_that_ended_with_open_items_is_never_reused_as_a_folder retired: folder reuse from a run template went (D785)
+# D795: test_p23_a_run_that_ended_with_open_items_is_never_reused_as_a_folder retired: folder reuse from a run template went (D795)
 
 
 # ---- P24 (D250): Priority's move is a workflow's id and its envelope -------------------------------------------------------------
@@ -1685,7 +1685,7 @@ def j2hp(tmp_path_factory):
 
 @pytest.fixture
 def hp_run(j2hp, tmp_path, monkeypatch):
-    """The run as Priority found it: W-1 to W-3 done (72 of 100 spent), Adaptation's three fixes proposed (D785: no rate card, as in
+    """The run as Priority found it: W-1 to W-3 done (72 of 100 spent), Adaptation's three fixes proposed (D795: no rate card, as in
     the run)."""
     def make():
         run = j2hp.J2Run(run_dir=tmp_path / "runs" / "j2-20261118-090053-4a9c")
@@ -1710,7 +1710,7 @@ def p24_counter(j2, run, table, workflows=None):
 
 
 def test_p24_the_counter_of_run_4a9c_is_refused_by_the_floor_and_adaptation_is_told_of_f10(j2hp, hp_run):
-    """D785 (F5): run 4a9c's COUNTER granted 6, 7 and 5 for workflows Adaptation estimated at 8, 9 and 7. With no rate card the floor
+    """D795 (F5): run 4a9c's COUNTER granted 6, 7 and 5 for workflows Adaptation estimated at 8, 9 and 7. With no rate card the floor
     is the estimate, so each limit below it is refused (it was charged before, under-reporting the work by 6)."""
     run, table = hp_run()
     before = run.spent
@@ -1746,7 +1746,7 @@ def test_p24_a_grant_without_a_money_limit_still_keeps_the_proposals_price(j2hp,
 
 def _p24_priced(run, table, money, limit):
     """P24's counter with each proposal estimated at `money` (the table Priority was shown, and what code keeps of it) and granted
-    `limit` (D785: the estimate is the floor)."""
+    `limit` (D795: the estimate is the floor)."""
     for w in list(table) + list(run.proposed_fields.values()):
         w["cost"], w["estimated_resources"] = money, {**(w.get("estimated_resources") or {}), "money": money}
     rows = json.loads(json.dumps(P24["counter"]["workflows"]))
@@ -1757,7 +1757,7 @@ def _p24_priced(run, table, money, limit):
 
 
 def test_p24_a_counter_below_the_workflows_own_estimate_is_refused_the_floor(j2hp, hp_run):
-    """D785 (F5): no rate card, so the floor under Priority's money limit is the workflow's own estimate (P24/D250 with the estimate as
+    """D795 (F5): no rate card, so the floor under Priority's money limit is the workflow's own estimate (P24/D250 with the estimate as
     the price): a COUNTER of 1 for a workflow estimated at 40 is refused, so what is charged never under-reports the work."""
     run, table = hp_run()
     before = run.spent
@@ -1782,7 +1782,7 @@ def test_p24_priority_is_asked_for_the_id_and_the_envelope_only(j2hp):
     assert json.loads(re.sub(r" \(the proposed workflow's id\)", "", fmt).replace("str", '"s"').replace("int", "0")) == \
         [{"id": "s", "envelope": {"money_limit": 0, "model_call_limit": 0, "time_limit_minutes": 0, "retry_limit": 0, "stop_loss": "s"}}]
     src = Path(j2hp.__file__).read_text(encoding="utf-8")
-    assert src.count("self.PRICE_FMT") == 1 and "self.GRANT_FMT + ' (what you fund" not in src      # D785: the ruling's repricing call, its second user, went
+    assert src.count("self.PRICE_FMT") == 1 and "self.GRANT_FMT + ' (what you fund" not in src      # D795: the ruling's repricing call, its second user, went
 
 
 # ---- P25 (D251): the budget cap only from J2_BUDGET_CAP; every raise is the Requester's own ------------------------------------
@@ -1826,7 +1826,7 @@ def test_p25_a_raise_question_shows_the_credits_approved_so_far(j2, make_run, mo
     assert asks.paused["questions"][0]["question"].endswith(" So far: 100 work credits approved.")
 
 
-@pytest.mark.parametrize("kind", ["approval"])      # D785: the ruling_budget pause went with the J2_FIXES switch
+@pytest.mark.parametrize("kind", ["approval"])      # D795: the ruling_budget pause went with the J2_FIXES switch
 def test_p25_decide_for_me_never_approves_a_raise(j2, make_run, kind):
     run = make_run()
     run.auto = True
@@ -1947,7 +1947,7 @@ def test_p26_approval_is_funded_by_code(usd_j2, tmp_path, monkeypatch):
     assert run.raises[-1]["code"] is True
 
 
-# D785: test_p26_ruling_over_budget_is_funded_by_code retired: the ruling's repricing went with the J2_FIXES switch (D785)
+# D795: test_p26_ruling_over_budget_is_funded_by_code retired: the ruling's repricing went with the J2_FIXES switch (D795)
 
 
 def test_p26_raise_from_need_at_run_ratio_half_without_need_and_cap_room(usd_j2, tmp_path, monkeypatch):
@@ -2534,7 +2534,7 @@ def test_p22_every_rejection_path_in_the_validator_sets_its_own_key():
                    and [getattr(t, "id", None) for t in n.targets] == ["key_rules"]).elts
     rules = [(e.elts[0].elts[0].value, ast.dump(e.elts[1])) for e in entries]
     assert [t for r, t in rules if r != "over_budget"] == tests, "the key list must follow the reason chain test by test"
-    assert "over_budget" in [r for r, _ in rules] and len(tests) >= 15      # D785: the five rate-card tests went
+    assert "over_budget" in [r for r, _ in rules] and len(tests) >= 15      # D795: the five rate-card tests went
     names += [r for r, _ in rules]
     assert len(names) == len(set(names)), sorted(x for x in names if names.count(x) > 1)
 
@@ -2582,7 +2582,7 @@ def test_p30_intake_stores_a_check_per_item_by_text(j2, make_run, site_run, monk
     assert site_run.goal["item_checks"] == {t: {k: v for k, v in fe.items() if k != "extra"} for t in MORNING}
     intake(site_run, monkeypatch, MORNING[:2] + ["The list is sorted by time."], [fe], change="sort the list by time")
     assert site_run.goal["item_checks"] == {t: {"type": "file-exists", "target": "index.html", "expect": True} for t in MORNING[:2]}
-    # D780: the page's no-errors gate (code's own render check for GATE_TEXT) went with the page form
+    # D794: the page's no-errors gate (code's own render check for GATE_TEXT) went with the page form
 
 
 def test_p30_intake_prompt_asks_one_item_per_required_behaviour(j2, make_run, monkeypatch):
@@ -2593,7 +2593,7 @@ def test_p30_intake_prompt_asks_one_item_per_required_behaviour(j2, make_run, mo
     assert j2.BEHAVIOUR_RULE in task and '"item_checks"' not in fmt      # P148 (D625): no type yet, so no check in the charter
     checks = next(f for fn, f, _ in seen if fn == "adaptation" and '"item_checks"' in f)
     assert '"file-exists"' in checks and '"real-run"' in checks      # Adaptation gives each item its check once it has named
-    # the deliverable; D780: the one path has a runner, so a real run is offered (a page had none, D625)
+    # the deliverable; D794: the one path has a runner, so a real run is offered (a page had none, D625)
 
 
 def test_p30_a_charter_with_an_item_without_an_allowed_check_is_refused(site_run, monkeypatch):
@@ -2673,7 +2673,7 @@ def test_p30_audit_pass_without_a_passing_check_is_blocked_by_evidence(site_run)
     morning_goal(run)
     del run.goal["item_checks"][MORNING[1]]
     run.goal["item_checks"][MORNING[0]] = {"type": "file-exists", "target": "menu.html", "expect": True}
-    os.makedirs(run._out_dir(), exist_ok=True)      # D780: the build is the output folder (a page's was site/)
+    os.makedirs(run._out_dir(), exist_ok=True)      # D794: the build is the output folder (a page's was site/)
     (Path(run._out_dir()) / "index.html").write_text("<html><body></body></html>")
     rows = passing_rows(MORNING)
     run._item_check_gate(rows, "<html><body></body></html>", {})
@@ -2708,7 +2708,7 @@ def test_p30_done_only_when_every_item_is_built_and_passes(site_run):
     run.sites = ["<html></html>"]
     assert f"{MORNING[1].rstrip('.')} blocked: needs a channel token. Send it as a follow-up to finish." in run._ship_outcome("on request")
     assert finish(run, {}).startswith("Done:") and run._ship_outcome("on request").startswith("Done:")
-    # D785: the render-check part retired: no output offers render-check (the page's no-errors gate), so no item is left open for it
+    # D795: the render-check part retired: no output offers render-check (the page's no-errors gate), so no item is left open for it
 
 
 # mutation: leave out the version, or let "blocked" end too -> red
@@ -2743,7 +2743,7 @@ def test_p30_inside_folder_is_no_item_check_and_the_mock_folder_default_is_file_
     got = run._item_checks_from([{"type": "inside-folder", "target": "."}, {"type": "file-exists", "target": "sort_files.py"},
                                  {"type": "real-run"}], crit)
     assert set(got) == set(crit[1:])
-    assert j2ft.mock_item_check(run.out) == {"type": "file-exists", "target": "main.py", "expect": True}      # D785: mock_form_folder_files went (unwired)
+    assert j2ft.mock_item_check(run.out) == {"type": "file-exists", "target": "main.py", "expect": True}      # D795: mock_form_folder_files went (unwired)
 
 
 # ---- P46 (D452): a planned real run runs once, unasked, when the rest is workable (P31's question is gone) --------------------
@@ -3027,7 +3027,7 @@ def test_p46_no_done_without_the_required_real_run(p31, case):
 P46_OPEN = "W-1's real run has not run"
 
 
-@pytest.mark.parametrize("ending", ["stages", "deeds_pass", "deeds_fail", "chain_stages"])      # D785: no "tpl" (run templates went)
+@pytest.mark.parametrize("ending", ["stages", "deeds_pass", "deeds_fail", "chain_stages"])      # D795: no "tpl" (run templates went)
 def test_p46_every_chain_ending_names_the_open_real_run(p31, ending):
     """Review R1-2, R1-5 (FR-40): the endings that write their own outcome through _chain_done (a run template's partial
     stage, the last stage, a send deed that passed or failed) and the stage gate's "finish as it is" (_chain_blocked) name
@@ -3492,7 +3492,7 @@ def first_run(make_run, tbc):
     run = make_run()
     scripted_identity(run, tbc=tbc)
     say(run, BREW_LAB)
-    if tbc and run.paused:      # D780: every mock run builds a folder now, and a folder run ends at once (8b10, fix d): no question
+    if tbc and run.paused:      # D794: every mock run builds a folder now, and a folder run ends at once (8b10, fix d): no question
         assert "finish as it is" in run.outcome, run.outcome
         say(run, "Finish as it is")
     return run
@@ -3588,7 +3588,7 @@ def test_p30_a_follow_up_does_not_ask_again_about_brief_items_already_dropped(ma
 
 def test_p30_a_follow_up_still_asks_about_a_brief_item_newly_dropped(make_run):
     """review R5-2, guard: a brief item the follow-up's charter newly leaves out is still asked about."""
-    run = first_run(make_run, tbc=True)      # D780: a folder run ends at once, so "Finish as it is" is said only when it asks
+    run = first_run(make_run, tbc=True)      # D794: a folder run ends at once, so "Finish as it is" is said only when it asks
     follow = make_run()
     follow.rehydrate(run.dir)
     scripted_identity(follow, tbc=True, dropped=["a printed menu"])
@@ -3680,7 +3680,7 @@ def test_p55_the_net_of_the_loop_names_the_earlier_stages_failed_real_run(p31, m
 
 
 def test_p55_a_real_run_that_never_started_or_was_not_judged_is_named(p31, monkeypatch):
-    run = app_then_send(p31, monkeypatch, P31_OK)      # ran, and Audit's reading failed: not judged (D785: the "not started" case ended a run template's partial stage, which went)
+    run = app_then_send(p31, monkeypatch, P31_OK)      # ran, and Audit's reading failed: not judged (D795: the "not started" case ended a run template's partial stage, which went)
 
     def boom(*a, **k):
         raise RuntimeError("the model is away")
@@ -3696,7 +3696,7 @@ def test_p55_a_real_run_that_never_started_or_was_not_judged_is_named(p31, monke
     assert P55_LINE + "has not run" in str(run.outcome), run.outcome
 
 
-@pytest.mark.parametrize("ending", ["gate_drop"])      # D591: the funding question has no "finish as it is" (that was the documents's); D785: no run template's last stage
+@pytest.mark.parametrize("ending", ["gate_drop"])      # D591: the funding question has no "finish as it is" (that was the documents's); D795: no run template's last stage
 def test_p55_an_ending_at_the_stage_itself_names_its_real_run_once(p31, monkeypatch, ending):
     """The stage is archived and still the current one (the funding question before the email, or the last stage): its
     real run is named, once."""
@@ -3843,7 +3843,7 @@ def test_p34_the_outside_write_check_still_stops_a_call_and_the_cli_folder_is_st
     assert e.value.files == ["notes.txt"] and not (Path(run.dir) / "out" / ".claude").exists()
 
 
-# D780: test_p34_no_site_copy_carries_a_claude_folder retired: a folder output has no site copy (only a page had one), so no .claude folder can reach it
+# D794: test_p34_no_site_copy_carries_a_claude_folder retired: a folder output has no site copy (only a page had one), so no .claude folder can reach it
 
 
 # ---- P35 (D438): a real run states what it creates, changes and deletes; code compares it with the real run's own diff (D452)
@@ -5631,7 +5631,7 @@ NOT_JSON = "Here is the plan: (not JSON)"      # made-up text, no model call
 
 
 def test_p46_p146_a_choice_of_nothing_buildable_stops_the_run_and_is_kept(j2, make_run, monkeypatch):
-    """Adaptation's choice and its one retry both name nothing: D780, the run builds it under the neutral name "product", says so
+    """Adaptation's choice and its one retry both name nothing: D794, the run builds it under the neutral name "product", says so
     once, and deliverables.json keeps the faults. (Before, a run with no registry type to build stopped here.)"""
     run = make_run()
     call = run.call
@@ -6998,7 +6998,7 @@ def test_p52_a_repaired_row_is_no_longer_listed_as_refused(inbox_run, monkeypatc
     assert run.workflows and run.v_refused == {}
 
 
-# D785: test_p52_the_change_plan_keeps_its_own_resend retired: the change plan went with J2_CHANGE (D785)
+# D795: test_p52_the_change_plan_keeps_its_own_resend retired: the change plan went with J2_CHANGE (D795)
 
 
 # the late judge's view
@@ -7655,7 +7655,7 @@ def test_p123_a_rule_about_the_row_itself_comes_before_the_cascade(inbox_run):
     (as test_p24_a_counter_without_a_money_limit_is_rejected has it), and is told about its dependency once that is mended."""
     run = inbox_run
     own = digest_row("", id="w", name="w", covers=[2], dependencies=["x"])      # a missing completion_check of its own, and a refused dependency
-    priced = digest_row(id="v", name="v", covers=[3], dependencies=["x"], estimated_resources={})      # D785: no estimate, so no price
+    priced = digest_row(id="v", name="v", covers=[3], dependencies=["x"], estimated_resources={})      # D795: no estimate, so no price
     reg, refused, _ = run._register([own, priced, digest_row(id="x", name="x", covers=[1], completion_check="")])
     assert not reg and [x["key"][0] for x in run.rejections] == ["missing", "missing", "cost_zero"], run.rejections
     assert run.rejections[1]["reason"].startswith("required field(s) missing") and run.rejections[2]["reason"].startswith("it has no price")
@@ -7733,7 +7733,7 @@ def test_p123_the_role_event_follows_the_rule_not_the_words_of_a_reason(inbox_ru
     assert kinds(run) == [("refused", "Audit's job")] and "v" in run.dep_held      # D633 (P156): an edit settles its root, so v is held
 
 
-# D785: test_p123_a_change_resends_a_validator_refusal_and_not_money_by_the_rule_not_the_words retired: the change plan went with J2_CHANGE (D785)
+# D795: test_p123_a_change_resends_a_validator_refusal_and_not_money_by_the_rule_not_the_words retired: the change plan went with J2_CHANGE (D795)
 
 
 def test_p123_the_money_key_is_the_rule_that_fired_not_a_reason_that_reads_alike(inbox_run):
@@ -7809,7 +7809,7 @@ def test_p123_every_rule_of_the_validator_is_a_row_of_the_table_that_says_what_i
 
 
 def test_p123_the_two_sets_are_what_the_table_flags(j2):
-    assert j2.NOT_EDITABLE == {"audit_job", "priority_refused", "counter_limit", "floor", "cost_zero", "over_budget", "parked"}      # as they were before the table (D785: no change_plan, the change planner went; the rate-card rules no_price, parts, sections_cost and underpriced went with the card; the floor stays, under the estimate)
+    assert j2.NOT_EDITABLE == {"audit_job", "priority_refused", "counter_limit", "floor", "cost_zero", "over_budget", "parked"}      # as they were before the table (D795: no change_plan, the change planner went; the rate-card rules no_price, parts, sections_cost and underpriced went with the card; the floor stays, under the estimate)
     assert j2.BATCH_RULES == {"real_run_covers", "real_run_checks", "dependencies", "atom_problems", "dependency_refused",
                               "after_real_run"}      # P153 (D630): a real_run on another row of the batch settles it
     assert j2.NOT_EDITABLE.isdisjoint(j2.BATCH_RULES)
@@ -8053,7 +8053,7 @@ def test_p123_the_budget_key_is_for_a_row_whose_only_defect_is_the_budget(inbox_
     assert rej["key"] == ["over_budget"] and "left in the budget" in rej["reason"]
 
 
-# D785: test_p123_a_rate_card_reason_wins_the_key_over_a_budget_that_is_also_short retired: the rate card and its `underpriced` rule went; test_p123_a_rule_about_the_row_wins_the_key_over_a_budget_that_is_also_short keeps the ordering
+# D795: test_p123_a_rate_card_reason_wins_the_key_over_a_budget_that_is_also_short retired: the rate card and its `underpriced` rule went; test_p123_a_rule_about_the_row_wins_the_key_over_a_budget_that_is_also_short keeps the ordering
 
 
 def test_p123_a_rule_about_the_row_wins_the_key_over_a_budget_that_is_also_short(inbox_run):

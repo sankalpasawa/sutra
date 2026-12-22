@@ -13,7 +13,7 @@ def test_a_page_check_before_the_page_exists_could_not_run(tmp_path):
         out.mkdir(parents=True)
         (out / "game.js").write_text("el.innerHTML = '<h1>Gate Keeper</h1><button>Start';\n")
         w = {"id": "W-4", "atoms": [{"id": "W-4.a1", "verification": [
-            {"text": "The page parses", "type": "named-test", "target": "page-parses", "file": "index.html", "expect": True},      # D780: a check of one file names it
+            {"text": "The page parses", "type": "named-test", "target": "page-parses", "file": "index.html", "expect": True},      # D794: a check of one file names it
             {"text": "game.js exists", "type": "file-exists", "target": "game.js", "expect": True}]}]}
         failed = run._run_checks(w, 1, run._out_text(), folder=str(out))
         assert failed == []

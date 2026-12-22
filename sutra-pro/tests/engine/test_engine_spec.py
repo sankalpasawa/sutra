@@ -171,7 +171,7 @@ def test_task_spec_settings_need_text_values():
 
 
 def test_the_eight_task_keys_are_the_ones_the_orchestrator_allows():
-    assert TASK_SETTING_KEYS == ("J2_OUTPUT", "J2_BUDGET", "J2_BUDGET_CAP", "J2_MEMORY", "J2_SLIM", "J2_RATES", "J2_DECIDE_FOR_ME", "J2_USD_BUDGET")      # D785: J2_FIXES and the two run template keys went
+    assert TASK_SETTING_KEYS == ("J2_OUTPUT", "J2_BUDGET", "J2_BUDGET_CAP", "J2_MEMORY", "J2_SLIM", "J2_RATES", "J2_DECIDE_FOR_ME", "J2_USD_BUDGET")      # D795: J2_FIXES and the two run template keys went
     assert all(re.fullmatch(SETTING_KEY_RE, key) for key in TASK_SETTING_KEYS)
     assert [k for k in TASK_SETTING_KEYS if k not in ENV_NAMES.values()] == [], "every task key is a setting"
     assert not set(TASK_SETTING_KEYS) & {ENV_NAMES[name] for name in LOCKED_FIELDS}
@@ -238,7 +238,7 @@ J2_DEFAULTS = {
 def test_engine_settings_default_to_j2s_values():
     assert EngineSettings().model_dump() == J2_DEFAULTS
     assert list(EngineSettings.model_fields) == list(J2_DEFAULTS)
-    assert len(J2_DEFAULTS) == 37      # D785: eight went (fixes, change, board, artifact_schema, template_library, run_templates, auto_reuse, force_question); workflow_templates stays
+    assert len(J2_DEFAULTS) == 37      # D795: eight went (fixes, change, board, artifact_schema, template_library, run_templates, auto_reuse, force_question); workflow_templates stays
 
 
 def test_the_flags_that_are_on_in_j2_are_on_and_the_others_off():
@@ -305,7 +305,7 @@ def test_text_settings_are_bounded(field, limit):
 
 def test_the_eleven_locked_fields():
     assert LOCKED_FIELDS == ("send_mode", "send_cap", "milestone_emails", "test_email", "test_slack_target", "chrome", "force_audit_fail",
-                             "force_audit_note", "memory_test_lessons", "agent_tools", "sandbox")      # the last two: D245; D785: force_question went
+                             "force_audit_note", "memory_test_lessons", "agent_tools", "sandbox")      # the last two: D245; D795: force_question went
     assert set(LOCKED_FIELDS) <= set(EngineSettings.model_fields) and len(set(LOCKED_FIELDS)) == 11
 
 
@@ -513,7 +513,7 @@ def test_words_in_the_environment_are_folded_like_j2_does():
             EngineSettings.layered({var: bad}, None, None, {})
 
 
-# D785: test_fixes_takes_the_flag_words_and_nothing_else retired: the J2_FIXES switch went (D785)
+# D795: test_fixes_takes_the_flag_words_and_nothing_else retired: the J2_FIXES switch went (D795)
 
 
 def test_text_settings_keep_their_spaces():
@@ -576,11 +576,11 @@ def test_read_settings_file(tmp_path):
 # ---- FEATURES ---------------------------------------------------------------------------------------------------------
 
 CHIPS = ["Workflow builder agents", "Code validator", "Confidence judge", "Budget and rate card", "Memory", "Message board",
-         "HTML file checks", "Sends and deeds", "Run views", "Template library (read only, D785)",
-         "Story and agent views", "Plan and priorities"]      # D785: run templates, charter change and artifact schemas went; the site chip is HTML file checks
+         "HTML file checks", "Sends and deeds", "Run views", "Template library (read only, D795)",
+         "Story and agent views", "Plan and priorities"]      # D795: run templates, charter change and artifact schemas went; the site chip is HTML file checks
 
 
-def test_the_table_has_eight_steps_twelve_chips_and_one_row_of_extras():      # D591: the document chain and the content door are gone; D785: three more
+def test_the_table_has_eight_steps_twelve_chips_and_one_row_of_extras():      # D591: the document chain and the content door are gone; D795: three more
     assert [f.id for f in FEATURES if f.kind == "step"] == list(STEP_IDS) == ["J2.a", "J2.b", "J2.c", "J2.d", "J2.e", "J2.f", "J2.g", "J2.h"]
     assert [f.chip for f in FEATURES if f.kind == "chip"] == CHIPS
     assert [f.kind for f in FEATURES if f.kind not in ("step", "chip")] == ["extra"]
@@ -601,7 +601,7 @@ def test_the_flags_of_a_feature_are_real_settings():
     assert by_id()["judge"].flags == ("realization",)
     assert by_id()["extras"].flags == ("force_audit_fail", "force_audit_note", "reviewer", "reviewer_wait")
     assert "content_door" not in by_id() and "documents" not in by_id(), "D591: the content door and the document chain are not features any more"
-    assert not {"run_templates", "change", "schemas"} & set(by_id()), "D785: the default-off run templates, charter change and artifact schemas went"
+    assert not {"run_templates", "change", "schemas"} & set(by_id()), "D795: the default-off run templates, charter change and artifact schemas went"
 
 
 def test_files_are_relative_and_symbols_live_in_the_features_files():
@@ -633,7 +633,7 @@ def test_the_table_is_the_design_as_it_was_written():
     """Section 8 of engine.md, transcribed. Change a row on purpose and this digest changes with it (and so must the design);
     `test_every_symbol_and_file_of_the_table_exists_in_j2` below checks the names against J2 itself."""
     blob = json.dumps([dataclasses.asdict(f) for f in FEATURES], sort_keys=True, separators=(",", ":"))
-    assert hashlib.sha256(blob.encode()).hexdigest() == "d3435614af9a681f4abd866f4a3f6d9fc58602cc2c31bb25ea56d7ff4de13234"      # S6.4: the site chip is html_checks ("HTML file checks", pins run_check); S4: one proposal format, no page ATOM_RULES or EXAMPLE_WORKFLOW, title_of; S3: J2.c judges estimates (no rates.json, no rates flag), budget names RATES_DEED not load_rates or price; D780: the schemas row names j2_types.py, not artifacts/types.json; D785: OPEN_CHARTER_FMT, no _run_artifact, builder.md, website.json or assemble; S2: no run templates, charter change or schemas rows, no reuse or board flags
+    assert hashlib.sha256(blob.encode()).hexdigest() == "d3435614af9a681f4abd866f4a3f6d9fc58602cc2c31bb25ea56d7ff4de13234"      # S6.4: the site chip is html_checks ("HTML file checks", pins run_check); S4: one proposal format, no page ATOM_RULES or EXAMPLE_WORKFLOW, title_of; S3: J2.c judges estimates (no rates.json, no rates flag), budget names RATES_DEED not load_rates or price; D794: the schemas row names j2_types.py, not artifacts/types.json; D795: OPEN_CHARTER_FMT, no _run_artifact, builder.md, website.json or assemble; S2: no run templates, charter change or schemas rows, no reuse or board flags
 
 
 J2_CHECKOUT = os.environ.get("SUTRA_J2_CHECKOUT")
@@ -664,10 +664,10 @@ def test_every_symbol_and_file_of_the_table_exists_in_j2():
 
 # ---- J2 sync 6: the reuse flags, effective(), the reviewer pair, the two task-only keys, the fixed values (D177 to D179, D182) ----------------------------
 
-# D785: test_effective_flags_follow_js_own_chain retired: EngineSettings.effective() went with the reuse switches it chained (D785)
+# D795: test_effective_flags_follow_js_own_chain retired: EngineSettings.effective() went with the reuse switches it chained (D795)
 
 
-# D785: test_effective_flags_are_frozen_and_the_settings_keep_what_is_stored retired: EngineSettings.effective() went with the reuse switches it chained (D785)
+# D795: test_effective_flags_are_frozen_and_the_settings_keep_what_is_stored retired: EngineSettings.effective() went with the reuse switches it chained (D795)
 
 
 def test_the_reviewer_pair_is_editable_and_not_locked():
@@ -686,13 +686,13 @@ def test_the_reviewer_pair_reads_the_environment_the_files_and_refuses_a_bad_wor
             EngineSettings.layered({var: bad}, None, None, {})
 
 
-# D785: test_the_two_run_template_keys_are_task_only_and_layered_ignores_them retired: run templates went (D785): no run template id or workflow keys are read any more
+# D795: test_the_two_run_template_keys_are_task_only_and_layered_ignores_them retired: run templates went (D795): no run template id or workflow keys are read any more
 
 
-# D785: test_a_run_template_id_has_the_shape_of_a_folder_name retired: run templates went (D785): no run template id or workflow keys are read any more
+# D795: test_a_run_template_id_has_the_shape_of_a_folder_name retired: run templates went (D795): no run template id or workflow keys are read any more
 
 
-# D785: test_the_workflow_keys_of_a_request retired: run templates went (D785): no run template id or workflow keys are read any more
+# D795: test_the_workflow_keys_of_a_request retired: run templates went (D795): no run template id or workflow keys are read any more
 
 
 # ---- the defaults that copy J2's (D188, rule R-1 exception) ---------------------------------------------------------------------------------------
@@ -735,7 +735,7 @@ def test_the_retired_settings_are_data_beside_the_spec_and_the_code_holds_no_lis
     from sutra_app.engine import spec
     assert not [n for n in dir(spec) if n.endswith(("RETIRED_FIELDS", "RETIRED_NAMES"))]
     assert spec.retired_settings()["artifact_library"] == "the content door (J2_ARTIFACT_LIBRARY) went with the document chain (D591)"
-    assert set(spec.retired_settings()) == {"artifact_library", *RETIRED_D785}
+    assert set(spec.retired_settings()) == {"artifact_library", *RETIRED_D795}
     assert not set(spec.retired_settings()) & set(EngineSettings.model_fields), "a retired name is no setting"
     path = tmp_path / "engine.json"
     path.write_text(json.dumps({"budget": 55, "budgett": 3, "artifact_library": True}))
@@ -762,16 +762,16 @@ def test_a_retired_setting_is_still_refused_where_it_is_newly_named():
     assert "J2_ARTIFACT_LIBRARY" not in ENV_NAMES.values()
 
 
-# ---- D785: the default-off website and PRD features went with their settings --------------------------------------------------------
-RETIRED_D785 = ("fixes", "change", "board", "artifact_schema", "template_library", "run_templates", "auto_reuse", "force_question")      # workflow_templates stays (the owner, 22 Dec 2026)
+# ---- D795: the default-off website and PRD features went with their settings --------------------------------------------------------
+RETIRED_D795 = ("fixes", "change", "board", "artifact_schema", "template_library", "run_templates", "auto_reuse", "force_question")      # workflow_templates stays (the owner, 22 Dec 2026)
 
 
 def test_the_settings_of_the_features_that_went_are_retired_and_a_stored_file_that_holds_them_still_reads(tmp_path):
-    """An engine.json written before D785 may hold any of them, on or off: the file is read without them (never rewritten), each with its
+    """An engine.json written before D795 may hold any of them, on or off: the file is read without them (never rewritten), each with its
     reason in retired_settings.json; a variable or a task key of one is not a setting and is ignored."""
     from sutra_app.engine import spec
-    assert not set(RETIRED_D785) & set(EngineSettings.model_fields)
-    assert all("D785" in spec.retired_settings()[name] for name in RETIRED_D785)
+    assert not set(RETIRED_D795) & set(EngineSettings.model_fields)
+    assert all("D795" in spec.retired_settings()[name] for name in RETIRED_D795)
     path = tmp_path / "engine.json"
     stored = {"budget": 55, "fixes": 1, "board": True, "template_library": True, "run_templates": True, "auto_reuse": True,
               "artifact_schema": True, "change": True, "force_question": "why?"}

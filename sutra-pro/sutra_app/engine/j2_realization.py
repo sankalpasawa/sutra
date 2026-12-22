@@ -350,7 +350,7 @@ def plan_faults(p, goal, items=None, types=None, documents=None, picked=False, t
 # output types the run builds and in what order; code only checks the choice against artifacts/types.json.
 
 def type_list(path=None):
-    """D780: there is no type list. A run names its own deliverable (`choose_text`); [] keeps the callers' shape."""
+    """D794: there is no type list. A run names its own deliverable (`choose_text`); [] keeps the callers' shape."""
     return []
 
 
@@ -410,7 +410,7 @@ def document_faults(p, documents):
 
 
 def deliverable_faults(p, types=(), picked=False, workflows=True):
-    """D780: what the declared deliverable breaks: none named, more than one, a name that is no lower-case name, or no label. Every run is
+    """D794: what the declared deliverable breaks: none named, more than one, a name that is no lower-case name, or no label. Every run is
     built on the one path, so no form or type list is read. workflows=False (P148, D625): the declaration alone, with no plan; with a plan,
     a workflow serving another deliverable, or a deliverable no workflow serves (R4)."""
     names = deliverables(p)
@@ -760,11 +760,11 @@ DELIVERABLES_FMT = (',\n "deliverables": [{"type": str (the deliverable\'s name:
 # P148 (D625): Adaptation's choice of the deliverable after the charter: the deliverables part of the plan's format,
 # without the documents and sends (Identity's) and without workflows; it keeps P147's needs_real_data (D616)
 _D = DELIVERABLES_FMT
-QUALITY_MAX, QUALITY_LEN = 9, 300      # D785 (Stage A): the count and length limits of D729's model-written rubric (P226), for any deliverable
+QUALITY_MAX, QUALITY_LEN = 9, 300      # D795 (Stage A): the count and length limits of D729's model-written rubric (P226), for any deliverable
 QUALITY_FMT = (f',\n "quality": [str] (1 to {QUALITY_MAX} quality points for THIS deliverable: each one quality a reviewer can check in '
                f'the result, one sentence of at most {QUALITY_LEN} characters; none repeats a done-when item or another point)')
 TYPE_FMT = ('{"say": str (one sentence to the team: what this run delivers and why)' + QUALITY_FMT + _D[:_D.index(',\n "documents"')]
-            + _D[_D.index(',\n "needs_real_data"'):])      # needs_real_data: P147 (D616), kept; quality: D785 (Stage A)
+            + _D[_D.index(',\n "needs_real_data"'):])      # needs_real_data: P147 (D616), kept; quality: D795 (Stage A)
 
 
 def plan_fmt(types=None, revise=False, writes=False):
@@ -860,7 +860,7 @@ ONE_PATH = ("Everything is built the same way: a builder with tools writes the f
 
 
 def choose_text(types=()):
-    """P148 (D625), D780: what Adaptation is told when it names the deliverable, after the charter (no plan, no judge)."""
+    """P148 (D625), D794: what Adaptation is told when it names the deliverable, after the charter (no plan, no judge)."""
     return (ONE_PATH + "Name what this run delivers: ONE deliverable, named for what it makes (lower case, _ between words, such as "
             "rosa_bakery_site or photo_renamer), with a one-clause why and \"new\": its label (a few words a person reads) and "
             "recommended_practice: true when it is guidance people follow (it may give labelled good practice), else false. A written "
@@ -871,7 +871,7 @@ def choose_text(types=()):
 QUALITY_TEXT = (f"Also write quality: 1 to {QUALITY_MAX} points on which THIS deliverable is judged, beyond the done-when items. Each "
                 "is one quality a reviewer can check in the result, in one sentence (for example: every number carries its unit). A "
                 "done-when item is checked already: do not repeat one. Code adds the points to the rubric Audit judges, as Q-1, Q-2 "
-                "and so on.")      # D785 (Stage A)
+                "and so on.")      # D795 (Stage A)
 
 
 def _flat(s):
@@ -879,7 +879,7 @@ def _flat(s):
 
 
 def quality_points(p, done_when=()):
-    """D785 (Stage A): the quality points Adaptation wrote for THIS deliverable (its reply's "quality") and what is wrong with them:
+    """D795 (Stage A): the quality points Adaptation wrote for THIS deliverable (its reply's "quality") and what is wrong with them:
     (points, faults). The shape of D729's check of a model-written rubric (a list of 1 to QUALITY_MAX sentences), with a length limit,
     no point twice and no point that repeats a done-when item (compared without case and punctuation). Any fault: no points ([])."""
     raw = (p or {}).get("quality") if isinstance(p, dict) else None
@@ -1395,7 +1395,7 @@ def deliverable_mocks(goal, names, sends=list, documents=list):      # P54 (D470
 
 
 def mock_item_file(goal, n):
-    """Mock only (D785): the file the scripted builder writes for done-when item n. A charter that lists files gives its test to the
+    """Mock only (D795): the file the scripted builder writes for done-when item n. A charter that lists files gives its test to the
     item that names the test and its first other file to the first item that does not; any other item writes item-<n>.md."""
     items, test = (goal or {}).get("done_when") or [], str((goal or {}).get("test") or "")
     listed = (goal or {}).get("files")
@@ -1409,7 +1409,7 @@ def mock_item_file(goal, n):
 
 
 def file_mocks(goal, documents=None):
-    """Mock only (D785): default_mocks for the one path's offline run: while J2_WORKFLOW_TEMPLATES is on, each build row writes the files
+    """Mock only (D795): default_mocks for the one path's offline run: while J2_WORKFLOW_TEMPLATES is on, each build row writes the files
     of the items it delivers (mock_item_file), so each gets a template (mock_template); off, it is default_mocks unchanged."""
     m = default_mocks(goal, documents)
     plain = m["plan"]

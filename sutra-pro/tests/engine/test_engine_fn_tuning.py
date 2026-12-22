@@ -284,7 +284,7 @@ def run(tmp_path_factory):
 
 def test_the_mock_run_has_no_unexplained_verify_failed_atom(run):
     assert unexplained_failures(run["events"]) == []
-    assert len(final_atoms(run["events"])) == 18      # D785 review F2: the recorded run is shorter: its charter comes from its vague brief only (the owner's answer fills facts), 3 items
+    assert len(final_atoms(run["events"])) == 18      # D795 review F2: the recorded run is shorter: its charter comes from its vague brief only (the owner's answer fills facts), 3 items
     assert {e["outcome"] for e in final_atoms(run["events"]).values()} == {"closed"}
 
 
@@ -303,7 +303,7 @@ def test_the_recorded_golden_has_neither(run):
 def test_every_check_of_the_run_judged_some_atoms_and_none_failed(run):
     rows = {r["check"]: r for r in check_report(run["events"])}
     assert {"reply-valid", "turn-posted", "charter-stamp"} <= set(rows)
-    assert rows["reply-valid"]["judged"] == 13 and sum(r["failed"] for r in rows.values()) == 0      # D785 review F2: the recorded run is shorter: its charter comes from its vague brief only (the owner's answer fills facts), 3 items
+    assert rows["reply-valid"]["judged"] == 13 and sum(r["failed"] for r in rows.values()) == 0      # D795 review F2: the recorded run is shorter: its charter comes from its vague brief only (the owner's answer fills facts), 3 items
     assert all(r["judged"] >= 1 for r in rows.values())
 
 
