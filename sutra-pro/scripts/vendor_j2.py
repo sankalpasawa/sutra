@@ -17718,6 +17718,210 @@ P276_EDITS = (      # D793: a real run that declares sign_ins may use the owner'
 )
 # END P276_EDITS
 
+# BEGIN P286_EDITS
+P286_EDITS = (      # D803: a template version only when it adds a field or rule; at most new_versions_per_run new versions a run
+    Over('P286', 'j2_template_lib.py', r'''                break
+        if not bad:
+            t, _, made = store(SpecialisedTemplate.model_validate(data))
+            if not made:      # an earlier run of this business already made this version
+''',
+         r'''                break
+        if not bad:
+            held = hold_version(data, ctx, ref, need)      # P286 (D803): a version only when it adds something, at most one a run
+            if held.get("template"):
+                return done(held["template"], "reused", score, held["reason"], rule=held["rule"], adapted_from=ref,
+                            **held["extra"])
+            added = held.get("added") or {"fields": [], "rules": []}
+            adds = f"; adds {said_added(added)}" if added["fields"] or added["rules"] else ""
+            t, _, made = store(SpecialisedTemplate.model_validate(data))
+            if not made:      # an earlier run of this business already made this version
+'''),
+    Over('P286', 'j2_template_lib.py', r'''                return done(t, "extended", score, now.format(ref=ref) + f"; stored as {t.name}, this business's own family",
+                            rule=rule, adapted_from=ref, new_family=True)
+            return done(t, "extended", score, now.format(ref=ref), rule=rule, adapted_from=ref)
+        base[key] = "; ".join(bad)[:300]      # the adapted spec failed the checks: the usual routing
+        return None
+''',
+         r'''                return done(t, "extended", score, now.format(ref=ref) + f"; stored as {t.name}, this business's own family",
+                            rule=rule, adapted_from=ref, new_family=True)
+            return done(t, "extended", score, now.format(ref=ref) + adds, rule=rule, adapted_from=ref,
+                        **({"added": added} if adds else {}))
+        base[key] = "; ".join(bad)[:300]      # the adapted spec failed the checks: the usual routing
+        return None
+'''),
+    Over('P286', 'j2_template_lib.py', r'''            reply, refused = None, f"the generator's reply could not be read ({type(e).__name__}: {e})"
+        if reply is not None:
+            t, why, score, action = _accept(reply, need, gen, cands, ctx)
+            if t is not None:
+                act = {"reuse": "reused", "extend": "extended", "create": "created"}[action]
+''',
+         r'''            reply, refused = None, f"the generator's reply could not be read ({type(e).__name__}: {e})"
+        if reply is not None:
+            got = _accept(reply, need, gen, cands, ctx)
+            t, why, score, action = got[:4]
+            extra = dict(got[4]) if len(got) > 4 else {}      # P286 (D803): rule f or g, unchanged_extend, run_versions, added
+            if t is not None:
+                act = {"reuse": "reused", "extend": "extended", "create": "created"}[action]
+'''),
+    Over('P286', 'j2_template_lib.py', r'''                    note = why_new + note
+                if act == "reused":
+                    return done(t, act, score, note, rule="b", attempts=attempt, refused=tries)
+                # the action is the generator's own: a reply that broke a routing rule was refused above, never changed
+                return done(t, act, score if act == "extended" else (top["score"] if top else 0.0), note,
+                            rule="c" if act == "extended" else "d", attempts=attempt, refused=tries)
+            refused = why
+        tries.append(refused)
+''',
+         r'''                    note = why_new + note
+                if act == "reused":
+                    return done(t, act, score, note, rule=extra.pop("rule", "b"), attempts=attempt, refused=tries, **extra)
+                # the action is the generator's own: a reply that broke a routing rule was refused above, never changed
+                return done(t, act, score if act == "extended" else (top["score"] if top else 0.0), note,
+                            rule="c" if act == "extended" else "d", attempts=attempt, refused=tries, **extra)
+            refused = why
+        tries.append(refused)
+'''),
+    Over('P286', 'j2_template_lib.py', r'''    facts is no evidence it fits, so such a need is never reused or extended by coverage (the same need, rule a, still is)."""
+    return len(need.get("facts") or []) < int(routing("coverage_min_facts"))
+EXTEND_MIN = routing("extend_min")      # the settings file's number, under its old name (read it with routing())
+GEN_SYSTEM = ("You are J2's template generator. You write closed JSON templates for one business, in its own words, "
+''',
+         r'''    facts is no evidence it fits, so such a need is never reused or extended by coverage (the same need, rule a, still is)."""
+    return len(need.get("facts") or []) < int(routing("coverage_min_facts"))
+
+
+NO_NEW = "no new fields or rules"      # P286 (D803): the reason an extend that adds nothing is recorded as a reuse
+
+
+def _plain(x):
+    return x.model_dump() if isinstance(x, BaseModel) else dict(x or {})
+
+
+def _rule_key(r):
+    r = _plain(r)
+    return str(r.get("name") or r.get("rule") or json.dumps(r, sort_keys=True))
+
+
+def additions(new, have):
+    """P286 (D803): what a new spec adds to a stored version, {"fields": [...], "rules": [...]}, each list sorted. A field is
+    added when its name is new, an object's field as "Object.field"; a field whose allowed values gain a value is added as
+    "name (allowed values: a, b)" (the stored version could not hold that value). A rule is added when its name is new. A
+    changed description, other facts_used, or a field or rule left out adds nothing."""
+    new, have = _plain(new), _plain(have)
+
+    def flat(t):
+        out = {}
+        for f in t.get("fields") or []:
+            f = _plain(f)
+            out[f.get("name")] = f.get("enum")
+        for o in t.get("objects") or []:
+            o = _plain(o)
+            for f in o.get("fields") or []:
+                f = _plain(f)
+                out[f"{o.get('name')}.{f.get('name')}"] = f.get("enum")
+        return out
+    a, b = flat(new), flat(have)
+    fields = [k for k in a if k not in b]
+    for k, enum in a.items():
+        if k in b and enum and b[k] is not None:
+            more = [v for v in enum if v not in b[k]]
+            if more:
+                fields.append(f"{k} (allowed values: {', '.join(map(str, more))})")
+    old_rules = {_rule_key(r) for r in have.get("rules") or []}
+    rules = list(dict.fromkeys(k for k in (_rule_key(r) for r in new.get("rules") or []) if k not in old_rules))
+    return {"fields": sorted(fields), "rules": sorted(rules)}
+
+
+def said_added(added):
+    """'field x, y and rule z': what additions() found, in words."""
+    parts = [f"field{'s' if len(added['fields']) > 1 else ''} {and_words(added['fields'])}" if added["fields"] else "",
+             f"rule{'s' if len(added['rules']) > 1 else ''} {and_words(added['rules'])}" if added["rules"] else ""]
+    return " and ".join(p for p in parts if p)
+
+
+def hold_version(data, ctx, ref, need):
+    """P286 (D803): asked before a new version of a template that is already in the library is stored. {"template", "reason",
+    "rule", "extra"} when no version is made and that template is reused instead:
+      rule f, the new spec adds no field or rule to the LATEST version (additions), and that version is this business's (its family
+              is named for this run's business, or both charters recorded the same business type): the latest is reused, so the
+              same need worded anew never piles up versions; another business's latest is never reused for its words;
+      rule g, this run already made the settings' new_versions_per_run versions of that template: the newest of them is reused,
+              so retries and repeats inside one run make at most that many.
+    Else {"added": additions(...)} (store it; the caller names what it adds), or {} when there is no such template yet."""
+    e = next((e for e in index()["templates"] if e["artifact"] == data.get("artifact") and e["section"] == data.get("section")
+              and e["slug"] == slug(data.get("name"))), None)
+    rows = sorted((e or {}).get("versions") or [], key=lambda v: int(v["version"]))
+    latest = get(f"{e['name']}@{rows[-1]['version']}", e["artifact"], e["section"]) if rows else None
+    if latest is None:
+        return {}
+    name, added = e["name"], additions(data, latest)
+    ours = _named_for(name, need.get("site")) or bool(_same_business(need.get("business_type"), latest.context.business_type))
+    if ours and not added["fields"] and not added["rules"]:
+        return {"template": latest, "rule": "f", "extra": {"unchanged_extend": ref},
+                "reason": f"{NO_NEW}: {ref} made over for this need adds nothing to the latest version, {name}@{latest.version}, "
+                          "so that version is reused"}
+    run, limit = str(ctx.get("run") or ""), int(routing("new_versions_per_run"))
+    mine = [int(v["version"]) for v in rows if run and str((v.get("made_by") or {}).get("run") or "") == run]
+    t = get(f"{name}@{mine[-1]}", e["artifact"], e["section"]) if run and len(mine) >= limit else None
+    if t is not None:
+        held = said_added(added)
+        return {"template": t, "rule": "g", "extra": {"run_versions": {"made": mine, "most": limit}},
+                "reason": f"this run already made v{mine[-1]} of {name}; a run makes at most {limit} new "
+                          f"version{'' if limit == 1 else 's'} of one template, so v{mine[-1]} is reused"
+                          + (f" (not added: {held})" if held else "")}
+    return {"added": added}
+
+
+EXTEND_MIN = routing("extend_min")      # the settings file's number, under its old name (read it with routing())
+GEN_SYSTEM = ("You are J2's template generator. You write closed JSON templates for one business, in its own words, "
+'''),
+    Over('P286', 'j2_template_lib.py', r'''    if bad:
+        return None, "; ".join(bad)[:400], 0.0, action
+    t, _, _ = store(SpecialisedTemplate.model_validate(data))
+    return t, str(reply.get("reason") or "") + (f" (rules skipped, they cannot apply to this output: {'; '.join(skipped)})"
+                                                 if skipped else ""), score, action
+
+
+''',
+         r'''    if bad:
+        return None, "; ".join(bad)[:400], 0.0, action
+    held = hold_version(data, ctx, ref, need) if action == "extend" else {}      # P286 (D803)
+    if held.get("template"):
+        return held["template"], held["reason"], score, "reuse", {"rule": held["rule"], **held["extra"]}
+    added = held.get("added")
+    t, _, _ = store(SpecialisedTemplate.model_validate(data))
+    return t, str(reply.get("reason") or "") + (f" (rules skipped, they cannot apply to this output: {'; '.join(skipped)})"
+                                                 if skipped else "") \
+        + (f"; adds {said_added(added)} to {ref}" if added and (added["fields"] or added["rules"]) else ""), score, action, \
+        ({"added": added} if added else {})
+
+
+''', supersedes=('P271',)),
+    Over('P286', 'templates/library-settings.json', r'''    "reuse_without_asking": {"same_need": true, "coverage": 1.0},
+    "coverage_min_facts": 3,
+    "adapt_min_similarity": 0.6,
+    "similarity_min_facts": 3,
+''',
+         r'''    "reuse_without_asking": {"same_need": true, "coverage": 1.0},
+    "coverage_min_facts": 3,
+    "new_versions_per_run": 1,
+    "adapt_min_similarity": 0.6,
+    "similarity_min_facts": 3,
+'''),
+    Over('P286', 'templates/library-settings.json', r'''      "A coverage counts as a match only when the need has at least {coverage_min_facts} facts; with fewer, reuse and extend are refused: create a new template.",
+      "extend: the template must be one of the candidates and cover at least {extend_min} of the need; below that, create a new template instead.",
+      "create: the name must not be the name of a candidate; code never renames a template.",
+      "A reply that breaks a rule is refused and you are asked once more with the reason; after {generator_attempts} refused replies the builder fills the generic template."
+''',
+         r'''      "A coverage counts as a match only when the need has at least {coverage_min_facts} facts; with fewer, reuse and extend are refused: create a new template.",
+      "extend: the template must be one of the candidates and cover at least {extend_min} of the need; below that, create a new template instead.",
+      "An extend makes a new version only when it adds at least one field, allowed value or rule to the template's latest version; one that adds nothing is recorded as a reuse of the latest version, and one run makes at most {new_versions_per_run} new version(s) of a template.",
+      "create: the name must not be the name of a candidate; code never renames a template.",
+      "A reply that breaks a rule is refused and you are asked once more with the reason; after {generator_attempts} refused replies the builder fills the generic template."
+'''),
+)
+# END P286_EDITS
+
 TEMPLATE_EDITS = (      # D628: Adaptation writes a template for every workflow; code lints it and the judge asks TP1 and TP2 (P152)
     Over("P152", "j2_realization.py", r'''from . import j2_types
 from . import llm
@@ -18443,7 +18647,7 @@ P196_EDITS = (      # D683: "opened this run" cannot run when the builders were 
 # END P196_EDITS
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS + P238_EDITS + P239_EDITS + P240_EDITS + P241_EDITS + P242_EDITS + P243_EDITS + P244_EDITS + P245_EDITS + P246_EDITS + P247_EDITS + P248_EDITS + P249_EDITS + P250_EDITS + P251_EDITS + P252_EDITS + P253_EDITS + P254_EDITS + P255_EDITS + P256_EDITS + P257_EDITS + P258_EDITS + P259_EDITS + P260_EDITS + P261_EDITS + P262_EDITS + P263_EDITS + P264_EDITS + P265_EDITS + P266_EDITS + P267_EDITS + P268_EDITS + P269_EDITS + P270_EDITS + P271_EDITS + P272_EDITS + P273_EDITS + P274_EDITS + P275_EDITS + P276_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS + P238_EDITS + P239_EDITS + P240_EDITS + P241_EDITS + P242_EDITS + P243_EDITS + P244_EDITS + P245_EDITS + P246_EDITS + P247_EDITS + P248_EDITS + P249_EDITS + P250_EDITS + P251_EDITS + P252_EDITS + P253_EDITS + P254_EDITS + P255_EDITS + P256_EDITS + P257_EDITS + P258_EDITS + P259_EDITS + P260_EDITS + P261_EDITS + P262_EDITS + P263_EDITS + P264_EDITS + P265_EDITS + P266_EDITS + P267_EDITS + P268_EDITS + P269_EDITS + P270_EDITS + P271_EDITS + P272_EDITS + P273_EDITS + P274_EDITS + P275_EDITS + P276_EDITS + P286_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
     "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",
@@ -18488,6 +18692,7 @@ PATCH_NOTES = {
     "P162": "(D641) a real run and its dry run get their own time limit, `real_run_timeout(rr)`: the plan's `real_run.timeout` (seconds), else J2_REAL_RUN_TIMEOUT, else 3600; no longer the AI call's `builder_timeout()` (600). The planner is told (REAL_RUN_TIME_RULE)",
     "P161": "(D640) a real run's `folder` may be the team's working folder (J2_WORK_FOLDER) or a new folder inside it: `real_run_problems` no longer refuses it as not an existing folder, `make_work_folder` makes it, empty, before the real run and the dry run, the planner's rules name the folder (`work_folder_rule`), and a refusal names it too (`work_folder_hint`)",
     "P160": "(D637) `sandbox_settings`, the sandbox of a test rerun, sets `network.allowLocalBinding: true`: a test may open a server on this computer (a stand-in for the service the built client calls, on 127.0.0.1). `allowedDomains` stays empty, so the network beyond this computer stays closed",
+    "P286": "(D803; prompt-changing per D249 only for the template generator, which no golden asks: its routing rules gain one sentence) The library filled with near-duplicate versions (a Pulse Lite goal template had v1 to v11 in one day): an extend stored every changed sha as a new version. `hold_version` is asked before a new version of a stored template is written: a spec that adds no field, allowed value or rule to the latest version of this business's template reuses it (rule f, \"no new fields or rules\"), and a run that already made the settings' new_versions_per_run versions of a template reuses the newest of them (rule g). A version that is made names what it adds (`additions`, `said_added`).",
     "P276": "(D793) A program the team built that calls the signed-in Claude Code command line (claude -p) could not run in the sandbox: the program was not on PATH and its sign-in was locked (pulse-slack-29, 21 Dec: \"claude command not found\"). A real run that declares sign_ins [\"claude\"] now gets the program's own folder and its credential, read only, and api.anthropic.com; the read question names the sign-in.",
     "P275": "(D789) Items that need text worked out from the real data could not be fixed after the real run: its record is in run_output/, which no later step can read (the builder's cwd is the product folder), so only Audit saw it. The plan judge, a fix's builder (last_real_run) and Adaptation's fix task are now given what the latest real run made, redacted and capped, as Audit reads it, as P255 does for the latest dry run.",
     "P274": "(D786) Audit still named every output as a site, a page or text: its chat line said \"Site v3 checked\" for the Pulse folder, an unpaid item said \"Built on the page\", and a folder's audit was asked what \"the text says\", each section and its length, plus a D-5 rule no rubric has. The words now come from the type (label, noun) or say what was read or run.",

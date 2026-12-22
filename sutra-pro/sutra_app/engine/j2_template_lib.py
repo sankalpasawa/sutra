@@ -1708,6 +1708,12 @@ def route(need, ctx, ask=None, first=None, closest=None):
             if not bad:
                 break
         if not bad:
+            held = hold_version(data, ctx, ref, need)      # P286 (D803): a version only when it adds something, at most one a run
+            if held.get("template"):
+                return done(held["template"], "reused", score, held["reason"], rule=held["rule"], adapted_from=ref,
+                            **held["extra"])
+            added = held.get("added") or {"fields": [], "rules": []}
+            adds = f"; adds {said_added(added)}" if added["fields"] or added["rules"] else ""
             t, _, made = store(SpecialisedTemplate.model_validate(data))
             if not made:      # an earlier run of this business already made this version
                 return done(t, "reused", score, before.format(ref=ref, version=t.version), rule=rule, adapted_from=ref)
@@ -1716,7 +1722,8 @@ def route(need, ctx, ask=None, first=None, closest=None):
             if name != t0.name:
                 return done(t, "extended", score, now.format(ref=ref) + f"; stored as {t.name}, this business's own family",
                             rule=rule, adapted_from=ref, new_family=True)
-            return done(t, "extended", score, now.format(ref=ref), rule=rule, adapted_from=ref)
+            return done(t, "extended", score, now.format(ref=ref) + adds, rule=rule, adapted_from=ref,
+                        **({"added": added} if adds else {}))
         base[key] = "; ".join(bad)[:300]      # the adapted spec failed the checks: the usual routing
         return None
 
@@ -1816,17 +1823,19 @@ def route(need, ctx, ask=None, first=None, closest=None):
         except Exception as e:      # the generator never blocks the run
             reply, refused = None, f"the generator's reply could not be read ({type(e).__name__}: {e})"
         if reply is not None:
-            t, why, score, action = _accept(reply, need, gen, cands, ctx)
+            got = _accept(reply, need, gen, cands, ctx)
+            t, why, score, action = got[:4]
+            extra = dict(got[4]) if len(got) > 4 else {}      # P286 (D803): rule f or g, unchanged_extend, run_versions, added
             if t is not None:
                 act = {"reuse": "reused", "extend": "extended", "create": "created"}[action]
                 note = why or str(reply.get("reason") or "")
                 if action == "create":
                     note = why_new + note
                 if act == "reused":
-                    return done(t, act, score, note, rule="b", attempts=attempt, refused=tries)
+                    return done(t, act, score, note, rule=extra.pop("rule", "b"), attempts=attempt, refused=tries, **extra)
                 # the action is the generator's own: a reply that broke a routing rule was refused above, never changed
                 return done(t, act, score if act == "extended" else (top["score"] if top else 0.0), note,
-                            rule="c" if act == "extended" else "d", attempts=attempt, refused=tries)
+                            rule="c" if act == "extended" else "d", attempts=attempt, refused=tries, **extra)
             refused = why
         tries.append(refused)
     return done(None, "generic", top["score"] if top else 0.0,
@@ -1841,6 +1850,90 @@ def too_few_facts(need):
     """P272 (D784): True when the need has fewer facts than the settings file's coverage_min_facts: a candidate that covers 1 of 1
     facts is no evidence it fits, so such a need is never reused or extended by coverage (the same need, rule a, still is)."""
     return len(need.get("facts") or []) < int(routing("coverage_min_facts"))
+
+
+NO_NEW = "no new fields or rules"      # P286 (D803): the reason an extend that adds nothing is recorded as a reuse
+
+
+def _plain(x):
+    return x.model_dump() if isinstance(x, BaseModel) else dict(x or {})
+
+
+def _rule_key(r):
+    r = _plain(r)
+    return str(r.get("name") or r.get("rule") or json.dumps(r, sort_keys=True))
+
+
+def additions(new, have):
+    """P286 (D803): what a new spec adds to a stored version, {"fields": [...], "rules": [...]}, each list sorted. A field is
+    added when its name is new, an object's field as "Object.field"; a field whose allowed values gain a value is added as
+    "name (allowed values: a, b)" (the stored version could not hold that value). A rule is added when its name is new. A
+    changed description, other facts_used, or a field or rule left out adds nothing."""
+    new, have = _plain(new), _plain(have)
+
+    def flat(t):
+        out = {}
+        for f in t.get("fields") or []:
+            f = _plain(f)
+            out[f.get("name")] = f.get("enum")
+        for o in t.get("objects") or []:
+            o = _plain(o)
+            for f in o.get("fields") or []:
+                f = _plain(f)
+                out[f"{o.get('name')}.{f.get('name')}"] = f.get("enum")
+        return out
+    a, b = flat(new), flat(have)
+    fields = [k for k in a if k not in b]
+    for k, enum in a.items():
+        if k in b and enum and b[k] is not None:
+            more = [v for v in enum if v not in b[k]]
+            if more:
+                fields.append(f"{k} (allowed values: {', '.join(map(str, more))})")
+    old_rules = {_rule_key(r) for r in have.get("rules") or []}
+    rules = list(dict.fromkeys(k for k in (_rule_key(r) for r in new.get("rules") or []) if k not in old_rules))
+    return {"fields": sorted(fields), "rules": sorted(rules)}
+
+
+def said_added(added):
+    """'field x, y and rule z': what additions() found, in words."""
+    parts = [f"field{'s' if len(added['fields']) > 1 else ''} {and_words(added['fields'])}" if added["fields"] else "",
+             f"rule{'s' if len(added['rules']) > 1 else ''} {and_words(added['rules'])}" if added["rules"] else ""]
+    return " and ".join(p for p in parts if p)
+
+
+def hold_version(data, ctx, ref, need):
+    """P286 (D803): asked before a new version of a template that is already in the library is stored. {"template", "reason",
+    "rule", "extra"} when no version is made and that template is reused instead:
+      rule f, the new spec adds no field or rule to the LATEST version (additions), and that version is this business's (its family
+              is named for this run's business, or both charters recorded the same business type): the latest is reused, so the
+              same need worded anew never piles up versions; another business's latest is never reused for its words;
+      rule g, this run already made the settings' new_versions_per_run versions of that template: the newest of them is reused,
+              so retries and repeats inside one run make at most that many.
+    Else {"added": additions(...)} (store it; the caller names what it adds), or {} when there is no such template yet."""
+    e = next((e for e in index()["templates"] if e["artifact"] == data.get("artifact") and e["section"] == data.get("section")
+              and e["slug"] == slug(data.get("name"))), None)
+    rows = sorted((e or {}).get("versions") or [], key=lambda v: int(v["version"]))
+    latest = get(f"{e['name']}@{rows[-1]['version']}", e["artifact"], e["section"]) if rows else None
+    if latest is None:
+        return {}
+    name, added = e["name"], additions(data, latest)
+    ours = _named_for(name, need.get("site")) or bool(_same_business(need.get("business_type"), latest.context.business_type))
+    if ours and not added["fields"] and not added["rules"]:
+        return {"template": latest, "rule": "f", "extra": {"unchanged_extend": ref},
+                "reason": f"{NO_NEW}: {ref} made over for this need adds nothing to the latest version, {name}@{latest.version}, "
+                          "so that version is reused"}
+    run, limit = str(ctx.get("run") or ""), int(routing("new_versions_per_run"))
+    mine = [int(v["version"]) for v in rows if run and str((v.get("made_by") or {}).get("run") or "") == run]
+    t = get(f"{name}@{mine[-1]}", e["artifact"], e["section"]) if run and len(mine) >= limit else None
+    if t is not None:
+        held = said_added(added)
+        return {"template": t, "rule": "g", "extra": {"run_versions": {"made": mine, "most": limit}},
+                "reason": f"this run already made v{mine[-1]} of {name}; a run makes at most {limit} new "
+                          f"version{'' if limit == 1 else 's'} of one template, so v{mine[-1]} is reused"
+                          + (f" (not added: {held})" if held else "")}
+    return {"added": added}
+
+
 EXTEND_MIN = routing("extend_min")      # the settings file's number, under its old name (read it with routing())
 GEN_SYSTEM = ("You are J2's template generator. You write closed JSON templates for one business, in its own words, "
               "from its recorded facts only. Code checks every reply and refuses anything outside the rules.")
@@ -1903,9 +1996,15 @@ def _accept(reply, need, gen, cands, ctx):
     bad = refusal(data)
     if bad:
         return None, "; ".join(bad)[:400], 0.0, action
+    held = hold_version(data, ctx, ref, need) if action == "extend" else {}      # P286 (D803)
+    if held.get("template"):
+        return held["template"], held["reason"], score, "reuse", {"rule": held["rule"], **held["extra"]}
+    added = held.get("added")
     t, _, _ = store(SpecialisedTemplate.model_validate(data))
     return t, str(reply.get("reason") or "") + (f" (rules skipped, they cannot apply to this output: {'; '.join(skipped)})"
-                                                 if skipped else ""), score, action
+                                                 if skipped else "") \
+        + (f"; adds {said_added(added)} to {ref}" if added and (added["fields"] or added["rules"]) else ""), score, action, \
+        ({"added": added} if added else {})
 
 
 def applicable_rules(rules, gen):

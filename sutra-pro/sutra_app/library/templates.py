@@ -702,6 +702,10 @@ class TemplateDecision(Value):
     fresh_start: Optional[bool] = None                                                    # this business got its own template family (none similar enough)
     # D784 (P272): the need had fewer facts than coverage_min_facts, so no coverage counted as a match
     too_few_facts: Optional[JsonObject] = None                                            # {facts, least}
+    # D803 (P286): a version only when it adds something, at most new_versions_per_run a run
+    unchanged_extend: Optional[Line200] = None                                            # "name@N" an extend named that added nothing (rule "f")
+    run_versions: Optional[JsonObject] = None                                             # {made, most}: this run's versions of the template (rule "g")
+    added: Optional[JsonObject] = None                                                    # {fields, rules}: what a new version adds to the latest
 
 
 class RunTemplate(TemplateDecision):
