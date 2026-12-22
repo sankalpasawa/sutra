@@ -15,10 +15,11 @@ import tokenize
 
 ENGINE = os.path.normpath(os.path.join(os.path.dirname(__file__), "..", "..", "sutra_app", "engine"))
 
-# (a) words that name a page, a site or its visitors as the output. "page" alone is too common a word ("the project page", "a page of the
-# app") to ban; these are the phrases the old page flow used for what a run builds.
-OUTPUT_WORDS = re.compile(r"\b(?:web ?sites?|web ?pages?|landing pages?|home ?pages?|one-page sites?|the site|the page|site visitors?|"
-                          r"visitors?|on the page|your site|your page|site's|page's)\b", re.I)
+# (a) words that name a page, a site or its visitors as the output: the phrases the old page flow used for what a run builds, and (review
+# F3) a bare "page", "homepage" or "landing" in any prompt string or role file, since every run reads them; the allowlist names the few
+# places where the word is the browser's or the app's own.
+OUTPUT_WORDS = re.compile(r"\b(?:web ?sites?|web ?pages?|landing(?: pages?)?|home ?pages?|one-page sites?|the site|the page|site visitors?|"
+                          r"visitors?|on the page|your site|your page|site's|page's|pages?(?!-parses))\b", re.I)      # page-parses: the id of an HTML file check
 # (b) code that branches on a form or an output name, or a name that carries an old form
 FORM_CODE = re.compile(r"""==\s*["'](?:website|page|agent)["']|["'](?:website|page|agent)["']\s*[!=]=|"""
                        r"""\bform\s*(?:==|!=|in)\s*[\(\["']|\bis_page\s*\(|\bLEGACY_PAGE\b|\bPAGE_FILE\b|\brates_agent\b|\brates_prd\b|"""
@@ -37,11 +38,20 @@ ALLOW = (
     # the read-only template library: its settings name the slot of an older charter's site_name, and its preset website template is
     # the library's family, never a run's (j2_types.sections("website") is empty: test_one_path_d780)
     (r"templates/library-settings\.json", "b", r"site_name"),
-    (r"templates/website/generic\.json", "a", r"website"),
+    (r"templates/website/generic\.json", "a", r"website|page"),
+    (r"templates/library-settings\.json", "a", r"page"),
     # the host project capability keeps its own path (owner, 21 Dec): its charter names the project in site_name and its prompt tells
     # Identity the work is not a website
     (r"capabilities/project\.py", "b", r"site_name"),
-    (r"capabilities/project\.py", "a", r"website|visitors"),
+    (r"capabilities/project\.py", "a", r"website|visitors|pages?"),
+    # the app's own pages, not a run's output: the start page (capabilities/select.py), the department's page.json (paths.py, api/ctx.py)
+    # and the document reader's "On this page" navigation (doc_reader.py renders a written document for the owner)
+    (r"capabilities/select\.py|paths\.py|api/ctx\.py|doc_reader\.py", "a", r"^page$"),
+    # by file extension, never by a run's name: atom/1's make form of an .html file and of an anchored section of a run saved before D780
+    # (j2_schema.py, the schema's own vocabulary), and the kind of frame an .html result opens in (runout.page, PAGE_KINDS)
+    (r"j2_schema\.py|runout\.py", "a", r"^page$"),
+    # the kinds of record an audit saved before D780 held (screenshot, page, ...), read by the saved run's model only
+    (r"j2_agent_models\.py", "a", r"^page$"),
     # the browser runner of the HTML file checks (element-count, tap-targets, behavior-steps) opens the file in Chrome; its notes use the
     # browser's own word for what it loaded
     (r"j2_check\.py", "a", r"page"),
@@ -70,6 +80,18 @@ def _docstring_lines(tree):
     return lines
 
 
+def _literal_text(token):
+    """A string token's text as a reader sees it: an f-string's {expressions} are code, not words (blanked, so line numbers hold)."""
+    if not re.match(r"(?i)[rbu]*f", token):
+        return token
+    token = token.replace("{{", "  ").replace("}}", "  ")
+    while True:
+        cut = re.sub(r"\{[^{}]*\}", lambda m: re.sub(r"[^\n]", " ", m.group(0)), token)
+        if cut == token:
+            return cut
+        token = cut
+
+
 def scan_python(rel, text):
     """(rel, line, rule, text) for each finding of a Python file: rule a in its string literals (not docstrings), rule b in its code with
     the comments and docstrings taken out."""
@@ -80,8 +102,9 @@ def scan_python(rel, text):
         if tok.type == tokenize.COMMENT or tok.start[0] in docs:
             continue
         if tok.type == tokenize.STRING:
-            for m in OUTPUT_WORDS.finditer(tok.string):
-                line = tok.start[0] + tok.string[:m.start()].count("\n")
+            literal = _literal_text(tok.string)
+            for m in OUTPUT_WORDS.finditer(literal):
+                line = tok.start[0] + literal[:m.start()].count("\n")
                 out.append((rel, line, "a", m.group(0)))
         code.setdefault(tok.start[0], []).append(tok.string)
     for n, parts in sorted(code.items()):

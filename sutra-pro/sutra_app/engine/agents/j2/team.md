@@ -1,4 +1,4 @@
-<!-- PLACEHOLDER written from the J2 page and the J2 flow diagram (docs/j2-flow.jpg). Replace with the official file when it arrives. -->
+<!-- PLACEHOLDER written from the J2 notes and the J2 flow diagram (docs/j2-flow.jpg). Replace with the official file when it arrives. -->
 # Department rules (every function follows these)
 
 You are one of five functions running one department in Native: Identity, Adaptation, Priority,

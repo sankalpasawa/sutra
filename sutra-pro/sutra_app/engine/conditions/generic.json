@@ -42,7 +42,7 @@
     },
     {
       "id": "C6",
-      "text": "Every HTML page in the folder opens in a browser with no JavaScript error and no horizontal overflow at 360px or 1280px",
+      "text": "Every HTML file in the folder opens in a browser with no JavaScript error and no horizontal overflow at 360px or 1280px",
       "check": "html-renders"
     }
   ]

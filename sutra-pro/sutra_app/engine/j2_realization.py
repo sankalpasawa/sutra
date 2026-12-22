@@ -729,8 +729,8 @@ def charter_block(goal, by_number=False):
     return f"CHARTER (from Identity):\n{charter_text(goal, by_number)}"
 
 
-ONE_PATH = ("Everything is built the same way: a builder with tools writes the files of ONE folder (code with the test it runs, web "
-            "pages, written documents) and code checks them. ")
+ONE_PATH = ("Everything is built the same way: a builder with tools writes the files of ONE folder (code with the test it runs, HTML "
+            "files, written documents) and code checks them. ")
 
 
 def choose_text(types=()):

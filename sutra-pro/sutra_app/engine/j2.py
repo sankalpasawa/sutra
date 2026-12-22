@@ -294,9 +294,10 @@ OPEN_INTAKE = ("J2.a: is there enough information to work? You need enough to wr
                "emails, phone numbers, counts, each copied exactly (code checks each one is in the brief or the answers, and "
                "that what is delivered shows it exactly). Every done-when item is one outcome that can be checked in what is "
                "delivered: if one part could pass while another fails, or one could be dropped and the other kept, they are "
-               "separate items (e.g. \"a gallery with a category filter and a full-screen view\" is three items; \"a form "
-               "asking for name, email and phone\" is one). Content facts only the Requester knows (phone numbers, prices, "
-               "addresses) are questions for the Requester: ask for them. Only if the Requester has said they can't supply a "
+               "separate items (e.g. \"a report with a summary, a cost table and a list of risks\" is three items; \"a script "
+               "that renames each photo by the date it was taken\" is one; \"a weekly schedule that gives each person one shift a "
+               "day\" is one). Content facts only the Requester knows (names, amounts, dates, contact details) are questions for "
+               "the Requester: ask for them. Only if the Requester has said they can't supply a "
                "fact yet, record it in to_be_confirmed with the number of the done-when item it blocks: that item is not met "
                "until they confirm it. Keep everything the brief asks for; if the charter leaves any of it out, list it in "
                "dropped_from_brief with the reason. Don't plan costs or resources.")
@@ -2327,12 +2328,12 @@ def run_check(c, site_dir, page, doc=False):
                 if got is None:
                     return {"actual": None, "pass": None, "evidence": f"could not count {target!r}: no browser to run the selector in"}
                 return {"actual": got, "pass": got == as_int(expect, -1),
-                        "evidence": f"{got} element(s) match {target!r} in the rendered page, expected {expect}"}
+                        "evidence": f"{got} element(s) match {target!r} in the rendered file, expected {expect}"}
             if n < as_int(expect, -1) and re.search(r"<script\b", page or "", re.I):
                 # elements the page's script builds count 0 in the static HTML: counted again once it has run
                 got = j2_check.rendered_count(live, str(target))
                 if got is not None:
-                    n, where = got, " in the rendered page"
+                    n, where = got, " in the rendered file"
             return {"actual": n, "pass": n == as_int(expect, -1),
                     "evidence": f"{n} element(s) match {target!r}{where}, expected {expect}"}
         if t == "tap-targets":
@@ -2361,14 +2362,14 @@ def run_check(c, site_dir, page, doc=False):
             body = any(x == "body" for x, _ in scan.tags)
             bad = scan.unclosed + [f"/{x}" for x in scan.stray]
             return {"actual": {"body": body, "unbalanced": bad}, "pass": body and not bad,
-                    "evidence": ("page parses, tags balanced" if body and not bad else
+                    "evidence": ("the HTML parses, tags balanced" if body and not bad else
                                  f"{'no <body>; ' if not body else ''}unbalanced tags: {bad[:8]}")}
         if target == "links-resolve":
             ids = {a.get("id") for _, a in scan.tags}
             broken = [a["href"] for _, a in scan.tags if a.get("href", "").startswith("#") and len(a["href"]) > 1
                       and a["href"][1:] not in ids]
             return {"actual": broken, "pass": not broken,
-                    "evidence": f"in-page links with no target: {broken[:8]}" if broken else "every in-page link resolves"}
+                    "evidence": f"in-file links with no target: {broken[:8]}" if broken else "every in-file link resolves"}
         if target == "form-has-submit":
             ok = bool(scan.forms) and all(scan.forms)
             return {"actual": scan.forms, "pass": ok,
@@ -12469,7 +12470,7 @@ class J2Run:
 
     AUDIT_SHELL_NOTE = ("\n\nYOU CAN RUN COMMANDS (said by code): your working directory, {copy}, is a copy of the output folder made for this "
                         "audit. Besides Read, Glob and Grep you have Bash there, inside the same sandbox as a builder: run its tests, start "
-                        "the program, open a page in a headless browser, count what an item counts. Judge an item from what you saw, and say "
+                        "the program, open an HTML file in a headless browser, count what an item counts. Judge an item from what you saw, and say "
                         "in read what you ran. What you change in the copy is thrown away; the build itself never changes.")
 
     def _audit_shell(self):
@@ -13850,7 +13851,7 @@ class J2Run:
                            if not ds.__setitem__(slice(None), [x for x in ds if not x.startswith(".") and x not in ("node_modules", "__pycache__")])
                            for f in fs if f.lower().endswith((".html", ".htm")))
             if not pages:
-                return True, "the folder holds no HTML page"
+                return True, "the folder holds no HTML file"
             bad = []
             for rel in pages[:5]:
                 with open(os.path.join(folder, rel), encoding="utf-8", errors="replace") as fh:
@@ -13860,7 +13861,7 @@ class J2Run:
                 mech["counts"] = ("no-js-errors", "no-overflow")
                 bad += [f"{rel}: {p}" for p in j2_check.problems(mech)]
             shown = len(pages[:5])
-            return not bad, "; ".join(bad) if bad else f"{shown} page(s) open with no JavaScript error and no overflow" + (
+            return not bad, "; ".join(bad) if bad else f"{shown} HTML file(s) open with no JavaScript error and no overflow" + (
                 f" ({len(pages) - shown} more not checked)" if len(pages) > shown else "")
         if k == "inside-folder":      # a build that changed anything outside its folder is stopped before this
             return True, "no build changed anything outside the folder"
