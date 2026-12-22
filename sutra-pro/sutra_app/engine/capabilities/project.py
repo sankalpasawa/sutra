@@ -21,7 +21,8 @@ from ..spec import is_run_id
 from .base import Capability, EngineContext, OutputSpec, Selection
 
 __all__ = ["ProjectCapability", "TYPE", "PROJECT_SECTIONS", "PROJECT_RUBRIC", "CONDITIONS_FILE", "PROJECT_INTAKE", "PROJECT_PLAN",
-           "PROJECT_BUILDER", "DATA", "CHECK_TYPES", "EARLIER_MAX", "EARLIER_FILES", "LIMITS_FILE", "load_limits", "project_spec", "mock_project_charter", "mock_project_section", "earlier_report",
+           "PROJECT_BUILDER", "DATA", "CHECK_TYPES", "EARLIER_MAX", "EARLIER_FILES", "LIMITS_FILE", "load_limits", "project_spec", "mock_project_charter", "mock_project_section", "mock_project_plan",
+           "mock_project_identity", "mock_project_files", "doc_atom_for", "PROJECT_WANTS_FMT", "earlier_report",
            "earlier_context", "bind_data_dir"]
 
 # The design names the third section "Verification". J2's own validator refuses that word: a done-when item may not contain it
@@ -186,7 +187,8 @@ def project_spec(j2) -> OutputSpec:
         conditions=CONDITIONS_FILE, builder=str(DATA / "project.builder.md"), intake=str(DATA / "project.intake.md"),
         charter_format=str(DATA / "project.charter.txt"), atom_rules=str(DATA / "project.atom_rules.md"),
         template=str(DATA / "project.generic.json"), tag="Project",
-        mock_charter=mock_project_charter, mock_section=mock_project_section, mock_atom=j2.doc_atom_for(PROJECT_SECTIONS, {}),
+        mock_charter=mock_project_charter, mock_section=mock_project_section, mock_atom=doc_atom_for(j2, PROJECT_SECTIONS, {}),
+        mock_plan=mock_project_plan, mock_identity=mock_project_identity, mock_files=mock_project_files, wants_fmt=PROJECT_WANTS_FMT,
         single=True, workspace="edit", deliver=True)
 
 
@@ -273,6 +275,100 @@ def mock_project_section(w: dict, goal: Optional[dict]) -> str:
             "Outcome": f"This was an offline run for {name}. Nothing was read or changed in the folder. "
                        "Run it again with a model to do the work."}[sec]
     return f"## {sec}\n\n{body}\n"
+
+
+# ---- mocks of the project's own path, moved out of j2.py (D785, review F9): j2.py's mock code holds the one path only; these are the
+# offline answers of the project report (a host output with sections), given to J2 through `extras()` and word for word what j2.py said
+PROJECT_WANTS_FMT = (      # D785: the project's own words for the documents and sends Identity records (moved from j2.py's WANTS_FMT, word for word)
+    '"documents": [{"file": str (a .md file name, e.g. "requirements.md"), "why": str (one clause)}] (each written '
+             'document the brief or the Requester asks for by name: requirements, a design, a report, rules; it is a file '
+             'inside what is delivered, never what is delivered itself; record one done-when item for each, naming the file '
+             'and what it must state; [] when none), "sends": ["send_email"|"send_slack_message"] (only when the Requester '
+             'asks that a finished file of this run be sent to them by email or Slack; what the delivered product will do '
+             'when it runs is not a send of this run, and a sentence that forbids sending is not one; [] when none), ')
+
+
+def doc_atom_for(j2, secs, ids_in):
+    """Mock only (D785: moved from j2.py): the work atom the scripted Adaptation writes for a section of the report: heading and
+    not-empty checks, plus unique ids where the report has them. `j2` is the running J2 module (its wf_sections, read when the atom is made)."""
+    def make(w):
+        sec = (j2.wf_sections(w, secs) or secs)[0]
+        checks = [{"text": f"The document has the heading {sec}.", "type": "heading-present", "target": sec, "expect": True},
+                  {"text": f"The {sec} section isn't empty (at least 5 words).", "type": "section-not-empty", "target": sec,
+                   "expect": 5}]
+        exp = [{"text": f"The {sec} heading", "kind": "heading", "target": sec}]
+        if ids_in.get(sec):
+            checks.append({"text": f"Ids {ids_in[sec]}1, {ids_in[sec]}2, ... are unique.", "type": "ids-unique",
+                           "target": ids_in[sec], "expect": True})
+            exp.append({"text": f"Ids {ids_in[sec]}1, {ids_in[sec]}2, ... with no repeats", "kind": "ids", "target": ids_in[sec]})
+        return {"goal": f"The {sec} section is written from the charter",
+                "constraints": ["Markdown only, never HTML", "Other sections stay unchanged", "No invented facts"],
+                "context": [f"charter item {i}" for i in w.get("covers") or []] + [f"finding {f}" for f in w.get("fixes") or []]
+                or ["charter goal"],
+                "how": {"kind": "AI", "agent": "Builder", "steps": f"Write the \"## {sec}\" section in markdown"},
+                "expected_output": exp, "verification": checks}
+    return make
+
+
+def _j2_of(run):
+    """The J2 module the run belongs to (a test may have imported a fresh one)."""
+    import sys
+    return sys.modules[type(run).__module__]
+
+
+def mock_project_plan(run, fails: list) -> dict:
+    """Mock only (D785: moved from j2.py, word for word): the scripted Adaptation of the project report: one workflow per section in
+    the first cycle; then one fix per failing checklist item, rewriting the section that holds it. ponytail: no mock for change requests."""
+    crit, secs = (run.goal or {}).get("done_when") or [], run.out["sections"]
+    sec_of = lambda text: next((x for x in secs if x.lower() in str(text).lower()), None)
+    if not run.workflows:
+        wfs = [{"name": f"Write {x}", "kind": "build", "sections": [x],
+                "goal_gap": f"The {run.out['noun']} has no {x} section yet", "estimated_resources": {"money": 10},
+                "covers": [run._no(c) for c in crit if sec_of(c) == x], "outputs": [run.out["file"]],
+                "completion_check": f"## {x} is present and not empty"} for x in secs]
+        return {"say": f"@Priority One workflow per PRD section: {', '.join(secs)}.", "act": "PROPOSE",
+                "next": "Priority", "workflows": wfs}
+    fix = []
+    for f in fails:      # the workflow that covers the failing item owns its section
+        owner = next((w for w in reversed(run.workflows) if f.get("item") in (w.get("covers") or [])
+                      and w.get("sections")), None)
+        if owner and f.get("verdict") != "TO_BE_CONFIRMED":
+            x = owner["sections"][0]
+            fix.append({"name": f"Fix {x}", "kind": "build", "sections": [x], "goal_gap": f["criterion"],
+                        "fixes": [f["id"]], "revises": owner["id"], "outputs": [run.out["file"]], "estimated_resources": {"money": 8},
+                        "completion_check": f["criterion"]})
+    return {"say": "@Priority " + ("One fix per failing item." if fix else "Nothing left to propose."),
+            "act": "PROPOSE", "next": "Priority", "workflows": fix}
+
+
+def mock_project_identity(run, text: str, last) -> str:
+    """Mock only (D785: moved from j2.py, word for word): the scripted Identity of the project report: three questions for a short brief
+    with no answers yet, else the charter from the brief and the answers (`mock_project_charter`)."""
+    if not run.intake and len(run.request.split()) < 25 and not last:
+        return json.dumps({"say": "Before we start, a few quick questions so the document has the facts.",
+                           "enough": False, "next": "Requester", "questions": [
+            {"question": "What is the product called, who are its users, and what does each group do in "
+                         "it?", "options": []},
+            {"question": "What problem does it solve, and what are the must-have features?", "options": []},
+            {"question": "Any constraints, and how will you measure success? If it's a number, over what "
+                         "time?", "options": []}]})
+    return json.dumps({"to_requester": "Thanks, I have everything I need. I'm starting the document now.",
+                       "to_agents": "@Adaptation Charter recorded for the PRD.", "enough": True,
+                       "next": "Adaptation", "goal": run.out["mock_charter"](text)})
+
+
+def mock_project_files(run, w: dict, cwd: str) -> dict:
+    """Mock only (D785: moved from j2.py): what a scripted builder writes into the report: the report's sections, the workflow's own
+    replacing what it had, in the order of the report's sections."""
+    md_sections = _j2_of(run).md_sections
+    m = run._main_file()
+    p = os.path.join(cwd, m)
+    have = open(p, encoding="utf-8").read() if os.path.isfile(p) else ""
+    parts = {h: f"## {h}\n{b}" for lv, h, b in md_sections(have) if lv == 2}
+    parts.update({h: f"## {h}\n{b}" for lv, h, b in md_sections(run.out["mock_section"](w, run.goal or {})) if lv == 2})
+    order = list(run.out["sections"])
+    return {m: "\n\n".join(parts[h].rstrip() for h in sorted(parts, key=lambda h: order.index(h)
+                                                            if h in order else len(order))) + "\n"}
 
 
 # ---- the capability --------------------------------------------------------------------------------------------------------

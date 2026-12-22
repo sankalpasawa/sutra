@@ -72,6 +72,10 @@ class OutputSpec:
     mock_charter: Optional[Callable] = None
     mock_section: Optional[Callable] = None
     mock_atom: Optional[Callable] = None
+    mock_plan: Optional[Callable] = None        # D785: (run, fails) -> the scripted Adaptation's proposal for this output
+    mock_identity: Optional[Callable] = None    # D785: (run, text, last) -> the scripted Identity's reply (JSON text)
+    mock_files: Optional[Callable] = None       # D785: (run, workflow, folder) -> {file: text} the scripted builder writes
+    wants_fmt: str = ""                         # D785: this output's own words for the documents and sends Identity records
     single: bool = False
     workspace: str = "read"
     deliver: bool = False
@@ -95,8 +99,8 @@ class OutputSpec:
     def extras(self) -> dict:
         """What J2 reads from `output_def(name)` and cannot read from data: the flags and the offline mocks that are set."""
         out: dict = {"single": self.single, "workspace": self.workspace, "deliver": self.deliver}
-        for key in ("mock_charter", "mock_section", "mock_atom"):
-            if getattr(self, key) is not None:
+        for key in ("mock_charter", "mock_section", "mock_atom", "mock_plan", "mock_identity", "mock_files", "wants_fmt"):
+            if getattr(self, key):
                 out[key] = getattr(self, key)
         return out
 

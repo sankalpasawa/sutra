@@ -51,9 +51,7 @@ def test_the_plan_guidance_lives_in_the_adaptation_addendum_and_names_the_sectio
 
 
 class FakeJ2:
-    @staticmethod
-    def doc_atom_for(secs, ids_in):
-        return ("atom", tuple(secs), dict(ids_in))
+    """A stand-in for the J2 module: project_spec only hands it to its own doc_atom_for, which reads it when an atom is made (D785)."""
 
 
 def test_the_type_entry_is_json_safe_names_its_owner_and_is_not_a_planner_choice():
@@ -75,7 +73,8 @@ def test_the_extras_carry_what_data_cannot_the_flags_and_the_mocks():
     extras = project_module.project_spec(FakeJ2).extras()
     assert (extras["single"], extras["workspace"], extras["deliver"]) == (True, "edit", True)
     assert callable(extras["mock_charter"]) and callable(extras["mock_section"])
-    assert extras["mock_atom"] == ("atom", PROJECT_SECTIONS, {})
+    assert callable(extras["mock_atom"])      # D785 (review F9): the project's own doc_atom_for, moved out of j2.py
+    assert all(callable(extras[k]) for k in ("mock_plan", "mock_identity", "mock_files")) and "requirements.md" in extras["wants_fmt"]
 
 
 # ---- the limits are data (D188, R-3) ---------------------------------------------------------------------------------------------------------

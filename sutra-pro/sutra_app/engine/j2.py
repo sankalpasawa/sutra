@@ -301,8 +301,8 @@ OPEN_INTAKE = ("J2.a: is there enough information to work? You need enough to wr
                "fact yet, record it in to_be_confirmed with the number of the done-when item it blocks: that item is not met "
                "until they confirm it. Keep everything the brief asks for; if the charter leaves any of it out, list it in "
                "dropped_from_brief with the reason. Don't plan costs or resources.")
-WANTS_FMT = ('"documents": [{"file": str (a .md file name, e.g. "requirements.md"), "why": str (one clause)}] (each written '
-             'document the brief or the Requester asks for by name: requirements, a design, a report, rules; it is a file '
+WANTS_FMT = ('"documents": [{"file": str (a .md file name, e.g. "notes.md"), "why": str (one clause)}] (each written '
+             'document the brief or the Requester asks for by name: a report, a guide, a schedule, rules; it is a file '
              'inside what is delivered, never what is delivered itself; record one done-when item for each, naming the file '
              'and what it must state; [] when none), "sends": ["send_email"|"send_slack_message"] (only when the Requester '
              'asks that a finished file of this run be sent to them by email or Slack; what the delivered product will do '
@@ -3258,27 +3258,6 @@ def mock_item_file(goal, n):
         if n == next((i for i, d in enumerate(items, 1) if not (test and test in str(d))), None):
             return files[0]
     return f"item-{n}.md"
-
-
-def doc_atom_for(secs, ids_in):
-    """mock_doc_atom's twin for any document: heading and not-empty checks, plus unique ids where the document has them."""
-    def make(w):
-        sec = (wf_sections(w, secs) or secs)[0]
-        checks = [{"text": f"The document has the heading {sec}.", "type": "heading-present", "target": sec, "expect": True},
-                  {"text": f"The {sec} section isn't empty (at least 5 words).", "type": "section-not-empty", "target": sec,
-                   "expect": 5}]
-        exp = [{"text": f"The {sec} heading", "kind": "heading", "target": sec}]
-        if ids_in.get(sec):
-            checks.append({"text": f"Ids {ids_in[sec]}1, {ids_in[sec]}2, ... are unique.", "type": "ids-unique",
-                           "target": ids_in[sec], "expect": True})
-            exp.append({"text": f"Ids {ids_in[sec]}1, {ids_in[sec]}2, ... with no repeats", "kind": "ids", "target": ids_in[sec]})
-        return {"goal": f"The {sec} section is written from the charter",
-                "constraints": ["Markdown only, never HTML", "Other sections stay unchanged", "No invented facts"],
-                "context": [f"charter item {i}" for i in w.get("covers") or []] + [f"finding {f}" for f in w.get("fixes") or []]
-                or ["charter goal"],
-                "how": {"kind": "AI", "agent": "Builder", "steps": f"Write the \"## {sec}\" section in markdown"},
-                "expected_output": exp, "verification": checks}
-    return make
 
 
 # ---- what the department builds: one registry entry per output type. The flow, agents, budget, rulings, receipts
@@ -7427,18 +7406,8 @@ class J2Run:
                                    "next": "Adaptation", "goal": {**self.goal, "done_when": list(self.goal["done_when"])
                                                                   + [f"Change: {change}"]}})
             text = " ".join([self.request] + [x["answer"] for x in self.intake])
-            if self.doc and not self.intake and len(self.request.split()) < 25 and not last:
-                return json.dumps({"say": "Before we start, a few quick questions so the document has the facts.",
-                                   "enough": False, "next": "Requester", "questions": [
-                    {"question": "What is the product called, who are its users, and what does each group do in "
-                                 "it?", "options": []},
-                    {"question": "What problem does it solve, and what are the must-have features?", "options": []},
-                    {"question": "Any constraints, and how will you measure success? If it's a number, over what "
-                                 "time?", "options": []}]})
-            if self.doc:
-                return json.dumps({"to_requester": "Thanks, I have everything I need. I'm starting the document now.",
-                                   "to_agents": "@Adaptation Charter recorded for the PRD.", "enough": True,
-                                   "next": "Adaptation", "goal": self.out["mock_charter"](text)})
+            if (self.out or {}).get("mock_identity"):      # D785: a host output's own offline Identity (project work)
+                return self.out["mock_identity"](self, text, last)
             o = self.out or self._mock_out()      # P148 (D625): no type yet: the one the offline choice will make
             if o.get("mock_charter"):      # a type whose data names its own mock charter
                 return json.dumps({"to_requester": "Thanks, I have everything I need. I'm starting the build now.",
@@ -7476,7 +7445,7 @@ class J2Run:
                           + ', "target": str|[str]|null, "expect": any|null}] (one per done-when item, same order: the check code '
                           'runs to show the item is built; "real-run" for an item only running it on the Requester\'s own files '
                           'can show' + self._target_rules() + '), ')      # P30 (D433), P54 (D470): what each type's target must be
-        kinds_fmt += WANTS_FMT      # P148 (D625): the documents and the sends are Identity's to record
+        kinds_fmt += (self.out or {}).get("wants_fmt") or WANTS_FMT      # P148 (D625): the documents and the sends are Identity's to record; D785: a host output may word them its own way
         drop_fmt, drop_task = self._stage_fmt(h)      # P54 (D470)
         r = self.call("identity", '{"say": str (when you ask: to the Requester), ' + REPLY_FMT + ' (when enough is '
                       'true), "enough": bool, "questions": [{"question": str, "options": [str] '
@@ -8873,8 +8842,8 @@ class J2Run:
 
         def mock_plain():
             # The mock declares honest covers/fixes and estimates each workflow's budget (J2.e checks).
-            if self.doc:
-                return json.dumps(self._mock_doc_plan(fails))
+            if self.out.get("mock_plan"):      # D785: a host output's own offline plan (project work)
+                return json.dumps(self.out["mock_plan"](self, fails))
             if self.feedback:
                 return json.dumps({"say": f"@Priority The Requester asked: \"{self.feedback}\". One workflow covers it.",
                                    "act": "PROPOSE", "next": "Priority",
@@ -9297,30 +9266,6 @@ class J2Run:
 
     def _wf_any(self, wid):
         return next((w for w in self._all_wfs() if w["id"] == wid), None) if wid else None
-
-    def _mock_doc_plan(self, fails):
-        """Mock Adaptation for a document: one workflow per section in the first cycle; then one fix per failing
-        checklist item, rewriting the section that holds it. ponytail: no mock for change requests to a document."""
-        crit, secs = (self.goal or {}).get("done_when") or [], self.out["sections"]
-        sec_of = lambda text: next((x for x in secs if x.lower() in str(text).lower()), None)
-        if not self.workflows:
-            wfs = [{"name": f"Write {x}", "kind": "build", "sections": [x],
-                    "goal_gap": f"The {self.out['noun']} has no {x} section yet", "estimated_resources": {"money": 10},
-                    "covers": [self._no(c) for c in crit if sec_of(c) == x], "outputs": [self.out["file"]],
-                    "completion_check": f"## {x} is present and not empty"} for x in secs]
-            return {"say": f"@Priority One workflow per PRD section: {', '.join(secs)}.", "act": "PROPOSE",
-                    "next": "Priority", "workflows": wfs}
-        fix = []
-        for f in fails:      # the workflow that covers the failing item owns its section
-            owner = next((w for w in reversed(self.workflows) if f.get("item") in (w.get("covers") or [])
-                          and w.get("sections")), None)
-            if owner and f.get("verdict") != "TO_BE_CONFIRMED":
-                x = owner["sections"][0]
-                fix.append({"name": f"Fix {x}", "kind": "build", "sections": [x], "goal_gap": f["criterion"],
-                            "fixes": [f["id"]], "revises": owner["id"], "outputs": [self.out["file"]], "estimated_resources": {"money": 8},
-                            "completion_check": f["criterion"]})
-        return {"say": "@Priority " + ("One fix per failing item." if fix else "Nothing left to propose."),
-                "act": "PROPOSE", "next": "Priority", "workflows": fix}
 
     def _atoms_checked(self, r, fmt, task, mock):
         """J2.e's work-atom check on Adaptation's workflows: one whose atom lacks a field is rejected with the field
@@ -12665,18 +12610,10 @@ class J2Run:
     def _mock_tools(self, w, cwd, blocks=False):
         """Mock only: what a scripted builder's tools would write (the form's mock files, a document's sections, or the files
         its workflow lists), then its reply. blocks (P146, D617): nothing is written; the reply carries the files."""
-        g, m = self.goal or {}, self._main_file()
+        g = self.goal or {}
         crit = g.get("done_when") or []
-        if self.out.get("mock_files"):
-            files = self.out["mock_files"](g)
-        elif self.doc:      # the form's mock sections, each workflow's replacing its own
-            p = os.path.join(cwd, m)
-            have = open(p, encoding="utf-8").read() if os.path.isfile(p) else ""
-            parts = {h: f"## {h}\n{b}" for lv, h, b in md_sections(have) if lv == 2}
-            parts.update({h: f"## {h}\n{b}" for lv, h, b in md_sections(self.out["mock_section"](w, g)) if lv == 2})
-            order = list(self.out["sections"])
-            files = {m: "\n\n".join(parts[h].rstrip() for h in sorted(parts, key=lambda h: order.index(h)
-                                                                        if h in order else len(order))) + "\n"}
+        if self.out.get("mock_files"):      # D785: a host output's own offline files (project work: its sections)
+            files = self.out["mock_files"](self, w, cwd)
         else:      # D780: the one path writes the files its workflow lists (below), nothing else
             files = {}
         named = {d["file"] for d in self.run_documents}      # P56 (D472): a named document the workflow writes
