@@ -1929,7 +1929,11 @@ def hold_version(data, ctx, ref, need):
         held = said_added(added)
         others = sorted({str(u.get("run") or "") for u in t.used_by or [] if isinstance(u, dict)} - {run, ""})
         newest = int(rows[-1]["version"])
-        if held and mine[-1] == newest and not others:      # this run's own version, used by no other run: it takes what it lacks
+        maker = str((next((v for v in rows if int(v["version"]) == mine[-1]), {}).get("made_by") or {}).get("workflow") or "")
+        wid = str(ctx.get("workflow") or "")
+        part = str(ctx.get("part") or wid)      # a fix of a workflow has an id of its own and keeps the part (section) it revises
+        other_wf = bool(held) and bool(maker) and maker not in (wid, part)      # P290 (D807): only the workflow that made it (or its fix) updates it
+        if held and mine[-1] == newest and not others and not other_wf:      # this run's own version, used by no other run: it takes what it lacks
             own = update_own_version(t, data, run)
             if own is not None:
                 return {"template": own, "rule": "g", "action": "extend",
@@ -1937,7 +1941,8 @@ def hold_version(data, ctx, ref, need):
                         "reason": f"updated this run's version: {plus_words(added)} ({name}@{mine[-1]} was made by this run and "
                                   "no other run has used it, so it takes them instead of a new version)"}
         why = ("" if not held else f"; v{mine[-1]} is not changed: run{'s' if len(others) > 1 else ''} {and_words(others)} "
-               "already used it" if others else f"; v{mine[-1]} is not changed: v{newest} is newer" if mine[-1] != newest else "")
+               "already used it" if others else f"; v{mine[-1]} is not changed: v{newest} is newer" if mine[-1] != newest
+               else f"; v{mine[-1]} is not changed: it was made for {maker}, not {wid}" if other_wf else "")
         return {"template": t, "rule": "g",
                 "extra": {"run_versions": {"made": mine, "most": limit},
                           **({"not_updated": {"why": why[2:], "runs": others}} if why else {})},

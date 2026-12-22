@@ -28,6 +28,7 @@ def _need(facts=FACTS, wid="W-6"):
 
 
 def _ctx(run="test-run-1", wid="W-6"):
+    """W-9 with "part": "W-6" is a fix of W-6: its own id, the part it revises (P290, D807)."""
     return {"run": run, "workflow": wid, "atom": f"{wid}.a1", "agent": "template generator (test)"}
 
 
@@ -134,7 +135,7 @@ def test_one_run_makes_at_most_one_new_version_and_its_own_version_takes_what_a_
     used by no other run) takes the field in place, so the run neither reuses a version without it nor makes another."""
     L.route(_need(), _ctx(run="test-run-a"), ask=_ask())
     t1, r1 = L.route(_need(_reworded(1)), _ctx(run="test-run-b", wid="W-6"), ask=_ask(add=["sender_count"]))
-    t2, r2 = L.route(_need(_reworded(2)), _ctx(run="test-run-b", wid="W-6.r2"), ask=_ask(add=["thread_count"]))
+    t2, r2 = L.route(_need(_reworded(2)), {**_ctx(run="test-run-b", wid="W-9"), "part": "W-6"}, ask=_ask(add=["thread_count"]))
     assert r1["action"] == "extended" and t1.version == 2
     assert r2["action"] == "extended" and t2.version == 2 and r2["rule"] == "g"
     assert r2["reason"].startswith("updated this run's version: +thread_count (")
@@ -156,7 +157,7 @@ def test_a_version_another_run_already_used_is_never_changed_and_the_decision_sa
     _, rx = L.route(_need(_reworded(2)), _ctx(run="test-run-x", wid="W-9"), ask=_ask())      # another run uses v2 as it is
     assert rx["action"] == "reused" and rx["version"] == 2
     before = _fields(2)
-    t2, r2 = L.route(_need(_reworded(3)), _ctx(run="test-run-b", wid="W-6.r2"), ask=_ask(add=["thread_count"]))
+    t2, r2 = L.route(_need(_reworded(3)), {**_ctx(run="test-run-b", wid="W-9"), "part": "W-6"}, ask=_ask(add=["thread_count"]))
     assert r2["action"] == "reused" and t2.version == 2 and r2["rule"] == "g"
     assert "(not added: field thread_count); v2 is not changed: run test-run-x already used it" in r2["reason"]
     assert r2["not_updated"] == {"why": "v2 is not changed: run test-run-x already used it", "runs": ["test-run-x"]}

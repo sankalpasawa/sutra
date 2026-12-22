@@ -16579,8 +16579,12 @@ class J2Run:
             facts = items + charter
         else:
             name = j2_template_lib.words(site)
-            about = j2_template_lib.words(" ".join(items + [str(w.get("name") or ""), str(w.get("purpose") or "")]))
-            facts = items + [f for f in charter if (j2_template_lib.words(f) - name) & about]
+            about_text = " ".join(items + [str(w.get("name") or ""), str(w.get("purpose") or "")])
+            about = j2_template_lib.words(about_text)
+            toks = lambda t: set(re.findall(r"[a-z0-9]+", str(t).lower()))      # noqa: E731
+            # P290 (D807): a fact with no word long enough to compare ("Tea") is compared by its own tokens, so it is not dropped
+            facts = items + [f for f in charter if ((j2_template_lib.words(f) - name) & about
+                                                    or (not j2_template_lib.words(f) and toks(f) & toks(about_text)))]
         atom = (w.get("atoms") or [{}])[0]
         need = j2_template_lib.make_need(kind, section, g.get("business_type"), facts, site, [], workflow=w["id"],
                                          atom=atom.get("id") or "")
