@@ -7925,8 +7925,11 @@ class J2Run:
             return False
         last["after_real_run"] = [t for t in last["after_real_run"] if t not in waits]
         self._save_audits()
-        self.post("system", f"The real runs have run. {len(waits)} done-when item{'s' if len(waits) != 1 else ''} that needed "
-                            "their real data " + ("is" if len(waits) == 1 else "are") + " audited again, on their output.")
+        rows = [r for w in self.workflows if w.get("real_run") and (r := self._real_run_row(w["id"]))]      # P288 (D805): say what happened
+        head = "The real runs have run." if any(r.get("ran") for r in rows) else \
+            "No real run ran (" + "; ".join(dict.fromkeys(str(r.get("evidence") or "not run") for r in rows)) + ")."
+        self.post("system", f"{head} {len(waits)} done-when item{'s' if len(waits) != 1 else ''} that needed "
+                            "their real data " + ("is" if len(waits) == 1 else "are") + " audited again, " + ("on their output." if "have run" in head else "without it."))
         self._handoff("audit", kind="audit")
         return True
 
@@ -16004,6 +16007,17 @@ class J2Run:
         pend = set(self._real_run_items(pending=True, own=True))      # P54 (D470): an older receipt waits for the run still to come
         for i, row in enumerate(results):
             chk = checks.get(row["criterion"])
+            if not row["pass"] and chk and row.get("verdict") == "BLOCKED_BY_EVIDENCE" and chk.get("type") not in ("real-run", "render-check") \
+                    and row["criterion"] not in set(self._real_run_items()) and row.get("item") not in self.__dict__.get("real_data_said", ()):
+                # P288 (D805): Audit said it could not get the evidence (pulse-slack-31: its sandbox had no pytest and could not open the
+                # build's own environment). Code runs the item's own check, where the build runs; its pass is the evidence. Code reads the verdict field only.
+                res = self._run_item_check(row["criterion"], chk, built, mech)
+                if res.get("pass") is True:
+                    results[i] = {**row, "verdict": "PASS", "pass": True,
+                                  "note": f"Audit could not check this itself; code ran its check ({chk.get('type')}): {res['evidence']}. "
+                                          f"(Audit's own note: {row.get('note') or 'none'})"}
+                    self._event("validator", "item_check", f"{row['id']} item {row['item']}: passed by code's own check after Audit was blocked")
+                continue
             if not row["pass"]:
                 continue
             res = self._run_item_check(row["criterion"], chk, built, mech) if chk else \
@@ -17694,6 +17708,7 @@ class J2Run:
         said = {as_int(f.get("item")) for f in findings if isinstance(f, dict) and f.get("needs_real_data") is True}
         decided = self._real_run_nums()
         flipped = set()      # P126 (D603)
+        self.__dict__["real_data_said"] = said      # P288 (D805): what only real data shows, code's own check never decides (_item_check_gate)
         for row in results:
             if row.get("pass") and row.get("item") in said and row["item"] not in decided:
                 row.update(verdict="NEEDS_REVISION", **{"pass": False},
