@@ -66,3 +66,162 @@ def test_a_short_charter_fact_is_kept_for_the_section_that_names_it():
     assert "Tea" in J2Run._template_need(run, menu, "website", "Section")["facts"]
     assert "Tea" not in J2Run._template_need(run, hours, "website", "Section")["facts"]
     assert "Coffee" not in J2Run._template_need(run, menu, "website", "Section")["facts"], "a longer fact is compared as before"
+
+
+# ---------------------------------------------------------------- P290 step 2: Adaptation chooses, code guards (website sections)
+MENU = ["The menu lists a Test Coffee category with 3 items, each with a price",
+        "The menu lists a Test Bakes category with 3 items, each with a price",
+        "Each menu item shows its name and its price in rupees"]
+MENU_REWORDED = ["Show 3 Test Coffee items with prices in a Coffee group on the menu",
+                 "Show 3 Test Bakes items with prices in a Bakes group on the menu",
+                 "Every menu entry has a name and a rupee price"]
+
+
+def _sec_need(facts=MENU, site="Test Leaf Cafe", wid="W-12"):
+    return L.make_need("website", "Section", "cafe", facts, site, [], workflow=wid, atom=f"{wid}.a1")
+
+
+def _sec_ctx(run="test-run-2", wid="W-12", **k):
+    return {"run": run, "workflow": wid, "atom": f"{wid}.a1", "agent": "template generator (test)", **k}
+
+
+def _field(name, required=True):
+    return {"name": name, "type": "string", "required": required, "description": f"the {name.replace('_', ' ')}",
+            "enum": None, "nullable": False}
+
+
+def _maker(name, extra, use_when="a cafe menu section"):
+    """The generator: creates `name` with the generic Section fields plus `extra` (required), whatever it is asked."""
+    def ask(system, user, mock, schema):
+        gen = [f.model_dump() for f in L.generic("website", "Section").fields]
+        return json.dumps({"reason": "test", "action": "create", "template": None, "use_when": use_when,
+                           "spec": {"name": name, "description": f"{name} (test)", "fields": gen + [_field(f) for f in extra],
+                                    "objects": [], "rules": []}})
+    return ask
+
+
+def _extender(add=()):
+    """The generator, asked to extend: the picked template's spec plus `add` (required fields)."""
+    def ask(system, user, mock, schema):
+        reply = json.loads(mock())
+        if reply.get("action") == "extend":
+            reply["spec"]["fields"] = list(reply["spec"]["fields"]) + [_field(f) for f in add]
+        reply["use_when"] = "a cafe menu section"
+        return json.dumps(reply)
+    return ask
+
+
+def _made(name, extra, site="Test Leaf Cafe", run="test-run-1", wid="W-2", facts=MENU):
+    t, _ = L.route(_sec_need(facts, site, wid), _sec_ctx(run, wid), ask=_maker(name, extra))
+    idx = L.index()
+    for e in idx["templates"]:
+        if e["name"] == name:
+            for v in e["versions"]:
+                v["business"] = {"name": site, "type": "cafe"}      # what collecting the run writes (made-up business)
+    L._save_index(idx)
+    return t
+
+
+def test_the_reworded_menu_reuses_the_menu_template_adaptation_chose_though_no_sentence_matches():
+    _made("Test Leaf menu", ["items"])
+    t, rec = L.route(_sec_need(MENU_REWORDED), _sec_ctx(), ask=_maker("never", []),
+                     choice={"action": "reuse", "template": "Test Leaf menu@1", "reason": "the same four-group cafe menu"})
+    assert (rec["action"], rec["rule"], t.name, t.version) == ("reused", "p", "Test Leaf menu", 1)
+    assert rec["chosen_by"] == "adaptation" and rec["pick"]["reason"] == "the same four-group cafe menu"
+    assert "pick_rejected" not in rec
+    use = L.load("website", "section", L.slug("Test Leaf menu"), 1)[1]["used_by"][-1]
+    assert use == {"run": "test-run-2", "workflow": "W-12", "atom": "W-12.a1", "action": "reused",
+                   "reason": "Adaptation chose Test Leaf menu@1: the same four-group cafe menu"}
+
+
+def test_an_extend_pick_extends_only_that_template_and_the_new_version_says_when_to_use_it():
+    _made("Test Leaf menu", ["items"])
+    t, rec = L.route(_sec_need(MENU_REWORDED), _sec_ctx(), ask=_extender(add=["dessert_items"]),
+                     choice={"action": "extend", "template": "Test Leaf menu@1", "add": "a desserts group",
+                             "reason": "the menu template, plus desserts"})
+    assert (rec["action"], rec["rule"], t.name, t.version) == ("extended", "p", "Test Leaf menu", 2), rec["reason"]
+    assert rec["reason"].startswith("Adaptation chose to extend Test Leaf menu@1: the menu template, plus desserts; ")
+    meta = L.load("website", "section", L.slug("Test Leaf menu"), 2)[1]
+    assert meta["use_when"] == "a cafe menu section"
+
+
+def test_a_whole_page_template_is_refused_for_one_section_and_the_section_gets_its_own():
+    _made("Test Leaf one-page site", ["cafe_name", "items", "opening_hours", "contact_details", "city"])
+    t, rec = L.route(_sec_need(MENU_REWORDED), _sec_ctx(), ask=_maker("Test Leaf menu section", ["items"]),
+                     choice={"action": "reuse", "template": "Test Leaf one-page site@1", "reason": "it has the menu"})
+    assert rec["action"] == "created" and t.name == "Test Leaf menu section"
+    assert rec["pick_rejected"] == [{"action": "reuse", "template": "Test Leaf one-page site@1",
+                                     "why": "Test Leaf one-page site@1 requires cafe_name, city, contact_details and opening_hours, "
+                                            "which this section does not hold"}]
+
+
+def test_a_template_of_another_business_is_never_reused():
+    _made("Test Thread menu", ["items"], site="Test Thread Store")
+    _, rec = L.route(_sec_need(MENU_REWORDED), _sec_ctx(), ask=_maker("Test Leaf menu", ["items"]),
+                     choice={"action": "reuse", "template": "Test Thread menu@1", "reason": "a menu"})
+    assert rec["action"] == "created"
+    assert rec["pick_rejected"][0]["why"] == "Test Thread menu@1 was made for Test Thread Store, not Test Leaf Cafe"
+
+
+def test_the_same_business_with_a_longer_name_is_the_same_business():
+    _made("Test Leaf menu", ["items"], site="Test Leaf")
+    _, rec = L.route(_sec_need(MENU_REWORDED), _sec_ctx(), ask=_maker("never", []),
+                     choice={"action": "reuse", "template": "Test Leaf menu@1", "reason": "the same menu"})
+    assert rec["action"] == "reused" and "pick_rejected" not in rec
+
+
+@pytest.mark.parametrize("choice, why", [
+    ({"action": "reuse", "template": "Test Leaf menu@1", "reason": "  "}, "the pick gives no reason"),
+    ({"action": "borrow", "template": "Test Leaf menu@1", "reason": "x"}, "the action borrow is not reuse, extend or create"),
+    ({"action": "reuse", "template": "Test Leaf menu@9", "reason": "x"},
+     "Test Leaf menu@9 is not a website Section template in the library"),
+])
+def test_a_pick_with_no_reason_a_wrong_action_or_an_unknown_version_falls_back_to_create_and_is_recorded(choice, why):
+    _made("Test Leaf menu", ["items"])
+    _, rec = L.route(_sec_need(MENU_REWORDED), _sec_ctx(), ask=_maker("Test Leaf drinks", ["drink_items"]), choice=choice)
+    assert rec["action"] == "created" and rec["pick_rejected"][0]["why"] == why
+
+
+def test_the_same_need_is_reused_without_asking_adaptation_or_the_generator():
+    _made("Test Leaf menu", ["items"])
+    def never(*a):
+        raise AssertionError("the generator is not asked for the same need")
+    _, rec = L.route(_sec_need(), _sec_ctx(), ask=never, choice={"action": "create", "template": None, "reason": "new"})
+    assert (rec["action"], rec["rule"]) == ("reused", "a")
+
+
+def test_a_created_template_with_most_of_an_existing_ones_fields_is_its_next_version_not_a_second_template():
+    _made("Test Leaf menu", ["items", "category_names", "price_labels"])
+    t, rec = L.route(_sec_need(MENU_REWORDED), _sec_ctx(), choice={"action": "create", "template": None, "reason": "nothing fits"},
+                     ask=_maker("Test Leaf drinks and bakes", ["items", "category_names", "price_labels", "dessert_items"]))
+    assert (rec["action"], rec["rule"], t.name, t.version) == ("extended", "o", "Test Leaf menu", 2), rec["reason"]
+    assert rec["same_template"] == {"template": "Test Leaf menu@1", "match": 0.75}
+    assert [e["name"] for e in L.index()["templates"]] == ["Test Leaf menu"]
+
+
+def test_a_created_template_that_is_the_same_and_adds_nothing_reuses_the_latest_version():
+    _made("Test Leaf menu", ["items", "category_names"])
+    t, rec = L.route(_sec_need(MENU_REWORDED), _sec_ctx(), choice={"action": "create", "template": None, "reason": "nothing fits"},
+                     ask=_maker("Test Leaf menu again", ["items", "category_names"]))
+    assert (rec["action"], t.name, t.version) == ("reused", "Test Leaf menu", 1), rec["reason"]
+    assert len(L.index()["templates"]) == 1
+
+
+def test_a_different_section_of_the_same_business_stays_its_own_template():
+    _made("Test Leaf menu", ["items", "category_names"])
+    t, rec = L.route(_sec_need(["The visit section shows the opening hours 0800 to 2200", "The visit section has a test map link",
+                                "The visit section shows the test phone number"], wid="W-13"), _sec_ctx(wid="W-13"),
+                     choice={"action": "create", "template": None, "reason": "a visit section"},
+                     ask=_maker("Test Leaf visit", ["opening_hours", "map_link", "phone_number"]))
+    assert (rec["action"], t.name) == ("created", "Test Leaf visit")
+    assert sorted(e["name"] for e in L.index()["templates"]) == ["Test Leaf menu", "Test Leaf visit"]
+
+
+def test_asked_to_extend_the_pick_the_generator_may_reuse_it_as_it_is_whatever_its_coverage():
+    _made("Test Leaf menu", ["items"])
+    def as_is(system, user, mock, schema):
+        return json.dumps({"reason": "it already has everything", "action": "reuse", "template": "Test Leaf menu@1", "spec": None,
+                           "use_when": "a cafe menu section"})
+    t, rec = L.route(_sec_need(MENU_REWORDED), _sec_ctx(), ask=as_is,
+                     choice={"action": "extend", "template": "Test Leaf menu@1", "add": "desserts", "reason": "the menu template"})
+    assert (rec["action"], rec["rule"], t.version) == ("reused", "p", 1) and rec["score"] < 0.5, rec["reason"]
