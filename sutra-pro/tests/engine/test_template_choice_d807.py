@@ -225,3 +225,15 @@ def test_asked_to_extend_the_pick_the_generator_may_reuse_it_as_it_is_whatever_i
     t, rec = L.route(_sec_need(MENU_REWORDED), _sec_ctx(), ask=as_is,
                      choice={"action": "extend", "template": "Test Leaf menu@1", "add": "desserts", "reason": "the menu template"})
     assert (rec["action"], rec["rule"], t.version) == ("reused", "p", 1) and rec["score"] < 0.5, rec["reason"]
+
+
+def test_settle_use_marks_only_that_runs_workflows_use_as_passed_or_failed():
+    t = _made("Test Leaf menu", ["items"])
+    L.route(_sec_need(MENU_REWORDED), _sec_ctx(run="test-run-3", wid="W-5"), ask=_maker("never", []),
+            choice={"action": "reuse", "template": "Test Leaf menu@1", "reason": "the same menu"})
+    assert L.settle_use(t, "test-run-3", "W-5", False) == 1
+    assert L.settle_use(t, "test-run-9", "W-5", True) == 0, "a run that never used it marks nothing"
+    uses = L.load("website", "section", L.slug("Test Leaf menu"), 1)[1]["used_by"]
+    assert [(u["run"], u.get("passed")) for u in uses] == [("test-run-1", None), ("test-run-3", False)]
+    row = next(e for e in L.index()["templates"] if e["name"] == "Test Leaf menu")["versions"][0]
+    assert row["used_by"] == uses, "the index row says the same"

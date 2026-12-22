@@ -1743,16 +1743,35 @@ def note_card(t, use_when=None, role=None):
     d = vdir(t.artifact, t.section, slug(t.name), t.version)
     meta = _read(os.path.join(d, "meta.json")) or {}
     new = {k: " ".join(str(v).split())[:300] for k, v in (("use_when", use_when), ("role", role)) if v and not meta.get(k)}
-    if not new:
-        return
-    _write(os.path.join(d, "meta.json"), {**meta, **new})
+    if new:
+        note_version(t, **new)
+
+
+def settle_use(t, run, workflow, passed):
+    with _library_lock():       # P10
+        return _settle_use(t, run, workflow, passed)
+
+
+def _settle_use(t, run, workflow, passed):
+    """P290 (D807): whether the workflow that used a version passed its checks, on that use (meta.json and the index row), so a card
+    says how often the template was used and passed. Returns the number of uses marked."""
+    d = vdir(t.artifact, t.section, slug(t.name), t.version)
+    meta = _read(os.path.join(d, "meta.json")) or {}
+    hit = 0
+    for u in meta.get("used_by") or []:
+        if isinstance(u, dict) and u.get("run") == run and u.get("workflow") == workflow:
+            u["passed"], hit = bool(passed), hit + 1
+    if not hit:
+        return 0
+    _write(os.path.join(d, "meta.json"), meta)
     idx = index()
     for e in idx["templates"]:
         if e["artifact"] == t.artifact and e["section"] == t.section and e["slug"] == slug(t.name):
             for v in e["versions"]:
                 if v["version"] == t.version:
-                    v.update(new)
+                    v["used_by"] = meta["used_by"]
     _save_index(idx)
+    return hit
 
 
 def route(need, ctx, ask=None, first=None, closest=None, choice=None):
