@@ -1005,6 +1005,7 @@ def ask(system, user, mock, max_tokens=1500, effort="high", on_progress=None, js
                           root=os.path.realpath(tools["root"]), usd=float(tools["usd"]), log_chars=int(tools["log_chars"]),
                           own_sandbox=winsandbox.is_windows() and state.state == "ready",      # D768
                           extra=tuple(tools.get("extra") or ()), sandbox=sandbox, sandbox_ready=ready,
+                          reads=tuple(tools.get("reads") or ()),      # D806
                           resume=tools.get("resume") or None)      # D753
     images = [p for p in images or [] if p and os.path.exists(p)]
     LAST_META.clear()
