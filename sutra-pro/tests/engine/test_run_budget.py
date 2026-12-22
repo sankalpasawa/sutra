@@ -438,7 +438,7 @@ def test_an_answer_that_is_no_pick_no_amount_and_no_plain_no_is_asked_again(stop
     assert "couldn't tell which option" in next(m["text"] for m in run.chat if m["id"] == run.paused["msg"])
 
 
-@pytest.mark.parametrize("text, raised", [("$1", 1.0), ("1.25 dollars", 1.25), ("Add $1", 1.0), ("Add $1.50 and keep going", 1.5)])
+@pytest.mark.parametrize("text, raised", [("$1", 1.0), ("1.25 dollars", 1.25), ("Add $1", 1.0), ("Add $1.25 and keep going", 1.25)])      # D785 review F2: the Brew Lab run is cheaper (no fix round), so its half-way limit is lower and $1.50 is over five times it (a question, not a raise)
 def test_an_amount_and_nothing_else_is_the_raise(stopped_run, text, raised):
     _, run, limit = stopped_run
     say(run, text)
