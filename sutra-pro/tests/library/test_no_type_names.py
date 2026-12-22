@@ -38,7 +38,7 @@ def code_lines(path: Path):
 
 def test_the_scan_finds_the_files_it_is_about():
     names = {p.name for p in FILES}
-    assert {"templates.py", "records.py", "workflow.py", "rehydrate.py", "registry.py", "output_pick.js", "settings_view.js"} <= names
+    assert {"records.py", "workflow.py", "rehydrate.py", "registry.py", "output_pick.js", "settings_view.js"} <= names      # D785: library/templates.py went with the template library
 
 
 @pytest.mark.parametrize("path", FILES, ids=[str(p.relative_to(ROOT)) for p in FILES])
