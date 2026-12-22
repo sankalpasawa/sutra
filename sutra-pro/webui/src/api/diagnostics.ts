@@ -38,6 +38,7 @@ export interface RunCard {
   wall_seconds: number | null
   usd: number | null
   attention: number
+  serious: number
   issues: RunIssue[]
 }
 

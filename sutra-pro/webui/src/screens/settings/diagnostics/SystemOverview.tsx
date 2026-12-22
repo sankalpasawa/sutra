@@ -36,7 +36,7 @@ export function SystemOverview({
         <Card label="Projects with run data" value={m.projects} />
         <Card label="Runs reviewed" value={m.runs} sub={m.running ? `${m.running} still running` : undefined} />
         <Card label="Completed" value={m.completed} />
-        <Card label="Need attention" value={m.need_attention} />
+        <Card label="Need attention" value={m.need_attention} sub="Runs with an open high or medium issue" />
       </div>
 
       <Section

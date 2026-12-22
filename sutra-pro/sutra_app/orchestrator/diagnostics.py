@@ -735,6 +735,9 @@ def run_card(d: dict[str, Any]) -> dict[str, Any]:
     open_ = [f for f in d["findings"] if f["status"] == "Needs attention"]
     return {**{k: d["run"][k] for k in ("task_id", "run_id", "team_id", "team", "title", "status", "outcome", "created_at", "started_at", "ended_at", "headline", "lede")},
             "wall_seconds": d["totals"]["wall_seconds"], "usd": d["totals"]["usd"], "attention": len(open_),
+            # what makes a run count as needing attention: an open finding of high or medium severity. A stop on its own is the owner's
+            # choice, not a defect (it is an info finding); a crash counts through its own high finding.
+            "serious": sum(1 for f in open_ if f["severity"] in ("high", "medium")),
             "issues": [{k: f[k] for k in ("fingerprint", "rule", "title", "actual", "status", "kind", "severity")} for f in d["findings"]]}
 
 
@@ -761,7 +764,7 @@ def overview(diags: list[dict[str, Any]]) -> dict[str, Any]:
     top = sorted(groups.values(), key=lambda g: (SEVERITY_RANK.get(g["severity"], 9), -len(g["runs"]), g["title"]))
     completed = sum(1 for c in cards if c["status"] in FINISHED_OK)
     return {"schema": SCHEMA, "metrics": {"projects": len(teams), "runs": len(cards), "completed": completed,
-                                          "need_attention": sum(1 for c in cards if c["attention"] > 0 or c["status"] in ("crashed", "stopped")),
+                                          "need_attention": sum(1 for c in cards if c["serious"] > 0),
                                           "running": sum(1 for c in cards if c["status"] in LIVE)},
             "top_issues": top[:3], "issue_groups": len(groups), "projects": list(teams.values())}
 
@@ -819,9 +822,19 @@ class DiagnosticsReader:
                 self._cache.popitem(last=False)
         return made
 
+    # The database read is quick; reading the run folders can take seconds the first time. The routes keep them apart: only `rows` goes
+    # through the database's counted worker (which `Database.close` waits for at quit), the folders are read on a plain thread.
+    def rows(self, limit: int = 50, task_id: str | None = None) -> list[dict[str, Any]]:
+        return self._rows(limit, task_id)
+
+    def overview_of(self, rows: list[dict[str, Any]]) -> dict[str, Any]:
+        return overview([self._diagnose(r) for r in rows])
+
+    def run_of(self, rows: list[dict[str, Any]]) -> dict[str, Any] | None:
+        return self._diagnose(rows[0]) if rows else None
+
     def overview(self, limit: int = 50) -> dict[str, Any]:
-        return overview([self._diagnose(r) for r in self._rows(limit)])
+        return self.overview_of(self.rows(limit))
 
     def run(self, task_id: str) -> dict[str, Any] | None:
-        rows = self._rows(1, task_id)
-        return self._diagnose(rows[0]) if rows else None
+        return self.run_of(self.rows(1, task_id))

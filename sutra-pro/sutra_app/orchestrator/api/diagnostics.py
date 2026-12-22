@@ -6,6 +6,7 @@
 They read the `tasks` rows and the run folders and write nothing: no table, no file, no hook into a run (`DiagnosticsReader`). The answer
 goes through the app's secret scrubber like every other route.
 """
+import asyncio
 from typing import Any
 
 from fastapi import APIRouter, Path, Query, Request
@@ -43,12 +44,14 @@ def build_router() -> APIRouter:
     @router.get("/overview", summary="How every project's recent runs went, and the top issues across them")
     async def get_overview(request: Request, limit: int = Query(50, ge=1, le=200)) -> RedactedJSONResponse:
         reader = _reader(request)
-        return _json(request, await run_blocking(lambda: reader.overview(limit)))
+        rows = await run_blocking(lambda: reader.rows(limit))
+        return _json(request, await asyncio.to_thread(reader.overview_of, rows))
 
     @router.get("/runs/{task_id}", summary="One run's diagnostic record")
     async def get_run(request: Request, task_id: str = Path(..., pattern=ID_PATTERN)) -> RedactedJSONResponse:
         reader = _reader(request)
-        found = await run_blocking(lambda: reader.run(task_id))
+        rows = await run_blocking(lambda: reader.rows(1, task_id))
+        found = await asyncio.to_thread(reader.run_of, rows)
         if found is None:
             raise NotFound("that run")
         return _json(request, found)

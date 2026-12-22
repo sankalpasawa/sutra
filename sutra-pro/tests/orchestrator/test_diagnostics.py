@@ -148,6 +148,16 @@ def test_the_overview_groups_runs_by_team_and_the_same_problem_across_runs(tmp_p
     assert all(g["severity"] in ("high", "medium", "low", "info") for g in o["top_issues"]) and len(o["top_issues"]) <= 3
 
 
+def test_need_attention_counts_serious_open_issues_not_a_plain_stop(tmp_path):
+    # stopped by the owner, the review passed, every call finished: a stop is not a defect
+    calm = diagnose_run(_task(status="stopped", id="tsk_000000000003", run_id="j2-c"), "Web",
+                        _write_run(tmp_path / "c", status="stopped", failed_call=False, audit_pass=True))
+    assert [f["rule"] for f in calm["findings"] if f["status"] == "Needs attention" and f["severity"] in ("high", "medium")] == []
+    failing = diagnose_run(_task(), "Web", _write_run(tmp_path / "f"))                   # the final review failed: a high finding
+    assert overview([calm])["metrics"]["need_attention"] == 0
+    assert overview([calm, failing])["metrics"]["need_attention"] == 1
+
+
 # ---- the routes ----------------------------------------------------------------------------------------------------------------------
 
 @pytest.fixture
