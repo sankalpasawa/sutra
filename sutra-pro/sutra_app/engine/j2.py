@@ -13744,8 +13744,15 @@ class J2Run:
         t, folder = chk.get("type"), self._out_dir() if self.folder else None
         if folder:      # P278 (D809): the file where the plan put it
             named, (chk, at) = chk, found_check(chk, folder)
+            tg = chk.get("target")
+            if t == "test-passed" and not at and isinstance(tg, str) and not os.path.exists(os.path.join(folder, tg)):      # P278 (D823): the test its builder wrote
+                w = self._wf_any((self._item_states().get(text) or {}).get("wid")) or {}
+                own = {str(v.get("target")) for a in w.get("atoms") or [] for v in a.get("verification") or [] if v.get("type") == t}
+                if len(own) == 1:
+                    at = own.pop()
+                    chk = {**chk, "target": at}
             if at:
-                self._event("validator", "item_check", f"item {self._no(text)}: its check names {named.get('file') or named.get('target')!r}; read from {at!r}, the only file of that name")
+                self._event("validator", "item_check", f"item {self._no(text)}: its check names {named.get('file') or named.get('target')!r}; read from {at!r}")
         try:
             if t == "real-run":      # decided by its real run's receipt (ran, exit 0, expect matched) and Audit's reading of
                 ok = bool(self._real_run_receipt(text)[1])      # its output for this item (P33; review R1-4), never by a builder: the latest row (P54, D470)

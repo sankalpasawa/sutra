@@ -1,14 +1,14 @@
 {
  "schema": "traceability/1",
  "counts": {
-  "decisions": 763,
+  "decisions": 764,
   "packages": 78,
   "endpoints": 42,
   "chips": 13,
   "steps": 7,
   "owner_rules": 7
  },
- "max_decision": 822,
+ "max_decision": 823,
  "owner_rules": [
   {
    "rule": "This is a new app, no relation to the old sutra-ui. Its design is the J2 prototype's design.",
@@ -952,7 +952,8 @@
     "D819",
     "D820",
     "D821",
-    "D822"
+    "D822",
+    "D823"
    ],
    "modules": [
     "docs/DECISIONS.md",
@@ -10716,6 +10717,16 @@
    "title": "A repair counts against the skills the repaired work was built with (P278)",
    "packages": [],
    "status": "documented only",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D823",
+   "title": "A checklist check that guessed a test's name runs the test the item's builder wrote (P278)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
    "superseded_by": [],
    "diagram": ""
   }

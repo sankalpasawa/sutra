@@ -3815,5 +3815,10 @@
   "id": "D822",
   "label": "A skill loses its place when its work is repaired later (D822)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D823",
+  "label": "A guessed test name runs the builder's own test (D823)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

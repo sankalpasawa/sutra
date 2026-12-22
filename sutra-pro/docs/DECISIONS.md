@@ -6233,3 +6233,13 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Not checked: a live run. A repair may have another cause than the skill.
 - Tests: tests/engine/test_improvements_d816.py.
 - Diagram label: A skill loses its place when its work is repaired later (D822)
+
+## D823 — A checklist check that guessed a test's name runs the test the item's builder wrote (P278)
+
+- Date: 2026-12-22
+- Source: the owner in chat on 22 December: "you can go ahead and finish everything", "keep things in sutra simple"; found in run j2-20261222-145503-09cd.
+- What: When a done-when item's check names a test file that is not in the folder, code runs the one test file of the workflow that built the item. With none or several such tests, nothing changes: Audit is asked for a new check, as before (D740). It follows D809, which finds a file in another folder.
+- Why: The checks are written before the plan, so a test's name is a guess. In that run 12 of 19 names were wrong, and Audit was called 12 times to replace them (3.33 dollars, 4 minutes). All 12 times Audit chose the test this rule chooses.
+- Not checked: a live run.
+- Tests: tests/engine/test_improvements_d816.py.
+- Diagram label: A guessed test name runs the builder's own test (D823)

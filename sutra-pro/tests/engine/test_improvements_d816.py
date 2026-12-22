@@ -1,4 +1,4 @@
-"""D816 to D822: eight general improvements after the short test run of 22 December (j2-20261222-112154-8aee), each checked here on
+"""D816 to D823: nine general improvements after the short test run of 22 December (j2-20261222-112154-8aee), each checked here on
 goals that are not that run's. Offline only."""
 import json
 
@@ -110,3 +110,18 @@ def test_d822_a_later_repair_counts_against_the_skill_once(j2ft, tmp_path, monke
     assert [u["passed"] for u in rows] == [True, False] and rows[1]["notes"] == ["repaired later by W-9"]
     wf_skills.record_use("budget-rounding", 1, True)
     assert [(r["name"], r["used"], r["passed"]) for r in wf_skills.index()] == [("budget-rounding", 1, 1), ("paged-services", 2, 1)]
+
+
+# ---- D823: a checklist check that guessed a test's name runs the test the item's builder wrote
+@pytest.mark.parametrize("wrote,want", [(["tests/test_loans.py"], "tests/test_loans.py"),
+                                        (["tests/test_loans.py", "tests/test_rates.py"], "tests/test_guess.py")])
+def test_d823_a_guessed_test_name_runs_the_builders_own_test(j2ft, inbox_run, monkeypatch, tmp_path, wrote, want):  # noqa: F811
+    item, ran = inbox_run.goal["done_when"][0], []
+    inbox_run.workflows[:] = [{"id": "W-1", "status": "done", "item_status": {item: {"status": "built", "reason": ""}},
+                               "atoms": [{"verification": [{"type": "test-passed", "target": t} for t in wrote]}]}]
+    inbox_run.folder, inbox_run.out = "x", {**inbox_run.out, "test_runner": "python"}
+    inbox_run._out_dir = lambda *a: str(tmp_path)
+    monkeypatch.setattr(j2ft, "sandbox_rerun", lambda folder, runner, target, *a, **k: ran.append(target) or {"pass": True, "evidence": "ok"})
+    chk = {"type": "test-passed", "target": "tests/test_guess.py"}
+    assert inbox_run._run_item_check(item, chk, "", {})["pass"] is True
+    assert ran == [want] and chk["target"] == "tests/test_guess.py"
