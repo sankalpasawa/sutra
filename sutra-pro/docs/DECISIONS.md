@@ -6178,7 +6178,7 @@ Why: the project's promise is that its limit is about time spent working; counti
 
 - Date: 2026-12-22
 - Source: the owner in chat on 22 December, on the review of run j2-20261222-112154-8aee: "I want to implement everything that you have recommended", and "do it step by step ... keep things in sutra simple".
-- What: Each finding and each rubric result of Audit carries `missing`: a part of what the item asks for that Audit saw is absent or does not work, or null. Code turns a pass (with a warning or without) that names one into NEEDS_REVISION and adds it to the note. audit.md now says what PASS_WITH_WARNING is for: a remark beyond what the item asks. What only the planned real run or the Requester can still show is not missing.
+- What: Each finding and each rubric result of Audit carries `missing`: a list of the parts the item asks for that Audit saw are absent or do not work. Code turns a pass (with a warning or without) that names one into NEEDS_REVISION and adds it to the note. audit.md now says what PASS_WITH_WARNING is for: a remark beyond what the item asks. What only the planned real run or the Requester can still show is not missing.
 - Why: The reviewer was never told what a warning means. In that run it wrote "no 'ignored' status is ever stored" and "the Ignored filter is always empty", and passed both items with a warning, so the build was called done. A last review as the Requester was also asked for: rubric item U-1 (D754) is that review already, and it passed the same way, so it needed this rule and no code of its own.
 - Not checked: a live run; it may cost one more repair round where a run used to end early.
 - Tests: tests/engine/test_improvements_d816.py.

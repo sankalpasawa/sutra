@@ -17,7 +17,7 @@ def test_d816_the_shared_meanings_are_asked_for_with_the_quality_points():
 
 # ---- D817: a pass that names something missing is no pass
 def finding(n, verdict, missing=None, **kw):
-    return {"id": f"F-{n}", "item": n, "criterion": "c", "verdict": verdict, "evidence": "read it", "missing": missing, **kw}
+    return {"id": f"F-{n}", "item": n, "criterion": "c", "verdict": verdict, "evidence": "read it", "missing": [missing] if missing else [], **kw}
 
 
 @pytest.mark.parametrize("verdict,missing,want", [
@@ -28,10 +28,14 @@ def finding(n, verdict, missing=None, **kw):
 def test_d817_a_pass_with_a_missing_part_goes_back(inbox_run, verdict, missing, want):  # noqa: F811
     crit = inbox_run.goal["done_when"][:1]
     row = inbox_run._audit_findings([finding(1, verdict, missing)], crit)[0][0]
-    rub = inbox_run._audit_rubric([{"id": "U-1", "verdict": verdict, "evidence": "read it", "missing": missing}], (("U-1", "in use"),))[0]
+    rub = inbox_run._audit_rubric([{"id": "U-1", "verdict": verdict, "evidence": "read it", "missing": [missing] if missing else []}], (("U-1", "in use"),))[0]
     for x in (row, rub):
         assert x["verdict"] == want and x["pass"] is (want.startswith("PASS"))
         assert (f"Missing: {missing}" in x["note"]) is (want == "NEEDS_REVISION")
+
+
+def test_d817_only_a_list_names_what_is_missing(inbox_run):  # noqa: F811
+    assert inbox_run._held_to({"missing": "none"}, "PASS", "n") == ("PASS", "n") == inbox_run._held_to({}, "PASS", "n")
 
 
 # ---- D819: a part that joins many others is harder than one of them

@@ -12174,8 +12174,7 @@ class J2Run:
                                "holds": [{"id": i, "missing": f"waits for {', '.join(d)} to finish"}
                                          for i, d in waits.items() if d]})
         # P278 (D821): asked again only for work it has not scheduled before; what it scheduled only waits for its dependencies, which code reads
-        ask = lambda fmt, task: self.call("coordination", fmt, task, mock) if set(ids) - self.__dict__.get("scheduled", set()) else json.loads(mock())      # noqa: E731
-        sched = ask('{"say": str, "rule": str (your scheduling rule), "order": [workflow id], '
+        sched = json.loads(mock()) if set(ids) <= self.__dict__.get("scheduled", set()) else self.call("coordination", '{"say": str, "rule": str (your scheduling rule), "order": [workflow id], '
                           '"ready_now": [workflow id] (every workflow that can start now: its waits_for is empty and '
                           'what it writes doesn\'t collide with another ready workflow; several may be ready at once), '
                           '"holds": [{"id": str, "missing": str}]}',
@@ -12188,7 +12187,7 @@ class J2Run:
                            if any(r.get("dead_dependencies") for r in rows) else "") +      # P124 (D601)
                           f"writes: what it writes): {json.dumps(rows, ensure_ascii=False)}\nDONE OR FAILED: "
                           f"{json.dumps([[w['id'], w['status']] for w in self.workflows if w not in todo])}\n"
-                          + (WAVE_TASK.format(n=j2_waves.cap()) if j2_waves.cap() > 1 else WAVE_TASK_SERIAL))      # P150 (D626)
+                          + (WAVE_TASK.format(n=j2_waves.cap()) if j2_waves.cap() > 1 else WAVE_TASK_SERIAL), mock)      # P150 (D626)
         sorder = [i for i in sched.get("order") or [] if i in ids]
         order = sorder + [i for i in ids if i not in sorder]
         notes = [f"Not in Coordination's order, so added at the end: {', '.join(i for i in ids if i not in sorder)}."] \
@@ -14520,7 +14519,7 @@ class J2Run:
     @staticmethod
     def _held_to(x, verdict, note):
         """P278 (D817): a pass whose own "missing" names a part that is not there is no pass: (verdict, note)."""
-        gone = str(x.get("missing") or "").strip()
+        gone = "; ".join(map(str, x["missing"])) if isinstance(x.get("missing"), list) else ""
         return ("NEEDS_REVISION", f"{note} Missing: {gone}") if gone and verdict in ("PASS", "PASS_WITH_WARNING") else (verdict, note)
 
     def _audit_findings(self, findings, crit):
@@ -14906,8 +14905,8 @@ class J2Run:
                       '"findings": [{"id": "F-1", "item": int|null (done-when item number; null for an extra issue), '
                       '"criterion": str, "verdict": "PASS"|"PASS_WITH_WARNING"|"NEEDS_REVISION"|"BLOCKED_BY_EVIDENCE"|'
                       '"POLICY_CONCERN", "severity": "low"|"medium"|"high"|"critical", "confidence": "low"|"medium"|"high", '
-                      '"evidence": str (one line: what you read or ran that shows it), "missing": str|null (a part of what the item asks for '
-                      'that you saw is absent or does not work, however small; null when all of it is there. What only the planned real '
+                      '"evidence": str (one line: what you read or ran that shows it), "missing": [str] (each part of what the item asks for '
+                      'that you saw is absent or does not work, however small; [] when all of it is there. What only the planned real '
                       'run or the Requester can still show is not missing), "needs_requester_fact": str|null (the fact only the '
                       'Requester knows that this item needs, e.g. "the business phone number"; also when the item rests on a '
                       'builder\'s "Assumption:" line that the brief and the Requester\'s answers do not settle: say the guess '
@@ -14916,7 +14915,7 @@ class J2Run:
                       'finding per done-when item, plus one per extra issue; a PASS needs evidence), "rubric": [{"id": '
                       f'"{rubric[0][0]}".."{rubric[-1][0]}", "verdict": "PASS"|"PASS_WITH_WARNING"|'
                       '"NEEDS_REVISION", "evidence": str (one line: what you read or ran that shows it; for the item about invented facts, quote '
-                      'each claim not in the brief that isn\'t labelled "Assumption:"), "missing": str|null (as in findings)}] (exactly one per rubric item), ' + next_field(("identity",), "Identity: you file every finding to Identity")
+                      'each claim not in the brief that isn\'t labelled "Assumption:"), "missing": [str] (as in findings)}] (exactly one per rubric item), ' + next_field(("identity",), "Identity: you file every finding to Identity")
                       + (', "assumption_differences": [{"fact": str (a fact of PLAN ASSUMPTIONS, copied exactly), "built": str '
                          '(one line: what the text does instead)}] (one per plan assumption the text does not follow; [] when '
                          'it follows them all or does not show)' if assumed else "") + "}",      # P61 (D479)
