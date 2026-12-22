@@ -3740,5 +3740,10 @@
   "id": "D807",
   "label": "Checks written after the plan name files from inside the folder (D807)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D808",
+  "label": "On Windows a declared Claude sign-in opens that one file (D808)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

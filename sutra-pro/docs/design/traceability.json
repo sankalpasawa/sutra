@@ -1,14 +1,14 @@
 {
  "schema": "traceability/1",
  "counts": {
-  "decisions": 748,
+  "decisions": 749,
   "packages": 78,
   "endpoints": 42,
   "chips": 13,
   "steps": 7,
   "owner_rules": 7
  },
- "max_decision": 807,
+ "max_decision": 808,
  "owner_rules": [
   {
    "rule": "This is a new app, no relation to the old sutra-ui. Its design is the J2 prototype's design.",
@@ -937,7 +937,8 @@
     "D798",
     "D799",
     "D806",
-    "D807"
+    "D807",
+    "D808"
    ],
    "modules": [
     "docs/DECISIONS.md",
@@ -10547,6 +10548,17 @@
    "id": "D807",
    "title": "The checks written after the plan name their files from inside the output folder (P278)",
    "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D808",
+   "title": "On Windows a real run that declared the Claude sign-in can read that one file (P278)",
+   "packages": [
+    "E0",
     "GAP-E1B"
    ],
    "status": "implemented",

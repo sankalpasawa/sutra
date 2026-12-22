@@ -33,7 +33,7 @@ Size: 17291160 bytes in 890 files.
 
 | file | sha256 |
 |---|---|
-| `srt.mjs` | 3a8cfc398eddf07acace024c065f5497ec11b37103b3b7d66efd2431bdbba32a |
+| `srt.mjs` | 8ca6fcd447d77d2832bf4a879de4e1a29f001cdebbe5e219a82b33dc0d413a7a |
 | `NOTICE` | b814b9ae18513e498260d6831d4387c27ce78f5c378f61f64f74c10a6a0f5691 |
 
 ## Dropped (a path component starts with `.`: not a runtime file, and setuptools globs skip it)

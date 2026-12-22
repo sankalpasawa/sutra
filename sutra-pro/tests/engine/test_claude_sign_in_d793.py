@@ -38,7 +38,7 @@ def test_a_declared_claude_sign_in_opens_its_program_and_credential_and_nothing_
     assert str(conf) not in got["reads"] and not any("history" in r for r in got["reads"]), "other sessions stay locked"
     assert (str(__import__("os").path.expanduser("~/Library/Keychains")) in got["reads"]) == (sys.platform == "darwin")
     assert got["hosts"] == ["api.anthropic.com"]
-    assert llm.sign_in_access([]) == {"reads": [], "hosts": [], "path": []}
+    assert llm.sign_in_access([]) == {"reads": [], "hosts": [], "path": [], "env": {}, "locked": ""}
 
 
 def test_only_a_known_sign_in_is_accepted(j2ft, tmp_path):

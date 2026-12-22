@@ -6077,3 +6077,16 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Not checked: no live run yet.
 - Tests: tests/engine/test_done_needs_a_build_d806.py.
 - Diagram label: Checks written after the plan name files from inside the folder (D807)
+
+## D808 — On Windows a real run that declared the Claude sign-in can read that one file (P278)
+
+- Date: 2026-12-22
+- Source: the owner's Pulse Mini run j2-20261222-112154-8aee on the beta, where every dry run on the real data was refused before the program started, and the owner's choice in chat on 22 December: "Allow that one file".
+- What: `llm.sign_in_access` names the credential srt keeps locked on Windows (`locked`) and where it is (`env`: `CLAUDE_CONFIG_DIR`), and looks the program up on PATH when the app holds only its name. `real_run` then asks for the launch with `sandbox_cmd(sign_in=<file>)`; the launcher `srt.mjs` reads `--sutra-read-sign-in <file>` and passes that one path to srt's own option for the embedding program, `dangerouslyAllowReadOfProfileExclusions`. A run that did not declare the sign-in, a test rerun, a builder's command and a package install never ask. macOS and Linux are unchanged.
+- Why: D793 was not tried on Windows, and three things stopped it there. srt's grant on the profile leaves `.claude` out and refuses a launch that names a file in it. The app keeps the bare name `claude` on Windows, so its folder was neither on PATH nor readable. The sandbox is a user of its own, whose home holds no sign-in. srt's option admits only that exact file, for reading; never a write, nor a folder above it.
+- Checked by hand on Windows 11 with the bundled srt and the beta's own Python: `claude -p` answered inside the sandbox through `real_run`; the credential could be read and not written; `.claude` could not be listed and its `history.jsonl` not read; after the run the sandbox group was denied the file again; the same program without the declaration found neither `claude` nor the file.
+- Limit: the sign-in cannot be renewed inside the sandbox (the file is read only and the renewal's host is not open), so a run that starts with an expired sign-in fails until Claude Code has been used outside once.
+- Not checked: a whole J2 run with this change; a Claude program installed through npm (`claude.cmd`, which also needs `node`).
+- Risk: as D793: a program the owner approved can read the sign-in while it runs.
+- Tests: tests/engine/test_windows_sign_in_d808.py; tests/engine/test_claude_sign_in_d793.py.
+- Diagram label: On Windows a declared Claude sign-in opens that one file (D808)

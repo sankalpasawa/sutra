@@ -1274,6 +1274,8 @@ def real_run(out_dir, rr, timeout, capture=None, guard=None, progress=None):    
     argv0 = rr["command"][:1] + [os.path.join(out_dir, x) if x in built else x for x in rr["command"][1:]]
     argv0 = run_command(argv0, py) if py else argv0      # P163 (D642): what runs, not what the receipt says
     si = llm.sign_in_access(rr.get("sign_ins") or [])      # P276 (D793): the owner's own sign-in, read only, when the plan declared it
+    if cmd and si["locked"]:      # P278 (D808): Windows' sandbox opens that one file only when it is asked for by name
+        cmd = llm.sandbox_cmd(sign_in=si["locked"])
     fd, conf = tempfile.mkstemp(prefix=".realrun-", suffix=".json", dir=os.path.dirname(out_dir))
     tmp = tempfile.mkdtemp(prefix=".realrun-tmp-", dir=os.path.dirname(out_dir)) if cmd else None      # P192 (D676): its own temp folder
     t0, sidecars = time.time(), []      # P96 (D571): the files a Windows launch makes beside the settings file
@@ -1287,7 +1289,7 @@ def real_run(out_dir, rr, timeout, capture=None, guard=None, progress=None):    
                                       + ([tmp] if tmp else []),      # P192 (D676): its own temp folder
                                       "allowWrite": [folder] + ([os.path.dirname(guard["log"])] if guard else []) + ([tmp] if tmp else []),
                                       "denyWrite": list(SANDBOX_DENY_WRITE)}}, f)
-        extra = {**(rr.get("settings") or {}), **(rr.get("secret_files") or {})}      # P41 (D446): only what the plan states
+        extra = {**(rr.get("settings") or {}), **(rr.get("secret_files") or {}), **si["env"]}      # P41 (D446): only what the plan states; P278 (D808): where the sign-in is
         if si["path"]:      # P276 (D793): the sign-in's program is found by its name
             extra = {**extra, "PATH": os.pathsep.join(si["path"] + [os.environ.get("PATH", "")])}
         if tmp:      # P192 (D676): never the folder it runs in; to the program, never to srt (its own socket goes in TMPDIR)
