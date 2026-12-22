@@ -9400,11 +9400,23 @@ class J2Run:
         """P209 (D702): planning's own notes (j2_realization's log: each call, each round) as a plain line in the chat, so a planning of many
         minutes is never silent. Notes the owner has no use for (inputs wired, faults sent back) stay out."""
         m = str(m).strip()
-        what = ("a draft of the plan is written" if m.startswith("adaptation:") else "the plan was checked, part by part" if m.startswith("judge:")
+        what = (None if m.endswith("(reply was not JSON)")      # D796: _keep_reply says it
+                else "a draft of the plan is written" if m.startswith("adaptation:") else "the plan was checked, part by part" if m.startswith("judge:")
                 else "some parts scored low and are being rewritten" if m.startswith("round ") else None)
         if what:
             mins = round((time.time() - getattr(self, "plan_t0", time.time())) / 60)
             self.post("system", f"Planning: {what} ({mins} minute(s) so far).")
+
+    def _keep_reply(self, who, raw, why):
+        """D796: a planning reply that is not readable JSON is kept in the run's folder (planner_reply_<n>.txt) and named in the chat:
+        run j2-20261222-081715-eeb0 lost two, and nobody could say what was wrong with them."""
+        n = 1 + len([f for f in os.listdir(self.dir) if re.fullmatch(r"planner_reply_\d+\.txt", f)])
+        name = f"planner_reply_{n}.txt"
+        self.wrote.add(name)
+        with open(os.path.join(self.dir, name), "w", encoding="utf-8") as f:
+            f.write(raw or "")
+        self.post("system", f"{'The planner' if who == 'adaptation' else 'The plan judge'} sent a reply that could not be read: "
+                            f"{llm.clip(why, 300)}. It is kept in {name}.", warning=True)
 
     def _realization_plan(self, h):
         """Adaptation's first plan through the realization axis (j2_realization): factors, stages, workflows with a
@@ -9417,9 +9429,16 @@ class J2Run:
             self.post("system", "Realization is on: Adaptation plans by stage and certainty, and a separate judge scores "
                                 "every workflow before anything is built.")
             self.plan_t0 = time.time()      # P209 (D702): planning says how it goes, in plain words
-            r = j2_realization.plan_goal({**self.goal, "requester_brief": self.request}, web=llm.tools_on(), log=self._plan_progress, extra=self._real_note(),      # P183 (D667)
-                                         documents=self.run_documents or None,      # P56 (D472)
-                                         mocks=j2_realization.file_mocks({**self.goal, "requester_brief": self.request}, self.run_documents or None))      # D795: offline only
+            try:
+                r = j2_realization.plan_goal({**self.goal, "requester_brief": self.request}, web=llm.tools_on(), log=self._plan_progress, extra=self._real_note(),      # P183 (D667)
+                                             documents=self.run_documents or None, keep=self._keep_reply,      # P56 (D472); D796
+                                             mocks=j2_realization.file_mocks({**self.goal, "requester_brief": self.request}, self.run_documents or None))      # D795: offline only
+            except j2_realization.NoPlan as e:      # D796: never build on an empty plan
+                self.calls += e.calls
+                self._event("adaptation", "no_plan", str(e))
+                self.outcome = f"Stopped: the planner gave no plan to build from ({e}). Nothing was built."
+                self.turn = None
+                return None
             self.real = r
             self.calls += r["calls"]
             self.save("realization.json", r)

@@ -1,14 +1,14 @@
 {
  "schema": "traceability/1",
  "counts": {
-  "decisions": 742,
+  "decisions": 743,
   "packages": 78,
   "endpoints": 42,
   "chips": 13,
   "steps": 7,
   "owner_rules": 7
  },
- "max_decision": 795,
+ "max_decision": 796,
  "owner_rules": [
   {
    "rule": "This is a new app, no relation to the old sutra-ui. Its design is the J2 prototype's design.",
@@ -931,7 +931,8 @@
     "D792",
     "D793",
     "D794",
-    "D795"
+    "D795",
+    "D796"
    ],
    "modules": [
     "docs/DECISIONS.md",
@@ -7374,7 +7375,6 @@
    "title": "The central library: templates and program artifacts are shared through one git repository, pulled into a read-only Shared layer and shared by pull request (E43 to E45)",
    "packages": [
     "CT-1",
-    "E1",
     "E2",
     "E4",
     "UI-0",
@@ -10478,6 +10478,18 @@
     "UI-2",
     "UI-3",
     "UI-7"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D796",
+   "title": "An unreadable plan is kept, repaired or asked for again, and never built on (P278)",
+   "packages": [
+    "E1",
+    "GAP-E1B",
+    "L1"
    ],
    "status": "implemented",
    "superseded_by": [],

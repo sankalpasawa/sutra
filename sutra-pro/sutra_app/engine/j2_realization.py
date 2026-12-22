@@ -1011,11 +1011,48 @@ def judge_task(goal, plan, spec, revised, change=None):
             f"Reply format:\n{JUDGE_FMT}")
 
 
-class Session:
-    """One planning run: counts calls and time, and keeps every call for the trace."""
+PLAN_TRIES = 3      # D796: how often a plan that is not readable JSON is asked for
 
-    def __init__(self, log=print):
-        self.calls, self.seconds, self.log, self.trail = 0, 0.0, log, []
+
+class NoPlan(Exception):
+    """D796: the planner gave no plan to build from, so the run stops instead of going on with an empty one. calls: the calls made."""
+
+    def __init__(self, why, calls=0):
+        super().__init__(why)
+        self.calls = calls
+
+
+def unreadable(raw):
+    """D796: why a reply is not readable JSON, in one line that names the place."""
+    try:
+        llm.extract_json(raw)
+    except json.JSONDecodeError as e:
+        return f"{e.msg} at line {e.lineno}, column {e.colno}, near: {e.doc[max(0, e.pos - 80):e.pos + 80]!r}"
+    except ValueError as e:
+        return str(e)
+    return ""
+
+
+class Session:
+    """One planning run: counts calls and time, and keeps every call for the trace. keep (D796): called with (who, raw, why) for
+    every reply that is not readable JSON, so it can be looked at afterwards."""
+
+    def __init__(self, log=print, keep=None):
+        self.calls, self.seconds, self.log, self.trail, self.keep = 0, 0.0, log, [], keep
+
+    def ask_plan(self, system, user, mock):
+        """D796: Adaptation's plan as a dict, or None when none of PLAN_TRIES replies could be read. An unreadable reply is sent
+        back with the error and its place, never as if the plan itself were at fault."""
+        again = ""
+        for _ in range(PLAN_TRIES):
+            reply = self.ask("adaptation", system, user + again, mock)
+            if isinstance(reply, dict):
+                return reply
+            raw = self.trail[-1]["raw"]
+            again = (f"\n\nYOUR LAST REPLY COULD NOT BE READ AS JSON: {unreadable(raw) or 'it was not one JSON object'}\n"
+                     "Send the same plan again as one valid JSON object and nothing else. Inside a string write a quote as \\\", a "
+                     "backslash as \\\\ and a line break as \\n.\nYOUR LAST REPLY:\n" + raw)
+        return None
 
     def ask(self, who, system, user, mock):
         t0 = time.time()
@@ -1031,17 +1068,21 @@ class Session:
             reply = None
         self.trail.append({"who": who, "seconds": round(dt, 1), "meta": dict(llm.LAST_META),
                            "user": user, "raw": raw, "parsed": reply is not None})
+        if reply is None and self.keep:
+            self.keep(who, raw, unreadable(raw))      # D796
         self.log(f"  {who}: {dt:.0f}s" + ("" if reply is not None else " (reply was not JSON)"))
         return reply
 
     def plan(self, goal, task, mock, types=None, documents=None, picked=False, templates=False):      # picked: P147 (D616); templates: P152 (D628)
         """A plan, sent back once with its faults named. Returns (plan, faults still open)."""
-        p = self.ask("adaptation", planner_system(), task, mock) or {}
+        p = self.ask_plan(planner_system(), task, mock)
+        if p is None:      # D796
+            return {}, [f"no reply of {PLAN_TRIES} was readable JSON"]
         faults = plan_faults(p, goal, types=types, documents=documents, picked=picked, templates=templates)
         if faults:
             self.log(f"  plan faults: {len(faults)}; sent back once")
-            p2 = self.ask("adaptation", planner_system(), task + "\n\nTHE PLAN CHECK FAILED:\n- " + "\n- ".join(faults)
-                          + "\nFix exactly these and send the whole plan again.", mock) or {}
+            p2 = self.ask_plan(planner_system(), task + "\n\nTHE PLAN CHECK FAILED:\n- " + "\n- ".join(faults)
+                               + "\nFix exactly these and send the whole plan again.", mock) or {}
             f2 = plan_faults(p2, goal, types=types, documents=documents, picked=picked, templates=templates)
             if len(f2) <= len(faults) and p2.get("workflows"):
                 p, faults = p2, f2
@@ -1105,18 +1146,21 @@ class Session:
 
 
 def plan_goal(goal, web=True, out_dir=None, log=print, mocks=None, extra="", types=None, trail=False,      # P46 (D452): trail
-              documents=None, picked=False):      # P56 (D472): the documents the brief asks for, each written by one workflow; picked: P147 (D616), the Requester chose the type on the start page
+              documents=None, picked=False, keep=None):      # keep: D796; P56 (D472): the documents the brief asks for, each written by one workflow; picked: P147 (D616), the Requester chose the type on the start page
     """The planning half of realization for one charter. mocks: {"checklist", "plan", "revise", "judge"} callables for
     offline runs (plan and revise take the round; judge takes the round, the plan and the question spec), used only
     when llm.MOCK. extra: rules of the system the plan runs in (J2 passes its own), added to Adaptation's task.
     types : the plan also chooses the deliverables from this type list, checked by code and judged (T1);
-    goal is then the brief ({"statement", "brief": True}), with no done-when items and so no item questions."""
+    goal is then the brief ({"statement", "brief": True}), with no done-when items and so no item questions.
+    keep: see Session. Raises NoPlan when the first plan names no workflow (D796)."""
     mocks = mocks or default_mocks(goal, documents)      # documents: P56 (D472)
-    s = Session(log)
+    s = Session(log, keep)
     checklist = [] if goal.get("brief") else s.checklist(goal, lambda: mocks["checklist"]())
     writes = bool(documents)
     plan, faults = s.plan(goal, plan_task(goal, web, extra, types, writes), lambda: mocks["plan"](0), types, documents, picked,
                           templates=True)      # P152 (D628): the first plan's templates are linted
+    if not [w for w in lst(plan.get("workflows")) if isinstance(w, dict)]:      # D796: judging and building an empty plan costs money and builds nothing asked for
+        raise NoPlan("; ".join(faults[:3]) or "the plan names no workflow", s.calls)
     rounds = [{"round": 0, "plan": plan, "plan_faults": faults, "changes": []}]
     scores, jf = s.judge(goal, plan, checklist, lambda spec: mocks["judge"](0, plan, spec), types=types, templates=True)      # P152 (D628)
     if wired := wire_inputs(plan, scores):      # P171 (D651): code wires what the judge named, then it looks again at those
