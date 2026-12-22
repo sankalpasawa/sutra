@@ -61,6 +61,8 @@ export interface TemplateUse {
   tooFewFacts: { facts: number; least: number } | null
   outputs: { name: string; exists: boolean }[]
   checks: ChecksWord
+  /** The run that made the version it used: listed, never counted as a use (as the Library's card counts). */
+  madeHere: boolean
 }
 
 export interface TemplateDetail {
@@ -179,6 +181,7 @@ export function mapTemplateDetail(raw: unknown): TemplateDetail {
             return str(o.name) ? [{ name: str(o.name), exists: o.exists === true }] : []
           }),
           checks: CHECKS.includes(u.checks as ChecksWord) ? (u.checks as ChecksWord) : 'not recorded',
+          madeHere: u.made_here === true,
         },
       ]
     }),

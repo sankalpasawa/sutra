@@ -92,6 +92,17 @@ describe('the page says what the template is', () => {
     expect(within(table('How it’s used')).getByTitle('This computer no longer lists the run')).toHaveTextContent('j2-20261201-100000-1')
   })
 
+  it('the run that made it is listed as that, and is not a use: the page says "not used yet" as the card does', async () => {
+    const use = (wireTemplateDetail().uses as Record<string, unknown>[])[0]
+    await mountLibrary(open(), {
+      [AT(3)]: wireTemplateDetail({ uses: [{ ...use, action: 'created', made_here: true }], summary: { fields: 3, rules: 2, uses: 0, runs: 0, last_used: null } }),
+    })
+    await screen.findByRole('heading', { level: 2, name: NAME })
+    expect(screen.getByText('3 fields · 2 rules · not used yet')).toBeInTheDocument()
+    expect(rows('How it’s used')[0][2]).toBe('Made newv3 · the run that made it')
+    expect(screen.getByText('Not used by any run yet: the row above is the run that made it.')).toBeInTheDocument()
+  })
+
   it('a template no run used says so, and its summary says "not used yet"', async () => {
     await mountLibrary(open(), { [AT(3)]: wireTemplateDetail({ uses: [], uses_total: 0, summary: { fields: 3, rules: 2, uses: 0, runs: 0, last_used: null } }) })
     await screen.findByRole('heading', { level: 2, name: NAME })

@@ -44,7 +44,7 @@ function UseRow({ u }: { u: TemplateUse }): ReactElement {
       </td>
       <td>
         <ActionChip action={u.action} />
-        <div className="tpl-sub">{`v${u.version}`}</div>
+        <div className="tpl-sub">{`v${u.version}${u.madeHere ? ' · the run that made it' : ''}`}</div>
       </td>
       <td className="tpl-reason">
         {u.reason ?? 'No reason recorded.'}
@@ -304,6 +304,7 @@ export function TemplateDetail({ entry, family }: { entry: LibraryEntry; family:
                 </tbody>
               </table>
             </div>
+            {d.summary.uses === 0 && <p className="tpl-sub">Not used by any run yet: the row above is the run that made it.</p>}
             {d.usesTotal > d.uses.length && <p className="tpl-sub">{`The newest ${d.uses.length.toLocaleString()} of ${n(d.usesTotal, 'use')} are shown.`}</p>}
           </>
         )}

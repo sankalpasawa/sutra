@@ -66,7 +66,7 @@ def test_the_detail_lists_every_use_with_action_reason_outputs_and_checks(lib): 
     client, data, _ = lib
     _world(data)
     use = body(client.get(f"/api/vault/template?entry={NAME}@3"))["uses"][0]
-    assert use == {"run": RUN, "team": "web", "date": "2026-12-01T10:05:00", "workflow": "W-6", "workflow_name": "Read the test mail", "action": "reused",
+    assert use == {"run": RUN, "team": "web", "made_here": False, "date": "2026-12-01T10:05:00", "workflow": "W-6", "workflow_name": "Read the test mail", "action": "reused",
                    "reason": "no new fields or rules: the made-up extend adds nothing", "version": 3, "too_few_facts": {"facts": 2, "least": 3},
                    "outputs": [{"name": "digest.py", "exists": True}, {"name": "gone.md", "exists": False}], "checks": "passed"}
 
@@ -114,3 +114,14 @@ def test_a_version_that_only_changed_allowed_values_says_which_fields(lib):  # n
     (vdir / "spec.json").write_text(json.dumps(spec))
     got = body(client.get(f"/api/vault/template?entry={NAME}@2"))
     assert next(v for v in got["versions"] if v["version"] == 2)["changes"]["values_changed"] == ["Row.kind"]
+
+
+def test_the_run_that_made_a_version_is_listed_but_not_counted_as_a_use_as_on_the_card(lib):  # noqa: F811
+    client, data, _ = lib
+    maker = "j2-20261211-090000-made"
+    _version(data, 1, used_by=[{"run": maker, "workflow": "W-6", "atom": "W-6.a1", "action": "created"}])
+    got = body(client.get(f"/api/vault/template?entry={NAME}"))
+    assert [(u["run"], u["made_here"], u["action"]) for u in got["uses"]] == [(maker, True, "created")]
+    assert (got["summary"]["uses"], got["summary"]["runs"], got["summary"]["last_used"]) == (0, 0, None)
+    card = body(client.get("/api/vault/library?kind=template&origin=agent"))["items"][0]
+    assert (card["used_runs"], card["last_used"]) == (0, None), "the card and the page say the same"

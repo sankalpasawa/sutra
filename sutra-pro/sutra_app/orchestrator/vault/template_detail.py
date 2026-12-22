@@ -196,7 +196,8 @@ def _use_rows(name: str, family: list[Note], runs: _Runs) -> list[dict]:
                 or next((d for d in reversed(decisions) if d.get("workflow") == wid and str(d.get("template") or "").lower() == name.lower()), None)
             w = next((x for x in workflows if x.get("id") == wid), None)
             team = runs.by_id.get(rid, (None, None))[0]
-            rows.append({"run": rid, "team": team, "date": _clip((dec or {}).get("t"), 40) or LIB.run_date(rid), "workflow": wid,
+            maker = str((note.made_by or {}).get("run") or "")
+            rows.append({"run": rid, "team": team, "made_here": bool(maker) and rid == maker, "date": _clip((dec or {}).get("t"), 40) or LIB.run_date(rid), "workflow": wid,
                          "workflow_name": _clip((w or {}).get("name"), 200), "action": _ACTION.get(str((dec or use).get("action") or ""), "not recorded"),
                          "reason": _clip((dec or {}).get("reason"), 2000), "version": note.version,
                          "too_few_facts": (dec or {}).get("too_few_facts") if isinstance((dec or {}).get("too_few_facts"), dict) else None,
@@ -241,7 +242,9 @@ def template_detail(corpus: Corpus, entry: str, family: str | None = None) -> di
         prev = vs
     runs = _Runs(corpus)
     uses = _use_rows(note.title, group, runs)
-    days = [u["date"][:10] for u in uses if u["date"]]
+    # "used" means what the Library's card counts (reuse_runs): a run other than the one that made the version it used
+    other = [u for u in uses if not u["made_here"]]
+    days = [u["date"][:10] for u in other if u["date"]]
     maker = note.made_by
     return {"schema": SCHEMA, "name": note.title, "path": note.id, "family": key, "artifact": note.artifact, "type_label": note.type_label,
             "section": note.section, "kind": note.template_kind, "origin": note.origin, "version": note.version, "latest": group[-1].version,
@@ -249,7 +252,7 @@ def template_detail(corpus: Corpus, entry: str, family: str | None = None) -> di
             "built_on": ({"id": note.extends, "name": gname, "entry": generic_note.title if generic_note else None} if note.extends else None),
             "maker": ({"run": maker.get("run"), "workflow": maker.get("workflow"), "date": maker.get("date") or _clip(meta.get("created"), 40),
                        "team": runs.by_id.get(maker.get("run") or "", (None, None))[0]} if maker else None),
-            "summary": {"fields": sum(1 for f in fields if f["depth"] == 0), "rules": len(rules), "uses": len(uses),
-                        "runs": len({u["run"] for u in uses}), "last_used": max(days) if days else None},
+            "summary": {"fields": sum(1 for f in fields if f["depth"] == 0), "rules": len(rules), "uses": len(other),
+                        "runs": len({u["run"] for u in other}), "last_used": max(days) if days else None},
             "fields": fields, "rules": rules, "versions": versions[::-1], "uses": uses[:USES_MAX], "uses_total": len(uses),
             "same_name": sorted(k for k in families if k != key)}

@@ -677,3 +677,8 @@ a.card {
 .tpl-run {
   white-space: nowrap;
 }
+/* an output file's path may be long: it wraps, so the Checks column stays in view */
+.tpl-files li {
+  overflow-wrap: anywhere;
+  min-width: 140px;
+}
