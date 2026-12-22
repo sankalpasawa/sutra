@@ -6097,3 +6097,10 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Not done: a program that records nothing about what it left out gives Audit nothing to read; asking programs to keep that record is left until a run shows the need.
 - Tests: tests/engine/test_reader_miss_d803.py; tests/engine/test_engine_vendor.py (P286).
 - Diagram: band DEPARTMENT RUNTIME; label "Audit reads the result as its reader (D803)".
+## D804 — A program's plan and builder keep meaning for the model and mechanics for code (P287, R-140)
+- Date: 2026-12-22
+- Sources: beta run j2-20261221-154414-f991 (pulse-slack-30). The plan judged each thread with a model call, then let code rules decide what reached the CEO: "addressed to others" meant left out, a money matter meant Act now. A customer locked out of their account was dropped by such a rule.
+- Problem: nothing told the planner or the builder which part of a choice made for a person needs reading for meaning, so fixed rules in code decided meanings.
+- Decided (P287): on a form with a test runner (a program), `JUDGMENT_PLAN_RULE` joins Adaptation's rules: when the program picks, drops, groups or orders things for a person, the workflow's goal names the part that needs reading for meaning and gives it to a model call in the program; code keeps the mechanics (fetching, dates, counts, limits, duplicates, shape); a fixed rule decides a meaning only when no model can be reached, and the goal says so. `SCRIPT_JUDGMENT_RULE` tells the builder the same, with code checking only the answer's shape and falling back, saying so. Guidance only: no code reads a word of a plan for it. Pairs with D803, which catches what such a rule still drops.
+- Tests: tests/engine/test_judgment_rules_d804.py; tests/engine/test_real_data_not_build.py (the builder's rule); tests/engine/test_engine_patches.py (P35, P41, P46 rule order); tests/engine/test_engine_vendor.py (P287).
+- Diagram: band DEPARTMENT RUNTIME; label "Meaning to the model, mechanics to code (D804)".
