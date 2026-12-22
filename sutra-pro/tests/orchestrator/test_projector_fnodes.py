@@ -270,7 +270,7 @@ def test_the_golden_run_replays_into_consistent_rows(tenv):
     row = tenv.row(task)
     assert row.status == "done" and row.outcome.startswith("Done: the Product is workable")      # D780: the mock team names the deliverable "product"
     stored = {r["id"]: r for r in tenv.sql("SELECT * FROM atoms")}
-    assert set(stored) == set(atoms) and len(stored) == 31
+    assert set(stored) == set(atoms) and len(stored) == 18      # D785 review F2: the recorded run's charter comes from its vague brief only (the owner's answer fills facts), 3 items, not 7
     for atom_id, last in atoms.items():
         body = last["atom"]
         assert stored[atom_id]["state"] == body["status"] and stored[atom_id]["attempt"] == body["attempt"]
@@ -292,7 +292,7 @@ def test_the_golden_run_replays_into_consistent_rows(tenv):
 def test_golden_usage_invariants(tenv):
     task = replay_golden(tenv)
     usage_lines = [e for e in golden_events() if e["t"] == "usage"]
-    assert tenv.one("SELECT count(*) FROM usage_ledger") == len(usage_lines) == 33      # P148 (D625); D780: the one path's run
+    assert tenv.one("SELECT count(*) FROM usage_ledger") == len(usage_lines) == 20      # P148 (D625); D780: the one path's run; D785 review F2: the recorded run's charter comes from its vague brief only (the owner's answer fills facts), 3 items, not 7
     assert tenv.one("SELECT count(*) FROM usage_ledger WHERE provider != 'stub' AND atom_id IS NULL") == 0
     assert tenv.one("SELECT count(*) FROM usage_ledger WHERE atom_id IS NULL") == 0                  # stub rows carry one too
     run = tenv.row(task).run_id
@@ -322,6 +322,6 @@ def test_replaying_the_golden_run_a_second_time_changes_nothing(tenv):
 def test_the_golden_events_all_parse_strictly():
     from sutra_app.orchestrator.models import parse_event
     events = golden_events()
-    assert len(events) == 160      # P148 (D625)
+    assert len(events) == 95      # P148 (D625); D785 review F2: the recorded run's charter comes from its vague brief only (the owner's answer fills facts), 3 items, not 7
     for line in GOLDEN.read_text().splitlines():
         parse_event(line, strict=True)
