@@ -18655,6 +18655,87 @@ GEN_SYSTEM = ("You are J2's template generator. You write closed JSON templates 
 )
 # END P288_EDITS
 
+# BEGIN P291_EDITS
+P291_EDITS = (      # D810: a real run and its dry run have no time limit unless the plan or J2_REAL_RUN_TIMEOUT sets one
+    Over('P291', 'j2.py', r'''def real_run_timeout(rr):
+    """P162 (D641): seconds a real run (and its dry run) may take: the plan's real_run.timeout when it is a positive number, else
+    J2_REAL_RUN_TIMEOUT, else 3600 (0 = no limit). Not the AI call's limit (builder_timeout): a first read of a month of
+    mail is a different job from one model call."""
+    t = rr.get("timeout") if isinstance(rr, dict) else None
+    if isinstance(t, (int, float)) and not isinstance(t, bool) and t > 0:
+        return float(t)
+    return float(os.environ.get("J2_REAL_RUN_TIMEOUT") or 3600)
+''', r'''def real_run_timeout(rr):
+    """P162 (D641): seconds a real run (and its dry run) may take: the plan's real_run.timeout when it is a positive number, else
+    J2_REAL_RUN_TIMEOUT when positive, else None: no limit (P291, D810: the owner, 22 Dec; a first read of a month of mail is not cut
+    at an hour, and the owner can stop a run). Not the AI call's limit (builder_timeout). None, never 0: subprocess reads 0 as
+    "stop at once"."""
+    t = rr.get("timeout") if isinstance(rr, dict) else None
+    if isinstance(t, (int, float)) and not isinstance(t, bool) and t > 0:
+        return float(t)
+    try:
+        env = float(os.environ.get("J2_REAL_RUN_TIMEOUT") or 0)
+    except ValueError:
+        env = 0
+    return env if env > 0 else None
+''', supersedes=('P162',)),
+    Over('P291', 'j2.py', r'''REAL_RUN_TIME_RULE = ("\nTIME: a real run may take up to an hour by default. When it needs longer (a first read of much data), give "
+                      "real_run a \"timeout\" in seconds, and have its builder read in parallel or in batches where the source "
+                      "allows, so the run ends well inside it."
+''', r'''REAL_RUN_TIME_RULE = ("\nTIME: a real run has no time limit by default (P291, D810); give real_run a \"timeout\" in seconds only when "
+                      "it must end by then. Have its builder read in parallel or in batches where the source allows, so the run "
+                      "is no slower than it must be."
+''', supersedes=('P211', 'P162',)),
+)
+# END P291_EDITS
+
+# BEGIN P292_EDITS
+P292_EDITS = (      # D811: a created file the real run's plan did not name goes to Audit, not an automatic fail
+    Over('P292', 'j2.py', r'''    return "; ".join(out)
+
+
+def program_problem(word, run_dir, runner=None):
+''',
+         r'''    return "; ".join(out)
+
+
+def expect_undeclared(expect, diff):
+    """P292 (D811): (diff without the created paths no glob of expect.created matches, those paths sorted). pulse-slack-32's real
+    run sent all three DMs and also created state/pending.json, its own send guard; P35 failed every item for it without anyone
+    reading it. A created file the plan did not name now goes to Audit, who judges it with the run's output; a changed or
+    deleted one the plan did not name is still a mismatch (P35): it touched what was there before."""
+    from fnmatch import fnmatchcase
+    globs = expect.get("created") or []
+    extra = sorted(p for p in diff.get("created") or [] if not any(fnmatchcase(p, g) for g in globs))
+    return {**diff, "created": [p for p in diff.get("created") or [] if p not in extra]}, extra
+
+
+def program_problem(word, run_dir, runner=None):
+'''),
+    Over('P292', 'j2.py', r'''                mm = expect_mismatch(rr["expect"], j2_runout.as_planned(rr["expect"], diff)) if rr.get("expect") else ""      # a real run registered before P35 has none
+                judged = ({t: (False, "not what it said it would do: " + mm) for t in mine} if mm
+                          else self._judge_real_run(w, res, diff, mine, extra) if mine else {})
+''',
+         r'''                planned, undeclared = expect_undeclared(rr["expect"], j2_runout.as_planned(rr["expect"], diff)) if rr.get("expect") else ({}, [])      # P292 (D811)
+                mm = expect_mismatch(rr["expect"], planned) if rr.get("expect") else ""      # a real run registered before P35 has none
+                judged = ({t: (False, "not what it said it would do: " + mm) for t in mine} if mm
+                          else self._judge_real_run(w, res, diff, mine, extra, **({"undeclared": undeclared} if undeclared else {})) if mine else {})
+'''),
+    Over('P292', 'j2.py', r'''    def _judge_real_run(self, w, res, diff, items, extra=None, dry=False):
+''',
+         r'''    def _judge_real_run(self, w, res, diff, items, extra=None, dry=False, undeclared=()):      # P292 (D811): undeclared, created files its plan did not name
+''', supersedes=('P275',)),
+    Over('P292', 'j2.py', r'''                      f"WHAT THE RUN DID TO THE FOLDER: {json.dumps({k: diff.get(k) or [] for k in ('created', 'changed', 'deleted')}, ensure_ascii=False)}\n"
+''',
+         r'''                      f"WHAT THE RUN DID TO THE FOLDER: {json.dumps({k: diff.get(k) or [] for k in ('created', 'changed', 'deleted')}, ensure_ascii=False)}\n"
+                      + (f"NOT IN ITS PLAN (by code): it also created {', '.join(undeclared)}, which its plan's expect does not name. "
+                         "Judge whether each is part of doing its job (its own state, log or record) or a fault (a stray or wrong "
+                         "file, something the brief rules out); a fault is NEEDS_REVISION for the items it touches.\n"
+                         if undeclared else "") +      # P292 (D811)
+'''),
+)
+# END P292_EDITS
+
 TEMPLATE_EDITS = (      # D628: Adaptation writes a template for every workflow; code lints it and the judge asks TP1 and TP2 (P152)
     Over("P152", "j2_realization.py", r'''from . import j2_types
 from . import llm
@@ -19380,7 +19461,7 @@ P196_EDITS = (      # D683: "opened this run" cannot run when the builders were 
 # END P196_EDITS
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS + P238_EDITS + P239_EDITS + P240_EDITS + P241_EDITS + P242_EDITS + P243_EDITS + P244_EDITS + P245_EDITS + P246_EDITS + P247_EDITS + P248_EDITS + P249_EDITS + P250_EDITS + P251_EDITS + P252_EDITS + P253_EDITS + P254_EDITS + P255_EDITS + P256_EDITS + P257_EDITS + P258_EDITS + P259_EDITS + P260_EDITS + P261_EDITS + P262_EDITS + P263_EDITS + P264_EDITS + P265_EDITS + P266_EDITS + P267_EDITS + P268_EDITS + P269_EDITS + P270_EDITS + P271_EDITS + P272_EDITS + P273_EDITS + P274_EDITS + P275_EDITS + P276_EDITS + P277_EDITS + P278_EDITS + P279_EDITS + P280_EDITS + P281_EDITS + P282_EDITS + P283_EDITS + P284_EDITS + P285_EDITS + P286_EDITS + P287_EDITS + P290_EDITS + P289_EDITS + P288_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS + P238_EDITS + P239_EDITS + P240_EDITS + P241_EDITS + P242_EDITS + P243_EDITS + P244_EDITS + P245_EDITS + P246_EDITS + P247_EDITS + P248_EDITS + P249_EDITS + P250_EDITS + P251_EDITS + P252_EDITS + P253_EDITS + P254_EDITS + P255_EDITS + P256_EDITS + P257_EDITS + P258_EDITS + P259_EDITS + P260_EDITS + P261_EDITS + P262_EDITS + P263_EDITS + P264_EDITS + P265_EDITS + P266_EDITS + P267_EDITS + P268_EDITS + P269_EDITS + P270_EDITS + P271_EDITS + P272_EDITS + P273_EDITS + P274_EDITS + P275_EDITS + P276_EDITS + P277_EDITS + P278_EDITS + P279_EDITS + P280_EDITS + P281_EDITS + P282_EDITS + P283_EDITS + P284_EDITS + P285_EDITS + P286_EDITS + P287_EDITS + P290_EDITS + P289_EDITS + P288_EDITS + P291_EDITS + P292_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
     "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",
@@ -19429,6 +19510,8 @@ PATCH_NOTES = {
     "P285": "(D802, R-138) Three faults from pulse-slack-30. (1) Identity declared done while code's latest audit failed on evidence older than a receipt; code sent the work back to a fix round. Now Audit re-checks once first. (2) A dispute naming several findings (\"F-4, F-18, F-19, F-20\") was refused; now each id or number in it counts, and the ruling applies to all. (3) A builder's \"not built\" outlived an Audit pass on the same version; now a pass on the same or a later version ends it.",
     "P286": "(D803, R-139) Audit judged a real run only against the checklist: pulse-slack-30's digest listed 1 of 65 threads and left out a locked-out customer, and Audit said nothing was missed. Now Audit also reads the result as its reader would, looking at what the run left out or ranked low; each miss quotes the output, code checks the quote is in what Audit was shown, and the item fails.",
     "P287": "(D804, R-140) pulse-slack-30's plan turned which threads reach the CEO into fixed code rules (a colleague tagged means leave it out), so a locked-out customer was dropped. For a program, Adaptation is now told to give the meaning part of picking, dropping or ordering things for a person to a model call in the program and keep mechanics in code, and the builder is told the same.",
+    "P292": "(D811, R-145) pulse-slack-32: the real run sent all three DMs and also created state/pending.json, its own send guard, and P35 failed every item without Audit. `expect_undeclared` takes the created files no glob of expect.created names out of the mismatch and gives them to Audit's real-run judgment (NOT IN ITS PLAN line); a changed or deleted file the plan did not name is still a mismatch.",
+    "P291": "(D810, R-144) the owner, 22 Dec: a real run and its dry run have no time limit by default; the plan's real_run.timeout or J2_REAL_RUN_TIMEOUT still sets one. `real_run_timeout` returns None, never 0 (subprocess reads 0 as stop at once), and the planner's TIME rule says so.",
     "P290": "(D808, R-141) pulse-slack-31: Audit marked \"the test suite passes\" BLOCKED_BY_EVIDENCE because its sandbox had no pytest and could not open the build's environment, while the item had its own test-passed check code could run; and after the owner declined the real-data run, the run said \"The real runs have run\". Now code runs the item's own check when Audit was blocked (not real-run or render checks, not items a real run decides) and passes it on code's evidence; the message says no real run ran and why.",
     "P289": "(D806, R-142) pulse-slack-31's Audit could not run the build's tests: its shell had the system Python 3.9 without pytest, and the build's own 3.11 environment sits in the app's data folder, which every tools call is denied. Audit's shell now gets that environment's paths to read (never write) and is told its Python.",
     "P288": "(D805; prompt-changing per D249 only for the template generator, which no golden asks: its routing rules gain one sentence) The library filled with near-duplicate versions (a Pulse Lite goal template had v1 to v11 in one day): an extend stored every changed sha as a new version. `hold_version` is asked before a new version of a stored template is written: a spec that adds no field, allowed value or rule to the latest version of this business's template reuses it (rule f, \"no new fields or rules\"), and a run that already made the settings' new_versions_per_run versions of a template reuses the newest of them (rule g). A version that is made names what it adds (`additions`, `said_added`).",

@@ -4049,29 +4049,34 @@ def p35_ran(run, monkeypatch, j2ft):
     return calls, runs
 
 
-def test_p46_an_expect_mismatch_fails_its_items_without_audit(p35, j2ft, monkeypatch):
-    """AC-14: expect says a.txt and b.txt; the script also writes report.txt. Its items are NEEDS_REVISION with the mismatch,
-    no Audit call is made and the row's audit carries it. Since P49 (D464) the row lists what the run created, and the one
-    file expect.created does not name is not the result: a.txt and b.txt are both named, so none is picked."""
+def test_p46_a_created_file_the_plan_did_not_name_goes_to_audit_who_decides(p35, j2ft, monkeypatch):
+    """AC-14, amended by P292 (D811): expect says a.txt and b.txt; the script also writes report.txt. Before, its items failed
+    with the mismatch and no Audit call (pulse-slack-32's real send failed so over its own state/pending.json). Now Audit reads
+    the run, told by code which created file the plan did not name, and its verdict decides: here NEEDS_REVISION, so the item
+    fails on Audit's word. Since P49 (D464) the row lists what the run created; a.txt and b.txt are both named, so none is
+    the result. A changed file the plan did not name is still a mismatch (test_p49_a_changed_file_...)."""
     go, src, dst = p35
     run = go(expect={"created": ["a.txt", "b.txt"], "changed": [], "deleted": []})
     crit = run.goal["done_when"]
     run.audits = [{"output": FT, "rubric": [], "conditions": [], "after_real_run": [crit[2]], "cycle": 1, "version": 1,
                    "all_pass": False, "results": [{"id": f"F-{i}", "item": i, "criterion": c, "pass": i != 3,
                                                    "verdict": "PASS" if i != 3 else "FAIL", "note": ""} for i, c in enumerate(crit, 1)]}]
-    calls, runs = p35_ran(run, monkeypatch, j2ft)
-    mm = "not what it said it would do: created: unexpected report.txt"
+    asked, runs, orig = [], [], j2ft.real_run
+    stray = {"say": "x", "findings": [{"item": 3, "verdict": "NEEDS_REVISION", "evidence": "report.txt is a stray file"}]}
+    monkeypatch.setattr(run, "call", lambda fn, *a, **k: asked.append((fn, " ".join(map(str, a)))) or (stray if fn == "audit" else {"say": "x", "findings": []}))
+    monkeypatch.setattr(j2ft, "real_run", lambda *a, **k: runs.append(a) or orig(*a, **k))
+    assert run._real_run_next({}) and run.paused is None
     r = p31_receipts(run)[-1]
-    assert "audit" not in calls and len(runs) == 1 and r["ran"] and r["exit"] == 0, (calls, r)
-    assert calls == ["identity"] and run.outcome is None and run.turn == "adaptation" \
-        and "F-3 NEEDS_REVISION" in run.handoff["why"], (calls, run.handoff)      # P168 (D647): no Audit call; the fix round's Identity
-    assert r["audit"] == {"3": {"verdict": "NEEDS_REVISION", "evidence": mm}}
+    audit = [t for fn, t in asked if fn == "audit"]
+    assert len(runs) == 1 and r["ran"] and r["exit"] == 0 and len(audit) == 1, (asked, r)
+    assert "NOT IN ITS PLAN (by code): it also created report.txt, which its plan's expect does not name" in audit[0]
+    assert r["audit"] == {"3": {"verdict": "NEEDS_REVISION", "evidence": "report.txt is a stray file"}}
     assert (r["created"], r["changed"], r["deleted"], r["result"]) == (["a.txt", "b.txt", "report.txt"], [], [], "")
     row = next(x for x in run.audits[-1]["results"] if x["item"] == 3)
-    assert (row["pass"], row["verdict"]) == (False, "NEEDS_REVISION") and row["note"].endswith(mm), row
-    assert run.real_runs_done == {"W-1": False} and run._real_run_receipt(crit[2]) == (r, False)      # D470: the row decides
+    assert (row["pass"], row["verdict"]) == (False, "NEEDS_REVISION"), row
+    assert run.real_runs_done == {"W-1": True}, "it did what it said; Audit's verdict fails the item, not the receipt"
     assert sorted(os.listdir(dst)) == ["a.txt", "b.txt", "report.txt"], "it ran on the folder itself; nothing runs again"
-    assert any(mm.replace("not what", "Not what") in m["text"] for m in run.chat if m["who"] == "system")
+    assert not any("Not what it said it would do" in m["text"] for m in run.chat)
 
 
 def test_p46_no_copy_no_placeholder_one_run(p35, j2ft, monkeypatch, tmp_path):
@@ -7375,13 +7380,15 @@ def test_p49_a_real_run_that_could_not_start_has_a_row_with_the_reason_and_no_re
 
 
 def test_p49_an_expect_mismatch_is_partial_and_says_so(p35, j2ft, monkeypatch):
+    """P292 (D811): a created file the plan did not name is Audit's to judge, so the mismatch here is a file the plan named that
+    the run never made (c.txt)."""
     go, src, dst = p35
-    run = go(expect={"created": ["a.txt", "b.txt"], "changed": [], "deleted": []})
+    run = go(expect={"created": ["a.txt", "b.txt", "c.txt"], "changed": [], "deleted": []})
     p31_audit(run)
     p35_ran(run, monkeypatch, j2ft)
     row = p31_receipts(run)[-1]
     rec = p49_record(run, row)
-    assert rec["status"] == "partial" and rec["expect_mismatch"] == "created: unexpected report.txt"
+    assert rec["status"] == "partial" and rec["expect_mismatch"] == "created: expected c.txt, got none"
     assert "partial" in rec["summary"]["text"] and rec["results"] == ["a.txt", "b.txt"] and rec["main_result"] is None
 
 
