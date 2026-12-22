@@ -69,9 +69,9 @@ export function projectParams(o: ProjectRouteOpts = {}): URLSearchParams {
 }
 
 export interface LibraryRouteOpts {
-  /** The tab the Library opens on; none is the Templates tab. */
+  /** The tab the Library opens on; none is the Skills tab. */
   tab?: LibraryTab
-  /** The template or skill to show and select on the Templates or Skills tab, as the Library writes it (`libraryEntry`: `name@version`). */
+  /** The skill to show and select on the Skills tab, as the Library writes it (`libraryEntry`: `name@version`). */
   entry?: string
 }
 

@@ -369,10 +369,11 @@ test("tab() turns a name that is not a string into a string", () => {
 // J2_PATHS
 // ------------------------------------------------------------------------------------------------------------------
 const J2_EXACT = ["/api/state", "/api/runs", "/api/runlist", "/api/changes", "/api/call", "/api/preview", "/api/docs", "/api/map", "/api/plan",
-  "/api/plan-map", "/api/library", "/api/catalog", "/api/run-templates", "/api/run-template", "/api/artifacts", "/api/artifacts/tree", "/api/artifacts/groups",
+  "/api/plan-map", "/api/catalog", "/api/artifacts", "/api/artifacts/tree", "/api/artifacts/groups",
   "/api/artifact", "/api/agent", "/api/activity", "/api/record", "/api/code", "/api/story", "/api/board", "/api/audits", "/api/refs", "/api/timing", "/api/say",
   "/api/ask", "/api/output", "/api/settings", "/api/reset", "/api/playbooks/clear", "/api/lessons/clear", "/view"];
-const J2_PREFIXES = ["/api/library/", "/site/", "/file/", "/shot/", "/doc/"];
+// D785: no /shot/ (S5.2), and no template library: /api/library, its /api/library/ prefix, /api/run-templates and /api/run-template went
+const J2_PREFIXES = ["/site/", "/file/", "/doc/"];
 const ORCHESTRATOR = ["/api/chart", "/api/chart/changes", "/api/chart/changes/chg-0002/decision", "/api/graph", "/api/graph/nodes/web.identity",
   "/api/chats", "/api/chats/cs_org", "/api/chats/cs_org/messages", "/api/chats/cs_org/retry", "/api/departments", "/api/departments/web",
   "/api/departments/web/runs", "/api/needs-you", "/api/atoms", "/api/atoms/log", "/api/atoms/a-77aa10c2e9-03", "/api/events", "/api/health",
@@ -380,11 +381,11 @@ const ORCHESTRATOR = ["/api/chart", "/api/chart/changes", "/api/chart/changes/ch
   "/api/connectors/codex/sign-in/abc", "/api/schemas/atom/1", "/api/schemas/validate", "/api/tasks", "/api/tasks/tsk_a1b2c3d4e5f6",
   "/api/tasks/tsk_a1b2c3d4e5f6/stop", "/api/usage", "/api/usage/summary", "/api/runs/j2-20261104-100004-7f3a", "/openapi.json"];
 
-test("J2_PATHS lists the 35 exact pathnames (34 under /api/ and the studio's /view) and the five prefixes of j2_server.py", () => {
+test("J2_PATHS lists the 32 exact pathnames (31 under /api/ and the studio's /view) and the three prefixes of j2_server.py", () => {
   const { J2_PATHS } = load(browser()).SutraCtx;
-  assert.equal(J2_EXACT.length, 35);
-  assert.equal(new Set(J2_EXACT).size, 35);
-  assert.equal(J2_EXACT.filter(p => p.startsWith("/api/")).length, 34);
+  assert.equal(J2_EXACT.length, 32);
+  assert.equal(new Set(J2_EXACT).size, 32);
+  assert.equal(J2_EXACT.filter(p => p.startsWith("/api/")).length, 31);
   assert.deepEqual(plain(J2_PATHS.exact).sort(), [...J2_EXACT].sort());
   assert.deepEqual(plain(J2_PATHS.prefixes), J2_PREFIXES);
   assert.ok(Object.isFrozen(J2_PATHS) && Object.isFrozen(J2_PATHS.exact) && Object.isFrozen(J2_PATHS.prefixes));
@@ -417,11 +418,12 @@ test("J2_PATHS matches whole pathnames exactly for J2's /api/ paths", () => {
   }
 });
 
-test("J2_PATHS matches by prefix only /api/library/, /site/, /file/, /shot/ and the studio's /doc/", () => {
+test("J2_PATHS matches by prefix only /site/, /file/ and the studio's /doc/", () => {
   const { J2_PATHS } = load(browser()).SutraCtx;
-  for (const p of ["/api/library/", "/api/library/x/y/z/v1", "/api/library/website/hero/plain/v3", "/site/", "/site/latest", "/site/v2",
-    "/file/prd.md", "/file/prd.docx", "/shot/1", "/shot/site-v1.png", "/doc/", "/doc/prd", "/doc/hld", "/doc/lld"]) assert.equal(J2_PATHS.matches(p), true, p);
-  for (const p of ["/api/libraryx", "/api/libraries/", "/sites/x", "/site", "/file", "/files/x", "/shot", "/shots/1", "/x/site/latest",
+  for (const p of ["/site/", "/site/latest", "/site/v2",
+    "/file/prd.md", "/file/prd.docx", "/doc/", "/doc/prd", "/doc/hld", "/doc/lld"]) assert.equal(J2_PATHS.matches(p), true, p);
+  for (const p of ["/api/library/", "/api/library/x/y/z/v1", "/api/library", "/api/run-templates", "/api/run-template", "/shot/1", "/shot/site-v1.png",
+    "/api/libraryx", "/api/libraries/", "/sites/x", "/site", "/file", "/files/x", "/shot", "/shots/1", "/x/site/latest",
     "/api/site/latest", "/api/file/x", "/ui/site/x", "/doc", "/docs/prd", "/x/doc/prd", "/api/doc/prd", "/ui/doc/prd", "/views", "/view/x", "/viewer"]) {
     assert.equal(J2_PATHS.matches(p), false, p);
   }
@@ -540,16 +542,14 @@ test("withDept leaves a URL that already carries dept alone", () => {
 
 test("withDept covers the prefixes and leaves other paths alone", () => {
   const { withDept } = load(browser()).SutraCtx;
-  assert.equal(withDept("/api/library/website/hero/plain/v1"), "/api/library/website/hero/plain/v1?dept=web");
   assert.equal(withDept("/site/latest?t=1&run=r"), "/site/latest?t=1&run=r&dept=web");
   assert.equal(withDept("/file/prd.md"), "/file/prd.md?dept=web");
-  assert.equal(withDept("/shot/2"), "/shot/2?dept=web");
-  for (const url of ["/api/runs/j2-20261104-100004-7f3a", "/api/schemas/atom/1", "/api/tasks", "/api/chart?x=1", "/api/graph?level=chart",
+  assert.equal(withDept("/doc/prd"), "/doc/prd?dept=web");
+  for (const url of ["/shot/2", "/api/library/website/hero/plain/v1", "/api/runs/j2-20261104-100004-7f3a", "/api/schemas/atom/1", "/api/tasks", "/api/chart?x=1", "/api/graph?level=chart",
     "/ui/js/sutra_ctx.js", "/ui/vendor/d3.min.js", "/d/web/", "/", "/api/connectors/codex/test"]) {
     assert.equal(withDept(url), url, url);
   }
   assert.equal(withDept("/api/runs"), "/api/runs?dept=web", "the J2 list of saved runs");
-  assert.equal(withDept("/api/library/x/y/z/v1"), "/api/library/x/y/z/v1?dept=web");
 });
 
 test("withDept leaves absolute, protocol-relative, relative and odd URLs alone", () => {
@@ -582,7 +582,7 @@ test("URLs built with runQ survive: the E4 runQ carries dept and the wrapper add
     const runQ = () => (viewRun ? "&run=" + encodeURIComponent(viewRun) : "") + (SutraCtx.dept ? "&dept=" + encodeURIComponent(SutraCtx.dept) : "");
     const urls = [];
     for (viewRun of ["", "j2-20261104-100004-7f3a", "r 1"]) {
-      urls.push(\`/api/state?since=3\${runQ()}\`, \`/api/board?\${runQ().slice(1)}\`, \`/api/library/website/hero/x/v1\${runQ().replace("&", "?")}\`,
+      urls.push(\`/api/state?since=3\${runQ()}\`, \`/api/board?\${runQ().slice(1)}\`, \`/doc/prd\${runQ().replace("&", "?")}\`,
         \`/file/prd.md\${runQ().replace("&", "?")}\`, \`/api/call?id=5\${viewRun ? "&run=" + encodeURIComponent(viewRun) : ""}\`);
     }
     urls.map(u => [u, SutraCtx.withDept(u)]);`;
@@ -868,8 +868,8 @@ test("api calls never get dept and never go through the wrapper, even for a path
   await api.get("/api/state", {x: 1});
   await api.post("/api/reset");
   await api.put("/api/say", {});
-  await api.del("/api/library/x/y/z/v1");
-  assert.deepEqual(calls.map(c => c.url), ["/api/runs", "/api/state?x=1", "/api/reset", "/api/say", "/api/library/x/y/z/v1"]);
+  await api.del("/site/latest");
+  assert.deepEqual(calls.map(c => c.url), ["/api/runs", "/api/state?x=1", "/api/reset", "/api/say", "/site/latest"]);
   assert.ok(calls.every(c => c.self === undefined || c.self === null || c.self === sandbox), "the original, called plainly");
   // the wrapper is not what answered: a call through it would carry dept
   await sandbox.fetch("/api/runs");

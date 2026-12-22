@@ -6,14 +6,14 @@
        Shared library: synced 3 Dec 2026, 11:20. 4 taken, 1 to view, 1 not taken.   [Sync]
 
    "Sync" posts /api/shared-library/sync (the app pulls the shared repository, checks every item and takes what passes) and writes the line again;
-   when something new was taken the page's own catalog is loaded again, so the new templates are on the shelf at once. Offline, without git or
+   when something new was taken the page's own catalog is loaded again, so what was taken is on the shelf at once. Offline, without git or
    without access the app says so in plain words and the line shows them with the time of the last good sync. With no shared library set the
    place stays hidden: nothing of this shows.
 
-   Sharing (the page's E44): a business's section template, a run template and a folder a run built each have a Share button, hidden until a shared
-   library is set. A click asks the app what a share would send (POST /api/shared-library/share/check: the cleaning check runs on exactly that, and
-   nothing leaves this computer) and shows it in a box under the button: the item's name and version, its files, what is left out, and every finding
-   when it is refused. "Open a pull request" then posts /api/shared-library/share with the digest of what was shown; the app pushes a branch and opens
+   Sharing (the page's E44): a program a run built has a Share button, hidden until a shared library is set (D785: the section template and the
+   run template went with the template library's read side). A click asks the app what a share would send (POST /api/shared-library/share/check:
+   the cleaning check runs on exactly that, and nothing leaves this computer) and shows it in a box under the button: the item's name and version,
+   its files, what is left out, and every finding when it is refused. "Open a pull request" then posts /api/shared-library/share with the digest of what was shown; the app pushes a branch and opens
    the pull request with the owner's own GitHub login. Nothing is merged from here: the box says so and links to the pull request.
 
      SharedLibrary.refOf(button)            what a Share button names: {kind, ...} for the app, or null when its marks are not ones this script made
@@ -63,18 +63,12 @@
     files: "Files", left: "Left on this computer", found: "The cleaning check found", noAnswer: "The app is not responding.",
     review: "Nothing is added to the shared library until the pull request is reviewed and merged.", opened: "The pull request is open:",
     pushed: "The branch was pushed."});
-  const KINDS = Object.freeze({template: "section template", "run-template": "run template", program: "program"});
+  const KINDS = Object.freeze({program: "program"});
   const PLAIN = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$/;
 
   function refOf(button) {
     const d = button && button.dataset ? button.dataset : null;
     if (!d || !Object.prototype.hasOwnProperty.call(KINDS, d.share)) return null;
-    if (d.share === "template") {
-      const p = String(d.sharekey || "").split("/");
-      if (p.length !== 4 || !p.slice(0, 3).every(x => PLAIN.test(x)) || !/^v[1-9][0-9]{0,5}$/.test(p[3])) return null;          // the shelf's key: <type>/<section>/<name>/v<N>
-      return {kind: "template", artifact: p[0], section: p[1], slug: p[2], version: +p[3].slice(1)};
-    }
-    if (d.share === "run-template") return PLAIN.test(String(d.sharekey || "")) ? {kind: "run-template", id: d.sharekey} : null;
     return /^j2-[A-Za-z0-9_-]{1,120}$/.test(String(d.sharerun || "")) && PLAIN.test(String(d.sharetype || "")) ? {kind: "program", run: d.sharerun, type: d.sharetype} : null;
   }
 

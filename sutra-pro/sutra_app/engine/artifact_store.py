@@ -1,13 +1,13 @@
-"""The shared library of artifacts (P56, D472): every workflow output whose checks passed, kept by version beside the template
-library, for every team to see. Sutra's own module (not vendored); the engine calls `store` from `J2Run._store_artifact`.
+"""The shared library of artifacts (P56, D472): every workflow output whose checks passed, kept by version in the app's one
+library folder, for every team to see. Sutra's own module (not vendored); the engine calls `store` from `J2Run._store_artifact`.
 
     <library>/artifacts/<slug>/v<N>/<file name>     the output as it passed (no content when over MAX_BYTES)
     <library>/artifacts/<slug>/v<N>/meta.json       team, run, workflow, stage, zone, done-test, checks, sha256, size, time
     <library>/index.json                            gains "artifacts": [{slug, name, product, file, versions: [...]}]
 
 slug = "<product>--<file>", each part lower case with every other character run as "-". Versions are immutable: the same
-sha256 is the same version (nothing written), any change is v<N+1>. The index is written under the template library's lock
-(<library>/.lock, the same wait). A secret (by its file name, or text the connector layer's secret patterns match) is never
+sha256 is the same version (nothing written), any change is v<N+1>. The index is written under the library's lock
+(<library>/.lock, at most LOCK_WAIT_S; D785: this module's own since the template library went). A secret (by its file name, or text the connector layer's secret patterns match) is never
 copied. `store` never raises: a skipped output says why ("secret", "busy", "error: <type>")."""
 import contextlib
 import fnmatch
@@ -20,8 +20,6 @@ import time
 
 from sutra_app import oslayer
 
-from . import j2_template_lib as L
-
 __all__ = ["MAX_BYTES", "SECRET_NAMES", "NAMED_DOC_KEY", "slug", "is_secret", "store", "listing", "item"]
 
 NAMED_DOC_KEY = "document"      # the key of a workflow_artifacts.jsonl line that marks a document the brief named (j2.py writes it)
@@ -29,6 +27,8 @@ NAMED_DOC_KEY = "document"      # the key of a workflow_artifacts.jsonl line tha
 MAX_BYTES = 1024 * 1024
 SECRET_NAMES = (".env*", "*.pem", "*.key", "*.p12", "*.pfx", "*.jks", "*.keystore", "id_rsa*", "id_ed25519*", "id_ecdsa*",
                 ".npmrc", ".netrc", ".pypirc", "credentials*", "secrets*", "*token*")
+LOCK_WAIT_S = 30.0      # the most a run waits for the library lock (P10's wait, kept when the template library went, D785)
+INDEX_SCHEMA = "template-library/1"      # index.json's schema as the template library wrote it: an old index keeps reading the same
 SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*(?:--[a-z0-9]+(?:-[a-z0-9]+)*){1,2}$")
 
 
@@ -56,16 +56,20 @@ def is_secret(name, text):
     return bool(scan(text)[1])
 
 
+class LibraryBusy(RuntimeError):
+    """Another run held the library lock for LOCK_WAIT_S seconds."""
+
+
 @contextlib.contextmanager
 def _lock(lib):
-    """The template library's lock (P10) on this library: one writer of index.json at a time."""
+    """The library's lock (P10's, on <library>/.lock): one writer of index.json at a time, across processes."""
     os.makedirs(lib, exist_ok=True)
     fd = os.open(os.path.join(lib, ".lock"), os.O_RDWR | oslayer.O_BINARY | os.O_CREAT, 0o600)
     try:
-        deadline = time.monotonic() + L.LOCK_WAIT_S
+        deadline = time.monotonic() + LOCK_WAIT_S
         while not oslayer.try_lock(fd):
             if time.monotonic() >= deadline:
-                raise L.LibraryBusy(f"the library is locked by another run (waited {L.LOCK_WAIT_S:g} s)") from None
+                raise LibraryBusy(f"the library is locked by another run (waited {LOCK_WAIT_S:g} s)") from None
             time.sleep(0.05)
         try:
             yield
@@ -90,8 +94,7 @@ def _index(lib):
     except (OSError, ValueError):
         d = {}
     d = d if isinstance(d, dict) else {}
-    d.setdefault("schema", L.SCHEMA)
-    d.setdefault("templates", [])
+    d.setdefault("schema", INDEX_SCHEMA)      # D785: no "templates" list is started; an old index keeps its own
     d.setdefault("artifacts", [])
     return d
 
@@ -135,7 +138,7 @@ def store(lib, src, product, rel, meta):
             idx["artifacts"].sort(key=lambda e: e["slug"])
             _write(os.path.join(lib, "index.json"), (json.dumps(idx, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
         return {"slug": s, "version": version, "created": True}
-    except L.LibraryBusy:
+    except LibraryBusy:
         return {"skipped": "busy"}
     except Exception as e:  # noqa: BLE001  the library never stops a run
         return {"skipped": f"error: {type(e).__name__}"}

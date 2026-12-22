@@ -8,7 +8,7 @@ import type { Harness, RouteTable } from './liveHarness'
 
 interface Probe {
   where: string
-  /** Every change of address, in order: `PUSH /library?page=2`, `REPLACE /library?tab=templates`, `POP /library?page=3` (the first is the entry the person opened). */
+  /** Every change of address, in order: `PUSH /library?page=2`, `REPLACE /library?tab=skills`, `POP /library?page=3` (the first is the entry the person opened). */
   trail: string[]
   back: () => void
 }
@@ -26,7 +26,7 @@ function Where(): null {
   return null
 }
 
-/** The address now, as `/library?tab=templates&q=prd`. */
+/** The address now, as `/library?tab=skills&q=prd`. */
 export const where = (): string => probe().where
 
 /** How the address changed, one `TYPE /path?query` per change: what tells a push (Back returns here) from a replace (Back skips it). */

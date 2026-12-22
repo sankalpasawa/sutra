@@ -575,15 +575,15 @@ def test_read_settings_file(tmp_path):
 # ---- FEATURES ---------------------------------------------------------------------------------------------------------
 
 CHIPS = ["Workflow builder agents", "Code validator", "Confidence judge", "Budget and rate card", "Memory", "Message board",
-         "HTML file checks", "Sends and deeds", "Run views", "Template library (read only, D785)",
-         "Story and agent views", "Plan and priorities"]      # D785: run templates, charter change and artifact schemas went; the site chip is HTML file checks
+         "HTML file checks", "Sends and deeds", "Run views",
+         "Story and agent views", "Plan and priorities"]      # D785: run templates, charter change, artifact schemas and the template library went; the site chip is HTML file checks
 
 
-def test_the_table_has_eight_steps_twelve_chips_and_one_row_of_extras():      # D591: the document chain and the content door are gone; D785: three more
+def test_the_table_has_eight_steps_eleven_chips_and_one_row_of_extras():      # D591: the document chain and the content door are gone; D785: four more
     assert [f.id for f in FEATURES if f.kind == "step"] == list(STEP_IDS) == ["J2.a", "J2.b", "J2.c", "J2.d", "J2.e", "J2.f", "J2.g", "J2.h"]
     assert [f.chip for f in FEATURES if f.kind == "chip"] == CHIPS
     assert [f.kind for f in FEATURES if f.kind not in ("step", "chip")] == ["extra"]
-    assert len(FEATURES) == 21
+    assert len(FEATURES) == 20
     assert FEATURES[-1].chip.startswith("Also: run report and reviewer, owner override, test switches, docx export, redaction, saved runs")
 
 
@@ -600,7 +600,7 @@ def test_the_flags_of_a_feature_are_real_settings():
     assert by_id()["judge"].flags == ("realization",)
     assert by_id()["extras"].flags == ("force_audit_fail", "force_audit_note", "reviewer", "reviewer_wait")
     assert "content_door" not in by_id() and "documents" not in by_id(), "D591: the content door and the document chain are not features any more"
-    assert not {"run_templates", "change", "schemas"} & set(by_id()), "D785: the default-off run templates, charter change and artifact schemas went"
+    assert not {"run_templates", "change", "schemas", "library"} & set(by_id()), "D785: the default-off run templates, charter change and artifact schemas went, and the template library"
 
 
 def test_files_are_relative_and_symbols_live_in_the_features_files():
@@ -632,7 +632,7 @@ def test_the_table_is_the_design_as_it_was_written():
     """Section 8 of engine.md, transcribed. Change a row on purpose and this digest changes with it (and so must the design);
     `test_every_symbol_and_file_of_the_table_exists_in_j2` below checks the names against J2 itself."""
     blob = json.dumps([dataclasses.asdict(f) for f in FEATURES], sort_keys=True, separators=(",", ":"))
-    assert hashlib.sha256(blob.encode()).hexdigest() == "d3435614af9a681f4abd866f4a3f6d9fc58602cc2c31bb25ea56d7ff4de13234"      # S6.4: the site chip is html_checks ("HTML file checks", pins run_check); S4: one proposal format, no page ATOM_RULES or EXAMPLE_WORKFLOW, title_of; S3: J2.c judges estimates (no rates.json, no rates flag), budget names RATES_DEED not load_rates or price; D780: the schemas row names j2_types.py, not artifacts/types.json; D785: OPEN_CHARTER_FMT, no _run_artifact, builder.md, website.json or assemble; S2: no run templates, charter change or schemas rows, no reuse or board flags
+    assert hashlib.sha256(blob.encode()).hexdigest() == "cecdce4371f6e1d8b4b742d051471adfe4ea4f9f9814ee6a8da9b35d405730ac"      # D785 (F1): no template library chip, the validator names j2.py only; S6.4: the site chip is html_checks ("HTML file checks", pins run_check); S4: one proposal format, no page ATOM_RULES or EXAMPLE_WORKFLOW, title_of; S3: J2.c judges estimates (no rates.json, no rates flag), budget names RATES_DEED not load_rates or price; D780: the schemas row names j2_types.py, not artifacts/types.json; D785: OPEN_CHARTER_FMT, no _run_artifact, builder.md, website.json or assemble; S2: no run templates, charter change or schemas rows, no reuse or board flags
 
 
 J2_CHECKOUT = os.environ.get("SUTRA_J2_CHECKOUT")

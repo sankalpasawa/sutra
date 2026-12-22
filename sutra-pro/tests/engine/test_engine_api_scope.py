@@ -5,7 +5,6 @@ FastAPI `TestClient` over the `fake_services` fixture of conftest: J2's 40 data 
 found through `resolve_run` (live, else idle)."""
 import json
 import os
-import shutil
 import subprocess
 import sys
 from types import SimpleNamespace
@@ -19,15 +18,14 @@ from sutra_app.engine.api import MOUNT_MARK, build_router, ctx as ctxmod, mount
 from sutra_app.engine.spec import EngineSettings
 
 TOKEN = {"X-Sutra-Token": "fake-token-fake-token-0123"}
-GET_PATHS = ["/api/state", "/api/runs", "/api/call?id=1", "/api/preview?atom=a", "/api/docs", "/api/map", "/api/plan", "/api/library",
-             "/api/library/website/hero/main/v1", "/api/run-templates", "/api/run-template?id=thread-boutique-website", "/api/artifacts", "/api/agent?who=identity",
+GET_PATHS = ["/api/state", "/api/runs", "/api/call?id=1", "/api/preview?atom=a", "/api/docs", "/api/map", "/api/plan",      # D785 (F1): no template library routes
+             "/api/artifacts", "/api/agent?who=identity",
              "/api/code?deck=a&section=b", "/api/artifacts/tree", "/api/artifact?name=x", "/api/story", "/api/board", "/api/audits",
              "/api/refs", "/file/prd.md", "/site/latest", "/site/v1", "/api/runlist", "/api/changes",
              "/api/plan-map", "/api/activity?who=adaptation", "/api/catalog", "/api/artifacts/groups",         # the last seven: J2 sync 4
              "/api/record?sec=W-1", "/doc/prd", "/view?name=goal.json", "/api/timing"]
-NOT_FOUND = {"/api/call?id=1", "/api/library/website/hero/main/v1", "/api/code?deck=a&section=b", "/api/artifact?name=x",
-             "/file/prd.md", "/api/record?sec=W-1", "/api/timing",
-             "/api/run-template?id=thread-boutique-website"}           # the view's own 404 for a run with nothing in it (here also: a data folder with no library)
+NOT_FOUND = {"/api/call?id=1", "/api/code?deck=a&section=b", "/api/artifact?name=x",
+             "/file/prd.md", "/api/record?sec=W-1", "/api/timing"}           # the view's own 404 for a run with nothing in it
 POSTS = ["/api/say", "/api/ask", "/api/settings", "/api/playbooks/clear", "/api/lessons/clear", "/api/output", "/api/reset"]
 SANDBOX_ROUTES = {("GET", "/api/engine/sandbox"), ("POST", "/api/engine/sandbox/setup"), ("PUT", "/api/engine/sandbox/prompt"),
                   ("PUT", "/api/engine/sandbox/bypass")}      # D571: the state, the one-time setup, the answer to its question; D574: the owner's "run without the sandbox" switch (Sutra's own, not J2's)
@@ -69,15 +67,14 @@ def test_every_row_of_7_1_answers_at_the_root_with_dept_in_both_modes(api):
             assert got.status_code == (404 if path in NOT_FOUND else 200), (path, query, got.text[:200])
 
 
-def test_the_route_table_is_the_40_j2_rows_the_two_settings_routes_the_capabilities_route_the_raw_chat_routes_and_nothing_under_d(api):
+def test_the_route_table_is_the_35_j2_rows_the_two_settings_routes_the_capabilities_route_the_raw_chat_routes_and_nothing_under_d(api):
     table = {(method.upper(), path) for path, item in api.app.openapi()["paths"].items() for method in item}
-    gets = {"/api/state", "/api/runs", "/api/call", "/api/preview", "/api/docs", "/api/map", "/api/plan", "/api/library",
-            "/api/library/{artifact}/{section}/{slug}/{version}", "/api/run-templates", "/api/run-template", "/api/artifacts", "/api/agent", "/api/code",
+    gets = {"/api/state", "/api/runs", "/api/call", "/api/preview", "/api/docs", "/api/map", "/api/plan", "/api/artifacts", "/api/agent", "/api/code",
             "/api/artifacts/tree", "/api/artifact", "/api/story", "/api/board", "/api/audits", "/api/refs",
             "/file/{name}", "/site/{key}", "/api/runlist", "/api/changes",
             "/api/plan-map", "/api/activity", "/api/catalog", "/api/artifacts/groups",
-            "/api/record", "/doc/{name}", "/view", "/api/timing"}              # 32 GET paths: /site/{key} answers rows 24 and 25 (D785: no /shot/{n})
-    assert len(gets) == 32 and len(POSTS) == 7                  # 32 GET rows and 7 POST rows: J2's 41 handlers less the page and d3
+            "/api/record", "/doc/{name}", "/view", "/api/timing"}              # 28 GET paths: /site/{key} answers rows 24 and 25 (D785: no /shot/{n}; F1: no template library routes)
+    assert len(gets) == 28 and len(POSTS) == 7                  # 28 GET paths and 7 POST rows: the views' 38 handlers less the page and d3, "site" counted once
     assert table == {("GET", p) for p in gets} | {("POST", p) for p in POSTS} | {("GET", "/api/engine/settings"),
                                                                                   ("PUT", "/api/engine/settings"),
                                                                                   ("GET", "/api/engine/capabilities"),
@@ -111,7 +108,7 @@ def test_the_team_is_named_in_the_query_only_never_by_header_or_cookie(api):
 
 
 def test_an_unknown_department_is_404_not_found(api):
-    for path in ("/api/state", "/api/refs", "/api/library", "/site/latest"):
+    for path in ("/api/state", "/api/refs", "/api/catalog", "/site/latest"):      # D785 (F1): /api/library went
         got = api.client.get(path + "?dept=nope")
         assert (got.status_code, got.json()) == (404, {"error": "not_found"})
     assert api.client.post("/api/say?dept=nope", json={"text": "x"}, headers=TOKEN).status_code == 404
@@ -270,100 +267,59 @@ def test_a_resolver_that_answers_with_another_teams_run_is_not_believed(api):
 
 
 # ---- the library is the data folder's: the server process never sets J2_LIBRARY_DIR (J2 sync 4, D141) ------------------------------
-# D785: the seed library went; this is a cut of it (its 12 website section templates, the run template that uses them, the 11 runs rows)
-SEED_LIBRARY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "library_d785")
+# D785 (F1): the template library went with its read side; the catalog (the finished-work shelf and the passed outputs) still reads the folder
+def a_passed_output(api, tmp_path):
+    """One passed output in the data folder's library (artifact_store, D472), so the catalog has something of the library to list."""
+    from sutra_app.engine import artifact_store
+    f = tmp_path / "a.md"
+    f.write_text("made-up text", encoding="utf-8")
+    assert artifact_store.store(str(api.data / "library"), str(f), "app", "app/a.md", {})["created"] is True
 
 
-def specialised(groups):
-    return [t for sections in groups.values() for slot in sections.values() for t in slot["templates"] if t.get("kind") != "generic"]
+# D785: test_a_data_folder_that_holds_a_library_shows_its_templates_through_api_library_and_api_catalog retired: the template library's read side went (D785, F1): no /api/library, /api/run-template or /api/run-templates, and the catalog has no template part
 
 
-def test_a_data_folder_that_holds_a_library_shows_its_templates_through_api_library_and_api_catalog(api, monkeypatch):
-    monkeypatch.delenv("J2_LIBRARY_DIR", raising=False)                        # as in the server process: only the engine host sets it
-    before = api.client.get("/api/library?dept=web").json()
-    assert specialised(before["groups"]) == [] and api.client.get("/api/catalog?dept=web").json()["runs"] == [], "no library under the data folder yet"
-    shutil.copytree(SEED_LIBRARY, api.data / "library")
-    library = api.client.get("/api/library?dept=web").json()
-    found = specialised(library["groups"])
-    assert len(found) == 12 and library["dir"] == str(api.data / "library")
-    catalog = api.client.get("/api/catalog?dept=sales").json()
-    assert len(catalog["runs"]) == 11 and len(specialised(catalog["groups"])) == 12 and catalog["dir"] == str(api.data / "library"), "one library for every team"
-    t = found[0]
-    item = api.client.get(f"/api/library/{t['artifact']}/{t['section_slug']}/{t['slug']}/v{t['versions'][0]['version']}?dept=web")
-    assert item.status_code == 200 and item.json()["template"]["name"] == t["name"]
-    assert api.client.get("/api/run-templates?dept=web").json() == {"decisions": []}
-    assert os.environ.get("J2_LIBRARY_DIR") is None, "the variable is set for one call and put back"
-
-
-def test_the_environment_of_the_server_is_what_it_was_after_every_library_call_even_one_that_fails(api, monkeypatch):
+def test_the_environment_of_the_server_is_what_it_was_after_every_library_call_even_one_that_fails(api, monkeypatch, tmp_path):
     monkeypatch.setenv("J2_LIBRARY_DIR", "elsewhere")
-    shutil.copytree(SEED_LIBRARY, api.data / "library")
+    a_passed_output(api, tmp_path)
     monkeypatch.setenv("J2_RUNS_DIR", "elsewhere-too")
-    for path in ("/api/library", "/api/catalog", "/api/library/prd/goals/none/v1", "/api/library/nope/x/y/v1", "/api/run-templates", "/api/run-template?id=thread-boutique-website"):
-        api.client.get(f"{path}?dept=web")
-        assert os.environ["J2_LIBRARY_DIR"] == "elsewhere" and os.environ["J2_RUNS_DIR"] == "elsewhere-too", path
-    original = views.j2_template_lib.catalog_view
-    monkeypatch.setattr(views.j2_template_lib, "catalog_view", lambda: (_ for _ in ()).throw(RuntimeError("boom")))
+    got = api.client.get("/api/catalog?dept=web")
+    assert got.status_code == 200 and len(got.json()["library_artifacts"]) == 1, "the data folder's library, not the environment's"
+    assert os.environ["J2_LIBRARY_DIR"] == "elsewhere" and os.environ["J2_RUNS_DIR"] == "elsewhere-too"
+    monkeypatch.setattr(views.run_shelf, "shelf_artifacts", lambda: (_ for _ in ()).throw(RuntimeError("boom")))
     assert api.client.get("/api/catalog?dept=web").status_code == 500 and os.environ["J2_LIBRARY_DIR"] == "elsewhere" and os.environ["J2_RUNS_DIR"] == "elsewhere-too"
-    monkeypatch.setattr(views.j2_template_lib, "catalog_view", original)
-
-
-def write_engine(path, **values):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(values), encoding="utf-8")
 
 
 def test_the_catalog_of_a_team_is_read_over_that_teams_runs_folder_and_no_other(api, monkeypatch):
     """D184: the Artifacts shelf lists the finished runs of the asking team only, so `J2_RUNS_DIR` is the team's `runs/` for the call."""
-    shutil.copytree(SEED_LIBRARY, api.data / "library")
     seen = []
-    original = views.j2_template_lib.catalog_view
-    monkeypatch.setattr(views.j2_template_lib, "catalog_view", lambda: seen.append((os.environ.get("J2_LIBRARY_DIR"), os.environ.get("J2_RUNS_DIR"))) or original())
+    original = views.run_shelf.shelf_artifacts
+    monkeypatch.setattr(views.run_shelf, "shelf_artifacts", lambda: seen.append((os.environ.get("J2_LIBRARY_DIR"), os.environ.get("J2_RUNS_DIR"))) or original())
     for dept in ("web", "sales", "web"):
         assert api.client.get(f"/api/catalog?dept={dept}").status_code == 200
     assert [runs for _, runs in seen] == [str(api.data / "departments" / dept / "runs") for dept in ("web", "sales", "web")]
     assert {lib for lib, _ in seen} == {str(api.data / "library")}, "the library is one"
 
 
-RT_PATH = "/api/run-template?id=thread-boutique-website"
+# D785: test_run_template_is_read_only_and_never_enabled_whatever_a_stored_file_or_the_environment_holds retired: the template library's read side went (D785, F1): no /api/library, /api/run-template or /api/run-templates, and the catalog has no template part
 
 
-def test_run_template_is_read_only_and_never_enabled_whatever_a_stored_file_or_the_environment_holds(api, monkeypatch):
-    """D785: no run starts from a run template, so `enabled` is always False; a stored file that still holds the retired switch is read
-    without it."""
-    from sutra_app.engine.paths import DataPaths
-    shutil.copytree(SEED_LIBRARY, api.data / "library")
-    enabled = lambda dept: (lambda r: (r.status_code, r.json().get("enabled")))(api.client.get(f"{RT_PATH}&dept={dept}"))
-    assert enabled("web") == (200, False) == enabled("sales")
-    for name in ("J2_RUN_TEMPLATES", "J2_AUTO_REUSE"):
-        monkeypatch.setenv(name, "1")
-    write_engine(DataPaths.for_dept(api.data, "web").dept_engine_json, run_templates=True, auto_reuse=True)
-    write_engine(DataPaths.for_dept(api.data, "web").engine_json, run_templates=True)
-    assert enabled("web") == (200, False) == enabled("sales")
-
-
-def test_run_template_of_an_unknown_or_malformed_id_is_404_and_needs_a_team(api):
-    shutil.copytree(SEED_LIBRARY, api.data / "library")
-    for tid in ("nothing-here", "Thread", "a_b", ""):
-        got = api.client.get(f"/api/run-template?id={tid}&dept=web")
-        assert (got.status_code, got.json()) == (404, {"error": "no such run template"}), tid
-    assert api.client.get(RT_PATH).json() == {"error": "dept_required"}
-    assert api.client.get(RT_PATH + "&dept=nope").status_code == 404
+# D785: test_run_template_of_an_unknown_or_malformed_id_is_404_and_needs_a_team retired: the template library's read side went (D785, F1): no /api/library, /api/run-template or /api/run-templates, and the catalog has no template part
 
 
 # D785: test_say_takes_a_run_template_and_refuses_a_malformed_one_with_400_before_anything_is_delivered retired: `/api/say` reads no run template since D785 (its keys are ignored, as test_engine_api_commands shows)
 
 
-def test_two_teams_asking_at_once_read_the_one_library_without_mixing_the_environment(api, monkeypatch):
+def test_two_teams_asking_at_once_read_the_one_library_without_mixing_the_environment(api, monkeypatch, tmp_path):
     import threading
     monkeypatch.delenv("J2_LIBRARY_DIR", raising=False)
-    shutil.copytree(SEED_LIBRARY, api.data / "library")
+    a_passed_output(api, tmp_path)
     results, errors = [], []
 
     def ask(dept):
         try:
             for _ in range(10):
-                results.append(len(api.client.get(f"/api/catalog?dept={dept}").json()["runs"]))
+                results.append(len(api.client.get(f"/api/catalog?dept={dept}").json()["library_artifacts"]))
         except Exception as exc:  # noqa: BLE001
             errors.append(exc)
     threads = [threading.Thread(target=ask, args=(d,)) for d in ("web", "sales", "web", "sales")]
@@ -371,4 +327,4 @@ def test_two_teams_asking_at_once_read_the_one_library_without_mixing_the_enviro
         thread.start()
     for thread in threads:
         thread.join(30)
-    assert not errors and results == [11] * 40 and os.environ.get("J2_LIBRARY_DIR") is None
+    assert not errors and results == [1] * 40 and os.environ.get("J2_LIBRARY_DIR") is None

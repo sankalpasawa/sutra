@@ -25,19 +25,19 @@ afterEach(() => {
 describe('buildVaultTree', () => {
   const tree = buildVaultTree(TREE)
 
-  it('keys the groups d:<ref>, r:<ref>/<run>, lib, lib:templates, notes, tr, tr:<ref>/<run>, and a note by its path', () => {
+  it('keys the groups d:<ref>, r:<ref>/<run>, lib, lib:skills, notes, tr, tr:<ref>/<run>, and a note by its path', () => {
     expect(tree.roots.map((r) => r.key)).toEqual(['d:web', 'd:ops', 'unfiled', 'lib', 'notes', 'tr'])
     const web = tree.roots[0]
     expect(web.children.map((c) => c.key)).toEqual(['r:web/r1', 'r:web/r2'])
     expect(tree.roots[2].children.map((c) => c.key)).toEqual(['departments/web/loose.md']) // the top-level Unfiled folder
-    expect(tree.roots[3].children.map((c) => c.key)).toEqual(['lib:templates']) // an empty skills group is not listed
+    expect(tree.roots[3].children.map((c) => c.key)).toEqual(['lib:skills']) // D785: the vault tree's library holds skills only
     expect(tree.roots[5].children.map((c) => c.key)).toEqual(['tr:web/r1'])
   })
 
   it('every note knows its parent, so a selection can open exactly its ancestors', () => {
     const p = tree.parentOf
     expect(ancestorsOf(p, REPORT_PATH)).toEqual(['d:web', 'r:web/r1'])
-    expect(ancestorsOf(p, 'library/prd/generic.md')).toEqual(['lib', 'lib:templates'])
+    expect(ancestorsOf(p, 'library/skills/payments.md')).toEqual(['lib', 'lib:skills'])
     expect(ancestorsOf(p, 'transcripts/web/r1/chat.md')).toEqual(['tr', 'tr:web/r1'])
     expect(ancestorsOf(p, 'departments/web/loose.md')).toEqual(['unfiled'])
     expect(ancestorsOf(p, 'notes/mine.md')).toEqual(['notes'])

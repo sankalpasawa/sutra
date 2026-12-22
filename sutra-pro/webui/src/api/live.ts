@@ -127,7 +127,7 @@ interface LiveTranscripts {
 export interface LiveTree {
   departments?: LiveDept[]
   unfiled?: LiveRow[]
-  library?: { templates?: LiveRow[]; skills?: LiveRow[] }
+  library?: { skills?: LiveRow[] }
   notes?: LiveRow[]
   transcripts?: LiveTranscripts[]
   doc_rows?: number
@@ -147,8 +147,8 @@ function noteNode(row: LiveRow): VaultNode | null {
 }
 
 /** Pure: the server's grouped tree -> the node model. Keys: `d:<ref>` a department, `r:<ref>/<run>` a run, `a:<ref>/<run>/<agent>` the notes one agent
- *  wrote (only inside a run that two or more agents wrote notes in), `lib` (+ `lib:templates`,
- *  `lib:skills`), `notes`, `tr` (+ `tr:<ref>/<run>`), `unfiled`, and a note's own path. A path that is listed twice is kept once. */
+ *  wrote (only inside a run that two or more agents wrote notes in), `lib` (+ `lib:skills`),
+ *  `notes`, `tr` (+ `tr:<ref>/<run>`), `unfiled`, and a note's own path. A path that is listed twice is kept once. */
 export function buildVaultTree(raw: LiveTree): VaultTree {
   const parentOf = new Map<string, string | null>()
   const seen = new Set<string>()
@@ -218,7 +218,6 @@ export function buildVaultTree(raw: LiveTree): VaultTree {
   const lib = raw.library ?? {}
   const libParts: VaultNode[] = []
   for (const [part, label, list] of [
-    ['templates', 'Templates', lib.templates],
     ['skills', 'Skills', lib.skills],
   ] as const) {
     const key = `lib:${part}`

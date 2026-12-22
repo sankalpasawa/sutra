@@ -296,10 +296,10 @@ def test_the_pins_hold_every_patch_of_the_table_p1_to_p98_with_its_edit_and_its_
     module = vendor_module()
     ids = md_patch_ids()
     assert set(module.PATCH_NOTES) == set(ids), "VENDORED.md is the script's own render: the same patches"
-    # every patch is made of Edits (D785: P15, the seed's data patch, went with the seed library); P1 is the counted rule and has its anchor edit besides
+    # every patch is made of Edits (D785: P15, the seed's data patch, went with the seed library; F1: P10 and P138 with the template library); P1 is the counted rule and has its anchor edit besides
     assert {e.patch for e in module.EDITS} == set(ids)
     missing = [f"P{n}" for n in range(1, 99) if f"P{n}" not in ids]
-    assert missing == ["P6", "P13", "P15", "P20", "P32", "P36", "P37", "P38", "P39", "P40", "P44", "P45", "P53"] + [f"P{n}" for n in range(71, 80)] + ["P88", "P90"], \
+    assert missing == ["P6", "P10", "P13", "P15", "P20", "P32", "P36", "P37", "P38", "P39", "P40", "P44", "P45", "P53"] + [f"P{n}" for n in range(71, 80)] + ["P88", "P90"], \
         "every patch number up to P98 is in the table but the ones that never were or were retired (VENDORED.md, test_engine_vendor.py)"
 
 

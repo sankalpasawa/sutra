@@ -76,7 +76,7 @@ def test_the_default_tree_is_byte_for_byte_the_tree_of_today(world):
                     {"path": f"departments/web/runs/{RUN}/prd.md", "title": "PRD", "label": "PRD", "name": "prd", "mtime": 1_793_000_000, "missing": False,
                      "kind": "artifact", "type": "prd", "dept": "web", "run": RUN}]}]},
             {"ref": "sales", "name": "Sales", "count": 0, "runs": []}],
-        "unfiled": [], "library": {"templates": [], "skills": []}, "notes": [], "transcripts": [],
+        "unfiled": [], "library": {"skills": []}, "notes": [], "transcripts": [],
         "doc_rows": 3, "truncated": False}
 
 

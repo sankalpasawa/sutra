@@ -99,7 +99,7 @@ def _team_page(dept: str, query: Query) -> str:
 
 
 def _library(dept: str, query: Query) -> str:
-    tab = {"templates": "templates", "artifacts": "catalog"}.get(_one(query, "view") or "")
+    tab = {"artifacts": "catalog"}.get(_one(query, "view") or "")      # D785 (F1): the Templates tab went; the old address opens the Library (Skills)
     return _loc("/library", [("team", dept), ("tab", tab or "")])
 
 

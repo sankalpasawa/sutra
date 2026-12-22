@@ -1,6 +1,6 @@
-"""The 43 handlers of J2's server as plain functions (work package E2, engine design 4.6 and 7.1; J2 sync 4 added `plan_map`,
+"""The handlers of J2's server as plain functions (work package E2, engine design 4.6 and 7.1; J2 sync 4 added `plan_map`,
 `activity`, `catalog`, `artifacts_groups`, `ask`, `record`, `doc`, `view` and `settings`, D140: `runlist` and `changes` are J2's own
-routes now; J2 sync 6 added `run_template`, D183).
+routes now; D785: `library`, `library_item`, `run_template` and `run_templates` went with the template library).
 
     VIEWS[name](ctx: RunCtx, query_or_body: dict) -> Reply
 
@@ -15,8 +15,7 @@ is about and where its state comes from:
     idle    the department has no run yet or the page was cleared: `ctx.snap` is `idle_snapshot(...)`, `ctx.dir` is None.
 
 The query parameters of J2's routes arrive in the dict (`since`, `id`, `atom`, `who`, `deck`, `section`, `name`); the parts of a
-path arrive in it too: `artifact`, `section`, `slug`, `version` ("v3") for `library_item`, `name` for `file`, `key`
-for `site`. The four commands (say, ask, output, reset) are done by `ctx.commands` (the orchestrator through `api/`, the in-process
+path arrive in it too: `name` for `file`, `key` for `site`. The four commands (say, ask, output, reset) are done by `ctx.commands` (the orchestrator through `api/`, the in-process
 run in the stdlib adapter); the handler keeps J2's validation and J2's body shapes. Bodies are text (or bytes for PNG, DOCX, the
 page and the d3 file) and are redacted by the adapter, never here.
 
@@ -37,7 +36,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Protocol, Tuple, Union
 
 from sutra_app.config import silent_after_s
-from . import j2, j2_agent, j2_artifacts, j2_map, j2_story, j2_studio, j2_template_lib, llm
+from . import j2, j2_agent, j2_artifacts, j2_map, j2_story, j2_studio, llm, run_shelf
 from . import capabilities, doc_reader, forms, rawchat
 from .paths import pid_alive
 from .spec import EngineSettings
@@ -51,7 +50,7 @@ DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 PROCESS_GONE = "The department process stopped (exit unknown). Try again."      # engine design 4.6
 SNAPSHOT_FILE, LIVE_FILE = "snapshot.json", "live.json"
 PNG = "image/png"
-HANDLER_COUNT = 42        # J2's rows of engine design 7.1, `timing` (J2 sync 5, D168) and `run_template` (J2 sync 6, D183): 35 GET rows ("site" has two, saved and live, and one entry in VIEWS; D785: `shot` went) and 7 POST rows. A literal because tests/test_traceability.py reads it as text; test_engine_views pins it to the table
+HANDLER_COUNT = 38        # J2's rows of engine design 7.1 and `timing` (J2 sync 5, D168): 31 GET rows ("site" has two, saved and live, and one entry in VIEWS; D785: `shot` went, and `library`, `library_item`, `run_template` and `run_templates` with the template library) and 7 POST rows. A literal because tests/test_traceability.py reads it as text; test_engine_views pins it to the table
 ASK_CHARS = 2000          # the longest question `ask` takes: as long as a note to an agent (D147)
 
 
@@ -79,10 +78,9 @@ class Commands(Protocol):
     """What the four POSTs that act do to the run (the two clears only touch memory files, which the views do themselves). The
     handler validates; this object acts."""
 
-    def say(self, text: str, template: Optional[str] = None, workflows: Optional[str] = None, budget: Optional[str] = None,
-            usd_budget: Optional[str] = None) -> bool: ...      # False: busy (409)
-    #   template and workflows: a run template and its workflows (J2 sync 6, D182), passed only when the body has a template; budget: the start
-    #   page's Budget field as J2_BUDGET text (D251), passed only when the body has one
+    def say(self, text: str, budget: Optional[str] = None, usd_budget: Optional[str] = None) -> bool: ...      # False: busy (409)
+    #   budget: the start page's Budget field as J2_BUDGET text (D251), passed only when the body has one (D785: no run starts from a run
+    #   template, so `template` and `workflows` went)
     def set_output(self, out: Any) -> Tuple[bool, str]: ...    # (accepted, the output type now)
     def reset(self) -> bool: ...                               # False: a run is going on, nothing was touched (409)
     def ask(self, who: str, question: Any, run_id: str) -> dict: ...      # J2's answer {who, answer, from}, plus additive keys; AskBusy: 409
@@ -104,7 +102,7 @@ class RunCtx:
     commands: Optional[Commands] = None           # E2 addition: the three POSTs
     here: Optional[str] = None                    # E2 addition: the folder of j2_ui.html, stdlib adapter only
     vendor: Optional[str] = None                  # E2 addition: the folder of d3.min.js, stdlib adapter only
-    library: Optional[str] = None                 # J2 sync 4: the one global template library's folder (`<data>/library`, D26); None: J2's own default
+    library: Optional[str] = None                 # J2 sync 4: the app's one library folder (`<data>/library`, D26: passed outputs, skills); None: the engine's own default
     decide_for_me: Optional[bool] = None          # J2 sync 4: the owner's choice for the team's next run (page.json), None: none made; shown where no live process holds the switch
 
 
@@ -259,11 +257,11 @@ _LIBRARY_LOCK = threading.RLock()
 
 @contextlib.contextmanager
 def _library(ctx: RunCtx):
-    """Point J2's template library at the app's one global library (`<data>/library`, D26 and D141) and J2's runs folder at the asking
+    """Point the engine's library folder at the app's one global library (`<data>/library`, D26 and D141) and its runs folder at the asking
     team's `runs/` (J2 sync 6, D184) for one call. The server process sets neither `J2_LIBRARY_DIR` nor `J2_RUNS_DIR` (only the engine
     host does, in its own process) and J2 reads both variables on every call, so a view that reads the library sets them here and puts
     the old values back; the lock keeps two requests from interleaving. The runs folder is what makes the Artifacts shelf
-    (`catalog_view`, J2's `shelf_artifacts`) the team's own: a finished document holds the business's facts and no team reads another's.
+    (`run_shelf.shelf_artifacts`) the team's own: a finished document holds the business's facts and no team reads another's.
     `ctx.library` None (the stdlib adapter): J2's own resolution of both, which the tests and the legacy server set themselves."""
     if not ctx.library:
         yield
@@ -479,28 +477,17 @@ def activity(ctx: RunCtx, q: dict) -> Reply:
     return _json(j2_agent.activity(_dir(ctx), q.get("who")))
 
 
-# --------------------------------------------------------------------------------------------------------- rows 10 to 12
-def library(ctx: RunCtx, q: dict) -> Reply:
-    with _library(ctx):
-        return _json(j2_template_lib.library_view())
-
-
+# --------------------------------------------------------------------------------------------------------- the catalog (D785: rows 10 to 12 went with the template library)
 def catalog(ctx: RunCtx, q: dict) -> Reply:
-    """The shared library page's data (J2 sync 4, D141): the committed library and the runs that gave it templates. The library is the
-    one global one and the index is replaced atomically (P12), so J2's library lock is not needed for a read. The team picks the page and
-    the Artifacts shelf: `artifacts` lists the finished runs of the asking team only (J2 sync 6, D184); the templates, the run templates
-    and the `runs` rows of the index stay global (D26)."""
+    """The library page's data (J2 sync 4, D141): `artifacts`, the finished-work shelf of the asking team's runs only (J2 sync 6, D184),
+    and `library_artifacts`, the passed outputs of the one global library (D26, D472). D785: the templates, the run templates and the
+    `runs` rows of the template index went with the template library; templates saved on disk are not read."""
     with _library(ctx):
-        lib = j2_template_lib.lib_dir()
-        view = j2_template_lib.catalog_view()
-        if isinstance(view.get("runs"), list):      # D475: a run's library folder is shown only when it is this app's own
-            view = {**view, "runs": [{**r, "library": own_library(r.get("library"), lib)} if isinstance(r, dict) and "library" in r else r for r in view["runs"]]}
-        if isinstance(view.get("artifacts"), list):      # D475, D500: the form of each artifact's type and whether it is a program (its row says "Program, N files"); no receipts are read
-            view = {**view, "artifacts": [artifact_extra(a, ctx.runs_dir) if isinstance(a, dict) else a for a in view["artifacts"]]}
-        if isinstance(view.get("shelf"), dict):      # D501: a template or a run template that came from the shared library says so, and who made it
-            from . import shared_library
-            view = {**view, "shelf": shared_library.mark_shelf(view["shelf"], os.path.dirname(os.path.abspath(lib)))}
-        return _json({**view, "library_artifacts": library_artifacts(lib)})
+        lib = run_shelf.lib_dir()
+        arts = run_shelf.shelf_artifacts()["artifacts"]
+        # D475, D500: the form of each artifact's type and whether it is a program (its row says "Program, N files"); no receipts are read
+        arts = [artifact_extra(a, ctx.runs_dir) if isinstance(a, dict) else a for a in arts]
+        return _json({"artifacts": arts, "library_artifacts": library_artifacts(lib)})
 
 
 RUN_NAME = re.compile(r"j2-[A-Za-z0-9_-]{1,120}")      # a run's folder name (one path part: no dot, no slash)
@@ -575,7 +562,7 @@ def program_view(ctx: RunCtx, q: dict, project: Optional[str] = None) -> Reply:
     if not d or not os.path.isdir(d) or not isinstance(kind, str) or not is_program_form(run_forms(d).get(kind)):
         return _not_found()
     try:
-        row = next((x for x in j2_template_lib.run_artifacts(d) if x.get("type") == kind), None)
+        row = next((x for x in run_shelf.run_artifacts(d) if x.get("type") == kind), None)
     except Exception:  # noqa: BLE001
         row = None
     if row is None:
@@ -583,20 +570,6 @@ def program_view(ctx: RunCtx, q: dict, project: Optional[str] = None) -> Reply:
     from . import program_facts
     folder = (row.get("listing") or {}).get("folder") if isinstance(row.get("listing"), dict) else None
     return _json({"run": run, "type": kind, "program": program_facts.facts(d, folder or str(row.get("file") or "").strip("/"), project=project or None)})
-
-
-def own_library(value, lib):
-    """D475 (library bug 13): the library folder a run of the catalog names, as the page may show it. A run made here names this app's
-    library; a row of the seed names the folder of the machine it was made on (five of them a developer's `/tmp/j2-...`), which says
-    nothing here and is not this machine's to show. Any folder that is not this app's library reads "not recorded". The seed file itself
-    is vendored data and is not changed (P15 keeps those five values, and the vendoring tests pin them)."""
-    if not isinstance(value, str) or value == j2_template_lib.NOT_RECORDED:
-        return j2_template_lib.NOT_RECORDED
-    try:
-        same = os.path.realpath(value) == os.path.realpath(lib)
-    except (OSError, ValueError):
-        same = False
-    return value if same else j2_template_lib.NOT_RECORDED
 
 
 LIBRARY_TEXT_MAX = 20_000      # D472: the latest version's text the catalog carries, per artifact
@@ -615,51 +588,6 @@ def library_artifacts(lib):
         out.append({"slug": e.get("slug"), "name": e.get("name"), "product": e.get("product"), "file": e.get("file"),
                     "versions": vs, "latest": last, "text": text[:LIBRARY_TEXT_MAX] if isinstance(text, str) else None})
     return out
-
-
-def library_item(ctx: RunCtx, q: dict) -> Reply:
-    """One template version: `artifact`, `section`, `slug` and `version` ("v3") of /api/library/<a>/<s>/<slug>/v<N>. A run that
-    used it serves its own copy first (J2 sync 2026-11-04): the view passes the run folder. `shelf` (the template as the library
-    page shows it: Summary, Agent-readable, Human-readable) is in every answer the library holds the template for: J2 adds it only
-    without a run folder, and a team that has any run always has one, so its library page said "Could not open this." (D475)."""
-    artifact, section, slug, version = (str(q.get(k) or "") for k in ("artifact", "section", "slug", "version"))
-    ok = (artifact in j2_template_lib.artifacts() and all(re.fullmatch(r"[a-z0-9-]+", x) for x in (section, slug))
-          and re.fullmatch(r"v[0-9]+", version))
-    d = _dir(ctx)
-    with _library(ctx):
-        got = j2_template_lib.template_view(artifact, section, slug, int(version[1:]), run_dir=d) if ok else None
-        if got and d:      # an example filled from this run's data, when the run used it
-            got["example"] = j2_template_lib.run_example(d, got["template"], slug)
-        if got and "shelf" not in got:      # D475: with a run folder J2's template_view answers without the library page's view of the template
-            got["shelf"] = j2_template_lib.template_skeleton(f"{artifact}/{section}/{slug}/{version}")      # (None when the library does not hold it)
-    return _json(got) if got else _json({"error": "no such template"}, 404)
-
-
-RUN_TEMPLATE_ID = re.compile(r"[a-z0-9-]+")
-
-
-def run_template(ctx: RunCtx, q: dict) -> Reply:
-    """One run template (run-template/1) a library holds, read only (J2 sync 6, D183). `enabled` is always False since D785: no run starts
-    from a run template, so the page shows no Use buttons. An id that is not `[a-z0-9-]+`, or no such template: 404 `{"error": "no such run template"}`."""
-    tid = str(q.get("id") or "")
-    with _library(ctx):
-        got = j2_template_lib.run_template_view(tid) if RUN_TEMPLATE_ID.fullmatch(tid) else None
-    if not got:
-        return _json({"error": "no such run template"}, 404)
-    return _json({**got, "enabled": False})
-
-
-def run_templates(ctx: RunCtx, q: dict) -> Reply:
-    """This run's routing decisions, each with where its template is read from; none recorded: an empty list. A run that started from a
-    run template (or looked for one, J2_AUTO_REUSE) also has `run_template`, J2's `run_template_use`, and its rows carry the group and
-    the kind the Library tab's filters read (`reuse_rows`; J2 sync 6)."""
-    d = _dir(ctx)
-    with _library(ctx):
-        decs = j2_template_lib.run_templates(d) if d else []
-        use = j2_template_lib.run_template_use(d) if decs else None       # only a run started from a run template has it
-        if use:
-            decs = j2_template_lib.reuse_rows(decs)
-    return _json({"decisions": decs, **({"run_template": use} if use else {})})
 
 
 # --------------------------------------------------------------------------------------------------------- rows 13 to 17
@@ -1083,7 +1011,7 @@ def reset(ctx: RunCtx, body: dict) -> Reply:
 
 
 VIEWS: Dict[str, Callable[[RunCtx, dict], Reply]] = {fn.__name__: fn for fn in (
-    index, vendor, state, runs, call, preview, docs, map, plan, library, library_item, run_template, run_templates, artifacts, agent, code,
+    index, vendor, state, runs, call, preview, docs, map, plan, artifacts, agent, code,
     artifacts_tree, artifact, story, board, audits, refs, file, site, say, playbooks_clear, lessons_clear, output, reset,
     runlist, changes, plan_map, activity, catalog, artifacts_groups, ask, record, doc, view, settings, timing)}
 

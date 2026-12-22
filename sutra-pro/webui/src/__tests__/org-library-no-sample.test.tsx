@@ -10,7 +10,7 @@ import { useSharedLibrary } from '../hooks/useSharedLibrary'
 import { useTeamRules } from '../hooks/useTeamRules'
 import { CHANGES_FIXTURE, CHART_FIXTURE, CHART_VIEW_FIXTURE, WORKFLOW_FIXTURE } from '../test/fixtures/org/graph'
 import { teamRulesFixture } from '../test/fixtures/org/rules'
-import { DEPARTMENTS, PACKS, SHARED_STATUS, libraryPage, teamRules, templateRows, wireArtifact } from '../test/fixtures/library'
+import { DEPARTMENTS, PACKS, SHARED_STATUS, teamRules, wireArtifact } from '../test/fixtures/library'
 import { mountLibrary, teardownLibrary } from '../test/libraryKit'
 import { errorEnvelope, routeFetch, type Harness, type RouteTable } from '../test/liveHarness'
 
@@ -166,7 +166,6 @@ describe('the Library team panel reads the one shared team list', () => {
     'GET /api/departments': DEPARTMENTS,
     'GET /api/needs-you': [],
     'GET /api/packs': PACKS,
-    'GET /api/vault/library?kind=template&offset=0&limit=24': libraryPage('template', templateRows(1, 1), 1, 0, 24),
   }
 
   it('the team choice lists the teams the server has, and only those', async () => {

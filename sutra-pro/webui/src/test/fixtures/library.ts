@@ -2,39 +2,11 @@
  *  `GET /api/catalog`, `GET /api/departments`, `GET /api/packs` and `GET /api/departments/{id}/rules` answer. Test-only. */
 
 export interface WireCounts {
-  base: number
-  starter: number
   agent: number
-  hidden_mock: number
   unverified: number
 }
 
-export const COUNTS: WireCounts = { base: 9, starter: 81, agent: 0, hidden_mock: 26, unverified: 0 }
-
-export function wireTemplate(n: number, over: Record<string, unknown> = {}): Record<string, unknown> {
-  return {
-    path: `library/prd/specs/spec-${n}/v1.md`,
-    title: `Template ${n}`,
-    name: `v1`,
-    kind: 'template',
-    origin: 'starter',
-    made_by: null,
-    mtime: 1,
-    artifact: 'prd',
-    type_label: 'PRD',
-    section: 'specs',
-    version: 1,
-    template_kind: 'specialised',
-    business: null,
-    fields: null,
-    extends: null,
-    reused: 0,
-    ...over,
-  }
-}
-
-export const templateRows = (from: number, count: number): Record<string, unknown>[] =>
-  Array.from({ length: count }, (_, i) => wireTemplate(from + i))
+export const COUNTS: WireCounts = { agent: 0, unverified: 0 }
 
 export function wireRule(n: number, tag = 'always'): Record<string, unknown> {
   return { function: n % 2 ? 'audit' : 'identity', tag, text: `Rule number ${n}` }
@@ -59,7 +31,7 @@ export function wireSkill(n: number, ruleCount: number, over: Record<string, unk
 }
 
 export function libraryPage(
-  kind: 'template' | 'skill',
+  kind: 'skill',
   items: unknown[],
   total: number,
   offset: number,

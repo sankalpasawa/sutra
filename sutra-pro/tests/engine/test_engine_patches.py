@@ -25,8 +25,8 @@ import pytest
 from test_sandbox_runtime import needs_bundled_srt      # D462: the real-srt tests run the bundled srt
 
 ENGINE = "sutra_app.engine"
-J2_MODULES = ("j2", "j2_agent", "j2_agent_models", "j2_agent_views", "j2_artifact_models", "j2_artifacts", "j2_board", "j2_change",
-              "j2_check", "j2_map", "j2_realization", "j2_rules", "j2_schema", "j2_send", "j2_story", "j2_studio", "j2_template_lib",
+J2_MODULES = ("j2", "j2_agent", "j2_agent_models", "j2_agent_views", "j2_artifacts", "j2_board", "j2_change",
+              "j2_check", "j2_map", "j2_realization", "j2_schema", "j2_send", "j2_story", "j2_studio", "run_shelf",
               "j2_types", "rehydrate")
 BREW_LAB = ("A one-page website for Brew Lab, a small specialty coffee shop in Indiranagar, Bengaluru. Visitors should "
             "see the menu with prices, the opening hours, and where to find us, and be able to pre-order a coffee for "
@@ -976,9 +976,8 @@ def test_p18_a_registered_type_is_known_chosen_by_default_and_carries_its_extras
 def test_p18_a_host_type_is_not_a_planner_choice_and_not_a_template_library_artifact(jt, tmp_path):
     jt.register(host_entry(tmp_path, jt))
     realization = importlib.import_module(f"{ENGINE}.j2_realization")
-    assert "host_doc" not in jt.templated()
+    assert not hasattr(jt, "templated"), "D785 (F1): the template library went, and its list of presets with it"
     assert "host_doc" not in str(realization.type_list())
-    assert "website" in jt.templated()
 
 
 def test_p18_every_entry_stays_json_serialisable_with_a_callable_in_the_extras(jt, tmp_path):

@@ -18,7 +18,6 @@ try { var tp = localStorage.getItem("j2theme"); document.documentElement.dataset
   <section class="sland" id="sland" aria-label="Start">
     <div class="slin">
       <h1 class="sgreet" id="sgreet">What should we make?</h1>
-      <div class="srt" id="srt" hidden></div>
       <form class="sbox" id="lform"><textarea id="lbox" rows="3" aria-label="Describe what to build" placeholder="A one-page website for my physio clinic in Indiranagar…"></textarea>
         <div class="sfiles" id="lfiles"></div>
         <div class="sbrow"><span id="lattach"></span><div class="schips" id="schips"></div><span id="lbudget" style="font-size:13px"></span><button class="sgo" id="lsend" type="submit" disabled>Go</button></div></form>
@@ -100,7 +99,7 @@ try { var tp = localStorage.getItem("j2theme"); document.documentElement.dataset
   <div class="rsep" aria-hidden="true"></div>
   <button type="button" class="ri s-art" data-ri="artifacts" aria-expanded="false" aria-controls="rfly" aria-label="Artifacts, what was made" data-name="Artifacts" data-role="what was made"><span class="rbadge" hidden></span><svg viewBox="0 0 48 48" aria-hidden="true"><g class="sparkle"><path d="M24 4l1.5 4 4 1.5-4 1.5L24 15l-1.5-4-4-1.5 4-1.5z"/></g><g class="box"><rect class="boxb" x="8" y="20" width="32" height="20" rx="3"/><rect class="slot" x="20" y="25" width="8" height="4" rx="1"/></g><g class="lid"><rect class="lidr" x="6" y="14" width="36" height="7" rx="2"/></g></svg><span class="rlbl" aria-hidden="true">Artifacts<small>what was made</small></span></button>
   <button type="button" class="ri s-act" data-ri="actions" aria-expanded="false" aria-controls="rfly" aria-label="Actions, emails and other actions" data-name="Actions" data-role="emails and other actions"><span class="rbadge" hidden></span><svg viewBox="0 0 48 48" aria-hidden="true"><g class="act"><path class="plane" d="M6 23l34-13-9 30-7-11z"/><path class="fold" d="M24 29l16-19"/></g></svg><span class="rlbl" aria-hidden="true">Actions<small>emails and other actions</small></span></button>
-  <button type="button" class="ri s-lib" data-ri="library" aria-expanded="false" aria-controls="rfly" aria-label="Library, templates to start from" data-name="Library" data-role="templates to start from"><span class="rbadge" hidden></span><svg viewBox="0 0 48 48" aria-hidden="true"><rect class="shelf" x="6" y="38" width="36" height="3" rx="1.5"/><rect class="bk1" x="9" y="14" width="7" height="24" rx="1.5"/><rect class="bk2" x="17" y="17" width="7" height="21" rx="1.5"/><g class="act"><rect class="bk4" x="25" y="12" width="7" height="26" rx="1.5"/><rect class="bkl" x="26.5" y="16" width="4" height="2"/></g><rect class="bk3" x="33" y="19" width="7" height="19" rx="1.5" transform="rotate(12 36.5 38)"/></svg><span class="rlbl" aria-hidden="true">Library<small>templates to start from</small></span></button>
+  <button type="button" class="ri s-lib" data-ri="library" aria-expanded="false" aria-controls="rfly" aria-label="Library, finished work" data-name="Library" data-role="finished work"><span class="rbadge" hidden></span><svg viewBox="0 0 48 48" aria-hidden="true"><rect class="shelf" x="6" y="38" width="36" height="3" rx="1.5"/><rect class="bk1" x="9" y="14" width="7" height="24" rx="1.5"/><rect class="bk2" x="17" y="17" width="7" height="21" rx="1.5"/><g class="act"><rect class="bk4" x="25" y="12" width="7" height="26" rx="1.5"/><rect class="bkl" x="26.5" y="16" width="4" height="2"/></g><rect class="bk3" x="33" y="19" width="7" height="19" rx="1.5" transform="rotate(12 36.5 38)"/></svg><span class="rlbl" aria-hidden="true">Library<small>finished work</small></span></button>
   <button type="button" class="ri s-set" data-ri="settings" aria-expanded="false" aria-controls="rfly" aria-label="Settings, how the run is set up" data-name="Settings" data-role="how the run is set up"><span class="rbadge" hidden></span><svg viewBox="0 0 48 48" aria-hidden="true"><g class="act"><path class="cog" d="M24 8l3 4 5-1 1 5 4 3-2 5 2 5-4 3-1 5-5-1-3 4-3-4-5 1-1-5-4-3 2-5-2-5 4-3 1-5 5 1z"/><circle class="hub" cx="24" cy="24" r="5"/></g></svg><span class="rlbl" aria-hidden="true">Settings<small>how the run is set up</small></span></button>
   <div class="rbottom"><button type="button" class="rtheme" id="rtheme" aria-label="Switch to light mode">☀</button></div>
   <div class="rfly" id="rfly" role="dialog" aria-modal="true" aria-labelledby="rflyh" hidden>
@@ -119,7 +118,6 @@ try { var tp = localStorage.getItem("j2theme"); document.documentElement.dataset
       <button role="tab" data-tab="charter" aria-selected="false">Charter</button>
       <button role="tab" data-tab="artifacts" aria-selected="false">Artifacts</button>
       <button role="tab" id="tab-board" data-tab="board" aria-selected="false" hidden>Board</button>
-      <button role="tab" id="tab-library" data-tab="library" aria-selected="false" hidden>Templates (this run)</button>
       <button role="tab" data-tab="lessons" aria-selected="false">Lessons</button>
       <button role="tab" data-tab="playbooks" aria-selected="false">Playbooks</button>
       <button role="tab" data-tab="report" aria-selected="false">Report</button>
@@ -145,7 +143,6 @@ try { var tp = localStorage.getItem("j2theme"); document.documentElement.dataset
     <div class="pane" id="pane-charter" hidden></div>
     <div class="pane" id="pane-artifacts" hidden></div>
     <div class="pane" id="pane-board" hidden></div>
-    <div class="pane" id="pane-library" hidden></div>
     <div class="pane" id="pane-catalog" hidden></div>
     <div class="pane" id="pane-story" hidden></div>
     <div class="pane" id="pane-map"></div>
@@ -659,48 +656,6 @@ function atomPreview(a, v){
 }
 const ART_TYPES = ["artifact-schema", "artifact-rules", "artifact-render"];
 const artLast = (a, t) => (a.results || []).filter(r => r.type === t).slice(-1)[0] || null;
-// The Template line on every workflow row and work-atom card: the run's routing decision for the atom (templates.json,
-// the design entry aside), else the receipts' template_route; an atom with none says why.
-const TPL_WHY = {before: "run made before templates", none: "not a templated section", nr: "not recorded"};
-function tplOf(a){
-  const d = (LIB.decisions || []).find(x => x.atom === a.id && x.artifact !== "design");
-  if (d) return {name: d.template, version: d.version, action: d.action, kind: d.kind, artifact: d.artifact, section: d.section};
-  const r = (a.results || []).slice().reverse().find(x => x.template_route);
-  if (r) return {name: r.template_route.template, version: r.template_route.version, action: r.template_route.action, kind: r.template_route.kind, section: r.target};
-  return null;
-}
-function tplLine(a, s){
-  const t = tplOf(a);
-  if (!t){ const why = !(s && s.has_templates) ? TPL_WHY.before : (a.results || []).some(r => /^artifact-/.test(String(r.type))) ? TPL_WHY.nr : TPL_WHY.none;
-    return `<span class="tplline" data-tplline="none">Template: <span class="empty">${why}</span></span>`; }
-  const href = t.artifact && t.section ? libHref(t.artifact, t.section, t.kind === "generic" ? "generic" : t.name, t.kind === "generic" ? 1 : t.version) : `${SutraCtx.libraryPath}?q=${encodeURIComponent(t.name)}`;
-  return `<span class="tplline" data-tplline="${esc(t.action)}">Template: <span class="code">${esc(t.name)} v${esc(t.version)}</span> · ${esc(t.action)}`
-    + ` · <button type="button" class="linkbtn" data-link="tplview" data-atom="${esc(a.id)}">this run</button> · <a href="${href}" data-link="catalog">library</a></span>`;
-}
-// The same line for a deliverable's section (Artifacts tab, Documents view): the run's decision by artifact and the workflow
-// that wrote the section (its rewriter when one did), or by artifact and section heading; "style" is the design decision.
-function tplDecision(artifact, wid, section){
-  const ds = (LIB.decisions || []).filter(d => d.artifact === artifact && (!wid || d.workflow === wid) && (!section || d.section === section));
-  return ds.length ? ds[ds.length - 1] : null;
-}
-function tplWhy(wid){
-  if (!(CTX && CTX.has_templates)) return TPL_WHY.before;
-  const w = ((CTX && CTX.workflows) || []).find(x => x.id === wid);
-  return w && (w.atoms || []).some(a => (a.results || []).some(r => /^artifact-/.test(String(r.type)))) ? TPL_WHY.nr : TPL_WHY.none;
-}
-function tplSecLine(artifact, wid, section){
-  const d = tplDecision(artifact, wid, section);
-  if (!d) return `<span class="tplline" data-tplline="none">Template: <span class="empty">${tplWhy(wid)}</span></span>`;
-  const name = d.kind === "generic" ? "generic" : d.template, ver = d.kind === "generic" ? 1 : d.version;
-  return `<span class="tplline" data-tplline="${esc(d.action)}">Template: <span class="code">${esc(d.template)} v${esc(d.version)}</span> · ${esc(d.action)}`
-    + ` · <button type="button" class="linkbtn" data-tplgo="${esc(d.atom)}|${esc(d.artifact)}">this run</button> · <a href="${libHref(d.artifact, d.section, name, ver)}" data-link="catalog">library</a></span>`;
-}
-function tplGo(atomId, artifact){      // the run's Templates (this run) tab, with that decision's template open
-  setView("detail", true); showTab("library"); LIB.focus = atomId;
-  loadLibrary().then(() => { const ds = LIB.decisions || [], d = ds.find(x => x.atom === atomId && (artifact ? x.artifact === artifact : x.artifact !== "design")) || ds.find(x => x.atom === atomId);
-    if (d) openTemplate(d.artifact, d.section, d.kind === "generic" ? "generic" : d.template, d.kind === "generic" ? 1 : d.version);
-    else { const el = document.querySelector(`[data-tplrow="${atomId}"]`); if (el && el.scrollIntoView) el.scrollIntoView({block: "center"}); } });
-}
 function artifactRows(a){
   const got = ART_TYPES.map(t => artLast(a, t));
   if (!got.some(Boolean)) return "";
@@ -711,11 +666,7 @@ function artifactRows(a){
   const link = (r, t) => r ? `<button type="button" class="linkbtn" data-link="artreceipt" data-atom="${esc(a.id)}" data-arttype="${esc(t)}">receipt</button>` : "";
   const row = (key, label, body) => `<div data-artrow="${esc(key)}"><b>${label}</b> ${body}</div>`;
   const rules = got[1];
-  const route = (got.find(r => r && r.template_route) || {}).template_route;      // J2_TEMPLATE_LIBRARY=1: the router's choice
-  const routeRow = route ? row("library", "Template", `<span class="code">${esc(route.template)} v${esc(route.version)}</span> · ${esc(route.action)}`
-      + ` <button type="button" class="linkbtn" data-link="tplview" data-atom="${esc(a.id)}">view template</button>`
-      + ` <button type="button" class="linkbtn" data-link="tplwhy" data-atom="${esc(a.id)}">why</button>`) : "";
-  return routeRow + row("template", route ? "Schema" : "Template", `<span class="code">${esc(tmpl)}</span>`)
+  return row("template", "Template", `<span class="code">${esc(tmpl)}</span>`)
     + row("schema", "Schema valid", `${chip(got[0])} <span class="empty">${got[0] ? "attempt " + esc(got[0].attempt) : ""}`
         + `${sub && sub !== "success" ? " · result subtype " + esc(sub) : ""}${got[0] && !got[0].pass ? " · " + esc(got[0].evidence) : ""}</span> ${link(got[0], "artifact-schema")}`)
     + row("rules", "Rules", `${chip(rules)} <span class="empty">${rules ? esc(rules.evidence) : ""}</span> ${link(rules, "artifact-rules")}`
@@ -754,7 +705,6 @@ function atomBlocks(a, w, v){
     + blockHTML(a, "context", "Context", "What it needs to know", atomRow(a, "context", w), true)
     + g("2. Defined output and verification")
     + blockHTML(a, "expected_output", "Defined output", "What must exist when it is done", atomRow(a, "expected_output", w), false)
-    + blockHTML(a, "template_line", "Template", "The template its builder filled, from this run's routing record", tplLine(a, CTX), false)
     + (artifactRows(a) ? blockHTML(a, "artifact_template", "Artifact template",
         "The template its data followed, and what code made of it", artifactRows(a), false) : "")
     + blockHTML(a, "verification", "Verification", "The check that proves the goal is met",
@@ -821,8 +771,7 @@ function renderWorkflows(s){ return renderPlanView(s) + renderWorkflowsTable(s);
 function renderWorkflowsTable(s){
   const pct = Math.min(100, s.spent / s.budget * 100);
   const tags = Object.fromEntries(s.workflows.map(w => [w.id, outTags(s, w)])), shown = s.workflows.filter(w => (!OTAG || tags[w.id].some(t => t.type === OTAG)) && (!WFSTEP.length || WFSTEP.includes(w.id)));
-  const wfTpl = w => { const wa = (w.atoms || []).find(a => tplOf(a)) || (w.atoms || [])[0]; return wa ? `<br>${tplLine(wa, s)}` : ""; };
-  const rows = shown.map(w => `<tr data-wfrow="${esc(w.id)}"><td>${w.id}</td><td style="color:${col(w.id)}"><b>${esc(w.agent || who(w.id)[0])}</b><br><span class="empty">section ${esc(w.section || "")}${w.revises ? " (rewrites " + esc(w.revises) + "'s)" : ""}</span><br>${tagsHTML(tags[w.id])}${wfTpl(w)}</td>
+  const rows = shown.map(w => `<tr data-wfrow="${esc(w.id)}"><td>${w.id}</td><td style="color:${col(w.id)}"><b>${esc(w.agent || who(w.id)[0])}</b><br><span class="empty">section ${esc(w.section || "")}${w.revises ? " (rewrites " + esc(w.revises) + "'s)" : ""}</span><br>${tagsHTML(tags[w.id])}</td>
     <td>${w.cost}${w.charged === false ? '<br><span class="empty">released</span>' : ""}</td>
     <td>${envCell(w)}</td><td>${w.cycle}</td><td><span class="pill ${w.status}">${w.status}${w.send_error ? ` (${esc(w.send_error)})` : ""}</span></td></tr>
     <tr><td colspan="7"><details data-key="wf-${esc(w.id)}"><summary>Open ${esc(w.id)}: ${(w.atoms || []).length} work atom(s)</summary><div class="wtags">Made: ${tagsHTML(tags[w.id])}</div>${atomCards(s, w)}</details></td></tr>`).join("");
@@ -1237,7 +1186,6 @@ function renderSimple(s){
   $("sland").hidden = started; $("swork").hidden = !started; sThemeBtn(); sAutoPaint(s);
   if (!started){
     if ($("schips").__v !== "o:" + s.output){ $("schips").__v = "o:" + s.output; $("schips").innerHTML = "<span>Try:</span> " + SCHIPS.map(([t, l]) => `<button type="button" data-brief="${esc(t)}">${esc(l)}</button>`).join('<span aria-hidden="true">·</span>'); }
-    rtNewLoad();
     if (!SV.landKey){ SV.landKey = "1"; $("slfaces").innerHTML = SKEYS.map(k => face(k, 40, {prop: false, label: false})).join(""); sRecent(); }
     return;
   }
@@ -1792,40 +1740,9 @@ async function sRecent(){
 }
 async function sendText(text, usdBudget){
   if (!text) return;
-  const said = await fetch("/api/say", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({...(RTNEW.id && !RTNEW.sent ? {text, template: RTNEW.id, workflows: RTNEW.keys} : {text}), ...(usdBudget ? {usd_budget: usdBudget} : {}), ...(window.StartFiles ? StartFiles.fields() : {})})});
-  if (RTNEW.id) RTNEW.sent = true;
+  const said = await fetch("/api/say", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({text, ...(usdBudget ? {usd_budget: usdBudget} : {}), ...(window.StartFiles ? StartFiles.fields() : {})})});
   if (window.StartFiles) StartFiles.answered(said);      // E30 (D451): the files of this send are cleared, or a refusal is said and the words come back
 }
-// ---- a new run from a run template: /?template=<id>&workflows=<keys|all> (the library's "Use whole template" and "Use selected
-// workflows" buttons). The start page names the template above the brief box and starts the brief with the facts it asks for; the
-// first message carries the template and the workflows. Nothing of the template's first business is shown: slot names only.
-const RTNEW = (() => { const q = new URLSearchParams(location.search), keys = (q.get("workflows") || "").split(",").map(x => x.trim().toUpperCase()).filter(x => /^W-\d+$/.test(x));
-  return {id: q.get("template") || "", keys, info: null, sent: false}; })();
-const rtDeps = (wfs, keys) => { const all = wfs.map(w => w.key), dep = Object.fromEntries(wfs.map(w => [w.key, w.depends_on || []])), want = keys.filter(k => all.includes(k)), got = new Set(want), todo = [...want];
-  while (todo.length) for (const d of dep[todo.pop()] || []) if (!got.has(d)){ got.add(d); todo.push(d); }
-  return {chosen: all.filter(k => got.has(k)), added: all.filter(k => got.has(k) && !want.includes(k))}; };      // the same closure j2_template_lib.select_workflows makes
-async function rtNewLoad(){
-  if (!RTNEW.id || RTNEW.info) return;
-  RTNEW.info = {loading: true};
-  try { const r = await fetch(`/api/run-template?id=${encodeURIComponent(RTNEW.id)}`, {cache: "no-store"}); RTNEW.info = r.ok ? await r.json() : {error: true}; } catch (e) { RTNEW.info = {error: true}; }
-  rtNewPaint();
-}
-function rtNewPaint(){
-  const el = $("srt"), t = RTNEW.info; if (!el || !RTNEW.id || !t || t.loading) return;
-  if (t.error){ el.hidden = false; el.innerHTML = `<span>No run template named <b>${esc(RTNEW.id)}</b> is in the library. The brief runs without one.</span><button type="button" data-rtdrop="1" aria-label="Remove the run template">Remove</button>`; RTNEW.id = ""; return; }
-  const wfs = t.workflows || [], pick = RTNEW.keys.length ? rtDeps(wfs, RTNEW.keys) : {chosen: wfs.map(w => w.key), added: []};
-  RTNEW.keys = pick.chosen.length === wfs.length ? [] : pick.chosen;
-  el.hidden = false; el.dataset.rt = t.id; el.dataset.rtkeys = pick.chosen.join(",");
-  el.innerHTML = `<span>Run template: <b>${esc(t.name)}</b> · ${esc(pick.chosen.length)} of ${esc(wfs.length)} workflows${pick.chosen.length < wfs.length ? " (" + esc(pick.chosen.join(", ")) + ")" : ""}</span><button type="button" data-rtdrop="1" aria-label="Remove the run template">Remove</button>`
-    + (pick.added.length ? `<small>${esc(pick.added.join(", "))} added: the workflows you chose depend on ${pick.added.length === 1 ? "it" : "them"}.</small>` : "")
-    + (t.enabled ? "" : `<small>A run no longer starts from a run template, so this brief runs without it.</small>`);
-  const box = $("lbox");
-  if (!box.value){ const slots = t.facts_slots || [];
-    box.value = "Use this run template for my business." + (slots.length ? "\n" + slots.map(x => `${x[0].toUpperCase() + x.slice(1)}: `).join("\n") : "");
-    box.dispatchEvent(new Event("input")); }
-}
-$("srt").addEventListener("click", e => { if (!e.target.closest("[data-rtdrop]")) return; RTNEW.id = ""; RTNEW.keys = []; $("srt").hidden = true;
-  try { const q = new URLSearchParams(location.search); q.delete("template"); q.delete("workflows"); history.replaceState(history.state, "", location.pathname + "?" + q); } catch (err) {} });
 ["sframe", "sframe2"].forEach(id => $(id).addEventListener("load", e => sFrameLoaded(e.target)));
 // start page: type, or pick an example; Decide for me; the team card
 $("lbox").addEventListener("input", () => { const t = $("lbox"); $("lsend").disabled = !t.value.trim(); t.style.height = "auto"; t.style.height = Math.min(180, Math.max(76, t.scrollHeight)) + "px"; });
@@ -2003,7 +1920,6 @@ async function poll(){
     $("pane-preview").classList.toggle("has-links", !$("doclinks").hidden);
     if (!$("doclinks").hidden) paint($("doclinks"), (s.docset || []).length > 1 ? `<b>Design documents</b> ${docLinks(s)}` : `<b>${esc(s.output_label)}</b> ${fileLinks(s)}`);
     $("tab-board").hidden = $("tab-story").hidden = !s.has_board;
-    $("tab-library").hidden = !s.has_templates;
     $("forced").hidden = !s.force_audit_fail;
     $("testles").hidden = !s.test_lessons;
     $("forced").textContent = `TEST: J2_FORCE_AUDIT_FAIL=${s.force_audit_fail} (cycle 1 Audit result forced)`;
@@ -2026,7 +1942,6 @@ async function poll(){
     paint($("pane-style"), renderStyle(s)); paint($("pane-playbooks"), renderPlaybooks(s));
     const dk = s.total + "|" + (s.docset || []).join(); if (dk !== docsKey){ docsKey = dk; loadDocs(); loadArtifacts(); }
     if (s.has_board){ loadBoard(); loadStory(); }
-    if (s.has_templates && !LIB.loaded) loadLibrary();
     const mk = s.total + "|" + s.status + "|" + (s.turn || "") + "|" + (s.paused ? s.paused.kind : ""); if (mk !== mapKey && Date.now() - mapT > 1500){ mapKey = mk; mapT = Date.now(); loadMap(); }
     renderSimple(s);
     if (!state || state.status !== s.status || state.total !== s.total) quick(s);
@@ -2071,7 +1986,7 @@ function focusQuestion(id){
   el.tabIndex = -1; el.classList.add("flash"); if (el.scrollIntoView) el.scrollIntoView({block: "center"}); el.focus(); setTimeout(() => el.classList.remove("flash"), 2500); return true;
 }
 $("needs").addEventListener("click", e => { const b = e.target.closest("[data-needmsg]"); if (b) focusQuestion(b.dataset.needmsg); const g = e.target.closest("[data-gotab]"); if (g) showTab(g.dataset.gotab); });
-const TABHINT = {catalog: "Run templates first, then every run's section templates, from the shared library.", preview: "What the team has built so far.", goal: "What you asked for and what the team took from it.",
+const TABHINT = {catalog: "The finished work of the saved runs, and every workflow output that passed its checks.", preview: "What the team has built so far.", goal: "What you asked for and what the team took from it.",
   planmap: "The goal, the stages the Strategist chose and the workflows under each: their certainty zone, the judge's score, and what a change revised.",
   workflows: "The stages the Strategist chose, the jobs the work was split into by cycle, and the budget.", priorities: "How the Prioritiser priced the work each cycle, what it deferred and why, and the credits spent.", conflicts: "Where the agents disagreed and how it was settled.",
   timeline: "Every message, in order.", audit: "The checks run on each version of the site.", charter: "The list of things you confirmed.",
@@ -2080,8 +1995,7 @@ const TABHINT = {catalog: "Run templates first, then every run's section templat
   lessons: "What the team learned from earlier runs.", playbooks: "Plans reused from earlier runs of the same kind.",
   report: "A summary of the run.", rundetails: "The agents, the steps and the settings of this run.", runsettings: "How the app looks, and which run you are looking at.",
   board: "Questions the functions and the builders asked, who answered them, and who reused them (recorded data only).",
-  story: "What each question on the message board did, step by step, read from this run's own records.",
-  library: "Every artifact template: the generic layout and the templates made for each business, and how this run chose them."};
+  story: "What each question on the message board did, step by step, read from this run's own records."};
 const artMain = () => { try { return (ARTS.groups || {}).main; } catch (e) { return null; } };      // the run's main output (j2_artifacts.groups "main"): Preview shows it when no page was built
 function showTab(name){
   if (name === "docs") return artOpenGroup("documents");
@@ -2095,7 +2009,7 @@ function showTab(name){
   const crumb = name === "artifacts" || name === "planmap" || name === "catalog";      // Artifacts, Adaptation > Map and the shared library have their own header: a breadcrumb and a count chip; the theme lives on the rail
   $("backmap").hidden = name === "map" || crumb; $("wcrumbs").textContent = name === "planmap" ? "Adaptation" : name === "catalog" ? "Library" : "Artifacts"; if (name === "planmap") try { pmHead(); } catch (e) {}      // a ?tab=planmap link runs before the plan-map code
   ["wcrumb", "wcnt"].forEach(i => $(i).hidden = !crumb); const full = name === "map" || name === "graph" || name === "orgchart"; document.querySelector("#dview .wbar").hidden = full; document.querySelector("#dview .work").classList.toggle("mapfit", full); railReveal(name);
-  ["preview","goal","planmap","workflows","conflicts","priorities","timeline","audit","charter","artifacts","board","library","catalog","story","map","style","lessons","playbooks","report","rundetails","runsettings","graph","orgchart"].forEach(t => $("pane-"+t).hidden = t !== name);
+  ["preview","goal","planmap","workflows","conflicts","priorities","timeline","audit","charter","artifacts","board","catalog","story","map","style","lessons","playbooks","report","rundetails","runsettings","graph","orgchart"].forEach(t => $("pane-"+t).hidden = t !== name);
   SutraCtx.tab(name);
   if (name === "runsettings" && typeof loadTiming === "function") loadTiming();      // fresh numbers each time it opens
 }
@@ -2427,11 +2341,8 @@ ARTKIND.audit = {sum: x => artStat([[x.passed, "items passing"], [x.total == nul
   human: x => { const f = x.views.human.file, w = artWait(ARTTEXT[f]); if (w) return w; const a = artJson(f), dd = (a || {}).data || {}, fs = dd.findings || [];
     return !a ? '<p class="empty">Could not read this audit.</p>' : `<div class="ablk"><h5>Goal</h5><p>${esc(dd.goal || "")}</p></div><div class="ablk"><h5>Method</h5><p>${esc(dd.method || "")}</p></div><div class="ablk"><h5>Findings (${fs.length})</h5>`
       + (fs.length ? artList(fs, r => `<li>${artMark(r.passed)}<span class="mono empty">${esc(r.id || r.item || "")}</span><span>${esc(r.criterion || "")}${r.note ? ` <span class="empty">${esc(r.note)}</span>` : ""}</span></li>`) : `<p>${artNR}</p>`) + `</div>`; }};
-// the Summary tab's Template block (library catalog, part 4): a website section's routing decision is the one its current owner made
-// (the rewriter when one did); the Style guide row shows the design decision. PRD / HLD / LLD sections carry theirs in the Documents view.
-const artTpl = x => x.kind === "section" || x.kind === "script" ? `<div class="ablk"><h5>Template</h5><p>${tplSecLine("website", x.owner || x.section, null)}</p></div>`
-  : x.kind === "style" ? `<div class="ablk"><h5>Template</h5><p>${tplSecLine("design", null, "Style guide")}</p></div>`
-  : "template" in x ? `<div class="ablk"><h5>Template</h5><p class="tplline">Template: ${x.template ? `<span class="code">${esc(x.template)}</span>` : '<span class="empty">not recorded</span>'}</p></div>` : "";
+// the Summary tab's Template block: the template a record names (D785: no routing decision of the template library is shown)
+const artTpl = x => "template" in x ? `<div class="ablk"><h5>Template</h5><p class="tplline">Template: ${x.template ? `<span class="code">${esc(x.template)}</span>` : '<span class="empty">not recorded</span>'}</p></div>` : "";
 function artPane(x){ const k = ARTKIND[x.kind] || {}, v = x.views || {}, tab = artTab(ARTTABS, "sum");
   return (k.top ? k.top(x) : `<h2>${esc(x.name)}</h2>${artBy(x, x.file)}`) + artTabs(ARTTABS)
     + (tab === "agent" ? artAgent(x) : tab === "human" ? (v.human && k.human ? k.human(x) : artNotSaved) : artTpl(x) + (k.sum ? k.sum(x) : "")); }
@@ -2473,167 +2384,21 @@ function artLocate(id){      // the group and row a Map id lands on: a section's
     || rows.find(([, x]) => x.file && (x.file === n.file || (id === "work:charter" && x.file === "goal.json")))
     || (/^work:/.test(id) && !DOC_KINDS.some(x => "work:" + x[0] === id) ? rows.find(([g, x]) => g === "documents" && "work:" + x.id === id) : null);      // a new type's document
   return hit ? [hit[0], hit[1].id] : null; }
-// Library (template-library/1, J2_TEMPLATE_LIBRARY=1): every template grouped by artifact and section, this run's
-// routing decisions (templates.json), and a viewer with two modes: the four files as stored, or a readable card.
-const LIB = {loaded: false, groups: {}, dir: "", decisions: [], open: null, mode: "sum", view: null, focus: "",
-             pane: () => $("pane-library"), render: () => renderLibrary()};      // the catalog page (/library) points these at itself
-const slugOf = t => String(t || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "template";
-async function loadLibrary(){
-  try { const r = await fetch("/api/library", {cache: "no-store"}); if (r.ok){ const d = await r.json(); LIB.groups = d.groups || {}; LIB.dir = d.dir || ""; } } catch (e) {}
-  try { const r = await fetch(`/api/run-templates?${runQ().slice(1)}`, {cache: "no-store"}); if (r.ok){ const d = await r.json(); LIB.decisions = d.decisions || []; LIB.rt = d.run_template || null; } } catch (e) {}
-  LIB.loaded = true; paint($("pane-library"), renderLibrary());
-  if (state) paint($("pane-workflows"), renderWorkflows(state));      // the Template lines read the decisions just loaded
-  if (ARTS.groups) artPaint();      // the Summary tab's Template block reads them too
-}
-async function openTemplate(artifact, section, name, version){
-  const sl = name === "generic" ? "generic" : slugOf(name);
-  LIB.open = {artifact, section, slug: sl, version}; LIB.view = null; paint(LIB.pane(), LIB.render());
-  try { const r = await fetch(`/api/library/${artifact}/${slugOf(section)}/${sl}/v${version}${runQ().replace("&", "?")}`, {cache: "no-store"}); LIB.view = r.ok ? await r.json() : {error: "Could not open this template."}; }
-  catch (e) { LIB.view = {error: "Could not open this template."}; }
-  paint(LIB.pane(), LIB.render()); const el = $("tplviewer"); if (el && el.scrollIntoView) el.scrollIntoView({block: "start"});
-}
-const libHref = (art, sec, name, ver) => `${SutraCtx.libraryPath}?open=${encodeURIComponent(art)}/${encodeURIComponent(slugOf(sec))}/${encodeURIComponent(name === "generic" ? "generic" : slugOf(name))}/v${encodeURIComponent(ver)}`;
-const runHref = id => `${SutraCtx.pagePath}?run=${encodeURIComponent(id)}&view=detail&tab=library`;
+const runHref = id => `${SutraCtx.pagePath}?run=${encodeURIComponent(id)}&view=detail&tab=artifacts`;
 const artBadge = a => (a || {}).mock === true ? libBadge(true) : (st => st === "done" ? '<span class="libbadge live">done</span>' : `<span class="libbadge">${esc(st.replace(/_/g, " "))}</span>`)(String((a || {}).status || "not recorded"));      // E37 (D475): how the artifact's run ended; a practice run keeps "mock"
 const libBadge = m => m === true ? '<span class="libbadge mock">mock</span>' : m === false ? '<span class="libbadge live">live</span>' : `<span class="libbadge">${esc(m || "not recorded")}</span>`;
-const libUses = u => (u || []).map(x => `${esc(x.run)} ${esc(x.workflow)}${x.action ? " (" + esc(x.action) + ")" : ""}`).join("<br>") || '<span class="empty">not used yet</span>';
-const libOpen = (art, sec, name, ver, text) => `<button type="button" class="linkbtn" data-tplopen="${esc(art)}|${esc(sec)}|${esc(name)}|${esc(ver)}">${text}</button>`;
-// A run started from a run template: the counts the Library tab and the /library "Used by" list show, one line per group of types (the
-// server's "scopes", from artifacts/types.json: no type or form is named here). "created" in a group the template covers is the number
-// wanted at 0, so it is the one that stands out; a group the template does not have is "added, not in template", in the muted style.
-const reuseCounts = (c, group) => `<span class="mappill ${c.from_template ? (c.created ? "waiting_on_you" : "checks") : ""}" data-rtc="${group}-created">${esc(c.created)} created</span>`
-  + ["adapted", "reused", "generic"].map(k => `<span class="mappill" data-rtc="${group}-${k}">${esc(c[k])} ${k}</span>`).join("");
-const reuseFrom = c => c.from_template === null || c.from_template === undefined ? "" : c.from_template === 0 ? '<span class="empty">added, not in template</span>'
-  : `<span class="empty">${esc(c.from_template)} of ${esc(c.total)} from the template</span>`;
-// Its filters (?filter=adapted&scope=<a group>): a chip per action with the count of rows it shows in the chosen scope, and a scope
-// toggle. Each row carries its group and the kind shown (reuse_rows); the style guide row has no group, so only the scope "All" shows it.
-const RTKINDS = [["all", "All"], ["created", "Created"], ["adapted", "Adapted"], ["reused", "Reused"], ["generic", "Generic"]];
-const rtScopes = () => [["all", "All"], ...(((LIB.rt || {}).scopes) || []).map(x => [String(x.key), String(x.label)])];      // one button per group of types this run's decisions fall in, as the server lists them
-(() => { const q = new URLSearchParams(location.search), pick = (list, v) => list.some(x => x[0] === v) ? v : "all";
-  LIB.filter = pick(RTKINDS, (q.get("filter") || "").toLowerCase()); LIB.scope = (q.get("scope") || "all").toLowerCase(); })();      // the scope is checked against the run's own list when it has loaded (rtScope)
-const rtScope = () => rtScopes().some(x => x[0] === LIB.scope) ? LIB.scope : "all";
-const rtInScope = d => rtScope() === "all" || d.group === rtScope();
-const rtShown = d => rtInScope(d) && (LIB.filter === "all" || d.kind_shown === LIB.filter);
-function rtFilters(dec){
-  const mine = dec.filter(rtInScope), n = k => k === "all" ? mine.length : mine.filter(d => d.kind_shown === k).length;
-  return `<div data-rtfilters="1"><div class="seg" role="group" aria-label="Scope">${rtScopes().map(([k, t]) => `<button type="button" data-rtscope="${esc(k)}" aria-pressed="${rtScope() === k}">${esc(t)}</button>`).join("")}</div></div>`
-    + `<div class="rfil" role="group" aria-label="Show rows by action">${RTKINDS.map(([k, t]) => `<button type="button" data-rtfilter="${k}" aria-pressed="${LIB.filter === k}">${t} <i>${esc(n(k))}</i></button>`).join("")}</div>`
-    + `<div class="empty" data-rtnote="1">Adapted = the run template's section template, given this run's facts as a new version. Created = no matching section in the run template.</div>`;
-}
-function rtPick(key, value){      // a chip or a scope button: keep the choice in the URL, repaint, and leave the focus on the button pressed
-  LIB[key] = value;
-  try { const q = new URLSearchParams(location.search); for (const k of ["filter", "scope"]){ if (LIB[k] === "all") q.delete(k); else q.set(k, LIB[k]); }
-    history.replaceState(history.state, "", location.pathname + "?" + q + location.hash); } catch (e) {}
-  paint(LIB.pane(), LIB.render());
-  const b = LIB.pane().querySelector(`[data-rt${key}="${value}"]`); if (b) b.focus();
-}
-function rtSummary(u, dec){
-  if (!u) return "";
-  const c = u.counts || {}, part = (g, label) => c[g] ? `<div data-rtgroup="${esc(g)}"><b>${esc(label)}:</b> ${reuseCounts(c[g], g)} ${reuseFrom(c[g])}</div>` : "";
-  const name = u.in_library ? `<a href="${SutraCtx.libraryPath}?view=templates&rt=${encodeURIComponent(u.id)}" data-rtlink="1">${esc(u.name)}</a>` : esc(u.name);
-  const match = x => esc(Number(x).toFixed(2));      // J2_AUTO_REUSE=1: the run picked the template itself, or found none similar and built from scratch
-  const lead = u.scratch ? `<b data-rtauto="scratch">Built from scratch</b>: no similar run template${u.best ? ` (best ${esc(u.best.name)} ${match(u.best.score)})` : ""}`
-    : `<b${u.auto ? ' data-rtauto="picked"' : ""}>${u.auto ? "Auto-picked run template" : "Started from run template"}</b> ${name}${u.auto ? ` (match ${match(u.match)})` : ""}: ${esc(u.selected)} of ${esc(u.of)} workflows`;
-  return `<div class="artrow tplcard" data-rtsum="1"><div>${lead}`
-    + ((u.added_stages || []).length ? `; <span class="empty">added, not in template: ${u.added_stages.map(esc).join(", ")}</span>` : "") + `</div>`
-    + (u.scopes || []).map(x => part(x.key, x.label)).join("") + `<div data-rtgen="1"><b>Generator calls:</b> ${esc(u.generator_calls)}</div>${rtFilters(dec || [])}</div>`;
-}
-const rtFrom = d => d.adapted_from ? `<span class="empty">adapted from ${esc(d.adapted_from)}</span>` : "";      // the source of an adapted row, whichever way it was found
-const rtCell = d => d.from_template === true ? `${esc(d.template_workflow || "")}${d.adapted_from ? " " + rtFrom(d) : ""}`
-  : d.from_template === false ? `<span class="empty">added, not in template</span>${d.adapted_from ? " " + rtFrom(d) : ""}` : rtFrom(d);
-function renderLibrary(){
-  const dec = LIB.decisions || [], rt = LIB.rt || null, rows = rt ? dec.filter(rtShown) : dec;
-  const table = dec.length ? `<table class="maptable" data-tpltable="1"><thead><tr><th>Workflow</th><th>Artifact · section</th><th>Action</th><th>Template</th>${rt ? "<th>Run template</th>" : ""}<th>From</th><th>Score</th><th>Reason</th></tr></thead><tbody>`
-    + rows.map(d => `<tr data-tplrow="${esc(d.atom)}"${LIB.focus && LIB.focus === d.atom && d.artifact !== "design" ? ' class="tplfocus"' : ""}><td>${esc(d.workflow)}</td><td>${esc(d.artifact)} · ${esc(d.section)}</td><td>${esc(d.action)}</td>`
-      + `<td>${d.source === "not recorded" ? `${esc(d.template)} v${esc(d.version)}` : libOpen(d.artifact, d.section, d.kind === "generic" ? "generic" : d.template, d.kind === "generic" ? 1 : d.version, `${esc(d.template)} v${esc(d.version)}`)}`
-      + ` <a href="${libHref(d.artifact, d.section, d.kind === "generic" ? "generic" : d.template, d.kind === "generic" ? 1 : d.version)}" data-link="catalog" class="empty">library</a></td>`
-      + (rt ? `<td data-rtcell="1">${rtCell(d)}</td>` : "")
-      + `<td data-tplsource="${esc(d.source || "")}">${d.source ? esc(d.source) : '<span class="empty">not recorded</span>'}</td>`
-      + `<td>${d.score === null || d.score === undefined ? '<span class="empty">not recorded</span>' : esc(Number(d.score).toFixed(2))}</td><td>${esc(d.covers ? d.covers + "; " + d.reason : d.reason)}</td></tr>`).join("")
-      + (rows.length ? "" : `<tr data-tplnone="1"><td colspan="8"><span class="empty">none</span></td></tr>`) + `</tbody></table>`
-    : '<p class="empty">This run recorded no routing decisions.</p>';
-  const groups = Object.entries(LIB.groups || {}).map(([art, secs]) => `<details class="artgroup" open data-libart="${esc(art)}"><summary><h3>${esc(art.toUpperCase())}</h3></summary>`
-    + Object.entries(secs).map(([sec, g]) => `<div class="artrow" data-libsec="${esc(art)}|${esc(sec)}"><b>${esc(sec)}</b>`
-      + (g.generic ? `<div>generic · ${libOpen(art, sec, "generic", 1, `${esc(g.generic.name)} v${esc(g.generic.version)}`)} <span class="empty">${esc(g.generic.fields.length)} fields</span></div>` : "")
-      + (g.templates || []).map(t => `<div class="tplentry" data-tplname="${esc(t.name)}"><span>specialised · <b>${esc(t.name)}</b> <span class="empty">extends ${esc(t.extends)} · ${t.versions.length} version${t.versions.length === 1 ? "" : "s"}</span></span>`
-        + `<div class="empty">${esc(t.description || "")}</div>`
-        + t.versions.map(v => `<div class="tplver">${libOpen(art, sec, t.name, v.version, "v" + esc(v.version))}`
-          + ` <span class="empty">made by ${esc(v.made_by.run)} ${esc(v.made_by.workflow)} (${esc(v.made_by.agent)}) · ${esc(v.business_type)} · ${esc(v.fields.length)} fields</span>`
-          + `<div class="empty">used by: ${libUses(v.used_by)}</div></div>`).join("") + `</div>`).join("")
-      + `</div>`).join("") + `</details>`).join("");
-  return `<h3>This run's routing decisions</h3>${rtSummary(rt, dec)}${table}${LIB.open ? renderTplViewer() : ""}<h3>Templates <span class="empty">${esc(LIB.dir)}</span></h3>${groups || '<p class="empty">No templates.</p>'}`;
-}
 const TPLCODE = {};
-// The template viewer (a run's Templates tab and the shared library) has the same three tabs as every Artifacts row, drawn the same way:
-// Summary (name, version, kind, the generic it extends, who made it, who uses it, the business, live or mock, renumbering, and the rules, own
-// vs inherited), Agent-readable (the four stored files, each with Copy) and Human-readable (the fields, added vs generic, and this run's example).
-// Old deep links and buttons still work: "template" opens Agent-readable, "readable" opens Human-readable.
-const TPLTABS = ARTTABS, TPLMODE = {sum: "sum", agent: "agent", human: "human", template: "agent", readable: "human"};
-const tplMode = () => TPLMODE[LIB.mode] || "sum";
-const tplTabs = () => `<div class="atabs" role="tablist">${TPLTABS.map(([k, l]) => `<button type="button" role="tab" data-tplmode="${k}" aria-selected="${tplMode() === k}">${l}</button>`).join("")}</div>`;
-const TPLFILES = ["spec.json", "schema.json", "model.py", "meta.json"];      // the Agent-readable order; anything else (generic.json) follows
-function renderTplViewer(){
-  const v = LIB.view, o = LIB.open, close = `<button type="button" class="linkbtn" data-tplclose="1">close</button>`;
-  if (!v) return `<section class="artrow tplview" id="tplviewer"><p class="empty">Opening the template…</p></section>`;
-  if (v.error) return `<section class="artrow tplview" id="tplviewer"><p class="empty">${esc(v.error)}</p> ${close}</section>`;
-  const t = v.template || {}, rd = v.readable || {}, meta = v.meta || {}, mb = meta.made_by || t.made_by || null, biz = meta.business || null;
-  const nr = '<span class="empty">not recorded</span>', runLink = r => CAT.on ? `<a href="${runHref(r)}">${esc(r)}</a>` : esc(r);
-  const head = `<h3>${esc(t.name)} v${esc(t.version)} <span class="empty">${esc(t.kind)}${t.extends ? " · extends " + esc(t.extends) : ""}${v.source ? " · " + esc(v.source) : ""}</span> ${close}</h3>`;
-  if (v.source === "not recorded") return `<section class="artrow tplview" id="tplviewer">${head}<p class="empty">not recorded: this run has no copy of this template and the library has no version ${esc(t.version)} of it.</p></section>`;
-  const mode = tplMode(); let body;
-  if (mode === "sum"){
-    const row = (k, val) => `<div><b>${k}</b> ${val}</div>`, used = meta.used_by || [];
-    const rules = `<div class="ablk"><h5>Rules</h5><ul class="ackl">${(rd.rules || []).map(r => `<li><span>${esc(r.sentence)}</span><span class="empty">${r.own ? "this template's own" : rd.kind === "specialised" ? "inherited from the generic" + (r.from ? ", " + esc(r.from) : "") : r.from ? esc(r.from) : ""}</span></li>`).join("") || '<li class="empty">none</li>'}</ul></div>`;
-    const cross = CAT.on ? "" : `<div class="ablk"><a href="${libHref(o.artifact, t.section || o.section, t.kind === "generic" ? "generic" : t.name, t.kind === "generic" ? 1 : t.version)}" data-link="catalog">Open in the template library</a></div>`;
-    body = `<div class="tplmeta" data-tplmeta="1">` + row("Name", `<span class="code">${esc(t.name)}</span>`) + row("Version", `v${esc(t.version)}`) + row("Kind", esc(t.kind))
-      + row("Extends", t.extends ? libOpen(t.artifact, t.section, "generic", 1, esc(t.extends)) : t.kind === "generic" ? `<span class="empty">nothing: the generic layout of every ${esc(String(t.artifact || "").toUpperCase())} · ${esc(t.section)} section, from the code's models and rules; no run made it</span>` : nr)
-      + (t.kind === "generic" ? "" : row("Made by", mb ? `${runLink(mb.run)} ${esc(mb.workflow)} ${esc(mb.atom)} (${esc(mb.agent)})${mb.date ? " · " + esc(mb.date) : ""}` : nr)
-        + row("Used by", used.length ? used.map(u => `${runLink(u.run)} ${esc(u.workflow)}${u.action ? " (" + esc(u.action) + ")" : ""}`).join(", ") : '<span class="empty">not used yet</span>')
-        + row("Business", biz ? `${esc(biz.name)}${biz.type && biz.type !== "not recorded" ? " (" + esc(biz.type) + ")" : ""}` : nr)
-        + row("Live or mock", "mock" in meta ? libBadge(meta.mock) : nr)
-        + (meta.renumbered_from ? row("Renumbered from", esc(meta.renumbered_from)) : "")
-        + (meta.collected_from ? row("Collected from", `${esc(meta.collected_from.run)} (${esc(meta.collected_from.where)})`) : ""))
-      + `</div>` + rules + cross;
-  } else if (mode === "agent"){
-    const files = Object.entries(v.files || {}).filter(([n, f]) => f && f.text !== null).sort((a, b) => (TPLFILES.indexOf(a[0]) + 1 || 99) - (TPLFILES.indexOf(b[0]) + 1 || 99));
-    body = files.map(([n, f]) => { const k = `${o.artifact}/${o.slug}/v${o.version}/${n}`; TPLCODE[k] = f.text;
-      return `<div class="codebox" data-tplfile="${esc(n)}"><b>${esc(n)}</b> <span class="empty">sha ${esc(String(f.sha).slice(0, 12))}</span> <button type="button" class="ghost codecopy" data-tplcopy="${esc(k)}">Copy</button><pre class="code plain">${esc(f.text)}</pre></div>`; }).join("") || '<p class="empty">No files stored for this template.</p>';
-  } else {
-    const chips = l => (l || []).map(x => `<span class="mappill">${esc(x)}</span>`).join(" ");
-    const frow = f => `<tr><td><span class="code">${esc(f.name)}</span>${rd.kind === "specialised" ? (f.added ? ' <span class="empty">added</span>' : ' <span class="empty">generic</span>') : ""}</td><td>${esc(f.type)}</td><td>${f.required ? "required" : "optional"}</td><td>${esc(f.description || "")}${f.enum && f.enum.length ? `<div>${chips(f.enum)}</div>` : ""}</td></tr>`;
-    const tbl = rows => `<table class="maptable"><thead><tr><th>Field</th><th>Type</th><th></th><th>Description</th></tr></thead><tbody>${rows.map(frow).join("")}</tbody></table>`;
-    const ex = v.example ? `<h4>Example from this run (${esc(v.example.workflow)})</h4><pre class="code plain">${esc(JSON.stringify(v.example.data, null, 2))}</pre>` : '<p class="empty">No example: this run did not fill this template.</p>';
-    body = `<div class="tplcard" data-tplreadable="1"><p>${esc(rd.description || "")}</p><h4>${esc(String(rd.artifact || "").toUpperCase())} · ${esc(rd.section)}</h4>${tbl(rd.fields || [])}`
-      + (rd.objects || []).map(ob => `<h4>${esc(ob.name)}</h4>${tbl(ob.fields)}`).join("") + (CAT.on ? "" : ex) + `</div>`;
-  }
-  return `<section class="artrow tplview" id="tplviewer">${head}${tplTabs()}${body}</section>`;
-}
-async function libClick(e){
-  const op = e.target.closest("[data-tplopen]"); if (op){ const [a, s, n, v] = op.dataset.tplopen.split("|"); return openTemplate(a, s, n, +v); }
-  const m = e.target.closest("[data-tplmode]"); if (m){ LIB.mode = TPLMODE[m.dataset.tplmode] || "sum"; return paint(LIB.pane(), LIB.render()); }
-  if (e.target.closest("[data-tplclose]")){ LIB.open = LIB.view = null; return paint(LIB.pane(), LIB.render()); }
-  const rf = e.target.closest("[data-rtfilter]"); if (rf) return rtPick("filter", rf.dataset.rtfilter);
-  const rs = e.target.closest("[data-rtscope]"); if (rs) return rtPick("scope", rs.dataset.rtscope);
-  const c = e.target.closest("[data-tplcopy]"); if (c){ try { await navigator.clipboard.writeText(TPLCODE[c.dataset.tplcopy] || ""); c.textContent = "Copied"; } catch (err) { c.textContent = "Copy failed"; } }
-}
-$("pane-library").addEventListener("click", libClick);
-// ---- /library: the Sutra library outside any run, two shelves (shelf/1; both lists come with /api/catalog, an item's views from /api/library/<key>,
-// /api/run-template and, for an artifact's own files, /api/artifact: the routes the server already has). It opens inside the detail view with the rail (its
-// Library item marked current) and the Artifacts layout: a list on the left, the chosen one on the right.
-//   Shelf 1, Artifacts (?view=artifacts): one entry per WHOLE artifact a run produced, read from runs/ when the page loads; its sections
-//     nest inside it, each with the template it was made from.
-//   Shelf 2, Artifact templates (?view=templates): structure only. Run templates first, then every artifact type with its sections; under
-//     a section the generic skeleton, then the business variants as skeletons (the server puts a slot where a business value was).
-// Every item, on either shelf, has ONE view: Summary / Agent-readable / Human-readable. ?run=<id> marks what that run produced or used;
-// ?open=<run>/<type> opens an artifact, ?open=<artifact>/<section>/<template>/vN a template (the link the run's Library tab writes), ?rt=<id>
-// a run template, ?tab=sum|agent|human the tab. No type, form or section name is written here: the lists come from the server.
-const CAT = {on: SutraCtx.onLibrary(), loaded: false, view: "templates", run: "", q: "", arts: [], outs: [], rts: [], types: [], sel: {art: "", sec: "", rt: "", out: ""}, item: "", tab: "sum", detail: {}, open: null, hideMock: false};
+// ---- /library: the Sutra library outside any run (shelf/1; both lists come with /api/catalog, an artifact's own files from /api/artifact). It opens inside
+// the detail view with the rail (its Library item marked current) and the Artifacts layout: a list on the left, the chosen one on the right.
+//   Shelf 1, Artifacts (?view=artifacts): one entry per WHOLE artifact a run produced, read from runs/ when the page loads.
+//   Shelf 3, Workflow outputs (?view=outputs): every workflow output whose checks passed, from every team.
+// D785: Shelf 2 (artifact templates, run templates) went with the template library's read side; its old addresses open Shelf 1.
+// Every artifact has ONE view: Summary / Agent-readable / Human-readable. ?run=<id> marks what that run produced; ?open=<run>/<type> opens an
+// artifact, ?tab=sum|agent|human the tab. No type, form or section name is written here: the lists come from the server.
+const CAT = {on: SutraCtx.onLibrary(), loaded: false, view: "artifacts", run: "", q: "", arts: [], outs: [], sel: {art: "", out: ""}, tab: "sum", detail: {}, open: null, hideMock: false};
 const catMatch = (...texts) => { const q = CAT.q.trim().toLowerCase(); return !q || texts.some(t => String(t || "").toLowerCase().includes(q)); };
 const catRow = (key, title, sub, right, on, hl, cls) => `<button type="button" class="agrow${on ? " on" : ""}${hl ? " shelfhl" : ""}${cls ? " " + cls : ""}" data-catrow="${esc(key)}"${hl ? ` data-hl="${esc(hl)}"` : ""}${on ? ' aria-current="true"' : ""}><span class="agt"><b>${title}</b><span>${sub}</span></span>${right || ""}</button>`;
-const shelfHref = (view, open, extra) => `${SutraCtx.libraryPath}?view=${view}${CAT.run ? "&run=" + encodeURIComponent(CAT.run) : ""}${open ? "&open=" + String(open).split("/").map(encodeURIComponent).join("/") : ""}${extra || ""}`;
 const shelfMark = hl => hl === "made" ? '<span class="mappill checks" data-shelfmark="made">made by this run</span>' : hl === "used" ? '<span class="mappill checks" data-shelfmark="used">used by this run</span>' : hl ? '<span class="mappill checks" data-shelfmark="run">this run</span>' : "";
-const shelfTplLink = (t, text) => t && t.key ? `<a href="${esc(shelfHref("templates", t.key.startsWith("rt/") ? "" : t.key, t.key.startsWith("rt/") ? "&rt=" + encodeURIComponent(t.key.slice(3)) : ""))}" data-shelflink="template">${text}</a>` : text;
-const shelfMade = t => t ? shelfTplLink(t, `${esc(t.name)}${t.version !== undefined && !String(t.key || "").startsWith("rt/") ? "@v" + esc(t.version) : ""}`) + (t.in_library === false ? ' <span class="empty">not in this library</span>' : "") : '<span class="empty">no template recorded</span>';
 // Shelf 1
 const shelfArts = () => (CAT.arts || []).filter(a => !(CAT.hideMock && a.mock === true)).filter(a => catMatch(a.label, a.business, a.run, a.type));
 const startFromBtn = a => a && ["done", "done_with_open_items"].includes(a.status) && /^j2-[A-Za-z0-9_-]{1,120}$/.test(a.run || "") ? `<div class="sfrow"><button type="button" class="ghost" data-act="start-from" data-sfrun="${esc(a.run)}">Start from this</button></div>` : "";      // E38 (D475): only a run that finished can be continued; start_from.js asks what should change
@@ -2641,31 +2406,9 @@ const shelfCurArt = rows => { rows = rows || shelfArts(); return rows.find(a => 
 function renderShelfArts(){
   const rows = shelfArts(); if (!rows.length) return (CAT.arts || []).length ? '<p class="empty">Nothing matches. This shelf shows the finished work saved on this computer.</p>' : '<p class="empty">No finished work yet.</p>';
   const cur = shelfCurArt(rows);
-  return rows.map(a => catRow("art|" + a.id, esc(a.label), `${esc(a.business)} · ${esc(a.run)} · ${a.is_program && a.listing ? "Program, " + plural((a.listing.files || []).length, "file") : plural((a.sections || []).length, "section")}`, artBadge(a), a === cur, a.highlight ? "run" : "")).join("");
+  return rows.map(a => catRow("art|" + a.id, esc(a.label), `${esc(a.business)} · ${esc(a.run)}${a.is_program && a.listing ? " · Program, " + plural((a.listing.files || []).length, "file") : ""}`, artBadge(a), a === cur, a.highlight ? "run" : "")).join("");
 }
-// Shelf 2: the run templates, then each type with its sections nested under it
-const shelfSecs = () => (CAT.types || []).flatMap(t => (t.sections || []).map(s => ({t, s, key: `${t.type}|${s.section}`}))).filter(x => catMatch(x.t.label, x.t.type, x.s.section, ...(x.s.variants || []).map(v => v.name)));
-const shelfCurSec = secs => { secs = secs || shelfSecs(); return secs.find(x => x.key === CAT.sel.sec) || null; };
-const shelfSecHl = s => [s.generic, ...(s.variants || [])].some(v => v.highlight === "made") ? "made" : [s.generic, ...(s.variants || [])].some(v => v.highlight) ? "used" : "";
-function renderShelfTpls(){
-  const rts = rtRows(), secs = shelfSecs(), curRt = CAT.sel.sec ? null : rtCur(rts), curSec = shelfCurSec(secs);
-  const head = (key, title, sub) => `<div class="shelfhead" data-shelfhead="${esc(key)}"><b>${title}</b>${sub ? ` <span class="empty">${sub}</span>` : ""}</div>`;
-  let h = head("rt", "Run templates", "start a whole project from one") + (rts.map(t => catRow("rt|" + t.id, esc(t.name), `${(t.stages || []).map(k => esc(rtStage(t, k))).join(", ")} · ${plural(t.workflows, "workflow")} · ${plural(t.outputs, "output")}`, libBadge(t.mock), t === curRt, t.highlight)).join("") || '<p class="empty">No run template matches.</p>');
-  for (const t of CAT.types || []){ const mine = secs.filter(x => x.t === t); if (!mine.length) continue;
-    h += head("type|" + t.type, esc(t.label), t.tag && t.tag !== t.label ? esc(t.tag) : "")
-      + mine.map(x => catRow("sec|" + x.key, esc(x.s.section), `a blank one + ${plural((x.s.variants || []).length, "business version")}`, "", x === curSec, shelfSecHl(x.s), "shelfnest")).join(""); }
-  return h;
-}
-function shelfSecPane(x){      // one section of one type: the generic skeleton first, then the business variants; the open one shows its three tabs under its row
-  const items = [{...x.s.generic, generic: true}, ...(x.s.variants || [])], cur = items.find(v => v.key === CAT.item) || items[0];
-  const row = v => `<div class="shelfitem${v === cur ? " on" : ""}" data-shelfrow="${esc(v.key)}"${v.highlight ? ` data-hl="${esc(v.highlight)}"` : ""}><button type="button" class="linkbtn" data-shelfitem="${esc(v.key)}" aria-expanded="${v === cur}"><b>${esc(v.name)}</b>${v.generic ? "" : " v" + esc(v.version)}</button> ${v.shared ? `<span class="libbadge" data-sharedmark="1">shared</span> <span class="empty">by ${esc(v.shared.author)}</span> ` : ""}`
-    + `<span class="empty">${v.generic ? "blank, for any business" : "made for one business, details left blank"} · ${plural(v.fields, "field")} · ${plural(v.outputs, "output")}${v.generic || !v.made_by_run ? "" : " · from run " + esc(v.made_by_run)}</span> ${v.generic ? "" : libBadge(v.mock)} ${shelfMark(v.highlight)}${v.generic ? "" : ` <button type="button" class="ghost" data-share="template" data-sharekey="${esc(v.key)}" hidden>Share</button>`}`
-    + (v === cur ? shelfView("template", v.key) : "") + `</div>`;
-  return `<h2 data-shelfpath="1">${esc(x.t.label)} <span aria-hidden="true">→</span> ${esc(x.s.section)}</h2><div class="aby">${x.s.whole ? "The whole document as one template" : "One part of the document"}. Each business's details are left blank.</div>`
-    + `<div class="ablk" data-shelfgroup="generic"><h5>Blank starting point</h5>${row(items[0])}</div>`
-    + `<div class="ablk" data-shelfgroup="variants"><h5>Versions made for a business (${items.length - 1})</h5>${items.slice(1).map(row).join("") || '<p class="empty">No business has its own version yet.</p>'}</div>`;
-}
-// The one view of an item: Summary / Agent-readable / Human-readable. kind "artifact" (Shelf 1) or "template" (Shelf 2; "rt/<id>" is a run template).
+// The one view of an item: Summary / Agent-readable / Human-readable. kind "artifact" (Shelf 1).
 async function shelfText(run, name){ try { const r = await fetch(`/api/artifact?name=${encodeURIComponent(name)}&run=${encodeURIComponent(run)}`, {cache: "no-store"}); return r.ok ? await r.text() : null; } catch (e) { return null; } }
 async function shelfLoad(kind, key){
   const k = kind + "=" + key; if (CAT.detail[k]) return;
@@ -2677,32 +2420,17 @@ async function shelfLoad(kind, key){
       const folder = !!a.listing;
       CAT.detail[k] = {summary: a, agent: folder ? [{name: "files.json", text: JSON.stringify(a.listing, null, 2)}] : a.data_file ? [{name: a.data_file, text: await shelfText(a.run, a.data_file)}] : [],
         human: folder ? {format: "files", files: a.listing.files} : {format: a.preview || "text", file: a.file, text: await shelfText(a.run, a.file)}};
-    } else if (key.startsWith("rt/")){ const r = await fetch(`/api/run-template?id=${encodeURIComponent(key.slice(3))}`, {cache: "no-store"}), d = r.ok ? await r.json() : null;
-      if (d) RTP.data[key.slice(3)] = d;      // the same answer holds the whole bundle (the run template pane) and its skeleton
-      CAT.detail[k] = d && d.shelf ? d.shelf : {error: true};
-    } else { const r = await fetch(`/api/library/${key.split("/").map(encodeURIComponent).join("/")}`, {cache: "no-store"}), d = r.ok ? await r.json() : null;
-      CAT.detail[k] = d && d.shelf ? d.shelf : {error: true}; }
+    }
   } catch (e) { CAT.detail[k] = {error: true}; }
   paint($("catbody"), renderCatBody());
 }
-function shelfMarkRun(){      // ?run=<id>: its artifacts, the templates it made, and the templates its artifacts were made from
-  const run = CAT.run, used = new Set();
-  (CAT.arts || []).forEach(a => { a.highlight = !!run && a.run === run; if (a.highlight){ [a.made_from, a.run_template].forEach(x => x && used.add(x.key)); (a.sections || []).forEach(x => used.add(x.template.key)); } });
-  const mark = (key, maker) => !run ? null : maker === run ? "made" : used.has(key) ? "used" : null;
-  (CAT.rts || []).forEach(t => { t.highlight = mark(t.key, t.made_from_run); });
-  (CAT.types || []).forEach(t => (t.sections || []).forEach(x => { x.generic.highlight = mark(x.generic.key); (x.variants || []).forEach(v => { v.highlight = mark(v.key, v.made_by_run); }); }));
+function shelfMarkRun(){      // ?run=<id>: its artifacts
+  const run = CAT.run;
+  (CAT.arts || []).forEach(a => { a.highlight = !!run && a.run === run; });
 }
 const shelfRow = (k, val) => `<div><b>${k}</b> ${val}</div>`;
 const shelfCode = (key, files) => (files || []).filter(f => f && f.text !== null && f.text !== undefined).map(f => { const id = `${key}/${f.name}`; TPLCODE[id] = f.text;
   return `<div class="codebox" data-shelffile="${esc(f.name)}"><b>${esc(f.name)}</b> <button type="button" class="ghost codecopy" data-tplcopy="${esc(id)}">Copy</button><pre class="code plain">${esc(f.text)}</pre></div>`; }).join("") || '<p class="empty">Nothing recorded in the agent\'s form.</p>';
-const shelfOuts = outs => `<div class="ablk" data-shelfouts="1"><h5>Made from this template (${(outs || []).length})</h5>` + ((outs || []).length ? `<ul class="ackl">${outs.map(o => `<li><a href="${esc(shelfHref("artifacts", o.id))}" data-shelflink="artifact">${esc(o.label)} of ${esc(o.run)}</a><span class="empty">${o.section ? esc(o.section) + (o.workflow ? " · " + esc(o.workflow) : "") : "the whole artifact"}</span></li>`).join("")}</ul>` : '<p class="empty">Nothing on this computer was made from it yet.</p>') + `</div>`;
-function shelfFields(sk){      // a skeleton as a person reads it: the fields, the objects and the rules
-  const chips = l => (l || []).map(x => `<span class="mappill">${esc(x)}</span>`).join(" ");
-  const frow = f => `<tr><td><span class="code">${esc(f.name)}</span></td><td>${esc(f.type)}</td><td>${f.required ? "required" : "optional"}</td><td>${esc(f.description || "")}${f.enum && f.enum.length ? `<div>${chips(f.enum)}</div>` : ""}</td></tr>`;
-  const tbl = rows => `<table class="maptable"><thead><tr><th>Field</th><th>Type</th><th></th><th>Description</th></tr></thead><tbody>${(rows || []).map(frow).join("")}</tbody></table>`;
-  return `<div class="tplcard" data-shelfskeleton="1"><p>${esc(sk.description || "")}</p>${tbl(sk.fields)}` + (sk.objects || []).map(o => `<h4>${esc(o.name)}</h4>${tbl(o.fields)}`).join("")
-    + ((sk.rules || []).length ? `<h4>Rules</h4><ul class="ackl">${sk.rules.map(r => `<li><span class="code">${esc(r.rule || r.name || "")}</span><span class="empty">${esc(Object.entries(r).filter(([k]) => k !== "rule").map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(", ") : v}`).join(" · "))}</span></li>`).join("")}</ul>` : "") + `</div>`;
-}
 function shelfView(kind, key){
   const d = CAT.detail[kind + "=" + key];
   if (!d || d.loading){ shelfLoad(kind, key); return `<section class="artrow tplview" data-shelfview="${esc(key)}"><p class="empty">Opening…</p></section>`; }
@@ -2715,87 +2443,16 @@ function shelfView(kind, key){
     const c = s.checks || {}, ck = [c.workflows && typeof c.workflows === "object" ? `${esc(c.workflows.done)} of ${esc(c.workflows.of)} workflows finished` : "", c.conditions ? `${esc(c.conditions.met)} of ${esc(c.conditions.of)} necessary conditions met` : "",
       c.done_when ? `${esc(c.done_when.passed)} of ${esc(c.done_when.of)} done-when items passed` : "", c.data_valid === true ? "its data is valid" : c.data_valid === false ? "its data is not valid" : ""].filter(Boolean);
     body = `<div class="tplmeta" data-shelfsum="artifact">` + shelfRow("Run", `<a href="${esc(runHref(s.run))}">${esc(s.run)}</a> <span class="empty">${esc(s.status || "")}</span>`) + shelfRow("Business", `${esc(s.business)}${s.business_type && s.business_type !== "not recorded" ? " (" + esc(s.business_type) + ")" : ""}`)
-      + shelfRow("Date", esc(s.date)) + shelfRow("Run ended", artBadge(s)) + shelfRow("File", `<span class="code">${esc(s.file)}</span>`) + shelfRow("Checks", ck.join(" · ") || nr)
-      + `<div data-shelfmade="whole"><b>Made from template</b> ${shelfMade(s.made_from)}</div>` + (s.run_template ? `<div data-shelfmade="rt"><b>${s.run_template.auto ? "Auto-picked run template" : "Run template"}</b> ${shelfMade(s.run_template)}</div>` : "") + `</div>`
-      + `<div class="ablk" data-shelfsections="1"><h5>Sections (${(s.sections || []).length})</h5>` + ((s.sections || []).length ? `<ul class="ackl">${s.sections.map(x => `<li data-shelfsec="${esc(x.section)}"><span><b>${esc(x.label || x.section)}</b>${x.label && x.label !== x.section ? ` <span class="empty">${esc(x.section)}</span>` : ""}</span><span>Made from template ${shelfMade(x.template)} <span class="empty">${esc(x.action || "")}</span></span></li>`).join("")}</ul>`
-        : (s.files || []).length ? `<p class="empty">A folder of ${plural(s.files.length, "file")}: see Human-readable.</p>` : '<p class="empty">No sections recorded.</p>') + `</div>`;
-  } else if (kind === "artifact"){
+      + shelfRow("Date", esc(s.date)) + shelfRow("Run ended", artBadge(s)) + shelfRow("File", `<span class="code">${esc(s.file)}</span>`) + shelfRow("Checks", ck.join(" · ") || nr) + `</div>`;
+  } else {
     const h = d.human || {};
     body = h.format === "files" ? `<div data-shelfhuman="files"><p class="empty">A folder of ${plural((h.files || []).length, "file")}, in ${esc(s.file)} of the run.</p><ul class="ackl">${(h.files || []).map(f => `<li data-shelffilepath="${esc(f.path)}"><button type="button" class="linkbtn mono" data-shelffile="${esc(f.path)}">${esc(f.path)}</button><span class="empty">${esc(f.bytes)} bytes</span></li>`).join("")}</ul></div>`
       : h.text === null || h.text === undefined ? '<p class="empty">The file could not be read.</p>'
       : h.format === "markdown" ? `<div class="adoc" data-shelfhuman="markdown">${artMd(h.text)}</div>`
       : h.format === "html" ? `<iframe class="apreview" data-shelfhuman="html" sandbox="" title="${esc(s.label)}" srcdoc="${esc(h.text)}"></iframe>`
       : `<pre class="code plain" data-shelfhuman="text">${esc(h.text)}</pre>`;
-  } else if (tab === "sum" && s.kind === "run-template"){
-    const row = (CAT.rts || []).find(t => t.id === s.id) || {id: s.id, name: s.name};
-    body = `<div class="tplmeta" data-shelfsum="run-template">` + shelfRow("Stages", (s.stages || []).map(k => esc((s.stage_labels || {})[k] || k)).join(", ")) + shelfRow("Workflows", esc(s.workflows))
-      + shelfRow("Made from run", s.made_by && s.made_by.run ? `<a href="${esc(`${SutraCtx.libraryPath}?view=artifacts&run=${encodeURIComponent(s.made_by.run)}`)}">${esc(s.made_by.run)}</a>` : nr) + shelfRow("Live or mock", libBadge(s.mock)) + `</div>`
-      + shelfOuts(s.outputs) + `<div class="ablk" data-shelfbundle="1"><h5>Everything in this template</h5>${rtPane(row, (d.human || {}).skeleton || {})}</div>`;
-  } else if (tab === "sum"){
-    body = `<div class="tplmeta" data-shelfsum="template">` + shelfRow("Name", `<span class="code">${esc(s.name)}</span>`) + shelfRow("Version", `v${esc(s.version)}`) + shelfRow("Kind", s.kind === "generic" ? "blank, for any business" : "made for one business, details left blank")
-      + (s.kind === "generic" ? "" : shelfRow("Extends", shelfTplLink({key: s.generic_key}, esc(s.extends || "the generic skeleton")))
-        + shelfRow("Made by run", s.made_by && s.made_by.run ? `<a href="${esc(`${SutraCtx.libraryPath}?view=artifacts&run=${encodeURIComponent(s.made_by.run)}`)}">${esc(s.made_by.run)}</a> ${esc(s.made_by.workflow || "")}` : nr) + shelfRow("Live or mock", libBadge(s.mock))
-        + (s.adapted_from ? shelfRow("Adapted from", shelfTplLink(s.adapted_from, `${esc(s.adapted_from.name)}@v${esc(s.adapted_from.version)}`)) : ""))
-      + shelfRow("Fields", esc(s.fields)) + `</div>` + shelfOuts(s.outputs);
-  } else if (s.kind === "run-template"){
-    const sk = (d.human || {}).skeleton || {}, labels = (d.human || {}).stage_labels || {};
-    body = `<div data-shelfskeleton="run-template"><div class="rtslots">You will be asked for: ${(sk.facts_slots || []).map(x => `<span class="mappill">${esc(x)}</span>`).join(" ") || '<span class="empty">no slots</span>'}</div>` + (sk.stages || []).map(k => { const mine = (sk.workflows || []).filter(w => w.stage === k), out = (sk.outputs || {})[k];
-      return `<div class="ablk" data-rtstage="${esc(k)}"><h5>${esc(labels[k] || k)} (${mine.length})</h5>${out ? `<p class="empty">A folder of files: ${(out.files || []).map(esc).join(", ")}${out.test ? "; test " + esc(out.test) : ""}</p>` : ""}<table class="maptable"><thead><tr><th>Key</th><th>Workflow</th><th>Section</th><th>Section template</th><th>Depends on</th></tr></thead><tbody>`
-        + mine.map(w => `<tr><td class="mono">${esc(w.key)}</td><td>${esc(w.name)}${(w.covers || []).length ? `<div class="empty">${w.covers.map(esc).join("<br>")}</div>` : ""}</td><td>${esc(w.section)}</td><td>${shelfTplLink({key: w.template_key}, esc(w.section_template))}</td><td>${(w.depends_on || []).map(esc).join(", ") || '<span class="empty">nothing</span>'}</td></tr>`).join("") + `</tbody></table></div>`; }).join("") + `</div>`;
-  } else body = shelfFields((d.human || {}).skeleton || {});
+  }
   return `<section class="artrow tplview" data-shelfview="${esc(key)}" data-shelfkind="${esc(kind)}">${tabs}${body}</section>`;
-}
-// Run templates (run-template/1): one named template per finished run, bundling all its workflows. The list shows names only (name,
-// business type, stages, number of workflows, live or mock); an opened one shows its workflows by stage, each with its section
-// template (a link into the section templates below), and starts a new run from the whole template or from chosen workflows.
-const RTP = {data: {}, picked: {}};      // id -> the opened template (/api/run-template); id -> the keys the viewer ticked
-const rtStage = (t, k) => String(k).length <= 3 ? String(k).toUpperCase() : ((t.stage_labels || {})[k] || k);
-const rtRows = () => (CAT.rts || []).filter(t => !(CAT.hideMock && t.mock === true)).filter(t => catMatch(t.name, t.made_from_run, ...(t.stages || [])));
-const rtCur = rows => { rows = rows || rtRows(); return rows.find(t => t.id === CAT.sel.rt) || rows[0] || null; };
-async function rtLoad(id){
-  if (!id || RTP.data[id]) return;
-  RTP.data[id] = {loading: true};
-  try { const r = await fetch(`/api/run-template?id=${encodeURIComponent(id)}`, {cache: "no-store"}); RTP.data[id] = r.ok ? await r.json() : {error: true}; } catch (e) { RTP.data[id] = {error: true}; }
-  if (CAT.view === "templates") paint($("catbody"), renderCatBody());
-}
-function rtPane(row, sk){      // sk: the template's skeleton (Shelf 2). Its names, covers and section templates are shown in place of the stored ones, so no business value is on the shelf
-  const t0 = RTP.data[row.id];
-  if (!t0 || t0.loading){ rtLoad(row.id); return `<p class="empty">Opening the run template…</p>`; }
-  if (t0.error) return `<p class="empty">Could not open this run template.</p>`;
-  const skw = Object.fromEntries(((sk || {}).workflows || []).map(w => [w.key, w]));
-  const t = {...t0, name: (sk || {}).name || row.name, description: "", business_type: "structure only", workflows: (t0.workflows || []).map(w => ({...w, ...(skw[w.key] ? {name: skw[w.key].name, covers: skw[w.key].covers, section_template: skw[w.key].section_template, template_key: skw[w.key].template_key} : {})}))};
-  const wfs = t.workflows || [], want = (RTP.picked[t.id] || []).filter(k => wfs.some(w => w.key === k)), pick = rtDeps(wfs, want), auto = new Set(pick.added);
-  const why = k => wfs.filter(w => pick.chosen.includes(w.key) && (w.depends_on || []).includes(k)).map(w => w.key);
-  const tplCell = w => w.template_key && w.ref && w.ref.in_library ? shelfTplLink({key: w.template_key}, esc(w.section_template)) : w.ref && w.ref.in_library ? libOpen(w.ref.artifact, w.section, w.ref.slug === "generic" ? "generic" : w.section_template.replace(/@\d+$/, ""), w.ref.version, esc(w.section_template))
-    : `${esc(w.section_template)} <span class="empty">${w.ref ? "not in this library" : ""}</span>`;
-  const stages = (t.stages || []).map(k => { const mine = wfs.filter(w => w.stage === k);
-    return `<div class="ablk" data-rtstage="${esc(k)}"><h5>${esc(rtStage(t, k))} (${mine.length})</h5><table class="maptable rttable"><thead><tr><th></th><th>Key</th><th>Workflow</th><th>Section</th><th>Section template</th><th>Depends on</th></tr></thead><tbody>`
-      + mine.map(w => `<tr data-rtwf="${esc(w.key)}"${auto.has(w.key) ? ' class="rtauto"' : ""}><td><input type="checkbox" data-rtpick="${esc(w.key)}" aria-label="Select ${esc(w.key)} ${esc(w.name)}"${pick.chosen.includes(w.key) ? " checked" : ""}${auto.has(w.key) ? " disabled" : ""}></td>`
-        + `<td class="mono">${esc(w.key)}</td><td>${esc(w.name)}${(w.covers || []).length ? `<div class="empty">${w.covers.map(esc).join("<br>")}</div>` : ""}</td><td>${esc(w.section)}</td><td>${tplCell(w)}</td>`
-        + `<td>${(w.depends_on || []).map(esc).join(", ") || '<span class="empty">nothing</span>'}${auto.has(w.key) ? `<div class="empty">added: ${esc(why(w.key).join(", "))} depends on it</div>` : ""}</td></tr>`).join("") + `</tbody></table></div>`; }).join("");
-  const note = t.enabled === false ? "A run no longer starts from a run template: it is shown here to read only." : !want.length ? "Use the whole template, or tick only the steps you want. Anything they need is added for you." : `${plural(pick.chosen.length, "workflow")} of ${wfs.length} selected`
-    + (pick.added.length ? `; ${esc(pick.added.join(", "))} added because ${pick.added.length === 1 ? "a selected workflow depends on it" : "selected workflows depend on them"}` : "") + ".";
-  return `<div class="aby" data-rtbundle="1">${(t.stages || []).map(k => esc(rtStage(t, k))).join(", ")} · ${plural(wfs.length, "workflow")} ${libBadge(t.mock)} · made from <a href="${runHref(t.made_from_run)}">${esc(t.made_from_run)}</a></div>`
-    + `<p class="empty">${esc(t.description || "")}</p>`
-    + `<div class="rtslots">You will be asked for: ${(t.facts_slots || []).map(x => `<span class="mappill">${esc(x)}</span>`).join(" ") || '<span class="empty">no facts recorded</span>'}</div>`
-    + `<div class="rtuse">${t.enabled === false ? `<a class="ghost rtmain" data-rtuse="all" role="link" aria-disabled="true">Use this template</a>` : `<a class="ghost rtmain" data-rtuse="all" href="${esc(rtHref(t.id, "all"))}">Use this template</a>`}`
-    + (t.enabled !== false && want.length ? `<a class="ghost" data-rtuse="sel" href="${esc(rtHref(t.id, pick.chosen.join(",")))}">Use selected workflows</a>` : `<a class="ghost" data-rtuse="sel" role="link" aria-disabled="true">Use selected workflows</a>`)
-    + `</div><div class="rtnote" data-rtnote="1">${note}</div>` + stages + rtUsedBy(t);
-}
-function rtUsedBy(t){      // the runs that started from this run template, each with its counts and a link to its Library tab
-  const us = t.used_by || [], cell = (u, g) => u.counts && typeof u.counts === "object" ? (u.counts[g] ? reuseCounts(u.counts[g], g) : '<span class="empty">none</span>') : '<span class="empty">not recorded</span>';
-  const cols = []; us.forEach(u => (u.scopes || []).forEach(x => { if (!cols.some(c => c.key === x.key)) cols.push(x); }));      // one column per group of types the runs' decisions fall in (the server's scopes)
-  return `<div class="ablk tplcard" data-rtusedby="1"><h5>Used by (${us.length})</h5>` + (us.length ? `<table class="maptable"><thead><tr><th>Run</th><th>Workflows</th>${cols.map(c => `<th data-rtcol="${esc(c.key)}">${esc(c.label)}</th>`).join("")}</tr></thead><tbody>`
-    + us.map(u => `<tr data-rtrun="${esc(u.run)}"><td><a href="${runHref(u.run)}">${esc(u.run)}</a></td><td>${esc(u.workflows)} of ${esc(u.of)}</td>${cols.map(c => `<td>${cell(u, c.key)}</td>`).join("")}</tr>`).join("") + `</tbody></table>`
-    : '<p class="empty">No run has started from this run template yet.</p>') + `</div>`;
-}
-const rtHref = (id, keys) => `${SutraCtx.pagePath}?view=simple&template=${encodeURIComponent(id)}&workflows=${encodeURIComponent(keys)}`;      // the new-run brief box, with the template and the workflows in the address
-async function rtUse(go){      // both buttons open the brief box; a live run that has started is put away first (it stays in Recent work), a running one is left alone
-  if (!go) return;
-  try { const s = await (await fetch("/api/state?since=0", {cache: "no-store"})).json(), started = !!(s.chat || s.allChat || []).length;
-    if (s.status === "running"){ const n = document.querySelector("[data-rtnote]"); if (n) n.textContent = "The team is working on a run. Start from this template when they pause or finish."; return; }
-    if (started){ if (!confirm("Start a new project from this template? The current one stays in Recent work.")) return; await fetch("/api/reset", {method: "POST"}); } } catch (e) {}
-  location.href = go;
 }
 // Shelf 3 (D472): every workflow output whose checks passed, from every team (library_artifacts of /api/catalog)
 const wfoRows = () => (CAT.outs || []).filter(o => !(CAT.hideMock && (o.latest || {}).mock === true)).filter(o => catMatch(o.name, o.product, o.file, (o.latest || {}).team, (o.latest || {}).workflow_name, (o.latest || {}).stage));
@@ -2818,64 +2475,47 @@ function renderCatBody(){      // the list and the details pane of the chosen sh
   if (CAT.view === "artifacts"){ const cur = shelfCurArt();
     const pane = !cur ? ((CAT.arts || []).length ? '<p class="empty">Nothing matches your search or filter.</p>' : `<p class="empty" data-shelfempty="1">No finished work yet. When a project finishes, what it made is kept on this shelf. <a href="${SutraCtx.pagePath}">Start one on the team’s page</a>.</p>`) : `<h2 data-shelftitle="1">${esc(cur.label)} <span class="empty">${esc(cur.business)}</span> ${shelfMark(cur.highlight ? "run" : "")}</h2>${cur.is_program && cur.listing ? `<button type="button" class="ghost" data-share="program" data-sharerun="${esc(cur.run)}" data-sharetype="${esc(cur.type)}" hidden>Share</button>` : ""}<div class="aby">${esc(cur.run)} · ${esc(cur.date)} ${artBadge(cur)}</div>${startFromBtn(cur)}${shelfView("artifact", cur.id)}`;
     return `<div class="agwrap" data-agroup="catalog" data-shelf="artifacts"><div class="aglist" aria-label="Artifacts">${renderShelfArts()}</div><div class="agpane" data-apane="${esc(cur ? cur.id : "")}">${pane}</div></div>`; }
-  const sec = shelfCurSec(), rt = sec ? null : rtCur();
-  const pane = sec ? shelfSecPane(sec) : rt ? `<h2 data-rtname="1">${esc(rt.name)} ${shelfMark(rt.highlight)}${rt.shared ? ` <span class="libbadge" data-sharedmark="1">shared</span> <span class="empty">by ${esc(rt.shared.author)}</span>` : ""}</h2><button type="button" class="ghost" data-share="run-template" data-sharekey="${esc(rt.id)}" hidden>Share</button><div class="aby">A whole project you can start again for a new business. Its details are left blank.</div>${shelfView("template", rt.key)}` : '<p class="empty">Nothing to show.</p>';
-  return `<div class="agwrap" data-agroup="catalog" data-shelf="templates"><div class="aglist" aria-label="Artifact templates">${renderShelfTpls()}</div><div class="agpane" data-apane="${esc(sec ? sec.key : rt ? rt.id : "")}">${pane}</div></div>`;
 }
 function renderCatHead(){      // the tools above the list: the shelf, the search and the mock filter
-  return `<div class="libhead cattools"><div class="libviews" role="tablist" aria-label="Shelf"><button type="button" role="tab" data-catview="artifacts" aria-selected="${CAT.view === "artifacts"}">Artifacts</button> <button type="button" role="tab" data-catview="templates" aria-selected="${CAT.view === "templates"}">Artifact templates</button> <button type="button" role="tab" data-catview="outputs" aria-selected="${CAT.view === "outputs"}">Workflow outputs</button></div>`
+  return `<div class="libhead cattools"><div class="libviews" role="tablist" aria-label="Shelf"><button type="button" role="tab" data-catview="artifacts" aria-selected="${CAT.view === "artifacts"}">Artifacts</button> <button type="button" role="tab" data-catview="outputs" aria-selected="${CAT.view === "outputs"}">Workflow outputs</button></div>`
     + `<input type="search" id="catq" placeholder="Search by business, project or type" aria-label="Search by business, project or type" value="${esc(CAT.q)}">`
     + `<label><input type="checkbox" id="cathide"${CAT.hideMock ? " checked" : ""}> Hide practice runs</label>${CAT.run ? `<span class="empty" data-shelfrun="1">Marked: what ${esc(CAT.run)} produced or used</span>` : ""}<span class="sharedlib" id="sharedlib" data-sharedlib="1" hidden></span></div><div id="catbody"></div>`;
 }
 function catHead(){      // the Artifacts header: a breadcrumb, the title, a line and a count chip
-  const nv = (CAT.types || []).reduce((n, t) => n + (t.sections || []).reduce((k, s) => k + (s.variants || []).length, 0), 0), ns = (CAT.types || []).reduce((n, t) => n + (t.sections || []).length, 0);
   $("wcrumbs").textContent = "Library"; $("wcrumbg").textContent = "Shared"; $("wcrumb").hidden = false; $("backmap").hidden = true;
-  $("wtitle").textContent = CAT.view === "artifacts" ? "Artifacts" : CAT.view === "outputs" ? "Workflow outputs" : "Artifact templates";
-  $("wsub").textContent = CAT.view === "artifacts" ? "Finished work from the projects saved on this computer" : CAT.view === "outputs" ? "Every workflow output that passed its checks, from every team" : "Starting points for new work. Each business's own details are left blank."; $("wsub").removeAttribute("title");
-  $("wcnt").textContent = CAT.view === "artifacts" ? plural((CAT.arts || []).length, "artifact") : CAT.view === "outputs" ? plural((CAT.outs || []).length, "output") : `${plural((CAT.rts || []).length, "run template")} · ${ns} sections · ${nv} business versions`; $("wcnt").hidden = false;
+  $("wtitle").textContent = CAT.view === "artifacts" ? "Artifacts" : "Workflow outputs";
+  $("wsub").textContent = CAT.view === "artifacts" ? "Finished work from the projects saved on this computer" : "Every workflow output that passed its checks, from every team"; $("wsub").removeAttribute("title");
+  $("wcnt").textContent = CAT.view === "artifacts" ? plural((CAT.arts || []).length, "artifact") : plural((CAT.outs || []).length, "output"); $("wcnt").hidden = false;
 }
 function catUrl(){      // the shelf, the marked run, the open item and the tab stay in the address
   try { const q = new URLSearchParams(); q.set("view", CAT.view); if (CAT.run) q.set("run", CAT.run);
     if (CAT.view === "artifacts"){ const a = shelfCurArt(); if (a && CAT.sel.art) q.set("open", a.id); }
     else if (CAT.view === "outputs"){ const o = wfoCur(); if (o && CAT.sel.out) q.set("open", o.slug); }
-    else if (CAT.sel.sec){ const x = shelfCurSec(); if (x) q.set("open", CAT.item || x.s.generic.key); } else if (CAT.sel.rt) q.set("rt", CAT.sel.rt);
     if (CAT.tab !== "sum") q.set("tab", CAT.tab);
     history.replaceState(history.state, "", SutraCtx.libraryPath + "?" + q.toString().replace(/%2F/g, "/")); } catch (e) {}
 }
 function catPaint(){ paint($("catbody"), renderCatBody()); catHead(); catUrl(); }
 async function loadCatalog(){
-  try { const r = await fetch("/api/catalog", {cache: "no-store"}); if (r.ok){ const d = await r.json(), sh = d.shelf || {}; CAT.arts = d.artifacts || []; CAT.outs = d.library_artifacts || []; CAT.rts = sh.run_templates || []; CAT.types = sh.types || []; } } catch (e) {}
+  try { const r = await fetch("/api/catalog", {cache: "no-store"}); if (r.ok){ const d = await r.json(); CAT.arts = d.artifacts || []; CAT.outs = d.library_artifacts || []; } } catch (e) {}
   CAT.loaded = true; shelfMarkRun();
-  if (CAT.open && CAT.open.length === 4){      // a template's deep link: its section is the chosen row, the template the open item
-    const key = CAT.open.join("/"), hit = shelfSecs().find(x => x.t.type === CAT.open[0] && [x.s.generic, ...(x.s.variants || [])].some(v => v.key === key)) || shelfSecs().find(x => x.t.type === CAT.open[0] && slugOf(x.s.section) === CAT.open[1]);
-    if (hit){ CAT.view = "templates"; CAT.sel.sec = hit.key; CAT.item = key; } }
-  else if (CAT.open && CAT.open.length === 2){ CAT.view = "artifacts"; CAT.sel.art = CAT.open.join("/"); }
-  else if (CAT.view === "templates" && CAT.run && !CAT.sel.rt){      // a marked run: the first section it made or used is the one shown
-    const hit = shelfSecs().find(x => shelfSecHl(x.s) === "made") || shelfSecs().find(x => shelfSecHl(x.s));
-    if (hit){ CAT.sel.sec = hit.key; const v = [hit.s.generic, ...(hit.s.variants || [])]; CAT.item = (v.find(y => y.highlight === "made") || v.find(y => y.highlight) || v[0]).key; } }
+  if (CAT.open && CAT.open.length === 2){ CAT.view = "artifacts"; CAT.sel.art = CAT.open.join("/"); }
   $("pane-catalog").innerHTML = renderCatHead(); paint($("catbody"), renderCatBody()); catHead();
   $("catq").addEventListener("input", () => { CAT.q = $("catq").value; paint($("catbody"), renderCatBody()); });
   $("cathide").addEventListener("change", () => { CAT.hideMock = $("cathide").checked; paint($("catbody"), renderCatBody()); });
   $("pane-catalog").addEventListener("click", async e => {
     const b = e.target.closest("[data-catview]"); if (b){ CAT.view = b.dataset.catview; CAT.tab = "sum"; $("pane-catalog").querySelectorAll("[data-catview]").forEach(x => x.setAttribute("aria-selected", String(x === b))); return catPaint(); }
-    const row = e.target.closest("[data-catrow]"); if (row){ const [k, ...rest] = row.dataset.catrow.split("|"); CAT.sel[k] = rest.join("|"); if (k === "rt") CAT.sel.sec = ""; if (k === "sec") CAT.item = ""; CAT.tab = "sum"; catPaint(); const p = $("pane-catalog").querySelector(".agpane"); if (p) p.scrollTop = 0; return; }
-    const it = e.target.closest("[data-shelfitem]"); if (it){ CAT.item = it.dataset.shelfitem; CAT.tab = "sum"; return catPaint(); }
+    const row = e.target.closest("[data-catrow]"); if (row){ const [k, ...rest] = row.dataset.catrow.split("|"); CAT.sel[k] = rest.join("|"); CAT.tab = "sum"; catPaint(); const p = $("pane-catalog").querySelector(".agpane"); if (p) p.scrollTop = 0; return; }
     const tb = e.target.closest("[data-shelftab]"); if (tb){ CAT.tab = tb.dataset.shelftab; return catPaint(); }
-    const use = e.target.closest("[data-rtuse]"); if (use){ e.preventDefault(); if (use.getAttribute("aria-disabled") !== "true") rtUse(use.getAttribute("href")); return; }
     const c = e.target.closest("[data-tplcopy]"); if (c){ try { await navigator.clipboard.writeText(TPLCODE[c.dataset.tplcopy] || ""); c.textContent = "Copied"; } catch (err) { c.textContent = "Copy failed"; } } });
-  $("pane-catalog").addEventListener("change", e => { const c = e.target.closest("[data-rtpick]"), cur = rtCur(); if (!c || !cur) return;
-    const had = new Set(RTP.picked[cur.id] || []); if (c.checked) had.add(c.dataset.rtpick); else had.delete(c.dataset.rtpick);
-    RTP.picked[cur.id] = [...had]; paint($("catbody"), renderCatBody()); });
 }
 if (CAT.on){
   document.body.classList.add("libpage"); document.title = "Sutra library";
   const q = new URLSearchParams(location.search);      // read before setView rewrites ?view=
   CAT.q = q.get("business") || q.get("q") || ""; CAT.hideMock = q.get("mock") === "hide";
-  CAT.view = {artifacts: "artifacts", run: "artifacts", templates: "templates", artifact: "templates", outputs: "outputs"}[q.get("view")] || "templates";      // the two shelves; the older view names open the shelf that took their place
-  CAT.run = /^j2-[\w-]+$/.test(q.get("run") || "") ? q.get("run") : "";      // ?run=<id>: what that run produced or used is marked
-  CAT.sel.rt = q.get("rt") || "";      // ?rt=<id>: that run template opened
-  const o = (q.get("open") || "").split("/");      // <artifact>/<section>/<template>/vN (as libHref writes it), or <run>/<type>
-  if (o.length === 4 && /^v\d+$/.test(o[3])) CAT.open = o; else if (o.length === 2 && o[0] && o[1]) CAT.open = o;
+  CAT.view = {artifacts: "artifacts", run: "artifacts", templates: "artifacts", artifact: "artifacts", outputs: "outputs"}[q.get("view")] || "artifacts";      // the two shelves; the older view names (and the artifact templates, D785) open Shelf 1
+  CAT.run = /^j2-[\w-]+$/.test(q.get("run") || "") ? q.get("run") : "";      // ?run=<id>: what that run produced is marked
+  const o = (q.get("open") || "").split("/");      // <run>/<type>
+  if (o.length === 2 && o[0] && o[1]) CAT.open = o;
   CAT.tab = {sum: "sum", agent: "agent", human: "human", template: "agent", readable: "human"}[q.get("tab")] || "sum";      // the old template / readable still work
   // the detail view with the rail: the Library item is current; every other item, and Chat, go back to the run this page was opened from (?run=), or home
   const back = view => `${SutraCtx.pagePath}?${viewRun ? "run=" + encodeURIComponent(viewRun) + "&" : ""}view=${view}`;
@@ -2884,7 +2524,6 @@ if (CAT.on){
   $("gochat").addEventListener("click", e => { e.stopImmediatePropagation(); location.href = back("simple"); }, true);
   loadCatalog();
 }
-document.addEventListener("click", e => { const tg = e.target.closest("[data-tplgo]"); if (!tg) return; e.preventDefault(); const [atom, art] = tg.dataset.tplgo.split("|"); tplGo(atom, art); });
 $("pane-artifacts").addEventListener("click", async e => {
   const cc = e.target.closest("[data-codecopy]"); if (cc){ e.preventDefault(); try { await navigator.clipboard.writeText(CODE[cc.dataset.codecopy] || ""); cc.textContent = "Copied"; } catch (err) { cc.textContent = "Copy failed"; } return; }
   const r = e.target.closest("[data-agrow]"); if (r){ ARTS.sel[ARTS.g] = r.dataset.agrow; ARTS.tab = "sum"; ARTS.ver = ""; artPaint(); const p = $("pane-artifacts").querySelector(".agpane"); if (p) p.scrollTop = 0; return artFetch(); }
@@ -4514,12 +4153,6 @@ async function wantPreview(id){
 }
 $("pane-workflows").addEventListener("click", e => { const b = e.target.closest("[data-link]"); if (!b || b.tagName === "A") return;
   const a = state.workflows.flatMap(w => w.atoms || []).find(x => x.id === b.dataset.atom); if (!a) return;
-  if (b.dataset.link === "tplview" || b.dataset.link === "tplwhy"){      // the router's choice: the template, or the reason
-    setView("detail", true); showTab("library"); LIB.focus = a.id;
-    loadLibrary().then(() => { const d = (LIB.decisions || []).find(x => x.atom === a.id && x.artifact !== "design");
-      if (b.dataset.link === "tplview" && d) openTemplate(d.artifact, d.section, d.kind === "generic" ? "generic" : d.template, d.kind === "generic" ? 1 : d.version);
-      else { const el = document.querySelector(`[data-tplrow="${a.id}"]`); if (el && el.scrollIntoView) el.scrollIntoView({block: "center"}); } });
-    return; }
   if (b.dataset.link === "artreceipt"){      // the receipt code wrote for one layer of the artifact template
     const rs = (a.results || []).filter(r => r.type === b.dataset.arttype);
     $("dtitle").textContent = `${a.id} · ${b.dataset.arttype} receipt${rs.length > 1 ? "s" : ""}`;
@@ -4601,7 +4234,7 @@ themeApply();
 // ---- Left bar (icon rail): the Internals tabs in sections. A tab is placed by RAILSEC (the one declared table); a tab it does not name goes to the function whose Map node
 // carries it as its tab (FN_TAB in j2_map.py), else to Other. The function headers, the conflicts and the actions come from the run's records (state and Map).
 const RAILSEC = {conflicts: "conflicts", goal: "identity", charter: "identity", report: "identity", lessons: "adaptation", playbooks: "adaptation", planmap: "adaptation", workflows: "adaptation", priorities: "priority", timeline: "coordination",
-  board: "coordination", story: "coordination", library: "library", audit: "audit", preview: "artifacts", docs: "artifacts", artifacts: "artifacts", runsettings: "settings", rundetails: "settings"};
+  board: "coordination", story: "coordination", audit: "audit", preview: "artifacts", docs: "artifacts", artifacts: "artifacts", runsettings: "settings", rundetails: "settings"};
 const RAILORDER = [["conflicts", "Conflicts"], ["identity", "Identity"], ["adaptation", "Adaptation"], ["priority", "Priority"], ["coordination", "Coordination"], ["audit", "Audit"],
   ["artifacts", "Artifacts"], ["actions", "Actions"], ["library", "Library"], ["other", "Other"], ["settings", "Settings"]];
 let RAILOPEN = {}; try { RAILOPEN = JSON.parse(localStorage.getItem("j2railopen") || "{}") || {}; } catch (e) { RAILOPEN = {}; }      // per viewer: a section the viewer opened or closed
@@ -4743,7 +4376,7 @@ function railModel(s, m, tabs){
     adaptation: wfs.length ? `${plural(wfs.length, "workflow")} planned` : "no workflows yet", priority: prioModel(s).status,
     coordination: wfs.length ? `${wfs.filter(w => w.status === "done").length} of ${wfs.length} workflows done` : "no workflows yet",
     audit: af.n ? `${plural(af.n, "finding")}, ${af.fixed} fixed${af.open ? `, ${af.open} open` : ""}` : (s.audits || []).length ? "no findings" : "no audits yet",
-    artifacts: artN ? plural(artN, "artifact") : "", actions: acts.length ? `${plural(acts.length, "action")}: ${["sent", "waiting for you", "blocked"].map(k => [k, acts.filter(a => a.state === k).length]).filter(x => x[1]).map(x => x[1] + " " + x[0]).join(", ") || "none sent yet"}` : "none", library: s.has_templates ? "templates you can reuse" : "no templates in this run", other: "", settings: ""};
+    artifacts: artN ? plural(artN, "artifact") : "", actions: acts.length ? `${plural(acts.length, "action")}: ${["sent", "waiting for you", "blocked"].map(k => [k, acts.filter(a => a.state === k).length]).filter(x => x[1]).map(x => x[1] + " " + x[0]).join(", ") || "none sent yet"}` : "none", library: "", other: "", settings: ""};
   const at = {}; (tabs || []).forEach(t => { const [sec, how] = place(t); (at[sec] = at[sec] || []).push({tab: t, how, dim: (RAILDIM[t] && RAILDIM[t](s)) || ""}); });
   return RAILORDER.map(([id, name]) => ({id, name, persona: id === "audit" ? pers.audit + " + Validator" : pers[id] || "", status: stat[id], tabs: at[id] || [], needs: !!needs[id],
     items: id === "conflicts" ? conf.map(c => ({kind: "conflict", id: c.id, text: `${c.id} · ${c.subject || c.topic || ""}`, state: c.status === "settled" ? "settled" : "open", fns: c.between || []})) : id === "actions" ? acts.map(a => ({kind: "action", ...a})) : [],
@@ -4754,10 +4387,10 @@ function railModel(s, m, tabs){
 // in a section not listed here (Other) shows under Settings, so no tab is ever lost.
 var RAILITEMS = {map: {secs: []}, identity: {secs: ["identity"], col: "--mid"}, adaptation: {secs: ["adaptation"], col: "--m1"}, priority: {secs: ["priority", "conflicts"], col: "--m2"},
   coordination: {secs: ["coordination"], col: "--m3"}, audit: {secs: ["audit"], col: "--m5"}, artifacts: {secs: ["artifacts"]}, actions: {secs: ["actions"]}, library: {secs: ["library"]}, settings: {secs: ["settings", "other"]}};
-var RAILTABS = ["goal", "charter", "report", "planmap", "workflows", "lessons", "playbooks", "priorities", "conflicts", "timeline", "board", "story", "audit", "preview", "artifacts", "library", "rundetails", "runsettings"];
+var RAILTABS = ["goal", "charter", "report", "planmap", "workflows", "lessons", "playbooks", "priorities", "conflicts", "timeline", "board", "story", "audit", "preview", "artifacts", "rundetails", "runsettings"];
 var TABSUB = {goal: "what you asked for", charter: "the done-when list", report: "the summary at the end", planmap: "goal, stages and workflows", workflows: "the jobs, by stage and cycle", lessons: "what earlier runs taught",
   playbooks: "plans reused from earlier runs", priorities: "what comes first and the budget", conflicts: "where the team disagreed", timeline: "what happened when", board: "messages between the team",
-  story: "the board as a story", audit: "the checks on each version", preview: "the latest version", artifacts: "files and records", library: "start a run from a saved template",
+  story: "the board as a story", audit: "the checks on each version", preview: "the latest version", artifacts: "files and records",
   rundetails: "run id, model, budget", runsettings: "appearance and saved runs"};
 var RAIL = {open: "", from: null};
 const railTabs = () => [...$("railsub").querySelectorAll("[data-tab]")].filter(b => b.dataset.tab !== "map");
@@ -4784,7 +4417,7 @@ function railPaint(){
   document.querySelectorAll("#rail .ri[data-ri], #gochat").forEach(b => { const id = b.dataset.ri || "chat", bd = b.querySelector(".rbadge"), x = R.badge[id];
     bd.hidden = !x; if (x){ bd.textContent = x[0]; bd.classList.toggle("ok", x[1] === "ok"); bd.title = x[2]; }
     b.setAttribute("aria-label", `${b.dataset.name}, ${b.dataset.role}${id === "chat" ? "" : ": " + (R.st[id] || "")}${x ? ", " + x[2] : ""}`); });
-  railTabs().forEach(b => { const t = R.model.flatMap(x => x.tabs).find(x => x.tab === b.dataset.tab), dim = (t && t.dim) || (b.hidden ? (b.dataset.tab === "library" ? "no templates in this run" : "no message board in this run") : "");
+  railTabs().forEach(b => { const t = R.model.flatMap(x => x.tabs).find(x => x.tab === b.dataset.tab), dim = (t && t.dim) || (b.hidden ? "no message board in this run" : "");
     b.dataset.sub = dim || R.live[b.dataset.tab] || TABSUB[b.dataset.tab] || ""; if (dim){ b.dataset.dim = dim; b.title = dim; } else { delete b.dataset.dim; b.removeAttribute("title"); } });
   if (RAIL.open) $("rflyst").textContent = R.st[RAIL.open] || "";
   return R;
@@ -4804,8 +4437,7 @@ function railOpen(id){
     railTabs().filter(b => mine.has(b.dataset.tab) && !(id === "artifacts" && b.dataset.tab === "artifacts")).sort((a, b) => rank(a.dataset.tab) - rank(b.dataset.tab)).forEach(b => list.appendChild(b));
     if (id === "artifacts"){ list.insertAdjacentHTML("beforeend", '<div class="rflyart" id="rflyart"></div>'); railArtCounts(); if (!ARTS.groups) loadArtifacts(); }
     if (id === "library"){ const rq = viewRun ? "&run=" + encodeURIComponent(viewRun) : "";
-      list.insertAdjacentHTML("afterbegin", `<button type="button" class="rgo" data-catgo="${SutraCtx.libraryPath}?view=artifacts${rq}" aria-current="${CAT.on && CAT.view === "artifacts"}">Artifacts<small>finished outputs of the saved runs</small></button>`
-        + `<button type="button" class="rgo" data-catgo="${SutraCtx.libraryPath}?view=templates${rq}" aria-current="${CAT.on && CAT.view === "templates"}">Artifact templates<small>structure only: run templates, then each type's sections</small></button>`); } }      // the shared catalog first, then this run's templates
+      list.insertAdjacentHTML("afterbegin", `<button type="button" class="rgo" data-catgo="${SutraCtx.libraryPath}?view=artifacts${rq}" aria-current="${CAT.on && CAT.view === "artifacts"}">Artifacts<small>finished outputs of the saved runs</small></button>`); } }      // the shared catalog (D785: no artifact templates)
   $("rfly").hidden = false;
   const f = $("rfly").querySelector(".rfl button, .rclose"); if (f) f.focus();
 }
@@ -4824,7 +4456,7 @@ $("rfly").addEventListener("click", e => {
   if (e.target.closest(".rclose")) return railClose(true);
   const mg = e.target.closest("[data-mapgo]"); if (mg){ setView("detail", true); MAPVIEW = mg.dataset.mapgo; try { localStorage.setItem("j2mapview", MAPVIEW); } catch (x) {} showTab("map"); paintMap(); railClose(false); return; }
   const ag = e.target.closest("[data-artgo]"); if (ag){ setView("detail", true); railClose(false); artOpenGroup(ag.dataset.artgo); return; }
-  const cg = e.target.closest("[data-catgo]"); if (cg){ location.href = cg.dataset.catgo; return; }      // the shared template library (/library), remembering this run
+  const cg = e.target.closest("[data-catgo]"); if (cg){ location.href = cg.dataset.catgo; return; }      // the shared library (/library), remembering this run
   const ac = e.target.closest("[data-railact]"); if (ac){ setView("detail", true); showTab("map"); mapSelect(ac.dataset.railact); railClose(false); return; }
   if (e.target.closest("[data-tab]")) railClose(false); });      // the tab's own handler has opened it in the main area
 $("rfly").addEventListener("keydown", e => {      // the panel keeps the focus until it closes

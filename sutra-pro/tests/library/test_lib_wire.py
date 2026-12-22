@@ -31,7 +31,7 @@ HARNESS = textwrap.dedent(r'''
     rec = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(rec)
     base = out / "work"
-    shutil.copytree(repo / "tests" / "engine" / "fixtures" / "library_d785", base / "library")      # D785: a cut of the seed library, which went
+    (base / "library").mkdir(parents=True, exist_ok=True)      # D785: an empty library (the seed template library and its cut went)
     for name in list(os.environ):
         if name.startswith(("J2_", "STUDIO_")):
             del os.environ[name]

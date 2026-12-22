@@ -54,11 +54,6 @@ ALLOW = (
     # older charters held their name in site_name; it is read as a title only (j2_types.TITLE_KEYS and title_of, the saved charter's
     # model, its views and the run list's output node)
     (r"j2_types\.py|j2_agent_models\.py|j2_agent_views\.py|fnodes/output\.py", "b", r"site_name"),
-    # the read-only template library: its settings name the slot of an older charter's site_name, and its preset website template is
-    # the library's family, never a run's (j2_types.sections("website") is empty: test_one_path_d780)
-    (r"templates/library-settings\.json", "b", r"site_name"),
-    (r"templates/website/generic\.json", "a", r"website|page"),
-    (r"templates/library-settings\.json", "a", r"page"),
     # the host project capability keeps its own path (owner, 21 Dec): its charter names the project in site_name and its prompt tells
     # Identity the work is not a website
     (r"capabilities/project\.py", "b", r"site_name"),

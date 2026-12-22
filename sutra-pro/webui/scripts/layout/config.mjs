@@ -59,9 +59,9 @@ export default {
     '/library?tab=skills',
     '/library?tab=catalog',
     '/library?tab=rules',
-    // a step's story links a library entry: the Library opens on it (D570), and says so when it is not listed
-    '/library?entry=Template%203%401&tab=templates',
-    '/library?entry=Missing%20template%404&tab=templates',
+    // a part's "Runs on" row links a skill: the Library opens on it (D570), and says so when it is not listed
+    '/library?entry=Reading%20a%20request&tab=skills',
+    '/library?entry=Missing%20skill&tab=skills',
     '/vault',
     '/vault?note=departments%2Fweb%2Fruns%2Fr1%2Freport.md',
     '/raw',
@@ -181,7 +181,7 @@ export default {
       name: 'a long group open with its pager',
       route: '/vault',
       states: ['full'],
-      steps: [{ click: { role: 'treeitem', name: 'Library60' } }, { click: { role: 'treeitem', name: 'Templates60' } }],
+      steps: [{ click: { role: 'treeitem', name: 'Library60' } }, { click: { role: 'treeitem', name: 'Skills60' } }],
       // ACC-1: the pager of a group of more than 50 rows sits in the row under the tree, inside the window (the audit window is 800px tall)
       assertions: [
         {

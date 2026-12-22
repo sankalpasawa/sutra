@@ -800,7 +800,8 @@ def test_the_j2_captures_hold_the_routes_feeds_and_answers_that_j2_added_in_sync
     runlist = load("runlist.json")
     assert list(runlist) == ["live", "runs"] and [r["id"] for r in runlist["runs"]] == [runlist["live"]] == [load("runs.json")["live"]]
     catalog = load("catalog.json")
-    assert catalog["schema"] == "template-library/1" and catalog["dir"] == "library" and catalog["groups"] and len(catalog["runs"]) == 11
+    assert set(catalog) == {"artifacts", "library_artifacts"} and len(catalog["artifacts"]) == 1      # D785: the template parts (groups, runs, shelf) went
+    assert not {"made_from", "run_template", "sections"} & set(catalog["artifacts"][0])
     for who in J2_FUNCS:  # one feed and one answer per function, from the records of the same run
         feed, answer = load(f"activity-{who}.json"), load(f"ask-{who}.json")
         assert feed["schema"] == "activity/1" and feed["who"] == who and feed["found"] is True and feed["events"], who
@@ -812,12 +813,10 @@ def test_the_j2_captures_hold_the_routes_feeds_and_answers_that_j2_added_in_sync
 
 
 def test_no_j2_capture_holds_an_absolute_home_folder_path():
-    """R5: the catalog fixture shows six of J2's own development runs; the capture made the home-folder paths of the machine they ran on
-    `not recorded` (the rule of patch P15 of the vendoring) and refuses any other."""
+    """R5: the capture made the home-folder paths of the machine J2's development runs ran on `not recorded` (the rule of patch P15 of the vendoring)
+    and refuses any other. D785: the catalog fixture no longer lists those runs (its template parts went), so only the first half stays."""
     home = re.compile(rb"(?:/Users|/home)/[^/\s\"'\\]+/")
     assert [p.name for p in sorted(J2_FIXTURES.iterdir()) if p.is_file() and home.search(p.read_bytes())] == []
-    libraries = [run.get("library") for run in json.loads((J2_FIXTURES / "catalog.json").read_bytes())["runs"]]
-    assert libraries.count("not recorded") == 6 and sorted(v for v in libraries if v != "not recorded") == ["/tmp/j2-auto-lib", "/tmp/j2-live-library", "/tmp/j2-live-library-2", "/tmp/j2-rt-lib", "/tmp/j2-rt-lib"]
 
 
 def test_the_graph_run_ids_extend_the_run_id_j2_recorded():
@@ -2383,10 +2382,10 @@ def test_fixtures_of_other_shapes_work_too(tmp_path, make_fake_server):
 # 4. J2's data routes at the root, the team in ?dept=
 # =====================================================================================================================
 J2_GETS = [  # the GET handlers of j2_server.py (ENG 7.1 rows 3-25, then sync 4's), each as a concrete path
-    "/api/state", "/api/runs", "/api/call?id=1", "/api/preview?atom=W-2.a1", "/api/docs", "/api/map", "/api/plan", "/api/library",
-    "/api/library/website/hero/classic/v1", "/api/run-templates", "/api/artifacts", "/api/agent?who=identity",
+    "/api/state", "/api/runs", "/api/call?id=1", "/api/preview?atom=W-2.a1", "/api/docs", "/api/map", "/api/plan",
+    "/api/artifacts", "/api/agent?who=identity",      # D785: no /api/library, /api/library/<...>/v<N> or /api/run-templates; S5.2: no /shot/<n>
     "/api/code?deck=a&section=b", "/api/artifacts/tree", "/api/artifact?name=site/index.html", "/api/story", "/api/board",
-    "/api/audits", "/api/refs", "/api/timing", "/shot/1", "/file/prd.md", "/site/latest", "/site/v1",
+    "/api/audits", "/api/refs", "/api/timing", "/file/prd.md", "/site/latest", "/site/v1",
     "/api/plan-map", "/api/activity?who=adaptation", "/api/catalog", "/api/artifacts/groups", "/api/runlist", "/api/changes",
     "/api/record?sec=nothing", "/doc/prd", "/view?name=site/index.html",
 ]
@@ -2394,8 +2393,8 @@ J2_POSTS = [("/api/say", {"text": "hello"}), ("/api/playbooks/clear", {}), ("/ap
             ("/api/reset", {}), ("/api/ask", {"who": "adaptation", "q": "Why?"}), ("/api/settings", {"decide_for_me": True})]
 J2_JSON_FILES = {  # the routes that answer a capture byte for byte
     "/api/runs": "runs.json", "/api/docs": "docs.json", "/api/map": "map.json", "/api/plan": "plan.json",
-    "/api/run-templates": "run-templates.json", "/api/artifacts": "artifacts.json", "/api/artifacts/tree": "artifacts-tree.json",
-    "/api/story": "story.json", "/api/board": "board.json", "/api/audits": "audits.json", "/api/library": "library.json",
+    "/api/artifacts": "artifacts.json", "/api/artifacts/tree": "artifacts-tree.json",
+    "/api/story": "story.json", "/api/board": "board.json", "/api/audits": "audits.json",
     "/api/refs": "refs.json", "/api/plan-map": "plan-map.json", "/api/catalog": "catalog.json", "/api/artifacts/groups": "artifacts-groups.json",
     "/api/runlist": "runlist.json", "/api/changes": "changes.json", "/api/timing": "timing.json",
 }
@@ -2438,12 +2437,12 @@ def test_the_j2_routes_the_fake_registers_are_the_ones_the_client_wrapper_adds_d
     assert fb.J2_PATH_SET == frozenset(fetches)  # the paths whose forced failures have J2's body shape
     assert {path for _, path in registered if path in fb.J2_PAGE_PATHS} == set(fb.J2_PAGE_PATHS) and "/doc/{name}" in {path for _, path in registered}
     prefixed = {path for _, path in registered if any(path.startswith(prefix) for prefix in paths["prefixes"])}
-    assert prefixed >= {"/api/library/{artifact}/{section}/{slug}/{ver}", "/site/{key}", "/file/{name}", "/shot/{n}"}
-    assert prefixed <= {"/api/library/{artifact}/{section}/{slug}/{ver}", "/site/{key}", "/file/{name}", "/shot/{n}", "/doc/{name}"}
+    assert prefixed >= {"/site/{key}", "/file/{name}"}      # D785: no /api/library/ prefix; S5.2: no /shot/
+    assert prefixed <= {"/site/{key}", "/file/{name}", "/doc/{name}"}
     assert {(m, p) for m, p in registered if p in fb.J2_POST_PATHS} == {("POST", p) for p in fb.J2_POST_PATHS} and len(fb.J2_POST_PATHS) == 7
     # 23 GET and 5 POST handlers of engine.md 7.1; sync 5 added /api/timing; sync 4 added nine GET (the plan map, a feed, the catalog, the groups, the run list, the changes, a record,
-    # a document page, a view page) and two POST (ask, settings)
-    assert len(J2_GETS) + len(J2_POSTS) == 29 + 9 + 2
+    # a document page, a view page) and two POST (ask, settings); D785 took four GET (the library, one template, the run's templates) with S5.2's screenshot
+    assert len(J2_GETS) + len(J2_POSTS) == 29 + 9 + 2 - 4
 
 
 @pytest.mark.parametrize("path", J2_GETS)
@@ -2509,12 +2508,12 @@ def test_a_run_is_a_saved_view_of_a_run_the_team_has_and_nothing_else(fake_serve
     status, _, raw = j2_get(fake_server, "/api/state", dept="web", run="j2-19990101-000000-0000")
     assert (status, json.loads(raw)) == (404, {"error": "no such run"})  # J2's own body for the state route
     for path in J2_GETS[1:]:
-        if path.startswith(("/api/library", "/api/refs", "/api/catalog")):
+        if path.startswith(("/api/refs", "/api/catalog")):
             continue  # global: J2 ignores `run` there
         status, _, raw = j2_get(fake_server, path, dept="web", run="j2-19990101-000000-0000")
         assert status == 404, path
         assert json.loads(raw) == {"error": "not_found"}, path
-    assert j2_get(fake_server, "/api/library", dept="web", run="j2-19990101-000000-0000")[0] == 200
+    assert j2_get(fake_server, "/api/catalog", dept="web", run="j2-19990101-000000-0000")[0] == 200      # D785: the catalog is the global read that ignores `run`
 
 
 def test_preview_returns_the_section_of_a_known_atom_and_nothing_for_another(fake_server, fake):
@@ -2548,11 +2547,11 @@ def test_agent_answers_the_unknown_view_for_anyone_else_and_names_who_was_asked_
 
 def test_the_j2_reads_that_have_no_data_in_the_fixtures_answer_j2s_own_404s(fake_server, fake):
     fake.stage("2")
-    cases = [("/api/call?id=1", {"error": "no such call"}), ("/api/library/website/hero/classic/v1", {"error": "no such template"})]
+    cases = [("/api/call?id=1", {"error": "no such call"})]      # D785: no /api/library/<artifact>/<section>/<slug>/v<N>
     for path, body in cases:
         status, headers, raw = j2_get(fake_server, path, dept="web")
         assert (status, json.loads(raw)) == (404, body), path
-    for path in ("/api/code?deck=a&section=b", "/shot/1", "/file/prd.md", "/site/v0", "/site/v6", "/site/vx", "/site/other", "/api/artifact?name=x"):
+    for path in ("/api/code?deck=a&section=b", "/file/prd.md", "/site/v0", "/site/v6", "/site/vx", "/site/other", "/api/artifact?name=x"):
         status, headers, raw = j2_get(fake_server, path, dept="web")
         assert (status, raw) == (404, b"not found"), path
         assert headers["content-type"].startswith("text/plain") and headers["x-content-type-options"] == "nosniff"
@@ -2597,18 +2596,7 @@ def test_say_to_a_team_that_is_working_is_busy_and_to_a_team_that_is_idle_a_foll
 # D785: test_the_fake_says_the_effective_flags_with_the_implication_chain_of_the_engine retired: effective_flags and the reuse switches they chained went (D785)
 
 
-def test_the_fake_answers_one_run_template_and_it_is_never_enabled(fake_server, fake):
-    fake.stage("full")
-    path = "/api/run-template?id=thread-boutique-website"
-    status, _, raw = j2_get(fake_server, path, dept="web")
-    body = json.loads(raw)
-    assert status == 200 and body["id"] == "thread-boutique-website" and body["enabled"] is False, "D785: no run starts from a run template"
-    other = next(d["id"] for d in ok(fake, "/api/departments") if d["id"] != "web")
-    assert json.loads(j2_get(fake_server, path, dept=other)[2])["enabled"] is False
-    for bad in ("", "Thread", "a%20b", "nothing-here"):
-        status, _, raw = j2_get(fake_server, "/api/run-template?id=" + bad, dept="web")
-        assert (status, json.loads(raw)) == (404, {"error": "no such run template"}), bad
-    assert j2_get(fake_server, path)[0] == 400, "the team is required, as on every J2 route"
+# D785: test_the_fake_answers_one_run_template_and_it_is_never_enabled retired: /api/run-template went with the template library's read side
 
 
 # D785: test_say_with_a_run_template_takes_the_shapes_of_the_real_route_and_refuses_the_rest retired: /api/say reads no run template since D785

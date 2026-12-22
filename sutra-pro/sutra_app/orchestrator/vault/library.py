@@ -1,94 +1,36 @@
-"""Library provenance: which template or skill the Vault may show, and the paged list behind `GET /api/vault/library`. Pure functions of the data they are given: no I/O.
+"""Library provenance: which skill the Vault may show, and the paged list behind `GET /api/vault/library`. Pure functions of the data they are given: no I/O.
 
-The owner's rule: an item is shown only if the server can PROVE an agent wrote it, or it is a built-in. Every library note is classified once, when the corpus is built, into
-an `origin`:
+The owner's rule: an item is shown only if the server can PROVE an agent wrote it. Every skill note is classified once, when the corpus is built, into an `origin`:
 
-    base         a packaged generic template (`engine/templates/<artifact>/generic.json`)                                  listed, "Built-in"
-    starter      a data-dir version that EQUALS a shipped seed version: same `artifact/section_slug/slug/vN` AND the same
-                 `meta.sha` (a version with no stamp cannot be shown to equal it: it is judged by its maker)               listed, "Built-in example"
-    agent        a version that is not the seed's and whose `meta.made_by.run` names the run that made it, and not mock       listed, "Made by agents"
-    mock         `meta.mock` is true (the seed's demo versions)                                                              hidden, counted
-    unverified   not the seed's and no `made_by.run`: nothing proves an agent wrote it                                       hidden, counted
+    agent        a workflow skill (D679) whose first version names the run that wrote or took it                            listed, "Made by agents"
+    unverified   a workflow skill that names no run: nothing proves an agent wrote it                                       hidden, counted
     pack         a packaged practice pack: a pick for a team's standing rules, not agent output                              hidden
+    version      an earlier version of a workflow skill                                                                       opened by its path, never listed or counted
 
-Only an `agent` item names its maker (`made_by`): a built-in example is made by nobody on this machine, so its seed's `made_by` is dropped (None), as a mock's and an unverified one's never show.
+D785: the template library went, its read side too; a template saved on disk is no note, and the Library lists skills only.
 
 Hidden notes stay in the corpus: they are still readable by path and `[[name]]` still resolves to them (the over-filtering guard). The LISTS (the Vault tree, the Vault search, the
 Library page) and the Vault GRAPH (and the typed relations of `links`) leave them out, all through `in_vault`. Anything that cannot be proven is `unverified`, never guessed visible.
 """
-from collections.abc import Iterable, Mapping
 from typing import Any
 
 from sutra_app.orchestrator.errors import AppError
 from sutra_app.orchestrator.vault.model import Corpus, Note
 
-__all__ = ["BASE", "STARTER", "AGENT", "MOCK", "UNVERIFIED", "PACK", "VERSION", "LISTED", "RULES_SHOWN", "PAGE_DEFAULT", "PAGE_MAX", "SeedKey", "seed_rows", "classify_version", "in_vault",
-           "parse_origins", "library_page", "field_count", "extends_of", "recorded_runs", "reuse_counts"]
+__all__ = ["AGENT", "UNVERIFIED", "PACK", "VERSION", "KINDS", "RULES_SHOWN", "PAGE_DEFAULT", "PAGE_MAX", "in_vault", "check_kind", "library_page"]
 
-BASE, STARTER, AGENT = "base", "starter", "agent"
-MOCK, UNVERIFIED, PACK = "mock", "unverified", "pack"
+AGENT, UNVERIFIED, PACK = "agent", "unverified", "pack"
 VERSION = "version"                                              # D679: an earlier version of a workflow skill: opened by its path, never listed or counted
-LISTED = (BASE, STARTER, AGENT)                                  # what the Library may show; the others are counted, never listed
-_RANK = {BASE: 0, AGENT: 1, STARTER: 2}                          # built-ins first, then what an agent made here, then the shipped examples
+KINDS = ("skill",)                                               # D785: what the Library lists; `template` went with the template library
 RULES_SHOWN = 12                                                 # the rules of a skill an item carries; `rule_count` is the whole number
 PAGE_DEFAULT = 24
 PAGE_MAX = 100
 _TEXT_MAX = 200
 _SKILL_TEXT_MAX = 1024                                           # a workflow skill's description says when to use it: shown whole (the engine's lint holds it to this length)
 
-SeedKey = tuple[str, str, str, int]                              # (artifact, section slug, slug, version)
-
 
 def _text(value: Any) -> str | None:
     return value.strip()[:_TEXT_MAX] if isinstance(value, str) and value.strip() else None
-
-
-def seed_rows(doc: Any) -> dict[SeedKey, tuple[str | None, bool]]:
-    """`{(artifact, section_slug, slug, version): (sha, mock)}` of the shipped seed library's `index.json`. A row that is not a plain record is skipped."""
-    out: dict[SeedKey, tuple[str | None, bool]] = {}
-    for entry in (doc.get("templates") if isinstance(doc, dict) and isinstance(doc.get("templates"), list) else []):
-        if not isinstance(entry, dict):
-            continue
-        artifact, section, slug = (_text(entry.get(k)) for k in ("artifact", "section_slug", "slug"))
-        for row in (entry.get("versions") if isinstance(entry.get("versions"), list) else []):
-            version = row.get("version") if isinstance(row, dict) else None
-            if artifact and section and slug and isinstance(version, int) and not isinstance(version, bool):
-                sha = row.get("sha")
-                out[(artifact, section, slug, version)] = (sha if isinstance(sha, str) and sha else None, row.get("mock") is True)
-    return out
-
-
-def made_by_of(meta: Any) -> dict[str, str] | None:
-    """`{run, workflow?, date?}` from a meta.json's `made_by`; None unless it names the run (a record with no run proves nothing)."""
-    raw = meta.get("made_by") if isinstance(meta, dict) else None
-    run = _text(raw.get("run")) if isinstance(raw, dict) else None
-    if run is None:
-        return None
-    out = {"run": run}
-    for key in ("workflow", "date"):
-        value = _text(raw.get(key))
-        if value:
-            out[key] = value
-    return out
-
-
-def classify_version(key: SeedKey, meta: Any, seed: Mapping[SeedKey, tuple[str | None, bool]]) -> tuple[str, dict[str, str] | None, bool]:
-    """`(origin, made_by, mock)` of one library version: `key` is its folder (`artifact, section slug, slug, version`), `meta` its parsed meta.json (None when it has none)
-    and `seed` the shipped rows. The checks run in this order and the first that holds decides: mock, equals the seed, made by a run here, otherwise unverified."""
-    made_by = made_by_of(meta)
-    seeded = seed.get(key)
-    sha = meta.get("sha") if isinstance(meta, dict) else None
-    equals_seed = seeded is not None and sha is not None and sha == seeded[0]       # the same key AND the same stamped content (D538); no stamp proves nothing, so it falls to its maker
-    if (isinstance(meta, dict) and meta.get("mock") is True) or (equals_seed and seeded is not None and seeded[1]):
-        return MOCK, made_by, True
-    if equals_seed:
-        return STARTER, None, False                                                     # the seed's own `made_by` names a run on the author's machine: nobody made a built-in example here
-    return (AGENT if made_by is not None else UNVERIFIED), made_by, False
-
-
-def business_of(meta: Any) -> str | None:
-    raw = meta.get("business") if isinstance(meta, dict) else None
-    return _text(raw.get("name")) if isinstance(raw, dict) else None
 
 
 def in_vault(note: Note) -> bool:
@@ -96,85 +38,23 @@ def in_vault(note: Note) -> bool:
     return note.origin is None or note.origin == AGENT
 
 
-def parse_origins(raw: str | None) -> tuple[str, ...]:
-    """The `origin` query: a comma list of `base,starter,agent`; empty is all three. An unknown or empty token is a 422, never ignored."""
-    text = (raw or "").strip()
-    if not text:
-        return LISTED
-    tokens = [t.strip().lower() for t in text.split(",")]
-    bad = [t for t in tokens if t not in LISTED]
-    if bad:
-        raise AppError("validation", "origin must be a comma list of base, starter, agent",
-                       {"violations": [{"path": "origin", "code": "enum", "message": f"{(bad[0] or '(empty)')[:40]!r} is not one of base, starter, agent"}]})
-    return tuple(o for o in LISTED if o in tokens)
-
-
-def field_count(spec: Any) -> int | None:
-    """How many fields a template's record lists: its own `fields` for a version, the sum over its `templates` (the sections) for a packaged generic. None when the record
-    has neither list: an unknown count is not a zero."""
-    if not isinstance(spec, dict):
-        return None
-    own = spec.get("fields")
-    if isinstance(own, list):
-        return sum(1 for f in own if isinstance(f, dict))
-    sections = spec.get("templates")
-    if isinstance(sections, list):
-        return sum(sum(1 for f in t["fields"] if isinstance(f, dict)) for t in sections if isinstance(t, dict) and isinstance(t.get("fields"), list))
-    return None
-
-
-def extends_of(spec: Any) -> str | None:
-    """The id of the template a version extends (`prd/goals@generic/1`), exactly as its record writes it; None when it names none."""
-    return _text(spec.get("extends")) if isinstance(spec, dict) else None
-
-
-def recorded_runs(meta: Any, origin: str | None) -> frozenset[str]:
-    """The runs the library's own record (`meta.used_by`) says used a version, other than the one that created it. Only a version made here keeps a record that is about this
-    machine: a built-in example's list names runs of the machine that shipped it, so it counts none."""
-    used = meta.get("used_by") if isinstance(meta, dict) and origin == AGENT else None
-    out: set[str] = set()
-    for entry in (used if isinstance(used, list) else []):
-        run = _text(entry.get("run")) if isinstance(entry, dict) else None
-        if run and _text(entry.get("action")) != "created":
-            out.add(run)
-    return frozenset(out)
-
-
-def reuse_counts(corpus: Corpus, recorded: Mapping[str, Iterable[str]] | None = None) -> dict[str, int]:
-    """`{note id: how many distinct runs used it}` for every template a run points at. A run counts once however many of its documents followed the template, and
-    the run that made a template never counts as reusing it. Two records are read and joined by run id: the typed `extends` relations of the corpus (a document of a run
-    followed the template: its `templates.json`) and `recorded`, the runs each version's own `meta.used_by` names (`recorded_runs`). `followed` is not read: it is the
-    practice pack a team follows NOW, and no run records which pack it used. The corpus's relations are already bounded by its cap, so this is one pass over them: it
-    is made once, when the corpus is built, never per request."""
-    runs: dict[str, set[str]] = {nid: set(r) for nid, r in (recorded or {}).items()}
-    for rel in corpus.relations:
-        if rel.relation != "extends" or rel.target_type != "note":
-            continue
-        source, target = corpus.notes.get(rel.source.lower()), corpus.notes.get(rel.target.lower())
-        if source is None or target is None or not source.run or target.kind != "template":
-            continue                                                                      # a template that extends its generic has no run: that is lineage, not use
-        runs.setdefault(target.id, set()).add(source.run)
-    out: dict[str, int] = {}
-    for nid, used in runs.items():
-        note = corpus.notes.get(nid.lower())
-        maker = note.made_by.get("run") if note is not None and note.made_by else None
-        out[nid] = len(used - {maker} if maker else used)
-    return out
+def check_kind(kind: Any) -> str:
+    """The `kind` query: only `skill` (D785: `template` is refused like any unknown kind, a 422, never ignored)."""
+    if kind not in KINDS:
+        raise AppError("validation", "kind must be skill",
+                       {"violations": [{"path": "kind", "code": "enum", "message": f"{str(kind or '(empty)')[:40]!r} is not one of skill"}]})
+    return kind
 
 
 def _rules(note: Note) -> list[dict[str, str]]:
     return [{"function": str(getattr(r, "function", "")), "tag": str(getattr(r, "tag", "")), "text": str(getattr(r, "text", ""))} for r in (getattr(note.handle, "lines", ()) or ())]
 
 
-def _item(note: Note, kind: str) -> dict[str, Any]:
-    base: dict[str, Any] = {"path": note.id, "title": note.title, "name": note.stem, "kind": kind, "origin": note.origin, "made_by": note.made_by, "mtime": note.mtime,
-                            "reused": note.reused}
-    if kind == "skill":
-        rules = _rules(note)
-        return {**base, "version": note.version, "rules": rules[:RULES_SHOWN], "rule_count": len(rules), "functions": sorted({r["function"] for r in rules if r["function"]}),
-                **_workflow_skill(note)}
-    return {**base, "artifact": note.artifact, "type_label": note.type_label, "section": note.section, "version": note.version, "template_kind": note.template_kind,
-            "business": note.business, "fields": note.fields, "extends": note.extends}
+def _item(note: Note) -> dict[str, Any]:
+    rules = _rules(note)
+    return {"path": note.id, "title": note.title, "name": note.stem, "kind": "skill", "origin": note.origin, "made_by": note.made_by, "mtime": note.mtime,
+            "reused": note.reused, "version": note.version, "rules": rules[:RULES_SHOWN], "rule_count": len(rules),
+            "functions": sorted({r["function"] for r in rules if r["function"]}), **_workflow_skill(note)}
 
 
 def _workflow_skill(note: Note) -> dict[str, Any]:
@@ -196,31 +76,22 @@ def _workflow_skill(note: Note) -> dict[str, Any]:
             "why": _text(view.get("why")) if view.get("status") == "dropped" else None}
 
 
-def _sort_key(note: Note) -> tuple[int, str, str, str]:
-    return (_RANK.get(note.origin or "", len(_RANK)), (note.type_label or note.artifact or "").lower(), note.title.lower(), note.id)
+def _sort_key(note: Note) -> tuple[str, str]:
+    return (note.title.lower(), note.id)
 
 
-def _matches(note: Note, needle: str, kind: str) -> bool:
-    fields: Iterable[str] = (note.title, note.artifact or "", note.type_label or "", note.section or "")
-    if kind == "skill":
-        made = note.made_by or {}      # a workflow skill is also found by the run and the workflow that made it
-        fields = [*fields, *(r["text"] for r in _rules(note)), str(_workflow_skill(note).get("description") or ""), str(made.get("run") or ""), str(made.get("workflow") or "")]
+def _matches(note: Note, needle: str) -> bool:
+    made = note.made_by or {}      # a workflow skill is also found by the run and the workflow that made it
+    fields = [note.title, *(r["text"] for r in _rules(note)), str(_workflow_skill(note).get("description") or ""), str(made.get("run") or ""), str(made.get("workflow") or "")]
     return any(needle in f.lower() for f in fields)
 
 
-def library_page(corpus: Corpus, kind: str, origins: Iterable[str] = LISTED, q: str = "", offset: int = 0, limit: int = PAGE_DEFAULT) -> dict[str, Any]:
-    """One page of the Library. `kind` is `template` or `skill`; `origins` narrows templates (a skill is listed only when an agent made it, so it has no choice to make).
-    `total` is after `origins` and `q`; `counts` ignore both and say what the whole library holds, hidden items included; `truncated` says template versions beyond the
-    listing cap were left out (so `counts` and `total` are short of what is on disk). The order is total and stable: origin rank
-    (`base`, `agent`, `starter`), artifact label, title, path, so pages never overlap or skip."""
-    pool = corpus.skills if kind == "skill" else corpus.templates
-    counts = {"base": 0, "starter": 0, "agent": 0, "hidden_mock": 0, "unverified": 0}
-    for n in pool:
-        slot = {BASE: "base", STARTER: "starter", AGENT: "agent", MOCK: "hidden_mock", UNVERIFIED: "unverified"}.get(n.origin or "")
-        if slot:
-            counts[slot] += 1
-    wanted = {AGENT} if kind == "skill" else set(origins)
+def library_page(corpus: Corpus, kind: str = "skill", q: str = "", offset: int = 0, limit: int = PAGE_DEFAULT) -> dict[str, Any]:
+    """One page of the Library's skills (`kind` is only `skill`, `check_kind`): a skill is listed only when an agent made it. `total` is after `q`; `counts`
+    ignore it and say what the whole library holds, the unproven included. The order is total and stable (title, path), so pages never overlap or skip."""
+    check_kind(kind)
+    pool = corpus.skills
+    counts = {"agent": sum(1 for n in pool if n.origin == AGENT), "unverified": sum(1 for n in pool if n.origin == UNVERIFIED)}
     needle = (q or "").strip().lower()
-    shown = sorted((n for n in pool if n.origin in wanted and (not needle or _matches(n, needle, kind))), key=_sort_key)
-    return {"kind": kind, "items": [_item(n, kind) for n in shown[offset:offset + limit]], "total": len(shown), "offset": offset, "limit": limit, "counts": counts,
-            "truncated": corpus.library_truncated}
+    shown = sorted((n for n in pool if n.origin == AGENT and (not needle or _matches(n, needle))), key=_sort_key)
+    return {"kind": "skill", "items": [_item(n) for n in shown[offset:offset + limit]], "total": len(shown), "offset": offset, "limit": limit, "counts": counts}

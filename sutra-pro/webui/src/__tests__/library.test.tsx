@@ -1,20 +1,19 @@
 import { screen } from '@testing-library/react'
 import libraryScreen from '../screens/LibraryScreen.tsx?raw'
-import templatesTab from '../screens/library/TemplatesTab.tsx?raw'
 import skillsTab from '../screens/library/SkillsTab.tsx?raw'
 import libraryBits from '../screens/library/LibraryBits.tsx?raw'
 import itemsHook from '../hooks/useLibraryItems.ts?raw'
 import itemsApi from '../api/libraryItems.ts?raw'
-import { DEPARTMENTS, libraryPage, templateRows } from '../test/fixtures/library'
+import { DEPARTMENTS, libraryPage, wireSkill } from '../test/fixtures/library'
 import { mountLibrary, teardownLibrary } from '../test/libraryKit'
 
 afterEach(teardownLibrary)
 
 describe('LibraryScreen', () => {
-  it('renders the Library heading and its Templates tab from the served list, with the real card text', async () => {
-    await mountLibrary('/library', { 'GET /api/vault/library?kind=template&offset=0&limit=24': libraryPage('template', templateRows(1, 2), 2, 0, 24) })
+  it('renders the Library heading and its Skills tab from the served list, with the real card text', async () => {
+    await mountLibrary('/library', { 'GET /api/vault/library?kind=skill&offset=0&limit=12': libraryPage('skill', [wireSkill(1, 1), wireSkill(2, 1)], 2, 0, 12) })
     expect(screen.getByRole('heading', { name: 'Library', level: 1 })).toBeInTheDocument()
-    expect(await screen.findByText('Template 2')).toBeInTheDocument()
+    expect(await screen.findByText('Skill 2')).toBeInTheDocument()
     expect(screen.queryByText('Money movement')).toBeNull()
   })
 
@@ -31,7 +30,7 @@ describe('LibraryScreen', () => {
 })
 
 describe('the Library reads nothing but the served library', () => {
-  const sources = { libraryScreen, templatesTab, skillsTab, libraryBits, itemsHook, itemsApi }
+  const sources = { libraryScreen, skillsTab, libraryBits, itemsHook, itemsApi }
 
   it('imports nothing from data/ (no mock), and no useLibrary', () => {
     for (const [name, code] of Object.entries(sources)) {

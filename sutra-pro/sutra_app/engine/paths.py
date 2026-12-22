@@ -1,7 +1,7 @@
 """Where a department's and a run's files live, plus two small process helpers (engine design 3.3, 4.7 step 2, section 5).
 
     <data>/engine.json                          optional EngineSettings defaults for every department
-    <data>/library/                             the global template library (J2_LIBRARY_DIR)
+    <data>/library/                             the global library (J2_LIBRARY_DIR): passed outputs and workflow skills (D785: no templates)
     <data>/agents/j2/                           optional role-file overrides (J2_AGENTS_DIR)
     <data>/departments/<dept>/engine.json       optional overrides for one department
     <data>/departments/<dept>/page.json         the start page's output choice and reset marker

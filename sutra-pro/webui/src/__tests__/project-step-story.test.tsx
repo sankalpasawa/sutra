@@ -10,7 +10,7 @@ import { docReads } from '../test/fixtures/teamNeighbours'
 import type { Harness, RouteTable } from '../test/liveHarness'
 import { fnRow } from '../test/stripKit'
 
-/* An opened plan step: its agents' story as lines (agent tag + the row's text, the live line marked), the library entries its run used, the files it
+/* An opened plan step: its agents' story as lines (agent tag + the row's text, the live line marked), the files it
  * made (a click opens one in the shared viewer), and the plan's phases, ids and marks on the row itself. Every URL is matched exactly. */
 
 vi.mock('../components/session/AgentSession', () => ({ AgentSession: (p: { sessionId?: string }) => <div data-testid="agent-session" data-sid={p.sessionId ?? ''} /> }))
@@ -64,17 +64,9 @@ const STATE = {
 const TASK = 'GET /api/tasks/t_1'
 const AGENTS_URL = 'GET /api/teams/d_1/agents?run=r_1'
 const STORY = 'GET /api/state?dept=d_1&since=0&run=r_1'
-const LIBRARY = 'GET /api/run-templates?dept=d_1&run=r_1'
 const MADE = 'GET /api/artifacts?dept=d_1&run=r_1'
 const SCORES = 'GET /api/audit-scores?dept=d_1&run=r_1'
 
-const DECISIONS = {
-  decisions: [
-    { workflow: 'W-1', artifact: 'prd', section: 'Problem', action: 'reused', template: 'prd-problem', version: 2 },
-    { workflow: 'W-2', artifact: 'prd', section: 'Users', action: 'extended', template: 'prd-users', version: 1 },
-    { workflow: 'W-2', artifact: 'prd', section: 'Goals', action: 'created', template: 'prd-goals' },
-  ],
-}
 const FILES = {
   deliverables: [
     { name: 'Product requirements', label: 'PRD', file: 'prd.md', form: 'document', workflows: ['W-1'], version: 2 },
@@ -104,7 +96,7 @@ afterEach(() => {
 })
 
 function boot(extra: RouteTable = {}, audit: AuditRow[] = [], snapshot = SNAP): void {
-  h = routeFetch({ ...docReads('d_1', 'r_1'), [TASK]: task('t_1', 'r_1'), [AGENTS_URL]: AGENTS, [STORY]: STATE, [LIBRARY]: DECISIONS, [MADE]: FILES, ...extra })
+  h = routeFetch({ ...docReads('d_1', 'r_1'), [TASK]: task('t_1', 'r_1'), [AGENTS_URL]: AGENTS, [STORY]: STATE, [MADE]: FILES, ...extra })
   render(
     <HashRouter>
       <StepList snapshot={snapshot} audit={audit} reload={() => {}} />
@@ -162,7 +154,7 @@ describe('an opened step: what its agents said', () => {
     expect(screen.queryByText('A new run started.')).toBeNull()
     expect(screen.queryByText('Read my Gmail.')).toBeNull()
     expect(screen.queryByText('Gate says ok.')).toBeNull()
-    expect(h!.calls().map((c) => `${c.method} ${c.url}`).sort()).toEqual([AGENTS_URL, LIBRARY, MADE, SCORES, STORY, TASK].sort())
+    expect(h!.calls().map((c) => `${c.method} ${c.url}`).sort()).toEqual([AGENTS_URL, MADE, SCORES, STORY, TASK].sort())
   })
 
   it('marks the line of the agent that works now as live, and only that one', async () => {
@@ -224,48 +216,8 @@ describe('an opened step: what its agents said', () => {
   })
 })
 
-describe('an opened step: the library it used and the files it made', () => {
-  it('lists each library entry with what was done with it, its version, its section and the workflow', async () => {
-    boot()
-    await open(/Read Gmail/)
-    const lib = (await screen.findByRole('region', { name: 'Library' })) as HTMLElement
-    const items = await within(lib).findAllByRole('listitem')
-    expect(items.map((i) => i.textContent)).toEqual(['Reusedprd-problem v2Problem · W-1', 'Extendedprd-users v1Users · W-2', 'Made newprd-goalsGoals · W-2'])
-  })
-
-  it('each entry is a link into the app\'s Library: the Templates tab with that template and version, written as the Library reads it', async () => {
-    boot({
-      [LIBRARY]: {
-        decisions: [
-          ...DECISIONS.decisions,
-          { workflow: 'W-3', artifact: 'prd', section: 'Pricing', action: 'extended', template: 'Landing page (B2B)', version: 3 },
-          { workflow: 'W-3', artifact: 'prd', section: 'Odd', action: 'reused', template: 'a/b & c@d', version: 12 },
-        ],
-      },
-    })
-    await open(/Read Gmail/)
-    const lib = (await screen.findByRole('region', { name: 'Library' })) as HTMLElement
-    const links = await within(lib).findAllByRole('link')
-    expect(links.map((a) => a.getAttribute('href'))).toEqual([
-      '#/library?entry=prd-problem%402&tab=templates',
-      '#/library?entry=prd-users%401&tab=templates',
-      '#/library?entry=prd-goals&tab=templates',
-      '#/library?entry=Landing%20page%20(B2B)%403&tab=templates',
-      '#/library?entry=a%2Fb%20%26%20c%40d%4012&tab=templates',
-    ])
-    expect(links[0]).toHaveTextContent('Reusedprd-problem v2Problem · W-1')
-    // none of them is a link out of the app
-    expect(links.some((a) => /^(\/d\/|\/console|\/\?pane)/.test(a.getAttribute('href') ?? ''))).toBe(false)
-    fireEvent.click(links[3])
-    expect(window.location.hash).toBe('#/library?entry=Landing%20page%20(B2B)%403&tab=templates')
-  })
-
-  it('says a run that used nothing from the library used nothing', async () => {
-    boot({ [LIBRARY]: { decisions: [] } })
-    await open(/Read Gmail/)
-    expect(await screen.findByText('It used nothing from the library.')).toBeInTheDocument()
-  })
-
+describe('an opened step: the files it made', () => {
+  // D785: the library entries a run used (GET /api/run-templates) went with the template library's read side; the step shows no Library part.
   it('lists the files it made under Documents, Code and Results, with who made each; a click opens the file in the viewer', async () => {
     boot({ 'GET /api/artifact?name=prd.md&dept=d_1&run=r_1': () => new Response('# The PRD\n\nA real paragraph.', { headers: { 'Content-Type': 'text/plain' } }) })
     await open(/Read Gmail/)
@@ -284,10 +236,11 @@ describe('an opened step: the library it used and the files it made', () => {
   })
 
   it('a part that cannot be read says so without hiding the others', async () => {
-    boot({ [LIBRARY]: () => errorEnvelope(500, 'internal', 'the library is unreadable') })
+    boot({ [MADE]: () => errorEnvelope(500, 'internal', 'the files are unreadable') })
     await open(/Read Gmail/)
-    expect(await screen.findByText('the library is unreadable')).toBeInTheDocument()
+    expect(await screen.findByText('the files are unreadable')).toBeInTheDocument()
     expect(await screen.findByRole('heading', { name: 'What happened' })).toBeInTheDocument()
-    expect(await screen.findByRole('button', { name: /Product requirements/ })).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'Score' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Library' })).toBeNull()
   })
 })

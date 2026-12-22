@@ -7,7 +7,7 @@ One run is one process. The orchestrator makes the run folder, writes `task.json
 
  1. checks the folder and reads `task.json` (a bad folder or task: `run.ended{crashed, start_failed}` and exit 2);
  2. resolves the settings, writes `settings.json`, exports the J2 environment BEFORE `engine.j2` is imported (J2 reads it at
-    import), seeds the global template library once;
+    import) (D785: no template library is seeded);
  3. builds the model port (`ScriptedPort` in mock mode, else the connector layer's `make_port` + `preflight`; a failure is
     `run.ended{crashed, start_failed}` and exit 3), binds the call tag and the run overhead atom key (`llm`);
  4. picks the hooks (`SUTRA_HOOKS`, default the function-node layer, falling back to `EventHooks`), imports J2 and makes the

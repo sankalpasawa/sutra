@@ -1,17 +1,17 @@
 """The central library's routes (D501). Sutra's own, not J2 rows: what `engine/shared_library.py` knows and does.
 
     GET  /api/shared-library?dept=          the Shared layer's status: {schema, connected, repo, last_synced, last_ok, commit, error, counts,
-                                            items: [{kind, key, name, version, author, state: "taken" | "shared" | "refused", why, local}]}.
+                                            items: [{kind, key, name, version, author, state: "shared" | "refused", why, local}]}.
                                             Reads only this computer's own record; it never reaches the network.
-    POST /api/shared-library/sync?dept=     pulls the shared repository now, checks it and takes what passes; answers the new status
+    POST /api/shared-library/sync?dept=     pulls the shared repository now and checks it; answers the new status
     POST /api/shared-library/share/check    {kind, ...}: what a share of one library item would send, and the cleaning check's findings. Nothing
                                             leaves this computer: {ok, kind, key, name, version, digest, files, left_out, findings, refusal, already, branch}
     POST /api/shared-library/share          {kind, ..., digest}: the same check again, then a branch and a pull request on the shared repository with
                                             the person's own GitHub login; `digest` is the one /check answered, so what is sent is what was seen.
                                             Adds {branch, pr, note}. Nothing is merged from here.
 
-An item is named by its kind: "template" {artifact, section, slug, version}, "run-template" {id}, "program" {run, type} (a run of the asking
-team). A share that is refused is 200 with `ok` false and `refusal` in plain words (the cleaning check's findings name a file, a line and
+An item is named by its kind: "program" {run, type} (a run of the asking team; D785: the template and run-template kinds went with the
+template library). A share that is refused is 200 with `ok` false and `refusal` in plain words (the cleaning check's findings name a file, a line and
 a rule, never what was found); only a body that is not JSON is 400.
 
 The library is one for the whole app (D26), so the answer is the same for every team; `dept` is asked for like on every engine
@@ -36,7 +36,7 @@ __all__ = ["PATHS", "POSTS", "library_of", "add_routes"]
 
 PATHS = ("/api/shared-library",)          # not `ROUTES`: that name is the J2 rows the traceability script reads
 POSTS = ("/api/shared-library/sync", "/api/shared-library/share/check", "/api/shared-library/share")
-REF_KEYS = ("artifact", "section", "slug", "version", "id", "run", "type")      # what names an item; nothing else of a body is read
+REF_KEYS = ("run", "type")      # what names an item; nothing else of a body is read
 
 
 def library_of(services) -> str:

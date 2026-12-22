@@ -177,7 +177,7 @@ function run(boot, pathname, search) {
   const ask = code => vm.runInContext(code, ctx);
   return {
     dept: ask("SutraCtx.dept"), pagePath: ask("SutraCtx.pagePath"), libraryPath: ask("SutraCtx.libraryPath"), onLibrary: ask("SutraCtx.onLibrary()"),
-    catOn: ask("CAT.on"), libHref: ask('libHref("prd", "Problem", "generic", 1)'), runHref: ask('runHref("j2-1")'),
+    catOn: ask("CAT.on"), libHref: ask("typeof libHref"), runHref: ask('runHref("j2-1")'),
     runQ: ask('(viewRun = "j2-1", runQ())'), viewHref: ask('viewHref("j2-2")'),
     loadWrites: replaced.slice(), setViewWrites: (() => { const n = replaced.length; ask('setView("simple", false)'); return replaced.slice(n); })(),
     pos: ask('(svg => motionKey(svg))({classList: {contains: () => false}})'),
@@ -208,15 +208,15 @@ def test_the_library_page_of_a_team_knows_it_is_the_library_and_builds_its_links
     page = library_probe["library"]
     assert (page["dept"], page["pagePath"], page["libraryPath"]) == ("web", "/d/web/", "/d/web/library")
     assert page["onLibrary"] is True and page["catOn"] is True                       # E20d: J2 asked location.pathname === "/library"
-    assert page["libHref"] == "/d/web/library?open=prd/problem/generic/v1"           # E20b
-    assert page["runHref"] == "/d/web/?run=j2-1&view=detail&tab=library"             # E20c: back to the team's page, never to the root
+    assert page["libHref"] == "undefined"                                              # D785: E20b retired with the template library's read side
+    assert page["runHref"] == "/d/web/?run=j2-1&view=detail&tab=artifacts"           # E20c: back to the team's page, never to the root (D785: its Artifacts)
     assert page["pos"].startswith("j2pos:web:")                                      # E10: pins per team
 
 
 def test_the_team_page_is_not_the_library_and_shares_the_same_builders(library_probe):
     page = library_probe["team"]
     assert page["onLibrary"] is False and page["catOn"] is False
-    assert page["libHref"] == "/d/web/library?open=prd/problem/generic/v1" and page["runHref"] == "/d/web/?run=j2-1&view=detail&tab=library"
+    assert page["libHref"] == "undefined" and page["runHref"] == "/d/web/?run=j2-1&view=detail&tab=artifacts"
     assert page["runQ"] == "&run=j2-1&dept=web"                                      # E4: every URL the page builds carries the team
     assert page["viewHref"].startswith("?run=j2-2&view=")                           # a relative query: it stays on the page it is on
 
@@ -230,13 +230,13 @@ def test_the_library_page_keeps_its_own_query_while_a_team_page_writes_the_view_
 def test_a_team_id_with_a_colon_keeps_its_library_path_and_its_page(library_probe):
     page = library_probe["libraryColon"]
     assert (page["dept"], page["pagePath"], page["libraryPath"], page["onLibrary"]) == ("a:b", "/d/a:b/", "/d/a:b/library", True)
-    assert page["libHref"].startswith("/d/a:b/library?open=")
+    assert page["runHref"].startswith("/d/a:b/?run=")      # D785: libHref went; runHref is the builder left under the team
 
 
 def test_without_a_team_the_page_behaves_as_j2s_own_does(library_probe):
     stub, library = library_probe["noTeam"], library_probe["jTwoLibrary"]
     assert (stub["dept"], stub["pagePath"], stub["libraryPath"], stub["onLibrary"], stub["catOn"]) == ("", "/", "/library", False, False)
-    assert stub["libHref"] == "/library?open=prd/problem/generic/v1" and stub["runHref"] == "/?run=j2-1&view=detail&tab=library"
+    assert stub["libHref"] == "undefined" and stub["runHref"] == "/?run=j2-1&view=detail&tab=artifacts"
     assert stub["runQ"] == "&run=j2-1" and stub["pos"].startswith("j2pos::")
     assert library["onLibrary"] is True and library["catOn"] is True and library["libraryPath"] == "/library"       # J2's own address, the harness's too
 
@@ -1233,11 +1233,11 @@ def test_the_teams_library_page_is_the_same_page_and_draws_the_catalog_of_the_on
     team.b.wait_for("CAT.loaded === true")
     assert team.js("[location.pathname, CAT.on, SutraCtx.libraryPath, SutraCtx.onLibrary()]") == ["/d/web/library", True, "/d/web/library", True]
     assert "dept=web" in team.requests("/api/catalog")[0]["query"]                    # the data is global, the path says the team
-    shelf = catalog["shelf"]      # the studio pin with sync 6 merged in: the page draws the two shelves (Artifacts, Artifact templates), not the "By run" list
-    assert team.js("[CAT.arts.length, CAT.rts.length, CAT.types.length]") == [len(catalog["artifacts"]), len(shelf["run_templates"]), len(shelf["types"])]
+    # D785: the page draws two shelves, Artifacts and Workflow outputs (the Artifact templates shelf went with the template library's read side)
+    assert team.js("[CAT.arts.length, CAT.outs.length, CAT.view]") == [len(catalog["artifacts"]), len(catalog["library_artifacts"]), "artifacts"]
     assert team.js("document.body.classList.contains('libpage')") is True and team.hidden("#pane-catalog") is False
     shown = team.js("document.getElementById('pane-catalog').innerText")
-    assert all(rt["name"] in shown for rt in shelf["run_templates"]) and "Artifacts" in shown and "Artifact templates" in shown      # every run template of the shelf, from catalog.json
+    assert all(a["label"] in shown for a in catalog["artifacts"]) and "Artifacts" in shown and "Workflow outputs" in shown and "Artifact templates" not in shown
     assert team.b.console_errors == [] and team.b.failed_requests == []
 
 

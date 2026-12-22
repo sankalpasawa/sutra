@@ -348,11 +348,6 @@ def test_agent_views_on_a_folder_that_is_gone_is_a_traced_failure_not_a_crash(tm
 
 # ---- catalog ----------------------------------------------------------------------------------------------------------------------
 
-def library_run(make_run_dir):
-    """A mock run with the template library on: it stores templates in the library and keeps its decisions in `templates.json`."""
-    return brew(make_run_dir, J2_TEMPLATE_LIBRARY="1", J2_ARTIFACT_SCHEMA="1")
-
-
 # D785: test_the_catalog_step_does_nothing_while_the_template_library_is_off retired: the catalog step went with the template library (D785)
 
 

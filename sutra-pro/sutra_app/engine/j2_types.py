@@ -443,7 +443,8 @@ def builder_tools(path=None):
     return d
 
 
-# ---- presets: the section templates of the template library (templates/<name>/generic.json) ---------------------------------------
+# ---- presets: the section templates of a host output (its spec's template, in the template-library/1 format) ------------------------
+# D785: the template library went, and its presets (templates/website, templates/design) with it; a host output's own file stays
 
 def template_path(name, path=None):
     """Where a preset's template file is: a host output's own (its spec's template), else templates/<name>/generic.json, else the local
@@ -479,29 +480,20 @@ def template_file(name):
 
 
 def preset(name):
-    """A preset's section templates (templates/<name>/generic.json, the local library's, or a host output's own), as the template library
-    reads them by name."""
+    """A preset's section templates (a host output's own, templates/<name>/generic.json or the local library's), by name."""
     return tuple(t for t in template_file(name) if t.get("section") != DOCUMENT)
 
 
 preset.cache_clear = _TEMPLATES.clear
 
 
-def preset_section(name, section):
-    return next((t for t in preset(name) if t.get("section") == section), None)
-
-
 def preset_document(name):
     return next((t for t in template_file(name) if t.get("section") == DOCUMENT), None)
 
 
-def preset_sections(name):
-    return tuple(t["section"] for t in preset(name))
-
-
 def template(name):
     """D785: the section templates a run's output is written by: only a host output brings them. A deliverable a run declares has none,
-    whatever its name (a preset of the same name, templates/website, is the library's, never the run's)."""
+    whatever its name (a preset file of the same name is never the run's)."""
     return preset(name) if str(name or "") in HOST else ()
 
 
@@ -522,20 +514,6 @@ def asks_assumptions(name, path=None):
             return json.load(f).get("assumptions_section") is True
     except (OSError, ValueError):
         return False
-
-
-def style_guide(path=None):
-    """The design preset (templates/design/generic.json) a builder of a page may fill."""
-    return "design" if os.path.isfile(template_path("design")) else None
-
-
-def templated(path=None):
-    """Every preset with a template file: templates/<name>/generic.json and the local library's, by name."""
-    out = []
-    for root in (TEMPLATES_DIR, LOCAL_LIBRARY_DIR):
-        if os.path.isdir(root):
-            out += [n for n in sorted(os.listdir(root)) if os.path.isfile(os.path.join(root, n, "generic.json")) and n not in out]
-    return out
 
 
 def sections(name):

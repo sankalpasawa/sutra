@@ -15,10 +15,7 @@ import { api } from './client'
 /* ---------------- wire shapes (what the server sends) ---------------- */
 
 /** What names one library item for a share (shared_library.py REF_KEYS). */
-export type ShareRef =
-  | { kind: 'template'; artifact: string; section: string; slug: string; version: number }
-  | { kind: 'run-template'; id: string }
-  | { kind: 'program'; run: string; type: string }
+export type ShareRef = { kind: 'program'; run: string; type: string }
 
 /* ---------------- UI shapes ---------------- */
 
@@ -81,8 +78,6 @@ const STATE = new Set(['taken', 'shared', 'refused'])
 
 /** The kinds the central library shares, with the owner's words (shared_library.js KINDS). */
 export const SHARE_KIND_WORDS: Record<string, string> = {
-  template: 'section template',
-  'run-template': 'run template',
   program: 'program',
 }
 

@@ -4,7 +4,7 @@ import os
 import time
 
 import pytest
-from orchestrator.vault_rig import NOW, add_task, make_library_version, make_run, make_transcript, seed_org, set_owner_notes
+from orchestrator.vault_rig import NOW, add_task, make_library_version, make_run, make_transcript, make_workflow_skill, seed_org, set_owner_notes
 
 from sutra_app.orchestrator.vault import sources
 from sutra_app.orchestrator.vault.service import VaultService
@@ -78,13 +78,14 @@ def test_unfiled_holds_a_departments_own_markdown_that_belongs_to_no_run(world):
 def test_the_library_the_owners_notes_and_the_transcripts_are_groups_of_their_own(world, tmp_path):
     db, settings = world
     run = make_run(settings.data_dir, "web", RUN, {"prd.md": "# PRD\n"})
-    make_library_version(settings.data_dir, "prd", "problem", "x", 1, name="X template", section="Problem")
+    make_library_version(settings.data_dir, "prd", "problem", "x", 1, name="X template", section="Problem")      # D785: an old saved template is not shown
+    skill = make_workflow_skill(settings.data_dir, "paged-services")
     set_owner_notes(db, [{"id": 1, "group": "work", "text": "Orders ship Fridays."}])
     projects = tmp_path / "projects"
     make_transcript(projects, os.path.realpath(run), "sess-1")
     tree = svc(world, projects_dir=projects).tree()
-    assert [(r["path"], r["origin"]) for r in tree["library"]["templates"]] == [("library/prd/problem/x/v1.md", "agent")] and tree["library"]["skills"] == [], \
-        "only what an agent made is listed: not the 9 generics, not the packaged packs"
+    assert tree["library"] == {"skills": [tree["library"]["skills"][0]]} and [(r["path"], r["origin"]) for r in tree["library"]["skills"]] == [(skill, "agent")], \
+        "only what an agent made is listed: not the packaged packs, and no template (D785)"
     assert [r["path"] for r in tree["notes"]] == ["notes/work.md"]
     assert tree["transcripts"] == [{"run": RUN, "dept": "web", "title": "Build it", "count": 1, "docs": [tree["transcripts"][0]["docs"][0]]}]
     assert tree["transcripts"][0]["docs"][0]["path"] == f"transcripts/{RUN}/sess-1.md" and tree["transcripts"][0]["docs"][0]["kind"] == "transcript"
@@ -115,7 +116,7 @@ def test_filing_names_the_department_the_run_and_the_builder_and_row_of_carries_
                                        "agent": {"name": "W-2", "agents": ["W-1", "W-2"]}}
     row = row_of(note)
     assert {"path", "title", "mtime", "missing", "kind"} <= set(row) and row["type"] == "prd" and row["agent"] == "W-2" and row["version"] == 4 and row["run"] == RUN
-    assert "artifact" not in row and "template_kind" not in row, "a key with no value is not sent"
+    assert "origin" not in row and "agent" in row and "dept" in row, "a key with no value is not sent"
     assert sources.read_note(note)[0] == "# PRD\n"
 
 
@@ -159,12 +160,4 @@ def test_a_struck_row_past_the_cap_is_a_cut_that_is_said(world):
     assert tree["truncated"] is True and len(tree["departments"][0]["runs"][0]["docs"]) == 3, "the struck row would be a fourth: left out, and said"
 
 
-def test_template_versions_past_the_listing_cap_are_a_cut_that_the_tree_and_the_library_say(world, monkeypatch):
-    db, settings = world
-    monkeypatch.setattr(sources, "LIBRARY_VERSIONS_CAP", 3)
-    for i in range(3):
-        make_library_version(settings.data_dir, "prd", "problem", f"t{i}", 1, name=f"Template {i}", section="Problem")
-    s = svc(world)
-    assert s.tree()["truncated"] is False and s.library(limit=100)["truncated"] is False and s.library(limit=100)["counts"]["agent"] == 3, "exactly the cap is whole"
-    make_library_version(settings.data_dir, "prd", "problem", "t3", 1, name="Template 3", section="Problem")
-    assert s.tree()["truncated"] is True and s.library(limit=100)["truncated"] is True and s.library(limit=100)["counts"]["agent"] == 3
+# D785: test_template_versions_past_the_listing_cap_are_a_cut_that_the_tree_and_the_library_say retired: template versions are no longer listed, so there is no listing cap

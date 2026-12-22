@@ -53,7 +53,7 @@ REDIRECTS = [
     ("/d/web-design/?view=detail", "/webui/#/team/web-design?tab=how"),
     ("/d/web-design/library", "/webui/#/library?team=web-design"),
     ("/d/web-design/library/", "/webui/#/library?team=web-design"),
-    ("/d/web-design/library?view=templates", "/webui/#/library?team=web-design&tab=templates"),
+    ("/d/web-design/library?view=templates", "/webui/#/library?team=web-design"),      # D785 (F1): no Templates tab
     ("/d/web-design/library/?view=artifacts", "/webui/#/library?team=web-design&tab=catalog"),
     ("/d/web-design/library?view=artifacts&open=x&rt=y&run=" + RUN, "/webui/#/library?team=web-design&tab=catalog"),
     ("/d/web-design/raw", "/webui/#/raw?team=web-design"),

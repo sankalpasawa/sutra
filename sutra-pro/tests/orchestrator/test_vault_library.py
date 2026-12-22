@@ -1,40 +1,20 @@
-"""The Library's provenance (`vault/library.py`, `GET /api/vault/library`): an item is listed only when the server can prove an agent made it, or it is built in. The
-classification is checked on a synthetic seed (every rule on its own) and on the shipped seed library copied into a data folder (the real numbers); the lists (tree,
-search, library) leave the unproven out while the notes stay readable and linkable by path; the library and the search page, and every refusal is the app's envelope."""
-import json
+"""The Library's provenance (`vault/library.py`, `GET /api/vault/library`): a skill is listed only when the server can prove an agent made it. The lists (tree,
+search, library) leave the practice packs out while the notes stay readable and linkable by path; the library and the search page, and every refusal is the app's
+envelope. D785: the template library went, its read side too: the tests of template classification, the seed library and template cards were retired."""
 import os
-import shutil
 import time
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
 from orchestrator.test_projects_adopt import BASE, make_app
-from orchestrator.vault_rig import NOW, add_task, make_library_version, make_run, seed_org, set_team_pack
+from orchestrator.vault_rig import NOW, add_task, make_run, seed_org, set_team_pack
 
+from sutra_app.orchestrator.errors import AppError
 from sutra_app.orchestrator.vault import library as LIB
-from sutra_app.orchestrator.vault import render as R
-from sutra_app.orchestrator.vault import service as service_module
-from sutra_app.orchestrator.vault import sources
-from sutra_app.orchestrator.vault.model import Corpus, Note, Relation
-from sutra_app.orchestrator.vault.service import VaultService
+from sutra_app.orchestrator.vault.model import Corpus, Note
 
 RUN = "j2-20261201-100000-1"
-SHA_A, SHA_B = "a" * 64, "b" * 64
-GENERICS = sorted(p.parent.name for p in sources.GENERIC_DIR.glob("*/generic.json"))
-REAL_SEED = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "library_d785"      # D785: a cut of the seed library the app shipped (it went); every version of it is in sources.SEED_INDEX
-# D591 deleted the document chain (PRD, HLD, LLD, business report, agent PRD, HLD and LLD) from the engine: it ships a generic template for two types now, `design` and `website`
-# (it shipped nine). The tests below that counted nine, or "at least five", count these two; `website` is the example family of the made-up template versions.
-TWO_GENERICS = ["design", "website"]
-STARTERS = sum(1 for t in json.loads((REAL_SEED / "index.json").read_text())["templates"] for v in t["versions"] if not v.get("mock"))      # the built-in examples of the cut
-
-
-def seed_index(path, rows):
-    """A seed `index.json` with one template family per `(slug, version, sha)` row, all `website/pages` (the engine has generic templates for `website` and `design` only since D591)."""
-    entries = [{"artifact": "website", "section": "Pages", "section_slug": "pages", "slug": slug, "name": slug, "versions": [{"version": v, "sha": sha}]} for slug, v, sha in rows]
-    path.write_text(json.dumps({"schema": "template-library/1", "templates": entries}), encoding="utf-8")
-    return path
 
 
 @pytest.fixture
@@ -66,37 +46,11 @@ def refused(response, code="validation"):
     return error
 
 
-def origins(client, **query):
-    """`{title: origin}` of every listed template (one page of 100) and the whole answer."""
-    answer = body(get(client, "/api/vault/library?kind=template&limit=100" + "".join(f"&{k}={v}" for k, v in query.items())))
-    return {i["title"]: i["origin"] for i in answer["items"]}, answer
-
-
-def install_seed(data):
-    """The library folder of an install that copied the seed before D785 (a cut of it: its website templates and their run template)."""
-    shutil.rmtree(data / "library", ignore_errors=True)
-    shutil.copytree(REAL_SEED, data / "library")
-
-
-def synthetic(data, tmp_path, monkeypatch):
-    """One version for each rule of the classification, against a seed of four rows, in a library that holds nothing else."""
-    shutil.rmtree(data / "library", ignore_errors=True)
-    monkeypatch.setattr(sources, "SEED_INDEX", seed_index(tmp_path / "seed.json", [("same", 1, SHA_A), ("moved", 1, SHA_A), ("stampless", 1, SHA_A), ("edited", 1, SHA_A)]))
-    make_library_version(data, "website", "pages", "same", 1, name="Same as the seed", section="Pages", sha=SHA_A)
-    make_library_version(data, "website", "pages", "moved", 1, name="Same key, other content", section="Pages", sha=SHA_B)
-    make_library_version(data, "website", "pages", "stampless", 1, name="Seed key, no stamp", section="Pages", made_by=None)
-    make_library_version(data, "website", "pages", "edited", 1, name="Other content, no run", section="Pages", sha=SHA_B, made_by=None)
-    make_library_version(data, "website", "pages", "fresh", 1, name="Made here", section="Pages")
-    make_library_version(data, "website", "pages", "demo", 1, name="A demo", section="Pages", mock=True)
-    make_library_version(data, "website", "pages", "nobody", 1, name="Nobody claims it", section="Pages", made_by=None)
-
-
 # ---- a: the packs are not skills ---------------------------------------------------------------------------------------------------------------
 def test_the_two_packaged_practice_packs_are_no_skills_but_stay_in_the_corpus(lib):
     client, _data, _ = lib
     answer = body(get(client, "/api/vault/library?kind=skill"))
-    assert answer == {"kind": "skill", "items": [], "total": 0, "offset": 0, "limit": 24, "counts": {"base": 0, "starter": 0, "agent": 0, "hidden_mock": 0, "unverified": 0},
-                      "truncated": False}
+    assert answer == {"kind": "skill", "items": [], "total": 0, "offset": 0, "limit": 24, "counts": {"agent": 0, "unverified": 0}}
     packs = client.app.state.vault.corpus().skills
     assert sorted(n.id for n in packs) == ["library/skills/money-movement.md", "library/skills/product-build.md"] and {n.origin for n in packs} == {"pack"}, "not vacuous: they exist"
     assert "never enforces" in body(get(client, "/api/vault/doc?path=library/skills/money-movement.md"))["content"], "and still open by path"
@@ -121,83 +75,65 @@ def test_a_skill_item_carries_its_version_and_none_when_it_has_none():
     assert items["versioned"]["version"] == 2 and items["plain"]["version"] is None and items["versioned"]["functions"] == ["pay"]
 
 
-# ---- c: every rule of the classification --------------------------------------------------------------------------------------------------------
-def test_each_version_is_classified_by_the_seed_by_its_stamp_by_mock_and_by_who_made_it(lib, monkeypatch):
-    client, data, tmp = lib
-    synthetic(data, tmp, monkeypatch)
-    got, answer = origins(client)
-    generics = {f"{a.upper()} generic template": "base" for a in GENERICS}
-    assert got == {**generics, "Same as the seed": "starter", "Same key, other content": "agent", "Made here": "agent"}, "a seed key with no stamp and no maker is NOT a built-in example (D538)"
-    assert answer["counts"] == {"base": len(GENERICS), "starter": 1, "agent": 2, "hidden_mock": 1, "unverified": 3}, "the demo, the unclaimed, the unstamped and the edited-without-a-run are counted, not listed"
-    assert answer["total"] == len(GENERICS) + 3 and GENERICS == TWO_GENERICS, "not vacuous: the engine's generics are the two it ships now (this was `len(GENERICS) >= 5` when it shipped nine)"
+# ---- c: the classification of templates (retired) --------------------------------------------------------------------------------------------------------
+# D785: test_each_version_is_classified_by_the_seed_by_its_stamp_by_mock_and_by_who_made_it retired: template versions are no longer classified (no seed, no built-in)
 
 
-# ---- c2: the shipped seed library, copied as an install holds it ---------------------------------------------------------------------------------
-def test_the_shipped_seed_library_is_built_in_examples_and_mock_demos_and_nothing_an_agent_made(lib):
-    client, data, _ = lib
-    install_seed(data)
-    seed = json.loads((REAL_SEED / "index.json").read_text())["templates"]
-    versions = sum(len(t["versions"]) for t in seed)
-    demos = sum(1 for t in seed for v in t["versions"] if v.get("mock"))
-    _got, answer = origins(client)
-    assert answer["counts"] == {"base": len(GENERICS), "starter": versions - demos, "agent": 0, "hidden_mock": demos, "unverified": 0} and demos > 0 and versions - demos > 0
-    assert answer["total"] == len(GENERICS) + versions - demos
-    tree = body(get(client, "/api/vault/tree"))
-    assert tree["library"] == {"templates": [], "skills": []}, "a built-in is not something an agent made"
+# ---- c2: the shipped seed library (retired) ---------------------------------------------------------------------------------
+# D785: test_the_shipped_seed_library_is_built_in_examples_and_mock_demos_and_nothing_an_agent_made retired: the seed template library and its built-in examples are gone
 
 
 # ---- d: pages are slices of one ordered list ---------------------------------------------------------------------------------------------------
-def test_pages_are_slices_of_the_one_ordered_list_with_no_repeat_and_no_gap(lib, monkeypatch):
-    client, data, tmp = lib
-    install_seed(data)
-    base = "/api/vault/library?kind=template&origin=base%2Cstarter&q=website"      # D785: the cut of the seed holds website templates only
-    full = body(get(client, base + "&offset=0&limit=100"))
+def test_pages_are_slices_of_the_one_ordered_list_with_no_repeat_and_no_gap():
+    # D785: was over the seed's templates; now over skills an agent made (one unproven skill is counted, never listed)
+    lines = [SimpleNamespace(function="build", tag="always", text="rule")]
+    skills = [Note(id=f"library/workflow-skills/s{i}.md", kind="skill", title=f"Skill {name}", origin="agent", made_by={"run": "j2-x"}, handle=SimpleNamespace(lines=lines))
+              for i, name in enumerate(("delta", "alpha", "echo", "charlie", "bravo", "golf", "foxtrot"))]
+    skills.append(Note(id="library/workflow-skills/nobody.md", kind="skill", title="Skill nobody", origin="unverified", handle=SimpleNamespace(lines=lines)))
+    corpus = Corpus(skills=skills)
+    full = LIB.library_page(corpus, "skill", q="skill", limit=100)
     paths = [i["path"] for i in full["items"]]
-    assert full["total"] == len(paths) >= 5 and len(set(paths)) == len(paths)
-    assert [i["origin"] for i in full["items"]] == sorted((i["origin"] for i in full["items"]), key=["base", "agent", "starter"].index), "built-ins first, the shipped examples last"
-    window = body(get(client, base + "&offset=1&limit=2"))
+    assert full["total"] == len(paths) == 7 and len(set(paths)) == len(paths) and full["counts"] == {"agent": 7, "unverified": 1}
+    assert [i["title"] for i in full["items"]] == sorted(i["title"] for i in full["items"]), "ordered by title"
+    window = LIB.library_page(corpus, "skill", q="skill", offset=1, limit=2)
     assert [i["path"] for i in window["items"]] == paths[1:3] and window["total"] == full["total"] and (window["offset"], window["limit"]) == (1, 2)
     walked: list[str] = []
     for offset in range(0, full["total"], 2):
-        walked += [i["path"] for i in body(get(client, base + f"&offset={offset}&limit=2"))["items"]]
+        walked += [i["path"] for i in LIB.library_page(corpus, "skill", q="skill", offset=offset, limit=2)["items"]]
     assert walked == paths, "the pages put together are the list"
-    assert body(get(client, base + f"&offset={full['total']}&limit=2"))["items"] == []
-    assert body(get(client, "/api/vault/library?kind=template&origin=agent"))["total"] == 0 and body(get(client, "/api/vault/library?kind=template&q=ZZZZ"))["total"] == 0
+    assert LIB.library_page(corpus, "skill", q="skill", offset=full["total"], limit=2)["items"] == []
+    assert LIB.library_page(corpus, "skill", q="ZZZZ")["total"] == 0
 
 
 # ---- e: refusals ---------------------------------------------------------------------------------------------------------------------------------
-def test_a_bad_limit_origin_or_kind_is_the_apps_422_never_ignored(lib):
+def test_a_bad_limit_or_kind_is_the_apps_422_never_ignored(lib):
+    # D785: was test_a_bad_limit_origin_or_kind_is_the_apps_422_never_ignored; `origin` narrowed templates only and went with them, and `kind=template` is now refused
     client, _data, _ = lib
-    refused(get(client, "/api/vault/library?kind=template&limit=101"))
-    refused(get(client, "/api/vault/library?kind=template&limit=0"))
-    refused(get(client, "/api/vault/library?kind=template&offset=-1"))
-    refused(get(client, "/api/vault/library?kind=template&offset=100001"))
+    refused(get(client, "/api/vault/library?kind=skill&limit=101"))
+    refused(get(client, "/api/vault/library?kind=skill&limit=0"))
+    refused(get(client, "/api/vault/library?kind=skill&offset=-1"))
+    refused(get(client, "/api/vault/library?kind=skill&offset=100001"))
     refused(get(client, "/api/vault/library?kind=widget"))
-    assert refused(get(client, "/api/vault/library?kind=template&origin=bogus"))["details"]["violations"][0]["path"] == "origin"
-    refused(get(client, "/api/vault/library?kind=template&origin=base%2Cbogus"))
-    refused(get(client, "/api/vault/library?kind=template&origin=base%2C"))
-    assert body(get(client, "/api/vault/library?kind=template&limit=100&origin=base"))["total"] == len(GENERICS), "and a real token still works"
-    assert body(get(client, "/api/vault/library"))["limit"] == 24 and body(get(client, "/api/vault/library"))["kind"] == "template", "the defaults"
+    refused(get(client, "/api/vault/library?kind=template"))
+    with pytest.raises(AppError) as err:
+        client.app.state.vault.library("template")
+    assert err.value.code == "validation", "the service refuses it too, not only the route"
+    assert body(get(client, "/api/vault/library?kind=skill&limit=100"))["total"] == 0, "and a real kind still works"
+    assert body(get(client, "/api/vault/library"))["limit"] == 24 and body(get(client, "/api/vault/library"))["kind"] == "skill", "the defaults"
 
 
 # ---- f, g, h: the lists leave the unproven out; the notes stay -----------------------------------------------------------------------------------
-def test_the_tree_and_the_search_list_only_what_an_agent_made_and_everything_still_opens_by_path(lib, monkeypatch):
-    client, data, tmp = lib
-    synthetic(data, tmp, monkeypatch)
-    make_library_version(data, "website", "pages", "zebra-a", 1, name="Zebra by an agent", section="Pages")
-    make_library_version(data, "website", "pages", "zebra-m", 1, name="Zebra demo", section="Pages", mock=True)
-    make_run(data, "web", RUN, {"pages.md": "# Pages\n\nSee [[WEBSITE generic template]] and [[money-movement]].\n"})
+def test_the_tree_and_the_search_list_only_what_an_agent_made_and_everything_still_opens_by_path(lib):
+    # D785: the template part went (no template is a note); the practice packs are still hidden from the lists and still open by path
+    client, data, _ = lib
+    make_run(data, "web", RUN, {"pages.md": "# Pages\n\nSee [[money-movement]].\n"})
     tree = body(get(client, "/api/vault/tree"))
-    assert sorted(r["path"] for r in tree["library"]["templates"]) == ["library/website/pages/fresh/v1.md", "library/website/pages/moved/v1.md", "library/website/pages/zebra-a/v1.md"]
-    assert {r["origin"] for r in tree["library"]["templates"]} == {"agent"} and tree["library"]["skills"] == []
-    found = [d["path"] for d in body(get(client, "/api/vault/search?q=zebra"))["documents"]]
-    assert found == ["library/website/pages/zebra-a/v1.md"], "the demo is not a hit"
+    assert tree["library"] == {"skills": []}, "a practice pack is not something an agent made"
     assert not [d for d in body(get(client, "/api/vault/search?q=money"))["documents"] if d["path"].startswith("library/skills/")]
-    assert not [d for d in body(get(client, "/api/vault/search?q=generic"))["documents"] if d["path"].endswith("generic.md")]
-    for path in ("library/website/generic.md", "library/skills/money-movement.md", "library/website/pages/zebra-m/v1.md", "library/website/pages/demo/v1.md"):
+    for path in ("library/skills/money-movement.md", "library/skills/product-build.md"):
         assert body(get(client, f"/api/vault/doc?path={path}"))["path"] == path, path
     links = body(get(client, f"/api/vault/links?path=departments/web/runs/{RUN}/pages.md"))["outgoing"]
-    assert {(o["target"], o["resolved"]) for o in links if o["kind"] == "wikilink"} == {("library/website/generic.md", True), ("library/skills/money-movement.md", True)}, "a [[name]] still resolves to a hidden note"
+    assert {(o["target"], o["resolved"]) for o in links if o["kind"] == "wikilink"} == {("library/skills/money-movement.md", True)}, "a [[name]] still resolves to a hidden note"
     assert body(get(client, "/api/vault/resolve?ref=money-movement"))["target"] == {"type": "doc", "path": "library/skills/money-movement.md"}
 
 
@@ -242,53 +178,39 @@ def test_the_records_of_a_search_are_paged_like_the_documents_and_truncated_says
 
 
 # ---- the shape of one item -----------------------------------------------------------------------------------------------------------------------
-def test_a_template_item_says_what_it_is_who_made_it_and_for_whom(lib):
-    client, data, _ = lib
-    vdir = make_library_version(data, "website", "pages", "checkout", 2, name="Checkout pages", section="Pages")
-    meta = json.loads((vdir / "meta.json").read_text())
-    (vdir / "meta.json").write_text(json.dumps({**meta, "business": {"name": "Corner Shop", "type": "retail"}}))
-    item = body(get(client, "/api/vault/library?kind=template&origin=agent"))["items"][0]
-    assert item == {"path": "library/website/pages/checkout/v2.md", "title": "Checkout pages", "name": "v2", "kind": "template", "origin": "agent",
-                    "made_by": {"run": "j2-made", "workflow": "W-3", "date": "2026-11-03 16:11:11"}, "mtime": item["mtime"], "reused": 0, "artifact": "website", "type_label": None,
-                    "section": "Pages", "version": 2, "template_kind": "specialised", "business": "Corner Shop", "fields": 1, "extends": None}
-    assert isinstance(item["mtime"], int) and item["type_label"] is None, "D780: no list of types labels a template's artifact"
+# D785: test_a_template_item_says_what_it_is_who_made_it_and_for_whom retired: a template item is no longer listed
 
 
 # ---- k: the graph and the links show what the lists show (review 4, 5) ----------------------------------------------------------------------------
 def hidden_world(client, data):
-    """The shipped seed library as an install holds it, one template an agent made (it extends the website generic), a team that follows a practice pack, and a run whose pages
-    document (a `website` row) links the generic by name and followed it for its Contact section."""
-    install_seed(data)
-    made = make_library_version(data, "website", "pages", "made", 1, name="Made by an agent", section="Pages", extends="Website/generic")
-    assert made.is_dir()
-    make_run(data, "web", RUN, {"pages.md": "# Pages\n\nSee [[WEBSITE generic template]].\n"}, artifacts=[{"file": "pages.md", "type": "website", "kind": "type"}],
-             templates=[{"artifact": "website", "section": "Contact", "kind": "generic", "template": "WEBSITE/1 \u00b7 Contact", "version": 1}])
+    """A team that follows a practice pack, and a run whose pages document (a `website` row) links that pack by name. D785: the seed library, the template an agent
+    made and the generic a section followed went with the template library."""
+    make_run(data, "web", RUN, {"pages.md": "# Pages\n\nSee [[product-build]].\n"}, artifacts=[{"file": "pages.md", "type": "website", "kind": "type"}])
     set_team_pack(client.app.state.services.db, "web", "product-build")
-    return f"departments/web/runs/{RUN}/pages.md", "library/website/pages/made/v1.md"
+    return f"departments/web/runs/{RUN}/pages.md"
 
 
 def test_the_global_graph_draws_only_the_notes_the_tree_the_search_and_the_library_show(lib):
     client, data, _ = lib
-    page, made = hidden_world(client, data)
+    page = hidden_world(client, data)
     corpus = client.app.state.vault.corpus()
-    hidden = {n.id for n in corpus.notes.values() if n.origin in ("mock", "pack", "base", "starter")}
-    assert len(hidden) > 15 and "library/skills/product-build.md" in hidden and any(n.mock for n in corpus.templates), "not vacuous: the cut of the seed holds 9 mock demos (D785), built-ins and two packs"
+    hidden = {n.id for n in corpus.notes.values() if n.origin == "pack"}
+    assert hidden == {"library/skills/money-movement.md", "library/skills/product-build.md"}, "not vacuous: the two packs"
+    assert any(r.relation == "followed" for r in corpus.relations), "not vacuous: the page follows the team's pack"
     graph = body(get(client, "/api/vault/graph?scope=global"))
     drawn = {n["id"] for n in graph["nodes"]}
-    assert not drawn & hidden, "no mock demo, no built-in template, no practice pack"
-    assert {i for i in drawn if i.startswith("library/")} == {made}, "the one template an agent made is drawn"
+    assert not drawn & hidden, "no practice pack"
+    assert not {i for i in drawn if i.startswith("library/")}, "no library note an agent did not make"
     assert page in drawn and all(e["source"] in drawn and e["target"] in drawn for e in graph["edges"]), "and no edge reaches a note that is not drawn"
-    assert not [e for e in graph["edges"] if e["relation"] in ("followed",)] and (page, "library/website/generic.md", "extends") not in {(e["source"], e["target"], e["relation"]) for e in graph["edges"]}
+    assert not [e for e in graph["edges"] if e["relation"] in ("followed",)]
 
 
 def test_the_local_graph_of_a_note_draws_no_hidden_neighbour_and_a_hidden_note_has_no_graph(lib):
     client, data, _ = lib
-    page, made = hidden_world(client, data)
+    page = hidden_world(client, data)
     local = body(get(client, f"/api/vault/graph?scope=local&path={page}&depth=3"))
     assert {n["id"] for n in local["nodes"]} == {page, f"run:web/{RUN}"} and {(e["source"], e["target"], e["relation"]) for e in local["edges"]} == {(page, f"run:web/{RUN}", "produced_by")}
-    own = body(get(client, f"/api/vault/graph?scope=local&path={made}&depth=3"))
-    assert {n["id"] for n in own["nodes"]} == {made}, "the agent's template stays alone: its generic and the run that used it are hidden or not linked"
-    for path in ("library/skills/product-build.md", "library/website/generic.md", next(n.id for n in client.app.state.vault.corpus().templates if n.mock)):
+    for path in ("library/skills/product-build.md", "library/skills/money-movement.md"):
         assert body(get(client, f"/api/vault/doc?path={path}"))["path"] == path, "still readable by path"
         empty = body(get(client, f"/api/vault/graph?scope=local&path={path}&depth=3"))
         assert (empty["center"], empty["nodes"], empty["edges"], empty["truncated"]) == (path, [], [], False), path
@@ -296,201 +218,52 @@ def test_the_local_graph_of_a_note_draws_no_hidden_neighbour_and_a_hidden_note_h
 
 def test_links_list_no_typed_relation_to_a_hidden_note_and_keep_the_wikilink_somebody_wrote(lib):
     client, data, _ = lib
-    page, made = hidden_world(client, data)
+    page = hidden_world(client, data)
     outgoing = body(get(client, f"/api/vault/links?path={page}"))["outgoing"]
-    assert sorted((o["relation"], o["target"]) for o in outgoing) == [("produced_by", f"run:web/{RUN}"), ("wikilink", "library/website/generic.md")], "no `followed` pack and no `extends` generic"
-    assert body(get(client, f"/api/vault/links?path={made}"))["outgoing"] == [], "an agent's template does not list the built-in generic it extends"
-    into_generic = body(get(client, "/api/vault/links?path=library/website/generic.md"))
-    assert sorted((b["source"], b["relation"]) for b in into_generic["backlinks"]) == sorted([(made, "extends"), (page, "extends"), (page, "wikilink")]), "of what extends the generic, only the visible: the demos and examples are left out"
-    assert sum(1 for r in client.app.state.vault.corpus().relations if r.relation == "extends" and r.target == "library/website/generic.md") > 3, "not vacuous: many hidden templates extend it"
-    assert into_generic["counts"] == {"outgoing": 0, "backlinks": 3}
+    assert sorted((o["relation"], o["target"]) for o in outgoing) == [("produced_by", f"run:web/{RUN}"), ("wikilink", "library/skills/product-build.md")], "no `followed` pack"
+    into_pack = body(get(client, "/api/vault/links?path=library/skills/product-build.md"))
+    assert sorted((b["source"], b["relation"]) for b in into_pack["backlinks"]) == [(page, "followed"), (page, "wikilink")], "what points at the pack from a visible note is listed"
+    assert into_pack["counts"] == {"outgoing": 0, "backlinks": 2}
 
 
-# ---- c2: `starter` needs the seed's key AND its sha (D538) -----------------------------------------------------------------------------------------
-KEY = ("prd", "problem", "x", 1)
-SEED = {KEY: (SHA_A, False)}
+# ---- c2: `starter` needs the seed's key AND its sha (D538, retired) -----------------------------------------------------------------------------------------
+# D785: test_classify_version_starter_needs_the_seed_key_and_the_seed_sha retired: template versions are no longer classified
 
 
-@pytest.mark.parametrize(
-    ("key", "meta", "expected"),
-    [
-        (KEY, {"made_by": {"run": "r1"}, "sha": SHA_A}, ("starter", None, False)),                                  # key and sha equal: the shipped example, its seed maker dropped
-        (KEY, {"made_by": {"run": "r1"}}, ("agent", {"run": "r1"}, False)),                                         # key equal, NO sha: nothing proves it is the seed's, so its maker decides
-        (KEY, {}, ("unverified", None, False)),                                                                    # key equal, no sha, no maker: hidden
-        (KEY, {"made_by": {"run": "r1"}, "sha": SHA_B}, ("agent", {"run": "r1"}, False)),                           # key equal, another sha: edited
-        (("prd", "problem", "y", 1), {"made_by": {"run": "r1"}}, ("agent", {"run": "r1"}, False)),                  # key differs: an agent's
-        (("prd", "problem", "y", 1), {"sha": SHA_A}, ("unverified", None, False)),                                  # key differs, nobody claims it
-    ],
-)
-def test_classify_version_starter_needs_the_seed_key_and_the_seed_sha(key, meta, expected):
-    assert LIB.classify_version(key, meta, SEED) == expected
-
-
-def test_a_stampless_version_of_a_mock_seed_row_is_not_called_mock_either():
-    assert LIB.classify_version(KEY, {"made_by": {"run": "r1"}}, {KEY: (SHA_A, True)}) == ("agent", {"run": "r1"}, False)
-    assert LIB.classify_version(KEY, {"sha": SHA_A}, {KEY: (SHA_A, True)}) == ("mock", None, True), "the stamped copy of a demo row still is"
+# D785: test_a_stampless_version_of_a_mock_seed_row_is_not_called_mock_either retired: template versions are no longer classified
 
 
 # ---- l: a built-in example names no maker (review 6) ----------------------------------------------------------------------------------------------
-def test_a_built_in_example_has_no_maker_and_an_agents_template_names_its_run(lib):
-    client, data, _ = lib
-    hidden_world(client, data)
-    answer = body(get(client, "/api/vault/library?kind=template&origin=base,starter,agent&limit=100"))
-    by_origin: dict[str, list] = {}
-    for item in answer["items"]:
-        by_origin.setdefault(item["origin"], []).append(item["made_by"])
-    assert len(by_origin["starter"]) == STARTERS and set(map(repr, by_origin["starter"])) == {"None"}, "the built-in examples, none with a maker"
-    assert by_origin["base"] == [None] * len(TWO_GENERICS) and by_origin["agent"] == [{"run": "j2-made", "workflow": "W-3", "date": "2026-11-03 16:11:11"}], "the built-ins are the engine's two generics (nine before D591), none with a maker"
-    rule = LIB.classify_version(("prd", "problem", "x", 1), {"made_by": {"run": "r1"}, "sha": "a" * 64}, {("prd", "problem", "x", 1): ("a" * 64, False)})
-    assert rule == ("starter", None, False)
+# D785: test_a_built_in_example_has_no_maker_and_an_agents_template_names_its_run retired: no template is listed, built in or made
 
 
 # ---- i: the body of a built-in example names no maker --------------------------------------------------------------------------------------------
-def test_the_body_of_a_built_in_example_names_no_maker_and_an_agents_template_keeps_its_run_line(lib):
-    client, data, _ = lib
-    hidden_world(client, data)
-    starters = body(get(client, "/api/vault/library?kind=template&origin=starter&limit=100"))["items"]
-    assert len(starters) == STARTERS and all(i["origin"] == "starter" for i in starters)
-    for item in (starters[0], starters[len(starters) // 2], starters[-1]):                       # a spread of the shipped examples
-        meta = json.loads((data / item["path"].removesuffix(".md").rsplit("/v", 1)[0] / f"v{item['version']}" / "meta.json").read_text())
-        assert meta["made_by"]["run"], "the seed does carry a maker: the note must not repeat it"
-        text = body(get(client, f"/api/vault/doc?path={item['path']}"))["content"]
-        assert text.startswith("# ") and "## Fields" in text, "not vacuous: the note is the rendered template"
-        assert "Made by run" not in text and meta["made_by"]["run"] not in text, item["path"]
-    agent = body(get(client, "/api/vault/doc?path=library/website/pages/made/v1.md"))["content"]
-    assert "- Made by run `j2-made`, workflow W-3, on 2026-11-03 16:11:11" in agent
+# D785: test_the_body_of_a_built_in_example_names_no_maker_and_an_agents_template_keeps_its_run_line retired: a template is no note
 
 
-def test_render_template_drops_the_maker_line_for_a_starter_only():
-    spec = {"name": "T", "fields": []}
-    meta = {"made_by": {"run": "j2-x", "workflow": "W-1", "date": "2026-11-03"}, "created": "2026-11-03T16:11:11"}
-    kw = {"artifact": "prd", "section": "Problem", "version": 1}
-    assert "Made by run `j2-x`" not in R.render_template(spec, meta, origin="starter", **kw) and "j2-x" not in R.render_template(spec, meta, origin="starter", **kw)
-    for origin in ("agent", "base", None):
-        assert "- Made by run `j2-x`, workflow W-1, on 2026-11-03" in R.render_template(spec, meta, origin=origin, **kw), origin
-    assert "- Created 2026-11-03T16:11:11" in R.render_template(spec, meta, origin="starter", **kw), "what is left is the date the record was made"
+# D785: test_render_template_drops_the_maker_line_for_a_starter_only retired: render_template went
 
 
 # ---- j: the cost is paid once per derived state ------------------------------------------------------------------------------------------------
-def test_two_thousand_versions_read_their_meta_once_per_derived_state(db, settings, monkeypatch):
-    seed_org(db, [("web", "Web")])
-    for i in range(sources.LIBRARY_VERSIONS_CAP):
-        make_library_version(settings.data_dir, "prd", "problem", f"t{i:04d}", 1, name=f"Template {i:04d}", section="Problem")
-    reads: list[str] = []
-    real = sources.read_json
-    monkeypatch.setattr(sources, "read_json", lambda path, root: (reads.append(path), real(path, root))[1])
-    now = [1000.0]
-    svc = VaultService(db, settings.data_dir, cache_ttl=5.0, clock=lambda: now[0])
-    assert len(svc.tree()["library"]["templates"]) == sources.LIBRARY_VERSIONS_CAP
-    first = sum(1 for p in reads if p.endswith("meta.json"))
-    assert first == sources.LIBRARY_VERSIONS_CAP, "one meta.json read for each version"
-    svc.library(limit=100)
-    svc.library(origin="agent", q="0001")
-    svc.tree()
-    now[0] += 4.0
-    svc.library(limit=100)
-    assert sum(1 for p in reads if p.endswith("meta.json")) == first, "within the cache time no request reads a meta.json again"
-    assert svc.library(limit=100)["counts"]["agent"] == sources.LIBRARY_VERSIONS_CAP and service_module.CACHE_TTL_S > 0
+# D785: test_two_thousand_versions_read_their_meta_once_per_derived_state retired: template versions are no longer read
 
 
 # ---- l: a card says how many fields a template has, what it extends and how many runs reused it (LIB-8, LIB-10) -----------------------------------------
-FIELDS3 = [{"name": n, "type": "string", "required": False, "description": n} for n in ("a", "b", "c")]
 
 
-def item_of(client, title, **query):
-    answer = body(get(client, "/api/vault/library?kind=template&limit=100" + "".join(f"&{k}={v}" for k, v in query.items())))
-    return next(i for i in answer["items"] if i["title"] == title)
+# D785: test_a_template_item_carries_its_field_count_and_the_exact_id_it_extends retired: a template item is no longer listed
 
 
-def test_a_template_item_carries_its_field_count_and_the_exact_id_it_extends(lib):
-    client, data, _ = lib
-    make_library_version(data, "website", "pages", "checkout", 1, name="Checkout pages", section="Pages", fields=FIELDS3, extends="website/pages@generic/1")
-    make_library_version(data, "website", "pages", "plain", 1, name="Plain pages", section="Pages")
-    bare = make_library_version(data, "website", "pages", "bare", 1, name="Bare pages", section="Pages")
-    spec = json.loads((bare / "spec.json").read_text())
-    del spec["fields"]
-    (bare / "spec.json").write_text(json.dumps(spec))
-    got = item_of(client, "Checkout pages", origin="agent")
-    assert (got["fields"], got["extends"]) == (3, "website/pages@generic/1")
-    plain = item_of(client, "Plain pages", origin="agent")
-    assert (plain["fields"], plain["extends"]) == (1, None), "a record that extends nothing says null, not an empty id"
-    assert (item_of(client, "Bare pages", origin="agent")["fields"], ) == (None, ), "a record that lists no fields has an unknown count, not a zero"
-    generic = item_of(client, "WEBSITE generic template", origin="base")
-    doc = json.loads((sources.GENERIC_DIR / "website" / "generic.json").read_text())
-    assert generic["fields"] == sum(len(t["fields"]) for t in doc["templates"]) > 0 and generic["extends"] is None, "a generic holds the fields of all its sections"
+# D785: test_field_count_and_extends_read_a_record_that_is_not_what_it_should_be retired: field_count and extends_of went
 
 
-def test_field_count_and_extends_read_a_record_that_is_not_what_it_should_be():
-    assert LIB.field_count({"fields": [{"name": "a"}, "junk", 3, {"name": "b"}]}) == 2 and LIB.field_count({"fields": []}) == 0
-    assert LIB.field_count({"fields": "no"}) is None and LIB.field_count(None) is None and LIB.field_count([]) is None
-    assert LIB.field_count({"templates": [{"fields": [{"name": "a"}]}, {"fields": [{"name": "b"}, {"name": "c"}]}, {"name": "no fields"}]}) == 3
-    assert LIB.extends_of({"extends": "  prd/goals@generic/1 "}) == "prd/goals@generic/1" and LIB.extends_of({"extends": 4}) is None and LIB.extends_of({"extends": " "}) is None
+# D785: test_an_item_says_how_many_runs_used_it_counting_a_run_once_and_never_its_maker retired: template reuse counts went (a workflow skill's `reused` is tested in test_vault_workflow_skills.py)
 
 
-def used_world(client, data):
-    """One template an agent made (run `j2-made`), used by two runs that follow it and a third run recorded only in its own meta.json; the website generic is used by all three disk runs."""
-    vdir = make_library_version(data, "website", "pages", "made", 1, name="Made by an agent", section="Pages")
-    meta = json.loads((vdir / "meta.json").read_text())
-    meta["used_by"] = [{"run": "j2-made", "action": "created"}, {"run": "j2-older", "action": "extended"}, {"run": "j2-older", "action": "reused"}, {"run": "j2-used-1", "action": "reused"}]
-    (vdir / "meta.json").write_text(json.dumps(meta))
-    follows = [{"artifact": "website", "section": "Pages", "kind": "specialised", "template": "Made by an agent", "version": 1},
-               {"artifact": "website", "section": "Contact", "kind": "generic", "template": "WEBSITE/1 \u00b7 Contact", "version": 1}]
-    rows = [{"file": "pages.md", "type": "website", "kind": "type"}, {"file": "copy.md", "type": "website", "kind": "type"}]      # two documents of the run follow the same decisions
-    for n in (1, 2):
-        make_run(data, "web", f"j2-used-{n}", {"pages.md": "# Pages\n", "copy.md": "# Copy\n"}, artifacts=rows, templates=follows)
-    make_run(data, "web", "j2-used-3", {"pages.md": "# Pages\n"}, artifacts=rows[:1], templates=follows[1:])
-    return "library/website/pages/made/v1.md"
+# D785: test_a_built_in_example_counts_no_run_of_the_machine_that_shipped_it retired: no built-in example is listed
 
 
-def test_an_item_says_how_many_runs_used_it_counting_a_run_once_and_never_its_maker(lib):
-    client, data, _ = lib
-    used_world(client, data)
-    made = item_of(client, "Made by an agent", origin="agent")
-    assert made["reused"] == 3, "runs j2-used-1 and j2-used-2 (relations), j2-older (its own record, twice), once each; j2-made made it and j2-used-1 is in both records"
-    assert item_of(client, "WEBSITE generic template", origin="base")["reused"] == 3, "the generic base was the template of the Contact section of three runs"
+# D785: test_reuse_counts_reads_runs_not_documents_and_not_lineage retired: reuse_counts went
 
 
-def test_a_built_in_example_counts_no_run_of_the_machine_that_shipped_it(lib, monkeypatch):
-    client, data, tmp = lib
-    shutil.rmtree(data / "library", ignore_errors=True)
-    monkeypatch.setattr(sources, "SEED_INDEX", seed_index(tmp / "seed.json", [("same", 1, SHA_A)]))
-    vdir = make_library_version(data, "website", "pages", "same", 1, name="Same as the seed", section="Pages", sha=SHA_A)
-    meta = json.loads((vdir / "meta.json").read_text())
-    meta["used_by"] = [{"run": "j2-elsewhere-1", "action": "reused"}, {"run": "j2-elsewhere-2", "action": "reused"}]
-    (vdir / "meta.json").write_text(json.dumps(meta))
-    starter = item_of(client, "Same as the seed", origin="starter")
-    assert starter["origin"] == "starter" and starter["reused"] == 0
-
-
-def test_reuse_counts_reads_runs_not_documents_and_not_lineage():
-    def note(nid, kind, run=None, made_by=None):
-        return Note(id=nid, kind=kind, title=nid, run=run, made_by=made_by)
-    tpl, gen = note("library/prd/g/s/v1.md", "template", made_by={"run": "j2-maker"}), note("library/prd/generic.md", "template")
-    docs = [note(f"d/{i}.md", "artifact", run=run) for i, run in enumerate(("j2-a", "j2-a", "j2-b", "j2-maker"))]
-    corpus = Corpus(notes={n.key: n for n in (tpl, gen, *docs)})
-    corpus.relations = [Relation(d.id, tpl.id, "note", "extends") for d in docs] + [Relation(tpl.id, gen.id, "note", "extends"), Relation(docs[0].id, f"run:web/j2-a", "run", "produced_by"),
-                                                                                   Relation(docs[0].id, gen.id, "note", "refs")]
-    assert LIB.reuse_counts(corpus) == {tpl.id: 2}, "documents j2-a twice is one run, the maker's own run is no reuse, lineage and refs are not use"
-    pack = note("library/skills/money.md", "skill")
-    corpus.notes[pack.key] = pack
-    corpus.relations.append(Relation(docs[0].id, pack.id, "note", "followed", {"basis": "team_pack"}))
-    assert LIB.reuse_counts(corpus) == {tpl.id: 2}, "`followed` is the pack a team follows now, not a run's use of it: no run records which pack it used"
-    corpus.relations.append(Relation(docs[1].id, pack.id, "note", "extends"))
-    assert LIB.reuse_counts(corpus) == {tpl.id: 2}, "only a template is reused: a skill note is never counted, whatever points at it"
-    assert LIB.reuse_counts(corpus, {tpl.id: {"j2-b", "j2-c"}}) == {tpl.id: 3}, "a run both records name counts once"
-    assert LIB.reuse_counts(Corpus(), {}) == {}
-    assert LIB.recorded_runs({"used_by": [{"run": "j2-a", "action": "created"}, {"run": "j2-b"}, "junk", {"run": 4}]}, "agent") == {"j2-b"}
-    assert LIB.recorded_runs({"used_by": [{"run": "j2-b"}]}, "starter") == frozenset() and LIB.recorded_runs(None, "agent") == frozenset()
-
-
-def test_the_reuse_count_is_derived_once_per_build_not_per_page(lib, monkeypatch):
-    client, data, _ = lib
-    used_world(client, data)
-    calls: list[int] = []
-    real = LIB.reuse_counts
-    monkeypatch.setattr(LIB, "reuse_counts", lambda *a, **k: (calls.append(1), real(*a, **k))[1])
-    client.app.state.vault.cache_ttl = 60.0
-    client.app.state.vault._snap = None                                              # the next request builds, and the two after it reuse that build
-    for offset in (0, 24, 48):
-        body(get(client, f"/api/vault/library?kind=template&limit=24&offset={offset}"))
-    assert len(calls) <= 1, "one count for three pages"
+# D785: test_the_reuse_count_is_derived_once_per_build_not_per_page retired: reuse_counts went

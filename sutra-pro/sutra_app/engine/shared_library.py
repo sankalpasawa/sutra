@@ -1,45 +1,36 @@
 """The central library on this computer: the Shared layer (D501). Sutra's own module, not a vendored file.
 
-Templates and program artifacts made on one computer reach the others through one shared git repository. This module is the
-PULL half: it brings that repository in as a read-only copy, checks every item of it, and takes the templates that pass into
-the app's one library, so J2's own router finds a shared template exactly as it finds a local one. No vendored file changes:
-a template goes in through J2's own `store`, a run template through J2's own `save_run_template`.
+Program artifacts made on one computer reach the others through one shared git repository. This module is the PULL half: it
+brings that repository in as a read-only copy, checks every item of it and lists what passes. D785: the template library went, its
+read side too, so the "template" and "run-template" kinds went with it; a shared repository's templates/ and run-templates/ folders
+are not read any more.
 
     <data>/shared-library.json           {"repo": "<address>"}: where the shared repository is. SUTRA_SHARED_LIBRARY in the
                                          environment wins. No address: nothing here does anything.
     <data>/library-shared/repo/          the read-only copy (shared_repo.py); the app never writes in it
-    <data>/library-shared/state.json     what this computer knows: when it last synced and how that went, every shared item
-                                         it has seen with its digest, and where each one it took went in the library
+    <data>/library-shared/state.json     what this computer knows: when it last synced and how that went, and every shared
+                                         item it has seen with its digest
 
 The shared repository (layout "shared-library/1"; an item is one folder, and it describes itself, so two people who share at
 the same time touch no common file):
 
     library.json                                             {"schema": "shared-library/1"}
-    templates/<type>/<section>/<name>/v<N>/item.json         + spec.json      a section template
-    run-templates/<id>/v<N>/item.json                        + template.json  a run template
     programs/<name>/v<N>/item.json                           + files/...      a program artifact: code and tests only
 
     item.json   {"schema": "shared-item/1", "kind", "name", "version", "author", "made_with", "files": {"<path>": "<sha256>"}}
 
 What is refused, each with plain words in the status (the rest of the pull goes on):
     a folder that is not where its item says it is, a file the item does not list or whose sha256 differs, anything the
-    cleaning check finds (shared_clean.py: a secret, a home path, an email, a link, run data, size), a template J2's own
-    check refuses, and a version that CHANGED after this computer first saw it: versions never change, a change is a new one.
+    cleaning check finds (shared_clean.py: a secret, a home path, an email, a link, run data, size), and a version that CHANGED
+    after this computer first saw it: versions never change, a change is a new one.
 
-A template that is taken keeps its own name; J2 gives it the next free version number of its family here, which can differ
-from its number in the shared repository. state.json keeps both, and who made it. A local item is never replaced: J2's store
-adds, and a run template whose name a local one already has is skipped and named. A program artifact stays in the Shared
-layer in phase 1: it is listed, to view and to copy, and no run starts from it.
+A program artifact stays in the Shared layer in phase 1: it is listed, to view and to copy, and no run starts from it.
 
     address(data_dir)                     the shared repository's address, or ""
     status(data_dir)                      {"schema", "connected", "repo", "last_synced", "last_ok", "commit", "error", "items", "counts"}
-    sync(data_dir, library, pull=...)     pull, check, take; -> status. Never raises.
-    origins(data_dir)                     {"<type>/<section slug>/<name slug>@<local version>": {"author", "version", "kind"}} and
-                                          {"run-template/<id>": {...}}: which library items came from the shared repository
-    mark_shelf(shelf, data_dir)           the catalog's template shelf with `shared` {"author", "version"} on the rows that came from it
+    sync(data_dir, library, pull=...)     pull and check; -> status. Never raises.
     read_items(repo_dir)                  the items of a copy, each {"kind", "key", "name", "version", "author", "path", "digest", "problem"}
 """
-import contextlib
 import hashlib
 import json
 import os
@@ -50,11 +41,10 @@ import time
 
 from sutra_app import oslayer
 
-from . import j2_template_lib as L
 from . import shared_clean, shared_repo
 
-__all__ = ["SCHEMA", "ITEM_SCHEMA", "STATUS_SCHEMA", "ENV_NAME", "SETTINGS_FILE", "address", "shared_dir", "repo_dir", "status", "sync", "origins",
-           "read_items", "item_digest", "mark_shelf", "sync_soon"]
+__all__ = ["SCHEMA", "ITEM_SCHEMA", "STATUS_SCHEMA", "ENV_NAME", "SETTINGS_FILE", "address", "shared_dir", "repo_dir", "status", "sync",
+           "read_items", "item_digest", "sync_soon"]
 
 SCHEMA = "shared-library/1"
 ITEM_SCHEMA = "shared-item/1"
@@ -66,7 +56,7 @@ VERSION = re.compile(r"v([1-9][0-9]{0,5})")
 AUTHOR = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?")      # a GitHub login
 SHA = re.compile(r"[0-9a-f]{64}")
 # kind -> (top folder, name parts between it and v<N>, the item's one content file or None for a folder of files)
-LAYOUT = {"template": ("templates", 3, "spec.json"), "run-template": ("run-templates", 1, "template.json"), "program": ("programs", 1, None)}
+LAYOUT = {"program": ("programs", 1, None)}      # D785: "template" and "run-template" went with the template library
 MAX_ITEMS = 2000
 _SYNC = threading.Lock()                # one sync at a time in this process
 
@@ -194,107 +184,24 @@ def read_items(repo):
     return sorted(rows, key=lambda r: (r["kind"], r["key"], r["version"]))
 
 
-# ---------------------------------------------------------------------------------------------------------------- taking an item
-@contextlib.contextmanager
-def _library(library):
-    """J2 reads J2_LIBRARY_DIR on every call (views._library does the same for a view): point it at the app's library for one write."""
-    from . import views
-    with views._LIBRARY_LOCK:
-        old = os.environ.get("J2_LIBRARY_DIR")
-        os.environ["J2_LIBRARY_DIR"] = str(library)
-        try:
-            yield
-        finally:
-            if old is None:
-                os.environ.pop("J2_LIBRARY_DIR", None)
-            else:
-                os.environ["J2_LIBRARY_DIR"] = old
-
-
-def _take_template(folder, item, taken):
-    """A shared section template into the library by J2's own store: (where it is now, "") or (None, why not)."""
-    spec = _read(os.path.join(folder, "spec.json"))
-    if spec is None:
-        return None, "Its template could not be read."
-    try:
-        t = L.SpecialisedTemplate.model_validate({**spec, "used_by": []})
-        if item["key"] != "/".join(["template", t.artifact, L.slug(t.section), L.slug(t.name)]) or item["version"] != t.version:
-            return None, "Its template is not the one its folder names."
-        stored, version, _created = L.store(t)
-    except L.LibraryBusy:
-        return None, BUSY
-    except Exception:  # noqa: BLE001  J2's own check refused it (pydantic's error, or a ValueError): never taken, never a crash
-        return None, "The template library's own check refused it."
-    return {"artifact": stored.artifact, "section_slug": L.slug(stored.section), "slug": L.slug(stored.name), "version": version}, ""
-
-
-def _local_refs(data, taken):
-    """A run template names each section template as "name@version", by the number the template had where the run template was made.
-    A shared template that was taken here can have another number in this library: name it by the number it has here."""
-    for w in data.get("workflows") if isinstance(data.get("workflows"), list) else []:
-        if not isinstance(w, dict) or w.get("section_template_kind") != "specialised":
-            continue
-        name, _, n = str(w.get("section_template") or "").rpartition("@")
-        ident = "/".join(["template", str(w.get("artifact")), L.slug(str(w.get("section"))), L.slug(name)]) + "@" + n
-        local = (taken.get(ident) or {}).get("local") if name and n.isdigit() else None
-        if isinstance(local, dict) and isinstance(local.get("version"), int):
-            w["section_template"] = f"{name}@{local['version']}"
-    return data
-
-
-def _take_run_template(folder, item, taken):
-    data = _read(os.path.join(folder, "template.json"))
-    if data is None:
-        return None, "Its run template could not be read."
-    same = lambda a, b: a.model_dump(by_alias=True, exclude={"created", "used_by"}) == b.model_dump(by_alias=True, exclude={"created", "used_by"})  # noqa: E731
-    try:
-        with L._library_lock():
-            rt = L.RunTemplate.model_validate(_local_refs(data, taken))
-            if item["key"] != "run-template/" + rt.id:
-                return None, "Its run template is not the one its folder names."
-            old = L.get_run_template(rt.id)
-            if old is not None and not same(old, rt):
-                return None, "A run template of this name is already in this library. The local one is kept."
-            saved = old if old is not None else L.save_run_template(rt)
-    except L.LibraryBusy:
-        return None, BUSY
-    except Exception:  # noqa: BLE001
-        return None, "The template library's own check refused it."
-    return {"id": saved.id}, ""
-
-
-BUSY = "The library is busy with a run. It will be taken at the next sync."
-TAKERS = {"template": _take_template, "run-template": _take_run_template}
-ORDER = ("template", "run-template", "program")          # a run template names section templates: those are taken first
+ORDER = ("program",)          # the kinds of item, in the order a pull reads them
 
 
 def _apply(data_dir, library, state):
-    """Check the copy's items against what this computer has seen, take the new ones, and write the rows the status shows."""
+    """Check the copy's items against what this computer has seen and write the rows the status shows (D785: nothing is taken into the
+    library any more; every item that passes is listed, to view and to copy)."""
     repo = repo_dir(data_dir)
-    seen, taken, rows = state["seen"], state["taken"], []
+    seen, rows = state["seen"], []
     for item in sorted(read_items(repo), key=lambda r: (ORDER.index(r["kind"]), r["key"], r["version"])):
         ident = f"{item['key']}@{item['version']}"
         row = {k: item[k] for k in ("kind", "key", "name", "version", "author")}
         if not item["problem"] and ident in seen and seen[ident] != item["digest"]:
             item["problem"] = "This version changed after it was shared. Versions never change; the copy taken before is kept."
         if item["problem"]:
-            rows.append({**row, "state": "refused", "why": item["problem"], "local": taken.get(ident, {}).get("local")})
+            rows.append({**row, "state": "refused", "why": item["problem"], "local": None})
             continue
         seen[ident] = item["digest"]
-        if item["kind"] not in TAKERS:                                    # a program artifact: listed in the Shared layer, to view and to copy
-            rows.append({**row, "state": "shared", "why": "", "local": None})
-            continue
-        if ident in taken and taken[ident].get("digest") == item["digest"]:
-            rows.append({**row, "state": "taken", "why": "", "local": taken[ident].get("local")})
-            continue
-        with _library(library):
-            local, why = TAKERS[item["kind"]](os.path.join(repo, *item["path"].split("/")), item, taken)
-        if local is None:
-            rows.append({**row, "state": "refused", "why": why, "local": None})
-            continue
-        taken[ident] = {"local": local, "digest": item["digest"], "author": item["author"], "kind": item["kind"], "name": item["name"],
-                        "version": item["version"], "commit": state.get("commit")}
-        rows.append({**row, "state": "taken", "why": "", "local": local})
+        rows.append({**row, "state": "shared", "why": "", "local": None})      # a program artifact: listed in the Shared layer, to view and to copy
     state["items"] = rows
     return state
 
@@ -338,50 +245,6 @@ def status(data_dir):
     return {"schema": STATUS_SCHEMA, "connected": bool(where) and not problem, "repo": shared_repo.shown(where),
             "last_synced": state["last_synced"] if where else None, "last_ok": state["last_ok"] if where else None,
             "commit": state["commit"] if where else None, "error": problem or (state["error"] if where else ""), "items": items, "counts": counts}
-
-
-def origins(data_dir):
-    """Which items of the app's library came from the shared repository, by the library's own key."""
-    out = {}
-    for row in _state(data_dir)["taken"].values():
-        local = row.get("local") if isinstance(row, dict) else None
-        if not isinstance(local, dict):
-            continue
-        about = {"author": row.get("author"), "version": row.get("version"), "kind": row.get("kind")}
-        if row.get("kind") == "run-template" and isinstance(local.get("id"), str):
-            out["run-template/" + local["id"]] = about
-        elif all(isinstance(local.get(k), str) for k in ("artifact", "section_slug", "slug")):
-            out[f"{local['artifact']}/{local['section_slug']}/{local['slug']}@{local.get('version')}"] = about
-    return out
-
-
-def mark_shelf(shelf, data_dir):
-    """The template shelf of the catalog (J2's shelf/1) with `shared` on every row that came from the shared repository:
-    {"author", "version"} (who made it, and its number there) on a section template's version row and on a run template's row.
-    A copy; rows that are this computer's own are returned as they are. Never raises: a shelf it cannot read comes back unchanged."""
-    try:
-        marks = origins(data_dir)
-        if not marks or not isinstance(shelf, dict):
-            return shelf
-
-        def about(key):
-            got = marks.get(key)
-            return {"author": got.get("author"), "version": got.get("version")} if got else None
-        types = []
-        for t in shelf.get("types") or []:
-            secs = []
-            for sec in t.get("sections") or []:
-                rows = []
-                for v in sec.get("variants") or []:
-                    parts = str(v.get("key") or "").split("/")          # <type>/<section slug>/<name slug>/v<N>
-                    mark = about(f"{parts[0]}/{parts[1]}/{parts[2]}@{v.get('version')}") if len(parts) == 4 else None
-                    rows.append({**v, "shared": mark} if mark else v)
-                secs.append({**sec, "variants": rows})
-            types.append({**t, "sections": secs})
-        rts = [({**r, "shared": about("run-template/" + str(r.get("id")))} if about("run-template/" + str(r.get("id"))) else r) for r in shelf.get("run_templates") or []]
-        return {**shelf, "types": types, "run_templates": rts}
-    except Exception:  # noqa: BLE001  a mark is never worth a failed catalog
-        return shelf
 
 
 def sync_soon(data_dir, library):

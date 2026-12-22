@@ -22,7 +22,13 @@ const RENDER = path.join(UI, "pages/j2_ui_render.js");
 const LAYOUT = path.join(UI, "pages/j2_graph_layout.js");
 const FIXTURES = path.join(ROOT, "tests/ui/fixtures/j2");
 const fixture = name => path.join(FIXTURES, name);
-const RENDER_ARGS = [PAGE, fixture("state.json"), fixture("previews.json"), fixture("render-docs.json")];
+// D785: the template library's read side went, and the page has no Templates (this run) tab. J2's captured tab list (render-docs.json
+// railtabs) still names "library", so the harness is given that list without it (every other output is the same either way).
+const D785_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "page-render-d785-"));
+process.on("exit", () => fs.rmSync(D785_DIR, {recursive: true, force: true}));
+const DOCS = path.join(D785_DIR, "render-docs.json");
+fs.writeFileSync(DOCS, JSON.stringify((d => ({...d, railtabs: (d.railtabs || []).filter(t => t !== "library")}))(JSON.parse(fs.readFileSync(fixture("render-docs.json"), "utf8")))));
+const RENDER_ARGS = [PAGE, fixture("state.json"), fixture("previews.json"), DOCS];
 // What the captures hold as goldens (docs/design/j2-sync-4.md 4.8): the seven of the first capture, the Simple view's, the rail's, the
 // Adaptation Map's, the chat panel's, then the Studio view's. The layout harness has its own golden.
 const GOLDEN_KEYS = ["simple", "sprog", "workflows", "rail", "needs", "map", "agent", "finish", "journey", "journeyhtml", "sframe", "needids",
@@ -60,6 +66,16 @@ const withE13 = value => JSON.parse(E13_WORDS.reduce((text, [from, to]) => text.
 const NORA_LAST = "Nora checked everything on your list: all 5 good.";
 const E32_CREW = [["Finished 6 parts", "Mira finished item 5."], ["Nothing for this project", "Waiting for their turn"], ["Checked the work 2 times", NORA_LAST]];
 const withE32 = value => JSON.parse(E32_CREW.reduce((text, [from, to]) => text.split(`<small>${from}</small>`).join(`<small>${to}</small>`), JSON.stringify(value)));
+// D785: J2's goldens still hold what the template library's read side drew: the Template line on every workflow row and work-atom card, and
+// the Templates (this run) tab with its status in the rail's Library section. The page draws none of them; the goldens lose them here.
+const TPLLINE = '<span class="tplline" data-tplline="[^"]*">Template: <span class="empty">[^<]*</span></span>';
+const D785 = {
+  workflows: g => g.replace(new RegExp("<br>" + TPLLINE, "g"), "")
+    .replace(new RegExp('<div class="ablock" data-block="template_line"><b>Template</b> <span class="empty">[^<]*</span>\n  <div>' + TPLLINE + "</div></div>", "g"), ""),
+  rail: g => g.map(sec => (sec.id === "library" ? {...sec, status: "", tabs: []} : sec)),
+  railst: g => ({...g, st: {...g.st, library: ""}, items: {...g.items, library: []}}),
+};
+const withD785 = (key, value) => (D785[key] ? D785[key](value) : value);
 
 // ----------------------------------------------------------------------------------------------------------------------
 // a harness as a child process (what a developer runs), and in this process (to change what the stub page sees)
@@ -148,8 +164,8 @@ test("the manifest of the captures lists the goldens compared here, the pinned c
 });
 
 for (const key of GOLDEN_KEYS) {
-  test(`parity: "${key}" equals J2's golden once the E13 pairs and E32's crew lines are applied to it`, () => {
-    assert.deepEqual(rendered().out[key], withE32(withE13(readJson(fixture(`golden-${key}.json`)))));
+  test(`parity: "${key}" equals J2's golden once the E13 pairs, E32's crew lines and D785's removals are applied to it`, () => {
+    assert.deepEqual(rendered().out[key], withE32(withE13(withD785(key, readJson(fixture(`golden-${key}.json`))))));
   });
 }
 
@@ -248,12 +264,10 @@ test("E2: the preview frames are sandboxed without allow-same-origin, and only t
 // ----------------------------------------------------------------------------------------------------------------------
 // E20 to E22: the shared library's paths, the function chat's hydration, the Run settings line
 // ----------------------------------------------------------------------------------------------------------------------
-test("E20: links to the shared library and to a run's Library tab are the team's paths with a team and J2's own without one", () => {
-  const web = dept(), alone = plain();
-  assert.equal(alone.run('libHref("prd", "Document", "generic", 1)'), "/library?open=prd/document/generic/v1");
-  assert.equal(web.run('libHref("prd", "Document", "generic", 1)'), "/d/web/library?open=prd/document/generic/v1");
-  assert.equal(alone.run('runHref("j2-x")'), "/?run=j2-x&view=detail&tab=library");
-  assert.equal(web.run('runHref("j2-x")'), "/d/web/?run=j2-x&view=detail&tab=library");
+test("E20: links to a run's Artifacts tab are the team's paths with a team and J2's own without one", () => {
+  const web = dept(), alone = plain();      // D785: no libHref (one template on the library page) and no run Library tab
+  assert.equal(alone.run('runHref("j2-x")'), "/?run=j2-x&view=detail&tab=artifacts");
+  assert.equal(web.run('runHref("j2-x")'), "/d/web/?run=j2-x&view=detail&tab=artifacts");
   assert.equal(alone.run("CAT.on"), false);
   assert.equal(web.run("CAT.on"), false);
   assert.equal(dept({location: {pathname: "/d/web/library"}}).run("CAT.on"), true);
@@ -262,14 +276,7 @@ test("E20: links to the shared library and to a run's Library tab are the team's
   assert.equal(plain({location: {pathname: "/library"}}).run("CAT.on"), true, "J2's own page, as the stub has it");
 });
 
-test("E24: the shelf links and the run template links are the team's paths with a team and J2's own without one (sync 6)", () => {
-  const web = dept(), alone = plain();
-  assert.equal(alone.run('shelfHref("artifacts", "run-1")'), "/library?view=artifacts&open=run-1");
-  assert.equal(web.run('shelfHref("artifacts", "run-1")'), "/d/web/library?view=artifacts&open=run-1");
-  assert.equal(alone.run('rtHref("thread-boutique-website", "all")'), "/?view=simple&template=thread-boutique-website&workflows=all");
-  assert.equal(web.run('rtHref("thread-boutique-website", "all")'), "/d/web/?view=simple&template=thread-boutique-website&workflows=all");
-  assert.equal(web.run('rtHref("a", "x,y")'), "/d/web/?view=simple&template=a&workflows=x%2Cy");
-});
+// D785: E24: the shelf links and the run template links retired: shelfHref and rtHref went with the template library's read side
 
 test("E21: loadFeed hands the question list to FunctionChat before it paints the feed, and paints all the same when the module fails or is absent", async () => {
   const page = dept();

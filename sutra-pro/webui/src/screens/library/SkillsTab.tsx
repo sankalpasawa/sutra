@@ -241,7 +241,7 @@ export function SkillsTab(): ReactElement {
   const toRules = (): void => setParams(libraryParams({ tab: 'rules', team: addressOf(params).team }))
   const toAll = (): void => setParams(libraryParams({ tab: 'skills', team: addressOf(params).team }))
 
-  const { list, items } = useLibraryPager('skill', { origins: [], q, defaultSize: DEFAULT_SIZE, sizes: SKILL_SIZES })
+  const { list, items } = useLibraryPager('skill', { q, defaultSize: DEFAULT_SIZE, sizes: SKILL_SIZES })
   const heading = useRef<HTMLHeadingElement>(null)
   const page = items.page
   // a test runs in a terminal, outside this window: the standing is read again when the person comes back

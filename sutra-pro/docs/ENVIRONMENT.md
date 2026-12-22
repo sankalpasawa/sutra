@@ -87,9 +87,9 @@ two `engine.json` files. `J2_PUSH_RUNS` (always `0`: Sutra never pushes a run fo
 | `J2_CHANGE` | `change` | `0` | no | no | `1`: the charter of the last full plan is kept and a change request is handled as a change |
 | `J2_BOARD` | `board` | `0` | no | no | `1`: the message board between the function nodes |
 | `J2_ARTIFACT_SCHEMA` | `artifact_schema` | `0` | no | no | `1`: a builder answers with one JSON object that the three artifact layers check |
-| `J2_TEMPLATE_LIBRARY` | `template_library` | `0` | no | no | `1`: each workflow's builder fills a template chosen from the library (implies the artifact schema) |
-| `J2_RUN_TEMPLATES` | `run_templates` | `0` | no | no | experimental: `1` lets a run start from a run template (a named bundle of the workflows of one finished run), whole or with selected workflows, from the Templates page; implied by `auto_reuse` (J2 sync 6, D177) |
-| `J2_AUTO_REUSE` | `auto_reuse` | `0` | no | no | experimental: `1` takes the best-matching run template (score 0.6 or more) after the first charter and adapts the nearest section template before a new one is made; implies `run_templates`, `template_library` and the artifact schema (D177, D178) |
+| `J2_TEMPLATE_LIBRARY` | `template_library` | `0` | no | no | removed (D785): the template library went, its read side too (F1); the variable is not read |
+| `J2_RUN_TEMPLATES` | `run_templates` | `0` | no | no | removed (D785): the template library went, its read side too (F1); the variable is not read |
+| `J2_AUTO_REUSE` | `auto_reuse` | `0` | no | no | removed (D785): the template library went, its read side too (F1); the variable is not read |
 | `J2_SEND_MODE` | `send_mode` | `dry-run` | yes | no | `dry-run`, `mock` (tests) or `live`; live also needs the SMTP login of section 3 |
 | `J2_SEND_CAP` | `send_cap` | `10` | yes | no | at most this many live emails per run |
 | `J2_MILESTONE_EMAILS` | `milestone_emails` | `0` | yes | no | `1`: one milestone email per goal reached |

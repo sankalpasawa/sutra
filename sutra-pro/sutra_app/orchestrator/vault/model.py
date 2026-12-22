@@ -30,11 +30,10 @@ def split_ref(ref: str) -> tuple[str, list[str]] | None:
 @dataclass
 class Note:
     """One note. `id` is its vault path (V5), `key` the lower-cased join key (the old module's M2: a case-insensitive disk). `source` says how the text is
-    made: `file` (a listed file), `template` (a library version), `generic` (a packaged generic template), `pack` (a practice pack), `owner` (the owner's
-    notes of one group) or `transcript`. `handle` is what that source needs to make the text (an absolute path or a record) and is never serialised."""
+    made: `file` (a listed file), `pack` (a practice pack), `skill` (a workflow skill, D679), `owner` (the owner's notes of one group) or `transcript`. `handle` is what that source needs to make the text (an absolute path or a record) and is never serialised."""
 
     id: str
-    kind: str                                   # artifact | template | skill | note | transcript | file
+    kind: str                                   # artifact | skill | note | transcript | file
     title: str
     mtime: int | None = None                    # None: listed but gone from disk (a struck row, never readable)
     size: int = 0
@@ -45,22 +44,15 @@ class Note:
     agent: str | None = None                    # the latest writer ("W-3"), when the run recorded one
     agents: tuple[str, ...] = ()
     version: int | None = None
-    artifact: str | None = None                 # template: the artifact type it is for
-    section: str | None = None                  # template: the section it is for
-    template_kind: str | None = None            # template: generic | specialised
     missing: bool = False
     source: str = "file"
     root: str = ""                              # the real folder a file note was listed from (V4: its real path must lie inside)
     handle: Any = field(default=None, repr=False)
     label: str = ""                             # what to SHOW: the title, plus `· <file name>` when another note of its run has the same title (the engine's documents all open with the product's name)
     type_label: str | None = None               # the artifact type's own name ("Website product requirements")
-    origin: str | None = None                   # a library note's provenance (`library.py`): base | starter | agent are listed, mock | unverified | pack are hidden; None for every other note
-    made_by: dict[str, str] | None = None       # a library note: the run (and workflow, date) that made it, as its meta.json says
-    business: str | None = None                 # a template: the name of the business it was made for
-    mock: bool = False                          # a template whose meta.json says `mock: true`
-    fields: int | None = None                   # a template: how many fields its record lists (a generic: across its sections); None when the record lists none
-    extends: str | None = None                  # a template: the id of the template it extends (`prd/goals@generic/1`), as its record says; None for a generic or a record without one
-    reused: int = 0                             # a template: how many runs other than its maker used it (`library.reuse_counts`); 0 for a skill: no run records which skill it used
+    origin: str | None = None                   # a library note's provenance (`library.py`): agent is listed, unverified | pack | version are hidden; None for every other note
+    made_by: dict[str, str] | None = None       # a workflow skill: the run (and workflow, date) that made it, as its record says
+    reused: int = 0                             # a workflow skill: how many runs other than its maker used it; 0 for a practice pack: no run records which pack it used
 
     def __post_init__(self) -> None:
         if not self.label:
@@ -108,12 +100,12 @@ class Dept:
 @dataclass
 class Relation:
     """One typed relation the data already holds (an edge nobody wrote in a body). `target_type` says what `target` is: `note` (a note id) or a typed ref
-    (`run`, `agent`). `detail` carries what makes it specific (the sections a template served, the basis of a pack)."""
+    (`run`, `agent`). `detail` carries what makes it specific (the type a document depends on, the basis of a pack)."""
 
     source: str
     target: str
     target_type: str
-    relation: str                               # produced_by | made_by | refs | extends | followed | transcript_of
+    relation: str                               # produced_by | made_by | refs | followed | transcript_of
     detail: dict[str, Any] = field(default_factory=dict)
 
 
@@ -129,12 +121,10 @@ class Corpus:
     depts: list[Dept] = field(default_factory=list)
     notes: dict[str, Note] = field(default_factory=dict)             # key (lower-cased id) -> note; the whole universe
     relations: list[Relation] = field(default_factory=list)
-    templates: list[Note] = field(default_factory=list)
     skills: list[Note] = field(default_factory=list)
     owner: list[Note] = field(default_factory=list)
     transcripts: list[TranscriptGroup] = field(default_factory=list)
-    truncated: bool = False                                          # documents or template versions were left out (a cap): what the tree's `truncated` says
-    library_truncated: bool = False                                  # template versions were left out: the part of `truncated` the Library's own `truncated` says
+    truncated: bool = False                                          # documents were left out (a cap): what the tree's `truncated` says
     generated_at: int = 0
 
     def run(self, dept: str, run_id: str) -> Run | None:

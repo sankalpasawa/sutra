@@ -145,11 +145,20 @@ def says(error: R.RecordRejected, path: str, *words: str) -> bool:
 
 
 # ============================================ the golden runs ===============================================================
+def pre_d785_only(name, doc) -> bool:
+    """D785 (F1): a file only a run saved before the template library and the artifact schema went holds (its template records, a type's
+    data file): no longer in the catalogue, and no run writes one now."""
+    return name in ("templates.json", "template_calls.jsonl") or name.startswith("templates/") or \
+        (isinstance(doc, dict) and str(doc.get("schema", "")).startswith("artifact-schema/"))
+
+
 def test_every_json_file_of_a_mock_run_is_accepted_in_strict_mode(golden):
     seen_routes, checked = set(), 0
     sources = [(s, f / "run") for s, f in golden.items()] + [("pre_d472", OLD_CHAIN)]      # D591: the chain's records come from a recorded run
     for scenario, folder in sources:
         for name, doc in documents(folder):
+            if pre_d785_only(name, doc):
+                continue
             route = R.route_for(name)
             if route is None:
                 assert R.is_unchecked(name), f"{scenario}: {name} is a J2 file that the catalogue does not know"
@@ -247,12 +256,13 @@ def test_the_first_chat_line_is_a_run_header_and_every_other_line_a_run_message(
 # ============================================ the catalogue =================================================================
 SPEC_FILES = ["settings.json", "goal.json", "goal.v2.json", "workflows.json", "atoms.json", "audits.json", "conflicts.json", "conditions.json",
               "conditions-prd.json", "style.json", "memory/lessons.jsonl", "receipts.jsonl", "realization.json", "map.json",
-              "board.json", "artifacts.json", "summary.json", "chat.jsonl", "calls.jsonl", "templates.json",
-              "templates/website/section/brew-lab-core@v2/spec.json", "templates/website/section/brew-lab-core@v2/meta.json",
-              "templates/website/section/brew-lab-core@v2/schema.json", "prd.json", "site/website-v3.json", "chain.json",
+              "board.json", "artifacts.json", "summary.json", "chat.jsonl", "calls.jsonl", "chain.json",
               "documents.json", "sections.json", "stage-prd.json", "report.json", "change.json", "./goal.json",
-              "timing.json", "autofix.json", "deliverables.json", "input_cuts.json", "stage-business_report.json",
-              "business_report.json", "site/business_report-v2.json"]
+              "timing.json", "autofix.json", "deliverables.json", "input_cuts.json", "stage-business_report.json"]
+# D785 (F1): the template library's records and a type's artifact-schema data file went with it (a run saved before keeps them as files)
+GONE_FILES = ["templates.json", "templates/website/section/brew-lab-core@v2/spec.json", "templates/website/section/brew-lab-core@v2/meta.json",
+              "templates/website/section/brew-lab-core@v2/schema.json", "prd.json", "site/website-v3.json", "business_report.json",
+              "site/business_report-v2.json", "template_calls.jsonl", "templates/website/section/x@v1/model.py"]
 
 
 @pytest.mark.parametrize("name", SPEC_FILES)
@@ -261,20 +271,20 @@ def test_the_catalogue_knows_the_file(name):
 
 
 @pytest.mark.parametrize("name", ["", "Other.json", "../goal.json", "a/../goal.json", "/tmp/goal.json", "goal.json.bak",
-                                  "templates/website/section/x/spec.json", "templates/website/section/x@v1/model.json"])
+                                  "templates/website/section/x/spec.json", "templates/website/section/x@v1/model.json", *GONE_FILES])
 def test_the_catalogue_does_not_know_the_file(name):
-    assert R.route_for(name) is None
+    assert R.route_for(name) is None and not R.is_unchecked(name)
 
 
 def test_a_windows_style_path_is_read_as_a_path_inside_the_run():
-    assert R.route_for("templates\\website\\section\\x@v1\\spec.json") is R.route_for("templates/website/section/x@v1/spec.json")
+    assert R.route_for("memory\\lessons.jsonl") is R.route_for("memory/lessons.jsonl") is not None
 
 
-def test_a_name_of_the_shape_of_a_type_file_is_a_type_file_only_when_it_says_so():
-    """The type names are data (D172): `<name>.json` is checked as a type's data file when it carries the schema key of
-    one, and is otherwise a file the catalogue does not know (left alone in log mode, refused in strict mode)."""
-    assert R.route_for("other.json").family == "artifact_data"
-    assert R.check_record("other.json", {"a": 1}) is None
+def test_a_name_of_the_shape_of_a_type_file_is_a_file_the_catalogue_does_not_know():
+    """The type names are data (D172). D785 (F1): with the artifact schema gone, `<name>.json` is a file the catalogue does not know, whatever
+    it carries (left alone in log mode, refused in strict mode)."""
+    assert R.route_for("other.json") is None
+    assert R.check_record("other.json", {"a": 1}) is None and R.check_record("other.json", ARTIFACT_DATA) is None
     assert R.gate_record("other.json", {"a": 1}, mode="log") is None
     assert rejected("other.json", {"a": 1}).violations[0].code == "unknown_file"
 
@@ -294,8 +304,7 @@ def test_every_family_of_the_catalogue_is_registered():
 
 def test_the_files_nobody_models_are_listed_with_a_reason():
     assert [why for _, why in R.UNCHECKED] and all(why for _, why in R.UNCHECKED)
-    for name in ("outputs.jsonl", "template_calls.jsonl", "board.jsonl", "report.md", "site/v1.html", "prd.docx",
-                 "templates/website/section/x@v1/model.py"):
+    for name in ("outputs.jsonl", "board.jsonl", "report.md", "site/v1.html", "prd.docx"):
         assert R.route_for(name) is None and R.is_unchecked(name), name
 
 
@@ -481,30 +490,22 @@ def test_calls_jsonl_lines_carry_the_call_and_its_texts(golden):
     assert rejected("calls.jsonl", {**call, "surprise": 1}).violations
 
 
-# D785: no run writes artifact data now (artifact schemas went); a data file of a run saved before is read by this model
+# D785: no run writes artifact data now (artifact schemas went); a data file of a run saved before is no record of the catalogue (F1)
 ARTIFACT_DATA = {"schema": "artifact-schema/1", "template": "Project/1", "artifact": "project", "version": 5,
                  "sections": {"Findings": {"text": "t", "assumptions": []}, "Outcome": {"text": "o", "assumptions": []}}}
 
 
-def test_artifact_data_is_checked_by_shape_for_any_type():
-    page = ARTIFACT_DATA
-    assert R.gate_record("website.json", page, mode="strict").family == "artifact_data"
-    assert R.gate_record("site/website-v6.json", page, mode="strict") is not None
-    assert says(rejected("website.json", {**page, "schema": "artifact-schema/9"}), "", "schema must be")
-    assert R.gate_record("website.json", mutated(page, "sections", "Mystery", {"a": 1}), mode="strict") is not None      # a section is a name: the type's template is J2's
-    assert rejected("website.json", {**page, "artifact": "Site"}).violations                                           # the kind is a name by shape
-    section = next(iter(page["sections"]))
-    assert rejected("website.json", mutated(page, "sections", section, "not an object")).violations
-    assert rejected("website.json", {**page, "sections": {"": {"a": 1}}}).violations
+# D785: test_artifact_data_is_checked_by_shape_for_any_type retired: the artifact schema went with the template library (D785, F1): a type's data file is no longer in the catalogue
 
 
-def test_a_document_of_a_type_that_is_not_one_of_the_first_three_is_accepted_everywhere():
-    """A type J2 reads from data (here `business_report`): its data file, its site copy and its stage file are checked."""
-    page = ARTIFACT_DATA
-    report = {**page, "template": "Report/1", "artifact": "business_report", "sections": {"Summary": {"text": "t", "assumptions": []}}}
-    assert R.gate_record("business_report.json", report, mode="strict").family == "artifact_data"
-    assert R.gate_record("site/business_report-v2.json", report, mode="strict") is not None
+def test_the_stage_file_of_a_type_is_accepted_and_its_data_file_is_no_record_any_more():
+    """A type J2 reads from data (here `business_report`): its stage file is checked. D785 (F1): the artifact schema went, so its data file and its
+    site copy are files the catalogue does not know (refused in strict mode, left alone in log mode)."""
+    report = {**ARTIFACT_DATA, "template": "Report/1", "artifact": "business_report", "sections": {"Summary": {"text": "t", "assumptions": []}}}
     assert R.gate_record("stage-business_report.json", {"kind": "business_report", "sections": []}, mode="strict").family == "run_file.object"
+    for name in ("business_report.json", "site/business_report-v2.json"):
+        assert R.route_for(name) is None and R.check_record(name, report) is None and R.gate_record(name, report, mode="log") is None, name
+        assert rejected(name, report).violations[0].code == "unknown_file", name
 
 
 def test_the_four_files_a_run_of_sync_5_writes_are_accepted_in_strict_mode():
@@ -558,10 +559,11 @@ def test_all_imports_every_module_and_registers_the_catalogue_payloads():
     families = set(library.families())
     for name in ("org_chart", "chart_change", "goal", "department", "evaluation", "identity", "adaptation", "priority",
                  "coordination", "audit", "conflict", "lesson", "atom", "atom_ledger_row", "atom_view", "node", "edge", "workflow",
-                 "template", "function_specs", "run_message", "map", "board", "story", "agent", "artifacts", "artifacts_tree",
-                 "realization", "run_summary", "receipt", "call_log", "condition_result", "artifact_data", "chain_row",
-                 "run_file.object", "run_file.list", "template.file", "template.meta", "template.decision", "template.run"):
+                 "function_specs", "run_message", "map", "board", "story", "agent", "artifacts", "artifacts_tree",
+                 "realization", "run_summary", "receipt", "call_log", "condition_result", "chain_row",
+                 "run_file.object", "run_file.list"):
         assert name in families, name
+    assert not {"template", "template.file", "template.meta", "template.decision", "template.run", "run_template.bundle", "artifact_data"} & families      # D785 (F1)
     assert not [f for f in families if f.startswith("artifact.")]               # the section models are retired (D171)
 
 

@@ -45,7 +45,7 @@ const MIXED = {
     },
   ],
   unfiled: [],
-  library: { templates: [], skills: [] },
+  library: { skills: [] },
   notes: [],
   transcripts: [],
 }

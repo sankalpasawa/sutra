@@ -5,7 +5,7 @@
     POST /api/schemas/validate             {"family", "version"?, "payload"} -> 200 {"ok": true, "sha256"}
                                            | 422 `validation` with details.violations | 413 `payload_too_large`
 
-The prefix `/api/library` is J2's template library, which is why these routes live under `/api/schemas`.
+The prefix `/api/library` was J2's template library (D785: it went), which is why these routes live under `/api/schemas`.
 
 Reads carry no token. The POST is a write by method (it stores nothing, the rule is by method): it takes `write_guard`, the
 app's `Services.require_token` (header `X-Sutra-Token`), as a dependency; the factory REQUIRES it, as the connectors' router

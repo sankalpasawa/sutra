@@ -4,7 +4,7 @@ never a node and an unresolved link is never an edge."""
 import os
 
 import pytest
-from orchestrator.vault_rig import NOW, add_task, make_library_version, make_run, make_transcript, seed_org
+from orchestrator.vault_rig import NOW, add_task, make_run, make_transcript, make_workflow_skill, seed_org
 
 from sutra_app.orchestrator.vault import graph as G
 from sutra_app.orchestrator.vault.service import VaultService
@@ -76,13 +76,13 @@ def test_the_local_graph_is_bounded(world, monkeypatch):
 
 def test_nodes_of_a_department_share_its_group_and_a_stable_colour(world):
     db, settings = world
-    make_library_version(settings.data_dir, "prd", "problem", "made", 1, name="Made by an agent", section="Problem")
+    made = make_workflow_skill(settings.data_dir, "paged-services")      # D785: a library note an agent made is a workflow skill now (it was a template)
     g = svc(world).graph(None, "global")
     by = {n["id"]: n for n in g["nodes"]}
     web_nodes = [n for i, n in by.items() if i.startswith("departments/web") or i.startswith("run:web") or i.startswith("agent:web")]
     assert web_nodes and {n["group"] for n in web_nodes} == {"web"} and len({n["color"] for n in web_nodes}) == 1
     assert by[f"{SALES}/quote.md"]["group"] == "sales" and by[f"{SALES}/quote.md"]["color"] != by[f"{WEB}/prd.md"]["color"]
-    assert by["library/prd/problem/made/v1.md"]["group"] == "library" and by["library/prd/problem/made/v1.md"]["color"] == G.PALETTE
+    assert by[made]["group"] == "library" and by[made]["color"] == G.PALETTE
     assert by[f"{WEB}/prd.md"]["color"] == 0 and by[f"{SALES}/quote.md"]["color"] == 1, "a department's colour is its place in the chart"
     again = svc(world).graph(None, "global")
     assert {n["id"]: n["color"] for n in again["nodes"]} == {i: n["color"] for i, n in by.items()}, "stable across calls"
@@ -93,7 +93,7 @@ def test_the_global_graph_has_every_note_its_runs_and_builders_and_no_dangling_e
     assert g["scope"] == "global" and g["center"] is None and g["clustered"] is False and g["expand"] is None
     notes = {i for i in ids(g) if i.endswith(".md")}
     assert {f"{WEB}/prd.md", f"{WEB}/hld.md", f"{WEB}/artifacts/plan.md", f"{SALES}/quote.md"} <= notes and f"{WEB}/gone.md" not in notes
-    assert "library/prd/generic.md" not in notes, "a built-in template is no node (the tree, the search and the Library hide it)"
+    assert "library/skills/product-build.md" not in notes, "a practice pack is no node (the tree, the search and the Library hide it; D785: was a built-in template)"
     assert f"{WEB}/artifacts/plan.md" in ids(g), "a note with no link at all is still a node"
     assert {f"run:web/{RUN}", f"agent:web/{RUN}/W-1", f"agent:web/{RUN}/W-2"} <= ids(g) and f"run:sales/{RUN2}" in ids(g)
     assert all(e["source"] in ids(g) and e["target"] in ids(g) for e in g["edges"]) and len(g["edges"]) == len(pairs(g)), "no dangling and no duplicated edge"
@@ -103,7 +103,7 @@ def test_the_global_graph_has_every_note_its_runs_and_builders_and_no_dangling_e
 
 def test_above_the_cap_the_global_graph_is_one_super_node_per_group_and_expand_opens_one(world, monkeypatch):
     db, settings = world
-    make_library_version(settings.data_dir, "prd", "problem", "x", 1, name="X template", section="Problem")
+    make_workflow_skill(settings.data_dir, "paged-services")      # D785: was a template
     monkeypatch.setattr(G, "GRAPH_CLUSTER_ABOVE", 4)
     s = svc(world)
     g = s.graph(None, "global")
