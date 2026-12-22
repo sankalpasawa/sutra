@@ -3745,5 +3745,10 @@
   "id": "D802",
   "label": "Disputed done re-checked; multi-id disputes (D802)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D803",
+  "label": "Audit reads the result as its reader (D803)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]
