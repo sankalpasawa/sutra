@@ -3960,6 +3960,11 @@ DRY_RUN_JUDGE_LINE = ("THIS WAS A REAL-DATA DRY RUN: the program read the real d
                       "to it. ONLY_THE_SEND is right only when that command sends as it stands: when the output or the start of "
                       "its script shows that it sends nothing without another argument, the item is NEEDS_REVISION and the "
                       "evidence names what the command lacks.\n")      # P257 (D765)
+READER_LINE = ("READ IT AS ITS READER: the brief says who the result is for. When the result is a choice from more input (a list, a digest, "      # P286 (D803)
+               "a summary, a report, alerts), also read what the output and the files above show the run left out or ranked low. For each "
+               "one that reader would expect to see, given the brief, add a reader_misses entry on the item it breaks, with what: words "
+               "copied exactly from the output or files above that name it, and why: one line. A miss makes that item NEEDS_REVISION. "
+               "Leave reader_misses empty when nothing shows what was left out, or the reader would not miss any of it.\n")
 DRY_RUN_LATER = "ONLY_THE_SEND"      # P252 (D759): a dry run never sends, so an item only the send shows is left to the real run
 SCRIPT_DRY_RUN_RULE = (" A script that has a real run takes --dry-run even when it only reads: it then reads the real data as usual, sends, "
                        "posts and changes nothing in any service, and writes only in the folder it runs in."
@@ -8478,6 +8483,7 @@ class J2Run:
         rr = w["real_run"]      # P49 (D464, the owner's yes of 2026-11-27): Audit is also shown the result file and writes the summary
         r = self.call("audit", '{"say": str, "findings": [{"item": int, "verdict": "PASS"|"NEEDS_REVISION"' + (f'|"{DRY_RUN_LATER}"' if dry else "") + ', "evidence": str '
                                '(one line: what in the output, the folder changes or the result file shows it)}] (exactly one per item), '
+                               '"reader_misses": [{"item": int, "what": str, "why": str}], '      # P286 (D803)
                                '"summary": str (3 to 5 short plain lines for the Requester on what the result says)}',
                       f"REQUESTER'S BRIEF: {self.request}\n"
                       f"ITEMS THIS REAL RUN DECIDES: {json.dumps([{'item': self._no(t), 'criterion': t} for t in items], ensure_ascii=False)}\n"
@@ -8493,6 +8499,7 @@ class J2Run:
                       + (f"Item(s) {', '.join(str(self._no(t)) for t in items if self._own_check(t))} also have a check of their own, and code "
                          "runs that check separately: for them, judge only whether the output shows the run did what it is for "
                          f"({rr.get('why')}).\n" if any(map(self._own_check, items)) else "") +      # P54 (D470)
+                      READER_LINE +      # P286 (D803)
                       "Then write the summary: 3 to 5 short plain lines for the Requester on what the result says (what is in "
                       "it, the numbers that matter, what needs attention), from the result file and the output only. If the "
                       'result is partial, cut short or not what the brief asked for, the summary says "partial" or "failed" in '
@@ -8509,6 +8516,15 @@ class J2Run:
             later = dry and (f or {}).get("verdict") == DRY_RUN_LATER      # P252 (D759): pulse-slack-27 failed each dry run on "no sent-log.json"
             out[t] = (f is not None and (f.get("verdict") == "PASS" or later) and bool(ev),
                       (f"{DRY_RUN_LATER}: {ev}" if later and ev else ev) or ("Audit filed no finding" if f is None else "Audit gave no evidence"))
+        # P286 (D803): what the reader would miss fails its item, when its words are in what Audit was shown (code checks the quote, never its meaning)
+        flat = lambda s: " ".join(str(s or "").split()).lower()
+        shown = flat((self._created_texts(extra, rr) or "") + " " + str(res.get("output") or "") + " " + j2_runout.audit_result_line(self.dir, extra))
+        for m in (r.get("reader_misses") if isinstance(r, dict) else None) or []:
+            t = next((x for x in items if isinstance(m, dict) and self._no(x) == as_int(m.get("item"))), None)
+            if t and len(flat(m.get("what"))) >= 8 and flat(m.get("what")) in shown:
+                why = f"the reader would miss: {str(m['what']).strip()[:200]} ({str(m.get('why') or '').strip()[:200]})"
+                out[t] = (False, why if out[t][0] else f"{out[t][1]}; {why}")
+                self._event("audit", "reader_miss", f"item {self._no(t)}: {why}")
         return out
 
     def _script_head(self, rr, lines=60):

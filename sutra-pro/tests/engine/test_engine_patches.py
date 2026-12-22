@@ -7472,10 +7472,15 @@ def test_p49_a_changed_file_the_plan_did_not_name_is_still_a_mismatch(p31, j2ft,
 
 # ---- P49 (D464): Audit is shown the result file in the call it already makes, and writes the summary ------------------------
 P49_AUDIT_FMT = ('{"say": str, "findings": [{"item": int, "verdict": "PASS"|"NEEDS_REVISION", "evidence": str (one line: what in the '
-                 'output, the folder changes or the result file shows it)}] (exactly one per item), "summary": str (3 to 5 short plain '
-                 'lines for the Requester on what the result says)}')
+                 'output, the folder changes or the result file shows it)}] (exactly one per item), "reader_misses": [{"item": int, '
+                 '"what": str, "why": str}], "summary": str (3 to 5 short plain lines for the Requester on what the result says)}')      # P286 (D803)
 P49_AUDIT_END = ("Judge each item only from this output, what the run did to the folder and the result file, against the brief: PASS "
                  "only when they show the item done; say what shows it.\n"
+                 "READ IT AS ITS READER: the brief says who the result is for. When the result is a choice from more input (a list, a digest, "
+                 "a summary, a report, alerts), also read what the output and the files above show the run left out or ranked low. For each "
+                 "one that reader would expect to see, given the brief, add a reader_misses entry on the item it breaks, with what: words "
+                 "copied exactly from the output or files above that name it, and why: one line. A miss makes that item NEEDS_REVISION. "
+                 "Leave reader_misses empty when nothing shows what was left out, or the reader would not miss any of it.\n"      # P286 (D803)
                  "Then write the summary: 3 to 5 short plain lines for the Requester on what the result says (what is in it, the numbers "
                  "that matter, what needs attention), from the result file and the output only. If the result is partial, cut short or "
                  'not what the brief asked for, the summary says "partial" or "failed" in plain words. Do not copy long passages of the '
