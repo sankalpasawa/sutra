@@ -9547,7 +9547,7 @@ class J2Run:
                         self._refused_for(w, "no kind" if self._kind_problem(w) else "; ".join(bad[w["name"]]))
                 r = {**r, "workflows": [w for w in pool if w.get("name") not in bad]}
         for w in norm(r.get("workflows")):
-            self.proposed_atoms[w.get("name")] = normalise_checks(w["atoms"])
+            self.proposed_atoms[w.get("name")] = self._atoms_in(w["atoms"])      # D807
             for k in (w.get("id"), w.get("name")):
                 if k:
                     self.proposed_fields[str(k)] = copy.deepcopy(w)      # the whole proposal: _carry restores it
@@ -11315,7 +11315,7 @@ class J2Run:
             if missing and (row := self._plan_row(name)):
                 self._fill_from_plan(w, row, missing)
                 missing = [f for f in missing if not w.get(f)]
-            atoms = normalise_checks(w.get("atoms") or self.proposed_atoms.get(name))   # Priority or a ruling may drop them
+            atoms = self._atoms_in(w.get("atoms") or self.proposed_atoms.get(name))   # Priority or a ruling may drop them
             no_atom = self._atom_problems({"name": name, "atoms": atoms, "outputs": w.get("outputs"),
                                            "dependencies": w.get("dependencies"), "sections": w.get("sections")}, batch)
             dead, dead_why, dead_root = self._refused_in(w, batch[:nth], refused_at)      # P123 (D601)
@@ -11688,7 +11688,7 @@ class J2Run:
         if not done:
             return None
         self._note_edits("identity", name, done, why)
-        self.proposed_atoms[name] = normalise_checks(new.get("atoms"))
+        self.proposed_atoms[name] = self._atoms_in(new.get("atoms"))      # D807
         for k in (new.get("id"), name):
             if k:
                 self.proposed_fields[str(k)] = copy.deepcopy(new)
@@ -11989,11 +11989,10 @@ class J2Run:
         return f"its one real run needs {needs}, and you did not allow {refused}: to allow it, send a message saying so and pick Yes on the " \
             "folder question" if no else ""
 
-    @staticmethod
-    def _same_work(w):
+    def _same_work(self, w):
         """work_sig of a proposal as the validator sees it (its atoms' items covered, its real run's folders written out)."""
         atoms = copy.deepcopy(w["atoms"]) if isinstance(w.get("atoms"), list) else None
-        return work_sig({**w, "replaces": None, "atoms": normalise_checks(atoms), "real_run": home_expanded(w.get("real_run"))})
+        return work_sig({**w, "replaces": None, "atoms": self._atoms_in(atoms), "real_run": home_expanded(w.get("real_run"))})
 
     def _left_items(self, w):
         """The done-when items (texts) a workflow left unbuilt was for: what it covers and what its real run checks."""
@@ -13013,6 +13012,16 @@ class J2Run:
         """The output folder, relative to the run folder, with forward slashes."""
         return os.path.relpath(self._out_dir(), self.dir).replace(os.sep, "/")
 
+    def _atoms_in(self, atoms):
+        """D807: atoms as they come from a model, in the form their checks run on (normalise_checks), every path written from inside the output
+        folder (D798 cleans the plan; the atoms are written after it). A build that really holds a subfolder of that name keeps its paths."""
+        name = os.path.basename(self._out_rel()) if self.folder else None
+        if name and not os.path.isdir(os.path.join(self._out_dir(), name)):
+            for a in atoms or []:
+                if isinstance(a, dict):
+                    a.update(j2_realization.from_inside(a, name))
+        return normalise_checks(atoms)
+
     def _main_file(self):
         """The output's main file in the folder (its form's file name), None for a folder of files."""
         f = os.path.basename(str(self.out.get("entry_file") or ""))
@@ -13309,8 +13318,10 @@ class J2Run:
         others = [m for m in getattr(self, "wave_members", None) or [] if m["id"] != w["id"]]
         if not others:
             return ""
-        mine = ", ".join(self._wave_outputs(w)) or "the outputs your workflow names"
-        theirs = "; ".join(f"{m['id']} writes {', '.join(self._wave_outputs(m['w'] or {})) or 'its own outputs'}" for m in others)
+        rel = self._out_rel() + "/"      # D807: named from inside the folder, as in its brief and its checks
+        names = lambda x: ", ".join(o.removeprefix(rel) for o in self._wave_outputs(x))      # noqa: E731
+        mine = names(w) or "the outputs your workflow names"
+        theirs = "; ".join(f"{m['id']} writes {names(m['w'] or {}) or 'its own outputs'}" for m in others)
         return (f"\nOTHER BUILDERS ARE WORKING IN THIS FOLDER RIGHT NOW: {theirs}. Write only your own outputs ({mine}) and helper "
                 "files no one else names; never create, change or delete another builder's file, never run a command that rewrites files "
                 "across the folder, and run only your own tests. A file another builder owns that you write fails your attempt.")
@@ -13455,9 +13466,9 @@ class J2Run:
         self.write_lock = self.atom = None
         meta = r if isinstance(r, dict) else {}
         blocked = (str(meta.get("blocked_reason") or "").strip()[:600] or "its builder gave no reason") if meta.get("blocked") is True else ""      # P107 (D594, SUT-57)
-        wf_skills_run.settle(self, w, meta, not (stop or blocked or failed) and bool(built if getattr(self, "wave_member", None) else self.sites),
+        wf_skills_run.settle(self, w, meta, not (stop or blocked or failed) and built,      # D806
                              attempt)      # P195 (D679): each skill's use, with pass or fail and the builder's notes
-        if stop or ((not built) if getattr(self, "wave_member", None) else not self.sites) and not blocked:      # P150 (D626): a wave member's own build
+        if stop or not built and not blocked:      # P150 (D626): its own build; D806: alone too, never one another workflow published
             w["status"] = "failed"
             why = stop or f"no usable build after {attempt} attempt(s)"
             # P28 (D431): code's own failure: every outside file, else the last evidence (a failed check always published a
@@ -14411,7 +14422,7 @@ class J2Run:
                                 "Adaptation named no specific way the build is wrong, so the decision is CHECK_WRONG and "
                                 f"code re-runs the corrected check on the same {self.out['noun']}.")
         if verdict == "CHECK_WRONG":
-            new = normalise_checks([{**copy.deepcopy(a), "verification": r.get("verification")}])[0]
+            new = self._atoms_in([{**copy.deepcopy(a), "verification": r.get("verification")}])[0]      # D807
             real = bool(getattr(self, "realization", False))      # an element another workflow made is known too
             probs = atom_missing({"atoms": [new]}) or check_problems(new, self._fact_source(), self.out["check_types"],
                                                                      self._known_names(w) if real else "", ranges=real,

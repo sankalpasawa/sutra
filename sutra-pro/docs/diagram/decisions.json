@@ -3730,5 +3730,15 @@
   "id": "D799",
   "label": "A failed template is repaired once and never costs its workflow (D799)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D806",
+  "label": "A workflow is done only when it published its own build (D806)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D807",
+  "label": "Checks written after the plan name files from inside the folder (D807)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

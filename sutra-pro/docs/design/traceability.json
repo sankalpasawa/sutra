@@ -1,14 +1,14 @@
 {
  "schema": "traceability/1",
  "counts": {
-  "decisions": 746,
+  "decisions": 748,
   "packages": 78,
   "endpoints": 42,
   "chips": 13,
   "steps": 7,
   "owner_rules": 7
  },
- "max_decision": 799,
+ "max_decision": 807,
  "owner_rules": [
   {
    "rule": "This is a new app, no relation to the old sutra-ui. Its design is the J2 prototype's design.",
@@ -935,7 +935,9 @@
     "D796",
     "D797",
     "D798",
-    "D799"
+    "D799",
+    "D806",
+    "D807"
    ],
    "modules": [
     "docs/DECISIONS.md",
@@ -10526,6 +10528,26 @@
    "packages": [
     "E1",
     "L9"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D806",
+   "title": "A workflow is done only when it published a build of its own (P278)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D807",
+   "title": "The checks written after the plan name their files from inside the output folder (P278)",
+   "packages": [
+    "GAP-E1B"
    ],
    "status": "implemented",
    "superseded_by": [],

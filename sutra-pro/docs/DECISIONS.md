@@ -6057,3 +6057,23 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Not checked: no live run yet, so how many templates a real judge now keeps is not known.
 - Tests: tests/engine/test_wf_template_realization.py.
 - Diagram label: A failed template is repaired once and never costs its workflow (D799)
+
+## D806 — A workflow is done only when it published a build of its own (P278)
+
+- Date: 2026-12-22
+- Source: the owner's Pulse run j2-20261222-093706-773f on the beta, and the owner's yes to the fix in chat on 22 December.
+- What: a builder that ends with no build of its own fails with `no_build`, whether it builds alone or in a wave. Before, one that built alone was failed only when no workflow of the run had published anything. The skills' pass or fail follows the same rule.
+- Why: W-12's calls were cancelled when the run was stopped. Other workflows had published builds before it, so it was marked done with no file and no check, and the chat said "I built noise_filter". A CLI that fails on every attempt ends the same way without a stop.
+- Not checked: no live run in which every call of a lone builder fails.
+- Tests: tests/engine/test_done_needs_a_build_d806.py.
+- Diagram label: A workflow is done only when it published its own build (D806)
+
+## D807 — The checks written after the plan name their files from inside the output folder (P278)
+
+- Date: 2026-12-22
+- Source: the same run and the same yes.
+- What: `_atoms_in` takes the output folder's own name off every path in a workflow's atoms (steps, expected output, checks), as D798 does for the plan, wherever atoms come from a model: the proposal, the grant, a change, a corrected check. A build that really holds a subfolder of that name keeps its paths. The note to builders of one wave names files the same way.
+- Why: the atoms are written in a later call than the plan. That call had the written rule against the folder's name and still copied it from the plan 104 times; 9 of 14 workflows failed their first attempt on the path alone, and the retries cost $3.18.
+- Not checked: no live run yet.
+- Tests: tests/engine/test_done_needs_a_build_d806.py.
+- Diagram label: Checks written after the plan name files from inside the folder (D807)
