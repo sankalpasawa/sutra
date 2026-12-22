@@ -6765,12 +6765,9 @@ class J2Run:
                 self.request = last_user
                 if self._plan_or_stop() is not False:
                     self._handoff("identity", kind="intake")
-            elif self.fixes or self._change_applies() or self.goal.get("to_be_confirmed"):   # fix (b): a change request is
-                # checked at J2.a first; beta fix (D433): always, while the charter waits on a fact only the Requester has
+            else:   # fix (b): a change request is checked at J2.a first; P293 (D812): always, not only with J2_FIXES. pulse-slack-32's
+                # dashboard follow-up went straight to Adaptation, the charter never named it, and its plan was refused twice as unasked
                 self._handoff("identity", kind="intake", change=self.feedback, mark=len(self.intake))
-            else:
-                self._handoff("adaptation", kind="propose", new_cycle=True,
-                              why=f"The Requester asked for a change: {self.feedback}")
             self.cycle_limit = self.cycle + MAX_CYCLES   # a new brief or change request gets a fresh allowance
         self.idle_cycles, self.cycle_registered = 0, True                    # a new message is new information
         while self.turn:
@@ -8834,7 +8831,7 @@ class J2Run:
                 # where it is, instead of assuming the change needs a new section (board, J2_BOARD=1).
                 return json.dumps({"say": "@Adaptation Charter updated for the change request.", "enough": True,
                                    "next": "Adaptation", "goal": {**self.goal, "done_when": list(self.goal["done_when"])
-                                                                  + [f"Change: {change}"]},
+                                                                  + ([f"Change: {change}"] if self.fixes else [])},      # P293 (D812): the mock's made-up item, which only J2_FIXES' mock team builds
                                    **self._mock_board_ask("identity",
                                                           self._board_owner_atom("timings", "hours", "address",
                                                                                  "location"),

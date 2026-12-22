@@ -3716,11 +3716,14 @@ def test_p30_a_follow_up_still_asks_about_a_brief_item_newly_dropped(make_run):
     assert follow.paused and follow.paused["kind"] == "charter_drop", follow.paused
 
 
-def test_p30_a_follow_up_without_a_to_be_confirmed_item_skips_identitys_intake(make_run):
+def test_p30_a_follow_up_without_a_to_be_confirmed_item_still_goes_to_identitys_intake(make_run):
+    """P293 (D812, the owner's choice of 22 Dec; was: skips Identity's intake): Identity reads every change after the goal and puts
+    it on the checklist, so a follow-up's work is never refused as unasked (pulse-slack-32's dashboard)."""
     run = first_run(make_run, tbc=False)
     assert run.outcome.startswith("Done:"), run.outcome
     follow, intakes = follow_up(make_run, run, "Add a section for visiting hours", tbc=False)
-    assert intakes == [] and follow.outcome.startswith("Done:"), follow.outcome
+    assert len(intakes) == 1 and "Add a section for visiting hours" in intakes[0], intakes
+    assert follow.outcome.startswith("Done:"), follow.outcome
 
 
 # ---- review R4-1, P30 amended (D433): a stage left with a blocked item is named in the run's outcome -------------------------
