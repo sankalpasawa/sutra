@@ -3773,6 +3773,15 @@ SCRIPT_MACHINE_PATH_RULE = (" Never write a path of this computer (an interprete
                             "started (shutil.which, sys.executable), never a guess.")      # P155 (D632)
 SCRIPT_SAMPLE_DATA_RULE = (" Test the code on made-up sample input you write in your folder; do not read the Requester's accounts, keys or "
                            "home folder. A real run reads the real data.")
+JUDGMENT_PLAN_RULE = ("\nCHOOSING FOR A PERSON: when the program picks, drops, groups or orders things for a person (what goes into a list, "      # P287 (D804)
+                      "a digest, a report or an alert, and what comes first), say in the workflow's goal which part needs reading for "
+                      "meaning (who is waiting, what matters to that person, whether it is done) and give that part to a model call in "
+                      "the program; code keeps the mechanics (fetching, dates, counts, limits, duplicates, the output's shape). A fixed "
+                      "rule decides a meaning only when no model can be reached from the program, and the goal then says so.")
+SCRIPT_JUDGMENT_RULE = (" When the program chooses for a person what to keep, drop or put first, a fixed rule in code decides only what "      # P287 (D804)
+                        "needs no reading of meaning (dates, counts, limits, duplicates); what needs understanding goes to the model call "
+                        "the plan gives, which returns its choice with a reason; code checks only its shape and falls back, saying so, "
+                        "when the answer is unusable.")
 REAL_DATA_BUILD_RUNNER = ("needs_real_data is true and it has no real_run: the Requester's accounts and services are read by a real run, "
                           "not by a build workflow. Give the workflow that builds the program a real_run (its dry run reads the real "
                           "data first and sends nothing), put this step inside that workflow, or leave it out; what only the real data "
@@ -5082,6 +5091,7 @@ class J2Run:
                 self.ATOM_RULES += REAL_RUN_TIME_RULE      # P162 (D641)
                 self.ATOM_RULES += REAL_RUN_SEND_RULE      # P69 (D488)
         self.ATOM_RULES += REAL_DATA_PLAN_RULE + (REAL_DATA_RUN_LINE if self.out.get("test_runner") else "")      # P126 (D603): every form
+        self.ATOM_RULES += JUDGMENT_PLAN_RULE if self.out.get("test_runner") else ""      # P287 (D804): a program's form
         if llm.tools_on() and self.out.get("tools") and self.out.get("test_runner"):      # P153 (D630): where a real run can be planned
             self.ATOM_RULES += AFTER_REAL_RUN_RULE
         if llm.tools_on() and self.out.get("tools") and self.out.get("test_runner"):      # P156 (D633): where a real run can be planned
@@ -15411,6 +15421,7 @@ class J2Run:
                  + (SCRIPT_SEND_RULE if runner else "")      # P69 (D488)
                  + (SCRIPT_DRY_RUN_RULE if runner else "")      # P80 (D502)
                  + (SCRIPT_SAMPLE_DATA_RULE if runner else "")      # P126 (D603)
+                 + (SCRIPT_JUDGMENT_RULE if runner else "")      # P287 (D804)
                  + (f" COPIES of the input files the brief names are in {os.path.relpath(tools['extra'][0], cwd)}/ (a file that holds a key or "
                     "token is left out): read them to see the real data's shape. Your program still reads the real paths, and your tests "
                     "use made-up data shaped like them." if tools.get("extra") else "")      # P170 (D650)

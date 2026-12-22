@@ -322,6 +322,7 @@ def test_a_runnable_forms_builder_is_told_to_test_on_made_up_input_it_writes(age
     with pytest.raises(Stop):
         agent_run._run_tools(w, {"name": w["name"], "outputs": []}, 3)
     assert seen and j2ft.SCRIPT_SAMPLE_DATA_RULE in seen[0]
+    assert j2ft.SCRIPT_JUDGMENT_RULE in seen[0]      # P287 (D804)
 
 
 # ---- after the real runs: a named open item, never a fix that writes from made-up data again ------------------------------------
