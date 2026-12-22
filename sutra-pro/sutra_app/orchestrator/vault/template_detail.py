@@ -182,6 +182,20 @@ def _checks(w: dict | None) -> str:
     return "passed" if w.get("status") == "done" else "not finished"
 
 
+def _choice(dec: dict | None) -> dict:
+    """D807 (P290): who chose the template for this use (Adaptation, or code when the library had no card), the picks code refused and
+    why, and how each required field of the picked template fit (a need field, or the fact words that let it through). {} for a use
+    from before D807, so its row is as it was."""
+    by = (dec or {}).get("chosen_by")
+    if by not in ("adaptation", "code"):
+        return {}
+    refused = [{"template": _clip(r.get("template"), 300), "why": _clip(r.get("why"), 600)}
+               for r in (dec.get("pick_rejected") or [])[:10] if isinstance(r, dict)]
+    fits = [{"field": _clip(f.get("field"), 80), "by": "need field" if f.get("by") == "need field" else "fact word",
+             "words": [str(w)[:80] for w in f.get("words") or []][:10]} for f in (dec.get("shape_fit") or [])[:25] if isinstance(f, dict)]
+    return {"chosen_by": by, "pick_rejected": refused, "shape_fit": fits}
+
+
 def _use_rows(name: str, family: list[Note], runs: _Runs) -> list[dict]:
     rows = []
     for note in family:
@@ -202,7 +216,7 @@ def _use_rows(name: str, family: list[Note], runs: _Runs) -> list[dict]:
                          "reason": _clip((dec or {}).get("reason"), 2000), "version": note.version,
                          "too_few_facts": (dec or {}).get("too_few_facts") if isinstance((dec or {}).get("too_few_facts"), dict) else None,
                          "outputs": [runs.output(rid, str(o)) for o in ((w or {}).get("outputs") or [])[:20] if isinstance(o, str)] if team else [],
-                         "checks": _checks(w)})
+                         "checks": _checks(w), **_choice(dec)})
     rows.sort(key=lambda r: (r["date"] or "", r["run"], r["workflow"] or ""), reverse=True)
     return rows
 
@@ -249,6 +263,7 @@ def template_detail(corpus: Corpus, entry: str, family: str | None = None) -> di
     return {"schema": SCHEMA, "name": note.title, "path": note.id, "family": key, "artifact": note.artifact, "type_label": note.type_label,
             "section": note.section, "kind": note.template_kind, "origin": note.origin, "version": note.version, "latest": group[-1].version,
             "business": note.business, "description": _clip(spec.get("description"), 1000),
+            "use_when": _clip(meta.get("use_when"), 300), "role": _clip(meta.get("role"), 300),      # D807 (P290): the card Adaptation reads
             "built_on": ({"id": note.extends, "name": gname, "entry": generic_note.title if generic_note else None} if note.extends else None),
             "maker": ({"run": maker.get("run"), "workflow": maker.get("workflow"), "date": maker.get("date") or _clip(meta.get("created"), 40),
                        "team": runs.by_id.get(maker.get("run") or "", (None, None))[0]} if maker else None),

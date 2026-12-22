@@ -123,8 +123,8 @@ describe('the library entries a run used: GET /api/run-templates', () => {
         ],
       }),
     ).toEqual([
-      { workflow: 'W-3', template: 'prd-problem', version: '2', action: 'reused', section: 'Problem', reason: '', tooFewFacts: null },
-      { workflow: 'W-4', template: 'prd-users', version: '', action: 'created', section: 'Users', reason: '', tooFewFacts: null },
+      { workflow: 'W-3', template: 'prd-problem', version: '2', action: 'reused', section: 'Problem', reason: '', tooFewFacts: null, chosenBy: null, pickRejected: [], shapeFit: [] },
+      { workflow: 'W-4', template: 'prd-users', version: '', action: 'created', section: 'Users', reason: '', tooFewFacts: null, chosenBy: null, pickRejected: [], shapeFit: [] },
     ])
   })
 
@@ -137,6 +137,19 @@ describe('the library entries a run used: GET /api/run-templates', () => {
     })
     expect([u.reason, u.tooFewFacts]).toEqual(['no new fields or rules: nothing added', { facts: 2, least: 3 }])
     expect([v.reason, v.tooFewFacts]).toEqual(['', null])
+  })
+
+  it('D807: keeps who chose the template, the picks code refused and how its fields fit; a decision from before the choice has none', () => {
+    const [u, v] = mapLibraryUses({
+      decisions: [
+        { workflow: 'W-12', template: 'Test Leaf menu', version: 1, action: 'reused', rule: 'p', chosen_by: 'adaptation',
+          pick_rejected: [{ action: 'reuse', template: 'Other@1', why: 'Other@1 was made for Test Other, not Test Leaf' }, { why: '' }],
+          shape_fit: [{ field: 'items', by: 'fact word', words: ['items'] }, { by: 'need field' }] },
+        { workflow: 'W-13', template: 'Test Leaf visit', version: 1, action: 'created', chosen_by: 'somebody' },
+      ],
+    })
+    expect([u.chosenBy, u.pickRejected, u.shapeFit]).toEqual(['adaptation', ['Other@1 was made for Test Other, not Test Leaf'], [{ field: 'items', by: 'fact word', words: ['items'] }]])
+    expect([v.chosenBy, v.pickRejected, v.shapeFit]).toEqual([null, [], []])
   })
 
   it('D805: says whether the library was on for the run; an older server that sends no flag is on only when the run has decisions', async () => {

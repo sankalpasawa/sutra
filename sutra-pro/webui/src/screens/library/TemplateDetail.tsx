@@ -4,7 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../../api/client'
 import { changeWords, fetchTemplateDetail } from '../../api/templateDetail'
 import type { ChecksWord, TemplateDetail as Detail, TemplateUse } from '../../api/templateDetail'
-import { ActionChip, tooFewWords } from './ActionChip'
+import { ActionChip, tooFewWords, chosenWords, fitWords } from './ActionChip'
 import type { LibraryOrigin } from '../../api/libraryItems'
 import { libraryAddress, teamRoute } from '../../lib/routes'
 import { addressOf, entryWords, libraryEntry, libraryParams } from './libraryParams'
@@ -49,6 +49,11 @@ function UseRow({ u }: { u: TemplateUse }): ReactElement {
       <td className="tpl-reason">
         {u.reason ?? 'No reason recorded.'}
         {u.tooFewFacts && <div className="tpl-sub">{tooFewWords(u.tooFewFacts)}</div>}
+        {u.chosenBy && <div className="tpl-sub">{chosenWords(u.chosenBy)}</div>}
+        {u.pickRejected.map((x, i) => (
+          <div key={`r${i}`} className="tpl-sub">{`Refused: ${x.why}`}</div>
+        ))}
+        {u.shapeFit.length > 0 && <div className="tpl-sub">{fitWords(u.shapeFit)}</div>}
       </td>
       <td>
         {u.outputs.length === 0 ? (
@@ -188,6 +193,9 @@ export function TemplateDetail({ entry, family }: { entry: LibraryEntry; family:
         </div>
         <p className="tpl-summary">{summaryWords(d)}</p>
         {d.description && <p className="tpl-desc">{d.description}</p>}
+        {(d.useWhen || d.role) && (
+          <p className="tpl-sub">{[d.useWhen ? `Use when: ${d.useWhen}` : null, d.role ? `Role: ${d.role}` : null].filter(Boolean).join(' · ')}</p>
+        )}
         {d.maker ? (
           <p className="tpl-sub">
             {'Made by run '}

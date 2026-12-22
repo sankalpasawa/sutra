@@ -1,4 +1,5 @@
 import type { ReactElement } from 'react'
+import type { ShapeFit } from '../../api/templateDetail'
 
 /** What a run did with a library template, in the word a chip shows (D805). The word carries the meaning; the tone only repeats it. */
 export const ACTION_CHIP: Record<string, { word: string; tone: string }> = {
@@ -13,6 +14,16 @@ export const ACTION_CHIP: Record<string, { word: string; tone: string }> = {
 export function ActionChip({ action }: { action: string }): ReactElement {
   const c = ACTION_CHIP[action] ?? { word: action || 'Not recorded', tone: 'pill-neutral' }
   return <span className={`pill ${c.tone}`}>{c.word}</span>
+}
+
+/** D807: who chose the template for a workflow. */
+export function chosenWords(by: 'adaptation' | 'code'): string {
+  return by === 'adaptation' ? 'Chosen by Adaptation' : 'Made new by code: the Library had no template of this business for this part'
+}
+
+/** D807: how each field a picked template requires fit: "Fits: items (asked for), whatsapp_url (the facts say whatsapp)". */
+export function fitWords(fits: ShapeFit[]): string {
+  return `Fits: ${fits.map((f) => (f.by === 'need field' ? `${f.field} (asked for)` : `${f.field} (the facts say ${f.words.join(', ')})`)).join(', ')}`
 }
 
 /** "The need had 2 facts; a sure match needs 3, so the template was chosen, not matched." (D784), or null. */
