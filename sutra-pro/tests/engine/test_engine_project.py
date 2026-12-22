@@ -1,6 +1,7 @@
 """The `project` output (work package WP4, engine design 2.3, 2.4, D128, D129): project work is a document-flow output built on the one
 engine, chosen by the host from a rule table, registered through the registry, with the one vendored change P14. The runs here are mock
 runs: offline mode reads no folder and changes nothing, so what is proved is the flow, the files, the selection and the policy."""
+import dataclasses
 import json
 import re
 from types import SimpleNamespace
@@ -218,27 +219,40 @@ def test_the_third_section_avoids_the_words_j2s_validator_refused_in_a_done_when
 # D795: test_with_artifact_schema_and_the_template_library_on_a_project_run_still_works_and_both_are_forced_off retired: artifact_schema and template_library went (D795); test_project_work_runs_with_an_engine_json_that_still_holds_the_retired_reuse_switches covers a stored file that holds them
 
 
-def test_project_work_runs_with_an_engine_json_that_still_holds_the_retired_reuse_switches(j2, make_run_dir, data_dir):
-    """D795: the reuse switches went (the project capability forced them off before, D178); an engine.json that still holds them is read
-    without them, so nothing is forced and the run is as any other project run."""
+def test_the_library_is_forced_off_for_project_work_whatever_the_owner_switched_on_and_the_retired_reuse_switches_are_read_without(j2, make_run_dir, data_dir):
+    """D178: the project capability forces the template library and the artifact schema off (D795: restored with the library at the
+    merge with main); the reuse switches went (D795), so an engine.json that still holds them is read without them."""
     chain = {"run_templates": True, "auto_reuse": True, "artifact_schema": True, "template_library": True}
     (data_dir / "engine.json").write_text(json.dumps(chain))
     run_dir = make_run_dir(user_text=BRIEF, settings=PROJECT)
     go(run_dir)
     settings = json.loads((run_dir / "settings.json").read_text())
-    assert not set(chain) & set(settings) and set(settings) == set(EngineSettings.model_fields)
+    assert not {"run_templates", "auto_reuse"} & set(settings) and set(settings) == set(EngineSettings.model_fields)
+    assert (settings["artifact_schema"], settings["template_library"]) == (False, False)
+    assert dataclasses.asdict(EngineSettings(**settings).effective()) == {"template_library": False, "artifact_schema": False}
     selected = trace(run_dir, "output.selected")[0]["data"]
-    assert selected["forced"] == {}, "no capability forces a setting now"
+    assert selected["forced"] == {"artifact_schema": False, "template_library": False}, "the host says so in its trace line"
     assert events(run_dir)[-1]["status"] in ("done", "done_with_open_items")
     assert not (run_dir / "reuse.json").exists() and not (run_dir / "templates.json").exists()
 
 
-def test_the_project_capability_forces_no_setting_for_any_output():
+def test_the_project_capability_forces_the_library_off_for_project_and_nothing_for_another_output():
     from sutra_app.engine.capabilities.project import ProjectCapability
-    assert ProjectCapability().force("project") == {} and ProjectCapability().force("website") == {}      # D795: the four flags it forced off went
+    assert ProjectCapability().force("project") == {"artifact_schema": False, "template_library": False}      # D795: run templates and auto reuse went
+    assert ProjectCapability().force("website") == {} and ProjectCapability().force("folder") == {}
+    assert set(ProjectCapability().force("project")) <= set(EngineSettings.model_fields)
 
 
-# D795: test_other_outputs_keep_the_flags_the_owner_turned_on retired: the artifact_schema and template_library switches went (D795)
+def test_other_outputs_keep_the_flags_the_owner_turned_on(j2, make_run_dir, data_dir):
+    (data_dir / "engine.json").write_text(json.dumps({"artifact_schema": True, "template_library": True}))
+    run_dir = make_run_dir(user_text="a short guide for new staff: their first week, day by day, and who they meet", settings=QUIET)
+    running = Running(run_dir, "--mock")
+    from test_engine_host import Answerer, VAGUE
+    answerer = Answerer(run_dir, VAGUE[1:])
+    running.wait(60)
+    answerer.stop()
+    settings = json.loads((run_dir / "settings.json").read_text())
+    assert settings["output"] == "auto" and settings["artifact_schema"] is True and settings["template_library"] is True
 
 
 # ---- selection, end to end in the host ---------------------------------------------------------------------------------------

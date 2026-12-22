@@ -185,10 +185,11 @@ def test_d718_a_stopped_run_delivers_what_it_built_even_when_the_process_was_ask
 # D795: test_d718_a_page_ships_its_output_folder_to_the_top_of_the_project_folder retired: export runs at the end of a new run, which builds no page (PAGE_TOP went)
 
 
-def test_export_is_the_last_finish_step():
-    """A step over the limit skips every later one: export comes after the agent views (D795: the catalog step that came after it went)."""
+def test_export_is_a_finish_step_before_the_catalog():
+    """The catalog may wait 30 s for the library lock, and a step over the limit skips every later one: export must not be one of them.
+    (D795: the catalog step came back with the template library at the merge with main.)"""
     names = [name for name, _ in finish.STEPS]
-    assert names == ["agent_views", "export"]
+    assert names == ["agent_views", "export", "catalog"] and names.index("export") < names.index("catalog")
 
 
 # ---- a real (mock) run to Done ----------------------------------------------------------------------------------------------------

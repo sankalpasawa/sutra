@@ -40,7 +40,8 @@ def codes(got):
 def test_get_without_dept_shows_the_global_scope(api):
     api.glob.write_text(json.dumps({"budget": 80}))
     body = api.client.get(URL).json()
-    assert set(body) == {"schema", "defaults", "global", "effective", "editable", "locked", "output_types"}      # D795: no effective_flags
+    assert set(body) == {"schema", "defaults", "global", "effective", "editable", "locked", "effective_flags", "output_types"}      # D795: effective_flags came back with the template library
+    assert body["effective_flags"] == {"template_library": False, "artifact_schema": False}
     assert body["schema"] == SETTINGS_SCHEMA == "engine-settings/1"
     assert body["defaults"] == EngineSettings().model_dump() and body["global"] == {"budget": 80}
     assert body["effective"] == {**EngineSettings().model_dump(), "budget": 80}
@@ -62,7 +63,7 @@ def test_with_a_team_the_body_says_what_the_next_run_would_use_and_without_one_i
     body = api.client.get(URL + "?dept=web").json()
     assert body["next_run"] == {"output": "auto"} == {"output": EngineSettings().output}, "the default: the engine picks (D129)"
     assert "next_run" not in api.client.get(URL).json(), "the global scope is no run"
-    assert set(body) == {"schema", "defaults", "global", "department", "next_run", "effective", "editable", "locked", "output_types"}
+    assert set(body) == {"schema", "defaults", "global", "department", "next_run", "effective", "editable", "locked", "effective_flags", "output_types"}
 
 
 def test_next_run_layers_the_files_and_the_start_pages_choice_and_effective_does_not(api):
@@ -308,7 +309,7 @@ def test_the_dollar_budget_and_cap_are_editable_with_their_bounds(api):
 def test_put_into_a_file_that_still_holds_a_retired_setting_drops_it_and_writes_the_rest(api):
     """D795: an engine.json written before the default-off features went may hold their switches; the page's next save writes the file
     without them, and the GET reads it without them."""
-    api.glob.write_text(json.dumps({"budget": 80, "fixes": 1, "board": True, "template_library": True}))
+    api.glob.write_text(json.dumps({"budget": 80, "fixes": 1, "board": True, "run_templates": True}))
     assert api.client.get(URL).json()["global"] == {"budget": 80}
     got = put(api, {"set": {"budget": 70}})
     assert got.status_code == 200 and json.loads(api.glob.read_text()) == {"budget": 70}

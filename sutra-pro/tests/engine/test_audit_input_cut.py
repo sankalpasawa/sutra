@@ -459,7 +459,8 @@ def test_audit_input_window_a_folder_over_150k_and_under_the_limit_is_received_w
     assert tail == stored and NOTE not in run._seen[-1][2]      # every file, nothing said about a cut
     assert not warnings(run) and not cut_events(run) and cut_rows(run) is None
     assert "input_cuts" not in run.__dict__
-    assert fmt == audit(plain, monkeypatch)[0]
+    # D795 (Stage B): the report's folder holds an HTML file, so its rubric gains the visual row V-1; the small one holds none
+    assert '"A-1".."V-1"' in fmt and fmt.replace('"A-1".."V-1"', '"A-1".."U-1"') == audit(plain, monkeypatch)[0]
 
 
 def test_audit_input_window_a_small_window_is_still_cut_with_the_note_at_its_own_limit(j2ft, sort_run, monkeypatch):

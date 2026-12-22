@@ -212,7 +212,7 @@ def join_faults(wfs):
         if len(on) > 1:
             out.append(f"R7: {', '.join(repr(n) for n in on)} each build a part on '{core}', and no workflow after them reads them all: add one "
                        f"workflow that lists them in inputs_from, owns the files that load or register them (the program's entry point, its "
-                       f"main screen, its list of routes; '{core}' then leaves those files to it), and whose done_test runs the whole program from "
+                       f"list of parts or routes; '{core}' then leaves those files to it), and whose done_test runs the whole program from "
                        f"that entry point and sees what each part adds")
     return out
 
