@@ -3702,6 +3702,71 @@
   "anchor": "band:DEPARTMENT RUNTIME"
  },
  {
+  "id": "D807",
+  "label": "A note that answers Identity's open question closes it (D807)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D795",
+  "label": "The Requester raises the budget in a note mid-run (D795)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D796",
+  "label": "The team is told the real run's sandbox (D796)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D797",
+  "label": "A builder tries its program in the real run's sandbox (D797)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D798",
+  "label": "A dry run sends through its own proxy (D798)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D799",
+  "label": "A real run's secrets stay outside its sandbox (D799)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D800",
+  "label": "Ten harness faults from pulse-slack-30 (D800)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D801",
+  "label": "A held send is offered on the final build (D801)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D802",
+  "label": "Disputed done re-checked; multi-id disputes (D802)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D803",
+  "label": "Audit reads the result as its reader (D803)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D804",
+  "label": "Meaning to the model, mechanics to code (D804)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D808",
+  "label": "Code checks what Audit could not (D808)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D806",
+  "label": "Audit's shell reads the build's environment (D806)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
   "id": "D794",
   "label": "Settings: System overview · Agent diagnostics, read-only (D794)",
   "anchor": "band:EXPERIENCE"

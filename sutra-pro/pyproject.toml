@@ -62,6 +62,7 @@ sutra_app = [
     "engine/wf_skills.json",      # D679 (P195): the workflow skills' limits, sources and thresholds
     "engine/retired_settings.json",      # D591: the settings that went away, as data (spec.retired_settings)
     "engine/dry_run_guard/*",
+    "engine/egress/*",
     "orchestrator/agent/templates/*.md",
     "nodes/templates/*.md",
     "library/specs/*.json",

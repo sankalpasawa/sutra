@@ -298,7 +298,7 @@ def describe(rule: dict) -> str:
     if kind == "contains_all":
         return f"the text{where} has every one of {names('values')}"
     if kind == "contains_none":
-        return f"the text{where} has none of {names('values')}"
+        return f"the text{where} must contain none of {names('values')}"      # D800: "has none of X (present: X)" read as a contradiction
     if kind == "min_words":
         b = bounds("min", "max_words", "words")
         return f"the text{where} has {b or 'some words'}"

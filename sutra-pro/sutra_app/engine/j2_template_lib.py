@@ -1663,6 +1663,11 @@ def route(need, ctx, ask=None, first=None, closest=None):
                                         "enums": _enums(t)})
             rec["covers"] = f"covers {hf} of {len(need['facts'])} facts" + (
                 f" and {hd} of {len(need['fields'])} fields" if need["fields"] else "")
+            if action == "extended" and (src := get(extra.get("adapted_from"), need["artifact"], need["section"]) if extra.get("adapted_from") else None):
+                # P283 (D800): a new version holds the need's own facts, so "N of N" said nothing; what it was made from covered this much
+                _, sf, sd = coverage(need, {"facts": src.context.facts_used, "fields": [f.name for f in src.fields], "enums": _enums(src)})
+                rec["covers"] = f"made from {extra['adapted_from']}, which covered {sf} of {len(need['facts'])} facts" + (
+                    f" and {sd} of {len(need['fields'])} fields" if need["fields"] else "")
             mark_used(t, {**use, "action": action}, need["fingerprint"])
             rec["schema_sha"] = sha_of(transport(t))
         elif gen is not None:
