@@ -4665,7 +4665,7 @@ class J2Run:
         self.__dict__.setdefault("own_writes", set()).add(os.path.normpath(name))      # P239 (D742)
         os.makedirs(self.dir, exist_ok=True)
         path = os.path.join(self.dir, name)
-        if name == "summary.json":      # P51 (D467): two threads write it (the run's and the reviewer's) and others read it meanwhile
+        if name in ("summary.json", "report.json"):      # P51 (D467): two threads write it (the run's and the reviewer's) and others read it meanwhile; D795: report.json too
             from sutra_app import oslayer
             with self.summary_lock:
                 tmp = oslayer.temp_path(path)

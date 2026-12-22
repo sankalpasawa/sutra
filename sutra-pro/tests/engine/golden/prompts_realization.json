@@ -18,7 +18,7 @@
   ["identity", "83c37a941876", "db6596338f2c"],
   ["adaptation", "9b6826d23050", "732861494fad"],
   ["adaptation", "c9163775398c", "74ce36b1fcae"],
-  ["adaptation", "b5268366116a", "3b5bbe08a71e"],
+  ["adaptation", "b5268366116a", "50435b2ac25a"],
   ["priority", "4ff1afab63d1", "4e39fa271f96"],
   ["coordination", "b2d3686b42f7", "962c13cb054b"],
   ["W-1", "1e7c7ab451a5", "133ebdf5ea9c"],
@@ -36,7 +36,7 @@
   ["W-7", "4c7023ff91b9", "764608ddb982"],
   ["coordination", "b2d3686b42f7", "10872138805b"],
   ["W-8", "8e274e22945c", "b58ea00a867d"],
-  ["audit", "5dbbbfaf93a9", "f6065beff7f3"],
+  ["audit", "3963106fc7b9", "7741ee29fa19"],
   ["identity", "c4465400e251", "4b9bc4f66ca8"]
  ]
 }

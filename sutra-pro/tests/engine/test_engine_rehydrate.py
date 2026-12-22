@@ -157,7 +157,7 @@ def test_a_classic_follow_up_reaches_done_with_one_more_workflow(j2, finished, n
     follow = new_run()
     info = follow.rehydrate(finished.dir)
     assert info == {"source": os.path.basename(finished.dir), "files": info["files"], "messages": len(finished.chat),
-                    "workflows": len(finished.workflows), "sites": saved_versions(finished.dir), "realization": False}      # D794: what site/ saved
+                    "workflows": len(finished.workflows), "sites": len(finished.sites), "realization": False}      # D776: a folder run keeps the version it had
     assert follow.done and follow.status == "waiting" and follow.outcome == finished.outcome
     say(follow, CHANGE)
     assert follow.outcome.startswith("Done"), follow.outcome

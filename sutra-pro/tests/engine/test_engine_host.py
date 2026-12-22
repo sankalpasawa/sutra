@@ -712,7 +712,8 @@ def test_a_follow_up_on_a_stopped_run_continues_it_and_steps_back_past_runs_with
     assert events(new)[0]["seed"] == "rehydrated"
     assert chat(new)[len(chat(old))]["text"].startswith(f"Continuing from run {old.name}: the team keeps its charter")
     assert [t["data"] for t in trace(new, "seed.walked")] == [{"seed_from": seed, "continues": old.name}]
-    assert (new / "site" / "v1.html").is_file() and not (old / "upstream").exists()
+    made = json.loads((new / "deliverables.json").read_text(encoding="utf-8"))["deliverables"]      # D795: the one path builds a folder, never site/v1.html
+    assert made and all((new / d).is_dir() and any((new / d).iterdir()) for d in made) and not (old / "upstream").exists()
 
 
 def test_a_refused_seed_starts_fresh_with_the_old_files_as_upstream(j2, make_run_dir, data_dir):
