@@ -9536,6 +9536,35 @@ class J2Run:
                                ensure_ascii=False) + "\n")
         self.post("system", f"{w['id']}'s real run was not run: you did not approve sending.")
 
+    def _held_send_next(self, r):
+        """P284 (D801): a real run that sends ran and passed, and the real runs after it only dry-ran (the team held its sends while
+        it fixed the program; pulse-slack-30: W-21 sent the digest, then W-23 to W-25 ran `pulse.py --dry-run`, and the run ended
+        with nothing offered). On the build the run ends with, that real run is offered again, once, the way any send is: its dry
+        run on the real data (_real_data_held), then the send question with its preview (_send_held); a yes runs it, a no leaves
+        it. Code reads only receipts.jsonl and the command's own dry-run flag. False when there is no such send."""
+        out, build = self._out_dir(), self._build()
+        num = lambda x: as_int(str(x.get("id") or "").partition("-")[2], 0)
+        sent = [w for w in self.workflows if w.get("real_run") and (row := self._real_run_row(w["id"])) and row.get("ran")
+                and row.get("exit") == 0 and (w["real_run"].get("sends") is True or (not dry_flag(w["real_run"]["command"])
+                                                                                   and send_marks(w["real_run"], [out])))]
+        if not sent or llm.real_run_refusal():
+            return False
+        w = max(sent, key=num)
+        held = [x for x in self.workflows if x.get("real_run") and num(x) > num(w) and dry_flag(x["real_run"]["command"])
+                and self._ran_real_run(x["id"])]
+        yes = [x for x in self._receipt_rows("send_approval") if x.get("workflow") == w["id"] and x.get("build") == build
+               and x.get("answer") == "yes"]
+        tried = self.__dict__.setdefault("held_send_tried", set())
+        if not held or (w["id"], build) in tried or (yes and str(self._real_run_row(w["id"]).get("t") or "") >= str(yes[-1].get("t") or "")):
+            return False      # nothing held its send, it was tried on this build, or it ran again after the yes on this build
+        if self._real_data_held(w, r) or self._send_held(w, r):
+            return True
+        tried.add((w["id"], build))
+        self.post("system", f"{w['id']}'s real run sends again on this build: its sends were held while the program was fixed.")
+        self._real_run_once(w)
+        self._goal_done(r)
+        return True
+
     def _goal_done(self, r):
         """The site or a document is workable (r: Identity's reply): its milestone email, then the next stage or the end.
         When the email is the first live send, the run pauses to ask the Requester and the answer comes back here."""
@@ -9548,6 +9577,8 @@ class J2Run:
         if not self._parked_lines() and self._milestone(r):      # P52 (D468)      # a goal reached: its email (when milestone emails are on); never stops the run
             return
         if self._real_run_next(r):             # step 7: a planned real run runs now, unasked (P46, D452)
+            return
+        if self._held_send_next(r):      # P284 (D801): a send the team held while it fixed the program is offered on the final build
             return
         if self._after_real_run_build():      # P153 (D630): what waited for the real runs' output is built now
             return
