@@ -1,14 +1,14 @@
 {
  "schema": "traceability/1",
  "counts": {
-  "decisions": 743,
+  "decisions": 746,
   "packages": 78,
   "endpoints": 42,
   "chips": 13,
   "steps": 7,
   "owner_rules": 7
  },
- "max_decision": 796,
+ "max_decision": 799,
  "owner_rules": [
   {
    "rule": "This is a new app, no relation to the old sutra-ui. Its design is the J2 prototype's design.",
@@ -932,7 +932,10 @@
     "D793",
     "D794",
     "D795",
-    "D796"
+    "D796",
+    "D797",
+    "D798",
+    "D799"
    ],
    "modules": [
     "docs/DECISIONS.md",
@@ -10490,6 +10493,39 @@
     "E1",
     "GAP-E1B",
     "L1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D797",
+   "title": "After a revision the judge scores only what the revision touched (P278)",
+   "packages": [
+    "E1",
+    "L9"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D798",
+   "title": "The realization plan names files from inside the output folder (P278)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D799",
+   "title": "A template's failure is the template's, repaired once, never the workflow's score (P278)",
+   "packages": [
+    "E1",
+    "L9"
    ],
    "status": "implemented",
    "superseded_by": [],

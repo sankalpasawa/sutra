@@ -673,6 +673,23 @@
           "title": "Round",
           "type": "integer"
         },
+        "scored": {
+          "anyOf": [
+            {
+              "items": {
+                "maxLength": 100000,
+                "type": "string"
+              },
+              "maxItems": 100,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scored"
+        },
         "scores": {
           "anyOf": [
             {
@@ -780,6 +797,27 @@
           ],
           "default": null,
           "title": "Second Look"
+        },
+        "template_no": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "maxLength": 100000,
+                "type": "string"
+              },
+              "maxProperties": 10,
+              "propertyNames": {
+                "maxLength": 200,
+                "minLength": 1
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Template No"
         },
         "weakest": {
           "anyOf": [

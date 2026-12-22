@@ -1046,6 +1046,7 @@ class PlanScore(Value):
     failed: seq(Text, 50)
     compare: Optional[Id] = None
     second_look: Optional[seq(Score, 2)] = None      # near the gate: [first score, second score] (j2_realization, D430)
+    template_no: Optional[table(Text, 10)] = None      # D799: the template questions answered no, with the judge's note: never part of the score
 
 
 class PlanRound(Value):
@@ -1055,6 +1056,7 @@ class PlanRound(Value):
     changes: seq(PlanChange, 100)
     scores: Optional[table(PlanScore, 200)] = None
     judge_faults: Optional[seq(Free, 100)] = None
+    scored: Optional[seq(Text, 100)] = None      # D797: the workflows the judge scored in this round; the others kept their score
 
 
 class StageConfidence(Value):

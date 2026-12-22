@@ -9368,6 +9368,8 @@ class J2Run:
                 "needs; " + WARN_NOTE + "):\n" + "\n".join(cond_line(c) for c in conditions_for(self.out["conditions"], self.goal,
                                                                                     self.out.get("practice", "")))
                 + "\nA goal that names a time, price, number or email needs a facts-present check or a named test."
+                + (f"\nPATHS: every path is written from inside the output folder, never with the folder's own name in front: \"run.py\", "      # D798
+                   f"never \"{os.path.basename(self._out_rel())}/run.py\"." if self.folder else "")
                 + self._docs_note()      # P56 (D472): "" when the brief names no document
                 + ("\n" + (j2_types.builder_tools().get("atom_rules") or "") if llm.tools_on() and self.out.get("tools")
                    else ""))
@@ -9432,6 +9434,7 @@ class J2Run:
             try:
                 r = j2_realization.plan_goal({**self.goal, "requester_brief": self.request}, web=llm.tools_on(), log=self._plan_progress, extra=self._real_note(),      # P183 (D667)
                                              documents=self.run_documents or None, keep=self._keep_reply,      # P56 (D472); D796
+                                             folder=os.path.basename(self._out_rel()) if self.folder else None,      # D798
                                              mocks=j2_realization.file_mocks({**self.goal, "requester_brief": self.request}, self.run_documents or None))      # D795: offline only
             except j2_realization.NoPlan as e:      # D796: never build on an empty plan
                 self.calls += e.calls

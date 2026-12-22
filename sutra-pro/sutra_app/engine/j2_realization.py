@@ -473,8 +473,9 @@ DELIVERABLE_QUESTIONS = (  # asked only when the plan chooses the deliverables (
 # P152 (D628): asked only while J2_WORKFLOW_TEMPLATES is on, of each workflow whose row holds a template. The judge can cost
 # a template, never a workflow: one still failing either after the last round is dropped (drop_templates).
 TEMPLATE_QUESTIONS = (
-    ("TP1", "template", 0.25, "A file that meets this workflow's template also meets its done_test: nothing the done_test "
-                              "needs is left to the template's unchecked list without a reason."),
+    ("TP1", "template", 0.25, "Every part of its done_test that the text of a file can show has a rule in its template. What only "      # D799
+                              "running the file can show (what a function returns, what a click does, a real run) is proved by the "
+                              "workflow's own checks and tests, never by the template: it is no reason to answer no."),
     ("TP2", "template", 0.15, "No rule of its template asks for more than the workflow asks: no exact heading, value, count "
                               "or maximum that its goal, done_test, approach, research or delivered items do not state."),
 )
@@ -607,10 +608,13 @@ def settle(a, spec):
     "no" when a critical question failed or its failures weigh 0.15 or more; any such check keeps the score below
     the gate. weakest is the check that lost the most."""
     ans = (a or {}).get("a") if isinstance((a or {}).get("a"), dict) else {}
-    keys = CHECKS + tuple(dict.fromkeys(c for c, _, _ in spec.values() if c not in CHECKS))
-    lost, critical, failed = {k: 0.0 for k in keys}, set(), []
+    keys = CHECKS + tuple(dict.fromkeys(c for c, _, _ in spec.values() if c not in CHECKS and c != "template"))
+    lost, critical, failed, tno = {k: 0.0 for k in keys}, set(), [], {}
     for i, (check, weight, text) in spec.items():
         if _answer(ans, i) in ("yes", "n/a"):
+            continue
+        if check == "template":      # D799: a "no" about the template is the template's (repair_templates), never the workflow's score
+            tno[i] = _note(ans, i) or f"{i}: {text}"
             continue
         lost[check] += weight
         if weight >= CRITICAL:
@@ -625,7 +629,7 @@ def settle(a, spec):
     return {"score": score, "weakest": weakest, "capped": capped, "checks": checks,
             "missing": [note for _, _, note in sorted(failed, key=lambda x: -x[0])],
             "failed": [i for _, i, _ in sorted(failed, key=lambda x: -x[0])],
-            "compare": (a or {}).get("compare")}
+            "compare": (a or {}).get("compare"), **({"template_no": tno} if tno else {})}
 
 
 def rollup(p, scores):
@@ -698,38 +702,63 @@ def template_faults(p, goal):
     return out
 
 
-def drop_templates(plan, scores, spec, goal=None):
-    """P152 (D628), after the last round: each workflow whose template still fails the lint, TP1 or TP2 loses it (template
-    null). One that failed TP1 or TP2 is scored again from the same answers without them, so the judge can cost a template,
-    never a workflow. A row still without one (no key, a value that is not an object, or null on a workflow that writes a
-    file) gets template null and the reason "template missing". plan and scores are changed in place. Rows {"workflow",
-    "reasons"}."""
-    tp = {i for i, _, _, _ in TEMPLATE_QUESTIONS}
-    out = []
+def template_reasons(plan, scores, goal=None):
+    """D799: {workflow name: why its template cannot stay}: none where one is needed, the lint's faults, and the judge's "no" to TP1 or TP2."""
+    out = {}
     for w in lst(plan.get("workflows")):
         if not isinstance(w, dict):
             continue
         n = w.get("name")
         if not isinstance(w.get("template"), dict):      # no key, not an object, or null on a workflow that writes a file
             if "template" not in w or w["template"] is not None or wf_template.required_files(w):
-                w["template"] = None
-                out.append({"workflow": n, "reasons": ["template missing"]})
+                out[n] = ["template missing"]
             continue
-        old = scores.get(n) or {}
-        failed = lst(old.get("failed"))
-        notes = dict(zip(failed, lst(old.get("missing"))))
-        lost = [i for i in failed if i in tp]
-        reasons = template_faults({"workflows": [w]}, goal) + [
-            notes[i] if str(notes.get(i, "")).startswith(i + ":") else f"{i}: {notes.get(i, '')}" for i in lost]
-        if not reasons:
-            continue
-        w["template"] = None
-        out.append({"workflow": n, "reasons": reasons})
-        if lost and n in spec:
-            q = {i: v for i, v in spec[n].items() if i not in tp}
-            scores[n] = settle({"a": {i: {"answer": "no", "note": notes.get(i, "")} if i in failed else {"answer": "yes"}
-                                      for i in q}, "compare": old.get("compare")}, q)
+        tno = (scores.get(n) or {}).get("template_no") or {}
+        why = template_faults({"workflows": [w]}, goal) + [m if str(m).startswith(i + ":") else f"{i}: {m}" for i, m in tno.items()]
+        if why:
+            out[n] = why
     return out
+
+
+def repair_templates(s, plan, scores, goal, mocks, rnd):
+    """D799, after the last round: the templates that cannot stay are sent back once, on their own, with why; each new one that passes
+    the lint is judged by TP1 and TP2 alone. The workflows and their scores are left as they are. plan and scores are changed in place."""
+    why = template_reasons(plan, scores, goal)
+    if not why:
+        return
+    rows = {w.get("name"): w for w in lst(plan.get("workflows")) if isinstance(w, dict) and w.get("name") in why}
+    s.log(f"  templates sent back once: {', '.join(map(str, rows))}")
+    task = (f"{charter_block(goal)}\n\nTHESE WORKFLOWS ARE PLANNED AND STAY AS THEY ARE. Only the template of each is at fault:\n"
+            f"{json.dumps(list(rows.values()), ensure_ascii=False)}\n\nWHAT IS WRONG WITH EACH TEMPLATE:\n"
+            + "\n".join(f"- {n}: " + "; ".join(why[n]) for n in rows)
+            + "\n\nWrite each of these templates again so that nothing named is wrong with it (the Templates section). Reply with one JSON "
+            'object: {"templates": [{"workflow": str (its name), "template": the whole template}]}')
+    got = s.ask_plan(planner_system(), task, mocks.get("templates") or (lambda: "{}")) or {}
+    new = {t["workflow"]: t["template"] for t in lst(got.get("templates"))
+           if isinstance(t, dict) and isinstance(t.get("workflow"), str) and t["workflow"] in rows and isinstance(t.get("template"), dict)}
+    new = {n: t for n, t in new.items() if not template_faults({"workflows": [{**rows[n], "template": t}]}, goal)}
+    if not new:
+        return
+    for n, t in new.items():
+        rows[n]["template"] = t
+    spec = {n: {i: (c, wt, q) for i, c, wt, q in TEMPLATE_QUESTIONS} for n in new}
+    again, _ = s._answers(goal, plan, spec, {}, lambda sp: mocks["judge"](rnd, plan, sp))
+    for n in new:
+        tno = (again.get(n) or {}).get("template_no")
+        if n in scores:
+            scores[n] = {**{k: v for k, v in scores[n].items() if k != "template_no"}, **({"template_no": tno} if tno else {})}
+
+
+def drop_templates(plan, scores, goal=None):
+    """P152 (D628), D799: each workflow whose template still cannot stay after its repair loses it (template null), never the workflow
+    or any of its score. plan and scores are changed in place. Rows {"workflow", "reasons"}."""
+    why = template_reasons(plan, scores, goal)
+    for w in lst(plan.get("workflows")):
+        if isinstance(w, dict) and w.get("name") in why:
+            w["template"] = None
+            if w["name"] in scores:
+                scores[w["name"]] = {k: v for k, v in scores[w["name"]].items() if k != "template_no"}
+    return [{"workflow": n, "reasons": r} for n, r in why.items()]
 
 
 # ---- the calls
@@ -1014,6 +1043,32 @@ def judge_task(goal, plan, spec, revised, change=None):
 PLAN_TRIES = 3      # D796: how often a plan that is not readable JSON is asked for
 
 
+def from_inside(x, folder):
+    """D798: the plan x with every path written from inside the output folder: `folder/` in front of a path is taken off, in the
+    files a workflow writes, its template and its texts alike, so they name one file. Builders work inside the folder: run
+    j2-20261222-093706-773f's plan named pulse_app/docs/safety.md, code looked for it below the folder and the builder made a second
+    copy in pulse_app/pulse_app."""
+    if not folder:
+        return x
+    if isinstance(x, dict):
+        return {k: from_inside(v, folder) for k, v in x.items()}
+    if isinstance(x, list):
+        return [from_inside(v, folder) for v in x]
+    return re.sub(r"(?<![\w./\\-])(?:\./)?" + re.escape(folder) + r"[/\\](?=[\w.*])", "", x) if isinstance(x, str) else x
+
+
+def to_score(old, new, scores):
+    """D797: the workflows of a revised plan the judge scores: each one that is new, was changed, reads from one of those, or has no
+    score yet. The others keep the score they have: judged again with the same words, 12 workflows of run j2-20261222-093706-773f
+    that had passed and were not touched fell below the gate in one round, and one of them held 16 more back."""
+    was = {w.get("name"): w for w in lst(old.get("workflows")) if isinstance(w, dict)}
+    rows = [w for w in lst(new.get("workflows")) if isinstance(w, dict)]
+    touched = {w.get("name") for w in rows
+               if json.dumps(was.get(w.get("name")), sort_keys=True) != json.dumps(w, sort_keys=True)}
+    return [w.get("name") for w in rows if w.get("name") in touched or w.get("name") not in scores
+            or touched & {d for d in lst(w.get("inputs_from")) if isinstance(d, str)}]
+
+
 class NoPlan(Exception):
     """D796: the planner gave no plan to build from, so the run stops instead of going on with an empty one. calls: the calls made."""
 
@@ -1037,8 +1092,8 @@ class Session:
     """One planning run: counts calls and time, and keeps every call for the trace. keep (D796): called with (who, raw, why) for
     every reply that is not readable JSON, so it can be looked at afterwards."""
 
-    def __init__(self, log=print, keep=None):
-        self.calls, self.seconds, self.log, self.trail, self.keep = 0, 0.0, log, [], keep
+    def __init__(self, log=print, keep=None, folder=None):      # folder: D798, the output folder's name
+        self.calls, self.seconds, self.log, self.trail, self.keep, self.folder = 0, 0.0, log, [], keep, folder
 
     def ask_plan(self, system, user, mock):
         """D796: Adaptation's plan as a dict, or None when none of PLAN_TRIES replies could be read. An unreadable reply is sent
@@ -1047,7 +1102,7 @@ class Session:
         for _ in range(PLAN_TRIES):
             reply = self.ask("adaptation", system, user + again, mock)
             if isinstance(reply, dict):
-                return reply
+                return from_inside(reply, self.folder)      # D798
             raw = self.trail[-1]["raw"]
             again = (f"\n\nYOUR LAST REPLY COULD NOT BE READ AS JSON: {unreadable(raw) or 'it was not one JSON object'}\n"
                      "Send the same plan again as one valid JSON object and nothing else. Inside a string write a quote as \\\", a "
@@ -1146,7 +1201,7 @@ class Session:
 
 
 def plan_goal(goal, web=True, out_dir=None, log=print, mocks=None, extra="", types=None, trail=False,      # P46 (D452): trail
-              documents=None, picked=False, keep=None):      # keep: D796; P56 (D472): the documents the brief asks for, each written by one workflow; picked: P147 (D616), the Requester chose the type on the start page
+              documents=None, picked=False, keep=None, folder=None):      # keep: D796; folder: D798, the output folder's name; P56 (D472): the documents the brief asks for, each written by one workflow; picked: P147 (D616), the Requester chose the type on the start page
     """The planning half of realization for one charter. mocks: {"checklist", "plan", "revise", "judge"} callables for
     offline runs (plan and revise take the round; judge takes the round, the plan and the question spec), used only
     when llm.MOCK. extra: rules of the system the plan runs in (J2 passes its own), added to Adaptation's task.
@@ -1154,7 +1209,7 @@ def plan_goal(goal, web=True, out_dir=None, log=print, mocks=None, extra="", typ
     goal is then the brief ({"statement", "brief": True}), with no done-when items and so no item questions.
     keep: see Session. Raises NoPlan when the first plan names no workflow (D796)."""
     mocks = mocks or default_mocks(goal, documents)      # documents: P56 (D472)
-    s = Session(log, keep)
+    s = Session(log, keep, folder)
     checklist = [] if goal.get("brief") else s.checklist(goal, lambda: mocks["checklist"]())
     writes = bool(documents)
     plan, faults = s.plan(goal, plan_task(goal, web, extra, types, writes), lambda: mocks["plan"](0), types, documents, picked,
@@ -1183,24 +1238,27 @@ def plan_goal(goal, web=True, out_dir=None, log=print, mocks=None, extra="", typ
             log("  the revision came back empty; keeping the last plan")
             break
         previous = {"plan": plan, "scores": scores}
+        again = to_score(plan, new, scores)      # D797: the workflows the revision left alone keep their score
         plan = new
-        scores, jf = s.judge(goal, plan, checklist, lambda spec: mocks["judge"](rnd, plan, spec), previous, types=types,
-                             templates=True)      # P152 (D628)
+        names = [w.get("name") for w in lst(plan.get("workflows")) if isinstance(w, dict)]
+        judged, jf = s.judge(goal, plan, checklist, lambda spec: mocks["judge"](rnd, plan, spec), previous, names=again, types=types,
+                             templates=True) if again else ({}, [])      # P152 (D628)
+        scores = {n: judged.get(n, scores.get(n)) for n in names if n in judged or n in scores}
         if wired := wire_inputs(plan, scores):      # P171 (D651)
             log(f"  inputs wired by code: {', '.join(wired)}")
             scores = {**scores, **s.judge(goal, plan, checklist, lambda spec: mocks["judge"](rnd, plan, spec), names=wired, types=types, templates=True)[0]}
         for n, sc in scores.items():
             history.setdefault(n, []).append(sc["score"])
         rounds.append({"round": rnd, "plan": plan, "plan_faults": faults, "changes": lst(new.get("changes")),
-                       "scores": scores, "judge_faults": jf})
+                       "scores": scores, "judge_faults": jf, "scored": again})
 
     dropped = None
-    if wf_template.on():      # P152 (D628): a template still failing its lint, TP1 or TP2 is dropped, never the workflow
-        spec = judge_spec(plan, checklist, types=types, skip=set(real_run_items(goal)), templates=True)
+    if wf_template.on():      # P152 (D628): a template still failing its lint, TP1 or TP2 is repaired once (D799), then dropped, never the workflow
         plan = {**plan, "workflows": [dict(w) if isinstance(w, dict) else w for w in plan["workflows"]]} \
             if isinstance(plan.get("workflows"), list) else plan      # a copy: the rounds keep what the judge saw
         scores = dict(scores)
-        dropped = drop_templates(plan, scores, spec, goal)
+        repair_templates(s, plan, scores, goal, mocks, rounds[-1]["round"])
+        dropped = drop_templates(plan, scores, goal)
     waiting = blocked(plan)
     not_ready = [{"workflow": n, "score": sc["score"], "weakest": sc["weakest"],
                   "stop_reason": (sc["missing"] or [f"weakest check: {sc['weakest']}"])[0], "route": route(sc)}

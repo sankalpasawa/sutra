@@ -6028,3 +6028,32 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Not checked: whether the first run's two replies had the same slip is not known, because they were not kept. It was not an output limit for the second one (43,993 tokens in one request, and plans of that size were read before). No live model has been seen correcting an unreadable reply. A quote left unescaped inside a string is not repaired by code; it is sent back.
 - Tests: tests/engine/test_unreadable_plan_d796.py; tests/library/test_lib_replies.py (J2's value wherever J2's parser reads the text).
 - Diagram label: An unreadable plan is asked for again, never built on (D796)
+
+## D797 — After a revision the judge scores only what the revision touched (P278)
+
+- Date: 2026-12-22
+- Source: the owner's Pulse run j2-20261222-093706-773f on the beta, and the owner's yes to the change in chat on 22 December.
+- What: `to_score` names the workflows of a revised plan that are new, were changed, read directly from one of those, or have no score yet. Only those are judged; the others keep the score, and so the template, they had. A revision that changes nothing calls no judge. Each round records `scored`.
+- Why: every round judged the whole plan again. In that run 1, 8 and 12 workflows that had passed and were not touched fell below the gate in rounds 1, 2 and 3; one of them (0.89, then 0.79 once its template was dropped) was one of the three that held 16 others back.
+- Not checked: no live run yet. A workflow two steps after a changed one is not judged again.
+- Tests: tests/engine/test_score_only_touched_d797.py.
+- Diagram label: After a revision the judge scores only what changed (D797)
+
+## D798 — The realization plan names files from inside the output folder (P278)
+
+- Date: 2026-12-22
+- Source: the same run. Its plan named `pulse_app/docs/safety.md` for a file inside the folder `pulse_app`; six of the first eleven parts failed their first attempt with "not found in the build" and made a second copy in `pulse_app/pulse_app`.
+- What: the planner is told the rule Adaptation's proposal already has (paths from inside the folder, never with its name in front), and `from_inside` takes the folder's name off every path of the plan it sends, in `writes`, templates and texts alike.
+- Not checked: no live run yet. A package with the same name as its output folder cannot be planned (the rule already forbade it).
+- Tests: tests/engine/test_paths_from_inside_d798.py.
+- Diagram label: The plan names files from inside the output folder (D798)
+
+## D799 — A template's failure is the template's, repaired once, never the workflow's score (P278)
+
+- Date: 2026-12-22
+- Source: the owner's Pulse run j2-20261222-093706-773f on the beta, and the owner's yes to the change in chat on 22 December.
+- What: (1) the planner and the judge now follow one rule: a template covers what a file's text can show; behaviour is proved by the workflow's checks and tests, is listed in `unchecked` as such, and is no reason for the judge to answer no to TP1. Before, code asked that each field be named once and the judge asked that every piece of the done_test be covered. (2) A "no" to TP1 or TP2 no longer lowers the workflow's score; it is kept as `template_no`. No revision round is paid for a template alone. (3) After the last round the templates that cannot stay are sent back once, on their own (`repair_templates`), linted, and judged by TP1 and TP2 alone; one that still fails is dropped.
+- Why: the planner wrote 37 templates for 37 workflows and 13 were dropped, 12 of them for code files and 12 on workflows the last round had not touched.
+- Not checked: no live run yet, so how many templates a real judge now keeps is not known.
+- Tests: tests/engine/test_wf_template_realization.py.
+- Diagram label: A failed template is repaired once and never costs its workflow (D799)

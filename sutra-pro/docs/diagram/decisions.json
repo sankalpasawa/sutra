@@ -3715,5 +3715,20 @@
   "id": "D796",
   "label": "An unreadable plan is asked for again, never built on (D796)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D797",
+  "label": "After a revision the judge scores only what changed (D797)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D798",
+  "label": "The plan names files from inside the output folder (D798)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D799",
+  "label": "A failed template is repaired once and never costs its workflow (D799)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

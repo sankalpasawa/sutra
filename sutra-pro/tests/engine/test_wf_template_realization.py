@@ -145,14 +145,14 @@ def test_m6_a_row_still_without_a_template_after_the_last_round_is_named(on, goa
     p = plan_with(T1, goal)
     p["workflows"][1].pop("template")                       # no key
     p["workflows"][2]["template"] = "a template"            # not an object
-    rows = j2_realization.drop_templates(p, {}, {}, goal)
+    rows = j2_realization.drop_templates(p, {}, goal)
     assert rows == [{"workflow": p["workflows"][1]["name"], "reasons": ["template missing"]},
                     {"workflow": p["workflows"][2]["name"], "reasons": ["template missing"]}]
     assert p["workflows"][1]["template"] is None and p["workflows"][2]["template"] is None
     writer = plan_with(None, goal)                          # null on a workflow that writes research.md
-    assert j2_realization.drop_templates(writer, {}, {}, goal) == [{"workflow": writer["workflows"][0]["name"],
+    assert j2_realization.drop_templates(writer, {}, goal) == [{"workflow": writer["workflows"][0]["name"],
                                                                      "reasons": ["template missing"]}]
-    assert j2_realization.drop_templates(plan_with(T1, goal), {}, {}, goal) == []      # T1 kept; the others null and write nothing
+    assert j2_realization.drop_templates(plan_with(T1, goal), {}, goal) == []      # T1 kept; the others null and write nothing
 
 
 def realization_result(p):
@@ -185,18 +185,38 @@ def test_on_the_judge_asks_tp1_and_tp2_only_where_a_template_is(on, goal):
     assert all("TP1" not in spec[n] and "TP2" not in spec[n] for n in rest)
 
 
-def test_a_workflow_low_only_on_its_template_loses_it_and_is_not_held(on, goal):
-    # mocks: the judge answers "no" to TP1 for the first workflow in every round and "yes" to everything else
-    r = j2_realization.plan_goal(goal, web=False, log=lambda m: None, mocks=mocks_failing_tp1(goal, T1))
+def test_a_workflow_whose_template_fails_keeps_its_score_and_no_round_is_paid_for_it(on, goal):
+    # mocks: the judge answers "no" to TP1 for the first workflow and "yes" to everything else; the repair brings nothing
+    r = j2_realization.plan_goal(goal, web=False, log=lambda m: None, mocks=mocks_failing_tp1(goal, T1), trail=True)
     first = r["plan"]["workflows"][0]["name"]
-    assert len(r["rounds"]) == j2_realization.MAX_ROUNDS + 1      # revised every round, low every round
+    assert len(r["rounds"]) == 1 and _planner_calls(r) == 2      # D799: no revision for a template; the plan and one repair
     assert r["plan"]["workflows"][0]["template"] is None
     assert r["templates_dropped"] == [{"workflow": first, "reasons": [ANY_STR_CONTAINING("TP1")]}]
     assert first not in [x["workflow"] for x in r["not_ready"]] and r["scores"][first]["score"] >= j2_realization.THRESHOLD
     assert first not in r["held"] and r["plan_confidence"] >= j2_realization.THRESHOLD
-    assert "TP1" not in r["scores"][first]["failed"] and "template" not in r["scores"][first]["checks"]
+    assert "template_no" not in r["scores"][first] and "template" not in r["scores"][first]["checks"]
     assert r["rounds"][-1]["plan"]["workflows"][0]["template"] == T1      # the judged round keeps what the judge saw
-    assert r["rounds"][-1]["scores"][first]["failed"] == ["TP1"]
+    seen = r["rounds"][-1]["scores"][first]
+    assert list(seen["template_no"]) == ["TP1"] and seen["failed"] == [] and seen["score"] == r["scores"][first]["score"]
+
+
+def test_a_failed_template_is_repaired_once_and_kept_when_the_judge_says_yes(on, goal):
+    """D799: the repair asks for the template alone and the judge is asked TP1 and TP2 alone."""
+    m, asked = mocks_failing_tp1(goal, T1), []
+    first = plan_with(T1, goal)["workflows"][0]["name"]
+    better = {**copy.deepcopy(T1), "unchecked": [*T1.get("unchecked", []), {"from": "done_test", "why": "proved by the tests"}]}
+    say_no = m["judge"]
+
+    def judge(rnd, p, spec):
+        asked.append(spec)
+        fixed = p["workflows"][0]["template"] == better
+        return j2_realization.mock_judge(spec) if fixed else say_no(rnd, p, spec)
+    r = j2_realization.plan_goal(goal, web=False, log=lambda m: None, mocks={
+        **m, "judge": judge, "templates": lambda: json.dumps({"templates": [{"workflow": first, "template": better},
+                                                                           {"workflow": "no such workflow", "template": better}]})})
+    assert r["plan"]["workflows"][0]["template"] == better and r["templates_dropped"] == []
+    assert {n: set(q) for n, q in asked[-1].items()} == {first: {"TP1", "TP2"}}
+    assert r["scores"][first] == {k: v for k, v in r["rounds"][-1]["scores"][first].items() if k != "template_no"}
 
 
 def test_a_template_still_failing_the_lint_after_the_last_round_is_dropped(on, goal):
@@ -211,7 +231,7 @@ def test_drop_templates_keeps_a_clean_template(on, goal):
     p = plan_with(T1, goal)
     spec = j2_realization.judge_spec(p, [], templates=True)
     scores = {n: j2_realization.settle(json.loads(j2_realization.mock_judge({n: q}))["answers"][0], q) for n, q in spec.items()}
-    assert j2_realization.drop_templates(p, scores, spec, goal) == []
+    assert j2_realization.drop_templates(p, scores, goal) == []
     assert p["workflows"][0]["template"] == T1
 
 
