@@ -1199,19 +1199,15 @@ REAL_RUN_ENV_RULE = ('\nREAL RUN ENVIRONMENT: the script gets only PATH, HOME, U
                      '"secret_files": {"NAME": "/absolute/path"} (a file holding a secret that the Requester named in the brief '
                      'or an answer; the script gets NAME=<path> and reads the file itself; never a sign-in folder of Claude, '
                      'Codex or gh, nor the app\'s data). If the brief needs a secret and names no file, ask the Requester for '
-<<<<<<< HEAD
                      'one. Leave both out when the script needs nothing. When the program itself runs the signed-in Claude Code '
                      'command line (`claude -p`), the real_run also carries "sign_ins": ["claude"]: code then lets it use the '
-                     'Requester\'s own Claude sign-in, read only, and reach api.anthropic.com; never a key file for it.')      # D452: no placeholder sentence; P276 (D793)
-=======
-                     'one. Leave both out when the script needs nothing.'
+                     'Requester\'s own Claude sign-in, read only, and reach api.anthropic.com; never a key file for it.'
                      ' A secret file the real_run also names in "secret_kinds": {"NAME": {"kind": "token" or '
                      '"google_service_account", "hosts": ["the real run hosts it is sent to"]}} never enters the sandbox where '
                      'the sandbox can keep it out: the script reads a stand-in at NAME instead (a token file holding a stand-in value, '
                      'or the service-account key file with a private key of its own), and the real run\'s proxy puts the real '
                      'secret in only on requests to those hosts (a token only in a request header, such as "Authorization: Bearer '
-                     '<token>"; a service account\'s signed token wherever it is sent). Give a secret its kind when it is one of these.')      # D452: no placeholder sentence; P282 (D799)
->>>>>>> origin/feat/proxy-keys
+                     '<token>"; a service account\'s signed token wherever it is sent). Give a secret its kind when it is one of these.')      # D452: no placeholder sentence; P276 (D793); P282 (D799)
 
 
 def real_run_env_fields(rr):
@@ -1219,11 +1215,8 @@ def real_run_env_fields(rr):
     resolved, so the env and srt's allowRead name the real file), each only when stated."""
     out = {"settings": dict(rr.get("settings") or {}),
            "secret_files": {n: os.path.realpath(os.path.expanduser(p)) for n, p in (rr.get("secret_files") or {}).items()},
-<<<<<<< HEAD
-           "sign_ins": sorted(set(rr.get("sign_ins") or [])) if isinstance(rr.get("sign_ins"), list) else []}      # P276 (D793)
-=======
+           "sign_ins": sorted(set(rr.get("sign_ins") or [])) if isinstance(rr.get("sign_ins"), list) else [],      # P276 (D793)
            "secret_kinds": secret_kinds(rr)}      # P282 (D799)
->>>>>>> origin/feat/proxy-keys
     return {k: v for k, v in out.items() if v}
 
 
@@ -1419,26 +1412,18 @@ def real_run(out_dir, rr, timeout, capture=None, guard=None, progress=None):    
     # (not yet on Windows: srt-win's httpProxyPort is unchecked)
     # P282 (D799): and a run with secret_kinds, whose secrets the proxy puts in on the way out: the sandbox gets stand-ins in its temp folder
     kinds = secret_kinds(rr) if tmp else {}
-    px = egress.start(real_hosts(rr), guard["writes"] if guard else None, guard["log"] if guard else None, os.path.dirname(out_dir), cmd,
+    px = egress.start(list(dict.fromkeys(real_hosts(rr) + si["hosts"])), guard["writes"] if guard else None, guard["log"] if guard else None, os.path.dirname(out_dir), cmd,
                       [{"name": n, "kind": k["kind"], "file": os.path.realpath(os.path.expanduser(rr["secret_files"][n])),
                         "stand_in": os.path.join(tmp, f".secret-{n}"), "hosts": k["hosts"]} for n, k in kinds.items()]) \
         if (guard or kinds) and cmd and os.name != "nt" else None
     kept = set(kinds) if px and px.port else set()      # P282 (D799): the secrets that stay outside the sandbox
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
-<<<<<<< HEAD
-            json.dump({"network": {"allowedDomains": list(dict.fromkeys(real_hosts(rr) + si["hosts"])), "deniedDomains": []},      # P46 (D452): the plan's hosts; P276 (D793)
-=======
-            json.dump({"network": {"allowedDomains": real_hosts(rr), "deniedDomains": [],      # P46 (D452): the plan's hosts
+            json.dump({"network": {"allowedDomains": list(dict.fromkeys(real_hosts(rr) + si["hosts"])), "deniedDomains": [],      # P46 (D452): the plan's hosts; P276 (D793)
                                    **({"httpProxyPort": px.port} if px and px.port else {})},      # P281 (D798)
->>>>>>> origin/feat/egress-proxy
                        "filesystem": {"denyRead": ["~"], "allowRead": [out_dir, folder] + reads
-<<<<<<< HEAD
-                                      + list((rr.get("secret_files") or {}).values())      # P41 (D446): the secret files' paths
-                                      + si["reads"]      # P276 (D793): the sign-in's program and its credential, read only
-=======
                                       + [f for n, f in (rr.get("secret_files") or {}).items() if n not in kept]      # P41 (D446): the secret files' paths; P282 (D799): but the kept ones
->>>>>>> origin/feat/proxy-keys
+                                      + si["reads"]      # P276 (D793): the sign-in's program and its credential, read only
                                       + ([guard["dir"], guard["writes"]] if guard else [])      # P80 (D502): the guard and its list
                                       + ([tmp] if tmp else [])      # P192 (D676): its own temp folder
                                       + ([px.ca] if px and px.ca else []),      # P281 (D798): the run's certificate, never its key
