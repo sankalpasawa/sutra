@@ -41,11 +41,13 @@ export interface TeamRouteOpts {
   tab?: TeamTab
   /** Opens Asha's chat on the team page (`chat=1`). */
   chat?: boolean
+  /** On the Files tab, the run file to open (`file=digest.py`: its path in the run or its bare name). */
+  file?: string
 }
 
 /** `/team/:deptId` — the native team page. */
 export function teamRoute(id: string, o: TeamRouteOpts = {}): string {
-  return `/team/${encodeURIComponent(id)}${query({ agent: o.agent, chat: o.chat ? '1' : undefined, run: o.run, tab: o.tab })}`
+  return `/team/${encodeURIComponent(id)}${query({ agent: o.agent, chat: o.chat ? '1' : undefined, file: o.file, run: o.run, tab: o.tab })}`
 }
 
 /** The tabs of a plan's page: the work, the Page tab (only when a team of the plan has made a page), the Result, the Files and how it was made. */
@@ -73,11 +75,19 @@ export interface LibraryRouteOpts {
   tab?: LibraryTab
   /** The template or skill to show and select on the Templates or Skills tab, as the Library writes it (`libraryEntry`: `name@version`). */
   entry?: string
+  /** D803: which template of that name, when two share it (`library/<artifact>/<section>/<slug>`, the card's `family`). */
+  family?: string
+}
+
+/** `/library?<params>`: a Library address the Library writes itself (its own key order, `libraryParams`), e.g. a card's link that keeps the search. */
+export function libraryAddress(params: URLSearchParams): string {
+  const q = params.toString()
+  return `/library${q ? `?${q}` : ''}`
 }
 
 /** `/library` — the Library on a tab, with an entry opened on it. */
 export function libraryRoute(o: LibraryRouteOpts = {}): string {
-  return `/library${query({ entry: o.entry, tab: o.tab })}`
+  return `/library${query({ entry: o.entry, family: o.family, tab: o.tab })}`
 }
 
 export interface AgentOrgRouteOpts {

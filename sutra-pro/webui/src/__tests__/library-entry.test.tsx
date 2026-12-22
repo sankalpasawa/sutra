@@ -1,11 +1,11 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { screen } from '@testing-library/react'
 import { libraryRoute } from '../lib/routes'
 import { entryOf, entryWords, isEntry, libraryEntry } from '../screens/library/libraryParams'
-import { libraryPage, templateRows, wireSkill, wireTemplate } from '../test/fixtures/library'
-import { mountLibrary, teardownLibrary, trail, where } from '../test/libraryKit'
+import { libraryPage, templateRows, wireSkill } from '../test/fixtures/library'
+import { mountLibrary, teardownLibrary, where } from '../test/libraryKit'
 
-/** A step's story links each library entry it used to `/library?entry=<name>@<version>&tab=templates` (the routes.ts builder). The Library opens on
- *  that tab with the list narrowed to that name, the entry's card selected (and focused), and says so plainly when the entry is not there. */
+/** A step's story links each library entry it used to `/library?entry=<name>@<version>&tab=templates` (the routes.ts builder). On the Templates tab
+ *  that opens the template's own page (D803, library-template-detail.test.tsx); on the Skills tab the list is narrowed to the name, its card selected. */
 
 afterEach(teardownLibrary)
 
@@ -14,12 +14,6 @@ const S = (qs: string) => `GET /api/vault/library?kind=skill${qs}`
 const cards = () => Array.from(document.querySelectorAll<HTMLElement>('.grid > .card'))
 const selected = () => cards().filter((c) => c.getAttribute('aria-current') === 'true')
 
-/** Two versions of one template and a neighbour whose name only starts alike: what a search for "prd-problem" answers. */
-const MATCHES = [
-  wireTemplate(1, { title: 'prd-problem', version: 1 }),
-  wireTemplate(2, { title: 'prd-problem', version: 2 }),
-  wireTemplate(3, { title: 'prd-problem-extra', version: 2 }),
-]
 
 describe('the address is what the step\'s link builds', () => {
   it('libraryRoute: every tab, with and without an entry, keys in alphabetical order, values encoded', () => {
@@ -66,99 +60,14 @@ describe('the address is what the step\'s link builds', () => {
 })
 
 describe('the Library opens on the entry', () => {
-  it('opens on the Templates tab, asks for the entry\'s name, shows it in the search box and selects exactly that version', async () => {
+  it('D803: a template entry opens that template\'s page (library-template-detail.test.tsx), not a list narrowed to its name', async () => {
     const { net } = await mountLibrary(libraryRoute({ tab: 'templates', entry: libraryEntry('prd-problem', '2') }), {
-      [T('&q=prd-problem&offset=0&limit=24')]: libraryPage('template', MATCHES, 3, 0, 24),
+      'GET /api/vault/template?entry=prd-problem%402': { name: 'prd-problem', version: 2, latest: 2, versions: [{ version: 2, origin: 'starter' }] },
     })
-    await screen.findByText('prd-problem-extra')
-    expect(net.calls()).toEqual([{ method: 'GET', url: '/api/vault/library?kind=template&q=prd-problem&offset=0&limit=24' }])
-    expect(screen.getByRole('tab', { name: 'Templates' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByRole('searchbox', { name: 'Search templates' })).toHaveValue('prd-problem')
-    expect(cards()).toHaveLength(3)
-    const [only] = selected()
-    expect(selected()).toHaveLength(1)
-    expect(only).toHaveTextContent('prd-problem')
-    expect(within(only).getByText('v2')).toBeInTheDocument()
-    expect(cards()[0]).not.toHaveAttribute('aria-current') // the same name at v1 is not the entry
-    expect(cards()[2]).not.toHaveAttribute('aria-current') // a name that only starts alike is not either
-    await waitFor(() => expect(only).toHaveFocus())
+    expect(await screen.findByRole('heading', { level: 2, name: 'prd-problem' })).toBeInTheDocument()
+    expect(net.calls()).toEqual([{ method: 'GET', url: '/api/vault/template?entry=prd-problem%402' }])
+    expect(cards()).toHaveLength(0)
     expect(where()).toBe('/library?entry=prd-problem%402&tab=templates')
-    expect(screen.queryByText(/does not list|is not on this page/)).toBeNull()
-  })
-
-  it('an entry with no version selects every version of that name', async () => {
-    await mountLibrary(libraryRoute({ tab: 'templates', entry: 'prd-problem' }), {
-      [T('&q=prd-problem&offset=0&limit=24')]: libraryPage('template', MATCHES, 3, 0, 24),
-    })
-    await screen.findByText('prd-problem-extra')
-    expect(selected().map((c) => c.querySelector('.ver')?.textContent)).toEqual(['v1', 'v2'])
-  })
-
-  it('an entry the library does not list says so, in its own words, and selects nothing', async () => {
-    await mountLibrary(libraryRoute({ tab: 'templates', entry: libraryEntry('prd-gone', 4) }), {
-      [T('&q=prd-gone&offset=0&limit=24')]: libraryPage('template', [], 0, 0, 24),
-    })
-    await screen.findByText('No templates match “prd-gone”. Try a shorter word, or clear the search.')
-    expect(await screen.findByText('The library does not list “prd-gone v4”. A template made by a test run, or with no recorded maker, is never listed.')).toBeInTheDocument()
-    expect(selected()).toHaveLength(0)
-  })
-
-  it('a version the list does not hold, next to others of that name, says so too', async () => {
-    await mountLibrary(libraryRoute({ tab: 'templates', entry: libraryEntry('prd-problem', 9) }), {
-      [T('&q=prd-problem&offset=0&limit=24')]: libraryPage('template', MATCHES, 3, 0, 24),
-    })
-    await screen.findByText('prd-problem-extra')
-    expect(await screen.findByText(/^The library does not list “prd-problem v9”/)).toBeInTheDocument()
-    expect(selected()).toHaveLength(0)
-  })
-
-  it('an entry that may be on another page says that, never "not listed"', async () => {
-    await mountLibrary(libraryRoute({ tab: 'templates', entry: libraryEntry('Template', 9) }), {
-      [T('&q=Template&offset=0&limit=24')]: libraryPage('template', templateRows(1, 24), 60, 0, 24),
-    })
-    await screen.findByText('Template 1')
-    expect(await screen.findByText('“Template v9” is not on this page of the list. Go to the next page to look for it.')).toBeInTheDocument()
-  })
-
-  it('a search of the person\'s own leaves the entry: the address drops it and the list is theirs', async () => {
-    const { net } = await mountLibrary(libraryRoute({ tab: 'templates', entry: libraryEntry('prd-problem', 2) }), {
-      [T('&q=prd-problem&offset=0&limit=24')]: libraryPage('template', MATCHES, 3, 0, 24),
-      [T('&q=users&offset=0&limit=24')]: libraryPage('template', [wireTemplate(5, { title: 'prd-users' })], 1, 0, 24),
-    })
-    await screen.findByText('prd-problem-extra')
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Search templates' }), { target: { value: 'users' } })
-    await screen.findByText('prd-users')
-    expect(where()).toBe('/library?tab=templates&q=users')
-    expect(selected()).toHaveLength(0)
-    expect(net.calls().at(-1)?.url).toBe('/api/vault/library?kind=template&q=users&offset=0&limit=24')
-    expect(trail()).toEqual(['POP /library?entry=prd-problem%402&tab=templates', 'REPLACE /library?tab=templates&q=users'])
-  })
-
-  it('clearing the search of an opened entry shows the whole list again, with nothing left of the entry', async () => {
-    await mountLibrary(libraryRoute({ tab: 'templates', entry: libraryEntry('prd-problem', 2) }), {
-      [T('&q=prd-problem&offset=0&limit=24')]: libraryPage('template', MATCHES, 3, 0, 24),
-      [T('&offset=0&limit=24')]: libraryPage('template', templateRows(1, 5), 5, 0, 24),
-    })
-    await screen.findByText('prd-problem-extra')
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Search templates' }), { target: { value: '' } })
-    await screen.findByText('Template 1')
-    expect(where()).toBe('/library?tab=templates')
-    expect(selected()).toHaveLength(0)
-  })
-
-  it('another tab drops the entry; the origin choice keeps it', async () => {
-    await mountLibrary(libraryRoute({ tab: 'templates', entry: libraryEntry('prd-problem', 2) }), {
-      [T('&q=prd-problem&offset=0&limit=24')]: libraryPage('template', MATCHES, 3, 0, 24),
-      [T('&origin=base%2Cstarter&q=prd-problem&offset=0&limit=24')]: libraryPage('template', MATCHES, 3, 0, 24),
-      [S('&offset=0&limit=12')]: libraryPage('skill', [], 0, 0, 12),
-    })
-    await screen.findByText('prd-problem-extra')
-    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Which templates' })).getByRole('radio', { name: /^Built-in/ }))
-    await waitFor(() => expect(where()).toBe('/library?tab=templates&origin=builtin&entry=prd-problem%402'))
-    await waitFor(() => expect(selected()).toHaveLength(1))
-    fireEvent.click(screen.getByRole('tab', { name: 'Skills' }))
-    await screen.findByText('No skills yet.')
-    expect(where()).toBe('/library?tab=skills')
   })
 
   it('opens on the Skills tab with the skill selected', async () => {

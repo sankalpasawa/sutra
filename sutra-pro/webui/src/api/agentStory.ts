@@ -138,7 +138,14 @@ export interface LibraryUse {
   /** `created`, `extended`, `reused` or `generic` (the recorded words). */
   action: string
   section: string
+  /** Why the router chose so, in its own words (D803: "no new fields or rules: …"); '' when not recorded. */
+  reason: string
+  /** The need had fewer facts than a sure match needs (D784); null when it had enough. */
+  tooFewFacts: { facts: number; least: number } | null
 }
+
+const few = (v: unknown): { facts: number; least: number } | null =>
+  isObj(v) && typeof v.facts === 'number' && typeof v.least === 'number' ? { facts: Math.max(0, Math.trunc(v.facts)), least: Math.max(0, Math.trunc(v.least)) } : null
 
 export function mapLibraryUses(raw: unknown): LibraryUse[] {
   const r = isObj(raw) ? raw : {}
@@ -151,9 +158,28 @@ export function mapLibraryUses(raw: unknown): LibraryUse[] {
         version: d.version === null || d.version === undefined ? '' : String(d.version),
         action: str(d.action),
         section: str(d.section),
+        reason: str(d.reason),
+        tooFewFacts: few(d.too_few_facts),
       },
     ]
   })
+}
+
+/** A run's template decisions and whether the template library was on for it at all (D803: a run without `templates.json` never asked it). */
+export interface RunTemplates {
+  libraryOn: boolean
+  uses: LibraryUse[]
+}
+
+export const mapRunTemplates = (raw: unknown): RunTemplates => {
+  const uses = mapLibraryUses(raw)
+  // an older server sends no `library_on`: a run with decisions had the library on, one without says nothing it cannot know
+  return { libraryOn: isObj(raw) && typeof raw.library_on === 'boolean' ? raw.library_on : uses.length > 0, uses }
+}
+
+/** GET /api/run-templates?dept=[&run=]: the run's decisions and `library_on`; the live run when `run` is not given. */
+export async function fetchRunTemplates(dept: string, run: string | undefined): Promise<RunTemplates> {
+  return mapRunTemplates(await api.get<unknown>(`/api/run-templates?dept=${enc(dept)}${run ? `&run=${enc(run)}` : ''}`))
 }
 
 /** GET /api/run-templates?dept=&run=: the library entries a run used. */

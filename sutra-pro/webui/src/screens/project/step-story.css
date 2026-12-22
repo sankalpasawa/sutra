@@ -240,3 +240,12 @@ a.ss-open:hover {
 .pw-step-head .pw-state {
   margin-left: auto;
 }
+
+/* D803: why the router chose this template, in full under the row (never clipped: it is the reason) */
+.ss-why {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

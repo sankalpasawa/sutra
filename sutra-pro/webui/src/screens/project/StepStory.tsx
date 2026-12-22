@@ -12,6 +12,7 @@ import { resultOf } from '../../api/auditScores'
 import type { AuditScores } from '../../api/auditScores'
 import { libraryRoute } from '../../lib/routes'
 import { libraryEntry } from '../library/libraryParams'
+import { tooFewWords } from '../library/ActionChip'
 import { ArtifactDialog } from './ArtifactDialog'
 import { FileChip, StepScores } from './AuditScores'
 import { colorOfAgent } from './agentCopy'
@@ -112,7 +113,7 @@ const ACTION_WORD: Record<string, string> = { created: 'Made new', extended: 'Ex
 
 /** The library entries the step's run used: what was done with each (reused, extended, made new), the entry and its version, the section it filled
  *  and the workflow that asked. Read from `GET /api/run-templates`; a run that used none says so. Each row is a link to the entry in the Library
- *  (the Templates tab, with that template and version selected): what a run records of its library use is its templates. */
+ *  (the template's own page, D803), with why the router chose it and, when the need was thin, that it had too few facts: what a run records of its library use is its templates. */
 function Library({ uses }: { uses: LibraryUse[] }): ReactElement {
   if (uses.length === 0) return <p className="ss-note">It used nothing from the library.</p>
   return (
@@ -129,6 +130,8 @@ function Library({ uses }: { uses: LibraryUse[] }): ReactElement {
                 {u.version ? ` v${u.version}` : ''}
               </b>
               <small className="trunc">{[u.section, u.workflow].filter(Boolean).join(' · ')}</small>
+              {u.reason && <small className="ss-why">{u.reason}</small>}
+              {u.tooFewFacts && <small className="ss-why">{tooFewWords(u.tooFewFacts)}</small>}
             </span>
           </Link>
         </li>

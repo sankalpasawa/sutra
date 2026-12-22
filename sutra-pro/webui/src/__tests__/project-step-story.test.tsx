@@ -260,6 +260,27 @@ describe('an opened step: the library it used and the files it made', () => {
     expect(window.location.hash).toBe('#/library?entry=Landing%20page%20(B2B)%403&tab=templates')
   })
 
+  it('D803: each entry says why the router chose it, in full, and when the need had too few facts for a sure match', async () => {
+    boot({
+      [LIBRARY]: {
+        decisions: [
+          { workflow: 'W-1', section: 'Work', action: 'reused', template: 'Test Pulse', version: 3, reason: 'no new fields or rules: an extend of Test Pulse@3 adds nothing, so v3 is reused', too_few_facts: { facts: 2, least: 3 } },
+          { workflow: 'W-2', section: 'Menu', action: 'created', template: 'Test Menu', version: 1 },
+        ],
+      },
+    })
+    await open(/Read Gmail/)
+    const lib = (await screen.findByRole('region', { name: 'Library' })) as HTMLElement
+    const [first, second] = await within(lib).findAllByRole('listitem')
+    const why = Array.from(first.querySelectorAll('.ss-why')).map((e) => e.textContent)
+    expect(why).toEqual([
+      'no new fields or rules: an extend of Test Pulse@3 adds nothing, so v3 is reused',
+      'The need had 2 facts; a sure match needs 3, so the template was chosen, not matched.',
+    ])
+    expect(second.querySelectorAll('.ss-why')).toHaveLength(0)
+    expect(within(first).getByRole('link')).toHaveAttribute('href', `#/library?entry=${encodeURIComponent('Test Pulse@3')}&tab=templates`)
+  })
+
   it('says a run that used nothing from the library used nothing', async () => {
     boot({ [LIBRARY]: { decisions: [] } })
     await open(/Read Gmail/)

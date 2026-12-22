@@ -278,6 +278,50 @@ export interface PartHow {
   template: string
   skills: string[]
   reason: string
+  /** D803: the library template this workflow's run decided on (its `templates.json` decision), or null when it asked none. */
+  library: PartLibrary | null
+  /** D803: when `template` names the workflow's own template (D628 "W-6 template v1", kept with the run, not in the library): its files and checks. */
+  workflowTemplate: WorkflowTemplate | null
+}
+
+export interface PartLibrary {
+  template: string
+  version: number | null
+  kind: string
+  action: string
+  reason: string
+  tooFewFacts: { facts: number; least: number } | null
+}
+
+export interface WorkflowTemplate {
+  label: string
+  version: number | null
+  files: Array<{ path: string; format: string; fields: string[]; checks: string[] }>
+}
+
+const whole0 = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.trunc(v) : null)
+const strs = (v: unknown): string[] => list(v).filter((x): x is string => typeof x === 'string' && x.trim() !== '')
+
+function partLibrary(v: unknown): PartLibrary | null {
+  if (!isObj(v) || !str(v.template)) return null
+  const f = v.too_few_facts
+  return {
+    template: str(v.template),
+    version: whole0(v.version),
+    kind: str(v.kind),
+    action: str(v.action),
+    reason: str(v.reason),
+    tooFewFacts: isObj(f) && whole0(f.facts) !== null && whole0(f.least) !== null ? { facts: whole0(f.facts) as number, least: whole0(f.least) as number } : null,
+  }
+}
+
+function workflowTemplate(v: unknown): WorkflowTemplate | null {
+  if (!isObj(v) || !str(v.label)) return null
+  return {
+    label: str(v.label),
+    version: whole0(v.version),
+    files: list(v.files).flatMap((f) => (isObj(f) && str(f.path) ? [{ path: str(f.path), format: str(f.format), fields: strs(f.fields), checks: strs(f.checks) }] : [])),
+  }
 }
 
 /** One part's record (j2_studio.record): goal, method, output and check, what it runs on, and its history. */
@@ -306,6 +350,8 @@ const partHow = (raw: unknown): PartHow[] =>
             template: str(h.template),
             skills: list(h.skills).filter((s): s is string => typeof s === 'string'),
             reason: str(h.reason),
+            library: partLibrary(h.library),
+            workflowTemplate: workflowTemplate(h.workflow_template),
           },
         ]
       : [],

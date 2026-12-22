@@ -7,6 +7,8 @@ export interface WireCounts {
   agent: number
   hidden_mock: number
   unverified: number
+  /** D803: every template counted once (an older server sends none). */
+  all?: number
 }
 
 export const COUNTS: WireCounts = { base: 9, starter: 81, agent: 0, hidden_mock: 26, unverified: 0 }
@@ -115,5 +117,60 @@ export function teamRules(rules: { tag: string; text: string }[], pack: string |
     rev: 'rev-1',
     max_rules: 20,
     max_chars: 300,
+  }
+}
+
+/** D803: one template whole, as `GET /api/vault/template` answers (template-detail/1). Made up: no business, run or file here is real. */
+export function wireTemplateDetail(over: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    schema: 'template-detail/1',
+    name: 'Test Pulse · Research R-1',
+    family: 'library/goal/work/test-pulse-r1',
+    artifact: 'goal',
+    type_label: 'Goal',
+    kind: 'specialised',
+    origin: 'agent',
+    version: 3,
+    latest: 3,
+    business: 'Test Pulse',
+    description: 'A made-up digest of who wrote in.',
+    built_on: { id: 'goal/work@generic/1', name: 'Goal/1 · Work', entry: 'GOAL generic template' },
+    maker: { run: 'j2-20261213-090000-made', workflow: 'W-6', date: '2026-12-13 09:00:00', team: 'web' },
+    summary: { fields: 3, rules: 2, uses: 1, runs: 1, last_used: '2026-12-01' },
+    fields: [
+      { name: 'rows', type: 'list[Row]', required: true, description: 'one row a sender', depth: 0 },
+      { name: 'sender', type: 'string', required: true, description: 'who sent it', depth: 1 },
+      { name: 'kind', type: 'string', required: false, description: 'what it is', allowed: ['note', 'bill'], depth: 1 },
+    ],
+    rules: [
+      { text: 'the output says what it is for', type: 'not_empty', fields: ['purpose'], from: 'generic' },
+      { text: 'rows are given', type: 'not_empty', fields: ['rows'], from: 'this template' },
+    ],
+    versions: [
+      { version: 3, origin: 'agent', created: '2026-12-13T09:00:00', made_by: { run: 'j2-20261213-090000-made', workflow: 'W-6' }, changes: { fields_added: ['sender_count', 'thread_count'], fields_removed: [], rules_added: [], rules_removed: [] } },
+      { version: 2, origin: 'agent', created: '2026-12-12T09:00:00', made_by: { run: 'j2-20261212-090000-made' }, changes: { fields_added: [], fields_removed: [], rules_added: ['rows are given'], rules_removed: [] } },
+      { version: 1, origin: 'agent', created: '2026-12-11T09:00:00', made_by: null, changes: null },
+    ],
+    uses: [
+      {
+        run: 'j2-20261201-100000-1',
+        team: 'web',
+        date: '2026-12-01T10:05:00',
+        workflow: 'W-6',
+        workflow_name: 'Read the test mail',
+        action: 'reused',
+        reason: 'no new fields or rules: the made-up extend adds nothing',
+        version: 3,
+        too_few_facts: { facts: 2, least: 3 },
+        outputs: [
+          { name: 'digest.py', exists: true },
+          { name: 'gone.md', exists: false },
+        ],
+        checks: 'passed',
+      },
+    ],
+    uses_total: 1,
+    same_name: [],
+    ...over,
   }
 }

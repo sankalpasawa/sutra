@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { fetchActivity, fetchLibraryUses, fetchMade, fetchStory, madeGroup, mapActivity, mapLibraryUses, mapMade, mapStory } from '../api/agentStory'
+import { fetchActivity, fetchLibraryUses, fetchMade, fetchRunTemplates, fetchStory, madeGroup, mapActivity, mapLibraryUses, mapMade, mapRunTemplates, mapStory } from '../api/agentStory'
 import { bootServed, routeFetch, type Harness } from '../test/liveHarness'
 
 /* The reads the project page's agent cards, step stories, agent logs and file list draw from. Each fetcher is matched by its EXACT method + URL;
@@ -123,9 +123,31 @@ describe('the library entries a run used: GET /api/run-templates', () => {
         ],
       }),
     ).toEqual([
-      { workflow: 'W-3', template: 'prd-problem', version: '2', action: 'reused', section: 'Problem' },
-      { workflow: 'W-4', template: 'prd-users', version: '', action: 'created', section: 'Users' },
+      { workflow: 'W-3', template: 'prd-problem', version: '2', action: 'reused', section: 'Problem', reason: '', tooFewFacts: null },
+      { workflow: 'W-4', template: 'prd-users', version: '', action: 'created', section: 'Users', reason: '', tooFewFacts: null },
     ])
+  })
+
+  it('D803: keeps why the router chose so, and a need with too few facts (D784); drops a malformed count', () => {
+    const [u, v] = mapLibraryUses({
+      decisions: [
+        { workflow: 'W-6', template: 'Test Pulse', version: 1, action: 'reused', reason: 'no new fields or rules: nothing added', too_few_facts: { facts: 2, least: 3 } },
+        { workflow: 'W-7', template: 'Test Pulse', version: 1, action: 'reused', too_few_facts: { facts: '2' } },
+      ],
+    })
+    expect([u.reason, u.tooFewFacts]).toEqual(['no new fields or rules: nothing added', { facts: 2, least: 3 }])
+    expect([v.reason, v.tooFewFacts]).toEqual(['', null])
+  })
+
+  it('D803: says whether the library was on for the run; an older server that sends no flag is on only when the run has decisions', async () => {
+    expect(mapRunTemplates({ decisions: [], library_on: false })).toEqual({ libraryOn: false, uses: [] })
+    expect(mapRunTemplates({ decisions: [], library_on: true })).toEqual({ libraryOn: true, uses: [] })
+    expect(mapRunTemplates({ decisions: [] }).libraryOn).toBe(false)
+    expect(mapRunTemplates({ decisions: [{ workflow: 'W-1', template: 't', action: 'created' }] }).libraryOn).toBe(true)
+    const h = net({ 'GET /api/run-templates?dept=web-design': { decisions: [], library_on: false }, 'GET /api/run-templates?dept=web-design&run=j2-1': { decisions: [], library_on: true } })
+    expect((await fetchRunTemplates('web-design', undefined)).libraryOn).toBe(false)
+    expect((await fetchRunTemplates('web-design', 'j2-1')).libraryOn).toBe(true)
+    expect(h.calls().map((c) => c.url)).toEqual(['/api/run-templates?dept=web-design', '/api/run-templates?dept=web-design&run=j2-1'])
   })
 
   it('asks for the run by its exact URL', async () => {

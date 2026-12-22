@@ -929,3 +929,20 @@ button.team-art:hover {
     width: 100vw;
   }
 }
+
+/* D803: why a run chose a template, under the template's line (the drawer's "Runs on", How it was made's Templates) */
+.team-why {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.team-why-line {
+  display: block;
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+.team-rec-body p.team-why {
+  margin-top: 2px;
+}
+.team-tpl-list li + li {
+  margin-top: 8px;
+}

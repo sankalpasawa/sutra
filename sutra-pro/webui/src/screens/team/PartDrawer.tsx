@@ -5,7 +5,8 @@ import { libraryRoute } from '../../lib/routes'
 import { libraryEntry } from '../library/libraryParams'
 import { ApiError } from '../../api/client'
 import { fetchDeliverableRecord, fetchPartRecord } from '../../api/teamRun'
-import type { DeliverableRecord, PartRecord, RecordLine, StudioPart, TeamState } from '../../api/teamRun'
+import type { DeliverableRecord, PartHow, PartRecord, RecordLine, StudioPart, TeamState } from '../../api/teamRun'
+import { ActionChip, tooFewWords } from '../library/ActionChip'
 import { Icon } from '../../components/ui/Icon'
 import { TeamAvatar } from './TeamAvatar'
 import { PERSONAS, plain } from './persona'
@@ -62,6 +63,57 @@ export function SkillRef({ text }: { text: string }): ReactElement {
   )
 }
 
+/** The template a workflow ran on (D803). A workflow's own template (D628, "W-6 template v1") is kept with the run, not in the library, so its files
+ *  and checks are shown here; a library template is a link to its page, with what the run did with it and why. */
+export function TemplateLines({ h }: { h: PartHow }): ReactElement {
+  const wt = h.workflowTemplate
+  const lib = h.library
+  return (
+    <>
+      {wt ? (
+        <div className="team-wtpl">
+          <p>{`Template: ${wt.label}, this workflow’s own template (kept with the run, not in the library)`}</p>
+          <ul className="team-rec-list">
+            {wt.files.map((f) => (
+              <li key={f.path}>
+                <span>
+                  <code>{f.path}</code>
+                  {f.format ? ` (${f.format})` : ''}
+                  {f.fields.length > 0 && ` · names ${f.fields.join(', ')}`}
+                  {f.checks.length > 0 && (
+                    <>
+                      {': '}
+                      {f.checks.join(' ')}
+                    </>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : (
+        !lib && <p>{`Template: ${h.template || 'none'}`}</p>
+      )}
+      {lib && (
+        <div className="team-ltpl">
+          <p>
+            {wt ? 'Library template: ' : 'Template: '}
+            <Link
+              to={libraryRoute({ tab: 'templates', entry: libraryEntry(lib.template, lib.version) })}
+              title={`See ${lib.template}${lib.version !== null ? `, version ${lib.version}` : ''}, in the Library`}
+            >
+              {`${lib.template}${lib.version !== null ? ` v${lib.version}` : ''}`}
+            </Link>{' '}
+            <ActionChip action={lib.action} />
+          </p>
+          {lib.reason && <p className="team-why">{lib.reason}</p>}
+          {lib.tooFewFacts && <p className="team-why">{tooFewWords(lib.tooFewFacts)}</p>}
+        </div>
+      )}
+    </>
+  )
+}
+
 function PartBody({ part, state, record }: { part: StudioPart; state: TeamState; record: PartRecord }): ReactElement {
   const who = PERSONAS[part.person]
   const runsOn = record.how.length > 0
@@ -78,7 +130,7 @@ function PartBody({ part, state, record }: { part: StudioPart; state: TeamState;
           {record.how.map((h) => (
             <div key={h.workflow}>
               <p className="team-mono">{`${record.how.length > 1 ? `${h.workflow}: ` : ''}${h.model} · ${h.effort}`}</p>
-              <p>{`Template: ${h.template || 'none'}`}</p>
+              <TemplateLines h={h} />
               <p>
                 {'Skills: '}
                 {h.skills.length === 0
