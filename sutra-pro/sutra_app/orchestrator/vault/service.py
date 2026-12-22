@@ -24,6 +24,7 @@ from sutra_app.orchestrator.vault import graph as G
 from sutra_app.orchestrator.vault import library as LIB
 from sutra_app.orchestrator.vault import links as L
 from sutra_app.orchestrator.vault import sources
+from sutra_app.orchestrator.vault import template_detail as TD
 from sutra_app.orchestrator.vault.guards import valid_note_id
 from sutra_app.orchestrator.vault.model import Corpus, Note, agent_ref, run_ref, split_ref
 from sutra_app.orchestrator.vault.stats import StatCache
@@ -206,6 +207,13 @@ class VaultService:
     def library(self, kind: str = "template", origin: str | None = None, q: str = "", offset: int = 0, limit: int = LIB.PAGE_DEFAULT) -> dict[str, Any]:
         """One page of the Library: the templates or the skills the server can prove an agent made, or that are built in (`library.py`). `origin` is the raw comma list."""
         return LIB.library_page(self.corpus(), kind, LIB.parse_origins(origin), q, offset, limit)
+
+    def template(self, entry: str, family: str | None = None) -> dict[str, Any]:
+        """One template whole, for the Library's detail page (`template_detail.py`, D805). No listed template of that name and version: a 404."""
+        got = TD.template_detail(self.corpus(), entry, family)
+        if got is None:
+            raise AppError("not_found", f"no template {(entry or '').strip()[:200]}")
+        return got
 
     # ---- resolve
     def resolve(self, ref: Any, source: Any = None) -> dict[str, Any]:

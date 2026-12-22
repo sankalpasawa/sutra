@@ -621,7 +621,7 @@ def test_run_templates_answers_each_decision_with_where_its_template_is_read_fro
         assert decisions and all(d["source"] == "from this run" for d in decisions)
         assert all(d["saved"].startswith("templates/") and d["saved"].endswith(f"@v{d['version']}") for d in decisions)
         assert decisions == w.j2.j2_template_lib.run_templates(str(w.runs_dir / SITE_ID))
-    assert jbody(call(w, "run_templates", idle_ctx(w))) == {"decisions": []}
+    assert jbody(call(w, "run_templates", idle_ctx(w))) == {"decisions": [], "library_on": False}, "no run: the library was not on for it (D805)"
 
 
 def test_run_templates_falls_back_to_the_library_and_then_to_not_recorded(w, tmp_path):
@@ -1671,7 +1671,7 @@ def test_a_data_folder_without_a_library_shows_no_specialised_template_and_the_v
     assert not [t for sections in groups.values() for slot in sections.values() for t in slot["templates"] if t.get("kind") != "generic"]
     assert jbody(call(w, "catalog", ctx))["runs"] == []
     assert call(w, "library_item", ctx, artifact="prd", section="goals", slug="nothing", version="v1").code == 404
-    assert jbody(call(w, "run_templates", ctx)) == {"decisions": []}
+    assert jbody(call(w, "run_templates", ctx)) == {"decisions": [], "library_on": False}
 
 
 # ---- J2 sync 6: the run template views and the team's runs folder (D183, D184) -------------------------------------------------
@@ -1750,15 +1750,16 @@ def test_run_templates_adds_the_run_template_and_the_reuse_rows_only_for_a_run_t
     monkeypatch.setattr(lib, "run_template_use", lambda d: None, raising=False)
     monkeypatch.setattr(lib, "reuse_rows", lambda decs, run_dir=None: pytest.fail("rows are widened only for a run template"), raising=False)
     ctx = live_ctx(w, w.site)
-    assert jbody(call(w, "run_templates", ctx)) == {"decisions": rows}, "no run template: J2's answer as before"
+    on = (w.runs_dir / SITE_ID / "templates.json").is_file()      # D805: whether the library was on for the run is said beside the rows
+    assert jbody(call(w, "run_templates", ctx)) == {"decisions": rows, "library_on": on}, "no run template: J2's answer as before"
     use = {"id": "thread-boutique-website", "name": "Thread", "selected": 5, "of": 5}
     monkeypatch.setattr(lib, "run_template_use", lambda d: dict(use), raising=False)
     monkeypatch.setattr(lib, "reuse_rows", lambda decs, run_dir=None: [{**d, "group": "website", "kind_shown": "reused"} for d in decs], raising=False)
-    assert jbody(call(w, "run_templates", ctx)) == {"decisions": [{**rows[0], "group": "website", "kind_shown": "reused"}], "run_template": use}
+    assert jbody(call(w, "run_templates", ctx)) == {"decisions": [{**rows[0], "group": "website", "kind_shown": "reused"}], "library_on": on, "run_template": use}
     monkeypatch.setattr(lib, "run_templates", lambda d: [])
     monkeypatch.setattr(lib, "run_template_use", lambda d: pytest.fail("a run without decisions has no use"), raising=False)
-    assert jbody(call(w, "run_templates", ctx)) == {"decisions": []}
-    assert jbody(call(w, "run_templates", idle_ctx(w))) == {"decisions": []}
+    assert jbody(call(w, "run_templates", ctx)) == {"decisions": [], "library_on": on}
+    assert jbody(call(w, "run_templates", idle_ctx(w))) == {"decisions": [], "library_on": False}
 
 
 def test_the_stdlib_adapter_routes_run_template_and_says_with_a_template(w, monkeypatch):

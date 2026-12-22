@@ -25,6 +25,8 @@ export interface LibraryCounts {
   base: number
   starter: number
   agent: number
+  /** Every template listed, counted once however many versions it has, and once though it has versions of two origins (D805); null from an older server. */
+  all: number | null
   /** Made by test runs: counted, never shown. */
   hiddenMock: number
   /** No recorded maker: counted, never shown. */
@@ -51,6 +53,23 @@ export interface LibraryTemplate {
   reused: number
   /** When the version was written (seconds), null when unknown. */
   mtime: number | null
+  /** D805: the template the card stands for (`library/<artifact>/<section>/<slug>`): the server lists one card per template, its newest version shown. */
+  family: string | null
+  /** How many versions of it the list holds (1 when the server sent none). */
+  versionCount: number
+  /** How many runs used any of its versions, other than the run that made each: counted once per run by the server. */
+  usedRuns: number
+  /** The day it was last used (`2026-12-21`), from the using run's id; null when no run used it. */
+  lastUsed: string | null
+  /** Its versions, newest first. */
+  versions: LibraryTemplateVersion[]
+}
+
+/** One version under a template's card. */
+export interface LibraryTemplateVersion {
+  version: number
+  origin: LibraryOrigin
+  madeBy: MadeBy | null
 }
 
 export type RuleWord = 'always' | 'ask' | 'never'
@@ -134,7 +153,7 @@ export interface LibraryRequest {
   limit: number
 }
 
-const NO_COUNTS: LibraryCounts = { base: 0, starter: 0, agent: 0, hiddenMock: 0, unverified: 0 }
+const NO_COUNTS: LibraryCounts = { base: 0, starter: 0, agent: 0, all: null, hiddenMock: 0, unverified: 0 }
 
 /** The origins a filter asks for; `all` asks for none (the server's default is every listed origin). */
 export function originsOf(filter: OriginFilter): LibraryOrigin[] {
@@ -202,6 +221,16 @@ interface WireItem {
   replay_version?: unknown
   replay_workflow?: unknown
   test_shell?: unknown
+  family?: unknown
+  version_count?: unknown
+  used_runs?: unknown
+  last_used?: unknown
+  versions?: unknown
+}
+interface WireVersion {
+  version?: unknown
+  origin?: unknown
+  made_by?: WireMadeBy | null
 }
 interface WirePage {
   items?: unknown
@@ -256,6 +285,15 @@ export function mapTemplate(raw: WireItem): LibraryTemplate | null {
     extends: text(raw.extends) || null,
     reused: whole(raw.reused, 0),
     mtime: stamp(raw.mtime),
+    family: text(raw.family) || null,
+    versionCount: Math.max(1, whole(raw.version_count, 1)),
+    usedRuns: whole(raw.used_runs, whole(raw.reused, 0)),
+    lastUsed: /^\d{4}-\d{2}-\d{2}$/.test(text(raw.last_used)) ? text(raw.last_used) : null,
+    versions: list(raw.versions).flatMap((v): LibraryTemplateVersion[] => {
+      const w = (v ?? {}) as WireVersion
+      const n = whole(w.version, 0)
+      return n >= 1 && isListed(w.origin) ? [{ version: n, origin: w.origin, madeBy: w.origin === 'agent' ? madeByOf(w.made_by) : null }] : []
+    }),
   }
 }
 
@@ -324,6 +362,7 @@ function mapPage<T>(raw: WirePage, fromItem: (r: WireItem) => T | null, asked: {
       base: whole(c.base, NO_COUNTS.base),
       starter: whole(c.starter, NO_COUNTS.starter),
       agent: whole(c.agent, NO_COUNTS.agent),
+      all: typeof c.all === 'number' ? whole(c.all, 0) : null,
       hiddenMock: whole(c.hidden_mock, NO_COUNTS.hiddenMock),
       unverified: whole(c.unverified, NO_COUNTS.unverified),
     },

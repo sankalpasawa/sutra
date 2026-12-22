@@ -1,12 +1,13 @@
 import { useCallback, useRef } from 'react'
 import type { KeyboardEvent, ReactElement } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Pagination } from '../../components/ui/Pagination'
-import { originsOf } from '../../api/libraryItems'
+import { libraryAddress } from '../../lib/routes'
+import { isNewToday, originsOf } from '../../api/libraryItems'
 import type { LibraryCounts, LibraryOrigin, LibraryTemplate, OriginFilter } from '../../api/libraryItems'
-import { EntryNote, LibraryHow, LibrarySearch, Maker, useCommitSearch, useEntryFocus } from './LibraryBits'
-import { ReuseNote } from './ReuseNote'
-import { addressOf, entryOf, isEntry, libraryParams, originFilterOf, queryOf } from './libraryParams'
+import { LibraryHow, LibrarySearch, Maker, useCommitSearch } from './LibraryBits'
+import { TemplateDetail } from './TemplateDetail'
+import { addressOf, entryOf, familyOf, libraryEntry, libraryParams, originFilterOf, queryOf } from './libraryParams'
 import { useLibraryPager } from './useLibraryPager'
 
 export const TEMPLATE_SIZES = [12, 24, 48] as const
@@ -39,15 +40,27 @@ export function TemplateMeta({ t }: { t: LibraryTemplate }): ReactElement {
   return <>{parts.flatMap((p, i) => (i === 0 ? [p] : [' · ', p]))}</>
 }
 
-function TemplateCard({ t, selected }: { t: LibraryTemplate; selected: boolean }): ReactElement {
-  const ref = useEntryFocus(selected)
+/** The words of a card's footer about use (D805): "used 4× · last 2026-12-01" (runs that used any version, the run that made each not counted), or
+ *  "not used yet"; "new today" for one an agent wrote in the last day. Pure. */
+export function usedWords(t: Pick<LibraryTemplate, 'usedRuns' | 'lastUsed' | 'madeBy' | 'mtime'>, now: number): string {
+  const parts = [t.usedRuns > 0 ? `used ${t.usedRuns.toLocaleString()}×${t.lastUsed ? ` · last ${t.lastUsed}` : ''}` : 'not used yet']
+  if (isNewToday(t, now)) parts.push('new today')
+  return parts.join(' · ')
+}
+
+const versionsOf = (k: number): string => `${k.toLocaleString()} ${k === 1 ? 'version' : 'versions'}`
+
+/** One template (all its versions) as one card: the whole card is the link to its page. */
+function TemplateCard({ t, to }: { t: LibraryTemplate; to: string }): ReactElement {
   return (
-    <article className="card" ref={ref} tabIndex={selected ? -1 : undefined} aria-current={selected ? 'true' : undefined}>
+    <Link className="card" to={to} aria-label={`${t.name}, ${t.type}, ${ORIGIN_BADGE[t.origin]}, ${versionsOf(t.versionCount)}, ${usedWords(t, Date.now())}`}>
       <div className="crow">
         <span className="pill pill-blue" title={t.type}>
           {t.type}
         </span>
-        <span className="ver">{t.version}</span>
+        <span className="ver" title={`Latest is ${t.version}`}>
+          {versionsOf(t.versionCount)}
+        </span>
       </div>
       <div className="cname clamp-2" title={t.name}>
         {t.name}
@@ -58,14 +71,17 @@ function TemplateCard({ t, selected }: { t: LibraryTemplate; selected: boolean }
       <div className="foot-row card-foot">
         <span className={`origin-badge origin-${t.origin}`}>{ORIGIN_BADGE[t.origin]}</span>
         <Maker by={t.madeBy} />
-        <ReuseNote item={t} />
+        <span className="reuse" title={t.usedRuns > 0 ? `${t.usedRuns.toLocaleString()} ${t.usedRuns === 1 ? 'run' : 'runs'} used it; the run that made a version is not counted` : undefined}>
+          {usedWords(t, Date.now())}
+        </span>
       </div>
-    </article>
+    </Link>
   )
 }
 
 const OPTIONS: ReadonlyArray<{ key: OriginFilter; label: string; count: (c: LibraryCounts) => number }> = [
-  { key: 'all', label: 'All', count: (c) => c.base + c.starter + c.agent },
+  // a template with versions of two origins is one template: the server's own count of templates, when it sends one
+  { key: 'all', label: 'All', count: (c) => c.all ?? c.base + c.starter + c.agent },
   { key: 'builtin', label: 'Built-in', count: (c) => c.base + c.starter },
   { key: 'agent', label: 'Made by agents', count: (c) => c.agent },
 ]
@@ -108,14 +124,29 @@ function OriginChoice({
 
 const hiddenNote = (n: number, one: string, many: string): string => (n === 1 ? one : many.replace('{n}', n.toLocaleString()))
 
-/** The Templates tab: the built-in templates and the ones agents made, 24 to a page from the server (`GET /api/vault/library?kind=template`).
- *  The search, the origin choice, the page and its size live in the address. Test-run (mock) and unproven templates are never listed,
- *  only counted in a note under the list. */
+/** The Templates tab. An address that names a template (`?entry=prd-problem@2[&family=]`, from a card, a run or a step) shows that template's page
+ *  (D805); any other shows the list. */
 export function TemplatesTab(): ReactElement {
-  const [params, setParams] = useSearchParams()
-  // a link to a template (`?entry=prd-problem@2`) lists the templates of that name, with the entry selected; a search of the person's own replaces it
+  const [params] = useSearchParams()
   const entry = entryOf(params)
-  const q = queryOf(params) || entry?.name || ''
+  if (entry) {
+    return (
+      <div className="lib-tab">
+        <div className="lib-scroll">
+          <TemplateDetail entry={entry} family={familyOf(params)} />
+        </div>
+      </div>
+    )
+  }
+  return <TemplatesGrid />
+}
+
+/** The list: the built-in templates and the ones agents made, one card per template (D805), 24 to a page from the server
+ *  (`GET /api/vault/library?kind=template`). The search, the origin choice, the page and its size live in the address. Test-run (mock) and unproven
+ *  templates are never listed, only counted in a note under the list. */
+function TemplatesGrid(): ReactElement {
+  const [params, setParams] = useSearchParams()
+  const q = queryOf(params)
   const filter = originFilterOf(params)
   const asked = originsOf(filter)
 
@@ -173,12 +204,13 @@ export function TemplatesTab(): ReactElement {
         {items.status === 'ready' && page && page.items.length > 0 && (
           <div className="grid grid-tpl">
             {page.items.map((t) => (
-              <TemplateCard key={t.id} t={t} selected={isEntry(t, entry)} />
+              <TemplateCard
+                key={t.id}
+                t={t}
+                to={libraryAddress(libraryParams({ ...addressOf(params), entry: libraryEntry(t.name, t.version.replace(/^v/, '')), family: t.family ?? undefined }))}
+              />
             ))}
           </div>
-        )}
-        {entry && items.status === 'ready' && page && !page.items.some((t) => isEntry(t, entry)) && (
-          <EntryNote entry={entry} what="template" whole={page.total === page.items.length} />
         )}
 
         {page && page.counts.hiddenMock > 0 && (
