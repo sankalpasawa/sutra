@@ -271,3 +271,18 @@ def test_a_plain_word_of_a_field_name_never_lets_it_through():
     _, rec = L.route(_sec_need(MENU_REWORDED), _sec_ctx(), ask=_maker("Test Leaf menu", ["items"]),
                      choice={"action": "reuse", "template": "Test Leaf header@1", "reason": "it has a name"})
     assert rec["action"] == "created" and rec["pick_rejected"][0]["why"].endswith("requires cafe_name, which this section does not hold")
+
+
+def test_a_refused_pick_never_falls_back_to_a_coverage_reuse_of_a_whole_page_template():
+    """Found by the D807 replay: the visit section's pick of the whole-page site was refused (shape), and rule b (a coverage of 1.0)
+    then reused that very template. With a pick, no coverage decides: the refused pick is a create."""
+    whole = ["The page has an order-on-WhatsApp button with the test number", "The page shows the test contact details",
+             "The page shows the test opening hours"]
+    _made("Test Leaf one-page site", ["items", "city", "opening_hours", "whatsapp_url"], wid="W-2",
+          facts=whole + ["The menu lists 3 test coffees with prices"])      # the whole page: the visit's facts and the menu's
+    need = _sec_need(whole, wid="W-13")
+    assert next(c for c in L.candidates(need))["score"] >= 1.0, "the whole page covers every fact of the visit section"
+    t, rec = L.route(need, _sec_ctx(wid="W-13"), ask=_maker("Test Leaf visit", ["whatsapp_url"]),
+                     choice={"action": "reuse", "template": "Test Leaf one-page site@1", "reason": "it has hours and WhatsApp"})
+    assert (rec["action"], t.name) == ("created", "Test Leaf visit"), rec["reason"]
+    assert rec["pick_rejected"][0]["why"].startswith("Test Leaf one-page site@1 requires city and items")

@@ -1934,7 +1934,7 @@ def route(need, ctx, ask=None, first=None, closest=None, choice=None):
     few = too_few_facts(need)
     if few:
         base["too_few_facts"] = {"facts": len(need["facts"]), "least": int(routing("coverage_min_facts"))}
-    if top and top["score"] >= full and not few:
+    if top and top["score"] >= full and not few and pick is None:      # P290 (D807): with a pick, no coverage decides
         t = get(f"{top['name']}@{top['version']}", need["artifact"], need["section"])
         if t:
             return done(t, "reused", top["score"], f"coverage {full}: {cov(top)}", rule="b")

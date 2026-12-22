@@ -18388,6 +18388,9 @@ def shape_fit(t, gen, need):
         base["shape_fit"] = fits      # which of its required fields fit, and how (a need field, or the fact words that let it through)
     if rejected:
         base["pick_rejected"] = rejected'''),
+    Over('P290', 'j2_template_lib.py', r'''    if top and top["score"] >= full and not few:
+        t = get(f"{top['name']}@{top['version']}", need["artifact"], need["section"])''', r'''    if top and top["score"] >= full and not few and pick is None:      # P290 (D807): with a pick, no coverage decides
+        t = get(f"{top['name']}@{top['version']}", need["artifact"], need["section"])''', supersedes=('P272',)),
 )
 # END P290_EDITS
 
