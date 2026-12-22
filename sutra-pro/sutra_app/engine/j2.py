@@ -312,7 +312,7 @@ WANTS_FMT = ('"documents": [{"file": str (a .md file name, e.g. "requirements.md
 def mock_item_check(out, n=None):
     """P30 (D433), mock only: a check the mock build passes, from the form's fields (never a type name). D780: on the one path, the file the
     scripted plan writes for item n (item-<n>.md), or main.py for a folder charter that lists its files."""
-    if out.get("sections") and out.get("output") != "folder":
+    if out.get("sections"):      # D785: only a host output brings sections (self.doc); a folder never has them
         return {"type": "heading-present", "target": out["sections"][0]}
     return {"type": "file-exists", "target": f"item-{n}.md" if n is not None else "main.py", "expect": True}
 

@@ -6,7 +6,17 @@ agents/j2, templates/ and conditions/) is scanned, and the test fails when
       `PAGE_FILE`, `rates_agent`, `templates/agent`, ...).
 
 Comments and docstrings are not read: they may explain history. A short allowlist names the few places that may still say such a word, each
-with why. A second test plants a form branch and a page word in a copy of an engine file and proves the scanner reports both."""
+with why. Two more tests plant a form branch and page words in a copy of an engine file and prove the scanner reports each (review F4: a
+synonym in a prompt, a branch on another output name, an .html default file).
+
+What it does NOT cover (it is a word and pattern scan, not a proof):
+  - meaning: a prompt that steers toward a page without any listed word ("a screen with a header and a footer"), a word in another
+    language, or a word built at run time ("web" + "site", a name read from a file) passes;
+  - indirection: a branch on a variable holding the output name (`name = self.output; if name == "x"`), a lookup table keyed by output
+    names, getattr tricks, or a default .html file reached through a constant defined elsewhere;
+  - data outside the scanned folders: files the engine reads from the host, the library or a run folder, and the web UI;
+  - Python only for code rules: a branch written in a template, a condition expression or JavaScript is read as text by rule (a) only;
+  - comments and docstrings, which are left out on purpose."""
 import ast
 import io
 import os
@@ -19,11 +29,20 @@ ENGINE = os.path.normpath(os.path.join(os.path.dirname(__file__), "..", "..", "s
 # F3) a bare "page", "homepage" or "landing" in any prompt string or role file, since every run reads them; the allowlist names the few
 # places where the word is the browser's or the app's own.
 OUTPUT_WORDS = re.compile(r"\b(?:web ?sites?|web ?pages?|landing(?: pages?)?|home ?pages?|one-page sites?|the site|the page|site visitors?|"
-                          r"visitors?|on the page|your site|your page|site's|page's|pages?(?!-parses))\b", re.I)      # page-parses: the id of an HTML file check
+                          r"visitors?|on the page|your site|your page|site's|page's|pages?(?!-parses)|caf(?:e|\u00e9)s?)\b", re.I)      # page-parses: the id of an HTML file check
 # (b) code that branches on a form or an output name, or a name that carries an old form
 FORM_CODE = re.compile(r"""==\s*["'](?:website|page|agent)["']|["'](?:website|page|agent)["']\s*[!=]=|"""
                        r"""\bform\s*(?:==|!=|in)\s*[\(\["']|\bis_page\s*\(|\bLEGACY_PAGE\b|\bPAGE_FILE\b|\brates_agent\b|\brates_prd\b|"""
-                       r"""templates/agent\b|\bagent_file\b|\bsite_name\b|["']index\.html["']""")
+                       r"""templates/agent\b|\bagent_file\b|\bsite_name\b|["']index\.html["']|"""
+                       # review F4: any comparison of the run's output name with a string literal, whatever the name
+                       r"""\bself\s*\.\s*output\s*[!=]=\s*[rbfu]*["']|["']\s*[!=]=\s*self\s*\.\s*output\b|"""
+                       r"""\bout\s*(?:\[\s*["']output["']\s*\]|\.\s*get\s*\(\s*["']output["']\s*\))\s*[!=]=\s*[rbfu]*["']|"""
+                       # any test of a form, whatever it is compared with (a variable too), and the form read from a dict
+                       r"""\bform\s*(?:==|!=)|\bform\s+(?:not\s+)?in\s*[\(\[\{]|["']form["']\s*(?:\]|\))\s*(?:==|!=|in\b)|"""
+                       # a default deliverable file that is an HTML file: assigned, a default argument, `or "x.html"`, .get(k, "x.html")
+                       # (a file name, not a bare extension such as endswith((".html", ".htm")))
+                       r"""(?<![=!<>])=\s*[rbfu]*["'][\w-][^"'\s]*\.html?["']|\bor\s+[rbfu]*["'][\w-][^"'\s]*\.html?["']|"""
+                       r""",\s*[rbfu]*["'][\w-][^"'\s]*\.html?["']\s*\)""")
 
 # The allowlist: (the file relative to the engine folder, as a regular expression; the rule; a regular expression the flagged text must
 # match). Keep it short; each entry says why.
@@ -55,6 +74,16 @@ ALLOW = (
     # the browser runner of the HTML file checks (element-count, tap-targets, behavior-steps) opens the file in Chrome; its notes use the
     # browser's own word for what it loaded
     (r"j2_check\.py", "a", r"page"),
+    # ... and writes its own scratch files (site.html, wrap.html, shot.html) in a temporary folder: never a deliverable
+    (r"j2_check\.py", "b", r"\.html"),
+    # the app's own page file, served by the engine's views (never a run's output)
+    (r"views\.py", "b", r"j2_ui\.html"),
+    # atom/1's output forms (make: doc, code, page, ...; do: send, behaviour), the schema's vocabulary for one atom's output, never the
+    # run's form: the views, the map and the atom schema tell a send deed and a final output by them
+    (r"j2_schema\.py|j2_map\.py", "b", r"form"),
+    # the document form of a type entry: the host's project output (capabilities) and the artifacts rows of runs saved before D780
+    # (forms.is_document; j2_artifacts lists such a run's documents); host/export tells the one path's own form (j2_types.FORM)
+    (r"forms\.py|j2_artifacts\.py|host/export\.py", "b", r"form"),
 )
 
 
@@ -170,6 +199,31 @@ def test_the_guard_reports_a_planted_form_branch_and_a_page_word(tmp_path):
     got = [x for x in scan(rel, copy.read_text(encoding="utf-8")) if not allowed(x)]
     new = [x for x in got if x not in clean]
     first = text.count("\n") + 4
-    assert (rel, first, "b", '== "website"') in new, new
+    assert {hit for _, n, rule, hit in new if (n, rule) == (first, "b")} & {'== "website"', 'self . output == "'}, new      # F4: the wider rule matches first
     assert {(n, rule) for _, n, rule, _ in new} >= {(first, "b"), (first + 1, "a")}, new
+    assert not clean, clean
+
+
+def test_the_guard_reports_a_synonym_a_branch_on_another_output_name_and_an_html_default(tmp_path):
+    """Review F4, planted case: a prompt naming a cafe, a branch on `self.output == "report"` and a default deliverable `"main.html"` in a
+    copy of j2_types.py are each reported on the line they were planted on; so are `out["output"] == "x"` and `form in (...)`."""
+    rel = "j2_types.py"
+    with open(os.path.join(ENGINE, rel), encoding="utf-8") as fh:
+        text = fh.read()
+    clean = [x for x in scan(rel, text) if not allowed(x)]
+    planted = text + ('\n\ndef _planted(self, out, form):\n'
+                      '    note = "Write the menu for the cafe."\n'
+                      '    if self.output == "report":\n'
+                      '        file = "main.html"\n'
+                      '    if out["output"] == "x" or form in ("a", "b"):\n'
+                      '        return note\n')
+    copy = tmp_path / rel
+    copy.write_text(planted, encoding="utf-8")
+    new = [x for x in scan(rel, copy.read_text(encoding="utf-8")) if not allowed(x) and x not in clean]
+    first = text.count("\n") + 4
+    got = {(n, rule) for _, n, rule, _ in new}
+    assert {(first, "a"), (first + 1, "b"), (first + 2, "b"), (first + 3, "b")} <= got, new
+    hits = {hit for _, _, _, hit in new}
+    assert any("cafe" in h for h in hits) and any("self . output ==" in h for h in hits), hits
+    assert any("main.html" in h for h in hits) and any("output" in h and "]" in h for h in hits) and any(h.startswith("form") for h in hits), hits
     assert not clean, clean
