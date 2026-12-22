@@ -58,6 +58,14 @@ describe('Library card alignment contract', () => {
     expect(skillsTab).toMatch(/<div className="foot-row card-foot">/)
   })
 
+  it('the template cards of one grid row share their rows, so a footer that wraps starts level with its neighbours\'', () => {
+    const card = rule(library, '.grid-tpl > .card')
+    expect(card).toContain('grid-row: span 4') // crow, cname, cmeta, card-foot
+    expect(card).toContain('grid-template-rows: subgrid')
+    expect(rule(library, '.grid-tpl > .card > .card-foot')).toContain('margin-top: 0')
+    expect(rule(library, '.grid-tpl .foot-row')).toContain('flex-wrap: wrap')
+  })
+
   it('a name holds two lines whatever it says; the meta clamps in the markup', () => {
     expect(rule(library, '.cname')).toContain('min-height: calc(2 * 1.3em)')
     expect(rule(library, '.cname')).toContain('line-height: 1.3')

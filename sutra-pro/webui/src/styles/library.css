@@ -555,6 +555,7 @@ p.tpl-sub {
 }
 .tpl-table {
   width: 100%;
+  min-width: 640px;      /* in a narrow window the wrapper scrolls (as the Logs table does); a column of words is never squeezed to a few letters */
   border-collapse: collapse;
   font-size: 13px;
 }
@@ -672,6 +673,18 @@ a.card {
 }
 .grid-tpl .foot-row .by {
   flex: 0 1 auto;
+}
+/* a wrapped footer is taller than its neighbours': the cards of one grid row share their four rows (head, name, meta, foot), so every foot starts at
+   one height however many lines each one takes (audit rule R10) */
+.grid-tpl > .card {
+  display: grid;
+  grid-row: span 4;
+  grid-template-rows: subgrid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.grid-tpl > .card > .card-foot {
+  margin-top: 0;
+  align-content: flex-start;
 }
 /* a run id is one token: it never breaks in the middle (the table scrolls sideways instead) */
 .tpl-run {

@@ -79,6 +79,7 @@ describe('live-empty: what the server sends when there is nothing', () => {
         '/api/usage?include_stub=0&newest=true&limit=50',
         '/api/vault/library?kind=skill&offset=0&limit=12',
         '/api/vault/library?kind=template&offset=0&limit=24',
+        '/api/vault/template?entry=Template%203%401',
         '/api/vault/tree',
         '/api/work/count',
         '/api/work/tags',

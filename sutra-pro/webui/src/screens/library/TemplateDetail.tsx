@@ -268,7 +268,7 @@ export function TemplateDetail({ entry, family }: { entry: LibraryEntry; family:
                   <tr key={`${r.text}.${i}`}>
                     <td>{r.text}</td>
                     <td className="tpl-mono">{r.fields.length ? r.fields.join(', ') : 'the whole output'}</td>
-                    <td>{r.from === 'generic' ? 'the generic template' : 'this template'}</td>
+                    <td className="nowrap">{r.from === 'generic' ? 'the generic template' : 'this template'}</td>
                   </tr>
                 ))}
               </tbody>

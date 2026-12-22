@@ -721,87 +721,190 @@
       ]
     }
   ],
-  "/api/vault/library?kind=template&q=Template%203&offset=0&limit=24": {
-    "kind": "template",
-    "total": 3,
-    "offset": 0,
-    "limit": 24,
-    "counts": {
-      "base": 30,
-      "starter": 90,
-      "agent": 0,
-      "hidden_mock": 26,
-      "unverified": 0
+  "/api/vault/template?entry=Template%203%401": {
+    "schema": "template-detail/1",
+    "name": "Template 3",
+    "path": "library/prd/specs/spec-3/v1.md",
+    "family": "library/prd/specs/spec-3",
+    "artifact": "prd",
+    "type_label": "PRD",
+    "section": "specs",
+    "kind": "specialised",
+    "origin": "starter",
+    "version": 1,
+    "latest": 1,
+    "business": null,
+    "description": "A made-up specification: what a page must do, who asked for it and how each part is checked.",
+    "built_on": {
+      "id": "prd/specs@generic/1",
+      "name": "PRD/1 · Specs",
+      "entry": "PRD generic template"
     },
-    "items": [
+    "maker": null,
+    "summary": {
+      "fields": 5,
+      "rules": 3,
+      "uses": 2,
+      "runs": 2,
+      "last_used": "2026-12-01"
+    },
+    "fields": [
       {
-        "path": "library/prd/specs/spec-3/v1.md",
-        "title": "Template 3",
-        "name": "v1",
-        "kind": "template",
-        "origin": "base",
-        "made_by": null,
-        "mtime": 1,
-        "artifact": "prd",
-        "type_label": "PRD",
-        "section": "specs",
-        "version": 1,
-        "template_kind": "specialised",
-        "business": null,
-        "fields": 3,
-        "extends": null,
-        "reused": 0
+        "name": "purpose",
+        "type": "string",
+        "required": true,
+        "description": "what the page is for, in one sentence",
+        "allowed": null,
+        "depth": 0,
+        "section": "specs"
       },
       {
-        "path": "library/prd/specs/spec-30/v1.md",
-        "title": "Template 30",
-        "name": "v1",
-        "kind": "template",
-        "origin": "starter",
-        "made_by": null,
-        "mtime": 1,
-        "artifact": "prd",
-        "type_label": "PRD",
-        "section": "specs",
-        "version": 1,
-        "template_kind": "specialised",
-        "business": null,
-        "fields": 3,
-        "extends": null,
-        "reused": 0
+        "name": "requirements",
+        "type": "list[Requirement]",
+        "required": true,
+        "description": "one row a requirement",
+        "allowed": null,
+        "depth": 0,
+        "section": "specs"
       },
       {
-        "path": "library/prd/specs/spec-31/v1.md",
-        "title": "Template 31",
-        "name": "v1",
-        "kind": "template",
-        "origin": "starter",
-        "made_by": null,
-        "mtime": 1,
-        "artifact": "prd",
-        "type_label": "PRD",
-        "section": "specs",
-        "version": 1,
-        "template_kind": "specialised",
-        "business": null,
-        "fields": 3,
-        "extends": null,
-        "reused": 0
+        "name": "requirement",
+        "type": "string",
+        "required": true,
+        "description": "what must be true when it is done",
+        "allowed": null,
+        "depth": 1,
+        "section": "specs"
+      },
+      {
+        "name": "priority",
+        "type": "string",
+        "required": false,
+        "description": "how much it matters",
+        "allowed": [
+          "must have",
+          "should have",
+          "could have",
+          "will not have this time"
+        ],
+        "depth": 1,
+        "section": "specs"
+      },
+      {
+        "name": "audience",
+        "type": "string",
+        "required": true,
+        "description": "who reads the page",
+        "allowed": null,
+        "depth": 0,
+        "section": "specs"
+      },
+      {
+        "name": "open_questions",
+        "type": "list[string]",
+        "required": false,
+        "description": "what nobody has answered yet",
+        "allowed": null,
+        "depth": 0,
+        "section": "specs"
+      },
+      {
+        "name": "acceptance_criteria_for_the_whole_page",
+        "type": "list[string]",
+        "required": false,
+        "description": "how a reader can tell the page does what was asked",
+        "allowed": null,
+        "depth": 0,
+        "section": "specs"
       }
-    ]
+    ],
+    "rules": [
+      {
+        "text": "the output says what it is for",
+        "type": "not_empty",
+        "fields": [
+          "purpose"
+        ],
+        "from": "generic"
+      },
+      {
+        "text": "requirements are given",
+        "type": "not_empty",
+        "fields": [
+          "requirements"
+        ],
+        "from": "generic"
+      },
+      {
+        "text": "each requirement can be checked by a reader who was not there",
+        "type": "not_empty",
+        "fields": [
+          "requirements.requirement",
+          "acceptance_criteria_for_the_whole_page"
+        ],
+        "from": "this template"
+      }
+    ],
+    "versions": [
+      {
+        "version": 1,
+        "path": "library/prd/specs/spec-3/v1.md",
+        "origin": "starter",
+        "created": "2026-11-05T03:22:37",
+        "made_by": null,
+        "changes": null
+      }
+    ],
+    "uses": [
+      {
+        "run": "j2-20261201-100000-1a2b",
+        "team": "web-design",
+        "made_here": false,
+        "date": "2026-12-01T10:05:00",
+        "workflow": "W-6",
+        "workflow_name": "Write the page requirements",
+        "action": "reused",
+        "reason": "The need asks for the same five fields, so nothing new was added to the template.",
+        "version": 1,
+        "too_few_facts": null,
+        "outputs": [
+          {
+            "name": "prd.md",
+            "exists": true
+          },
+          {
+            "name": "a-very-long-output-file-name-for-the-requirements-of-the-landing-page.md",
+            "exists": false
+          }
+        ],
+        "checks": "passed"
+      },
+      {
+        "run": "j2-20261128-090000-3c4d",
+        "team": "web-design",
+        "made_here": false,
+        "date": "2026-11-28T09:10:00",
+        "workflow": "W-2",
+        "workflow_name": "Plan the booking form",
+        "action": "generic",
+        "reason": "No specialised template fitted the need closely enough.",
+        "version": 1,
+        "too_few_facts": {
+          "facts": 2,
+          "least": 3
+        },
+        "outputs": [],
+        "checks": "failed"
+      }
+    ],
+    "uses_total": 2,
+    "same_name": []
   },
-  "/api/vault/library?kind=template&q=Missing%20template&offset=0&limit=24": {
-    "kind": "template",
-    "total": 0,
-    "offset": 0,
-    "limit": 24,
-    "counts": {
-      "base": 30,
-      "starter": 90,
-      "agent": 0,
-      "hidden_mock": 26,
-      "unverified": 0
-    },
-    "items": []
+  "/api/vault/template?entry=Missing%20template%404": {
+    "error": {
+      "code": "not_found",
+      "message": "no template Missing template@4",
+      "details": {}
+    }
   }
 }

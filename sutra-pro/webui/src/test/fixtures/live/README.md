@@ -17,6 +17,7 @@ tab) is opened by read-only steps and measured open, so each state it reaches ha
 
 - A body that is a JSON STRING is a text file the server reads out as it is (`/api/artifact?name=prd.md&dept=...` is Markdown, `receipts.jsonl` is lines of JSON,
   `summary.json` is JSON text): the fixture server sends it as `text/plain`, not as a quoted JSON string.
+- A body that is the server's not-found refusal (`{ "error": { "code": "not_found", ... } }`) is answered 404, as the server does (a template the Library does not list).
 - `/view?name=&dept=` (the sandboxed page preview frame) is served from the text recorded for the same query under `/api/artifact`.
 - `team-docs.json` is a FINISHED team (`/team/studio-docs`) with design documents, a digest, check receipts and a code file with tests; `team.json` is a team with a
   run that waits on an answer; `team-page.json` is a team that builds a page. `project-page.json` is a second team that has made a page (`studio-site`): the plan

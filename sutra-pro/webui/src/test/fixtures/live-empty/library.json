@@ -26,5 +26,12 @@
       "hidden_mock": 0,
       "unverified": 0
     }
+  },
+  "/api/vault/template?entry=Template%203%401": {
+    "error": {
+      "code": "not_found",
+      "message": "no template Template 3@1",
+      "details": {}
+    }
   }
 }

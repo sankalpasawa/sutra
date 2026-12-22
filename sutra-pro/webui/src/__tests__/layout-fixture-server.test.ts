@@ -109,6 +109,17 @@ describe('GET /api/* from fixtures', () => {
     expect(s.takeLog().unmapped).toEqual([]) // taking the log forgets it
   })
 
+  it('answers a recorded not-found refusal 404 with the server\'s own words, and does not report it: somebody recorded it', async () => {
+    const refusal = { error: { code: 'not_found', message: 'no template Missing@4', details: {} } }
+    writeFileSync(join(fixtures, 'c.json'), JSON.stringify({ '/api/vault/template?entry=Missing%404': refusal, '/api/state?dept=web': { error: null }, '/api/state?dept=docs': { error: 'it stopped' } }))
+    const s = await start()
+    const res = await fetch(`${s.url}/api/vault/template?entry=Missing%404`)
+    expect([res.status, await res.json()]).toEqual([404, refusal])
+    expect((await fetch(`${s.url}/api/state?dept=web`)).status).toBe(200) // a body that only has an `error` field is a body
+    expect((await fetch(`${s.url}/api/state?dept=docs`)).status).toBe(200)
+    expect(s.takeLog().unmapped).toEqual([])
+  })
+
   it('holds /api/events open with a server.hello', async () => {
     const s = await start()
     const ctl = new AbortController()

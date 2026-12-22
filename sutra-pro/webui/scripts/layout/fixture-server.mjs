@@ -6,6 +6,7 @@
 // (path + query string, e.g. "/api/departments" or "/api/chats?limit=50") and whose values are the response bodies.
 // Several files merge into one table. Nothing is guessed: a GET that no file names is a 404 AND is reported as
 // `unmapped-read`, so a fixture that rots (the app asks for a URL nobody recorded) fails the audit.
+// A recorded body that is the server's own not-found refusal (`{ error: { code: 'not_found', ... } }`) is answered 404, as the server does, and is not unmapped.
 //
 // Read-only: any non-GET is answered 405 and reported as a write. `/api/events` is held open with a `server.hello`.
 // The ONE exception is a SCOPE (steps.mjs, src/test/fixtures/layout-scopes/): while `server.scope(scope)` is set, the writes the scope lists are answered with the
@@ -84,6 +85,9 @@ export function scopedRead(reads, url) {
   return best === null ? undefined : reads.get(best)
 }
 
+/** Is this recorded body the server's not-found envelope (sutra_app/orchestrator/errors.py)? The server never sends it with a 200. */
+const isNotFound = (body) => body?.error?.code === 'not_found'
+
 /** index.html with the boot block in place of the marker (every `<` escaped, as sutra_app/webhost/boot.py does). */
 export function injectBoot(html, boot = DEFAULT_BOOT) {
   const found = html.split(BOOT_MARKER).length - 1
@@ -147,7 +151,7 @@ export async function startFixtureServer({ distDir, fixturesDir, port = 0, boot 
           res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' })
           return res.end(body)
         }
-        return json(200, body)
+        return json(isNotFound(body) ? 404 : 200, body)
       }
       log.unmapped.push({ method, url })
       return json(404, { detail: 'unmapped-read' })
