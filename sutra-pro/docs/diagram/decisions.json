@@ -3775,5 +3775,20 @@
   "id": "D805",
   "label": "A template version only when it adds something; one a run (D805)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D809",
+  "label": "A late message is refused, not lost (D809)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D810",
+  "label": "No time limit on real runs by default (D810)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D811",
+  "label": "Audit judges a file the plan did not name (D811)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

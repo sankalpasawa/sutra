@@ -933,6 +933,8 @@ class TaskService:
             sid = self._dept_session(tx.conn, dept_id)
             live = self.store.live_in(tx.conn, dept_id)
             override = self._override_command(body)
+            if live is not None and live.run_id is not None and (Path(self.store.run_dir_of(live)) / "inbox.closed").exists():
+                raise Busy(FINISHING_NOTE)      # D809: the run is over and reads its inbox no more; an aside, an answer or an override written now was lost
             if override is not None:
                 if live is None or live.status != "waiting_user":
                     self._post(tx, sid, role="system", who="sutra", kind="note", text=OVERRIDE_BUSY_NOTE, task_id=live.id if live else None)
@@ -948,8 +950,6 @@ class TaskService:
                 result = self._answer(tx, live, sid, said, {"kind": "user", "text": said}, answered=True)
             elif answer_only:
                 raise Busy("That question is not open any more")                  # an answer is never turned into a new task (D415)
-            elif live is not None and live.status == "running" and live.run_id is not None and (Path(self.store.run_dir_of(live)) / "inbox.closed").exists():
-                raise Busy(FINISHING_NOTE)      # D809: the run is over and reads its inbox no more; an aside written now was lost
             elif live is not None and live.status == "running" and live.run_id is not None and not snapshot:
                 result = self._aside(tx, live, sid, said)      # D698: the owner talks to Identity while the team works
             elif live is not None:

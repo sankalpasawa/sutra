@@ -8642,7 +8642,8 @@ class J2Run:
                       f"ITEMS THIS REAL RUN DECIDES: {json.dumps([{'item': self._no(t), 'criterion': t} for t in items], ensure_ascii=False)}\n"
                       f"COMMAND: {shlex.join(rr['command'])}\n"
                       f"WHAT THE RUN DID TO THE FOLDER: {json.dumps({k: diff.get(k) or [] for k in ('created', 'changed', 'deleted')}, ensure_ascii=False)}\n"
-                      + (f"NOT IN ITS PLAN (by code): it also created {', '.join(undeclared)}, which its plan's expect does not name. "
+                      + (f"NOT IN ITS PLAN (by code): it also created {', '.join(undeclared[:20])}"
+                         + (f" and {len(undeclared) - 20} more" if len(undeclared) > 20 else "") + ", which its plan's expect does not name. "
                          "Judge whether each is part of doing its job (its own state, log or record) or a fault (a stray or wrong "
                          "file, something the brief rules out); a fault is NEEDS_REVISION for the items it touches.\n"
                          if undeclared else "") +      # P292 (D811)

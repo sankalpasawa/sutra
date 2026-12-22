@@ -6104,6 +6104,24 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Decided (P287): on a form with a test runner (a program), `JUDGMENT_PLAN_RULE` joins Adaptation's rules: when the program picks, drops, groups or orders things for a person, the workflow's goal names the part that needs reading for meaning and gives it to a model call in the program; code keeps the mechanics (fetching, dates, counts, limits, duplicates, shape); a fixed rule decides a meaning only when no model can be reached, and the goal says so. `SCRIPT_JUDGMENT_RULE` tells the builder the same, with code checking only the answer's shape and falling back, saying so. Guidance only: no code reads a word of a plan for it. Pairs with D803, which catches what such a rule still drops.
 - Tests: tests/engine/test_judgment_rules_d804.py; tests/engine/test_real_data_not_build.py (the builder's rule); tests/engine/test_engine_patches.py (P35, P41, P46 rule order); tests/engine/test_engine_vendor.py (P287).
 - Diagram: band DEPARTMENT RUNTIME; label "Meaning to the model, mechanics to code (D804)".
+## D811 — A created file the real run's plan did not name goes to Audit, not an automatic fail (P292, R-145)
+- Date: 2026-12-22
+- Sources: beta run j2-20261222-085608-9d77 (pulse-slack-32), 19:04. The real run sent all three DMs; the program also created state/pending.json (its send guard), which expect.created did not name, and P35's mismatch failed every item it checks without an Audit call. Adaptation's fix to the expect was refused, and the run ended at the limit question.
+- Decided (P292): `expect_undeclared` takes the created paths no glob of expect.created matches out of the mismatch; Audit's real-run judgment gets a "NOT IN ITS PLAN (by code)" line naming them and judges each part of the job or a fault. A changed or deleted file the plan did not name is still a mismatch (it touched what was there before), and a named file never made is still one. Supersedes AC-14 for created files only.
+- Tests: tests/engine/test_engine_patches.py (test_p46_a_created_file_the_plan_did_not_name_goes_to_audit_who_decides; test_p49_an_expect_mismatch_is_partial_and_says_so now uses a named file never made); tests/engine/test_engine_vendor.py (P292).
+- Diagram: band DEPARTMENT RUNTIME; label "Audit judges a file the plan did not name (D811)".
+## D810 — Real runs have no time limit by default (P291, R-144)
+- Date: 2026-12-22
+- Sources: the owner, 22 Dec ("if these time limitation causes issue please remove it"); pulse-slack-32's dry runs took about 36 of their 60 minutes.
+- Decided (P291): `real_run_timeout` returns the plan's real_run.timeout when positive, else J2_REAL_RUN_TIMEOUT when positive, else None: no limit. Never 0, which subprocess reads as stop at once (the old "0 = no limit" did that). The planner's TIME rule says there is no limit by default and a timeout is set only when a run must end by then. The progress line drops "of its N-minute limit" when there is none.
+- Tests: tests/engine/test_real_run_timeout_d641.py; tests/engine/test_real_run_time_d689_adaptation_reads_d690.py; tests/engine/test_engine_vendor.py (P291).
+- Diagram: band DEPARTMENT RUNTIME; label "No time limit on real runs by default (D810)".
+## D809 — A message sent while a run finishes is refused with a reason, not lost (R-143)
+- Date: 2026-12-22
+- Sources: beta run j2-20261222-085608-9d77 (pulse-slack-32). The run declared done at 19:08:40 and exported until 19:10:07; the owner's message at 19:09:09 was written to its inbox as an aside (the task row was still running), the run had closed its inbox, and no follow-up was made.
+- Decided: `Inbox.close` writes `inbox.closed` beside the inbox; `TaskService._deliver` refuses any message (an aside, an answer, an override) to a live task whose run has that file with Busy "The team is finishing its run. Send this again in a minute: it then starts a follow-up." Nothing is posted or written. The file is run plumbing (RUN_FOLDER_INTERNALS, NOT_HANDED_ON).
+- Tests: tests/orchestrator/test_tasks.py (test_a_line_to_a_team_whose_run_closed_its_inbox_is_refused_with_a_reason_not_lost).
+- Diagram: band DEPARTMENT RUNTIME; label "A late message is refused, not lost (D809)".
 ## D808 — Code's own check decides an item Audit could not check; the real-run message says whether any ran (P290, R-141)
 - Date: 2026-12-22
 - Sources: beta run j2-20261222-063254-30f1 (pulse-slack-31). Item 38, "the test suite passes", had its own check (test-passed on tests/test_end_to_end.py). Audit's shell had Python 3.9.6 with no pytest and could not open the build's 3.11 environment, so it marked the item BLOCKED_BY_EVIDENCE and asked code to rerun the tests (A-10, A-11); nothing did. After the owner declined the real-data run, the run posted "The real runs have run".
