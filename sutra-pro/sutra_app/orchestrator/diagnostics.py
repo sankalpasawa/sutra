@@ -1,0 +1,745 @@
+"""System overview and Agent diagnostics (D794): a READ-ONLY reading of the runs this machine recorded.
+
+Settings -> "System overview · Agent diagnostics" shows how every project's runs went and, for one run, what each stage did, every model call,
+the checks, the artifacts, the issues and what the record does not show. Everything here is read from two places and written nowhere:
+
+    the `tasks` and `org_nodes` rows (which runs exist, their team, status and times), and
+    the run folder `<data dir>/<team home>/runs/<run id>/` the engine writes (events.jsonl, workflows.json, summary.json, report.json,
+    timing.json, audits.json, artifacts.json, autofix.json, run.stderr.log).
+
+Rules this module keeps:
+  - It never writes: no table, no file, no hook into a run. A run that is being written is read as it stands; a half-written line is skipped.
+  - A value the record does not hold is None ("Not recorded" on the page), never 0, and the gap is listed.
+  - Findings come from fixed rules over recorded facts. Each has a stable fingerprint (rule + component), never derived from wording, so the
+    same problem in two runs groups into one issue. A recovered attempt and missing evidence are kept apart from an open failure.
+  - It never reads a prompt, a reply or a system text (calls.jsonl, chat.jsonl): the model-call ledger comes from the `usage` events, which
+    hold who, which model, tokens, cost, time and whether the call finished. The router scrubs every secret before it answers.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import threading
+from collections import OrderedDict
+from pathlib import Path
+from typing import Any, Iterable
+
+__all__ = ["SCHEMA", "fingerprint", "read_folder", "diagnose_run", "overview", "DiagnosticsReader"]
+
+SCHEMA = "sutra.system-diagnostics/1"
+MAX_FILE_BYTES = 32 * 1024 * 1024          # a file larger than this is not read (listed as a gap): the page must stay quick
+MAX_TIMELINE = 3000                        # the timeline keeps the first N non-heartbeat events (the count says when it was cut)
+STDERR_TAIL = 1200
+CACHE_SIZE = 64
+FILES = ("events.jsonl", "workflows.json", "summary.json", "report.json", "timing.json", "audits.json", "artifacts.json", "autofix.json",
+         "task.json", "settings.json", "run.stderr.log")
+FINISHED_OK = ("done",)
+FINISHED_PARTLY = ("done_with_open_items",)
+ENDED = ("done", "done_with_open_items", "stopped", "crashed", "cancelled")
+LIVE = ("starting", "running", "waiting_user")
+COV = ("Turn events", "Model-call usage", "Start / end time", "Token split", "Cost", "Decision rationale", "Hand-off target", "Stable IDs")
+COMPONENTS = (("identity", "Identity"), ("adaptation", "Adaptation"), ("priority", "Priority"), ("coordination", "Coordination"),
+              ("builders", "Builders (W-*)"), ("audit", "Audit"))
+BUILDER = re.compile(r"^W-\d+[a-z]?$")
+
+
+def fingerprint(rule: str, component: str) -> str:
+    """A stable key from the detector rule and the component it is about, never from the words shown."""
+    return hashlib.sha256(f"{rule}\0{component}".encode()).hexdigest()[:16]
+
+
+# ---- reading a run folder ------------------------------------------------------------------------------------------------------------
+
+def _read_text(path: Path, gaps: list[dict[str, Any]]) -> str | None:
+    try:
+        if not path.is_file():
+            return None
+        if path.stat().st_size > MAX_FILE_BYTES:
+            gaps.append(_gap("notverified", path.name, f"{path.name} is larger than {MAX_FILE_BYTES // (1024 * 1024)} MB, so it was not read.", path.name))
+            return None
+        return path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        gaps.append(_gap("notverified", path.name, f"{path.name} could not be read.", path.name))
+        return None
+
+
+def _gap(cat: str, area: str, text: str, source: str) -> dict[str, Any]:
+    return {"cat": cat, "area": area, "text": text, "source": source}
+
+
+def read_folder(folder: Path | None) -> dict[str, Any]:
+    """The run folder's records, parsed. A file that is missing is None; a malformed JSON file is None with a gap; a JSONL file keeps the
+    lines that parse (a line being written is skipped)."""
+    out: dict[str, Any] = {name: None for name in FILES}
+    gaps: list[dict[str, Any]] = []
+    out["_gaps"] = gaps
+    out["_folder"] = False
+    if folder is None:
+        return out
+    try:
+        out["_folder"] = folder.is_dir()
+    except OSError:
+        out["_folder"] = False
+    if not out["_folder"]:
+        return out
+    for name in FILES:
+        text = _read_text(folder / name, gaps)
+        if text is None:
+            continue
+        if name == "run.stderr.log":
+            out[name] = text
+        elif name.endswith(".jsonl"):
+            rows, bad = [], 0
+            for line in text.splitlines():
+                if not line.strip():
+                    continue
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    bad += 1
+                    continue
+                if isinstance(row, dict):
+                    rows.append(row)
+            if bad:
+                gaps.append(_gap("notverified", name, f"{bad} line(s) of {name} could not be read (a line may still have been being written).", name))
+            out[name] = rows
+        else:
+            try:
+                out[name] = json.loads(text)
+            except ValueError:
+                gaps.append(_gap("notverified", name, f"{name} is not valid JSON, so it was not used.", name))
+    return out
+
+
+# ---- small helpers -------------------------------------------------------------------------------------------------------------------
+
+def _num(v: Any) -> float | None:
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+
+def _int(v: Any) -> int | None:
+    return int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+
+def _dict(v: Any) -> dict[str, Any]:
+    return v if isinstance(v, dict) else {}
+
+
+def _list(v: Any) -> list[Any]:
+    return v if isinstance(v, list) else []
+
+
+def _str(v: Any) -> str:
+    return v if isinstance(v, str) else ("" if v is None else str(v))
+
+
+def _clip(text: str, n: int = 600) -> str:
+    text = text.strip()
+    return text if len(text) <= n else text[: n - 1] + "…"
+
+
+def _family(model: str) -> str:
+    m = model.lower()
+    for fam in ("opus", "sonnet", "haiku", "fable", "gpt", "codex", "gemini"):
+        if fam in m:
+            return fam
+    return m or "unknown"
+
+
+def _component_of(fn: str) -> str:
+    if BUILDER.match(fn):
+        return "builders"
+    if fn in ("planner", "judge", "validator"):
+        return "adaptation"
+    return fn or "unknown"
+
+
+# ---- one run -------------------------------------------------------------------------------------------------------------------------
+
+def _model_calls(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    calls = []
+    for e in events:
+        if e.get("t") != "usage":
+            continue
+        calls.append({
+            "n": len(calls) + 1, "at": _str(e.get("at")) or None, "fn": _str(e.get("fn")) or None, "step": _str(e.get("step")) or None,
+            "atom": _str(e.get("atom")) or None, "provider": _str(e.get("provider")) or None, "model": _str(e.get("model")) or None,
+            "purpose": _str(e.get("purpose")) or None, "ok": e.get("ok") is not False, "tokens_in": _int(e.get("tokens_in")),
+            "tokens_out": _int(e.get("tokens_out")), "usd": _num(e.get("usd")), "seconds": _num(e.get("seconds")),
+            "detail": _clip(_str(e.get("how") or e.get("error") or e.get("detail")), 300) or None,
+        })
+    return calls
+
+
+def _sum(rows: Iterable[dict[str, Any]], key: str) -> float | None:
+    vals = [r[key] for r in rows if r.get(key) is not None]
+    return sum(vals) if vals else None
+
+
+def _totals(calls: list[dict[str, Any]], timing: dict[str, Any], task: dict[str, Any]) -> dict[str, Any]:
+    ok = [c for c in calls if c["ok"]]
+    wall = _num(timing.get("wall_seconds"))
+    if wall is None and task.get("started_at") and task.get("ended_at"):
+        wall = float(task["ended_at"] - task["started_at"])
+    return {"calls_ok": len(ok), "calls_incomplete": len(calls) - len(ok), "tokens_in": _sum(ok, "tokens_in"), "tokens_out": _sum(ok, "tokens_out"),
+            "usd": _sum(ok, "usd"), "inference_seconds": _sum(ok, "seconds"), "wall_seconds": wall,
+            "checks_seconds": _num(timing.get("checks_seconds")), "requester_wait_seconds": _num(timing.get("requester_wait_seconds"))}
+
+
+def _timeline(events: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], int]:
+    rows, total = [], 0
+    for e in events:
+        kind = _str(e.get("t"))
+        if kind in ("heartbeat", "usage", "atom"):
+            continue
+        total += 1
+        if len(rows) >= MAX_TIMELINE:
+            continue
+        if kind == "node":
+            who, what, detail = _str(e.get("fn")), _str(e.get("status")), _str(e.get("detail"))
+        elif kind == "step":
+            who, what = _str(e.get("step")), _str(e.get("status"))
+            hand = ", ".join(_str(x) for x in _list(e.get("handoff")))
+            detail = _str(e.get("name")) + (f" · hands off to {hand}" if hand else "")
+        elif kind == "say":
+            who, what, detail = _str(e.get("who")), "said", _clip(_str(e.get("text")), 400)
+        else:
+            who, what, detail = "run", kind, _str(e.get("outcome") or e.get("status") or "")
+        rows.append({"n": total, "at": _str(e.get("at")) or None, "kind": kind, "who": who or None, "status": what or None, "detail": detail or None})
+    return rows, total
+
+
+def _workflows(wfs: list[Any], calls: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    out = []
+    for w in wfs:
+        if not isinstance(w, dict):
+            continue
+        wid = _str(w.get("id"))
+        mine = [c for c in calls if c["fn"] == wid or c["step"] == wid]
+        planned = _str(_dict(w.get("how")).get("model")) or None
+        used = sorted({_family(_str(c["model"])) for c in mine if c["model"]})
+        off = [f for f in used if planned and f != _family(planned)]
+        ok = [c for c in mine if c["ok"]]
+        out.append({
+            "id": wid, "name": _str(w.get("name")), "status": _str(w.get("status")) or None, "stage": _str(w.get("stage")) or None,
+            "agent": _str(w.get("agent")) or None, "purpose": _clip(_str(w.get("purpose")), 400) or None, "cycle": _int(w.get("cycle")),
+            "planned_model": planned, "models_used": used, "off_plan_models": off, "calls": len(mine), "incomplete": len(mine) - len(ok),
+            "tokens_in": _sum(ok, "tokens_in"), "tokens_out": _sum(ok, "tokens_out"), "usd": _sum(ok, "usd"),
+            "calls_used": _int(w.get("calls_used")), "retries": _int(w.get("retries_used")), "outputs": [_str(x) for x in _list(w.get("outputs"))],
+            "dependencies": [_str(x) for x in _list(w.get("dependencies"))], "completion_check": _clip(_str(w.get("completion_check")), 400) or None,
+            "envelope": _dict(w.get("envelope")) or None,
+        })
+    return out
+
+
+def _models(calls: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    by: dict[str, dict[str, Any]] = {}
+    for c in calls:
+        key = c["model"] or "not recorded"
+        m = by.setdefault(key, {"model": key, "family": _family(key) if c["model"] else "unknown", "provider": c["provider"], "calls": 0,
+                                "incomplete": 0, "tokens_in": None, "tokens_out": None, "usd": None})
+        m["calls"] += 1
+        if not c["ok"]:
+            m["incomplete"] += 1
+            continue
+        for k in ("tokens_in", "tokens_out", "usd"):
+            if c[k] is not None:
+                m[k] = (m[k] or 0) + c[k]
+    total = sum(m["usd"] or 0 for m in by.values())
+    for m in by.values():
+        m["share_of_cost_pct"] = round((m["usd"] or 0) / total * 100) if total and m["usd"] is not None else None
+    return sorted(by.values(), key=lambda m: -(m["usd"] or 0))
+
+
+def _checks(audits: Any, summary: dict[str, Any]) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
+    """The final review's results (the last audit cycle), its rubric and extra issues, then the done-when items. None when no audit ran."""
+    rows: list[dict[str, Any]] = []
+    last = None
+    if isinstance(audits, list) and audits:
+        last = audits[-1] if isinstance(audits[-1], dict) else None
+    if last is not None:
+        for group, items in (("Done-when", last.get("results")), ("Rubric", last.get("rubric")), ("Extra issue", last.get("extra_issues"))):
+            for r in _list(items):
+                if not isinstance(r, dict):
+                    continue
+                verdict = _str(r.get("verdict")).upper() or ("PASS" if r.get("pass") else "FAIL" if r.get("pass") is False else "")
+                rows.append({"id": _str(r.get("id")) or None, "group": group, "check": _clip(_str(r.get("criterion") or r.get("title") or r.get("detail")), 400),
+                             "verdict": verdict or None, "pass": r.get("pass") if isinstance(r.get("pass"), bool) else (verdict == "PASS" if verdict else None),
+                             "note": _clip(_str(r.get("note") or r.get("reason") or r.get("actual")), 500) or None,
+                             "severity": _str(r.get("severity")) or None, "confidence": _str(r.get("confidence")) or None})
+        return rows, {"cycle": _int(last.get("cycle")), "version": _int(last.get("version")), "all_pass": all(r["pass"] for r in rows if r["pass"] is not None) if rows else None}
+    sa = [a for a in _list(summary.get("audits")) if isinstance(a, dict)]
+    if sa:
+        last_s = sa[-1]
+        for v in _list(last_s.get("verdicts")):
+            if isinstance(v, dict):
+                verdict = _str(v.get("verdict")).upper()
+                rows.append({"id": _str(v.get("id")) or None, "group": "Done-when", "check": _str(v.get("item")), "verdict": verdict or None,
+                             "pass": verdict == "PASS" if verdict else None, "note": None, "severity": None, "confidence": None})
+        return rows, {"cycle": _int(last_s.get("cycle")), "version": _int(last_s.get("version")), "all_pass": last_s.get("all_pass") if isinstance(last_s.get("all_pass"), bool) else None}
+    return rows, None
+
+
+def _artifacts(art: Any, workflows: list[dict[str, Any]], status: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    rows = [r for r in _list(_dict(art).get("rows")) if isinstance(r, dict)]
+    delivered = status in FINISHED_OK + FINISHED_PARTLY
+    files = {_str(r.get("file")) for r in rows}
+    out = []
+    for r in rows:
+        life = ["Expected" if r.get("workflows") else None, "Created"]
+        if r.get("deliverable") and delivered:
+            life.append("Delivered")
+        out.append({"name": _str(r.get("name")) or _str(r.get("file")), "file": _str(r.get("file")) or None, "kind": _str(r.get("kind") or r.get("type")) or None,
+                    "deliverable": bool(r.get("deliverable")), "workflows": [_str(x) for x in _list(r.get("workflows"))], "time": _str(r.get("time")) or None,
+                    "lifecycle": [x for x in life if x]})
+    missing = []
+    for w in workflows:
+        if w["status"] != "done":
+            continue
+        for o in w["outputs"]:
+            if "/" in o or "." in o:
+                if not any(f == o or f.endswith("/" + o) or o.endswith(f) for f in files if f):
+                    missing.append({"name": o, "workflow": w["id"]})
+    return out, missing
+
+
+def _stage_path(task: dict[str, Any], calls: list[dict[str, Any]], workflows: list[dict[str, Any]], summary: dict[str, Any],
+                audit: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """The six high-level steps of the prototype's "What happened": each one's state from the record, never from the pipeline's shape."""
+    fns = {c["fn"] for c in calls if c["fn"]}
+    status = task["status"]
+    steps = []
+
+    def add(key: str, label: str, tone: str, state: str, note: str) -> None:
+        steps.append({"id": key, "label": label, "tone": tone, "state": state, "note": note})
+
+    if "identity" in fns:
+        add("identity", "Request understood", "ok", "Recorded", "The request was turned into a project goal.")
+    else:
+        add("identity", "Request understood", "miss", "Not recorded", "No model call of Identity is recorded.")
+    rejected = _list(summary.get("validator_rejections"))
+    if workflows:
+        add("planning", "Work planned", "warn" if rejected else "ok", "Needs review" if rejected else "Recorded",
+            f"{len(workflows)} work item(s) registered" + (f"; {len(rejected)} rejected by the plan check." if rejected else "."))
+    elif {"adaptation", "planner"} & fns:
+        add("planning", "Work planned", "warn", "Could not fully verify", "Planning calls ran but no work item was registered.")
+    else:
+        add("planning", "Work planned", "miss", "Not reached", "No plan is recorded.")
+    if workflows:
+        done = sum(1 for w in workflows if w["status"] == "done")
+        failed = sum(1 for w in workflows if w["status"] == "failed")
+        if failed:
+            add("builders", "Work built", "bad", "Needs attention", f"{done} of {len(workflows)} done, {failed} failed.")
+        elif done == len(workflows):
+            add("builders", "Work built", "ok", "Worked as expected", f"All {done} work item(s) done.")
+        elif done:
+            add("builders", "Work built", "warn", "Needs review", f"{done} of {len(workflows)} work item(s) done.")
+        else:
+            add("builders", "Work built", "miss", "Not reached", "No work item finished.")
+    else:
+        add("builders", "Work built", "miss", "Not reached", "No work item is recorded.")
+    if audit is None:
+        add("audit", "Quality reviewed", "miss", "Not reached", "No final review is recorded.")
+    elif audit.get("all_pass"):
+        add("audit", "Quality reviewed", "ok", "Worked as expected", "Every reviewed check passed.")
+    else:
+        add("audit", "Quality reviewed", "warn", "Needs review", "The review found work that did not pass.")
+    if status in LIVE:
+        add("run", "Run in progress", "info", "Running", "The run is still going.")
+    elif status == "stopped":
+        add("run", "Run stopped", "bad", "Stopped", "The run was stopped before it finished.")
+    elif status in ("crashed", "cancelled"):
+        add("run", "Run ended early", "bad", "Needs attention", f"The run ended as {status}.")
+    elif status in ENDED:
+        add("run", "Run finished", "ok", "Recorded", "The run reached its end.")
+    else:
+        add("run", "Run not started", "miss", "Not reached", f"The run is {status}.")
+    if status in FINISHED_OK:
+        add("delivery", "Result delivered", "ok", "Recorded", "The result was delivered.")
+    elif status in FINISHED_PARTLY:
+        add("delivery", "Result delivered", "warn", "Needs review", "Delivered with open items.")
+    else:
+        add("delivery", "Result delivered", "miss", "Not reached", "No completed deliverable is recorded.")
+    return steps
+
+
+def _stages(calls: list[dict[str, Any]], timing: dict[str, Any], events: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Execution path per agent (component): its calls, time and first / last activity, plus the timing record's steps."""
+    by: dict[str, dict[str, Any]] = {}
+    for c in calls:
+        comp = _component_of(c["fn"] or "")
+        s = by.setdefault(comp, {"id": comp, "calls": 0, "incomplete": 0, "tokens_in": None, "tokens_out": None, "usd": None, "seconds": None,
+                                 "start": None, "end": None, "fns": set(), "steps": set()})
+        s["calls"] += 1
+        s["fns"].add(c["fn"] or "")
+        if c["step"]:
+            s["steps"].add(c["step"])
+        if not c["ok"]:
+            s["incomplete"] += 1
+        else:
+            for k in ("tokens_in", "tokens_out", "usd", "seconds"):
+                if c[k] is not None:
+                    s[k] = (s[k] or 0) + c[k]
+        if c["at"]:
+            s["start"] = min(s["start"] or c["at"], c["at"])
+            s["end"] = max(s["end"] or c["at"], c["at"])
+    turns: dict[str, int] = {}
+    for e in events:
+        if e.get("t") == "node" and _str(e.get("status")) not in ("idle", ""):
+            comp = _component_of(_str(e.get("fn")))
+            turns[comp] = turns.get(comp, 0) + 1
+    labels = dict(COMPONENTS)
+    order = [k for k, _ in COMPONENTS] + sorted(k for k in by if k not in labels)
+    out = []
+    for key in order:
+        if key not in by:
+            continue
+        s = by[key]
+        verify = "deviation" if s["incomplete"] else "recorded"
+        out.append({"id": key, "label": labels.get(key, key), "verify": verify, "calls": s["calls"], "incomplete": s["incomplete"],
+                    "tokens_in": s["tokens_in"], "tokens_out": s["tokens_out"], "usd": s["usd"], "seconds": s["seconds"], "start": s["start"], "end": s["end"],
+                    "turns": turns.get(key), "functions": sorted(x for x in s["fns"] if x), "steps": sorted(s["steps"])})
+    return out
+
+
+def _coverage(calls: list[dict[str, Any]], events: list[dict[str, Any]], report: dict[str, Any], summary: dict[str, Any]) -> list[dict[str, Any]]:
+    node_fns = {_component_of(_str(e.get("fn"))) for e in events if e.get("t") == "node"}
+    step_handoff = any(_list(e.get("handoff")) for e in events if e.get("t") == "step")
+    links = _dict(summary.get("links"))
+    rationale = {_component_of(_str(e.get("agent"))) for e in _list(report.get("events")) if isinstance(e, dict) and e.get("detail")}
+    rows = []
+    for key, label in COMPONENTS:
+        mine = [c for c in calls if _component_of(c["fn"] or "") == key]
+
+        def cell(have: int, total: int) -> str:
+            return "ok" if total and have == total else "part" if have else "miss"
+
+        cells = [
+            "ok" if key in node_fns else "miss",
+            "ok" if mine else "miss",
+            cell(sum(1 for c in mine if c["at"] and c["seconds"] is not None), len(mine)) if mine else "na",
+            cell(sum(1 for c in mine if c["tokens_in"] is not None and c["tokens_out"] is not None), len(mine)) if mine else "na",
+            cell(sum(1 for c in mine if c["usd"] is not None), len(mine)) if mine else "na",
+            "ok" if key in rationale else "miss",
+            ("ok" if step_handoff else "miss") if key == "builders" else ("ok" if any(k.startswith(key) for k in links) else "miss"),
+            cell(sum(1 for c in mine if c["atom"]), len(mine)) if mine else "na",
+        ]
+        note = "No model call recorded for this component." if not mine else ""
+        rows.append({"comp": label, "cells": cells, "note": note})
+    return rows
+
+
+def _findings(task: dict[str, Any], rec: dict[str, Any], calls: list[dict[str, Any]], workflows: list[dict[str, Any]], checks: list[dict[str, Any]],
+              audit: dict[str, Any] | None, missing: list[dict[str, Any]], gaps: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    summary = _dict(rec.get("summary.json"))
+    report = _dict(rec.get("report.json"))
+    status = task["status"]
+    out: list[dict[str, Any]] = []
+
+    def add(rule: str, component: str, kind: str, severity: str, title: str, expected: str, actual: str, impact: str, stage: str,
+            workflow: str = "", calls_: list[int] | None = None, files: list[str] | None = None, evidence: list[str] | None = None, github: bool = False) -> None:
+        state = {"confirmed": "Needs attention", "recovered": "Resolved", "unknown": "Not verified", "info": "Run stopped"}[kind]
+        out.append({"fingerprint": fingerprint(rule, component), "rule": rule, "component": component, "kind": kind, "severity": severity,
+                    "status": state, "title": title, "expected": expected, "actual": _clip(actual, 1500), "impact": impact, "stage": stage,
+                    "workflow": workflow or "Not identified", "calls": calls_ or [], "files": files or [], "evidence": evidence or [], "github": github})
+
+    if status == "crashed":
+        tail = _clip(_str(rec.get("run.stderr.log"))[-STDERR_TAIL:], STDERR_TAIL)
+        add("run_process_crash", "run", "confirmed", "high", "The run process ended unexpectedly",
+            "A run ends as done, done with open items or stopped on request.", tail or _str(task.get("outcome")) or "The task status is crashed.",
+            "The run did not finish; its remaining work and checks did not happen.", "Run end", evidence=["task status: crashed", "run.stderr.log"], github=True)
+    elif status == "stopped":
+        add("run_stopped", "run", "info", "info", "The run was stopped before it was finished",
+            "The run finishes its final checks and delivers the result.", _str(task.get("outcome")) or "The saved run status is stopped.",
+            "Unfinished outputs and final checks stay unresolved. The record does not show that the stop itself was a Sutra defect.", "Run end",
+            evidence=["task status: stopped"])
+    elif status == "cancelled":
+        add("run_cancelled", "run", "info", "info", "The run was cancelled", "The run starts and finishes.", _str(task.get("outcome")) or "The task status is cancelled.",
+            "Nothing after the cancel ran.", "Run end", evidence=["task status: cancelled"])
+
+    stderr = _str(rec.get("run.stderr.log"))
+    if status != "crashed" and "Traceback (most recent call last)" in stderr:
+        add("run_error_logged", "run", "confirmed", "medium", "The run wrote an error to its log",
+            "A run that keeps going writes no traceback.", _clip(stderr[-STDERR_TAIL:], STDERR_TAIL), "A step may have failed and been retried, or skipped.",
+            "Run", evidence=["run.stderr.log"], github=True)
+
+    rejected = [r for r in _list(summary.get("validator_rejections")) if isinstance(r, dict)]
+    if rejected:
+        names = {_str(r.get("workflow")) for r in rejected}
+        registered = {w["name"] for w in workflows if w["status"] in ("registered", "done", "running")}
+        still = sorted(n for n in names if n and n not in registered)
+        # a replacement may carry another name, so a name that never came back is "not verified", not a confirmed failure
+        add("plan_rejected", "plan-validation", "unknown" if still else "recovered", "medium" if still else "low",
+            "The plan check rejected work, and no item of that name was registered later" if still else "The plan check rejected work, and a corrected plan was accepted",
+            "Every work item the brief needs passes the plan check and is registered.",
+            "\n".join(f"{_str(r.get('workflow'))} (cycle {_str(r.get('cycle'))}): {_clip(_str(r.get('reason') or r.get('detail')), 300)}" for r in rejected[:20]),
+            "If the rejected work was never replaced under another name, part of the brief is unbuilt." if still else "The rejected work was replaced on a later attempt.",
+            "Plan validation", workflow=", ".join(still), evidence=["summary.json validator_rejections"])
+
+    failed = [w for w in workflows if w["status"] == "failed"]
+    if failed:
+        add("workflow_failed", "builders", "confirmed", "high", "Some work items failed",
+            "Every registered work item finishes or says why it stopped.", "\n".join(f"{w['id']} · {w['name']}" for w in failed),
+            "Outputs of these items, and the items that depend on them, may be missing.", "Builders", workflow=", ".join(w["id"] for w in failed),
+            calls_=[c["n"] for c in calls if c["fn"] in {w["id"] for w in failed}], evidence=[f"{w['id']} status failed" for w in failed], github=True)
+    if status in ENDED:
+        held = [w for w in workflows if w["status"] in ("held", "registered", "blocked", "running")]
+        if held:
+            add("planned_work_not_run", "builders", "confirmed" if status in FINISHED_OK + FINISHED_PARTLY else "unknown", "medium",
+                "Some planned work did not run to completion", "Accepted work items run, or say why they were held or stopped.",
+                "\n".join(f"{w['id']} · {w['status']} · {w['name']}" for w in held[:30]), "Any deliverable depending on these items may be incomplete.",
+                "Work execution", workflow=", ".join(w["id"] for w in held[:30]), evidence=[f"{w['id']} status {w['status']}" for w in held[:30]])
+
+    retried = [w for w in workflows if (w["retries"] or 0) > 0]
+    if retried:
+        fixed = [w for w in retried if w["status"] == "done"]
+        add("build_retries", "builders", "recovered" if len(fixed) == len(retried) else "confirmed", "low",
+            "Some build checks failed on their first try and were retried", "Build checks pass without repeated repair attempts.",
+            ", ".join(f"{w['id']} ({w['retries']} retr{'y' if w['retries'] == 1 else 'ies'})" for w in retried),
+            f"{len(fixed)} of {len(retried)} later finished. Useful reliability signals, not open failures when they recovered.", "Builders",
+            workflow=", ".join(w["id"] for w in retried), evidence=["workflows.json retries_used"])
+
+    bad_calls = [c for c in calls if not c["ok"]]
+    if bad_calls:
+        later_ok = all(any(o["ok"] and o["fn"] == c["fn"] and o["n"] > c["n"] for o in calls) for c in bad_calls)
+        add("model_call_incomplete", "model-calls", "recovered" if later_ok else "unknown", "medium", "Some AI requests did not finish",
+            "Each requested AI step finishes or records why it stopped.",
+            "\n".join(f"call {c['n']} · {c['fn'] or 'unknown function'} · {c['model'] or 'model not recorded'}" + (f" · {c['detail']}" if c["detail"] else "") for c in bad_calls[:30]),
+            "A later call of the same function finished." if later_ok else "The affected step may have incomplete results. Check whether a retry completed it.",
+            "Multiple stages", calls_=[c["n"] for c in bad_calls], evidence=["events.jsonl usage ok:false"])
+
+    off = [w for w in workflows if w["off_plan_models"]]
+    if off:
+        add("model_off_plan", "model-assignment", "confirmed", "medium", "A work item used a model other than the one planned",
+            "Each work item runs on its planned model, or its backup.", "\n".join(f"{w['id']}: planned {w['planned_model']}, used {', '.join(w['models_used'])}" for w in off),
+            "The run may not have followed the planned model assignment (a backup model may have been used).", "Model selection",
+            workflow=", ".join(w["id"] for w in off), evidence=["workflows.json how.model", "events.jsonl usage model"], github=True)
+
+    failing = [c for c in checks if c["pass"] is False]
+    if failing:
+        add("review_failed_checks", "audit", "confirmed", "high", "The final review found work that did not pass",
+            "Every done-when item and rubric check passes the final review.", "\n".join(f"{c['id'] or c['group']}: {c['check']}" + (f" — {c['note']}" if c["note"] else "") for c in failing[:30]),
+            "The result does not yet meet the brief on these points.", "Final review", evidence=[f"audit cycle {audit.get('cycle') if audit else '?'}"], github=True)
+
+    limits = [_str(x) for x in _list(summary.get("limits_hit")) if x]
+    if limits:
+        add("limit_reached", "limits", "confirmed", "medium", "The run reached one of its limits", "The run finishes within its limits.", "\n".join(limits),
+            "Work after the limit did not run.", "Limits", evidence=["summary.json limits_hit"])
+
+    workable = [_str(x) for x in _list(summary.get("workable")) if x]
+    if workable:
+        add("checks_could_not_run", "checks", "unknown", "medium", "Some checks could not run", "Every planned check runs.", "\n".join(workable[:20]),
+            "What these checks would have shown is unknown.", "Checks", evidence=["summary.json workable"])
+
+    autofix = [a for a in _list(rec.get("autofix.json")) if isinstance(a, dict)]
+    if autofix:
+        add("plan_autofixed", "plan-validation", "recovered", "low", "The plan was corrected automatically",
+            "Plans pass their checks as written.", "\n".join(f"{_str(a.get('workflow'))} · {_str(a.get('kind'))}: {_clip(_str(a.get('detail')), 240)}" for a in autofix[:20]),
+            "The correction was applied; worth reviewing if it repeats across runs.", "Planning", evidence=["autofix.json"])
+
+    conflicts = _dict(_dict(report.get("metrics")).get("conflicts"))
+    if (_int(conflicts.get("open")) or 0) > 0:
+        add("conflicts_open", "coordination", "confirmed", "medium", "Agents left a conflict unresolved", "Every conflict between agents is settled.",
+            f"{conflicts.get('open')} of {conflicts.get('total')} conflict(s) still open.", "Work affected by the conflict may be inconsistent.", "Coordination",
+            evidence=["report.json metrics.conflicts"])
+
+    if missing:
+        add("expected_output_missing", "artifacts", "confirmed", "medium", "Some expected project files were not created",
+            "Every planned output of a finished work item has a recorded file.", ", ".join(f"{m['name']} ({m['workflow']})" for m in missing[:30]),
+            "Missing outputs can block later tasks, checks or delivery. Inspect the cause before filing a bug.", "Build / delivery",
+            files=[m["name"] for m in missing[:30]], evidence=["workflows.json outputs", "artifacts.json"])
+
+    if gaps:
+        add("telemetry_incomplete", "run-record", "unknown", "info", "Some run actions cannot be confirmed from the saved records",
+            "Important decisions and actions have complete, linked records.", "\n".join(f"{g['area']}: {g['text']}" for g in gaps[:30]),
+            "Treat conclusions touching these gaps as unknown until the evidence is there.", "Multiple stages", evidence=[g["source"] for g in gaps[:30]])
+    return out
+
+
+def _gaps(rec: dict[str, Any], task: dict[str, Any]) -> list[dict[str, Any]]:
+    gaps = list(rec["_gaps"])
+    if not rec["_folder"]:
+        gaps.append(_gap("notrecorded", "Run folder", "The run has no readable folder, so its stages, calls and outputs cannot be checked.",
+                         "runs/<run id>/"))
+        return gaps
+    wanted = {"events.jsonl": "Events and model-call usage", "workflows.json": "Work items", "summary.json": "Run summary", "timing.json": "Timing"}
+    ended = task["status"] in ENDED
+    for name, area in wanted.items():
+        if rec.get(name) is None and (ended or name == "events.jsonl"):
+            gaps.append(_gap("notrecorded", area, f"{name} is not in the run folder; missing telemetry does not prove the action did not happen.", name))
+    if ended and rec.get("audits.json") is None and not _list(_dict(rec.get("summary.json")).get("audits")):
+        gaps.append(_gap("notverified", "Final review", "No audit is recorded, so the result's quality was not checked by the reviewer.", "audits.json"))
+    return gaps
+
+
+def _headline(task: dict[str, Any], findings: list[dict[str, Any]]) -> tuple[str, str]:
+    status = task["status"]
+    open_ = [f for f in findings if f["status"] == "Needs attention"]
+    if status in LIVE:
+        return "The run is still going", "These numbers will change as the run continues."
+    if status == "stopped":
+        return "The run stopped before the work was finished", (_str(task.get("outcome")) or "The run was stopped.") + " Final review and delivery did not happen."
+    if status == "crashed":
+        return "The run ended unexpectedly", _str(task.get("outcome")) or "The run process ended before the run finished."
+    if status in FINISHED_OK:
+        return ("The run finished, with points to review" if open_ else "The run finished"), _str(task.get("outcome")) or "The result was delivered."
+    if status in FINISHED_PARTLY:
+        return "The run finished with open items", _str(task.get("outcome")) or "Some items were left open."
+    return f"The run is {status.replace('_', ' ')}", _str(task.get("outcome")) or "It has not started yet."
+
+
+def diagnose_run(task: dict[str, Any], team: str, folder: Path | None, rec: dict[str, Any] | None = None) -> dict[str, Any]:
+    """The whole diagnostic record of one run. `task` is the tasks row as a dict; `team` is the team's name."""
+    rec = rec if rec is not None else read_folder(folder)
+    events = rec.get("events.jsonl") or []
+    summary = _dict(rec.get("summary.json"))
+    report = _dict(rec.get("report.json"))
+    timing = _dict(rec.get("timing.json"))
+    settings = _dict(rec.get("settings.json"))
+    calls = _model_calls(events)
+    workflows = _workflows(_list(rec.get("workflows.json")), calls)
+    checks, audit = _checks(rec.get("audits.json"), summary)
+    artifacts, missing = _artifacts(rec.get("artifacts.json"), workflows, task["status"])
+    gaps = _gaps(rec, task)
+    findings = _findings(task, rec, calls, workflows, checks, audit, missing, gaps)
+    timeline, timeline_total = _timeline(events)
+    totals = _totals(calls, timing, task)
+    headline, lede = _headline(task, findings)
+    budget = _dict(_dict(summary.get("budget")).get("usd"))
+    cap = _num(budget.get("limit")) or _num(settings.get("usd_cap")) or _num(settings.get("usd_budget"))
+    started = next((_str(e.get("at")) for e in events if e.get("t") == "run.started"), None)
+    ended = next((_str(e.get("at")) for e in reversed(events) if e.get("t") == "run.ended"), None)
+    counts = {k: sum(1 for f in findings if f["kind"] == k) for k in ("confirmed", "recovered", "unknown", "info")}
+    return {
+        "schema": SCHEMA,
+        "run": {"task_id": task["id"], "run_id": task.get("run_id"), "team_id": task["dept_id"], "team": team, "title": _str(task.get("title")),
+                "status": task["status"], "outcome": _str(task.get("outcome")), "created_at": task.get("created_at"), "started_at": task.get("started_at"),
+                "ended_at": task.get("ended_at"), "started": started, "ended": ended, "headline": headline, "lede": lede, "folder": bool(rec["_folder"]),
+                "model": _str(summary.get("model")) or None, "provider": _str(summary.get("provider")) or None},
+        "totals": totals,
+        "path": _stage_path(task, calls, workflows, summary, audit),
+        "stages": _stages(calls, timing, events),
+        "model_calls": calls,
+        "models": _models(calls),
+        "workflows": workflows,
+        "checks": checks,
+        "audit": audit,
+        "done_when": [{"item": d.get("item"), "criterion": _clip(_str(d.get("criterion")), 400), "pass": d.get("pass") if isinstance(d.get("pass"), bool) else None}
+                      for d in _list(summary.get("done_when")) if isinstance(d, dict)],
+        "verification": _dict(summary.get("verification")) or None,
+        "artifacts": artifacts,
+        "missing_artifacts": missing,
+        "findings": findings,
+        "finding_counts": counts,
+        "coverage": {"dimensions": list(COV), "rows": _coverage(calls, events, report, summary)},
+        "gaps": gaps,
+        "timeline": timeline,
+        "timeline_total": timeline_total,
+        "timing": {"by_step": [r for r in _list(timing.get("by_step")) if isinstance(r, dict)][:200],
+                   "by_agent": [r for r in _list(timing.get("by_agent")) if isinstance(r, dict)][:200]},
+        "kpis": {"wall_seconds": totals["wall_seconds"], "tokens_in": totals["tokens_in"], "tokens_out": totals["tokens_out"],
+                 "tokens_total": (totals["tokens_in"] or 0) + (totals["tokens_out"] or 0) if totals["tokens_in"] is not None or totals["tokens_out"] is not None else None,
+                 "cost_usd": totals["usd"], "cost_cap_usd": cap,
+                 "cost_pct_of_cap": round(totals["usd"] / cap * 100) if totals["usd"] is not None and cap else None},
+    }
+
+
+# ---- across runs ---------------------------------------------------------------------------------------------------------------------
+
+def run_card(d: dict[str, Any]) -> dict[str, Any]:
+    """The overview's slice of one run's diagnostic record."""
+    open_ = [f for f in d["findings"] if f["status"] == "Needs attention"]
+    return {**{k: d["run"][k] for k in ("task_id", "run_id", "team_id", "team", "title", "status", "outcome", "created_at", "started_at", "ended_at", "headline", "lede")},
+            "wall_seconds": d["totals"]["wall_seconds"], "usd": d["totals"]["usd"], "attention": len(open_),
+            "issues": [{k: f[k] for k in ("fingerprint", "rule", "title", "actual", "status", "kind", "severity")} for f in d["findings"]]}
+
+
+SEVERITY_RANK = {"high": 0, "medium": 1, "low": 2, "info": 3}
+
+
+def overview(diags: list[dict[str, Any]]) -> dict[str, Any]:
+    cards = [run_card(d) for d in diags]
+    teams: OrderedDict[str, dict[str, Any]] = OrderedDict()
+    for c in cards:
+        t = teams.setdefault(c["team_id"], {"team_id": c["team_id"], "team": c["team"], "runs": []})
+        t["runs"].append(c)
+    groups: dict[str, dict[str, Any]] = {}
+    for d in diags:
+        for f in d["findings"]:
+            if f["status"] != "Needs attention":
+                continue
+            key = f["rule"]                      # across runs a problem is the rule that found it; the component (W-3, ...) differs run to run
+            g = groups.setdefault(key, {"key": key, "title": f["title"], "summary": f["impact"], "severity": f["severity"], "runs": []})
+            if SEVERITY_RANK.get(f["severity"], 9) < SEVERITY_RANK.get(g["severity"], 9):
+                g["severity"] = f["severity"]
+            if not any(r["task_id"] == d["run"]["task_id"] for r in g["runs"]):
+                g["runs"].append({"task_id": d["run"]["task_id"], "team": d["run"]["team"], "run_id": d["run"]["run_id"]})
+    top = sorted(groups.values(), key=lambda g: (SEVERITY_RANK.get(g["severity"], 9), -len(g["runs"]), g["title"]))
+    completed = sum(1 for c in cards if c["status"] in FINISHED_OK)
+    return {"schema": SCHEMA, "metrics": {"projects": len(teams), "runs": len(cards), "completed": completed,
+                                          "need_attention": sum(1 for c in cards if c["attention"] > 0 or c["status"] in ("crashed", "stopped")),
+                                          "running": sum(1 for c in cards if c["status"] in LIVE)},
+            "top_issues": top[:3], "issue_groups": len(groups), "projects": list(teams.values())}
+
+
+# ---- the reader the router uses ------------------------------------------------------------------------------------------------------
+
+class DiagnosticsReader:
+    """Reads tasks and run folders; remembers a run's record until one of its files changes. Never writes."""
+
+    def __init__(self, db: Any, data_dir: Path) -> None:
+        self.db, self.data_dir = db, Path(data_dir)
+        self._cache: OrderedDict[tuple[Any, ...], dict[str, Any]] = OrderedDict()
+        self._lock = threading.Lock()
+
+    def _rows(self, limit: int, task_id: str | None = None) -> list[dict[str, Any]]:
+        sql = ("SELECT t.id, t.dept_id, t.title, t.status, t.run_id, t.outcome, t.created_at, t.started_at, t.ended_at, d.home_dir, o.name AS team "
+               "FROM tasks t LEFT JOIN departments d ON d.id = t.dept_id LEFT JOIN org_nodes o ON o.id = t.dept_id ")
+        with self.db.read() as conn:
+            if task_id is not None:
+                rows = conn.execute(sql + "WHERE t.id = ?", (task_id,)).fetchall()
+            else:
+                rows = conn.execute(sql + "WHERE t.run_id IS NOT NULL ORDER BY t.created_at DESC, t.rowid DESC LIMIT ?", (max(1, min(int(limit), 200)),)).fetchall()
+        return [dict(r) for r in rows]
+
+    def _folder(self, row: dict[str, Any]) -> Path | None:
+        if not row.get("run_id") or not row.get("home_dir"):
+            return None
+        return self.data_dir / row["home_dir"] / "runs" / row["run_id"]
+
+    def _stamp(self, folder: Path | None) -> tuple[Any, ...]:
+        if folder is None:
+            return ()
+        out = []
+        for name in FILES:
+            try:
+                st = os.stat(folder / name)
+                out.append((name, st.st_mtime_ns, st.st_size))
+            except OSError:
+                out.append((name, None, None))
+        return tuple(out)
+
+    def _diagnose(self, row: dict[str, Any]) -> dict[str, Any]:
+        folder = self._folder(row)
+        key = (row["id"], row["status"], row["ended_at"], row["outcome"], row.get("team"), self._stamp(folder))
+        with self._lock:
+            found = self._cache.get(key)
+            if found is not None:
+                self._cache.move_to_end(key)
+                return found
+        task = {k: row[k] for k in ("id", "dept_id", "title", "status", "run_id", "outcome", "created_at", "started_at", "ended_at")}
+        made = diagnose_run(task, row.get("team") or row["dept_id"], folder)
+        with self._lock:
+            self._cache[key] = made
+            while len(self._cache) > CACHE_SIZE:
+                self._cache.popitem(last=False)
+        return made
+
+    def overview(self, limit: int = 50) -> dict[str, Any]:
+        return overview([self._diagnose(r) for r in self._rows(limit)])
+
+    def run(self, task_id: str) -> dict[str, Any] | None:
+        rows = self._rows(1, task_id)
+        return self._diagnose(rows[0]) if rows else None

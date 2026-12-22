@@ -3700,5 +3700,10 @@
   "id": "D792",
   "label": "The grant line names the builder tools the call really gets (D792)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D794",
+  "label": "Settings: System overview · Agent diagnostics, read-only (D794)",
+  "anchor": "band:EXPERIENCE"
  }
 ]
