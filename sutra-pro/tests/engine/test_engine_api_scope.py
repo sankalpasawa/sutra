@@ -290,7 +290,7 @@ def test_a_data_folder_that_holds_a_library_shows_its_templates_through_api_libr
     t = found[0]
     item = api.client.get(f"/api/library/{t['artifact']}/{t['section_slug']}/{t['slug']}/v{t['versions'][0]['version']}?dept=web")
     assert item.status_code == 200 and item.json()["template"]["name"] == t["name"]
-    assert api.client.get("/api/run-templates?dept=web").json() == {"decisions": []}
+    assert api.client.get("/api/run-templates?dept=web").json() == {"decisions": [], "library_on": False}
     assert os.environ.get("J2_LIBRARY_DIR") is None, "the variable is set for one call and put back"
 
 

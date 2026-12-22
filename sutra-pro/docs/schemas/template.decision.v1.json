@@ -66,6 +66,21 @@
       "default": null,
       "title": "Adapted From"
     },
+    "added": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Added"
+    },
     "artifact": {
       "pattern": "^[a-z][a-z0-9_]{1,40}$",
       "title": "Artifact",
@@ -300,6 +315,21 @@
       "default": null,
       "title": "Not Similar"
     },
+    "not_updated": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Not Updated"
+    },
     "reason": {
       "maxLength": 2000,
       "title": "Reason",
@@ -367,6 +397,21 @@
       ],
       "default": null,
       "title": "Run Template"
+    },
+    "run_versions": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Run Versions"
     },
     "same_job": {
       "anyOf": [
@@ -473,6 +518,34 @@
       ],
       "default": null,
       "title": "Too Few Facts"
+    },
+    "unchanged_extend": {
+      "anyOf": [
+        {
+          "maxLength": 200,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Unchanged Extend"
+    },
+    "updated_version": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Updated Version"
     },
     "version": {
       "anyOf": [

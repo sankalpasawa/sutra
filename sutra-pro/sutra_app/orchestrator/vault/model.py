@@ -61,6 +61,7 @@ class Note:
     fields: int | None = None                   # a template: how many fields its record lists (a generic: across its sections); None when the record lists none
     extends: str | None = None                  # a template: the id of the template it extends (`prd/goals@generic/1`), as its record says; None for a generic or a record without one
     reused: int = 0                             # a template: how many runs other than its maker used it (`library.reuse_counts`); 0 for a skill: no run records which skill it used
+    used_runs: frozenset[str] = frozenset()      # a template: those runs' ids (`library.reuse_runs`), so a template's versions are counted once per run (D805)
 
     def __post_init__(self) -> None:
         if not self.label:

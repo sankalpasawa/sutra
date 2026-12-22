@@ -31,6 +31,7 @@
     "extend_min": 0.5,
     "reuse_without_asking": {"same_need": true, "coverage": 1.0},
     "coverage_min_facts": 3,
+    "new_versions_per_run": 1,
     "adapt_min_similarity": 0.6,
     "similarity_min_facts": 3,
     "same_job_min": 0.6,
@@ -41,6 +42,7 @@
       "reuse: the template must be one of the candidates and cover at least {reuse_min} of the need.",
       "A coverage counts as a match only when the need has at least {coverage_min_facts} facts; with fewer, reuse and extend are refused: create a new template.",
       "extend: the template must be one of the candidates and cover at least {extend_min} of the need; below that, create a new template instead.",
+      "An extend makes a new version only when it adds at least one field, allowed value or rule to the template's latest version; one that adds nothing is recorded as a reuse of the latest version, and one run makes at most {new_versions_per_run} new version(s) of a template.",
       "create: the name must not be the name of a candidate; code never renames a template.",
       "A reply that breaks a rule is refused and you are asked once more with the reason; after {generator_attempts} refused replies the builder fills the generic template."
     ],

@@ -235,10 +235,32 @@ describe('what a part runs on (D558)', () => {
       ],
     })
     expect(rec.how).toEqual([
-      { workflow: 'W-1', model: 'haiku', effort: 'low', template: 'none', skills: [], reason: 'settings are given' },
-      { workflow: 'W-3', model: 'opus', effort: 'high', template: 'none', skills: ['a'], reason: 'r' },
+      { workflow: 'W-1', model: 'haiku', effort: 'low', template: 'none', skills: [], reason: 'settings are given', library: null, workflowTemplate: null },
+      { workflow: 'W-3', model: 'opus', effort: 'high', template: 'none', skills: ['a'], reason: 'r', library: null, workflowTemplate: null },
     ])
     expect(mapPartRecord({ goal: 'g' }).how).toEqual([])
     expect(mapPartRecord({ goal: 'g', how: 'x' }).how).toEqual([])
+  })
+
+  it('D805: a workflow carries its library decision and its own (D628) template, each mapped whole or not at all', () => {
+    const [h] = mapPartRecord({
+      goal: 'g',
+      how: [
+        {
+          workflow: 'W-6',
+          model: 'sonnet',
+          effort: 'medium',
+          template: 'W-6 template v1',
+          skills: [],
+          reason: 'r',
+          library: { template: 'Test Pulse', version: 2, kind: 'specialised', action: 'extended', reason: 'adds field sender_count', too_few_facts: { facts: 2, least: 3 } },
+          workflow_template: { label: 'W-6 template v1', workflow: 'W-6', version: 1, files: [{ path: 'digest.py', format: 'python', fields: ['main', 3], checks: ['It defines main.'] }, { format: 'x' }] },
+        },
+      ],
+    }).how
+    expect(h.library).toEqual({ template: 'Test Pulse', version: 2, kind: 'specialised', action: 'extended', reason: 'adds field sender_count', tooFewFacts: { facts: 2, least: 3 } })
+    expect(h.workflowTemplate).toEqual({ label: 'W-6 template v1', version: 1, files: [{ path: 'digest.py', format: 'python', fields: ['main'], checks: ['It defines main.'] }] })
+    const [bare] = mapPartRecord({ how: [{ workflow: 'W-1', model: 'm', library: { version: 2 }, workflow_template: { files: [] } }] }).how
+    expect([bare.library, bare.workflowTemplate]).toEqual([null, null])
   })
 })

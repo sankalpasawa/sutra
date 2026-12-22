@@ -114,13 +114,24 @@ REMOVED = {"state": _STYLE_GUIDE | _STYLE_GUIDE_ROW, "state_since": _STYLE_GUIDE
 _RENDER_COUNTS = {"audits[].mechanical.counts"}
 # D784 (P272): a template decision whose need had fewer facts than coverage_min_facts says so (none on a need with enough facts)
 _TOO_FEW_FACTS = {"decisions[].too_few_facts", "decisions[].too_few_facts.facts", "decisions[].too_few_facts.least"}
+# D805 (P288): whether the template library was on for the run; a decision that reused instead of a version that added nothing (rule f), or this run's
+# own version (rule g), and what a new version added; a part's workflow says its library decision and its D628 workflow template inline
+_D805_RUN = {"library_on", "decisions[].unchanged_extend", "decisions[].run_versions", "decisions[].run_versions.made", "decisions[].run_versions.made[]",
+             "decisions[].run_versions.most", "decisions[].added", "decisions[].added.fields", "decisions[].added.fields[]", "decisions[].added.rules",
+             "decisions[].added.rules[]", "decisions[].updated_version", "decisions[].updated_version.fields", "decisions[].updated_version.fields[]",
+             "decisions[].updated_version.rules", "decisions[].updated_version.rules[]", "decisions[].not_updated", "decisions[].not_updated.why",
+             "decisions[].not_updated.runs", "decisions[].not_updated.runs[]"}
+_D805_HOW = {f"how[].library.{k}" for k in ("template", "version", "kind", "action", "reason", "too_few_facts", "too_few_facts.facts", "too_few_facts.least")} \
+    | {"how[].library", "how[].workflow_template"} \
+    | {f"how[].workflow_template.{k}" for k in ("label", "workflow", "version", "files", "files[].path", "files[].format", "files[].fields", "files[].fields[]",
+                                                 "files[].checks", "files[].checks[]")}
 ADDITIVE = {"state": _CALL_LOG | _LIVE_STATE | _DONE_BUILT | _HOW | _CODE_FLAGS | _SETTLED | _REQUESTER_LINE | _RENDER_COUNTS,
             "state_since": _CALL_LOG | _LIVE_STATE | _DONE_BUILT | _HOW | _CODE_FLAGS | _SETTLED | _REQUESTER_LINE | _RENDER_COUNTS,
             "call": {"provider", "usd"},
             "artifacts": _WORKFLOW_ROW, "catalog": _LIBRARY_ARTIFACTS | _ARTIFACT_EXTRA, "library_item": _SHELF_VIEW,
             "record_art": {"method[].settled"},
-            "run_templates": _TOO_FEW_FACTS,
-            "record_part": {"how", "history[].settled"} | {f"how[].{k}" for k in ("workflow", "model", "effort", "template", "skills", "reason")}}
+            "run_templates": _TOO_FEW_FACTS | _D805_RUN,
+            "record_part": {"how", "history[].settled"} | {f"how[].{k}" for k in ("workflow", "model", "effort", "template", "skills", "reason")} | _D805_HOW}
 
 
 def key_paths(value, maps=MAPS, opaque=OPAQUE):

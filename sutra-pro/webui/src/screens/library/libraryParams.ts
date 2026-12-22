@@ -1,4 +1,5 @@
-/** The Library's address: `?tab=templates|skills|catalog|rules[&team=][&q=][&origin=builtin|agent][&entry=<name>@<version>][&page=][&size=]`.
+/** The Library's address: `?tab=templates|skills|catalog|rules[&team=][&q=][&origin=builtin|agent][&entry=<name>@<version>[&family=]][&page=][&size=]`.
+ *  On the Templates tab an entry opens that template's page (D805); on the Skills tab it selects the skill's card.
  *  Pure helpers; the page and the size belong to `usePagedList` (mode 'url'), which keeps the keys here in front of its own. */
 import type { OriginFilter } from '../../api/libraryItems'
 
@@ -63,10 +64,12 @@ export interface LibraryAddress {
   q?: string
   origin?: OriginFilter
   entry?: string
+  /** D805: which template the entry is when two share its name (the card's `family`); only beside an entry. */
+  family?: string
   size?: string | null
 }
 
-/** The address params in their one order (`tab, team, q, origin, entry, size`); empty values are left out and `page` is never carried:
+/** The address params in their one order (`tab, team, q, origin, entry, family, size`); empty values are left out and `page` is never carried:
  *  a change of tab, filter or search starts at page 1. */
 export function libraryParams(a: LibraryAddress): URLSearchParams {
   const p = new URLSearchParams()
@@ -75,6 +78,7 @@ export function libraryParams(a: LibraryAddress): URLSearchParams {
   if (a.q) p.set('q', a.q)
   if (a.origin && a.origin !== 'all') p.set('origin', a.origin)
   if (a.entry) p.set('entry', a.entry)
+  if (a.entry && a.family) p.set('family', a.family)
   if (a.size) p.set('size', a.size)
   return p
 }
@@ -87,6 +91,13 @@ export function addressOf(params: URLSearchParams): LibraryAddress {
     q: queryOf(params) || undefined,
     origin: originFilterOf(params),
     entry: params.get('entry') || undefined,
+    family: params.get('family') || undefined,
     size: params.get('size'),
   }
+}
+
+/** Which template the address names beside its entry (`library/<artifact>/<section>/<slug>`), or null. */
+export const familyOf = (params: URLSearchParams): string | null => {
+  const v = (params.get('family') ?? '').trim()
+  return /^library\/[A-Za-z0-9_./-]{1,280}$/.test(v) && !v.includes('..') ? v : null
 }
