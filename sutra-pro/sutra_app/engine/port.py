@@ -108,6 +108,9 @@ class ToolGrant(BaseModel):
     usd: float = Field(gt=0, allow_inf_nan=False)
     log_chars: int = Field(gt=0)
     extra: tuple[str, ...] = ()
+    # D806: paths the call's sandboxed commands may READ, never write (Audit's shell: the build's own Python environment, kept in the app's data
+    # folder, which every tools call is otherwise denied). Only the sandbox reads it; the file tools stay in `cwd` and `extra`.
+    reads: tuple[str, ...] = ()
     sandbox: bool = False
     # D604: `sandbox` is the engine's decision (on, and not native Windows); `sandbox_ready` is stricter, the sandbox is READY (`llm.grant_sandbox_flags`), because a sandbox that is on but broken or not set up
     # fails J2's own launches closed and says nothing about the program's own shell. Only a grant with both is trusted with a shell by the router.

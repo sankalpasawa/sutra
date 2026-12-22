@@ -522,7 +522,8 @@ def run_tools_settings(grant: Any, withheld: Any = ()) -> dict:
     if not grant.sandbox:
         return perms
     fence = {"enabled": True, "autoAllowBashIfSandboxed": True, "allowUnsandboxedCommands": False,
-             "filesystem": {"denyRead": ["~/", *[str(x) for x in withheld]], "allowRead": folders, "allowWrite": folders},
+             "filesystem": {"denyRead": ["~/", *[str(x) for x in withheld]], "allowRead": folders + [os.path.realpath(x) for x in grant.reads],      # D806: read only
+                            "allowWrite": folders},
              # D800: a command may start a server on this computer's own address, as a test rerun's srt launch may (P160, D637): Audit reruns
              # the product's tests here, and a test that opens a local port failed only in Audit. The internet stays closed (no allowed host)
              "network": {"allowLocalBinding": True}}

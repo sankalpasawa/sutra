@@ -3760,5 +3760,10 @@
   "id": "D805",
   "label": "Code checks what Audit could not (D805)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D806",
+  "label": "Audit's shell reads the build's environment (D806)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

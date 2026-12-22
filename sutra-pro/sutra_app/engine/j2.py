@@ -15375,7 +15375,9 @@ class J2Run:
         text = self._audit_text(doc, crit, rest)
         tools = self._audit_tools() if self.__dict__.pop("audit_reads", False) else None      # P175 (D655)
         if shell := self._audit_shell():      # P241 (D746): Audit may run commands, on a copy of the output
-            tools, text = shell, text + self.AUDIT_SHELL_NOTE.format(copy=shell["cwd"])
+            tools, text = shell, text + self.AUDIT_SHELL_NOTE.format(copy=shell["cwd"]) + (
+                f" The build's own Python, with its packages installed, is {shell['python']}: run its tests and the program with it; it is "
+                "read only." if shell.get("python") else "")      # P289 (D806)
         return self.call("audit", fmt, prefix + text, mock, max_tokens=1600, tools=tools)      # P58 (D476)
 
     AUDIT_SHELL_NOTE = ("\n\nYOU CAN RUN COMMANDS (said by code): your working directory, {copy}, is a copy of the output folder made for this "
@@ -15399,7 +15401,10 @@ class J2Run:
         for i, d in enumerate(t["extra"]):
             extra.append(os.path.join(base, f"dry_run{i or ''}"))
             shutil.copytree(d, extra[-1], symlinks=True)
-        return {**t, "tools": t["tools"] + ["Bash"], "allow": t["allow"] + ["Bash"], "cwd": cwd, "extra": extra}
+        env = j2_runenv.plan(self._out_dir()) or {}      # P289 (D806): the build's own environment, read only (it lives in the app's data folder,
+        ready = bool(env.get("ready"))                    # which a tools call is otherwise denied; pulse-slack-31's Audit had Python 3.9 and no pytest)
+        return {**t, "tools": t["tools"] + ["Bash"], "allow": t["allow"] + ["Bash"], "cwd": cwd, "extra": extra,
+                "reads": list(env.get("reads") or []) if ready else [], "python": env.get("python") if ready else None}
 
     def _audit_tools(self):
         """P175 (D655): Audit's read-only tools (Read, Glob, Grep) in the output folder, for a folder too big for its prompt; None when
