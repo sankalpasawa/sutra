@@ -160,10 +160,10 @@ class _Builder:
         self._apply_cap()
         for note in self._all_notes():
             c.notes[note.key] = note
-        for nid, used in LIB.reuse_counts(c, self.recorded).items():       # once per build, from the relations the corpus holds: a request never counts
+        for nid, used in LIB.reuse_runs(c, self.recorded).items():       # once per build, from the relations the corpus holds: a request never counts
             found = c.notes.get(nid.lower())
             if found is not None:
-                found.reused = used
+                found.reused, found.used_runs = len(used), used
         return c
 
     def _all_notes(self) -> list[Note]:

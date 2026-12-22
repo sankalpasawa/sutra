@@ -89,6 +89,11 @@ def build_router() -> APIRouter:
                       offset: int = Query(0, ge=0, le=100000), limit: int = Query(24, ge=1, le=100)) -> RedactedJSONResponse:
         return _json(request, await run_blocking(lambda: _service(request).library(kind, origin, q, offset, limit)))
 
+    @router.get("/template", summary="One template whole: its fields, rules, versions and every run that used it (D805)")
+    async def template(request: Request, entry: str = Query(..., min_length=1, max_length=300),
+                       family: str = Query("", max_length=300)) -> RedactedJSONResponse:
+        return _json(request, await run_blocking(lambda: _service(request).template(entry, family or None)))
+
     @router.get("/resolve", summary="A path, a [[name]], a department, a run or a typed ref to a typed target")
     async def resolve(request: Request, ref: str = Query("", max_length=1000), link: str = Query("", max_length=1000),
                       source: str | None = Query(None, max_length=1000)) -> RedactedJSONResponse:

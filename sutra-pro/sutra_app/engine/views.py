@@ -697,7 +697,8 @@ def run_templates(ctx: RunCtx, q: dict) -> Reply:
         use = j2_template_lib.run_template_use(d) if decs else None       # only a run started from a run template has it
         if use:
             decs = j2_template_lib.reuse_rows(decs)
-    return _json({"decisions": decs, **({"run_template": use} if use else {})})
+    on = bool(d) and os.path.isfile(os.path.join(d, "templates.json"))      # D805: the library was on for the run when it wrote its decisions file
+    return _json({"decisions": decs, "library_on": on, **({"run_template": use} if use else {})})
 
 
 # --------------------------------------------------------------------------------------------------------- rows 13 to 17
@@ -814,18 +815,83 @@ def record(ctx: RunCtx, q: dict) -> Reply:
     else:
         rec = j2_studio.record(snap, docs, q.get("sec")) if snap else None
         if rec:
-            rec = {**rec, "how": _part_how(snap, docs, q.get("sec"))}
+            rec = {**rec, "how": _part_how(snap, docs, q.get("sec"), d)}
     return _json(rec) if rec else _json({"error": "no such part"}, 404)
 
 
-def _part_how(snap: dict, docs: dict, sec: Optional[str]) -> list:
+def _part_how(snap: dict, docs: dict, sec: Optional[str], d: Optional[str] = None) -> list:
     """What each workflow of one part runs on (D558): `{workflow, model, effort, template, skills, reason}` for every workflow of the
     part that states its `how`, in workflow order. Empty for a run saved before D558 and for workflows with no certainty zone. Added
-    here, beside the record, so `j2_studio.py` stays a byte copy of J2's."""
+    here, beside the record, so `j2_studio.py` stays a byte copy of J2's.
+    D805: with the run folder `d`, a workflow the template library routed also has `library` (its decision in templates.json: the
+    library template's name, version, action, reason and too_few_facts), and a workflow whose `template` names its D628 workflow
+    template ("W-6 template v1", not a library template) has `workflow_template`: that template's files and checks in plain words."""
     part = next((p for p in j2_studio.parts(snap, docs) if p["sec"] == sec), None)
     ids = set(part["workflows"]) if part else set()
-    return [{"workflow": w.get("id"), **{k: w["how"].get(k) for k in ("model", "effort", "template", "skills", "reason")}}
-            for w in snap.get("workflows") or [] if w.get("id") in ids and isinstance(w.get("how"), dict)]
+    decisions = _run_decisions(d)
+    out = []
+    for w in snap.get("workflows") or []:
+        if w.get("id") not in ids or not isinstance(w.get("how"), dict):
+            continue
+        row = {"workflow": w.get("id"), **{k: w["how"].get(k) for k in ("model", "effort", "template", "skills", "reason")}}
+        dec = next((x for x in reversed(decisions) if x.get("workflow") == w.get("id")), None)
+        if dec:
+            row["library"] = _library_ref(dec)
+        wt = _workflow_template(d, w["how"].get("template"))
+        if wt:
+            row["workflow_template"] = wt
+        out.append(row)
+    return out
+
+
+def _run_decisions(d: Optional[str]) -> list:
+    """The template library's decisions of one run (templates.json), [] when the run has none or the file cannot be read."""
+    if not d:
+        return []
+    try:
+        with open(os.path.join(d, "templates.json"), encoding="utf-8") as f:
+            got = json.load(f)
+    except (OSError, ValueError):
+        return []
+    return [x for x in got.get("decisions") or [] if isinstance(x, dict)] if isinstance(got, dict) else []
+
+
+def _library_ref(dec: dict) -> dict:
+    """D805: one decision as the run's pages show it: which library template, its version, the action, the reason and too_few_facts."""
+    few = dec.get("too_few_facts")
+    return {"template": str(dec.get("template") or "")[:200] or None, "version": dec.get("version") if isinstance(dec.get("version"), int) else None,
+            "kind": dec.get("kind") if dec.get("kind") in ("generic", "specialised") else None,
+            "action": dec.get("action") if dec.get("action") in ("reused", "extended", "created", "generic", "none") else None,
+            "reason": str(dec.get("reason") or "")[:2000] or None, "too_few_facts": few if isinstance(few, dict) else None}
+
+
+WORKFLOW_TEMPLATE_LABEL = re.compile(r"(W-[0-9][0-9A-Za-z.-]{0,20}) template v([0-9]{1,4})")
+
+
+def _workflow_template(d: Optional[str], label: object) -> Optional[dict]:
+    """D805: a D628 workflow template ("W-6 template v1": the file-shape template Adaptation writes for one workflow, kept in the run's
+    workflow_templates/<W-n>.json) as the part's panel shows it inline: each file with its format and its checks in plain words. None for
+    any other label, or when the run does not hold it."""
+    m = WORKFLOW_TEMPLATE_LABEL.fullmatch(str(label or ""))
+    if not d or not m:
+        return None
+    try:
+        with open(os.path.join(d, "workflow_templates", f"{m[1]}.json"), encoding="utf-8") as f:
+            rec = json.load(f)
+    except (OSError, ValueError):
+        return None
+    t = rec.get("template") if isinstance(rec, dict) and isinstance(rec.get("template"), dict) else {}
+    from . import wf_template
+    files = []
+    for x in t.get("files") or []:
+        if not isinstance(x, dict):
+            continue
+        rules = [r for r in x.get("rules") or [] if isinstance(r, dict)]
+        names = [str(n)[:80] for r in rules for k in ("fields", "names", "columns") for n in (r.get(k) or []) if isinstance(r.get(k), list)]
+        files.append({"path": str(x.get("path") or "")[:300], "format": str(x.get("format") or "")[:20] or None,
+                      "fields": list(dict.fromkeys(names))[:60], "checks": [str(wf_template.describe(r))[:300] for r in rules][:40]})
+    return {"label": f"{m[1]} template v{m[2]}", "workflow": m[1], "version": rec.get("version") if isinstance(rec.get("version"), int) else int(m[2]),
+            "files": files[:20]}
 
 
 def doc_meta(d: Optional[str], name: str) -> dict:

@@ -27,6 +27,7 @@ REAL_SEED = sources.SEED_INDEX.parent
 # (it shipped nine). The tests below that counted nine, or "at least five", count these; `website` is the example family of the made-up template versions.
 # D782 (P270) adds `goal`, the generic of last resort for an output type with no template of its own.
 SHIPPED_GENERICS = ["design", "goal", "website"]
+SEED_STARTERS = 59      # the shipped seed's templates with a version that is not a demo (81 templates, 107 versions; D805 lists one card per template)
 
 
 def seed_index(path, rows):
@@ -127,7 +128,7 @@ def test_each_version_is_classified_by_the_seed_by_its_stamp_by_mock_and_by_who_
     got, answer = origins(client)
     generics = {f"{a.upper()} generic template": "base" for a in GENERICS}
     assert got == {**generics, "Same as the seed": "starter", "Same key, other content": "agent", "Made here": "agent"}, "a seed key with no stamp and no maker is NOT a built-in example (D538)"
-    assert answer["counts"] == {"base": len(GENERICS), "starter": 1, "agent": 2, "hidden_mock": 1, "unverified": 3}, "the demo, the unclaimed, the unstamped and the edited-without-a-run are counted, not listed"
+    assert answer["counts"] == {"base": len(GENERICS), "starter": 1, "agent": 2, "hidden_mock": 1, "unverified": 3, "all": len(GENERICS) + 3}, "the demo, the unclaimed, the unstamped and the edited-without-a-run are counted, not listed"
     assert answer["total"] == len(GENERICS) + 3 and GENERICS == SHIPPED_GENERICS, "not vacuous: the engine's generics are the three it ships now (D782 added goal) (this was `len(GENERICS) >= 5` when it shipped nine)"
 
 
@@ -136,11 +137,13 @@ def test_the_shipped_seed_library_is_built_in_examples_and_mock_demos_and_nothin
     client, data, _ = lib
     install_seed(data)
     seed = json.loads((REAL_SEED / "index.json").read_text())["templates"]
-    versions = sum(len(t["versions"]) for t in seed)
-    demos = sum(1 for t in seed for v in t["versions"] if v.get("mock"))
+    # D805: counted per template, not per version; a template with a demo version and a shipped one counts in both
+    starters = sum(1 for t in seed if any(not v.get("mock") for v in t["versions"]))
+    demos = sum(1 for t in seed if any(v.get("mock") for v in t["versions"]))
     _got, answer = origins(client)
-    assert answer["counts"] == {"base": len(GENERICS), "starter": versions - demos, "agent": 0, "hidden_mock": demos, "unverified": 0} and demos > 0 and versions - demos > 0
-    assert answer["total"] == len(GENERICS) + versions - demos
+    assert answer["counts"] == {"base": len(GENERICS), "starter": starters, "agent": 0, "hidden_mock": demos, "unverified": 0, "all": len(GENERICS) + starters}
+    assert demos > 0 and starters > 0 and sum(len(t["versions"]) for t in seed) > len(seed), "not vacuous: some templates have more than one version"
+    assert answer["total"] == len(GENERICS) + starters
     tree = body(get(client, "/api/vault/tree"))
     assert tree["library"] == {"templates": [], "skills": []}, "a built-in is not something an agent made"
 
@@ -249,7 +252,10 @@ def test_a_template_item_says_what_it_is_who_made_it_and_for_whom(lib):
     item = body(get(client, "/api/vault/library?kind=template&origin=agent"))["items"][0]
     assert item == {"path": "library/website/pages/checkout/v2.md", "title": "Checkout pages", "name": "v2", "kind": "template", "origin": "agent",
                     "made_by": {"run": "j2-made", "workflow": "W-3", "date": "2026-11-03 16:11:11"}, "mtime": item["mtime"], "reused": 0, "artifact": "website", "type_label": "Website",
-                    "section": "Pages", "version": 2, "template_kind": "specialised", "business": "Corner Shop", "fields": 1, "extends": None}
+                    "section": "Pages", "version": 2, "template_kind": "specialised", "business": "Corner Shop", "fields": 1, "extends": None,
+                    "family": "library/website/pages/checkout", "version_count": 1, "used_runs": 0, "last_used": None,
+                    "versions": [{"version": 2, "path": "library/website/pages/checkout/v2.md", "origin": "agent",
+                                  "made_by": {"run": "j2-made", "workflow": "W-3", "date": "2026-11-03 16:11:11"}, "mtime": item["mtime"], "reused": 0}]}
     assert isinstance(item["mtime"], int) and item["type_label"] == "Website", "the label is the engine's own for a type it still has"
 
 
@@ -350,7 +356,7 @@ def test_a_built_in_example_has_no_maker_and_an_agents_template_names_its_run(li
     by_origin: dict[str, list] = {}
     for item in answer["items"]:
         by_origin.setdefault(item["origin"], []).append(item["made_by"])
-    assert len(by_origin["starter"]) == 81 and set(map(repr, by_origin["starter"])) == {"None"}, "81 built-in examples, none with a maker"
+    assert len(by_origin["starter"]) == SEED_STARTERS and set(map(repr, by_origin["starter"])) == {"None"}, "59 built-in examples (one card per template, D805), none with a maker"
     assert by_origin["base"] == [None] * len(SHIPPED_GENERICS) and by_origin["agent"] == [{"run": "j2-made", "workflow": "W-3", "date": "2026-11-03 16:11:11"}], "the built-ins are the engine's three generics (nine before D591; goal since D782), none with a maker"
     rule = LIB.classify_version(("prd", "problem", "x", 1), {"made_by": {"run": "r1"}, "sha": "a" * 64}, {("prd", "problem", "x", 1): ("a" * 64, False)})
     assert rule == ("starter", None, False)
@@ -361,8 +367,8 @@ def test_the_body_of_a_built_in_example_names_no_maker_and_an_agents_template_ke
     client, data, _ = lib
     hidden_world(client, data)
     starters = body(get(client, "/api/vault/library?kind=template&origin=starter&limit=100"))["items"]
-    assert len(starters) == 81 and all(i["origin"] == "starter" for i in starters)
-    for item in (starters[0], starters[40], starters[-1]):                                       # a spread of the 81 shipped examples
+    assert len(starters) == SEED_STARTERS and all(i["origin"] == "starter" for i in starters)
+    for item in (starters[0], starters[SEED_STARTERS // 2], starters[-1]):                       # a spread of the shipped examples, one card per template (D805)
         meta = json.loads((data / item["path"].removesuffix(".md").rsplit("/v", 1)[0] / f"v{item['version']}" / "meta.json").read_text())
         assert meta["made_by"]["run"], "the seed does carry a maker: the note must not repeat it"
         text = body(get(client, f"/api/vault/doc?path={item['path']}"))["content"]

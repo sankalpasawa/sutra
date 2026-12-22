@@ -82,7 +82,7 @@ describe('reads', () => {
     h = routeFetch({ 'GET /api/vault/library?kind=template&origin=agent&offset=0&limit=24': libraryPage('template', templateRows(1, 2), 2, 0, 24, { agent: 2 }) })
     const page = await fetchTemplates({ origins: ['agent'], offset: 0, limit: 24 })
     expect(page.total).toBe(2)
-    expect(page.counts).toEqual({ base: COUNTS.base, starter: COUNTS.starter, agent: 2, hiddenMock: COUNTS.hidden_mock, unverified: 0 })
+    expect(page.counts).toEqual({ base: COUNTS.base, starter: COUNTS.starter, agent: 2, all: null, hiddenMock: COUNTS.hidden_mock, unverified: 0 })
     expect(h.calls()).toEqual([{ method: 'GET', url: '/api/vault/library?kind=template&origin=agent&offset=0&limit=24' }])
   })
 
@@ -90,5 +90,42 @@ describe('reads', () => {
     h = routeFetch({ 'GET /api/vault/library?kind=skill&offset=12&limit=12': libraryPage('skill', [], 0, 12, 12) })
     const page = await fetchSkills({ offset: 12, limit: 12 })
     expect(page).toMatchObject({ items: [], total: 0, offset: 12, limit: 12 })
+  })
+})
+
+describe('D805: one card per template', () => {
+  it('maps the template, its version count, the runs that used it, the day it was last used and its versions, newest first', () => {
+    const t = mapTemplate(
+      wireTemplate(1, {
+        origin: 'agent',
+        made_by: { run: 'j2-20261213-090000-made', workflow: 'W-6' },
+        version: 3,
+        family: 'library/goal/work/test-pulse-r1',
+        version_count: 3,
+        used_runs: 4,
+        last_used: '2026-12-01',
+        versions: [
+          { version: 3, origin: 'agent', made_by: { run: 'j2-c' } },
+          { version: 2, origin: 'starter', made_by: { run: 'seed' } },
+          { version: 0, origin: 'agent' },
+          { version: 1, origin: 'mock' },
+        ],
+      }),
+    )
+    expect(t && [t.family, t.versionCount, t.usedRuns, t.lastUsed]).toEqual(['library/goal/work/test-pulse-r1', 3, 4, '2026-12-01'])
+    expect(t?.versions).toEqual([
+      { version: 3, origin: 'agent', madeBy: { run: 'j2-c' } },
+      { version: 2, origin: 'starter', madeBy: null },
+    ])
+  })
+
+  it('an older server (no grouping) reads as one version, used as often as it was reused, and a bad date as none', () => {
+    const t = mapTemplate(wireTemplate(1, { reused: 2, last_used: 'yesterday' }))
+    expect(t && [t.family, t.versionCount, t.usedRuns, t.lastUsed, t.versions]).toEqual([null, 1, 2, null, []])
+  })
+
+  it('the count of all templates is the server’s own (a template with versions of two origins is one)', async () => {
+    h = routeFetch({ 'GET /api/vault/library?kind=template&offset=0&limit=24': libraryPage('template', templateRows(1, 2), 2, 0, 24, { ...COUNTS, all: 61 }) })
+    expect((await fetchTemplates({ offset: 0, limit: 24 })).counts.all).toBe(61)
   })
 })

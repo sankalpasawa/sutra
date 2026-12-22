@@ -45,7 +45,8 @@ describe('"How it was made": the parts', () => {
     h = routeFetch({ 'GET /api/departments/web-design': DEPT, [STATE]: withParts(THREE), [ARTS]: EMPTY_ARTS })
     mount()
     await screen.findByRole('heading', { level: 1 })
-    const cards = within(main()).getAllByRole('button')
+    // the part cards only: the tab's other buttons (the Templates disclosure, D805) are not parts
+    const cards = Array.from(main().querySelectorAll<HTMLElement>('button.team-part'))
     expect(cards.map((c) => c.className.replace('team-part ', '').replace(/ .*/, ''))).toEqual(['doing', 'done', 'ask'])
     expect(within(main()).getByText('Mira is writing this')).toBeInTheDocument()
     expect(within(main()).getByTitle('Dev finished this')).toBeInTheDocument()
@@ -260,5 +261,99 @@ describe('what the team made is read when the tab opens and when the run changes
       await new Promise((r) => setTimeout(r, 450))
     })
     await waitFor(() => expect(urls().filter((u) => u === ARTS)).toHaveLength(2))
+  })
+})
+
+describe('D805: the template a workflow used, in How it was made', () => {
+  const RECORD = 'GET /api/record?dept=web-design&sec=hero'
+  const openDrawer = async (): Promise<HTMLElement> => {
+    mount()
+    fireEvent.click(await within(await screen.findByRole('tabpanel')).findByRole('button', { name: /Hero copy/ }))
+    const drawer = await screen.findByRole('dialog', { name: 'Hero copy' })
+    await within(drawer).findByText('Runs on')
+    return drawer
+  }
+  const how = (over: Record<string, unknown>) => ({ goal: 'g', how: [{ workflow: 'W-1', model: 'haiku', effort: 'low', template: 'none', skills: [], reason: 'r', ...over }], history: [] })
+  const LIB = { template: 'Test Pulse · Research R-1', version: 2, kind: 'specialised', action: 'extended', reason: 'adds field sender_count to Test Pulse · Research R-1@1', too_few_facts: { facts: 2, least: 3 } }
+
+  it('a library template is a link to its page, with what the run did with it, in a word, and why', async () => {
+    h = routeFetch({ 'GET /api/departments/web-design': DEPT, [STATE]: withParts(THREE), [ARTS]: EMPTY_ARTS, [RECORD]: how({ template: 'Test Pulse · Research R-1 v2', library: LIB }) })
+    const drawer = await openDrawer()
+    const link = within(drawer).getByRole('link', { name: 'Test Pulse · Research R-1 v2' })
+    expect(link).toHaveAttribute('href', `/library?entry=${encodeURIComponent('Test Pulse · Research R-1@2')}&tab=templates`)
+    expect((link.closest('p') as HTMLElement).textContent).toBe('Template: Test Pulse · Research R-1 v2 Extended')
+    expect(within(drawer).getByText('Extended')).toHaveClass('pill')
+    expect(within(drawer).getByText('adds field sender_count to Test Pulse · Research R-1@1')).toBeInTheDocument()
+    expect(within(drawer).getByText('The need had 2 facts; a sure match needs 3, so the template was chosen, not matched.')).toBeInTheDocument()
+    expect(within(drawer).queryByText(/^Template: Test Pulse · Research R-1 v2$/)).toBeNull()
+  })
+
+  it('a workflow\'s own (D628) template shows its files and checks there, and says it is not in the library; its library template is linked apart', async () => {
+    h = routeFetch({
+      'GET /api/departments/web-design': DEPT,
+      [STATE]: withParts(THREE),
+      [ARTS]: EMPTY_ARTS,
+      [RECORD]: how({
+        template: 'W-1 template v1',
+        library: { ...LIB, action: 'reused', reason: 'no new fields or rules: nothing added', too_few_facts: null },
+        workflow_template: { label: 'W-1 template v1', workflow: 'W-1', version: 1, files: [{ path: 'digest.py', format: 'python', fields: ['main', 'read_mail'], checks: ['It defines main and read_mail.'] }] },
+      }),
+    })
+    const drawer = await openDrawer()
+    expect(within(drawer).getByText('Template: W-1 template v1, this workflow’s own template (kept with the run, not in the library)')).toBeInTheDocument()
+    const file = within(drawer).getByText('digest.py').closest('li') as HTMLElement
+    expect(file.textContent).toBe('digest.py (python) · names main, read_mail: It defines main and read_mail.')
+    const lib = within(drawer).getByRole('link', { name: 'Test Pulse · Research R-1 v2' }).closest('p') as HTMLElement
+    expect(lib.textContent).toBe('Library template: Test Pulse · Research R-1 v2 Reused')
+    expect(within(drawer).getByText('no new fields or rules: nothing added')).toBeInTheDocument()
+  })
+
+  it('the Templates block asks nothing until it is opened, then lists each workflow\'s decision with a link, the action in a word and why', async () => {
+    h = routeFetch({
+      'GET /api/departments/web-design': DEPT,
+      [STATE]: withParts(THREE),
+      [ARTS]: EMPTY_ARTS,
+      'GET /api/run-templates?dept=web-design': {
+        library_on: true,
+        decisions: [
+          { workflow: 'W-1', template: 'Test Pulse · Research R-1', version: 3, action: 'reused', section: 'Work', reason: 'no new fields or rules: nothing added', too_few_facts: { facts: 1, least: 3 } },
+          { workflow: 'W-2', template: 'Test Menu', version: 1, action: 'created', section: 'Menu', reason: '' },
+        ],
+      },
+    })
+    mount()
+    const toggle = await within(await screen.findByRole('tabpanel')).findByRole('button', { name: /^Templates/ })
+    expect(urls()).not.toContain('GET /api/run-templates?dept=web-design')
+    fireEvent.click(toggle)
+    const first = (await screen.findByRole('link', { name: 'Test Pulse · Research R-1 v3' })).closest('li') as HTMLElement
+    expect(first).toHaveTextContent('W-1 Reused Test Pulse · Research R-1 v3 · Work')
+    expect(first).toHaveTextContent('no new fields or rules: nothing added')
+    expect(first).toHaveTextContent('The need had 1 fact; a sure match needs 3, so the template was chosen, not matched.')
+    expect(within(first).getByText('Reused')).toHaveClass('pill')
+    expect(screen.getByRole('link', { name: 'Test Menu v1' })).toHaveAttribute('href', `/library?entry=${encodeURIComponent('Test Menu@1')}&tab=templates`)
+    expect(urls().filter((u) => u.startsWith('GET /api/run-templates'))).toEqual(['GET /api/run-templates?dept=web-design'])
+  })
+
+  it('a run without the template library says so', async () => {
+    h = routeFetch({ 'GET /api/departments/web-design': DEPT, [STATE]: withParts(THREE), [ARTS]: EMPTY_ARTS, 'GET /api/run-templates?dept=web-design': { library_on: false, decisions: [] } })
+    mount()
+    fireEvent.click(await within(await screen.findByRole('tabpanel')).findByRole('button', { name: /^Templates/ }))
+    expect(await screen.findByText('Template library was off for this run.')).toBeInTheDocument()
+  })
+
+  it('a failed read of the run\'s templates says so and Retry asks again', async () => {
+    let fail = true
+    h = routeFetch({
+      'GET /api/departments/web-design': DEPT,
+      [STATE]: withParts(THREE),
+      [ARTS]: EMPTY_ARTS,
+      'GET /api/run-templates?dept=web-design': () => (fail ? errorEnvelope(500, 'internal', 'boom') : { library_on: false, decisions: [] }),
+    })
+    mount()
+    fireEvent.click(await within(await screen.findByRole('tabpanel')).findByRole('button', { name: /^Templates/ }))
+    expect(await screen.findByText('The run’s templates could not be read.')).toBeInTheDocument()
+    fail = false
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(await screen.findByText('Template library was off for this run.')).toBeInTheDocument()
   })
 })
