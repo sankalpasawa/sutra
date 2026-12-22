@@ -18759,6 +18759,43 @@ P293_EDITS = (      # D812: a change after the goal always goes to Identity's J2
 )
 # END P293_EDITS
 
+# BEGIN P294_EDITS
+P294_EDITS = (      # D813: Audit can say a run on the real data will fail; code then sends the fix back before the dry run
+    Over('P294', 'j2.py', r'''                  "for an item that the output, the folder or a check already shows done with real data.\n")
+DRY_RUN_JUDGE_LINE''',
+         r'''                  "for an item that the output, the folder or a check already shows done with real data.\n"
+                  "Also give \"fails_on_real_data\": when the code you read shows that this item's next run on the real data will fail "      # P294 (D813)
+                  "(the change does not touch the cause an earlier real or dry run showed, or the code cannot work on the real data as "
+                  "it stands), one line why; else null. Code then sends the fix back before another run on the real data starts.\n")
+DRY_RUN_JUDGE_LINE'''),
+    Over('P294', 'j2.py', r'''                      + (', "needs_real_data": bool' if real_data else "") + '}] (exactly one '      # P80 (D502)
+''',
+         r'''                      + (', "needs_real_data": bool, "fails_on_real_data": str|null' if real_data else "") + '}] (exactly one '      # P80 (D502); P294 (D813)
+'''),
+    Over('P294', 'j2.py', r'''        self.__dict__["real_data_said"] = said      # P290 (D808): what only real data shows, code's own check never decides (_item_check_gate)
+''',
+         r'''        self.__dict__["real_data_said"] = said      # P290 (D808): what only real data shows, code's own check never decides (_item_check_gate)
+        self.__dict__["fails_on_real_data"] = {"build": self._build(), "items": {      # P294 (D813): Audit's word, for this build only
+            as_int(f.get("item")): str(f["fails_on_real_data"]).strip()[:300] for f in findings if isinstance(f, dict)
+            and isinstance(f.get("fails_on_real_data"), str) and f["fails_on_real_data"].strip()}}
+''', supersedes=('P290',)),
+    Over('P294', 'j2.py', r'''        row = self._dry_run_row(wid, build)
+        if row is not None and row.get("passed"):
+            return False
+''',
+         r'''        row = self._dry_run_row(wid, build)
+        if row is not None and row.get("passed"):
+            return False
+        known = self.__dict__.get("fails_on_real_data") or {}      # P294 (D813): Audit read this build and said its run on the real data fails
+        nums = {as_int(c) for c in rr.get("checks") or []}
+        if known.get("build") == build and (why := [f"item {n}: {t}" for n, t in sorted(known.get("items", {}).items()) if n in nums]):
+            self._event("code", "dry_run", f"{wid}: not started, Audit says it would fail: {'; '.join(why)}")
+            return self._real_run_back(w, f"Audit read this build and says its run on the real data would fail ({'; '.join(why)}). "
+                                          "Fix that first; the dry run on the real data starts once Audit no longer says so")
+'''),
+)
+# END P294_EDITS
+
 TEMPLATE_EDITS = (      # D628: Adaptation writes a template for every workflow; code lints it and the judge asks TP1 and TP2 (P152)
     Over("P152", "j2_realization.py", r'''from . import j2_types
 from . import llm
@@ -19484,7 +19521,7 @@ P196_EDITS = (      # D683: "opened this run" cannot run when the builders were 
 # END P196_EDITS
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS + P238_EDITS + P239_EDITS + P240_EDITS + P241_EDITS + P242_EDITS + P243_EDITS + P244_EDITS + P245_EDITS + P246_EDITS + P247_EDITS + P248_EDITS + P249_EDITS + P250_EDITS + P251_EDITS + P252_EDITS + P253_EDITS + P254_EDITS + P255_EDITS + P256_EDITS + P257_EDITS + P258_EDITS + P259_EDITS + P260_EDITS + P261_EDITS + P262_EDITS + P263_EDITS + P264_EDITS + P265_EDITS + P266_EDITS + P267_EDITS + P268_EDITS + P269_EDITS + P270_EDITS + P271_EDITS + P272_EDITS + P273_EDITS + P274_EDITS + P275_EDITS + P276_EDITS + P277_EDITS + P278_EDITS + P279_EDITS + P280_EDITS + P281_EDITS + P282_EDITS + P283_EDITS + P284_EDITS + P285_EDITS + P286_EDITS + P287_EDITS + P290_EDITS + P289_EDITS + P288_EDITS + P291_EDITS + P292_EDITS + P293_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS + P238_EDITS + P239_EDITS + P240_EDITS + P241_EDITS + P242_EDITS + P243_EDITS + P244_EDITS + P245_EDITS + P246_EDITS + P247_EDITS + P248_EDITS + P249_EDITS + P250_EDITS + P251_EDITS + P252_EDITS + P253_EDITS + P254_EDITS + P255_EDITS + P256_EDITS + P257_EDITS + P258_EDITS + P259_EDITS + P260_EDITS + P261_EDITS + P262_EDITS + P263_EDITS + P264_EDITS + P265_EDITS + P266_EDITS + P267_EDITS + P268_EDITS + P269_EDITS + P270_EDITS + P271_EDITS + P272_EDITS + P273_EDITS + P274_EDITS + P275_EDITS + P276_EDITS + P277_EDITS + P278_EDITS + P279_EDITS + P280_EDITS + P281_EDITS + P282_EDITS + P283_EDITS + P284_EDITS + P285_EDITS + P286_EDITS + P287_EDITS + P290_EDITS + P289_EDITS + P288_EDITS + P291_EDITS + P292_EDITS + P293_EDITS + P294_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
     "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",
@@ -19533,6 +19570,7 @@ PATCH_NOTES = {
     "P285": "(D802, R-138) Three faults from pulse-slack-30. (1) Identity declared done while code's latest audit failed on evidence older than a receipt; code sent the work back to a fix round. Now Audit re-checks once first. (2) A dispute naming several findings (\"F-4, F-18, F-19, F-20\") was refused; now each id or number in it counts, and the ruling applies to all. (3) A builder's \"not built\" outlived an Audit pass on the same version; now a pass on the same or a later version ends it.",
     "P286": "(D803, R-139) Audit judged a real run only against the checklist: pulse-slack-30's digest listed 1 of 65 threads and left out a locked-out customer, and Audit said nothing was missed. Now Audit also reads the result as its reader would, looking at what the run left out or ranked low; each miss quotes the output, code checks the quote is in what Audit was shown, and the item fails.",
     "P287": "(D804, R-140) pulse-slack-30's plan turned which threads reach the CEO into fixed code rules (a colleague tagged means leave it out), so a locked-out customer was dropped. For a program, Adaptation is now told to give the meaning part of picking, dropping or ordering things for a person to a model call in the program and keep mechanics in code, and the builder is told the same.",
+    "P294": "(D813, R-147; prompt-changing per D249: Audit's real-data rule and finding format; the owner chose this, 22 Dec) pulse-slack-32: Audit said a fix would not solve the real case (A-27, 16:50), code started the 36-minute dry run on the real data anyway, and it failed the same way. A finding may now say fails_on_real_data (one line why); code keeps it for the audited build (_real_data_gate) and, before a real run's dry run, sends the fix back (_real_run_back) when Audit said so for an item that run checks. Code reads only the field.",
     "P293": "(D812, R-146; the owner chose this, 22 Dec: Identity is the one who reads the Requester and tells the team) pulse-slack-32: the owner's dashboard follow-up went straight to Adaptation (only J2_FIXES=1, J2_CHANGE or a fact to confirm sent a change after the goal to Identity), the charter never named the dashboard, and the plan judge refused its workflow twice as unasked. Every change after the goal now goes to Identity's J2.a first (intake with change). Supersedes P30's skip of intake for a follow-up without a fact to confirm (D433).",
     "P292": "(D811, R-145) pulse-slack-32: the real run sent all three DMs and also created state/pending.json, its own send guard, and P35 failed every item without Audit. `expect_undeclared` takes the created files no glob of expect.created names out of the mismatch and gives them to Audit's real-run judgment (NOT IN ITS PLAN line); a changed or deleted file the plan did not name is still a mismatch.",
     "P291": "(D810, R-144) the owner, 22 Dec: a real run and its dry run have no time limit by default; the plan's real_run.timeout or J2_REAL_RUN_TIMEOUT still sets one. `real_run_timeout` returns None, never 0 (subprocess reads 0 as stop at once), and the planner's TIME rule says so.",

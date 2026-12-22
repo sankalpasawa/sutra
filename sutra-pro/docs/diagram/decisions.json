@@ -3795,5 +3795,10 @@
   "id": "D812",
   "label": "A follow-up's change joins the checklist (D812)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D813",
+  "label": "Audit's known fail stops a dry run (D813)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

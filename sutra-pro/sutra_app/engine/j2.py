@@ -4046,7 +4046,10 @@ def copy_for_dry_run(src, dst, cap=DRY_RUN_COPY_MAX):
 REAL_DATA_RULE = ("REAL DATA: in each finding, also give \"needs_real_data\": true when the item depends on data read from a service the "
                   "brief names (messages, mail, files, an API) and the only evidence for it is a test that ran on made-up data; else false. "
                   "Code then keeps the item open until the program has read the real data in a dry run that sends nothing. Never set it "
-                  "for an item that the output, the folder or a check already shows done with real data.\n")
+                  "for an item that the output, the folder or a check already shows done with real data.\n"
+                  "Also give \"fails_on_real_data\": when the code you read shows that this item's next run on the real data will fail "      # P294 (D813)
+                  "(the change does not touch the cause an earlier real or dry run showed, or the code cannot work on the real data as "
+                  "it stands), one line why; else null. Code then sends the fix back before another run on the real data starts.\n")
 DRY_RUN_JUDGE_LINE = ("THIS WAS A REAL-DATA DRY RUN: the program read the real data and sent nothing (its sending was switched off and "
                       "blocked). Judge whether it read and processed the real data as the brief asks. Do not count anything as missing "
                       "because it was not sent. An item that only the real send can show (what was sent, who got it, the record "
@@ -8435,6 +8438,12 @@ class J2Run:
         row = self._dry_run_row(wid, build)
         if row is not None and row.get("passed"):
             return False
+        known = self.__dict__.get("fails_on_real_data") or {}      # P294 (D813): Audit read this build and said its run on the real data fails
+        nums = {as_int(c) for c in rr.get("checks") or []}
+        if known.get("build") == build and (why := [f"item {n}: {t}" for n, t in sorted(known.get("items", {}).items()) if n in nums]):
+            self._event("code", "dry_run", f"{wid}: not started, Audit says it would fail: {'; '.join(why)}")
+            return self._real_run_back(w, f"Audit read this build and says its run on the real data would fail ({'; '.join(why)}). "
+                                          "Fix that first; the dry run on the real data starts once Audit no longer says so")
         skipped = self.__dict__.setdefault("dry_run_skipped", {})
         sends = rr.get("sends") is True or (not dry_flag(rr["command"]) and bool(send_marks(rr, [out])))
         if not sandbox_on():
@@ -17686,7 +17695,7 @@ class J2Run:
                       '"criterion": str, "verdict": "PASS"|"PASS_WITH_WARNING"|"NEEDS_REVISION"|"BLOCKED_BY_EVIDENCE"|'
                       '"POLICY_CONCERN", "severity": "low"|"medium"|"high"|"critical", "confidence": "low"|"medium"|"high", '
                       '"evidence": str (one line: what you read or ran that shows it), "needs_requester_fact": str|null'
-                      + (', "needs_real_data": bool' if real_data else "") + '}] (exactly one '      # P80 (D502)
+                      + (', "needs_real_data": bool, "fails_on_real_data": str|null' if real_data else "") + '}] (exactly one '      # P80 (D502); P294 (D813)
                       'finding per done-when item, plus one per extra issue; a PASS needs evidence), "rubric": [{"id": '
                       f'"{self.out["rubric"][0][0]}".."{self.out["rubric"][-1][0]}", "verdict": "PASS"|"PASS_WITH_WARNING"|'
                       '"NEEDS_REVISION", "evidence": str (one line: what you read or ran that shows it)}] '      # P274 (D786): no rubric has a D-5
@@ -17733,6 +17742,9 @@ class J2Run:
         decided = self._real_run_nums()
         flipped = set()      # P126 (D603)
         self.__dict__["real_data_said"] = said      # P290 (D808): what only real data shows, code's own check never decides (_item_check_gate)
+        self.__dict__["fails_on_real_data"] = {"build": self._build(), "items": {      # P294 (D813): Audit's word, for this build only
+            as_int(f.get("item")): str(f["fails_on_real_data"]).strip()[:300] for f in findings if isinstance(f, dict)
+            and isinstance(f.get("fails_on_real_data"), str) and f["fails_on_real_data"].strip()}}
         for row in results:
             if row.get("pass") and row.get("item") in said and row["item"] not in decided:
                 row.update(verdict="NEEDS_REVISION", **{"pass": False},
