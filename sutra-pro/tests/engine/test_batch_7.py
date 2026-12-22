@@ -67,9 +67,11 @@ def test_d560_an_item_that_needs_real_data_waits_for_the_real_run_then_is_audite
     run.goal["item_checks"][TEST] = {"type": "real-run", "target": None}
     last = _audit(run, monkeypatch, "BLOCKED_BY_EVIDENCE", True)
     assert FILE in last["after_real_run"] and j2ft.workable(last) == [], "it waits with the real run, which can start"
-    for verdict, real_data in (("BLOCKED_BY_EVIDENCE", False), ("NEEDS_REVISION", False)):      # a plain gap, or a fault, still blocks
-        last = _audit(run, monkeypatch, verdict, real_data)
-        assert FILE not in (last.get("after_real_run") or []) and FILE in json.dumps(j2ft.workable(last)), (verdict, real_data)
+    last = _audit(run, monkeypatch, "NEEDS_REVISION", False)      # a fault still blocks
+    assert FILE not in (last.get("after_real_run") or []) and FILE in json.dumps(j2ft.workable(last))
+    last = _audit(run, monkeypatch, "BLOCKED_BY_EVIDENCE", False)      # P288 (D805): Audit could not check it, code's own check passes it
+    assert FILE not in (last.get("after_real_run") or []) and FILE not in json.dumps(j2ft.workable(last))
+    assert last["results"][0]["verdict"] == "PASS" and "code ran its check" in last["results"][0]["note"]
     last = _audit(run, monkeypatch, "NEEDS_REVISION", True)      # D630 (P153): needs_real_data waits under any verdict
     assert FILE in last["after_real_run"] and j2ft.workable(last) == []
     _audit(run, monkeypatch, "BLOCKED_BY_EVIDENCE", True)
