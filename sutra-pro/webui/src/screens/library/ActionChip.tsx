@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react'
 
-/** What a run did with a library template, in the word a chip shows (D803). The word carries the meaning; the tone only repeats it. */
+/** What a run did with a library template, in the word a chip shows (D805). The word carries the meaning; the tone only repeats it. */
 export const ACTION_CHIP: Record<string, { word: string; tone: string }> = {
   created: { word: 'Made new', tone: 'pill-blue' },
   reused: { word: 'Reused', tone: 'pill-done' },

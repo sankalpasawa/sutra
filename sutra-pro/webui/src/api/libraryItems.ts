@@ -25,7 +25,7 @@ export interface LibraryCounts {
   base: number
   starter: number
   agent: number
-  /** Every template listed, counted once however many versions it has, and once though it has versions of two origins (D803); null from an older server. */
+  /** Every template listed, counted once however many versions it has, and once though it has versions of two origins (D805); null from an older server. */
   all: number | null
   /** Made by test runs: counted, never shown. */
   hiddenMock: number
@@ -53,7 +53,7 @@ export interface LibraryTemplate {
   reused: number
   /** When the version was written (seconds), null when unknown. */
   mtime: number | null
-  /** D803: the template the card stands for (`library/<artifact>/<section>/<slug>`): the server lists one card per template, its newest version shown. */
+  /** D805: the template the card stands for (`library/<artifact>/<section>/<slug>`): the server lists one card per template, its newest version shown. */
   family: string | null
   /** How many versions of it the list holds (1 when the server sent none). */
   versionCount: number

@@ -78,7 +78,7 @@ function UseRow({ u }: { u: TemplateUse }): ReactElement {
   )
 }
 
-/** One template's page (D803): what it is, its fields and rules, every run that used it and why, its versions and who made it. Opened from a card, a
+/** One template's page (D805): what it is, its fields and rules, every run that used it and why, its versions and who made it. Opened from a card, a
  *  run's "Template:" link, a step's Library row or the address `?tab=templates&entry=<name>@<version>[&family=]`; Back returns to where it was opened. */
 export function TemplateDetail({ entry, family }: { entry: LibraryEntry; family: string | null }): ReactElement {
   const [params, setParams] = useSearchParams()

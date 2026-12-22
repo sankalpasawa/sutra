@@ -278,9 +278,9 @@ export interface PartHow {
   template: string
   skills: string[]
   reason: string
-  /** D803: the library template this workflow's run decided on (its `templates.json` decision), or null when it asked none. */
+  /** D805: the library template this workflow's run decided on (its `templates.json` decision), or null when it asked none. */
   library: PartLibrary | null
-  /** D803: when `template` names the workflow's own template (D628 "W-6 template v1", kept with the run, not in the library): its files and checks. */
+  /** D805: when `template` names the workflow's own template (D628 "W-6 template v1", kept with the run, not in the library): its files and checks. */
   workflowTemplate: WorkflowTemplate | null
 }
 

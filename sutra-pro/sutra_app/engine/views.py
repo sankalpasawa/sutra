@@ -697,7 +697,7 @@ def run_templates(ctx: RunCtx, q: dict) -> Reply:
         use = j2_template_lib.run_template_use(d) if decs else None       # only a run started from a run template has it
         if use:
             decs = j2_template_lib.reuse_rows(decs)
-    on = bool(d) and os.path.isfile(os.path.join(d, "templates.json"))      # D803: the library was on for the run when it wrote its decisions file
+    on = bool(d) and os.path.isfile(os.path.join(d, "templates.json"))      # D805: the library was on for the run when it wrote its decisions file
     return _json({"decisions": decs, "library_on": on, **({"run_template": use} if use else {})})
 
 
@@ -823,7 +823,7 @@ def _part_how(snap: dict, docs: dict, sec: Optional[str], d: Optional[str] = Non
     """What each workflow of one part runs on (D558): `{workflow, model, effort, template, skills, reason}` for every workflow of the
     part that states its `how`, in workflow order. Empty for a run saved before D558 and for workflows with no certainty zone. Added
     here, beside the record, so `j2_studio.py` stays a byte copy of J2's.
-    D803: with the run folder `d`, a workflow the template library routed also has `library` (its decision in templates.json: the
+    D805: with the run folder `d`, a workflow the template library routed also has `library` (its decision in templates.json: the
     library template's name, version, action, reason and too_few_facts), and a workflow whose `template` names its D628 workflow
     template ("W-6 template v1", not a library template) has `workflow_template`: that template's files and checks in plain words."""
     part = next((p for p in j2_studio.parts(snap, docs) if p["sec"] == sec), None)
@@ -857,7 +857,7 @@ def _run_decisions(d: Optional[str]) -> list:
 
 
 def _library_ref(dec: dict) -> dict:
-    """D803: one decision as the run's pages show it: which library template, its version, the action, the reason and too_few_facts."""
+    """D805: one decision as the run's pages show it: which library template, its version, the action, the reason and too_few_facts."""
     few = dec.get("too_few_facts")
     return {"template": str(dec.get("template") or "")[:200] or None, "version": dec.get("version") if isinstance(dec.get("version"), int) else None,
             "kind": dec.get("kind") if dec.get("kind") in ("generic", "specialised") else None,
@@ -869,7 +869,7 @@ WORKFLOW_TEMPLATE_LABEL = re.compile(r"(W-[0-9][0-9A-Za-z.-]{0,20}) template v([
 
 
 def _workflow_template(d: Optional[str], label: object) -> Optional[dict]:
-    """D803: a D628 workflow template ("W-6 template v1": the file-shape template Adaptation writes for one workflow, kept in the run's
+    """D805: a D628 workflow template ("W-6 template v1": the file-shape template Adaptation writes for one workflow, kept in the run's
     workflow_templates/<W-n>.json) as the part's panel shows it inline: each file with its format and its checks in plain words. None for
     any other label, or when the run does not hold it."""
     m = WORKFLOW_TEMPLATE_LABEL.fullmatch(str(label or ""))

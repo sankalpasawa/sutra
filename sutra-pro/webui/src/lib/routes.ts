@@ -75,7 +75,7 @@ export interface LibraryRouteOpts {
   tab?: LibraryTab
   /** The template or skill to show and select on the Templates or Skills tab, as the Library writes it (`libraryEntry`: `name@version`). */
   entry?: string
-  /** D803: which template of that name, when two share it (`library/<artifact>/<section>/<slug>`, the card's `family`). */
+  /** D805: which template of that name, when two share it (`library/<artifact>/<section>/<slug>`, the card's `family`). */
   family?: string
 }
 

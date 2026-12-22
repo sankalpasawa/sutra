@@ -40,7 +40,7 @@ export function TemplateMeta({ t }: { t: LibraryTemplate }): ReactElement {
   return <>{parts.flatMap((p, i) => (i === 0 ? [p] : [' · ', p]))}</>
 }
 
-/** The words of a card's footer about use (D803): "used 4× · last 2026-12-01" (runs that used any version, the run that made each not counted), or
+/** The words of a card's footer about use (D805): "used 4× · last 2026-12-01" (runs that used any version, the run that made each not counted), or
  *  "not used yet"; "new today" for one an agent wrote in the last day. Pure. */
 export function usedWords(t: Pick<LibraryTemplate, 'usedRuns' | 'lastUsed' | 'madeBy' | 'mtime'>, now: number): string {
   const parts = [t.usedRuns > 0 ? `used ${t.usedRuns.toLocaleString()}×${t.lastUsed ? ` · last ${t.lastUsed}` : ''}` : 'not used yet']
@@ -125,7 +125,7 @@ function OriginChoice({
 const hiddenNote = (n: number, one: string, many: string): string => (n === 1 ? one : many.replace('{n}', n.toLocaleString()))
 
 /** The Templates tab. An address that names a template (`?entry=prd-problem@2[&family=]`, from a card, a run or a step) shows that template's page
- *  (D803); any other shows the list. */
+ *  (D805); any other shows the list. */
 export function TemplatesTab(): ReactElement {
   const [params] = useSearchParams()
   const entry = entryOf(params)
@@ -141,7 +141,7 @@ export function TemplatesTab(): ReactElement {
   return <TemplatesGrid />
 }
 
-/** The list: the built-in templates and the ones agents made, one card per template (D803), 24 to a page from the server
+/** The list: the built-in templates and the ones agents made, one card per template (D805), 24 to a page from the server
  *  (`GET /api/vault/library?kind=template`). The search, the origin choice, the page and its size live in the address. Test-run (mock) and unproven
  *  templates are never listed, only counted in a note under the list. */
 function TemplatesGrid(): ReactElement {

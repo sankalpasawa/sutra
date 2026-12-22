@@ -84,12 +84,12 @@ def test_every_route_is_a_read_and_nothing_can_write_through_the_vault(vault):
     client, services, tmp = vault
     routes = routes_under(client.app, "/api/vault")
     assert sorted(r.path for r in routes) == sorted(f"/api/vault/{x}" for x in ("tree", "doc", "search", "library", "template", "resolve", "filing", "links", "graph"))
-    assert all(r.methods <= {"GET", "HEAD"} for r in routes), "nine reads (D803 added template), and no other method"
+    assert all(r.methods <= {"GET", "HEAD"} for r in routes), "nine reads (D805 added template), and no other method"
     before = sorted(str(p) for p in tmp.rglob("*") if p.is_file() and "claude" not in p.parts)
     counts = {t: services.db.conn().execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in ("tasks", "meta", "chat_messages", "atoms")}
     for url in ("tree", f"doc?path={BASE_PATH}/prd.md", "search?q=checkout", f"links?path={BASE_PATH}/prd.md", f"graph?path={BASE_PATH}/prd.md", "graph?scope=global"):
         body(get(client, url))
-    assert get(client, "/api/vault/template?entry=No such template").status_code == 404, "D803: the detail is read like the rest (an unknown name is a 404)"
+    assert get(client, "/api/vault/template?entry=No such template").status_code == 404, "D805: the detail is read like the rest (an unknown name is a 404)"
     for method in ("post", "put", "patch", "delete"):
         for url in ("tree", f"doc?path={BASE_PATH}/prd.md", "graph"):
             assert client.request(method.upper(), "/api/vault/" + url, json={}).status_code in (404, 405)

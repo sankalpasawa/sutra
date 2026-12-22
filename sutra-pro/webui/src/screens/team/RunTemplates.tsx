@@ -10,7 +10,7 @@ import { libraryEntry } from '../library/libraryParams'
 
 type Load = { status: 'loading' } | { status: 'ready'; read: Read } | { status: 'failed' }
 
-/** "Templates" in How it was made (D803): each workflow's template decision, the template (a link to its page), what the run did with it and why.
+/** "Templates" in How it was made (D805): each workflow's template decision, the template (a link to its page), what the run did with it and why.
  *  Closed until opened, like the Files tab's records: the page asks nothing more until the person looks (`GET /api/run-templates` then). */
 export function RunTemplates({ dept, run, live }: { dept: string; run: string | undefined; live: boolean }): ReactElement {
   return (

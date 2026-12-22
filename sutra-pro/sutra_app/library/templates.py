@@ -628,7 +628,7 @@ class TemplateMeta(_TemplateDoc):
     fingerprints of the needs it answered. The keys after `used_by` are provenance: `made_by`, `business`, `mock` and
     `collected_from` (a library version, J2 sync 4; a run's copy of one carries them too) and, from J2 1adb8ecd,
     `renamed_from` ("name@N", the family and number a moved version had) and `adapted_from` ("name@N", the template an
-    auto-reuse adaptation started from)."""
+    auto-reuse adaptation started from). D805: `updated` lists in-place updates of a version its own run made."""
 
     name: Name200
     version: Annotated[int, Field(ge=1, le=999_999)]
@@ -646,6 +646,8 @@ class TemplateMeta(_TemplateDoc):
     collected_from: Optional[CollectedFrom] = None
     renamed_from: Optional[Line200] = None
     adapted_from: Optional[Line200] = None
+    # D805 (P288): each in-place update of a version this run made and no other run used ({run, at, added})
+    updated: Optional[Annotated[list[JsonObject], Field(max_length=500)]] = None
 
 
 class TemplateCandidate(Value):
@@ -702,10 +704,12 @@ class TemplateDecision(Value):
     fresh_start: Optional[bool] = None                                                    # this business got its own template family (none similar enough)
     # D784 (P272): the need had fewer facts than coverage_min_facts, so no coverage counted as a match
     too_few_facts: Optional[JsonObject] = None                                            # {facts, least}
-    # D803 (P286): a version only when it adds something, at most new_versions_per_run a run
+    # D805 (P288): a version only when it adds something, at most new_versions_per_run a run
     unchanged_extend: Optional[Line200] = None                                            # "name@N" an extend named that added nothing (rule "f")
     run_versions: Optional[JsonObject] = None                                             # {made, most}: this run's versions of the template (rule "g")
     added: Optional[JsonObject] = None                                                    # {fields, rules}: what a new version adds to the latest
+    updated_version: Optional[JsonObject] = None                                          # {fields, rules}: added in place to this run's own version (rule "g")
+    not_updated: Optional[JsonObject] = None                                              # {why, runs}: why this run's version kept what it lacks (rule "g")
 
 
 class RunTemplate(TemplateDecision):

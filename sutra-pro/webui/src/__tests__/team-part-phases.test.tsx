@@ -78,7 +78,7 @@ describe('the team page with design documents', () => {
     const main = screen.getByRole('tabpanel')
     expect(within(main).getAllByRole('heading', { level: 3 }).map((e) => e.textContent)).toEqual(['Design documents', 'The page'])
     expect(within(main).getAllByRole('heading', { level: 4 }).map((e) => e.textContent)).toEqual(['Product requirements', 'High-level design'])
-    // the part cards only: the tab's other buttons (the Templates disclosure, D803) are not parts
+    // the part cards only: the tab's other buttons (the Templates disclosure, D805) are not parts
     const cards = Array.from(main.querySelectorAll<HTMLElement>('button.team-part'))
     expect(cards.map((c) => c.querySelector('.team-state')?.textContent?.replace('✓ ', ''))).toEqual(['Done', 'Working', 'Needs you', 'Failed', 'Fixing', 'Next'])
     expect(cards.map((c) => c.querySelector('.team-part-n')?.textContent)).toEqual(['01', '02', '03', '04', '05', '06'])

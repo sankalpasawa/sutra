@@ -6,7 +6,7 @@ import { wireTemplateDetail } from '../test/fixtures/library'
 import { errorEnvelope } from '../test/liveHarness'
 import { back, mountLibrary, teardownLibrary, trail, where } from '../test/libraryKit'
 
-/** D803: one template's page. Opened by `?tab=templates&entry=<name>@<version>[&family=]` (a card, a run's "Template:" link, a step's Library row);
+/** D805: one template's page. Opened by `?tab=templates&entry=<name>@<version>[&family=]` (a card, a run's "Template:" link, a step's Library row);
  *  every word below comes from the made-up `wireTemplateDetail` answer. */
 
 afterEach(teardownLibrary)

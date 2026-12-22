@@ -1,4 +1,4 @@
-"""One template, whole, for the Library's detail page (`GET /api/vault/template`, template-detail/1; D803). Read only.
+"""One template, whole, for the Library's detail page (`GET /api/vault/template`, template-detail/1; D805). Read only.
 
 Built from what is on disk already: each version's `spec.json` and `meta.json` in the library, and, for every run its `meta.used_by` names, that
 run's `templates.json` (the routing decision: action, reason, version) and `workflows.json` (the workflow's name, its output file names and whether it

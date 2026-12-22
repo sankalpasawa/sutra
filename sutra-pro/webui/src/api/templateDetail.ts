@@ -1,4 +1,4 @@
-/** One template, whole, for the Library's detail page (D803):
+/** One template, whole, for the Library's detail page (D805):
  *
  *    GET /api/vault/template?entry=<name>@<N>[&family=library/<artifact>/<section>/<slug>]
  *      sutra_app/orchestrator/vault/template_detail.py `template_detail` -> template-detail/1 | 404 not_found

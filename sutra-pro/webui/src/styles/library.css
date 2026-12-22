@@ -465,7 +465,7 @@
   font-weight: 600;
 }
 
-/* ---------- D803: one template's page (opened from a card, a run's "Template:" link, a step's Library row or `?entry=`) ----------
+/* ---------- D805: one template's page (opened from a card, a run's "Template:" link, a step's Library row or `?entry=`) ----------
    Built from the Library's own pieces (.crow, .pill, .origin-badge, .lib-state) and the app's table look (the Logs table's sizes), tokens only. */
 .tpl-page {
   display: flex;
@@ -654,7 +654,7 @@ p.tpl-sub {
   }
 }
 
-/* D803: a template's card is one link to its page: the whole card answers the pointer and the keyboard */
+/* D805: a template's card is one link to its page: the whole card answers the pointer and the keyboard */
 a.card {
   color: inherit;
   text-decoration: none;

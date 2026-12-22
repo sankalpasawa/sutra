@@ -106,7 +106,7 @@ describe('Files tab', () => {
   })
 })
 
-describe('D803: a link that names a file opens it', () => {
+describe('D805: a link that names a file opens it', () => {
   it('?file= opens that run file once the list is read (by its bare name), and "All files" goes back to the list', async () => {
     boot({ 'GET /api/artifact?name=report.md&dept=web-design': () => text('# Quarterly report\n\nAll good.') }, res.listing, '/team/web-design?file=report.md&tab=files')
     expect(await screen.findByRole('heading', { name: 'Quarterly report' })).toBeInTheDocument()

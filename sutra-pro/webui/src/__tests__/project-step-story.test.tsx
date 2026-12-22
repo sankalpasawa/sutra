@@ -260,7 +260,7 @@ describe('an opened step: the library it used and the files it made', () => {
     expect(window.location.hash).toBe('#/library?entry=Landing%20page%20(B2B)%403&tab=templates')
   })
 
-  it('D803: each entry says why the router chose it, in full, and when the need had too few facts for a sure match', async () => {
+  it('D805: each entry says why the router chose it, in full, and when the need had too few facts for a sure match', async () => {
     boot({
       [LIBRARY]: {
         decisions: [

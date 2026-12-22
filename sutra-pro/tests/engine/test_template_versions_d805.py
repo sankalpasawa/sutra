@@ -1,4 +1,4 @@
-"""P286 (D803): a template gets a new version only when it adds something, and a run makes at most one new version of a template.
+"""P288 (D805): a template gets a new version only when it adds something, and a run makes at most one new version of a template.
 
 The library filled with near-duplicates: a Pulse-like goal workflow ("Research R-1 ...") had v1 to v11 in one day. The router asks the
 generator whenever a need is not the same need and not fully covered; a planner that words one done-when item anew each run makes
@@ -88,7 +88,7 @@ def test_the_same_need_five_times_gives_one_version_then_reused():
 
 
 def test_repeat_runs_with_a_reworded_fact_no_longer_pile_up_versions():
-    """The pile-up: before D803 each of these runs made a new version (v1 to v5) with the same fields."""
+    """The pile-up: before D805 each of these runs made a new version (v1 to v5) with the same fields."""
     recs = []
     for i in range(5):
         _, rec = L.route(_need(_reworded(i)), _ctx(run=f"test-run-{i}"), ask=_ask())
@@ -125,18 +125,52 @@ def test_an_extend_that_adds_one_rule_gives_a_new_version_and_names_the_rule():
     assert "the digest names every sender" in rec["reason"]
 
 
-def test_one_run_makes_at_most_one_new_version_of_a_template():
-    """Retries and repeats inside one run: the second extend in the same run, even one that adds a field, reuses the run's version."""
+def _fields(v):
+    return [f.name for f in L.get(f"{NAME}@{v}", "goal", "Work").fields]
+
+
+def test_one_run_makes_at_most_one_new_version_and_its_own_version_takes_what_a_retry_adds():
+    """Retries and repeats inside one run: the second extend in the same run that adds a field makes no v3. The run's own v2 (the latest,
+    used by no other run) takes the field in place, so the run neither reuses a version without it nor makes another."""
     L.route(_need(), _ctx(run="test-run-a"), ask=_ask())
     t1, r1 = L.route(_need(_reworded(1)), _ctx(run="test-run-b", wid="W-6"), ask=_ask(add=["sender_count"]))
     t2, r2 = L.route(_need(_reworded(2)), _ctx(run="test-run-b", wid="W-6.r2"), ask=_ask(add=["thread_count"]))
     assert r1["action"] == "extended" and t1.version == 2
-    assert r2["action"] == "reused" and t2.version == 2 and r2["rule"] == "g"
-    assert "this run already made v2" in r2["reason"]
+    assert r2["action"] == "extended" and t2.version == 2 and r2["rule"] == "g"
+    assert r2["reason"].startswith("updated this run's version: +thread_count (")
+    assert r2["updated_version"] == {"fields": ["thread_count"], "rules": []}
     assert _versions() == [1, 2]
-    # the next run may add it
+    assert {"sender_count", "thread_count"} <= set(_fields(2)) and "thread_count" not in _fields(1)
+    e = next(e for e in L.index()["templates"] if e["name"] == NAME)
+    meta = L.load("goal", "work", e["slug"], 2)[1]
+    assert [u["run"] for u in meta["updated"]] == ["test-run-b"] and meta["updated"][0]["added"]["fields"] == ["thread_count"]
+    assert next(v for v in e["versions"] if v["version"] == 2)["sha"] == meta["sha"], "the index row follows the new content"
+    # nothing more to add: the next run reuses v2 as it now is
     t3, r3 = L.route(_need(_reworded(3)), _ctx(run="test-run-c"), ask=_ask(add=["thread_count"]))
-    assert r3["action"] == "extended" and t3.version == 3
+    assert r3["action"] == "reused" and t3.version == 2 and r3["rule"] == "f"
+
+
+def test_a_version_another_run_already_used_is_never_changed_and_the_decision_says_why():
+    L.route(_need(), _ctx(run="test-run-a"), ask=_ask())
+    L.route(_need(_reworded(1)), _ctx(run="test-run-b", wid="W-6"), ask=_ask(add=["sender_count"]))
+    _, rx = L.route(_need(_reworded(2)), _ctx(run="test-run-x", wid="W-9"), ask=_ask())      # another run uses v2 as it is
+    assert rx["action"] == "reused" and rx["version"] == 2
+    before = _fields(2)
+    t2, r2 = L.route(_need(_reworded(3)), _ctx(run="test-run-b", wid="W-6.r2"), ask=_ask(add=["thread_count"]))
+    assert r2["action"] == "reused" and t2.version == 2 and r2["rule"] == "g"
+    assert "(not added: field thread_count); v2 is not changed: run test-run-x already used it" in r2["reason"]
+    assert r2["not_updated"] == {"why": "v2 is not changed: run test-run-x already used it", "runs": ["test-run-x"]}
+    assert _fields(2) == before and _versions() == [1, 2]
+
+
+def test_an_update_only_adds_it_never_drops_what_the_version_holds():
+    L.route(_need(), _ctx(run="test-run-a"), ask=_ask())
+    L.route(_need(_reworded(1)), _ctx(run="test-run-b"), ask=_ask(add=["sender_count"]))
+    held = L.get(f"{NAME}@2", "goal", "Work")
+    slim = {**held.model_dump(), "fields": [f.model_dump() for f in held.fields if f.name != "sender_count"]}
+    slim["fields"].append({"name": "reply_by", "type": "string", "required": False, "description": "the reply by"})
+    got = L.update_own_version(held, slim, "test-run-b")
+    assert got.version == 2 and {"sender_count", "reply_by"} <= {f.name for f in got.fields}
 
 
 def test_the_run_limit_is_read_from_the_settings(monkeypatch):
@@ -173,7 +207,7 @@ def test_additions_count_nested_fields_and_new_allowed_values():
 
 
 def test_an_old_library_without_the_new_keys_still_routes_and_reads(tmp_path):
-    """A library written before D803: index rows with no made_by and meta.json with nothing new. Old versions stay readable."""
+    """A library written before D805: index rows with no made_by and meta.json with nothing new. Old versions stay readable."""
     L.route(_need(), _ctx(run="test-run-a"), ask=_ask())
     idx = L.index()
     for e in idx["templates"]:
@@ -184,3 +218,13 @@ def test_an_old_library_without_the_new_keys_still_routes_and_reads(tmp_path):
     t, rec = L.route(_need(_reworded(1)), _ctx(run="test-run-b"), ask=_ask(add=["sender_count"]))
     assert rec["action"] == "extended" and t.version == 2
     assert L.get(f"{NAME}@1", "goal", "Work") is not None
+
+
+def test_an_update_adds_a_new_allowed_value_to_a_field_the_version_holds():
+    L.route(_need(), _ctx(run="test-run-a"), ask=_ask())
+    L.route(_need(_reworded(1)), _ctx(run="test-run-b"), ask=_ask(add=["sender_count"]))
+    kind = {"name": "kind", "type": "string", "required": False, "description": "what it is", "enum": ["note"]}
+    held = L.get(f"{NAME}@2", "goal", "Work")
+    one = L.update_own_version(held, {**held.model_dump(), "fields": [*[f.model_dump() for f in held.fields], kind]}, "test-run-b")
+    two = L.update_own_version(one, {**one.model_dump(), "fields": [{**kind, "enum": ["note", "bill"]}]}, "test-run-b")
+    assert next(f for f in two.fields if f.name == "kind").enum == ["note", "bill"] and two.version == 2

@@ -1,5 +1,5 @@
 /** The Library's address: `?tab=templates|skills|catalog|rules[&team=][&q=][&origin=builtin|agent][&entry=<name>@<version>[&family=]][&page=][&size=]`.
- *  On the Templates tab an entry opens that template's page (D803); on the Skills tab it selects the skill's card.
+ *  On the Templates tab an entry opens that template's page (D805); on the Skills tab it selects the skill's card.
  *  Pure helpers; the page and the size belong to `usePagedList` (mode 'url'), which keeps the keys here in front of its own. */
 import type { OriginFilter } from '../../api/libraryItems'
 
@@ -64,7 +64,7 @@ export interface LibraryAddress {
   q?: string
   origin?: OriginFilter
   entry?: string
-  /** D803: which template the entry is when two share its name (the card's `family`); only beside an entry. */
+  /** D805: which template the entry is when two share its name (the card's `family`); only beside an entry. */
   family?: string
   size?: string | null
 }

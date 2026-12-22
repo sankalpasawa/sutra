@@ -219,7 +219,7 @@ describe('Templates tab: what a card says', () => {
     })
     await screen.findByText('Used six')
     const foot = (title: string): string => (screen.getByText(title).closest('.card') as HTMLElement).querySelector('.reuse')?.textContent ?? ''
-    // D803: "used N×" counts runs that used any version (an older server's `reused` stands in), never a blank for an unused one
+    // D805: "used N×" counts runs that used any version (an older server's `reused` stands in), never a blank for an unused one
     expect(foot('Used six')).toBe('used 6×')
     expect(foot('Used none')).toBe('not used yet')
     expect(foot('Brand new')).toBe('not used yet · new today')
@@ -306,7 +306,7 @@ describe('Templates tab: the card is the shared primitive', () => {
     const drawn = [...cards()]
     expect(drawn).toHaveLength(3)
     for (const card of drawn) {
-      expect(card.tagName).toBe('A') // D803: the whole card is the link to the template's page
+      expect(card.tagName).toBe('A') // D805: the whole card is the link to the template's page
       expect(card.className).toBe('card')
       expect(card.lastElementChild).toHaveClass('foot-row', 'card-foot')
     }
@@ -314,7 +314,7 @@ describe('Templates tab: the card is the shared primitive', () => {
   })
 })
 
-describe('D803: one card per template, and the card opens its page', () => {
+describe('D805: one card per template, and the card opens its page', () => {
   const grouped = (n: number, over: Record<string, unknown> = {}) =>
     wireTemplate(n, { origin: 'agent', made_by: { run: 'j2-20261213-090000-made', workflow: 'W-6' }, family: `library/goal/work/t-${n}`, ...over })
 

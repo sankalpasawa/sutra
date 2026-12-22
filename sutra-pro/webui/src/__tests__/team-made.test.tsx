@@ -45,7 +45,7 @@ describe('"How it was made": the parts', () => {
     h = routeFetch({ 'GET /api/departments/web-design': DEPT, [STATE]: withParts(THREE), [ARTS]: EMPTY_ARTS })
     mount()
     await screen.findByRole('heading', { level: 1 })
-    // the part cards only: the tab's other buttons (the Templates disclosure, D803) are not parts
+    // the part cards only: the tab's other buttons (the Templates disclosure, D805) are not parts
     const cards = Array.from(main().querySelectorAll<HTMLElement>('button.team-part'))
     expect(cards.map((c) => c.className.replace('team-part ', '').replace(/ .*/, ''))).toEqual(['doing', 'done', 'ask'])
     expect(within(main()).getByText('Mira is writing this')).toBeInTheDocument()
@@ -264,7 +264,7 @@ describe('what the team made is read when the tab opens and when the run changes
   })
 })
 
-describe('D803: the template a workflow used, in How it was made', () => {
+describe('D805: the template a workflow used, in How it was made', () => {
   const RECORD = 'GET /api/record?dept=web-design&sec=hero'
   const openDrawer = async (): Promise<HTMLElement> => {
     mount()

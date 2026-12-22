@@ -1708,10 +1708,10 @@ def route(need, ctx, ask=None, first=None, closest=None):
             if not bad:
                 break
         if not bad:
-            held = hold_version(data, ctx, ref, need)      # P286 (D803): a version only when it adds something, at most one a run
+            held = hold_version(data, ctx, ref, need)      # P288 (D805): a version only when it adds something, at most one a run
             if held.get("template"):
-                return done(held["template"], "reused", score, held["reason"], rule=held["rule"], adapted_from=ref,
-                            **held["extra"])
+                return done(held["template"], "extended" if held.get("action") == "extend" else "reused", score, held["reason"],
+                            rule=held["rule"], adapted_from=ref, **held["extra"])
             added = held.get("added") or {"fields": [], "rules": []}
             adds = f"; adds {said_added(added)}" if added["fields"] or added["rules"] else ""
             t, _, made = store(SpecialisedTemplate.model_validate(data))
@@ -1825,7 +1825,7 @@ def route(need, ctx, ask=None, first=None, closest=None):
         if reply is not None:
             got = _accept(reply, need, gen, cands, ctx)
             t, why, score, action = got[:4]
-            extra = dict(got[4]) if len(got) > 4 else {}      # P286 (D803): rule f or g, unchanged_extend, run_versions, added
+            extra = dict(got[4]) if len(got) > 4 else {}      # P288 (D805): rule f or g, unchanged_extend, run_versions, added
             if t is not None:
                 act = {"reuse": "reused", "extend": "extended", "create": "created"}[action]
                 note = why or str(reply.get("reason") or "")
@@ -1835,7 +1835,7 @@ def route(need, ctx, ask=None, first=None, closest=None):
                     return done(t, act, score, note, rule=extra.pop("rule", "b"), attempts=attempt, refused=tries, **extra)
                 # the action is the generator's own: a reply that broke a routing rule was refused above, never changed
                 return done(t, act, score if act == "extended" else (top["score"] if top else 0.0), note,
-                            rule="c" if act == "extended" else "d", attempts=attempt, refused=tries, **extra)
+                            rule=extra.pop("rule", "c" if act == "extended" else "d"), attempts=attempt, refused=tries, **extra)
             refused = why
         tries.append(refused)
     return done(None, "generic", top["score"] if top else 0.0,
@@ -1852,7 +1852,7 @@ def too_few_facts(need):
     return len(need.get("facts") or []) < int(routing("coverage_min_facts"))
 
 
-NO_NEW = "no new fields or rules"      # P286 (D803): the reason an extend that adds nothing is recorded as a reuse
+NO_NEW = "no new fields or rules"      # P288 (D805): the reason an extend that adds nothing is recorded as a reuse
 
 
 def _plain(x):
@@ -1865,7 +1865,7 @@ def _rule_key(r):
 
 
 def additions(new, have):
-    """P286 (D803): what a new spec adds to a stored version, {"fields": [...], "rules": [...]}, each list sorted. A field is
+    """P288 (D805): what a new spec adds to a stored version, {"fields": [...], "rules": [...]}, each list sorted. A field is
     added when its name is new, an object's field as "Object.field"; a field whose allowed values gain a value is added as
     "name (allowed values: a, b)" (the stored version could not hold that value). A rule is added when its name is new. A
     changed description, other facts_used, or a field or rule left out adds nothing."""
@@ -1902,7 +1902,7 @@ def said_added(added):
 
 
 def hold_version(data, ctx, ref, need):
-    """P286 (D803): asked before a new version of a template that is already in the library is stored. {"template", "reason",
+    """P288 (D805): asked before a new version of a template that is already in the library is stored. {"template", "reason",
     "rule", "extra"} when no version is made and that template is reused instead:
       rule f, the new spec adds no field or rule to the LATEST version (additions), and that version is this business's (its family
               is named for this run's business, or both charters recorded the same business type): the latest is reused, so the
@@ -1927,11 +1927,84 @@ def hold_version(data, ctx, ref, need):
     t = get(f"{name}@{mine[-1]}", e["artifact"], e["section"]) if run and len(mine) >= limit else None
     if t is not None:
         held = said_added(added)
-        return {"template": t, "rule": "g", "extra": {"run_versions": {"made": mine, "most": limit}},
+        others = sorted({str(u.get("run") or "") for u in t.used_by or [] if isinstance(u, dict)} - {run, ""})
+        newest = int(rows[-1]["version"])
+        if held and mine[-1] == newest and not others:      # this run's own version, used by no other run: it takes what it lacks
+            own = update_own_version(t, data, run)
+            if own is not None:
+                return {"template": own, "rule": "g", "action": "extend",
+                        "extra": {"run_versions": {"made": mine, "most": limit}, "updated_version": added},
+                        "reason": f"updated this run's version: {plus_words(added)} ({name}@{mine[-1]} was made by this run and "
+                                  "no other run has used it, so it takes them instead of a new version)"}
+        why = ("" if not held else f"; v{mine[-1]} is not changed: run{'s' if len(others) > 1 else ''} {and_words(others)} "
+               "already used it" if others else f"; v{mine[-1]} is not changed: v{newest} is newer" if mine[-1] != newest else "")
+        return {"template": t, "rule": "g",
+                "extra": {"run_versions": {"made": mine, "most": limit},
+                          **({"not_updated": {"why": why[2:], "runs": others}} if why else {})},
                 "reason": f"this run already made v{mine[-1]} of {name}; a run makes at most {limit} new "
                           f"version{'' if limit == 1 else 's'} of one template, so v{mine[-1]} is reused"
-                          + (f" (not added: {held})" if held else "")}
+                          + (f" (not added: {held})" if held else "") + why}
     return {"added": added}
+
+
+def plus_words(added):
+    """'+sender_count, +thread_count, +rule rows are given': what an update added, each with a plus."""
+    return ", ".join([f"+{f}" for f in added["fields"]] + [f"+rule {r}" for r in added["rules"]])
+
+
+def update_own_version(t, data, run):
+    with _library_lock():       # P10
+        return _update_own_version(t, data, run)
+
+
+def _update_own_version(t, data, run):
+    """P288 (D805): the one exception to "versions are immutable". A version this run made, the template's latest, that no other
+    run has used, takes the fields, allowed values and rules a later extend in the same run adds, in place, so the run neither
+    reuses a version that lacks them nor makes another. Only adds: nothing the version holds is changed or removed. Its meta
+    records each update ({run, at, added}). None (the caller reuses the version as it is) when the result is not a valid template."""
+    have = t.model_dump(exclude={"used_by"})
+    new = _plain(data)
+
+    def merge(into, fields):
+        known = {f["name"]: f for f in into}
+        for f in fields or []:
+            f = _plain(f)
+            k = known.get(f.get("name"))
+            if k is None:
+                into.append(f)
+            elif f.get("enum") and k.get("enum") is not None:
+                k["enum"] = list(k["enum"]) + [v for v in f["enum"] if v not in k["enum"]]
+    merge(have["fields"], new.get("fields"))
+    objs = {o["name"]: o for o in have.get("objects") or []}
+    for o in new.get("objects") or []:
+        o = _plain(o)
+        if o.get("name") in objs:
+            merge(objs[o["name"]]["fields"], o.get("fields"))
+        else:
+            have.setdefault("objects", []).append(o)
+    keys = {_rule_key(r) for r in have.get("rules") or []}
+    have["rules"] = list(have.get("rules") or []) + [_plain(r) for r in new.get("rules") or [] if _rule_key(r) not in keys]
+    try:
+        t2 = SpecialisedTemplate.model_validate({**have, "used_by": []})
+    except Exception:
+        return None
+    t2.version, t2.sha = t.version, t2.compute_sha()
+    tslug = slug(t2.name)
+    d = vdir(t2.artifact, t2.section, tslug, t2.version)
+    schema, src = transport(t2), codegen(t2)
+    _write(os.path.join(d, "spec.json"), t2.model_dump(exclude={"used_by"}))
+    _write(os.path.join(d, "schema.json"), schema)
+    _write(os.path.join(d, "model.py"), src)
+    meta = _read(os.path.join(d, "meta.json")) or {}
+    meta.update({"sha": t2.sha, "schema_sha": sha_of(schema), "model_sha": hashlib.sha256(src.encode("utf-8")).hexdigest()})
+    meta.setdefault("updated", []).append({"run": run, "at": time.strftime("%Y-%m-%dT%H:%M:%S"), "added": additions(t2, t)})
+    _write(os.path.join(d, "meta.json"), meta)
+    idx = index()
+    for e in idx["templates"]:
+        if e["artifact"] == t2.artifact and e["section"] == t2.section and e["slug"] == tslug:
+            e["versions"] = [_version_row(t2, meta) if v["version"] == t2.version else v for v in e["versions"]]
+    _save_index(idx)
+    return get(f"{t2.name}@{t2.version}", t2.artifact, t2.section)
 
 
 EXTEND_MIN = routing("extend_min")      # the settings file's number, under its old name (read it with routing())
@@ -1996,9 +2069,9 @@ def _accept(reply, need, gen, cands, ctx):
     bad = refusal(data)
     if bad:
         return None, "; ".join(bad)[:400], 0.0, action
-    held = hold_version(data, ctx, ref, need) if action == "extend" else {}      # P286 (D803)
+    held = hold_version(data, ctx, ref, need) if action == "extend" else {}      # P288 (D805)
     if held.get("template"):
-        return held["template"], held["reason"], score, "reuse", {"rule": held["rule"], **held["extra"]}
+        return held["template"], held["reason"], score, held.get("action", "reuse"), {"rule": held["rule"], **held["extra"]}
     added = held.get("added")
     t, _, _ = store(SpecialisedTemplate.model_validate(data))
     return t, str(reply.get("reason") or "") + (f" (rules skipped, they cannot apply to this output: {'; '.join(skipped)})"

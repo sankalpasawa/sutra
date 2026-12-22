@@ -621,7 +621,7 @@ def test_run_templates_answers_each_decision_with_where_its_template_is_read_fro
         assert decisions and all(d["source"] == "from this run" for d in decisions)
         assert all(d["saved"].startswith("templates/") and d["saved"].endswith(f"@v{d['version']}") for d in decisions)
         assert decisions == w.j2.j2_template_lib.run_templates(str(w.runs_dir / SITE_ID))
-    assert jbody(call(w, "run_templates", idle_ctx(w))) == {"decisions": [], "library_on": False}, "no run: the library was not on for it (D803)"
+    assert jbody(call(w, "run_templates", idle_ctx(w))) == {"decisions": [], "library_on": False}, "no run: the library was not on for it (D805)"
 
 
 def test_run_templates_falls_back_to_the_library_and_then_to_not_recorded(w, tmp_path):
@@ -1750,7 +1750,7 @@ def test_run_templates_adds_the_run_template_and_the_reuse_rows_only_for_a_run_t
     monkeypatch.setattr(lib, "run_template_use", lambda d: None, raising=False)
     monkeypatch.setattr(lib, "reuse_rows", lambda decs, run_dir=None: pytest.fail("rows are widened only for a run template"), raising=False)
     ctx = live_ctx(w, w.site)
-    on = (w.runs_dir / SITE_ID / "templates.json").is_file()      # D803: whether the library was on for the run is said beside the rows
+    on = (w.runs_dir / SITE_ID / "templates.json").is_file()      # D805: whether the library was on for the run is said beside the rows
     assert jbody(call(w, "run_templates", ctx)) == {"decisions": rows, "library_on": on}, "no run template: J2's answer as before"
     use = {"id": "thread-boutique-website", "name": "Thread", "selected": 5, "of": 5}
     monkeypatch.setattr(lib, "run_template_use", lambda d: dict(use), raising=False)

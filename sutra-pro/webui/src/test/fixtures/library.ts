@@ -7,7 +7,7 @@ export interface WireCounts {
   agent: number
   hidden_mock: number
   unverified: number
-  /** D803: every template counted once (an older server sends none). */
+  /** D805: every template counted once (an older server sends none). */
   all?: number
 }
 
@@ -120,7 +120,7 @@ export function teamRules(rules: { tag: string; text: string }[], pack: string |
   }
 }
 
-/** D803: one template whole, as `GET /api/vault/template` answers (template-detail/1). Made up: no business, run or file here is real. */
+/** D805: one template whole, as `GET /api/vault/template` answers (template-detail/1). Made up: no business, run or file here is real. */
 export function wireTemplateDetail(over: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     schema: 'template-detail/1',

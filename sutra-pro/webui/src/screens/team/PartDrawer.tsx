@@ -63,7 +63,7 @@ export function SkillRef({ text }: { text: string }): ReactElement {
   )
 }
 
-/** The template a workflow ran on (D803). A workflow's own template (D628, "W-6 template v1") is kept with the run, not in the library, so its files
+/** The template a workflow ran on (D805). A workflow's own template (D628, "W-6 template v1") is kept with the run, not in the library, so its files
  *  and checks are shown here; a library template is a link to its page, with what the run did with it and why. */
 export function TemplateLines({ h }: { h: PartHow }): ReactElement {
   const wt = h.workflowTemplate

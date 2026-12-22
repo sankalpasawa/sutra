@@ -138,7 +138,7 @@ export interface LibraryUse {
   /** `created`, `extended`, `reused` or `generic` (the recorded words). */
   action: string
   section: string
-  /** Why the router chose so, in its own words (D803: "no new fields or rules: …"); '' when not recorded. */
+  /** Why the router chose so, in its own words (D805: "no new fields or rules: …"); '' when not recorded. */
   reason: string
   /** The need had fewer facts than a sure match needs (D784); null when it had enough. */
   tooFewFacts: { facts: number; least: number } | null
@@ -165,7 +165,7 @@ export function mapLibraryUses(raw: unknown): LibraryUse[] {
   })
 }
 
-/** A run's template decisions and whether the template library was on for it at all (D803: a run without `templates.json` never asked it). */
+/** A run's template decisions and whether the template library was on for it at all (D805: a run without `templates.json` never asked it). */
 export interface RunTemplates {
   libraryOn: boolean
   uses: LibraryUse[]

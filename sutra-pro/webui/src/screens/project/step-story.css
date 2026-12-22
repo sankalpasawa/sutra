@@ -241,7 +241,7 @@ a.ss-open:hover {
   margin-left: auto;
 }
 
-/* D803: why the router chose this template, in full under the row (never clipped: it is the reason) */
+/* D805: why the router chose this template, in full under the row (never clipped: it is the reason) */
 .ss-why {
   display: block;
   color: var(--muted);

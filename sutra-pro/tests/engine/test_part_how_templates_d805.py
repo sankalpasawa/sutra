@@ -1,4 +1,4 @@
-"""D803: a part's "how" rows say which library template a workflow used (its templates.json decision: action, reason, too_few_facts), and a workflow
+"""D805: a part's "how" rows say which library template a workflow used (its templates.json decision: action, reason, too_few_facts), and a workflow
 whose template is its D628 workflow template ("W-6 template v1", kept in the run, not in the library) carries that template's files and checks in
 plain words. Every file and rule below is made up."""
 import json

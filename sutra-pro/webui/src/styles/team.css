@@ -930,7 +930,7 @@ button.team-art:hover {
   }
 }
 
-/* D803: why a run chose a template, under the template's line (the drawer's "Runs on", How it was made's Templates) */
+/* D805: why a run chose a template, under the template's line (the drawer's "Runs on", How it was made's Templates) */
 .team-why {
   color: var(--muted);
   font-size: 12.5px;

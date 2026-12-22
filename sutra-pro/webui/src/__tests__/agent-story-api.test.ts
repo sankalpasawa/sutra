@@ -128,7 +128,7 @@ describe('the library entries a run used: GET /api/run-templates', () => {
     ])
   })
 
-  it('D803: keeps why the router chose so, and a need with too few facts (D784); drops a malformed count', () => {
+  it('D805: keeps why the router chose so, and a need with too few facts (D784); drops a malformed count', () => {
     const [u, v] = mapLibraryUses({
       decisions: [
         { workflow: 'W-6', template: 'Test Pulse', version: 1, action: 'reused', reason: 'no new fields or rules: nothing added', too_few_facts: { facts: 2, least: 3 } },
@@ -139,7 +139,7 @@ describe('the library entries a run used: GET /api/run-templates', () => {
     expect([v.reason, v.tooFewFacts]).toEqual(['', null])
   })
 
-  it('D803: says whether the library was on for the run; an older server that sends no flag is on only when the run has decisions', async () => {
+  it('D805: says whether the library was on for the run; an older server that sends no flag is on only when the run has decisions', async () => {
     expect(mapRunTemplates({ decisions: [], library_on: false })).toEqual({ libraryOn: false, uses: [] })
     expect(mapRunTemplates({ decisions: [], library_on: true })).toEqual({ libraryOn: true, uses: [] })
     expect(mapRunTemplates({ decisions: [] }).libraryOn).toBe(false)

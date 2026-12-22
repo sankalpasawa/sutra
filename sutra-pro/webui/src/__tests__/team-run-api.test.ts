@@ -242,7 +242,7 @@ describe('what a part runs on (D558)', () => {
     expect(mapPartRecord({ goal: 'g', how: 'x' }).how).toEqual([])
   })
 
-  it('D803: a workflow carries its library decision and its own (D628) template, each mapped whole or not at all', () => {
+  it('D805: a workflow carries its library decision and its own (D628) template, each mapped whole or not at all', () => {
     const [h] = mapPartRecord({
       goal: 'g',
       how: [

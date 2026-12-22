@@ -247,7 +247,7 @@ def test_note_version_and_mark_run_template_used_give_up_with_library_busy(tpl, 
 
 def test_the_originals_are_kept_under_their_underscore_names_and_the_wrappers_take_the_lock():
     from sutra_app.engine import j2_template_lib as L
-    for name in ("store", "mark_used", "note_version", "mark_run_template_used"):
+    for name in ("store", "mark_used", "note_version", "mark_run_template_used", "update_own_version"):      # D805 (P288): the fifth
         assert callable(getattr(L, name)) and callable(getattr(L, "_" + name)), name
 
 
@@ -279,13 +279,14 @@ def reachable(funcs, start):
     return seen
 
 
-def test_the_library_lock_is_taken_by_exactly_the_four_wrappers_and_never_nested():
+def test_the_library_lock_is_taken_by_exactly_the_five_wrappers_and_never_nested():
     """The lock is a non-reentrant flock: a second acquire on a new descriptor of the same process waits LOCK_WAIT_S and then fails
     (D181). No function that takes it may reach one that takes it, and `collect`, which the host runs under the lock in its finish
     step, must reach none."""
     funcs = module_functions(REPO / "sutra_app" / "engine" / "j2_template_lib.py")
     takers = lock_takers(funcs)
-    assert takers == {"store", "mark_used", "note_version", "mark_run_template_used"}
+    # D805 (P288): update_own_version, the one in-place change of a version (this run's own, used by no other run)
+    assert takers == {"store", "mark_used", "note_version", "mark_run_template_used", "update_own_version"}
     for name in sorted(takers):
         assert not (reachable(funcs, name) & takers), f"{name} reaches a function that takes the library lock"
     assert "collect" in funcs and not (reachable(funcs, "collect") & takers)

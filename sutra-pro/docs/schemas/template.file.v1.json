@@ -656,6 +656,21 @@
           "default": null,
           "title": "Not Similar"
         },
+        "not_updated": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/JsonValue"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Not Updated"
+        },
         "reason": {
           "maxLength": 2000,
           "title": "Reason",
@@ -857,6 +872,21 @@
           ],
           "default": null,
           "title": "Unchanged Extend"
+        },
+        "updated_version": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/JsonValue"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Updated Version"
         },
         "version": {
           "anyOf": [

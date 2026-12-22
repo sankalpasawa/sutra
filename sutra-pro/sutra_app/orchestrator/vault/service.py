@@ -209,7 +209,7 @@ class VaultService:
         return LIB.library_page(self.corpus(), kind, LIB.parse_origins(origin), q, offset, limit)
 
     def template(self, entry: str, family: str | None = None) -> dict[str, Any]:
-        """One template whole, for the Library's detail page (`template_detail.py`, D803). No listed template of that name and version: a 404."""
+        """One template whole, for the Library's detail page (`template_detail.py`, D805). No listed template of that name and version: a 404."""
         got = TD.template_detail(self.corpus(), entry, family)
         if got is None:
             raise AppError("not_found", f"no template {(entry or '').strip()[:200]}")

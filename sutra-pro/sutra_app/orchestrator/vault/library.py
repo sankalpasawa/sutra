@@ -227,7 +227,7 @@ def run_date(run_id: str) -> str | None:
 
 
 def _families(shown: list[Note]) -> list[list[Note]]:
-    """D803: the versions shown, one list per template (newest version first), in the order of each template's newest version."""
+    """D805: the versions shown, one list per template (newest version first), in the order of each template's newest version."""
     groups: dict[str, list[Note]] = {}
     for n in shown:
         groups.setdefault(family_of(n), []).append(n)
@@ -236,7 +236,7 @@ def _families(shown: list[Note]) -> list[list[Note]]:
 
 
 def _card(group: list[Note]) -> dict[str, Any]:
-    """D803: one card for a template: its newest version shown, every version shown under it, and its use counted once per run across all of them."""
+    """D805: one card for a template: its newest version shown, every version shown under it, and its use counted once per run across all of them."""
     top = group[0]
     runs = frozenset().union(*(n.used_runs for n in group))
     days = [d for d in (run_date(r) for r in runs) if d]
@@ -249,7 +249,7 @@ def library_page(corpus: Corpus, kind: str, origins: Iterable[str] = LISTED, q: 
     `total` is after `origins` and `q`; `counts` ignore both and say what the whole library holds, hidden items included; `truncated` says template versions beyond the
     listing cap were left out (so `counts` and `total` are short of what is on disk). The order is total and stable: origin rank
     (`base`, `agent`, `starter`), artifact label, title, path, so pages never overlap or skip.
-    D803: templates are one item per TEMPLATE, not per version (`_card`: its newest version shown, `versions` lists every one shown), and `total` and `counts` count
+    D805: templates are one item per TEMPLATE, not per version (`_card`: its newest version shown, `versions` lists every one shown), and `total` and `counts` count
     templates: a template with versions of two origins (a built-in example an agent extended) counts once in each origin's count and once in `all`."""
     pool = corpus.skills if kind == "skill" else corpus.templates
     slots = {BASE: "base", STARTER: "starter", AGENT: "agent", MOCK: "hidden_mock", UNVERIFIED: "unverified"}

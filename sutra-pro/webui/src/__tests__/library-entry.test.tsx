@@ -5,7 +5,7 @@ import { libraryPage, templateRows, wireSkill } from '../test/fixtures/library'
 import { mountLibrary, teardownLibrary, where } from '../test/libraryKit'
 
 /** A step's story links each library entry it used to `/library?entry=<name>@<version>&tab=templates` (the routes.ts builder). On the Templates tab
- *  that opens the template's own page (D803, library-template-detail.test.tsx); on the Skills tab the list is narrowed to the name, its card selected. */
+ *  that opens the template's own page (D805, library-template-detail.test.tsx); on the Skills tab the list is narrowed to the name, its card selected. */
 
 afterEach(teardownLibrary)
 
@@ -60,7 +60,7 @@ describe('the address is what the step\'s link builds', () => {
 })
 
 describe('the Library opens on the entry', () => {
-  it('D803: a template entry opens that template\'s page (library-template-detail.test.tsx), not a list narrowed to its name', async () => {
+  it('D805: a template entry opens that template\'s page (library-template-detail.test.tsx), not a list narrowed to its name', async () => {
     const { net } = await mountLibrary(libraryRoute({ tab: 'templates', entry: libraryEntry('prd-problem', '2') }), {
       'GET /api/vault/template?entry=prd-problem%402': { name: 'prd-problem', version: 2, latest: 2, versions: [{ version: 2, origin: 'starter' }] },
     })

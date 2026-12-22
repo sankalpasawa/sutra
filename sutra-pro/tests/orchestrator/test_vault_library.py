@@ -27,7 +27,7 @@ REAL_SEED = sources.SEED_INDEX.parent
 # (it shipped nine). The tests below that counted nine, or "at least five", count these; `website` is the example family of the made-up template versions.
 # D782 (P270) adds `goal`, the generic of last resort for an output type with no template of its own.
 SHIPPED_GENERICS = ["design", "goal", "website"]
-SEED_STARTERS = 59      # the shipped seed's templates with a version that is not a demo (81 templates, 107 versions; D803 lists one card per template)
+SEED_STARTERS = 59      # the shipped seed's templates with a version that is not a demo (81 templates, 107 versions; D805 lists one card per template)
 
 
 def seed_index(path, rows):
@@ -137,7 +137,7 @@ def test_the_shipped_seed_library_is_built_in_examples_and_mock_demos_and_nothin
     client, data, _ = lib
     install_seed(data)
     seed = json.loads((REAL_SEED / "index.json").read_text())["templates"]
-    # D803: counted per template, not per version; a template with a demo version and a shipped one counts in both
+    # D805: counted per template, not per version; a template with a demo version and a shipped one counts in both
     starters = sum(1 for t in seed if any(not v.get("mock") for v in t["versions"]))
     demos = sum(1 for t in seed if any(v.get("mock") for v in t["versions"]))
     _got, answer = origins(client)
@@ -356,7 +356,7 @@ def test_a_built_in_example_has_no_maker_and_an_agents_template_names_its_run(li
     by_origin: dict[str, list] = {}
     for item in answer["items"]:
         by_origin.setdefault(item["origin"], []).append(item["made_by"])
-    assert len(by_origin["starter"]) == SEED_STARTERS and set(map(repr, by_origin["starter"])) == {"None"}, "59 built-in examples (one card per template, D803), none with a maker"
+    assert len(by_origin["starter"]) == SEED_STARTERS and set(map(repr, by_origin["starter"])) == {"None"}, "59 built-in examples (one card per template, D805), none with a maker"
     assert by_origin["base"] == [None] * len(SHIPPED_GENERICS) and by_origin["agent"] == [{"run": "j2-made", "workflow": "W-3", "date": "2026-11-03 16:11:11"}], "the built-ins are the engine's three generics (nine before D591; goal since D782), none with a maker"
     rule = LIB.classify_version(("prd", "problem", "x", 1), {"made_by": {"run": "r1"}, "sha": "a" * 64}, {("prd", "problem", "x", 1): ("a" * 64, False)})
     assert rule == ("starter", None, False)
@@ -368,7 +368,7 @@ def test_the_body_of_a_built_in_example_names_no_maker_and_an_agents_template_ke
     hidden_world(client, data)
     starters = body(get(client, "/api/vault/library?kind=template&origin=starter&limit=100"))["items"]
     assert len(starters) == SEED_STARTERS and all(i["origin"] == "starter" for i in starters)
-    for item in (starters[0], starters[SEED_STARTERS // 2], starters[-1]):                       # a spread of the shipped examples, one card per template (D803)
+    for item in (starters[0], starters[SEED_STARTERS // 2], starters[-1]):                       # a spread of the shipped examples, one card per template (D805)
         meta = json.loads((data / item["path"].removesuffix(".md").rsplit("/v", 1)[0] / f"v{item['version']}" / "meta.json").read_text())
         assert meta["made_by"]["run"], "the seed does carry a maker: the note must not repeat it"
         text = body(get(client, f"/api/vault/doc?path={item['path']}"))["content"]
