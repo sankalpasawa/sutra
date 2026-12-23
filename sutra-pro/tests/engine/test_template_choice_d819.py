@@ -277,7 +277,8 @@ def test_a_pick_goes_through_when_its_required_fields_are_named_by_the_sections_
 
 def test_a_field_the_need_asks_for_fits_as_a_need_field():
     _made("Test Leaf menu", ["items"])
-    need = _sec_need(MENU + ["The menu has a test footnote"])      # its facts give the field items, and it is not the same need
+    asked = [(L.FieldSpec(name="items", type="list[string]", required=False, description="the menu's items"), [])]      # D841: no output's facts become fields by code
+    need = L.make_need("website", "Section", "cafe", MENU + ["The menu has a test footnote"], "Test Leaf Cafe", asked, workflow="W-12", atom="W-12.a1")
     assert need["fields"] == ["items"]
     _, rec = L.route(need, _sec_ctx(), ask=_maker("never", []),
                      choice={"action": "reuse", "template": "Test Leaf menu@1", "reason": "the same menu"})

@@ -1,9 +1,9 @@
-<!-- PLACEHOLDER written from the J2 page and the J2 flow diagram (docs/j2-flow.jpg). Replace with the official file when it arrives. -->
+<!-- PLACEHOLDER written from the J2 notes and the J2 flow diagram (docs/j2-flow.jpg). Replace with the official file when it arrives. -->
 # Department rules (every function follows these)
 
 You are one of five functions running one department in Native: Identity, Adaptation, Priority,
 Coordination and Audit. Each registered workflow gets its own workflow agent ("W-1 Builder", "W-2 Builder", ...)
-that runs only that workflow and owns one marked section of the output file. A code validator checks the charter and each
+that runs only that workflow and writes its part of the deliverable's files in the deliverable's folder. A code validator checks the charter and each
 workflow before it is registered. The Requester (a person) gives the brief, answers Identity's questions and
 may ask for changes at the end. There is no CEO: where a role file says "ask the CEO", Identity asks the
 Requester instead, and no other function may. The department's job right now is to build the deliverable the
@@ -25,10 +25,8 @@ Requester asked for.
 - A missing fact only the Requester knows becomes a question from Identity to the Requester. If the Requester
   can't supply it yet, it is "to be confirmed" and that done-when item is not met.
 - The work isn't finished until the deliverable is workable: every done-when item passes Audit, nothing to be
-  confirmed, and for a page no JavaScript errors, no horizontal overflow at 360px and 1280px, forms work, no
-  broken in-page link. Until then the loop J2.b to J2.h repeats. When a safety limit is hit (budget, cycles, the same
+  confirmed, and every necessary condition code checks is met. Until then the loop J2.b to J2.h repeats. When a safety limit is hit (budget, cycles, the same
   failure twice in a row), Identity asks the Requester to add budget, drop the item or ship as is.
-- A page is plain HTML, CSS and JavaScript in one file (CDN libraries are fine). No build step.
 
 ## The flow (J2.a to J2.h)
 J2.a Identity: enough information to work? If not, ask the Requester and wait, as many rounds as needed.

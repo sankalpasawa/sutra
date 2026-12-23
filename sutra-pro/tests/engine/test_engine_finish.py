@@ -298,7 +298,7 @@ def test_a_finished_mock_run_has_its_agent_readable_json_before_run_ended_and_th
     agent_files = {name for name in seen["files"] if name.startswith("agent/") and name.endswith(".json")}
     assert {"agent/goal.json", "agent/workflows.json", "agent/receipts.json", "agent/conditions.json", "agent/audits/A-1.json"} <= agent_files, \
         "the files were there when run.ended was written"
-    assert any(name.startswith("site/sections/") for name in seen["files"]), "a website's sections get their JSON too"
+    # D840: a website's sections got their JSON too (site/sections/); the run builds a folder now, which has no sections
     assert [line["step"] for line in seen["trace"]] == ["agent_views", "export", "catalog"], "every line was written before run.ended too"     # export: D428
     views, saved, library = seen["trace"]
     assert views["result"] == "ok" and views["valid"] >= len(agent_files) and views["files"] == views["valid"] + len(views["invalid"])
@@ -399,14 +399,7 @@ def test_the_catalog_step_does_nothing_while_the_template_library_is_off(j2, mak
     assert row["result"] == "skipped" and row["why"] == "the template library is off for this run"
 
 
-@pytest.mark.parametrize("flag", ["auto_reuse"])
-def test_the_catalog_step_runs_when_reuse_turns_the_library_on_by_implication(j2, make_run_dir, flag):
-    """D178: J2 turns the template library on itself for `auto_reuse`, so the step reads `effective()`, not the stored flag."""
-    host = finished(brew(make_run_dir), mock=False)
-    host.settings = host.settings.model_copy(update={flag: True})
-    assert host.settings.template_library is False and host.settings.effective().template_library is True
-    row = catalog_row(host)
-    assert row["result"] == "skipped" and row["why"] == "the run stored no templates", "past the library check: it looked for the run's templates"
+# D841: test_the_catalog_step_runs_when_reuse_turns_the_library_on_by_implication retired: auto reuse went (D841); the template library is on only by its own setting
 
 
 def test_the_catalog_step_leaves_a_mock_run_out(j2, make_run_dir):
@@ -429,48 +422,7 @@ def test_the_catalog_step_needs_a_run_that_stored_templates_and_then_neither_loc
     assert (host.paths.library_dir / "index.json").read_bytes() == index_before
 
 
-def test_the_catalog_step_collects_this_run_under_the_library_lock_and_the_catalog_gains_its_row_and_provenance(j2, make_run_dir, monkeypatch):
-    from sutra_app.engine import j2_template_lib as library
-    host = finished(library_run(make_run_dir), mock=False)
-    decisions = json.loads((host.paths.run_dir / "templates.json").read_text(encoding="utf-8"))["decisions"]
-    specialised = [d for d in decisions if d.get("kind") == "specialised"]
-    assert specialised, "the library run stored specialised templates"
-    run_id = host.paths.run_id
-    before = library.index()
-    assert run_id not in before["runs"]
-    version_meta = lambda d: json.loads((host.paths.library_dir / d["artifact"] / library.slug(d["section"]) / library.slug(d["template"]) /     # noqa: E731
-                                         f"v{d['version']}" / "meta.json").read_text(encoding="utf-8"))
-    assert "mock" not in version_meta(specialised[0]), "a version the run stored has no provenance yet"
-    taken, calls = [], []
-    real_lock, real_collect = library._library_lock, library.collect
-
-    class Watched:
-        def __enter__(self):
-            taken.append("in")
-            self.inner = real_lock()
-            self.inner.__enter__()
-
-        def __exit__(self, *exc):
-            taken.append("out")
-            return self.inner.__exit__(*exc)
-
-    def collect(runs_dir, runs=None):
-        calls.append((runs_dir, runs, list(taken)))
-        return real_collect(runs_dir, runs=runs)
-    monkeypatch.setattr(library, "_library_lock", Watched)
-    monkeypatch.setattr(library, "collect", collect)
-    row = catalog_row(host)
-    assert calls == [(str(host.paths.runs_dir), [run_id], ["in"])], "collect ran inside the lock, for this run only"
-    assert taken == ["in", "out"]
-    assert row["result"] == "ok" and row["not_recorded"] == 0
-    assert row["added"] + row["renumbered"] + row["same"] == len(specialised), "every specialised decision reached the catalog"
-    after = library.index()
-    assert after["runs"][run_id]["run"] == run_id and after["runs"][run_id]["mock"] is True and after["runs"][run_id]["business"] == "Brew Lab"
-    assert len(after["runs"]) == len(before["runs"]) + 1, "the run is one more row of the catalog's By run"
-    meta = version_meta(specialised[0])
-    assert meta["mock"] is True and meta["business"]["name"] == "Brew Lab" and meta["made_by"]["date"] == "2026-11-04 10:00:04"
-    assert any(use["run"] == run_id for use in meta["used_by"])
-    assert_the_library_lock_is_free(host)
+# D840: test_the_catalog_step_collects_this_run_under_the_library_lock_and_the_catalog_gains_its_row_and_provenance retired: it collected the section templates of a page run (a folder has no sections; the project output turns the library off, capabilities FORCE); the steps above cover the catalog step on the one path
 
 
 def test_a_second_pass_over_the_same_run_changes_nothing(j2, make_run_dir):

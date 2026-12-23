@@ -26,7 +26,7 @@ from sutra_app.engine.fnodes import evidence as evidence_module
 from sutra_app.engine.fnodes import registry as registry_module
 from sutra_app.engine.fnodes.evidence import RECORD_NAMES, Evidence, merge_records, read_records
 from sutra_app.engine.fnodes.registry import (J2_STRINGS, REGISTRY, CheckArgsError, agent_content, gate, j2_routes, user_content,
-                                               Outcome, UnknownCheck, stamp_check, workable_problems)
+                                               Outcome, UnknownCheck, stamp_check)
 from sutra_app.library.atom import CHECK_NAMES, REGISTRY_CHECKS, check_arity
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "fn_registry"
@@ -39,7 +39,7 @@ REQUIRED = {
     "atom-rules": {"pass", "fail", "na", "recovered"}, "judge-gate": {"pass", "fail", "na", "waived"},
     "price-kept": {"pass", "fail", "recovered"}, "within-budget": {"pass", "fail", "na", "recovered"},
     "order-registered": {"pass", "fail", "na", "recovered"}, "finding-per-item": {"pass", "fail", "recovered"},
-    "pass-needs-proof": {"pass", "fail", "recovered"}, "code-measure-wins": {"pass", "fail", "na"}, "answer-recorded": {"pass", "fail"},
+    "pass-needs-proof": {"pass", "fail", "recovered"}, "code-measure-wins": {"fail", "na"},      # D841: code measures nothing, so no pass case "answer-recorded": {"pass", "fail"},
 }
 CASE_FILES = sorted(p for p in FIXTURES.glob("*/*.json"))
 
@@ -392,28 +392,23 @@ STAMP_GOALS = [
 
 
 @pytest.mark.parametrize("goal", STAMP_GOALS, ids=lambda g: json.dumps(g)[:50])
-def test_stamp_check_equals_j2s_stamp_check(j2, goal):
-    """With no type chosen, and with each type of the data (J2 names what is built by the type's label; the check reads `turn.stage`)."""
-    for output in j2.j2_types.names():
-        stand_in = types.SimpleNamespace(goal=goal, output=output, out=j2.output_def(output))
-        assert stamp_check(goal, output) == j2.J2Run._stamp_check(stand_in), output
-    # with no type chosen J2 has no minimum (it never stamps before a type); the smallest form minimum is used
-    from sutra_app.engine.fnodes.registry import least_done_when
-    least = least_done_when()
-    assert least == 3
-    assert stamp_check(goal, None)[0] == bool(goal and goal.get("statement") and len(goal.get("done_when") or []) >= least)
+def test_stamp_check_is_j2s_stamp_check_of_an_open_charter(j2, goal):
+    """D841: the registry asks J2's own `_stamp_check` (no copy). With no deliverable named yet and with one Adaptation named (D840) the
+    charter is open, as in the run: OPEN_MIN items and "the charter" in the refusal; the old copy asked a declared deliverable for 1."""
+    j2.j2_types.declare("guide_notes", "Guide notes")
+    open_run = types.SimpleNamespace(goal=goal, output=None, out=None)
+    for output in (None, "guide_notes"):
+        assert stamp_check(goal, output) == j2.J2Run._stamp_check(open_run), output
+    assert stamp_check(goal, None)[0] == bool(goal and goal.get("statement") and len(goal.get("done_when") or []) >= j2.OPEN_MIN == 3)
 
 
-def test_the_charter_stamp_names_what_is_built_by_the_stage_type(j2):
+def test_the_charter_stamp_of_a_named_deliverable_is_the_open_charters(j2):
     goal = {"statement": "s", "done_when": ["a"]}
-    name = next(n for n in j2.j2_types.names() if j2.is_page(n))
-    ev = build_evidence("charter-stamp", {"turn": {"function": "identity", "kind": "intake", "stage": name},
-                                          "reply": {"enough": True}, "records": {"goal.json": goal}, "saved": ["goal.json"]})
-    why = REGISTRY.run("charter-stamp", ev, ()).evidence
-    assert f"the {j2.j2_types.info(name)['label'].lower()} needs at least" in why
-    bare = build_evidence("charter-stamp", {"turn": {"function": "identity", "kind": "intake"}, "reply": {"enough": True},
-                                            "records": {"goal.json": goal}, "saved": ["goal.json"]})
-    assert "the charter needs at least" in REGISTRY.run("charter-stamp", bare, ()).evidence      # P148 (D625): no type yet, the open charter
+    j2.j2_types.declare("brew_lab_site", "Brew Lab site")      # D840: Adaptation names the deliverable after the charter
+    for stage in ("brew_lab_site", None):
+        turn = {"function": "identity", "kind": "intake", **({"stage": stage} if stage else {})}
+        ev = build_evidence("charter-stamp", {"turn": turn, "reply": {"enough": True}, "records": {"goal.json": goal}, "saved": ["goal.json"]})
+        assert "the charter needs at least 3" in REGISTRY.run("charter-stamp", ev, ()).evidence, stage      # D841: as J2's own stamp
 
 
 def _row(i, verdict="PASS", **kw):
@@ -447,27 +442,43 @@ AUDITS = [
 ]
 
 
-@pytest.mark.parametrize("audit", AUDITS, ids=lambda a: json.dumps(a)[:50])
-def test_workable_problems_equal_j2s_workable(j2, audit):
-    assert workable_problems(audit) == j2.workable(audit)
+def _workable_at_the_end(audit):
+    """The registry's workable check at a turn that ends the run, on this audit."""
+    ev = build_evidence("workable", {"records": {"audits.json": [audit]}, "outcome": {"result": "ok", "next": None}})
+    return REGISTRY.run("workable", ev, ())
 
 
-def test_a_missing_output_means_what_j2_means_by_it_and_the_form_is_read_from_the_data(j2):
-    page = next(n for n in j2.j2_types.names() if j2.is_page(n))
-    document = next(n for n in j2.j2_types.names() if not j2.is_page(n))
+@pytest.mark.parametrize("audit", [a for a in AUDITS if a], ids=lambda a: json.dumps(a)[:50])
+def test_the_workable_check_is_j2s_workable(j2, audit):
+    """D841: the registry asks `j2.workable(audit)` itself; its verdict and its count are J2's."""
+    got, problems = _workable_at_the_end(audit), j2.workable(audit)
+    assert got.ok == (not problems)
+    assert got.evidence == ("workable (code): yes, goal reached" if not problems else f"ended with {len(problems)} problem{'s' * (len(problems) != 1)} open")
+
+
+@pytest.mark.parametrize("audit, problems", [
+    ({"version": 0, "results": [_row(1)]}, ["nothing has been built yet"]),      # P29: taken before anything was built
+    ({"version": 1, "results": [_row(1, "BLOCKED_BY_EVIDENCE")], "after_real_run": ["Item 1"]}, []),      # D452: the real run's receipt decides it
+], ids=["version-0", "after-real-run"])
+def test_the_workable_check_agrees_with_j2_where_the_old_copy_did_not(j2, audit, problems):
+    """F01: the registry's hand port had no version-0 line and no after_real_run items, so it passed an audit taken before anything was
+    built and failed a run J2 calls workable after its real run."""
+    assert j2.workable(audit) == problems
+    assert _workable_at_the_end(audit).ok == (not problems)
+
+
+def test_every_audit_has_one_verdict_whatever_output_it_names(j2):
+    """D841: the page verdict (design rubric, render check) of audits saved before D840 went: an audit with no output, the website's and a
+    declared deliverable's are read the same way."""
+    j2.j2_types.declare("guide_notes", "Guide notes")
     audit = {"results": [_row(1)], "mechanical": {"available": False, "note": "no Chrome"}}
-    assert any("render check" in x for x in workable_problems(audit)) and workable_problems({**audit, "output": page}) == workable_problems(audit)
-    assert not any("render check" in x for x in workable_problems({**audit, "output": document}))
-    assert workable_problems({**audit, "output": document}) == j2.workable({**audit, "output": document})
+    for out in (None, "website", "guide_notes"):
+        a = {**audit, "output": out} if out else audit
+        assert not any("render check" in x for x in j2.workable(a)) and j2.workable(a) == j2.workable(audit)
+        assert _workable_at_the_end(a).ok == _workable_at_the_end(audit).ok
 
 
-def test_design_problems_are_j2_checks_own_function(j2):
-    assert registry_module.j2_check.design_problems.__name__ == "design_problems"
-    frame = lambda low=0, h1=1, skipped=0, alt=(): {"contrast": {"low_count": low, "low": ["a on b"] * low}, "headings": {"h1": h1, "skipped_levels": skipped},
-                                                    "images_without_alt": list(alt), "small_tap_targets": {"count": 2, "min_px": 44, "examples": ["a", "b"]}}
-    for design in ({}, {"phone": frame(), "desktop": frame()}, {"phone": frame(low=3), "desktop": frame(h1=2, skipped=1, alt=["x.png"])}):
-        assert registry_module.j2_check.design_problems({"design": design}) == j2.j2_check.design_problems({"design": design})
-    assert j2.j2_check.design_problems({}) == {} == registry_module.j2_check.design_problems({})
+# D841: test_design_problems_are_j2_checks_own_function retired: design_problems went with the page audit's measurements
 
 
 def test_the_dispute_routes_are_j2s_routes(j2):
@@ -481,7 +492,7 @@ def test_the_gate_is_the_judges_threshold(j2):
 def test_the_texts_j2_posts_are_still_what_the_checks_read(j2):
     source = Path(j2.__file__).read_text(encoding="utf-8")
     for text in J2_STRINGS:
-        if text in (registry_module.NO_FINDING_NOTE, registry_module.NO_EVIDENCE_NOTE, registry_module.MEASURED_NOTE,
+        if text in (registry_module.NO_FINDING_NOTE, registry_module.NO_EVIDENCE_NOTE,
                     registry_module.REJECTED_PREFIX, registry_module.KEPT_PRICE, registry_module.KEPT_PRICE_TAIL):
             continue                                # built from pieces or by behaviour: the tests below run J2
         assert text in source, f"j2.py no longer holds {text!r}"
@@ -511,9 +522,8 @@ def test_the_audit_notes_j2_writes_are_what_the_audit_checks_read(run):
     results, _ = r._audit_findings([{"id": "F-1", "item": 1, "criterion": "Menu is shown", "verdict": "PASS", "evidence": ""}], r.goal["done_when"])
     assert results[0]["note"].startswith(registry_module.NO_EVIDENCE_NOTE) and results[0]["verdict"] == "BLOCKED_BY_EVIDENCE"
     assert results[1]["note"] == registry_module.NO_FINDING_NOTE and results[1]["item"] == 2
-    rubric = r._audit_rubric([{"id": "R-2", "verdict": "PASS", "evidence": "fine"}], {"R-2": ["contrast is low"]})
-    row = next(x for x in rubric if x["id"] == "R-2")
-    assert row["verdict"] == "NEEDS_REVISION" and row["note"].startswith(registry_module.MEASURED_NOTE)
+    rubric = r._audit_rubric([{"id": "A-1", "verdict": "PASS", "evidence": "fine"}], (("A-1", "does its job"), ("D-2", "specific")))
+    assert [(x["id"], x["verdict"]) for x in rubric] == [("A-1", "PASS"), ("D-2", "BLOCKED_BY_EVIDENCE")]      # D841: no page measurement overrides a verdict
 
 
 def test_the_over_budget_and_envelope_lines_are_in_j2s_posts(j2):

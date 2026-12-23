@@ -35,8 +35,8 @@ def test_a_move_naming_the_only_latest_proposal_by_another_id_carries_that_propo
 
 
 def test_a_never_do_rule_is_no_longer_checked_as_file_text():
-    conds = json.loads((ENGINE / "conditions" / "agent.json").read_text())["conditions"]
-    assert [c["id"] for c in conds] == ["C1", "C2", "C3", "C5"]
+    conds = json.loads((ENGINE / "conditions" / "generic.json").read_text())["conditions"]
+    assert [c["id"] for c in conds] == ["C1", "C2", "C3", "C5", "C6"]
     assert not any("never_do" in (c.get("charter_fields") or []) for c in conds)
 
 

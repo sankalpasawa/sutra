@@ -26,7 +26,7 @@ HOLD_S = 0.4      # each builder call takes at least this long
 def _child(work, mode):
     sys.path.insert(0, str(REPO / "scripts"))
     import record_engine_golden as rec
-    env = {**rec.COMMON_ENV, "J2_FIXES": "0", "J2_AGENT_TOOLS": "1", "J2_RUNS_DIR": os.path.join(work, "runs"),
+    env = {**rec.COMMON_ENV, "J2_AGENT_TOOLS": "1", "J2_RUNS_DIR": os.path.join(work, "runs"),
            "J2_LIBRARY_DIR": os.path.join(work, "library"), "J2_MEMORY_FILE": os.path.join(work, "lessons.jsonl"),
            "J2_PLAYBOOK_FILE": os.path.join(work, "playbooks.jsonl"), **rec.PINNED_ENV}
     fail = mode.endswith("-fail")      # every call of the second builder fails: its sibling still builds (review fix)

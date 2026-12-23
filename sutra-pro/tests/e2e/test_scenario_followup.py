@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 from harness import ANSWER, TERMINAL, LiveApp, decide, draft, new_team_script, run_new_team
 
-from sutra_app.engine.rehydrate import CHAIN_REFUSED, continuing_line, fresh_line
+from sutra_app.engine.rehydrate import PRE_D840_REFUSED, continuing_line, fresh_line
 from sutra_app.orchestrator.testing.scripted import ScriptedConnector
 
 FOLLOW_UP = "Make the header darker please"
@@ -61,9 +61,11 @@ def chain_of_tasks(tmp_path_factory):
         response = live.write(live.session_of("web"), FOLLOW_UP)
         assert response.status_code == 200, response.text
         third = response.json()["task_id"]
-        live.until("the follow-up to ask", lambda: live.task_status(third) in ("waiting_user", *TERMINAL), 60)
-        question = [m["text"] for m in live.messages(live.session_of("web")) if m["kind"] == "question"][-1]
-        assert live.write(live.session_of("web"), "Option 2").status_code == 200           # the team asks 'keep going or finish as it is'
+        live.until("the follow-up to ask or end", lambda: live.task_status(third) in ("waiting_user", *TERMINAL), 60)
+        question = None
+        if live.task_status(third) == "waiting_user":      # D840: the change is priced now, so the run may finish without asking
+            question = [m["text"] for m in live.messages(live.session_of("web")) if m["kind"] == "question"][-1]
+            assert live.write(live.session_of("web"), "Option 2").status_code == 200       # the team asks 'keep going or finish as it is'
         live.ended(third)
         yield {"live": live, "first": first, "second": second, "third": third, "mid": mid, "menu_calls": menu_calls,
                "response": response.json(), "old_run": old_run, "old_sha": old_sha, "question": question}
@@ -98,9 +100,9 @@ def test_step6_a_line_in_the_team_chat_after_done_is_a_follow_up_that_continues_
     assert live.task_status(c["third"]) == "done"
     say = [e["text"] for e in live.events_of(c["third"]) if e["t"] == "say"]
     assert say[0] == continuing_line(c["old_run"]) and not any(t.startswith("Starting a new run") for t in say)
-    assert say[0].startswith(f"Continuing from run {c['old_run']}: the team keeps its charter, workflows, findings and site")       # fixed wording
+    assert say[0].startswith(f"Continuing from run {c['old_run']}: the team keeps its charter, workflows, findings and files")       # fixed wording
     team_chat = [m["text"] for m in live.messages(live.session_of("web"))]
-    assert FOLLOW_UP in team_chat and "Keep going or finish as it is?" in c["question"]
+    assert FOLLOW_UP in team_chat and (c["question"] is None or "Keep going or finish as it is?" in c["question"])
 
 
 def test_the_follow_up_run_holds_the_old_runs_files_and_the_old_folder_is_untouched(chain_of_tasks):
@@ -113,10 +115,9 @@ def test_the_follow_up_run_holds_the_old_runs_files_and_the_old_folder_is_untouc
     old_ids, new_ids = ([w["id"] for w in json.loads((folder / "workflows.json").read_text())] for folder in (old, new))
     assert new_ids[:len(old_ids)] == old_ids and old_ids
     assert not (old / "style.json").exists() and not (new / "style.json").exists()      # D627: no run writes a style guide
-    old_versions = sorted(p.name for p in (old / "site").iterdir() if p.is_file())       # the versions; site/sections/ holds the finish step's agent-readable JSON (D143)
-    assert old_versions == sorted(p.name for p in (new / "site").iterdir() if p.is_file()) and len(old_versions) >= 4
-    for name in old_versions:
-        assert (new / "site" / name).read_bytes() == (old / "site" / name).read_bytes(), name
+    named = json.loads((old / "deliverables.json").read_text())["deliverables"][0]      # D840: the folder the run built (no site/ versions)
+    old_files = sorted(p.relative_to(old / named).as_posix() for p in (old / named).rglob("*") if p.is_file())
+    assert old_files and all((new / named / f).is_file() for f in old_files), old_files      # the follow-up starts from the same files
     old_chat = (old / "chat.jsonl").read_text().splitlines()
     new_chat = (new / "chat.jsonl").read_text().splitlines()
     assert new_chat[1:len(old_chat)] == old_chat[1:] and len(new_chat) > len(old_chat)               # the transcript continues (header differs)
@@ -163,7 +164,7 @@ def test_step6_a_follow_up_to_an_old_document_chain_run_starts_a_new_run_with_it
         second = delivered.json()["task_id"]
         live.until("the new run to speak", lambda: any(e["t"] == "say" for e in live.events_of(second)))
         say = [e["text"] for e in live.events_of(second) if e["t"] == "say"]
-        assert say[0] == fresh_line(old_run, CHAIN_REFUSED)
+        assert say[0] == fresh_line(old_run, PRE_D840_REFUSED)      # D841: a chain of documents is a run saved before D840
         assert say[0].startswith(f"Starting a new run. Your earlier files from run {old_run} are in upstream/{old_run}/ for reference. Reason: ")
         assert not any(t.startswith("Continuing") for t in say)
         upstream = live.run_dir(second) / "upstream" / old_run
@@ -195,7 +196,7 @@ def test_a_follow_up_after_a_stopped_run_starts_fresh_with_the_old_files_as_upst
         assert [m["text"] for m in live.messages(live.session_of("web")) if m["who"] == "user"][-1] == "Please start the page again"
         live.until("the fresh run to speak", lambda: any(e["t"] == "say" for e in live.events_of(second)))
         line = [e["text"] for e in live.events_of(second) if e["t"] == "say"][0]
-        assert line == fresh_line(old_run, "the earlier run has no page and no document chain")      # D787: stopped at its first question, before it had a type
+        assert line == fresh_line(old_run, "the earlier run's output is neither a folder nor a host output, so it can't be continued")      # D787: stopped at its first question, before it had a type
         assert line.startswith(f"Starting a new run. Your earlier files from run {old_run} are in upstream/{old_run}/ for reference. Reason: ")
         assert json.loads(live.task_row(second)["settings_json"]) == {"_seed_from": old_run}          # asked to continue, refused, ran fresh
         assert live.task_row(second)["framing"].startswith("Earlier the team asked the owner: ")         # the question the stop left open

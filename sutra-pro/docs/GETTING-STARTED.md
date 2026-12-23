@@ -63,8 +63,8 @@ Then look at the machine once:
 sutra-pro doctor
 ```
 
-`doctor` runs fourteen checks (Python, data folder, free space, database, `.env`, both CLIs, `gh`, Chrome, port, second instance,
-template library, default browser, locked settings). Each failure carries a one-line fix; [TROUBLESHOOTING.md](TROUBLESHOOTING.md) has
+`doctor` runs thirteen checks (Python, data folder, free space, database, `.env`, both CLIs, `gh`, Chrome, port, second instance,
+default browser, locked settings). Each failure carries a one-line fix; [TROUBLESHOOTING.md](TROUBLESHOOTING.md) has
 an entry per check. It makes no model call.
 
 ## 3. First run

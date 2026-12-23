@@ -44,11 +44,12 @@ def test_no_other_module_of_the_app_defines_an_extractor():
 
 
 def test_the_j2_engine_modules_call_the_shared_function_through_llm():
-    """j2.py calls `llm.extract_json(...)`: neither it nor the realization module may bind a name of its own."""
+    """j2.py calls `llm.extract_json(...)`: neither it nor the realization module may bind a name of its own (D841: j2_change no longer calls
+    the model itself, so it holds no `llm`)."""
     from sutra_app.engine import j2, j2_change, j2_realization
     for module in (j2, j2_change, j2_realization):
         assert not any(hasattr(module, name) for name in NAMES), module.__name__
-        assert module.llm is llm
+    assert j2.llm is llm and j2_realization.llm is llm and not hasattr(j2_change, "llm")
 
 
 @pytest.mark.parametrize("case", sorted(REPLIES))

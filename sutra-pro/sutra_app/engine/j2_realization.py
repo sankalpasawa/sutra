@@ -17,7 +17,6 @@ import os
 import re
 import time
 
-from . import j2_types
 from . import llm
 from . import wf_template      # P152 (D628): Sutra's own module, the workflow template, its lint and its file-shape checks
 
@@ -213,7 +212,7 @@ def join_faults(wfs):
         if len(on) > 1:
             out.append(f"R7: {', '.join(repr(n) for n in on)} each build a part on '{core}', and no workflow after them reads them all: add one "
                        f"workflow that lists them in inputs_from, owns the files that load or register them (the program's entry point, its "
-                       f"page, its list of routes; '{core}' then leaves those files to it), and whose done_test runs the whole program from "
+                       f"list of parts or routes; '{core}' then leaves those files to it), and whose done_test runs the whole program from "
                        f"that entry point and sees what each part adds")
     return out
 
@@ -351,18 +350,8 @@ def plan_faults(p, goal, items=None, types=None, documents=None, picked=False, t
 # output types the run builds and in what order; code only checks the choice against artifacts/types.json.
 
 def type_list(path=None):
-    """The buildable types: name, label, form, file and needs (the types it is written from, which must be built
-    first: a document's depends_on). A page reads the documents built before it as its blueprint and needs none."""
-    d = j2_types._read_types(path)
-    # a type whose form gives its builder tools is buildable only with tools on (llm.tools_on)
-    tools_off = not llm.tools_on()
-    ts = [t for t in d["types"] if t.get("kind") == "type" and t.get("deliverable")      # local ones too
-          and not j2_types.templated_form(t.get("form"), path)      # P56 (D472): a document is a file, never a type to choose
-          and not (tools_off and ((d.get("forms") or {}).get(t.get("form")) or {}).get("output") == "folder")]
-    listed = {t["name"] for t in ts}      # P56 (D472): a type that is not offered (a document) is never needed first
-    return [{"name": t["name"], "label": t["label"], "form": t["form"], "file": t.get("file"),
-             "needs": [d for d in t.get("depends_on") or [] if d in listed],
-             "after": [d for d in t.get("depends_on") or [] if d in listed]} for t in ts]
+    """D840: there is no type list. A run names its own deliverable (`choose_text`); [] keeps the callers' shape."""
+    return []
 
 
 def deliverables(p):
@@ -420,46 +409,25 @@ def document_faults(p, documents):
     return out
 
 
-def deliverable_faults(p, types, picked=False, workflows=True):
-    """What the choice breaks: no deliverable, a name not in the type list, a needed type left out or put after the
-    type that needs it, a brief that needs the Requester's real data with no deliverable whose form runs (P147, D616; not
-    when the Requester picked the type: picked), a workflow serving no deliverable, a deliverable no workflow serves (R4).
-    workflows=False (P148, D625): a choice of the type alone, with no plan, so nothing about workflows."""
-    by = {t["name"]: t for t in types}
+def deliverable_faults(p, types=(), picked=False, workflows=True):
+    """D840: what the declared deliverable breaks: none named, more than one, a name that is no lower-case name, or no label. Every run is
+    built on the one path, so no form or type list is read. workflows=False (P148, D625): the declaration alone, with no plan; with a plan,
+    a workflow serving another deliverable, or a deliverable no workflow serves (R4)."""
     names = deliverables(p)
     if not names:
-        return ["deliverables is empty: choose at least one type from TYPES"]
-    new = new_types(p)
-    out = [f"deliverable {n!r} is not a type in TYPES ({', '.join(by)}) and has no \"new\" type to make" for n in names
-           if n not in by and n not in new]
-    out += [f"new type {n}: {x}" for n, spec in new.items() if n not in by
-            for x in j2_types.create_problems(n, spec.get("label"), spec.get("sections"), spec.get("file"),
-                                              practice=spec.get("recommended_practice"), form=spec.get("form"), rules=spec)]
-    out += [f"deliverable {n} appears twice" for n in sorted({n for n in names if names.count(n) > 1})]
-    for i, n in enumerate(names):
-        for d in by.get(n, {}).get("after", []):
-            if d in by[n]["needs"] and d not in names:
-                out.append(f"deliverable {n} needs {d} first, which is not in deliverables")
-            elif d in names and names.index(d) > i:
-                out.append(f"deliverable {n} is written from {d}: put {d} before it")
-    # P147 (D616): a brief that reads the Requester's own accounts needs a deliverable whose form runs a program. Code reads only the
-    # plan's needs_real_data and each form's test_runner. A start-page pick (picked) is not faulted: the Requester is asked (j2.py).
-    if p.get("needs_real_data") is True and llm.tools_on() and not picked:
-        form = {**{n: spec.get("form") for n, spec in new.items()}, **{n: t["form"] for n, t in by.items()}}
-        if not any(j2_types.runs(form.get(n)) for n in names):
-            out.append("needs_real_data is true and no deliverable's form runs a program, so nothing in this run can read the "
-                       "Requester's accounts or services: include a type whose form runs (in TYPES: "
-                       f"{', '.join(n for n, t in by.items() if j2_types.runs(t['form'])) or 'none'}; or a new type of the form "
-                       f"{' or '.join(f for f in j2_types.forms() if j2_types.runs(f))})")
+        return ["deliverables is empty: name the one deliverable this run builds"]
+    out = [] if len(names) == 1 else [f"name one deliverable, not {len(names)} ({', '.join(names)}): one product is built per run"]
+    for n in names:
+        if not re.fullmatch(r"[a-z][a-z0-9_]{1,40}", n):
+            out.append(f"deliverable {n!r}: its name is lower case letters, digits and _ (2 to 41 characters)")
     if not workflows:
         return out
     serves = {}
     for w in lst(p.get("workflows")):
         if isinstance(w, dict):
             serves.setdefault(w.get("serves"), []).append(w.get("name"))
-    out += [f"workflow {w}: serves {s!r}, which is not in deliverables" for s, ws in serves.items() if s not in names
-            for w in ws]
-    out += [f"R4: deliverable {n} has no workflow that serves it" for n in names if (n in by or n in new) and n not in serves]
+    out += [f"workflow {w}: serves {s!r}, which is not the deliverable" for s, ws in serves.items() if s not in names for w in ws]
+    out += [f"R4: deliverable {n} has no workflow that serves it" for n in names if n not in serves]
     return out
 
 
@@ -480,7 +448,7 @@ QUESTIONS = (            # id, check, weight, question
     ("M2", "method", 0.08, "Where several valid approaches exist, the plan has already chosen one (a decide or analysis "
                            "workflow it reads, or the analysis named in its approach). n/a if only one approach makes "
                            "sense."),
-    ("D1", "done_test", 0.25, "The done-test names something observable: a file, page element, section, behaviour or "
+    ("D1", "done_test", 0.25, "The done-test names something observable: a file, element, section, behaviour or "
                               "the output's heading."),
     ("D2", "done_test", 0.08, "The done-test states a pass line: a number, a count, an exact text or an explicit "
                               "condition."),
@@ -505,8 +473,9 @@ DELIVERABLE_QUESTIONS = (  # asked only when the plan chooses the deliverables (
 # P152 (D628): asked only while J2_WORKFLOW_TEMPLATES is on, of each workflow whose row holds a template. The judge can cost
 # a template, never a workflow: one still failing either after the last round is dropped (drop_templates).
 TEMPLATE_QUESTIONS = (
-    ("TP1", "template", 0.25, "A file that meets this workflow's template also meets its done_test: nothing the done_test "
-                              "needs is left to the template's unchecked list without a reason."),
+    ("TP1", "template", 0.25, "Every part of its done_test that the text of a file can show has a rule in its template. What only "      # D845
+                              "running the file can show (what a function returns, what a click does, a real run) is proved by the "
+                              "workflow's own checks and tests, never by the template: it is no reason to answer no."),
     ("TP2", "template", 0.15, "No rule of its template asks for more than the workflow asks: no exact heading, value, count "
                               "or maximum that its goal, done_test, approach, research or delivered items do not state."),
 )
@@ -639,10 +608,13 @@ def settle(a, spec):
     "no" when a critical question failed or its failures weigh 0.15 or more; any such check keeps the score below
     the gate. weakest is the check that lost the most."""
     ans = (a or {}).get("a") if isinstance((a or {}).get("a"), dict) else {}
-    keys = CHECKS + tuple(dict.fromkeys(c for c, _, _ in spec.values() if c not in CHECKS))
-    lost, critical, failed = {k: 0.0 for k in keys}, set(), []
+    keys = CHECKS + tuple(dict.fromkeys(c for c, _, _ in spec.values() if c not in CHECKS and c != "template"))
+    lost, critical, failed, tno = {k: 0.0 for k in keys}, set(), [], {}
     for i, (check, weight, text) in spec.items():
         if _answer(ans, i) in ("yes", "n/a"):
+            continue
+        if check == "template":      # D845: a "no" about the template is the template's (repair_templates), never the workflow's score
+            tno[i] = _note(ans, i) or f"{i}: {text}"
             continue
         lost[check] += weight
         if weight >= CRITICAL:
@@ -657,7 +629,7 @@ def settle(a, spec):
     return {"score": score, "weakest": weakest, "capped": capped, "checks": checks,
             "missing": [note for _, _, note in sorted(failed, key=lambda x: -x[0])],
             "failed": [i for _, i, _ in sorted(failed, key=lambda x: -x[0])],
-            "compare": (a or {}).get("compare")}
+            "compare": (a or {}).get("compare"), **({"template_no": tno} if tno else {})}
 
 
 def rollup(p, scores):
@@ -730,38 +702,63 @@ def template_faults(p, goal):
     return out
 
 
-def drop_templates(plan, scores, spec, goal=None):
-    """P152 (D628), after the last round: each workflow whose template still fails the lint, TP1 or TP2 loses it (template
-    null). One that failed TP1 or TP2 is scored again from the same answers without them, so the judge can cost a template,
-    never a workflow. A row still without one (no key, a value that is not an object, or null on a workflow that writes a
-    file) gets template null and the reason "template missing". plan and scores are changed in place. Rows {"workflow",
-    "reasons"}."""
-    tp = {i for i, _, _, _ in TEMPLATE_QUESTIONS}
-    out = []
+def template_reasons(plan, scores, goal=None):
+    """D845: {workflow name: why its template cannot stay}: none where one is needed, the lint's faults, and the judge's "no" to TP1 or TP2."""
+    out = {}
     for w in lst(plan.get("workflows")):
         if not isinstance(w, dict):
             continue
         n = w.get("name")
         if not isinstance(w.get("template"), dict):      # no key, not an object, or null on a workflow that writes a file
             if "template" not in w or w["template"] is not None or wf_template.required_files(w):
-                w["template"] = None
-                out.append({"workflow": n, "reasons": ["template missing"]})
+                out[n] = ["template missing"]
             continue
-        old = scores.get(n) or {}
-        failed = lst(old.get("failed"))
-        notes = dict(zip(failed, lst(old.get("missing"))))
-        lost = [i for i in failed if i in tp]
-        reasons = template_faults({"workflows": [w]}, goal) + [
-            notes[i] if str(notes.get(i, "")).startswith(i + ":") else f"{i}: {notes.get(i, '')}" for i in lost]
-        if not reasons:
-            continue
-        w["template"] = None
-        out.append({"workflow": n, "reasons": reasons})
-        if lost and n in spec:
-            q = {i: v for i, v in spec[n].items() if i not in tp}
-            scores[n] = settle({"a": {i: {"answer": "no", "note": notes.get(i, "")} if i in failed else {"answer": "yes"}
-                                      for i in q}, "compare": old.get("compare")}, q)
+        tno = (scores.get(n) or {}).get("template_no") or {}
+        why = template_faults({"workflows": [w]}, goal) + [m if str(m).startswith(i + ":") else f"{i}: {m}" for i, m in tno.items()]
+        if why:
+            out[n] = why
     return out
+
+
+def repair_templates(s, plan, scores, goal, mocks, rnd):
+    """D845, after the last round: the templates that cannot stay are sent back once, on their own, with why; each new one that passes
+    the lint is judged by TP1 and TP2 alone. The workflows and their scores are left as they are. plan and scores are changed in place."""
+    why = template_reasons(plan, scores, goal)
+    if not why:
+        return
+    rows = {w.get("name"): w for w in lst(plan.get("workflows")) if isinstance(w, dict) and w.get("name") in why}
+    s.log(f"  templates sent back once: {', '.join(map(str, rows))}")
+    task = (f"{charter_block(goal)}\n\nTHESE WORKFLOWS ARE PLANNED AND STAY AS THEY ARE. Only the template of each is at fault:\n"
+            f"{json.dumps(list(rows.values()), ensure_ascii=False)}\n\nWHAT IS WRONG WITH EACH TEMPLATE:\n"
+            + "\n".join(f"- {n}: " + "; ".join(why[n]) for n in rows)
+            + "\n\nWrite each of these templates again so that nothing named is wrong with it (the Templates section). Reply with one JSON "
+            'object: {"templates": [{"workflow": str (its name), "template": the whole template}]}')
+    got = s.ask_plan(planner_system(), task, mocks.get("templates") or (lambda: "{}")) or {}
+    new = {t["workflow"]: t["template"] for t in lst(got.get("templates"))
+           if isinstance(t, dict) and isinstance(t.get("workflow"), str) and t["workflow"] in rows and isinstance(t.get("template"), dict)}
+    new = {n: t for n, t in new.items() if not template_faults({"workflows": [{**rows[n], "template": t}]}, goal)}
+    if not new:
+        return
+    for n, t in new.items():
+        rows[n]["template"] = t
+    spec = {n: {i: (c, wt, q) for i, c, wt, q in TEMPLATE_QUESTIONS} for n in new}
+    again, _ = s._answers(goal, plan, spec, {}, lambda sp: mocks["judge"](rnd, plan, sp))
+    for n in new:
+        tno = (again.get(n) or {}).get("template_no")
+        if n in scores:
+            scores[n] = {**{k: v for k, v in scores[n].items() if k != "template_no"}, **({"template_no": tno} if tno else {})}
+
+
+def drop_templates(plan, scores, goal=None):
+    """P152 (D628), D845: each workflow whose template still cannot stay after its repair loses it (template null), never the workflow
+    or any of its score. plan and scores are changed in place. Rows {"workflow", "reasons"}."""
+    why = template_reasons(plan, scores, goal)
+    for w in lst(plan.get("workflows")):
+        if isinstance(w, dict) and w.get("name") in why:
+            w["template"] = None
+            if w["name"] in scores:
+                scores[w["name"]] = {k: v for k, v in scores[w["name"]].items() if k != "template_no"}
+    return [{"workflow": n, "reasons": r} for n, r in why.items()]
 
 
 # ---- the calls
@@ -779,23 +776,24 @@ PLAN_FMT = """{
 }"""
 CHANGES_FMT = ',\n "changes": [{"workflow": str, "weakest": str, "remedy": str, "axis": "ask"|"research:find"|"research:method"|"certainty:analyze"|"certainty:experiment"|"certainty:stabilize"|"certainty:reread"|"realization:add"|"realization:deepen"|"realization:split"|"rewrite"}]\n}'
 REVISE_FMT = PLAN_FMT[:-2] + CHANGES_FMT
-DELIVERABLES_FMT = (',\n "deliverables": [{"type": str (a type name from TYPES, or a new name), "why": str (one clause), '
-                    '"new": {"label": str, "form": str (one of FORMS), "recommended_practice": bool (true when the type is guidance '
-                    'people follow, where labelled good-practice lines help), "rubric": [str] (only for a form that lists CHECKS: 1 to 9 '
-                    'qualities, each a sentence, that a reviewer judges this type on, for what it is), "checks": [str] (only for a form '
-                    'that lists CHECKS: the ids of the ones this type must pass, [] when none applies)}|null (only for a new type)}] (build order: a '
-                    'type after every type it reads),\n "documents": [{"file": str (a .md path inside the product\'s folder), '
+DELIVERABLES_FMT = (',\n "deliverables": [{"type": str (the deliverable\'s name: lower case, _ between words), "why": str (one clause), '
+                    '"new": {"label": str, "recommended_practice": bool (true when the deliverable is guidance '
+                    'people follow, where labelled good-practice lines help)}}] (build order: a '
+                    'deliverable after every one it reads),\n "documents": [{"file": str (a .md path inside the product\'s folder), '
                     '"why": str (one clause)}] (each written document the brief asks for; [] when none),\n '
                     '"sends": ["send_email"|"send_slack_message"] ([] when none),\n "needs_real_data": bool (true when what this '
                     'brief asks for reads the Requester\'s own accounts or services, e.g. their Slack, Gmail or calendar; a file the '
-                    'Requester gave to this run is not such data),\n "named": bool (false when the brief does not say clearly what is delivered and the first deliverable is your best reading),\n "alternatives": [str] (when named is false: the other types from TYPES it could be, likeliest first; [] otherwise)\n}')      # sends: P54 (D470); documents: P56 (D472); named, alternatives: P81 (D503); needs_real_data: P147 (D616)
+                    'Requester gave to this run is not such data),\n "named": bool (false when the brief does not say clearly what is delivered and the first deliverable is your best reading),\n "alternatives": [str] (when named is false: the other deliverables it could be, likeliest first; [] otherwise)\n}')      # sends: P54 (D470); documents: P56 (D472); named, alternatives: P81 (D503); needs_real_data: P147 (D616)
 
 
 # P148 (D625): Adaptation's choice of the deliverable after the charter: the deliverables part of the plan's format,
 # without the documents and sends (Identity's) and without workflows; it keeps P147's needs_real_data (D616)
 _D = DELIVERABLES_FMT
-TYPE_FMT = ('{"say": str (one sentence to the team: what this run delivers and why)' + _D[:_D.index(',\n "documents"')]
-            + _D[_D.index(',\n "needs_real_data"'):])      # needs_real_data: P147 (D616), kept
+QUALITY_MAX, QUALITY_LEN = 9, 300      # D841 (Stage A): the count and length limits of D729's model-written rubric (P226), for any deliverable
+QUALITY_FMT = (f',\n "quality": [str] (1 to {QUALITY_MAX} quality points for THIS deliverable: each one quality a reviewer can check in '
+               f'the result, one sentence of at most {QUALITY_LEN} characters; none repeats a done-when item or another point)')
+TYPE_FMT = ('{"say": str (one sentence to the team: what this run delivers and why)' + QUALITY_FMT + _D[:_D.index(',\n "documents"')]
+            + _D[_D.index(',\n "needs_real_data"'):])      # needs_real_data: P147 (D616), kept; quality: D841 (Stage A)
 
 
 def plan_fmt(types=None, revise=False, writes=False):
@@ -815,11 +813,7 @@ def plan_fmt(types=None, revise=False, writes=False):
 
 JUDGE_FMT = """{"answers": [{"workflow": str, "a": {"<question id>": {"answer": "yes"|"no"|"n/a", "note": str (required for no: what is missing; start with ask:, research: or probe: when it is missing information)}}, "compare": "better"|"same"|"worse"|null (only for workflows listed under REVISED)}]}"""
 CHECKLIST_FMT = """{"items": [{"item": int (done-when number), "question": str}]}"""
-EDIT_FMT = """{"workflow": {the edited workflow, with the same keys as the plan's workflows}, "docs": [name of a planning workflow in the plan whose written decision must change first]}"""
-PLACE_FMT = """{"factors": [new factor, as in the plan], "stages": [new stage, as in the plan; [] when none], "workflows": [new workflow, as in the plan], "why": str}"""
 IMPROVE_FMT = """{"workflows": [each workflow named above, improved, with the same keys as the plan's workflows], "changes": [{"workflow": str, "remedy": str}]}"""
-BREAK_FMT = """{"splits": [{"workflow": str (a workflow named above), "into": [each smaller workflow, with the same keys as the plan's workflows]}]}"""
-MATCH_FMT = """{"intents": [{"item": int (charter number), "owner": str|null (the one workflow whose job it is), "too_big": bool (true when taking it on would make the owner need more than one kind of thinking or more than one builder's run), "stage": str|null (when owner is null: the id, from the stage table, of the stage whose kind of thinking must decide how the item works), "why": str}]}"""
 
 
 def _read(name):
@@ -890,46 +884,61 @@ def charter_block(goal, by_number=False):
     return f"CHARTER (from Identity):\n{charter_text(goal, by_number)}"
 
 
-def choose_text(types):
-    """P148 (D625): the type list Adaptation chooses the deliverable from, after the charter (no plan, no judge). Identity
-    has already listed the written documents and the sends, so they are not asked here."""
-    return ("TYPES you can build (needs: the types it is written from, built first; after: types it reads when they are "
-            "built, so they go before it):\n" + "\n".join(json.dumps(t, ensure_ascii=False) for t in types)
-            + "\nChoose what this run delivers: the type the charter needs, in build order (a second type only when one is "
-            "written from the other), each with a one-clause why. A form is how a type is built, not a type: when no type in "
-            "TYPES names what this charter makes, make a new one, named for what it makes: a deliverable whose type is a new "
-            "name (lower case, _ between words) with \"new\": its label, its form from FORMS and recommended_practice: true "
-            "when the type is guidance people follow (it may give labelled good practice), else false; J2 makes it in that "
-            "form and keeps it for later runs. A written document the charter asks for is a file inside the product, never "
-            "a type. Set named to false only when the charter does not say clearly what is delivered.\nFORMS (how a type is "
-            "built):\n" + "\n".join(f"{k}: {v.get('about')}{form_checks(k)}" for k, v in j2_types.forms().items()      # P226 (D729)
-                                    if not j2_types.templated_form(k)))
+ONE_PATH = ("Everything is built the same way: a builder with tools writes the files of ONE folder (code with the test it runs, HTML "
+            "files, written documents) and code checks them. ")
 
 
-def form_checks(form):
-    """P226 (D729): a form's CHECKS, the checks a new type of it may pick (with its own rubric), for the FORMS list; "" for none."""
-    got = j2_types.offered_checks(form)
-    return ("; a new type of this form gives its rubric and picks its checks from CHECKS: "
-            + "; ".join(f"{i}: {t}" for i, t in got)) if got else ""
+def choose_text(types=()):
+    """P148 (D625), D840: what Adaptation is told when it names the deliverable, after the charter (no plan, no judge)."""
+    return (ONE_PATH + "Name what this run delivers: ONE deliverable, named for what it makes (lower case, _ between words, such as "
+            "rosa_bakery_site or photo_renamer), with a one-clause why and \"new\": its label (a few words a person reads) and "
+            "recommended_practice: true when it is guidance people follow (it may give labelled good practice), else false. A written "
+            "document the charter asks for is a file inside it. Set named to false only when the charter does not say clearly what is "
+            "delivered.")
 
 
-def types_text(types):
-    """The type list the planner chooses deliverables from."""
-    return ("TYPES you can build (needs: the types it is written from, built first; after: types it reads when they are "
-            "built, so they go before it):\n" + "\n".join(json.dumps(t, ensure_ascii=False) for t in types)
-            + "\nChoose the deliverables first: the types this brief needs, in build order. Every workflow serves one "
-            "deliverable, and every deliverable is served by at least one workflow. A form is how a type is built, not a "
-            "type: when no type in TYPES names what this brief makes, make a new one, named for what it makes: a "
-            "deliverable whose type is a new name (lower case, _ between words) with \"new\": its label, its form from "
-            "FORMS and recommended_practice: true when the type is guidance people follow (it may give labelled good "
-            "practice), else false; J2 makes it in that form and keeps it for later runs.\ndocuments: each written document "
-            "the brief asks for (requirements, a design, a report, rules), as a .md file inside the product's folder with a "
-            "one-clause why; a workflow that serves the product writes it and names it in writes. A document is never a "
-            "type.\nsends: list a send only when the Requester asks that a finished file of this "
-            "run be sent to them by email or Slack. What the built product will do is not a send of this run, and a sentence "
-            "that forbids sending is not one.\nFORMS (how a type is built):\n"
-            + "\n".join(f"{k}: {v.get('about')}{form_checks(k)}" for k, v in j2_types.forms().items()      # P226 (D729)
-                        if not j2_types.templated_form(k)))      # P56 (D472): a document is a file, never a form to choose
+QUALITY_TEXT = (f"Also write quality: 1 to {QUALITY_MAX} points on which THIS deliverable is judged, beyond the done-when items. Each "
+                "is one quality a reviewer can check in the result, in one sentence (for example: every number carries its unit). Write "
+                "these first: for each word or number that could be read in two ways, and each record one part of the result writes and "
+                "another reads, a point that fixes it for every part (its one meaning and how it is worked out, or its field names). A "      # P311 (D862)
+                "done-when item is checked already: do not repeat one. Code adds the points to the rubric Audit judges, as Q-1, Q-2 "
+                "and so on.")      # D841 (Stage A)
+
+
+def _flat(s):
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", str(s).lower()).split())
+
+
+def quality_points(p, done_when=()):
+    """D841 (Stage A): the quality points Adaptation wrote for THIS deliverable (its reply's "quality") and what is wrong with them:
+    (points, faults). The shape of D729's check of a model-written rubric (a list of 1 to QUALITY_MAX sentences), with a length limit,
+    no point twice and no point that repeats a done-when item (compared without case and punctuation). Any fault: no points ([])."""
+    raw = (p or {}).get("quality") if isinstance(p, dict) else None
+    if not isinstance(raw, list) or not 1 <= len(raw) <= QUALITY_MAX:
+        n = f"{len(raw)} points" if isinstance(raw, list) else "none"
+        return [], [f"quality: write 1 to {QUALITY_MAX} quality points for this deliverable, each a sentence (it has {n})"]
+    out, faults, items = [], [], {_flat(c): i for i, c in enumerate(done_when or [], 1)}
+    for n, t in enumerate(raw, 1):
+        if not isinstance(t, str) or not t.strip():
+            faults.append(f"quality point {n}: it must be a sentence, not {t!r}")
+        elif len(t.strip()) > QUALITY_LEN:
+            faults.append(f"quality point {n}: at most {QUALITY_LEN} characters (it has {len(t.strip())})")
+        elif _flat(t) in items:
+            faults.append(f"quality point {n}: it repeats done-when item {items[_flat(t)]}, which is checked already")
+        elif _flat(t) in [_flat(x) for x in out]:
+            faults.append(f"quality point {n}: it repeats another point")
+        else:
+            out.append(t.strip())
+    return ([] if faults else out), faults
+
+
+def types_text(types=()):
+    """The deliverable the planner names (before the charter): as `choose_text`, plus the documents and the sends."""
+    return (choose_text() + " Every workflow serves it.\ndocuments: each written document the brief asks for (requirements, a "
+            "design, a report, rules), as a .md file inside the product's folder with a one-clause why; a workflow that serves the "
+            "product writes it and names it in writes.\nsends: list a send only when the Requester asks that a finished file of this "
+            "run be sent to them by email or Slack. What the built product will do is not a send of this run, and a sentence that "
+            "forbids sending is not one.")
 
 
 def _web_note(web):
@@ -963,40 +972,6 @@ def revise_task(goal, web, plan, low, extra="", only=None, types=None, writes=Fa
             f"{json.dumps(plan, ensure_ascii=False)}\n\nTHE JUDGE SCORED THESE WORKFLOWS BELOW {THRESHOLD:.2f}:\n"
             + "\n".join(lines) + f"\n\n{how} Name each change in changes.\n\nReply with the full plan in this "
             f"format:\n{plan_fmt(types, revise=True, writes=writes)}")
-
-
-def edit_task(goal, plan, owner, intents):
-    """A change's A route: a scoped edit of one workflow. intents: [{"item": charter number, "kind": "added"|"removed"}]."""
-    texts = dict(enumerate(goal.get("charter_items") or goal.get("done_when") or [], 1))
-    lines = [f"- it now also delivers item {x['item']}: {texts.get(x['item'], '')}" if x["kind"] == "added" else
-             f"- item {x['item']} ({texts.get(x['item'], '')}) is no longer in the charter: it stops delivering and "
-             "informing it" for x in intents]
-    return (f"CHARTER (from Identity):\n{charter_text(goal, True)}\n\nTHE PLAN:\n{json.dumps(plan, ensure_ascii=False)}"
-            f"\n\nTHE CHANGE FOR WORKFLOW {owner!r}:\n" + "\n".join(lines) + "\n\nEdit only this workflow, as little as the "
-            "change needs: modify, extend or remove. Rewrite its goal, approach and done-test to match, add the new items "
-            "to delivers and take the removed ones out of delivers and informs. Keep its name, stage and certainty zone. "
-            "If it is left with nothing to deliver or inform, return it with both empty: it is dropped. In docs, name the "
-            "planning workflows of the plan (decide workflows that set a stage's direction) whose written decision must "
-            f"change before this workflow is built again; [] when none must.\n\nReply format:\n{EDIT_FMT}")
-
-
-def placement_task(goal, plan, items, routes=None, stages=None):
-    """A change's C and D routes: new workflows for these items. routes: {item: "C" | "D"}: a C item goes in a stage
-    already in the plan, a D item in a new stage from the stage table (default C). stages: {item: the stage the match
-    call named}."""
-    where = {"C": "in a stage already in the plan", "D": "in a new stage from the stage table"}
-    new = "\n".join(f"  {n}. {t} ({where[(routes or {}).get(n, 'C')]}"
-                    + (f": {(stages or {})[n]}" if (stages or {}).get(n) else "") + ")" for n, t in numbered(goal) if n in items)
-    return (f"CHARTER (from Identity):\n{charter_text(goal, True)}\n\nTHE PLAN (keep it; add to it):\n"
-            f"{json.dumps(plan, ensure_ascii=False)}\n\nNEW DONE-WHEN ITEMS no workflow in the plan owns (charter "
-            f"numbers, and where each goes):\n{new}\n\nPlace these items only (the Realization section's Steps 1 to 3). "
-            "Put each item's new workflows where it says: in a stage of the plan whose kind of thinking they need, or "
-            "in a new stage (add no new stage for any other item). Give each new stage its own decide workflow that "
-            "sets its direction. Every new workflow lists in inputs_from a decide workflow of its stage (in a stage without one, "
-            "a decide workflow of the plan it follows). Each new item is delivered by exactly one new workflow; each "
-            "new workflow gets its certainty zone, read from its own signals. Add factors only for what is new and "
-            "consequential. Don't repeat or change anything already in the plan.\n\n"
-            f"Reply format:\n{PLACE_FMT}")
 
 
 def wire_inputs(plan, scores):
@@ -1036,22 +1011,6 @@ def improve_task(goal, plan, low):
             f"Reply format:\n{IMPROVE_FMT}")
 
 
-def breakdown_task(goal, plan, low):
-    """A change's break-down round: the new workflows in low are still below the gate after their improvement, so each
-    is split into smaller workflows of its stage (improve first, break down second)."""
-    lines = [f"- {n}: score {s['score']:.2f}, weakest {s['weakest']}; missing: " + ("; ".join(s["missing"]) or "-")
-             for n, s in low.items()]
-    return (f"CHARTER (from Identity):\n{charter_text(goal, True)}\n\nTHE PLAN:\n{json.dumps(plan, ensure_ascii=False)}"
-            f"\n\nTHESE WORKFLOWS ARE STILL BELOW {THRESHOLD:.2f} AFTER ONE IMPROVEMENT:\n" + "\n".join(lines) + "\n\n"
-            "Break each one down (the Realization section's Step 5, split): into 2 or 3 smaller workflows in its stage, "
-            "each one kind of thinking and one builder's run (for example, writing content apart from building the "
-            "screen that shows it). Give an input it misses to the part that needs it: read the plan's workflow that "
-            "makes it (inputs_from), or let one of the parts make it. Together the parts deliver and inform exactly what "
-            "the workflow did, and each delivered item goes to exactly one part. Give each part a new unique name. A "
-            "workflow that read the one broken down reads its parts. Change nothing else in the plan.\n\n"
-            f"Reply format:\n{BREAK_FMT}")
-
-
 def checklist_task(goal, items=None):
     which = "each done-when item" if items is None else f"each of done-when items {', '.join(map(str, items))}"
     return (f"CHARTER (from Identity):\n{charter_text(goal, items is not None)}\n\nWrite the item questions for this "
@@ -1061,24 +1020,6 @@ def checklist_task(goal, items=None):
             "verify that a round ends after exactly 30 seconds?' and 'Does a check verify that the end screen appears "
             "when the round ends?'. The questions are frozen for every round of this plan.\n\n"
             f"Reply format:\n{CHECKLIST_FMT}")
-
-
-def match_task(goal, plan, items):
-    """The change path's first call: G0 for every workflow of the plan, for each new item (charter numbers)."""
-    new = "\n".join(f"  {n}. {t}" for n, t in numbered(goal) if n in items)
-    return (f"CHARTER (from Identity):\n{charter_text(goal, True)}\n\nTHE PLAN:\n{json.dumps(plan, ensure_ascii=False)}"
-            f"\n\nNEW DONE-WHEN ITEMS (charter numbers):\n{new}\n\nFor each new item, ask every workflow in the plan "
-            "G0: is this item its own job, the same kind of thinking and output as its goal, so that a small edit of it "
-            "would deliver the item? Name the one workflow that answers yes as owner, and say in too_big whether taking "
-            "it on would make that workflow need more than one kind of thinking or more than one builder's run. An item "
-            "that changes or adds to what a workflow's output already shows (the same part of the page, the same "
-            "message, the same file) is that workflow's job, even when the item adds a new kind of content to it. When "
-            "no workflow answers yes, owner is null: then name, from the stage table below, the stage whose kind of "
-            "thinking must decide how the item works (for example what it teaches, how it spreads, what it measures), "
-            "whether or not that stage is in the plan. Name a stage that only makes things (such as build) only when the "
-            "plan's planning workflows already decide everything the item needs and only making is left. Don't plan or "
-            f"score anything.\n\nSTAGE TABLE:\n{stage_table()}\n\n"
-            f"Reply format:\n{MATCH_FMT}")
 
 
 def judge_task(goal, plan, spec, revised, change=None):
@@ -1101,11 +1042,74 @@ def judge_task(goal, plan, spec, revised, change=None):
             f"Reply format:\n{JUDGE_FMT}")
 
 
-class Session:
-    """One planning run: counts calls and time, and keeps every call for the trace."""
+PLAN_TRIES = 3      # D842: how often a plan that is not readable JSON is asked for
 
-    def __init__(self, log=print):
-        self.calls, self.seconds, self.log, self.trail = 0, 0.0, log, []
+
+def from_inside(x, folder):
+    """D844: the plan x with every path written from inside the output folder: `folder/` in front of a path is taken off, in the
+    files a workflow writes, its template and its texts alike, so they name one file. Builders work inside the folder: run
+    j2-20261222-093706-773f's plan named pulse_app/docs/safety.md, code looked for it below the folder and the builder made a second
+    copy in pulse_app/pulse_app."""
+    if not folder:
+        return x
+    if isinstance(x, dict):
+        return {k: from_inside(v, folder) for k, v in x.items()}
+    if isinstance(x, list):
+        return [from_inside(v, folder) for v in x]
+    return re.sub(r"(?<![\w./\\-])(?:\./)?" + re.escape(folder) + r"[/\\](?=[\w.*])", "", x) if isinstance(x, str) else x
+
+
+def to_score(old, new, scores):
+    """D843: the workflows of a revised plan the judge scores: each one that is new, was changed, reads from one of those, or has no
+    score yet. The others keep the score they have: judged again with the same words, 12 workflows of run j2-20261222-093706-773f
+    that had passed and were not touched fell below the gate in one round, and one of them held 16 more back."""
+    was = {w.get("name"): w for w in lst(old.get("workflows")) if isinstance(w, dict)}
+    rows = [w for w in lst(new.get("workflows")) if isinstance(w, dict)]
+    touched = {w.get("name") for w in rows
+               if json.dumps(was.get(w.get("name")), sort_keys=True) != json.dumps(w, sort_keys=True)}
+    return [w.get("name") for w in rows if w.get("name") in touched or w.get("name") not in scores
+            or touched & {d for d in lst(w.get("inputs_from")) if isinstance(d, str)}]
+
+
+class NoPlan(Exception):
+    """D842: the planner gave no plan to build from, so the run stops instead of going on with an empty one. calls: the calls made."""
+
+    def __init__(self, why, calls=0):
+        super().__init__(why)
+        self.calls = calls
+
+
+def unreadable(raw):
+    """D842: why a reply is not readable JSON, in one line that names the place."""
+    try:
+        llm.extract_json(raw)
+    except json.JSONDecodeError as e:
+        return f"{e.msg} at line {e.lineno}, column {e.colno}, near: {e.doc[max(0, e.pos - 80):e.pos + 80]!r}"
+    except ValueError as e:
+        return str(e)
+    return ""
+
+
+class Session:
+    """One planning run: counts calls and time, and keeps every call for the trace. keep (D842): called with (who, raw, why) for
+    every reply that is not readable JSON, so it can be looked at afterwards."""
+
+    def __init__(self, log=print, keep=None, folder=None):      # folder: D844, the output folder's name
+        self.calls, self.seconds, self.log, self.trail, self.keep, self.folder = 0, 0.0, log, [], keep, folder
+
+    def ask_plan(self, system, user, mock):
+        """D842: Adaptation's plan as a dict, or None when none of PLAN_TRIES replies could be read. An unreadable reply is sent
+        back with the error and its place, never as if the plan itself were at fault."""
+        again = ""
+        for _ in range(PLAN_TRIES):
+            reply = self.ask("adaptation", system, user + again, mock)
+            if isinstance(reply, dict):
+                return from_inside(reply, self.folder)      # D844
+            raw = self.trail[-1]["raw"]
+            again = (f"\n\nYOUR LAST REPLY COULD NOT BE READ AS JSON: {unreadable(raw) or 'it was not one JSON object'}\n"
+                     "Send the same plan again as one valid JSON object and nothing else. Inside a string write a quote as \\\", a "
+                     "backslash as \\\\ and a line break as \\n.\nYOUR LAST REPLY:\n" + raw)
+        return None
 
     def ask(self, who, system, user, mock):
         t0 = time.time()
@@ -1121,17 +1125,21 @@ class Session:
             reply = None
         self.trail.append({"who": who, "seconds": round(dt, 1), "meta": dict(llm.LAST_META),
                            "user": user, "raw": raw, "parsed": reply is not None})
+        if reply is None and self.keep:
+            self.keep(who, raw, unreadable(raw))      # D842
         self.log(f"  {who}: {dt:.0f}s" + ("" if reply is not None else " (reply was not JSON)"))
         return reply
 
     def plan(self, goal, task, mock, types=None, documents=None, picked=False, templates=False):      # picked: P147 (D616); templates: P152 (D628)
         """A plan, sent back once with its faults named. Returns (plan, faults still open)."""
-        p = self.ask("adaptation", planner_system(), task, mock) or {}
+        p = self.ask_plan(planner_system(), task, mock)
+        if p is None:      # D842
+            return {}, [f"no reply of {PLAN_TRIES} was readable JSON"]
         faults = plan_faults(p, goal, types=types, documents=documents, picked=picked, templates=templates)
         if faults:
             self.log(f"  plan faults: {len(faults)}; sent back once")
-            p2 = self.ask("adaptation", planner_system(), task + "\n\nTHE PLAN CHECK FAILED:\n- " + "\n- ".join(faults)
-                          + "\nFix exactly these and send the whole plan again.", mock) or {}
+            p2 = self.ask_plan(planner_system(), task + "\n\nTHE PLAN CHECK FAILED:\n- " + "\n- ".join(faults)
+                               + "\nFix exactly these and send the whole plan again.", mock) or {}
             f2 = plan_faults(p2, goal, types=types, documents=documents, picked=picked, templates=templates)
             if len(f2) <= len(faults) and p2.get("workflows"):
                 p, faults = p2, f2
@@ -1195,18 +1203,21 @@ class Session:
 
 
 def plan_goal(goal, web=True, out_dir=None, log=print, mocks=None, extra="", types=None, trail=False,      # P46 (D452): trail
-              documents=None, picked=False):      # P56 (D472): the documents the brief asks for, each written by one workflow; picked: P147 (D616), the Requester chose the type on the start page
+              documents=None, picked=False, keep=None, folder=None):      # keep: D842; folder: D844, the output folder's name; P56 (D472): the documents the brief asks for, each written by one workflow; picked: P147 (D616), the Requester chose the type on the start page
     """The planning half of realization for one charter. mocks: {"checklist", "plan", "revise", "judge"} callables for
     offline runs (plan and revise take the round; judge takes the round, the plan and the question spec), used only
     when llm.MOCK. extra: rules of the system the plan runs in (J2 passes its own), added to Adaptation's task.
     types : the plan also chooses the deliverables from this type list, checked by code and judged (T1);
-    goal is then the brief ({"statement", "brief": True}), with no done-when items and so no item questions."""
+    goal is then the brief ({"statement", "brief": True}), with no done-when items and so no item questions.
+    keep: see Session. Raises NoPlan when the first plan names no workflow (D842)."""
     mocks = mocks or default_mocks(goal, documents)      # documents: P56 (D472)
-    s = Session(log)
+    s = Session(log, keep, folder)
     checklist = [] if goal.get("brief") else s.checklist(goal, lambda: mocks["checklist"]())
     writes = bool(documents)
     plan, faults = s.plan(goal, plan_task(goal, web, extra, types, writes), lambda: mocks["plan"](0), types, documents, picked,
                           templates=True)      # P152 (D628): the first plan's templates are linted
+    if not [w for w in lst(plan.get("workflows")) if isinstance(w, dict)]:      # D842: judging and building an empty plan costs money and builds nothing asked for
+        raise NoPlan("; ".join(faults[:3]) or "the plan names no workflow", s.calls)
     rounds = [{"round": 0, "plan": plan, "plan_faults": faults, "changes": []}]
     scores, jf = s.judge(goal, plan, checklist, lambda spec: mocks["judge"](0, plan, spec), types=types, templates=True)      # P152 (D628)
     if wired := wire_inputs(plan, scores):      # P171 (D651): code wires what the judge named, then it looks again at those
@@ -1229,24 +1240,27 @@ def plan_goal(goal, web=True, out_dir=None, log=print, mocks=None, extra="", typ
             log("  the revision came back empty; keeping the last plan")
             break
         previous = {"plan": plan, "scores": scores}
+        again = to_score(plan, new, scores)      # D843: the workflows the revision left alone keep their score
         plan = new
-        scores, jf = s.judge(goal, plan, checklist, lambda spec: mocks["judge"](rnd, plan, spec), previous, types=types,
-                             templates=True)      # P152 (D628)
+        names = [w.get("name") for w in lst(plan.get("workflows")) if isinstance(w, dict)]
+        judged, jf = s.judge(goal, plan, checklist, lambda spec: mocks["judge"](rnd, plan, spec), previous, names=again, types=types,
+                             templates=True) if again else ({}, [])      # P152 (D628)
+        scores = {n: judged.get(n, scores.get(n)) for n in names if n in judged or n in scores}
         if wired := wire_inputs(plan, scores):      # P171 (D651)
             log(f"  inputs wired by code: {', '.join(wired)}")
             scores = {**scores, **s.judge(goal, plan, checklist, lambda spec: mocks["judge"](rnd, plan, spec), names=wired, types=types, templates=True)[0]}
         for n, sc in scores.items():
             history.setdefault(n, []).append(sc["score"])
         rounds.append({"round": rnd, "plan": plan, "plan_faults": faults, "changes": lst(new.get("changes")),
-                       "scores": scores, "judge_faults": jf})
+                       "scores": scores, "judge_faults": jf, "scored": again})
 
     dropped = None
-    if wf_template.on():      # P152 (D628): a template still failing its lint, TP1 or TP2 is dropped, never the workflow
-        spec = judge_spec(plan, checklist, types=types, skip=set(real_run_items(goal)), templates=True)
+    if wf_template.on():      # P152 (D628): a template still failing its lint, TP1 or TP2 is repaired once (D845), then dropped, never the workflow
         plan = {**plan, "workflows": [dict(w) if isinstance(w, dict) else w for w in plan["workflows"]]} \
             if isinstance(plan.get("workflows"), list) else plan      # a copy: the rounds keep what the judge saw
         scores = dict(scores)
-        dropped = drop_templates(plan, scores, spec, goal)
+        repair_templates(s, plan, scores, goal, mocks, rounds[-1]["round"])
+        dropped = drop_templates(plan, scores, goal)
     waiting = blocked(plan)
     not_ready = [{"workflow": n, "score": sc["score"], "weakest": sc["weakest"],
                   "stop_reason": (sc["missing"] or [f"weakest check: {sc['weakest']}"])[0], "route": route(sc)}
@@ -1277,94 +1291,10 @@ def plan_goal(goal, web=True, out_dir=None, log=print, mocks=None, extra="", typ
     return result
 
 
-# ---- decide workflows, done as Adaptation's analysis before the build (in J2 a function's thinking is not priced;
-# building is). The written decisions are what build workflows read.
-
-DECIDE_FMT = """{"decisions": [{"workflow": str (a decide workflow's name), "decision": str (the question it closes), "options": [{"option": str, "for": str, "against": str}] (2 or more), "chosen": str, "why": str, "failure_cases": [str] (1 or more: how this choice could still go wrong), "rules_for_builders": [str] (concrete things every workflow that reads it must do)}]}"""
-
+# ---- decide workflows: Adaptation's analysis before the build (in J2 a function's thinking is not priced; building is)
 
 def decide_workflows(p):
     return [w for w in lst(p.get("workflows")) if isinstance(w, dict) and kind(w) == "decide"]
-
-
-def decision_faults(r, p):
-    """Decisions by workflow name, and what the reply lacks: each decide workflow needs its question, 2+ options, the
-    choice and why, 1+ failure case and 1+ rule for builders."""
-    names = {w.get("name") for w in decide_workflows(p)}
-    got, out = {}, []
-    for d in lst((r or {}).get("decisions")):
-        n = d.get("workflow") if isinstance(d, dict) else None
-        if n not in names:
-            out.append(f"decision for {n!r}, which is not a decide workflow in the plan")
-            continue
-        if len([o for o in lst(d.get("options")) if isinstance(o, dict) and str(o.get("option") or "").strip()]) < 2:
-            out.append(f"{n}: weigh at least 2 options")
-        for k in ("decision", "chosen", "why"):
-            if not str(d.get(k) or "").strip():
-                out.append(f"{n}: {k} is empty")
-        for k in ("failure_cases", "rules_for_builders"):
-            if not [x for x in lst(d.get(k)) if str(x).strip()]:
-                out.append(f"{n}: {k} needs at least one entry")
-        got[n] = d
-    if miss := [n for n in names if n not in got]:
-        out.append(f"no decision for {', '.join(map(str, miss))}")
-    return got, out
-
-
-def decide_task(goal, p):
-    wfs = [{k: w.get(k) for k in ("name", "stage", "certainty", "approach", "goal", "done_test", "informs", "inputs_from")}
-           for w in decide_workflows(p)]
-    return (f"CHARTER (from Identity):\n{charter_text(goal)}\n\nTHE JUDGED PLAN:\n{json.dumps(p, ensure_ascii=False)}\n\n"
-            f"DO THE WORK OF THESE DECIDE WORKFLOWS NOW, as written analysis, in order (a decision that reads another "
-            f"follows it):\n{json.dumps(wfs, ensure_ascii=False)}\nEach decision must meet its workflow's done_test. "
-            "Facts come from the charter only; anything else is an assumption and says so. rules_for_builders are "
-            "what the build workflows that read this decision will be held to, so make them concrete and checkable."
-            f"\n\nReply format:\n{DECIDE_FMT}")
-
-
-def run_decisions(goal, p, log=print, mock=None):
-    """The decide workflows' work, one call (sent back once with its faults named). {"decisions": {name: entry},
-    "faults", "calls", "seconds", "trail"}."""
-    s = Session(log)
-    if not decide_workflows(p):
-        return {"decisions": {}, "faults": [], "calls": 0, "seconds": 0.0, "trail": []}
-    mock = mock or (lambda: mock_decisions(p))
-    task = decide_task(goal, p)
-    got, faults = decision_faults(s.ask("adaptation", planner_system(), task, mock), p)
-    if faults:
-        log(f"  decision faults: {len(faults)}; sent back once")
-        got2, f2 = decision_faults(s.ask("adaptation", planner_system(), task + "\n\nTHE DECISIONS LACKED:\n- "
-                                         + "\n- ".join(faults) + "\nSend every decision again.", mock), p)
-        if len(f2) <= len(faults):
-            got, faults = got2, f2
-    return {"decisions": got, "faults": faults, "calls": s.calls, "seconds": round(s.seconds, 1), "trail": s.trail}
-
-
-def decisions_md(decisions):
-    out = ["# Decisions", "", "Written by Adaptation before the build; each build workflow follows the ones it reads.", ""]
-    for n, d in decisions.items():
-        out += [f"## {n}", "", f"**Decision:** {d.get('decision')}", "", "**Options:**"]
-        out += [f"- {o.get('option')}: for {o.get('for') or '-'}; against {o.get('against') or '-'}"
-                for o in lst(d.get("options")) if isinstance(o, dict)]
-        out += ["", f"**Chosen:** {d.get('chosen')}", "", f"**Why:** {d.get('why')}", "", "**Could still fail if:**"]
-        out += [f"- {x}" for x in lst(d.get("failure_cases"))]
-        out += ["", "**Rules for builders:**"] + [f"- {x}" for x in lst(d.get("rules_for_builders"))] + [""]
-    return "\n".join(out)
-
-
-def decisions_for(p, decisions, names=(), items=()):
-    """The decisions a build workflow follows: decide workflows upstream of it by inputs_from, or that inform an item it
-    delivers (so a renamed workflow still gets the decisions about its items)."""
-    by = {w.get("name"): w for w in lst(p.get("workflows")) if isinstance(w, dict)}
-    up, stack = set(), [n for n in names if n in by]
-    while stack:
-        for d in lst(by[stack.pop()].get("inputs_from")):
-            if d not in up and d in by:
-                up.add(d)
-                stack.append(d)
-    return [{"from": n, "decision": d.get("decision"), "chosen": d.get("chosen"),
-             "rules_for_builders": lst(d.get("rules_for_builders")), "could_fail_if": lst(d.get("failure_cases"))}
-            for n, d in decisions.items() if n in up or set(lst(by.get(n, {}).get("informs"))) & set(items)]
 
 
 def run_order(wfs):
@@ -1516,14 +1446,6 @@ def mock_plan(goal):
             "workflows": wfs, "open_facts": [], "not_ready": []}
 
 
-def mock_decisions(p):
-    return json.dumps({"decisions": [
-        {"workflow": w.get("name"), "decision": f"How to approach {w.get('name')}",
-         "options": [{"option": "a", "for": "simple", "against": "plain"}, {"option": "b", "for": "rich", "against": "costly"}],
-         "chosen": "a", "why": "mock", "failure_cases": ["mock: visitors miss it"],
-         "rules_for_builders": ["mock: keep every charter fact exact"]} for w in decide_workflows(p)]})
-
-
 def mock_judge(spec, fail=None, note="no step for the goal", compare=None):
     """yes to every question, except fail: {workflow: [question ids]} answered no with the note."""
     fail = fail or {}
@@ -1576,6 +1498,37 @@ def deliverable_mocks(goal, names, sends=list, documents=list):      # P54 (D470
             "judge": lambda rnd, p, spec: mock_judge(spec)}
 
 
+def mock_item_file(goal, n):
+    """Mock only (D841): the file the scripted builder writes for done-when item n. A charter that lists files gives its test to the
+    item that names the test and its first other file to the first item that does not; any other item writes item-<n>.md."""
+    items, test = (goal or {}).get("done_when") or [], str((goal or {}).get("test") or "")
+    listed = (goal or {}).get("files")
+    files = [str(f).strip() for f in (listed if isinstance(listed, list) else [listed]) if str(f or "").strip() and str(f).strip() != test]
+    if files and n is not None and 1 <= n <= len(items):
+        if test and test in str(items[n - 1]):
+            return test
+        if n == next((i for i, d in enumerate(items, 1) if not (test and test in str(d))), None):
+            return files[0]
+    return f"item-{n}.md"
+
+
+def file_mocks(goal, documents=None):
+    """Mock only (D841): default_mocks for the one path's offline run: while J2_WORKFLOW_TEMPLATES is on, each build row writes the files
+    of the items it delivers (mock_item_file), so each gets a template (mock_template); off, it is default_mocks unchanged."""
+    m = default_mocks(goal, documents)
+    plain = m["plan"]
+
+    def plan(rnd):
+        p = json.loads(plain(rnd))
+        if wf_template.on():
+            for w in p["workflows"]:
+                if lst(w.get("delivers")) and not lst(w.get("writes")):
+                    w["writes"] = [mock_item_file(goal, i) for i in lst(w["delivers"])]
+                    mock_template(w)
+        return json.dumps(p)
+    return {**m, "plan": plan, "revise": plan}
+
+
 def default_mocks(goal, documents=None):
     """The first build workflow fails D1 (critical: 0.70) on the first look and passes (0.95) after one revision.
     documents (P56, D472): each named document is written by the workflow that delivers the item naming it, else by a
@@ -1592,7 +1545,7 @@ def default_mocks(goal, documents=None):
             w["writes"] = lst(w.get("writes")) + [f]
             mock_template(w)      # P152 (D628): after writes is set
         if rnd:
-            p["workflows"][1]["done_test"] = "Item 1 is on the page and its check passes"
+            p["workflows"][1]["done_test"] = "Item 1 is built and its check passes"
             p["changes"] = [{"workflow": "Build item 1", "weakest": "done_test", "remedy": "mock: named what to check",
                              "axis": "rewrite"}]
         return json.dumps(p)

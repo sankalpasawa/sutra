@@ -95,7 +95,7 @@ def scripted(run, add, monkeypatch, plan):
         if step == "raise":
             raise RuntimeError("stopped at the cost limit")
         out = Path(run.dir) / "out"
-        (out / ("menu.html" if step == "menu" else run._main_file())).write_text("<!doctype html><title>x</title><main>x</main>")
+        (out / ("menu.html" if step == "menu" else (run._main_file() or "index.html"))).write_text("<!doctype html><title>x</title><main>x</main>")
         return {"say": "built", "human_output": "I built it.", "atom_human_output": "Built."}
     monkeypatch.setattr(run, "call", call)
     return seen
@@ -155,9 +155,19 @@ def test_check_wrong_that_makes_the_atom_pass_clears_the_list_and_build_wrong_ke
 
 # ---- the page tail (_build_workflow) and the file tail (_run_artifact)
 
-def page_workflow(j2, run, wid="W-1", checks=()):
+def doc_run(j2, make_run):
+    """D840: the section tail runs for a host document only (the project output); a website is a folder now."""
+    from sutra_app.engine import capabilities
+    capabilities.register(j2)
+    run = make_run()
+    run.post("user", "Check the settings page against the app")
+    run._apply_output("project")
+    return run
+
+
+def page_workflow(j2, run, wid="W-1", checks=(), section="hero"):
     j2.add_workflow_agent(wid)
-    w = {"id": wid, "name": "Build the hero", "section": "hero", "status": "registered", "cost": 6, "charged": True, "cycle": 1,
+    w = {"id": wid, "name": "Build the hero", "section": section, "status": "registered", "cost": 6, "charged": True, "cycle": 1,
          "envelope": {"money_limit": 6, "model_call_limit": 1, "retry_limit": 1}, "calls_used": 0, "retries_used": 0,
          "outputs": ["index.html"], "covers": [], "covers_text": [], "dependencies": [], "kind": "build",
          "atoms": [{"id": f"{wid}.a1", "goal": "a table", "verification": list(checks)}]}
@@ -166,26 +176,17 @@ def page_workflow(j2, run, wid="W-1", checks=()):
     return w
 
 
-def test_the_page_tail_sets_it_too(j2, site_run):
-    run = site_run
-    run.goal, run.budget = {"statement": "x", "done_when": ["The page lists the files."]}, 100
-    page_workflow(j2, run, checks=[{"type": "element-count", "target": "zzz-no-such-element", "expect": 1, "text": "one zzz element"}])
+def test_the_page_tail_sets_it_too(j2, make_run):
+    run = doc_run(j2, make_run)
+    run.goal, run.budget = {"statement": "x", "done_when": ["The findings are listed."]}, 100
+    page_workflow(j2, run, section="Findings", checks=[{"type": "heading-present", "target": "Zzz No Such Heading", "text": "a Zzz heading"}])
     run._turn_workflow_agent({"wid": "W-1"})
     w = run._wf("W-1")
     assert w["status"] == "done" and w["checks_failed"] == ["W-1.a1"], w
     assert says(run, "W-1")[-1]["text"].endswith(" [checks_failed: W-1.a1]")
 
 
-def test_the_file_tail_sets_it_too(j2, site_run):
-    run = site_run
-    run.realization = True
-    run.goal, run.budget = {"statement": "x", "done_when": ["The page lists the files."]}, 100
-    page_workflow(j2, run, checks=[{"type": "grep-count", "target": "zzz-not-in-the-file", "expect": 1, "text": "the file names zzz", "file": "notes.md"}])
-    w = run._wf("W-1")
-    w["outputs"], w["kind"] = ["notes.md"], "decide"
-    run._turn_workflow_agent({"wid": "W-1"})
-    assert w["status"] == "done" and w["checks_failed"] == ["W-1.a1"], w
-    assert says(run, "W-1")[-1]["text"].endswith(" [checks_failed: W-1.a1]")
+# D840: test_the_file_tail_sets_it_too retired: the file tail (_run_artifact) runs on a page run only; every output is a folder or a host document now
 
 
 # ---- the map, the studio, the publisher
@@ -244,23 +245,15 @@ def test_the_requesters_line_comes_after_the_builders_own_line_in_the_folder_tai
     requesters_line_follows(run, "W-4")
 
 
-def test_the_requesters_line_comes_after_the_builders_own_line_in_the_page_tail(j2, site_run):
-    run = site_run
-    run.goal, run.budget = {"statement": "x", "done_when": ["The page lists the files."]}, 100
-    page_workflow(j2, run, checks=[{"type": "element-count", "target": "zzz-no-such-element", "expect": 1, "text": "one zzz element"}])
+def test_the_requesters_line_comes_after_the_builders_own_line_in_the_page_tail(j2, make_run):
+    run = doc_run(j2, make_run)
+    run.goal, run.budget = {"statement": "x", "done_when": ["The findings are listed."]}, 100
+    page_workflow(j2, run, section="Findings", checks=[{"type": "heading-present", "target": "Zzz No Such Heading", "text": "a Zzz heading"}])
     run._turn_workflow_agent({"wid": "W-1"})
     requesters_line_follows(run, "W-1")
 
 
-def test_the_requesters_line_comes_after_the_builders_own_line_in_the_file_tail(j2, site_run):
-    run = site_run
-    run.realization = True
-    run.goal, run.budget = {"statement": "x", "done_when": ["The page lists the files."]}, 100
-    page_workflow(j2, run, checks=[{"type": "grep-count", "target": "zzz-not-in-the-file", "expect": 1, "text": "the file names zzz", "file": "notes.md"}])
-    w = run._wf("W-1")
-    w["outputs"], w["kind"] = ["notes.md"], "decide"
-    run._turn_workflow_agent({"wid": "W-1"})
-    requesters_line_follows(run, "W-1")
+# D840: test_the_requesters_line_comes_after_the_builders_own_line_in_the_file_tail retired: the file tail (_run_artifact) runs on a page run only; every output is a folder or a host document now
 
 
 def test_a_clean_build_posts_no_requesters_line(replay_17e1):

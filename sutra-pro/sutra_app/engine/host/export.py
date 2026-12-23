@@ -28,7 +28,7 @@ from sutra_app import oslayer
 
 from .finish import Skip
 
-__all__ = ["ExportResult", "Manifest", "deliverable_files", "destination", "export_run", "folder_changed", "import_from_folder", "lines", "step", "MANIFEST_PARTS", "PAGE_TOP", "RECORD"]
+__all__ = ["ExportResult", "Manifest", "deliverable_files", "export_run", "folder_changed", "import_from_folder", "lines", "step", "MANIFEST_PARTS", "RECORD"]
 
 log = logging.getLogger(__name__)
 MANIFEST_PARTS = (".sutra", "manifest.json")
@@ -36,7 +36,8 @@ RECORD = "export.json"
 NAMED = 10                                         # files named one by one in the chat; the rest are counted
 _RECORD_SUFFIXES = (".json", ".jsonl")
 _RECORD_TOPS = ("site", "out", "inputs")
-PAGE_TOP = "out"                                     # D718: a page's output folder (the page and the files it ships with); its files go to the folder's top             # `inputs/` holds the files the run was GIVEN (D451): the project's and the request's own, never a result
+# `inputs/` holds the files the run was GIVEN (D451): the project's and the request's own, never a result. D841: the page's out/ folder of
+# runs saved before D840 (D718, PAGE_TOP) is no longer shipped to the folder's top: export runs at the end of a new run, which has none.
 
 
 @dataclass(frozen=True)
@@ -77,30 +78,22 @@ def _walk(run_dir: Path, top: str) -> set[str]:
     return found
 
 
-def destination(rel: str) -> str:
-    """Where a deliverable goes in the project folder: a page's output folder (`out/`) is the folder's top (D718); anything else keeps its path."""
-    return rel[len(PAGE_TOP) + 1:] if rel.startswith(PAGE_TOP + "/") else rel
-
-
 def _folder_form(form: Optional[str]) -> bool:
-    """D732: the form's output is a folder (types.json `output`), read from the data, never from its name. Imported here: the host sets
-    J2_TYPES_DIR before the engine reads it."""
+    """D732, D840: a folder output: the one path's (`j2_types.FORM`; D841: the forms of runs saved before D840, "agent" and "notes",
+    are not read). Imported here: the host sets its environment before the engine reads it."""
     from .. import j2_types
-    return bool(form) and (j2_types.forms().get(form) or {}).get("output") == "folder"
+    return form == j2_types.FORM
 
 
 def deliverable_files(run_dir: Path, rows: list[dict]) -> list[str]:
     """The run's deliverables as relative paths with `/`, sorted: each row's file that is not a record, the `.docx` beside a document, and
-    the whole folder of a folder output (form `agent`). The record rules (`*.json`, `site/`, `out/`) are the run's top level only: inside an
+    the whole folder of a folder output (form `folder`). The record rules (`*.json`, `site/`, `out/`) are the run's top level only: inside an
     app's folder a JSON file is the app's."""
     run_dir = Path(run_dir)
     out: set[str] = set()
     for row in rows or []:
         rel = str((row or {}).get("file") or "").replace("\\", "/").lstrip("/")
         folder = _folder_form((row or {}).get("form"))
-        if not folder and rel.split("/")[0] in ("site", PAGE_TOP) and (run_dir / PAGE_TOP).is_dir():      # D718: a page ships with its folder (its code, tests, guide); D732: by its path, not its form's name
-            out |= _walk(run_dir, PAGE_TOP)
-            continue
         if folder:      # a folder output (D472: notes, a folder of written files); D732: any form whose output is a folder
             top = rel.split("/")[0]
             if top and not top.startswith(".") and top not in _RECORD_TOPS and ".." not in rel.split("/") and ":" not in top:
@@ -176,7 +169,7 @@ def export_run(run_dir: Path, folder: Path, run_id: str, rows: list[dict]) -> Ex
     manifest = Manifest.load(folder)
     result = ExportResult()
     for src in deliverable_files(run_dir, rows):
-        rel = destination(src)                                   # D718: the path in the project folder
+        rel = src                                                # the path in the project folder is the path in the run
         target = _inside(folder, rel)
         if target is None:
             continue
@@ -272,15 +265,15 @@ def _rows(run_dir: Path, own: Optional[str] = None) -> list[dict]:
     project work has no deliverable row for it. J2 is imported here, after the host set its environment."""
     from .. import j2_artifacts
     listed = j2_artifacts.listing(str(run_dir))
-    rows = list(listed.get("deliverables") or []) + [r for r in listed.get("records") or [] if r.get("form") == "agent"]
+    rows = list(listed.get("deliverables") or []) + [r for r in listed.get("records") or [] if _folder_form(r.get("form"))]
     try:                                          # a folder output whose files all sit in subfolders has no row: find it from its type
         types = j2_artifacts.load_types(str(run_dir))["types"]
     except Exception:  # noqa: BLE001 - the types list is a courtesy here; the rows above still go
         types = []
     for t in types:
         pattern = str(t.get("file") or "")
-        if t.get("form") == "agent" and pattern.endswith("/*") and (Path(run_dir) / pattern[:-2]).is_dir():
-            rows.append({"file": pattern[:-2], "form": "agent"})
+        if _folder_form(t.get("form")) and pattern.endswith("/*") and (Path(run_dir) / pattern[:-2]).is_dir():
+            rows.append({"file": pattern[:-2], "form": t.get("form")})
     if not own:
         try:
             own = json.loads((Path(run_dir) / "deliverable.json").read_text(encoding="utf-8")).get("file")

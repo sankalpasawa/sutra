@@ -1,5 +1,5 @@
-"""The document reader (D455): one renderer for every Markdown file a run shows in Files (PRD, HLD, LLD, an operating design, any
-other `.md`).
+"""The document reader (D455): one renderer for every Markdown file a run shows in Files (D841: no section name is read; every
+file is drawn by the same rules).
 
 The Markdown the builders write is the source of truth. The reader never adds content: no run id, run time, run status, scan coverage,
 receipt or verification result is put into a document. The only facts from outside the file are the document's own revision metadata
@@ -328,13 +328,8 @@ def _lines_html(lines, ids, tag="p", cls=""):
 
 
 # ------------------------------------------------------------------------------------------------------------- the body
-def _body(bl, ids, title_used, slug, toc, pics=None):
-    parts, open_sec, sec = [], False, ""
-    pics = dict(pics or {})
-
-    def close():      # a picture drawn from the text goes at the end of the section it belongs to (D457)
-        if sec in pics:
-            parts.append(pics.pop(sec))
+def _body(bl, ids, title_used, slug, toc):
+    parts, open_sec = [], False
     for k, b in enumerate(bl):
         t = b["t"]
         if t == "h":
@@ -342,8 +337,6 @@ def _body(bl, ids, title_used, slug, toc, pics=None):
                 continue
             lvl, text = b["level"], b["text"]
             if lvl <= 2:
-                close()
-                sec = _plain(text)
                 if open_sec:
                     parts.append("</section>")
                 sid = slug(text)
@@ -357,13 +350,9 @@ def _body(bl, ids, title_used, slug, toc, pics=None):
                     toc.append((3, sid, _plain(text)))
                 parts.append(f'<h{lvl} id="{sid}">{inline(text, ids)}</h{lvl}>')
         elif t == "p":
-            fail = sec == FLOWS_SECTION and re.match(r"If\b[^:]{3,}:", b["lines"][0])
-            parts.append(_lines_html(b["lines"], ids, cls=' class="failpath"' if fail else ""))
+            parts.append(_lines_html(b["lines"], ids))
         elif t == "list":
-            parts.append(_flow_html(b, ids) if sec == FLOWS_SECTION and b["ordered"] and not _has_diagram(bl, sec)
-                         else _flow_html(b, ids) if sec == PICTURE_AFTER and b["ordered"] and len(b["items"]) >= 2
-                         and all(_bold_lead(it["lines"][0]) for it in b["items"])      # Approach written as named steps
-                         else _list_html(b, ids, slug, toc, sec))
+            parts.append(_list_html(b, ids, slug, toc))
         elif t == "table":
             parts.append(_table_html(b, ids))
         elif t == "code":
@@ -372,192 +361,24 @@ def _body(bl, ids, title_used, slug, toc, pics=None):
             parts.append(_quote_html(b, ids, slug, toc))
         elif t == "hr":
             parts.append("<hr>")
-    close()
     if open_sec:
         parts.append("</section>")
     return "".join(parts)
 
 
-# ------------------------------------------------------------------------------------------------------------- pictures from the text
-# D457 (carries P36 of the PRD template change): what the reader draws from a document's own words where the document has no diagram
-# of its own. A numbered list under "Key flows" is a chain of steps, an "If ...:" line under it the failure path; a document with
-# "Users" and "Dependencies" gets a context picture at the end of "Approach" (the people, the product, what it depends on); a design
-# with "Components" (ids C1, C2, ...) and "Data flow" lines that say "X to Y" gets its architecture at the end of "Data flow".
-# Nothing is drawn that the text does not say; the Markdown, and so its download and the Word file, are unchanged.
-FLOWS_SECTION, PEOPLE_SECTION, NEEDS_SECTION, PICTURE_AFTER = "Key flows", "Users", "Dependencies", "Approach"
-COMPONENTS_SECTION, DATAFLOW_SECTION = "Components", "Data flow"
-PICTURE_MAX = 6
-COMP_ID = re.compile(r"^C\d{1,3}$")
-
-
-def _sections(bl):
-    """{h2 heading: [its blocks]}."""
-    out, cur = {}, None
-    for b in bl:
-        if b["t"] == "h" and b["level"] <= 2:
-            cur = _plain(b["text"])
-            out.setdefault(cur, [])
-        elif cur is not None:
-            out[cur].append(b)
-    return out
-
-
-def _has_diagram(bl, sec):
-    return any(b["t"] == "code" and b["lang"] in DIAGRAM_LANGS for b in _sections(bl).get(sec, []))
-
-
-def _bold_lead(text):
-    m = re.match(r"\*\*(.+?)\*\*", str(text).strip())
-    return _plain(m[1]).strip(" :.") if m else ""
-
-
-def _flow_html(b, ids):
-    """The numbered steps of Key flows as a chain, each step's words as written."""
-    steps = [f'<li><span class="fn">{n}</span><div>{_lines_html(it["lines"], ids, tag="")}</div></li>'
-             for n, it in enumerate(b["items"], b["start"])]
-    return f'<ol class="flowchain" start="{b["start"]}" aria-label="{FLOWS_SECTION}, as steps">{"".join(steps)}</ol>'
-
-
-def _context_html(bl, title):
-    """People, the product and what it depends on, from Users and Dependencies; "" without both."""
-    secs = _sections(bl)
-    people, needs = [], []
-    for b in secs.get(PEOPLE_SECTION, []):
-        if b["t"] == "p":
-            people += [x for x in [_bold_lead(b["lines"][0])] if x]
-        elif b["t"] == "list":
-            people += [x for x in (_bold_lead(it["lines"][0]) for it in b["items"]) if x]
-        elif b["t"] == "table":
-            people += [_plain(r[0]) for r in b["rows"] if r and r[0].strip()]
-    for b in secs.get(NEEDS_SECTION, []):
-        if b["t"] == "table":
-            needs += [_plain(r[0]) for r in b["rows"] if r and r[0].strip()]
-        elif b["t"] == "list":
-            needs += [x for x in (_bold_lead(it["lines"][0]) for it in b["items"]) if x]
-    if not (title and people and needs):
-        return ""
-
-    def side(label, xs):
-        more = f'<span class="more">+{len(xs) - PICTURE_MAX} more</span>' if len(xs) > PICTURE_MAX else ""
-        return (f'<div class="side"><span class="lbl">{label}</span>'
-                + "".join(f'<span class="node">{html.escape(x[:80])}</span>' for x in xs[:PICTURE_MAX]) + more + "</div>")
-    t = html.escape(title)
-    return (f'<figure class="context" aria-label="Context: who uses {t} and what it depends on">'
-            f'{side("People", people)}<span class="arr" aria-hidden="true">&#8644;</span><div class="core">{t}</div>'
-            f'<span class="arr" aria-hidden="true">&#8644;</span>{side("Depends on", needs)}'
-            f'<figcaption>Drawn from {PEOPLE_SECTION} and {NEEDS_SECTION}.</figcaption></figure>')
-
-
-ARCH_END = r"(?:C\d{1,3}(?:/C\d{1,3})*|[A-Z][\w.-]*(?: [A-Z][\w.-]*)?)"
-ARCH_CHAIN = re.compile(rf"({ARCH_END})(?:\s*\([^)]*\))?((?:\s+to\s+{ARCH_END}(?:\s*\([^)]*\))?)+)")
-ARCH_HOP = re.compile(rf"\s+to\s+({ARCH_END})")
-ARCH_STEP = re.compile(r"^(?:the next run's |then |and )?(C\d{1,3})\b(?! to\b)")      # a clause that starts with a component: a step
-ARCH_TO_ID = re.compile(r"\bto (C\d{1,3})\b")
-ARCH_FROM = re.compile(r"\bfrom the ((?:[a-z][\w-]*)(?: [a-z][\w-]*){0,3})\b")
-ARCH_READS = re.compile(r"\b(?:reads|receives|fetches|pulls|loads|downloads|collects|polls|lists)\b")
-ARCH_SENDS = re.compile(r"\b(?:sends|posts|delivers|emails|notifies|publishes|pushes|messages)\b")
-ARCH_TO_EXT = re.compile(r"\bto the ((?:[a-z][\w-]*)(?: [a-z][\w-]*){0,2}?)(?: only)?$")
-
-
-def _ext(words):
-    """An outside party named in a flow ("the shared support inbox"), as a node label."""
-    w = words.strip()
-    return w[:1].upper() + w[1:]
-
-
-def _architecture_html(bl):
-    """The components and the data flow between them, from Components (C1, C2, ...) and Data flow ("C3 to C4", "Gmail to C3",
-    "C8 to C9/C10 to Slack"); "" when fewer than two flows are found."""
-    secs = _sections(bl)
-    comps = {}
-    for b in secs.get(COMPONENTS_SECTION, []):
-        if b["t"] == "list":
-            for it in b["items"]:
-                if (m := ID_LEAD.match(it["lines"][0])) and COMP_ID.match(m[1]):
-                    comps[m[1]] = _plain(m[2] or re.split(r"\s*[(:]", m[3], maxsplit=1)[0]).strip(" .")[:40]
-        elif b["t"] == "table":
-            for r in b["rows"]:
-                if r and COMP_ID.match(r[0].strip("* ")):
-                    comps[r[0].strip("* ")] = _plain(r[1] if len(r) > 1 else "")[:40]
-    edges, seen = [], set()
-
-    def add(x, y):
-        if x != y and (x, y) not in seen and (COMP_ID.match(x) or COMP_ID.match(y)):
-            seen.add((x, y))
-            edges.append((x, y, "", False))
-    units = [" ".join(it["lines"]) for b in secs.get(DATAFLOW_SECTION, []) if b["t"] == "list" for it in b["items"]]
-    units += [" ".join(b["lines"]) for b in secs.get(DATAFLOW_SECTION, []) if b["t"] == "p"]
-    for unit in map(_plain, units):
-        for m in ARCH_CHAIN.finditer(unit.split(":")[0]):      # "C3 to C4", "Gmail (read-only) to C3", "C8 to C9/C10 to Slack"
-            hops = [m[1]] + ARCH_HOP.findall(m[2])
-            for a, c in zip(hops, hops[1:]):
-                for x in a.split("/"):
-                    for y in c.split("/"):
-                        add(x, y)
-        # the same flow written as steps: "Daily run: C1 starts the run; C2 reads new emails from the shared inbox; C3 classifies
-        # each email; C5 sends it to the team lead only." Each clause that starts with a component is a step, in its order; "from
-        # the <source>" and "to the <destination>" outside the product, and "... to C6" inside it, are flows of that step.
-        body = unit.split(":", 1)[1] if re.match(r"^[A-Z][\w ]{0,30}:\s", unit) else unit
-        prev = None
-        for clause in re.split(r";\s*|\.\s+", body):
-            clause = clause.strip(" .")
-            m = ARCH_STEP.match(clause)
-            if not m:
-                prev = None
-                continue
-            me = m[1]
-            if prev:
-                add(prev, me)
-            for y in ARCH_TO_ID.findall(clause):
-                add(me, y)
-            if ARCH_READS.search(clause) and (src := ARCH_FROM.search(clause)):      # only a reading step has an outside source
-                add(_ext(src[1]), me)
-            if ARCH_SENDS.search(clause) and (dst := ARCH_TO_EXT.search(clause)):      # only a sending step an outside destination
-                add(me, _ext(dst[1]))
-            prev = me
-    if len(edges) < 2 or not comps:
-        return ""
-    order = list(dict.fromkeys(n for e in edges for n in e[:2]))
-    nodes = {n: {"label": f"{n} {comps[n]}".strip() if n in comps else n, "shape": "box" if COMP_ID.match(n) else "ext"} for n in order}
-    alt = "Architecture: " + "; ".join(f"{nodes[a]['label']} to {nodes[c]['label']}" for a, c, *_ in edges)
-    svg = draw_graph(nodes, order, edges, horiz=False, alt=alt[:600], cls="arch")
-    return (f'<figure class="diagram arch">{svg}<figcaption>Architecture, drawn from {COMPONENTS_SECTION} and {DATAFLOW_SECTION}. '
-            "Dashed boxes are outside the product.</figcaption></figure>")
-
-
-def _pictures(bl, title):
-    """{section: the picture that ends it}, for the sections that have no diagram of their own."""
-    out = {}
-    if (ctx := _context_html(bl, title)) and not _has_diagram(bl, PICTURE_AFTER):
-        out[PICTURE_AFTER] = ctx
-    if (arch := _architecture_html(bl)) and not _has_diagram(bl, DATAFLOW_SECTION):
-        out[DATAFLOW_SECTION] = arch
-    return out
-
-
-def _list_html(b, ids, slug, toc, sec=""):
+def _list_html(b, ids, slug, toc):
     items = b["items"]
     led = [id_lead(it["lines"][0]) for it in items]
     plain = not any(it["children"] for it in items)
-    if len(items) >= 2 and plain and sec in LABEL_SECTIONS and not all(led) and all(
-            LABEL.match(" ".join(it["lines"])) or NOTE.match(it["lines"][0]) for it in items) and sum(
-            1 for it in items if not NOTE.match(it["lines"][0])) >= 2:
-        return _label_table_html(items, ids, sec)
     notes = [it for it, m in zip(items, led) if not m and NOTE.match(it["lines"][0])]
     if notes and plain and sum(1 for m in led if m) >= 2 and all(m or NOTE.match(it["lines"][0]) for it, m in zip(items, led)):
         # an id list with "Assumption:" items among it: the ids take their shape, the assumptions follow as notes
         rest = {**b, "items": [it for it, m in zip(items, led) if m]}
-        return _list_html(rest, ids, slug, toc, sec) + "".join(_lines_html(it["lines"], ids) for it in notes)
+        return _list_html(rest, ids, slug, toc) + "".join(_lines_html(it["lines"], ids) for it in notes)
     if len(items) >= 2 and all(led):
         reqs = [_requirement(" ".join([m[3]] + it["lines"][1:])) for m, it in zip(led, items)]
         if all(reqs) and plain:
             return _ledger_html(led, reqs, ids)
-        if plain and sec in STEP_SECTIONS:
-            return _steps_html(led, items, ids)
-        texts = [" ".join([m[3]] + it["lines"][1:]) for m, it in zip(led, items)]
-        shaped = sum(1 for t in texts if _clauses(t)[1] or NAME_KIND.match(t))
-        if plain and shaped * 2 >= len(items) and any(_clauses(t)[1] for t in texts):
-            return _id_table_html(led, items, ids, sec)
         rows = []
         for m, it in zip(led, items):
             rid, rest_bold, text = m[1], m[2], m[3]
@@ -578,7 +399,6 @@ def _list_html(b, ids, slug, toc, sec=""):
 
 
 NOT_STATED = '<span class="none">Not stated</span>'
-DASH = '<span class="none" title="not given">—</span>'
 # Signal's status pills: a table cell that holds only one of these words. ok: allowed or plain; ask: needs a person; no: not allowed
 STATUS = {"yes": "ok", "no": "no", "read": "ok", "write": "ask", "read/write": "ask", "autonomous": "ok", "with_confirmation": "ask",
           "with confirmation": "ask", "approval": "ask", "needs approval": "ask", "blocked": "no", "available": "ok",
@@ -624,97 +444,6 @@ def _matrix_html(pairs, what, caption):
                    for rid, cs in rows)
     return (f'<figure class="matrix"><div class="tw"><table aria-label="{html.escape(caption)}"><thead><tr>{head}</tr></thead>'
             f'<tbody>{body}</tbody></table></div><figcaption>{html.escape(caption)}, from the {what} ids each item names.</figcaption></figure>')
-
-
-# ---- lists that are tables or flows in disguise (D460). The words stay; only where they sit changes.
-CLAUSE = re.compile(r"(?:(?<=[.)])\s+|^)(Covers(?= [A-Z]{1,3}-?\d)|In(?= S\d)|Performs(?= A\d)|Implements(?= [A-Z]{1,3}-?\d)|Serves(?= [A-Z]{1,3}-?\d)"
-                    r"|Shown by|Mitigation|Effect|Checked by|Owner|Covered by|Proves)\b:?\s+")
-NAME_KIND = re.compile(r"^(.{1,70}?) \(([^()]{2,40})\):\s+(.*)$")
-STEP_SECTIONS = ("Steps",)
-LABEL_SECTIONS = ("Trigger", "State", "Safety", "Runtime", "Limits", "Config and secrets", "Configuration keys and defaults")
-LABEL = re.compile(r"^(?:\*\*([^*]{1,50}?):?\*\*:?|`([^`]{1,60})`:|([A-Z][\w ,/()'-]{1,48}?):)\s+(.*)$")
-
-
-def _clauses(text):
-    """("description", {label: text}) from "... Covers R8. In S1. Performs A2." (labels only at a sentence's start)."""
-    parts = CLAUSE.split(text)
-    out, desc = {}, parts[0].strip()
-    for k in range(1, len(parts) - 1, 2):
-        out[parts[k]] = parts[k + 1].strip().rstrip(".")
-    return desc, out
-
-
-def _id_table_html(led, items, ids, sec):
-    """An id list whose items carry a name (kind) and labelled clauses, as a table: Id, Name, Kind, What, then one column per label."""
-    rows, cols = [], []
-    for m, it in zip(led, items):
-        text = " ".join([m[3]] + it["lines"][1:])
-        name, kind = _plain(m[2]).strip(" :"), ""
-        if (nk := NAME_KIND.match(text)) and not name:
-            name, kind, text = nk[1], nk[2], nk[3]
-        elif name and (k := re.match(r"^\(([^()]{2,40})\)\s*:?\s*(.*)$", text)):
-            kind, text = k[1], k[2]
-        desc, labels = _clauses(text)
-        rows.append((m[1], name, kind, desc, labels))
-        cols += [c for c in labels if c not in cols]
-    with_name, with_kind = any(r[1] for r in rows), any(r[2] for r in rows)
-    head = ('<th class="id">Id</th>' + ("<th>Name</th>" if with_name else "") + ("<th>Kind</th>" if with_kind else "")
-            + f"<th>{'Description' if with_name else sec or 'What'}</th>" + "".join(f"<th>{html.escape(c)}</th>" for c in cols))
-    body = []
-    for rid, name, kind, desc, labels in rows:
-        cells = [f'<td class="id" data-label="Id"><a class="rid" href="#{rid}">{rid}</a></td>']
-        if with_name:
-            cells.append(f'<td class="nm" data-label="Name">{inline(name, ids)}</td>')
-        if with_kind:
-            cells.append(f'<td data-label="Kind"><span class="kind">{inline(kind, ids)}</span></td>')
-        cells.append(f'<td data-label="{"Description" if with_name else "What"}">{_lines_html([desc], ids, tag="")}</td>')
-        cells += [f'<td data-label="{html.escape(c)}">{inline(labels[c], ids) if c in labels else DASH}</td>' for c in cols]
-        body.append(f'<tr id="{rid}">{"".join(cells)}</tr>')
-    cls = "lg idt" + (" long" if len(rows) >= LONG_TABLE else "") + (" stack" if 2 + with_name + with_kind + len(cols) >= 4 else "")
-    cover = next((c for c in ("Covers", "Implements") if c in cols), None)
-    matrix = _matrix_html([(r[0], r[4].get(cover, "")) for r in rows], "requirement", f"Which requirement each item {cover.lower()}") if cover else ""
-    return f'<div class="tw"><table class="{cls}"><thead><tr>{head}</tr></thead><tbody>{"".join(body)}</tbody></table></div>{matrix}'
-
-
-def _steps_html(led, items, ids):
-    """Numbered steps with ids (S1, S2, ...) as a flow: each step's id, name, kind and words."""
-    out = []
-    for m, it in zip(led, items):
-        text = " ".join([m[3]] + it["lines"][1:])
-        name, kind = _plain(m[2]).strip(" :"), ""
-        if (nk := NAME_KIND.match(text)) and not name:
-            name, kind, text = nk[1], nk[2], nk[3]
-        badge = f'<span class="kind">{inline(kind, ids)}</span>' if kind else ""
-        out.append(f'<li id="{m[1]}"><a class="rid" href="#{m[1]}">{m[1]}</a><div><b>{inline(name, ids)}</b> {badge}'
-                   f'<div class="sd">{_lines_html([text], ids, tag="")}</div></div></li>')
-    return f'<ol class="stepflow" aria-label="Steps, in order">{"".join(out)}</ol>'
-
-
-def _label_table_html(items, ids, sec):
-    """A list of "Label: value" items as a table (Safety: yes/no answers get their own column); Assumption lines stay notes."""
-    rows, notes, yn = [], [], True
-    for it in items:
-        line = " ".join(it["lines"])
-        if NOTE.match(line):
-            notes.append(line)
-            continue
-        m = LABEL.match(line)
-        key, val = (m[1] or m[2] or m[3]).strip(), m[4]
-        a = re.match(r"^(yes|no)\b[.,:;]?\s*(.*)$", val, re.I)
-        yn = yn and bool(a)
-        rows.append((key, val, a, bool(m[2])))
-    third = yn and len(rows) >= 2
-    head = "<th>Setting</th><th>Value</th>" if any(r[3] for r in rows) else ("<th>Question</th><th>Answer</th><th>Detail</th>" if third else "<th>Item</th><th>Detail</th>")
-    body = []
-    for key, val, a, code in rows:
-        k = f"<code>{html.escape(key)}</code>" if code else inline(key, ids)
-        if third:
-            body.append(f'<tr><td class="nm">{k}</td><td><span class="yn yn-{a[1].lower()}">{a[1].lower()}</span></td>'
-                        f'<td>{_lines_html([a[2]], ids, tag="")}</td></tr>')
-        else:
-            body.append(f'<tr><td class="nm">{k}</td><td>{_lines_html([val], ids, tag="")}</td></tr>')
-    return (f'<div class="tw"><table class="lg kv{" long" if len(rows) >= LONG_TABLE else ""}"><thead><tr>{head}</tr></thead>'
-            f'<tbody>{"".join(body)}</tbody></table></div>' + "".join(_lines_html([n], ids) for n in notes))
 
 
 def _table_html(b, ids):
@@ -1141,7 +870,6 @@ svg.dg .dgah{fill:var(--muted)}
 svg.dg .dgt{fill:var(--ink);font-size:13px;font-weight:550}
 svg.dg .dgl{fill:var(--ink);font-size:12px;paint-order:stroke;stroke:var(--paper);stroke-width:5px;stroke-linejoin:round}
 svg.dg .dgx{fill:none;stroke-dasharray:5 4}
-table.lg td.nm{font-weight:600;min-width:120px}
 .pill{display:inline-block;font:650 11.5px/1.7 var(--f-b);border-radius:999px;padding:0 9px;white-space:nowrap;border:1px solid var(--line2)}
 .pill-ok{color:var(--ink)}
 .pill-ask{color:var(--ask);border-color:var(--ask);background:var(--asksoft)}
@@ -1153,32 +881,11 @@ figure.matrix th,figure.matrix td{border:1px solid var(--line);padding:4px 8px;t
 figure.matrix thead th{background:var(--paper2)}
 figure.matrix th.id{text-align:left;background:var(--paper2)}
 figure.matrix .dot{color:var(--accent);font-size:13px}
-.kind{display:inline-block;font:600 11px/1.6 var(--f-m);color:var(--muted);border:1px solid var(--line2);border-radius:5px;padding:0 6px;white-space:nowrap}
 .pri{display:inline-block;font:650 11.5px/1.6 var(--f-b);text-transform:uppercase;letter-spacing:.04em;border-radius:5px;padding:0 7px;border:1px solid var(--line2)}
 .pri-must{border-color:var(--ink);color:var(--ink)}
 .pri-should,.pri-could,.pri-wont{color:var(--muted)}
 td.prio{white-space:nowrap}
-.yn{display:inline-block;font:650 11.5px/1.6 var(--f-b);text-transform:uppercase;border-radius:5px;padding:0 7px;border:1px solid var(--line2)}
-.yn-yes{color:var(--ask);border-color:var(--ask)}
-.yn-no{color:var(--muted)}
-ol.stepflow{list-style:none;padding:0;margin:4px 0 16px}
-ol.stepflow>li{position:relative;display:grid;grid-template-columns:44px minmax(0,1fr);gap:0 10px;margin:0 0 14px;border:1px solid var(--line2);border-radius:10px;padding:10px 12px;background:var(--paper)}
-ol.stepflow>li:not(:last-child)::after{content:"";position:absolute;left:30px;bottom:-12px;width:2px;height:10px;background:var(--muted)}
-ol.stepflow .sd{font-size:14px;margin-top:2px}
 figure figcaption{font:12.5px/1.5 var(--f-b);color:var(--muted);margin-top:8px}
-ol.flowchain{list-style:none;padding:0;margin:4px 0 16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px 26px}
-ol.flowchain>li{position:relative;display:flex;gap:10px;margin:0;border:1px solid var(--line2);border-radius:10px;padding:10px 12px;background:var(--paper);font-size:14px;line-height:1.5}
-ol.flowchain>li .fn{flex:none;font:700 12px/1.6 var(--f-m);color:var(--accent)}
-ol.flowchain>li:not(:last-child)::after{content:"";position:absolute;right:-18px;top:50%;width:9px;height:9px;border:solid var(--muted);border-width:2px 2px 0 0;transform:translateY(-50%) rotate(45deg)}
-p.failpath{border:1px solid var(--line2);border-left:4px solid var(--ask);border-radius:8px;padding:8px 12px;background:var(--asksoft)}
-figure.context{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(110px,170px) auto minmax(0,1fr);align-items:center;gap:12px;border:1px solid var(--line);border-radius:10px;padding:14px;background:var(--paper)}
-figure.context .side{display:flex;flex-direction:column;gap:6px;min-width:0}
-figure.context .lbl{font:650 11px/1.4 var(--f-b);text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
-figure.context .node{border:1px solid var(--line2);border-radius:8px;padding:6px 10px;background:var(--paper2);font-size:14px}
-figure.context .more{font-size:12.5px;color:var(--muted)}
-figure.context .core{text-align:center;font:700 15px/1.3 var(--f-d);background:var(--ink);color:var(--paper);border-radius:10px;padding:16px 12px}
-figure.context .arr{flex:none;font-size:20px;color:var(--muted)}
-figure.context figcaption{grid-column:1/-1}
 details.dsrc{margin-top:10px;font-size:13px}
 details.dsrc summary{cursor:pointer;color:var(--muted)}
 details.dsrc pre{background:var(--codebg);border-radius:6px;padding:10px 12px;margin-top:6px}
@@ -1246,10 +953,6 @@ html.js:not(.themed) body{visibility:hidden}
  table.stack td.id::before{display:none}
  table.stack tbody tr:nth-child(even){background:none}
  ol.ids>li{grid-template-columns:40px minmax(0,1fr);gap:0 8px}
- ol.flowchain{grid-template-columns:1fr;gap:18px}
- ol.flowchain>li:not(:last-child)::after{right:auto;left:22px;top:auto;bottom:-14px;transform:rotate(135deg)}
- figure.context{grid-template-columns:1fr;align-items:stretch}
- figure.context .arr{transform:rotate(90deg);align-self:center}
 }
 """
 
@@ -1308,8 +1011,7 @@ def _body_and_toc(md, title):
     first = next((i for i, b in enumerate(bl) if b["t"] == "h"), -1)
     used = first if first >= 0 and bl[first]["level"] == 1 else -1
     toc = []
-    shown_title = _plain(bl[used]["text"]) if used >= 0 else str(title or "Document")
-    body = _body(bl, ids, used, _slugger(), toc, _pictures(bl, shown_title))
+    body = _body(bl, ids, used, _slugger(), toc)
     shown = _plain(bl[used]["text"]) if used >= 0 else str(title or "Document")
     return shown, body, toc
 

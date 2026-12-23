@@ -125,6 +125,15 @@ def seconds(fn, *args):
     return time.perf_counter() - start
 
 
+def same_or_read_now(text):
+    """J2's value wherever J2's parser reads the text. Where it raises, ours raises ValueError too or reads an object: it repairs two
+    slips and looks past a fence that matched inside the object (D842), and its error names the first fault."""
+    ours, was = outcome(extract_json, text), outcome(j2_extract_json, text)
+    if was[0] != "raised":
+        return ours == was
+    return ours[1] in ("ValueError", "JSONDecodeError") if ours[0] == "raised" else isinstance(ours[1], dict)
+
+
 @pytest.mark.parametrize("text", [
     '} ```',                                                            # a closer and no opener
     '```json\n{"a": 1}',                                                # an opener and no closer
@@ -145,7 +154,7 @@ def seconds(fn, *args):
     '\u00a0```json\u2028{"a": 1}\u2028```',                            # unicode whitespace is whitespace to \\s
 ])
 def test_the_linear_fence_search_gives_j2s_result_on_the_awkward_cases(text):
-    assert outcome(extract_json, text) == outcome(j2_extract_json, text)
+    assert same_or_read_now(text)
 
 
 def test_the_linear_fence_search_gives_j2s_result_on_every_short_text_of_a_small_alphabet():
@@ -153,7 +162,7 @@ def test_the_linear_fence_search_gives_j2s_result_on_every_short_text_of_a_small
     for length in range(6):
         for combo in itertools.product(alphabet, repeat=length):
             text = "".join(combo)
-            assert outcome(extract_json, text) == outcome(j2_extract_json, text), text
+            assert same_or_read_now(text), text
 
 
 def test_the_linear_fence_search_gives_j2s_result_on_random_texts():
@@ -161,7 +170,7 @@ def test_the_linear_fence_search_gives_j2s_result_on_random_texts():
     rnd = random.Random(20261104)
     for _ in range(20_000):
         text = "".join(rnd.choice(pieces) for _ in range(rnd.randint(0, 12)))
-        assert outcome(extract_json, text) == outcome(j2_extract_json, text), text
+        assert same_or_read_now(text), text
 
 
 @pytest.mark.parametrize("text", [

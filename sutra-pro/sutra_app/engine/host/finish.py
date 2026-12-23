@@ -8,14 +8,14 @@ steps below, in this order (a node's `handoff` first, G1); a stopped run gets on
 crashed run none.
 
     agent_views   `j2_agent_views.build(<run folder>, quiet=True)`: the agent-readable JSON (`agent/*.json`, `artifacts/<name>.json`,
-                  `site/sections/<id>.json`, the stamped `prd.json`, `hld.json`, `lld.json`, `design.json`) that the Artifacts pane's
+                  the stamped `<document>.json` of a host document) that the Artifacts pane's
                   Agent-readable tab shows, each file checked by its model. J2 builds them only by hand
                   (`python -m sutra_app.engine.j2_agent_views build <run folder>`).
     handoff       `handoff.json`, only for a node of a multi-agent project (the optional `node` block of `task.json`, `NODE_STEPS`: any other run does not even get a trace line for it): the files of
                   the run folder with their checksums and the run's own outcome sentence, for the server to check and scrub (handoff.py).
     export        the run's deliverables into its project's own folder, guarded by `<folder>/.sutra/manifest.json` (export.py, D428).
     catalog       `j2_template_lib.collect(<team runs folder>, runs=[<this run>])` under the library lock (P10): the templates this run
-                  stored reach the catalog. Only when the template library is on for the run (`EngineSettings.effective()`, D178: `auto_reuse` turns it on in J2 too), the run is not a mock run (a scripted
+                  stored reach the catalog. Only when the template library is on for the run (`EngineSettings.effective()`, D178; D841: auto reuse went), the run is not a mock run (a scripted
                   run teaches the library nothing) and it stored templates. A lock that stays taken for the whole wait skips the step.
 
 The steps run in the engine process (D14: files only, the server never writes the library) and every one of them is guarded. An exception,

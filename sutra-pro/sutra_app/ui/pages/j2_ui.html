@@ -412,10 +412,12 @@ function renderSteps(s){
   $("steps").innerHTML = Object.entries(s.steps).map(([n,l]) =>
     `<div class="st ${+n===s.step?"on":(+n<s.step?"past":"")}"><small class="code">${esc(l.split(" ")[0])}</small>${esc(dv(l.split(" ").slice(1).join(" ")))}</div>`).join("");
 }
+// D841: a charter's title is "title"; an older charter held it in site_name or product_name (j2_types.title_of)
+const gTitle = g => (g && (g.title || g.site_name || g.product_name)) || "";
 function renderGoal(s){
   const g = s.goal;
   if (!g) return `<p class="empty">Identity reads your brief (J2.a), asks you for anything it needs, records the charter, and the validator checks it before work starts.</p>`;
-  return `<h3>${esc(g.site_name || "Goal")} ${s.stamped ? '<span class="pill done">validated</span>' : ""}</h3>
+  return `<h3>${esc(gTitle(g) || "Goal")} ${s.stamped ? '<span class="pill done">validated</span>' : ""}</h3>
     <dl><dt>goal</dt><dd>${esc(g.statement)}</dd><dt>audience</dt><dd>${esc(g.audience)}</dd>
     <dt>standards</dt><dd>${(g.standards||[]).map(esc).join("<br>")}</dd><dt>rules</dt><dd>${(g.rules||[]).map(esc).join("<br>")}</dd>
     <dt>checklist</dt><dd>${(g.done_when||[]).map(esc).join("<br>")}</dd>
@@ -869,7 +871,7 @@ function renderAudit(s){
     <td class="${r.pass?"pass":"fail"}">${esc(r.verdict || (r.pass?"PASS":"FAIL"))}</td><td>${esc(r.note)}</td></tr>`).join("")}</table>
     ${(a.rubric || []).length ? `<h3>${s.doc ? "Document rubric" : "Design and usability rubric"}</h3><table><tr><th>Item</th><th>Result</th><th>Evidence</th></tr>${a.rubric.map(r =>
       `<tr><td><b>${esc(r.id)}</b> ${esc(r.criterion)}</td><td class="${r.pass?"pass":"fail"}">${esc(r.verdict)}</td><td>${esc(r.note)}</td></tr>`).join("")}</table>` : ""}
-    ${a.screenshot ? `<details data-key="shot-v${a.version}"><summary>Screenshot Audit looked at (360px left, 1280px right)</summary><img alt="Site v${a.version} at 360px and 1280px" style="max-width:100%;border:1px solid var(--line)" src="/shot/${a.version}${runQ().replace("&", "?")}"></details>` : ""}`).join("");
+    `).join("");      /* D841: the screenshot of a page run saved before D840 went with its /shot/ route */
 }
 const ROLE = {identity:"J2.a charter, J2.d rulings, J2.h workable?", adaptation:"J2.b proposes, disputes, saves lessons",
   priority:"J2.c prices, checks run limits", coordination:"J2.f schedules, holds the write lock", audit:"J2.g checks the site",
@@ -1115,7 +1117,7 @@ function sCrew(s, M){
 }
 // ---- what the run is doing, in one line
 function sTitle(s){ const g = s.goal || {}, first = (s.allChat || []).find(m => m.who === "user"), t = first ? String(first.text) : "", q = t.match(/["“]([^"”]{2,40})["”]/);
-  return g.site_name || (q ? `${q[1]} ${sNoun(s)}` : t ? sChipLabel(t) : "Your project"); }
+  return gTitle(g) || (q ? `${q[1]} ${sNoun(s)}` : t ? sChipLabel(t) : "Your project"); }
 const sNoun = s => (s.docset || []).length > 1 ? "design documents" : s.doc ? "document" : String(s.output_label || TYL(s.output, "project")).toLowerCase();      // the run's own output type
 function sPhase(s, open){      // one plain sentence for where the run is; no names of agents, no ids
   const what = sNoun(s);
@@ -1359,7 +1361,7 @@ function sViews(s, M, ready){
   const tab = tabs.find(t => t.k === v), team = v === "team";
   $("sframebox").classList.toggle("team", team); $("sframebox").classList.toggle("site", v === "site"); $("sframebox").classList.toggle("live", s.status === "running");
   $("steamwork").hidden = !team;
-  const host = s.goal && s.goal.site_name ? String(s.goal.site_name).toLowerCase().replace(/[^a-z0-9]+/g, "") : "";
+  const host = gTitle(s.goal).toLowerCase().replace(/[^a-z0-9]+/g, "");
   const url = team ? (ready || s.saved ? "how your project was made" : "your team, live") : v === "site" ? `${host ? host + " · " : ""}${s.status === "running" ? "live preview" : "preview"}` : `${tab.label} · ${s.status === "running" ? "being written" : "document"}`;
   if ($("surl").__t !== url){ $("surl").__t = url; $("surl").innerHTML = `<span>${esc(url)}</span>`; }
   if (team){ paint($("steamwork"), sTeamwork(s, M)); sSkTime($("steamwork")); }
@@ -1816,7 +1818,7 @@ function rtNewPaint(){
   el.hidden = false; el.dataset.rt = t.id; el.dataset.rtkeys = pick.chosen.join(",");
   el.innerHTML = `<span>Run template: <b>${esc(t.name)}</b> · ${esc(pick.chosen.length)} of ${esc(wfs.length)} workflows${pick.chosen.length < wfs.length ? " (" + esc(pick.chosen.join(", ")) + ")" : ""}</span><button type="button" data-rtdrop="1" aria-label="Remove the run template">Remove</button>`
     + (pick.added.length ? `<small>${esc(pick.added.join(", "))} added: the workflows you chose depend on ${pick.added.length === 1 ? "it" : "them"}.</small>` : "")
-    + (t.enabled ? "" : `<small>Run templates are off for this team, so this brief would run without the template. Turn on “Start from a run template” in Settings.</small>`);
+    + (t.enabled ? "" : `<small>A run no longer starts from a run template, so this brief runs without it.</small>`);
   const box = $("lbox");
   if (!box.value){ const slots = t.facts_slots || [];
     box.value = "Use this run template for my business." + (slots.length ? "\n" + slots.map(x => `${x[0].toUpperCase() + x.slice(1)}: `).join("\n") : "");
@@ -1941,7 +1943,7 @@ function renderReport(s){
   return `<h3>${esc(m.outcome || "")}</h3><p><b>Reviewer:</b> ${esc(r.verdict || "")}</p>
     <h3>Measured by code</h3>
     <dl><dt>run</dt><dd>${m.ai_calls} AI calls · ${m.cycles} cycles · ${m.minutes} min · ${esc(m.model || "mock")}</dd>
-    <dt>budget</dt><dd>${m.budget.spent} of ${m.budget.total} · started ${m.budget.start ?? m.budget.total}${(m.budget.raises||[]).length ? ` · raised on your approval ${m.budget.raises.map(r => r.from+"→"+r.to).join(", ")} (cap ${m.budget.cap})` : ""} · rate card ${m.budget.rate_card ? "on" : "off"}</dd>
+    <dt>budget</dt><dd>${m.budget.spent} of ${m.budget.total} · started ${m.budget.start ?? m.budget.total}${(m.budget.raises||[]).length ? ` · raised on your approval ${m.budget.raises.map(r => r.from+"→"+r.to).join(", ")} (cap ${m.budget.cap})` : ""}${m.budget.rate_card != null ? ` · rate card ${m.budget.rate_card ? "on" : "off"}` : ""}</dd>
     <dt>site</dt><dd>${m.site_versions} versions · ${(m.site_bytes/1000).toFixed(0)} KB</dd>
     <dt>negotiation</dt><dd>${n.proposals} proposals · ${n.grants} GRANT / ${n.counters} COUNTER / ${n.refuses} REFUSE${n.refuses_converted_by_code ? ` (${n.refuses_converted_by_code} by code)` : ""} · ${n.parks} parked</dd>
     <dt>conflicts</dt><dd>${cf.total} · ${cf.settled_by_agents} settled by the agents · ${cf.resolved_by_identity} by Identity from the charter · ${cf.asked_requester} needed you</dd>
@@ -2771,7 +2773,7 @@ function rtPane(row, sk){      // sk: the template's skeleton (Shelf 2). Its nam
       + mine.map(w => `<tr data-rtwf="${esc(w.key)}"${auto.has(w.key) ? ' class="rtauto"' : ""}><td><input type="checkbox" data-rtpick="${esc(w.key)}" aria-label="Select ${esc(w.key)} ${esc(w.name)}"${pick.chosen.includes(w.key) ? " checked" : ""}${auto.has(w.key) ? " disabled" : ""}></td>`
         + `<td class="mono">${esc(w.key)}</td><td>${esc(w.name)}${(w.covers || []).length ? `<div class="empty">${w.covers.map(esc).join("<br>")}</div>` : ""}</td><td>${esc(w.section)}</td><td>${tplCell(w)}</td>`
         + `<td>${(w.depends_on || []).map(esc).join(", ") || '<span class="empty">nothing</span>'}${auto.has(w.key) ? `<div class="empty">added: ${esc(why(w.key).join(", "))} depends on it</div>` : ""}</td></tr>`).join("") + `</tbody></table></div>`; }).join("");
-  const note = t.enabled === false ? "Run templates are off for this team. Turn on “Start from a run template” in Settings to use one." : !want.length ? "Use the whole template, or tick only the steps you want. Anything they need is added for you." : `${plural(pick.chosen.length, "workflow")} of ${wfs.length} selected`
+  const note = t.enabled === false ? "A run no longer starts from a run template: it is shown here to read only." : !want.length ? "Use the whole template, or tick only the steps you want. Anything they need is added for you." : `${plural(pick.chosen.length, "workflow")} of ${wfs.length} selected`
     + (pick.added.length ? `; ${esc(pick.added.join(", "))} added because ${pick.added.length === 1 ? "a selected workflow depends on it" : "selected workflows depend on them"}` : "") + ".";
   return `<div class="aby" data-rtbundle="1">${(t.stages || []).map(k => esc(rtStage(t, k))).join(", ")} · ${plural(wfs.length, "workflow")} ${libBadge(t.mock)} · made from <a href="${runHref(t.made_from_run)}">${esc(t.made_from_run)}</a></div>`
     + `<p class="empty">${esc(t.description || "")}</p>`

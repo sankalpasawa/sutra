@@ -166,8 +166,11 @@ def test_a_site_draft_refuses(change, where, code):
     assert (where, code) in problems(SiteGoalDraft, {**SITE_DRAFT, **change})
 
 
-def test_a_doc_draft_needs_a_product_name_and_refuses_what_is_not_a_document_key():
-    assert ("product_name", "missing") in problems(DocGoalDraft, {k: v for k, v in DOC_DRAFT.items() if k != "product_name"})
+def test_a_doc_draft_is_named_by_its_title_or_an_older_product_name_and_refuses_what_is_not_a_document_key():
+    # D841: the one path's charter names what is delivered in "title"; an older document charter's product_name still reads
+    titled = {**{k: v for k, v in DOC_DRAFT.items() if k != "product_name"}, "title": "QuickQueue"}
+    assert DocGoalDraft.model_validate(titled).title == "QuickQueue" and goal_kind(titled) == "doc"
+    assert goal_kind(DOC_DRAFT) == "doc" and goal_kind({"statement": "s", "site_name": "n", "done_when": ["x"]}) == "site"
     assert ("kind", "literal_error") in problems(DocGoalDraft, {**DOC_DRAFT, "kind": "site"})
     assert ("user_groups.0.name", "string_too_short") in problems(DocGoalDraft, {**DOC_DRAFT, "user_groups": [{"name": ""}]})
     assert ("chain", "extra_forbidden") in problems(DocGoalDraft, {**DOC_DRAFT, "chain": {}})        # code writes it, never a model

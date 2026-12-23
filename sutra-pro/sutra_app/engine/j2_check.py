@@ -295,29 +295,6 @@ def form_problem(x):
     return f"form {x['index']} never submits although every field is valid"
 
 
-def design_problems(c):
-    """What code measured on the page: {"contrast", "headings", "tap_targets", "alt_text": [problems]}. P226 (D729): by measurement,
-    not by rubric id; a type's rubric item names the measurement it rests on ("measure"), and Audit may not pass an item whose
-    measurement has a problem. Empty when the render check didn't run."""
-    d, out = c.get("design") or {}, {}
-    for n, x in d.items():
-        if x["contrast"]["low_count"]:
-            out.setdefault("contrast", []).append(f"{n}: {x['contrast']['low_count']} text element(s) below WCAG AA contrast, "
-                                             f"e.g. {'; '.join(x['contrast']['low'][:2])}")
-    x = d.get("desktop") or d.get("phone")
-    if x and x["headings"]["h1"] != 1:
-        out.setdefault("headings", []).append(f"{x['headings']['h1']} h1 headings (the page needs exactly one)")
-    if x and x["headings"]["skipped_levels"]:
-        out.setdefault("headings", []).append(f"heading levels skipped {x['headings']['skipped_levels']} time(s)")
-    t = (d.get("phone") or {}).get("small_tap_targets") or {}
-    if t.get("count"):
-        out["tap_targets"] = [f"{t['count']} tap target(s) under {t['min_px']}x{t['min_px']}px at 360px, e.g. "
-                      + "; ".join(t["examples"][:3])]
-    if x and x["images_without_alt"]:
-        out["alt_text"] = [f"{len(x['images_without_alt'])} image(s) without alt: {', '.join(x['images_without_alt'][:3])}"]
-    return out
-
-
 def screenshot(html, path):
     """Phone (360px) and desktop (1280px) first screens side by side in one PNG, for Audit. Returns path or None."""
     chrome = find_chrome()
@@ -355,8 +332,6 @@ def summary(c):
     if fr:
         bad = [form_problem(x) for x in fr if not x["ok"]]
         parts.append(f"forms: {len(fr) - len(bad)} of {len(fr)} submit" + (f" ({'; '.join(bad)})" if bad else ""))
-    dp = design_problems(c)
-    parts.append("design measurements: " + ("; ".join(f"{k} {v[0]}" for k, v in dp.items()) if dp else "no problems"))
     parts.append(f"{c['bytes'] / 1000:.0f} KB, {len(c['external_resources'])} external resources")
     return "Mechanical check by code: " + "; ".join(parts) + "."
 
@@ -365,8 +340,8 @@ RENDER_CHECKS = ("no-js-errors", "no-overflow", "links-well-formed", "forms-have
 
 
 def problems(c):
-    """P227 (D730): the render check's problems, of the checks it counts (c["counts"]: the type's picked render checks, set by
-    `_audit_site`); a check saved before D730 has no counts and counts all."""
+    """P227 (D730): the render check's problems, of the checks it counts (c["counts"], set by the caller); a check saved before D730 has
+    no counts and counts all."""
     if not c.get("available"):
         return []
     k = c.get("counts", RENDER_CHECKS)

@@ -112,14 +112,14 @@ def test_a_documents_type_and_label_come_from_its_row_and_the_engines_own_types_
     """What the PRD, HLD and LLD labels proved before D591, proved on the types the engine still lists (`website`, `documents`) and on an owner's local type, which names its file
     (`<name>.md`, as the engine saves it); a row of the deleted PRD chain keeps its type with no label, and a file nothing names has no type at all."""
     db, settings = world
-    (settings.data_dir / "types").mkdir()
+    (settings.data_dir / "types").mkdir()      # D840: a store of the owner's own types is read by nothing
     (settings.data_dir / "types" / "types.local.json").write_text(json.dumps({"types": [{"name": "brief", "kind": "type", "label": "Project brief", "file": "brief.md", "depends_on": []}]}))
-    rows = [{"file": "pages.md", "type": "website", "kind": "type", "form": "page"}, {"file": "notes.md", "type": "documents", "kind": "type", "form": "notes"},
+    rows = [{"file": "pages.md", "type": "website", "kind": "type", "form": "page", "name": "Website"}, {"file": "notes.md", "type": "documents", "kind": "type", "form": "notes"},
             {"file": "prd.md", "type": "prd", "kind": "type", "form": "document"}, {"file": "artifacts/plan.md", "type": "file", "kind": "type", "form": "file"}]
     make_run(settings.data_dir, "web", RUN, {"pages.md": "# Pages\n", "notes.md": "# Notes\n", "prd.md": "# PRD\n", "brief.md": "# Brief\n", "hld.md": "# HLD\n", "artifacts/plan.md": "# Plan\n"},
              artifacts=rows)
     got = {n.rel: (n.type, n.type_label) for n in corpus(db, settings).notes.values() if n.run == RUN}
-    assert got == {"pages.md": ("website", "Website"), "notes.md": ("documents", "Documents"), "prd.md": ("prd", None), "brief.md": ("brief", "Project brief"),
+    assert got == {"pages.md": ("website", "Website"), "notes.md": ("documents", None), "prd.md": ("prd", None), "brief.md": (None, None),      # D840: a row's name labels it
                    "hld.md": (None, None), "artifacts/plan.md": (None, None)}
 
 
@@ -232,7 +232,7 @@ def test_a_broken_record_is_skipped_and_never_fatal(world):
     c = corpus(db, settings)
     assert c.note(f"departments/web/runs/{RUN}/prd.md").type is None, "the run's own list is unreadable, and the engine's types.json names no markdown file, so nothing types it (and nothing fails)"
     brief = c.note(f"departments/web/runs/{RUN}/brief.md")
-    assert (brief.type, brief.type_label) == ("brief", "Project brief"), "the owner's own type still types its file by name when the run's own list is unreadable"
+    assert (brief.type, brief.type_label) == (None, None), "D840: there is no store of the owner's own types to type a file by its name"
     assert not [n for n in c.templates if n.source == "template"] and not c.owner
 
 
@@ -301,7 +301,7 @@ def test_templates_skills_and_the_owners_notes_are_notes_with_text_made_from_the
     assert tpl.kind == "template" and tpl.title == "Checkout pages" and tpl.version == 1 and text.startswith("# Checkout pages")
     assert "| `statement` | string | yes | pipe \\| and newline |" in text and "Used by 2 workflows" in text and "Made by run `j2-made`" in text
     generic = c.note("library/website/generic.md")
-    assert generic.template_kind == "generic" and generic.type_label == "Website" and "## Section" in sources.read_note(generic)[0], "the one section of the website generic"
+    assert generic.template_kind == "generic" and generic.type_label is None and "## Section" in sources.read_note(generic)[0], "the one section of the website generic (D840: no label)"
     assert c.note("library/prd/generic.md") is None, "the engine ships no PRD generic any more (D591)"
     pack = c.note("library/skills/product-build.md")
     assert pack.kind == "skill" and "## Identity" in sources.read_note(pack)[0] and "never enforces" in sources.read_note(pack)[0]

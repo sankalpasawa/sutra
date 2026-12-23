@@ -10,6 +10,7 @@
     "open": {"code": {"model": "sonnet", "effort": "high", "backup": "opus"},
              "judge": {"model": "opus", "effort": "high", "backup": "fable"}}
   },
+  "joins_at": 5,
   "tools_min_effort": {"haiku": "medium"},
   "backup_after_fails": 2,
   "never_fix_on": ["haiku"]

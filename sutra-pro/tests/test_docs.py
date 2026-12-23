@@ -60,8 +60,8 @@ def test_the_four_documents_exist_and_have_substance(real):
 
 def test_the_documents_name_the_real_number_of_doctor_checks(real):
     from sutra_app.ops.doctor import CHECK_IDS
-    assert len(CHECK_IDS) == 14
-    assert "fourteen checks" in real["docs/GETTING-STARTED.md"] and "fourteen checks" in real["docs/OPERATIONS.md"]
+    assert len(CHECK_IDS) == 13      # D841: the library check went with the seed template library
+    assert "thirteen checks" in real["docs/GETTING-STARTED.md"] and "thirteen checks" in real["docs/OPERATIONS.md"]
 
 
 def test_a_missing_document_is_reported_and_the_rest_still_run(tmp_path, capsys):
@@ -132,18 +132,18 @@ def test_resolve_names_an_unknown_command_and_what_exists(cli):
     words, problem = cd.resolve(cli, ["explode"])
     assert words == () and "`explode` is not a command" in problem and "doctor" in problem
     words, problem = cd.resolve(cli, ["config", "frob"])
-    assert words == ("config",) and "`frob` is not a command of `sutra-pro config`" in problem and "sync-library" in problem
+    assert words == ("config",) and "`frob` is not a command of `sutra-pro config`" in problem and "init" in problem
 
 
 def test_the_real_parser_reports_its_tree_help_and_flags(cli):
     assert "serve" in cli.children(()) and "doctor" in cli.children(())
-    assert cli.children(("config",)) == ["show", "set", "init", "sync-library"]
+    assert cli.children(("config",)) == ["show", "set", "init"]      # D841: sync-library went with the seed template library
     assert cli.children(("doctor",)) == [] and cli.children(("serve",)) == []
     assert "--no-browser" in cli.help(()) and "--no-browser" in cli.help(("serve",))
     assert "--generate-override-key" in cli.help(("config", "init"))
     assert cli.flags(("stop",)) == {"--data-dir", "--json", "--wait"}
     assert {"--port", "--browser", "--verbose"} <= cli.flags(())
-    assert ("config", "sync-library") in cli.leaves() and () in cli.leaves() and ("config",) not in cli.leaves()
+    assert ("config", "init") in cli.leaves() and () in cli.leaves() and ("config",) not in cli.leaves()
 
 
 # ---- commands in the documents -----------------------------------------------------------------------------------------------------

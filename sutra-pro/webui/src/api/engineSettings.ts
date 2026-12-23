@@ -64,7 +64,7 @@ const FIELD_TEXT: Record<string, [string, string]> = {
   max_turns: ['Most turns', 'How many turns one run may take.'],
   chat_full_chars: ['Chat kept in full (characters)', 'Older chat is shortened beyond this.'],
   delay: ['Pause between calls (seconds)', 'A wait before each model call.'],
-  rates: ['Price the work', 'Priority prices each piece of work.'],
+  rates: ['Price the sends', 'Each email or Slack send costs its fixed price; off makes sends free. Work costs the team’s own estimates.'],
   slim: ['Shorter prompts', 'Send each function only what it needs.'],
   memory: ['Remember lessons', 'Keep lessons from earlier runs.'],
   realization: ['Realization pass', 'Adaptation plans how each result is made.'],

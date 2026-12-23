@@ -1,4 +1,4 @@
-"""Artifacts of a run, listed from artifacts/types.json (read-only; j2.py's flow does not read the list).
+"""Artifacts of a run, listed from what the run declared it builds and the records it keeps (j2_types; D840: no types.json).
 
 rows(run_dir) scans a run folder against the list: one row per deliverable the run built and per record file it kept.
 write(run_dir) saves those rows as artifacts.json at the end of a run; listing(run_dir) reads that file, or scans an older
@@ -12,20 +12,19 @@ import re
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TYPES_PATH = os.path.join(HERE, "artifacts", "types.json")
-OPEN = {"document": "text", "doc": "text",      # "doc": the form name saved runs recorded before Phase C
-         "data": "text", "page": "preview", "image": "image"}      # how the Artifacts tab shows a form; any other: text
+OPEN = {"document": "text", "data": "text", "image": "image"}      # how the Artifacts tab shows a form; any other: text
+FILE = {"label": "File", "tag": "File", "color": "--other"}      # D841: a file of a run saved before D840 (files_only), by no type
 TEXT = {".md": "text/markdown", ".json": "application/json", ".jsonl": "text/plain", ".txt": "text/plain",
         ".html": "text/html", ".png": "image/png"}
 MAX_BYTES = 2_000_000
 
 
 def load_types(run=None):
-    """types.json and the local types runs made; with a run folder, also the document types that run recorded and the
-    store no longer has (j2_types.recorded: a deleted local type), after the others."""
+    """The deliverables this process declared and the host's outputs, then the records (j2_types.entries); with a run folder, also the
+    deliverable that run recorded (j2_types.recorded), after the others. D840: there is no registry file to read."""
     import copy
-    from . import j2_types      # its TYPES_PATH and LOCAL_TYPES_PATH: a test may point them at copies
-    d = copy.deepcopy(j2_types._read_types())
+    from . import j2_types
+    d = {"types": copy.deepcopy(j2_types.entries()), "forms": j2_types.forms()}
     at = next((i for i, t in enumerate(d["types"]) if t.get("kind") != "type"), len(d["types"]))
     d["types"][at:at] = list(j2_types.recorded(run).values())
     forms = d.get("forms") or {}
@@ -37,30 +36,6 @@ def load_types(run=None):
         if t.get("kind") == "type" and fl and "file" not in t:
             t["file"] = fl.replace("{name}", t["name"])
     return d
-
-
-def page_types(types=None):
-    """The names of the types of the page form (types.json): what the Map and the groups call the site."""
-    return {t["name"] for t in (types or load_types())["types"] if t.get("kind") == "type" and t.get("form") == "page"}
-
-
-def is_page_node(node_id, types=None):
-    """A Map work node of a page type ("work:website")."""
-    return str(node_id).startswith("work:") and str(node_id)[5:] in page_types(types)
-
-
-def chosen(d):
-    """The types a run chose: its planner's (deliverables.json), its stages (stage-*.json), and the type its records
-    name (summary.json output_type, chat.jsonl's first line)."""
-    head = {}
-    try:
-        with open(os.path.join(d, "chat.jsonl"), encoding="utf-8") as f:
-            head = json.loads(f.readline() or "{}")
-    except (OSError, ValueError):
-        pass
-    stages = [m.group(1) for f in os.listdir(d) for m in [re.fullmatch(r"stage-(\w+)\.json", f)] if m]
-    return {str(x) for x in [*((_read(d, "deliverables.json", {}) or {}).get("deliverables") or []), *stages,
-                             (_read(d, "summary.json", {}) or {}).get("output_type"), head.get("output")] if x}
 
 
 def _read(d, name, default=None):
@@ -84,15 +59,11 @@ def _stat(d, rel):
 
 
 def _version(d, t, single):
-    """The latest build of a deliverable, from the version files in site/: hld-v3.md, v3.html (a one-document run keeps
-    plain names: v3.md)."""
+    """The latest build of a deliverable, from the version files in site/: hld-v3.md (a one-document run keeps plain names: v3.md)."""
     site = os.path.join(d, "site")
     if not os.path.isdir(site):
         return None
-    if t["form"] == "page":
-        pat = r"v(\d+)\.html"
-    else:
-        pat = rf"{t['name']}-v(\d+)\.md" + (r"|v(\d+)\.md" if single else "")
+    pat = rf"{t['name']}-v(\d+)\.md" + (r"|v(\d+)\.md" if single else "")
     n = [int(next(g for g in m.groups() if g)) for f in os.listdir(site) for m in [re.fullmatch(pat, f)] if m]
     return max(n) if n else None
 
@@ -131,14 +102,10 @@ def rows(d, types=None):
     types = types or load_types(d)
     if not d or not os.path.isdir(d):
         return []
-    atoms, docs, out = _atoms(d), _read(d, "documents.json", {}) or {}, []
+    atoms, out = _atoms(d), []
     board = _board(d, atoms)
-    # page types share the page file: a run that chose one shows that one only
-    pages, mine = page_types(types), chosen(d)
     for t in types["types"]:
-        if t["name"] in pages and t["name"] not in mine and pages & mine:
-            continue
-        files = [os.path.relpath(p, d) for p in sorted(glob.glob(os.path.join(d, t["file"])), key=_num) if os.path.isfile(p)] \
+        files = [os.path.relpath(p, d).replace(os.sep, "/") for p in sorted(glob.glob(os.path.join(d, t["file"])), key=_num) if os.path.isfile(p)] \
             if "*" in t["file"] else [t["file"]] if os.path.isfile(os.path.join(d, t["file"])) else []
         wf = []
         if t["kind"] == "type":
@@ -154,7 +121,7 @@ def rows(d, types=None):
                         f"{t['label']} {os.path.splitext(os.path.basename(rel))[0]}",
                         "type": t["name"], "kind": t["kind"], "form": t["form"], "file": rel, "deliverable": t["deliverable"],
                         "workflows": wf, "depends_on": list(t["depends_on"]) if "depends_on" in t else [],
-                        "version": _version(d, t, len(docs) <= 1) if t["kind"] == "type" else None,
+                        "version": _version(d, t, True) if t["kind"] == "type" else None,
                         **({"changed_by": changed} if changed else {}),
                         **({"rechecked_after": rechecked} if rechecked else {}),
                         "sha256": sha, "time": when})
@@ -210,17 +177,44 @@ def write(d):
     return r
 
 
+# D841: what the app itself writes into a run folder (the host's task, inbox, events, trace and logs: orchestrator.tasks.RUN_FOLDER_INTERNALS,
+# a test keeps them equal), never a file the run delivered, so an old run's file list leaves it out as the scanned list always did
+RUN_PLUMBING = frozenset({"handoff.json", "task.json", "inbox.jsonl", "events.jsonl", "trace.jsonl", "snapshot.json", "live.json",
+                          "settings.json", "run.stdout.log", "run.stderr.log", "choices.json", "node_context.json", "deliverable.json"})
+
+
+def files_only(d, types):
+    """D841: the rows of a run saved before D840 (j2_types.pre_d840), which opens read-only as its files and its report: its records as
+    any run lists them (the report, the chat, the summary), then every other file of its folder as a plain file (type "file"). Its page,
+    documents and sections are not read as such; a top-level JSON or JSONL file is a record, anything else a file it delivered."""
+    out = [r for r in rows(d, types) if r["kind"] != "type"]
+    have = {r["file"] for r in out}
+    for f in _all_files(d):
+        if f in have or f in RUN_PLUMBING:
+            continue
+        sha, when = _stat(d, f)
+        record = "/" not in f and f.endswith((".json", ".jsonl"))
+        out.append({"name": f, "type": "file", "kind": "record" if record else "type", "form": "file", "file": f, "deliverable": not record,
+                    "workflows": [], "depends_on": [], "version": None, "sha256": sha, "time": when})
+    return out
+
+
 def listing(d):
     """What the Artifacts tab shows: the saved artifacts.json when the run has one, plus any deliverable built after it
     (a resumed run), else the same rows built by scanning the folder. Each row gets its type's label, tag, colour, how
-    to open it and whether it came from the saved file."""
+    to open it and whether it came from the saved file. A run saved before D840 lists its files (files_only)."""
+    from . import j2_types
     types = load_types(d)
     by = {t["name"]: t for t in types["types"]}
-    saved = _read(d, "artifacts.json") if d else None
-    base = [{**r, "saved": True} for r in saved["rows"]] if saved else [{**r, "saved": False} for r in rows(d, types)]
+    old = j2_types.pre_d840(d)
+    saved = None if old else _read(d, "artifacts.json") if d else None
+    base = [{**r, "saved": True} for r in saved["rows"]] if saved else \
+        [{**r, "saved": False} for r in (files_only(d, types) if old else rows(d, types))]
     if saved:      # D461: a run that stopped (artifacts.json written) and was then resumed builds its deliverables after that file:
         have = {r["file"] for r in base}      # the scan adds each deliverable the saved list does not have yet, unsaved
         base += [{**r, "saved": False} for r in rows(d, types) if r["deliverable"] and r["file"] not in have]
+    if old:
+        by = {**by, "file": FILE}
     full = [{**r, "label": by[r["type"]]["label"], "tag": by[r["type"]]["tag"], "color": by[r["type"]]["color"],
              "open": OPEN.get(r["form"], "text"), "depends_on_labels": [by[x]["label"] for x in r["depends_on"] if x in by]}
             for r in base if r["type"] in by]
@@ -242,8 +236,8 @@ def served(d, name):
 
 
 # ---------------------------------------------------------------------------------------------------------------- the tree
-# The Artifacts tab as a tree (artifacts-tree/1): Plan, Specs (the style guide with them), Deliverable, Proof (the screenshots as
-# Verification proof, then the check records, then the run's other files as Run records). Makers, readers and statuses come
+# The Artifacts tab as a tree (artifacts-tree/1): Plan, Specs, Deliverable, Proof (the check records, then the run's other files as
+# Run records). Makers, readers and statuses come
 # from j2_map.build, the same data the Map draws, so the two always agree; the files come from listing() and the run folder, each
 # exactly once. Nothing names a run, a workflow or a stage: only file kinds (types.json) and the map's own fields.
 TREE_STATUS = {"filed": "filed", "done_unchecked": "checks did not pass", "fault": "failed", "left_open": "open", "running": "open",
@@ -281,28 +275,17 @@ def sections_of(d, decks):
     return out
 
 
-def _code_summary(text, page):
-    """What a section holds, in plain words: lines of HTML, CSS rules and lines of JS (a page), else lines of text."""
-    text = str(text or "")
-    if not page:
-        n = sum(1 for x in text.splitlines() if x.strip())
-        return f"{n} line{'s' if n != 1 else ''} of text"
-    css = " ".join(re.findall(r"<style[^>]*>(.*?)</style>", text, re.S | re.I))
-    js = "\n".join(re.findall(r"<script[^>]*>(.*?)</script>", text, re.S | re.I))
-    html = re.sub(r"<(style|script)[^>]*>.*?</\1>", "", text, flags=re.S | re.I)
-    k = lambda n, w: f"{n} {w}{'s' if n != 1 else ''}"
-    return ", ".join([k(sum(1 for x in html.splitlines() if x.strip()), "line") + " of HTML", k(css.count("{"), "CSS rule"),
-                      k(sum(1 for x in js.splitlines() if x.strip()), "line") + " of JS"])
+def _code_summary(text):
+    """What a section holds, in plain words: its lines of text."""
+    n = sum(1 for x in str(text or "").splitlines() if x.strip())
+    return f"{n} line{'s' if n != 1 else ''} of text"
 
 
 def code_text(d, deck, section=None):
-    """The text a Code or Sections row opens: the full page (site/index.html) or one section's code or text; None if unknown."""
+    """The text a Sections row opens: one section's text; None if unknown (D841: the full page of a run saved before D840 went)."""
     from . import j2_map
-    if not d or not os.path.isdir(d):
+    if not d or not os.path.isdir(d) or section is None:
         return None
-    if section is None:
-        p = os.path.join(d, "site", "index.html")
-        return open(p, encoding="utf-8").read() if is_page_node(deck) and os.path.isfile(p) else None
     m = j2_map.build(d)
     src = sections_of(d, [n for n in m["nodes"] if n["id"] == deck]).get(deck)
     e = (src[1] if src else {}).get(section)
@@ -386,12 +369,10 @@ def tree(d, m=None):
     # 2 Specs: every decide workflow's file, with its maker and how many workflows read it
     specs = [item(n["label"], n.get("file"), maker(n), status(n), output=n.get("output") if n.get("output") != n["label"] else None, read_by=len(readers(n["id"])), node=n["id"])
              for n in m["nodes"] if n["kind"] == "work" and n.get("tag") == "Spec"]
-    specs += [item(n["label"], n.get("file"), maker(n), status(n), node=n["id"], read_by=len(readers(n["id"])))      # the style guide is a guide too
-              for n in m["nodes"] if n.get("tag") == "Style"]
     specs += [item(r["name"], f, None, note="no workflow recorded as its maker") for f, r in rowsby.items()
               if r["type"].startswith("workflow_files") and f not in used]
     # 3 Deliverable: each delivered output, with its sections, its versions and exports, and the sends that report it
-    deck = [n for n in m["nodes"] if n["kind"] == "work" and n["id"] != "work:charter" and n.get("tag") not in ("Spec", "Style", "Send")]
+    deck = [n for n in m["nodes"] if n["kind"] == "work" and n["id"] != "work:charter" and n.get("tag") not in ("Spec", "Send")]
     sends = [n for n in m["nodes"] if n.get("tag") == "Send"]
     placed_send = set()
     out = []
@@ -404,8 +385,6 @@ def tree(d, m=None):
                 persona_of.setdefault(w, n_.get("persona"))
     for n in deck:
         kids = []
-        t0 = next((x for x in load_types(d)["types"] if x["kind"] == "type" and f"work:{x['name']}" == n["id"]), None)
-        page = bool(t0 and t0["form"] == "page")
         rows_ = []
         for sid, e in (secs.get(n["id"], (None, {}))[1] or {}).items():
             if not isinstance(e, dict):
@@ -414,22 +393,18 @@ def tree(d, m=None):
             made = sid if sid in wf_name else owner      # the workflow that created it (the section is named by it), else its owner
             text = (e.get("head") or "") + (e.get("body") or "")
             rows_.append({"name": wf_name.get(made) if sid in wf_name else (e.get("workflow") or sid), "file": None, "status": "filed", "size": len(text.encode("utf-8")),
-                          "made_by": {"persona": persona_of.get(made), "workflows": [made]}, "open": "code" if page else "codetext",
+                          "made_by": {"persona": persona_of.get(made), "workflows": [made]}, "open": "codetext",
                           "code": {"deck": n["id"], "section": sid}, "section": sid,
                           **({"rewritten": {"by": owner, "name": wf_name.get(owner, owner)}} if owner != made else {}),
-                          "note": _code_summary(text, page)})
-        if page and os.path.isfile(os.path.join(d, "site", "index.html")):
-            full = {"name": "Full page source", "file": None, "status": "filed", "size": os.path.getsize(os.path.join(d, "site", "index.html")),
-                    "made_by": None, "open": "code", "code": {"deck": n["id"]}, "note": "site/index.html, read-only"}
-            kids.append(full)
+                          "note": _code_summary(text)})
         if rows_:
             kids.append({"name": "Sections", "count": len(rows_), "collapsed": True, "children": rows_})
         t = next((x for x in load_types(d)["types"] if x["kind"] == "type" and f"work:{x['name']}" == n["id"]), None)
         site = os.path.join(d, "site")
         if t and os.path.isdir(site):
-            pat = r"v(\d+)\.html" if t["form"] == "page" else rf"(?:{re.escape(t['name'])}-)?v(\d+)\.md"
+            pat = rf"(?:{re.escape(t['name'])}-)?v(\d+)\.md"
             vs = sorted(((int(mm.group(1)), f"site/{f}") for f in os.listdir(site) for mm in [re.fullmatch(pat, f)] if mm))
-            if t["form"] != "page" and any(re.fullmatch(rf"{re.escape(t['name'])}-v\d+\.md", f) for f in os.listdir(site)):
+            if any(re.fullmatch(rf"{re.escape(t['name'])}-v\d+\.md", f) for f in os.listdir(site)):
                 vs = [(k, f) for k, f in vs if os.path.basename(f).startswith(t["name"] + "-")]      # several documents: only this one's
             if vs:
                 kids.append({"name": "Versions", "count": len(vs), "collapsed": True,
@@ -450,12 +425,8 @@ def tree(d, m=None):
         out.append(item(n["label"], n.get("file"), maker(n), status(n), version=n.get("version"), node=n["id"],
                         workflows=len(n.get("workflows") or []), children=kids))
     out += [item(s_["label"], None, maker(s_), status(s_), node=s_["id"], note="receipt in Check results") for s_ in sends if s_["id"] not in placed_send]
-    # 4 Proof: the screenshots Audit took while checking (Verification proof), the check records, and every other file the run kept (Run records)
+    # 4 Proof: the check records, and every other file the run kept (Run records)
     proof = []
-    shots = sorted((f for f, r in rowsby.items() if r["type"] == "screenshots" and f not in used), key=_num)
-    if shots:
-        proof.append({"name": "Verification proof", "count": len(shots), "collapsed": False, "shots": True,
-                      "children": [item(r_["name"], f) for f in shots for r_ in [rowsby[f]]]})
     for f in PROOF:
         if os.path.isfile(os.path.join(d, f)):
             j = _read(d, f)
@@ -497,9 +468,9 @@ def tree_files(t):
 
 
 # ------------------------------------------------------------------------------------------------------------- the groups
-# The Artifacts section as four groups (artifacts-groups/1): Run plan, Guides the makers read, the page's sections ("Website
-# sections"), Run records. A guide is one row per output file and a page section one row per section in sections.json (its first workflow, then every workflow
-# that rewrote it, as versions). Makers are the Map's (j2_map.build); anything the run did not record is None, never guessed. File
+# The Artifacts section as four groups (artifacts-groups/1): Run plan, Guides the makers read, Documents, Run records. A guide is one row
+# per output file (its first workflow, then every workflow that rewrote it, as versions; D841: the page's sections of runs saved before
+# D840 went). Makers are the Map's (j2_map.build); anything the run did not record is None, never guessed. File
 # contents are not included: the page fetches a file (/api/artifact) or a section's code (/api/code) only when it is opened.
 CHANGE = re.compile(r"\s*\(change (\d+)\)\s*$")
 
@@ -519,15 +490,6 @@ def _method(w):
     """The first sentence of how the workflow's first atom was told to work, else None."""
     steps = str((((w.get("atoms") or [{}])[0] or {}).get("how") or {}).get("steps") or "").strip()
     return (re.split(r"(?<=\.)\s", steps)[0].rstrip(".") + ".") if steps else None
-
-
-def _parts(text):
-    """{html, css, js}: non-blank lines of HTML, CSS rules and non-blank lines of JS in a section's code."""
-    css = " ".join(re.findall(r"<style[^>]*>(.*?)</style>", text, re.S | re.I))
-    js = "\n".join(re.findall(r"<script[^>]*>(.*?)</script>", text, re.S | re.I))
-    html = re.sub(r"<(style|script)[^>]*>.*?</\1>", "", text, flags=re.S | re.I)
-    n = lambda s: sum(1 for x in s.splitlines() if x.strip())
-    return {"html": n(html), "css": css.count("{"), "js": n(js)}
 
 
 def _wf_row(kind, vs, by, persona, last_audit, file, nodes):
@@ -556,12 +518,12 @@ def deliverable_items(dv):
 
 
 def groups(d, m=None):
-    """{"schema": "artifacts-groups/1", "site": {...}, "groups": [{id, label, rows}]} for a run folder (five empty groups when there is none)."""
+    """{"schema": "artifacts-groups/1", "groups": [{id, label, rows}]} for a run folder (four empty groups when there is none)."""
     from . import j2_map
     empty = [{"id": k, "label": lab, "rows": []} for k, lab in (("plan", "Run plan"), ("guides", "Guides the makers read"),
-                                                                ("site", "Page sections"), ("documents", "Documents"), ("records", "Run records"))]
+                                                                ("documents", "Documents"), ("records", "Run records"))]
     if not d or not os.path.isdir(d):
-        return {"schema": "artifacts-groups/1", "documents": {}, "site": None, "groups": empty}
+        return {"schema": "artifacts-groups/1", "documents": {}, "groups": empty}
     m = m or j2_map.build(d)
     t = {g["id"]: g for g in tree(d, m)["groups"]}
     plan_items = {x["name"]: x for x in t["plan"]["items"]}
@@ -625,30 +587,7 @@ def groups(d, m=None):
         row["docs"] = [{"label": f"v{k}", "file": f, "workflow": vs[i] if match else None} for i, (k, f) in enumerate(olds)] + \
                       ([{"label": "current", "file": rel, "workflow": vs[-1]}] if rel else [])
         guides.append(row)
-    # 3 the page's sections: one row per section (sections.json), its versions the workflows recorded on it; then the style guide
-    site = []
-    web = next((n for n in m["nodes"] if is_page_node(n["id"]) and (n.get("status") != "not_made" or has("site/index.html"))), None)      # a document run keeps an unmade page node
-    if web:
-        for sid in sorted((k for k in secs if k in by), key=_num):
-            e = secs[sid] if isinstance(secs[sid], dict) else {}
-            vs = [sid] + sorted((w["id"] for w in wfs if w.get("section") == sid and w["id"] != sid), key=_num)
-            if len(vs) == 1 and e.get("owner") in by and e["owner"] != sid:
-                vs.append(e["owner"])      # an older run records only the current owner
-            p = _parts((e.get("head") or "") + (e.get("body") or ""))
-            kind = "script" if p["js"] and not p["html"] and not p["css"] else "section"
-            row = _wf_row(kind, vs, by, persona, last, "site/index.html" if has("site/index.html") else None, [])
-            names = {str(by[v].get("name") or "") for v in vs}
-            row.update({"section": sid, "deck": web["id"], "owner": e.get("owner") or sid, "parts": p,
-                        "reused_by": [{"id": w["id"], "name": str(w.get("name") or "")} for w in wfs
-                                      if w["id"] not in vs and names & {str(x) for x in w.get("dependencies") or []}] if kind == "script" else []})
-            site.append(row)
-        st = next((x for x in t["specs"]["items"] if x.get("node") == "work:style"), None)
-        if st or has("style.json"):
-            mb = (st or {}).get("made_by") or {}
-            site.append({"id": "style", "kind": "style", "name": "Style guide", "file": "style.json" if has("style.json") else None,
-                         "maker": mb.get("persona"), "made_in": mb.get("workflows") or [], "read_by": (st or {}).get("read_by"),
-                         "section": "style" if "style" in secs else None, "deck": web["id"], "nodes": ["work:style"] if "work:style" in node_ids else []})
-    # 4 Run records: the check receipts, the audits, the necessary conditions and the screenshots
+    # 3 Run records: the check receipts, the audits and the necessary conditions
     rec = []
     if has("receipts.jsonl"):
         rs = []
@@ -677,16 +616,7 @@ def groups(d, m=None):
     if isinstance(cond, list):
         rec.append({"id": "conditions", "kind": "conditions", "name": "Necessary conditions", "file": "conditions.json", "maker": "code", "nodes": [],
                     "items": [{"id": str(c.get("id") or ""), "text": str(c.get("text") or ""), "met": bool(c.get("met"))} for c in cond if isinstance(c, dict)]})
-    shots = sorted((f for f in _all_files(d) if re.fullmatch(r"site/shots/[^/]+\.png", f)), key=_num)
-    if shots:
-        aud = {}
-        for a in audits:
-            aud.setdefault(a.get("screenshot"), a)      # the first audit that took it
-        rec.append({"id": "shots", "kind": "shots", "name": "Audit screenshots", "file": None, "maker": RECORD_MAKER["audits.json"], "nodes": [],
-                    "shots": [{"file": f, "version": (aud.get(f) or {}).get("version"),
-                               "passed": sum(1 for r in (aud.get(f) or {}).get("results") or [] if isinstance(r, dict) and r.get("pass")) if f in aud else None,
-                               "total": len((aud.get(f) or {}).get("results") or []) if f in aud else None} for f in shots]})
-    # the documents (PRD, HLD, LLD) are in Documents, not here: each one's sections with their own heading, so a Map link can land on the heading,
+    # the documents (the host's) are in Documents, not here: each one's sections with their own heading, so a Map link can land on the heading,
     # and its three views
     doc_types = [t for t in load_types(d)["types"] if t["deliverable"] and t["form"] == "document"]
     decks = [n for n in m["nodes"] if n["id"] in {f"work:{t['name']}" for t in doc_types} and n.get("status") != "not_made"]
@@ -696,8 +626,8 @@ def groups(d, m=None):
             hit = re.search(r"^#{1,6}\s+(.+?)\s*$", ((e.get("head") or "") + "\n" + (e.get("body") or "")) if isinstance(e, dict) else "", re.M)
             if hit:
                 documents.setdefault(deck.split(":", 1)[1], {"sections": {}, "file": None, "kind": "document"})["sections"][sid] = hit.group(1)
-    # 5 Documents: the PRD, HLD and LLD as rows too (agent-views/1), so each has the three tabs; the agent view is the
-    # artifact-schema data beside the document (prd.json), the human view the markdown, the versions the saved copies in site/
+    # 4 Documents: each document as a row too (agent-views/1), so each has the three tabs; the agent view is the
+    # artifact-schema data beside the document, the human view the markdown, the versions the saved copies in site/
     docs = []
     for name, info in documents.items():
         if not info.get("file") or not has(info["file"]):
@@ -740,14 +670,11 @@ def groups(d, m=None):
         x.update(extras, template=_template_of(d, x["id"]), type_label=lab.get(x["id"]) or x["name"])
     made = list(dict.fromkeys(x["type_label"] for x in docs))      # the deliverables group is named by what the run made
     main = next((x["id"] for x in docs if x["id"] == own), docs[0]["id"] if docs else None)
-    for x in plan + guides + site + docs + rec + list(documents.values()):
+    for x in plan + guides + docs + rec + list(documents.values()):
         x["views"] = views(d, x)
     return {"schema": "artifacts-groups/1", "documents": documents, "main": main,
-            "site": {"version": (web or {}).get("version"), "audit": {"version": last.get("version"), "passed": sum(1 for r in last.get("results") or [] if isinstance(r, dict) and r.get("pass")),
-                                                                     "total": len(last.get("results") or [])} if last else None} if web else None,
-            "groups": [{**e, "rows": r, **({"label": f"{web['label']} sections"} if e["id"] == "site" and web else {}),
-                        **({"label": " · ".join(made)} if e["id"] == "documents" and made else {})}
-                       for e, r in zip(empty, (plan, guides, site, docs, rec))]}
+            "groups": [{**e, "rows": r, **({"label": " · ".join(made)} if e["id"] == "documents" and made else {})}
+                       for e, r in zip(empty, (plan, guides, docs, rec))]}
 
 
 def _run_type(d):
@@ -838,8 +765,8 @@ def _deliverable_extras(d):
 def _template_of(d, name):
     """The template that made a type's output, relative to this folder: the type's own template file, else its form's builder text."""
     from . import j2_types
-    p = j2_types.template_path(name)
-    if os.path.isfile(p):
+    p = j2_types.template_path(name) if name in j2_types.HOST else ""      # D841: only a host output has a template; a preset of the same name is the library's
+    if p and os.path.isfile(p):
         return os.path.relpath(p, HERE)
     e = next((t for t in load_types(d)["types"] if t["name"] == name), {})
     b = (j2_types.forms().get(e.get("form")) or {}).get("builder") or ""
@@ -871,24 +798,18 @@ def agent_view(d, row):
     """THE ONE PLACE a saved Pydantic JSON is picked up for a row's Agent-readable tab.
 
     Looked for, in this order:
-      1. a Pydantic JSON beside the row's file, same name, .json:  artifacts/copy.md -> artifacts/copy.json,  prd.md -> prd.json.
-         A website section has no file of its own: its JSON is site/sections/<section id>.json (W-5 -> site/sections/W-5.json).
+      1. a Pydantic JSON beside the row's file, same name, .json:  artifacts/copy.md -> artifacts/copy.json,  notes.md -> notes.json.
       2. the row's own file when it is JSON already (goal.json, realization.json, workflows.json, audits.json, ...).
-      3. a website section (or the style guide's section): its code in the page (format "code", shown from /api/code).
-      4. any other file, as raw text (a guide's .md, receipts.jsonl).
+      3. any other file, as raw text (a guide's .md, receipts.jsonl).
     The JSON may carry "schema", "model" (else "template") and "valid": the pane shows them above the JSON when present.
     To pick up a JSON saved elsewhere, add its path to `cands` below; nothing else (j2_ui.html included) needs to change."""
-    f, sec = row.get("file"), row.get("section")
-    stem = os.path.splitext(f)[0] if f and not (sec and row.get("deck")) else None
+    f = row.get("file")
+    stem = os.path.splitext(f)[0] if f else None
     cands = [f"{stem}.json"] if stem and not f.endswith(".json") else []
     if row.get("kind") == "document":
         cands.insert(0, f"{row.get('id')}.json")      # the document's data file (prd.json), whichever copy of the markdown the row shows
     if stem and row.get("kind") in ("charter", "realization", "workflows", "receipts", "conditions"):
         cands.insert(0, f"agent/{os.path.basename(stem)}.json")      # agent-views/1: the record in the agent's shape, the original untouched
-    if row.get("kind") == "style":
-        cands.insert(0, "design.json")      # the style guide's own data (Design/1), when the run saved it
-    if sec and row.get("deck"):
-        cands.append(f"site/sections/{sec}.json")
     if f and f.endswith(".json"):
         cands.append(f)
     for c in cands:
@@ -900,21 +821,19 @@ def agent_view(d, row):
             valid = meta.get("valid")
             return {"format": "json", "file": c, "schema": meta.get("schema"),
                     "model": meta.get("model") or meta.get("template") or None, "valid": valid if isinstance(valid, bool) else None}
-    if sec and row.get("deck") and _ok(d, "site/index.html"):
-        return {"format": "code", "file": "site/index.html", "schema": None, "model": None, "valid": None}
     if f and _ok(d, f):
         return {"format": "text", "file": f, "schema": None, "model": None, "valid": None}
     return None
 
 
-HUMAN = {"charter": "list", "deliverables": "list", "realization": "markdown", "workflows": "table", "guide": "markdown", "document": "markdown", "section": "page",
-         "script": "page", "style": "style", "receipts": "table", "audits": "chart", "audit": "list", "conditions": "list", "shots": "shots", "folder": "files"}
+HUMAN = {"charter": "list", "deliverables": "list", "realization": "markdown", "workflows": "table", "guide": "markdown", "document": "markdown",
+         "receipts": "table", "audits": "chart", "audit": "list", "conditions": "list", "folder": "files"}
 
 
 def human_view(d, row):
     """What a person reads: the rendered view the pane drew before the tabs, from the file it was drawn from; None when nothing was saved."""
     k = row.get("kind")
-    f = {"realization": row.get("text"), "shots": ((row.get("shots") or [{}])[0]).get("file"), "document": row.get("doc_file") or row.get("file")}.get(k, row.get("file"))      # a Documents row reads doc_file; a documents entry (no doc_file) its own file
+    f = {"realization": row.get("text"), "document": row.get("doc_file") or row.get("file")}.get(k, row.get("file"))      # a Documents row reads doc_file; a documents entry (no doc_file) its own file
     return {"format": HUMAN[k], "file": f} if k in HUMAN and _ok(d, f) else None
 
 

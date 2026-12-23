@@ -378,7 +378,7 @@ _GENERIC = {}               # id of a generic.json entry -> (the entry, its Gene
 
 def document_model(artifact):
     """The whole-document model when the artifact's generic.json has a document-level template, else None."""
-    return AM.doc_model(artifact) if j2_types.document(artifact) is not None else None
+    return AM.doc_model(artifact) if j2_types.preset_document(artifact) is not None else None
 
 
 def generic_model(artifact, section):
@@ -393,7 +393,7 @@ def document_render(artifact):
     file = j2_types.info(artifact)["file"] if artifact in j2_types.names() else f"{artifact}.md"
     return {"format": "markdown", "file": file, "title": f"# {model.template()}" if model else "",
             "sections": [{"heading": f"## {t['section']}", "template": t["name"], "fields": [f["name"] for f in t["fields"]]}
-                         for t in j2_types.template(artifact)],
+                         for t in j2_types.preset(artifact)],
             "from": "j2_artifact_models.render_section(kind, section, data), one section after the other, in this order"}
 
 
@@ -401,7 +401,7 @@ def generic(artifact, section):
     """The GenericTemplate of one section, read from its artifact's generic.json (None when there is none). The section
     "Document" is the whole document's template (agent-views/1), its objects taken from the sections."""
     artifact = str(artifact or "")
-    entry = j2_types.document(artifact) if section == DOCUMENT else j2_types.section_template(artifact, section)
+    entry = j2_types.preset_document(artifact) if section == DOCUMENT else j2_types.preset_section(artifact, section)
     if entry is None:
         return None
     hit = _GENERIC.get(id(entry))
@@ -418,7 +418,7 @@ def generic(artifact, section):
 
 def generic_sections(artifact):
     """Every generic section of an artifact, the Document last when its file has one."""
-    return list(j2_types.sections(artifact)) + ([DOCUMENT] if j2_types.document(artifact) is not None else [])
+    return list(j2_types.preset_sections(artifact)) + ([DOCUMENT] if j2_types.preset_document(artifact) is not None else [])
 
 
 # ---------------------------------------------------------------- the check: every generic.json is valid and builds
@@ -523,7 +523,7 @@ def _target_problem(artifact, rule):
     other = artifact if where == "this" else where
     if other not in artifacts():
         return f"target {rule.get('target')!r}: {where!r} is not this or an artifact with a template"
-    for sec in j2_types.sections(other):
+    for sec in j2_types.preset_sections(other):
         try:
             g = generic(other, sec)
         except Exception:      # a section that doesn't check is named under its own entry
@@ -886,12 +886,14 @@ def type_data(name, run_dir=None):
     types.json does not have is read from the run's own record of it (artifacts.json's row for that type). None when
     neither names it. No form or type name is compared anywhere: the fields say what the type is ("form", "output",
     "folder", "file", "label")."""
-    d = j2_types._read_types()
+    d = {"types": j2_types.entries(), "forms": j2_types.forms()}      # D840: what this process declared, and the records
     e = next((t for t in d["types"] if t.get("name") == name), None)
     if e is None and run_dir:
         rows = (_read(os.path.join(run_dir, "artifacts.json")) or {}).get("rows") or []
         e = next((r for r in rows if isinstance(r, dict) and r.get("type") == name and r.get("kind") == "type"), None)
         e = {**e, "label": e.get("label") or e.get("name"), "name": name} if e else None
+    if e is None and j2_types.NAME_RE.match(str(name or "")):      # D840: any well-formed name a run recorded is a deliverable
+        e = j2_types.entry(name)
     if e is None:
         return None
     form = (d.get("forms") or {}).get(e.get("form"))
@@ -918,7 +920,7 @@ def decision_scopes(decisions, run_dir=None):
             seen.setdefault(g, {})[dec.get("artifact")] = True
     order = [t.get("name") for t in j2_types.entries()]
     rank = lambda g: min([order.index(a) if a in order else len(order) for a in seen[g]])
-    forms = j2_types._read_types().get("forms") or {}
+    forms = j2_types.forms()
     out = []
     for g in sorted(seen, key=rank):
         kinds = list(seen[g])
@@ -2494,7 +2496,6 @@ def _with_sha(files):
 
 
 def readable(t):
-    objs = _objs(t)
     row = lambda f: {"name": f.name, "type": f.type, "required": f.required, "description": f.description,
                      "enum": f.enum or [], "nullable": f.nullable}
     gen = generic(t.artifact, t.section) if t.kind == "specialised" else None
@@ -2537,7 +2538,7 @@ def run_facts(run_dir):
         meta = first if first.get("meta") else {}
     except (OSError, ValueError):
         pass
-    return {"run": rid, "date": run_date(rid), "business": g.get("site_name") or g.get("product_name") or NOT_RECORDED,
+    return {"run": rid, "date": run_date(rid), "business": j2_types.title_of(g) or NOT_RECORDED,      # D841: the one title reader
             "business_type": g.get("business_type") or NOT_RECORDED,
             "mock": bool(meta["mock"]) if "mock" in meta else NOT_RECORDED,
             "provider": meta.get("provider") or NOT_RECORDED, "model": meta.get("model") or NOT_RECORDED}
@@ -2964,7 +2965,7 @@ def run_types(run_dir):
     types only the run's own artifacts.json records."""
     names = list(j2_types.names())
     for r in (_read(os.path.join(run_dir, "artifacts.json")) or {}).get("rows") or []:
-        if isinstance(r, dict) and r.get("kind") == "type" and r.get("type") and r["type"] not in names:
+        if isinstance(r, dict) and r.get("kind") in ("type", None) and r.get("type") and r["type"] not in names:      # D840: no list to find it in
             names.append(r["type"])
     return {n: t for n in names for t in [type_data(n, run_dir)] if t}
 
@@ -3522,7 +3523,7 @@ def _decision_template(rid, k, d):
 def _repeats(k):
     """True for a type whose template has one section template, filled once per workflow (no whole-artifact one)."""
     try:
-        return len(j2_types.sections(k)) == 1 and j2_types.document(k) is None
+        return len(j2_types.preset_sections(k)) == 1 and j2_types.preset_document(k) is None
     except (OSError, ValueError, KeyError):
         return False
 
@@ -3549,7 +3550,7 @@ def run_artifacts(run_dir):
         file = str(t.get("file") or "")
         if not (files if folder else file and "*" not in file and os.path.isfile(os.path.join(run_dir, file))):
             continue
-        known = k in artifacts()
+        known = k in artifacts() and k in j2_types.HOST      # D841: never a declared name, and no page of a run saved before D840
         secs, seen = [], {}
         for d in decs:
             if d.get("artifact") != k or d.get("kind") == "run-template":
@@ -3609,7 +3610,7 @@ def _all_artifacts(root=None):
     """Every run's whole artifacts, read again only when a run folder, the library index or the types file changed."""
     dirs = _run_dirs(root)
     stamp = lambda p: os.path.getmtime(p) if os.path.exists(p) else None
-    key = (runs_root(root), lib_dir(), stamp(os.path.join(lib_dir(), "index.json")), stamp(j2_types.TYPES_PATH),
+    key = (runs_root(root), lib_dir(), stamp(os.path.join(lib_dir(), "index.json")), tuple(j2_types.names()),
            tuple((d, stamp(d), stamp(os.path.join(d, "templates.json")), stamp(os.path.join(d, "summary.json"))) for d in dirs))
     if _ARTS.get("key") != key:
         _ARTS.update(key=key, rows=[a for d in dirs for a in run_artifacts(d)])

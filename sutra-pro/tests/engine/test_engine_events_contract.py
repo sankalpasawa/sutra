@@ -175,7 +175,7 @@ def shape_of(live) -> str:
 
 def test_the_function_atom_events_carry_what_the_library_checks(live):
     atoms = rec.function_atom_events(live["events"])
-    assert len(atoms) > 60, shape_of(live)
+    assert len(atoms) > 30, shape_of(live)      # D841 review F2: the recorded run is shorter: its charter comes from its vague brief only (the owner's answer fills facts), 3 items
     for e in atoms:
         body = GATE.check("atom", e["atom"]["body"])                     # strict model, cross rules, canonical JSON
         assert body.model.id == e["atom"]["id"] and body.model.state == e["atom"]["status"]
@@ -195,7 +195,7 @@ def test_builder_atoms_are_atom_1_views_without_the_function_fields(live):
 
 def test_usage_lines_of_a_live_run_all_name_an_atom(live):
     usage = [parse_event(e, strict=True) for e in live["events"] if e["t"] == "usage"]
-    assert len(usage) > 25, shape_of(live)
+    assert len(usage) > 15, shape_of(live)      # D841 review F2: the recorded run is shorter: its charter comes from its vague brief only (the owner's answer fills facts), 3 items
     assert all(u.atom for u in usage)
     assert {u.provider for u in usage} == {"stub"} and len({u.call_ref for u in usage}) == len(usage)
 

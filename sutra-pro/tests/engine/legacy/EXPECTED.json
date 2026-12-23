@@ -1,5 +1,4 @@
 {
- "change_checks": 192,
  "flow_fast_ok_lines": 60,
  "flow_fast_ok_lines_with_extraction": 104,
  "j2_commit": "ee659fb54aec75bf7f5139516791aee20a0474fa",
@@ -9,8 +8,8 @@
   "graph_map",
   "warm_ui"
  ],
- "legacy_flow_test_sha256": "19faeee895163dd57aef5796a93cfeff4782044365d1308d57aaba4ebf562be9",
- "realization_checks": 98,
+ "legacy_flow_test_sha256": "05fdb90285629fe804597b69c0caa57e639736ed179ddf2172ef42fd1a81b322",
+ "realization_checks": 95,
  "skip_lines_with_extraction": [
   "replay test skipped: runs/j2-20261015-114723 not found",
   "skipped the rest of left_bar: no saved runs",
