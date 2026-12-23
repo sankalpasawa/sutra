@@ -6104,6 +6104,13 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Decided (P287): on a form with a test runner (a program), `JUDGMENT_PLAN_RULE` joins Adaptation's rules: when the program picks, drops, groups or orders things for a person, the workflow's goal names the part that needs reading for meaning and gives it to a model call in the program; code keeps the mechanics (fetching, dates, counts, limits, duplicates, shape); a fixed rule decides a meaning only when no model can be reached, and the goal says so. `SCRIPT_JUDGMENT_RULE` tells the builder the same, with code checking only the answer's shape and falling back, saying so. Guidance only: no code reads a word of a plan for it. Pairs with D803, which catches what such a rule still drops.
 - Tests: tests/engine/test_judgment_rules_d804.py; tests/engine/test_real_data_not_build.py (the builder's rule); tests/engine/test_engine_patches.py (P35, P41, P46 rule order); tests/engine/test_engine_vendor.py (P287).
 - Diagram: band DEPARTMENT RUNTIME; label "Meaning to the model, mechanics to code (D804)".
+## D818 — No time limit on a builder's call by default; 0 means no limit (P297)
+- Date: 2026-12-23
+- Sources: the owner, 23 Dec: "if there is any time limit ... please change that ... Let's remove the time limit from workflows also." A run has had no working-time limit since D693, and real runs none since D810. A builder's AI call still had 600 s by default (J2_BUILDER_TIMEOUT, the app's builder_timeout), and the setting's "0 = no limit" fell to the router's 15-minute policy default; the beta's engine.json held 3600. A workflow's envelope time_limit_minutes is recorded only, never enforced.
+- Decided (P297): builder_timeout() returns the set number of seconds when positive, else BUILDER_NO_LIMIT_S (86400: the connectors need a number). The app setting defaults to 0 (no limit). The Stop button and the dollar budget guard a run. A test rerun and an install use the same value.
+- Tests: tests/engine/test_builder_no_limit_d818.py; tests/engine/test_engine_spec.py; tests/contracts/test_contract_settings.py; tests/ui/test_fake_backend.py; tests/ui/js/settings_engine.test.js; tests/engine/test_engine_vendor.py (P297).
+- Diagram: band DEPARTMENT RUNTIME; label "No time limit on a builder's call (D818)".
+
 ## D817 — Optimize for human understanding: the person has limited time, energy and attention (P296)
 - Date: 2026-12-23
 - Sources: the owner (Sankalp), 23 Dec, on the UI of pulse-slack-32's dashboard: "optimize for human understanding, but we have limited energy, time, and attention from the human". A list of UI asks named symptoms; the principle names the goal.

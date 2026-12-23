@@ -37,7 +37,7 @@
     "force_question": "",
     "memory_test_lessons": false,
     "workspace": "auto",
-    "builder_timeout": 600.0,
+    "builder_timeout": 0.0,
     "reviewer": true,
     "reviewer_wait": 120.0
   },
@@ -85,7 +85,7 @@
     "force_question": "",
     "memory_test_lessons": false,
     "workspace": "auto",
-    "builder_timeout": 600.0,
+    "builder_timeout": 0.0,
     "reviewer": true,
     "reviewer_wait": 120.0
   },

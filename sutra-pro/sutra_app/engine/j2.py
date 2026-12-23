@@ -953,10 +953,14 @@ REAL_RUN_TIME_RULE = ("\nTIME: a real run has no time limit by default (P291, D8
                       "read when a source is too large to finish, a smaller window) so the dry run shows the sizes before the real run.")      # P162 (D641); P201 (D689); P211 (D704): run e3d7's akash@ held 2,259 threads
 
 
+BUILDER_NO_LIMIT_S = 86400.0      # P297 (D818): "no limit" for one builder call: a day (the connectors need a number; the Stop button and the budget guard a run)
+
+
 def builder_timeout():
-    """J2_BUILDER_TIMEOUT: seconds one builder AI call may take (default 600; 0 = no limit). Read per call so tests
-    can switch it. Past it the call is stopped and retried once (J2Run.call)."""
-    return float(os.environ.get("J2_BUILDER_TIMEOUT") or 600)
+    """J2_BUILDER_TIMEOUT: seconds one builder AI call may take; 0 or unset = no limit (P297, D818: was 600 by default, and 0 fell to
+    the router's 15-minute default). Read per call so tests can switch it. Past it the call is stopped and retried once (J2Run.call)."""
+    limit = float(os.environ.get("J2_BUILDER_TIMEOUT") or 0)
+    return limit if limit > 0 else BUILDER_NO_LIMIT_S
 
 
 # Builder tools (on unless J2_AGENT_TOOLS=0; llm.tools_on): the limits a tools call runs with, each a setting with this

@@ -882,7 +882,7 @@ def timing_out_port(times):
 def test_p7_only_builder_calls_carry_the_builder_time_limit_to_the_port(j2, make_run, mock_mode):
     run, port = tagged_run(j2, make_run, mock_mode)
     limited = [r for r in port.requests if r.timeout_s is not None]
-    assert limited and all(r.tag.function.startswith("W-") and r.timeout_s == 600.0 for r in limited)
+    assert limited and all(r.tag.function.startswith("W-") and r.timeout_s == j2.BUILDER_NO_LIMIT_S for r in limited)      # D818: no limit by default
     assert all(r.timeout_s is None for r in port.requests if not r.tag.function.startswith("W-"))
 
 

@@ -150,4 +150,4 @@ def test_the_builder_time_limit_is_an_engine_setting_the_task_cannot_carry_and_t
     with pytest.raises(ValueError):
         TaskSettings.model_validate({"J2_BUILDER_TIMEOUT": "60"})
     assert EngineSettings.layered({}, {"builder_timeout": 45}, None, {}).to_env()["J2_BUILDER_TIMEOUT"] == "45.0"
-    assert EngineSettings().to_env()["J2_BUILDER_TIMEOUT"] == "600"
+    assert EngineSettings().to_env()["J2_BUILDER_TIMEOUT"] == "0"      # D818: no limit by default

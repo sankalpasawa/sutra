@@ -233,7 +233,7 @@ J2_DEFAULTS = {
     "force_question": "",             # :2844
     "memory_test_lessons": False,     # :2848 == "1"
     "workspace": "auto",              # D127: Sutra's own, not J2's: the workspace capability
-    "builder_timeout": 600,           # J2 sync 5: j2.py `float(os.environ.get("J2_BUILDER_TIMEOUT") or 600)`: seconds one builder AI call may take, 0 = no limit
+    "builder_timeout": 0,             # J2 sync 5; D818 (P297): seconds one builder AI call may take, 0 = no limit (the default)
     "parallel_builders": 3,           # D626 (P150), D629: three builders at a time by default (the engine alone, unset, is one); j2.py reads it through waves.cap()
     "workflow_templates": False,      # D628 (P152): off until the owner turns it on; j2.py and j2_realization.py read it through wf_template.on()
     "workflow_skills": True,          # D679 (P195): on by default, the owner's word of 15 Dec 2026 (the engine alone, unset, is off); wf_skills_run.py reads it through wf_skills.on()
@@ -368,7 +368,7 @@ def test_to_env_of_the_defaults_leaves_out_the_empty_values():
                    "J2_DELAY": "0.0", "J2_RATES": "1", "J2_SLIM": "1", "J2_MEMORY": "1", "J2_REALIZATION": "1", "J2_CHANGE": "0",
                    "J2_BOARD": "0", "J2_ARTIFACT_SCHEMA": "0", "J2_TEMPLATE_LIBRARY": "0", "J2_SEND_MODE": "dry-run",
                    "J2_SEND_CAP": "10", "J2_MILESTONE_EMAILS": "0", "J2_TAP_MIN": "44", "J2_FORCE_AUDIT_FAIL": "0",
-                   "J2_MEMORY_TEST_LESSONS": "0", "J2_WORKSPACE": "auto", "J2_BUILDER_TIMEOUT": "600", "J2_PARALLEL_BUILDERS": "3", "J2_WORKFLOW_TEMPLATES": "0", "J2_WORKFLOW_SKILLS": "1", "J2_DECIDE_FOR_ME": "0",
+                   "J2_MEMORY_TEST_LESSONS": "0", "J2_WORKSPACE": "auto", "J2_BUILDER_TIMEOUT": "0", "J2_PARALLEL_BUILDERS": "3", "J2_WORKFLOW_TEMPLATES": "0", "J2_WORKFLOW_SKILLS": "1", "J2_DECIDE_FOR_ME": "0",
                    "J2_RUN_TEMPLATES": "0", "J2_AUTO_REUSE": "0", "J2_REVIEWER": "1", "J2_REVIEWER_WAIT": "120.0",
                    "SUTRA_KEEP_SESSIONS": "0"}
 

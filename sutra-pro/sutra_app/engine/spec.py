@@ -258,7 +258,7 @@ class EngineSettings(BaseModel):
     force_question: str = Field("", max_length=1000)
     memory_test_lessons: bool = False
     workspace: Literal["auto", "off"] = "auto"      # the workspace capability (D127): agents read the owner's working folder; "off" gives them none
-    builder_timeout: float = Field(600, ge=0, allow_inf_nan=False)      # J2 sync 5: seconds a builder's AI call may run before it is stopped and tried once more; 0 = no limit (J2_BUILDER_TIMEOUT)
+    builder_timeout: float = Field(0, ge=0, allow_inf_nan=False)      # D818: 0, no limit by default;      # J2 sync 5: seconds a builder's AI call may run before it is stopped and tried once more; 0 = no limit (J2_BUILDER_TIMEOUT)
     parallel_builders: int = Field(3, ge=1, le=4)      # D626 (P150), D629: how many builders of one Coordination turn may build at the same time; 1 = one at a time, 3 by default (J2_PARALLEL_BUILDERS)
     workflow_templates: bool = False  # D628 (P152): Adaptation writes a template for every workflow and code checks the files against it (J2_WORKFLOW_TEMPLATES)
     workflow_skills: bool = True      # D679 (P195), on by default (the owner, 15 Dec 2026): Adaptation states what each workflow needs and names a skill for it; the skill's text goes into the builder's brief (J2_WORKFLOW_SKILLS)
