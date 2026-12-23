@@ -6104,6 +6104,13 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Decided (P287): on a form with a test runner (a program), `JUDGMENT_PLAN_RULE` joins Adaptation's rules: when the program picks, drops, groups or orders things for a person, the workflow's goal names the part that needs reading for meaning and gives it to a model call in the program; code keeps the mechanics (fetching, dates, counts, limits, duplicates, shape); a fixed rule decides a meaning only when no model can be reached, and the goal says so. `SCRIPT_JUDGMENT_RULE` tells the builder the same, with code checking only the answer's shape and falling back, saying so. Guidance only: no code reads a word of a plan for it. Pairs with D803, which catches what such a rule still drops.
 - Tests: tests/engine/test_judgment_rules_d804.py; tests/engine/test_real_data_not_build.py (the builder's rule); tests/engine/test_engine_patches.py (P35, P41, P46 rule order); tests/engine/test_engine_vendor.py (P287).
 - Diagram: band DEPARTMENT RUNTIME; label "Meaning to the model, mechanics to code (D804)".
+## D817 — Optimize for human understanding: the person has limited time, energy and attention (P296)
+- Date: 2026-12-23
+- Sources: the owner (Sankalp), 23 Dec, on the UI of pulse-slack-32's dashboard: "optimize for human understanding, but we have limited energy, time, and attention from the human". A list of UI asks named symptoms; the principle names the goal.
+- Decided (P296): HUMAN_ATTENTION_RULE is given to the planner of every form (ATOM_RULES) and to every builder. What the Requester asks for comes first, its look and feel included (plain, modern, playful or bold is theirs). Where they left something unsaid, the team optimizes for the understanding of the people the output is for: it judges who they are and what they need (a specialist and a newcomer understand differently), and remembers they have limited time, energy and attention. Sutra serves every kind of Requester, as Claude does: a default for what is unsaid, never one taste over what is asked (the owner, 23 Dec). A principle for the model to apply; code checks nothing of it.
+- Tests: tests/engine/test_human_attention_d817.py; tests/engine/test_engine_vendor.py (P296).
+- Diagram: band DEPARTMENT RUNTIME; label "Optimize for human understanding (D817)".
+
 ## D816 — Identity answers at most 2 of Adaptation's questions in one proposal round (P295, R-150)
 - Date: 2026-12-22
 - Sources: beta run j2-20261222-180046-5f3b (pulse-slack-32), 18:01-18:03 UTC: Adaptation sent 8 POLICY_QUESTIONs, each saying it proposed no work; Identity ruled each time and handed back; about $1 a turn until the budget stopped the run.

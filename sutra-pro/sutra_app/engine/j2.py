@@ -3864,6 +3864,11 @@ JUDGMENT_PLAN_RULE = ("\nCHOOSING FOR A PERSON: when the program picks, drops, g
                       "meaning (who is waiting, what matters to that person, whether it is done) and give that part to a model call in "
                       "the program; code keeps the mechanics (fetching, dates, counts, limits, duplicates, the output's shape). A fixed "
                       "rule decides a meaning only when no model can be reached from the program, and the goal then says so.")
+HUMAN_ATTENTION_RULE = ("\nFOR THE PEOPLE WHO READ OR USE IT: what the Requester asks for comes first, its look and feel included "      # P296 (D817): the owner's (Sankalp's) principle
+                        "(plain, modern, playful or bold is theirs to choose). Where they left something unsaid, optimize for the "
+                        "understanding of the people it is for: judge who they are and what they need from it (a specialist and a "
+                        "newcomer understand differently), and remember they have limited time, energy and attention, so what matters "
+                        "most to them comes first and nothing costs them more than they get back.")
 SCRIPT_JUDGMENT_RULE = (" When the program chooses for a person what to keep, drop or put first, a fixed rule in code decides only what "      # P287 (D804)
                         "needs no reading of meaning (dates, counts, limits, duplicates); what needs understanding goes to the model call "
                         "the plan gives, which returns its choice with a reason; code checks only its shape and falls back, saying so, "
@@ -5187,6 +5192,7 @@ class J2Run:
                 self.ATOM_RULES += REAL_RUN_SEND_RULE      # P69 (D488)
         self.ATOM_RULES += REAL_DATA_PLAN_RULE + (REAL_DATA_RUN_LINE if self.out.get("test_runner") else "")      # P126 (D603): every form
         self.ATOM_RULES += JUDGMENT_PLAN_RULE if self.out.get("test_runner") else ""      # P287 (D804): a program's form
+        self.ATOM_RULES += HUMAN_ATTENTION_RULE      # P296 (D817): every form
         if llm.tools_on() and self.out.get("tools") and self.out.get("test_runner"):      # P153 (D630): where a real run can be planned
             self.ATOM_RULES += AFTER_REAL_RUN_RULE
         if llm.tools_on() and self.out.get("tools") and self.out.get("test_runner"):      # P156 (D633): where a real run can be planned
@@ -15667,6 +15673,7 @@ class J2Run:
                  + (SCRIPT_DRY_RUN_RULE if runner else "")      # P80 (D502)
                  + (SCRIPT_SAMPLE_DATA_RULE if runner else "")      # P126 (D603)
                  + (SCRIPT_JUDGMENT_RULE if runner else "")      # P287 (D804)
+                 + HUMAN_ATTENTION_RULE.lstrip("\n").join("  ")      # P296 (D817)
                  + (f" COPIES of the input files the brief names are in {os.path.relpath(tools['extra'][0], cwd)}/ (a file that holds a key or "
                     "token is left out): read them to see the real data's shape. Your program still reads the real paths, and your tests "
                     "use made-up data shaped like them." if tools.get("extra") else "")      # P170 (D650)

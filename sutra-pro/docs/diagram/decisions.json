@@ -3815,5 +3815,10 @@
   "id": "D816",
   "label": "At most 2 policy answers a round (D816)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D817",
+  "label": "Optimize for human understanding (D817)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]
