@@ -6104,6 +6104,27 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Decided (P287): on a form with a test runner (a program), `JUDGMENT_PLAN_RULE` joins Adaptation's rules: when the program picks, drops, groups or orders things for a person, the workflow's goal names the part that needs reading for meaning and gives it to a model call in the program; code keeps the mechanics (fetching, dates, counts, limits, duplicates, shape); a fixed rule decides a meaning only when no model can be reached, and the goal says so. `SCRIPT_JUDGMENT_RULE` tells the builder the same, with code checking only the answer's shape and falling back, saying so. Guidance only: no code reads a word of a plan for it. Pairs with D803, which catches what such a rule still drops.
 - Tests: tests/engine/test_judgment_rules_d804.py; tests/engine/test_real_data_not_build.py (the builder's rule); tests/engine/test_engine_patches.py (P35, P41, P46 rule order); tests/engine/test_engine_vendor.py (P287).
 - Diagram: band DEPARTMENT RUNTIME; label "Meaning to the model, mechanics to code (D804)".
+## D816 — Identity answers at most 2 of Adaptation's questions in one proposal round (P295, R-150)
+- Date: 2026-12-22
+- Sources: beta run j2-20261222-180046-5f3b (pulse-slack-32), 18:01-18:03 UTC: Adaptation sent 8 POLICY_QUESTIONs, each saying it proposed no work; Identity ruled each time and handed back; about $1 a turn until the budget stopped the run.
+- Decided (P295): Identity's answer to a question in a proposal round counts in the round's handoff ("answered"), carried when Adaptation hands a question over. When Identity has answered POLICY_ANSWERS_MAX (2), Adaptation's next POLICY_QUESTION is taken as its proposal (an invalid_move event says so) and goes to Priority. A new round starts its own count. Code counts turns only; what the questions say is never read.
+- Tests: tests/engine/test_policy_question_cap_d816.py; tests/engine/test_engine_vendor.py (P295).
+- Diagram: band DEPARTMENT RUNTIME; label "At most 2 policy answers a round (D816)".
+
+## D815 — A provider's money stop that used up the run's budget is the run's budget stop, not a crash (R-149)
+- Date: 2026-12-22
+- Sources: beta run j2-20261222-173251-6869 (pulse-slack-32), 23:26 IST: Audit's re-check call had its own cap below what was left; the CLI stopped it past that cap at $3.21, taking the run to $31.03 of $30. `llm.ask` turned an envelope stop into BudgetReached only when the call's cap was all the run had left, so the EnvelopeExceededError reached the top: the run crashed and its export never ran, losing v29.
+- Decided: in `llm.ask`, an envelope_exceeded stop is also BudgetReached when the run's spend has reached its limit after the call is counted. J2 then stops in words and asks to raise the budget or stop, as for any budget stop; a stopped run delivers what it built (D718). A call stopped at its own cap with money left is still a failed call.
+- Tests: tests/engine/test_run_budget.py.
+- Diagram: band DEPARTMENT RUNTIME; label "A money stop past the run's budget asks, never crashes (D815)".
+
+## D814 — A follow-up takes a project-folder file as the owner's edit only when it differs from what Sutra wrote (R-148)
+- Date: 2026-12-22
+- Sources: beta run j2-20261222-180046-5f3b (pulse-slack-32), 23:30 IST: it continued a run that built v29 and crashed before its export. `import_from_folder` copied every manifest file whose bytes differed from the run's copy, so the folder's untouched older dashboard replaced v29 ("Starting from your edits": 6 files) and the follow-up saved the old one.
+- Decided: a folder file whose sha256 is the manifest's (what Sutra last wrote) is not the owner's edit and is left alone; the run's copy, possibly newer, stands. A file the owner changed by hand still wins, as before (R2.2).
+- Tests: tests/engine/test_export_to_folder.py.
+- Diagram: band DEPARTMENT RUNTIME; label "Only real hand edits replace a follow-up's files (D814)".
+
 ## D813 — Audit can say a run on the real data will fail; code sends the fix back before the dry run (P294, R-147)
 - Date: 2026-12-22
 - Sources: beta run j2-20261222-085608-9d77 (pulse-slack-32). At 16:50 Audit wrote that v22 would not fix the real case (A-27); code read no such field, started the 36-minute dry run on the real data, it failed the same way, and the run reached the same-failure question. The owner chose this fix, 22 Dec.

@@ -3876,6 +3876,7 @@ REAL_DATA_BUILD_NO_RUNNER = ("needs_real_data is true, and this output's form na
                              "Requester's accounts or services: leave it out; what only the real data can show stays open for the "
                              "Requester")
 REAL_DATA_RETRY = " A workflow that depends on a refused one is refused with it: change or take out those dependencies too."
+POLICY_ANSWERS_MAX = 2      # P295 (D816): pulse-slack-32 asked Identity 8 times in one round, each "I propose no work"; the next is a proposal
 REAL_DATA_OPEN = "the Requester's real data: only the real run reads it, and no step after the real run can use what it read yet"
 REAL_RUN_SEND_RULE = ('\nREAL RUN THAT SENDS: the real_run also carries "sends": true when the script can post anything outward '
                       '(a Slack message, an email through Gmail or SMTP, a webhook), else "sends": false. Code first runs it with '
@@ -9275,6 +9276,7 @@ class J2Run:
         h2 = dict(resume["handoff"])
         if h2.get("kind") == "propose":
             h2["why"] = f"{h2.get('why') or ''} Identity answered {NAMES[frm]}: {r.get('answer') or r.get('say')}"
+            h2["answered"] = as_int(h2.get("answered"), 0) + 1      # P295 (D816): Identity's rulings in this proposal round
         self._handoff(resume["to"], **h2)
 
     def _identity_approval(self, h):
@@ -10769,6 +10771,10 @@ class J2Run:
         r = self._plan_checked(r, fmt, task, mock)
         act = str(r.get("act", "")).upper()
         note = None
+        if act == "POLICY_QUESTION" and as_int(h.get("answered"), 0) >= POLICY_ANSWERS_MAX:      # P295 (D816, R-150)
+            act, note = "PROPOSE", (f"Identity already answered {POLICY_ANSWERS_MAX} questions this round, so this reply is taken "
+                                    "as Adaptation's proposal.")
+            self._event("adaptation", "invalid_move", note)
         if act == "DISPUTE":
             d = r.get("dispute") if isinstance(r.get("dispute"), dict) else {}
             other = key(d.get("with") or r.get("next"))
@@ -10817,7 +10823,8 @@ class J2Run:
         if act == "POLICY_QUESTION":
             self._say("adaptation", r.get("say", ""), "identity", note, act="POLICY_QUESTION")
             return self._handoff("identity", kind="question", frm="adaptation", question=r.get("question") or r.get("say"),
-                                 resume={"to": "adaptation", "handoff": {"kind": "propose", "why": h.get("why")}})
+                                 resume={"to": "adaptation", "handoff": {"kind": "propose", "why": h.get("why"),
+                                                                         "answered": as_int(h.get("answered"), 0)}})      # P295 (D816)
         nxt, note2 = self._pick("adaptation", r.get("next") if act != "DISPUTE" else "priority", ("priority",),
                                 "priority")
         used = str(r.get("lesson_used") or "")
@@ -17742,9 +17749,9 @@ class J2Run:
         decided = self._real_run_nums()
         flipped = set()      # P126 (D603)
         self.__dict__["real_data_said"] = said      # P290 (D808): what only real data shows, code's own check never decides (_item_check_gate)
-        self.__dict__["fails_on_real_data"] = {"build": self._build(), "items": {      # P294 (D813): Audit's word, for this build only
-            as_int(f.get("item")): str(f["fails_on_real_data"]).strip()[:300] for f in findings if isinstance(f, dict)
-            and isinstance(f.get("fails_on_real_data"), str) and f["fails_on_real_data"].strip()}}
+        fails = {as_int(f.get("item")): str(f["fails_on_real_data"]).strip()[:300] for f in findings if isinstance(f, dict)
+                 and isinstance(f.get("fails_on_real_data"), str) and f["fails_on_real_data"].strip()}
+        self.__dict__["fails_on_real_data"] = {"build": self._build(), "items": fails} if fails else {}      # P294 (D813): Audit's word, for this build only
         for row in results:
             if row.get("pass") and row.get("item") in said and row["item"] not in decided:
                 row.update(verdict="NEEDS_REVISION", **{"pass": False},

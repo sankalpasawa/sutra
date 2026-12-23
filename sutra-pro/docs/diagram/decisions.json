@@ -3800,5 +3800,20 @@
   "id": "D813",
   "label": "Audit's known fail stops a dry run (D813)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D814",
+  "label": "Only real hand edits replace a follow-up's files (D814)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D815",
+  "label": "A money stop past the run's budget asks, never crashes (D815)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D816",
+  "label": "At most 2 policy answers a round (D816)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]
