@@ -83,6 +83,7 @@ describe('the page says what the template is', () => {
       shape_fit: [
         { field: 'rows', by: 'need field', words: [] },
         { field: 'thread_count', by: 'fact word', words: ['thread'] },
+        { field: 'mailbox_rows', by: 'cited fact', words: [], fact: 'Show one line per test mail' },
       ],
     }
     await mountLibrary(open(), { [AT(3)]: wireTemplateDetail({ use_when: 'a digest of one test mailbox', role: 'developer', uses: [use] }) })
@@ -91,7 +92,7 @@ describe('the page says what the template is', () => {
     const why = table('How it’s used').querySelectorAll('tbody tr td')[3] as HTMLElement
     expect(why).toHaveTextContent('Chosen by Adaptation')
     expect(why).toHaveTextContent('Refused: Other@1 was made for Test Other, not Test Pulse')
-    expect(why).toHaveTextContent('Fits: rows (asked for), thread_count (the facts say thread)')
+    expect(why).toHaveTextContent('Fits: rows (asked for), thread_count (the facts say thread), mailbox_rows (Adaptation cited: “Show one line per test mail”)')
   })
 
   it('D807: a use code made new says so, and a use from before the choice shows none of it', async () => {

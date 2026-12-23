@@ -85,7 +85,9 @@ def cards(artifact: str, section: str, site: Optional[str], cfg: Optional[dict] 
 CHOOSE_FMT = ('{"say": str (one line for the team: which workflows reuse or extend a template, or that each gets a new one), '
               '"workflows": [{"id": str (a workflow id from WORKFLOWS), "action": "reuse"|"extend"|"create", "template": str|null (the '
               'name@version of one card listed for this workflow; null for create), "add": str|null (extend only: what the template '
-              'lacks for this workflow), "reason": str (in your own words: why this template fits, or why none does)}]}')
+              'lacks for this workflow), "fits": {str: str}|null (reuse or extend: for each (required) field of the card whose name is not a '
+              'word of the workflow\'s facts, that field and the exact words of the one fact of this workflow that holds it), "reason": '
+              'str (in your own words: why this template fits, or why none does)}]}')
 
 
 def choose_task(workflows: Sequence[dict], groups: Dict[str, List[dict]]) -> str:
@@ -95,7 +97,10 @@ def choose_task(workflows: Sequence[dict], groups: Dict[str, List[dict]]) -> str
             "already fits this workflow's part; extend it when it fits but lacks something this workflow needs (say what in add); "
             "create a new one only when no card fits. Decide from each card's role, use_when and fields: the same kind of part "
             "(a menu, a contact section, a page scaffold) fits even when the wording of the work differs. A template for a whole "
-            "page never fits one section of it. Prefer a card that was used and passed. Give every workflow a reason."
+            "page never fits one section of it. Prefer a card that was used and passed. Give every workflow a reason. When a card "
+            "requires a field the workflow's facts name in other words (the card's categories, the facts' groups), say in fits which "
+            "fact holds it, quoting that fact as it is written: code checks the quote, and refuses the pick when no fact of this "
+            "workflow holds a required field."
             f"\nWORKFLOWS: {json.dumps(list(workflows), ensure_ascii=False)}"
             f"\nCARDS (by key; only this business's templates): {json.dumps(groups, ensure_ascii=False)}")
 
@@ -114,8 +119,10 @@ def read_choice(reply: object, shown: Dict[str, Iterable[str]], cfg: Optional[di
             continue
         act = str(row.get("action") or "").strip().lower()
         ref = _words(row.get("template"), 300) or None
+        raw = row.get("fits") if isinstance(row.get("fits"), dict) else {}
+        fits = {_words(k, 80): _words(v, cap) for k, v in list(raw.items())[:10] if _words(k, 80) and _words(v, cap)}
         pick = {"action": act, "template": ref, "add": _words(row.get("add"), cap) or None,
-                "reason": _words(row.get("reason"), cap), "rejected": []}
+                "reason": _words(row.get("reason"), cap), "fits": fits, "rejected": []}
         if act in ("reuse", "extend") and ref not in set(shown[wid]):
             pick["rejected"].append({"action": act, "template": ref, "why": f"{ref or 'no template'} was not one of the cards shown for {wid}"})
             pick.update(action="create", template=None, add=None)

@@ -23,7 +23,9 @@ export function chosenWords(by: 'adaptation' | 'code'): string {
 
 /** D807: how each field a picked template requires fit: "Fits: items (asked for), whatsapp_url (the facts say whatsapp)". */
 export function fitWords(fits: ShapeFit[]): string {
-  return `Fits: ${fits.map((f) => (f.by === 'need field' ? `${f.field} (asked for)` : `${f.field} (the facts say ${f.words.join(', ')})`)).join(', ')}`
+  const one = (f: ShapeFit): string =>
+    f.by === 'need field' ? `${f.field} (asked for)` : f.by === 'cited fact' ? `${f.field} (Adaptation cited: “${f.fact}”)` : `${f.field} (the facts say ${f.words.join(', ')})`
+  return `Fits: ${fits.map(one).join(', ')}`
 }
 
 /** "The need had 2 facts; a sure match needs 3, so the template was chosen, not matched." (D784), or null. */

@@ -51,7 +51,8 @@ def test_the_reply_keeps_the_batchs_workflows_and_refuses_a_template_that_was_no
         {"id": "W-12", "action": "create", "template": None, "reason": "a second row for W-12"}]}
     got = T.read_choice(reply, {"W-12": ["Test Leaf menu@1"], "W-13": ["Test Leaf menu@1"], "W-14": []})
     assert set(got) == {"W-12", "W-13"}, "W-14 left out of the reply gets no pick; W-99 is not in the batch"
-    assert got["W-12"] == {"action": "reuse", "template": "Test Leaf menu@1", "add": None, "reason": "the same menu", "rejected": []}
+    assert got["W-12"] == {"action": "reuse", "template": "Test Leaf menu@1", "add": None, "reason": "the same menu", "fits": {},
+                           "rejected": []}
     assert got["W-13"]["action"] == "create" and got["W-13"]["template"] is None and got["W-13"]["reason"] == "close enough"
     assert got["W-13"]["rejected"] == [{"action": "extend", "template": "Test Thread grid@1",
                                         "why": "Test Thread grid@1 was not one of the cards shown for W-13"}]
@@ -64,3 +65,19 @@ def test_a_refused_pick_reaches_the_router_as_a_recorded_create():
     t, rec = L.route(_sec_need(["The drinks part shows 3 test teas"]), _sec_ctx(), ask=_maker("Test Leaf drinks", ["teas"]),
                      choice=choice)
     assert rec["action"] == "created" and rec["pick_rejected"][0]["why"] == "Other@1 was not one of the cards shown for W-12"
+
+
+def test_the_reply_keeps_the_facts_adaptation_cites_for_a_cards_fields_trimmed():
+    reply = {"workflows": [{"id": "W-12", "action": "reuse", "template": "Test Leaf menu@1", "reason": "the same menu",
+                            "fits": {"categories": "  Show the test menu   in four groups ", "": "no field", "x" * 200: "y",
+                                     "items": None}}]}
+    got = T.read_choice(reply, {"W-12": ["Test Leaf menu@1"]})["W-12"]
+    assert got["fits"] == {"categories": "Show the test menu in four groups", "x" * 80: "y"}
+    bad = T.read_choice({"workflows": [{"id": "W-12", "action": "reuse", "template": "Test Leaf menu@1", "reason": "r",
+                                        "fits": ["not", "a", "map"]}]}, {"W-12": ["Test Leaf menu@1"]})["W-12"]
+    assert bad["fits"] == {}
+
+
+def test_the_task_asks_for_the_fact_that_holds_a_field_named_in_other_words():
+    task = T.choose_task([{"id": "W-12"}], {"k": []})
+    assert "fits" in T.CHOOSE_FMT and "quoting that fact as it is written" in task

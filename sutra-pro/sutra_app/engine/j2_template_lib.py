@@ -1653,11 +1653,27 @@ def own_parts(t, gen):
 SHAPE_PLAIN_WORDS = {"url", "id", "name", "list"}      # a word of a field's name that says nothing about what the section is
 
 
-def shape_fit(t, gen, need):
+def cited_fact(text, facts):
+    """The fact of this section that a quote is taken from (whole, or a run of at least 3 of its words), else None: code checks
+    that the fact Adaptation names for a field is really this section's (P290, Beta 23 Dec 2026: "categories" held by "four groups")."""
+    q = " ".join(_tokens_seq(text))
+    if len(q.split()) < 3 and q not in {" ".join(_tokens_seq(f)) for f in facts}:
+        return None
+    return next((f for f in facts if q and f" {q} " in f" {' '.join(_tokens_seq(f))} "), None)
+
+
+def _tokens_seq(text):
+    return re.findall(r"[a-z0-9]+", str(text or "").lower())
+
+
+def shape_fit(t, gen, need, cited=None):
     """(fits, misfits) for each field a template requires beyond the generic's. A field fits when it is a field of the need
-    ({"field", "by": "need field"}) or a word of its name is a word of the need's facts ({"field", "by": "fact word", "words"}); else it
-    is a misfit: this need gives no ground for it. A whole-page template offered for one section requires the other sections' fields,
-    so it does not fit. The plain words of a name (SHAPE_PLAIN_WORDS) never make a field fit."""
+    ({"field", "by": "need field"}), a word of its name is a word of the need's facts ({"field", "by": "fact word", "words"}), or
+    Adaptation named the fact of this need that holds it and code found that fact (cited: {field: quote}; {"field", "by": "cited
+    fact", "fact"}); else it is a misfit: this need gives no ground for it. A whole-page template offered for one section requires
+    the other sections' fields, which no fact of the section holds, so it does not fit. The plain words of a name (SHAPE_PLAIN_WORDS)
+    never make a field fit."""
+    cited = cited if isinstance(cited, dict) else {}
     gf = {f.name for f in (gen.fields if gen else [])}
     said = _tokens(" ".join(list(need.get("facts") or []) + [str(need.get("_about") or "")]))
     asked = set(need.get("fields") or [])
@@ -1668,6 +1684,8 @@ def shape_fit(t, gen, need):
             fits.append({"field": f.name, "by": "need field"})
         elif words:
             fits.append({"field": f.name, "by": "fact word", "words": words})
+        elif cited_fact(cited.get(f.name), list(need.get("facts") or [])):
+            fits.append({"field": f.name, "by": "cited fact", "fact": cited_fact(cited.get(f.name), list(need.get("facts") or []))[:300]})
         else:
             misfits.append(f.name)
     return fits, misfits
@@ -1699,8 +1717,11 @@ def _chosen(choice, cands, need, base):
             rejected.append({"action": act or None, "template": ref or None, "why": why})
         if rejected:
             base["pick_rejected"] = rejected
-        return {"action": "create", "template": None, "reason": reason or "no template of the library fits", "add": None, "score": 0.0,
-                "by": by}
+        out = {"action": "create", "template": None, "reason": reason or "no template of the library fits", "add": None, "score": 0.0,
+               "by": by}
+        if why:      # the note says what was picked and why code refused it, not the picked template's reason as a create's
+            out["refused"] = {"action": act or None, "template": ref or None, "why": why}
+        return out
 
     if act not in ("reuse", "extend", "create"):
         return create(f"the action {act or 'none'!s} is not reuse, extend or create")
@@ -1718,7 +1739,7 @@ def _chosen(choice, cands, need, base):
     site = str(need.get("site") or "")
     if theirs and site and site != NOT_RECORDED and not same_site(theirs, site):
         return create(f"{ref} was made for {theirs}, not {site}")
-    fits, misfit = shape_fit(t, generic(need["artifact"], need["section"]), need)
+    fits, misfit = shape_fit(t, generic(need["artifact"], need["section"]), need, choice.get("fits"))
     if misfit:
         return create(f"{ref} requires {and_words(misfit)}, which this section does not hold")
     if fits:
@@ -2029,7 +2050,11 @@ def route(need, ctx, ask=None, first=None, closest=None, choice=None):
                 note = why or str(reply.get("reason") or "")
                 if action == "create":
                     note = why_new + note
-                if pick is not None:      # P290 (D807): Adaptation's words first, then what the generator did
+                if pick is not None and pick.get("refused"):      # a refused pick: what was picked, and why code refused it
+                    r = pick["refused"]
+                    note = f"{pick['by'].capitalize()} chose to {r['action'] or 'do nothing'}" + (f" {r['template']}" if r["template"] else "") \
+                        + f", and code refused it: {r['why']}; so a new one was made; " + note
+                elif pick is not None:      # P290 (D807): Adaptation's words first, then what the generator did
                     note = f"{pick['by'].capitalize()} chose to {pick['action']}" + (f" {pick['template']}" if pick["template"] else "") \
                         + f": {pick['reason']}; " + note
                 if str(reply.get("use_when") or "").strip():

@@ -138,10 +138,14 @@ def test_a_use_adaptation_chose_says_so_with_the_picks_code_refused_and_the_word
              templates=[{"workflow": "W-6", "template": NAME, "version": 1, "action": "reused", "t": "2026-12-01T10:05:00", "rule": "p",
                          "reason": "Adaptation chose it", "chosen_by": "adaptation",
                          "pick_rejected": [{"action": "reuse", "template": "Other@1", "why": "Other@1 was made for Test Other, not Test Pulse"}],
-                         "shape_fit": [{"field": "rows", "by": "fact word", "words": ["rows"]}]}])
+                         "shape_fit": [{"field": "rows", "by": "fact word", "words": ["rows"]},
+                                       {"field": "lines", "by": "cited fact", "fact": "Show one line per test mail"},
+                                       {"field": "x", "by": "a guess", "fact": "dropped"}]}])
     got = body(client.get(f"/api/vault/template?entry={NAME}@1"))
     assert (got["use_when"], got["role"]) == ("a digest of one test mailbox", "developer")
     use = got["uses"][0]
     assert use["chosen_by"] == "adaptation"
     assert use["pick_rejected"] == [{"template": "Other@1", "why": "Other@1 was made for Test Other, not Test Pulse"}]
-    assert use["shape_fit"] == [{"field": "rows", "by": "fact word", "words": ["rows"]}]
+    assert use["shape_fit"] == [{"field": "rows", "by": "fact word", "words": ["rows"]},
+                                {"field": "lines", "by": "cited fact", "words": [], "fact": "Show one line per test mail"},
+                                {"field": "x", "by": "fact word", "words": []}], "a cited fact keeps its words; an unknown way is a fact word"

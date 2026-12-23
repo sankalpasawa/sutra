@@ -12,7 +12,7 @@
  *        the workflows that wrote it and its version.
  *
  *  Nothing here is invented: a row the server did not send is not drawn, and a missing field is its empty value. Reads only. */
-import type { ShapeFit } from './templateDetail'
+import { toShapeFit, type ShapeFit } from './templateDetail'
 import { api, ApiError } from './client'
 
 const enc = encodeURIComponent
@@ -167,9 +167,7 @@ export function mapLibraryUses(raw: unknown): LibraryUse[] {
         tooFewFacts: few(d.too_few_facts),
         chosenBy: d.chosen_by === 'adaptation' || d.chosen_by === 'code' ? d.chosen_by : null,
         pickRejected: list(d.pick_rejected).flatMap((x) => (isObj(x) && str(x.why) ? [str(x.why)] : [])),
-        shapeFit: list(d.shape_fit).flatMap((x): ShapeFit[] =>
-          isObj(x) && str(x.field) ? [{ field: str(x.field), by: x.by === 'need field' ? 'need field' : 'fact word', words: list(x.words).map(str).filter(Boolean) }] : [],
-        ),
+        shapeFit: list(d.shape_fit).flatMap((x) => toShapeFit(x) ?? []),
       },
     ]
   })

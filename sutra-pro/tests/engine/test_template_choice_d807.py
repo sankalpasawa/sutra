@@ -305,3 +305,55 @@ def test_a_refused_pick_never_falls_back_to_a_coverage_reuse_of_a_whole_page_tem
                      choice={"action": "reuse", "template": "Test Leaf one-page site@1", "reason": "it has hours and WhatsApp"})
     assert (rec["action"], t.name) == ("created", "Test Leaf visit"), rec["reason"]
     assert rec["pick_rejected"][0]["why"].startswith("Test Leaf one-page site@1 requires city and items")
+
+
+# ---- P290 step 5: Adaptation cites the fact that holds a required field (Beta Run 2, 23 Dec 2026: "categories" vs "four groups")
+
+MENU_GROUPS = ["Show the test menu in four groups, each with three dishes and their rupee prices",
+               "The groups are Test Coffee, Test Tea, Test Snacks and Test Desserts",
+               "Every dish has a name and a price"]
+
+
+def test_a_required_field_the_facts_name_in_other_words_fits_by_the_fact_adaptation_cites():
+    _made("Test Leaf menu", ["categories"])
+    t, rec = L.route(_sec_need(MENU_GROUPS), _sec_ctx(), ask=_maker("never", []),
+                     choice={"action": "reuse", "template": "Test Leaf menu@1", "reason": "the same cafe menu",
+                             "fits": {"categories": "Show the test menu in four groups"}})
+    assert (rec["action"], rec["rule"], t.name) == ("reused", "p", "Test Leaf menu") and "pick_rejected" not in rec
+    assert rec["shape_fit"] == [{"field": "categories", "by": "cited fact", "fact": MENU_GROUPS[0]}], "the whole fact is recorded"
+
+
+def test_without_a_cited_fact_the_same_pick_is_refused_and_the_note_says_what_was_picked_and_why():
+    _made("Test Leaf menu", ["categories"])
+    _, rec = L.route(_sec_need(MENU_GROUPS), _sec_ctx(), ask=_maker("Test Leaf menu groups", ["groups"]),
+                     choice={"action": "reuse", "template": "Test Leaf menu@1", "reason": "the same cafe menu"})
+    assert rec["action"] in ("created", "extended") and rec["pick_rejected"][0]["why"].endswith("requires categories, which this section does not hold")
+    assert "Adaptation chose to reuse Test Leaf menu@1, and code refused it: Test Leaf menu@1 requires categories" in rec["reason"]
+    assert "Adaptation chose to create" not in rec["reason"], "the refused pick's reason is not shown as a create's"
+
+
+@pytest.mark.parametrize("quote", ["The menu has four categories of dishes",      # not a fact of this section
+                                   "four groups",                                 # too short to be a fact's words
+                                   ""])
+def test_a_cited_fact_that_is_not_this_sections_is_refused(quote):
+    _made("Test Leaf menu", ["categories"])
+    _, rec = L.route(_sec_need(MENU_GROUPS), _sec_ctx(), ask=_maker("Test Leaf menu groups", ["groups"]),
+                     choice={"action": "reuse", "template": "Test Leaf menu@1", "reason": "the same cafe menu",
+                             "fits": {"categories": quote}})
+    assert rec["pick_rejected"][0]["why"].endswith("requires categories, which this section does not hold")
+
+
+def test_a_whole_page_template_is_still_refused_when_one_of_its_fields_is_cited():
+    _made("Test Leaf one-page site", ["categories", "opening_hours", "whatsapp_url"], wid="W-1")
+    _, rec = L.route(_sec_need(MENU_GROUPS), _sec_ctx(), ask=_maker("Test Leaf menu groups", ["groups"]),
+                     choice={"action": "reuse", "template": "Test Leaf one-page site@1", "reason": "it has a menu",
+                             "fits": {"categories": "Show the test menu in four groups"}})
+    assert rec["pick_rejected"][0]["why"].endswith("requires opening_hours and whatsapp_url, which this section does not hold")
+
+
+def test_cited_fact_matches_whole_words_in_order_and_ignores_case_and_punctuation():
+    facts = ["Show the test menu in four groups, each with three dishes"]
+    assert L.cited_fact("show the TEST menu in four groups", facts) == facts[0]
+    assert L.cited_fact("menu in four groups", facts) == facts[0]
+    assert L.cited_fact("groups four in menu", facts) is None, "the words in order"
+    assert L.cited_fact("test menu in four group", facts) is None, "whole words only"

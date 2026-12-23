@@ -51,8 +51,21 @@ export interface TemplateVersionRow {
 /** D807: one required field of a picked template, and how it fit the workflow. */
 export interface ShapeFit {
   field: string
-  by: 'need field' | 'fact word'
+  /** need field: the section asked for it; fact word: a word of its name is in the facts; cited fact: Adaptation named the fact that holds it, and code found it (D807) */
+  by: 'need field' | 'fact word' | 'cited fact'
   words: string[]
+  fact: string
+}
+
+const FIT_BY = ['need field', 'fact word', 'cited fact'] as const
+
+/** One recorded fit, as the server sent it; null when it names no field. */
+export function toShapeFit(raw: unknown): ShapeFit | null {
+  const x = raw !== null && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {}
+  const s = (v: unknown): string => (typeof v === 'string' ? v : '')
+  if (!s(x.field)) return null
+  const by = FIT_BY.find((b) => b === x.by) ?? 'fact word'
+  return { field: s(x.field), by, words: (Array.isArray(x.words) ? x.words : []).map(s).filter(Boolean), fact: s(x.fact) }
 }
 
 export interface TemplateUse {
@@ -205,10 +218,7 @@ export function mapTemplateDetail(raw: unknown): TemplateDetail {
             const x = obj(x0)
             return str(x.why) ? [{ template: opt(x.template), why: str(x.why) }] : []
           }),
-          shapeFit: list(u.shape_fit).flatMap((x0) => {
-            const x = obj(x0)
-            return str(x.field) ? [{ field: str(x.field), by: x.by === 'need field' ? ('need field' as const) : ('fact word' as const), words: strings(x.words) }] : []
-          }),
+          shapeFit: list(u.shape_fit).flatMap((x) => toShapeFit(x) ?? []),
         },
       ]
     }),

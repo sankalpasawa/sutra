@@ -144,11 +144,16 @@ describe('the library entries a run used: GET /api/run-templates', () => {
       decisions: [
         { workflow: 'W-12', template: 'Test Leaf menu', version: 1, action: 'reused', rule: 'p', chosen_by: 'adaptation',
           pick_rejected: [{ action: 'reuse', template: 'Other@1', why: 'Other@1 was made for Test Other, not Test Leaf' }, { why: '' }],
-          shape_fit: [{ field: 'items', by: 'fact word', words: ['items'] }, { by: 'need field' }] },
+          shape_fit: [{ field: 'items', by: 'fact word', words: ['items'] }, { by: 'need field' },
+            { field: 'categories', by: 'cited fact', fact: 'Show the test menu in four groups' }, { field: 'x', by: 'a guess' }] },
         { workflow: 'W-13', template: 'Test Leaf visit', version: 1, action: 'created', chosen_by: 'somebody' },
       ],
     })
-    expect([u.chosenBy, u.pickRejected, u.shapeFit]).toEqual(['adaptation', ['Other@1 was made for Test Other, not Test Leaf'], [{ field: 'items', by: 'fact word', words: ['items'] }]])
+    expect([u.chosenBy, u.pickRejected, u.shapeFit]).toEqual(['adaptation', ['Other@1 was made for Test Other, not Test Leaf'], [
+      { field: 'items', by: 'fact word', words: ['items'], fact: '' },
+      { field: 'categories', by: 'cited fact', words: [], fact: 'Show the test menu in four groups' },
+      { field: 'x', by: 'fact word', words: [], fact: '' },
+    ]])
     expect([v.chosenBy, v.pickRejected, v.shapeFit]).toEqual([null, [], []])
   })
 
