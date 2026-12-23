@@ -40,7 +40,7 @@ def codes(got):
 def test_get_without_dept_shows_the_global_scope(api):
     api.glob.write_text(json.dumps({"budget": 80}))
     body = api.client.get(URL).json()
-    assert set(body) == {"schema", "defaults", "global", "effective", "editable", "locked", "effective_flags", "output_types"}      # D795: effective_flags came back with the template library
+    assert set(body) == {"schema", "defaults", "global", "effective", "editable", "locked", "effective_flags", "output_types"}      # D810: effective_flags came back with the template library
     assert body["effective_flags"] == {"template_library": False, "artifact_schema": False}
     assert body["schema"] == SETTINGS_SCHEMA == "engine-settings/1"
     assert body["defaults"] == EngineSettings().model_dump() and body["global"] == {"budget": 80}
@@ -67,7 +67,7 @@ def test_with_a_team_the_body_says_what_the_next_run_would_use_and_without_one_i
 
 
 def test_next_run_layers_the_files_and_the_start_pages_choice_and_effective_does_not(api):
-    # D794: the only output a team can pin is a host's own (project work); "auto" is the other choice
+    # D809: the only output a team can pin is a host's own (project work); "auto" is the other choice
     api.glob.write_text(json.dumps({"output": "project"}))
     assert api.client.get(URL + "?dept=web").json()["next_run"] == {"output": "project"}
     api.web.write_text(json.dumps({"output": "auto"}))
@@ -85,7 +85,7 @@ def test_a_pin_of_a_type_this_version_does_not_have_is_shown_as_auto_in_next_run
     api.web.write_text(json.dumps({"output": "a_type_nobody_registered"}))
     body = api.client.get(URL + "?dept=web").json()
     assert body["next_run"] == {"output": "auto"} and body["effective"]["output"] == "a_type_nobody_registered"
-    api.web.write_text(json.dumps({"output": "website"}))      # D794: a type of the old registry is no longer a choice
+    api.web.write_text(json.dumps({"output": "website"}))      # D809: a type of the old registry is no longer a choice
     assert api.client.get(URL + "?dept=web").json()["next_run"] == {"output": "auto"}
     api.web.write_text(json.dumps({"output": "project"}))
     assert api.client.get(URL + "?dept=web").json()["next_run"] == {"output": "project"}, "a host's own output is still a choice"
@@ -259,13 +259,13 @@ def test_helpers_pick_the_file_and_apply_changes_without_http(api):
 def test_output_types_are_the_data_in_file_order_with_the_datas_labels_and_a_pin_flag(api):
     from sutra_app.engine import j2
     rows = api.client.get(URL).json()["output_types"]
-    assert [r["name"] for r in rows] == j2.j2_types.pinnable()      # D794: a host's own outputs only
+    assert [r["name"] for r in rows] == j2.j2_types.pinnable()      # D809: a host's own outputs only
     assert all(set(r) == {"name", "label", "form", "pin"} and r["label"] and r["pin"] is True for r in rows)
     by = {r["name"]: r for r in rows}
     assert by["project"] == {"name": "project", "label": "Project work", "form": "document", "pin": True}, "a host type may be pinned"
 
 
-# D794: test_a_type_the_data_gains_is_a_choice_with_no_code_change retired: there is no type store: a run names its deliverable, and only a host's own output can be pinned
+# D809: test_a_type_the_data_gains_is_a_choice_with_no_code_change retired: there is no type store: a run names its deliverable, and only a host's own output can be pinned
 
 
 def test_an_output_of_the_right_shape_that_is_not_a_type_is_a_violation_row_and_auto_is_always_fine(api):
@@ -290,7 +290,7 @@ def test_the_capabilities_answer_lists_the_names_of_the_data_in_file_order(api):
     assert api.client.get("/api/engine/capabilities").json()["outputs"] == j2.j2_types.names()
 
 
-# D794: test_the_api_process_keeps_the_local_type_store_in_the_data_folder_not_in_the_package retired: there is no type store: a run names its deliverable, and only a host's own output can be pinned
+# D809: test_the_api_process_keeps_the_local_type_store_in_the_data_folder_not_in_the_package retired: there is no type store: a run names its deliverable, and only a host's own output can be pinned
 
 
 # ---- D423: the team default in dollars (API price) -----------------------------------------------------------------------
@@ -307,7 +307,7 @@ def test_the_dollar_budget_and_cap_are_editable_with_their_bounds(api):
 
 
 def test_put_into_a_file_that_still_holds_a_retired_setting_drops_it_and_writes_the_rest(api):
-    """D795: an engine.json written before the default-off features went may hold their switches; the page's next save writes the file
+    """D810: an engine.json written before the default-off features went may hold their switches; the page's next save writes the file
     without them, and the GET reads it without them."""
     api.glob.write_text(json.dumps({"budget": 80, "fixes": 1, "board": True, "run_templates": True}))
     assert api.client.get(URL).json()["global"] == {"budget": 80}

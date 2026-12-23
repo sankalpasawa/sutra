@@ -1,4 +1,4 @@
-"""D796: run j2-20261222-081715-eeb0's planner sent two replies that were not readable JSON; both were thrown away, the run went on with
+"""D811: run j2-20261222-081715-eeb0's planner sent two replies that were not readable JSON; both were thrown away, the run went on with
 an empty plan (0 workflows) and spent $4.19. A reply is now read more tolerantly, kept when it still cannot be read, asked for again
 with the error and its place, and a run with no plan stops. Offline only: made-up data, no model."""
 

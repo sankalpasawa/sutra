@@ -16,7 +16,7 @@ order, `[function, sha(system), sha(prompt)]` (12 hex characters of the sha256 o
 same normalisation as J2's `plain_unchanged`). The engine is expected to ask the model for exactly the same text in the same order:
 `tests/engine/test_engine_prompts.py` runs the same scenarios against the vendored engine and compares.
 
-    brewlab_fixes0    the Brew Lab brief, realization off (the classic path of J2's flow test; D795: J2_FIXES went, the name stays)
+    brewlab_fixes0    the Brew Lab brief, realization off (the classic path of J2's flow test; D810: J2_FIXES went, the name stays)
     realization       the same with J2_REALIZATION=1 (J2's default: the planner of j2_realization.py runs)
     agent_answer      the `realization` run, then one question to Adaptation through `j2_agent.answer` with a stub in place of the
                       model: the one prompt J2's agent view adds. Its last call is `["adaptation", sha(system), sha(user)]`; the
@@ -58,7 +58,7 @@ PINNED_ENV = {"J2_RUN_BY": "sutra-pro", "J2_PUSH_RUNS": "0"}
 # name -> flags, the brief and the budget the run is given (J2 starts with 100; a document or library run is given more, as the flow test does).
 # "ask": after the run, this question to this function through `j2_agent.answer` (a stub for the model), recorded as one more call.
 SCENARIOS = {
-    "brewlab_fixes0": {"env": {}, "brief": BREW_LAB, "budget": None},      # D795: the J2_FIXES=1 and J2_TEMPLATE_LIBRARY=1 scenarios went with their switches
+    "brewlab_fixes0": {"env": {}, "brief": BREW_LAB, "budget": None},      # D810: the J2_FIXES=1 and J2_TEMPLATE_LIBRARY=1 scenarios went with their switches
     "realization": {"env": {"J2_REALIZATION": "1"}, "brief": BREW_LAB, "budget": None},
     "agent_answer": {"env": {"J2_REALIZATION": "1"}, "brief": BREW_LAB, "budget": None,
                      "ask": {"who": "adaptation", "q": "Why was W-3 scored below the gate?"}},
@@ -86,7 +86,7 @@ def feed_digest(text) -> str:
     return digest(SECONDS_RE.sub("<s>", str(text)))
 
 
-MACHINE_FACTS = "\nTHIS COMPUTER (found by code): Python interpreters: python3 (Python 3.11.0)."      # D794: the same on every machine
+MACHINE_FACTS = "\nTHIS COMPUTER (found by code): Python interpreters: python3 (Python 3.11.0)."      # D809: the same on every machine
 
 
 def freeze_time_of_day() -> None:
@@ -142,7 +142,7 @@ def child(kind: str, folder: str, name: str, work: str) -> int:
                 "js_errors": [], "design": {}, "form_results": [{"index": i + 1, "has_submit": True, "submitted": True, "invalid": [],
                                                                "errors_during": [], "ok": True} for i in range(st["forms"])]}
     j2_check.find_chrome = lambda: None
-    if hasattr(j2.J2Run, "_machine_facts"):      # D794: every mock run builds on the folder path, whose builder prompt names this computer's
+    if hasattr(j2.J2Run, "_machine_facts"):      # D809: every mock run builds on the folder path, whose builder prompt names this computer's
         j2.J2Run._machine_facts = lambda self: MACHINE_FACTS      # Python interpreters; pinned, so a golden is the same on every machine
     j2_check.tap_targets = lambda html, selector, min_px=44: {"available": True, "roots": 1, "checked": 0, "small_count": 0, "small": []}
     j2_check.check = fake_check

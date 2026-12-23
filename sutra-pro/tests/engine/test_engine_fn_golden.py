@@ -65,7 +65,7 @@ def terminal(run):
 # ---- prompts unchanged ---------------------------------------------------------------------------------------------------
 def test_the_prompts_are_identical_with_the_layer_on_and_off(on, off):
     digest_on, digest_off = rec.prompt_digest(on["calls"]), rec.prompt_digest(off["calls"])
-    assert len(digest_on) == len(on["calls"]) > 15      # D795 review F2: the fn golden's charter comes from its vague brief only (the owner's answer fills facts): 3 items, 19 calls
+    assert len(digest_on) == len(on["calls"]) > 15      # D810 review F2: the fn golden's charter comes from its vague brief only (the owner's answer fills facts): 3 items, 19 calls
     assert digest_on == digest_off, "[function, sha(system), sha(prompt)] per call, in order"
 
 
@@ -137,7 +137,7 @@ def test_the_manual_atom_follows_the_paused_turn_and_closes_on_the_answer(on):
 def test_one_atom_per_function_turn_and_never_two_open_for_a_node(on):
     turns = Counter(t["data"]["function"] for t in on["trace"] if t["type"] == "turn.started" and t["data"]["function"] in FUNCTIONS)
     work_atoms = Counter(e["node"].rpartition(".")[2] for e in atom_events(on) if e["outcome"] == "opened" and e["atom"]["work_kind"] != "manual")
-    assert turns == work_atoms and sum(turns.values()) > 15, "every function turn opened exactly one atom"      # D795 review F2: the fn golden's charter comes from its vague brief only (the owner's answer fills facts): 3 items, 19 calls
+    assert turns == work_atoms and sum(turns.values()) > 15, "every function turn opened exactly one atom"      # D810 review F2: the fn golden's charter comes from its vague brief only (the owner's answer fills facts): 3 items, 19 calls
     pauses = sum(1 for t in on["trace"] if t["type"] == "turn.finished" and t["data"].get("result") == "paused")
     assert sum(1 for e in atom_events(on) if e["outcome"] == "opened" and e["atom"]["work_kind"] == "manual") == pauses == 1
     open_by_node: dict[str, str] = {}
@@ -194,7 +194,7 @@ def test_the_ledger_rows_equal_the_terminal_atoms(on):
 def test_no_usage_line_without_an_atom_and_every_atom_is_known(on):
     usage = [e for e in on["events"] if e["t"] == "usage"]
     function_ids = {e["atom"]["id"] for e in atom_events(on)}
-    assert len(usage) > 15      # D795 review F2: the fn golden's charter comes from its vague brief only (the owner's answer fills facts): 3 items, 19 calls
+    assert len(usage) > 15      # D810 review F2: the fn golden's charter comes from its vague brief only (the owner's answer fills facts): 3 items, 19 calls
     for u in usage:
         assert u["atom"], u
         assert u["atom"] in function_ids or u["atom"] == OVERHEAD or u["atom"].startswith(f"W-"), u["atom"]
@@ -210,7 +210,7 @@ def test_a_function_atoms_cost_arrives_while_that_atom_is_open(on):
             if e["atom"] != OVERHEAD:
                 assert e["atom"] in open_now, f"{e['call_ref']} was charged to {e['atom']} after it ended"
                 charged += 1
-    assert charged == ATOMS["usage"]["on_function_atoms"] > 12      # D795 review F2: the fn golden's charter comes from its vague brief only (the owner's answer fills facts): 3 items, 19 calls
+    assert charged == ATOMS["usage"]["on_function_atoms"] > 12      # D810 review F2: the fn golden's charter comes from its vague brief only (the owner's answer fills facts): 3 items, 19 calls
 
 
 def test_calls_outside_a_turn_carry_the_run_overhead_key(on):
@@ -233,7 +233,7 @@ def test_the_events_of_the_run_equal_the_golden_event_file(on):
 
 
 def test_the_workable_check_gives_j2s_own_verdict_on_every_audit_of_the_run(on):
-    """D795 (F01): the registry asks `j2.workable` itself: on each audit the run saved, the check at a run's end passes exactly when J2
+    """D810 (F01): the registry asks `j2.workable` itself: on each audit the run saved, the check at a run's end passes exactly when J2
     finds nothing open, and the last audit of the golden run is workable."""
     from sutra_app.engine import j2
     from sutra_app.engine.fnodes.evidence import Evidence

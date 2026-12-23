@@ -1,4 +1,4 @@
-"""D795 (P278): the guard of the one flow. Every engine source a run reads (the Python under sutra_app/engine, the role files and data of
+"""D810 (P292): the guard of the one flow. Every engine source a run reads (the Python under sutra_app/engine, the role files and data of
 agents/j2, templates/ and conditions/) is scanned, and the test fails when
 
   (a) a prompt or post string, or a role, template or condition file, names a website, a page, a site or visitors as the thing built, or
@@ -47,7 +47,7 @@ FORM_CODE = re.compile(r"""==\s*["'](?:website|page|agent)["']|["'](?:website|pa
 # The allowlist: (the file relative to the engine folder, as a regular expression; the rule; a regular expression the flagged text must
 # match). Keep it short; each entry says why.
 ALLOW = (
-    # history reader: runs saved before D794 called their folder form "agent"; the library's catalog still tells a program by it (views.is_program_form)
+    # history reader: runs saved before D809 called their folder form "agent"; the library's catalog still tells a program by it (views.is_program_form)
     (r"views\.py", "b", r"form in \("),
     # a folder run's preview shows the folder as a browser would, by its own index.html when it holds one; nothing writes or asks for it
     (r"views\.py", "b", r"index\.html"),
@@ -68,10 +68,10 @@ ALLOW = (
     # the app's own pages, not a run's output: the start page (capabilities/select.py), the department's page.json (paths.py, api/ctx.py)
     # and the document reader's "On this page" navigation (doc_reader.py renders a written document for the owner)
     (r"capabilities/select\.py|paths\.py|api/ctx\.py|doc_reader\.py", "a", r"^page$"),
-    # by file extension, never by a run's name: atom/1's make form of an .html file and of an anchored section of a run saved before D794
+    # by file extension, never by a run's name: atom/1's make form of an .html file and of an anchored section of a run saved before D809
     # (j2_schema.py, the schema's own vocabulary), and the kind of frame an .html result opens in (runout.page, PAGE_KINDS)
     (r"j2_schema\.py|runout\.py", "a", r"^page$"),
-    # the kinds of record an audit saved before D794 held (screenshot, page, ...), read by the saved run's model only
+    # the kinds of record an audit saved before D809 held (screenshot, page, ...), read by the saved run's model only
     (r"j2_agent_models\.py", "a", r"^page$"),
     # the browser runner of the HTML file checks (element-count, tap-targets, behavior-steps) opens the file in Chrome; its notes use the
     # browser's own word for what it loaded
@@ -83,7 +83,7 @@ ALLOW = (
     # atom/1's output forms (make: doc, code, page, ...; do: send, behaviour), the schema's vocabulary for one atom's output, never the
     # run's form: the views, the map and the atom schema tell a send deed and a final output by them
     (r"j2_schema\.py|j2_map\.py", "b", r"form"),
-    # the document form of a type entry: the host's project output (capabilities) and the artifacts rows of runs saved before D794
+    # the document form of a type entry: the host's project output (capabilities) and the artifacts rows of runs saved before D809
     # (forms.is_document; j2_artifacts lists such a run's documents); host/export tells the one path's own form (j2_types.FORM)
     (r"forms\.py|j2_artifacts\.py|host/export\.py", "b", r"form"),
 )

@@ -231,7 +231,7 @@ def test_an_exclusion_without_a_reason_decides_nothing(world):
     ("agents/j2/backend.md", "role file", "sutra_app/engine/agents/j2/backend.md"),
     ("conditions/new.json", "condition", "sutra_app/engine/conditions/new.json"),
     ("templates/backend/generic.json", "generic template", "sutra_app/engine/templates/backend/generic.json"),
-    # D795: no "library/..." case: J2's seed library is excluded with a reason (EXCLUDED, library/*), not a vendored kind any more
+    # D810: no "library/..." case: J2's seed library is excluded with a reason (EXCLUDED, library/*), not a vendored kind any more
     ("docs/agent-views-j2-proposal.md", "reference doc", "docs/reference/j2/docs/agent-views-j2-proposal.md"),
 ])
 def test_a_new_file_of_a_vendored_kind_is_unlisted_and_says_where_it_belongs(world, path, kind, dest):

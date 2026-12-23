@@ -5,7 +5,7 @@ D147).
 to act; here that object is `DeptCommands`, which acts through the orchestrator:
 
     say      `deliver_to_department(dept, text, settings=page.next_settings)`; Busy is 409 `{"ok": false}`; the start page's
-             output choice is cleared once a delivery created a task (D795: a run no longer starts from a run template)
+             output choice is cleared once a delivery created a task (D810: a run no longer starts from a run template)
     ask      a question to one function about a run: J2's `j2_agent.answer`, asked of the function's own chat session when the
              orchestrator offers a turn for it (`services.agent_chat`, optional: `ports.AgentChatTurn`), else from the run's records
     settings the Simple view's Decide for me switch (`{decide_for_me}`): a live run gets the inbox line `{"kind": "setting", "decide_for_me": bool}`
@@ -165,7 +165,7 @@ class DeptCommands:
         folder = ctxmod.run_dir_of(self.services, self.dept_id, ref) if ref is not None else None
         published = read_published(folder) if folder else None
         out = (published.live.get("output") if published else None) or page.next_settings.get("J2_OUTPUT")
-        name = str(out or "").strip().lower()      # D794: what the run makes is its own deliverable's name, not only a pin
+        name = str(out or "").strip().lower()      # D809: what the run makes is its own deliverable's name, not only a pin
         return name if j2.j2_types.NAME_RE.match(name) or name == "auto" else None
 
 
@@ -173,7 +173,7 @@ def _output_type(out: Any) -> Optional[str]:
     """The type a run is pinned to: `auto` (the engine picks the output for the brief when the run starts, D129) or a type the data knows;
     anything else is None (no type: J2's planner chooses; there is no default type, D165; the process environment is not consulted)."""
     name = str(out or "").strip().lower()
-    return name if name == "auto" or name in j2.j2_types.pinnable() else None      # D794: a host's own output
+    return name if name == "auto" or name in j2.j2_types.pinnable() else None      # D809: a host's own output
 
 
 async def read_json_body(request: Request) -> Optional[dict]:

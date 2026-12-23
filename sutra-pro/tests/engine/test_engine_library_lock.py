@@ -2,8 +2,8 @@
 and written back, so two runs storing different templates could lose one entry. `store`, `mark_used`, `note_version` and
 `mark_run_template_used` now run inside an `fcntl.flock` on
 `<library>/.lock`; a run that waits longer than `LOCK_WAIT_S` gets `LibraryBusy`, which the router turns into the generic
-template. The race is reproduced with real processes; the 30 s wait is cut down to a fraction of a second here. D795: the seed template
-library went, so the two seeded tests copy the cut of it the tests keep (fixtures/library_d795: one run template, thirteen section
+template. The race is reproduced with real processes; the 30 s wait is cut down to a fraction of a second here. D810: the seed template
+library went, so the two seeded tests copy the cut of it the tests keep (fixtures/library_d810: one run template, thirteen section
 versions), and the runs are the one path's offline runs with builder tools, whose builders follow goal templates."""
 import ast
 import contextlib
@@ -173,7 +173,7 @@ def test_library_busy_is_a_runtime_error_and_lock_wait_is_30_seconds():
 
 
 # ---- sync 6 (D181): the two more writers, and no wrapper calls another wrapper ----------------------------------------------------
-SEED = REPO / "tests" / "engine" / "fixtures" / "library_d795"      # D795: a cut of the seed library the app shipped (it went)
+SEED = REPO / "tests" / "engine" / "fixtures" / "library_d810"      # D810: a cut of the seed library the app shipped (it went)
 RUN_TEMPLATE = "thread-boutique-website"       # the cut's one row of `run_templates`
 NOTES = 13      # the cut's section versions
 
@@ -352,7 +352,7 @@ def run_brew_lab(j2, base: Path):
     folder.mkdir(parents=True)
     run = j2.J2Run(run_dir=folder)
     text = BREW_LAB
-    tools, j2.llm.tools_on = j2.llm.tools_on, lambda: True      # D795: the one path's builders with tools follow goal templates
+    tools, j2.llm.tools_on = j2.llm.tools_on, lambda: True      # D810: the one path's builders with tools follow goal templates
     try:
         return _brew_lab_turns(run, text, folder)
     finally:

@@ -1,4 +1,4 @@
-"""D808 (P278): a real run that declared the Claude sign-in never started on Windows (beta run j2-20261222-112154-8aee): srt's grant on the
+"""D823 (P292): a real run that declared the Claude sign-in never started on Windows (beta run j2-20261222-112154-8aee): srt's grant on the
 profile leaves `.claude` out and refuses a launch that names a file in it, the app keeps the bare name `claude` there so its folder was
 not on PATH, and the sandbox is a user of its own whose home holds no sign-in. No model, no sandbox: the launch is captured."""
 import json

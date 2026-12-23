@@ -81,7 +81,7 @@
 
   /* ---------------------------------------------------------------- the engine fields */
   // [label, hint] for every field of EngineSettings (sutra_app/engine/spec.py). A field this table does not know is shown under its own name.
-  // D795: fixes, change, board, run_templates, auto_reuse and force_question went with their features (artifact_schema and template_library stay).
+  // D810: fixes, change, board, run_templates, auto_reuse and force_question went with their features (artifact_schema and template_library stay).
   const FIELD_TEXT = freeze({
     output: ["What to build", "The kind of result a new run makes; \"Let the team decide\" lets the team's planner choose it from the request"],
     builder_timeout: ["Builder time limit (seconds)", "A builder's AI call that runs longer is stopped and tried once more; 0 means no limit"],
@@ -122,12 +122,12 @@
   const CHOICE_LABELS = freeze({workspace: freeze({auto: "Agents read the working folder", off: "Agents do not read it"})});
   const OUTPUT_AUTO = "Let the team decide";
   const NAME_SHAPE = /^[a-z][a-z0-9_]{1,40}$/;       // J2's own shape of a type name: what the page accepts when the engine has not listed its types
-  const FLAGS01 = freeze([]);                         // 0 or 1 on the wire, a toggle on the page (D795: `fixes`, the one such field, went)
+  const FLAGS01 = freeze([]);                         // 0 or 1 on the wire, a toggle on the page (D810: `fixes`, the one such field, went)
   const FLOATS = freeze(["bargain_minutes", "delay", "builder_timeout", "reviewer_wait", "usd_budget", "usd_cap"]); // JSON cannot tell 15.0 from 15, so the float fields are named
   const NULLABLE = freeze(["budget_cap", "usd_cap"]);  // empty means "not set" (null)
   const HIDDEN = freeze(["budget", "budget_cap", "limit_add"]);      // D423: the credit fields stay valid when stored, but the budget is set in dollars
   // Sub-groups of the Engine group (J2 sync 6, D179): the fields that sit together under a heading, after the rest. Layout only: a field named here
-  // that the engine does not list is not drawn, and a field of the engine that is named nowhere stays in the main list. D795: the "Reuse" group went
+  // that the engine does not list is not drawn, and a field of the engine that is named nowhere stays in the main list. D810: the "Reuse" group went
   // with run templates and auto reuse.
   const SUBGROUPS = freeze([
     freeze({id: "report", title: "Run report", note: "What happens at the end of a run.", fields: freeze(["reviewer", "reviewer_wait"])}),

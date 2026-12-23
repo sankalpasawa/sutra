@@ -3,8 +3,8 @@
 #
 #   scripts/engine_gate.sh            realization_test.py in a throw-away copy of tests/engine/legacy (the script imports
 #                                     j2_flow_test.py's helpers and writes runs and memory while it runs); exit 0 only when it passes
-# D795: j2_flow_test.py --fast (and --browser) no longer runs here: it drives J2's page flow (website runs throughout), which no run takes
-# since D794; its helpers stay for the script above. change_test.py went with the charter change planner (J2_CHANGE).
+# D810: j2_flow_test.py --fast (and --browser) no longer runs here: it drives J2's page flow (website runs throughout), which no run takes
+# since D809; its helpers stay for the script above. change_test.py went with the charter change planner (J2_CHANGE).
 #
 # What counts as green: exit 0 and "N checks passed" with N at least the number tests/engine/legacy/EXPECTED.json records.
 # ENGINE_GATE_LEGACY_DIR and ENGINE_GATE_PY replace the script folder and the Python wrapper (the tests of this script use stand-ins).

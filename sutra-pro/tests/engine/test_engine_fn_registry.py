@@ -39,7 +39,7 @@ REQUIRED = {
     "atom-rules": {"pass", "fail", "na", "recovered"}, "judge-gate": {"pass", "fail", "na", "waived"},
     "price-kept": {"pass", "fail", "recovered"}, "within-budget": {"pass", "fail", "na", "recovered"},
     "order-registered": {"pass", "fail", "na", "recovered"}, "finding-per-item": {"pass", "fail", "recovered"},
-    "pass-needs-proof": {"pass", "fail", "recovered"}, "code-measure-wins": {"fail", "na"},      # D795: code measures nothing, so no pass case "answer-recorded": {"pass", "fail"},
+    "pass-needs-proof": {"pass", "fail", "recovered"}, "code-measure-wins": {"fail", "na"},      # D810: code measures nothing, so no pass case "answer-recorded": {"pass", "fail"},
 }
 CASE_FILES = sorted(p for p in FIXTURES.glob("*/*.json"))
 
@@ -393,7 +393,7 @@ STAMP_GOALS = [
 
 @pytest.mark.parametrize("goal", STAMP_GOALS, ids=lambda g: json.dumps(g)[:50])
 def test_stamp_check_is_j2s_stamp_check_of_an_open_charter(j2, goal):
-    """D795: the registry asks J2's own `_stamp_check` (no copy). With no deliverable named yet and with one Adaptation named (D794) the
+    """D810: the registry asks J2's own `_stamp_check` (no copy). With no deliverable named yet and with one Adaptation named (D809) the
     charter is open, as in the run: OPEN_MIN items and "the charter" in the refusal; the old copy asked a declared deliverable for 1."""
     j2.j2_types.declare("guide_notes", "Guide notes")
     open_run = types.SimpleNamespace(goal=goal, output=None, out=None)
@@ -404,11 +404,11 @@ def test_stamp_check_is_j2s_stamp_check_of_an_open_charter(j2, goal):
 
 def test_the_charter_stamp_of_a_named_deliverable_is_the_open_charters(j2):
     goal = {"statement": "s", "done_when": ["a"]}
-    j2.j2_types.declare("brew_lab_site", "Brew Lab site")      # D794: Adaptation names the deliverable after the charter
+    j2.j2_types.declare("brew_lab_site", "Brew Lab site")      # D809: Adaptation names the deliverable after the charter
     for stage in ("brew_lab_site", None):
         turn = {"function": "identity", "kind": "intake", **({"stage": stage} if stage else {})}
         ev = build_evidence("charter-stamp", {"turn": turn, "reply": {"enough": True}, "records": {"goal.json": goal}, "saved": ["goal.json"]})
-        assert "the charter needs at least 3" in REGISTRY.run("charter-stamp", ev, ()).evidence, stage      # D795: as J2's own stamp
+        assert "the charter needs at least 3" in REGISTRY.run("charter-stamp", ev, ()).evidence, stage      # D810: as J2's own stamp
 
 
 def _row(i, verdict="PASS", **kw):
@@ -450,7 +450,7 @@ def _workable_at_the_end(audit):
 
 @pytest.mark.parametrize("audit", [a for a in AUDITS if a], ids=lambda a: json.dumps(a)[:50])
 def test_the_workable_check_is_j2s_workable(j2, audit):
-    """D795: the registry asks `j2.workable(audit)` itself; its verdict and its count are J2's."""
+    """D810: the registry asks `j2.workable(audit)` itself; its verdict and its count are J2's."""
     got, problems = _workable_at_the_end(audit), j2.workable(audit)
     assert got.ok == (not problems)
     assert got.evidence == ("workable (code): yes, goal reached" if not problems else f"ended with {len(problems)} problem{'s' * (len(problems) != 1)} open")
@@ -468,7 +468,7 @@ def test_the_workable_check_agrees_with_j2_where_the_old_copy_did_not(j2, audit,
 
 
 def test_every_audit_has_one_verdict_whatever_output_it_names(j2):
-    """D795: the page verdict (design rubric, render check) of audits saved before D794 went: an audit with no output, the website's and a
+    """D810: the page verdict (design rubric, render check) of audits saved before D809 went: an audit with no output, the website's and a
     declared deliverable's are read the same way."""
     j2.j2_types.declare("guide_notes", "Guide notes")
     audit = {"results": [_row(1)], "mechanical": {"available": False, "note": "no Chrome"}}
@@ -478,7 +478,7 @@ def test_every_audit_has_one_verdict_whatever_output_it_names(j2):
         assert _workable_at_the_end(a).ok == _workable_at_the_end(audit).ok
 
 
-# D795: test_design_problems_are_j2_checks_own_function retired: design_problems went with the page audit's measurements
+# D810: test_design_problems_are_j2_checks_own_function retired: design_problems went with the page audit's measurements
 
 
 def test_the_dispute_routes_are_j2s_routes(j2):
@@ -523,7 +523,7 @@ def test_the_audit_notes_j2_writes_are_what_the_audit_checks_read(run):
     assert results[0]["note"].startswith(registry_module.NO_EVIDENCE_NOTE) and results[0]["verdict"] == "BLOCKED_BY_EVIDENCE"
     assert results[1]["note"] == registry_module.NO_FINDING_NOTE and results[1]["item"] == 2
     rubric = r._audit_rubric([{"id": "A-1", "verdict": "PASS", "evidence": "fine"}], (("A-1", "does its job"), ("D-2", "specific")))
-    assert [(x["id"], x["verdict"]) for x in rubric] == [("A-1", "PASS"), ("D-2", "BLOCKED_BY_EVIDENCE")]      # D795: no page measurement overrides a verdict
+    assert [(x["id"], x["verdict"]) for x in rubric] == [("A-1", "PASS"), ("D-2", "BLOCKED_BY_EVIDENCE")]      # D810: no page measurement overrides a verdict
 
 
 def test_the_over_budget_and_envelope_lines_are_in_j2s_posts(j2):

@@ -14,7 +14,7 @@ def test_the_agent_form_offers_code_browser_checks_as_advice():
 
 def test_a_folder_browser_check_reads_the_named_file(tmp_path):
     (tmp_path / "view.html").write_text('<html><body><ul><li class="row">a</li><li class="row">b</li></ul></body></html>')
-    # D794: a check of one file names it in "file" (CHECK_READS); code reads that file, with its browser for a selector
+    # D809: a check of one file names it in "file" (CHECK_READS); code reads that file, with its browser for a selector
     assert j2.CHECK_READS["element-count"] == "file"
     res = j2.run_check({"type": "element-count", "target": ".row", "expect": 2, "file": "view.html"}, str(tmp_path),
                        (tmp_path / "view.html").read_text(), False)

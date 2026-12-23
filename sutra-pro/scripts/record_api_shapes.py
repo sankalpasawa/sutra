@@ -104,18 +104,18 @@ _STYLE_GUIDE = {"style." + k for k in ("buttons", "buttons.primary", "buttons.se
 # and in the recorded page run the style guide was the one file a builder read, so the map's inputs and readers and the tree's read_by have
 # no entry to show now (a run whose builders read another workflow's file still shows them)
 _STYLE_GUIDE_ROW = {"workflows[].style_guide"}
-# D795: a run saved before D794 opens as its files and report, so the snapshot's keys that only such a run filled went: the page, the
+# D810: a run saved before D809 opens as its files and report, so the snapshot's keys that only such a run filled went: the page, the
 # design-document set and the style guide
-_PRE_D794 = {"docset", "docset_files", "page", "style"} | _STYLE_GUIDE
-# D795 (review F6): the keys of the deleted features (the fixes switch, the forced question, the template router) are not written
+_PRE_D809 = {"docset", "docset_files", "page", "style"} | _STYLE_GUIDE
+# D810 (review F6): the keys of the deleted features (the fixes switch, the forced question, the template router) are not written
 _DEAD_SWITCHES = {"fixes", "force_question", "has_templates"}
-REMOVED = {"state": _PRE_D794 | _STYLE_GUIDE_ROW | _DEAD_SWITCHES, "state_since": _PRE_D794 | _STYLE_GUIDE_ROW | _DEAD_SWITCHES,      # keys of J2's answer the engine no longer gives
+REMOVED = {"state": _PRE_D809 | _STYLE_GUIDE_ROW | _DEAD_SWITCHES, "state_since": _PRE_D809 | _STYLE_GUIDE_ROW | _DEAD_SWITCHES,      # keys of J2's answer the engine no longer gives
            "map": {"constellations.*.inputs[].file", "constellations.*.inputs[].id", "constellations.*.inputs[].label",
                    "constellations.*.inputs[].section", "constellations.*.inputs[].team", "edges[].readers", "edges[].sources",
                    "edges[].sources[].field", "edges[].sources[].file", "edges[].sources[].value", "edges[].sources[].workflow",
                    "nodes[].team_reads", "nodes[].team_reads.made_by", "nodes[].team_reads.read_by", "nodes[].team_reads.sources", "nodes[].team_reads.sources[].field", "nodes[].team_reads.sources[].file", "nodes[].team_reads.sources[].value", "nodes[].team_reads.sources[].workflow"},
            "artifacts_tree": {"groups[].*[].read_by"},
-           "artifacts_groups": {"groups[].*[].made_in", "groups[].*[].read_by", "site"}}      # D795: the page's sections group went
+           "artifacts_groups": {"groups[].*[].made_in", "groups[].*[].read_by", "site"}}      # D810: the page's sections group went
 # D730 (P227): the render checks an audit counted, the type's own pick (an audit saved before has none and counts all)
 _RENDER_COUNTS = {"audits[].mechanical.counts"}
 # D784 (P272): a template decision whose need had fewer facts than coverage_min_facts says so (none on a need with enough facts)

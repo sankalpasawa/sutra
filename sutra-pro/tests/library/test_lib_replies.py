@@ -127,7 +127,7 @@ def seconds(fn, *args):
 
 def same_or_read_now(text):
     """J2's value wherever J2's parser reads the text. Where it raises, ours raises ValueError too or reads an object: it repairs two
-    slips and looks past a fence that matched inside the object (D796), and its error names the first fault."""
+    slips and looks past a fence that matched inside the object (D811), and its error names the first fault."""
     ours, was = outcome(extract_json, text), outcome(j2_extract_json, text)
     if was[0] != "raised":
         return ours == was

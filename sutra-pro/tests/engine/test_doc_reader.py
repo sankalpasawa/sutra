@@ -126,13 +126,13 @@ def section_html(h, sid, nxt):
     return h[h.index(f'id="{sid}"'):h.index(f'id="{nxt}"')]
 
 
-# D795: test_key_flows_are_a_chain_of_their_own_steps_and_the_if_line_is_the_failure_path retired: no section name ("Key flows") is read
-# D795: test_the_context_picture_ends_approach_from_users_and_dependencies retired: no picture is drawn from section names (Users, Dependencies)
-# D795: test_the_architecture_ends_data_flow_from_components_and_its_x_to_y_lines retired: no picture is drawn from Components and Data flow
+# D810: test_key_flows_are_a_chain_of_their_own_steps_and_the_if_line_is_the_failure_path retired: no section name ("Key flows") is read
+# D810: test_the_context_picture_ends_approach_from_users_and_dependencies retired: no picture is drawn from section names (Users, Dependencies)
+# D810: test_the_architecture_ends_data_flow_from_components_and_its_x_to_y_lines retired: no picture is drawn from Components and Data flow
 
 
 def test_a_sections_name_changes_nothing_in_how_it_is_drawn():
-    """D795: the old PRD/HLD section names (Key flows, Users, Dependencies, Approach, Components, Data flow) are read like any other:
+    """D810: the old PRD/HLD section names (Key flows, Users, Dependencies, Approach, Components, Data flow) are read like any other:
     their lists are lists and no picture is drawn from them; every word is still in the preview."""
     h = r.reader_html(PICS, "d")
     for gone in ('class="flowchain"', 'class="failpath"', 'figure class="context"', 'class="diagram arch"'):
@@ -151,7 +151,7 @@ def test_an_authored_diagram_wins_and_the_markdown_is_unchanged():
     assert "\n".join(html.unescape(x) for x in re.findall(r"<span>(.*?)</span>", src, re.S)) == PICS
 
 
-# D795: test_a_data_flow_written_as_steps_is_drawn_too retired: no architecture is drawn from a Data flow section
+# D810: test_a_data_flow_written_as_steps_is_drawn_too retired: no architecture is drawn from a Data flow section
 
 
 SHAPES = """# Fixture — Shapes
@@ -199,7 +199,7 @@ def test_lists_that_are_tables_take_that_shape_and_keep_their_words():
     matrix = re.search(r'<figure class="matrix">.*?</figure>', h, re.S)[0]
     assert matrix.count("&#9679;") == 3 and "Which goal each requirement serves" in matrix
     assert '<span class="pill pill-ok">read</span>' in h and '<span class="pill pill-ask">with_confirmation</span>' in h
-    steps = h[h.index('id="steps"'):h.index('id="components"')]      # D795: an id list, whatever its section is called
+    steps = h[h.index('id="steps"'):h.index('id="components"')]      # D810: an id list, whatever its section is called
     assert '<ol class="ids" role="list">' in steps and '<li id="S1">' in steps and "stepflow" not in steps
     comp = h[h.index('id="components"'):h.index('id="safety"')]
     assert '<ol class="ids" role="list">' in comp and '<li id="C2">' in comp and "<thead>" not in comp

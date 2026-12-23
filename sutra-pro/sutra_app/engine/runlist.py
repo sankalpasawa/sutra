@@ -34,7 +34,7 @@ def run_row(name, runs_dir=None, live_running=False):
     first = next((m for m in rows if m.get("who") == "user"), {})
     st = str(s.get("status") or "")
     status = "running" if live_running else "done" if st.startswith("done") else "stopped"
-    t = j2.j2_types.title_of(g)      # D795: "title", else an older charter's site_name or product_name, else the statement's first sentence
+    t = j2.j2_types.title_of(g)      # D810: "title", else an older charter's site_name or product_name, else the statement's first sentence
     title = (t[:70] + ("…" if len(t) > 70 else "")) or name
     m = re.search(r"(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})", name)
     out = s.get("output_type") or meta.get("output") or ""        # None for a run that stopped before a type was chosen (D167)

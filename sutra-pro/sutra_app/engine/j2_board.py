@@ -1,6 +1,6 @@
 """board/1: the questions a builder asks the one that knows (P243, D748), and their answers. The target is a workflow
 (including a done one from an earlier cycle) or a function; asked_by_role says which kind asked, answered_from where the
-answer came from (docs/j2-handoff.md). D795: the J2_BOARD switch (the five functions asking too, board.json and
+answer came from (docs/j2-handoff.md). D810: the J2_BOARD switch (the five functions asking too, board.json and
 board.jsonl) went; nothing here touches the disk.
 """
 SCHEMA = "board/1"
@@ -24,4 +24,4 @@ def new_entry(entry_id, asked_by, atom, to, about, question, cycle, attempt, ask
             "impact": []}
 
 
-# D795: write() and log_event() (board.json, board.jsonl) went with the J2_BOARD switch: a run keeps its board in memory only
+# D810: write() and log_event() (board.json, board.jsonl) went with the J2_BOARD switch: a run keeps its board in memory only

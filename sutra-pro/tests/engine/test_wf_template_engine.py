@@ -281,7 +281,7 @@ def test_a_workflow_with_no_atoms_gets_a_warning_and_no_template(j2, tmp_path, o
     assert not (Path(run.dir) / "workflow_templates").exists() and wf["how"]["template"] == "none"
 
 
-# D795: test_a_file_workflow_is_checked_under_artifacts retired: a file workflow (artifacts/) needed the page run's reply path; _file_wf went
+# D810: test_a_file_workflow_is_checked_under_artifacts retired: a file workflow (artifacts/) needed the page run's reply path; _file_wf went
 
 
 def test_register_calls_attach_template_for_each_registered_workflow(j2, tmp_path):
@@ -297,7 +297,7 @@ def test_register_calls_attach_template_for_each_registered_workflow(j2, tmp_pat
             "expected_output": [{"text": "notes.md exists", "kind": "file", "target": "notes.md"}],
             "verification": [{"text": "notes.md exists", "type": "file-exists", "target": "notes.md", "expect": True}]}
     p = {"name": "Write notes.md", "kind": "build", "goal_gap": "x", "outputs": ["notes.md"], "completion_check": "z", "covers": [1],
-         "dependencies": [], "estimated_resources": {"money": 10}, "atoms": [atom]}      # D795: no rate card, the estimate is the price
+         "dependencies": [], "estimated_resources": {"money": 10}, "atoms": [atom]}      # D810: no rate card, the estimate is the price
     run.real = None                                               # realization off: never called
     run._register([copy.deepcopy(p)])
     assert seen == []
@@ -435,7 +435,7 @@ def test_a_failed_check_stores_no_hash(j2, tmp_path, on):
     assert json.loads((Path(run.dir) / "workflow_templates" / "W-1.json").read_text(encoding="utf-8"))["sha"] == {}
 
 
-# D795: test_a_file_workflow_reads_its_file_under_the_run_folder retired: a file workflow (artifacts/) needed the page run's reply path; _file_wf went
+# D810: test_a_file_workflow_reads_its_file_under_the_run_folder retired: a file workflow (artifacts/) needed the page run's reply path; _file_wf went
 
 
 def test_a_v2_whose_lint_fails_posts_the_warning(j2, tmp_path, on):

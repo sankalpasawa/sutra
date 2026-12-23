@@ -85,7 +85,7 @@ def audit_with(run, monkeypatch, findings, rubric_note=None):
     intake(run, monkeypatch, ["The page lists new files.", "The page shows the date."], [FE, FE])
     run.cycle = 1      # an audit row is of a cycle (the library's `cycle` is at least 1)
     reply = {"say": "", "findings": findings, "rubric": [{"id": n, "verdict": "PASS", "evidence": rubric_note or words(900)} for n, _ in run.out["rubric"]]}
-    monkeypatch.setattr(run, "_audit_doc", lambda doc, crit: (reply, {}))      # D794: a folder run's audit (no page, no browser)
+    monkeypatch.setattr(run, "_audit_doc", lambda doc, crit: (reply, {}))      # D809: a folder run's audit (no page, no browser)
     run._turn_audit({})
     return run.audits[-1]
 

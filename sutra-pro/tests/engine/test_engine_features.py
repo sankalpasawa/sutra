@@ -28,7 +28,7 @@ def defined(path: Path) -> frozenset:
 
 def test_the_8_steps_and_the_13_chips_and_the_extras_row_are_present():
     kinds = [f.kind for f in FEATURES]
-    assert (kinds.count("step"), kinds.count("chip"), kinds.count("extra")) == (8, 13, 1)      # D591: the document chain and the content door were two of the 17; D795: run templates and charter change two more (artifact schemas came back with the template library)
+    assert (kinds.count("step"), kinds.count("chip"), kinds.count("extra")) == (8, 13, 1)      # D591: the document chain and the content door were two of the 17; D810: run templates and charter change two more (artifact schemas came back with the template library)
     assert tuple(f.id for f in FEATURES if f.kind == "step") == STEP_IDS == tuple(f"J2.{c}" for c in "abcdefgh")
     assert len(by_id()) == len(FEATURES), "ids are unique"
 

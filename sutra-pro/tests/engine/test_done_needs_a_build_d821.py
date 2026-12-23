@@ -1,4 +1,4 @@
-"""D806: a workflow is done only when it published a build of its own. D807: the checks written after the plan name their files from
+"""D821: a workflow is done only when it published a build of its own. D822: the checks written after the plan name their files from
 inside the output folder. Both from run j2-20261222-093706-773f. Offline only."""
 import os
 

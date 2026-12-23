@@ -1,4 +1,4 @@
-"""D795 (S4b.7): the offline team assumes no website, cafe, shop or visitor. Its charter is read from the brief's own words, its
+"""D810 (S4b.7): the offline team assumes no website, cafe, shop or visitor. Its charter is read from the brief's own words, its
 questions for a vague brief are neutral, and its forced audit note names no page. (The tests and goldens still use the Brew Lab brief
 as their input; what the brief itself says is kept.)"""
 import re

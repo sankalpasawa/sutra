@@ -271,7 +271,7 @@ def test_audit_input_cut_one_audit_call(sort_run, monkeypatch):
 
 
 # ------------------------------------------------------------------------------------------------ AC-12
-# D794: test_audit_input_cut_a_page_audit_is_as_before retired: there is no page audit for a new run (D794)
+# D809: test_audit_input_cut_a_page_audit_is_as_before retired: there is no page audit for a new run (D809)
 
 
 # ------------------------------------------------------------------------------------------------ AC-15
@@ -459,7 +459,7 @@ def test_audit_input_window_a_folder_over_150k_and_under_the_limit_is_received_w
     assert tail == stored and NOTE not in run._seen[-1][2]      # every file, nothing said about a cut
     assert not warnings(run) and not cut_events(run) and cut_rows(run) is None
     assert "input_cuts" not in run.__dict__
-    # D795 (Stage B): the report's folder holds an HTML file, so its rubric gains the visual row V-1; the small one holds none
+    # D810 (Stage B): the report's folder holds an HTML file, so its rubric gains the visual row V-1; the small one holds none
     assert '"A-1".."V-1"' in fmt and fmt.replace('"A-1".."V-1"', '"A-1".."U-1"') == audit(plain, monkeypatch)[0]
 
 
@@ -683,7 +683,7 @@ def test_audit_input_window_asks_for_the_audit_tag(j2ft, sort_run, monkeypatch):
     assert run.calls == before + 1      # and it is the number the call itself used
 
 
-# D794: test_audit_input_window_the_new_limit_is_read_only_by_audit_text retired: it drives the page audit, which no new run reaches (D794)
+# D809: test_audit_input_window_the_new_limit_is_read_only_by_audit_text retired: it drives the page audit, which no new run reaches (D809)
 
 
 # mutation: walk into PRODUCT_FILES_SKIP again -> red

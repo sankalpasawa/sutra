@@ -268,9 +268,9 @@ def test_the_golden_run_replays_into_consistent_rows(tenv):
         if e["t"] == "atom":
             atoms[e["atom"]["id"]] = e                                                # the last line of each atom
     row = tenv.row(task)
-    assert row.status == "done" and row.outcome.startswith("Done: the Product is workable")      # D794: the mock team names the deliverable "product"
+    assert row.status == "done" and row.outcome.startswith("Done: the Product is workable")      # D809: the mock team names the deliverable "product"
     stored = {r["id"]: r for r in tenv.sql("SELECT * FROM atoms")}
-    assert set(stored) == set(atoms) and len(stored) == 18      # D795 review F2: the recorded run's charter comes from its vague brief only (the owner's answer fills facts), 3 items, not 7
+    assert set(stored) == set(atoms) and len(stored) == 18      # D810 review F2: the recorded run's charter comes from its vague brief only (the owner's answer fills facts), 3 items, not 7
     for atom_id, last in atoms.items():
         body = last["atom"]
         assert stored[atom_id]["state"] == body["status"] and stored[atom_id]["attempt"] == body["attempt"]
@@ -292,14 +292,14 @@ def test_the_golden_run_replays_into_consistent_rows(tenv):
 def test_golden_usage_invariants(tenv):
     task = replay_golden(tenv)
     usage_lines = [e for e in golden_events() if e["t"] == "usage"]
-    assert tenv.one("SELECT count(*) FROM usage_ledger") == len(usage_lines) == 20      # P148 (D625); D794: the one path's run; D795 review F2: the recorded run's charter comes from its vague brief only (the owner's answer fills facts), 3 items, not 7
+    assert tenv.one("SELECT count(*) FROM usage_ledger") == len(usage_lines) == 20      # P148 (D625); D809: the one path's run; D810 review F2: the recorded run's charter comes from its vague brief only (the owner's answer fills facts), 3 items, not 7
     assert tenv.one("SELECT count(*) FROM usage_ledger WHERE provider != 'stub' AND atom_id IS NULL") == 0
     assert tenv.one("SELECT count(*) FROM usage_ledger WHERE atom_id IS NULL") == 0                  # stub rows carry one too
     run = tenv.row(task).run_id
-    builder = tenv.sql("SELECT atom_id, node_id FROM usage_ledger WHERE call_ref LIKE '%:13'").fetchone()      # P148 (D625): Adaptation's choice and checks come first; D794: and its skills call
+    builder = tenv.sql("SELECT atom_id, node_id FROM usage_ledger WHERE call_ref LIKE '%:13'").fetchone()      # P148 (D625): Adaptation's choice and checks come first; D809: and its skills call
     assert tuple(builder) == (f"{run}:W-1.a1", None)                                          # no step node yet: the link stays empty
     groups = tenv.usage.summary("atom", include_stub=True)
-    assert sum(g["tokens_in"] for g in groups) == tenv.one("SELECT sum(tokens_in) FROM usage_ledger") and sum(g["calls"] for g in groups) == len(usage_lines)      # D794: the golden run's calls (33)
+    assert sum(g["tokens_in"] for g in groups) == tenv.one("SELECT sum(tokens_in) FROM usage_ledger") and sum(g["calls"] for g in groups) == len(usage_lines)      # D809: the golden run's calls (33)
     assert tenv.usage.summary("atom") == []                                                   # stub rows are out of every total
 
 
@@ -322,6 +322,6 @@ def test_replaying_the_golden_run_a_second_time_changes_nothing(tenv):
 def test_the_golden_events_all_parse_strictly():
     from sutra_app.orchestrator.models import parse_event
     events = golden_events()
-    assert len(events) == 95      # P148 (D625); D795 review F2: the recorded run's charter comes from its vague brief only (the owner's answer fills facts), 3 items, not 7
+    assert len(events) == 95      # P148 (D625); D810 review F2: the recorded run's charter comes from its vague brief only (the owner's answer fills facts), 3 items, not 7
     for line in GOLDEN.read_text().splitlines():
         parse_event(line, strict=True)

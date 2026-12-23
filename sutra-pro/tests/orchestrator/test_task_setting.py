@@ -72,7 +72,7 @@ def test_only_the_named_teams_live_run_gets_the_line(tenv):
 
 # ---- the eighth task key -------------------------------------------------------------------------------------------------------
 def test_the_task_key_is_a_zero_or_a_one_and_nothing_else():
-    assert TASK_SETTING_KEYS[6] == "J2_DECIDE_FOR_ME" and tuple(TaskSettings.model_fields) == TASK_SETTING_KEYS      # D795: J2_FIXES went
+    assert TASK_SETTING_KEYS[6] == "J2_DECIDE_FOR_ME" and tuple(TaskSettings.model_fields) == TASK_SETTING_KEYS      # D810: J2_FIXES went
     assert TaskSettings(J2_DECIDE_FOR_ME="1").model_dump() == {"J2_DECIDE_FOR_ME": "1"}
     assert TaskSettings(J2_DECIDE_FOR_ME="0").model_dump() == {"J2_DECIDE_FOR_ME": "0"} and TaskSettings().model_dump() == {}
     for bad in ("yes", "true", "2", "", 1, True):
@@ -100,9 +100,9 @@ def test_a_key_the_task_does_not_know_is_still_refused(tenv):
         tenv.service.deliver_to_department("web", "Build", settings={"J2_SEND_MODE": "live"})
 
 
-# ---- J2 sync 6 (D182): the two task-only run template keys went in D795 ---------------------------------------------------------------
+# ---- J2 sync 6 (D182): the two task-only run template keys went in D810 ---------------------------------------------------------------
 
-# D795: test_the_run_template_keys_take_an_id_and_a_workflow_list_and_nothing_else retired: the run template task keys went (D795)
+# D810: test_the_run_template_keys_take_an_id_and_a_workflow_list_and_nothing_else retired: the run template task keys went (D810)
 
 
 def test_no_task_key_reaches_the_settings_that_switched_the_reuse_flags_or_the_host_fixes():
@@ -111,4 +111,4 @@ def test_no_task_key_reaches_the_settings_that_switched_the_reuse_flags_or_the_h
             TaskSettings.model_validate({key: "1"})
 
 
-# D795: test_a_first_message_with_a_run_template_has_both_keys_in_its_task_and_a_bad_one_is_refused_with_422 retired: the run template task keys went (D795): a request that still sends them has them left out
+# D810: test_a_first_message_with_a_run_template_has_both_keys_in_its_task_and_a_bad_one_is_refused_with_422 retired: the run template task keys went (D810): a request that still sends them has them left out

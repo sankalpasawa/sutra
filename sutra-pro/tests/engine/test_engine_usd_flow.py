@@ -21,7 +21,7 @@ PROBE = {}
 @pytest.fixture(autouse=True)
 def mock_mode(llm_reset, monkeypatch):
     llm_reset.configure(mock=True)
-    # D794: the one path's offline run makes 13 short calls where the website run made 31 long ones, so its dollars fell far below the
+    # D809: the one path's offline run makes 13 short calls where the website run made 31 long ones, so its dollars fell far below the
     # credits its workflows are priced at (USD_PER_CREDIT). Mock calls are priced from their characters; at MOCK_PRICE times the fallback rate the
     # offline run costs about what the website run did, and a dollar limit can again fund the work and still run out mid-run.
     from sutra_app.engine import run_budget
@@ -48,12 +48,12 @@ def to_requester(run):
     return [m["text"] for m in run.chat if m.get("to_user") or m.get("audience") == "user"]
 
 
-# D794 debt: the one path's offline run reaches the chain's dollar question (D467) only in a budget window too narrow to hit on every
+# D809 debt: the one path's offline run reaches the chain's dollar question (D467) only in a budget window too narrow to hit on every
 # machine (run costs follow the prompts' characters, paths included); these tests need that state built directly. Listed in the report.
-D794_DEBT = pytest.mark.xfail(reason="D794: the chain's dollar question is not reached by the offline one-path run at a fixed budget", strict=False)
+D809_DEBT = pytest.mark.xfail(reason="D809: the chain's dollar question is not reached by the offline one-path run at a fixed budget", strict=False)
 MOCK_PRICE = 12      # see mock_mode
 RATED = 0.75
-STAGED = 1.15      # D794: past the product's own cost (the website run's $1 then), short of the email stage after it      # D794: the one path's run makes 8 calls by about 57% of its cost; a test that prices the run pauses after them
+STAGED = 1.15      # D809: past the product's own cost (the website run's $1 then), short of the email stage after it      # D809: the one path's run makes 8 calls by about 57% of its cost; a test that prices the run pauses after them
 
 
 def limit_of(total, share):
@@ -66,10 +66,10 @@ def test_run_reaches_its_limit_and_asks(tmp_path):
         run = start(j2, tmp_path)
         p = run.paused
         assert p and p["kind"] == "limit" and p["handoff"].get("usd") is True, run.outcome
-        # D794: the one path's run may stop on the dollars used or on the work left that they cannot buy; both ask in dollars
+        # D809: the one path's run may stop on the dollars used or on the work left that they cannot buy; both ask in dollars
         assert QUESTION.match(p["questions"][0]["question"]) or SHORTFALL.match(p["questions"][0]["question"]), p["questions"][0]["question"]
         # asked because the dollars are used up, or because the work still to fund costs more than the dollars left buy
-        reason = p["handoff"].get("limit") or p["handoff"].get("reason") or ""      # D794: the shortfall question carries its reason as "reason"
+        reason = p["handoff"].get("limit") or p["handoff"].get("reason") or ""      # D809: the shortfall question carries its reason as "reason"
         assert reason.startswith(("Dollar limit", "Out of budget")) or "can't pay for" in reason or p["handoff"].get("need"), p["handoff"]
         assert not [t for t in to_requester(run) if re.search(r"credit", t, re.I)]
         assert not [q for q in p["questions"] for o in [q["question"], *q["options"]] if re.search(r"credit", o, re.I)]
@@ -178,7 +178,7 @@ def test_a_big_raise_confirmed_from_the_card_applies_once(tmp_path):
         assert not (run.paused and "more than 5 times" in asked(run)[0]), "asked back again"
 
 
-@D794_DEBT
+@D809_DEBT
 def test_add_zero_dollars_is_not_a_raise(tmp_path):
     """R1-11: a typed "Add $0" is asked again, never the option's own amount."""
     limit = limit_of(cost(tmp_path), 0.5)
@@ -208,10 +208,10 @@ def test_approval_shortfall_asks_in_dollars(tmp_path):
                                                   and "over its envelope" in r["why"]], run.raises
 
 
-# D795: test_ruling_shortfall_asks_in_dollars retired: the ruling's repricing and its budget question went with the J2_FIXES switch (D795)
+# D810: test_ruling_shortfall_asks_in_dollars retired: the ruling's repricing and its budget question went with the J2_FIXES switch (D810)
 
 
-@D794_DEBT
+@D809_DEBT
 def test_a_chain_shortfall_asks_in_dollars(tmp_path):
     """R1-4: a chain (the product, then its email) the dollars can't cover: code tops up first, then asks in dollars ("[adds $Z]")."""
     with fresh_j2(tmp_path / "env", J2_USD_BUDGET=limit_of(cost(tmp_path), STAGED)) as j2:
@@ -292,10 +292,10 @@ def test_approval_raise_funds_the_workflow(tmp_path, rate):
         assert w.get("status") != "unfunded" and w.get("charged"), ({k: w.get(k) for k in ("status", "charged")}, run.outcome)
 
 
-# D795: test_ruling_raise_funds_the_ruling retired: the ruling's repricing and its budget question went with the J2_FIXES switch (D795)
+# D810: test_ruling_raise_funds_the_ruling retired: the ruling's repricing and its budget question went with the J2_FIXES switch (D810)
 
 
-@D794_DEBT
+@D809_DEBT
 @RUN_RATES
 def test_chain_raise_funds_the_stages_left(tmp_path, rate):
     """The product fits; before its email, the dollars left are cut to a cent at `rate`, so the chain's gate asks."""
@@ -334,16 +334,16 @@ def test_the_envelope_check_tops_up_before_a_hold(tmp_path):
 
 
 # ---- R2-2: the ruling's dollar question takes a typed amount, as the other dollar questions do ----------------------------------------
-# D795: test_the_ruling_question_takes_a_typed_amount retired: the ruling's repricing and its budget question went with the J2_FIXES switch (D795)
+# D810: test_the_ruling_question_takes_a_typed_amount retired: the ruling's repricing and its budget question went with the J2_FIXES switch (D810)
 
 
-# D795: test_a_typed_amount_in_a_refusal_raises_nothing retired: the ruling's repricing and its budget question went with the J2_FIXES switch (D795)
+# D810: test_a_typed_amount_in_a_refusal_raises_nothing retired: the ruling's repricing and its budget question went with the J2_FIXES switch (D810)
 
 
-# D795: test_a_typed_amount_short_of_the_ruling_is_asked_again retired: the ruling's repricing and its budget question went with the J2_FIXES switch (D795)
+# D810: test_a_typed_amount_short_of_the_ruling_is_asked_again retired: the ruling's repricing and its budget question went with the J2_FIXES switch (D810)
 
 
-# D795: test_the_ruling_question_asks_again_for_zero_and_confirms_a_big_amount retired: the ruling's repricing and its budget question went with the J2_FIXES switch (D795)
+# D810: test_the_ruling_question_asks_again_for_zero_and_confirms_a_big_amount retired: the ruling's repricing and its budget question went with the J2_FIXES switch (D810)
 
 
 def obliging(run):
@@ -359,10 +359,10 @@ def obliging(run):
     return read
 
 
-# D795: test_the_ruling_question_asks_again_for_anything_but_an_amount_or_a_no retired: the ruling's repricing and its budget question went with the J2_FIXES switch (D795)
+# D810: test_the_ruling_question_asks_again_for_anything_but_an_amount_or_a_no retired: the ruling's repricing and its budget question went with the J2_FIXES switch (D810)
 
 
-# D795: test_a_no_to_the_ruling_question_never_raises_whatever_the_model_reads retired: the ruling's repricing and its budget question went with the J2_FIXES switch (D795)
+# D810: test_a_no_to_the_ruling_question_never_raises_whatever_the_model_reads retired: the ruling's repricing and its budget question went with the J2_FIXES switch (D810)
 
 
 def at_stages(j2, tmp_path):
@@ -378,7 +378,7 @@ def at_stages(j2, tmp_path):
     return run
 
 
-@D794_DEBT
+@D809_DEBT
 @pytest.mark.parametrize("text", ["yes", "Add $1 please", "add 30", "whatever you think", "No, don't add $1", "Add $0", "leave out the email", "no thanks, leave out the test email"])
 def test_the_stage_question_asks_again_for_anything_but_the_card_an_amount_or_a_no(tmp_path, text):
     """SUT-20 (D467, review R2-2): no free text raises, refuses or leaves a stage out, and no model reads it."""
@@ -390,7 +390,7 @@ def test_the_stage_question_asks_again_for_anything_but_the_card_an_amount_or_a_
         assert run.paused and run.paused["handoff"].get("reasked") and (run.calls, run.usd_used) == (calls, used), run.outcome
 
 
-@D794_DEBT
+@D809_DEBT
 @pytest.mark.parametrize("text, raised", [("$1.50", 1.5), ("2 dollars", 2.0), ("Add $2", 2.0)])
 def test_the_stage_question_takes_an_amount_and_nothing_else(tmp_path, text, raised):
     with fresh_j2(tmp_path / "env", J2_USD_BUDGET=limit_of(cost(tmp_path), STAGED)) as j2:
@@ -399,7 +399,7 @@ def test_the_stage_question_takes_an_amount_and_nothing_else(tmp_path, text, rai
         assert [r["asked"] for r in run.usd_raises][:1] == [raised], run.outcome
 
 
-@D794_DEBT
+@D809_DEBT
 def test_the_stage_questions_own_leave_out_option_leaves_out(tmp_path):
     with fresh_j2(tmp_path / "env", J2_USD_BUDGET=limit_of(cost(tmp_path), STAGED)) as j2:
         run = at_stages(j2, tmp_path)
@@ -409,7 +409,7 @@ def test_the_stage_questions_own_leave_out_option_leaves_out(tmp_path):
         assert run.usd_raises == [] and not set(h["unfunded"]) & set(run.stages), (h["unfunded"], run.stages)
 
 
-@D794_DEBT
+@D809_DEBT
 def test_a_plain_no_to_the_stage_question_finishes_only_when_the_card_offers_that(tmp_path):
     with fresh_j2(tmp_path / "env", J2_USD_BUDGET=limit_of(cost(tmp_path), STAGED)) as j2:
         run = at_stages(j2, tmp_path)

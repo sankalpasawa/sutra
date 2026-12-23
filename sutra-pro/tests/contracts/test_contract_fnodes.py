@@ -69,7 +69,7 @@ def test_every_usage_line_the_engine_wrote_names_an_atom_that_exists_or_the_runs
 def test_no_row_of_the_ledger_or_the_atom_log_or_the_atoms_lacks_an_atom_id(replayed):
     world, _ = replayed
     one = world.t.one
-    assert one("SELECT count(*) FROM usage_ledger") == 20      # P148 (D625): the planner's 4 calls before the charter are gone, Adaptation's 2 are new; D794: +1 (the one path's run); D795 review F2: the recorded run's charter comes from its vague brief only (the owner's answer fills facts), 3 items, not 7
+    assert one("SELECT count(*) FROM usage_ledger") == 20      # P148 (D625): the planner's 4 calls before the charter are gone, Adaptation's 2 are new; D809: +1 (the one path's run); D810 review F2: the recorded run's charter comes from its vague brief only (the owner's answer fills facts), 3 items, not 7
     assert one("SELECT count(*) FROM usage_ledger WHERE atom_id IS NULL OR atom_id = ''") == 0
     assert one("SELECT count(*) FROM atom_ledger WHERE atom_id IS NULL OR atom_id = ''") == 0
     assert one("SELECT count(*) FROM atoms WHERE id IS NULL OR id = ''") == 0
@@ -77,7 +77,7 @@ def test_no_row_of_the_ledger_or_the_atom_log_or_the_atoms_lacks_an_atom_id(repl
              for m in re.findall(r"#atom:([^:]+):", row["src_ref"])}
     assert cited and all(world.t.one("SELECT count(*) FROM atoms WHERE id = ?", atom) == 1 for atom in cited)   # a card names a stored atom
     log = world.client.get("/api/atoms/log", params={"limit": 200}).json()
-    assert len(log) == 18 and all(row["atom_id"] for row in log)      # D795 review F2: the recorded run's charter comes from its vague brief only (the owner's answer fills facts), 3 items, not 7
+    assert len(log) == 18 and all(row["atom_id"] for row in log)      # D810 review F2: the recorded run's charter comes from its vague brief only (the owner's answer fills facts), 3 items, not 7
 
 
 def test_the_cost_of_an_atom_over_the_api_is_the_sum_of_its_provider_rows_and_never_counts_stub_rows(world):
@@ -87,7 +87,7 @@ def test_the_cost_of_an_atom_over_the_api_is_the_sum_of_its_provider_rows_and_ne
     task = replay(world, *[usage_event(fn="audit", step=None, atom=atom, provider="claude" if usd is not None else "codex", model="m",
                                        purpose="agent_turn", usd=usd, tokens_in=tin, tokens_out=tout, seconds=1.0, ok=True, how="native",
                                        call_ref=f"{GOLDEN_RUN}:{100 + n}", detail=None) for n, (atom, usd, tin, tout) in enumerate(extra)])
-    assert world.t.one("SELECT count(*) FROM usage_ledger WHERE task_id = ?", task) == 20 + len(extra)      # D794: the golden run has 20 (D795 review F2: 3 charter items)
+    assert world.t.one("SELECT count(*) FROM usage_ledger WHERE task_id = ?", task) == 20 + len(extra)      # D809: the golden run has 20 (D810 review F2: 3 charter items)
     first = world.client.get(f"/api/atoms/{first_id}").json()["usage"]
     second = world.client.get(f"/api/atoms/{second_id}").json()["usage"]
     assert (first["calls"], first["usd"], first["tokens_in"], first["tokens_out"]) == (2, 0.03, 300, 30)
@@ -106,7 +106,7 @@ def test_the_chip_of_every_function_node_has_exactly_the_agreed_meta_and_stats_k
         assert set(chip["meta"]["stats"]) == STATS, fn
         stats = chip["meta"]["stats"]
         assert stats["atoms_open"] == 0 and stats["atoms_total"] >= stats["atoms_closed"] + stats["atoms_failed"]
-    assert sum(nodes[function_node_id("web", fn)]["meta"]["stats"]["atoms_total"] for fn in FUNCTIONS) == 18      # D795 review F2: the recorded run's charter comes from its vague brief only (the owner's answer fills facts), 3 items, not 7
+    assert sum(nodes[function_node_id("web", fn)]["meta"]["stats"]["atoms_total"] for fn in FUNCTIONS) == 18      # D810 review F2: the recorded run's charter comes from its vague brief only (the owner's answer fills facts), 3 items, not 7
 
 
 def test_the_drawer_of_a_function_node_has_exactly_the_agreed_meta_keys_and_the_open_atom_counts_agree(replayed):

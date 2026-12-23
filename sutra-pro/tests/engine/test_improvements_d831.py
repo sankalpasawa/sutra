@@ -1,4 +1,4 @@
-"""D816 to D824: ten general improvements after the short test run of 22 December (j2-20261222-112154-8aee), each checked here on
+"""D831 to D839: ten general improvements after the short test run of 22 December (j2-20261222-112154-8aee), each checked here on
 goals that are not that run's. Offline only."""
 import json
 
@@ -12,13 +12,13 @@ from test_wf_skills_engine import BODY, DESC, a_run, lib, on, pick  # noqa: F401
 WF = retry.wf
 
 
-# ---- D816: one meaning for what the parts share
-def test_d816_the_shared_meanings_are_asked_for_with_the_quality_points():
+# ---- D831: one meaning for what the parts share
+def test_d831_the_shared_meanings_are_asked_for_with_the_quality_points():
     text = j2_realization.choose_text() + j2_realization.QUALITY_TEXT
     assert "could be read in two ways" in text and "field names" in text
 
 
-# ---- D817: a pass that names something missing is no pass
+# ---- D832: a pass that names something missing is no pass
 def finding(n, verdict, missing=None, **kw):
     return {"id": f"F-{n}", "item": n, "criterion": "c", "verdict": verdict, "evidence": "read it", "missing": [missing] if missing else [], **kw}
 
@@ -28,7 +28,7 @@ def finding(n, verdict, missing=None, **kw):
     ("PASS_WITH_WARNING", "the loan table has no interest column", "NEEDS_REVISION"),
     ("PASS", "two of the five sources are not cited", "NEEDS_REVISION"),
     ("BLOCKED_BY_EVIDENCE", "no receipt", "BLOCKED_BY_EVIDENCE")])
-def test_d817_a_pass_with_a_missing_part_goes_back(inbox_run, verdict, missing, want):  # noqa: F811
+def test_d832_a_pass_with_a_missing_part_goes_back(inbox_run, verdict, missing, want):  # noqa: F811
     crit = inbox_run.goal["done_when"][:1]
     row = inbox_run._audit_findings([finding(1, verdict, missing)], crit)[0][0]
     rub = inbox_run._audit_rubric([{"id": "U-1", "verdict": verdict, "evidence": "read it", "missing": [missing] if missing else []}], (("U-1", "in use"),))[0]
@@ -37,19 +37,19 @@ def test_d817_a_pass_with_a_missing_part_goes_back(inbox_run, verdict, missing, 
         assert (f"Missing: {missing}" in x["note"]) is (want == "NEEDS_REVISION")
 
 
-def test_d817_only_a_list_names_what_is_missing(inbox_run):  # noqa: F811
+def test_d832_only_a_list_names_what_is_missing(inbox_run):  # noqa: F811
     assert inbox_run._held_to({"missing": "none"}, "PASS", "n") == ("PASS", "n") == inbox_run._held_to({}, "PASS", "n")
 
 
-# ---- D819: a part that joins many others is harder than one of them
+# ---- D834: a part that joins many others is harder than one of them
 @pytest.mark.parametrize("reads,model", [(0, "haiku"), (4, "haiku"), (5, "sonnet"), (9, "sonnet")])
-def test_d819_a_part_that_joins_five_others_gets_the_stronger_model(reads, model):
+def test_d834_a_part_that_joins_five_others_gets_the_stronger_model(reads, model):
     h = model_choice.how("operate", "code", None, ["test-passed"], True, reads=reads)
     assert h["model"] == model and (f"joins the work of {reads} others" in h["reason"]) is (reads >= 5)
     assert model_choice.how("operate", "judge", None, [], True, reads=3)["model"] == "sonnet"
 
 
-# ---- D821: the schedule is asked for once, then read from the dependencies
+# ---- D836: the schedule is asked for once, then read from the dependencies
 def queue(run, *rows):
     run.workflows = [{"id": i, "name": i.lower(), "status": "registered", "dependencies": list(deps), "outputs": [f"{i}.py"],
                       "cost": 1, "calls_used": 0, "retries_used": 0, "envelope": {}} for i, deps in rows]
@@ -70,7 +70,7 @@ def scheduler(inbox_run, monkeypatch):  # noqa: F811
     return inbox_run, asked, sent, scheduler_reply
 
 
-def test_d821_the_same_queue_is_scheduled_by_code(scheduler):
+def test_d836_the_same_queue_is_scheduled_by_code(scheduler):
     run, asked, sent, _ = scheduler
     queue(run, ("W-1", ()), ("W-2", ("W-1",)))
     run._turn_coordination({})
@@ -85,7 +85,7 @@ def test_d821_the_same_queue_is_scheduled_by_code(scheduler):
     assert len(asked) == 2 and sent[-1][1]["wid"] == "W-3", "new work is asked about"
 
 
-def test_d821_a_hold_for_its_own_reason_stays_coordinations_call(scheduler):
+def test_d836_a_hold_for_its_own_reason_stays_coordinations_call(scheduler):
     run, asked, sent, reply = scheduler
     queue(run, ("W-1", ()), ("W-2", ()))
     reply["holds"] = [{"id": "W-2", "missing": "its check names a file no one writes"}]
@@ -95,8 +95,8 @@ def test_d821_a_hold_for_its_own_reason_stays_coordinations_call(scheduler):
     assert len(asked) == 2 and [h["wid"] for _, h in sent] == ["W-1"]
 
 
-# ---- D822: a skill whose work had to be repaired later loses its place
-def test_d822_a_later_repair_counts_against_the_skill_once(j2ft, tmp_path, monkeypatch, on):  # noqa: F811
+# ---- D837: a skill whose work had to be repaired later loses its place
+def test_d837_a_later_repair_counts_against_the_skill_once(j2ft, tmp_path, monkeypatch, on):  # noqa: F811
     wf_skills.save("paged-services", DESC, BODY)
     wf_skills.save("budget-rounding", "How to round money in a yearly budget table. Use when a report adds up monthly amounts.",
                           BODY.replace("page", "month").replace("token", "total"))
@@ -115,10 +115,10 @@ def test_d822_a_later_repair_counts_against_the_skill_once(j2ft, tmp_path, monke
     assert [(r["name"], r["used"], r["passed"]) for r in wf_skills.index()] == [("budget-rounding", 1, 1), ("paged-services", 2, 1)]
 
 
-# ---- D823: a checklist check that guessed a test's name runs the test the item's builder wrote
+# ---- D838: a checklist check that guessed a test's name runs the test the item's builder wrote
 @pytest.mark.parametrize("wrote,want", [(["tests/test_loans.py"], "tests/test_loans.py"),
                                         (["tests/test_loans.py", "tests/test_rates.py"], "tests/test_guess.py")])
-def test_d823_a_guessed_test_name_runs_the_builders_own_test(j2ft, inbox_run, monkeypatch, tmp_path, wrote, want):  # noqa: F811
+def test_d838_a_guessed_test_name_runs_the_builders_own_test(j2ft, inbox_run, monkeypatch, tmp_path, wrote, want):  # noqa: F811
     item, ran = inbox_run.goal["done_when"][0], []
     inbox_run.workflows[:] = [{"id": "W-1", "status": "done", "item_status": {item: {"status": "built", "reason": ""}},
                                "atoms": [{"verification": [{"type": "test-passed", "target": t} for t in wrote]}]}]
@@ -130,8 +130,8 @@ def test_d823_a_guessed_test_name_runs_the_builders_own_test(j2ft, inbox_run, mo
     assert ran == [want] and chk["target"] == "tests/test_guess.py"
 
 
-# ---- D824: what would send the real run back is told to the builder while it has attempts
-def test_d824_a_real_run_that_could_not_start_goes_back_to_its_own_builder(j2ft, tmp_path, monkeypatch):  # noqa: F811
+# ---- D839: what would send the real run back is told to the builder while it has attempts
+def test_d839_a_real_run_that_could_not_start_goes_back_to_its_own_builder(j2ft, tmp_path, monkeypatch):  # noqa: F811
     why = ["no built program writes send_preview.json", ""]
     monkeypatch.setattr(retry, "wf", lambda *a: {**WF(*a), "real_run": {"command": ["python3", "post.py"], "sends": True}})
     monkeypatch.setattr(j2ft.J2Run, "_real_run_unready", lambda self, rr: why.pop(0))
@@ -141,14 +141,14 @@ def test_d824_a_real_run_that_could_not_start_goes_back_to_its_own_builder(j2ft,
 
 @pytest.mark.parametrize("sends,code,ready", [(True, "print('posted')", False), (True, "open('send_preview.json', 'w')", True),
                                               (False, "print('counted')", True), (False, "import no_such_package_a1", False)])
-def test_d824_what_a_real_run_needs_before_it_starts(inbox_run, tmp_path, sends, code, ready):  # noqa: F811
+def test_d839_what_a_real_run_needs_before_it_starts(inbox_run, tmp_path, sends, code, ready):  # noqa: F811
     (tmp_path / "post.py").write_text(code, encoding="utf-8")
     inbox_run._out_dir = lambda *a: str(tmp_path)
     why = inbox_run._real_run_unready({"command": ["python3", "post.py"], "sends": sends})
     assert (why == "") is ready and ("send_preview.json" in why) is (sends and not ready), why
 
 
-def test_d824_packages_that_did_not_install_are_not_the_builders_fault(inbox_run, tmp_path, monkeypatch):  # noqa: F811
+def test_d839_packages_that_did_not_install_are_not_the_builders_fault(inbox_run, tmp_path, monkeypatch):  # noqa: F811
     (tmp_path / "post.py").write_text("import no_such_package_a1", encoding="utf-8")
     inbox_run._out_dir, back = lambda *a: str(tmp_path), []
     inbox_run._run_env = lambda: (None, "its packages are not installed: the sandbox could not start")

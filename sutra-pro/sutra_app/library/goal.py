@@ -139,7 +139,7 @@ class GoalDraft(Value):
     one done-when item may not."""
 
     statement: Annotated[str, StringConstraints(min_length=1, max_length=600)]
-    title: Label = ""                                                          # D795: what is delivered is called (older charters: site_name, product_name)
+    title: Label = ""                                                          # D810: what is delivered is called (older charters: site_name, product_name)
     audience: Annotated[str, StringConstraints(max_length=600)] = ""
     standards: Annotated[list[Annotated[str, StringConstraints(min_length=1, max_length=300)]], Field(max_length=30)] = []
     rules: Annotated[list[Annotated[str, StringConstraints(min_length=1, max_length=300)]], Field(max_length=30)] = []
@@ -185,7 +185,7 @@ class DocGoalDraft(GoalDraft):
     TRANSPORT_OPTIONAL = frozenset({"site_name", "business_type", "visitor_needs"})
 
     kind: Literal["doc"] = "doc"
-    product_name: Label = ""      # D795: a charter written since names it in "title"
+    product_name: Label = ""      # D810: a charter written since names it in "title"
     users: Annotated[str, StringConstraints(max_length=600)] = ""
     problem: Annotated[str, StringConstraints(max_length=1000)] = ""
     features: Annotated[list[Line], Field(max_length=MAX_DONE_WHEN)] = []
@@ -264,7 +264,7 @@ class DocGoal(Record, _StoredCharter, DocGoalDraft):
 
 
 def goal_kind(charter: Mapping[str, Any]) -> Literal["site", "doc"]:
-    """The kind of a charter as J2 writes it (no `kind` key): a charter that names a product, or (D795) has a "title", is a
-    document's (the "doc" model holds every field the one path's charter has); any other a website's, from before D795.
+    """The kind of a charter as J2 writes it (no `kind` key): a charter that names a product, or (D810) has a "title", is a
+    document's (the "doc" model holds every field the one path's charter has); any other a website's, from before D810.
     `Gate.check("goal", {**charter, "kind": goal_kind(charter)})` is how goal.json is checked."""
     return "doc" if isinstance(charter, Mapping) and ("product_name" in charter or "title" in charter) else "site"

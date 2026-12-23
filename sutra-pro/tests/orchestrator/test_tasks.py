@@ -148,7 +148,7 @@ def test_create_refuses_bad_settings_with_422_and_stores_nothing(tenv):
 
 
 def test_create_stores_the_allowed_settings_and_leaves_out_a_key_that_went(tenv):
-    task = tenv.new(settings={"J2_OUTPUT": "prd", "J2_BUDGET": "50", "J2_MEMORY": "0", "J2_FIXES": "1"})      # D795: J2_FIXES went
+    task = tenv.new(settings={"J2_OUTPUT": "prd", "J2_BUDGET": "50", "J2_MEMORY": "0", "J2_FIXES": "1"})      # D810: J2_FIXES went
     assert json.loads(tenv.one("SELECT settings_json FROM tasks WHERE id = ?", task.id)) == {"J2_BUDGET": "50", "J2_MEMORY": "0", "J2_OUTPUT": "prd"}
 
 

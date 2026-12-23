@@ -69,7 +69,7 @@ STOP_OUTCOME = "Stopped: stopped on request"
 TERM_OUTCOME = "Stopped: the process was asked to stop (SIGTERM)"
 UPSTREAM_MAX_BYTES = 20_000_000
 SEED_FILES = ("goal.json", "summary.json", "workflows.json", "documents.json", "workflow_artifacts.jsonl")      # P56 (D472); documents.json: an old chain's record, read as upstream (D591)
-SEED_TREES = ("artifacts",)      # D795: no site/ (the page of a run saved before D794; the host document's versions stay in its run)
+SEED_TREES = ("artifacts",)      # D810: no site/ (the page of a run saved before D809; the host document's versions stay in its run)
 SEED_SUFFIXES = (".md", ".docx")
 _HOOK_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_.]*:[A-Za-z_][A-Za-z0-9_]*")
 
@@ -506,12 +506,12 @@ class Host:
 
     def _check_output_known(self, j2) -> None:
         """A pinned type that the engine does not have is dropped, and the planner chooses (D591, which amends D166). The test is the engine's own registry
-        (`j2_types.names()`: D794: a registered capability type; a run declares its own after the charter), never a list of names: a team's settings may pin a type a
+        (`j2_types.names()`: D809: a registered capability type; a run declares its own after the charter), never a list of names: a team's settings may pin a type a
         version ago had (the start page offered the document types until D472, a local type can be deleted), and a name that was never a type reads the same
         way, so the host cannot tell the two apart and does not try. It says so in one trace line and one line of the run's chat (`dropped_pin`), so a
         mistyped pin is seen, not silent. A follow-up of a run whose type is gone is left to the planner the same way."""
         chosen = self.selection.output if self.selection is not None else None
-        known = j2.j2_types.pinnable()      # D794: a host's own output; a run names its own deliverable after the charter
+        known = j2.j2_types.pinnable()      # D809: a host's own output; a run names its own deliverable after the charter
         if chosen is None or chosen in known:
             return
         followup = self.selection.rule == "followup"

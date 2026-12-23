@@ -231,7 +231,7 @@ LAUNCHER = ("// Sutra's launcher for the bundled srt (D462). The desktop app run
             "        return initialize(config, ask ?? open, ...rest);\n"
             "    };\n"
             "}\n"
-            "// D808: `--sutra-read-sign-in <file>` lets this one launch READ one file srt's grant on the Windows profile always leaves out: the sign-in a real run\n"
+            "// D823: `--sutra-read-sign-in <file>` lets this one launch READ one file srt's grant on the Windows profile always leaves out: the sign-in a real run\n"
             "// declared. It is srt's own option for the embedding program, never a setting: srt admits that exact file, and never a write or a folder above it.\n"
             "const signIn = process.argv.indexOf('--sutra-read-sign-in');\n"
             "if (signIn > 1) {\n"

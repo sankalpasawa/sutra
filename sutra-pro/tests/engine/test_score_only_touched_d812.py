@@ -1,4 +1,4 @@
-"""D797: after a revision the judge scores only the workflows that are new, changed or read from one that changed; the others keep
+"""D812: after a revision the judge scores only the workflows that are new, changed or read from one that changed; the others keep
 their score. Offline only: the llm mock mode, made-up charter."""
 import copy
 import json

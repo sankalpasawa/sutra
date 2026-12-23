@@ -66,7 +66,7 @@ def test_no_planner_before_the_charter_and_the_type_comes_after_it(j2ft, tmp_pat
     assert d["after_charter"] is True and d["deliverables"] == [run.output]
     assert d["plan"]["documents"] == [] and d["plan"]["sends"] == []
     # and the run goes on as before: Adaptation proposes, and it ends where the same brief with the type pinned ends
-    assert run.a_pos or run.workflows, run.outcome      # D794: the offline run on the one path goes on to Done
+    assert run.a_pos or run.workflows, run.outcome      # D809: the offline run on the one path goes on to Done
     twin = fresh(j2ft, tmp_path, "", 9)
     twin.set_output(run.output)
     go(twin, BRIEF)
@@ -88,10 +88,10 @@ def test_identity_records_the_documents_and_the_sends(j2ft, tmp_path, monkeypatc
     assert d["plan"]["documents"] == run.run_documents and d["plan"]["sends"] == ["send_email"]
 
 
-# D794: test_an_unclear_deliverable_is_asked_after_the_charter_and_the_pick_is_built retired: the P81 deliverable question is gone: with one path the deliverable's type changes nothing built
+# D809: test_an_unclear_deliverable_is_asked_after_the_charter_and_the_pick_is_built retired: the P81 deliverable question is gone: with one path the deliverable's type changes nothing built
 
 
-# D794: test_a_start_page_type_keeps_its_typed_charter retired: there is no page form: no page gate, no page type to pin, a real-run check is offered on every run
+# D809: test_a_start_page_type_keeps_its_typed_charter retired: there is no page form: no page gate, no page type to pin, a real-run check is offered on every run
 
 
 def test_checks_refused_twice_ask_the_requester(j2ft, tmp_path, monkeypatch):
@@ -161,7 +161,7 @@ def test_checks_identity_writes_into_an_open_charter_are_not_kept(j2ft, tmp_path
     assert all(run._check_ok(c, run.goal["item_checks"].get(c)) for c in run.goal["done_when"])
 
 
-# D794: test_a_page_is_never_offered_a_real_run_check retired: there is no page form: no page gate, no page type to pin, a real-run check is offered on every run
+# D809: test_a_page_is_never_offered_a_real_run_check retired: there is no page form: no page gate, no page type to pin, a real-run check is offered on every run
 
 
 def test_the_retry_asks_only_for_the_refused_items_and_keeps_the_rest(j2ft, tmp_path, monkeypatch):
@@ -178,7 +178,7 @@ def test_the_retry_asks_only_for_the_refused_items_and_keeps_the_rest(j2ft, tmp_
     assert not run._checks_missing() and (run.a_pos or run.workflows), run.outcome
 
 
-# D794: test_the_p81_pick_is_what_the_record_names retired: the P81 deliverable question is gone: with one path the deliverable's type changes nothing built
+# D809: test_the_p81_pick_is_what_the_record_names retired: the P81 deliverable question is gone: with one path the deliverable's type changes nothing built
 
 
 # ---- review round 2 (D625)
@@ -237,7 +237,7 @@ def test_two_short_open_charters_ask_the_requester(j2ft, tmp_path, monkeypatch):
     assert not [s for s in seen if s[0] == "adaptation"]
 
 
-# D794: test_the_no_errors_item_is_the_page_gate_only_on_a_page retired: there is no page form: no page gate, no page type to pin, a real-run check is offered on every run
+# D809: test_the_no_errors_item_is_the_page_gate_only_on_a_page retired: there is no page form: no page gate, no page type to pin, a real-run check is offered on every run
 
 
 def test_a_malformed_check_reply_is_refused_not_a_crash(j2ft, tmp_path, monkeypatch):

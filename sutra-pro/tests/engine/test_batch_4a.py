@@ -39,7 +39,7 @@ def chartered(run):
 
 
 # ---- D503 (P81): when the charter does not say what is delivered, Identity asks, the likely choice first (P148, D625: after it)
-# D794: test_p81_an_unclear_deliverable_is_asked_once_and_the_pick_is_built_and_kept_in_the_charter retired: the P81 deliverable question and the P147 form questions are gone (D794): every run's path can run a program
+# D809: test_p81_an_unclear_deliverable_is_asked_once_and_the_pick_is_built_and_kept_in_the_charter retired: the P81 deliverable question and the P147 form questions are gone (D809): every run's path can run a program
 
 
 def test_p81_a_named_deliverable_or_a_start_page_choice_asks_nothing(j2ft, tmp_path, monkeypatch):
@@ -75,13 +75,13 @@ def typed(*names, new=None, **top):
     return {"deliverables": ds, "workflows": [{"name": f"Build {d['type']}", "serves": d["type"]} for d in ds], **top}
 
 
-# D794: test_p147_runs_says_whether_a_form_has_a_test_runner retired: the P81 deliverable question and the P147 form questions are gone (D794): every run's path can run a program
+# D809: test_p147_runs_says_whether_a_form_has_a_test_runner retired: the P81 deliverable question and the P147 form questions are gone (D809): every run's path can run a program
 
 
-# D794: test_p147_a_real_data_plan_with_no_runnable_deliverable_gets_one_fault_with_tools_on retired: the P81 deliverable question and the P147 form questions are gone (D794): every run's path can run a program
+# D809: test_p147_a_real_data_plan_with_no_runnable_deliverable_gets_one_fault_with_tools_on retired: the P81 deliverable question and the P147 form questions are gone (D809): every run's path can run a program
 
 
-# D794: test_p147_no_runnable_type_in_types_is_named_none retired: the P81 deliverable question and the P147 form questions are gone (D794): every run's path can run a program
+# D809: test_p147_no_runnable_type_in_types_is_named_none retired: the P81 deliverable question and the P147 form questions are gone (D809): every run's path can run a program
 
 
 def test_p147_with_tools_off_a_real_data_plan_gets_no_fault(j2ft):
@@ -96,7 +96,7 @@ def test_p147_the_planner_states_needs_real_data_once_per_brief():
         assert fmt.count('"needs_real_data"') == 1
 
 
-# D794: test_p147_the_d503_question_lists_runnable_types_first_when_the_brief_needs_real_data retired: the P81 deliverable question and the P147 form questions are gone (D794): every run's path can run a program
+# D809: test_p147_the_d503_question_lists_runnable_types_first_when_the_brief_needs_real_data retired: the P81 deliverable question and the P147 form questions are gone (D809): every run's path can run a program
 
 
 def start_page(j2ft, tmp_path, monkeypatch, pick, real=True, tools=True):
@@ -110,10 +110,10 @@ def start_page(j2ft, tmp_path, monkeypatch, pick, real=True, tools=True):
     return run, calls, seen
 
 
-# D794: test_p147_a_start_page_pick_that_cannot_run_is_asked_once_and_keep_keeps_it retired: the P81 deliverable question and the P147 form questions are gone (D794): every run's path can run a program
+# D809: test_p147_a_start_page_pick_that_cannot_run_is_asked_once_and_keep_keeps_it retired: the P81 deliverable question and the P147 form questions are gone (D809): every run's path can run a program
 
 
-# D794: test_p147_a_start_page_pick_switched_to_a_runnable_type_builds_that_type retired: the P81 deliverable question and the P147 form questions are gone (D794): every run's path can run a program
+# D809: test_p147_a_start_page_pick_switched_to_a_runnable_type_builds_that_type retired: the P81 deliverable question and the P147 form questions are gone (D809): every run's path can run a program
 
 
 def test_p147_a_start_page_pick_is_not_asked_when_it_runs_needs_no_real_data_or_tools_are_off(j2ft, tmp_path, monkeypatch):
@@ -123,7 +123,7 @@ def test_p147_a_start_page_pick_is_not_asked_when_it_runs_needs_no_real_data_or_
         assert run._choose_output() is True and not run.paused and run.output == pick, (pick, real, tools)
 
 
-# D794: test_p147_on_a_fresh_install_a_real_data_brief_makes_a_new_agent_type_and_its_build_is_reworked_not_refused retired: the P81 deliverable question and the P147 form questions are gone (D794): every run's path can run a program
+# D809: test_p147_on_a_fresh_install_a_real_data_brief_makes_a_new_agent_type_and_its_build_is_reworked_not_refused retired: the P81 deliverable question and the P147 form questions are gone (D809): every run's path can run a program
 
 
 # ---- D504 (P82): this computer's facts, and a plan that uses a scheduler it does not have

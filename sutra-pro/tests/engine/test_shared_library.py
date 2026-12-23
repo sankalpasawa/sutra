@@ -79,7 +79,7 @@ def world(tmp_path, monkeypatch):
 
 
 def a_template(L, name="Made-up cafe menu", fact="made-up espresso", version=1):
-    """A specialised template as another computer's library holds it (D795: built from the generic by hand; the router that made them went)."""
+    """A specialised template as another computer's library holds it (D810: built from the generic by hand; the router that made them went)."""
     gen = L.generic("website", "Section")
     t = L.SpecialisedTemplate.model_validate({
         "name": name, "description": f"made from {fact}", "fields": [x.model_dump() for x in gen.fields], "objects": [o.model_dump() for o in gen.objects],
@@ -311,7 +311,7 @@ def test_a_shared_template_is_taken_into_the_library_and_j2_finds_it_like_a_loca
     entry = next(e for e in L.index()["templates"] if e["slug"] == "made-up-cafe-menu")
     assert [v["sha"] for v in entry["versions"]] == [t.compute_sha()]
     assert L.get("Made-up cafe menu@1", "website", "Section").compute_sha() == t.compute_sha()
-    # D795: no router reads candidates any more; the library's own index and lookup above are what a shared template must reach
+    # D810: no router reads candidates any more; the library's own index and lookup above are what a shared template must reach
     assert shared_library.origins(str(data)) == {"website/section/made-up-cafe-menu@1": {"author": AUTHOR, "version": 1, "kind": "template"}}
     # a second sync changes nothing and writes no second version
     again = sync(world)

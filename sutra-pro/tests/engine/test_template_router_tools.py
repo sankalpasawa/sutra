@@ -1,15 +1,15 @@
-"""P144 (D624), P270 (D782) on the one path (D794, D795): the template router runs on the tools path, and no name is mapped to a template.
+"""P144 (D624), P270 (D782) on the one path (D809, D810): the template router runs on the tools path, and no name is mapped to a template.
 
 1. `j2_types.template_artifact`: a host output's own template; any other output, with builder tools, the goal generic; without tools none,
    with the reason. A deliverable named like one of the library's presets (website) still takes the goal generic: a name never picks a
-   preset (D794).
+   preset (D809).
 2. An offline run of the one path (builder tools on) with the template library: the router runs once per workflow, every builder's task
    carries the YOUR TEMPLATE block of a goal template (it opens with the settings file's goal brief), templates.json records each decision,
    and the library reads the file. With the library off, no builder gets a block and no templates.json is written.
 3. An output with no template: no block, no decision, one `no_template` row per workflow with the reason.
 4. No hard-coding: the template-picking code spells no output name of the library's presets.
 
-The one-path test of types.json's mappings (D782) is retired with types.json (D794): there is no registry to map a type in.
+The one-path test of types.json's mappings (D782) is retired with types.json (D809): there is no registry to map a type in.
 """
 import ast
 import copy
@@ -22,7 +22,7 @@ from pathlib import Path
 import pytest
 
 from test_engine_patches import fresh_j2
-from test_one_path_d794 import BRIEFS, NAMES, _run
+from test_one_path_d809 import BRIEFS, NAMES, _run
 
 NO_TEMPLATE_WHY = "test: no template for this output"
 

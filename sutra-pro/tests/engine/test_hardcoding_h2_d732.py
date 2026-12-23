@@ -8,7 +8,7 @@ from pathlib import Path
 from test_engine_patches import fresh_j2
 
 
-def test_a_stage_costs_only_a_send_deeds_fixed_price(tmp_path):      # D795: no rate card, so no type has a card of its own
+def test_a_stage_costs_only_a_send_deeds_fixed_price(tmp_path):      # D810: no rate card, so no type has a card of its own
     with fresh_j2(tmp_path / "j2", J2_TYPES_DIR=tmp_path / "types") as j2:
         run = j2.J2Run(run_dir=tmp_path / "runs" / "j2-20261216-120000-7f3a")
         assert "rates" not in j2.output_def("documents")
@@ -29,7 +29,7 @@ def write(path, text):
 
 
 def test_the_export_and_the_follow_up_seed_follow_the_forms_data(tmp_path):
-    """D795: the folder form is the one path's ("folder"); the page's out/ and site/ of runs saved before D794 are neither exported nor seeded."""
+    """D810: the folder form is the one path's ("folder"); the page's out/ and site/ of runs saved before D809 are neither exported nor seeded."""
     from sutra_app.engine.host import export, loop
     run = tmp_path / "old-run"
     write(run / "pulse_app" / "main.py", "print('hi')")
@@ -40,7 +40,7 @@ def test_the_export_and_the_follow_up_seed_follow_the_forms_data(tmp_path):
     rows = [{"file": "pulse_app/main.py", "form": "folder"}, {"file": "site/index.html", "form": "page"}]
     write(run / "artifacts.json", json.dumps({"rows": rows}))
     assert export.deliverable_files(run, rows) == ["pulse_app/lib/util.py", "pulse_app/main.py"]
-    assert export.deliverable_files(run, [{"file": "pulse_app/main.py", "form": "agent"}]) == ["pulse_app/main.py"], "a form saved before D794 is a file"
+    assert export.deliverable_files(run, [{"file": "pulse_app/main.py", "form": "agent"}]) == ["pulse_app/main.py"], "a form saved before D809 is a file"
     assert export.deliverable_files(run, [{"file": "notes.md", "form": "document"}]) == []      # a file row never takes out/
     dest = tmp_path / "upstream"
     loop.Host._copy_seed_files(None, run, dest)

@@ -190,7 +190,7 @@ def test_a_brew_lab_run_emits_valid_events_with_waits_builders_teams_and_forward
     assert builders["W-2"]["calls"] >= 1 and builders["W-2"]["status"] in ("filed", "idle", "done_unchecked")
     steps = last_by(of(rows, "step"), "step")
     workflows = {k: v for k, v in steps.items() if k.startswith("W-")}
-    assert workflows["W-2"]["parent"] == "work:product" and workflows["W-2"]["name"]      # D794
+    assert workflows["W-2"]["parent"] == "work:product" and workflows["W-2"]["name"]      # D809
     for wid, step in workflows.items():                    # handoff is the exact inverse of reads
         assert all(wid in workflows[r]["handoff"] for r in step["reads"] if r in workflows)
         assert all(wid in workflows[h]["reads"] for h in step["handoff"])
@@ -348,7 +348,7 @@ def test_the_host_publishes_files_and_events_in_a_real_host_run(j2, make_run_dir
     assert rows[-1]["t"] == "run.ended"
     snap = json.loads((run_dir / "snapshot.json").read_text())
     assert snap["status"] == "waiting" and snap["done"] is True, "the final publish came before run.ended"
-    assert json.loads((run_dir / "live.json").read_text())["output"] == "product"      # D794: the offline team names "product"
+    assert json.loads((run_dir / "live.json").read_text())["output"] == "product"      # D809: the offline team names "product"
     assert [e["t"] for e in rows if e["t"] in ("node", "step", "atom")][:1] == ["node"]
     assert all(rows.index(e) < len(rows) - 1 for e in rows if e["t"] != "run.ended"), "run.ended is last"
     last = last_by([e for e in rows if e["t"] == "node" and "fn" in e], "fn")

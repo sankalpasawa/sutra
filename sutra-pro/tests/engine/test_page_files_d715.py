@@ -38,4 +38,4 @@ def test_the_exact_facts_condition_reads_the_other_files_too():
     assert j2.condition_met(cond, "Lantern Drift", goal, "", [], extra="Run node tests/run.js")[0] is True
 
 
-# D795: test_audit_of_a_page_with_other_files_gets_read_tools retired: _page_files went (no output is a page; a folder's Audit gets read tools)
+# D810: test_audit_of_a_page_with_other_files_gets_read_tools retired: _page_files went (no output is a page; a folder's Audit gets read tools)

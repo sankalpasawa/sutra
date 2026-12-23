@@ -2,11 +2,11 @@
   "_note": "Settings that no longer exist (D591). An engine.json an earlier version wrote may still hold one; a stored file is read without it and is never rewritten. A name that is in no version is not here: it is an unknown name, and an error. The engine's code holds no list of names: only a decision that removes a setting adds its line, with the reason.",
   "names": {
     "artifact_library": "the content door (J2_ARTIFACT_LIBRARY) went with the document chain (D591)",
-    "fixes": "the fixes switch (J2_FIXES: Identity's ruling repriced once, a change request at J2.a first) went; the default, a change request goes to Adaptation, stays (D795)",
-    "change": "the change planner and the Relay protocol (J2_CHANGE, change.json) went; a change request after Done stays (D795)",
-    "board": "the message board switch (J2_BOARD, board.json) went; a builder's question still reaches who can answer it (D795)",
-    "run_templates": "run templates (J2_RUN_TEMPLATES) went: no run starts from one (D795)",
-    "auto_reuse": "auto reuse (J2_AUTO_REUSE) went with run templates (D795)",
-    "force_question": "the forced-question test switch (J2_FORCE_QUESTION) asked through the message board's switch, which went (D795)"
+    "fixes": "the fixes switch (J2_FIXES: Identity's ruling repriced once, a change request at J2.a first) went; the default, a change request goes to Adaptation, stays (D810)",
+    "change": "the change planner and the Relay protocol (J2_CHANGE, change.json) went; a change request after Done stays (D810)",
+    "board": "the message board switch (J2_BOARD, board.json) went; a builder's question still reaches who can answer it (D810)",
+    "run_templates": "run templates (J2_RUN_TEMPLATES) went: no run starts from one (D810)",
+    "auto_reuse": "auto reuse (J2_AUTO_REUSE) went with run templates (D810)",
+    "force_question": "the forced-question test switch (J2_FORCE_QUESTION) asked through the message board's switch, which went (D810)"
   }
 }

@@ -48,12 +48,12 @@ def run_of(tmp_path):
     return make
 
 
-# D795: test_the_page_format_still_holds_the_words_the_folder_format_replaces retired: the folder format is the one base, no page format
+# D810: test_the_page_format_still_holds_the_words_the_folder_format_replaces retired: the folder format is the one base, no page format
 # is left to replace words in
 
 
 def test_the_plan_before_a_deliverable_is_declared_gets_the_one_paths_format_and_rules(j2ft, run_of):
-    """D795: the class's format and atom rules are the folder's, so the first plan and every later one get the same rulebook."""
+    """D810: the class's format and atom rules are the folder's, so the first plan and every later one get the same rulebook."""
     run = run_of(j2ft, FT)
     assert j2ft.J2Run.WF_FMT == run.WF_FMT and j2ft.J2Run.GRANT_FMT == run.GRANT_FMT
     base = j2ft.j2_types.generic_text("atom_rules")
@@ -64,7 +64,7 @@ def test_the_plan_before_a_deliverable_is_declared_gets_the_one_paths_format_and
 
 
 def test_the_project_format_is_the_one_base_with_its_sections_field_and_its_own_rules(tmp_path):
-    """D795: the format a project run sends is the folder's, plus "sections" after outputs; its check types, finding ids and atom
+    """D810: the format a project run sends is the folder's, plus "sections" after outputs; its check types, finding ids and atom
     rules are the capability's own."""
     from sutra_app.engine.capabilities import register
     from sutra_app.engine.capabilities import project as project_module
@@ -88,7 +88,7 @@ def test_a_folder_builds_plan_format_asks_for_files_and_nothing_of_a_page(j2ft, 
     run = run_of(j2ft, FT)
     assert run.folder and not run.doc
     for fmt in (run.WF_FMT, run.GRANT_FMT):
-        browser = ("element-count", "behavior-steps", "tap-targets", "grep-count")      # P193 (D677): code's browser checks, on an HTML file in the folder; D794: and a grep-count of one file
+        browser = ("element-count", "behavior-steps", "tap-targets", "grep-count")      # P193 (D677): code's browser checks, on an HTML file in the folder; D809: and a grep-count of one file
         assert not [w for w in PAGE_WORDS if w in fmt and w not in browser], fmt
         assert all(f'"{t}"' in fmt for t in browser)
         assert "naming every file it writes, each a path inside the folder" in fmt
@@ -98,20 +98,20 @@ def test_a_folder_builds_plan_format_asks_for_files_and_nothing_of_a_page(j2ft, 
         assert '"A-1"' in fmt and '"R-6"' not in fmt
 
 
-# D794: test_a_pages_format_is_what_it_was retired: no run builds a page form; every run gets the folder's format
+# D809: test_a_pages_format_is_what_it_was retired: no run builds a page form; every run gets the folder's format
 
 
 # ---- 5. a folder builder's state
 def test_a_folder_builders_state_has_no_page_sections_and_no_style_guide(j2ft, j2, run_of):      # D627: no builder state has a style guide
     state = json.loads(run_of(j2ft, FT).builder_state("W-1 Builder"))
     assert "site_sections" not in state and "style_guide" not in state and "charter" in state and "requester_brief" in state
-    # D794: every run is a folder run now, so no builder state has page sections
+    # D809: every run is a folder run now, so no builder state has page sections
 
 
 def test_a_folders_plan_rules_say_how_a_path_is_written(j2ft, j2, run_of):
     rules = run_of(j2ft, FT).ATOM_RULES
     assert f'never "{FT}/run.py"' in rules and "PATHS:" in rules
-    assert "PATHS:" in run_of(j2, "website").ATOM_RULES      # D794: a run named website builds a folder too
+    assert "PATHS:" in run_of(j2, "website").ATOM_RULES      # D809: a run named website builds a folder too
 
 
 # mutation: add TEMPLATE_ROW_RULE whatever the switch says -> red

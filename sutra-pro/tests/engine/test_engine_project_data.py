@@ -51,7 +51,7 @@ def test_the_plan_guidance_lives_in_the_adaptation_addendum_and_names_the_sectio
 
 
 class FakeJ2:
-    """A stand-in for the J2 module: project_spec only hands it to its own doc_atom_for, which reads it when an atom is made (D795)."""
+    """A stand-in for the J2 module: project_spec only hands it to its own doc_atom_for, which reads it when an atom is made (D810)."""
 
 
 def test_the_type_entry_is_json_safe_names_its_owner_and_is_not_a_planner_choice():
@@ -62,7 +62,7 @@ def test_the_type_entry_is_json_safe_names_its_owner_and_is_not_a_planner_choice
     assert (entry["kind"], entry["form"], entry["deliverable"], entry["host"]) == ("type", "document", False, "project")
     assert entry["triggers"] == [] and entry["groups"] == [] and entry["depends_on"] == [] and entry["export"] is None
     assert entry["mock"] == {}, "the document form's mock names must not replace the capability's own mocks (extras)"
-    assert "cost" not in entry      # D795: no rate card, so no priced parts; Priority judges the estimate
+    assert "cost" not in entry      # D810: no rate card, so no priced parts; Priority judges the estimate
     assert entry["file"] == "project.md" and entry["check_types"] == list(CHECK_TYPES)
     assert [r["id"] for r in entry["rubric"]] == ["PJ-1", "PJ-2", "PJ-3", "PJ-4", "PJ-5"]
     for key in ("conditions", "builder", "intake", "charter_format", "atom_rules", "template"):
@@ -73,7 +73,7 @@ def test_the_extras_carry_what_data_cannot_the_flags_and_the_mocks():
     extras = project_module.project_spec(FakeJ2).extras()
     assert (extras["single"], extras["workspace"], extras["deliver"]) == (True, "edit", True)
     assert callable(extras["mock_charter"]) and callable(extras["mock_section"])
-    assert callable(extras["mock_atom"])      # D795 (review F9): the project's own doc_atom_for, moved out of j2.py
+    assert callable(extras["mock_atom"])      # D810 (review F9): the project's own doc_atom_for, moved out of j2.py
     assert all(callable(extras[k]) for k in ("mock_plan", "mock_identity", "mock_files")) and "requirements.md" in extras["wants_fmt"]
 
 

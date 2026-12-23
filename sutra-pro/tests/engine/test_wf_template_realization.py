@@ -138,7 +138,7 @@ def test_c1_the_template_lint_is_opt_in(on, goal):
     assert any("template" in f for f in j2_realization.plan_faults(p, goal, templates=True))
 
 
-# D795: test_c1_a_charter_change_does_not_replan_for_a_dropped_or_missing_template retired: the charter change planner (j2_change.plan_change) went in D795; a change request goes to Adaptation, whose plan is linted at registration
+# D810: test_c1_a_charter_change_does_not_replan_for_a_dropped_or_missing_template retired: the charter change planner (j2_change.plan_change) went in D810; a change request goes to Adaptation, whose plan is linted at registration
 
 
 def test_m6_a_row_still_without_a_template_after_the_last_round_is_named(on, goal):
@@ -189,7 +189,7 @@ def test_a_workflow_whose_template_fails_keeps_its_score_and_no_round_is_paid_fo
     # mocks: the judge answers "no" to TP1 for the first workflow and "yes" to everything else; the repair brings nothing
     r = j2_realization.plan_goal(goal, web=False, log=lambda m: None, mocks=mocks_failing_tp1(goal, T1), trail=True)
     first = r["plan"]["workflows"][0]["name"]
-    assert len(r["rounds"]) == 1 and _planner_calls(r) == 2      # D799: no revision for a template; the plan and one repair
+    assert len(r["rounds"]) == 1 and _planner_calls(r) == 2      # D814: no revision for a template; the plan and one repair
     assert r["plan"]["workflows"][0]["template"] is None
     assert r["templates_dropped"] == [{"workflow": first, "reasons": [ANY_STR_CONTAINING("TP1")]}]
     assert first not in [x["workflow"] for x in r["not_ready"]] and r["scores"][first]["score"] >= j2_realization.THRESHOLD
@@ -201,7 +201,7 @@ def test_a_workflow_whose_template_fails_keeps_its_score_and_no_round_is_paid_fo
 
 
 def test_a_failed_template_is_repaired_once_and_kept_when_the_judge_says_yes(on, goal):
-    """D799: the repair asks for the template alone and the judge is asked TP1 and TP2 alone."""
+    """D814: the repair asks for the template alone and the judge is asked TP1 and TP2 alone."""
     m, asked = mocks_failing_tp1(goal, T1), []
     first = plan_with(T1, goal)["workflows"][0]["name"]
     better = {**copy.deepcopy(T1), "unchecked": [*T1.get("unchecked", []), {"from": "done_test", "why": "proved by the tests"}]}

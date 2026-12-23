@@ -182,12 +182,12 @@ def test_d718_a_stopped_run_delivers_what_it_built_even_when_the_process_was_ask
     assert (folder / "pulse_app" / "main.py").exists() and (run / "export.json").exists()
 
 
-# D795: test_d718_a_page_ships_its_output_folder_to_the_top_of_the_project_folder retired: export runs at the end of a new run, which builds no page (PAGE_TOP went)
+# D810: test_d718_a_page_ships_its_output_folder_to_the_top_of_the_project_folder retired: export runs at the end of a new run, which builds no page (PAGE_TOP went)
 
 
 def test_export_is_a_finish_step_before_the_catalog():
     """The catalog may wait 30 s for the library lock, and a step over the limit skips every later one: export must not be one of them.
-    (D795: the catalog step came back with the template library at the merge with main.)"""
+    (D810: the catalog step came back with the template library at the merge with main.)"""
     names = [name for name, _ in finish.STEPS]
     assert names == ["agent_views", "export", "catalog"] and names.index("export") < names.index("catalog")
 
@@ -217,7 +217,7 @@ def test_a_folder_output_is_exported_whole_with_nested_files_and_configs(run, fo
     write(run / "pulse_app" / "package.json", "{}\n")
     write(run / "pulse_app" / ".env", "SECRET=1\n")
     write(run / "pulse_app" / ".claude" / ".cc-writes" / "x", "staged\n")      # D437: the Claude CLI's folder, a regression guard
-    files = export.deliverable_files(run, [{"file": "pulse_app/main.py", "form": "folder"}])      # D795: the one path's folder form (no "agent")
+    files = export.deliverable_files(run, [{"file": "pulse_app/main.py", "form": "folder"}])      # D810: the one path's folder form (no "agent")
     assert files == ["pulse_app/config.py", "pulse_app/config/pulse.json", "pulse_app/main.py", "pulse_app/package.json", "pulse_app/src/digest.py"]
     result = export.export_run(run, folder, "j2-1", [{"file": "pulse_app/main.py", "form": "folder"}])
     assert (folder / "pulse_app" / "config" / "pulse.json").read_text(encoding="utf-8") == '{"time": "08:00"}\n'

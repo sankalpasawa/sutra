@@ -36,8 +36,8 @@ RECORD = "export.json"
 NAMED = 10                                         # files named one by one in the chat; the rest are counted
 _RECORD_SUFFIXES = (".json", ".jsonl")
 _RECORD_TOPS = ("site", "out", "inputs")
-# `inputs/` holds the files the run was GIVEN (D451): the project's and the request's own, never a result. D795: the page's out/ folder of
-# runs saved before D794 (D718, PAGE_TOP) is no longer shipped to the folder's top: export runs at the end of a new run, which has none.
+# `inputs/` holds the files the run was GIVEN (D451): the project's and the request's own, never a result. D810: the page's out/ folder of
+# runs saved before D809 (D718, PAGE_TOP) is no longer shipped to the folder's top: export runs at the end of a new run, which has none.
 
 
 @dataclass(frozen=True)
@@ -79,7 +79,7 @@ def _walk(run_dir: Path, top: str) -> set[str]:
 
 
 def _folder_form(form: Optional[str]) -> bool:
-    """D732, D794: a folder output: the one path's (`j2_types.FORM`; D795: the forms of runs saved before D794, "agent" and "notes",
+    """D732, D809: a folder output: the one path's (`j2_types.FORM`; D810: the forms of runs saved before D809, "agent" and "notes",
     are not read). Imported here: the host sets its environment before the engine reads it."""
     from .. import j2_types
     return form == j2_types.FORM

@@ -19,7 +19,7 @@ PACKAGE = Path(vault_pkg.__file__).parent
 SOURCES = sorted(PACKAGE.glob("*.py")) + [Path(vault_api.__file__)]
 PURE = {"sutra_app.engine.spec", "sutra_app.library.practice", "sutra_app.orchestrator.errors",          # ids, the practice packs, the error types
         "sutra_app.engine.wf_skills_read",                                                                    # D679: the workflow skills, read only (scanned below)
-        "sutra_app.engine.j2_types"}                                                                          # D794: the run records' labels; it reads no store and writes nothing
+        "sutra_app.engine.j2_types"}                                                                          # D809: the run records' labels; it reads no store and writes nothing
 ROUTES_ONLY = {"sutra_app.orchestrator.api.deps", "sutra_app.orchestrator.db"}                            # the response class and `run_blocking`
 WRITERS = {"write_text", "write_bytes", "mkdir", "makedirs", "unlink", "remove", "rmdir", "rmtree", "rename", "renames", "symlink", "link", "chmod", "chown", "utime", "truncate",
            "touch", "copy", "copy2", "copyfile", "copytree", "move", "mkstemp", "mkdtemp", "executescript", "tx", "checkpoint", "commit", "rollback", "executemany"}

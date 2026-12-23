@@ -51,7 +51,7 @@ DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 PROCESS_GONE = "The department process stopped (exit unknown). Try again."      # engine design 4.6
 SNAPSHOT_FILE, LIVE_FILE = "snapshot.json", "live.json"
 PNG = "image/png"
-HANDLER_COUNT = 42        # J2's rows of engine design 7.1, `timing` (J2 sync 5, D168) and `run_template` (J2 sync 6, D183): 35 GET rows ("site" has two, saved and live, and one entry in VIEWS; D795: `shot` went) and 7 POST rows. A literal because tests/test_traceability.py reads it as text; test_engine_views pins it to the table
+HANDLER_COUNT = 42        # J2's rows of engine design 7.1, `timing` (J2 sync 5, D168) and `run_template` (J2 sync 6, D183): 35 GET rows ("site" has two, saved and live, and one entry in VIEWS; D810: `shot` went) and 7 POST rows. A literal because tests/test_traceability.py reads it as text; test_engine_views pins it to the table
 ASK_CHARS = 2000          # the longest question `ask` takes: as long as a note to an agent (D147)
 
 
@@ -169,7 +169,7 @@ def _rows(path: str) -> List[dict]:
 def idle_snapshot(settings: EngineSettings, memory: MemoryPaths, run_id: str) -> dict:
     """What `/api/state` answers while the department has no run (the 55 keys of `J2Run.snapshot`; `state` adds `saved`): the
     snapshot of a throw-away `J2Run` (its folder does not exist and is never made), with the department's settings laid over it. The
-    throw-away is built under a lock (D795: it no longer sets the rate card's module globals, `RATES` and `OUTPUT`, which went)."""
+    throw-away is built under a lock (D810: it no longer sets the rate card's module globals, `RATES` and `OUTPUT`, which went)."""
     missing = os.path.join(tempfile.gettempdir(), f"sutra-idle-{os.getpid()}", str(run_id))
     with _IDLE_LOCK:
         snap = j2.J2Run(run_dir=missing, run_id=str(run_id)).snapshot(0)
@@ -382,8 +382,8 @@ def call(ctx: RunCtx, q: dict) -> Reply:
 
 
 def preview(ctx: RunCtx, q: dict) -> Reply:
-    """A document atom's section, as the page renders markdown, for the atom card's frame; any other atom has none (D795: the page
-    section by its anchor, from a page run saved before D794, went)."""
+    """A document atom's section, as the page renders markdown, for the atom card's frame; any other atom has none (D810: the page
+    section by its anchor, from a page run saved before D809, went)."""
     d = _dir(ctx)
     wfs = (ctx.snap or {}).get("workflows") or [] if not _saved(ctx) else (j2._read(d, "workflows.json", []) if d else [])
     at = next((a for w in wfs for a in w.get("atoms") or [] if a["id"] == q.get("atom")), None)
@@ -395,7 +395,7 @@ def preview(ctx: RunCtx, q: dict) -> Reply:
 
 def docs(ctx: RunCtx, q: dict) -> Reply:
     """The Documents tab: every document a run has written, of any document-form type (the host's), read-only (J2's `docs_view`, D168):
-    `{type: {asked, text, workflows, label, tag, color}}`; else the files its brief named (`_named_documents`). D795: the documents
+    `{type: {asked, text, workflows, label, tag, color}}`; else the files its brief named (`_named_documents`). D810: the documents
     record and the asked-for list of runs saved before D472 went (such a run opens as its files)."""
     d = _dir(ctx)
     d = d if d and os.path.isdir(d) else None                               # a missing run folder: the empty shape
@@ -507,7 +507,7 @@ RUN_NAME = re.compile(r"j2-[A-Za-z0-9_-]{1,120}")      # a run's folder name (on
 def is_program_form(form):
     """D475: a form whose output is a program, told from the form's own data (types.json `forms`): its builder writes a folder and code runs a
     test of what it wrote (`test_runner`). No form is named here: a folder of written notes has no test runner and is not a program."""
-    # D794: the one path (j2_types.FORM) has a test runner; "agent" is how runs saved before it named theirs, "notes" had none
+    # D809: the one path (j2_types.FORM) has a test runner; "agent" is how runs saved before it named theirs, "notes" had none
     return isinstance(form, str) and form in (j2.j2_types.FORM, "agent") and bool(j2.j2_types.GENERIC.get("test_runner"))
 
 
@@ -639,7 +639,7 @@ RUN_TEMPLATE_ID = re.compile(r"[a-z0-9-]+")
 
 
 def run_template(ctx: RunCtx, q: dict) -> Reply:
-    """One run template (run-template/1) a library holds, read only (J2 sync 6, D183). `enabled` is always False since D795: no run starts
+    """One run template (run-template/1) a library holds, read only (J2 sync 6, D183). `enabled` is always False since D810: no run starts
     from a run template, so the page shows no Use buttons. An id that is not `[a-z0-9-]+`, or no such template: 404 `{"error": "no such run template"}`."""
     tid = str(q.get("id") or "")
     with _library(ctx):
@@ -866,7 +866,7 @@ def refs(ctx: RunCtx, q: dict) -> Reply:
 
 # --------------------------------------------------------------------------------------------------------- rows 23 to 25
 def file(ctx: RunCtx, q: dict) -> Reply:
-    """A document run's file (`<name>.md`) or its Word copy, to download; only the names the output allows (D795: the screenshot row
+    """A document run's file (`<name>.md`) or its Word copy, to download; only the names the output allows (D810: the screenshot row
     and the design documents of runs saved before D472 went)."""
     d, name = _dir(ctx), str(q.get("name") or "")
     out = j2.saved_output(d) if _saved(ctx) else _live_dict(ctx)["output"]
@@ -880,7 +880,7 @@ def file(ctx: RunCtx, q: dict) -> Reply:
     return Reply(200, data, DOCX, name) if name.endswith(".docx") else Reply(200, data, "text/markdown")
 
 
-VERSION_MD = re.compile(r"v([0-9]+)\.md")      # the host document's versions in site/ (D795: a page's v<n>.html of a run saved before D794 is no version)
+VERSION_MD = re.compile(r"v([0-9]+)\.md")      # the host document's versions in site/ (D810: a page's v<n>.html of a run saved before D809 is no version)
 
 
 def _stub(text: str) -> Reply:
@@ -888,9 +888,9 @@ def _stub(text: str) -> Reply:
 
 
 def _folder_page(ctx: RunCtx, q: dict, noun: str) -> Reply:
-    """D795 (item 11): a folder run's result as a page. The run writes no site/ versions, so the page is its folder's own `index.html`
+    """D810 (item 11): a folder run's result as a page. The run writes no site/ versions, so the page is its folder's own `index.html`
     (its deliverable rows, the shallowest one) shown as `view` shows it; with none, a list of the files it delivered, each opening through
-    `/view`. A run saved before D794 (j2_types.pre_d794) gets the list too: it opens as its files."""
+    `/view`. A run saved before D809 (j2_types.pre_d809) gets the list too: it opens as its files."""
     d = _dir(ctx)
     try:
         rows = j2_artifacts.listing(d)["deliverables"] if d else []
@@ -899,7 +899,7 @@ def _folder_page(ctx: RunCtx, q: dict, noun: str) -> Reply:
     files = sorted(dict.fromkeys(str(r["file"]) for r in rows if r.get("file")))
     if not files:
         return _stub(f"Your {noun} will appear here once it's built.")
-    page = None if j2.j2_types.pre_d794(d) else min((f for f in files if f.rsplit("/", 1)[-1].lower() == "index.html"),
+    page = None if j2.j2_types.pre_d809(d) else min((f for f in files if f.rsplit("/", 1)[-1].lower() == "index.html"),
                                                      key=lambda f: (f.count("/"), f), default=None)
     if page and served_inside(d, page):
         return Reply(200, view_page(served_inside(d, page), page), "text/html")
@@ -912,11 +912,11 @@ def _folder_page(ctx: RunCtx, q: dict, noun: str) -> Reply:
 
 def site_saved(ctx: RunCtx, q: dict) -> Reply:
     """Row 24: a saved run's result (`latest` or `vN`): the host document's version (`site/v<n>.md`) in the reader; any other run's
-    folder (`_folder_page`). D795: the page versions and screenshots of runs saved before D794 are no longer shown as a site."""
+    folder (`_folder_page`). D810: the page versions and screenshots of runs saved before D809 are no longer shown as a site."""
     d, key = _dir(ctx), str(q.get("key") or "")
     site = os.path.join(d or "", "site")
     vs = sorted((f for f in os.listdir(site) if VERSION_MD.fullmatch(f)), key=lambda f: int(VERSION_MD.fullmatch(f).group(1))) \
-        if d and os.path.isdir(site) and not j2.j2_types.pre_d794(d) else []
+        if d and os.path.isdir(site) and not j2.j2_types.pre_d809(d) else []
     if not vs:
         return _folder_page(ctx, q, "result")
     name = vs[-1] if key == "latest" else next((f for f in vs if f.split(".")[0] == key), None)
@@ -934,7 +934,7 @@ def _stub_noun(live: dict) -> str:
 
 def site_live(ctx: RunCtx, q: dict) -> Reply:
     """Row 25: the live result: the host document's version (markdown rendered) or the "will appear" stub, 404 out of range; any other
-    run's folder (`_folder_page`, D795: a folder run writes no site/ versions, so its preview was blank)."""
+    run's folder (`_folder_page`, D810: a folder run writes no site/ versions, so its preview was blank)."""
     live = _live_dict(ctx)
     n = live["sites"]
     if not n:

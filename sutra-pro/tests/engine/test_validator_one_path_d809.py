@@ -1,4 +1,4 @@
-"""D794: the validator reads what each check type can run (CHECK_READS, beside its runners), never a form. The four rules that refused
+"""D809: the validator reads what each check type can run (CHECK_READS, beside its runners), never a form. The four rules that refused
 plans for the wrong reason in the December runs are fixed: the date rule, Windows paths in a brief, exact facts proved by a test, and bare
 element names in a selector."""
 import pytest

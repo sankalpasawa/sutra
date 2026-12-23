@@ -144,7 +144,7 @@ def _identity(r: Mapping, saved: set[str]) -> list[OutputItem]:
     goal = r.get("goal") if isinstance(r.get("goal"), Mapping) else None
     decision, asked = _text(r.get("decision")), r.get("user_question")
     if goal is not None and r.get("enough") is not False:                                   # intake: enough to write the charter
-        name = _snip(_first(goal.get("title"), goal.get("site_name"), goal.get("product_name"), goal.get("statement")), 60)      # D795: title first
+        name = _snip(_first(goal.get("title"), goal.get("site_name"), goal.get("product_name"), goal.get("statement")), 60)      # D810: title first
         done = len(goal.get("done_when")) if isinstance(goal.get("done_when"), list) else 0
         return [_item("make", f"{_tail('the charter', name)}, {_count(done, 'done-when item')}", "charter", _where("goal.json", saved))]
     if questions:                                                                              # intake: not enough, ask

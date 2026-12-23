@@ -11,7 +11,7 @@ writer and this class the tolerant reader (`extra="ignore"`): two classes of one
 writes the result to `<run>/settings.json`, exports `to_env()` before it imports J2, and never reads the layers again.
 The files hold field names (`{"memory": true}`); the environment and the task hold J2's variable names (`J2_MEMORY=1`).
 
-`J2_PUSH_RUNS` and `J2_RUN_BY` are not fields at all: `DataPaths.j2_env()` fixes them (D177). D795: the default-off website and PRD features
+`J2_PUSH_RUNS` and `J2_RUN_BY` are not fields at all: `DataPaths.j2_env()` fixes them (D177). D810: the default-off website and PRD features
 went with their settings (`retired_settings.json` names each): fixes, change, board, run_templates and auto_reuse, and the task keys J2_FIXES,
 J2_RUN_TEMPLATE and J2_RUN_TEMPLATE_WORKFLOWS. Workflow templates (workflow_templates, D628) and the template library (template_library, with
 artifact_schema, which it implies) stay: the owner's word, 22 Dec 2026. `EngineSettings.effective()` computes the flag J2 implies from another
@@ -44,13 +44,13 @@ CONNECTORS = ("auto", "claude", "codex", "stub")
 # (`j2_types.NAME_RE`). This module is read before J2 is imported, so it checks the shape only; whether a name is a type that exists is checked
 # where J2 is loaded: the host at preflight and the settings API (D166). There is no closed list of names.
 OUTPUT_NAME_RE = r"[a-z][a-z0-9_]{1,40}"
-# Every one is an `EngineSettings` field (D795: J2_FIXES and the two run template keys went).
+# Every one is an `EngineSettings` field (D810: J2_FIXES and the two run template keys went).
 TASK_SETTING_KEYS = ("J2_OUTPUT", "J2_BUDGET", "J2_BUDGET_CAP", "J2_MEMORY", "J2_SLIM", "J2_RATES", "J2_DECIDE_FOR_ME", "J2_USD_BUDGET")
 
 
 @dataclass(frozen=True)
 class EffectiveFlags:
-    """The library flags after J2's implication (`EngineSettings.effective()`): each is what J2 will see as on in the run. D795: run
+    """The library flags after J2's implication (`EngineSettings.effective()`): each is what J2 will see as on in the run. D810: run
     templates and auto reuse went, so only the template library and the artifact schema it implies are left."""
 
     template_library: bool

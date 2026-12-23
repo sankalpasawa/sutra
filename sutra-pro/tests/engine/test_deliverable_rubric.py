@@ -1,4 +1,4 @@
-"""D795 Stage A: a per-deliverable rubric (the idea of D729, for any output).
+"""D810 Stage A: a per-deliverable rubric (the idea of D729, for any output).
 
 In the call where Adaptation names the deliverable (after the charter) it also writes 1 to 9 quality points for THIS deliverable. Code saves them
 as Q-1..Q-n in deliverables.json, adds them to the generic rubric (before the quality item U-1, which stays), and Audit judges them by id like any
@@ -10,7 +10,7 @@ import os
 import pytest
 
 from test_engine_patches import fresh_j2
-from test_one_path_d794 import BRIEFS, NAMES, _run
+from test_one_path_d809 import BRIEFS, NAMES, _run
 
 GOOD = ["Every number in the deliverable carries its unit or says what it counts",
         "Each part of the deliverable says plainly what it is for, in words its audience uses"]
@@ -35,7 +35,7 @@ def _choices(run):
 
 
 def _go(run):
-    """The plan brief, with the mock team's scripted question answered as the Requester would (test_one_path_d794._run)."""
+    """The plan brief, with the mock team's scripted question answered as the Requester would (test_one_path_d809._run)."""
     run.post("user", BRIEFS["plan"])
     run._run()
     for _ in range(6):

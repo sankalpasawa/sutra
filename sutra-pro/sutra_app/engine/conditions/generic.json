@@ -1,5 +1,5 @@
 {
-  "_note": "gate: true marks a condition that is a fact (files present, the test's exit in the sandbox, nothing outside the folder); every other condition is a warning, never a gate. The necessary conditions of the one path every run builds on (D794): code checks each one on the builder's folder after every build, from the folder's files and the record of the builder's tool calls. A charter that lists no files or names no test meets C1 or C2 by saying so. charter_fields: the charter fields whose every item must appear in the folder's text.",
+  "_note": "gate: true marks a condition that is a fact (files present, the test's exit in the sandbox, nothing outside the folder); every other condition is a warning, never a gate. The necessary conditions of the one path every run builds on (D809): code checks each one on the builder's folder after every build, from the folder's files and the record of the builder's tool calls. A charter that lists no files or names no test meets C1 or C2 by saying so. charter_fields: the charter fields whose every item must appear in the folder's text.",
   "output": "generic",
   "conditions": [
     {

@@ -1046,7 +1046,7 @@ class PlanScore(Value):
     failed: seq(Text, 50)
     compare: Optional[Id] = None
     second_look: Optional[seq(Score, 2)] = None      # near the gate: [first score, second score] (j2_realization, D430)
-    template_no: Optional[table(Text, 10)] = None      # D799: the template questions answered no, with the judge's note: never part of the score
+    template_no: Optional[table(Text, 10)] = None      # D814: the template questions answered no, with the judge's note: never part of the score
 
 
 class PlanRound(Value):
@@ -1056,7 +1056,7 @@ class PlanRound(Value):
     changes: seq(PlanChange, 100)
     scores: Optional[table(PlanScore, 200)] = None
     judge_faults: Optional[seq(Free, 100)] = None
-    scored: Optional[seq(Text, 100)] = None      # D797: the workflows the judge scored in this round; the others kept their score
+    scored: Optional[seq(Text, 100)] = None      # D812: the workflows the judge scored in this round; the others kept their score
 
 
 class StageConfidence(Value):
@@ -1359,7 +1359,7 @@ class RunSummary(Wire):
 
     run: Id
     output_type: Optional[Id]         # None when the run ended before a type was chosen (D430)
-    j2_fixes: Optional[Count] = None      # D795: a run saved before the fixes switch went has it; a new run does not
+    j2_fixes: Optional[Count] = None      # D810: a run saved before the fixes switch went has it; a new run does not
     realization: Optional[SummaryRealization] = None
     design_documents: Optional[SummaryDocuments] = None
     provider: Optional[Id] = None
@@ -1369,7 +1369,7 @@ class RunSummary(Wire):
     export: Optional[SummaryExport] = None
     force_audit_fail: Free = None
     test_lessons: Free = False
-    force_question: Optional[Id] = None      # D795: only a run saved before its switch went has it
+    force_question: Optional[Id] = None      # D810: only a run saved before its switch went has it
     has_board: bool
     model: Optional[Id] = None
     mock: bool
@@ -1402,7 +1402,7 @@ class RunSummary(Wire):
     lessons: SummaryMemory
     playbooks: SummaryPlaybooks
     business_type: Optional[Id] = None
-    style_guide: Optional[bool] = None      # D795: only a run saved before D795 wrote it (no run makes a style guide since D627)
+    style_guide: Optional[bool] = None      # D810: only a run saved before D810 wrote it (no run makes a style guide since D627)
     rubric: seq(SummaryRubric, 200)
     done_when: seq(SummaryDoneWhen, 200)
     route_check_violations: seq(SummaryRouteViolation, 500)

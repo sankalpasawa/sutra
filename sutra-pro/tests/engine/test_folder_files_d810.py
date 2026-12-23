@@ -1,4 +1,4 @@
-"""D795 (S4b): on the one path a workflow owns FILES, the outputs it writes in the deliverable's folder, never a page or a section of
+"""D810 (S4b): on the one path a workflow owns FILES, the outputs it writes in the deliverable's folder, never a page or a section of
 one, and nothing code writes defaults to index.html.
 
 3. Code-made proposals (cheapest fit, a plan row's missing outputs) write the deliverable's own entry; an atom's agent_output names the

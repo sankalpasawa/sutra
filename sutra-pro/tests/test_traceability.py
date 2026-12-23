@@ -173,7 +173,7 @@ def test_small_source_parsers_read_chips_views_routes_and_literals():
     assert bt.literal_assign("ROUTES = make()\n", "ROUTES") is None and bt.literal_assign("x = 1\n", "ROUTES") is None
 
 
-def test_features_load_from_the_real_file_with_thirteen_chips():      # D591: the document chain and the content door were two of the 17; D795: run templates and charter change went (artifact schemas came back with the template library)
+def test_features_load_from_the_real_file_with_thirteen_chips():      # D591: the document chain and the content door were two of the 17; D810: run templates and charter change went (artifact schemas came back with the template library)
     features = bt.load_features(ROOT / "sutra_app" / "engine" / "features.py")
     assert sum(1 for f in features if f.kind == "chip") == 13 and sum(1 for f in features if f.kind == "step") == 8
 

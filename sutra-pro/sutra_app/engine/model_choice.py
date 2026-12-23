@@ -48,7 +48,7 @@ def check_problem(stated: object, signals: Iterable[str], table: Optional[dict] 
 def how(zone: object, stated: object, reason: object, signals: Iterable[str], tools: bool, table: Optional[dict] = None,
         reads: int = 0) -> Optional[dict]:
     """The `how` of a workflow: check, model, effort, backup; None when the zone is neither decided nor open.
-    P278 (D819): a decided workflow that reads the work of `joins_at` others joins them, which is harder: it gets the open row."""
+    P292 (D834): a decided workflow that reads the work of `joins_at` others joins them, which is harder: it gets the open row."""
     t = table or load()
     if zone in (t.get("decided_zones") or []):
         row, name = "decided", "everything is already decided"

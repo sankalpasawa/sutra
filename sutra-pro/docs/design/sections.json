@@ -57,7 +57,7 @@
    },
    {
     "path": "sutra_app/engine/j2_artifacts.py",
-    "responsibility": "Vendored: artifact listing/tree/served files from j2_types (no registry file since D794)."
+    "responsibility": "Vendored: artifact listing/tree/served files from j2_types (no registry file since D809)."
    },
    {
     "path": "sutra_app/engine/j2_board.py",

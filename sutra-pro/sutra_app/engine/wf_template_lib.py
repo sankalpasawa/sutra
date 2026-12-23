@@ -1,4 +1,4 @@
-"""wf_template_lib: the library of workflow templates (D815, P278). Sutra's own module, not a vendored file.
+"""wf_template_lib: the library of workflow templates (D830, P292). Sutra's own module, not a vendored file.
 
 A run writes a template for each workflow and code checks the files against it (wf_template.py, D628). A template whose files all
 passed is kept here when its workflow is built, and the next plan is shown the ones that fit its goal, to start from. No model call

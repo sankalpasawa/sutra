@@ -1,4 +1,4 @@
-"""D795 (P278): one flow for every brief, proved on offline runs (Ask 9 and the Properties of the D795 project).
+"""D810 (P292): one flow for every brief, proved on offline runs (Ask 9 and the Properties of the D810 project).
 
 Three briefs that once took three paths (a web page, a written plan, a script) run through the same functions in the same order:
 Identity, Adaptation, Priority, Coordination, the builders (W-n) and Audit, to Done, with realization on (the app's default) and off.
@@ -12,7 +12,7 @@ import pytest
 
 from test_engine_host import events, j2  # noqa: F401  (the host's J2 fixture, for the project run)
 from test_engine_patches import fresh_j2
-from test_one_path_d794 import BRIEFS, NAMES, _run
+from test_one_path_d809 import BRIEFS, NAMES, _run
 
 FLOW = ["identity", "adaptation", "priority", "coordination", "builder", "audit"]
 
@@ -94,7 +94,7 @@ def test_the_charter_items_come_from_the_brief_and_the_dispute_is_neutral(runs):
         assert len(revised) >= 2, [m["text"] for m in revised]
         ruled = [m for m in run.chat if m["who"] == "identity" and "Clause: standards" in (m.get("text") or "")]
         # the split names the summary, and the validator still holds Priority's refusal of it (priority_refused), as it held the
-        # website script's stories before D795: the same calls, the same registration
+        # website script's stories before D810: the same calls, the same registration
         assert ruled and [r for r in run.rejections if r["workflow"] == mod.MOCK_EXTRA[0] and r["key"][0] == "priority_refused"], run.rejections
 
 def test_priority_funds_each_workflow_at_least_at_its_estimate_and_the_charge_is_the_grant(runs):
@@ -121,17 +121,17 @@ def test_a_new_runs_state_holds_one_output_definition(runs):
         assert run.out["label"] == NAMES[k][1] and run.output == NAMES[k][0]
         assert run.out.get("form") in (None, mod.j2_types.FORM), (k, run.out.get("form"))
         assert run.folder and not run.doc
-        assert not mod.j2_types.pre_d794(run.dir), "a new run is never read as an old one"
+        assert not mod.j2_types.pre_d809(run.dir), "a new run is never read as an old one"
         assert json.loads(open(os.path.join(run.dir, "deliverables.json"), encoding="utf-8").read())["deliverables"] == [NAMES[k][0]]
         summary = json.loads(open(os.path.join(run.dir, "summary.json"), encoding="utf-8").read())
         head = json.loads(open(os.path.join(run.dir, "chat.jsonl"), encoding="utf-8").readline())
         snap = run.snapshot(0)
-        dead = ("fixes", "j2_fixes", "force_question", "has_templates")      # D795 (F6): the keys of deleted features are not written
+        dead = ("fixes", "j2_fixes", "force_question", "has_templates")      # D810 (F6): the keys of deleted features are not written
         assert not [x for x in dead if x in summary or x in head or x in snap], (k, [x for x in dead if x in summary or x in head or x in snap])
 
 
 def test_a_new_folder_run_with_an_html_file_in_its_site_folder_is_not_read_as_old(runs, tmp_path):
-    """D795 (F7): the mark of a run of the one path (deliverables.json's ONE_PATH) comes before the file test, so a new run that ever
+    """D810 (F7): the mark of a run of the one path (deliverables.json's ONE_PATH) comes before the file test, so a new run that ever
     holds index.html or v<n>.html in its site/ folder still continues; without the mark the same folder reads as a page run."""
     import shutil
     mod, by = runs
@@ -140,11 +140,11 @@ def test_a_new_folder_run_with_an_html_file_in_its_site_folder_is_not_read_as_ol
     shutil.copytree(run.dir, copy)
     (copy / "site").mkdir(exist_ok=True)
     (copy / "site" / "index.html").write_text("<!doctype html><p>copied</p>", encoding="utf-8")
-    assert not mod.j2_types.pre_d794(str(copy))
+    assert not mod.j2_types.pre_d809(str(copy))
     dv = json.loads((copy / "deliverables.json").read_text(encoding="utf-8"))
     dv.pop(mod.j2_types.ONE_PATH)
     (copy / "deliverables.json").write_text(json.dumps(dv), encoding="utf-8")
-    assert mod.j2_types.pre_d794(str(copy)), "the html test still marks a page run saved before D794"
+    assert mod.j2_types.pre_d809(str(copy)), "the html test still marks a page run saved before D809"
 
 
 def test_after_done_every_done_when_item_has_an_audit_row_the_files_are_in_the_folder_and_the_report_exists(runs):

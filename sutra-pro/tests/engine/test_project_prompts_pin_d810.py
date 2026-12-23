@@ -1,8 +1,8 @@
-"""D795 (S6): the prompts of a project run, pinned before the doc/folder/tools predicates of j2.py were collapsed.
+"""D810 (S6): the prompts of a project run, pinned before the doc/folder/tools predicates of j2.py were collapsed.
 
 `scripts/record_engine_golden.py` has no project scenario, so this test runs the host's project output (the records harness's "doc"
 scenario, tests/library/test_lib_records.py) offline, with builder tools on and off, and holds every call's function and the sha of its
-system text and prompt to `fixtures/project_prompts_d795.json`. A refactor of the predicates must leave the project path byte for byte.
+system text and prompt to `fixtures/project_prompts_d810.json`. A refactor of the predicates must leave the project path byte for byte.
 Re-record (only when a prompt change is meant, and say why in the commit): `SUTRA_RECORD_PROJECT_PIN=1` and run this test.
 """
 import json
@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parents[2]
-GOLDEN = REPO / "tests" / "engine" / "fixtures" / "project_prompts_d795.json"      # golden/ holds the record script's files only
+GOLDEN = REPO / "tests" / "engine" / "fixtures" / "project_prompts_d810.json"      # golden/ holds the record script's files only
 BRIEF = ("Check the details of the app in the repo and update the J2 prototype so that its settings page matches the app: look at the "
          "settings code, list what differs, change the prototype page to match, and say what you verified and what is left to do.")
 
@@ -63,7 +63,7 @@ HARNESS = textwrap.dedent(r'''
         text = str(text)
         for r in roots:
             text = text.replace(r, "<base>")
-        # D795: a file written on Windows has CRLF line ends, so its size in a folder listing and its text differ from Linux's (CI)
+        # D810: a file written on Windows has CRLF line ends, so its size in a folder listing and its text differ from Linux's (CI)
         text = re.sub(r"\(\d+ B\)", "(<size>)", text.replace("\r\n", "\n").replace("\\r\\n", "\\n"))
         return text.replace("\\\\", "/").replace("\\", "/")
     rows = [json.loads(line) for line in open(os.path.join(run.dir, "calls.jsonl"), encoding="utf-8") if line.strip()]

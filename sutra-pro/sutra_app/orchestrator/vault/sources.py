@@ -50,7 +50,7 @@ OWNER_GROUPS = {"about-you": "About you", "work": "Your work", "preferences": "H
 
 PACKAGE = Path(__file__).resolve().parents[2]                 # .../sutra_app
 GENERIC_DIR = PACKAGE / "engine" / "templates"
-SEED_INDEX = PACKAGE / "orchestrator" / "vault" / "former_seed.json"      # D795: the versions of the seed library the app shipped until D795 (the seed went): what a data-dir version is compared with to tell a built-in example from agent work
+SEED_INDEX = PACKAGE / "orchestrator" / "vault" / "former_seed.json"      # D810: the versions of the seed library the app shipped until D810 (the seed went): what a data-dir version is compared with to tell a built-in example from agent work
 RESERVED_LIBRARY = frozenset({"artifacts", "run-templates", "skills", "workflow-templates", "index.json"})   # folders of the library that are not `<artifact>/<section>/<slug>/v<N>`
 _AGENT_NAME = re.compile(r"^[A-Za-z0-9._-]{1,40}$")
 _VERSION_DIR = re.compile(r"^v(\d{1,6})$")
@@ -99,7 +99,7 @@ def _int(value: Any, default: int | None = None) -> int | None:
 
 
 def _types(data_root: str) -> dict[str, dict]:
-    """`{name: {file, depends_on, label, kind}}` of the records every run keeps (D794: there is no types.json and no store of the owner's own
+    """`{name: {file, depends_on, label, kind}}` of the records every run keeps (D809: there is no types.json and no store of the owner's own
     types; a run's deliverable is in its own artifacts.json). `data_root` is kept for the callers."""
     from sutra_app.engine import j2_types      # reads no file and imports nothing of J2's flow
     return {t["name"]: {"file": t["file"], "label": t["label"], "kind": t["kind"], "depends_on": []} for t in j2_types.records()}
@@ -291,7 +291,7 @@ class _Builder:
         c.templates.sort(key=lambda n: (-(n.mtime or 0), n.id))
 
     def _workflow_templates(self, lib: str | None) -> None:
-        """D815: the templates the engine kept because the files built to them passed (`engine/wf_template_lib.py`), newest version each."""
+        """D830: the templates the engine kept because the files built to them passed (`engine/wf_template_lib.py`), newest version each."""
         base = os.path.join(lib, "workflow-templates") if lib else ""
         for name in self._subdirs(base) if os.path.isdir(base) else []:
             rec = read_json(os.path.join(base, name, "template.json"), lib)
@@ -467,7 +467,7 @@ class _Builder:
                 writers = (*writers, latest)
             note = Note(id=f"{run_rel}/{rel}", kind="artifact", title=note_title_text(full, rel.rsplit("/", 1)[-1][:-3], run.dir), mtime=mtime, size=size, dept=dept.ref, run=run.id,
                         rel=rel, type=artifact_type, agent=latest, agents=writers,
-                        # D794: the label the run recorded for its own deliverable (its artifacts.json row's name); there is no list of types to ask
+                        # D809: the label the run recorded for its own deliverable (its artifacts.json row's name); there is no list of types to ask
                         type_label=((row.get("name") if typed and isinstance(row.get("name"), str) and row.get("name").strip() else None)
                                     or self.types.get(artifact_type or "", {}).get("label") or None),
                         version=_int(row.get("version")), source="file", root=run.dir, handle=full)
