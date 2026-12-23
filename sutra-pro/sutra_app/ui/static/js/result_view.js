@@ -141,7 +141,8 @@
 
   // The page's own site label (j2_ui.html sViews), kept word for word on a page run.
   function siteLabel(s) {
-    const host = s.goal && s.goal.site_name ? String(s.goal.site_name).toLowerCase().replace(/[^a-z0-9]+/g, "") : "";
+    const g = s.goal || {}, title = g.title || g.site_name || g.product_name || "";      // D841: "title", else an older charter's key
+    const host = String(title).toLowerCase().replace(/[^a-z0-9]+/g, "");
     return `${host ? host + " · " : ""}${s.status === "running" ? "live preview" : "preview"}`;
   }
 

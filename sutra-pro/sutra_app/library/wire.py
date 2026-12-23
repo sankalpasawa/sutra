@@ -887,6 +887,8 @@ class PlanWorkflow(Value):
     hold: Optional[Literal["waiting_on_identity", "waiting_on_dependency"]] = None
     experiment: Optional[PlanExperiment] = None
     research: Optional[PlanResearch] = None
+    template: Optional[dict[str, Free]] = None      # P152 (D628): while J2_WORKFLOW_TEMPLATES is on, the shape of each file it writes (workflow-template/1,
+                                                     # wf_template.lint checks it; null for a workflow that writes no file)
 
     @model_validator(mode="after")
     def _research_workflows_deliver_nothing(self) -> Self:
@@ -1044,6 +1046,7 @@ class PlanScore(Value):
     failed: seq(Text, 50)
     compare: Optional[Id] = None
     second_look: Optional[seq(Score, 2)] = None      # near the gate: [first score, second score] (j2_realization, D430)
+    template_no: Optional[table(Text, 10)] = None      # D845: the template questions answered no, with the judge's note: never part of the score
 
 
 class PlanRound(Value):
@@ -1053,6 +1056,7 @@ class PlanRound(Value):
     changes: seq(PlanChange, 100)
     scores: Optional[table(PlanScore, 200)] = None
     judge_faults: Optional[seq(Free, 100)] = None
+    scored: Optional[seq(Text, 100)] = None      # D843: the workflows the judge scored in this round; the others kept their score
 
 
 class StageConfidence(Value):
@@ -1088,6 +1092,12 @@ class LateEntry(Value):
     note: Optional[Text] = None
 
 
+class TemplateDropped(Value):
+    """P152 (D628): a workflow whose template still failed its lint, TP1 or TP2 after the last round, so it lost it (never the workflow)."""
+    workflow: Optional[Line] = None
+    reasons: seq(Text, 50)
+
+
 class RealizationDoc(Wire):
     """realization.json: the whole planning record of a run (j2_realization.plan_goal)."""
 
@@ -1109,6 +1119,7 @@ class RealizationDoc(Wire):
     plan_faults: seq(Text, 200)
     calls: Count
     seconds: Seconds
+    templates_dropped: Optional[seq(TemplateDropped, 200)] = None      # P152 (D628): only while J2_WORKFLOW_TEMPLATES is on, the templates the judge cost
     late: seq(LateEntry, 200) = []      # J2 sync 4 (D145): the late judge's entries; a run that never judged one late leaves the key out
 
     @model_validator(mode="after")
@@ -1348,7 +1359,7 @@ class RunSummary(Wire):
 
     run: Id
     output_type: Optional[Id]         # None when the run ended before a type was chosen (D430)
-    j2_fixes: Count
+    j2_fixes: Optional[Count] = None      # D841: a run saved before the fixes switch went has it; a new run does not
     realization: Optional[SummaryRealization] = None
     design_documents: Optional[SummaryDocuments] = None
     provider: Optional[Id] = None
@@ -1358,7 +1369,7 @@ class RunSummary(Wire):
     export: Optional[SummaryExport] = None
     force_audit_fail: Free = None
     test_lessons: Free = False
-    force_question: Optional[Id] = None
+    force_question: Optional[Id] = None      # D841: only a run saved before its switch went has it
     has_board: bool
     model: Optional[Id] = None
     mock: bool
@@ -1391,7 +1402,7 @@ class RunSummary(Wire):
     lessons: SummaryMemory
     playbooks: SummaryPlaybooks
     business_type: Optional[Id] = None
-    style_guide: bool
+    style_guide: Optional[bool] = None      # D841: only a run saved before D841 wrote it (no run makes a style guide since D627)
     rubric: seq(SummaryRubric, 200)
     done_when: seq(SummaryDoneWhen, 200)
     route_check_violations: seq(SummaryRouteViolation, 500)

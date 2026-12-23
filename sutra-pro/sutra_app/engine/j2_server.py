@@ -68,8 +68,6 @@ def route(path):
         parts = parts if len(parts) == 4 else ["", "", "", ""]
         return "library_item", dict(zip(("artifact", "section", "slug", "version"), parts))
     last = path.rsplit("/", 1)[-1]
-    if path.startswith("/shot/"):
-        return "shot", {"n": last}
     if path.startswith("/file/"):
         return "file", {"name": last}
     if path.startswith("/doc/"):
@@ -82,9 +80,7 @@ def route(path):
 class _RunCommands:
     """The POSTs that act, done on whichever run `RUN` is now."""
 
-    def say(self, text, template=None, workflows=None, budget=None, usd_budget=None):
-        if template:      # a new run from a run template (J2's own server does the same; ignored once the run has started)
-            RUN.set_run_template(template, workflows)
+    def say(self, text, budget=None, usd_budget=None):
         if budget and not RUN.chat:      # D251: the start page's Budget field, for a run that has not started
             RUN.budget = int(budget)
         if usd_budget and not RUN.chat and j2.USD_BUDGET:      # D423: the Budget chip's dollars, for a run that has not started
@@ -121,8 +117,7 @@ def _ctx(q, name):
     if run and run == live_id and not os.path.isdir(RUN.dir):
         run = None                  # the live run's id before its folder exists (no prompt sent yet): the live run, empty
     common = dict(runs_dir=j2.RUNS_DIR, live_id=live_id, memory=MemoryPaths(j2.MEMORY_FILE, j2.PLAYBOOK_FILE),
-                  commands=_RunCommands(), here=HERE, vendor=VENDOR, dept_id=q.get("dept"),
-                  run_templates_on=bool(name == "run_template" and j2.run_templates_on()))      # J2's own switch: this process is the run
+                  commands=_RunCommands(), here=HERE, vendor=VENDOR, dept_id=q.get("dept"))
     if run:
         return RunCtx("saved", run, j2.saved_dir(run, j2.RUNS_DIR), **common)
     snap, extras = views.live_state(RUN) if name in views.LIVE_VIEWS else (None, None)

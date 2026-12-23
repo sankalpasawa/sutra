@@ -41,12 +41,21 @@ def runs(tmp_path) -> Path:
 
 # ---- run_row ------------------------------------------------------------------------------------------------------------
 def test_a_row_has_exactly_the_eight_keys_of_run_settings(runs):
-    make_run(runs, "j2-20261104-100004", summary={"status": "done", "output_type": "website", "brief": "A cafe site"},
-             goal={"site_name": "Brew Lab"})
+    d = make_run(runs, "j2-20261104-100004", summary={"status": "done", "output_type": "website", "brief": "A cafe site"},
+                 goal={"site_name": "Brew Lab"})
+    (d / "site").mkdir()
+    (d / "site" / "index.html").write_text("<html></html>", encoding="utf-8")      # a page run saved before D840
     row = runlist.run_row("j2-20261104-100004", str(runs))
-    assert row == {"id": "j2-20261104-100004", "title": "Brew Lab", "status": "done", "output": "website",
-                   "label": "Website", "form": "page", "when": "2026-11-04T10:00:04", "brief": "A cafe site"}
+    assert row == {"id": "j2-20261104-100004", "title": "Brew Lab", "status": "done", "output": "website",      # D841: it opens as its files, no page form
+                   "label": "Website", "form": "folder", "when": "2026-11-04T10:00:04", "brief": "A cafe site"}
     assert list(row) == ["id", "title", "status", "output", "label", "form", "when", "brief"]
+
+
+def test_a_run_that_only_names_the_website_is_a_folder_run(runs):
+    """D841: the name is no page; a run that declared "website" and saved no page lists as the folder it built."""
+    make_run(runs, "j2-20261104-100005", summary={"status": "done", "output_type": "website", "brief": "A cafe site"})
+    row = runlist.run_row("j2-20261104-100005", str(runs))
+    assert (row["output"], row["label"], row["form"]) == ("website", "Website", "folder")
 
 
 @pytest.mark.parametrize("status, expected", [("done", "done"), ("done_with_open_items", "done"), ("stopped", "stopped"),
@@ -232,7 +241,7 @@ def test_a_type_the_data_does_not_know_keeps_the_label_the_run_recorded(runs):
     (d / "documents.json").write_text(json.dumps({"gone_type": {"file": "gone_type.md"}}), encoding="utf-8")
     (d / "artifacts.json").write_text(json.dumps({"rows": [{"kind": "type", "type": "gone_type", "name": "Field guide"}]}), encoding="utf-8")
     row = runlist.run_row("j2-20261104-100007", str(runs))
-    assert (row["output"], row["label"], row["form"]) == ("gone_type", "Field guide", "document")
+    assert (row["output"], row["label"], row["form"]) == ("gone_type", "Field guide", "folder")      # D841: the documents record of runs saved before D472 is not read
 
 
 def test_a_registered_type_has_its_own_label_and_form(runs):

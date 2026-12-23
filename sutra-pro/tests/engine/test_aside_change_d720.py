@@ -41,11 +41,13 @@ def test_at_done_a_kept_change_becomes_a_change_request_not_the_end(done_run):
     assert not [m for m in done_run.chat if m.get("done")]      # not the end; Identity's J2.a reply speaks to the Requester, code writes no line
 
 
-def test_before_a_fix_round_a_kept_change_joins_the_checklist_first(done_run, monkeypatch):
+def test_before_a_fix_round_a_kept_change_joins_the_checklist_first(done_run, monkeypatch, j2):
     """D743 (P240), R-94: run pantry-notes (j2-20261217-100746-f501) built the Requester's search and favourites from their notes, Audit
     found one item to fix, and the validator refused every fix that named them: the change waited for the end, which never came."""
     done_run.audits = [{"results": []}]
-    monkeypatch.setattr(engine, "workable", lambda a: ["item 6 needs revision"])
+    # D841: patch the module the run was made from (the fixture's fresh j2); patching the imported `engine` held only while a
+    # "website" run failed workable() on its own (no render check), which a folder run no longer does
+    monkeypatch.setattr(j2, "workable", lambda a, machine=True: ["item 6 needs revision"])
     done_run.aside_changes = ["a search box", "a Clear search button"]
     done_run._identity_audit({})
     assert done_run.turn == "identity" and done_run.handoff.get("kind") == "intake"

@@ -239,6 +239,7 @@ const ENGINE_DEFAULTS: Record<string, EngineValue> = {
   builder_timeout: 600,
   parallel_builders: 3,
   workflow_templates: false,
+  template_choice: true,
   workflow_skills: true,
   decide_for_me: false,
   reviewer: true,

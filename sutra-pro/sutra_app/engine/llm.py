@@ -364,10 +364,14 @@ def node_env(environ: Optional[Mapping[str, str]] = None) -> dict[str, str]:
 ANY_HOST = "--sutra-any-host"      # D768: srt.mjs reads it: a site no rule names is allowed (srt's own question for such a site, answered yes)
 
 
-def sandbox_cmd(*, any_host: bool = False) -> str:
+READ_SIGN_IN = "--sutra-read-sign-in"      # D854: srt.mjs reads it and the file after it: a sign-in srt's profile grant leaves out, readable in this launch alone
+
+
+def sandbox_cmd(*, any_host: bool = False, sign_in: str = "") -> str:
     """The sandbox command J2 launches (D462): J2_SANDBOX_CMD when set (logged as a WARNING every time: the bundled srt is not used), else
     the bundled srt, else `refusal_cmd`. Never "": an empty command would make the install step run unsandboxed (runenv.install). On Windows the
-    bundled srt is used only when `srt-win.exe user status` says the sandbox is set up (D571); else the stand-in says what to do."""
+    bundled srt is used only when `srt-win.exe user status` says the sandbox is set up (D571); else the stand-in says what to do.
+    `sign_in` (D854): the one sign-in file this launch may read although srt's grant on the Windows profile leaves it out."""
     override = (os.getenv("J2_SANDBOX_CMD") or "").strip()
     if override:
         try:
@@ -381,7 +385,7 @@ def sandbox_cmd(*, any_host: bool = False) -> str:
         return shlex.join(refusal_cmd(problem))
     if winsandbox.is_windows() and (why := _windows_problem())[0]:
         return shlex.join(refusal_cmd(*why))
-    return shlex.join([*argv, ANY_HOST] if any_host else argv)
+    return shlex.join([*argv, *([ANY_HOST] if any_host else []), *([READ_SIGN_IN, sign_in] if sign_in else [])])
 
 
 def sandbox_launch(cmd: str, conf: str, run: list[str], extra: Optional[Mapping[str, str]] = None, *, cwd: str, scratch: str) -> winsandbox.Launch:
@@ -594,28 +598,35 @@ SIGN_IN_HOSTS = {"claude": ("api.anthropic.com",)}
 
 def sign_in_access(names, environ: Optional[Mapping[str, str]] = None) -> dict:
     """D793: what a real run that declared `sign_ins` may reach so the program it runs can use the owner's own sign-in, read only:
-    {"reads": paths srt may read, "hosts": hosts it may reach, "path": folders to put first on PATH}. For "claude", the Claude Code
+    {"reads": paths srt may read, "hosts": hosts it may reach, "path": folders to put first on PATH, "env": names set for the program,
+    "locked": on Windows the credential among the reads that srt opens only when asked by name (`sandbox_cmd(sign_in=)`, D854), else ""}. For "claude", the Claude Code
     program the app itself uses (`connector_config`: the owner's chosen file, PATH, the known folders), resolved: the folder it really
     lives in goes on PATH and is read, or the outermost `.app` bundle it is in; its sign-in, which macOS keeps in the Keychain and
     other systems in `<CLAUDE_CONFIG_DIR or ~/.claude>/.credentials.json`. Nothing else of ~/.claude (other sessions) is opened.
     Tested on macOS with the bundled srt (`claude -p` answers); a program not found adds no read and no PATH folder."""
     env = os.environ if environ is None else environ
-    reads, hosts, path = [], [], []
+    reads, hosts, path, extra, locked = [], [], [], {}, ""
     if "claude" in (names or ()):
         from sutra_app.connectors.discover import connector_config      # lazily: the app's own discovery of the CLI
         from . import paths
         exe = connector_config(paths.default_data_dir(env), environ=env).claude_exe or ""
+        if exe and not os.path.isabs(exe):      # D854: on Windows the app keeps the bare name and lets PATH find it
+            exe = shutil.which(exe, path=env.get("PATH")) or ""
         if os.path.isabs(exe) and os.path.exists(exe):
             real = os.path.realpath(exe)
             path.append(os.path.dirname(real))
             bundle = real[:real.find(".app" + os.sep) + 4] if ".app" + os.sep in real else os.path.dirname(real)
             reads.append(bundle)
-        home = os.path.expanduser(env.get("CLAUDE_CONFIG_DIR") or "~/.claude")
-        reads += [p for p in [os.path.join(home, ".credentials.json")] if os.path.isfile(p)]
+        home = os.path.normpath(os.path.expanduser(env.get("CLAUDE_CONFIG_DIR") or "~/.claude"))
+        credential = os.path.join(home, ".credentials.json")
+        if os.path.isfile(credential):
+            reads.append(credential)
+            if winsandbox.is_windows():      # D854: the sandbox is a user of its own, whose home holds no sign-in
+                locked, extra = credential, {"CLAUDE_CONFIG_DIR": home}
         if sys.platform == "darwin":
             reads.append(os.path.expanduser("~/Library/Keychains"))
         hosts += SIGN_IN_HOSTS["claude"]
-    return {"reads": list(dict.fromkeys(reads)), "hosts": list(dict.fromkeys(hosts)), "path": list(dict.fromkeys(path))}
+    return {"reads": list(dict.fromkeys(reads)), "hosts": list(dict.fromkeys(hosts)), "path": list(dict.fromkeys(path)), "env": extra, "locked": locked}
 
 
 def login_homes(environ: Optional[Mapping[str, str]] = None) -> list[str]:

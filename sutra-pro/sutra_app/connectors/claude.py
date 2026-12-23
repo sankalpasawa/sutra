@@ -762,7 +762,7 @@ class ClaudeConnector(ModelConnector):
                 argv += ["--max-budget-usd", format(plan.max_budget_usd, ".6f").rstrip("0").rstrip(".") or "0"]
             return Command(argv=tuple(argv), cwd=(grant.cwd if grant is not None else "") or plan.folder or plan.workdir,
                            env={**self._env(), **(work_caches(grant.cwd) if grant is not None and grant.sandbox else {})}, stdin_text=stdin, cleanup=tuple(cleanup),
-                           provider="claude")      # D819: a sandboxed builder's package caches in its folder (env.work_caches)
+                           provider="claude")      # D822: a sandboxed builder's package caches in its folder (env.work_caches)
         except BaseException:
             for path in cleanup:
                 shutil.rmtree(path, ignore_errors=True)

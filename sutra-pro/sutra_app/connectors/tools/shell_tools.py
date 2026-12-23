@@ -131,7 +131,7 @@ class Commands:
         return {"PATH": path, "TEMP": self.temp, "TMP": self.temp, "TMPDIR": self.temp, "HOME": self.home, "PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1",
                 "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never",      # nobody is there to answer
                 "NODE_USE_ENV_PROXY": "1",      # node's own fetch reads the proxy of the sandbox only when told to
-                **({"VIRTUAL_ENV": python} if python else {}), **work_caches(self.root)}      # D819: downloads kept in the folder, never the home folder
+                **({"VIRTUAL_ENV": python} if python else {}), **work_caches(self.root)}      # D822: downloads kept in the folder, never the home folder
 
     def settings(self, folders: list[str], reads: list[str]) -> dict:
         from sutra_app.engine.j2 import SANDBOX_DENY_WRITE      # lazily: j2 is the engine

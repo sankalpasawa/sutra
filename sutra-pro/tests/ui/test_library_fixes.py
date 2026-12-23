@@ -410,7 +410,7 @@ def test_the_use_buttons_are_disabled_with_a_plain_reason_while_run_templates_ar
     """The page's own rtPane, drawn in Chrome from a made-up run template: off for the team, on, and an answer that does not say (an older server)."""
     page = library.open("templates", 1280, 700)
     got = page.js(RT_PANE)
-    reason = "Run templates are off for this team. Turn on \u201cStart from a run template\u201d in Settings to use one."
+    reason = "A run no longer starts from a run template: it is shown here to read only."
     for case in ("off", "offNone"):
         assert got[case]["all"] == {"disabled": "true", "href": None} and got[case]["sel"] == {"disabled": "true", "href": None}, case
         assert got[case]["note"] == reason, case

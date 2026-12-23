@@ -43,6 +43,10 @@ const FIELD_TEXT: Record<string, [string, string]> = {
     'Workflow templates',
     'For each part that builds with tools or writes one file, the planner writes the shape of its files, and code checks each file against it after every attempt.',
   ],
+  template_choice: [
+    'Template choice',
+    'The planner picks, for each part, the Library template it reuses or extends, or says a new one is needed, with its reason. Code only refuses a template of another business or one shaped for a different part.',
+  ],
   workflow_skills: [
     'Workflow skills',
     'The planner says what know-how each part needs and picks a skill for it from the Library, a listed source, or writes one. The builder reads the skill before it works, and each use is recorded.',
@@ -60,7 +64,7 @@ const FIELD_TEXT: Record<string, [string, string]> = {
   max_turns: ['Most turns', 'How many turns one run may take.'],
   chat_full_chars: ['Chat kept in full (characters)', 'Older chat is shortened beyond this.'],
   delay: ['Pause between calls (seconds)', 'A wait before each model call.'],
-  rates: ['Price the work', 'Priority prices each piece of work.'],
+  rates: ['Price the sends', 'Each email or Slack send costs its fixed price; off makes sends free. Work costs the team’s own estimates.'],
   slim: ['Shorter prompts', 'Send each function only what it needs.'],
   memory: ['Remember lessons', 'Keep lessons from earlier runs.'],
   realization: ['Realization pass', 'Adaptation plans how each result is made.'],

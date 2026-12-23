@@ -1,0 +1,6 @@
+{
+  "schema": "workflow-templates-settings/1",
+  "max_cards": 6,
+  "reason_max_chars": 400,
+  "max_tokens": 3000
+}

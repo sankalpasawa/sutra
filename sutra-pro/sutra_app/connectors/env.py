@@ -70,15 +70,15 @@ def child_env(provider: str, extra: Optional[Mapping[str, str]] = None, *, envir
     return env
 
 
-# D819: a sandboxed builder writes only in its folder, and package managers keep their downloads in the home folder (npm in ~/.npm: `npm install`
+# D822: a sandboxed builder writes only in its folder, and package managers keep their downloads in the home folder (npm in ~/.npm: `npm install`
 # failed in the sandbox, measured 23 Dec). Each is pointed at its own folder under WORK_CACHE in the builder's folder, which the engine removes
-# after each call (P298). A tool not listed here is the builder's to point there (templates/builder.md).
+# after each call (P300). A tool not listed here is the builder's to point there (templates/builder.md).
 WORK_CACHE = ".sutra-cache"
 CACHE_VARS = {"npm_config_cache": "npm", "YARN_CACHE_FOLDER": "yarn", "npm_config_store_dir": "pnpm", "PIP_CACHE_DIR": "pip",
               "UV_CACHE_DIR": "uv", "GOMODCACHE": "go", "CARGO_HOME": "cargo"}
 
 
 def work_caches(folder: str) -> dict[str, str]:
-    """D819: the environment that points each package manager's download cache into `folder`'s WORK_CACHE."""
+    """D822: the environment that points each package manager's download cache into `folder`'s WORK_CACHE."""
     root = os.path.join(os.path.realpath(folder), WORK_CACHE)
     return {name: os.path.join(root, sub) for name, sub in CACHE_VARS.items()}

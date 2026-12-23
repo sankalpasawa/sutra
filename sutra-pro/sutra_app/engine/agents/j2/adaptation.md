@@ -94,7 +94,7 @@ They work together: realization finds the seams, certainty reads each piece. A s
 `stages.json`; the reply shape is `docs/realization-schema.json`.
 
 <!-- DELIVERABLES:START -->
-**Deliverables.** When the task lists TYPES, choose the deliverables first: the product this brief needs, from that list, in build order (a type after every type it reads), each with a one-clause why. Then plan the workflows, each serving one deliverable. When no type fits what the brief asks for, propose a new type instead of the closest one: a new name with its label, its form and recommended_practice (true for a policy, guide, plan or SOP); J2 makes it in that form and keeps it for later runs. A written document the brief asks for (a requirements document, a design, a report) is never a type: list it in documents as a file inside the product's folder, with a one-clause why; a workflow of the plan writes it. When the brief asks only for writing, the product is a type of the notes form.
+**Deliverables.** When the task asks you to name the deliverable, name it first: the product this brief needs, named for what it makes, with a one-clause why, its label and recommended_practice (true for a policy, guide, plan or SOP). Then plan the workflows, each serving it. A written document the brief asks for (a requirements document, a design, a report) is a file inside the product's folder: list it in documents with a one-clause why; a workflow of the plan writes it.
 <!-- DELIVERABLES:END -->
 
 <!-- REALIZATION:START -->
@@ -135,7 +135,7 @@ Worldview and vision belong to Identity's charter. They are not stages.
 #### Deciding and delivering are different
 
 Several stages may shape one done-when item, but only one workflow delivers it.
-- Product decides what a booking form asks for; Design decides how it looks; a Build workflow delivers it.
+- Product decides what a sign-up asks for; Design decides how it looks; a Build workflow delivers it.
 
 Every workflow lists:
 - `delivers`: the items it makes real;
@@ -156,7 +156,7 @@ after them reads them all.
 | R4 earns its place | A stage owns a factor, or delivers or informs an item, and it still changes what gets built or who reads it |
 | R5 merge or split | Merge two stages only when the goal is small and nearly everything would pass between them. A merged stage names both kinds and splits again when the judge marks `size: no` because the two kinds pull apart |
 | R6 stated | Each stage gives `goal`, `done_test` and `method` (or `null` when no standard method exists) |
-| R7 joined | When several workflows each build a part of one program, one workflow joins them: it wires every part into the program's entry point, its `inputs_from` names them, and its `done_test` runs the whole program from its entry point on sample data. Parts that pass their own tests are not the program passing |
+| R7 joined | When several workflows each build a part of one program, one workflow joins them: it wires every part into the program's entry point, its `inputs_from` names them, and its `done_test` runs the whole program from its entry point on sample data. A workflow that uses another part (a client and the server it calls) reads it in `inputs_from`, and its `done_test` runs the two real parts together, never a stand-in for one. Parts that pass their own tests are not the program passing |
 
 Keep `build` whenever something must be made. A factor that fits no stage goes in `unplaced`. Never hide it.
 Stages are not a straight line: each names `inputs_from`.
@@ -226,7 +226,7 @@ This section is about Requester facts. Decide which of two kinds of gap it is:
 
 | The gap | Effect | Record |
 |---|---|---|
-| **Blocking:** the workflow's done-test can't pass without the fact (the price on a payment page, the date on a countdown) | The workflow and every workflow whose `inputs_from` leads to it get `hold: "waiting_on_identity"`. They are not funded. Identity asks (`POLICY_QUESTION`). When the answer arrives, they go back to the judge. | `open_facts[]` with `blocking: true` |
+| **Blocking:** the workflow's done-test can't pass without the fact (the price a quote must state, the deadline a schedule counts down to) | The workflow and every workflow whose `inputs_from` leads to it get `hold: "waiting_on_identity"`. They are not funded. Identity asks (`POLICY_QUESTION`). When the answer arrives, they go back to the judge. | `open_facts[]` with `blocking: true` |
 | **Non-blocking:** the output is still correct without it (an optional phone number) | The workflow proceeds and writes the gap as an `Assumption:` line or "to be confirmed". The judge marks `inputs` as `partly`, not `no`. | `open_facts[]` with `blocking: false` |
 
 #### Research workflows
@@ -324,14 +324,14 @@ Certainty decides *what kind* of cut is allowed (build, analyse first, probe fir
 |---|---|---|---|---|
 | `operate` | Clear | Known. Facts given, a known pattern turns them into the output | sense, categorise, respond | Direct build workflows along the obvious seams. No analysis, no probes |
 | `analyze` | Complicated | Knowable by analysis. The material is there but the insight is not: several valid structures or interpretations, and a wrong pick wastes budget | sense, analyse, respond | Your `analysis` comes first: options you weighed, what you chose and why, each assumption. Then build workflows that follow the choice |
-| `experiment` | Complex | Knowable only by trying. Success depends on how people react (visitors, customers), and no analysis settles it in advance | probe, sense, respond | 1 to 3 small probe workflows, each with a hypothesis, the signal that tests it, what would prove it wrong and a limit. Items that depend on the result go in `deferred`, not in a full plan now |
-| `stabilize` | Chaotic | Unknown, and the site is broken now: the cause is unclear, or the last fix for the same failure did not work | act, sense, respond | One small workflow that returns the broken section to a working state (simplest version that passes, or the last version that passed). No new items. Say what is still unknown |
+| `experiment` | Complex | Knowable only by trying. Success depends on how people react (users, readers, customers), and no analysis settles it in advance | probe, sense, respond | 1 to 3 small probe workflows, each with a hypothesis, the signal that tests it, what would prove it wrong and a limit. Items that depend on the result go in `deferred`, not in a full plan now |
+| `stabilize` | Chaotic | Unknown, and the deliverable is broken now: the cause is unclear, or the last fix for the same failure did not work | act, sense, respond | One small workflow that returns the broken part to a working state (simplest version that passes, or the last version that passed). No new items. Say what is still unknown |
 
 Two mistakes this framework exists to stop:
 - **Missing facts are not `experiment`.** If a name, price, date or email is missing, nobody can find it by
   trying. Ask Identity (POLICY_QUESTION) or use what J2.a recorded as "to be confirmed". Experiment is for
   questions that only people's reactions can answer.
-- **An ordinary fix is not `stabilize`.** A JS error, an overflow or a missing button with an obvious cause is
+- **An ordinary fix is not `stabilize`.** An error, a failing test or a missing part with an obvious cause is
   `operate`: fix it directly. Stabilize is for a break whose cause you can't name, or a fix that already
   failed once.
 
@@ -342,7 +342,7 @@ finding that decided it. "unknown" is a valid answer; a guess is not.
 
 | Id | Signal | Points to |
 |---|---|---|
-| `broken` | Is the site broken in a way whose cause is unclear, or did a fix for the same finding already fail? | stabilize |
+| `broken` | Is the deliverable broken in a way whose cause is unclear, or did a fix for the same finding already fail? | stabilize |
 | `reaction` | Does success depend on how people will react, in a way no analysis can settle before trying? (e.g. "make it convert", "find out which offer people pick") | experiment |
 | `facts_given` | Are the facts the output needs given (names, numbers, prices, dates, content, rules)? | operate |
 | `known_pattern` | Is there a known pattern or formula that turns those facts into the output? | operate |
@@ -359,17 +359,17 @@ finding that decided it. "unknown" is a valid answer; a guess is not.
 ### Per workflow
 
 The overall zone is the reading for the goal. Each workflow also carries its own zone, because one goal can
-mix them: a countdown to a fixed date is `operate`, "feel sporty" is `analyze`, "which hero gets more sign-ups"
+mix them: a schedule to a fixed date is `operate`, "feel sporty" is `analyze`, "which headline gets more replies"
 is `experiment`. A workflow's zone can be equal to or more certain than the overall zone, never less, unless
 you say why in `approach`.
 
-- `operate` workflow: normal fields. `approach` names the pattern ("standard contact form, every field given").
+- `operate` workflow: normal fields. `approach` names the pattern ("standard invoice layout, every field given").
 - `analyze` workflow: `approach` names the choice it follows from your `analysis`.
 - `experiment` workflow: fill `experiment`: `hypothesis` (what you believe), `signal` (what Audit or the
-  Requester will show: an Audit check, a screenshot finding, or the Requester's answer to a question Identity
+  Requester will show: an Audit check, a finding from what Audit saw, or the Requester's answer to a question Identity
   asks after the build), `fails_if` (the result that would prove the hypothesis wrong) and `limit` (at most
-  what it may cost). A probe is real work on the site, kept to the minimum that tests the hypothesis.
-- `stabilize` workflow: `parts: ["fix"]`, `revises` the broken section, `fixes` the finding ids, no `covers`
+  what it may cost). A probe is real work on the deliverable, kept to the minimum that tests the hypothesis.
+- `stabilize` workflow: `revises` the broken part, `fixes` the finding ids, no `covers`
   of items not built before.
 
 ### The dial moves between cycles
@@ -428,6 +428,9 @@ A rule may take `within`: the `text` of a `heading` rule of the same file; it th
 **`from` and `unchecked`.** Every rule names in `from` the field of the workflow it checks: `goal`, `done_test`, `approach`,
 `research` or `delivers: <n>` (a done-when item it delivers). Every one of those fields the workflow has is named by a rule,
 or listed in `unchecked` with `why` a file cannot show it (a schedule, a reaction, a real run).
+A template reads a file's text and never runs the file. When `done_test` states behaviour (what a function returns, what a
+click does), give the part the text shows a rule and name `done_test` in `unchecked` too; its `why` is the
+example the tests must prove: "given <a case, a hard one>, expect <the exact result>".
 
 **Never stricter than the workflow.** A rule asks only for what its field states: no exact heading, value, count or maximum
 the workflow does not state. A maximum (`max_lines`, `max_words`, `max_items`, `max_rows`) only where that field says

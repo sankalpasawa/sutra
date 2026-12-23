@@ -35,7 +35,7 @@
     "/api/artifacts/groups", "/api/artifact", "/api/agent", "/api/activity", "/api/record", "/api/code", "/api/story", "/api/board",
     "/api/audits", "/api/refs", "/api/timing", "/api/say", "/api/ask", "/api/output", "/api/settings", "/api/reset", "/api/playbooks/clear",
     "/api/lessons/clear", "/view"];
-  const J2_PREFIXES = ["/api/library/", "/site/", "/file/", "/shot/", "/doc/"];
+  const J2_PREFIXES = ["/api/library/", "/site/", "/file/", "/doc/"];      // D841: no /shot/ (the screenshots of page runs saved before D840)
   const J2_EXACT_SET = new Set(J2_EXACT);
   const J2_PATHS = Object.freeze({
     exact: Object.freeze(J2_EXACT.slice()),

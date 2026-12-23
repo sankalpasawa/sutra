@@ -44,7 +44,6 @@ import hashlib
 import json
 import os
 import re
-import shutil
 import stat
 import sys
 import time

@@ -17,4 +17,4 @@ def test_p166_no_limit_message_calls_a_product_the_site(j2ft):
 
 def test_p166_an_app_run_has_its_own_noun_and_a_website_keeps_site(inbox_run, j2ft):
     assert inbox_run.out["noun"] != "site"
-    assert j2ft.j2_types.info("website")["noun"] == "site"      # a website run still reads "the site"
+    assert j2ft.j2_types.info("website")["noun"] == "Website"      # D841: "website" is a name like any other; its noun is its label

@@ -18,27 +18,31 @@ from sutra_app.orchestrator.models import TaskSettings
 from .test_contract_world import World, clock, db, events, ids, settings, tenv, world  # noqa: F401  (fixtures used by name)
 
 PATH = "/api/engine/settings"
-GOOD = {"J2_OUTPUT": "lld", "J2_BUDGET": "55", "J2_BUDGET_CAP": "99", "J2_FIXES": "1", "J2_MEMORY": "0", "J2_SLIM": "0", "J2_RATES": "0",
+GOOD = {"J2_OUTPUT": "lld", "J2_BUDGET": "55", "J2_BUDGET_CAP": "99", "J2_MEMORY": "0", "J2_SLIM": "0", "J2_RATES": "0",
         "J2_DECIDE_FOR_ME": "1"}
 FIELD_OF = {env: name for name, env in ENV_NAMES.items()}
 
 
 # ---- the task keys: orchestrator (writer) against engine (reader) -----------------------------------------------------------------
 
-def test_the_eleven_keys_are_the_same_list_on_both_sides():
+def test_the_eight_keys_are_the_same_list_on_both_sides():
     assert tuple(TaskSettings.model_fields) == TASK_SETTING_KEYS
-    assert len(TASK_SETTING_KEYS) == 11
-    assert [FIELD_OF[key] for key in TASK_SETTING_KEYS[:8]] == ["output", "budget", "budget_cap", "fixes", "memory", "slim", "rates", "decide_for_me"]
-    assert TASK_SETTING_KEYS[8:10] == ("J2_RUN_TEMPLATE", "J2_RUN_TEMPLATE_WORKFLOWS") and not {*TASK_SETTING_KEYS[8:10]} & set(FIELD_OF), \
-        "these two are task-only (D182): no engine setting"
-    assert TASK_SETTING_KEYS[10] == "J2_USD_BUDGET" and FIELD_OF["J2_USD_BUDGET"] == "usd_budget"      # D422: a request's dollar budget
+    assert len(TASK_SETTING_KEYS) == 8      # D841: J2_FIXES and the two run template keys went
+    assert [FIELD_OF[key] for key in TASK_SETTING_KEYS] == ["output", "budget", "budget_cap", "memory", "slim", "rates", "decide_for_me", "usd_budget"]      # D422: a request's dollar budget
+
+
+def test_a_task_stored_with_a_key_that_went_still_reads_on_both_sides():
+    """D841: a task row written before J2_FIXES and the run template keys went is read without them, by the writer and by the engine."""
+    old = {**GOOD, "J2_FIXES": "1", "J2_RUN_TEMPLATE": "thread-boutique-website", "J2_RUN_TEMPLATE_WORKFLOWS": "all"}
+    assert TaskSettings.model_validate(old).model_dump() == GOOD
+    assert EngineSettings.layered({}, None, None, old) == EngineSettings.layered({}, None, None, GOOD)
 
 
 def test_what_the_orchestrator_accepts_the_engine_reads_as_the_same_values():
     task = TaskSettings.model_validate(GOOD).model_dump()
     assert task == GOOD
     effective = EngineSettings.layered({}, None, None, task)
-    assert (effective.output, effective.budget, effective.budget_cap, effective.fixes) == ("lld", 55, 99, 1)
+    assert (effective.output, effective.budget, effective.budget_cap) == ("lld", 55, 99)
     assert (effective.memory, effective.slim, effective.rates, effective.decide_for_me) == (False, False, False, True)
 
 
@@ -46,7 +50,7 @@ def test_what_the_orchestrator_accepts_the_engine_reads_as_the_same_values():
     ("J2_BUDGET", "1", True), ("J2_BUDGET", "100000", True), ("J2_BUDGET", "0", False), ("J2_BUDGET", "100001", False),
     ("J2_BUDGET", "12.5", False), ("J2_BUDGET", "-3", False), ("J2_BUDGET_CAP", "1", True), ("J2_BUDGET_CAP", "100000", True),
     ("J2_BUDGET_CAP", "0", False), ("J2_BUDGET_CAP", "100001", False), ("J2_OUTPUT", "prd", True), ("J2_OUTPUT", "business_report", True), ("J2_OUTPUT", "9deck", False), ("J2_OUTPUT", "a", False),
-    ("J2_FIXES", "1", True), ("J2_FIXES", "2", False), ("J2_RATES", "0", True), ("J2_RATES", "2", False)])
+    ("J2_MEMORY", "1", True), ("J2_MEMORY", "2", False), ("J2_RATES", "0", True), ("J2_RATES", "2", False)])
 def test_both_sides_draw_the_line_at_the_same_value(key, value, ok):
     def writer() -> bool:
         try:
@@ -104,15 +108,15 @@ def test_a_locked_or_unknown_field_is_refused_and_nothing_is_written(world):
 
 def test_what_the_route_writes_is_what_the_host_reads_and_the_layers_stack_in_order(world):
     data = world.t.settings.data_dir
-    assert world.client.put(PATH, json={"set": {"budget": 40, "board": True, "slim": False}}, headers=world.auth).status_code == 200
-    assert world.client.put(PATH, params={"dept": "web"}, json={"set": {"budget": 60, "fixes": 1}}, headers=world.auth).status_code == 200
+    assert world.client.put(PATH, json={"set": {"budget": 40, "decide_for_me": True, "slim": False}}, headers=world.auth).status_code == 200
+    assert world.client.put(PATH, params={"dept": "web"}, json={"set": {"budget": 60, "max_cycles": 3}}, headers=world.auth).status_code == 200
     paths = DataPaths.for_dept(data, "web")
     assert paths.engine_json == data / "engine.json" and paths.dept_engine_json == data / "departments" / "web" / "engine.json"
     for path in (paths.engine_json, paths.dept_engine_json):
         assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
-    assert json.loads(paths.engine_json.read_text()) == {"board": True, "budget": 40, "slim": False}
+    assert json.loads(paths.engine_json.read_text()) == {"budget": 40, "decide_for_me": True, "slim": False}
     host = EngineSettings.layered({}, read_settings_file(paths.engine_json), read_settings_file(paths.dept_engine_json), {})
-    assert (host.budget, host.board, host.slim, host.fixes) == (60, True, False, 1)            # the department beats the global file
+    assert (host.budget, host.decide_for_me, host.slim, host.max_cycles) == (60, True, False, 3)            # the department beats the global file
     shown = world.client.get(PATH, params={"dept": "web"}).json()
     assert shown["effective"] == host.model_dump()                                             # the Settings page shows what the host will use
     task = EngineSettings.layered({}, read_settings_file(paths.engine_json), read_settings_file(paths.dept_engine_json), {"J2_BUDGET": "5"})

@@ -32,7 +32,7 @@ def counts(run, snap):
     run.workflows = list(snap["workflows"])
     studio = studio_of(run)
     return (run._metrics()["workflows"]["done"], studio.build(snap)["done"],
-            studio.deliverable_record(snap, None, {"form": "page"})["check"]["parts_done"])
+            studio.deliverable_record(snap, {"form": "folder"})["check"]["parts_done"])      # D841: no documents record; the snapshot names no output
 
 
 def test_the_two_flags_are_the_engines_own_and_the_agents_state_strips_the_same_tuple():
@@ -190,17 +190,4 @@ def test_a_flag_that_is_not_about_the_atoms_is_read_from_the_row_alone():
     assert j2_studio.flagged(wfs[0], wfs) and not j2_studio.flagged(wfs[1], wfs)
 
 
-def test_the_run_template_record_counts_done_by_the_same_rule(tmp_path):
-    """`run_artifacts` (the record a saved run template keeps for a stage): a done row that wears a flag, or whose checks failed, is not a done one."""
-    import json
-    from sutra_app.engine import j2_template_lib
-    run = tmp_path / "j2-20261210-120000-ab12"
-    (run / "site").mkdir(parents=True)
-    (run / "site" / "index.html").write_text("<html></html>")
-    ids = ["W-1", "W-2", "W-3", "W-4", "W-5"]
-    rows = [row("W-1", "done", "a"), row("W-2", "done", "b", awaiting_real_run=True), row("W-3", "done", "c", checks_failed=["W-3.a1"]),
-            row("W-4", "failed", "d"), {**row("W-5", "done", "e"), "fix_of": "W-3"}]
-    (run / "workflows.json").write_text(json.dumps(rows))
-    (run / "artifacts.json").write_text(json.dumps({"rows": [{"type": "website", "workflows": ids}]}))
-    got = next(a for a in j2_template_lib.run_artifacts(str(run)) if a["type"] == "website")
-    assert got["checks"]["workflows"] == {"done": 3, "of": 5}, got["checks"]      # W-1, W-3 (W-5 replaced its checks) and W-5; W-2 waits, W-4 failed
+# D841: test_the_run_template_record_counts_done_by_the_same_rule retired: run templates were deleted (S2)

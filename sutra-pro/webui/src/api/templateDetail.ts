@@ -48,6 +48,26 @@ export interface TemplateVersionRow {
   changes: TemplateChanges | null
 }
 
+/** D819: one required field of a picked template, and how it fit the workflow. */
+export interface ShapeFit {
+  field: string
+  /** need field: the section asked for it; fact word: a word of its name is in the facts; cited fact: Adaptation named the fact that holds it, and code found it (D819) */
+  by: 'need field' | 'fact word' | 'cited fact'
+  words: string[]
+  fact: string
+}
+
+const FIT_BY = ['need field', 'fact word', 'cited fact'] as const
+
+/** One recorded fit, as the server sent it; null when it names no field. */
+export function toShapeFit(raw: unknown): ShapeFit | null {
+  const x = raw !== null && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {}
+  const s = (v: unknown): string => (typeof v === 'string' ? v : '')
+  if (!s(x.field)) return null
+  const by = FIT_BY.find((b) => b === x.by) ?? 'fact word'
+  return { field: s(x.field), by, words: (Array.isArray(x.words) ? x.words : []).map(s).filter(Boolean), fact: s(x.fact) }
+}
+
 export interface TemplateUse {
   run: string
   /** The team the run belongs to; null when this computer no longer lists the run (then it is not linked). */
@@ -63,6 +83,12 @@ export interface TemplateUse {
   checks: ChecksWord
   /** The run that made the version it used: listed, never counted as a use (as the Library's card counts). */
   madeHere: boolean
+  /** D819: who chose this template for the workflow; null for a use from before the choice. */
+  chosenBy: 'adaptation' | 'code' | null
+  /** D819: the picks code refused for this workflow, and why. */
+  pickRejected: { template: string | null; why: string }[]
+  /** D819: how each field the template requires fit the workflow: one it asked for, or the words of its facts that named it. */
+  shapeFit: ShapeFit[]
 }
 
 export interface TemplateDetail {
@@ -75,6 +101,9 @@ export interface TemplateDetail {
   latest: number
   business: string | null
   description: string | null
+  /** D819: when a workflow should use it (the generator's line), and the part of the goal it builds. */
+  useWhen: string | null
+  role: string | null
   builtOn: { id: string; name: string | null; entry: string | null } | null
   maker: { run: string; workflow: string | null; date: string | null; team: string | null } | null
   summary: { fields: number; rules: number; uses: number; runs: number; lastUsed: string | null }
@@ -117,6 +146,8 @@ export function mapTemplateDetail(raw: unknown): TemplateDetail {
     latest: whole(r.latest, whole(r.version, 1)),
     business: opt(r.business),
     description: opt(r.description),
+    useWhen: opt(r.use_when),
+    role: opt(r.role),
     builtOn: str(built.id) ? { id: str(built.id), name: opt(built.name), entry: opt(built.entry) } : null,
     // only an agent-made template names its maker: a built-in example's seed run never happened on this computer (as on the grid's card)
     maker: origin(r.origin) === 'agent' && str(maker.run) ? { run: str(maker.run), workflow: opt(maker.workflow), date: opt(maker.date), team: opt(maker.team) } : null,
@@ -182,6 +213,12 @@ export function mapTemplateDetail(raw: unknown): TemplateDetail {
           }),
           checks: CHECKS.includes(u.checks as ChecksWord) ? (u.checks as ChecksWord) : 'not recorded',
           madeHere: u.made_here === true,
+          chosenBy: u.chosen_by === 'adaptation' || u.chosen_by === 'code' ? u.chosen_by : null,
+          pickRejected: list(u.pick_rejected).flatMap((x0) => {
+            const x = obj(x0)
+            return str(x.why) ? [{ template: opt(x.template), why: str(x.why) }] : []
+          }),
+          shapeFit: list(u.shape_fit).flatMap((x) => toShapeFit(x) ?? []),
         },
       ]
     }),

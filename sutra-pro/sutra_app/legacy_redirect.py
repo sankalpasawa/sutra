@@ -6,7 +6,7 @@ The old server-rendered pages (`/`, `/d/<team>/...`, `/console`, `/work`, `/reci
 module is not included and the old pages answer exactly as before.
 
 `legacy_target` is the whole table, a pure function. The `Location` is built from constants and validated pieces only: ids go through `quote(..., safe=":")`, a parameter that fails its rule
-is DROPPED (never echoed), and no host, scheme or `//` can appear. `/ui/*`, `/api/*`, `/site/*`, `/file/*`, `/doc/*`, `/view`, `/shot/*`, `/favicon.ico` and `/webui/*` are not here: they are
+is DROPPED (never echoed), and no host, scheme or `//` can appear. `/ui/*`, `/api/*`, `/site/*`, `/file/*`, `/doc/*`, `/view`, `/favicon.ico` and `/webui/*` are not here: they are
 data and asset routes (the React app still reads `/view`, `/site` and `/file` in sandboxed frames).
 """
 from __future__ import annotations

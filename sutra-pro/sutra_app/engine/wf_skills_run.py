@@ -42,9 +42,9 @@ def _view(w: dict) -> dict:
 
 
 def eligible(run: Any, w: dict) -> bool:
-    """A workflow whose builder reads a brief on the general path: not a single-file workflow, not a real run."""
+    """A workflow whose builder reads a brief on the general path: not a real run."""
     try:
-        return bool(run._general()) and not run._file_wf(w) and w.get("real_run") is None
+        return bool(run._general()) and w.get("real_run") is None
     except Exception:      # noqa: BLE001  (a provider that cannot give tools)
         return False
 
@@ -240,6 +240,8 @@ def _brief(run: Any, w: dict, task: str, tools: Optional[dict]) -> str:
 
 def settle(run: Any, w: dict, meta: object, ok: bool, attempts: int = 0) -> None:
     if S.on():
+        if ok and w.get("fixes") and w.get("fix_of"):
+            _guarded(run, "recording a repair", lambda: _repaired(run, w), None)
         _guarded(run, "recording the skills' use", lambda: _settle(run, w, meta, ok, attempts))
 
 
@@ -251,6 +253,17 @@ def read_by_builder(run: Any, w: dict, rec: dict) -> bool:
         return False
     return any(isinstance(c, dict) and c.get("fn") == w["id"] and isinstance(c.get("id"), int) and c["id"] > since
                for c in getattr(run, "call_log", None) or [])
+
+
+def _repaired(run: Any, w: dict) -> None:
+    """D868: the work this one repaired passed its own checks and Audit still sent it back: that counts as a failed use of the skills
+    it was built with, once."""
+    rec = record(run, w["fix_of"]) or {}
+    for u in rec.get("uses") or []:
+        if u["passed"]:
+            u.update(passed=False, notes=[f"repaired later by {w['id']}"])
+            S.record_use(u["name"], u["version"], False, run=_run_id(run), workflow=w["fix_of"], notes=u["notes"])
+            _save(run, w["fix_of"], rec)
 
 
 def _settle(run: Any, w: dict, meta: object, ok: bool, attempts: int) -> None:

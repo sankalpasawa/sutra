@@ -238,12 +238,12 @@ def _r_urls(rule: dict, text: str, fetched: Optional[Set[str]]) -> Res:
             return len(urls), False, "URL outside the allowed domains: " + ", ".join(off[:3])
     if rule.get("opened_this_run"):
         if fetched is None:
-            return len(urls), None, "cannot tell which pages were fetched this run"
+            return len(urls), None, "cannot tell which URLs were fetched this run"
         cited = urls_in(_CODE.sub(" ", str(text)))      # D780: a URL in code is a name (an OAuth scope, an endpoint), no page read
         unopened = [u for u in cited if norm_url(u) not in fetched]
         if unopened:
             return len(urls) - len(unopened), False, ("not fetched this run: " + ", ".join(unopened[:3]) +
-                                                      " (a URL that names something rather than cites a page goes in `code`)")
+                                                      " (a URL that names something rather than cites a source goes in `code`)")
     return len(urls), True, f"{len(urls)} URLs, all allowed" + (" and fetched" if rule.get("opened_this_run") else "")
 
 

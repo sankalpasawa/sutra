@@ -71,6 +71,13 @@ def test_the_zip_holds_the_files_the_files_tab_lists_with_relative_names_and_nee
     assert all(not os.path.isabs(n) and ".." not in n.split("/") for n in names_of(response))
 
 
+def test_an_old_runs_file_list_leaves_out_the_same_plumbing_the_host_keeps_to_itself():
+    """D841: a run saved before D840 (its site/index.html) lists its files; what the host writes into every run folder is not one of them."""
+    from sutra_app.engine import j2_artifacts
+    from sutra_app.orchestrator import tasks
+    assert j2_artifacts.RUN_PLUMBING == tasks.RUN_FOLDER_INTERNALS
+
+
 def test_a_saved_run_is_the_one_named_in_the_query_and_an_unknown_run_is_not_found(client, run_dir):
     (run_dir / "report.md").write_text("x", encoding="utf-8")
     assert names_of(client.get(f"/api/teams/web/archive?run={RUN}")) == ["report.md"]

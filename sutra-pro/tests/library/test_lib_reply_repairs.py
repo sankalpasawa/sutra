@@ -16,9 +16,14 @@ GOAL = {"statement": "S", "site_name": "N", "done_when": ["a", "b", "c"]}
 
 
 def outputs() -> dict:
-    """Every output type J2 knows, read from the data (types.json, the local types and what the capabilities register)."""
+    """Every output J2 knows: what the capabilities register, and a deliverable Adaptation declares (D840: the one path's rubric and
+    conditions; there is no types.json)."""
     capabilities.register(j2)
-    return {name: j2.output_def(name) for name in j2_types.names()}
+    j2_types.declare("product", "Product")
+    try:
+        return {name: j2.output_def(name) for name in [*j2_types.names(), "product"]}
+    finally:
+        j2_types.forget("product")
 
 
 def report(rubric):
@@ -41,7 +46,7 @@ def test_every_rubric_and_condition_id_the_application_registers_is_accepted():
         for cond in j2.load_conditions(out["conditions"]):
             ConditionResult.model_validate({"id": cond["id"], "met": True, "evidence": "e"})
             seen += 1
-    assert seen > 30 and "project" in outputs()
+    assert seen > 20 and {"project", "product"} <= set(outputs())
 
 
 @pytest.mark.parametrize("bad", ["R1", "r-1", "R-", "R-1234", "RUBRIC-1", "PJ_1", ""])
@@ -98,7 +103,9 @@ def test_the_check_closes_recovered_for_a_cut_text():
 
 # ---- 3: the corrected checks of an atom verdict, as J2's prompt words them -----------------------------------------------------
 def test_the_checks_of_the_prompts_example_pass_the_atom_verdict():
-    example = j2.EXAMPLE_WORKFLOW["atoms"][0]["verification"]            # {text, type, target, expect}: what the prompt shows
+    # {text, type, target, expect}: the shape the plan format shows (D841: J2's page EXAMPLE_WORKFLOW is gone; the checks are written here)
+    example = [{"text": "One #contact section is in index.html", "type": "element-count", "target": "#contact", "expect": 1},
+               {"text": "The form has a submit button", "type": "named-test", "target": "form-has-submit", "expect": True}]
     verdict = {"say": "@Coordination The check is wrong.", "verdict": "CHECK_WRONG", "atom": "W-1.a1",
                "verification": [{**c, "item": n} for n, c in enumerate(example, 1)]}
     model = PARSER.parse("adaptation", json.dumps(verdict), kind="atom_verdict").model

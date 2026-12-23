@@ -21,7 +21,7 @@ def test_p165_with_nothing_open_it_is_the_forms_own_ready(inbox_run, monkeypatch
     monkeypatch.setattr(run, "_real_run_open", lambda: [])
     monkeypatch.setattr(run, "_stage_blocked", lambda: [])
     monkeypatch.setattr(run, "_open_items", lambda: [])
-    assert run._ready_or_open() == ("Your document is ready." if run.doc else run._page_ready())
+    assert run._ready_or_open() == ("Your document is ready." if run.doc else run._ready_line())
 
 
 def test_p165_the_done_message_uses_it(j2ft):

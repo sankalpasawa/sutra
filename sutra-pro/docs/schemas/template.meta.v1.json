@@ -122,6 +122,31 @@
           "default": null,
           "title": "Atom"
         },
+        "passed": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Passed"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
         "run": {
           "anyOf": [
             {
@@ -297,6 +322,19 @@
       "default": null,
       "title": "Renamed From"
     },
+    "role": {
+      "anyOf": [
+        {
+          "maxLength": 1000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Role"
+    },
     "schema_sha": {
       "pattern": "^[0-9a-f]{64}$",
       "title": "Schema Sha",
@@ -325,6 +363,19 @@
       ],
       "default": null,
       "title": "Updated"
+    },
+    "use_when": {
+      "anyOf": [
+        {
+          "maxLength": 1000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Use When"
     },
     "used_by": {
       "items": {

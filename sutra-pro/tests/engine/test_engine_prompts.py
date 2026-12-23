@@ -27,7 +27,7 @@ import pytest
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 GOLDEN = HERE / "golden"
-NAMES = ("brewlab_fixes0", "brewlab_fixes1", "realization", "template_library", "agent_answer")      # D591: the PRD and design-docs scenarios went with the chain
+NAMES = ("brewlab_fixes0", "realization", "agent_answer")      # D591: the PRD and design-docs scenarios went with the chain; D841: fixes1 and template_library with their switches
 
 
 def _load_recorder():
@@ -73,10 +73,8 @@ def test_golden_file_shape(name):
 
 def test_scenarios_differ_where_their_flags_differ():
     calls = {n: golden(n)["calls"] for n in NAMES}
-    assert calls["brewlab_fixes0"] != calls["brewlab_fixes1"] and calls["brewlab_fixes0"] != calls["realization"]
-    assert sum(c[0] == "priority" for c in calls["brewlab_fixes1"]) == sum(c[0] == "priority" for c in calls["brewlab_fixes0"]) + 1
+    assert calls["brewlab_fixes0"] != calls["realization"]
     assert golden("realization")["env"]["J2_REALIZATION"] == "1"
-    assert golden("template_library")["env"]["J2_TEMPLATE_LIBRARY"] == "1" and golden("template_library")["budget"] == 1400
 
 
 # ---- the fifth scenario: a question to a function (j2_agent.answer, the one prompt the agent view adds) -------------------

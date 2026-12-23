@@ -1,9 +1,6 @@
 """D715 (P216, R-68, R-69): a page that ships other files (its code, tests, guide) is judged with them. Lantern Drift run b3dd: the fact
 "node tests/run.js" was in HANDOFF.md, but the facts check and the exact-facts condition read only index.html and said it was missing; and
 Audit was sent index.html alone with no read tools, so 16 of 26 items were BLOCKED_BY_EVIDENCE."""
-import os
-
-from test_engine_patches import fresh_j2  # noqa: F401
 from sutra_app.engine import j2
 
 
@@ -41,14 +38,4 @@ def test_the_exact_facts_condition_reads_the_other_files_too():
     assert j2.condition_met(cond, "Lantern Drift", goal, "", [], extra="Run node tests/run.js")[0] is True
 
 
-def test_audit_of_a_page_with_other_files_gets_read_tools(tmp_path, monkeypatch):
-    with fresh_j2(tmp_path / "e", J2_TOOLS="1") as e:
-        monkeypatch.setattr(e.llm, "tools_on", lambda: True)
-        run = e.J2Run(run_dir=tmp_path / "runs" / "j2-20261216-113924-b3dd")
-        run.folder, run.doc = False, False
-        run.out = {"folder": "out", "entry_file": "index.html", "output": "browser_game"}
-        assert run._page_files() == [] and run._audit_tools() is None      # no folder yet: nothing beside the page
-        d = _site(tmp_path / "runs" / "j2-20261216-113924-b3dd")
-        assert sorted(run._page_files()) == ["HANDOFF.md", "game.js", os.path.join("tests", "run.js")]
-        tools = run._audit_tools()
-        assert tools["tools"] == ["Read", "Glob", "Grep"] and tools["cwd"] == str(d)
+# D841: test_audit_of_a_page_with_other_files_gets_read_tools retired: _page_files went (no output is a page; a folder's Audit gets read tools)

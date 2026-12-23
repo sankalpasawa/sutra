@@ -271,16 +271,7 @@ def test_audit_input_cut_one_audit_call(sort_run, monkeypatch):
 
 
 # ------------------------------------------------------------------------------------------------ AC-12
-def test_audit_input_cut_a_page_audit_is_as_before(j2ft, tmp_path):
-    run = j2ft.J2Run(run_dir=tmp_path / "runs" / "j2-20261202-100002-0b0b")
-    run._apply_output("website")
-    assert not run.doc and not run.folder
-    run.goal = {"statement": "x", "done_when": list(ITEMS)}
-    run.sites = ["<html><body>" + "<p>some words of a page</p>\n" * 6_000 + "</body></html>"]      # 168,000 characters and more
-    run._audit_site(run.sites[-1], run.goal["done_when"])
-    assert warnings(run) == [f"Warning: site v1 is {len(run.sites[-1]):,} characters. Audit sees only the first 150,000, so findings "
-                             "about the end of the file may be wrong."]
-    assert not cut_events(run) and cut_rows(run) is None
+# D840: test_audit_input_cut_a_page_audit_is_as_before retired: there is no page audit for a new run (D840)
 
 
 # ------------------------------------------------------------------------------------------------ AC-15
@@ -468,7 +459,8 @@ def test_audit_input_window_a_folder_over_150k_and_under_the_limit_is_received_w
     assert tail == stored and NOTE not in run._seen[-1][2]      # every file, nothing said about a cut
     assert not warnings(run) and not cut_events(run) and cut_rows(run) is None
     assert "input_cuts" not in run.__dict__
-    assert fmt == audit(plain, monkeypatch)[0]
+    # D841 (Stage B): the report's folder holds an HTML file, so its rubric gains the visual row V-1; the small one holds none
+    assert '"A-1".."V-1"' in fmt and fmt.replace('"A-1".."V-1"', '"A-1".."U-1"') == audit(plain, monkeypatch)[0]
 
 
 def test_audit_input_window_a_small_window_is_still_cut_with_the_note_at_its_own_limit(j2ft, sort_run, monkeypatch):
@@ -691,20 +683,7 @@ def test_audit_input_window_asks_for_the_audit_tag(j2ft, sort_run, monkeypatch):
     assert run.calls == before + 1      # and it is the number the call itself used
 
 
-def test_audit_input_window_the_new_limit_is_read_only_by_audit_text(j2ft, tmp_path, monkeypatch):
-    import inspect
-    import re
-    source = inspect.getsource(j2ft.J2Run)
-    assert len(re.findall(r"def _audit_limit\(", source)) == 1 and len(re.findall(r"self\._audit_limit\(", source)) == 1
-    assert j2ft.SITE_LIMIT == LIMIT
-    windowed(monkeypatch, j2ft, [SONNET])      # a page audit is not widened by a model with the room
-    run = j2ft.J2Run(run_dir=tmp_path / "runs" / "j2-20261202-100003-0c0c")
-    run._apply_output("website")
-    run.goal = {"statement": "x", "done_when": list(ITEMS)}
-    run.sites = ["<html><body>" + "<p>some words of a page</p>\n" * 6_000 + "</body></html>"]
-    run._audit_site(run.sites[-1], run.goal["done_when"])
-    assert warnings(run) == [f"Warning: site v1 is {len(run.sites[-1]):,} characters. Audit sees only the first 150,000, so findings "
-                             "about the end of the file may be wrong."]
+# D840: test_audit_input_window_the_new_limit_is_read_only_by_audit_text retired: it drives the page audit, which no new run reaches (D840)
 
 
 # mutation: walk into PRODUCT_FILES_SKIP again -> red

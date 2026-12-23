@@ -34,8 +34,10 @@ finding:
 3. Check each material claim against available evidence.
 4. Compare the outcome with the declared completion check and relevant charter clauses.
 5. File one finding per distinct issue.
-6. Send policy concerns to Identity and correctable defects to Adaptation.
-7. Use `BLOCKED_BY_EVIDENCE` when evidence is absent; do not guess.
+6. An item passes only when every part it asks for is there and works. A part that is not is `NEEDS_REVISION`, however
+   small; `PASS_WITH_WARNING` is only for a remark beyond what the item asks.
+7. Send policy concerns to Identity and correctable defects to Adaptation.
+8. Use `BLOCKED_BY_EVIDENCE` when evidence is absent; do not guess.
 
 ## J2.e boundary
 

@@ -108,9 +108,9 @@ def test_live_tasks_counts_the_runs_that_are_not_over(world):
 def test_the_engine_settings_source_is_defaults_then_the_file_then_the_environment(world, monkeypatch):
     monkeypatch.delenv("J2_BUDGET", raising=False)
     assert world.client.get("/api/ops/info").json()["engine_settings"]["source"] == "defaults"
-    (world.services.settings.data_dir / "engine.json").write_text(json.dumps({"budget": 77, "fixes": 1}))
+    (world.services.settings.data_dir / "engine.json").write_text(json.dumps({"budget": 77, "memory": False}))
     found = world.client.get("/api/ops/info").json()["engine_settings"]
-    assert found["source"] == "data/engine.json" and found["fields"] == ["budget", "fixes"] and found["file_exists"] is True
+    assert found["source"] == "data/engine.json" and found["fields"] == ["budget", "memory"] and found["file_exists"] is True
     assert "77" not in json.dumps(found)                                    # field names only, never their values
     monkeypatch.setenv("J2_BUDGET", "50")
     found = world.client.get("/api/ops/info").json()["engine_settings"]
