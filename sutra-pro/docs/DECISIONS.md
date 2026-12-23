@@ -6104,6 +6104,73 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Decided (P287): on a form with a test runner (a program), `JUDGMENT_PLAN_RULE` joins Adaptation's rules: when the program picks, drops, groups or orders things for a person, the workflow's goal names the part that needs reading for meaning and gives it to a model call in the program; code keeps the mechanics (fetching, dates, counts, limits, duplicates, shape); a fixed rule decides a meaning only when no model can be reached, and the goal says so. `SCRIPT_JUDGMENT_RULE` tells the builder the same, with code checking only the answer's shape and falling back, saying so. Guidance only: no code reads a word of a plan for it. Pairs with D803, which catches what such a rule still drops.
 - Tests: tests/engine/test_judgment_rules_d804.py; tests/engine/test_real_data_not_build.py (the builder's rule); tests/engine/test_engine_patches.py (P35, P41, P46 rule order); tests/engine/test_engine_vendor.py (P287).
 - Diagram: band DEPARTMENT RUNTIME; label "Meaning to the model, mechanics to code (D804)".
+## D818 — No time limit on a builder's call by default; 0 means no limit (P297)
+- Date: 2026-12-23
+- Sources: the owner, 23 Dec: "if there is any time limit ... please change that ... Let's remove the time limit from workflows also." A run has had no working-time limit since D693, and real runs none since D810. A builder's AI call still had 600 s by default (J2_BUILDER_TIMEOUT, the app's builder_timeout), and the setting's "0 = no limit" fell to the router's 15-minute policy default; the beta's engine.json held 3600. A workflow's envelope time_limit_minutes is recorded only, never enforced.
+- Decided (P297): builder_timeout() returns the set number of seconds when positive, else BUILDER_NO_LIMIT_S (86400: the connectors need a number). The app setting defaults to 0 (no limit). The Stop button and the dollar budget guard a run. A test rerun and an install use the same value.
+- Tests: tests/engine/test_builder_no_limit_d818.py; tests/engine/test_engine_spec.py; tests/contracts/test_contract_settings.py; tests/ui/test_fake_backend.py; tests/ui/js/settings_engine.test.js; tests/engine/test_engine_vendor.py (P297).
+- Diagram: band DEPARTMENT RUNTIME; label "No time limit on a builder's call (D818)".
+
+## D817 — Optimize for human understanding: the person has limited time, energy and attention (P296)
+- Date: 2026-12-23
+- Sources: the owner (Sankalp), 23 Dec, on the UI of pulse-slack-32's dashboard: "optimize for human understanding, but we have limited energy, time, and attention from the human". A list of UI asks named symptoms; the principle names the goal.
+- Decided (P296): HUMAN_ATTENTION_RULE is given to the planner of every form (ATOM_RULES) and to every builder. What the Requester asks for comes first, its look and feel included (plain, modern, playful or bold is theirs). Where they left something unsaid, the team optimizes for the understanding of the people the output is for: it judges who they are and what they need (a specialist and a newcomer understand differently), and remembers they have limited time, energy and attention. Sutra serves every kind of Requester, as Claude does: a default for what is unsaid, never one taste over what is asked (the owner, 23 Dec). A principle for the model to apply; code checks nothing of it.
+- Tests: tests/engine/test_human_attention_d817.py; tests/engine/test_engine_vendor.py (P296).
+- Diagram: band DEPARTMENT RUNTIME; label "Optimize for human understanding (D817)".
+
+## D816 — Identity answers at most 2 of Adaptation's questions in one proposal round (P295, R-150)
+- Date: 2026-12-22
+- Sources: beta run j2-20261222-180046-5f3b (pulse-slack-32), 18:01-18:03 UTC: Adaptation sent 8 POLICY_QUESTIONs, each saying it proposed no work; Identity ruled each time and handed back; about $1 a turn until the budget stopped the run.
+- Decided (P295): Identity's answer to a question in a proposal round counts in the round's handoff ("answered"), carried when Adaptation hands a question over. When Identity has answered POLICY_ANSWERS_MAX (2), Adaptation's next POLICY_QUESTION is taken as its proposal (an invalid_move event says so) and goes to Priority. A new round starts its own count. Code counts turns only; what the questions say is never read.
+- Tests: tests/engine/test_policy_question_cap_d816.py; tests/engine/test_engine_vendor.py (P295).
+- Diagram: band DEPARTMENT RUNTIME; label "At most 2 policy answers a round (D816)".
+
+## D815 — A provider's money stop that used up the run's budget is the run's budget stop, not a crash (R-149)
+- Date: 2026-12-22
+- Sources: beta run j2-20261222-173251-6869 (pulse-slack-32), 23:26 IST: Audit's re-check call had its own cap below what was left; the CLI stopped it past that cap at $3.21, taking the run to $31.03 of $30. `llm.ask` turned an envelope stop into BudgetReached only when the call's cap was all the run had left, so the EnvelopeExceededError reached the top: the run crashed and its export never ran, losing v29.
+- Decided: in `llm.ask`, an envelope_exceeded stop is also BudgetReached when the run's spend has reached its limit after the call is counted. J2 then stops in words and asks to raise the budget or stop, as for any budget stop; a stopped run delivers what it built (D718). A call stopped at its own cap with money left is still a failed call.
+- Tests: tests/engine/test_run_budget.py.
+- Diagram: band DEPARTMENT RUNTIME; label "A money stop past the run's budget asks, never crashes (D815)".
+
+## D814 — A follow-up takes a project-folder file as the owner's edit only when it differs from what Sutra wrote (R-148)
+- Date: 2026-12-22
+- Sources: beta run j2-20261222-180046-5f3b (pulse-slack-32), 23:30 IST: it continued a run that built v29 and crashed before its export. `import_from_folder` copied every manifest file whose bytes differed from the run's copy, so the folder's untouched older dashboard replaced v29 ("Starting from your edits": 6 files) and the follow-up saved the old one.
+- Decided: a folder file whose sha256 is the manifest's (what Sutra last wrote) is not the owner's edit and is left alone; the run's copy, possibly newer, stands. A file the owner changed by hand still wins, as before (R2.2).
+- Tests: tests/engine/test_export_to_folder.py.
+- Diagram: band DEPARTMENT RUNTIME; label "Only real hand edits replace a follow-up's files (D814)".
+
+## D813 — Audit can say a run on the real data will fail; code sends the fix back before the dry run (P294, R-147)
+- Date: 2026-12-22
+- Sources: beta run j2-20261222-085608-9d77 (pulse-slack-32). At 16:50 Audit wrote that v22 would not fix the real case (A-27); code read no such field, started the 36-minute dry run on the real data, it failed the same way, and the run reached the same-failure question. The owner chose this fix, 22 Dec.
+- Decided (P294): REAL_DATA_RULE and the finding format ask Audit for "fails_on_real_data": one line why the item's next run on the real data will fail (the change does not touch the cause an earlier run showed, or the code cannot work on the real data as it stands), else null. `_real_data_gate` keeps the non-empty ones with the audited build. `_real_data_held`, before a real run's dry run, sends the fix back (`_real_run_back`, Audit's reasons as the detail) when Audit said so on this build for an item that run checks. Another build, another item, or a blank or null: nothing is held. Code reads only the field; the same failure twice still asks the Requester.
+- Tests: tests/engine/test_fails_on_real_data_d813.py; tests/engine/test_engine_vendor.py (P294).
+- Diagram: band DEPARTMENT RUNTIME; label "Audit's known fail stops a dry run (D813)".
+## D812 — A change after the goal always goes to Identity's J2.a first (P293, R-146)
+- Date: 2026-12-22
+- Status: withdrawn 2026-12-23 when #470 met #473 (the one-flow engine). #473 keeps a change at J2.a only while the charter waits on a fact only the Requester has, by its own design; P293 is gone and its test with it.
+- Sources: beta run j2-20261222-143630-16c9 (pulse-slack-32's dashboard follow-up). The owner's change ("add a dashboard") went straight to Adaptation as words; the charter kept its 39 items, the plan judge refused the dashboard workflow twice as covering nothing asked, and the run stopped on the same-failure question with $12.73 left. The owner, 22 Dec: "Identity is the only one who can speak and understand the user's request and then convey it to the team."
+- Problem: P30 (D433) sent a change after the goal to Identity's intake only with J2_FIXES=1, J2_CHANGE or a charter waiting on a fact; otherwise Adaptation proposed with the change in `why` only.
+- Decided (P293): every change after the goal goes to Identity's intake with `change` (J2.a for the change: an item for each outcome it asks for, existing items kept). Identity judges what the change adds; code only routes. Supersedes P30's skip. The mock Identity adds its made-up "Change:" item only with J2_FIXES, whose mock team builds it.
+- Tests: tests/engine/test_change_after_goal_d812.py; tests/engine/test_engine_patches.py (test_p30_a_follow_up_without_a_to_be_confirmed_item_still_goes_to_identitys_intake); tests/engine/test_engine_vendor.py (P293).
+- Diagram: band DEPARTMENT RUNTIME; label "A follow-up's change joins the checklist (D812)".
+## D811 — A created file the real run's plan did not name goes to Audit, not an automatic fail (P292, R-145)
+- Date: 2026-12-22
+- Sources: beta run j2-20261222-085608-9d77 (pulse-slack-32), 19:04. The real run sent all three DMs; the program also created state/pending.json (its send guard), which expect.created did not name, and P35's mismatch failed every item it checks without an Audit call. Adaptation's fix to the expect was refused, and the run ended at the limit question.
+- Decided (P292): `expect_undeclared` takes the created paths no glob of expect.created matches out of the mismatch; Audit's real-run judgment gets a "NOT IN ITS PLAN (by code)" line naming them and judges each part of the job or a fault. A changed or deleted file the plan did not name is still a mismatch (it touched what was there before), and a named file never made is still one. Supersedes AC-14 for created files only.
+- Tests: tests/engine/test_engine_patches.py (test_p46_a_created_file_the_plan_did_not_name_goes_to_audit_who_decides; test_p49_an_expect_mismatch_is_partial_and_says_so now uses a named file never made); tests/engine/test_engine_vendor.py (P292).
+- Diagram: band DEPARTMENT RUNTIME; label "Audit judges a file the plan did not name (D811)".
+## D810 — Real runs have no time limit by default (P291, R-144)
+- Date: 2026-12-22
+- Sources: the owner, 22 Dec ("if these time limitation causes issue please remove it"); pulse-slack-32's dry runs took about 36 of their 60 minutes.
+- Decided (P291): `real_run_timeout` returns the plan's real_run.timeout when positive, else J2_REAL_RUN_TIMEOUT when positive, else None: no limit. Never 0, which subprocess reads as stop at once (the old "0 = no limit" did that). The planner's TIME rule says there is no limit by default and a timeout is set only when a run must end by then. The progress line drops "of its N-minute limit" when there is none.
+- Tests: tests/engine/test_real_run_timeout_d641.py; tests/engine/test_real_run_time_d689_adaptation_reads_d690.py; tests/engine/test_engine_vendor.py (P291).
+- Diagram: band DEPARTMENT RUNTIME; label "No time limit on real runs by default (D810)".
+## D809 — A message sent while a run finishes is refused with a reason, not lost (R-143)
+- Date: 2026-12-22
+- Sources: beta run j2-20261222-085608-9d77 (pulse-slack-32). The run declared done at 19:08:40 and exported until 19:10:07; the owner's message at 19:09:09 was written to its inbox as an aside (the task row was still running), the run had closed its inbox, and no follow-up was made.
+- Decided: `Inbox.close` writes `inbox.closed` beside the inbox; `TaskService._deliver` refuses any message (an aside, an answer, an override) to a live task whose run has that file with Busy "The team is finishing its run. Send this again in a minute: it then starts a follow-up." Nothing is posted or written. The file is run plumbing (RUN_FOLDER_INTERNALS, NOT_HANDED_ON).
+- Tests: tests/orchestrator/test_tasks.py (test_a_line_to_a_team_whose_run_closed_its_inbox_is_refused_with_a_reason_not_lost).
+- Diagram: band DEPARTMENT RUNTIME; label "A late message is refused, not lost (D809)".
 ## D808 — Code's own check decides an item Audit could not check; the real-run message says whether any ran (P290, R-141)
 - Date: 2026-12-22
 - Sources: beta run j2-20261222-063254-30f1 (pulse-slack-31). Item 38, "the test suite passes", had its own check (test-passed on tests/test_end_to_end.py). Audit's shell had Python 3.9.6 with no pytest and could not open the build's 3.11 environment, so it marked the item BLOCKED_BY_EVIDENCE and asked code to rerun the tests (A-10, A-11); nothing did. After the owner declined the real-data run, the run posted "The real runs have run".

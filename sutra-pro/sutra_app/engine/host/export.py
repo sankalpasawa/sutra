@@ -240,6 +240,8 @@ def import_from_folder(folder: Path, run_dir: Path, *, rebase: bool) -> list[str
         except OSError:
             continue
         fresh = hashlib.sha256(data).hexdigest()
+        if fresh == manifest.files.get(rel):      # D814 (R-148): what Sutra last wrote, so no owner's edit; the run's copy may be newer
+            continue                              # (pulse-slack-32: a run that crashed before its export built v29; v28 here overwrote it)
         if _sha(target) != fresh:
             try:
                 _write_bytes(target, data)

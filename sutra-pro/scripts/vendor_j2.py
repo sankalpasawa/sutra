@@ -18382,6 +18382,205 @@ GEN_SYSTEM = ("You are J2's template generator. You write closed JSON templates 
 )
 # END P288_EDITS
 
+# BEGIN P291_EDITS
+P291_EDITS = (      # D810: a real run and its dry run have no time limit unless the plan or J2_REAL_RUN_TIMEOUT sets one
+    Over('P291', 'j2.py', r'''def real_run_timeout(rr):
+    """P162 (D641): seconds a real run (and its dry run) may take: the plan's real_run.timeout when it is a positive number, else
+    J2_REAL_RUN_TIMEOUT, else 3600 (0 = no limit). Not the AI call's limit (builder_timeout): a first read of a month of
+    mail is a different job from one model call."""
+    t = rr.get("timeout") if isinstance(rr, dict) else None
+    if isinstance(t, (int, float)) and not isinstance(t, bool) and t > 0:
+        return float(t)
+    return float(os.environ.get("J2_REAL_RUN_TIMEOUT") or 3600)
+''', r'''def real_run_timeout(rr):
+    """P162 (D641): seconds a real run (and its dry run) may take: the plan's real_run.timeout when it is a positive number, else
+    J2_REAL_RUN_TIMEOUT when positive, else None: no limit (P291, D810: the owner, 22 Dec; a first read of a month of mail is not cut
+    at an hour, and the owner can stop a run). Not the AI call's limit (builder_timeout). None, never 0: subprocess reads 0 as
+    "stop at once"."""
+    t = rr.get("timeout") if isinstance(rr, dict) else None
+    if isinstance(t, (int, float)) and not isinstance(t, bool) and t > 0:
+        return float(t)
+    try:
+        env = float(os.environ.get("J2_REAL_RUN_TIMEOUT") or 0)
+    except ValueError:
+        env = 0
+    return env if env > 0 else None
+''', supersedes=('P162',)),
+    Over('P291', 'j2.py', r'''REAL_RUN_TIME_RULE = ("\nTIME: a real run may take up to an hour by default. When it needs longer (a first read of much data), give "
+                      "real_run a \"timeout\" in seconds, and have its builder read in parallel or in batches where the source "
+                      "allows, so the run ends well inside it."
+''', r'''REAL_RUN_TIME_RULE = ("\nTIME: a real run has no time limit by default (P291, D810); give real_run a \"timeout\" in seconds only when "
+                      "it must end by then. Have its builder read in parallel or in batches where the source allows, so the run "
+                      "is no slower than it must be."
+''', supersedes=('P211', 'P162',)),
+)
+# END P291_EDITS
+
+# BEGIN P292_EDITS
+P292_EDITS = (      # D811: a created file the real run's plan did not name goes to Audit, not an automatic fail
+    Over('P292', 'j2.py', r'''    return "; ".join(out)
+
+
+def program_problem(word, run_dir, runner=None):
+''',
+         r'''    return "; ".join(out)
+
+
+def expect_undeclared(expect, diff):
+    """P292 (D811): (diff without the created paths no glob of expect.created matches, those paths sorted). pulse-slack-32's real
+    run sent all three DMs and also created state/pending.json, its own send guard; P35 failed every item for it without anyone
+    reading it. A created file the plan did not name now goes to Audit, who judges it with the run's output; a changed or
+    deleted one the plan did not name is still a mismatch (P35): it touched what was there before."""
+    from fnmatch import fnmatchcase
+    globs = expect.get("created") or []
+    extra = sorted(p for p in diff.get("created") or [] if not any(fnmatchcase(p, g) for g in globs))
+    return {**diff, "created": [p for p in diff.get("created") or [] if p not in extra]}, extra
+
+
+def program_problem(word, run_dir, runner=None):
+'''),
+    Over('P292', 'j2.py', r'''                mm = expect_mismatch(rr["expect"], j2_runout.as_planned(rr["expect"], diff)) if rr.get("expect") else ""      # a real run registered before P35 has none
+                judged = ({t: (False, "not what it said it would do: " + mm) for t in mine} if mm
+                          else self._judge_real_run(w, res, diff, mine, extra) if mine else {})
+''',
+         r'''                planned, undeclared = expect_undeclared(rr["expect"], j2_runout.as_planned(rr["expect"], diff)) if rr.get("expect") else ({}, [])      # P292 (D811)
+                mm = expect_mismatch(rr["expect"], planned) if rr.get("expect") else ""      # a real run registered before P35 has none
+                judged = ({t: (False, "not what it said it would do: " + mm) for t in mine} if mm
+                          else self._judge_real_run(w, res, diff, mine, extra, **({"undeclared": undeclared} if undeclared else {})) if mine else {})
+'''),
+    Over('P292', 'j2.py', r'''    def _judge_real_run(self, w, res, diff, items, extra=None, dry=False):
+''',
+         r'''    def _judge_real_run(self, w, res, diff, items, extra=None, dry=False, undeclared=()):      # P292 (D811): undeclared, created files its plan did not name
+''', supersedes=('P275',)),
+    Over('P292', 'j2.py', r'''                      f"WHAT THE RUN DID TO THE FOLDER: {json.dumps({k: diff.get(k) or [] for k in ('created', 'changed', 'deleted')}, ensure_ascii=False)}\n"
+''',
+         r'''                      f"WHAT THE RUN DID TO THE FOLDER: {json.dumps({k: diff.get(k) or [] for k in ('created', 'changed', 'deleted')}, ensure_ascii=False)}\n"
+                      + (f"NOT IN ITS PLAN (by code): it also created {', '.join(undeclared[:20])}"
+                         + (f" and {len(undeclared) - 20} more" if len(undeclared) > 20 else "") + ", which its plan's expect does not name. "
+                         "Judge whether each is part of doing its job (its own state, log or record) or a fault (a stray or wrong "
+                         "file, something the brief rules out); a fault is NEEDS_REVISION for the items it touches.\n"
+                         if undeclared else "") +      # P292 (D811)
+'''),
+)
+# END P292_EDITS
+
+
+# BEGIN P294_EDITS
+P294_EDITS = (      # D813: Audit can say a run on the real data will fail; code then sends the fix back before the dry run
+    Over('P294', 'j2.py', r'''                  "for an item that the output, the folder or a check already shows done with real data.\n")
+DRY_RUN_JUDGE_LINE''',
+         r'''                  "for an item that the output, the folder or a check already shows done with real data.\n"
+                  "Also give \"fails_on_real_data\": when the code you read shows that this item's next run on the real data will fail "      # P294 (D813)
+                  "(the change does not touch the cause an earlier real or dry run showed, or the code cannot work on the real data as "
+                  "it stands), one line why; else null. Code then sends the fix back before another run on the real data starts.\n")
+DRY_RUN_JUDGE_LINE'''),
+    Over('P294', 'j2.py', r'''                      + (', "needs_real_data": bool' if real_data else "") + '}] (exactly one '      # P80 (D502)
+''',
+         r'''                      + (', "needs_real_data": bool, "fails_on_real_data": str|null' if real_data else "") + '}] (exactly one '      # P80 (D502); P294 (D813)
+''', supersedes=('P311',)),
+    Over('P294', 'j2.py', r'''        self.__dict__["real_data_said"] = said      # P290 (D808): what only real data shows, code's own check never decides (_item_check_gate)
+''',
+         r'''        self.__dict__["real_data_said"] = said      # P290 (D808): what only real data shows, code's own check never decides (_item_check_gate)
+        fails = {as_int(f.get("item")): str(f["fails_on_real_data"]).strip()[:300] for f in findings if isinstance(f, dict)
+                 and isinstance(f.get("fails_on_real_data"), str) and f["fails_on_real_data"].strip()}
+        self.__dict__["fails_on_real_data"] = {"build": self._build(), "items": fails} if fails else {}      # P294 (D813): Audit's word, for this build only
+''', supersedes=('P290',)),
+    Over('P294', 'j2.py', r'''        row = self._dry_run_row(wid, build)
+        if row is not None and row.get("passed"):
+            return False
+''',
+         r'''        row = self._dry_run_row(wid, build)
+        if row is not None and row.get("passed"):
+            return False
+        known = self.__dict__.get("fails_on_real_data") or {}      # P294 (D813): Audit read this build and said its run on the real data fails
+        nums = {as_int(c) for c in rr.get("checks") or []}
+        if known.get("build") == build and (why := [f"item {n}: {t}" for n, t in sorted(known.get("items", {}).items()) if n in nums]):
+            self._event("code", "dry_run", f"{wid}: not started, Audit says it would fail: {'; '.join(why)}")
+            return self._real_run_back(w, f"Audit read this build and says its run on the real data would fail ({'; '.join(why)}). "
+                                          "Fix that first; the dry run on the real data starts once Audit no longer says so")
+'''),
+)
+# END P294_EDITS
+
+# BEGIN P295_EDITS
+P295_EDITS = (      # D816 (R-150): Identity answers at most 2 questions per proposal round; the next is a proposal
+    Over('P295', 'j2.py', r'''        h2 = dict(resume["handoff"])
+        if h2.get("kind") == "propose":
+            h2["why"] = f"{h2.get('why') or ''} Identity answered {NAMES[frm]}: {r.get('answer') or r.get('say')}"
+''',
+         r'''        h2 = dict(resume["handoff"])
+        if h2.get("kind") == "propose":
+            h2["why"] = f"{h2.get('why') or ''} Identity answered {NAMES[frm]}: {r.get('answer') or r.get('say')}"
+            h2["answered"] = as_int(h2.get("answered"), 0) + 1      # P295 (D816): Identity's rulings in this proposal round
+'''),
+    Over('P295', 'j2.py', r'''        act = str(r.get("act", "")).upper()
+        note = None
+        if act == "DISPUTE":
+            d = r.get("dispute") if isinstance(r.get("dispute"), dict) else {}
+            other = key(d.get("with") or r.get("next"))
+''',
+         r'''        act = str(r.get("act", "")).upper()
+        note = None
+        if act == "POLICY_QUESTION" and as_int(h.get("answered"), 0) >= POLICY_ANSWERS_MAX:      # P295 (D816, R-150)
+            act, note = "PROPOSE", (f"Identity already answered {POLICY_ANSWERS_MAX} questions this round, so this reply is taken "
+                                    "as Adaptation's proposal.")
+            self._event("adaptation", "invalid_move", note)
+        if act == "DISPUTE":
+            d = r.get("dispute") if isinstance(r.get("dispute"), dict) else {}
+            other = key(d.get("with") or r.get("next"))
+'''),
+    Over('P295', 'j2.py', r'''REAL_DATA_OPEN = ''',
+         r'''POLICY_ANSWERS_MAX = 2      # P295 (D816): pulse-slack-32 asked Identity 8 times in one round, each "I propose no work"; the next is a proposal
+REAL_DATA_OPEN = '''),
+    Over('P295', 'j2.py', r'''                                 resume={"to": "adaptation", "handoff": {"kind": "propose", "why": h.get("why")}})
+        nxt, note2 = self._pick("adaptation",''',
+         r'''                                 resume={"to": "adaptation", "handoff": {"kind": "propose", "why": h.get("why"),
+                                                                         "answered": as_int(h.get("answered"), 0)}})      # P295 (D816)
+        nxt, note2 = self._pick("adaptation",'''),
+)
+# END P295_EDITS
+
+# BEGIN P296_EDITS
+P296_EDITS = (      # D817: optimize for human understanding; the person has limited time, energy and attention (the owner's principle)
+    Over('P296', 'j2.py', r'''SCRIPT_JUDGMENT_RULE = (" When the program chooses for a person what to keep, drop or put first, a fixed rule in code decides only what "      # P287 (D804)''',
+         r'''HUMAN_ATTENTION_RULE = ("\nFOR THE PEOPLE WHO READ OR USE IT: what the Requester asks for comes first, its look and feel included "      # P296 (D817): the owner's (Sankalp's) principle
+                        "(plain, modern, playful or bold is theirs to choose). Where they left something unsaid, optimize for the "
+                        "understanding of the people it is for: judge who they are and what they need from it (a specialist and a "
+                        "newcomer understand differently), and remember they have limited time, energy and attention, so what matters "
+                        "most to them comes first and nothing costs them more than they get back.")
+SCRIPT_JUDGMENT_RULE = (" When the program chooses for a person what to keep, drop or put first, a fixed rule in code decides only what "      # P287 (D804)''', supersedes=('P287',)),
+    Over('P296', 'j2.py', r'''        self.ATOM_RULES += JUDGMENT_PLAN_RULE if self.out.get("test_runner") else ""      # P287 (D804): a program's form
+''',
+         r'''        self.ATOM_RULES += HUMAN_ATTENTION_RULE      # P296 (D817): every form
+        self.ATOM_RULES += JUDGMENT_PLAN_RULE if self.out.get("test_runner") else ""      # P287 (D804): a program's form
+''', supersedes=('P287',)),
+    Over('P296', 'j2.py', r'''                 + (SCRIPT_JUDGMENT_RULE if runner else "")      # P287 (D804)
+''',
+         r'''                 + (SCRIPT_JUDGMENT_RULE if runner else "")      # P287 (D804)
+                 + HUMAN_ATTENTION_RULE.lstrip("\n").join("  ")      # P296 (D817)
+''', supersedes=('P287',)),
+)
+# END P296_EDITS
+
+# BEGIN P297_EDITS
+P297_EDITS = (      # D818: no time limit on a builder's call by default; 0 means no limit, never the router's 15 minutes
+    Over('P297', 'j2.py', r'''def builder_timeout():
+    """J2_BUILDER_TIMEOUT: seconds one builder AI call may take (default 600; 0 = no limit). Read per call so tests
+    can switch it. Past it the call is stopped and retried once (J2Run.call)."""
+    return float(os.environ.get("J2_BUILDER_TIMEOUT") or 600)
+''',
+         r'''BUILDER_NO_LIMIT_S = 86400.0      # P297 (D818): "no limit" for one builder call: a day (the connectors need a number; the Stop button and the budget guard a run)
+
+
+def builder_timeout():
+    """J2_BUILDER_TIMEOUT: seconds one builder AI call may take; 0 or unset = no limit (P297, D818: was 600 by default, and 0 fell to
+    the router's 15-minute default). Read per call so tests can switch it. Past it the call is stopped and retried once (J2Run.call)."""
+    limit = float(os.environ.get("J2_BUILDER_TIMEOUT") or 0)
+    return limit if limit > 0 else BUILDER_NO_LIMIT_S
+'''),
+)
+# END P297_EDITS
+
 # BEGIN P298_EDITS
 P298_EDITS = (      # D819: Adaptation chooses each workflow's template, as it chooses skills; code only guards
     Over('P298', 'j2_template_lib.py', r'''        held = said_added(added)
@@ -20582,7 +20781,7 @@ P311_EDITS = (
     Over('P311', 'j2_artifacts.py', '                        "workflows": wf, "depends_on": list(t["depends_on"]) if "depends_on" in t else [],\n                        "version": _version(d, t, len(docs) <= 1) if t["kind"] == "type" else None,\n                        **({"changed_by": changed} if changed else {}),\n',
          '                        "workflows": wf, "depends_on": list(t["depends_on"]) if "depends_on" in t else [],\n                        "version": _version(d, t, True) if t["kind"] == "type" else None,\n                        **({"changed_by": changed} if changed else {}),\n'),
     Over('P311', 'j2_artifacts.py', '\ndef listing(d):\n    """What the Artifacts tab shows: the saved artifacts.json when the run has one, plus any deliverable built after it\n    (a resumed run), else the same rows built by scanning the folder. Each row gets its type\'s label, tag, colour, how\n    to open it and whether it came from the saved file."""\n    types = load_types(d)\n    by = {t["name"]: t for t in types["types"]}\n    saved = _read(d, "artifacts.json") if d else None\n    base = [{**r, "saved": True} for r in saved["rows"]] if saved else [{**r, "saved": False} for r in rows(d, types)]\n    if saved:      # D461: a run that stopped (artifacts.json written) and was then resumed builds its deliverables after that file:\n        have = {r["file"] for r in base}      # the scan adds each deliverable the saved list does not have yet, unsaved\n        base += [{**r, "saved": False} for r in rows(d, types) if r["deliverable"] and r["file"] not in have]\n    full = [{**r, "label": by[r["type"]]["label"], "tag": by[r["type"]]["tag"], "color": by[r["type"]]["color"],\n',
-         '\n# D841: what the app itself writes into a run folder (the host\'s task, inbox, events, trace and logs: orchestrator.tasks.RUN_FOLDER_INTERNALS,\n# a test keeps them equal), never a file the run delivered, so an old run\'s file list leaves it out as the scanned list always did\nRUN_PLUMBING = frozenset({"handoff.json", "task.json", "inbox.jsonl", "events.jsonl", "trace.jsonl", "snapshot.json", "live.json",\n                          "settings.json", "run.stdout.log", "run.stderr.log", "choices.json", "node_context.json", "deliverable.json"})\n\n\ndef files_only(d, types):\n    """D841: the rows of a run saved before D840 (j2_types.pre_d840), which opens read-only as its files and its report: its records as\n    any run lists them (the report, the chat, the summary), then every other file of its folder as a plain file (type "file"). Its page,\n    documents and sections are not read as such; a top-level JSON or JSONL file is a record, anything else a file it delivered."""\n    out = [r for r in rows(d, types) if r["kind"] != "type"]\n    have = {r["file"] for r in out}\n    for f in _all_files(d):\n        if f in have or f in RUN_PLUMBING:\n            continue\n        sha, when = _stat(d, f)\n        record = "/" not in f and f.endswith((".json", ".jsonl"))\n        out.append({"name": f, "type": "file", "kind": "record" if record else "type", "form": "file", "file": f, "deliverable": not record,\n                    "workflows": [], "depends_on": [], "version": None, "sha256": sha, "time": when})\n    return out\n\n\ndef listing(d):\n    """What the Artifacts tab shows: the saved artifacts.json when the run has one, plus any deliverable built after it\n    (a resumed run), else the same rows built by scanning the folder. Each row gets its type\'s label, tag, colour, how\n    to open it and whether it came from the saved file. A run saved before D840 lists its files (files_only)."""\n    from . import j2_types\n    types = load_types(d)\n    by = {t["name"]: t for t in types["types"]}\n    old = j2_types.pre_d840(d)\n    saved = None if old else _read(d, "artifacts.json") if d else None\n    base = [{**r, "saved": True} for r in saved["rows"]] if saved else \\\n        [{**r, "saved": False} for r in (files_only(d, types) if old else rows(d, types))]\n    if saved:      # D461: a run that stopped (artifacts.json written) and was then resumed builds its deliverables after that file:\n        have = {r["file"] for r in base}      # the scan adds each deliverable the saved list does not have yet, unsaved\n        base += [{**r, "saved": False} for r in rows(d, types) if r["deliverable"] and r["file"] not in have]\n    if old:\n        by = {**by, "file": FILE}\n    full = [{**r, "label": by[r["type"]]["label"], "tag": by[r["type"]]["tag"], "color": by[r["type"]]["color"],\n', supersedes=('P87',)),
+         '\n# D841: what the app itself writes into a run folder (the host\'s task, inbox, events, trace and logs: orchestrator.tasks.RUN_FOLDER_INTERNALS,\n# a test keeps them equal), never a file the run delivered, so an old run\'s file list leaves it out as the scanned list always did\nRUN_PLUMBING = frozenset({"handoff.json", "task.json", "inbox.jsonl", "events.jsonl", "trace.jsonl", "snapshot.json", "live.json",\n                          "settings.json", "run.stdout.log", "run.stderr.log", "choices.json", "node_context.json", "deliverable.json", "inbox.closed"})      # inbox.closed: D809 (merge with #470)\n\n\ndef files_only(d, types):\n    """D841: the rows of a run saved before D840 (j2_types.pre_d840), which opens read-only as its files and its report: its records as\n    any run lists them (the report, the chat, the summary), then every other file of its folder as a plain file (type "file"). Its page,\n    documents and sections are not read as such; a top-level JSON or JSONL file is a record, anything else a file it delivered."""\n    out = [r for r in rows(d, types) if r["kind"] != "type"]\n    have = {r["file"] for r in out}\n    for f in _all_files(d):\n        if f in have or f in RUN_PLUMBING:\n            continue\n        sha, when = _stat(d, f)\n        record = "/" not in f and f.endswith((".json", ".jsonl"))\n        out.append({"name": f, "type": "file", "kind": "record" if record else "type", "form": "file", "file": f, "deliverable": not record,\n                    "workflows": [], "depends_on": [], "version": None, "sha256": sha, "time": when})\n    return out\n\n\ndef listing(d):\n    """What the Artifacts tab shows: the saved artifacts.json when the run has one, plus any deliverable built after it\n    (a resumed run), else the same rows built by scanning the folder. Each row gets its type\'s label, tag, colour, how\n    to open it and whether it came from the saved file. A run saved before D840 lists its files (files_only)."""\n    from . import j2_types\n    types = load_types(d)\n    by = {t["name"]: t for t in types["types"]}\n    old = j2_types.pre_d840(d)\n    saved = None if old else _read(d, "artifacts.json") if d else None\n    base = [{**r, "saved": True} for r in saved["rows"]] if saved else \\\n        [{**r, "saved": False} for r in (files_only(d, types) if old else rows(d, types))]\n    if saved:      # D461: a run that stopped (artifacts.json written) and was then resumed builds its deliverables after that file:\n        have = {r["file"] for r in base}      # the scan adds each deliverable the saved list does not have yet, unsaved\n        base += [{**r, "saved": False} for r in rows(d, types) if r["deliverable"] and r["file"] not in have]\n    if old:\n        by = {**by, "file": FILE}\n    full = [{**r, "label": by[r["type"]]["label"], "tag": by[r["type"]]["tag"], "color": by[r["type"]]["color"],\n', supersedes=('P87',)),
     Over('P311', 'j2_artifacts.py', "# ---------------------------------------------------------------------------------------------------------------- the tree\n# The Artifacts tab as a tree (artifacts-tree/1): Plan, Specs (the style guide with them), Deliverable, Proof (the screenshots as\n# Verification proof, then the check records, then the run's other files as Run records). Makers, readers and statuses come\n# from j2_map.build, the same data the Map draws, so the two always agree; the files come from listing() and the run folder, each\n",
          "# ---------------------------------------------------------------------------------------------------------------- the tree\n# The Artifacts tab as a tree (artifacts-tree/1): Plan, Specs, Deliverable, Proof (the check records, then the run's other files as\n# Run records). Makers, readers and statuses come\n# from j2_map.build, the same data the Map draws, so the two always agree; the files come from listing() and the run folder, each\n"),
     Over('P311', 'j2_artifacts.py', '\ndef _code_summary(text, page):\n    """What a section holds, in plain words: lines of HTML, CSS rules and lines of JS (a page), else lines of text."""\n    text = str(text or "")\n    if not page:\n        n = sum(1 for x in text.splitlines() if x.strip())\n        return f"{n} line{\'s\' if n != 1 else \'\'} of text"\n    css = " ".join(re.findall(r"<style[^>]*>(.*?)</style>", text, re.S | re.I))\n    js = "\\n".join(re.findall(r"<script[^>]*>(.*?)</script>", text, re.S | re.I))\n    html = re.sub(r"<(style|script)[^>]*>.*?</\\1>", "", text, flags=re.S | re.I)\n    k = lambda n, w: f"{n} {w}{\'s\' if n != 1 else \'\'}"\n    return ", ".join([k(sum(1 for x in html.splitlines() if x.strip()), "line") + " of HTML", k(css.count("{"), "CSS rule"),\n                      k(sum(1 for x in js.splitlines() if x.strip()), "line") + " of JS"])\n\n\ndef code_text(d, deck, section=None):\n    """The text a Code or Sections row opens: the full page (site/index.html) or one section\'s code or text; None if unknown."""\n    from . import j2_map\n    if not d or not os.path.isdir(d):\n        return None\n    if section is None:\n        p = os.path.join(d, "site", "index.html")\n        from . import j2_types\n        page = is_page_node(deck) or deck == f"work:{j2_types.LEGACY_PAGE}"      # D840: a run saved before the one path keeps its page deck\n        return open(p, encoding="utf-8").read() if page and os.path.isfile(p) else None\n    m = j2_map.build(d)\n',
@@ -20811,6 +21010,7 @@ P311_EDITS = (
          "BUILDERS WORK WITH TOOLS: every builder reads, writes and edits files in the run's output folder, runs commands there, and can search and fetch the web. Plan what the brief needs, not what a fixed format allows.\nMISSING CAPABILITIES: when the work needs something no builder tool gives (a file converter, a parser, a chart or image generator, a client for an outside service), plan a workflow before the ones that need it whose atom builds it as a small script in the output folder, with its own test: its expected_output names the script and the test as files, and its verification checks that both exist and, when the run can run tests, that the test passes. Name the script in the how of every later workflow that uses it. It stays in the run's output as an artifact, so a later run can reuse it.\nWORK ON THE REQUESTER'S OWN FILES: a done-when item that needs acting on the Requester's real files (not only building and testing) is never assigned to a builder: no workflow covers it, because a builder cannot write there. It is checked from the real run's receipt, so list it in that run's checks; the deliverable counts as workable only after that.\n"),
 )
 EDITS = EDITS + P311_EDITS      # D841: last, over the text of everything above
+EDITS = EDITS + P291_EDITS + P292_EDITS + P294_EDITS + P295_EDITS + P296_EDITS + P297_EDITS      # merge of #470 with #473: D809-D818 over the one-flow engine (D812, P293, withdrawn: #473 keeps a change at J2.a only while the charter waits on a fact)
 
 PATCH_NOTES = {
     "P310": "(D840; prompt-changing per D249: Adaptation names its deliverable with a name and a label instead of choosing from TYPES and FORMS, its atom rules list every check type with the file it reads, and no charter gets the page's no-errors gate) there is no type registry. `artifacts/types.json` is not vendored (`TREES` excludes it) and the edits that changed it (P56, P138, P145, P151, P193, P226, P227, P228, P232) are gone with it. `j2_types.py` reads no file: one generic folder path (`GENERIC`, its rubric, its conditions `conditions/generic.json`, a file of Sutra's own, `OWN_FILES`), the records the Artifacts tab lists (`RECORDS`), and the deliverable a run declares (`declare`, kept in the process and in the run's deliverables.json, never in a store); a host's own output with sections (project work) is loaded from its spec. `j2_realization.py`: no type list; `choose_text` and `deliverable_faults` ask for and check one name and a label. `j2.py`: `_choose_output` declares what Adaptation names; the page gate, the P81 deliverable question, `_doc_type` and the form constants are gone; `self.doc` is a host output with sections; tools off, every folder is written through the plain path (P146). The validator: `CHECK_READS` says what each check type reads (the folder, or one file named in `file`); `file_check` runs a check of one file; a check of one file with no file gets the one such file its workflow writes, else on the general path it is kept as a constraint; the date rule is met by steps that set the date control or a test whose case `date_case` names, and is a guess; a test the build runs proves exact facts; element names and compound selectors need no creating and are counted in the browser; a drive-letter path in a brief is a named path. `j2_artifacts.py` and `j2_template_lib.py` read the declared deliverables and the records. Overlays made hunk by hunk from the diff, each naming the earlier overlays whose text it removes (`supersedes`). Numbered P269 (and its decision D780) until the merge with main, where both numbers were already taken (D841); one of its j2_types.py overlays no longer applied after main's P270 and is carried by P311",
@@ -20862,6 +21062,12 @@ PATCH_NOTES = {
     "P285": "(D802, R-138) Three faults from pulse-slack-30. (1) Identity declared done while code's latest audit failed on evidence older than a receipt; code sent the work back to a fix round. Now Audit re-checks once first. (2) A dispute naming several findings (\"F-4, F-18, F-19, F-20\") was refused; now each id or number in it counts, and the ruling applies to all. (3) A builder's \"not built\" outlived an Audit pass on the same version; now a pass on the same or a later version ends it.",
     "P286": "(D803, R-139) Audit judged a real run only against the checklist: pulse-slack-30's digest listed 1 of 65 threads and left out a locked-out customer, and Audit said nothing was missed. Now Audit also reads the result as its reader would, looking at what the run left out or ranked low; each miss quotes the output, code checks the quote is in what Audit was shown, and the item fails.",
     "P287": "(D804, R-140) pulse-slack-30's plan turned which threads reach the CEO into fixed code rules (a colleague tagged means leave it out), so a locked-out customer was dropped. For a program, Adaptation is now told to give the meaning part of picking, dropping or ordering things for a person to a model call in the program and keep mechanics in code, and the builder is told the same.",
+    "P294": "(D813, R-147; prompt-changing per D249: Audit's real-data rule and finding format; the owner chose this, 22 Dec) pulse-slack-32: Audit said a fix would not solve the real case (A-27, 16:50), code started the 36-minute dry run on the real data anyway, and it failed the same way. A finding may now say fails_on_real_data (one line why); code keeps it for the audited build (_real_data_gate) and, before a real run's dry run, sends the fix back (_real_run_back) when Audit said so for an item that run checks. Code reads only the field.",
+    "P295": "(D816, R-150) Identity answers at most 2 of Adaptation's questions in one proposal round; the next reply is a proposal",
+    "P296": "(D817) Planner and builders are told to optimize for human understanding: the person has limited time, energy and attention",
+    "P297": "(D818) A builder call has no time limit by default (a day); 0 means no limit, not the router's 15 minutes",
+    "P292": "(D811, R-145) pulse-slack-32: the real run sent all three DMs and also created state/pending.json, its own send guard, and P35 failed every item without Audit. `expect_undeclared` takes the created files no glob of expect.created names out of the mismatch and gives them to Audit's real-run judgment (NOT IN ITS PLAN line); a changed or deleted file the plan did not name is still a mismatch.",
+    "P291": "(D810, R-144) the owner, 22 Dec: a real run and its dry run have no time limit by default; the plan's real_run.timeout or J2_REAL_RUN_TIMEOUT still sets one. `real_run_timeout` returns None, never 0 (subprocess reads 0 as stop at once), and the planner's TIME rule says so.",
     "P290": "(D808, R-141) pulse-slack-31: Audit marked \"the test suite passes\" BLOCKED_BY_EVIDENCE because its sandbox had no pytest and could not open the build's environment, while the item had its own test-passed check code could run; and after the owner declined the real-data run, the run said \"The real runs have run\". Now code runs the item's own check when Audit was blocked (not real-run or render checks, not items a real run decides) and passes it on code's evidence; the message says no real run ran and why.",
     "P289": "(D806, R-142) pulse-slack-31's Audit could not run the build's tests: its shell had the system Python 3.9 without pytest, and the build's own 3.11 environment sits in the app's data folder, which every tools call is denied. Audit's shell now gets that environment's paths to read (never write) and is told its Python.",
     "P288": "(D805; prompt-changing per D249 only for the template generator, which no golden asks: its routing rules gain one sentence) The library filled with near-duplicate versions (a Pulse Lite goal template had v1 to v11 in one day): an extend stored every changed sha as a new version. `hold_version` is asked before a new version of a stored template is written: a spec that adds no field, allowed value or rule to the latest version of this business's template reuses it (rule f, \"no new fields or rules\"), and a run that already made the settings' new_versions_per_run versions of a template reuses the newest of them (rule g). A version that is made names what it adds (`additions`, `said_added`).",
