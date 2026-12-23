@@ -3905,5 +3905,10 @@
   "id": "D870",
   "label": "A builder hears at once what its real run still needs (D870)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D871",
+  "label": "The charter names who the work is for; the template library keys on it, not the title (D871)",
+  "anchor": "Template library"
  }
 ]
