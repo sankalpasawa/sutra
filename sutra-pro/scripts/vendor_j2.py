@@ -17717,6 +17717,666 @@ P276_EDITS = (      # D793: a real run that declares sign_ins may use the owner'
          r'''                                "hosts": h.get("hosts") or [], "secret_files": h.get("secret_files") or [], "sign_ins": h.get("sign_ins") or [],'''),
 )
 # END P276_EDITS
+# BEGIN P277_EDITS
+P277_EDITS = (      # D807: Identity judges whether an owner's note answers the question the run is paused on
+    Over('P277', 'j2.py', r'''ASIDE_FMT = ('{"say": str (to the Requester), "change": str|null (what they ask to change or add, in their own words; null for a question '
+             'or a remark)}')      # P219 (D720)''',
+         r'''ASIDE_FMT = ('{"say": str (to the Requester), "change": str|null (what they ask to change or add, in their own words; null for a question '
+             'or a remark), "answers": bool (true only when a question of yours is open and what they wrote answers it)}')      # P219 (D720); P277 (D807)''', supersedes=('P219',)),
+    Over('P277', 'j2.py', r'''        task = (ASIDE_TASK + f"\n\nTHE RUN NOW: step {self.step}, cycle {self.cycle}, status {self.status}; workflows: {state}"
+                + f"\n\nTHE REQUESTER WROTE:\n{text}")''',
+         r'''        p = self.paused      # P277 (D807): the note may have crossed a question of yours; you judge whether it answers it
+        asked = "\n".join(q["question"] for q in p["questions"]) or PAUSES.get(p["kind"], "") if p else ""
+        task = (ASIDE_TASK + f"\n\nTHE RUN NOW: step {self.step}, cycle {self.cycle}, status {self.status}; workflows: {state}"
+                + (f"\n\nYOUR OPEN QUESTION (the run is paused on it, waiting for the Requester):\n{asked}\nIf what they wrote answers "
+                   "it, set answers true and tell them, in your own words, that you take it as their answer and the work goes on. If it "
+                   "answers only part of it, or none, set answers false and say plainly what you still need." if p else "")
+                + f"\n\nTHE REQUESTER WROTE:\n{text}")'''),
+    Over('P277', 'j2.py', r'''            self.post("identity", say, to_user=True, aside=True)
+        except Exception as e:  # noqa: BLE001  the run goes on; the Requester is told plainly''',
+         r'''            self.post("identity", say, to_user=True, aside=True)
+            if p and got.get("answers") is True:
+                self._aside_answers(p, text)
+        except Exception as e:  # noqa: BLE001  the run goes on; the Requester is told plainly'''),
+    Over('P277', 'j2.py', r'''    def apply_override(self, cmd):
+        """P4: the owner's override''',
+         r'''    def _aside_answers(self, p, text):
+        """P277 (D807): Identity judged that the Requester's note answers the question the run is paused on: the run goes on with
+        the note as the answer, as a click would (wake's path), unless the question was answered or changed meanwhile."""
+        if not self.lock.acquire(blocking=False):
+            return False
+        try:
+            if self.paused is not p or self.status == "running":
+                return False
+            self._event("identity", "aside_answers", f"{p['kind']}: the Requester's note is taken as the answer")
+            self.woke, self.done, self.status = text, False, "running"
+            self._run_status()
+            threading.Thread(target=self._run_safe, daemon=True).start()
+            return True
+        finally:
+            self.lock.release()
+
+    def apply_override(self, cmd):
+        """P4: the owner's override'''),
+)
+# END P277_EDITS
+
+# BEGIN P278_EDITS
+P278_EDITS = (      # D795: the Requester may raise the budget in a note while the team works
+    Over('P278', 'j2.py', r''''or a remark), "answers": bool (true only when a question of yours is open and what they wrote answers it)}')      # P219 (D720); P277 (D807)''',
+         r''''or a remark), "answers": bool (true only when a question of yours is open and what they wrote answers it), '
+             '"raise": number|null (how much they ask to add to the run\'s budget now, in its unit; null when they ask for none)}')      # P219 (D720); P277 (D807); P278 (D795)''', supersedes=('P277',)),
+    Over('P278', 'j2.py', r'''                + f"\n\nTHE REQUESTER WROTE:\n{text}")
+        try:''',
+         r'''                + f"\n\nTHE BUDGET: {self._aside_budget()} If they ask to add to it, put the amount in raise: code adds it at "
+                "once, up to the cap, and you tell them the new limit. Never put an amount they did not ask for. A raise above "
+                f"{BIG_RAISE} times the limit is not added here: say they can confirm it when the run next stops at its limit."
+                + f"\n\nTHE REQUESTER WROTE:\n{text}")      # P278 (D795): the Requester may raise the budget while the team works
+        try:''', supersedes=('P277',)),
+    Over('P278', 'j2.py', r'''            self._event("identity", "aside", f"answered the Requester while the team works ({len(say)} characters)")''',
+         r'''            self._aside_raise(got.get("raise"), text)      # P278 (D795): before the reply, so the new limit is posted first
+            self._event("identity", "aside", f"answered the Requester while the team works ({len(say)} characters)")'''),
+    Over('P278', 'j2.py', r'''    def _aside_answers(self, p, text):''',
+         r'''    def _aside_budget(self):
+        """P278 (D795): the budget as Identity's note reply reads it: the limit, what is spent and the unit."""
+        if USD_BUDGET:
+            return f"limit {fmt_usd(self.usd_limit)}, spent {fmt_usd(self.usd_used)} (dollars, API price)."
+        return f"limit {self.budget}, spent {self.spent} (work credits)."
+
+    def _aside_raise(self, amount, text):
+        """P278 (D795): the raise Identity read in the Requester's note, added as an approved raise is (the dollar or the credit
+        path, both capped). Above BIG_RAISE times the limit nothing is added: the limit question confirms a raise that large.
+        ponytail: runs on the note's thread while the run's thread may also read the budget; a lock if a raise is ever lost."""
+        try:
+            add = float(amount)
+        except (TypeError, ValueError):
+            return
+        limit = self.usd_limit if USD_BUDGET else self.budget
+        if not add > 0 or add > BIG_RAISE * max(limit, 1):
+            if add > 0:
+                self._event("identity", "aside_raise", f"+{add:g} not added: above {BIG_RAISE} times the limit")
+            return
+        if USD_BUDGET:
+            self._usd_add(round(add, 2), text)
+        else:
+            self._raise_budget(int(add), f"the Requester's note: {text[:200]}")
+
+    def _aside_answers(self, p, text):'''),
+)
+# END P278_EDITS
+# BEGIN P279_EDITS
+P279_EDITS = (      # D796: the real run's sandbox, as code makes it, told to the builder and the planner
+    Over('P279', 'j2.py', r'''SCRIPT_NET_RULE += (" It reaches the internet through the proxy settings in its environment and never turns proxies off: the "
+                    "real run reaches its hosts only through them.")
+''',
+         r'''SCRIPT_NET_RULE += (" It reaches the internet through the proxy settings in its environment and never turns proxies off: the "
+                    "real run reaches its hosts only through them.")
+# P279 (D796): the real run's sandbox as code makes it (srt, checked by hand 21 Dec), told to the builder and the planner, so a
+# failure in it reads as what it is (pulse-slack-30: httplib2 without PySocks went around the proxy: "Unable to find the server")
+REAL_RUN_SANDBOX_FACTS = (
+    " ITS SANDBOX (wherever its real run\'s program runs): the internet only through the HTTP proxy in HTTPS_PROXY and HTTP_PROXY, with "
+    "no direct name lookup, so a library that does not use them, or uses them only with an extra package (httplib2 needs "
+    "PySocks), fails as if the host did not exist, and a host not listed fails with \"403 host is not on the allow list\". HOME is "
+    "set, but the home folder can be neither read nor written: nothing may read or write config, caches, tokens or default "
+    "credentials under ~ (keep them in the folder it runs in or the temp folder). It writes only in the folder it runs in and "
+    "the temp folder in TMPDIR (/tmp is not writable). Nobody can type into it. A Python program's packages come only from its "
+    "requirements.txt, installed in an environment of its own; the system Python's packages are not there."
+) if os.name != "nt" else ""      # Windows' own sandbox (D767) is not this one: nothing is said there until it is checked
+SCRIPT_NET_RULE += REAL_RUN_SANDBOX_FACTS
+REAL_RUN_NET_RULE += REAL_RUN_SANDBOX_FACTS
+'''),
+)
+# END P279_EDITS
+# BEGIN P280_EDITS
+P280_EDITS = (      # D797: a builder whose workflow has a real run may try its program in the real run's sandbox
+    Over('P280', 'j2.py', r'''            tools = {"cwd": self._out_dir(), "max_files": int(agent_setting("J2_AGENT_MAX_FILES")),
+                     "max_bytes": int(agent_setting("J2_AGENT_MAX_BYTES"))}
+            os.makedirs(tools["cwd"], exist_ok=True)
+        cwd, main, label = tools["cwd"], self._main_file(), self.out["label"]''',
+         r'''            tools = {"cwd": self._out_dir(), "max_files": int(agent_setting("J2_AGENT_MAX_FILES")),
+                     "max_bytes": int(agent_setting("J2_AGENT_MAX_BYTES"))}
+            os.makedirs(tools["cwd"], exist_ok=True)
+        elif isinstance(w.get("real_run"), dict):      # P280 (D797): its program may be tried in the real run's sandbox, with none of the owner's data
+            tools = {**tools, "trial_hosts": real_hosts(w["real_run"])}
+        cwd, main, label = tools["cwd"], self._main_file(), self.out["label"]''', supersedes=('P146',)),
+)
+# END P280_EDITS
+# BEGIN P281_EDITS
+P281_EDITS = (      # D798: a real-data dry run sends through its own proxy, which refuses the write list in any language
+    Over('P281', 'j2.py', r'''    t0, sidecars = time.time(), []      # P96 (D571): the files a Windows launch makes beside the settings file
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump({"network": {"allowedDomains": list(dict.fromkeys(real_hosts(rr) + si["hosts"])), "deniedDomains": []},      # P46 (D452): the plan's hosts; P276 (D793)''',
+         r'''    t0, sidecars = time.time(), []      # P96 (D571): the files a Windows launch makes beside the settings file
+    # P281 (D798): a dry run in the sandbox sends every request through its own proxy, which refuses the write list's calls in any language
+    # (not yet on Windows: srt-win's httpProxyPort is unchecked)
+    px = egress.start(list(dict.fromkeys(real_hosts(rr) + si["hosts"])), guard["writes"], guard["log"], os.path.dirname(out_dir), cmd) if guard and cmd and os.name != "nt" else None
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump({"network": {"allowedDomains": list(dict.fromkeys(real_hosts(rr) + si["hosts"])), "deniedDomains": [],      # P46 (D452): the plan's hosts; P276 (D793)
+                                   **({"httpProxyPort": px.port} if px and px.port else {})},      # P281 (D798)''', supersedes=('P276',)),
+    Over('P281', 'j2.py', r'''                                      + ([tmp] if tmp else []),      # P192 (D676): its own temp folder
+                                      "allowWrite"''',
+         r'''                                      + ([tmp] if tmp else [])      # P192 (D676): its own temp folder
+                                      + ([px.ca] if px and px.ca else []),      # P281 (D798): the run's certificate, never its key
+                                      "allowWrite"''', supersedes=('P192',)),
+    Over('P281', 'j2.py', r'''        if built_module(rr["command"], out_dir):      # P266 (D777): after the guard's folder, which must load first''',
+         r'''        if px and px.env:      # P281 (D798): the program trusts its run's proxy
+            extra = {**extra, **px.env}
+        if built_module(rr["command"], out_dir):      # P266 (D777): after the guard's folder, which must load first''', supersedes=('P266',)),
+    Over('P281', 'j2.py', r'''        where = f"in the sandbox, writing only {folder}" if cmd else "without a sandbox"''',
+         r'''        where = f"in the sandbox, writing only {folder}" if cmd else "without a sandbox"
+        if px and px.why:      # P281 (D798): said, and the dry run goes on with the guard and the host list
+            where += f"; {px.why[:200]}"'''),
+    Over('P281', 'j2.py', r'''    finally:
+        os.unlink(conf)
+        if tmp:      # P192 (D676)''',
+         r'''    finally:
+        if px:      # P281 (D798)
+            px.stop()
+        os.unlink(conf)
+        if tmp:      # P192 (D676)''', supersedes=('P192',)),
+    Over('P281', 'j2.py', r'''from . import runenv as j2_runenv''',
+         r'''from . import egress      # P281 (D798)
+from . import runenv as j2_runenv'''),
+)
+# END P281_EDITS
+
+# BEGIN P282_EDITS
+P282_EDITS = (      # D799: a real run's secrets stay outside the sandbox; its proxy puts them in on the way out
+    Over('P282', 'j2.py', r'''                     'Codex or gh, nor the app\'s data). If the brief needs a secret and names no file, ask the Requester for '
+                     'one. Leave both out when the script needs nothing. When the program itself runs the signed-in Claude Code '
+                     'command line (`claude -p`), the real_run also carries "sign_ins": ["claude"]: code then lets it use the '
+                     'Requester\'s own Claude sign-in, read only, and reach api.anthropic.com; never a key file for it.')      # D452: no placeholder sentence; P276 (D793)''',
+         r'''                     'Codex or gh, nor the app\'s data). If the brief needs a secret and names no file, ask the Requester for '
+                     'one. Leave both out when the script needs nothing. When the program itself runs the signed-in Claude Code '
+                     'command line (`claude -p`), the real_run also carries "sign_ins": ["claude"]: code then lets it use the '
+                     'Requester\'s own Claude sign-in, read only, and reach api.anthropic.com; never a key file for it.'
+                     ' A secret file the real_run also names in "secret_kinds": {"NAME": {"kind": "token" or '
+                     '"google_service_account", "hosts": ["the real run hosts it is sent to"]}} never enters the sandbox where '
+                     'the sandbox can keep it out: the script reads a stand-in at NAME instead (a token file holding a stand-in value, '
+                     'or the service-account key file with a private key of its own), and the real run\'s proxy puts the real '
+                     'secret in only on requests to those hosts (a token only in a request header, such as "Authorization: Bearer '
+                     '<token>"; a service account\'s signed token wherever it is sent). Give a secret its kind when it is one of these.')      # D452: no placeholder sentence; P276 (D793); P282 (D799)''', supersedes=('P276',)),
+    Over('P282', 'j2.py', r'''           "secret_files": {n: os.path.realpath(os.path.expanduser(p)) for n, p in (rr.get("secret_files") or {}).items()},
+           "sign_ins": sorted(set(rr.get("sign_ins") or [])) if isinstance(rr.get("sign_ins"), list) else []}      # P276 (D793)''',
+         r'''           "secret_files": {n: os.path.realpath(os.path.expanduser(p)) for n, p in (rr.get("secret_files") or {}).items()},
+           "sign_ins": sorted(set(rr.get("sign_ins") or [])) if isinstance(rr.get("sign_ins"), list) else [],      # P276 (D793)
+           "secret_kinds": secret_kinds(rr)}      # P282 (D799)''', supersedes=('P276',)),
+    Over('P282', 'j2.py', r'''        {n.upper() for n in maps.get("settings", {})} & {n.upper() for n in maps.get("secret_files", {})})]''',
+         r'''        {n.upper() for n in maps.get("settings", {})} & {n.upper() for n in maps.get("secret_files", {})})]
+    out += secret_kind_problems(rr)      # P282 (D799)'''),
+    Over('P282', 'j2.py', r'''def _self_and_parents(p):''',
+         r'''SECRET_KINDS = ("token", "google_service_account")      # P282 (D799): what the real run's proxy can put in on the way out
+
+
+def secret_kind_problems(rr):
+    """P282 (D799): why a real run's secret_kinds is not usable ([] when usable or absent): an object naming its own secret_files, each
+    {"kind": one of SECRET_KINDS, "hosts": a non-empty list of the real run's own hosts}."""
+    k = rr.get("secret_kinds")
+    if k is None:
+        return []
+    if not isinstance(k, dict):
+        return ['real_run secret_kinds must be an object, {"NAME": {"kind": "token", "hosts": ["host"]}}']
+    out, files, hosts = [], rr.get("secret_files") if isinstance(rr.get("secret_files"), dict) else {}, set(real_hosts(rr))
+    for n, v in k.items():
+        if n not in files:
+            out.append(f"real_run secret_kinds names {n}, which is not one of its secret_files")
+        elif not isinstance(v, dict) or v.get("kind") not in SECRET_KINDS:
+            out.append(f"real_run secret_kinds {n}: kind must be one of {', '.join(SECRET_KINDS)}")
+        elif not (isinstance(v.get("hosts"), list) and v["hosts"] and all(isinstance(h, str) and h.strip().lower() in hosts for h in v["hosts"])):
+            out.append(f"real_run secret_kinds {n}: hosts must be a non-empty list of the real run's own hosts")
+    return out
+
+
+def secret_kinds(rr):
+    """P282 (D799): the usable entries of a real run's secret_kinds, {name: {"kind", "hosts"}}; {} when it has none."""
+    k, files = rr.get("secret_kinds"), rr.get("secret_files") if isinstance(rr.get("secret_files"), dict) else {}
+    if not isinstance(k, dict) or secret_kind_problems(rr):
+        return {}
+    return {n: {"kind": v["kind"], "hosts": [h.strip().lower() for h in v["hosts"]]} for n, v in k.items() if n in files}
+
+
+def _self_and_parents(p):'''),
+    Over('P282', 'j2.py', r'''    t0, sidecars = time.time(), []      # P96 (D571): the files a Windows launch makes beside the settings file
+    # P281 (D798): a dry run in the sandbox sends every request through its own proxy, which refuses the write list's calls in any language
+    # (not yet on Windows: srt-win's httpProxyPort is unchecked)
+    px = egress.start(list(dict.fromkeys(real_hosts(rr) + si["hosts"])), guard["writes"], guard["log"], os.path.dirname(out_dir), cmd) if guard and cmd and os.name != "nt" else None
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump({"network": {"allowedDomains": list(dict.fromkeys(real_hosts(rr) + si["hosts"])), "deniedDomains": [],      # P46 (D452): the plan's hosts; P276 (D793)
+                                   **({"httpProxyPort": px.port} if px and px.port else {})},      # P281 (D798)''',
+         r'''    t0, sidecars = time.time(), []      # P96 (D571): the files a Windows launch makes beside the settings file
+    # P281 (D798): a dry run in the sandbox sends every request through its own proxy, which refuses the write list's calls in any language
+    # (not yet on Windows: srt-win's httpProxyPort is unchecked)
+    # P282 (D799): and a run with secret_kinds, whose secrets the proxy puts in on the way out: the sandbox gets stand-ins in its temp folder
+    kinds = secret_kinds(rr) if tmp else {}
+    px = egress.start(list(dict.fromkeys(real_hosts(rr) + si["hosts"])), guard["writes"] if guard else None, guard["log"] if guard else None, os.path.dirname(out_dir), cmd,
+                      [{"name": n, "kind": k["kind"], "file": os.path.realpath(os.path.expanduser(rr["secret_files"][n])),
+                        "stand_in": os.path.join(tmp, f".secret-{n}"), "hosts": k["hosts"]} for n, k in kinds.items()]) \
+        if (guard or kinds) and cmd and os.name != "nt" else None
+    kept = set(kinds) if px and px.port else set()      # P282 (D799): the secrets that stay outside the sandbox
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump({"network": {"allowedDomains": list(dict.fromkeys(real_hosts(rr) + si["hosts"])), "deniedDomains": [],      # P46 (D452): the plan's hosts; P276 (D793)
+                                   **({"httpProxyPort": px.port} if px and px.port else {})},      # P281 (D798)''', supersedes=('P281',)),
+    Over('P282', 'j2.py', r'''                                      + list((rr.get("secret_files") or {}).values())      # P41 (D446): the secret files' paths
+                                      + si["reads"]      # P276 (D793): the sign-in's program and its credential, read only
+''',
+         r'''                                      + [f for n, f in (rr.get("secret_files") or {}).items() if n not in kept]      # P41 (D446): the secret files' paths; P282 (D799): but the kept ones
+                                      + si["reads"]      # P276 (D793): the sign-in's program and its credential, read only
+''', supersedes=('P276',)),
+    Over('P282', 'j2.py', r'''        if px and px.env:      # P281 (D798): the program trusts its run's proxy
+            extra = {**extra, **px.env}
+        if built_module(rr["command"], out_dir):      # P266 (D777): after the guard's folder, which must load first''',
+         r'''        if px and px.env:      # P281 (D798): the program trusts its run's proxy
+            extra = {**extra, **px.env, **{n: os.path.join(tmp, f".secret-{n}") for n in kept}}      # P282 (D799): a kept secret's name gives its stand-in
+        if built_module(rr["command"], out_dir):      # P266 (D777): after the guard's folder, which must load first''', supersedes=('P281',)),
+    Over('P282', 'j2.py', r'''        where = f"in the sandbox, writing only {folder}" if cmd else "without a sandbox"
+        if px and px.why:      # P281 (D798): said, and the dry run goes on with the guard and the host list
+            where += f"; {px.why[:200]}"''',
+         r'''        where = f"in the sandbox, writing only {folder}" if cmd else "without a sandbox"
+        if px and px.why:      # P281 (D798): said, and the dry run goes on with the guard and the host list
+            where += f"; {px.why[:200]}" + ("; so its secret files were in the sandbox" if kinds else "")      # P282 (D799)''', supersedes=('P281',)),
+)
+# END P282_EDITS
+# BEGIN P283_EDITS
+P283_EDITS = (      # D800: harness fixes from pulse-slack-30
+    Over('P283', 'j2.py', r'''        if add and h.get("usd"):
+            self._usd_add(add, answer, h.get("usd_rate"))      # P26 (D422)
+        elif add:''',
+         r'''        if add and (h.get("usd") or self._dollars()):      # P283 (D800): a run that counts dollars takes a raise in dollars, whatever the question
+            self._usd_add(add, answer, h.get("usd_rate"))      # P26 (D422)
+        elif add:'''),
+    Over('P283', 'j2.py', r'''        if add and decision != "ship":
+            if h.get("usd"):''',
+         r'''        if add and decision != "ship":
+            if h.get("usd") or self._dollars():      # P283 (D800): the owner's "$60" was 60 work credits (pulse-slack-30)'''),
+    Over('P283', 'j2.py', r'''"continue (keep working), drop (leave out the failing items) or ship (finish as it is); add: "
+                         "work credits they asked to add;''',
+         r'''"continue (keep working), drop (leave out the failing items) or ship (finish as it is); add: "
+                         + ("the dollars" if self._dollars() else "work credits") + " they asked to add;'''),
+    Over('P283', 'j2.py', r'''            questions = [q for q in questions if q not in code_q]      # whether a real run happened: code's answer''',
+         r'''            questions = [q for q in questions if q not in code_q] or (code_q if r.get("needs_requester") else [])      # whether a real run happened: code's answer;
+            # P283 (D800): unless it is all Identity asks the Requester: a fact beyond the receipt (pulse-slack-30: "open Omkar's Sent folder"); the receipt still decides the item'''),
+    Over('P283', 'j2.py', r'''            src = (by.get(str(w.get("id"))) or by.get(str(w.get("name"))) or {}) if isinstance(w, dict) else {}
+            if src:''',
+         r'''            src = (by.get(str(w.get("id"))) or by.get(str(w.get("name"))) or {}) if isinstance(w, dict) else {}
+            if not src and isinstance(w, dict) and not w.get("name") and len(wfs) == 1 and len(last := self.__dict__.get("last_proposed") or []) == 1:
+                src = last[0]      # P283 (D800): one move, and Adaptation's latest proposal was one workflow: Priority named it by another id (pulse-slack-30: "W-23")
+            if src:'''),
+    Over('P283', 'j2.py', r'''        self._ask_user(f"{wid}'s real run sends outside Sutra. Its dry run sent nothing and says it would send {total} "
+                       f"message{'s' if total != 1 else ''}: {lines}. {once}",''',
+         r'''        # P283 (D800): what Audit asked the team and nobody has acted on yet is said with the question (pulse-slack-30: the send was asked while
+        # Audit's A-12 said to fix the masking first); the Requester decides, code does not hold the send on it
+        held = [a for a in self.__dict__.get("also_asks", []) if a["from"] == "audit" and a["to"] != "audit" and a["status"] == "open"]
+        held = (" Before you answer, Audit still has open requests: " + "; ".join(
+            f"{a['id']} to {NAMES.get(a['to'], a['to'])}: {a['do'][:200]}" for a in held) + ".") if held else ""
+        self._ask_user(f"{wid}'s real run sends outside Sutra. Its dry run sent nothing and says it would send {total} "
+                       f"message{'s' if total != 1 else ''}: {lines}. {once}{held}",'''),
+    Over('P283', 'conditions/agent.json', r'''    {"id": "C4", "text": "Every must-never-do item in the charter is stated in the folder's files", "check": "charter-fields-present", "charter_fields": ["never_do"]},
+    {"id": "C5", "text": "Nothing is \"to be confirmed\"", "check": "nothing-to-be-confirmed", "markers": ["to be confirmed", "TBC", "TBD"]}
+''', r'''    {"id": "C5", "text": "Nothing is \"to be confirmed\"", "check": "nothing-to-be-confirmed", "markers": ["to be confirmed", "TBC", "TBD"]}
+'''),      # D800: a never-do rule is behaviour, judged by Audit against the charter; as file text it only warned falsely (pulse-slack-30 C4)
+    Over('P283', 'j2_template_lib.py', r'''            rec["covers"] = f"covers {hf} of {len(need['facts'])} facts" + (
+                f" and {hd} of {len(need['fields'])} fields" if need["fields"] else "")''',
+         r'''            rec["covers"] = f"covers {hf} of {len(need['facts'])} facts" + (
+                f" and {hd} of {len(need['fields'])} fields" if need["fields"] else "")
+            if action == "extended" and (src := get(extra.get("adapted_from"), need["artifact"], need["section"]) if extra.get("adapted_from") else None):
+                # P283 (D800): a new version holds the need's own facts, so "N of N" said nothing; what it was made from covered this much
+                _, sf, sd = coverage(need, {"facts": src.context.facts_used, "fields": [f.name for f in src.fields], "enums": _enums(src)})
+                rec["covers"] = f"made from {extra['adapted_from']}, which covered {sf} of {len(need['facts'])} facts" + (
+                    f" and {sd} of {len(need['fields'])} fields" if need["fields"] else "")'''),
+    Over('P283', 'j2.py', r'''        left = h.get("left_out")          # after Priority's ruling: the done-when items nothing will build''',
+         r'''        left = h.get("left_out")          # after Priority's ruling: the done-when items nothing will build
+        passed = {r.get("criterion") for r in (last or {}).get("results", []) if r.get("pass")}
+        left = [c for c in left if c not in passed] if left else left      # P283 (D800): a later audit passed it (pulse-slack-30: items 16, 17 "not built")'''),
+    Over('P283', 'j2.py', r'''                              + [d["picked"] for d in self.decisions if d.get("picked")]))      # P43 (D448)''',
+         r'''                              + [d["picked"] for d in self.decisions if d.get("picked")]      # P43 (D448)
+                              # P283 (D800): a fact code wrote before (this computer, the deliverable), copied back by Identity as plain text
+                              + [str(x.get("fact")) for x in (self.goal or {}).get("facts") or [] if isinstance(x, dict) and x.get("kind") in CODE_FACT_KINDS]))'''),
+    Over('P283', 'j2.py', r'''        for w in norm(r.get("workflows")):
+            self.proposed_atoms[w.get("name")] = normalise_checks(w["atoms"])''',
+         r'''        for w in (rows := norm(r.get("workflows"))):
+            self.__dict__["last_proposed"] = rows      # P283 (D800): the latest proposal, for a move that names it by another id (_carry)
+            self.proposed_atoms[w.get("name")] = normalise_checks(w["atoms"])'''),
+)
+# END P283_EDITS
+
+# BEGIN P284_EDITS
+P284_EDITS = (      # D801: a send held while the program was fixed is offered on the final build
+    Over('P284', 'j2.py', r'''        if self._real_run_next(r):             # step 7: a planned real run runs now, unasked (P46, D452)
+            return
+''',
+         r'''        if self._real_run_next(r):             # step 7: a planned real run runs now, unasked (P46, D452)
+            return
+        if self._held_send_next(r):      # P284 (D801): a send the team held while it fixed the program is offered on the final build
+            return
+''', supersedes=('P153',)),
+    Over('P284', 'j2.py', r'''    def _goal_done(self, r):
+        """The site or a document is workable''',
+         r'''    def _held_send_next(self, r):
+        """P284 (D801): a real run that sends ran and passed, and the real runs after it only dry-ran (the team held its sends while
+        it fixed the program; pulse-slack-30: W-21 sent the digest, then W-23 to W-25 ran `pulse.py --dry-run`, and the run ended
+        with nothing offered). On the build the run ends with, that real run is offered again, once, the way any send is: its dry
+        run on the real data (_real_data_held), then the send question with its preview (_send_held); a yes runs it, a no leaves
+        it. Code reads only receipts.jsonl and the command's own dry-run flag. False when there is no such send."""
+        out, build = self._out_dir(), self._build()
+        num = lambda x: as_int(str(x.get("id") or "").partition("-")[2], 0)
+        sent = [w for w in self.workflows if w.get("real_run") and (row := self._real_run_row(w["id"])) and row.get("ran")
+                and row.get("exit") == 0 and (w["real_run"].get("sends") is True or (not dry_flag(w["real_run"]["command"])
+                                                                                   and send_marks(w["real_run"], [out])))]
+        if not sent or llm.real_run_refusal():
+            return False
+        w = max(sent, key=num)
+        held = [x for x in self.workflows if x.get("real_run") and num(x) > num(w) and dry_flag(x["real_run"]["command"])
+                and self._ran_real_run(x["id"])]
+        yes = [x for x in self._receipt_rows("send_approval") if x.get("workflow") == w["id"] and x.get("build") == build
+               and x.get("answer") == "yes"]
+        tried = self.__dict__.setdefault("held_send_tried", set())
+        if not held or (w["id"], build) in tried or (yes and str(self._real_run_row(w["id"]).get("t") or "") >= str(yes[-1].get("t") or "")):
+            return False      # nothing held its send, it was tried on this build, or it ran again after the yes on this build
+        if self._real_data_held(w, r) or self._send_held(w, r):
+            return True
+        tried.add((w["id"], build))
+        self.post("system", f"{w['id']}'s real run sends again on this build: its sends were held while the program was fixed.")
+        self._real_run_once(w)
+        self._goal_done(r)
+        return True
+
+    def _goal_done(self, r):
+        """The site or a document is workable'''),
+)
+# END P284_EDITS
+
+# BEGIN P285_EDITS
+P285_EDITS = (      # D802: re-check before rework on a disputed done, multi-id disputes, a same-version pass ends not built
+    Over('P285', 'j2.py', r'''        nxt, note = self._pick("identity", r.get("next"), ("adaptation",), "adaptation")
+        self._reply(r, nxt, note0 or note, done=False)
+        self._handoff("adaptation", kind="propose", new_cycle=True,
+''',
+         r'''        if r.get("done") and fails and as_int((last or {}).get("version")) > 0 and self.__dict__.get("done_recheck") != len(self.audits):
+            # P285 (D802): Identity's done and code's verdict disagree; the audit code read may be older than the evidence Identity read
+            # (pulse-slack-30: a receipt came back after it). Audit re-checks once before a fix round; a second "done" on that re-check goes on below.
+            self.__dict__["done_recheck"] = len(self.audits) + 1
+            self.post("system", "Identity declared done, but the latest audit isn't workable. Audit re-checks first, then Identity decides again.")
+            return self._handoff("audit", kind="audit")
+        nxt, note = self._pick("identity", r.get("next"), ("adaptation",), "adaptation")
+        self._reply(r, nxt, note0 or note, done=False)
+        self._handoff("adaptation", kind="propose", new_cycle=True,
+'''),
+    Over('P285', 'j2.py', r'''            f = next((r for r in fails if about.lower() in (str(r.get("id")).lower(), f"item {num(r)}",
+                                                             str(num(r)))), None)
+            if not f:
+                return False, f"no failing Audit finding '{about}'"
+''',
+         r'''            hit = lambda a: next((r for r in fails if a.lower() in (str(r.get("id")).lower(), f"item {num(r)}", str(num(r)))), None)
+            f, self.__dict__["dispute_also"] = hit(about), []
+            if not f:      # P285 (D802): one dispute may name several failing findings ("F-4, F-18, F-19"): each id or number in it
+                taken = {i for c in self.conflicts if c["topic"] != "proposal" for i in [c["about"], *(c.get("also") or [])]}
+                many = [x for x in map(hit, re.findall(r"[\w-]+", about)) if x and x["id"] not in taken]
+                many = [x for i, x in enumerate(many) if x not in many[:i]]
+                f = many[0] if many else None
+                self.__dict__["dispute_also"] = [x["id"] for x in many[1:]]
+            if not f:
+                return False, f"no failing Audit finding '{about}'"
+'''),
+    Over('P285', 'j2.py', r'''        done = next((c for c in self.conflicts if c["about"] == sid and c["topic"] != "proposal"), None)''',
+         r'''        done = next((c for c in self.conflicts if sid in (c["about"], *(c.get("also") or [])) and c["topic"] != "proposal"), None)      # P285 (D802)'''),
+    Over('P285', 'j2.py', r'''                src = next((x for x in fails if x["id"] == sid), None) if topic == "finding" else self._wf(sid)
+''',
+         r'''                src = next((x for x in fails if x["id"] == sid), None) if topic == "finding" else self._wf(sid)
+                also = self.__dict__.pop("dispute_also", None) or [] if topic == "finding" else []      # P285 (D802): the other findings it names
+                src = [src] + [x for x in fails if x["id"] in also] if also else src
+''', supersedes=('P89',)),
+    Over('P285', 'j2.py', r'''                                        f"{'finding' if topic == 'finding' else 'HOLD on'} {sid}",
+                                        detail=json.dumps(src, ensure_ascii=False))
+''',
+         r'''                                        f"{'finding' if topic == 'finding' else 'HOLD on'} {sid}" + (f" (with {', '.join(also)})" if also else ""),
+                                        detail=json.dumps(src, ensure_ascii=False))
+                if also:
+                    c["also"] = also      # P285 (D802)
+'''),
+    Over('P285', 'j2.py', r'''        f = next((x for x in audit["results"] + audit.get("rubric", []) + audit.get("extra_issues", []) if x.get("id") == sid), None)
+        if winner == "adaptation" and f:
+            f.update({"pass": True, "verdict": "WITHDRAWN", "note": f"{f.get('note', '')} (withdrawn in {c['id']})"})
+''',
+         r'''        fs = [x for x in audit["results"] + audit.get("rubric", []) + audit.get("extra_issues", [])
+              if x.get("id") in (sid, *(c.get("also") or []))]      # P285 (D802): every finding the dispute named
+        f, sid = (fs[0] if fs else None), ", ".join(dict.fromkeys(x["id"] for x in fs)) or sid
+        if winner == "adaptation" and f:
+            for f in fs:
+                f.update({"pass": True, "verdict": "WITHDRAWN", "note": f"{f.get('note', '')} (withdrawn in {c['id']})"})
+'''),
+    Over('P285', 'j2.py', r'''                out.update({t: {**s, "wid": w["id"]} for t, s in (w.get("item_status") or {}).items()})
+        # P268 (D779): a builder's "not built" speaks of the version it left. When the latest audit read a later one and passed the item (its
+        # "pass" holds only when code's own check passed too, _item_check_gate), another workflow built it since. Blocked waits for a fact: it stays
+        last = self.audits[-1] if self.audits else {}
+        passed = {r.get("criterion") for r in last.get("results") or [] if r.get("pass") is True}
+        left = {w["id"]: as_int(w.get("version")) for w in self.workflows if w.get("version")}
+        for t, s in out.items():
+            if s.get("status") == "not_built" and t in passed and 0 < left.get(s["wid"], 0) < as_int(last.get("version")):
+                out[t] = {**s, "status": "built", "reason": ""}
+        return out
+''',
+         r'''                out.update({t: {**s, "wid": w["id"]} for t, s in (w.get("item_status") or {}).items()})
+        # P268 (D779): a builder's "not built" speaks of the version it left. When the latest audit read a later one and passed the item (its
+        # "pass" holds only when code's own check passed too, _item_check_gate), another workflow built it since. Blocked waits for a fact: it stays
+        last = self.audits[-1] if self.audits else {}
+        passed = {r.get("criterion") for r in last.get("results") or [] if r.get("pass") is True}
+        left = {w["id"]: as_int(w.get("version")) for w in self.workflows if w.get("version")}
+        for t, s in out.items():
+            if s.get("status") == "not_built" and t in passed and 0 < left.get(s["wid"], 0) <= as_int(last.get("version")):      # P285 (D802): or the same one
+                out[t] = {**s, "status": "built", "reason": ""}
+        return out
+''', supersedes=('P268',)),
+)
+# END P285_EDITS
+
+# BEGIN P286_EDITS
+P286_EDITS = (      # D803: Audit reads a real run's result as its reader, and what was left out
+    Over('P286', 'j2.py', r'''DRY_RUN_LATER = "ONLY_THE_SEND"''',
+         r'''READER_LINE = ("READ IT AS ITS READER: the brief says who the result is for. When the result is a choice from more input (a list, a digest, "      # P286 (D803)
+               "a summary, a report, alerts), also read what the output and the files above show the run left out or ranked low. For each "
+               "one that reader would expect to see, given the brief, add a reader_misses entry on the item it breaks, with what: words "
+               "copied exactly from the output or files above that name it, and why: one line. A miss makes that item NEEDS_REVISION. "
+               "Leave reader_misses empty when nothing shows what was left out, or the reader would not miss any of it.\n")
+DRY_RUN_LATER = "ONLY_THE_SEND"'''),
+    Over('P286', 'j2.py', r'''        r = self.call("audit", '{"say": str, "findings": [{"item": int, "verdict": "PASS"|"NEEDS_REVISION"' + (f'|"{DRY_RUN_LATER}"' if dry else "") + ', "evidence": str '
+                               '(one line: what in the output, the folder changes or the result file shows it)}] (exactly one per item), '
+''',
+         r'''        r = self.call("audit", '{"say": str, "findings": [{"item": int, "verdict": "PASS"|"NEEDS_REVISION"' + (f'|"{DRY_RUN_LATER}"' if dry else "") + ', "evidence": str '
+                               '(one line: what in the output, the folder changes or the result file shows it)}] (exactly one per item), '
+                               '"reader_misses": [{"item": int, "what": str, "why": str}], '      # P286 (D803)
+'''),
+    Over('P286', 'j2.py', r'''                      "Then write the summary: 3 to 5 short plain lines for the Requester on what the result says (what is in "''',
+         r'''                      READER_LINE +      # P286 (D803)
+                      "Then write the summary: 3 to 5 short plain lines for the Requester on what the result says (what is in "'''),
+    Over('P286', 'j2.py', r'''            out[t] = (f is not None and (f.get("verdict") == "PASS" or later) and bool(ev),
+                      (f"{DRY_RUN_LATER}: {ev}" if later and ev else ev) or ("Audit filed no finding" if f is None else "Audit gave no evidence"))
+        return out
+''',
+         r'''            out[t] = (f is not None and (f.get("verdict") == "PASS" or later) and bool(ev),
+                      (f"{DRY_RUN_LATER}: {ev}" if later and ev else ev) or ("Audit filed no finding" if f is None else "Audit gave no evidence"))
+        # P286 (D803): what the reader would miss fails its item, when its words are in what Audit was shown (code checks the quote, never its meaning)
+        flat = lambda s: " ".join(str(s or "").split()).lower()
+        shown = flat((self._created_texts(extra, rr) or "") + " " + str(res.get("output") or "") + " " + j2_runout.audit_result_line(self.dir, extra))
+        for m in (r.get("reader_misses") if isinstance(r, dict) else None) or []:
+            t = next((x for x in items if isinstance(m, dict) and self._no(x) == as_int(m.get("item"))), None)
+            if t and len(flat(m.get("what"))) >= 8 and flat(m.get("what")) in shown:
+                why = f"the reader would miss: {str(m['what']).strip()[:200]} ({str(m.get('why') or '').strip()[:200]})"
+                out[t] = (False, why if out[t][0] else f"{out[t][1]}; {why}")
+                self._event("audit", "reader_miss", f"item {self._no(t)}: {why}")
+        return out
+'''),
+)
+# END P286_EDITS
+
+# BEGIN P287_EDITS
+P287_EDITS = (      # D804: a program's plan and builder keep meaning for the model, mechanics for code
+    Over('P287', 'j2.py', r'''REAL_DATA_BUILD_RUNNER = (''',
+         r'''JUDGMENT_PLAN_RULE = ("\nCHOOSING FOR A PERSON: when the program picks, drops, groups or orders things for a person (what goes into a list, "      # P287 (D804)
+                      "a digest, a report or an alert, and what comes first), say in the workflow's goal which part needs reading for "
+                      "meaning (who is waiting, what matters to that person, whether it is done) and give that part to a model call in "
+                      "the program; code keeps the mechanics (fetching, dates, counts, limits, duplicates, the output's shape). A fixed "
+                      "rule decides a meaning only when no model can be reached from the program, and the goal then says so.")
+SCRIPT_JUDGMENT_RULE = (" When the program chooses for a person what to keep, drop or put first, a fixed rule in code decides only what "      # P287 (D804)
+                        "needs no reading of meaning (dates, counts, limits, duplicates); what needs understanding goes to the model call "
+                        "the plan gives, which returns its choice with a reason; code checks only its shape and falls back, saying so, "
+                        "when the answer is unusable.")
+REAL_DATA_BUILD_RUNNER = ('''),
+    Over('P287', 'j2.py', r'''        self.ATOM_RULES += REAL_DATA_PLAN_RULE + (REAL_DATA_RUN_LINE if self.out.get("test_runner") else "")      # P126 (D603): every form''',
+         r'''        self.ATOM_RULES += REAL_DATA_PLAN_RULE + (REAL_DATA_RUN_LINE if self.out.get("test_runner") else "")      # P126 (D603): every form
+        self.ATOM_RULES += JUDGMENT_PLAN_RULE if self.out.get("test_runner") else ""      # P287 (D804): a program's form''', supersedes=('P156',)),
+    Over('P287', 'j2.py', r'''                 + (SCRIPT_SAMPLE_DATA_RULE if runner else "")      # P126 (D603)
+''',
+         r'''                 + (SCRIPT_SAMPLE_DATA_RULE if runner else "")      # P126 (D603)
+                 + (SCRIPT_JUDGMENT_RULE if runner else "")      # P287 (D804)
+''', supersedes=('P170',)),
+)
+# END P287_EDITS
+
+# BEGIN P290_EDITS
+P290_EDITS = (      # D808: code's own check decides an item Audit could not check; the real-run message says whether any ran
+    Over('P290', 'j2.py', r'''        self.post("system", f"The real runs have run. {len(waits)} done-when item{'s' if len(waits) != 1 else ''} that needed "
+                            "their real data " + ("is" if len(waits) == 1 else "are") + " audited again, on their output.")
+''',
+         r'''        rows = [r for w in self.workflows if w.get("real_run") and (r := self._real_run_row(w["id"]))]      # P290 (D808): say what happened
+        head = "The real runs have run." if any(r.get("ran") for r in rows) else \
+            "No real run ran (" + "; ".join(dict.fromkeys(str(r.get("evidence") or "not run") for r in rows)) + ")."
+        self.post("system", f"{head} {len(waits)} done-when item{'s' if len(waits) != 1 else ''} that needed "
+                            "their real data " + ("is" if len(waits) == 1 else "are") + " audited again, " + ("on their output." if "have run" in head else "without it."))
+'''),
+    Over('P290', 'j2.py', r'''            chk = checks.get(row["criterion"])
+            if not row["pass"]:
+                continue
+''',
+         r'''            chk = checks.get(row["criterion"])
+            if not row["pass"] and chk and row.get("verdict") == "BLOCKED_BY_EVIDENCE" and chk.get("type") not in ("real-run", "render-check") \
+                    and row["criterion"] not in set(self._real_run_items()) and row.get("item") not in self.__dict__.get("real_data_said", ()):
+                # P290 (D808): Audit said it could not get the evidence (pulse-slack-31: its sandbox had no pytest and could not open the
+                # build's own environment). Code runs the item's own check, where the build runs; its pass is the evidence. Code reads the verdict field only.
+                res = self._run_item_check(row["criterion"], chk, built, mech)
+                if res.get("pass") is True:
+                    results[i] = {**row, "verdict": "PASS", "pass": True,
+                                  "note": f"Audit could not check this itself; code ran its check ({chk.get('type')}): {res['evidence']}. "
+                                          f"(Audit's own note: {row.get('note') or 'none'})"}
+                    self._event("validator", "item_check", f"{row['id']} item {row['item']}: passed by code's own check after Audit was blocked")
+                continue
+            if not row["pass"]:
+                continue
+'''),
+    Over('P290', 'j2.py', r'''                   **({"assumption_differences": self._assumption_differences(r, assumed)} if assumed else {})}      # P61 (D479)
+
+    def _real_data_gate(self, results, findings):
+        """P80 (D502, #26): an item Audit passed only on a test with made-up data while it depends on a service's real data
+        (its finding says needs_real_data) is not done unless a planned real run decides it (its checks): then its dry run on the real
+        data and its real run decide it, as any item a real run checks. One no planned run decides is NEEDS_REVISION, a normal finding:
+        the plan adds a real run that checks it. Code reads only the field, never the words. Returns the current positions of the items
+        it failed (P126, D603: _real_data_open never names one of them open, so this remedy stays with the plan)."""
+        said = {as_int(f.get("item")) for f in findings if isinstance(f, dict) and f.get("needs_real_data") is True}
+        decided = self._real_run_nums()
+        flipped = set()      # P126 (D603)
+        for row in results:
+            if row.get("pass") and row.get("item") in said and row["item"] not in decided:
+                row.update(verdict="NEEDS_REVISION", **{"pass": False},
+                           note=f"Shown only by a test on made-up data, and it depends on real data no planned run reads: add a real run "
+                                f"that checks item {row['item']}, so its dry run on the real data decides it. (Audit's own note: "
+                                f"{row.get('note') or 'none'})")
+                self._event("validator", "needs_real_data", f"item {row['item']} passed on made-up data only")
+                flipped.add(row["item"])      # P126 (D603)
+        return flipped      # P126 (D603)
+
+''',
+         r'''                   **({"assumption_differences": self._assumption_differences(r, assumed)} if assumed else {})}      # P61 (D479)
+
+    def _real_data_gate(self, results, findings):
+        """P80 (D502, #26): an item Audit passed only on a test with made-up data while it depends on a service's real data
+        (its finding says needs_real_data) is not done unless a planned real run decides it (its checks): then its dry run on the real
+        data and its real run decide it, as any item a real run checks. One no planned run decides is NEEDS_REVISION, a normal finding:
+        the plan adds a real run that checks it. Code reads only the field, never the words. Returns the current positions of the items
+        it failed (P126, D603: _real_data_open never names one of them open, so this remedy stays with the plan)."""
+        said = {as_int(f.get("item")) for f in findings if isinstance(f, dict) and f.get("needs_real_data") is True}
+        decided = self._real_run_nums()
+        flipped = set()      # P126 (D603)
+        self.__dict__["real_data_said"] = said      # P290 (D808): what only real data shows, code's own check never decides (_item_check_gate)
+        for row in results:
+            if row.get("pass") and row.get("item") in said and row["item"] not in decided:
+                row.update(verdict="NEEDS_REVISION", **{"pass": False},
+                           note=f"Shown only by a test on made-up data, and it depends on real data no planned run reads: add a real run "
+                                f"that checks item {row['item']}, so its dry run on the real data decides it. (Audit's own note: "
+                                f"{row.get('note') or 'none'})")
+                self._event("validator", "needs_real_data", f"item {row['item']} passed on made-up data only")
+                flipped.add(row["item"])      # P126 (D603)
+        return flipped      # P126 (D603)
+
+''', supersedes=('P80',)),
+)
+# END P290_EDITS
+
+# BEGIN P289_EDITS
+P289_EDITS = (      # D806: Audit's shell reads the build's own Python environment
+    Over('P289', 'j2.py', r'''        tools = self._audit_tools() if self.__dict__.pop("audit_reads", False) else None      # P175 (D655)
+        if shell := self._audit_shell():      # P241 (D746): Audit may run commands, on a copy of the output
+            tools, text = shell, text + self.AUDIT_SHELL_NOTE.format(copy=shell["cwd"])
+        return self.call("audit", fmt, prefix + text, mock, max_tokens=1600, tools=tools)      # P58 (D476)
+
+    AUDIT_SHELL_NOTE = ("\n\nYOU CAN RUN COMMANDS (said by code): your working directory, {copy}, is a copy of the output folder made for this "
+                        "audit. Besides Read, Glob and Grep you have Bash there, inside the same sandbox as a builder: run its tests, start "
+                        "the program, open a page in a headless browser, count what an item counts. Judge an item from what you saw, and say "
+                        "in read what you ran. What you change in the copy is thrown away; the build itself never changes.")
+
+    def _audit_shell(self):
+        """P241 (D746): Audit's tools with Bash, in a fresh copy of the output folder (and of the last dry run's folder), so
+        it can run the work and judge what it saw, as normal Claude would, without changing the build: the copy is remade for every Audit
+        call and its changes are never read back. The sandbox and the limits are a builder's (_audit_tools). None when Audit has no tools
+        or there is no output folder."""
+        t = self._audit_tools()
+        if t is None or not os.path.isdir(self._out_dir()):
+            return None
+        base = os.path.join(self.dir, "audit_work")
+        shutil.rmtree(base, ignore_errors=True)
+        cwd = os.path.join(base, "out")
+        shutil.copytree(self._out_dir(), cwd, symlinks=True)
+        extra = []
+        for i, d in enumerate(t["extra"]):
+            extra.append(os.path.join(base, f"dry_run{i or ''}"))
+            shutil.copytree(d, extra[-1], symlinks=True)
+        return {**t, "tools": t["tools"] + ["Bash"], "allow": t["allow"] + ["Bash"], "cwd": cwd, "extra": extra}''',
+         r'''        tools = self._audit_tools() if self.__dict__.pop("audit_reads", False) else None      # P175 (D655)
+        if shell := self._audit_shell():      # P241 (D746): Audit may run commands, on a copy of the output
+            tools, text = shell, text + self.AUDIT_SHELL_NOTE.format(copy=shell["cwd"]) + (
+                f" The build's own Python, with its packages installed, is {shell['python']}: run its tests and the program with it; it is "
+                "read only." if shell.get("python") else "")      # P289 (D806)
+        return self.call("audit", fmt, prefix + text, mock, max_tokens=1600, tools=tools)      # P58 (D476)
+
+    AUDIT_SHELL_NOTE = ("\n\nYOU CAN RUN COMMANDS (said by code): your working directory, {copy}, is a copy of the output folder made for this "
+                        "audit. Besides Read, Glob and Grep you have Bash there, inside the same sandbox as a builder: run its tests, start "
+                        "the program, open a page in a headless browser, count what an item counts. Judge an item from what you saw, and say "
+                        "in read what you ran. What you change in the copy is thrown away; the build itself never changes.")
+
+    def _audit_shell(self):
+        """P241 (D746): Audit's tools with Bash, in a fresh copy of the output folder (and of the last dry run's folder), so
+        it can run the work and judge what it saw, as normal Claude would, without changing the build: the copy is remade for every Audit
+        call and its changes are never read back. The sandbox and the limits are a builder's (_audit_tools). None when Audit has no tools
+        or there is no output folder."""
+        t = self._audit_tools()
+        if t is None or not os.path.isdir(self._out_dir()):
+            return None
+        base = os.path.join(self.dir, "audit_work")
+        shutil.rmtree(base, ignore_errors=True)
+        cwd = os.path.join(base, "out")
+        shutil.copytree(self._out_dir(), cwd, symlinks=True)
+        extra = []
+        for i, d in enumerate(t["extra"]):
+            extra.append(os.path.join(base, f"dry_run{i or ''}"))
+            shutil.copytree(d, extra[-1], symlinks=True)
+        env = j2_runenv.plan(self._out_dir()) or {}      # P289 (D806): the build's own environment, read only (it lives in the app's data folder,
+        ready = bool(env.get("ready"))                    # which a tools call is otherwise denied; pulse-slack-31's Audit had Python 3.9 and no pytest)
+        return {**t, "tools": t["tools"] + ["Bash"], "allow": t["allow"] + ["Bash"], "cwd": cwd, "extra": extra,
+                "reads": list(env.get("reads") or []) if ready else [], "python": env.get("python") if ready else None}''', supersedes=('P241',)),
+)
+# END P289_EDITS
 
 # BEGIN P288_EDITS
 P288_EDITS = (      # D805: a template version only when it adds a field or rule; at most new_versions_per_run new versions a run
@@ -19199,7 +19859,7 @@ P196_EDITS = (      # D683: "opened this run" cannot run when the builders were 
 # END P196_EDITS
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS + P238_EDITS + P239_EDITS + P240_EDITS + P241_EDITS + P242_EDITS + P243_EDITS + P244_EDITS + P245_EDITS + P246_EDITS + P247_EDITS + P248_EDITS + P249_EDITS + P250_EDITS + P251_EDITS + P252_EDITS + P253_EDITS + P254_EDITS + P255_EDITS + P256_EDITS + P257_EDITS + P258_EDITS + P259_EDITS + P260_EDITS + P261_EDITS + P262_EDITS + P263_EDITS + P264_EDITS + P265_EDITS + P266_EDITS + P267_EDITS + P268_EDITS + P269_EDITS + P270_EDITS + P271_EDITS + P272_EDITS + P273_EDITS + P274_EDITS + P275_EDITS + P276_EDITS + P288_EDITS + P298_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS + P238_EDITS + P239_EDITS + P240_EDITS + P241_EDITS + P242_EDITS + P243_EDITS + P244_EDITS + P245_EDITS + P246_EDITS + P247_EDITS + P248_EDITS + P249_EDITS + P250_EDITS + P251_EDITS + P252_EDITS + P253_EDITS + P254_EDITS + P255_EDITS + P256_EDITS + P257_EDITS + P258_EDITS + P259_EDITS + P260_EDITS + P261_EDITS + P262_EDITS + P263_EDITS + P264_EDITS + P265_EDITS + P266_EDITS + P267_EDITS + P268_EDITS + P269_EDITS + P270_EDITS + P271_EDITS + P272_EDITS + P273_EDITS + P274_EDITS + P275_EDITS + P276_EDITS + P277_EDITS + P278_EDITS + P279_EDITS + P280_EDITS + P281_EDITS + P282_EDITS + P283_EDITS + P284_EDITS + P285_EDITS + P286_EDITS + P287_EDITS + P290_EDITS + P289_EDITS + P288_EDITS + P298_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
     "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",
@@ -19245,10 +19905,23 @@ PATCH_NOTES = {
     "P161": "(D640) a real run's `folder` may be the team's working folder (J2_WORK_FOLDER) or a new folder inside it: `real_run_problems` no longer refuses it as not an existing folder, `make_work_folder` makes it, empty, before the real run and the dry run, the planner's rules name the folder (`work_folder_rule`), and a refusal names it too (`work_folder_hint`)",
     "P160": "(D637) `sandbox_settings`, the sandbox of a test rerun, sets `network.allowLocalBinding: true`: a test may open a server on this computer (a stand-in for the service the built client calls, on 127.0.0.1). `allowedDomains` stays empty, so the network beyond this computer stays closed",
     "P298": "(D819; prompt-changing per D249 only while J2_TEMPLATE_CHOICE=1, which no golden scenario sets) Adaptation chooses the template each workflow reuses, extends or creates, as it chooses skills (D679): one call after a batch is registered, over cards of the library's templates; code only guards. A run updates its own version only for the workflow that made it; a part replaced by another is not counted; a short charter fact is kept.",
+    "P284": "(D801, R-137) A run whose real run sent, then whose later real runs only dry-ran while the team fixed the program (pulse-slack-30: W-21 sent, W-23 to W-25 ran --dry-run), ended with nothing offered. At the end, on the final build, that real run is offered again once, through its real-data dry run and the send question with its preview; a yes runs it, a no leaves it. Code reads only receipts.jsonl and the command's dry-run flag.",
+    "P285": "(D802, R-138) Three faults from pulse-slack-30. (1) Identity declared done while code's latest audit failed on evidence older than a receipt; code sent the work back to a fix round. Now Audit re-checks once first. (2) A dispute naming several findings (\"F-4, F-18, F-19, F-20\") was refused; now each id or number in it counts, and the ruling applies to all. (3) A builder's \"not built\" outlived an Audit pass on the same version; now a pass on the same or a later version ends it.",
+    "P286": "(D803, R-139) Audit judged a real run only against the checklist: pulse-slack-30's digest listed 1 of 65 threads and left out a locked-out customer, and Audit said nothing was missed. Now Audit also reads the result as its reader would, looking at what the run left out or ranked low; each miss quotes the output, code checks the quote is in what Audit was shown, and the item fails.",
+    "P287": "(D804, R-140) pulse-slack-30's plan turned which threads reach the CEO into fixed code rules (a colleague tagged means leave it out), so a locked-out customer was dropped. For a program, Adaptation is now told to give the meaning part of picking, dropping or ordering things for a person to a model call in the program and keep mechanics in code, and the builder is told the same.",
+    "P290": "(D808, R-141) pulse-slack-31: Audit marked \"the test suite passes\" BLOCKED_BY_EVIDENCE because its sandbox had no pytest and could not open the build's environment, while the item had its own test-passed check code could run; and after the owner declined the real-data run, the run said \"The real runs have run\". Now code runs the item's own check when Audit was blocked (not real-run or render checks, not items a real run decides) and passes it on code's evidence; the message says no real run ran and why.",
+    "P289": "(D806, R-142) pulse-slack-31's Audit could not run the build's tests: its shell had the system Python 3.9 without pytest, and the build's own 3.11 environment sits in the app's data folder, which every tools call is denied. Audit's shell now gets that environment's paths to read (never write) and is told its Python.",
     "P288": "(D805; prompt-changing per D249 only for the template generator, which no golden asks: its routing rules gain one sentence) The library filled with near-duplicate versions (a Pulse Lite goal template had v1 to v11 in one day): an extend stored every changed sha as a new version. `hold_version` is asked before a new version of a stored template is written: a spec that adds no field, allowed value or rule to the latest version of this business's template reuses it (rule f, \"no new fields or rules\"), and a run that already made the settings' new_versions_per_run versions of a template reuses the newest of them (rule g). A version that is made names what it adds (`additions`, `said_added`).",
     "P276": "(D793) A program the team built that calls the signed-in Claude Code command line (claude -p) could not run in the sandbox: the program was not on PATH and its sign-in was locked (pulse-slack-29, 21 Dec: \"claude command not found\"). A real run that declares sign_ins [\"claude\"] now gets the program's own folder and its credential, read only, and api.anthropic.com; the read question names the sign-in.",
     "P275": "(D789) Items that need text worked out from the real data could not be fixed after the real run: its record is in run_output/, which no later step can read (the builder's cwd is the product folder), so only Audit saw it. The plan judge, a fix's builder (last_real_run) and Adaptation's fix task are now given what the latest real run made, redacted and capped, as Audit reads it, as P255 does for the latest dry run.",
     "P274": "(D786) Audit still named every output as a site, a page or text: its chat line said \"Site v3 checked\" for the Pulse folder, an unpaid item said \"Built on the page\", and a folder's audit was asked what \"the text says\", each section and its length, plus a D-5 rule no rubric has. The words now come from the type (label, noun) or say what was read or run.",
+    "P278": "(D795) The Requester could raise the budget only by answering the question at its limit; a note asking for more while the team works was answered in words and changed nothing (pulse-slack-30, 21 Dec). Identity's note reply now sees the budget and returns raise, the amount the Requester asked for; code adds it as an approved raise (capped, above BIG_RAISE times the limit only at the limit question) and posts the new limit.",
+    "P277": "(D807) A note the Requester wrote while Identity was asking a question (pulse-slack-30, 21 Dec) got a reply on its own thread that said it understood, yet the question card stayed open and the run stayed paused. When a question is open, Identity's reply to a note now sees it and says whether the note answers it (answers); when it does, the run goes on with the note as the answer, as a click would.",
+    "P279": "(D796) The team was never told what the real run's sandbox is: pulse-slack-30's Gmail client (httplib2 without PySocks) went around the proxy and failed with \"Unable to find the server\", which read as a missing host. The builder and the planner now get the sandbox's facts as code makes it: internet only through the HTTP proxy (no direct lookup), the allow-list refusal, an unreadable and unwritable home folder, writes only in its folder and TMPDIR, no input, packages only from requirements.txt. Not said on Windows, whose sandbox is another.",
+    "P280": "(D797) A builder learned how the real run's sandbox treats its program only from a failed real dry run (pulse-slack-30: a flag --help hides, a client that went around the proxy). A workflow with a real run now gives its builder's tools call the real run's hosts (trial_hosts), and the call is offered try_real_run: its program in the real run's sandbox, with no key file or sign-in, for 60 seconds.",
+    "P281": "(D798) A real-data dry run was guarded only inside Python (http.client): another language, httpx, aiohttp or a raw socket went past it. A dry run in the sandbox now sends every request through its own proxy (engine/egress.py: mitmproxy, installed once into its own environment, with a certificate authority made for the run), which refuses a host the plan does not name and every call of the write list, and logs it where the guard does. Not yet on Windows.",
+    "P282": "(D799) A real run's key files were readable inside its sandbox, so a program (or a prompt-injected one) could read and send them. A plan may now give a secret file its kind (secret_kinds: token or google_service_account, with the hosts it is for); where the run's own proxy starts, the sandbox gets a stand-in instead (a placeholder token, or the key file with a key of its own) and the proxy puts the real secret in on the way out, only to those hosts.",
+    "P283": "(D800, R-136; prompt-changing per D249 only for Identity's answer to a limit question in a run that counts dollars) harness fixes from pulse-slack-30: a dollar raise is dollars in a run that counts dollars; Identity's only question to the Requester is asked even when its item is a real run's; Priority's move naming the only latest proposal by another id carries that proposal; the send question names Audit's open requests; C4 (never_do as file text) leaves the agent conditions; an extended template's line names what it was made from and what that covered; the stop question leaves out what a later audit passed; a fact code wrote, copied back as plain text, is not refused.",
     "P273": "(D785; prompt-changing per D249 only for the template generator, which no golden asks) `_prompt`: for the goal generic the generator is told the settings file's `goal.generator` (build the template from THE NEED's goal: a field or object per part the output holds, its rules, no page fields unless the goal is a page); for every generic the allowed types say an object's field may itself be list[<Object>] (categories that each hold products). The offline mock (`specialise` through `goal_fields`) gives a goal template one required string per output the work atom expects, described in its own words.",
     "P272": "(D784; prompt-changing per D249 only for the template generator, which no golden asks: its routing rules gain one sentence) `templates/library-settings.json` routing gains `coverage_min_facts` (3) and the rule sentence; `too_few_facts(need)`: with fewer facts, `route` skips rule b (reuse at full coverage), suggests create, records `too_few_facts: {facts, least}`, and `_accept` refuses a reuse or extend reply with the reason. The same need (rule a, same fingerprint) is still reused. The recorded run templ-check-1 j2-20261214-060307-5a57: W-9 reused another business's template at coverage 1.0 from 1 fact.",
     "P271": "(D783; prompt-changing per D249 only for the template generator's reply schema, which no golden records: the mock generator is not asked) The generator's reply schema gains `anchor_path` and `html_path` for a rule; `_norm_rule(r, gen)` gives an anchor_in_html rule sent as one `path` list its two paths in order, and takes any key a rule type needs that the reply left out from the generic's rule of the same type (the recorded run templ-check-1 j2-20261214-060307-5a57: W-3 to W-7 refused twice by rule 3). `applicable_rules`: a rule of a type the settings file lists under `generic_only_rules` (the page-HTML checks) is kept only when the generic it extends has one of that type, else skipped and said in the decision's reason, never refused.",

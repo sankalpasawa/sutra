@@ -2826,7 +2826,7 @@ def test_p30_done_only_when_every_item_is_built_and_passes(site_run):
 
 # mutation: leave out the version, or let "blocked" end too -> red
 @pytest.mark.parametrize("status, left, audited, passed, open_", [
-    ("not_built", 3, 12, True, False), ("not_built", 12, 12, True, True), ("not_built", None, 12, True, True), ("not_built", 3, 12, False, True), ("blocked", 3, 12, True, True)])
+    ("not_built", 3, 12, True, False), ("not_built", 12, 12, True, False), ("not_built", 13, 12, True, True), ("not_built", None, 12, True, True), ("not_built", 3, 12, False, True), ("blocked", 3, 12, True, True)])
 def test_p268_not_built_ends_when_a_later_version_passed_the_item(site_run, status, left, audited, passed, open_):
     """Run j2-20261220-182003-ee34: two items' tests were another workflow's to write; they were written and passed, Audit passed both items, and the run still closed with them open."""
     run = site_run
@@ -4114,7 +4114,7 @@ def test_p35_the_proposal_rules_ask_for_expect(j2ft, tmp_path, monkeypatch):
     assert run.out.get("test_runner") and j2ft.llm.tools_on()
     # P41 (D446) appends its environment rule right after this one and P46 (D452) its internet rule after that
     assert run.ATOM_RULES.endswith(j2ft.REAL_RUN_EXPECT_RULE + j2ft.REAL_RUN_ENV_RULE + j2ft.REAL_RUN_NET_RULE + j2ft.work_folder_rule() + j2ft.REAL_RUN_TIME_RULE + j2ft.REAL_RUN_SEND_RULE
-                                   + j2ft.REAL_DATA_PLAN_RULE + j2ft.REAL_DATA_RUN_LINE + j2ft.AFTER_REAL_RUN_RULE + j2ft.REAL_RUN_FORM_RULE) \
+                                   + j2ft.REAL_DATA_PLAN_RULE + j2ft.REAL_DATA_RUN_LINE + j2ft.JUDGMENT_PLAN_RULE + j2ft.AFTER_REAL_RUN_RULE + j2ft.REAL_RUN_FORM_RULE) \
         and '"expect"' in j2ft.REAL_RUN_EXPECT_RULE      # D488 (P69): the send rule last of them; P126 (D603): the real-data rules; P153 (D630): the after-real-run rule; P156 (D633): the form rule last of all
     assert "file paths or globs" in j2ft.REAL_RUN_EXPECT_RULE and "never a folder" in j2ft.REAL_RUN_EXPECT_RULE
     assert j2ft.REAL_RUN_EXPECT_RULE.count("An output the command names: by exact path, never by glob; a glob only for names not "
@@ -4474,7 +4474,7 @@ def test_p41_rule_joins_atom_rules_with_tools_and_runner(j2ft, tmp_path, monkeyp
     run._apply_output(FT)
     assert run.out.get("test_runner") and j2ft.llm.tools_on()
     assert run.ATOM_RULES.endswith(j2ft.REAL_RUN_EXPECT_RULE + j2ft.REAL_RUN_ENV_RULE + j2ft.REAL_RUN_NET_RULE + j2ft.work_folder_rule() + j2ft.REAL_RUN_TIME_RULE + j2ft.REAL_RUN_SEND_RULE
-                                   + j2ft.REAL_DATA_PLAN_RULE + j2ft.REAL_DATA_RUN_LINE + j2ft.AFTER_REAL_RUN_RULE + j2ft.REAL_RUN_FORM_RULE)      # P46 (D452); D488 (P69); P126 (D603); P153 (D630); P156 (D633): last of all
+                                   + j2ft.REAL_DATA_PLAN_RULE + j2ft.REAL_DATA_RUN_LINE + j2ft.JUDGMENT_PLAN_RULE + j2ft.AFTER_REAL_RUN_RULE + j2ft.REAL_RUN_FORM_RULE)      # P46 (D452); D488 (P69); P126 (D603); P153 (D630); P156 (D633): last of all
     rule = j2ft.REAL_RUN_ENV_RULE
     assert '"settings"' in rule and '"secret_files"' in rule and "placeholder" not in rule and "NODE_OPTIONS" in rule      # D452
     monkeypatch.setenv("J2_AGENT_TOOLS", "0")
@@ -5713,7 +5713,7 @@ def p46_builder_prompt(j2ft, tmp_path, runner, body="print('made-up')\n", real_f
 def test_p50_the_builder_is_told_a_script_reaches_the_internet_through_its_proxy_settings(j2ft):
     """P50 (D465): under the sandbox a real run reaches its hosts only through the proxy in its environment, so the builder
     is told never to turn proxies off; the sentence follows P46's, in the same rule."""
-    hint = j2ft.SCRIPT_NET_RULE
+    hint = j2ft.SCRIPT_NET_RULE.removesuffix(j2ft.REAL_RUN_SANDBOX_FACTS)      # P279 (D796): the sandbox's facts follow it
     assert hint.endswith(" It reaches the internet through the proxy settings in its environment and never turns proxies off: "
                          "the real run reaches its hosts only through them.")
     assert hint.index("fake local server, never the internet.") < hint.index("through the proxy settings")
@@ -5735,7 +5735,7 @@ def test_p46_rules_join_with_tools_and_runner(j2ft, tmp_path, monkeypatch):
     run._apply_output(FT)
     assert run.out.get("test_runner") and j2ft.llm.tools_on()
     assert run.ATOM_RULES.endswith(j2ft.REAL_RUN_ENV_RULE + rule + j2ft.work_folder_rule() + j2ft.REAL_RUN_TIME_RULE + j2ft.REAL_RUN_SEND_RULE      # P161 (D640), P162 (D641)
-                                   + j2ft.REAL_DATA_PLAN_RULE + j2ft.REAL_DATA_RUN_LINE + j2ft.AFTER_REAL_RUN_RULE + j2ft.REAL_RUN_FORM_RULE)      # D488 (P69): the send rule last of them; P126 (D603); P153 (D630); P156 (D633): last of all
+                                   + j2ft.REAL_DATA_PLAN_RULE + j2ft.REAL_DATA_RUN_LINE + j2ft.JUDGMENT_PLAN_RULE + j2ft.AFTER_REAL_RUN_RULE + j2ft.REAL_RUN_FORM_RULE)      # D488 (P69): the send rule last of them; P126 (D603); P153 (D630); P156 (D633): last of all
     monkeypatch.setenv("J2_AGENT_TOOLS", "0")
     run._apply_output(FT)
     assert rule not in run.ATOM_RULES
@@ -7472,10 +7472,15 @@ def test_p49_a_changed_file_the_plan_did_not_name_is_still_a_mismatch(p31, j2ft,
 
 # ---- P49 (D464): Audit is shown the result file in the call it already makes, and writes the summary ------------------------
 P49_AUDIT_FMT = ('{"say": str, "findings": [{"item": int, "verdict": "PASS"|"NEEDS_REVISION", "evidence": str (one line: what in the '
-                 'output, the folder changes or the result file shows it)}] (exactly one per item), "summary": str (3 to 5 short plain '
-                 'lines for the Requester on what the result says)}')
+                 'output, the folder changes or the result file shows it)}] (exactly one per item), "reader_misses": [{"item": int, '
+                 '"what": str, "why": str}], "summary": str (3 to 5 short plain lines for the Requester on what the result says)}')      # P286 (D803)
 P49_AUDIT_END = ("Judge each item only from this output, what the run did to the folder and the result file, against the brief: PASS "
                  "only when they show the item done; say what shows it.\n"
+                 "READ IT AS ITS READER: the brief says who the result is for. When the result is a choice from more input (a list, a digest, "
+                 "a summary, a report, alerts), also read what the output and the files above show the run left out or ranked low. For each "
+                 "one that reader would expect to see, given the brief, add a reader_misses entry on the item it breaks, with what: words "
+                 "copied exactly from the output or files above that name it, and why: one line. A miss makes that item NEEDS_REVISION. "
+                 "Leave reader_misses empty when nothing shows what was left out, or the reader would not miss any of it.\n"      # P286 (D803)
                  "Then write the summary: 3 to 5 short plain lines for the Requester on what the result says (what is in it, the numbers "
                  "that matter, what needs attention), from the result file and the output only. If the result is partial, cut short or "
                  'not what the brief asked for, the summary says "partial" or "failed" in plain words. Do not copy long passages of the '

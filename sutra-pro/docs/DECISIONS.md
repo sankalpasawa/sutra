@@ -5989,6 +5989,134 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Problem: `builder_rights.words()` returned one sentence for every step ("own folder; shell and web sandboxed", D649), and `Grant.describe()` wrote it to the `grant.issued` audit row. The router (`Router.tools_for`) gives J2's whole list only with the sandbox on and ready; otherwise the file tools, and on native Windows, where the Claude program has no sandbox (D571), the web tools too, with no shell (D684). So on Windows, and with the sandbox off or not set up, the record named a shell and a sandbox the step never had. Found as a D592 hardening item.
 - Decided: `words(rights, *, ready, windows)` follows the router's own choice: "own folder; shell and web sandboxed" (ready), "own folder; web, sandboxed commands" (native Windows with the app's own sandbox ready: D768's `run_command`), "own folder; web, no shell" (native Windows without it), "own folder; file tools only" (else). Each is at most 35 characters, the old line's length, so the longest grant line still fits in 200 (D387). When not given, `ready` and `windows` are read as a builder call reads them (`llm.grant_sandbox_flags`, or on Windows `own_sandbox`: the sandbox state is ready); a read that fails is not ready. The line is read when the grant is issued, so a sandbox set up later in the step is not in it.
 - Tests: tests/connectors/test_node_sandbox_tools_d649.py (the line against the router's real `--tools` in the three cases); test_node_builder_tools.py and tests/orchestrator/test_grants.py name the case they check.
+## D807 — Identity judges whether a note the Requester wrote answers the question the run is paused on (P277, R-130)
+- Date: 2026-12-21
+- Sources: beta run j2-20261221-154414-f991 (pulse-slack-30). The Requester's second message (every judgment goes through the signed-in `claude -p`, no API key) arrived while Identity was writing a question about where the Anthropic key is. It went in as a note (D698). Identity's note reply said it understood, yet its question card stayed open and the run stayed paused until the Requester typed the answer again. The owner, 21 Dec: Identity should be smart enough to take the note as the answer and say so in its own words, nothing hard-coded.
+- Problem: the note reply (`_aside_reply`) was told "nothing is paused" and never saw the open question, so it could not close it, and code had no way to hear that it should.
+- Decided: P277.
+  - When the run is paused on a question as Identity answers a note, its prompt shows that question and asks whether the note answers it.
+  - Its reply carries `answers` (true or false), the model's judgment. Its words to the Requester are its own.
+  - When `answers` is true and the same question is still open, code goes on with the note as the answer, as a click on the card would (`_aside_answers`, wake's path: `woke` is the note). A question answered or replaced meanwhile is left alone.
+  - No word list and no fixed sentence: code only shows the question and acts on the model's yes.
+- Not changed: a note that arrives while the run already waits is an answer as before (D698's inbox rule); a note with no open question is answered as before.
+- Tests: tests/engine/test_aside_answers_question_d807.py; tests/engine/test_engine_vendor.py (the patch list).
+- Diagram: band DEPARTMENT RUNTIME; label "a note that answers Identity's open question closes it (D807)".
+
+## D795 — The Requester may raise the budget in a note while the team works; Identity reads the amount and says the new limit (P278, R-131)
+- Date: 2026-12-21
+- Sources: beta run j2-20261221-154414-f991 (pulse-slack-30). Mid-run the owner wanted to add $100; the only way was to wait for the run to stop at its limit and answer the question there. The owner, 21 Dec: "add that too that user can raise budget during the run and identity tells it to user".
+- Decided: P278.
+  - Identity's note reply (D698) sees the budget (limit, spent, unit) and returns `raise`, the amount the Requester asked to add, or null. The model reads it from their words; code has no word list.
+  - Code adds it the way an approved raise is added: dollars through `_usd_add` (capped at J2_USD_CAP; the project's own dollars rise too, D634), credits through `_raise_budget`. The new limit is posted (system line and Identity's "Adding $X: new limit $Y"), then Identity's own reply.
+  - A raise above BIG_RAISE times the limit is not added from a note: the question at the limit confirms one that large (D422's rule for a typed raise).
+- Known limit: the raise runs on the note's thread while the run's thread may read the budget; no lock (the run holds its lock for the whole turn). Marked in code.
+- Tests: tests/engine/test_aside_raise_d795.py; tests/engine/test_engine_vendor.py (the patch list).
+- Diagram: band DEPARTMENT RUNTIME; label "the Requester raises the budget in a note mid-run (D795)".
+## D796 — The builder and the planner are told the real run's sandbox as code makes it (P279, R-132)
+- Date: 2026-12-21
+- Sources: beta run j2-20261221-154414-f991 (pulse-slack-30). Its dry run on real data stopped at "Unable to find the server at oauth2.googleapis.com": the Gmail client (httplib2, which uses a proxy only with PySocks) went around the sandbox's proxy. The host was allowed; nothing had told the team that the real run reaches the internet only through that proxy, so the failure read as a missing host. The owner, 21 Dec: tell the team, and check the internet and everything else a harness would need.
+- Checked by hand with the bundled srt and real_run's own settings: direct name lookup fails ("nodename nor servname provided"); an allowed host through the proxy works; any other host fails with "403 host is not on the allow list"; HOME is set but ~ cannot be read or written; /tmp is not writable; stdin is not a terminal.
+- Decided: P279. One block of facts, REAL_RUN_SANDBOX_FACTS, goes to the builder (after SCRIPT_NET_RULE) and to the planner (after REAL_RUN_NET_RULE): the internet only through the HTTP proxy in HTTPS_PROXY/HTTP_PROXY with no direct lookup, so a library that ignores it fails as if the host did not exist (httplib2 needs PySocks); the allow-list refusal; the locked home folder (no config, caches, tokens or default credentials under ~); writes only in its folder and TMPDIR; no input; Python packages only from requirements.txt in an environment of its own. Facts, not fixes: the model picks the library.
+- Not said on Windows, whose sandbox (D767) is another and unchecked.
+- Tests: tests/engine/test_real_run_sandbox_facts_d796.py (the words, and the settings real_run hands the sandbox, so they cannot drift); test_engine_patches.py P50 (its sentence is still there, the facts follow it); tests/engine/test_engine_vendor.py (the patch list).
+- Found while checking, not fixed here: Audit's own sandbox cannot bind a local port, while the builder is told to test network code against a fake local server (v19's test_transport.py errored only in Audit).
+- Diagram: band DEPARTMENT RUNTIME; label "the team is told the real run's sandbox (D796)".
+## D797 — A builder whose workflow has a real run may try its program in the real run's sandbox, with none of the owner's data (P280, R-133)
+- Date: 2026-12-21
+- Sources: beta run j2-20261221-154414-f991 (pulse-slack-30). Its builders learned how the real run's sandbox treats their program only from failed real dry runs: first a flag `claude --help` does not list, then a Gmail client (httplib2 without PySocks) that went around the proxy. Each cost a fix round. Agent platforms give a trial of the network before the real thing (Codex cloud: "finding the right domains might take some trial and error"). The owner approved the plan, 21 Dec.
+- Decided:
+  - A builder's tools call whose workflow has a real run carries `trial_hosts`, the real run's hosts (P280: `ToolGrant.trial_hosts`), and is offered `try_real_run` (connectors/tools/trial_tools.py, served by the page server outside the CLI's sandbox).
+  - The tool runs the command with `j2.real_run` itself, so there is no second sandbox to keep in step: the plan's hosts, the locked home folder, the program's own environment. It is given no key file, no setting and no sign-in, runs in a scratch folder deleted afterwards, and stops after 60 seconds. It returns the exit code and the end of what it printed.
+  - It reads no real data: without the key files and the sign-in it can reach a host, see the proxy and the allow list, never an account.
+- Checked live with the bundled srt: a script fetched an allowed host through the proxy (200) and its direct name lookup failed, in 0.45 s.
+- Tests: tests/connectors/test_try_real_run_d797.py (the page server offers it only with hosts; the trial is a real run with no key file and a short limit; bad commands refused); tests/engine/test_engine_vendor.py (the patch list).
+- Diagram: band DEPARTMENT RUNTIME; label "a builder tries its program in the real run's sandbox (D797)".
+## D798 — A real-data dry run sends through its own proxy, which refuses the write list's calls in any language (P281, R-134)
+- Date: 2026-12-21
+- Sources: the in-process guard (D502, P80) sees only Python's http.client; its own docstring names what passes it: another language (curl, Node), httpx, aiohttp, a raw socket. Agent sandboxes put a filtering proxy outside the sandbox for the same reason (research of 21 Dec). The owner approved the plan and chose mitmproxy in its own environment, usable on Windows too.
+- Decided:
+  - A dry run in the sandbox starts its own proxy (engine/egress.py): mitmproxy, outside the sandbox, with a certificate authority made for this run. srt sends the program's requests to it (`network.httpProxyPort`); the program trusts the run's certificate (SSL_CERT_FILE, REQUESTS_CA_BUNDLE, CURL_CA_BUNDLE, HTTPLIB2_CA_CERTS, NODE_EXTRA_CA_CERTS); the sandbox may read that certificate, never the folder with its key, which is deleted after the run.
+  - Its addon (engine/egress/addon.py) refuses a host the plan does not name, and every call of the one write list (dry_run_writes.json, through the guard's own matcher), so reads sent as POST (Slack, Google's sign-in) still pass. A refusal is one line in the guard's log, which already fails the dry run.
+  - mitmproxy is not in the app: engine/egress/requirements.txt pins it, and runenv installs it once, the first time a dry run needs it (PyPI only, in the sandbox), the same way on macOS and Windows.
+  - When it cannot be installed or started, the dry run goes on as before (the guard and the host list), and its evidence says why.
+  - Not yet on Windows: srt-win's httpProxyPort is unchecked there.
+- Checked live on macOS: curl (which the guard cannot see) got 200 for a GET to slack.com and 403 for a POST to chat.postMessage, logged as {"host": "slack.com", "method": "POST", "path": "/api/chat.postMessage"}.
+- Tests: tests/engine/test_dry_run_proxy_d798.py; tests/engine/test_engine_vendor.py (the patch list).
+- Diagram: band DEPARTMENT RUNTIME; label "a dry run sends through its own proxy (D798)".
+
+## D799 — A real run's secrets stay outside its sandbox; its own proxy puts them in on the way out (P282, R-135)
+- Date: 2026-12-21
+- Sources: a real run's key files (pulse-slack-30: a Slack bot token and a Google service-account key) were readable inside its sandbox, so the program, or a prompt-injected one, could read them and send them to any allowed host. Agent sandboxes keep credentials in a proxy outside the sandbox and inject them on the way out (research of 21 Dec). The owner approved the plan and chose "the plan names the kind" for keys that must sign.
+- Decided:
+  - A real run may carry "secret_kinds": {"NAME": {"kind": "token" or "google_service_account", "hosts": [its own hosts]}} for its secret_files (P282: checked by secret_kind_problems; the model says what each secret is, code enforces it).
+  - Where the run's own proxy starts (D798's, now for any sandboxed run that keeps a secret), the sandbox may not read the real file; NAME points to a stand-in in the run's temp folder, written by the proxy: a token file holding a placeholder, or the service-account file with a private key of its own.
+  - On the way out the proxy swaps the placeholder for the token in request headers only (never a body, which a program could echo to an allowed host) and only for that secret's hosts; the placeholder in a header to another host is refused. A signed token of the service account (the exchange at the token endpoint, or a self-signed token in an Authorization header) is signed again with the real key, for its hosts only.
+  - When the proxy cannot start, the run reads the real files as before, and its evidence says so. A secret with no kind is read as before.
+  - Not yet on Windows (D798).
+- Known limit: a program run by macOS's own Python 3.9 (LibreSSL) does not read SSL_CERT_FILE; real runs use their own environment (runenv), which does.
+- Checked live on macOS with made-up secrets: the program read only the stand-ins; httpbin.org echoed the real token; the placeholder sent to example.com (also allowed) was refused; the signed token came out signed with the real key (verified, kid kept).
+- Tests: tests/engine/test_proxy_keys_d799.py; tests/engine/test_engine_vendor.py (the patch list).
+- Diagram: band DEPARTMENT RUNTIME; label "a real run's secrets stay outside its sandbox (D799)".
+## D800 — Ten harness faults from pulse-slack-30 (P283, R-136)
+- Date: 2026-12-22
+- Sources: beta run j2-20261221-154414-f991 (pulse-slack-30, Pulse Lite), read by three investigations of its chat, calls and audits.
+- Decided:
+  - Audit's rerun (`run_tools_settings`) lets a command bind a local port (`network.allowLocalBinding`); no host is allowed, so the internet stays closed. Audit had failed `test_transport` only in its own sandbox.
+  - A run that counts dollars (`_dollars()`) takes a raise in a limit answer in dollars, whatever the question was asked for (P283). The owner's "$60" after a rounds-of-work stop had become 60 work credits; Identity's prompt names the unit.
+  - A fact question about a real run's item is still answered by its receipt, but when it is every question Identity has for the Requester and Identity set `needs_requester`, the questions are asked (P283). "Open Omkar's Sent folder" was dropped and the route to the Requester refused.
+  - Priority's move that names one workflow by an id not on the table, with no name, carries Adaptation's latest proposal when that was one workflow (`last_proposed`, P283). A grant of "W-23" for `fix-slack-answers-addressee-flags` was judged as an empty "?".
+  - The send question names Audit's open requests to the team (`also_asks`); the Requester decides, code does not hold the send (P283). The question was asked the second Audit asked to fix the masking first.
+  - C4 ("every never-do item is stated in the folder's files") leaves the agent conditions (P283): a never-do rule is behaviour, judged by Audit against the charter, and the builder may enforce it in code, which a text search cannot see. The notes form keeps its fact check.
+  - A contains-none check reads "must contain none of X" and, failing, "found, but must be absent: X".
+  - An extended template's chat line names the template it was made from and what that covered (P283); the new version holds the need's own facts, so "covers N of N" said nothing. The router itself is unchanged.
+  - The stop question leaves out of a ruling's left-out items what the latest audit passed (P283). Items 16 and 17, passed in three audits, were listed "not built".
+  - A charter fact whose text is a fact code wrote before (`CODE_FACT_KINDS`: this computer, the deliverable), copied back by Identity as plain text, is not refused (P283).
+- Open: a secret found inside the owner's data (a password in a Slack post) is not known to code, so nothing masks it in the chat, the review files or a builder's input. Recognising it needs the model; how is the owner's decision.
+- Prompt change (D249): Identity's limit-answer prompt only, and only in a run that counts dollars ("the dollars they asked to add"); no golden scenario counts dollars.
+- Tests: tests/engine/test_harness_d800.py; tests/connectors/test_router_run_tools.py (the fence's network key); tests/engine/test_engine_vendor.py (P283 in the table).
+- Diagram: band DEPARTMENT RUNTIME; label "Ten harness faults from pulse-slack-30 (D800)".
+## D801 — A send the team held while it fixed the program is offered on the final build (P284, R-137)
+- Date: 2026-12-22
+- Sources: beta run j2-20261221-154414-f991 (pulse-slack-30). W-21's real run sent the digest (21 Dec, after the owner's yes). To fix the owner's two points without sending again, the team gave W-23, W-24 and W-25 real runs of `python3 pulse.py --dry-run`. Audit passed the fixes on the real data, and the run ended with nothing offered: the owner had to ask why no digest came.
+- Problem: a send is asked only for a real run whose command can send (`_send_held`, P69); a later real run with the dry-run flag never asks, and nothing offered the earlier send again on the fixed build.
+- Decided (P284): `_held_send_next`, in `_goal_done` after the planned real runs: when a real run that sends ran and passed, and a later workflow's real run with the command's own dry-run flag (`dry_flag`) ran, that real run is offered again once on the build the run ends with: its dry run on the real data (`_real_data_held`), then the send question with its preview (`_send_held`); a yes runs it (`_real_run_once`), a no writes the usual not-run row. Once per build: a yes on this build followed by its row, or a try in this process, ends it. Code reads only receipts.jsonl and the dry-run flag; no word of the command is matched.
+- Tests: tests/engine/test_held_send_d801.py; tests/engine/test_engine_vendor.py (P284 in the table).
+- Diagram: band DEPARTMENT RUNTIME; label "A held send is offered on the final build (D801)".
+## D802 — A disputed done is re-checked, one dispute may name several findings, a same-version pass ends "not built" (P285, R-138)
+- Date: 2026-12-22
+- Sources: beta run j2-20261221-154414-f991 (pulse-slack-30), its last ten turns.
+- Problem: (1) Identity declared done on the W-25 receipt while code's latest audit still marked items blocked on that receipt; code sent the work back to a fix round (J2.b) with nothing to build. (2) Adaptation disputed "F-4, F-18, F-19, F-20" in one message; `_can_dispute` matched the whole text against one id and refused it. (3) W-25's builder marked items 18-20 not built; Audit then passed them on the same version 28, and the run still ended "not built", because P268 (D779) ends the mark only on a later version.
+- Decided (P285): (1) when Identity declares done, the latest audit fails and something was built, Audit re-checks once (`done_recheck`) before a fix round; a second done on that re-check goes on as before, and Identity's message to the Requester waits for it. (2) `_can_dispute` reads each id or number in the text (`[\w-]+`, no words); the first open failing finding is the dispute's subject and the rest go in the conflict's `also`; `_apply` withdraws or keeps all of them, and a finding in `also` counts as disputed. (3) P268's version test is `<=`: Audit's pass on the version the builder left also ends its "not built" (that pass holds only when code's own check passed, D433). Amends D779.
+- Tests: tests/engine/test_harness_d802.py; tests/engine/test_engine_patches.py (test_p268 cases); tests/engine/test_engine_vendor.py (P285).
+- Diagram: band DEPARTMENT RUNTIME; label "Disputed done re-checked; multi-id disputes (D802)".
+## D803 — Audit reads a real run's result as its reader, and what it left out (P286, R-139)
+- Date: 2026-12-22
+- Sources: beta run j2-20261221-154414-f991 (pulse-slack-30). The final dry run's digest listed one of 65 threads. Its review.md named a customer locked out of their account (UVA) as left out, "addressed to others". Audit passed every item and the program's own record said "Missed: none"; the owner found the gap.
+- Problem: Audit judged a real run's output item by item against the checklist. Nothing asked whether the person the result is for would miss something it left out, so a result could meet every item and still drop what matters most.
+- Decided (P286): `_judge_real_run` (real and dry runs) adds `READER_LINE` to Audit's task and a `reader_misses` field (item, what, why) to its reply. When the result is a choice from more input, Audit reads what the output and files show was left out or ranked low, as the reader the brief names. Code fails the item for each miss whose `what` (8 characters or more) is found, whitespace and case aside, in the text Audit was shown (the created files, the output, the result line), on an item that run decides; the reason is "the reader would miss: ...". Code checks the quote, never its meaning; no word list. A miss goes back to the build like any failed item.
+- Not done: a program that records nothing about what it left out gives Audit nothing to read; asking programs to keep that record is left until a run shows the need.
+- Tests: tests/engine/test_reader_miss_d803.py; tests/engine/test_engine_vendor.py (P286).
+- Diagram: band DEPARTMENT RUNTIME; label "Audit reads the result as its reader (D803)".
+## D804 — A program's plan and builder keep meaning for the model and mechanics for code (P287, R-140)
+- Date: 2026-12-22
+- Sources: beta run j2-20261221-154414-f991 (pulse-slack-30). The plan judged each thread with a model call, then let code rules decide what reached the CEO: "addressed to others" meant left out, a money matter meant Act now. A customer locked out of their account was dropped by such a rule.
+- Problem: nothing told the planner or the builder which part of a choice made for a person needs reading for meaning, so fixed rules in code decided meanings.
+- Decided (P287): on a form with a test runner (a program), `JUDGMENT_PLAN_RULE` joins Adaptation's rules: when the program picks, drops, groups or orders things for a person, the workflow's goal names the part that needs reading for meaning and gives it to a model call in the program; code keeps the mechanics (fetching, dates, counts, limits, duplicates, shape); a fixed rule decides a meaning only when no model can be reached, and the goal says so. `SCRIPT_JUDGMENT_RULE` tells the builder the same, with code checking only the answer's shape and falling back, saying so. Guidance only: no code reads a word of a plan for it. Pairs with D803, which catches what such a rule still drops.
+- Tests: tests/engine/test_judgment_rules_d804.py; tests/engine/test_real_data_not_build.py (the builder's rule); tests/engine/test_engine_patches.py (P35, P41, P46 rule order); tests/engine/test_engine_vendor.py (P287).
+- Diagram: band DEPARTMENT RUNTIME; label "Meaning to the model, mechanics to code (D804)".
+## D808 — Code's own check decides an item Audit could not check; the real-run message says whether any ran (P290, R-141)
+- Date: 2026-12-22
+- Sources: beta run j2-20261222-063254-30f1 (pulse-slack-31). Item 38, "the test suite passes", had its own check (test-passed on tests/test_end_to_end.py). Audit's shell had Python 3.9.6 with no pytest and could not open the build's 3.11 environment, so it marked the item BLOCKED_BY_EVIDENCE and asked code to rerun the tests (A-10, A-11); nothing did. After the owner declined the real-data run, the run posted "The real runs have run".
+- Problem: code's item-check gate (D433) ran an item's check only when Audit passed it, so an item Audit could not check stayed blocked though code could check it where the build runs. And `_real_data_recheck` said the real runs had run whatever their rows said.
+- Decided (P290): in `_item_check_gate`, a row Audit marked BLOCKED_BY_EVIDENCE whose item has its own check (not real-run or render-check) and is not decided by a real run, and that Audit did not say needs real data (`real_data_said`, kept by `_real_data_gate`), gets that check run by code (`_run_item_check`, in the build's own environment); a pass makes the row PASS with code's evidence and Audit's note kept. Code reads the verdict field only. A failing check, NEEDS_REVISION, and real-run items stay as Audit said. `_real_data_recheck` says "No real run ran (<why>)" and "audited again, without it" when no real-run row ran.
+- Tests: tests/engine/test_audit_blocked_d808.py; tests/engine/test_batch_7.py (D560: a blocked item code's check passes); tests/engine/test_engine_vendor.py (P290).
+- Diagram: band DEPARTMENT RUNTIME; label "Code checks what Audit could not (D808)".
+## D806 — Audit's shell reads the build's own Python environment (P289, R-142)
+- Date: 2026-12-22
+- Sources: beta run j2-20261222-063254-30f1 (pulse-slack-31). Audit's shell (D746) ran the system Python 3.9.6 with no pytest, so it could not run the build's tests or start its program; item 38 stayed BLOCKED_BY_EVIDENCE. The build's own environment (P42, D447) is installed under the app's data folder, which the sandbox denies to every tools call (D587).
+- Decided (P289): `_audit_shell` adds `reads`, the ready environment's paths from `runenv.plan` (the same list a real run reads, D636), and `python`, its interpreter; Audit's prompt names that Python. `ToolGrant.reads` carries the paths; `run_tools_settings` puts them in the sandbox's allowRead only, never allowWrite and never in the file tools' folders. No ready environment: nothing changes.
+- Tests: tests/engine/test_audit_env_d806.py; tests/engine/test_engine_vendor.py (P289).
+- Diagram: band DEPARTMENT RUNTIME; label "Audit's shell reads the build's environment (D806)".
 
 ## D794 — Settings gets "System overview · Agent diagnostics": a read-only dashboard of the recorded runs
 - Date: 2026-12-22

@@ -118,6 +118,8 @@ def test_with_the_sandbox_the_cli_fences_reads_and_writes_to_the_folder(tmp_path
     assert settings["sandbox"]["enabled"] and settings["sandbox"]["allowUnsandboxedCommands"] is False
     assert fs["allowRead"] == fs["allowWrite"] == [real(folders[0])]
     assert fs["denyRead"][0] == "~/", "the home folder first, as before"
+    # D800: a local server may start (Audit's rerun of a test that opens a port); no host is allowed, so the internet stays closed
+    assert settings["sandbox"]["network"] == {"allowLocalBinding": True}
     assert run_tools_settings(grant(*folders, sandbox=True), fs["denyRead"][1:-2]) == settings      # the last two: the runtime's temp folder (SUT-73), added by the function
 
 

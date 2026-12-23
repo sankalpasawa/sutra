@@ -1005,7 +1005,9 @@ def ask(system, user, mock, max_tokens=1500, effort="high", on_progress=None, js
                           root=os.path.realpath(tools["root"]), usd=float(tools["usd"]), log_chars=int(tools["log_chars"]),
                           own_sandbox=winsandbox.is_windows() and state.state == "ready",      # D768
                           extra=tuple(tools.get("extra") or ()), sandbox=sandbox, sandbox_ready=ready,
-                          resume=tools.get("resume") or None)      # D753
+                          reads=tuple(tools.get("reads") or ()),      # D806
+                          resume=tools.get("resume") or None,      # D753
+                          trial_hosts=tuple(tools["trial_hosts"]) if tools.get("trial_hosts") is not None else None)      # D797
     images = [p for p in images or [] if p and os.path.exists(p)]
     LAST_META.clear()
     port = _active_port()

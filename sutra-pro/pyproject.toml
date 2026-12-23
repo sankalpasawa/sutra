@@ -63,6 +63,7 @@ sutra_app = [
     "engine/wf_templates.json",      # D819 (P298): the template choice's limits (cards per workflow, reason length, tokens)
     "engine/retired_settings.json",      # D591: the settings that went away, as data (spec.retired_settings)
     "engine/dry_run_guard/*",
+    "engine/egress/*",
     "orchestrator/agent/templates/*.md",
     "nodes/templates/*.md",
     "library/specs/*.json",
