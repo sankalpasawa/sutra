@@ -18875,6 +18875,46 @@ def builder_timeout():
 )
 # END P297_EDITS
 
+# BEGIN P298_EDITS
+P298_EDITS = (      # D819: installed packages count toward no builder limit; a builder's download caches live in its folder and go after each call
+    Over('P298', 'j2.py', r'''def product_files(folder, limit=PRODUCT_FILES_MAX):
+''',
+         r'''def installed_path(root, rel):
+    """P298 (D819): whether a file (rel, from root) lies in a folder a tool installed (installed_folder): packages a builder installed are not its
+    work, so they count toward no folder limit and are no file it wrote."""
+    parts = rel.split(os.sep)
+    return any(installed_folder(os.path.join(root, *parts[:i]), c) for i, c in enumerate(parts[:-1]))
+
+
+def product_files(folder, limit=PRODUCT_FILES_MAX):
+'''),
+    Over('P298', 'j2.py', r'''        shutil.rmtree(os.path.join(tools["cwd"], ".claude"), ignore_errors=True)      # P34 (D437): the Claude CLI's own folder (its cwd is the output folder), whatever it holds
+''',
+         r'''        shutil.rmtree(os.path.join(tools["cwd"], ".claude"), ignore_errors=True)      # P34 (D437): the Claude CLI's own folder (its cwd is the output folder), whatever it holds
+        shutil.rmtree(os.path.join(tools["cwd"], WORK_CACHE), ignore_errors=True)      # P298 (D819): the download caches of its commands (env.work_caches)
+''', supersedes=('P150',)),
+    Over('P298', 'j2.py', r'''            if mine(k) and ours(k) and before.get(k) != after[k]:
+''',
+         r'''            if mine(k) and ours(k) and before.get(k) != after[k] and not installed_path(self.dir, k):      # P298 (D819)
+'''),
+    Over('P298', 'j2.py', r'''        held = [k for k in after if mine(k)]
+''',
+         r'''        held = [k for k in after if mine(k) and not installed_path(self.dir, k)]      # P298 (D819): installed packages count toward no limit
+'''),
+    Over('P298', 'j2.py', r'''PRODUCT_FILES_SKIP = ("node_modules", "__pycache__")''',
+         r'''WORK_CACHE = ".sutra-cache"      # P298 (D819): where a builder's commands keep downloads (sutra_app.connectors.env.work_caches); removed after each call
+PRODUCT_FILES_SKIP = ("node_modules", "__pycache__")'''),
+    Edit('P298', 'templates/builder.md', r'''  script for it in the folder, test it, and use it.
+''',
+         r'''  script for it in the folder, test it, and use it.
+- Install what the work needs with its usual package manager, into your folder (a node_modules folder, a virtual
+  environment), and pin exact versions in its manifest (package.json, requirements.txt) so it installs the same again.
+  Installed packages count toward no limit of your folder; the files you write do. A tool that cannot write its cache or
+  home folder: point it into the .sutra-cache folder in your folder, which code clears after you finish.
+'''),
+)
+# END P298_EDITS
+
 TEMPLATE_EDITS = (      # D628: Adaptation writes a template for every workflow; code lints it and the judge asks TP1 and TP2 (P152)
     Over("P152", "j2_realization.py", r'''from . import j2_types
 from . import llm
@@ -19600,7 +19640,7 @@ P196_EDITS = (      # D683: "opened this run" cannot run when the builders were 
 # END P196_EDITS
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS + P238_EDITS + P239_EDITS + P240_EDITS + P241_EDITS + P242_EDITS + P243_EDITS + P244_EDITS + P245_EDITS + P246_EDITS + P247_EDITS + P248_EDITS + P249_EDITS + P250_EDITS + P251_EDITS + P252_EDITS + P253_EDITS + P254_EDITS + P255_EDITS + P256_EDITS + P257_EDITS + P258_EDITS + P259_EDITS + P260_EDITS + P261_EDITS + P262_EDITS + P263_EDITS + P264_EDITS + P265_EDITS + P266_EDITS + P267_EDITS + P268_EDITS + P269_EDITS + P270_EDITS + P271_EDITS + P272_EDITS + P273_EDITS + P274_EDITS + P275_EDITS + P276_EDITS + P277_EDITS + P278_EDITS + P279_EDITS + P280_EDITS + P281_EDITS + P282_EDITS + P283_EDITS + P284_EDITS + P285_EDITS + P286_EDITS + P287_EDITS + P290_EDITS + P289_EDITS + P288_EDITS + P291_EDITS + P292_EDITS + P293_EDITS + P294_EDITS + P295_EDITS + P296_EDITS + P297_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS + P238_EDITS + P239_EDITS + P240_EDITS + P241_EDITS + P242_EDITS + P243_EDITS + P244_EDITS + P245_EDITS + P246_EDITS + P247_EDITS + P248_EDITS + P249_EDITS + P250_EDITS + P251_EDITS + P252_EDITS + P253_EDITS + P254_EDITS + P255_EDITS + P256_EDITS + P257_EDITS + P258_EDITS + P259_EDITS + P260_EDITS + P261_EDITS + P262_EDITS + P263_EDITS + P264_EDITS + P265_EDITS + P266_EDITS + P267_EDITS + P268_EDITS + P269_EDITS + P270_EDITS + P271_EDITS + P272_EDITS + P273_EDITS + P274_EDITS + P275_EDITS + P276_EDITS + P277_EDITS + P278_EDITS + P279_EDITS + P280_EDITS + P281_EDITS + P282_EDITS + P283_EDITS + P284_EDITS + P285_EDITS + P286_EDITS + P287_EDITS + P290_EDITS + P289_EDITS + P288_EDITS + P291_EDITS + P292_EDITS + P293_EDITS + P294_EDITS + P295_EDITS + P296_EDITS + P297_EDITS + P298_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
     "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",
@@ -19653,6 +19693,7 @@ PATCH_NOTES = {
     "P295": "(D816, R-150) Identity answers at most 2 of Adaptation's questions in one proposal round; the next reply is a proposal",
     "P296": "(D817) Planner and builders are told to optimize for human understanding: the person has limited time, energy and attention",
     "P297": "(D818) A builder call has no time limit by default (a day); 0 means no limit, not the router's 15 minutes",
+    "P298": "(D819) Installed packages count toward no builder limit; download caches live in the folder (.sutra-cache) and go after each call; builders are told to install and pin",
     "P293": "(D812, R-146; the owner chose this, 22 Dec: Identity is the one who reads the Requester and tells the team) pulse-slack-32: the owner's dashboard follow-up went straight to Adaptation (only J2_FIXES=1, J2_CHANGE or a fact to confirm sent a change after the goal to Identity), the charter never named the dashboard, and the plan judge refused its workflow twice as unasked. Every change after the goal now goes to Identity's J2.a first (intake with change). Supersedes P30's skip of intake for a follow-up without a fact to confirm (D433).",
     "P292": "(D811, R-145) pulse-slack-32: the real run sent all three DMs and also created state/pending.json, its own send guard, and P35 failed every item without Audit. `expect_undeclared` takes the created files no glob of expect.created names out of the mismatch and gives them to Audit's real-run judgment (NOT IN ITS PLAN line); a changed or deleted file the plan did not name is still a mismatch.",
     "P291": "(D810, R-144) the owner, 22 Dec: a real run and its dry run have no time limit by default; the plan's real_run.timeout or J2_REAL_RUN_TIMEOUT still sets one. `real_run_timeout` returns None, never 0 (subprocess reads 0 as stop at once), and the planner's TIME rule says so.",

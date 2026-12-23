@@ -31,7 +31,7 @@ from sutra_app.config import DB_FILENAME, default_env_file
 
 from . import model_catalog
 from .base import LineParser, ModelConnector, TurnPlan, write_private_file
-from .env import child_env
+from .env import child_env, work_caches
 from .errors import (
     AccountBlockedError, CallCancelledError, CallTimeoutError, CommandTooLongError, ConnectorError, CliMissingError, CrashedError,
     EmptyReplyError, EnvelopeExceededError, FlagUnsupportedError, InvalidRequestError, ModelNotFoundError, NotSignedInError,
@@ -760,8 +760,9 @@ class ClaudeConnector(ModelConnector):
                     argv += ["--settings", str(settings_file)]
             if plan.max_budget_usd is not None and grant is None:
                 argv += ["--max-budget-usd", format(plan.max_budget_usd, ".6f").rstrip("0").rstrip(".") or "0"]
-            return Command(argv=tuple(argv), cwd=(grant.cwd if grant is not None else "") or plan.folder or plan.workdir, env=self._env(), stdin_text=stdin, cleanup=tuple(cleanup),
-                           provider="claude")
+            return Command(argv=tuple(argv), cwd=(grant.cwd if grant is not None else "") or plan.folder or plan.workdir,
+                           env={**self._env(), **(work_caches(grant.cwd) if grant is not None and grant.sandbox else {})}, stdin_text=stdin, cleanup=tuple(cleanup),
+                           provider="claude")      # D819: a sandboxed builder's package caches in its folder (env.work_caches)
         except BaseException:
             for path in cleanup:
                 shutil.rmtree(path, ignore_errors=True)

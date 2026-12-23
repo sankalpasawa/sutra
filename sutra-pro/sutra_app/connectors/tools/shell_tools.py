@@ -22,6 +22,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from ..env import work_caches
 from .profiles import ToolError, ToolSpec
 
 NAME = "run_command"
@@ -130,7 +131,7 @@ class Commands:
         return {"PATH": path, "TEMP": self.temp, "TMP": self.temp, "TMPDIR": self.temp, "HOME": self.home, "PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1",
                 "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never",      # nobody is there to answer
                 "NODE_USE_ENV_PROXY": "1",      # node's own fetch reads the proxy of the sandbox only when told to
-                **({"VIRTUAL_ENV": python} if python else {})}
+                **({"VIRTUAL_ENV": python} if python else {}), **work_caches(self.root)}      # D819: downloads kept in the folder, never the home folder
 
     def settings(self, folders: list[str], reads: list[str]) -> dict:
         from sutra_app.engine.j2 import SANDBOX_DENY_WRITE      # lazily: j2 is the engine

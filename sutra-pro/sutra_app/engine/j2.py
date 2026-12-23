@@ -3427,6 +3427,7 @@ def shorts(texts, n=12):
 
 
 PRODUCT_FILES_MAX = 300      # P93 (D562): a folder with a browser download in it lists this many, then says how many more
+WORK_CACHE = ".sutra-cache"      # P298 (D819): where a builder's commands keep downloads (sutra_app.connectors.env.work_caches); removed after each call
 PRODUCT_FILES_SKIP = ("node_modules", "__pycache__")      # and every hidden folder (.venv, .cache), and a virtual environment (installed_folder)
 
 
@@ -3434,6 +3435,13 @@ def installed_folder(parent, name):
     """P263 (D772): whether this folder of the product holds what a tool put there (a package manager, Python), not the team's own work. A virtual environment is
     known by the file Python writes into each, not by its name: a product may have a folder of its own called env."""
     return name in PRODUCT_FILES_SKIP or os.path.isfile(os.path.join(parent, name, "pyvenv.cfg"))
+
+
+def installed_path(root, rel):
+    """P298 (D819): whether a file (rel, from root) lies in a folder a tool installed (installed_folder): packages a builder installed are not its
+    work, so they count toward no folder limit and are no file it wrote."""
+    parts = rel.split(os.sep)
+    return any(installed_folder(os.path.join(root, *parts[:i]), c) for i, c in enumerate(parts[:-1]))
 
 
 def product_files(folder, limit=PRODUCT_FILES_MAX):
@@ -6271,6 +6279,7 @@ class J2Run:
         the files written or removed in the builder's folder (sha256 of each written), every changed file outside it
         that J2 did not write, the folder's size against the limits, the tool calls, cost and stop reason."""
         shutil.rmtree(os.path.join(tools["cwd"], ".claude"), ignore_errors=True)      # P34 (D437): the Claude CLI's own folder (its cwd is the output folder), whatever it holds
+        shutil.rmtree(os.path.join(tools["cwd"], WORK_CACHE), ignore_errors=True)      # P298 (D819): the download caches of its commands (env.work_caches)
         view = getattr(self, "wave_view", None)      # P150 (D626): a call of a wave: the round's before and after, and this builder's share of it
         after = view["after"] if view else file_states(self.dir)
         pre = os.path.relpath(tools["cwd"], self.dir) + os.sep
@@ -6280,7 +6289,7 @@ class J2Run:
             before = {k: v for k, v in view["before"].items() if not mine(k) or ours(k)}
         written = []
         for k in sorted(after):
-            if mine(k) and ours(k) and before.get(k) != after[k]:
+            if mine(k) and ours(k) and before.get(k) != after[k] and not installed_path(self.dir, k):      # P298 (D819)
                 with open(os.path.join(self.dir, k), "rb") as f:
                     written.append({"path": k[len(pre):], "bytes": after[k][0], "sha256": hashlib.sha256(f.read()).hexdigest()})
         # P21 (D245): the host writes its own run files during the call (rehydrate.HOST_FILES: the live view, the snapshot, the
@@ -6292,7 +6301,7 @@ class J2Run:
         host = lambda k: (lambda t: t in HOST_FILES and (host_wrote(self, t) or not names_file(m.get("tool_calls"), tools["cwd"], t)))(temp_target(k) or k)      # P264 (D773)
         outside = list(view["outside"]) if view else sorted(k for k in set(before) | set(after)
                          if not mine(k) and before.get(k) != after.get(k) and os.path.normpath(k) not in self.wrote and not host(k))
-        held = [k for k in after if mine(k)]
+        held = [k for k in after if mine(k) and not installed_path(self.dir, k)]      # P298 (D819): installed packages count toward no limit
         size = sum(after[k][0] for k in held)
         over = [] if view and not written else ([f"{len(held)} files, over J2_AGENT_MAX_FILES ({tools['max_files']})"] if len(held) > tools["max_files"]
                 else []) + ([f"{size} bytes, over J2_AGENT_MAX_BYTES ({tools['max_bytes']})"]
