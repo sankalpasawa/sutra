@@ -92,7 +92,7 @@ describe('a Claude session', () => {
   it('an engine session with no call yet says nothing (there is nothing to be missing)', async () => {
     serve([])
     const { container } = render(<AgentSession sessionId={SID} />)
-    await screen.findByText(/has not started|no turn|There is nothing|not started/i)
+    await screen.findByText(/has not started|has not run|no turn|There is nothing|not started/i)
     expect(notes(container)).toEqual([])
   })
 })
