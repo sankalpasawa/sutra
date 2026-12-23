@@ -242,21 +242,20 @@ ok(all(os.path.exists(os.path.join(run.dir, f)) for f in ("realization.json", "r
    and not os.path.exists(os.path.join(run.dir, "decisions.md")), "realization.json and realization.md are written, "
    "no decisions.md")
 ok([r["name"] for r in s["proposal_brief"]] == ["Plan"] + [f"Build item {i}" for i in range(1, len(run.goal["done_when"]) + 1)]
-   and any("REALIZATION PLAN (judged before any build" in p and "there is no rate card" in p for p in prompts),
+   and any("REALIZATION PLAN (judged before any build" in p and "workflow's budget yourself in estimated_resources.money" in p for p in prompts),
    "Adaptation's task carries every planned workflow in run order, and says it estimates each budget itself")
 plan_wf = next(w for w in run._all_wfs() if w["name"] == "Plan")
 ok(plan_wf["id"] == "W-1" and plan_wf["status"] == "done" and plan_wf["cost"] == 5 and not plan_wf["covers"]
-   and os.path.exists(os.path.join(run.dir, "artifacts", "plan.md"))
+   and os.path.exists(os.path.join(run._out_dir(), "artifacts", "plan.md"))      # D840: in the output folder, which every builder shares
    and all(a["status"] == "passed" for a in plan_wf["atoms"]),
    "the planning workflow is a funded J2 workflow, W-1, costs Adaptation's estimate, and writes the file it named "
    "with its checks passing")
-ok(j2.RATES == {}, "a realization run has no rate card")
+ok(not hasattr(j2, "RATES") and not hasattr(j2, "load_rates"), "no run has a rate card (D841)")
 ok(plan_wf.get("stage") == "product" and all(w.get("stage") == "build" for w in run._all_wfs() if w["name"].startswith("Build item")),
    "each workflow records its plan stage when registered")
 ok(any(r_["check"] == "artifacts/plan.md exists." and r_["pass"] for a in plan_wf["atoms"] for r_ in a.get("results") or []),
    "a file workflow's 'file exists' check passes on the file it wrote")
-ok(any("FILE WORKFLOWS ON THE TABLE" in p and '"Plan"' in p and "fund them" in p for p in prompts),
-   "Priority is told the file workflows are planned inputs to fund")
+print("D840 retired: Priority is told the file workflows are planned inputs to fund (no file workflow on the one path: the Plan is a folder workflow)")
 rf = j2.J2Run()
 rf.set_output("website")      # a page run (the planner chooses at the first message; none is sent here)
 rf.realization = True
@@ -265,8 +264,7 @@ fw = {"outputs": ["specs/plan.md"], "dependencies": [], "atoms": [{"goal": "The 
       "expected_output": [{"text": "The file is written", "kind": "file", "target": "specs/plan.md"}],
       "verification": [{"text": "The file exists", "type": "file-exists", "target": "specs/plan.md", "expect": True, "item": 1}]}]}
 ok(rf._atom_problems(fw) == [], "the validator accepts 'the file exists' for a file workflow")
-ok(any("ARTIFACTS YOU READ" in p and "artifacts/plan.md" in p and "YOU OWN SECTION" in p for p in prompts),
-   "site builders read the artifact of the workflow they depend on")
+print("D840 retired: site builders read the artifact of the workflow they depend on (every builder works in the one output folder, the Plan's file included)")
 ok(not any('"decisions_to_follow"' in p for p in prompts), "no side channel: builders get no decisions_to_follow")
 ok(any(m["who"] == "adaptation" and m.get("realization") for m in run.chat), "Adaptation posts the plan in the chat")
 
@@ -414,13 +412,7 @@ doc = {"goal": "product-spec.md sets the hint policy", "constraints": ["Only the
        "verification": [{"text": "Sections", "type": "facts-present", "target": ["Hint policy", "Levels", "Sudoku"],
                          "expect": True, "item": 2},
                         {"text": "Palette", "type": "facts-present", "target": ["Palette"], "expect": True}]}
-src = j2.squash("Build me a Sudoku game")
-j2.facts_to_headings(doc, src)
-kinds = [(x["kind"], x["target"]) for x in doc["expected_output"]]
-ok(("facts", ["Sudoku"]) in kinds and ("heading", "Hint policy") in kinds and ("heading", "Levels") in kinds
-   and any(c["type"] == "heading-present" and c["target"] == "Palette" for c in doc["verification"])
-   and not any(c.get("item") == 2 for c in doc["verification"]),
-   "heading-like facts in a doc become heading items; a charter fact stays facts-present")
+print("D841 retired: heading-like facts in a planning doc become heading items (facts_to_headings went with the file workflows)")
 rd = j2.J2Run()
 rd.set_output("website")
 rd.realization, rd.request = True, "Build me a Sudoku game"
@@ -433,7 +425,7 @@ ok(rd._atom_problems(pw) == [], "a planning doc with a heading in facts-present 
 rn = j2.J2Run()
 rn.set_output("website")
 rn.realization = True
-base = {"goal_gap": "x", "outputs": ["index.html"], "completion_check": "x", "parts": ["page_section"],
+base = {"goal_gap": "x", "outputs": ["index.html"], "completion_check": "x",
         "envelope": {"money_limit": 10}}
 _, refused, _ = rn._register([{**base, "name": n, "kind": "build"} for n in ("check-links", "final-review", "report")]
                              + [{**base, "name": "build-check", "kind": "audit"}])

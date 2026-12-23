@@ -148,6 +148,8 @@ class Use(Value):
     workflow: Optional[Line200] = None
     atom: Optional[Line200] = None
     action: Optional[Line80] = None
+    reason: Optional[Text1000] = None      # D819 (P298): why Adaptation (or code) chose this template for the workflow
+    passed: Optional[bool] = None          # D819 (P298): whether that workflow passed its checks (set when the run ends)
 
 
 # ---------------------------------------------------------------- the Template classes
@@ -628,7 +630,7 @@ class TemplateMeta(_TemplateDoc):
     fingerprints of the needs it answered. The keys after `used_by` are provenance: `made_by`, `business`, `mock` and
     `collected_from` (a library version, J2 sync 4; a run's copy of one carries them too) and, from J2 1adb8ecd,
     `renamed_from` ("name@N", the family and number a moved version had) and `adapted_from` ("name@N", the template an
-    auto-reuse adaptation started from)."""
+    auto-reuse adaptation started from). D805: `updated` lists in-place updates of a version its own run made."""
 
     name: Name200
     version: Annotated[int, Field(ge=1, le=999_999)]
@@ -646,6 +648,11 @@ class TemplateMeta(_TemplateDoc):
     collected_from: Optional[CollectedFrom] = None
     renamed_from: Optional[Line200] = None
     adapted_from: Optional[Line200] = None
+    # D805 (P288): each in-place update of a version this run made and no other run used ({run, at, added})
+    updated: Optional[Annotated[list[JsonObject], Field(max_length=500)]] = None
+    # D819 (P298): the card Adaptation reads: when to use this template (the generator's line) and the part of the goal it builds
+    use_when: Optional[Text1000] = None
+    role: Optional[Text1000] = None
 
 
 class TemplateCandidate(Value):
@@ -700,6 +707,21 @@ class TemplateDecision(Value):
     same_job: Optional[JsonObject] = None                                                 # {template, match}: the same job worded anew, reused as it is (rule "j")
     not_similar: Optional[JsonObject] = None                                              # {least, templates}: other businesses' templates turned down as not similar enough
     fresh_start: Optional[bool] = None                                                    # this business got its own template family (none similar enough)
+    # D784 (P272): the need had fewer facts than coverage_min_facts, so no coverage counted as a match
+    too_few_facts: Optional[JsonObject] = None                                            # {facts, least}
+    # D805 (P288): a version only when it adds something, at most new_versions_per_run a run
+    unchanged_extend: Optional[Line200] = None                                            # "name@N" an extend named that added nothing (rule "f")
+    run_versions: Optional[JsonObject] = None                                             # {made, most}: this run's versions of the template (rule "g")
+    added: Optional[JsonObject] = None                                                    # {fields, rules}: what a new version adds to the latest
+    updated_version: Optional[JsonObject] = None                                          # {fields, rules}: added in place to this run's own version (rule "g")
+    not_updated: Optional[JsonObject] = None                                              # {why, runs}: why this run's version kept what it lacks (rule "g")
+    # D819 (P298): Adaptation chooses the template (rule "p"), code guards; one template, not two (rule "o")
+    chosen_by: Optional[Literal["adaptation", "code"]] = None                             # who chose: code only when the library had no card
+    pick: Optional[JsonObject] = None                                                     # {action, template, reason, add}: the pick as given
+    pick_rejected: Optional[Annotated[list[JsonObject], Field(max_length=10)]] = None     # [{action, template, why}]: refused picks
+    shape_fit: Optional[Annotated[list[JsonObject], Field(max_length=25)]] = None         # [{field, by, words, fact}]: how each required field fit
+    same_template: Optional[JsonObject] = None                                            # {template, match}: a created spec that was that template
+    use_when: Optional[Text1000] = None                                                    # the generator's line: when to use the template
 
 
 class RunTemplate(TemplateDecision):

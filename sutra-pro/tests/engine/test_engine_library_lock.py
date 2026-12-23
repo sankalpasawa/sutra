@@ -2,7 +2,9 @@
 and written back, so two runs storing different templates could lose one entry. `store`, `mark_used`, `note_version` and
 `mark_run_template_used` now run inside an `fcntl.flock` on
 `<library>/.lock`; a run that waits longer than `LOCK_WAIT_S` gets `LibraryBusy`, which the router turns into the generic
-template. The race is reproduced with real processes; the 30 s wait is cut down to a fraction of a second here."""
+template. The race is reproduced with real processes; the 30 s wait is cut down to a fraction of a second here. D841: the seed template
+library went, so the two seeded tests copy the cut of it the tests keep (fixtures/library_d841: one run template, thirteen section
+versions), and the runs are the one path's offline runs with builder tools, whose builders follow goal templates."""
 import ast
 import contextlib
 import importlib
@@ -171,8 +173,9 @@ def test_library_busy_is_a_runtime_error_and_lock_wait_is_30_seconds():
 
 
 # ---- sync 6 (D181): the two more writers, and no wrapper calls another wrapper ----------------------------------------------------
-SEED = REPO / "sutra_app" / "engine" / "seed" / "library"
-RUN_TEMPLATE = "iron-grove-fitness-prd-hld-lld-and-website"       # a row of the seed's `run_templates`
+SEED = REPO / "tests" / "engine" / "fixtures" / "library_d841"      # D841: a cut of the seed library the app shipped (it went)
+RUN_TEMPLATE = "thread-boutique-website"       # the cut's one row of `run_templates`
+NOTES = 13      # the cut's section versions
 
 # Two writer processes of the sync 6 kind: one marks the run template used by many runs, the other adds provenance notes to the
 # versions of one section (what `route`'s adapt path does), both on the same index at the same time.
@@ -214,7 +217,7 @@ def test_two_processes_use_one_run_template_and_adapt_a_section_at_once_without_
     used_before = next(r["used_by"] for r in before["run_templates"] if r["id"] == RUN_TEMPLATE)
     procs = [subprocess.Popen([sys.executable, "-c", code, *args, str(start)], env=child_env(library),
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-             for code, args in ((USER, (RUN_TEMPLATE, "25")), (NOTER, ("25",)))]
+             for code, args in ((USER, (RUN_TEMPLATE, "25")), (NOTER, (str(NOTES),)))]
     time.sleep(0.5)
     start.write_text("go")
     outs = [p.communicate(timeout=180) for p in procs]
@@ -224,7 +227,7 @@ def test_two_processes_use_one_run_template_and_adapt_a_section_at_once_without_
     template = json.loads((library / "run-templates" / RUN_TEMPLATE / "template.json").read_text())
     assert len(template["used_by"]) == used_before + 25
     noted = sorted(v["noted_by"] for e in after["templates"] for v in e["versions"] if "noted_by" in v)
-    assert noted == sorted(f"noter-{i}" for i in range(25)), "every note reached its index row"
+    assert noted == sorted(f"noter-{i}" for i in range(NOTES)), "every note reached its index row"
     assert len(after["templates"]) == len(before["templates"]) and len(after["run_templates"]) == len(before["run_templates"])
 
 
@@ -247,7 +250,8 @@ def test_note_version_and_mark_run_template_used_give_up_with_library_busy(tpl, 
 
 def test_the_originals_are_kept_under_their_underscore_names_and_the_wrappers_take_the_lock():
     from sutra_app.engine import j2_template_lib as L
-    for name in ("store", "mark_used", "note_version", "mark_run_template_used"):
+    for name in ("store", "mark_used", "note_version", "mark_run_template_used", "update_own_version",      # D805 (P288): the fifth
+                 "settle_use"):      # D819 (P298): the sixth
         assert callable(getattr(L, name)) and callable(getattr(L, "_" + name)), name
 
 
@@ -279,13 +283,15 @@ def reachable(funcs, start):
     return seen
 
 
-def test_the_library_lock_is_taken_by_exactly_the_four_wrappers_and_never_nested():
+def test_the_library_lock_is_taken_by_exactly_the_six_wrappers_and_never_nested():
     """The lock is a non-reentrant flock: a second acquire on a new descriptor of the same process waits LOCK_WAIT_S and then fails
     (D181). No function that takes it may reach one that takes it, and `collect`, which the host runs under the lock in its finish
     step, must reach none."""
     funcs = module_functions(REPO / "sutra_app" / "engine" / "j2_template_lib.py")
     takers = lock_takers(funcs)
-    assert takers == {"store", "mark_used", "note_version", "mark_run_template_used"}
+    # D805 (P288): update_own_version, the one in-place change of a version (this run's own, used by no other run); D819 (P298):
+    # settle_use, whether the workflow that used a version passed
+    assert takers == {"store", "mark_used", "note_version", "mark_run_template_used", "update_own_version", "settle_use"}
     for name in sorted(takers):
         assert not (reachable(funcs, name) & takers), f"{name} reaches a function that takes the library lock"
     assert "collect" in funcs and not (reachable(funcs, "collect") & takers)
@@ -349,6 +355,14 @@ def run_brew_lab(j2, base: Path):
     folder.mkdir(parents=True)
     run = j2.J2Run(run_dir=folder)
     text = BREW_LAB
+    tools, j2.llm.tools_on = j2.llm.tools_on, lambda: True      # D841: the one path's builders with tools follow goal templates
+    try:
+        return _brew_lab_turns(run, text, folder)
+    finally:
+        j2.llm.tools_on = tools
+
+
+def _brew_lab_turns(run, text, folder):
     for _ in range(4):
         assert run.user_says(text) is True
         deadline = time.time() + 60

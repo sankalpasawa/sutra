@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The traceability matrix (GAP-TRACE): owner rules, the seven draw.io steps, the 15 chips, the J2 endpoints (one row per handler of
+"""The traceability matrix (GAP-TRACE): owner rules, the seven draw.io steps, the chips, the J2 endpoints (one row per handler of
 `engine/views.py`: 41 since J2 sync 4), every decision and every work package, each tied to the modules, tests and commits that carry it.
 
     scripts/py scripts/build_traceability.py            write docs/design/traceability.json and docs/TRACEABILITY.md
@@ -514,7 +514,7 @@ def render_markdown(doc: dict) -> str:
     for r in doc["steps"]:
         out.append(f"| {cell(r['step'])} | {code_list(r['modules'])} | {code_list(r['tests'])} | `{r['later_tests']}` | {cell(r['gap'])} |")
 
-    out += ["", "## C. The 15 chips of the runtime strip", "", "| Chip | Diagram label | Modules (under `sutra_app/engine/`) | Flags |", "|---|---|---|---|"]
+    out += ["", "## C. The chips of the runtime strip", "", "| Chip | Diagram label | Modules (under `sutra_app/engine/`) | Flags |", "|---|---|---|---|"]
     for r in doc["chips"]:
         mods = [m.replace("sutra_app/engine/", "", 1) for m in r["modules"]]
         out.append(f"| {cell(r['id'] + ': ' + r['chip'])} | {cell(r['diagram_label'])} | {code_list(mods)} | {cell(r['flags'])} |")

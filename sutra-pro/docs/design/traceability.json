@@ -1,14 +1,14 @@
 {
  "schema": "traceability/1",
  "counts": {
-  "decisions": 406,
+  "decisions": 781,
   "packages": 78,
-  "endpoints": 43,
-  "chips": 15,
+  "endpoints": 42,
+  "chips": 13,
   "steps": 7,
   "owner_rules": 7
  },
- "max_decision": 419,
+ "max_decision": 870,
  "owner_rules": [
   {
    "rule": "This is a new app, no relation to the old sutra-ui. Its design is the J2 prototype's design.",
@@ -595,7 +595,382 @@
     "D416",
     "D417",
     "D418",
-    "D419"
+    "D419",
+    "D420",
+    "D421",
+    "D422",
+    "D423",
+    "D424",
+    "D425",
+    "D426",
+    "D427",
+    "D428",
+    "D429",
+    "D430",
+    "D431",
+    "D432",
+    "D433",
+    "D434",
+    "D435",
+    "D436",
+    "D437",
+    "D438",
+    "D439",
+    "D440",
+    "D446",
+    "D447",
+    "D448",
+    "D449",
+    "D450",
+    "D451",
+    "D452",
+    "D453",
+    "D454",
+    "D455",
+    "D456",
+    "D457",
+    "D458",
+    "D459",
+    "D460",
+    "D461",
+    "D462",
+    "D463",
+    "D464",
+    "D465",
+    "D466",
+    "D467",
+    "D468",
+    "D469",
+    "D470",
+    "D471",
+    "D472",
+    "D473",
+    "D474",
+    "D475",
+    "D476",
+    "D477",
+    "D478",
+    "D479",
+    "D480",
+    "D481",
+    "D482",
+    "D483",
+    "D484",
+    "D485",
+    "D486",
+    "D487",
+    "D488",
+    "D489",
+    "D500",
+    "D501",
+    "D502",
+    "D503",
+    "D504",
+    "D505",
+    "D506",
+    "D507",
+    "D508",
+    "D509",
+    "D510",
+    "D511",
+    "D512",
+    "D514",
+    "D515",
+    "D516",
+    "D517",
+    "D530",
+    "D531",
+    "D532",
+    "D533",
+    "D534",
+    "D535",
+    "D536",
+    "D537",
+    "D538",
+    "D539",
+    "D540",
+    "D541",
+    "D542",
+    "D543",
+    "D544",
+    "D545",
+    "D546",
+    "D547",
+    "D549",
+    "D550",
+    "D551",
+    "D552",
+    "D553",
+    "D554",
+    "D555",
+    "D556",
+    "D558",
+    "D559",
+    "D560",
+    "D561",
+    "D562",
+    "D563",
+    "D564",
+    "D565",
+    "D566",
+    "D567",
+    "D568",
+    "D569",
+    "D570",
+    "D571",
+    "D572",
+    "D573",
+    "D574",
+    "D575",
+    "D576",
+    "D577",
+    "D578",
+    "D579",
+    "D580",
+    "D581",
+    "D582",
+    "D583",
+    "D584",
+    "D585",
+    "D586",
+    "D587",
+    "D588",
+    "D589",
+    "D590",
+    "D591",
+    "D593",
+    "D594",
+    "D595",
+    "D596",
+    "D597",
+    "D598",
+    "D599",
+    "D600",
+    "D601",
+    "D602",
+    "D603",
+    "D604",
+    "D610",
+    "D611",
+    "D613",
+    "D614",
+    "D615",
+    "D616",
+    "D617",
+    "D619",
+    "D620",
+    "D621",
+    "D622",
+    "D623",
+    "D624",
+    "D625",
+    "D626",
+    "D627",
+    "D628",
+    "D629",
+    "D630",
+    "D631",
+    "D632",
+    "D633",
+    "D634",
+    "D635",
+    "D636",
+    "D637",
+    "D638",
+    "D639",
+    "D640",
+    "D641",
+    "D642",
+    "D643",
+    "D644",
+    "D645",
+    "D646",
+    "D647",
+    "D648",
+    "D649",
+    "D650",
+    "D651",
+    "D652",
+    "D653",
+    "D654",
+    "D655",
+    "D656",
+    "D657",
+    "D658",
+    "D659",
+    "D660",
+    "D661",
+    "D662",
+    "D664",
+    "D665",
+    "D666",
+    "D667",
+    "D668",
+    "D669",
+    "D670",
+    "D671",
+    "D672",
+    "D673",
+    "D674",
+    "D675",
+    "D676",
+    "D677",
+    "D678",
+    "D679",
+    "D680",
+    "D681",
+    "D682",
+    "D683",
+    "D684",
+    "D685",
+    "D686",
+    "D687",
+    "D688",
+    "D689",
+    "D690",
+    "D691",
+    "D692",
+    "D693",
+    "D694",
+    "D695",
+    "D696",
+    "D697",
+    "D698",
+    "D699",
+    "D700",
+    "D701",
+    "D702",
+    "D703",
+    "D704",
+    "D705",
+    "D706",
+    "D707",
+    "D708",
+    "D709",
+    "D711",
+    "D712",
+    "D713",
+    "D714",
+    "D715",
+    "D716",
+    "D717",
+    "D718",
+    "D719",
+    "D720",
+    "D721",
+    "D722",
+    "D723",
+    "D724",
+    "D725",
+    "D726",
+    "D727",
+    "D728",
+    "D729",
+    "D730",
+    "D731",
+    "D732",
+    "D733",
+    "D734",
+    "D735",
+    "D736",
+    "D737",
+    "D738",
+    "D739",
+    "D740",
+    "D741",
+    "D742",
+    "D743",
+    "D744",
+    "D745",
+    "D746",
+    "D747",
+    "D748",
+    "D749",
+    "D750",
+    "D751",
+    "D752",
+    "D753",
+    "D754",
+    "D755",
+    "D756",
+    "D757",
+    "D758",
+    "D759",
+    "D760",
+    "D761",
+    "D762",
+    "D763",
+    "D764",
+    "D765",
+    "D766",
+    "D767",
+    "D768",
+    "D769",
+    "D770",
+    "D771",
+    "D772",
+    "D773",
+    "D774",
+    "D775",
+    "D776",
+    "D777",
+    "D778",
+    "D779",
+    "D780",
+    "D781",
+    "D782",
+    "D783",
+    "D784",
+    "D785",
+    "D786",
+    "D787",
+    "D788",
+    "D789",
+    "D790",
+    "D791",
+    "D792",
+    "D793",
+    "D794",
+    "D795",
+    "D796",
+    "D797",
+    "D798",
+    "D799",
+    "D800",
+    "D801",
+    "D802",
+    "D803",
+    "D804",
+    "D805",
+    "D806",
+    "D807",
+    "D808",
+    "D819",
+    "D840",
+    "D841",
+    "D842",
+    "D843",
+    "D844",
+    "D845",
+    "D852",
+    "D853",
+    "D854",
+    "D855",
+    "D856",
+    "D857",
+    "D858",
+    "D859",
+    "D860",
+    "D861",
+    "D862",
+    "D863",
+    "D864",
+    "D865",
+    "D866",
+    "D867",
+    "D868",
+    "D869",
+    "D870"
    ],
    "modules": [
     "docs/DECISIONS.md",
@@ -767,8 +1142,8 @@
    "chip": "Workflow builder agents",
    "diagram_label": "Workflow builder agents",
    "modules": [
-    "sutra_app/engine/agents/j2/builder.md",
-    "sutra_app/engine/j2.py"
+    "sutra_app/engine/j2.py",
+    "sutra_app/engine/templates/generic/builder.md"
    ],
    "flags": [
     "template_library"
@@ -804,7 +1179,6 @@
     "sutra_app/engine/j2_realization.py"
    ],
    "flags": [
-    "change",
     "realization"
    ],
    "tests": [
@@ -849,19 +1223,16 @@
     "sutra_app/engine/j2.py",
     "sutra_app/engine/j2_board.py"
    ],
-   "flags": [
-    "board"
-   ],
+   "flags": [],
    "tests": [
     "tests/engine/test_engine_features.py"
    ]
   },
   {
-   "id": "site",
-   "chip": "Site build and checks",
-   "diagram_label": "Site build + checks",
+   "id": "html_checks",
+   "chip": "HTML file checks",
+   "diagram_label": "Document chain",
    "modules": [
-    "sutra_app/engine/conditions/website.json",
     "sutra_app/engine/j2.py",
     "sutra_app/engine/j2_check.py"
    ],
@@ -876,7 +1247,7 @@
   {
    "id": "sends",
    "chip": "Sends and deeds",
-   "diagram_label": "Sends / deeds",
+   "diagram_label": "Site build + checks",
    "modules": [
     "sutra_app/engine/j2.py",
     "sutra_app/engine/j2_send.py"
@@ -893,7 +1264,7 @@
   {
    "id": "views",
    "chip": "Run views",
-   "diagram_label": "Run views",
+   "diagram_label": "Sends / deeds",
    "modules": [
     "sutra_app/engine/j2.py",
     "sutra_app/engine/j2_map.py",
@@ -907,10 +1278,9 @@
   {
    "id": "library",
    "chip": "Template library",
-   "diagram_label": "Template library",
+   "diagram_label": "Run views",
    "modules": [
     "sutra_app/engine/j2_template_lib.py",
-    "sutra_app/engine/seed/library/",
     "sutra_app/engine/templates/"
    ],
    "flags": [
@@ -921,45 +1291,14 @@
    ]
   },
   {
-   "id": "run_templates",
-   "chip": "Run templates and auto-reuse",
-   "diagram_label": "Charter change",
-   "modules": [
-    "sutra_app/engine/j2.py",
-    "sutra_app/engine/j2_template_lib.py"
-   ],
-   "flags": [
-    "auto_reuse",
-    "run_templates"
-   ],
-   "tests": [
-    "tests/engine/test_engine_features.py"
-   ]
-  },
-  {
-   "id": "change",
-   "chip": "Charter change",
-   "diagram_label": "Story + agent views",
-   "modules": [
-    "sutra_app/engine/j2.py",
-    "sutra_app/engine/j2_change.py"
-   ],
-   "flags": [
-    "change"
-   ],
-   "tests": [
-    "tests/engine/test_engine_features.py"
-   ]
-  },
-  {
    "id": "schemas",
    "chip": "Artifact schemas",
-   "diagram_label": "Plan + priorities",
+   "diagram_label": "Template library",
    "modules": [
-    "sutra_app/engine/artifacts/types.json",
     "sutra_app/engine/j2_artifact_models.py",
     "sutra_app/engine/j2_artifacts.py",
-    "sutra_app/engine/j2_rules.py"
+    "sutra_app/engine/j2_rules.py",
+    "sutra_app/engine/j2_types.py"
    ],
    "flags": [
     "artifact_schema"
@@ -971,7 +1310,7 @@
   {
    "id": "story",
    "chip": "Story and agent views",
-   "diagram_label": "",
+   "diagram_label": "Charter change",
    "modules": [
     "sutra_app/engine/j2_agent.py",
     "sutra_app/engine/j2_story.py"
@@ -984,7 +1323,7 @@
   {
    "id": "plan",
    "chip": "Plan and priorities",
-   "diagram_label": "",
+   "diagram_label": "Artifact schemas",
    "modules": [
     "sutra_app/engine/j2.py",
     "sutra_app/engine/j2_map.py"
@@ -1393,24 +1732,6 @@
   },
   {
    "n": 23,
-   "name": "shot",
-   "method": "GET",
-   "path": "/shot/{n}",
-   "handler": "sutra_app/engine/views.py",
-   "adapter": "sutra_app/engine/api/files.py",
-   "in_ui_list": false,
-   "golden_keys": [
-    "shot_missing"
-   ],
-   "tests": [
-    "tests/engine/test_engine_views.py",
-    "tests/engine/golden/api_shapes.json",
-    "tests/engine/test_engine_api_scope.py",
-    "tests/contracts/test_contract_route_table.py"
-   ]
-  },
-  {
-   "n": 24,
    "name": "file",
    "method": "GET",
    "path": "/file/{name}",
@@ -1428,7 +1749,7 @@
    ]
   },
   {
-   "n": 25,
+   "n": 24,
    "name": "site (saved)",
    "method": "GET",
    "path": "/site/{key}?run=",
@@ -1448,7 +1769,7 @@
    ]
   },
   {
-   "n": 26,
+   "n": 25,
    "name": "site (live)",
    "method": "GET",
    "path": "/site/{key}",
@@ -1468,7 +1789,7 @@
    ]
   },
   {
-   "n": 27,
+   "n": 26,
    "name": "say",
    "method": "POST",
    "path": "/api/say",
@@ -1487,7 +1808,7 @@
    ]
   },
   {
-   "n": 28,
+   "n": 27,
    "name": "playbooks_clear",
    "method": "POST",
    "path": "/api/playbooks/clear",
@@ -1505,7 +1826,7 @@
    ]
   },
   {
-   "n": 29,
+   "n": 28,
    "name": "lessons_clear",
    "method": "POST",
    "path": "/api/lessons/clear",
@@ -1523,7 +1844,7 @@
    ]
   },
   {
-   "n": 30,
+   "n": 29,
    "name": "output",
    "method": "POST",
    "path": "/api/output",
@@ -1542,7 +1863,7 @@
    ]
   },
   {
-   "n": 31,
+   "n": 30,
    "name": "reset",
    "method": "POST",
    "path": "/api/reset",
@@ -1560,7 +1881,7 @@
    ]
   },
   {
-   "n": 32,
+   "n": 31,
    "name": "runlist",
    "method": "GET",
    "path": "/api/runlist",
@@ -1578,7 +1899,7 @@
    ]
   },
   {
-   "n": 33,
+   "n": 32,
    "name": "changes",
    "method": "GET",
    "path": "/api/changes",
@@ -1596,7 +1917,7 @@
    ]
   },
   {
-   "n": 34,
+   "n": 33,
    "name": "plan_map",
    "method": "GET",
    "path": "/api/plan-map",
@@ -1614,7 +1935,7 @@
    ]
   },
   {
-   "n": 35,
+   "n": 34,
    "name": "activity",
    "method": "GET",
    "path": "/api/activity",
@@ -1632,7 +1953,7 @@
    ]
   },
   {
-   "n": 36,
+   "n": 35,
    "name": "catalog",
    "method": "GET",
    "path": "/api/catalog",
@@ -1650,7 +1971,7 @@
    ]
   },
   {
-   "n": 37,
+   "n": 36,
    "name": "artifacts_groups",
    "method": "GET",
    "path": "/api/artifacts/groups",
@@ -1668,7 +1989,7 @@
    ]
   },
   {
-   "n": 38,
+   "n": 37,
    "name": "ask",
    "method": "POST",
    "path": "/api/ask",
@@ -1687,7 +2008,7 @@
    ]
   },
   {
-   "n": 39,
+   "n": 38,
    "name": "record",
    "method": "GET",
    "path": "/api/record",
@@ -1707,7 +2028,7 @@
    ]
   },
   {
-   "n": 40,
+   "n": 39,
    "name": "doc",
    "method": "GET",
    "path": "/doc/{name}",
@@ -1725,7 +2046,7 @@
    ]
   },
   {
-   "n": 41,
+   "n": 40,
    "name": "view",
    "method": "GET",
    "path": "/view",
@@ -1744,7 +2065,7 @@
    ]
   },
   {
-   "n": 42,
+   "n": 41,
    "name": "settings",
    "method": "POST",
    "path": "/api/settings",
@@ -1763,7 +2084,7 @@
    ]
   },
   {
-   "n": 43,
+   "n": 42,
    "name": "timing",
    "method": "GET",
    "path": "/api/timing",
@@ -2078,8 +2399,7 @@
    "id": "D25",
    "title": "The J2 data routes have one implementation behind two thin adapters",
    "packages": [
-    "E2",
-    "E5"
+    "E2"
    ],
    "status": "implemented",
    "superseded_by": [],
@@ -2831,7 +3151,6 @@
     "ABS-7",
     "CN-9",
     "CT-1",
-    "GAP-CONSOLE",
     "GAP-E2E-UI",
     "GAP-W1",
     "L8",
@@ -3556,8 +3875,8 @@
    "id": "D143",
    "title": "The agent-readable JSON is built at the end of a run by a Sutra-owned step; the two J2 modules are vendored with P1 only",
    "packages": [
-    "GAP-E2E",
-    "GAP-W1"
+    "GAP-W1",
+    "L8"
    ],
    "status": "implemented",
    "superseded_by": [],
@@ -3566,11 +3885,8 @@
   {
    "id": "D144",
    "title": "The seed keeps its mock-flagged templates; `sync_seed_library` delivers new versions and provenance to existing installs, never overwriting",
-   "packages": [
-    "GAP-DEMO",
-    "GAP-OPS-1"
-   ],
-   "status": "implemented",
+   "packages": [],
+   "status": "documented only",
    "superseded_by": [],
    "diagram": "label \"seed library: add, never overwrite\", pill on Template library."
   },
@@ -3941,9 +4257,8 @@
    "packages": [
     "E0",
     "E3",
-    "GAP-W1",
-    "UI-0",
-    "UI-7"
+    "GAP-E1B",
+    "GAP-W1"
    ],
    "status": "implemented",
    "superseded_by": [],
@@ -3954,9 +4269,7 @@
    "title": "Implied flags are computed once by `EngineSettings.effective()`; the finish step and the project force read it",
    "packages": [
     "E0",
-    "E4",
-    "UI-0",
-    "UI-7"
+    "E4"
    ],
    "status": "implemented",
    "superseded_by": [],
@@ -4001,13 +4314,9 @@
    "id": "D182",
    "title": "The `say` carrier is in scope: `template` and `workflows` travel as two task-only settings keys; the start page gets no control of its own",
    "packages": [
-    "CT-1",
     "E0",
     "E2",
-    "E4",
-    "GAP-W1",
-    "ORCH-1",
-    "UI-0"
+    "E4"
    ],
    "status": "implemented",
    "superseded_by": [],
@@ -4039,10 +4348,8 @@
   {
    "id": "D185",
    "title": "The seed sync adds run templates, their folders and the two provenance keys; it stays additive",
-   "packages": [
-    "GAP-OPS-1"
-   ],
-   "status": "implemented",
+   "packages": [],
+   "status": "documented only",
    "superseded_by": [],
    "diagram": "label \"seed library: + run templates\", pill on Template library."
   },
@@ -4080,10 +4387,8 @@
   {
    "id": "D189",
    "title": "J2's own hard-coded behaviour is reported to J2's maintainers, not patched; the group-A fixes are adopted at the pin that contains them",
-   "packages": [
-    "GAP-TUNE"
-   ],
-   "status": "implemented",
+   "packages": [],
+   "status": "documented only",
    "superseded_by": [],
    "diagram": "label \"J2 hard-coding: reported\", pill on band:DEPARTMENT RUNTIME."
   },
@@ -4557,8 +4862,7 @@
    "title": "Builder tools stay off for a live run of the engine; J2's section path builds, J2's general path is carried inert",
    "packages": [
     "E0",
-    "E5",
-    "GAP-TUNE"
+    "E5"
    ],
    "status": "implemented",
    "superseded_by": [],
@@ -4593,7 +4897,6 @@
    "title": "The pin moves to J2 main `ee659fb5` (sync 8): Kaivan's reuse fixes (#205) and the dry-run fix (#206)",
    "packages": [
     "E1",
-    "E5",
     "L7"
    ],
    "status": "implemented",
@@ -4612,7 +4915,6 @@
     "E5",
     "GAP-E1B",
     "GAP-OPS-1",
-    "GAP-TUNE",
     "GAP-W1",
     "L8"
    ],
@@ -4662,8 +4964,7 @@
    "id": "D247",
    "title": "A run counts as ended workable only when it ended clean (\"Done:\"); a run with open items is never saved or reused (patch P23)",
    "packages": [
-    "E1",
-    "GAP-E1B"
+    "E1"
    ],
    "status": "implemented",
    "superseded_by": [],
@@ -4681,7 +4982,8 @@
    "id": "D249",
    "title": "The engine's prompts may differ from J2 through recorded patches; the prompt goldens are the engine's (amends D13)",
    "packages": [
-    "E5"
+    "E5",
+    "GAP-E1B"
    ],
    "status": "implemented",
    "superseded_by": [],
@@ -4709,8 +5011,8 @@
     "E1",
     "E2",
     "E4",
-    "GAP-E1B",
-    "UI-2"
+    "E5",
+    "GAP-E1B"
    ],
    "status": "implemented",
    "superseded_by": [],
@@ -4720,12 +5022,10 @@
    "id": "D252",
    "title": "The Budget (work credits) field is on the home screen too, and on both pages starts empty: \"team default\" (amends D251)",
    "packages": [
-    "GAP-CONSOLE",
     "ORCH-1",
     "ORCH-7",
     "ORCH-8",
-    "UI-0",
-    "UI-2"
+    "UI-0"
    ],
    "status": "implemented",
    "superseded_by": [],
@@ -5358,8 +5658,11 @@
   {
    "id": "D320",
    "title": "Budgets as built: a slice is final",
-   "packages": [],
-   "status": "documented only",
+   "packages": [
+    "GAP-E1B",
+    "GAP-W1"
+   ],
+   "status": "implemented",
    "superseded_by": [],
    "diagram": "label \"slice is final; ceiling per attempt\", key only."
   },
@@ -5694,6 +5997,8 @@
    "title": "The monthly dollar limit stops a running project",
    "packages": [
     "GAP-DEMO",
+    "GAP-E1B",
+    "GAP-W1",
     "ORCH-6"
    ],
    "status": "implemented",
@@ -6202,8 +6507,10 @@
   {
    "id": "D418",
    "title": "The per-call dollar cap is read on every call",
-   "packages": [],
-   "status": "documented only",
+   "packages": [
+    "GAP-W1"
+   ],
+   "status": "implemented",
    "superseded_by": [],
    "diagram": "label \"per-call cap read live, shared by running steps\", key only."
   },
@@ -6214,6 +6521,4428 @@
    "status": "documented only",
    "superseded_by": [],
    "diagram": "label \"D402 completed; tests; titles; names\", key only."
+  },
+  {
+   "id": "D420",
+   "title": "Stop on the team page and the home box: the existing stop ladder, after a confirm",
+   "packages": [
+    "CT-1",
+    "GAP-CONSOLE",
+    "UI-0",
+    "UI-2"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"Stop button on team page + home box (stop ladder)\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D421",
+   "title": "A run's cost is the API price each AI call reports; a call without one (Codex today) is estimated at the run's own rate, else $3.18 per million tokens; $0.0187 per credit; default $20",
+   "packages": [
+    "E0",
+    "E1",
+    "GAP-E1B",
+    "L8"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"Run cost = reported API price; unpriced calls estimated; $/credit measured\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D422",
+   "title": "Patch P26, dollar mode (J2_USD_BUDGET): credits follow the dollars left; only the dollar limit asks, and only the Requester answers",
+   "packages": [
+    "ABS-4",
+    "ABS-7",
+    "CT-1",
+    "E0",
+    "E1",
+    "E2",
+    "E3",
+    "GAP-E1B",
+    "ORCH-1",
+    "ORCH-6"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"P26 dollar mode: credits follow dollars, only the dollar limit asks\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D423",
+   "title": "The Budget chip, Settings in dollars and the raise input on both cards: amounts are \"API price\" (the pill says it in its popover); no credits on the Requester's surfaces (amends D251, D252)",
+   "packages": [
+    "E2",
+    "E4",
+    "GAP-CONSOLE",
+    "ORCH-1",
+    "ORCH-6",
+    "ORCH-7",
+    "ORCH-8",
+    "UI-0",
+    "UI-2",
+    "UI-6",
+    "UI-7"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"Budget chip in dollars (API price); Settings in dollars; raise input on both cards\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D424",
+   "title": "The dollar budget and Stop on a project (amends D420, D422, D423 for SUTRA_NODES_V1)",
+   "packages": [
+    "GAP-CONSOLE",
+    "GAP-W1",
+    "UI-0"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"projects: P26 off per step; chip $ = project's own; Home Stop stops the project\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D425",
+   "title": "A working folder says where a team works; it no longer selects project work (amends D129, D165, D253)",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "label \"folder = where a team works, not project work; one folder per team\", pill on Department records."
+  },
+  {
+   "id": "D426",
+   "title": "The owner makes, renames and deletes projects without a model call (amends DL5)",
+   "packages": [
+    "ABS-7",
+    "GAP-CONSOLE",
+    "L3",
+    "ORCH-1",
+    "ORCH-3",
+    "ORCH-5",
+    "ORCH-6",
+    "ORCH-7",
+    "UI-1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"projects = teams: make, rename, hide by code; folder per project\", pill on One global org chart."
+  },
+  {
+   "id": "D427",
+   "title": "The org chat asks the owner to name a project before it adds one (amends D68)",
+   "packages": [
+    "GAP-CONSOLE",
+    "GAP-DEMO",
+    "GAP-E2E",
+    "ORCH-1",
+    "ORCH-5",
+    "ORCH-7",
+    "ORCH-8",
+    "UI-6"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"a team the org chat would add waits for the owner's name\", pill on Chat agent (orchestrator)."
+  },
+  {
+   "id": "D428",
+   "title": "A finished run saves its results into its project's folder, guarded by a manifest",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"a run's results go to its project folder; manifest guards the owner's files\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D429",
+   "title": "A follow-up continues any finished run and edits the project folder in place",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "label \"follow-up continues any finished run; starts from the folder, writes back changes\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D430",
+   "title": "The record models take what J2 really writes (SUT-11, records part)",
+   "packages": [
+    "L3",
+    "L4",
+    "L5",
+    "L8",
+    "L9"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"records: models take what J2 writes (second look, superseded, agent checks, usd)\", pill on Department records."
+  },
+  {
+   "id": "D431",
+   "title": "The same failure twice in a row, across workflows, stops a run; nothing built is never shipped or done (patches P28, P29; amends P22)",
+   "packages": [
+    "CN-5",
+    "CN-6",
+    "CT-1",
+    "E0",
+    "E1",
+    "E2",
+    "E3",
+    "E4",
+    "E5",
+    "E6",
+    "E7",
+    "E8",
+    "GAP-E1B",
+    "GAP-LIVE",
+    "GAP-TUNE",
+    "L1",
+    "L3",
+    "L4",
+    "L5",
+    "L6",
+    "L7",
+    "L8",
+    "L9",
+    "ORCH-1",
+    "ORCH-3",
+    "ORCH-4",
+    "ORCH-6",
+    "UI-0",
+    "UI-2",
+    "UI-6",
+    "UI-8"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"same build failure twice stops (P28); no ship/done with nothing built (P29)\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D432",
+   "title": "Sutra Pro Beta on Windows: the same packaged beta, built from a checkout that follows main (amends D242)",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "label \"beta on Windows too, built from a checkout of main\", pill on Desktop app · Electron window."
+  },
+  {
+   "id": "D433",
+   "title": "Done means built: every done-when item has a runnable check and a status its builder sets (patch P30)",
+   "packages": [
+    "ABS-15",
+    "E1",
+    "E3",
+    "E5",
+    "GAP-E1B",
+    "L3",
+    "ORCH-6"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"every item: a runnable check + builder status; Done only when all built (P30)\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D434",
+   "title": "The real run really happens: a failed dry run goes back to the build; only Run or Don't run answers (patch P31, port edit E28)",
+   "packages": [
+    "ABS-7",
+    "E1",
+    "E5",
+    "GAP-E1B",
+    "ORCH-6",
+    "UI-2"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"failed dry run goes back to the build; only Run or Don't run answers (P31, E28)\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D435",
+   "title": "The dry run never has network: always inside the sandbox runtime, or not run (patch P32)",
+   "packages": [
+    "E1",
+    "E5"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"dry run always network-fenced, or not run (P32)\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D436",
+   "title": "Audit judges a real run's result: exit 0 alone never passes an item (patch P33)",
+   "packages": [
+    "E1",
+    "E5",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"Audit reads the real run's output; exit 0 alone never passes (P33)\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D437",
+   "title": "A build's output holds only what was built: the Claude CLI's .claude folder is removed and never copied (patch P34)",
+   "packages": [
+    "E1",
+    "GAP-DATA",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"build output holds only built files: no .claude (P34)\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D438",
+   "title": "A real run states what it will create, change and delete; a dry run that differs, or writes into a read-only folder, goes back to the build (patch P35)",
+   "packages": [
+    "E1",
+    "E5",
+    "GAP-E1B",
+    "ORCH-6"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"real run states expect; a dry run unlike it, or writing a read folder, goes back (P35)\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D439",
+   "title": "Team avatars: Classic stays the default, Illustrated is the owner's choice, and one ring and badge say what a teammate is doing",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "label \"team avatars: Classic default, Illustrated opt-in, kept per app profile; one ring + badge for activity\", pill on band:EXPERIENCE."
+  },
+  {
+   "id": "D440",
+   "title": "A file attached to a chat reaches the model, or the owner is told why not (patch 0.8.3)",
+   "packages": [
+    "ABS-1",
+    "ABS-4",
+    "ABS-7",
+    "ABS-10",
+    "ABS-15",
+    "CN-7",
+    "GAP-CONSOLE",
+    "GAP-DEMO",
+    "L1",
+    "L2",
+    "L3",
+    "L4",
+    "L5",
+    "ORCH-1",
+    "ORCH-3",
+    "ORCH-6",
+    "UI-6"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"a file reaches the model or the owner is told why not: failed chip, receipt, Word, carry-over (0.8.3)\", pill on band:EXPERIENCE."
+  },
+  {
+   "id": "D446",
+   "title": "A script gets only PATH, HOME, USER, LOGNAME, SHELL, TZ, TERM, locale and temp folder, plus what its plan states; secrets go by file path (patch P41)",
+   "packages": [
+    "E0",
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"scripts get an allowlisted env + only the plan's settings; secrets by path (P41)\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D447",
+   "title": "A built script's packages get an environment of their own, installed only after RUN <code> (patch P42)",
+   "packages": [
+    "E0",
+    "E1",
+    "GAP-E1B",
+    "GAP-W1",
+    "L8"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"a built script's packages: their own environment, installed only after RUN <code> (P42)\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D448",
+   "title": "An answer never confirms a real-run item; a picked option counts with its full text; a folder or secret file is named only whole (patch P43; P31, P41 amended)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"an answer never confirms a real-run item; only the Requester's own pick names a folder, named whole (P43; P31, P41 amended)\", pill on band:DEPARTMENT RUN"
+  },
+  {
+   "id": "D450",
+   "title": "The centre panel shows any output: Result, Files, How it was made for every run; the main result by a fixed rule, never by file name (SUT-27)",
+   "packages": [
+    "E1",
+    "E2",
+    "E5",
+    "GAP-E1B",
+    "L3",
+    "L4",
+    "L8",
+    "L9",
+    "UI-2",
+    "UI-8"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"centre panel: Result / Files / How it was made for every output; main result by rule, never by name (SUT-27)\", pill on band:EXPERIENCE."
+  },
+  {
+   "id": "D449",
+   "title": "A real run reaches only the internet hosts the Requester named, after Run; its dry run runs a stated offline command (patch P44; P30, P35, P41 amended; D446 amended)",
+   "packages": [
+    "E0",
+    "E1",
+    "GAP-E1B",
+    "UI-2"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"a real run reaches only the hosts the Requester named, after Run; the dry run stays offline (P44, E29)\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D451",
+   "title": "A project keeps its files, instructions and earlier context, and every start box takes files (amends D440)",
+   "packages": [
+    "ABS-1",
+    "ABS-6",
+    "ABS-7",
+    "ABS-15",
+    "CN-1",
+    "CN-7",
+    "E0",
+    "E2",
+    "E4",
+    "GAP-CONSOLE",
+    "GAP-OPS-1",
+    "ORCH-1",
+    "ORCH-6",
+    "ORCH-7",
+    "UI-2",
+    "UI-6",
+    "UI-8"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"a project keeps files, instructions and earlier-work memory; every start box takes files; delivered by the system addendum (0.9.0)\", pill on band:EXPERIE"
+  },
+  {
+   "id": "D452",
+   "title": "A planned real run runs without approval, a dry run or internet rules (P46, E31)",
+   "packages": [
+    "E0",
+    "E1",
+    "E2",
+    "E5",
+    "E8",
+    "GAP-E1B",
+    "L8",
+    "UI-2"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"a planned real run runs once, unasked; no dry run, no host question; expect checked after the run (P46, E31)\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D453",
+   "title": "The team page shows who works now and what, from the run's live record",
+   "packages": [
+    "CN-7",
+    "E1",
+    "E2",
+    "E4",
+    "E5",
+    "GAP-E1B",
+    "L3",
+    "L8",
+    "L9",
+    "ORCH-6",
+    "UI-2"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"the Map and chat say who works now and what, from agent_live.json (.env secrets redacted before the cut); fixed crew sentences removed\", pill on band:EXP"
+  },
+  {
+   "id": "D454",
+   "title": "A team-chat line continues an earlier run only when the chat agent says so; framing is that run's own question and its brief comes along (amends D21)",
+   "packages": [
+    "GAP-DEMO",
+    "GAP-E2E",
+    "ORCH-6",
+    "ORCH-7"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"team chat: the chat agent decides whether a line continues an earlier run; else a clean run\", pill on Department records."
+  },
+  {
+   "id": "D455",
+   "title": "Files shows a Markdown file in a document reader: the authored file, compact header, On this page, Preview and Markdown, the app's theme",
+   "packages": [
+    "E2"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"Files: Markdown in the document reader (authored file, On this page, Preview and Markdown, app theme)\", pill on EXPERIENCE."
+  },
+  {
+   "id": "D456",
+   "title": "A teammate's line in Your team is their own; the run's step shows only on the person whose step it is (amends D453 E32)",
+   "packages": [
+    "UI-2"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"Your team: each person's own line; the step only on the person whose step it is\", pill on EXPERIENCE."
+  },
+  {
+   "id": "D457",
+   "title": "The PRD is for any product that is built, with eleven sections",
+   "packages": [
+    "E1",
+    "E2"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"PRD: any product, eleven sections (metrics, approach, key flows, quality, dependencies, risks)\", pill on Department records."
+  },
+  {
+   "id": "D458",
+   "title": "Agent PRD, agent HLD and agent LLD are document types; the website documents say so in their names",
+   "packages": [
+    "E1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"agent PRD, HLD and LLD document types, chained into the agent's build\", pill on Department records."
+  },
+  {
+   "id": "D459",
+   "title": "The reader draws Key flows, the context and a design's architecture from the document's own words (amends D455)",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "label \"Files: Key flows, context and architecture drawn from the document's own words\", pill on EXPERIENCE."
+  },
+  {
+   "id": "D460",
+   "title": "The reader shows a list as the table, flow or matrix it already is (amends D455)",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "label \"Files: lists shown as the tables, flows and coverage matrices they already are\", pill on EXPERIENCE."
+  },
+  {
+   "id": "D461",
+   "title": "A resumed run's Files list adds the deliverables built after artifacts.json",
+   "packages": [
+    "E1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"Files: a resumed run lists the deliverables it built after it stopped\", pill on EXPERIENCE."
+  },
+  {
+   "id": "D462",
+   "title": "Sutra ships its own srt 0.0.83 with the CONNECT and SOCKS close fix (S1, S2) and the fence check's port search (S3); J2 launches it through llm.sandbox_cmd (P47)",
+   "packages": [
+    "E0",
+    "E1",
+    "REL-1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"srt bundled and patched (S1, S2, S3)\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D463",
+   "title": "A real run runs in its plan's folder; only the runner's {target} argument is made absolute (P48)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"real run works in its folder (P48)\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D464",
+   "title": "Every real run that started leaves a record and a whole copy of its main result; the receipt row says where (P49)",
+   "packages": [
+    "CT-1",
+    "E1",
+    "E4",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"a real run's record and the whole copy of its result (P49)\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D465",
+   "title": "A script that reaches the internet goes through its environment's proxy settings (P50)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"scripts use the proxy (P50)\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D466",
+   "title": "A real run makes every built file its command names absolute, but not its expected outputs, and never guesses between two files (amends D438 and D463, P35 and P48)",
+   "packages": [
+    "E1",
+    "GAP-E1B",
+    "UI-2"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"real run finds every built file it names (P48)\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D467",
+   "title": "A run's dollar budget is a hard limit, checked by code before every model call (P51, E35; SUT-20; amends D421, D422)",
+   "packages": [
+    "CN-1",
+    "CN-3",
+    "CN-7",
+    "E0",
+    "E1",
+    "GAP-E1B",
+    "GAP-W1",
+    "L8",
+    "UI-2"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"the dollar budget is a hard limit (P51)\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D468",
+   "title": "A repeated hold or rejection changes something: an exact field edit, one agent's decision, or one question (P52, amends D246 and D431)",
+   "packages": [
+    "E1",
+    "GAP-E1B",
+    "L9"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"a repeated hold or rejection is settled, never resent (P52)\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D469",
+   "title": "The install step starts pip in the environment's own folder (no patch number: `engine/runenv.py` is Sutra's module)",
+   "packages": [
+    "E1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"pip starts in its own folder\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D470",
+   "title": "Run blockers: a check's target, a removed stage, a send the planner lists, a real run over finished work (P54; amends D433, D246, D436, D452; D249 applies)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"run blockers (P54)\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D471",
+   "title": "A real run that did not pass in a stage that is not the last is named in the run's outcome (P55; amends D433, D452)",
+   "packages": [
+    "E1",
+    "GAP-E1B",
+    "UI-2"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"a stage's failed real run is named (P55)\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D472",
+   "title": "The judged plan runs every brief; a document is a file of the product; every passed output is an artifact in the shared library (P56; amends D165, D458, D470)",
+   "packages": [
+    "E1",
+    "E2",
+    "E4",
+    "E5",
+    "GAP-DATA",
+    "GAP-E1B",
+    "GAP-W1",
+    "L8",
+    "L9",
+    "UI-2"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"the judged plan runs every brief; documents are files (P56)\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D473",
+   "title": "No rule reads the brief before the planner: the project word picker is removed (amends D129, D165, D188, D425)",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "label \"no rule reads the brief before the planner\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D474",
+   "title": "A requirements.txt that names no package starts no install; the skip leaves one receipt row (P57)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"no packages, no install (P57)\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D475",
+   "title": "The library page works at any window size, says how a run ended, opens an artifact's files, and \"Start from this\" continues a finished run (E36 to E42)",
+   "packages": [
+    "E2",
+    "GAP-CONSOLE",
+    "ORCH-6",
+    "UI-2",
+    "UI-6",
+    "UI-8",
+    "UI-9"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"the library page scrolls, says how a run ended, and continues a finished run\", pill on band:EXPERIENCE."
+  },
+  {
+   "id": "D476",
+   "title": "Audit is told what it did not receive: whole files, the item checks' files first, a note, a warning and a row for every cut (P58; D249 applies)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"audit input cut is said (P58)\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D477",
+   "title": "A check that did not run is not a failed build: its cause is kept in the audit and decides the label and the flow (P59; amends D433; D249 applies)",
+   "packages": [
+    "E1",
+    "E2",
+    "E5",
+    "GAP-E1B",
+    "L3",
+    "L8",
+    "L9",
+    "UI-2"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"a check that did not run is not a failure (P59)\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D478",
+   "title": "The charter's facts reach the planner and the judge word for word (P60; D249 applies)",
+   "packages": [
+    "E1",
+    "E5"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"charter facts reach the planner (P60)\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D479",
+   "title": "The plan's assumptions reach Audit; what is built differently is kept in the audit and said (P61; D249 applies)",
+   "packages": [
+    "E1",
+    "GAP-E1B",
+    "L3"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"plan assumptions reach Audit (P61)\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D480",
+   "title": "A gap the judge named in a workflow it passed is said and reaches Audit; a proposal judged late reads its stage's done work (P62; D249 applies)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"judge's known gaps said; late proposals read their stage (P62)\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D481",
+   "title": "After a rejection on inputs, the workflows that make them come first (P63; D249 applies)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"producing workflows first (P63)\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D482",
+   "title": "The judge's rejections count toward the same failure twice (P64; amends D431 and D468 for the judge's rejection)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"judge rejections count toward same failure twice (P64)\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D483",
+   "title": "Follow-ups to D481 and D482: a resend counts, a backstop for renames, \"in a row\" only when it was (amends P64)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"judge repeats: resends count, renames backstop (D483)\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D484",
+   "title": "A real run may use the folder that directly holds a path the brief names (P65)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"real run may use a named file's folder (P65)\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D485",
+   "title": "Every path of the brief is a charter fact, word for word (P66; D249 applies)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"brief's paths are charter facts (P66)\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D486",
+   "title": "A facts-present name the build has is no invented fact (P67)",
+   "packages": [
+    "E1",
+    "E5",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"built names pass facts-present (P67)\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D487",
+   "title": "A path with spaces is a path, and the team's working folder passes the real-run folder rule (P68; follows D484, D485)",
+   "packages": [
+    "E1",
+    "GAP-E1B",
+    "GAP-W1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"paths with spaces; the working folder passes (P68)\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D488",
+   "title": "A real run that sends runs dry and asks first (P69; reverses D452 for a real run with sends: true only; D249 applies)",
+   "packages": [
+    "E1",
+    "E2",
+    "E5",
+    "GAP-E1B",
+    "L4",
+    "ORCH-6",
+    "UI-0",
+    "UI-2"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"a real run that sends runs dry and asks (P69)\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D489",
+   "title": "A project step's dollars are checked before every call; its credits stay its slice (P70; amends D424)",
+   "packages": [
+    "E1",
+    "GAP-E1B",
+    "GAP-W1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"a step's dollars checked before every call (P70)\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D500",
+   "title": "Library follow-ups: the catalog list reads no receipts, a program's facts are names only, an unfinished run is refused as not_continuable, and an artifact's file can be opened (amends D475)",
+   "packages": [
+    "CT-1",
+    "E2",
+    "E4",
+    "ORCH-1",
+    "ORCH-6",
+    "UI-2"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"library follow-ups: lean catalog, names only, open an artifact's file\", pill on band:EXPERIENCE."
+  },
+  {
+   "id": "D501",
+   "title": "The central library: templates and program artifacts are shared through one git repository, pulled into a read-only Shared layer and shared by pull request (E43 to E45)",
+   "packages": [
+    "CT-1",
+    "E2",
+    "E4",
+    "UI-0",
+    "UI-2",
+    "UI-8"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"central library: pull into the Shared layer\", pill on band:EXPERIENCE."
+  },
+  {
+   "id": "D502",
+   "title": "A real-data dry run before a real run: the program reads the real data once with --dry-run, sends nothing, and is approved once a run (P80; amends D452 and D488)",
+   "packages": [
+    "E1",
+    "GAP-E1B",
+    "L8"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"real-data dry run before a real run (P80)\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D503",
+   "title": "When the brief does not say what is delivered, Identity asks the Requester once; the choice is a charter fact (P81)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"an unclear deliverable is asked (P81)\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D504",
+   "title": "This computer's facts are charter facts; a plan that uses a scheduler it lacks is refused (P82)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"host facts; a scheduler the host lacks is refused (P82)\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D505",
+   "title": "The repo's hook commands run from the project folder (`$CLAUDE_PROJECT_DIR`)",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "key label \"repo hooks run from the project folder\" (key only)."
+  },
+  {
+   "id": "D506",
+   "title": "Identity's prompt says what code asks about a real run (follow-up to D488 and D502; amends P46's text)",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "key label \"Identity's prompt says what code asks about a real run\" (key only)."
+  },
+  {
+   "id": "D507",
+   "title": "\"Still going\" is a wait: no check until the Requester writes or a set time passes (P83)",
+   "packages": [
+    "E1",
+    "GAP-E1B",
+    "GAP-W1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"a wait the Requester's message or a timer ends (P83)\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D508",
+   "title": "An open question is reminded after a set time; a fact question lets the run go on (P84)",
+   "packages": [
+    "E1",
+    "GAP-E1B",
+    "GAP-W1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"an open question is reminded; a fact question lets the run go on (P84)\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D509",
+   "title": "Work granted over the budget is said with its numbers and asked at once (P85)",
+   "packages": [
+    "E1",
+    "E5",
+    "E8",
+    "GAP-E1B",
+    "GAP-TUNE"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"a grant over the budget is asked at once (P85)\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D510",
+   "title": "Several questions in one message keep their own words (P86)",
+   "packages": [
+    "E1",
+    "E5",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "key label \"several questions are kept whole (P86)\" (key only)."
+  },
+  {
+   "id": "D511",
+   "title": "A stopped run's report says it stopped",
+   "packages": [
+    "GAP-W1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "key label \"a stopped run's report says it stopped\" (key only)."
+  },
+  {
+   "id": "D512",
+   "title": "The Vault: a read-only view of the agents' documents, templates, skills and transcripts, with [[links]], backlinks and a graph (SUTRA_VAULT_V1)",
+   "packages": [
+    "GAP-OPS-1",
+    "GAP-W1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "key label \"the Vault: a read-only view of the documents with links and a graph\" (key only)."
+  },
+  {
+   "id": "D514",
+   "title": "Two-level release: signed, commit-pinned validation evidence and a sub-ten-second promotion gate",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "key label \"two-level release: signed commit-pinned evidence + <10 s promotion gate\" (key only)."
+  },
+  {
+   "id": "D515",
+   "title": "A project file's own text is served by one guarded read, `GET /api/teams/{dept}/files/{fid}/content`",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "key label \"one guarded read serves a project file's text\" (key only)."
+  },
+  {
+   "id": "D516",
+   "title": "The dollar budget rides a NEW project's first request (`POST /api/projects` takes `usd_budget`)",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "key label \"a new project's first request can carry the Budget chip's dollars\" (key only)."
+  },
+  {
+   "id": "D517",
+   "title": "The Start screen's output type rides the owner's FIRST request (`output` on `POST /api/projects` and `POST /api/chats/cs_org/messages`)",
+   "packages": [
+    "ORCH-1",
+    "ORCH-7",
+    "REL-1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "key label \"the Start screen's output type rides the first brief\" (key only)."
+  },
+  {
+   "id": "D530",
+   "title": "The UI is React + Three.js only; the old server-rendered UI is frozen and nothing links to it",
+   "packages": [
+    "GAP-CONSOLE",
+    "REL-1",
+    "UI-1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "key label \"the UI is React + Three.js; the old UI is frozen\" (key only)."
+  },
+  {
+   "id": "D531",
+   "title": "The sidebar lists teams (the owner's \"projects\"); orchestrator plans are a separate collapsed group",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "key label \"the sidebar lists teams; plans are a separate group\" (key only)."
+  },
+  {
+   "id": "D532",
+   "title": "Legacy page addresses redirect to the React app while SUTRA_WEBUI is on and the app is built",
+   "packages": [
+    "GAP-CONSOLE",
+    "GAP-OPS-1",
+    "UI-1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "key label \"old page addresses redirect into the React app\" (key only)."
+  },
+  {
+   "id": "D533",
+   "title": "One theme store (`sutra:theme`), one toggle, set before first paint",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "key label \"one theme store, set before first paint\" (key only)."
+  },
+  {
+   "id": "D534",
+   "title": "The Vault lives in the app shell",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "key label \"the Vault uses the app sidebar\" (key only)."
+  },
+  {
+   "id": "D535",
+   "title": "`/team/:deptId` is the native team page",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "key label \"the team page is native React\" (key only)."
+  },
+  {
+   "id": "D536",
+   "title": "Disclosures start closed: one Disclosure primitive with no default-open prop; a selection opens only its ancestors",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "key label \"disclosures start closed\" (key only)."
+  },
+  {
+   "id": "D537",
+   "title": "Long lists are paged, not grown; transcripts and live tails are bounded streams",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "key label \"long lists are paged; streams are bounded\" (key only)."
+  },
+  {
+   "id": "D538",
+   "title": "A library item is shown only with a provable maker",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "key label \"library items need a provable maker\" (key only)."
+  },
+  {
+   "id": "D539",
+   "title": "A skill is an agent's work or it is not shown; packaged practice packs are picks under Rules",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "key label \"a skill is an agent's work or not shown\" (key only)."
+  },
+  {
+   "id": "D540",
+   "title": "The served bundle holds no sample data",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "key label \"the served bundle holds no sample data\" (key only)."
+  },
+  {
+   "id": "D541",
+   "title": "One layout system: tokens, plain-class primitives and a layout audit gate",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "key label \"one layout system and a layout audit\" (key only)."
+  },
+  {
+   "id": "D542",
+   "title": "A chat message is never drawn empty; chat cards render as read-only summaries",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "key label \"no empty bubble; cards render read-only\" (key only)."
+  },
+  {
+   "id": "D543",
+   "title": "Graph and spatial surfaces are Three.js scenes with one 2D fallback",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "key label \"graphs are Three.js with one 2D fallback\" (key only)."
+  },
+  {
+   "id": "D544",
+   "title": "A chat session's exact Claude record is served by one guarded, cursor-paged, redacted read: `GET /api/chats/{sid}/transcript`",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "key label \"a chat's exact Claude record is one guarded read\" (key only)."
+  },
+  {
+   "id": "D545",
+   "title": "One AgentSession component draws every Claude session, as a conversation and as raw JSON",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "key label \"one AgentSession component for every Claude session\" (key only)."
+  },
+  {
+   "id": "D546",
+   "title": "The node drawer's chat is the shared LiveChat; the app has one chat reader",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "key label \"one chat reader\" (key only)."
+  },
+  {
+   "id": "D547",
+   "title": "The Work list is paged on the server: `GET /api/work/count`; task rows carry `dept`",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "key label \"Work pages on the server; task rows carry dept\" (key only)."
+  },
+  {
+   "id": "D549",
+   "title": "Engine builder calls keep their Claude session",
+   "packages": [
+    "CN-3",
+    "E0",
+    "GAP-W1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "key label \"builder calls keep their Claude session\" (key only)."
+  },
+  {
+   "id": "D550",
+   "title": "The deck's remaining features are built in the app's own design system; four items are deliberately not built",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "key label \"the deck's remaining features, drawn from real rows\" (key only)."
+  },
+  {
+   "id": "D551",
+   "title": "Start and New project have per-viewer styles; Decide for me sits on the composer",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "key label \"Start and New project styles are per-viewer\" (key only)."
+  },
+  {
+   "id": "D552",
+   "title": "The sections document has a version 2 with archive flags; the sidebar can peek",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "key label \"sections v2: archive, drag, peek, one status dot\" (key only)."
+  },
+  {
+   "id": "D553",
+   "title": "Download all files is one guarded zip; Copy folder path replaces a share link",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "key label \"download all files as one guarded zip\" (key only)."
+  },
+  {
+   "id": "D554",
+   "title": "A page being built is previewed in a sandbox; \"ask for a change\" works from its source, never by running it",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "key label \"page preview: sandboxed frame, parts from source\" (key only)."
+  },
+  {
+   "id": "D555",
+   "title": "Library cards say what they extend and how often they were reused, counted by the server",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "key label \"library cards: fields, extends, reuse counts\" (key only)."
+  },
+  {
+   "id": "D556",
+   "title": "A decision card shows only what the wire says",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "key label \"decision cards show only what the wire says\" (key only)."
+  },
+  {
+   "id": "D558",
+   "title": "Each workflow states how it runs; two questions pick its model and effort (P89; D249 applies)",
+   "packages": [
+    "E1",
+    "E2",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"each workflow states how it runs (P89)\", pill on band:DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D559",
+   "title": "A built schedule that sends is asked as a recurring send (amends P69's text)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "key label \"a built schedule that sends is asked as recurring\" (key only)."
+  },
+  {
+   "id": "D560",
+   "title": "An item that needs the real data waits for the real run (P91)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "key label \"an item that needs the real data waits for the real run (P91)\" (key only)."
+  },
+  {
+   "id": "D561",
+   "title": "The folder a program was built in is read-only when it runs, and the planner is told (P92)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "key label \"the built folder is read-only when it runs (P92)\" (key only)."
+  },
+  {
+   "id": "D562",
+   "title": "The judge, Adaptation and Coordination see the product's files (P93)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "key label \"the judge and the team see the product's files (P93)\" (key only)."
+  },
+  {
+   "id": "D563",
+   "title": "A failed dependency stops blocking (P94)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "key label \"a failed dependency stops blocking (P94)\" (key only)."
+  },
+  {
+   "id": "D564",
+   "title": "A new project is its own world: its first request is planned inside its own team, with nothing of any other project",
+   "packages": [
+    "CN-1",
+    "CN-3",
+    "GAP-W1",
+    "ORCH-7"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "anchored on the chat agent; key label \"a new project is its own world: planned inside its team (D564)\"."
+  },
+  {
+   "id": "D565",
+   "title": "The function agents, the planner and the judge keep their Claude session, behind a switch (P95)",
+   "packages": [
+    "CN-1",
+    "CN-3",
+    "CN-7",
+    "E0",
+    "E1",
+    "GAP-E1B",
+    "GAP-LIVE",
+    "GAP-OPS-1",
+    "GAP-W1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "key label \"the function agents, planner and judge keep their Claude session (P95)\" (key only)."
+  },
+  {
+   "id": "D566",
+   "title": "The pip wheel ships the React UI and serves it by default",
+   "packages": [
+    "GAP-W1",
+    "ORCH-1",
+    "ORCH-8",
+    "REL-1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "key label \"the wheel ships the React UI and serves it by default\" (key only)."
+  },
+  {
+   "id": "D567",
+   "title": "The dormant release gate is removed: the gates are the sutra-pro-ci jobs",
+   "packages": [
+    "REL-1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "key label \"the dormant release gate is removed; the gates are the CI jobs\" (key only)."
+  },
+  {
+   "id": "D568",
+   "title": "CI: the layout audit is a matrix job of four cells, a real-server end-to-end job is added, and the stack-rule comment cites D530",
+   "packages": [
+    "REL-1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "key label \"CI: layout audit as a four-cell matrix, a real-server e2e job\" (key only)."
+  },
+  {
+   "id": "D569",
+   "title": "Audit scores are read from what the engine wrote, per step and per file, never made up",
+   "packages": [
+    "CT-1",
+    "E0",
+    "E1",
+    "E4",
+    "E5",
+    "L4"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "key label \"audit scores are read from what the engine wrote, never made up\" (band: Experience)."
+  },
+  {
+   "id": "D570",
+   "title": "Library entries link, a document opens in its own app (desktop only, inside the served folders), the project page has a Page tab",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "key label \"library entries link; a document opens in its own app; project Page tab\" (key only)."
+  },
+  {
+   "id": "D571",
+   "title": "The sandbox runs on Windows, a real run is refused until it is ready, builder commands stay unfenced and the app says so (P96, P97)",
+   "packages": [
+    "CN-7",
+    "CT-1",
+    "E0",
+    "E1",
+    "E2",
+    "E4",
+    "E5",
+    "E8",
+    "GAP-E1B",
+    "GAP-W1",
+    "UI-2"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "anchored on the department runtime band; key label \"the sandbox runs on Windows; a real run is refused until it is ready (D571)\"."
+  },
+  {
+   "id": "D572",
+   "title": "A new page type is complete, an incomplete one is refused, a broken saved one is mended (P98)",
+   "packages": [
+    "E1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "anchored on band DEPARTMENT RUNTIME; key label \"a new page type is complete, a broken one is mended (P98)\"."
+  },
+  {
+   "id": "D573",
+   "title": "The Windows sandbox is proved on GitHub's real Windows machines on every push; it found that the sandbox worked only for an elevated app",
+   "packages": [
+    "REL-1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "anchored on band DEPARTMENT RUNTIME; key label \"the Windows sandbox is proved on real Windows runners; an unelevated user can use it (D573)\"."
+  },
+  {
+   "id": "D574",
+   "title": "An owner switch runs without the sandbox on Windows where it cannot be made ready",
+   "packages": [
+    "CT-1",
+    "E0",
+    "E2",
+    "E4",
+    "E5",
+    "E8",
+    "GAP-W1",
+    "ORCH-6",
+    "UI-2"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "anchored on band DEPARTMENT RUNTIME; key label \"an owner switch runs without the sandbox on Windows (D574)\"."
+  },
+  {
+   "id": "D575",
+   "title": "A result file is read one numbered page of bytes at a time; the Vault's \"Show more notes\" path is removed",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "key label \"a result file is paged by bytes; the Vault run page route is removed\" (key only)."
+  },
+  {
+   "id": "D576",
+   "title": "The edge of a box you write in is 3:1 at rest, from one token, and the audit measures it",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "key label \"the edge of a box you write in is 3:1 at rest (D576)\" (key only)."
+  },
+  {
+   "id": "D577",
+   "title": "The six chrome colour literals are tokens now; the 41 person and face paints stay, as data, and the ratchet says so",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "key label \"chrome colours are tokens; the 41 person and face paints stay, as data (D577)\" (key only)."
+  },
+  {
+   "id": "D578",
+   "title": "The function agents' counters are counted from the run's own files by one read route; a count no file holds is not drawn",
+   "packages": [
+    "CT-1",
+    "E4"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "anchored on band EXPERIENCE; key label \"the agents' counters are counted from the run's own files (D578)\"."
+  },
+  {
+   "id": "D579",
+   "title": "The team page's Agent view is a page the width of the team page; the project's Agent view stays a panel",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "anchored on band EXPERIENCE; key label \"the team page's Agent view is a full-width page (D579)\"."
+  },
+  {
+   "id": "D580",
+   "title": "A Mac copy that runs from its disk image does not try to update itself: it says \"drag Sutra Pro to Applications\"",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "anchored on the Desktop app box; key label \"a copy on its disk image says: drag Sutra Pro to Applications (D580)\"."
+  },
+  {
+   "id": "D581",
+   "title": "D472 step 2 stays open on purpose, because two live paths still need the document chain; the 41 red tests of the engine are fixed, re-pointed or deleted, the legacy scripts run again (no vendored patch)",
+   "packages": [
+    "E5",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "anchored on band DEPARTMENT RUNTIME; key label \"the document chain stays for old runs and sends; the engine's red tests are fixed (D581)\"."
+  },
+  {
+   "id": "D582",
+   "title": "tests/engine is in the CI gate, as four shards (the sentence \"slow rather than red\" was wrong)",
+   "packages": [
+    "REL-1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "key label \"tests/engine runs in CI as four shards (D582)\" (key only)."
+  },
+  {
+   "id": "D583",
+   "title": "Audit of a folder: the page's no-errors gate stays out of a folder or document charter, and the test the charter names is sent first when the input is over the limit (P104, P105; bug B-0008)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "anchored on band DEPARTMENT RUNTIME; key label \"Audit gets the charter's test first; the page gate stays out of a folder (P104, P105)\"."
+  },
+  {
+   "id": "D584",
+   "title": "The React host lives in `sutra_app/webhost`; deleting the old UI (D532) is one step, and the list of that step is written down",
+   "packages": [
+    "GAP-CONSOLE",
+    "GAP-OPS-1",
+    "UI-1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "key label \"the React host lives in sutra_app/webhost; deleting the old UI is one listed step (D584)\" (key only)."
+  },
+  {
+   "id": "D585",
+   "title": "Windows: every system prompt goes in the private file, and a command line Windows refuses is said in plain words (0.16.2)",
+   "packages": [
+    "CN-1",
+    "CN-3",
+    "CN-4",
+    "CN-7",
+    "GAP-W1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "anchored on Connector router; key label \"Windows: every system prompt goes in a file; a command line Windows refuses is said plainly (D585)\"."
+  },
+  {
+   "id": "D586",
+   "title": "Terracotta stays the colour of Send, Create and the project name; the deck's blue is not adopted",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "key label \"terracotta stays the primary action colour; the deck's blue is not adopted (D586)\" (key only)."
+  },
+  {
+   "id": "D587",
+   "title": "A Claude call that works in the owner's folder can be started inside the OS sandbox (`SUTRA_WORKER_SANDBOX`, off by default, never on Windows)",
+   "packages": [
+    "CN-1",
+    "GAP-W1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "anchored on Connector router; key label \"a tool-enabled claude worker can run in the OS sandbox, off by default, never on Windows (D587)\"."
+  },
+  {
+   "id": "D588",
+   "title": "The vendoring check is a gate that tells the truth: every hand edit to the engine is a numbered patch, and a drift is named by file, line and patch (amends D13 and D458)",
+   "packages": [
+    "E1",
+    "REL-1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "anchored on band DEPARTMENT RUNTIME; key label \"the engine's vendoring is checked on every push: a drift is named by file, line and patch (D588)\"."
+  },
+  {
+   "id": "D589",
+   "title": "the bundled srt on Electron's own node: commander must not read srt.mjs as srt's first argument",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "anchored on band:DEPARTMENT RUNTIME; label \"the bundled srt reads its arguments right on Electron's node (D589)\"."
+  },
+  {
+   "id": "D590",
+   "title": "Longer default step limits for one-step plans: 5 hours and 400 calls per step, 6 hours per plan",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "key only; label \"longer default step limits: 5 h, 400 calls, plan 6 h (D590)\"."
+  },
+  {
+   "id": "D591",
+   "title": "The document chain is deleted (D472 step 2): a send stays a stage after the product, a follow-up of a run made before 1 December ends in plain words, and the seven document types and the content door go with it (P137, P138; amends D457, D458, D472, D581)",
+   "packages": [
+    "E0",
+    "E1",
+    "E2",
+    "E4",
+    "E5",
+    "GAP-E1B",
+    "GAP-E2E",
+    "GAP-W1",
+    "L8",
+    "L9"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "key label \"the document chain is deleted; a send stays a stage; an old chain's follow-up ends in plain words (D591)\", anchored on band DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D593",
+   "title": "A real run may start with any python the computer has (patch P106)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "key only; label \"a real run may start with any python the computer has (P106)\"."
+  },
+  {
+   "id": "D594",
+   "title": "A tools builder that says it is blocked is not done (patch P107)",
+   "packages": [
+    "E1",
+    "E5",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "key only; label \"a builder that says it is blocked is not done (P107)\"."
+  },
+  {
+   "id": "D595",
+   "title": "A rejected proposal whose items nothing else covers goes back to Adaptation at once (patch P108)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "rejected",
+   "superseded_by": [],
+   "diagram": "key only; label \"a rejected proposal's uncovered items go back to Adaptation at once (P108)\"."
+  },
+  {
+   "id": "D596",
+   "title": "A real-run item belongs to code: the plan needs no workflow for it, and the judge does not count it toward size or delivery (P113, P114; SUT-59)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "anchored on band:DEPARTMENT RUNTIME; label \"a real-run item is code's: no workflow delivers it and the judge does not count it toward size (D596)\"."
+  },
+  {
+   "id": "D597",
+   "title": "A workflow with a real run is not counted done for the Requester until that run passed (P115; SUT-57, first half)",
+   "packages": [
+    "E1",
+    "GAP-E1B",
+    "L5"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "anchored on band:DEPARTMENT RUNTIME; label \"a built workflow waits for its real run; counted apart from the done ones (P115; D597)\"."
+  },
+  {
+   "id": "D598",
+   "title": "A workflow whose last checks failed is still `done` in the engine but says so: `checks_failed`, a chat line that does not announce a clean finish, an amber chip (P117, P118; SUT-56)",
+   "packages": [
+    "E1",
+    "E3",
+    "GAP-E1B",
+    "L5"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "anchored on band:DEPARTMENT RUNTIME; label \"a built workflow whose checks failed is marked, not announced as done (D598)\"."
+  },
+  {
+   "id": "D599",
+   "title": "Records match what the engine writes: a plan workflow may name the documents it writes and the type it serves, and a done-when item is at most 600 characters, once, where it enters the run (SUT-63; patch P119)",
+   "packages": [
+    "E0",
+    "E1",
+    "GAP-E1B",
+    "L1",
+    "L5",
+    "L9"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "anchored on band:DEPARTMENT RUNTIME; label \"records match the engine: a plan workflow names what it writes and serves, a done-when item is at most 600 character"
+  },
+  {
+   "id": "D600",
+   "title": "A step's credits end without a raise card, as D320(b) says; what the mock engine does at that point is pinned by characterization tests (SUT-61; no engine change)",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "key only; label \"a step's credits end without a raise card (D320b); behaviour pinned by SUT-61 tests (D600)\"."
+  },
+  {
+   "id": "D601",
+   "title": "A workflow whose dependency this run will not build is refused with it, or held and settled at its first hold (P123, P124; ticket SUT-60)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "anchored on band:DEPARTMENT RUNTIME; label \"a workflow whose dependency is refused, unfunded or skipped is refused or held and asked about at once (P123, P124; "
+  },
+  {
+   "id": "D602",
+   "title": "Audit reads a folder or a document up to the room its model has, not a flat 150,000 characters (P125; SUT-62)",
+   "packages": [
+    "ABS-3",
+    "CN-7",
+    "E0",
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "anchored on band DEPARTMENT RUNTIME; key label \"Audit reads a folder up to its model's room, not 150,000 (P125)\"."
+  },
+  {
+   "id": "D603",
+   "title": "A workflow whose goal needs the Requester's real data is never a plain build; what only that data shows ends open after the real runs (patch P126)",
+   "packages": [
+    "E0",
+    "E1",
+    "E5",
+    "E6",
+    "E8",
+    "GAP-E1B",
+    "L3",
+    "L4",
+    "L7",
+    "L8",
+    "ORCH-6",
+    "UI-0"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "anchored on band:DEPARTMENT RUNTIME; label \"a real-data job is never a plain build; what only real data shows ends open after the real runs (D603)\"."
+  },
+  {
+   "id": "D604",
+   "title": "A builder call that is not a step gets the file tools only unless its sandbox is on and ready; a ready call keeps J2's whole list, `WebFetch(domain:*)` included, because the sandbox fences commands and not the web; the record names what was really granted (P127)",
+   "packages": [
+    "CN-1",
+    "CN-7",
+    "E0",
+    "E1",
+    "GAP-E1B",
+    "GAP-W1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "anchored on Connector router; label \"a builder call that is not a step gets the file tools only unless the sandbox is ready (a ready call keeps the web); the re"
+  },
+  {
+   "id": "D610",
+   "title": "A step's wall clock does not run while it waits for the Requester, and a step that used up a limit says which one (amends D590)",
+   "packages": [
+    "E0",
+    "GAP-W1",
+    "ORCH-6"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "key only; label \"a step's clock stops while it waits for you, and a limit is named (D610)\"."
+  },
+  {
+   "id": "D611",
+   "title": "Three wrong state words: a project that has not ended says \"so far\", a held workflow waits and a queued one is not a fault, and a live run with no agent active says Waiting",
+   "packages": [
+    "E1",
+    "E2",
+    "E3",
+    "E5",
+    "GAP-E1B",
+    "GAP-W1",
+    "L4",
+    "ORCH-1",
+    "ORCH-6"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "key only; label \"a held step waits, a queued one is not a fault, a quiet run says Waiting (D611)\"."
+  },
+  {
+   "id": "D613",
+   "title": "A workflow whose own checks did not pass is not given its real run (P135; SUT-57)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "anchored on band:DEPARTMENT RUNTIME; label \"a build whose own checks failed is not given its real run (P135)\"."
+  },
+  {
+   "id": "D614",
+   "title": "\"Settled\" is one rule: done and not flagged, for the run summary, the part counters and the page (P136; SUT-57)",
+   "packages": [
+    "E1",
+    "E2",
+    "E5",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "anchored on band:DEPARTMENT RUNTIME; label \"one rule for settled: done and not flagged (P136)\"."
+  },
+  {
+   "id": "D615",
+   "title": "The project's time limit counts no wait for the owner: an override ends a wait, a decision about files is a wait, the wait is read in one query (amends D610; review of 0.17.4)",
+   "packages": [
+    "ORCH-1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "key only; label \"the project's time limit counts no wait for you: overrides, decisions on files, one query (D615)\"."
+  },
+  {
+   "id": "D619",
+   "title": "Whether a builder call is confined to the file tools is a fact the router sets on the grant, not a list of tool names (amends D604; owner rule: nothing hardcoded)",
+   "packages": [
+    "E0",
+    "GAP-W1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "anchored on Connector router; label \"whether a builder call is confined to the file tools is a fact the router sets on the grant, not a list of tool names (D619"
+  },
+  {
+   "id": "D620",
+   "title": "A real run's python is the very file of an interpreter the engine resolved, or a program named like one that is no script (amends D593 and D591; patch P106 amended in place)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"a real run's python is the very file of an interpreter the engine resolved, or a program named like one that is no script (D620, P106)\", pill on band:DEP"
+  },
+  {
+   "id": "D621",
+   "title": "Waiting, not Working, on every surface that drew the stored graph state: one shared read of the quiet verdict (web UI only)",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "key only; label \"Waiting on every surface: one shared read of the quiet verdict (D621)\"."
+  },
+  {
+   "id": "D622",
+   "title": "Records, third round: the net reads every catalogued file, the records declare what the engine really writes, and a text a model writes into a record is cut at the library's bound for it (SUT-63; patch P119 amended; amends D599, D603)",
+   "packages": [
+    "E0",
+    "E2",
+    "E4",
+    "GAP-E1B",
+    "L1",
+    "L3",
+    "L8"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "anchored on band:DEPARTMENT RUNTIME; label \"records round three: every file is checked, the models declare what is written, a model's long text is cut at the li"
+  },
+  {
+   "id": "D623",
+   "title": "The settings page shows what the next run will do with a stored pin the registry does not know (amends D591)",
+   "packages": [
+    "E4"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "key only; label \"next run shows `auto` for a pin the registry does not know (D623, amends D591)\"."
+  },
+  {
+   "id": "D624",
+   "title": "The template router runs on the tools path too, and a workflow's template comes from the type registry only (P144, P145)",
+   "packages": [
+    "E1",
+    "GAP-E1B",
+    "L7"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"the router runs on the tools path; the template comes from the type registry (P144)\"."
+  },
+  {
+   "id": "D616",
+   "title": "A brief that reads the Requester's own accounts lands on a deliverable whose form runs, or the Requester is asked (P147; SUT-70)",
+   "packages": [
+    "E1",
+    "GAP-E1B",
+    "L9"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "key only; label \"a real-data brief lands on a form that runs, or a start-page pick is asked (P147)\"."
+  },
+  {
+   "id": "D617",
+   "title": "A writing-only brief is built when builder tools are off: one plain reply per attempt, its files written by code (P146; SUT-68; amends D245, D472)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "key only; label \"tools off: a writing-only brief is still built, one plain reply per attempt whose files code writes after strict path checks (P146)\"."
+  },
+  {
+   "id": "D625",
+   "title": "Nothing is planned before the charter: Identity writes what is delivered, Adaptation chooses the type and each item's check after it (P148)",
+   "packages": [
+    "CT-1",
+    "E1",
+    "E3",
+    "GAP-E1B",
+    "GAP-W1",
+    "ORCH-6"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"nothing is planned before the charter; Adaptation chooses the type after it (P148)\"."
+  },
+  {
+   "id": "D626",
+   "title": "Builders of one turn build together in waves, from a workflow graph every run keeps (P149, P150)",
+   "packages": [
+    "E0",
+    "E1",
+    "GAP-E1B",
+    "L8",
+    "L9"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"builders of one turn build together in waves; graph.json per run (P149, P150)\"."
+  },
+  {
+   "id": "D627",
+   "title": "The style guide is gone: no builder writes one, none follows one (P151)",
+   "packages": [
+    "E1",
+    "E2",
+    "E5",
+    "GAP-E1B",
+    "GAP-E2E",
+    "L8",
+    "L9"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"no style guide: a shared look is a workflow (P151)\"."
+  },
+  {
+   "id": "D628",
+   "title": "Adaptation writes a template for every workflow; code checks the files against it (P152; D249 applies)",
+   "packages": [
+    "CN-5",
+    "CT-1",
+    "E0",
+    "E1",
+    "E2",
+    "E3",
+    "E4",
+    "E5",
+    "E6",
+    "E7",
+    "GAP-E1B",
+    "GAP-LIVE",
+    "GAP-TUNE",
+    "L1",
+    "L2",
+    "L3",
+    "L4",
+    "L5",
+    "L6",
+    "L7",
+    "L8",
+    "L9",
+    "ORCH-1",
+    "ORCH-3",
+    "ORCH-4",
+    "ORCH-6",
+    "UI-0",
+    "UI-2",
+    "UI-6",
+    "UI-8"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"Adaptation writes a template per workflow (P152)\", a pill on `band:DEPARTMENT RUNTIME`."
+  },
+  {
+   "id": "D629",
+   "title": "Three builders at a time by default (P150 amended)",
+   "packages": [
+    "E0",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"three builders at a time by default (P150)\", a pill on `band:DEPARTMENT RUNTIME`."
+  },
+  {
+   "id": "D630",
+   "title": "A workflow can be built after the real run, from its output, and what waits for the real run never holds it up (P153; amends D452, D560)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"a workflow built after the real run, from its output (P153)\"."
+  },
+  {
+   "id": "D631",
+   "title": "A newer real run that checks the same items retires the older one (P154; amends D452, D597)",
+   "packages": [
+    "E1",
+    "E5",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"a newer real run retires the older one (P154)\"."
+  },
+  {
+   "id": "D632",
+   "title": "A builder's \"blocked\" is a failed attempt while attempts are left; builders are told the computer's Pythons; a fix never runs on Haiku (P155; amends D594, D558)",
+   "packages": [
+    "E1",
+    "E5",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"blocked is a failed attempt; machine facts for builders; no fix on Haiku (P155)\"."
+  },
+  {
+   "id": "D633",
+   "title": "The validator fixes form fields itself, holds what depends on a refused row, and names every fault of a real run at once (P156; amends D601, D488, D246)",
+   "packages": [
+    "E1",
+    "GAP-E1B",
+    "L9"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"code fixes form fields, holds dependants, one message per real run (P156)\"."
+  },
+  {
+   "id": "D634",
+   "title": "A dollar raise approved in a project's step raises the project's own dollars by the same amount (P157)",
+   "packages": [
+    "CT-1",
+    "E0",
+    "E1",
+    "GAP-E1B",
+    "L3",
+    "ORCH-1",
+    "ORCH-6"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"a raise in a step raises the project's dollars too (P157)\"."
+  },
+  {
+   "id": "D635",
+   "title": "The dollar question reads a bare number as dollars, says the raise back, and a project step's options name dollars (P158)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"a bare number is dollars; the raise is said back (P158)\"."
+  },
+  {
+   "id": "D636",
+   "title": "The install sandbox may read the links to the environment's python; a test that needs no package is rerun while the install has failed (P159)",
+   "packages": [
+    "E1",
+    "E5",
+    "E6",
+    "E8",
+    "GAP-E1B",
+    "L3",
+    "L4",
+    "L7",
+    "L8",
+    "ORCH-6",
+    "UI-0"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"the sandbox reads the links to the env's python; a test needing no package reruns (P159)\"."
+  },
+  {
+   "id": "D637",
+   "title": "A test rerun may open a server on this computer (P160)",
+   "packages": [
+    "E0",
+    "E1",
+    "E2",
+    "E5",
+    "GAP-E1B",
+    "GAP-W1",
+    "L3",
+    "L4",
+    "ORCH-6",
+    "UI-0",
+    "UI-2"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"a test rerun may open a server on this computer (P160)\"."
+  },
+  {
+   "id": "D638",
+   "title": "A message or a first request is never cut: one cap, the store's, and the box says so instead of cutting",
+   "packages": [
+    "ABS-7",
+    "ABS-15",
+    "ORCH-1",
+    "ORCH-7",
+    "UI-0"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band EXPERIENCE; label \"a message is never cut; one cap, the store's (D638)\"."
+  },
+  {
+   "id": "D639",
+   "title": "A step is stopped for a secret only when its prompt held a key the owner shared, and then at once",
+   "packages": [
+    "ABS-2",
+    "E5",
+    "GAP-E1B",
+    "GAP-W1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band CONNECTOR LAYER; label \"only a shared key stops a step, at once (D639)\"."
+  },
+  {
+   "id": "D640",
+   "title": "A real run may use a new folder inside the team's working folder; code makes it, and the planner is told the folder (P161)",
+   "packages": [
+    "E0",
+    "E1",
+    "E5",
+    "GAP-E1B",
+    "L9"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"a real run's folder may be new, inside the working folder (D640)\"."
+  },
+  {
+   "id": "D641",
+   "title": "A real run and its dry run get their own time limit, not the AI call's (P162)",
+   "packages": [
+    "E1",
+    "E5",
+    "GAP-E1B",
+    "L3"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"a real run has its own time limit (D641)\"."
+  },
+  {
+   "id": "D642",
+   "title": "A python command with no environment runs with the engine's interpreter, never the first python3 on PATH (P163)",
+   "packages": [
+    "E1",
+    "E5",
+    "E6",
+    "E8",
+    "GAP-E1B",
+    "L3",
+    "L4",
+    "L7",
+    "L8",
+    "ORCH-6",
+    "UI-0"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"no bare python3: the engine's interpreter (D642)\"."
+  },
+  {
+   "id": "D643",
+   "title": "A refused workflow goes back to Adaptation, even when its items are covered elsewhere (P164)",
+   "packages": [
+    "E1",
+    "E5",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band ORCHESTRATION; label \"a refusal goes back to the proposer (D643)\"."
+  },
+  {
+   "id": "D644",
+   "title": "The done message says \"ready\" only when nothing required is open (P165)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band EXPERIENCE; label \"never 'ready' with a required part open (D644)\"."
+  },
+  {
+   "id": "D645",
+   "title": "What the Requester reads at a limit names the run's own product, never \"the site\" for an app (P166)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band EXPERIENCE; label \"a limit names the product, not 'the site' (D645)\"."
+  },
+  {
+   "id": "D646",
+   "title": "The realization plan's rule for outputs and checks comes from the run's own form (P167)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band ORCHESTRATION; label \"the plan's checks come from the run's form (D646)\"."
+  },
+  {
+   "id": "D647",
+   "title": "A real run runs once its own workflow passes, and a real run that fails gets the fix round (P168)",
+   "packages": [
+    "E0",
+    "E1",
+    "E5",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"a failed real run gets a fix round, and runs early (D647)\"."
+  },
+  {
+   "id": "D648",
+   "title": "The answer to the send question is kept as a receipt (P169)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band EXPERIENCE; label \"the send answer is kept, per build (D648)\"."
+  },
+  {
+   "id": "D649",
+   "title": "A step's builder keeps the shell and the web inside a ready sandbox",
+   "packages": [
+    "CN-7",
+    "E0",
+    "E2",
+    "E5",
+    "E8",
+    "GAP-TUNE",
+    "L3",
+    "L5",
+    "L9"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band CONNECTOR LAYER; label \"a step's builder runs commands inside the sandbox (D649)\"."
+  },
+  {
+   "id": "D650",
+   "title": "Builders read copies of the input files the brief names (P170)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"builders read copies of the brief's inputs (D650)\"."
+  },
+  {
+   "id": "D651",
+   "title": "Code wires an input the judge names by a workflow's name (P171)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band ORCHESTRATION; label \"code wires an input the judge names (D651)\"."
+  },
+  {
+   "id": "D652",
+   "title": "Builders are told where the finished output lands in the team's working folder (P172, R-27)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D653",
+   "title": "The charter's format states the done-when item limit (P173, R-28)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D654",
+   "title": "A dry run's command names the copy of the folder (P174, R-30)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D655",
+   "title": "Audit reads the files that did not fit its prompt (P175, R-12)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D656",
+   "title": "A program built in parts gets a workflow that joins them (P176, R-29)",
+   "packages": [
+    "E1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D657",
+   "title": "One limit for every per-run list of workflows (R-17)",
+   "packages": [
+    "GAP-TUNE",
+    "L3"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D658",
+   "title": "A playbook of a generic type is reused in its team (P177, R-25)",
+   "packages": [
+    "E1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D659",
+   "title": "A typed answer that is an option's own text is read by code (P178, R-22)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D660",
+   "title": "A real run's judge reads the text files it created (P179, R-31)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D661",
+   "title": "A builder is not shown its workflow's envelope (P180, R-32)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D662",
+   "title": "A project step's credits follow its dollars (P181, R-11; amends D489)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D664",
+   "title": "The send line says what send_mode covers (R-33)",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D665",
+   "title": "The realization planner may write 32,000 tokens (P182, R-34)",
+   "packages": [
+    "E1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D666",
+   "title": "Code's facts are part of the charter's schema (R-17, rest)",
+   "packages": [
+    "L3"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D667",
+   "title": "The plan judge sees the Requester's brief (P183, R-35)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D668",
+   "title": "A late-judged workflow gets the registered workflows its inputs gap names (P184, R-37)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D669",
+   "title": "A limit question opens with why the team stopped (P185, R-36)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D670",
+   "title": "A builder's unsettled \"Assumption:\" becomes a question to the Requester (P186, R-24 part 2)",
+   "packages": [
+    "E1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D671",
+   "title": "The planner names a real run's program inside the output folder (P187, R-39)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D672",
+   "title": "The validator repairs a covers clash instead of refusing it (P188, validator audit)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D673",
+   "title": "The date-case check rule is a guess like its siblings (P189, validator audit)",
+   "packages": [
+    "E1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D674",
+   "title": "A judge's size doubt and a host-tool word match are advice (P190, validator audit)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D675",
+   "title": "A failed test check keeps the end of the test's output (P191, R-41)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D676",
+   "title": "A sandboxed program gets its own temp folder, beside the folder it runs in (P192, R-42)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D677",
+   "title": "An agent folder's web page gets code's own browser checks (P193, R-44)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D678",
+   "title": "Audit's read-only tool call may spend what the run has left (P194, R-45)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D679",
+   "title": "Workflow skills: Adaptation says what each workflow needs, a skill comes from the library, a listed source or is written, and stays on trial until a test proves it (P195)",
+   "packages": [
+    "E0",
+    "GAP-E1B",
+    "L8"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"workflow skills: needs, a skill from the library, a source or written, on trial until proven (P195)\"."
+  },
+  {
+   "id": "D680",
+   "title": "On Windows the sandbox is set up with loopback open, and a PC set up before is asked to set it up once more",
+   "packages": [
+    "E0",
+    "E1",
+    "E5",
+    "E6",
+    "E8",
+    "L3",
+    "L4",
+    "L7",
+    "L8",
+    "ORCH-6",
+    "UI-0"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"the Windows sandbox is set up with loopback open; an old setup is asked again (D680)\"."
+  },
+  {
+   "id": "D681",
+   "title": "On Windows a test rerun no longer denies the whole home folder when srt's own profile grant already keeps the sandbox account out",
+   "packages": [
+    "E0"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"a Windows test rerun no longer denies the whole home folder when srt's grant guards it (D681)\"."
+  },
+  {
+   "id": "D682",
+   "title": "The team page has a Map tab: Sutra's system as a graph of artifacts, workflows, agents and system functions",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "band EXPERIENCE; label \"the team page's Map tab: artifacts, workflows, agents and system functions as a graph\"."
+  },
+  {
+   "id": "D683",
+   "title": "\"Opened this run\" could not run when no builder was given WebFetch (P196)",
+   "packages": [
+    "CN-5",
+    "CN-6",
+    "CT-1",
+    "E0",
+    "E1",
+    "E2",
+    "E3",
+    "E4",
+    "E5",
+    "E6",
+    "E7",
+    "GAP-E1B",
+    "GAP-LIVE",
+    "GAP-TUNE",
+    "L1",
+    "L3",
+    "L4",
+    "L5",
+    "L6",
+    "L7",
+    "L8",
+    "L9",
+    "ORCH-1",
+    "ORCH-3",
+    "ORCH-4",
+    "ORCH-6",
+    "UI-0",
+    "UI-2",
+    "UI-6",
+    "UI-8"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"opened this run could not run without WebFetch (P196)\"."
+  },
+  {
+   "id": "D684",
+   "title": "On native Windows a builder keeps the web tools; the shell stays out",
+   "packages": [
+    "CN-7"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band CONNECTOR LAYER; label \"a Windows builder keeps the web tools, never the shell (D684)\"."
+  },
+  {
+   "id": "D685",
+   "title": "Sutra Pro installs Claude Code or Codex for the owner, only after a yes, and asks where a chat would otherwise fail (amends D34)",
+   "packages": [
+    "CN-9"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band CONNECTOR LAYER; label \"the app can install Claude Code or Codex for the owner, only after a yes\"."
+  },
+  {
+   "id": "D707",
+   "title": "The agent rules give the browser checks' file and step grammar (P197, R-46)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D686",
+   "title": "Code moves a real run's path from the working-folder copy into the output folder (P198, R-39 made sturdy)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D687",
+   "title": "A real run waits only on an item check code itself ran and saw fail (P199, R-49)",
+   "packages": [
+    "E1",
+    "GAP-E1B",
+    "L3"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D688",
+   "title": "A folder condition with nothing to check is met (P200, R-48)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D689",
+   "title": "The time rule also asks for a read that fits the limit (P201, R-51)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D690",
+   "title": "In a fix round Adaptation reads the built folder (P202, R-50)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D691",
+   "title": "A real or dry run says it is still running (P203, R-52)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D692",
+   "title": "A product's real or dry run does not use up the run's working time (R-53)",
+   "packages": [
+    "E0",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D693",
+   "title": "No wall-time limit on a step or a plan by default",
+   "packages": [
+    "E0",
+    "GAP-W1",
+    "ORCH-1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D694",
+   "title": "Continue a project that stopped, from where its runs stopped",
+   "packages": [
+    "E0",
+    "GAP-E1B",
+    "GAP-W1",
+    "ORCH-1",
+    "ORCH-6"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D695",
+   "title": "The idle limit waits while a tool the model ran is working (R-54)",
+   "packages": [
+    "CN-1",
+    "CN-3"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D696",
+   "title": "A stopped AI call says why it was stopped (P204, R-55)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D697",
+   "title": "A planned real run's options are checked against its program's --help (P205, R-47)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D698",
+   "title": "The owner talks to Asha (Identity) while the team works (P206, R-56)",
+   "packages": [
+    "E0",
+    "E1",
+    "E3",
+    "GAP-E1B",
+    "L3",
+    "ORCH-1",
+    "ORCH-6",
+    "ORCH-8"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D699",
+   "title": "Continue from where it stopped, on the team page",
+   "packages": [
+    "GAP-CONSOLE",
+    "ORCH-1",
+    "ORCH-5",
+    "ORCH-6",
+    "UI-6"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D700",
+   "title": "A run counted in dollars says dollars to the owner (P207, R-40)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D701",
+   "title": "Audit's first view takes the program's code before its tests and samples (P208, R-58)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D702",
+   "title": "Planning says how it goes, in plain words (P209); a check for clashing numbers before a merge",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D703",
+   "title": "A part that fails the same way twice gets no third identical try (P210)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D704",
+   "title": "A program that reads the Requester's accounts counts first and sizes its reading (P211)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D705",
+   "title": "A money question never offers a raise of zero or less; keep going names the dollars left (P212, R-59)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D706",
+   "title": "Audit and Adaptation read the last dry run's folder (P213, R-60)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D709",
+   "title": "Adaptation is shown the last real run planned, so a new one keeps the settings and secret files the program still reads (P214, R-63)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D711",
+   "title": "On Windows the guided model install runs the vendor's PowerShell installer, and a sandbox setup nobody can approve says what to do (amends D685; first numbered D686 on main, renumbered when fix/r46-path-repair merged, whose D686 came first)",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "band CONNECTOR LAYER; label \"on Windows the app installs Claude Code with PowerShell; a stuck sandbox setup says what to do (D711)\"."
+  },
+  {
+   "id": "D712",
+   "title": "On Windows every sandboxed launch asks for loopback open, so a real run and a package install are no longer refused (amends D680; first numbered D687 on main, renumbered when fix/r46-path-repair merged)",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"every Windows sandbox launch asks loopback open, as the setup installs it (D712)\"."
+  },
+  {
+   "id": "D708",
+   "title": "Multi-team plans are removed from the app, stage 1: every request belongs to one project (amends D564, D531)",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D713",
+   "title": "The Map tab is drawn in the J2 look: Tree, Line and orbits, the Management layer above the work (amends D682)",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "band EXPERIENCE; label \"the Map tab in the J2 look: Tree, Line and orbits with the Management layer (D713)\"."
+  },
+  {
+   "id": "D714",
+   "title": "Only the owner's Continue resumes a run; a follow-up on a finished run is a follow-up again (amends D694)",
+   "packages": [
+    "E0",
+    "GAP-W1",
+    "ORCH-1",
+    "ORCH-6"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"only the owner's Continue resumes a run; a follow-up is a follow-up again (D714)\"."
+  },
+  {
+   "id": "D724",
+   "title": "All projects lists the newest project first, and the sidebar shows every project (no 30-row cap) (R-65)",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D725",
+   "title": "The aside's scripted reply is a callable, so Identity answers a message written during a run (P215, R-66; fixes D698)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D715",
+   "title": "A page that ships other files is judged with them: its fact checks read them, and Audit reads them (P216, R-68, R-69)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D716",
+   "title": "Behaviour steps can press a key, so a page's keys are checked by code (P217, R-70)",
+   "packages": [
+    "E1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D717",
+   "title": "A run stopped at its budget says so on the project page (R-64)",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D718",
+   "title": "A stopped run and a page output deliver their files to the project folder (R-72)",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D719",
+   "title": "An answer that says finish ends the run, and a fact is asked once (P218, R-71, R-74)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D720",
+   "title": "A change asked during the run goes on the checklist (P219, R-75)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D721",
+   "title": "A check of a page before the page exists could not run; it never fails on the other files (P220, R-76)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D722",
+   "title": "Code's browser checks see a page as a browser does, and a text count may name its file (P221, R-77, R-78)",
+   "packages": [
+    "E1",
+    "GAP-E1B",
+    "L3"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D723",
+   "title": "A budget stop after the owner's send or read yes is asked, not a crash (P222, R-79)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D726",
+   "title": "A count in any file but a page counts the whole file (P223, amends D722)",
+   "packages": [
+    "E1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D727",
+   "title": "The check says whether a count is in the page's markup only; code reads no file type (P224, amends D726)",
+   "packages": [
+    "E1",
+    "GAP-E1B",
+    "L3"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D728",
+   "title": "Leftovers of the website and document prototype removed: the budget fallback, milestone emails, word rewrites (P225)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D729",
+   "title": "A new page type gets its own rubric and checks, written by the model; the page form has its own parts (P226)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D730",
+   "title": "A page's no-errors item and its render check follow the type's own checks (P227)",
+   "packages": [
+    "E1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D731",
+   "title": "Website's planning rules are website's data (P228)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D732",
+   "title": "Pricing, fact checks, condition text, export and follow-up seeds follow the type, not \"page or PRD\" (P229)",
+   "packages": [
+    "E1",
+    "GAP-E1B",
+    "GAP-W1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D733",
+   "title": "The document note, the charter's names and the user-facing guess carry no website words (P230)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D734",
+   "title": "Plan wording, the size warning and the rubric label carry no site or document words (P231)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D735",
+   "title": "The Map's persona, the Studio's part role and the reference rules follow the type (P232)",
+   "packages": [
+    "E1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D736",
+   "title": "A refused item check is sent back with code's own reason (P233)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D737",
+   "title": "Adaptation's item checks keep the file a count looks in (P234)",
+   "packages": [
+    "E1",
+    "GAP-E1B",
+    "L3"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D738",
+   "title": "A Studio part's role is the planner's, never guessed from its name (P235)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D739",
+   "title": "A behaviour check that read no text cannot block an item Audit passed (P236)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D740",
+   "title": "When Audit passes an item and code's check fails, the check is questioned first (P237)",
+   "packages": [
+    "E1",
+    "GAP-E1B",
+    "L3"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D741",
+   "title": "A refused steps check names every broken step (P238)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D742",
+   "title": "A wave never blames its builders for J2's own writes during the round (P239)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D743",
+   "title": "The Requester's mid-run changes join the checklist before a fix round (P240)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D744",
+   "title": "The project page says which files were changed in the project folder since the run saved them (R-95)",
+   "packages": [
+    "E2"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D745",
+   "title": "A tools call may load the workflow library's skills",
+   "packages": [
+    "GAP-W1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D746",
+   "title": "Audit may run commands, in a copy of the output folder (patch P241)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D747",
+   "title": "A function's reply may hand another function something to act on (patch P242)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D748",
+   "title": "A tools builder may ask a question too (patch P243)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D749",
+   "title": "A function may ask for more effort on its next turn (patch P244)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D750",
+   "title": "Builders and Audit can open their pages in a browser (page_check)",
+   "packages": [
+    "CN-8",
+    "GAP-W1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D751",
+   "title": "Every rubric item is filled for the type it judges (P245)",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D752",
+   "title": "A builder's prompt carries its charter once, without the functions' rules (P246)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D753",
+   "title": "A builder's retry continues its own session (P247)",
+   "packages": [
+    "CN-3",
+    "E0",
+    "GAP-E1B",
+    "GAP-W1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D754",
+   "title": "Every output is judged in use, not only by its form (P248)",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D755",
+   "title": "A function's request to Identity gives Identity a turn (P249)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D756",
+   "title": "The builder is told where its real run starts (P250)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D757",
+   "title": "The dry-run guard names each Slack write method (no family prefixes)",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D758",
+   "title": "The plan judge reads the Audit findings a fix carries (P251)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D759",
+   "title": "A dry run leaves the items only the send shows to the real run (P252)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D760",
+   "title": "Finishing as is sends only when the answer asks for the send (P253)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D761",
+   "title": "No turn starts over an open question (P254)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D762",
+   "title": "The plan judge and a fix's builder read the latest dry run (P255)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D763",
+   "title": "The builder is given the gaps the judge named (P256)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D764",
+   "title": "A refused skill correction is sent back once",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D765",
+   "title": "A dry run's send is judged against the command that will really run (P257)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D766",
+   "title": "A proposal that lacks a fact or a choice is not sent to make a file (P258)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D767",
+   "title": "On Windows a sandboxed run starts with the engine's own Python, and what it wrote comes back to the owner (P259)",
+   "packages": [
+    "E0",
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"On Windows a sandboxed run starts with the engine's own Python and its files come back (D767)\"."
+  },
+  {
+   "id": "D768",
+   "title": "A builder on Windows has a command line, in the app's own sandbox",
+   "packages": [
+    "CN-7",
+    "E0",
+    "GAP-E1B",
+    "GAP-OPS-1",
+    "GAP-W1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band CONNECTOR LAYER; label \"A builder on Windows has a command line, in the app's own sandbox (D768)\"."
+  },
+  {
+   "id": "D769",
+   "title": "A blocked builder's packages are installed before its checks (P260)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"A blocked builder's packages are installed before its checks (D769)\"."
+  },
+  {
+   "id": "D770",
+   "title": "A row that corrects its template's checks is checked against the correction (P261; amends D628)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"A row can correct its template's checks (D770)\"."
+  },
+  {
+   "id": "D771",
+   "title": "A template can check a file that is no text, and the planner knows that reruns have no internet (P262; amends D628)",
+   "packages": [
+    "L2"
+   ],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"A template can check a file that is no text (D771)\"."
+  },
+  {
+   "id": "D772",
+   "title": "What a package manager installed is not read as the team's own work (P263)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"Audit does not read installed packages (D772)\"."
+  },
+  {
+   "id": "D773",
+   "title": "A call names the app's own file only by its path (P264; amends D245)",
+   "packages": [
+    "E3",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"A call names the app's own file only by its path (D773)\"."
+  },
+  {
+   "id": "D774",
+   "title": "No terminal window opens over the owner's work (S4)",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"No terminal window opens for a sandboxed command (D774)\"."
+  },
+  {
+   "id": "D775",
+   "title": "A bare name in an element check is an id or a class everywhere (P265)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"A bare name in an element check is an id or a class (D775)\"."
+  },
+  {
+   "id": "D776",
+   "title": "A continued folder run keeps the version it had (amends D699)",
+   "packages": [
+    "GAP-E1B",
+    "GAP-W1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"A continued folder run keeps its version (D776)\"."
+  },
+  {
+   "id": "D777",
+   "title": "`python -m package` is a real run like any other (P266; amends D463)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"A real run can start a package (D777)\"."
+  },
+  {
+   "id": "D778",
+   "title": "The build's own package is no download (P267; amends D447)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"The build's own package is no download (D778)\"."
+  },
+  {
+   "id": "D779",
+   "title": "\"Not built\" ends when a later version passed the item (P268; amends D433)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"Not built ends when a later version passed (D779)\"."
+  },
+  {
+   "id": "D780",
+   "title": "What the beta Pulse run of 21 December taught: seven fixes in Sutra, none in the product",
+   "packages": [
+    "E1",
+    "GAP-E1B",
+    "GAP-W1",
+    "ORCH-6"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"Seven fixes from the Pulse beta run (D780)\"."
+  },
+  {
+   "id": "D781",
+   "title": "Code checks R7: parts that nothing joins fault the plan (P269; amends D656)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"Code checks R7: parts nothing joins (D781)\"."
+  },
+  {
+   "id": "D791",
+   "title": "The validator's refusals are added up by rule across runs (SUT-80 part 5)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"refusals counted by rule across runs (D791)\"."
+  },
+  {
+   "id": "D790",
+   "title": "A Claude turn names the model that did it, not the first one the CLI lists (R-127)",
+   "packages": [
+    "E1",
+    "E5",
+    "GAP-E1B",
+    "GAP-W1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band CONNECTOR LAYER; label \"a turn names the model that did it (D790)\"."
+  },
+  {
+   "id": "D789",
+   "title": "A fix after the real run is given what the real run made (P275, R-126)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"a fix after the real run is given what it made (D789)\"."
+  },
+  {
+   "id": "D787",
+   "title": "A follow-up continues a stopped or crashed run, and steps back past a run with no work (R-124; amends D714)",
+   "packages": [
+    "E3",
+    "GAP-E1B",
+    "GAP-E2E",
+    "GAP-W1",
+    "UI-6"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"a follow-up continues a stopped run and steps back past one with no work (D787)\"."
+  },
+  {
+   "id": "D788",
+   "title": "A crashed run's card says the team was interrupted, keeps calm, and offers Continue where we left off (R-125)",
+   "packages": [
+    "GAP-CONSOLE",
+    "UI-6"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"a crashed run is told as interrupted, with Continue where we left off (D788)\"."
+  },
+  {
+   "id": "D786",
+   "title": "Audit names the output by its own type, not as a site, a page or text (P274)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D782",
+   "title": "No type is mapped to a template: a type's own generic, else the goal generic, and the router reuses, extends or creates from the goal (P270; amends D624, replaces P145)",
+   "packages": [
+    "E0",
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"no type is mapped to a template: its own generic, else the goal generic (P270)\", band DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D783",
+   "title": "A generated template carries the rule fields the validator needs; a rule that cannot apply to the output is skipped, not refused (P271)",
+   "packages": [
+    "CN-5",
+    "CN-6",
+    "CT-1",
+    "E0",
+    "E1",
+    "E2",
+    "E3",
+    "E4",
+    "E5",
+    "E6",
+    "E7",
+    "GAP-CONSOLE",
+    "GAP-E1B",
+    "GAP-LIVE",
+    "L3",
+    "L4",
+    "L5",
+    "L6",
+    "L7",
+    "L8",
+    "L9",
+    "ORCH-1",
+    "ORCH-3",
+    "ORCH-6",
+    "UI-0",
+    "UI-2",
+    "UI-4",
+    "UI-6",
+    "UI-8"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"a generated template carries its rules' fields; page rules skip an output with no HTML (P271)\", band DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D784",
+   "title": "A coverage counts as a match only from a minimum number of facts; below it the router creates (P272)",
+   "packages": [
+    "E1",
+    "E5",
+    "E6",
+    "E8",
+    "L3",
+    "L4",
+    "L7",
+    "L8",
+    "ORCH-6",
+    "UI-0"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"a coverage counts as a match only from coverage_min_facts facts (P272)\", band DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D785",
+   "title": "A goal template is built from the goal itself, for any goal; the generator may nest a list inside a list (P273)",
+   "packages": [
+    "E1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"a goal template is built from the goal; a list may hold lists (P273)\", band DEPARTMENT RUNTIME."
+  },
+  {
+   "id": "D793",
+   "title": "A real run that declares `sign_ins` may use the owner's own Claude sign-in, read only (P276, R-129)",
+   "packages": [
+    "E0",
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"a real run may use the owner's Claude sign-in (D793)\"."
+  },
+  {
+   "id": "D792",
+   "title": "The grant line names the builder tools the call really gets",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D807",
+   "title": "Identity judges whether a note the Requester wrote answers the question the run is paused on (P277, R-130)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"a note that answers Identity's open question closes it (D807)\"."
+  },
+  {
+   "id": "D795",
+   "title": "The Requester may raise the budget in a note while the team works; Identity reads the amount and says the new limit (P278, R-131)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"the Requester raises the budget in a note mid-run (D795)\"."
+  },
+  {
+   "id": "D796",
+   "title": "The builder and the planner are told the real run's sandbox as code makes it (P279, R-132)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"the team is told the real run's sandbox (D796)\"."
+  },
+  {
+   "id": "D797",
+   "title": "A builder whose workflow has a real run may try its program in the real run's sandbox, with none of the owner's data (P280, R-133)",
+   "packages": [
+    "E0",
+    "GAP-E1B",
+    "GAP-W1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"a builder tries its program in the real run's sandbox (D797)\"."
+  },
+  {
+   "id": "D798",
+   "title": "A real-data dry run sends through its own proxy, which refuses the write list's calls in any language (P281, R-134)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"a dry run sends through its own proxy (D798)\"."
+  },
+  {
+   "id": "D799",
+   "title": "A real run's secrets stay outside its sandbox; its own proxy puts them in on the way out (P282, R-135)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"a real run's secrets stay outside its sandbox (D799)\"."
+  },
+  {
+   "id": "D800",
+   "title": "Ten harness faults from pulse-slack-30 (P283, R-136)",
+   "packages": [
+    "E1",
+    "GAP-E1B",
+    "GAP-W1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"Ten harness faults from pulse-slack-30 (D800)\"."
+  },
+  {
+   "id": "D801",
+   "title": "A send the team held while it fixed the program is offered on the final build (P284, R-137)",
+   "packages": [
+    "E1",
+    "E5",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"A held send is offered on the final build (D801)\"."
+  },
+  {
+   "id": "D802",
+   "title": "A disputed done is re-checked, one dispute may name several findings, a same-version pass ends \"not built\" (P285, R-138)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"Disputed done re-checked; multi-id disputes (D802)\"."
+  },
+  {
+   "id": "D803",
+   "title": "Audit reads a real run's result as its reader, and what it left out (P286, R-139)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"Audit reads the result as its reader (D803)\"."
+  },
+  {
+   "id": "D804",
+   "title": "A program's plan and builder keep meaning for the model and mechanics for code (P287, R-140)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"Meaning to the model, mechanics to code (D804)\"."
+  },
+  {
+   "id": "D808",
+   "title": "Code's own check decides an item Audit could not check; the real-run message says whether any ran (P290, R-141)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"Code checks what Audit could not (D808)\"."
+  },
+  {
+   "id": "D806",
+   "title": "Audit's shell reads the build's own Python environment (P289, R-142)",
+   "packages": [
+    "E0",
+    "E1",
+    "GAP-E1B",
+    "GAP-W1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"Audit's shell reads the build's environment (D806)\"."
+  },
+  {
+   "id": "D794",
+   "title": "Settings gets \"System overview · Agent diagnostics\": a read-only dashboard of the recorded runs",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "band EXPERIENCE; label \"Settings: System overview · Agent diagnostics, read-only (D794)\"."
+  },
+  {
+   "id": "D805",
+   "title": "A template gets a new version only when it adds a field, an allowed value or a rule, and a run makes at most one new version of a template (P288)",
+   "packages": [
+    "CN-7",
+    "E0",
+    "E1",
+    "E2",
+    "E5",
+    "E8",
+    "GAP-TUNE",
+    "L3",
+    "L5",
+    "L7",
+    "L9"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"a template version only when it adds something; one a run (D805)\"."
+  },
+  {
+   "id": "D819",
+   "title": "Adaptation chooses the template each workflow reuses, extends or creates, as it chooses skills; code only guards (P298)",
+   "packages": [
+    "E0",
+    "E1",
+    "GAP-E1B",
+    "L7",
+    "L8"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"Adaptation chooses each workflow's template; code only guards (D819)\"."
+  },
+  {
+   "id": "D840",
+   "title": "No type registry: every brief builds on one path (P310)",
+   "packages": [
+    "CT-1",
+    "E0",
+    "E1",
+    "E2",
+    "E3",
+    "E4",
+    "E5",
+    "E8",
+    "GAP-E1B",
+    "GAP-E2E",
+    "GAP-LIVE",
+    "GAP-TUNE",
+    "GAP-W1",
+    "L8",
+    "L9",
+    "ORCH-6",
+    "ORCH-8",
+    "UI-2",
+    "UI-3"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D841",
+   "title": "One flow for every brief: no page, form or rate card in the engine (P311)",
+   "packages": [
+    "CT-1",
+    "E0",
+    "E1",
+    "E2",
+    "E3",
+    "E4",
+    "E5",
+    "E7",
+    "E8",
+    "GAP-DEMO",
+    "GAP-DOCS",
+    "GAP-E1B",
+    "GAP-E2E",
+    "GAP-E2E-UI",
+    "GAP-OPS-1",
+    "GAP-TUNE",
+    "GAP-W1",
+    "L3",
+    "L5",
+    "L8",
+    "L9",
+    "ORCH-1",
+    "ORCH-6",
+    "ORCH-8",
+    "UI-0",
+    "UI-2",
+    "UI-3",
+    "UI-7"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D842",
+   "title": "An unreadable plan is kept, repaired or asked for again, and never built on (P311)",
+   "packages": [
+    "E1",
+    "GAP-E1B",
+    "L1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D843",
+   "title": "After a revision the judge scores only what the revision touched (P311)",
+   "packages": [
+    "E1",
+    "L9"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D844",
+   "title": "The realization plan names files from inside the output folder (P311)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D845",
+   "title": "A template's failure is the template's, repaired once, never the workflow's score (P311)",
+   "packages": [
+    "E1",
+    "L9"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D852",
+   "title": "A workflow is done only when it published a build of its own (P311)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D853",
+   "title": "The checks written after the plan name their files from inside the output folder (P311)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D854",
+   "title": "On Windows a real run that declared the Claude sign-in can read that one file (P311)",
+   "packages": [
+    "E0",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D855",
+   "title": "A checklist check reads the file where the plan put it (P311)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D856",
+   "title": "A blocked answer over passing checks counts as built (P311)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D857",
+   "title": "Parts that use each other are tested together (P311)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D858",
+   "title": "Fixes that meet are one workflow (P311)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D859",
+   "title": "A sandbox that did not start is not the program's failure (P311)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D860",
+   "title": "Work that only waited its turn is not called unsettled (P311)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D861",
+   "title": "A workflow template whose files passed is kept in the library, and later plans may start from it (P311)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D862",
+   "title": "What the parts of a result share is given one meaning before the plan (P311)",
+   "packages": [
+    "E1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D863",
+   "title": "A pass that names something missing is no pass (P311)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D864",
+   "title": "A template says which example the workflow's test must prove (P311)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D865",
+   "title": "A part that joins the work of five others or more is built by the stronger model (P311)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D866",
+   "title": "A repair says what is wrong and where before it is planned (P311)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D867",
+   "title": "Coordination is asked again only when there is work it has not scheduled (P311)",
+   "packages": [
+    "CT-1",
+    "E1",
+    "GAP-E1B",
+    "GAP-TUNE"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D868",
+   "title": "A repair counts against the skills the repaired work was built with (P311)",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D869",
+   "title": "A checklist check that guessed a test's name runs the test the item's builder wrote (P311)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D870",
+   "title": "What would send the real run back is told to its builder while it has attempts (P311)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
   }
  ],
  "packages": [
@@ -7136,8 +11865,11 @@
     "tests/engine/test_pre_d472_followup.py"
    ],
    "notes": "docs/notes/GAP-E1B.md",
-   "notes_lines": 45,
-   "decisions_cited": [],
+   "notes_lines": 47,
+   "decisions_cited": [
+    "D472",
+    "D591"
+   ],
    "merge_commits": [],
    "status": "pending"
   },

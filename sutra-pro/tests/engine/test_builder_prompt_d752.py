@@ -24,5 +24,6 @@ def test_a_builder_prompt_carries_no_repeated_lists(j2ft, tmp_path, monkeypatch)
 
 def test_a_builder_system_prompt_has_its_role_and_not_the_department_rules(j2ft):
     j2ft.add_workflow_agent("W-1")
-    assert "Department rules" not in j2ft.system_prompt("W-1", "{}") and "Workflow agent" in j2ft.system_prompt("W-1", "{}")
+    role = "Workflow agent for a test: write the files your workflow lists."      # D841: a builder's role is its output's builder text (_builder_for); agents/j2/builder.md went
+    assert "Department rules" not in j2ft.system_prompt("W-1", "{}", role) and role in j2ft.system_prompt("W-1", "{}", role)
     assert "Department rules" in j2ft.system_prompt("identity", "{}")

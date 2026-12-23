@@ -264,8 +264,8 @@ def prd_intake(make_run, monkeypatch, spec_doc):
     run.request = "A spec for Campus Pulse"
     run._apply_output(spec_doc)
     run.out = {**run.out, "min_done_when": 1}
-    run.started = []
-    monkeypatch.setattr(run, "_start_work", lambda *a: run.started.append(a))
+    run.started, real = [], run._handoff      # D841: work starts with the hand-off to Adaptation (_start_work went)
+    monkeypatch.setattr(run, "_handoff", lambda to, **k: run.started.append(k) if to == "adaptation" else real(to, **k))
     return run
 
 
@@ -283,7 +283,8 @@ def test_p54_check_intake_prompt_says_the_targets(j2, prd_intake, monkeypatch):
 
 def test_p54_check_charter_refused_once_then_work_starts(j2, prd_intake, monkeypatch):
     run, handed = prd_intake, []
-    monkeypatch.setattr(run, "_handoff", lambda to, **k: handed.append((to, k)))
+    monkeypatch.setattr(run, "_handoff", lambda to, **k: (handed.append((to, k)),
+                                                           to == "adaptation" and run.started.append(k)))
     agent_intake(run, monkeypatch, [OK_CHECK, chk("ids-unique", "All numbers")])
     assert not run.started and handed and handed[0][1]["attempt"] == 2, handed
     for part in ("item 2", "ids-unique", "'All numbers'", j2.TARGET_NEEDS["ids-unique"]):
@@ -602,7 +603,7 @@ def folder_run(sort_run, tmp_path, monkeypatch):
         return run
 
     def check(run, name="Check the folder", checks=(2,), fixes=("F-2",), **over):
-        p = {**sort_proposals(real, fix=True)[0], "name": name, "covers": [], "fixes": list(fixes), "parts": ["fix"] * max(1, len(fixes))}
+        p = {**sort_proposals(real, fix=True)[0], "name": name, "covers": [], "fixes": list(fixes), "estimated_resources": {"money": 8 * max(1, len(fixes))}}
         p["real_run"] = {**p["real_run"], "checks": list(checks), **over}
         return p
     go.check, go.real = check, real
@@ -720,7 +721,7 @@ def test_p54_run_running_held_own_covers(folder_run, status, why):
     reg, refused, _ = run._register([folder_run.check(run)])
     assert not reg and why in refused[0], refused
     run.workflows[0]["status"] = "done"
-    reg, refused, _ = run._register([{**folder_run.check(run, fixes=()), "covers": [2], "parts": ["agent_file"]}])
+    reg, refused, _ = run._register([{**folder_run.check(run, fixes=()), "covers": [2], "estimated_resources": {"money": 10}}])
     assert reg and reg[0]["covers"] == [] and not refused, refused      # D633 (P156): code takes its own real-run item out of covers
     assert run.autofixes[-1]["kind"] == "real_run_covers"
 
@@ -745,7 +746,7 @@ def two_real_runs(p31, script=P31_OK):
         w["item_status"] = {SORT_DONE_WHEN[0]: {"status": "built", "reason": ""}, SORT_DONE_WHEN[1]: {"status": "built", "reason": ""}}
 
     def second(checks=(3,)):
-        p = {**sort_proposals(real, fix=True)[0], "revises": "W-1", "parts": ["fix"], "name": "Build it again"}
+        p = {**sort_proposals(real, fix=True)[0], "revises": "W-1", "estimated_resources": {"money": 8}, "name": "Build it again"}
         p["real_run"] = {**p["real_run"], "checks": list(checks)}
         p["covers"] = [1] if 1 not in checks else []
         reg, refused, _ = run._register([p])
@@ -1327,10 +1328,7 @@ def test_p54_item_same_number_as_the_finding(folder_run, j2ft, monkeypatch):
     reg, refused, _ = run._register([folder_run.check(run, checks=(), fixes=("F-3",))])
     assert reg and run.goal["done_when"][-1] == LIVE, refused
     assert run._owned_items(run.workflows[1]) == [] and run._owned_items(reg[0]) == []
-    monkeypatch.setattr(j2ft, "RATES", {"agent_file": 4, "fix": 2})
-    rows = passing_rows(run.goal["done_when"])
-    run._flag_unpaid(rows)
-    assert not rows[2].get("unpaid") and rows[2]["verdict"] == "PASS", rows[2]
+    # D841: the UNPAID flag (_flag_unpaid) went with the rate card, so a passing item is never turned into a finding
     _, extras = run._audit_findings([{"id": "F-3", "item": 99, "criterion": "Another thing", "verdict": "FAIL", "evidence": "x", "note": "x"}],
                                     run.goal["done_when"])
     assert all(int(x["id"][2:]) > 3 for x in extras), extras

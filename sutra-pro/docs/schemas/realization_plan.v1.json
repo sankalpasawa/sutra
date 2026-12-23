@@ -765,6 +765,21 @@
           "title": "Stage",
           "type": "string"
         },
+        "template": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/JsonValue"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Template"
+        },
         "writes": {
           "default": [],
           "items": {

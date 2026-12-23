@@ -3565,5 +3565,345 @@
   "id": "D766",
   "label": "A proposal lacking a fact or a choice is not sent to make a file (D766)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D767",
+  "label": "On Windows a sandboxed run starts with the engine's own Python and its files come back (D767)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D768",
+  "label": "A builder on Windows has a command line, in the app's own sandbox (D768)",
+  "anchor": "band:CONNECTOR LAYER"
+ },
+ {
+  "id": "D769",
+  "label": "A blocked builder's packages are installed before its checks (D769)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D770",
+  "label": "A row can correct its template's checks (D770)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D771",
+  "label": "A template can check a file that is no text (D771)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D772",
+  "label": "Audit does not read installed packages (D772)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D773",
+  "label": "A call names the app's own file only by its path (D773)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D774",
+  "label": "No terminal window opens for a sandboxed command (D774)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D775",
+  "label": "A bare name in an element check is an id or a class (D775)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D776",
+  "label": "A continued folder run keeps its version (D776)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D777",
+  "label": "A real run can start a package (D777)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D778",
+  "label": "The build's own package is no download (D778)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D779",
+  "label": "Not built ends when a later version passed (D779)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D780",
+  "label": "Seven fixes from the Pulse beta run (D780)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D781",
+  "label": "Code checks R7: parts nothing joins (D781)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D782",
+  "label": "No type is mapped to a template: its own generic, else the goal generic (D782)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D783",
+  "label": "A generated template carries its rules' fields; page rules skip an output with no HTML (D783)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D784",
+  "label": "A coverage counts as a match only from a minimum number of facts (D784)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D785",
+  "label": "A goal template is built from the goal; a list may hold lists (D785)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D793",
+  "label": "A real run may use the owner's Claude sign-in (D793)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D791",
+  "label": "Refusals counted by rule across runs (D791)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D790",
+  "label": "A turn names the model that did it (D790)",
+  "anchor": "band:CONNECTOR LAYER"
+ },
+ {
+  "id": "D789",
+  "label": "A fix after the real run is given what it made (D789)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D787",
+  "label": "A follow-up continues a stopped run and steps back past one with no work (D787)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D788",
+  "label": "A crashed run is told as interrupted, with Continue where we left off (D788)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D786",
+  "label": "Audit names the output by its own type, not as a site, a page or text (D786)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D792",
+  "label": "The grant line names the builder tools the call really gets (D792)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D807",
+  "label": "A note that answers Identity's open question closes it (D807)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D795",
+  "label": "The Requester raises the budget in a note mid-run (D795)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D796",
+  "label": "The team is told the real run's sandbox (D796)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D797",
+  "label": "A builder tries its program in the real run's sandbox (D797)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D798",
+  "label": "A dry run sends through its own proxy (D798)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D799",
+  "label": "A real run's secrets stay outside its sandbox (D799)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D800",
+  "label": "Ten harness faults from pulse-slack-30 (D800)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D801",
+  "label": "A held send is offered on the final build (D801)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D802",
+  "label": "Disputed done re-checked; multi-id disputes (D802)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D803",
+  "label": "Audit reads the result as its reader (D803)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D804",
+  "label": "Meaning to the model, mechanics to code (D804)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D808",
+  "label": "Code checks what Audit could not (D808)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D806",
+  "label": "Audit's shell reads the build's environment (D806)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D794",
+  "label": "Settings: System overview · Agent diagnostics, read-only (D794)",
+  "anchor": "band:EXPERIENCE"
+ },
+ {
+  "id": "D805",
+  "label": "A template version only when it adds something; one a run (D805)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D819",
+  "label": "Adaptation chooses each workflow's template; code only guards (D819)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D840",
+  "label": "No type registry: every brief builds on one path (D840)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D841",
+  "label": "One flow for every brief: no page, form or rate card in the engine (D841)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D842",
+  "label": "An unreadable plan is asked for again, never built on (D842)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D843",
+  "label": "After a revision the judge scores only what changed (D843)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D844",
+  "label": "The plan names files from inside the output folder (D844)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D845",
+  "label": "A failed template is repaired once and never costs its workflow (D845)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D852",
+  "label": "A workflow is done only when it published its own build (D852)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D853",
+  "label": "Checks written after the plan name files from inside the folder (D853)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D854",
+  "label": "On Windows a declared Claude sign-in opens that one file (D854)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D855",
+  "label": "A checklist check reads the file where the plan put it (D855)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D856",
+  "label": "A blocked answer over passing tests counts as built (D856)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D857",
+  "label": "Parts that use each other are tested together (D857)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D858",
+  "label": "Fixes that meet are one workflow (D858)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D859",
+  "label": "A sandbox that did not start is not the program's failure (D859)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D860",
+  "label": "Work that only waited its turn says so (D860)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D861",
+  "label": "Workflow templates that passed are kept for later plans (D861)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D862",
+  "label": "What the parts share gets one written meaning (D862)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D863",
+  "label": "A pass that names something missing goes back (D863)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D864",
+  "label": "A template names the example its test proves (D864)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D865",
+  "label": "A part that joins five others gets the stronger model (D865)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D866",
+  "label": "A repair names its cause first (D866)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D867",
+  "label": "Coordination is asked only about new work (D867)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D868",
+  "label": "A skill loses its place when its work is repaired later (D868)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D869",
+  "label": "A guessed test name runs the builder's own test (D869)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D870",
+  "label": "A builder hears at once what its real run still needs (D870)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

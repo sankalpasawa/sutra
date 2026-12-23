@@ -10,7 +10,7 @@ Two levels, because the owner's graph has both:
       RegisteredWorkflow the workflow as the validator registered it (J2:6672 and the keys code adds later)
 
 `to_j2(w)` / `from_j2(d)` convert a department workflow to and from J2's dict (J2's `atoms` are the `steps`) and round-trip
-J2's own EXAMPLE_WORKFLOW; `registered_from_j2(row)` does the same for one row of J2's workflows.json.
+a proposed workflow such as the tests' EXAMPLE_WORKFLOW; `registered_from_j2(row)` does the same for one row of J2's workflows.json.
 
 Every class is closed, strict and frozen (`Value` / `Record`). A validator reports every violation it finds. Fields the
 model leaves out of a reply are listed in the class's `TRANSPORT_OPTIONAL` (a field that is an optional class, or an
@@ -459,7 +459,7 @@ def _dept_fields_from_j2(d: Mapping[str, Any]) -> dict[str, Any]:
 
 def from_j2(d: Mapping[str, Any], *, id: str = "P-1") -> ProposedWorkflow:
     """J2's workflow dict (WF_FMT / GRANT_FMT, `atoms` as steps) as a ProposedWorkflow. `id` is used when the dict has none
-    (EXAMPLE_WORKFLOW has none). Plan fields and the envelope are read when present; keys the model lacks are dropped."""
+    (a proposal has none). Plan fields and the envelope are read when present; keys the model lacks are dropped."""
     d = _as_mapping(d, "a workflow")
     fields = _dept_fields_from_j2(d)
     fields["id"] = str(d.get("id") or id)

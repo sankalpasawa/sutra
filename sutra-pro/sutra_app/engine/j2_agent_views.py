@@ -4,9 +4,8 @@ Each artifact of a run folder gets a Pydantic-validated JSON where j2_artifacts.
 Artifacts pane's Agent-readable tab shows its model, its schema and the real "valid" mark:
   guides       artifacts/<name>.md        -> artifacts/<name>.json            (j2_agent_models.Guide and its kinds)
   documents    <type>.md                  -> <type>.json                      (artifact-schema/1 data, "model" and "valid" added)
-  style guide  style.json                 -> <style guide>.json               (artifact-schema/1 data, "model" and "valid" added)
   sections     site/index.html            -> site/sections/<id>.json          (artifact-schema/1 page section)
-The document types, their files, the page type and the style guide are the ones artifacts/types.json and the templates name.
+The document types and their files are the ones the host outputs and their templates name (D841: no run writes a style guide).
   records      goal.json, workflows.json, receipts.jsonl, conditions.json -> agent/<name>.json
   audits       audits.json                -> agent/audits/A-1.json, A-2.json, ...
 Data a run did not save is written as "not recorded"; nothing is guessed, and "valid" is always the result of the
@@ -44,12 +43,6 @@ def doc_kinds():
 def repeating_kinds():
     """The types whose one section template is filled once per workflow, in the order of artifacts/types.json."""
     return tuple(n for n in j2_types.names() if j2_types.sections(n) and not _named_sections(n))
-
-
-def style_guides():
-    """Every style guide a form of artifacts/types.json names and that has a template (j2_types.templated lists a guide
-    before the first type of its form): whichever forms declare one."""
-    return tuple(n for n in j2_types.templated() if n not in j2_types.names())
 
 
 def delivered_md():
@@ -257,25 +250,6 @@ def build_documents(d, decs):
     return results
 
 
-def build_design(d, decs):
-    """<style guide>.json for every style guide a form names (style_guides): the guide's data as its template, validated,
-    "model" and "valid" added; the style row reads it. A run that made no guide has no row."""
-    results = []
-    for kind in style_guides():
-        name, model = f"{kind}.json", _doc_model_name(kind)
-        data = os.path.join(d, name)
-        if not os.path.isfile(os.path.join(d, "style.json")) and not os.path.isfile(data):
-            continue
-        rec = _read_json(data)
-        if not isinstance(rec, dict) or not isinstance(rec.get("sections"), dict):
-            results.append(_result("style guide", model, name, False, "not recorded: the run saved no artifact-schema data for the style guide"))
-            continue
-        validation = _validate_sections(d, kind, rec["sections"], decs)
-        _write_json(data, _stamp(rec, kind, validation))
-        results.append(_result("style guide", model, name, rec["valid"], ""))
-    return results
-
-
 def build_sections(d, decs):
     """<the type's folder>/sections/<id>.json for every section a workflow built of each type that repeats one section
     template (repeating_kinds), from sections.json: the builder's own data when the type's data file kept it (J2 keeps
@@ -316,9 +290,9 @@ def _build_sections_of(d, decs, page):
             classes = sorted({c for m in _CLASS_ATTR.findall(body) for c in m.split()})
             data = {"id": sid, "anchor": ("#" + ids[0]) if ids else "", "implements": [], "html": body, "head": head,
                     "selectors_used": ["#" + i for i in ids] + ["." + c for c in classes]}
-            source = {"file": "sections.json", "built_by": "j2_agent_views.py", "from": "the page (the builder's reply was not kept)",
+            source = {"file": "sections.json", "built_by": "j2_agent_views.py", "from": "the built file (the builder's reply was not kept)",
                       "not_recorded": ["implements", "facts_used"]}
-            note = "implements, facts_used not recorded (built from the page)"
+            note = "implements, facts_used not recorded (built from the file)"
         if sid in saved:
             t, where = _template_for(d, decs, page, section, workflow=sid)
             if t is not None:
@@ -353,7 +327,7 @@ def build_records(d, goal, workflows):
     (Conditions): the run's own records in the agent's shape, the originals untouched."""
     results = []
     if goal:
-        data = {"statement": _s(goal.get("statement")), "site_name": goal.get("site_name") if isinstance(goal.get("site_name"), str) else None,
+        data = {"statement": _s(goal.get("statement")), "site_name": j2_types.title_of(goal) or None,      # D841: the charter's title, any key
                 "audience": _s(goal.get("audience")), "business_type": _s(goal.get("business_type")),
                 **{k: [str(x) for x in goal.get(k) or []] for k in ("standards", "rules", "done_when", "core_items", "facts")},
                 **{k: list(goal.get(k) or []) for k in ("to_be_confirmed", "dropped_from_brief", "visitor_needs")}}
@@ -424,9 +398,9 @@ def build_audits(d, goal):
         lld = a.get("lld") if isinstance(a.get("lld"), dict) else {}
         judged = [f["criterion"] for f in findings if f["criterion"] in done_when] or [f["criterion"] for f in findings]
         goal_s = ("Check the done-when items: " + "; ".join(judged)) if judged else G.NOT_RECORDED
-        used = [k for k, on in (("the rubric", bool(rubric)), ("mechanical page checks", bool(mech.get("available"))),
+        used = [k for k, on in (("the rubric", bool(rubric)), ("mechanical checks", bool(mech.get("available"))),
                                 ("the necessary conditions", bool(conds)), ("the LLD match", bool(lld)), ("a screenshot", bool(a.get("screenshot")))) if on]
-        method = ("Judged each item against the page, using " + ", ".join(used)) if used else G.NOT_RECORDED
+        method = ("Judged each item against the deliverable, using " + ", ".join(used)) if used else G.NOT_RECORDED
         evidence = ([{"kind": "screenshot", "ref": str(a["screenshot"])}] if a.get("screenshot") else []) \
             + ([{"kind": "mechanical", "ref": "audits.json#mechanical", "note": f"{mech.get('bytes', '?')} bytes, {mech.get('forms', '?')} forms"}] if mech.get("available") else []) \
             + ([{"kind": "conditions", "ref": "conditions.json", "note": f"{sum(1 for c in conds if c['met'])} of {len(conds)} met"}] if conds else []) \
@@ -452,7 +426,6 @@ def build(d, quiet=False):
     results += build_guides(d, workflows, facts)
     decs = _decisions(d)
     results += build_documents(d, decs)
-    results += build_design(d, decs)
     results += build_sections(d, decs)
     results += build_records(d, goal, workflows)
     results += build_audits(d, goal)

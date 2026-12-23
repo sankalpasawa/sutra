@@ -298,8 +298,8 @@
           "type": "string"
         },
         "product_name": {
+          "default": "",
           "maxLength": 120,
-          "minLength": 1,
           "title": "Product Name",
           "type": "string"
         },
@@ -369,6 +369,12 @@
           "title": "Test",
           "type": "string"
         },
+        "title": {
+          "default": "",
+          "maxLength": 120,
+          "title": "Title",
+          "type": "string"
+        },
         "to_be_confirmed": {
           "default": [],
           "items": {
@@ -407,8 +413,7 @@
       },
       "required": [
         "statement",
-        "done_when",
-        "product_name"
+        "done_when"
       ],
       "title": "DocGoal",
       "type": "object"
@@ -756,6 +761,12 @@
           "maxLength": 600,
           "minLength": 1,
           "title": "Statement",
+          "type": "string"
+        },
+        "title": {
+          "default": "",
+          "maxLength": 120,
+          "title": "Title",
           "type": "string"
         },
         "to_be_confirmed": {

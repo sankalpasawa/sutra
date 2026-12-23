@@ -67,9 +67,11 @@ def test_d560_an_item_that_needs_real_data_waits_for_the_real_run_then_is_audite
     run.goal["item_checks"][TEST] = {"type": "real-run", "target": None}
     last = _audit(run, monkeypatch, "BLOCKED_BY_EVIDENCE", True)
     assert FILE in last["after_real_run"] and j2ft.workable(last) == [], "it waits with the real run, which can start"
-    for verdict, real_data in (("BLOCKED_BY_EVIDENCE", False), ("NEEDS_REVISION", False)):      # a plain gap, or a fault, still blocks
-        last = _audit(run, monkeypatch, verdict, real_data)
-        assert FILE not in (last.get("after_real_run") or []) and FILE in json.dumps(j2ft.workable(last)), (verdict, real_data)
+    last = _audit(run, monkeypatch, "NEEDS_REVISION", False)      # a fault still blocks
+    assert FILE not in (last.get("after_real_run") or []) and FILE in json.dumps(j2ft.workable(last))
+    last = _audit(run, monkeypatch, "BLOCKED_BY_EVIDENCE", False)      # P290 (D808): Audit could not check it, code's own check passes it
+    assert FILE not in (last.get("after_real_run") or []) and FILE not in json.dumps(j2ft.workable(last))
+    assert last["results"][0]["verdict"] == "PASS" and "code ran its check" in last["results"][0]["note"]
     last = _audit(run, monkeypatch, "NEEDS_REVISION", True)      # D630 (P153): needs_real_data waits under any verdict
     assert FILE in last["after_real_run"] and j2ft.workable(last) == []
     _audit(run, monkeypatch, "BLOCKED_BY_EVIDENCE", True)
@@ -91,7 +93,7 @@ def test_d562_the_judge_adaptation_and_coordination_see_the_products_files(j2ft,
     run, out = inbox_run, inbox_run._out_dir()
     _write(out, "pulse.py", "x" * 2048)
     _write(out, "tests/test_docs_match.py", "SECRET TEXT\n")
-    for skip in (".venv/lib/a.py", "venv/lib/b.py", "node_modules/p/i.js", "__pycache__/x.pyc", ".cache/ms-playwright/chrome"):
+    for skip in (".venv/lib/a.py", "venv/pyvenv.cfg", "venv/lib/b.py", "node_modules/p/i.js", "__pycache__/x.pyc", ".cache/ms-playwright/chrome"):
         _write(out, skip, "big")
     assert j2ft.product_files(out) == (["pulse.py (2.0 KB)", "tests/test_docs_match.py (12 B)"], 0)
     assert j2ft.product_files(out, limit=1) == (["pulse.py (2.0 KB)"], 1)

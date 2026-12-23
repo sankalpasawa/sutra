@@ -221,10 +221,10 @@ def document_objects(kind, fields):
     """The objects a document-level template's fields use, taken from the type's own sections (an object a section
     defines, or a whole section by its model name), so the document never repeats them."""
     pool = {}
-    for t in j2_types.template(kind):
+    for t in j2_types.preset(kind):
         for o in t.get("objects") or []:
             pool.setdefault(o["name"], o["fields"])
-    for t in j2_types.template(kind):
+    for t in j2_types.preset(kind):
         pool.setdefault(model_name(t), t["fields"])
     done, out = set(), []
 
@@ -278,7 +278,7 @@ def kinds():
 
 def section_models(kind):
     """{section: model} of one artifact, in its template's order ({} when it has no template)."""
-    return {t["section"]: _entry_class(kind, t) for t in j2_types.template(str(kind or ""))}
+    return {t["section"]: _entry_class(kind, t) for t in j2_types.preset(str(kind or ""))}
 
 
 def model_for(kind, section):
@@ -297,7 +297,7 @@ def model_for(kind, section):
 def doc_model(kind):
     """The whole artifact as one model: the document-level template of its generic.json, or its one section's model
     when it has a single template (None otherwise)."""
-    d = j2_types.document(str(kind or ""))
+    d = j2_types.preset_document(str(kind or ""))
     if d is not None:
         return _entry_class(kind, d)
     by = section_models(kind)
@@ -312,7 +312,7 @@ def reply_optional(kind):
 
 def section_conditions(kind, section):
     """Which conditions a section's rules come from, for the records (the conditions themselves stay in conditions/)."""
-    return list((j2_types.section_template(str(kind or ""), section) or {}).get("conditions") or [])
+    return list((j2_types.preset_section(str(kind or ""), section) or {}).get("conditions") or [])
 
 
 # ---------------------------------------------------------------- the transport schema
@@ -542,7 +542,7 @@ def render_section(kind, section, data):
     """The markdown of one section, from its validated data: "## <Section>" and the body, in the shape the readers
     expect, written from the section template's render lines. Returns None when the template has none (or there is no
     such section)."""
-    blocks = (j2_types.section_template(str(kind or ""), section) or {}).get("render")
+    blocks = (j2_types.preset_section(str(kind or ""), section) or {}).get("render")
     if blocks is None:
         return None
     d = dict(data or {})
@@ -564,7 +564,7 @@ def style_from_design(data):
     """The style guide's data as the style guide the rest of the code already uses (style_css, style.json): the fields
     of the style guide's template, in its order, so nothing downstream changes."""
     d = dict(data or {})
-    t = next(iter(j2_types.template(j2_types.style_guide() or "")), None) or {}
+    t = next(iter(j2_types.preset(j2_types.style_guide() or "")), None) or {}
     objs = {o["name"]: o["fields"] for o in t.get("objects") or []}
     out = {}
     for f in t.get("fields") or []:

@@ -100,20 +100,20 @@ def test_is_busy_knows_the_orchestrators_busy_and_not_a_locked_store():
 
 
 def test_the_start_pages_output_choice_goes_with_the_first_delivery_and_is_then_cleared(api):
-    assert api.client.post("/api/output?dept=web", json={"type": "website"}, headers=TOKEN).status_code == 200
+    assert api.client.post("/api/output?dept=web", json={"type": "project"}, headers=TOKEN).status_code == 200
     got = api.client.post("/api/say?dept=web", json={"text": "write a PRD"}, headers=TOKEN)
-    assert got.status_code == 200 and api.svc.deliveries[0]["settings"] == {"J2_OUTPUT": "website"}
+    assert got.status_code == 200 and api.svc.deliveries[0]["settings"] == {"J2_OUTPUT": "project"}
     assert api.page().next_settings == {}
 
 
 def test_the_output_choice_survives_an_answer_and_a_busy_refusal(api):
-    api.client.post("/api/output?dept=web", json={"type": "documents"}, headers=TOKEN)
+    api.client.post("/api/output?dept=web", json={"type": "project"}, headers=TOKEN)
     api.svc.add_run("web", status="waiting_user")                # a waiting task: the delivery is an answer, not a new task
     assert api.client.post("/api/say?dept=web", json={"text": "yes"}, headers=TOKEN).status_code == 200
-    assert api.page().next_settings == {"J2_OUTPUT": "documents"}
+    assert api.page().next_settings == {"J2_OUTPUT": "project"}
     api.svc.busy = True
     assert api.client.post("/api/say?dept=web", json={"text": "yes"}, headers=TOKEN).status_code == 409
-    assert api.page().next_settings == {"J2_OUTPUT": "documents"}
+    assert api.page().next_settings == {"J2_OUTPUT": "project"}
 
 
 def test_say_ignores_run_and_does_not_touch_another_teams_page(api):
@@ -124,10 +124,10 @@ def test_say_ignores_run_and_does_not_touch_another_teams_page(api):
 
 # ---- output (F9) ----------------------------------------------------------------------------------------------------
 def test_output_is_accepted_while_the_page_has_no_run(api):
-    got = api.client.post("/api/output?dept=web", json={"type": "website"}, headers=TOKEN)
-    assert (got.status_code, got.json()) == (200, {"ok": True, "output": "website"})
-    assert api.page().next_settings == {"J2_OUTPUT": "website"}
-    assert api.client.post("/api/output?dept=web", json={"type": "Website "}, headers=TOKEN).json()["output"] == "website"
+    got = api.client.post("/api/output?dept=web", json={"type": "project"}, headers=TOKEN)
+    assert (got.status_code, got.json()) == (200, {"ok": True, "output": "project"})      # D840: a host's own output is the only pin
+    assert api.page().next_settings == {"J2_OUTPUT": "project"}
+    assert api.client.post("/api/output?dept=web", json={"type": "Project "}, headers=TOKEN).json()["output"] == "project"
     got = api.client.post("/api/output?dept=web", json={"type": "nonsense"}, headers=TOKEN)
     assert got.json()["output"] is None and "J2_OUTPUT" not in api.page().next_settings, "no default type: an unknown name pins nothing (D165)"
     assert api.client.post("/api/output?dept=web", json={}, headers=TOKEN).json() == {"ok": True, "output": None}
@@ -136,19 +136,19 @@ def test_output_is_accepted_while_the_page_has_no_run(api):
 def test_output_after_a_message_is_409_and_names_the_runs_output(api):
     ref = api.svc.add_run("web")
     publish(api.svc, ref, output="website")
-    got = api.client.post("/api/output?dept=web", json={"type": "documents"}, headers=TOKEN)
+    got = api.client.post("/api/output?dept=web", json={"type": "project"}, headers=TOKEN)
     assert (got.status_code, got.json()) == (409, {"ok": False, "output": "website"})
     assert api.page().next_settings == {}
     api.svc.add_run("sales")                                     # no snapshot yet: the page's own choice, else no type (D165)
-    assert api.client.post("/api/output?dept=sales", json={"type": "documents"}, headers=TOKEN).json() == {"ok": False, "output": None}
+    assert api.client.post("/api/output?dept=sales", json={"type": "project"}, headers=TOKEN).json() == {"ok": False, "output": None}
 
 
 def test_output_is_allowed_again_after_a_reset(api):
     ref = api.svc.add_run("web")
     publish(api.svc, ref)
-    assert api.client.post("/api/output?dept=web", json={"type": "website"}, headers=TOKEN).status_code == 409
+    assert api.client.post("/api/output?dept=web", json={"type": "project"}, headers=TOKEN).status_code == 409
     assert api.client.post("/api/reset?dept=web", headers=TOKEN).status_code == 200
-    assert api.client.post("/api/output?dept=web", json={"type": "website"}, headers=TOKEN).status_code == 200
+    assert api.client.post("/api/output?dept=web", json={"type": "project"}, headers=TOKEN).status_code == 200
 
 
 # ---- reset (F9, S1-contracts-04) ------------------------------------------------------------------------------------
@@ -177,9 +177,9 @@ def test_reset_of_a_team_with_no_run_is_200_and_marks_nothing(api):
 
 def test_reset_keeps_the_output_choice_and_deletes_no_history(api):
     ref = api.svc.add_run("web", files={"chat.jsonl": "{}\n"})
-    ctxmod.write_page(api.data, "web", next_settings={"J2_OUTPUT": "website"})
+    ctxmod.write_page(api.data, "web", next_settings={"J2_OUTPUT": "project"})
     api.client.post("/api/reset?dept=web", headers=TOKEN)
-    assert api.page().next_settings == {"J2_OUTPUT": "website"}
+    assert api.page().next_settings == {"J2_OUTPUT": "project"}
     assert (api.data / ref.dir / "chat.jsonl").exists()
 
 
@@ -200,8 +200,8 @@ def test_lessons_and_playbooks_clear_remove_the_teams_own_files_only(api):
 
 def test_the_commands_object_is_per_team(api):
     one = commands.DeptCommands(api.svc, "web")
-    assert one.set_output("website") == (True, "website") and one.reset() is True
-    assert api.page("web").next_settings == {"J2_OUTPUT": "website"} and api.page("sales").next_settings == {}
+    assert one.set_output("project") == (True, "project") and one.reset() is True
+    assert api.page("web").next_settings == {"J2_OUTPUT": "project"} and api.page("sales").next_settings == {}
 
 
 # ---- ask (J2 sync 4, D147 to D149): a question to one function about a run ------------------------------------------------
@@ -515,10 +515,10 @@ def test_a_saved_run_shows_its_own_recorded_switch_not_the_teams_choice(api):
 
 
 def test_the_switch_goes_to_the_next_task_with_the_first_message_and_stays_through_follow_ups(api):
-    api.client.post("/api/output?dept=web", json={"type": "website"}, headers=TOKEN)
+    api.client.post("/api/output?dept=web", json={"type": "project"}, headers=TOKEN)
     switch(api, {"decide_for_me": True})
     assert api.client.post("/api/say?dept=web", json={"text": "write a PRD"}, headers=TOKEN).status_code == 200
-    assert api.svc.deliveries[0]["settings"] == {"J2_OUTPUT": "website", "J2_DECIDE_FOR_ME": "1"}
+    assert api.svc.deliveries[0]["settings"] == {"J2_OUTPUT": "project", "J2_DECIDE_FOR_ME": "1"}
     assert api.page().next_settings == {"J2_DECIDE_FOR_ME": "1"}, "the output was the first message's; the switch stays, as in J2"
     api.client.post("/api/say?dept=web", json={"text": "and a menu"}, headers=TOKEN)
     assert api.svc.deliveries[1]["settings"] == {"J2_DECIDE_FOR_ME": "1"}
@@ -546,34 +546,19 @@ def test_the_settings_route_needs_the_token_and_an_open_team(api):
     assert switch(api, {"decide_for_me": True}, dept="nope").status_code == 404
 
 
-# ---- J2 sync 6 (D182): `say` carries a run template as two task-only settings keys ------------------------------------------------------
-def test_say_with_a_template_hands_both_keys_to_this_delivery_only(api):
-    cmd = commands.DeptCommands(api.svc, "web")
-    assert cmd.say("a boutique site", "thread-boutique-website", "all") is True
-    assert api.svc.deliveries[-1]["settings"] == {"J2_RUN_TEMPLATE": "thread-boutique-website", "J2_RUN_TEMPLATE_WORKFLOWS": "all"}
-    assert api.page().next_settings == {}, "the page keeps nothing of a template: the next message starts from scratch"
+# ---- J2 sync 6 (D182): `say` carried a run template as two task-only settings keys; D841: no longer ----------------------------------------
+# D841: test_say_with_a_template_hands_both_keys_to_this_delivery_only retired: `say` carries no run template since D841 (run templates went)
 
 
-def test_say_takes_the_workflows_as_a_list_or_a_comma_text_and_the_page_choices_ride_along(api):
-    api.client.post("/api/output?dept=web", json={"type": "website"}, headers=TOKEN)
-    cmd = commands.DeptCommands(api.svc, "web")
-    assert cmd.say("go", "t-1", ["w1", "w2"]) is True
-    assert api.svc.deliveries[-1]["settings"] == {"J2_OUTPUT": "website", "J2_RUN_TEMPLATE": "t-1", "J2_RUN_TEMPLATE_WORKFLOWS": "w1,w2"}
-    assert cmd.say("go", "t-1", "w3,w4") is True
-    assert api.svc.deliveries[-1]["settings"]["J2_RUN_TEMPLATE_WORKFLOWS"] == "w3,w4"
+# D841: test_say_takes_the_workflows_as_a_list_or_a_comma_text_and_the_page_choices_ride_along retired: `say` carries no run template since D841 (run templates went)
 
 
-def test_say_without_a_template_adds_nothing_and_workflows_alone_are_dropped(api):
-    cmd = commands.DeptCommands(api.svc, "web")
-    assert cmd.say("plain") is True and api.svc.deliveries[-1]["settings"] is None
-    assert cmd.say("only workflows", None, "all") is True and api.svc.deliveries[-1]["settings"] is None
-    assert cmd.say("empty", "t-1", "") is True
-    assert api.svc.deliveries[-1]["settings"] == {"J2_RUN_TEMPLATE": "t-1"}, "no workflows named: the whole template (J2: keys None)"
+# D841: test_say_without_a_template_adds_nothing_and_workflows_alone_are_dropped retired: `say` carries no run template since D841 (run templates went)
 
 
-def test_say_of_a_busy_team_with_a_template_is_false_and_leaves_the_page_alone(api):
+def test_say_of_a_busy_team_is_false_and_leaves_the_page_alone(api):
     api.svc.busy = True
-    assert commands.DeptCommands(api.svc, "web").say("go", "t-1", "all") is False
+    assert commands.DeptCommands(api.svc, "web").say("go") is False
     assert api.page().next_settings == {}
 
 
@@ -593,12 +578,12 @@ def test_say_with_a_budget_that_is_not_a_whole_number_from_1_to_100000_is_400_an
     assert api.svc.deliveries == []
 
 
-def test_say_without_a_budget_or_with_an_empty_one_adds_nothing_and_rides_beside_a_template(api):
+def test_say_without_a_budget_or_with_an_empty_one_adds_nothing_and_a_template_in_the_body_is_not_read(api):
     for body in ({"text": "plain"}, {"text": "plain", "budget": None}, {"text": "plain", "budget": ""}):
         assert api.client.post("/api/say?dept=web", json=body, headers=TOKEN).json() == {"ok": True}
         assert api.svc.deliveries[-1]["settings"] is None
     api.client.post("/api/say?dept=web", json={"text": "go", "template": "t-1", "workflows": "all", "budget": 40}, headers=TOKEN)
-    assert api.svc.deliveries[-1]["settings"] == {"J2_RUN_TEMPLATE": "t-1", "J2_RUN_TEMPLATE_WORKFLOWS": "all", "J2_BUDGET": "40"}
+    assert api.svc.deliveries[-1]["settings"] == {"J2_BUDGET": "40"}, "D841: a run template in the body is not read"
 
 
 def test_the_route_limits_are_the_budget_settings_and_the_task_setting_takes_what_the_route_takes():

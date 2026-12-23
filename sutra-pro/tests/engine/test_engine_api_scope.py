@@ -22,10 +22,10 @@ TOKEN = {"X-Sutra-Token": "fake-token-fake-token-0123"}
 GET_PATHS = ["/api/state", "/api/runs", "/api/call?id=1", "/api/preview?atom=a", "/api/docs", "/api/map", "/api/plan", "/api/library",
              "/api/library/website/hero/main/v1", "/api/run-templates", "/api/run-template?id=thread-boutique-website", "/api/artifacts", "/api/agent?who=identity",
              "/api/code?deck=a&section=b", "/api/artifacts/tree", "/api/artifact?name=x", "/api/story", "/api/board", "/api/audits",
-             "/api/refs", "/shot/1", "/file/prd.md", "/site/latest", "/site/v1", "/api/runlist", "/api/changes",
+             "/api/refs", "/file/prd.md", "/site/latest", "/site/v1", "/api/runlist", "/api/changes",
              "/api/plan-map", "/api/activity?who=adaptation", "/api/catalog", "/api/artifacts/groups",         # the last seven: J2 sync 4
              "/api/record?sec=W-1", "/doc/prd", "/view?name=goal.json", "/api/timing"]
-NOT_FOUND = {"/api/call?id=1", "/api/library/website/hero/main/v1", "/api/code?deck=a&section=b", "/api/artifact?name=x", "/shot/1",
+NOT_FOUND = {"/api/call?id=1", "/api/library/website/hero/main/v1", "/api/code?deck=a&section=b", "/api/artifact?name=x",
              "/file/prd.md", "/api/record?sec=W-1", "/api/timing",
              "/api/run-template?id=thread-boutique-website"}           # the view's own 404 for a run with nothing in it (here also: a data folder with no library)
 POSTS = ["/api/say", "/api/ask", "/api/settings", "/api/playbooks/clear", "/api/lessons/clear", "/api/output", "/api/reset"]
@@ -73,11 +73,11 @@ def test_the_route_table_is_the_40_j2_rows_the_two_settings_routes_the_capabilit
     table = {(method.upper(), path) for path, item in api.app.openapi()["paths"].items() for method in item}
     gets = {"/api/state", "/api/runs", "/api/call", "/api/preview", "/api/docs", "/api/map", "/api/plan", "/api/library",
             "/api/library/{artifact}/{section}/{slug}/{version}", "/api/run-templates", "/api/run-template", "/api/artifacts", "/api/agent", "/api/code",
-            "/api/artifacts/tree", "/api/artifact", "/api/story", "/api/board", "/api/audits", "/api/refs", "/shot/{n}",
+            "/api/artifacts/tree", "/api/artifact", "/api/story", "/api/board", "/api/audits", "/api/refs",
             "/file/{name}", "/site/{key}", "/api/runlist", "/api/changes",
             "/api/plan-map", "/api/activity", "/api/catalog", "/api/artifacts/groups",
-            "/api/record", "/doc/{name}", "/view", "/api/timing"}              # 33 GET paths: /site/{key} answers rows 24 and 25
-    assert len(gets) == 33 and len(POSTS) == 7                  # 33 GET rows and 7 POST rows: J2's 42 handlers less the page and d3
+            "/api/record", "/doc/{name}", "/view", "/api/timing"}              # 32 GET paths: /site/{key} answers rows 24 and 25 (D841: no /shot/{n})
+    assert len(gets) == 32 and len(POSTS) == 7                  # 32 GET rows and 7 POST rows: J2's 41 handlers less the page and d3
     assert table == {("GET", p) for p in gets} | {("POST", p) for p in POSTS} | {("GET", "/api/engine/settings"),
                                                                                   ("PUT", "/api/engine/settings"),
                                                                                   ("GET", "/api/engine/capabilities"),
@@ -195,7 +195,7 @@ def test_the_idle_page_uses_the_departments_settings_files(api):
 def test_path_tricks_read_nothing_outside_the_run(api):
     api.svc.add_run("web", files={"secret.txt": "TOP SECRET", "prd.md": "# a"})
     (api.data / "outside.md").write_text("OUTSIDE")
-    for path in ("/file/..%2f..%2f..%2f..%2foutside.md", "/file/%2e%2e/outside.md", "/shot/1%2f..%2f..", "/site/..%2f..",
+    for path in ("/file/..%2f..%2f..%2f..%2foutside.md", "/file/%2e%2e/outside.md", "/site/..%2f..",
                  "/api/artifact?name=../../../outside.md", "/api/artifact?name=/etc/passwd", "/api/code?deck=../x&section=y"):
         got = api.client.get(join(path, "dept=web"))
         assert got.status_code == 404 and "OUTSIDE" not in got.text and "SECRET" not in got.text, path
@@ -270,7 +270,8 @@ def test_a_resolver_that_answers_with_another_teams_run_is_not_believed(api):
 
 
 # ---- the library is the data folder's: the server process never sets J2_LIBRARY_DIR (J2 sync 4, D141) ------------------------------
-SEED_LIBRARY = os.path.join(os.path.dirname(views.__file__), "seed", "library")
+# D841: the seed library went; this is a cut of it (its 12 website section templates, the run template that uses them, the 11 runs rows)
+SEED_LIBRARY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "library_d841")
 
 
 def specialised(groups):
@@ -284,13 +285,13 @@ def test_a_data_folder_that_holds_a_library_shows_its_templates_through_api_libr
     shutil.copytree(SEED_LIBRARY, api.data / "library")
     library = api.client.get("/api/library?dept=web").json()
     found = specialised(library["groups"])
-    assert len(found) == 81 and library["dir"] == str(api.data / "library")
+    assert len(found) == 12 and library["dir"] == str(api.data / "library")
     catalog = api.client.get("/api/catalog?dept=sales").json()
-    assert len(catalog["runs"]) == 11 and len(specialised(catalog["groups"])) == 81 and catalog["dir"] == str(api.data / "library"), "one library for every team"
+    assert len(catalog["runs"]) == 11 and len(specialised(catalog["groups"])) == 12 and catalog["dir"] == str(api.data / "library"), "one library for every team"
     t = found[0]
     item = api.client.get(f"/api/library/{t['artifact']}/{t['section_slug']}/{t['slug']}/v{t['versions'][0]['version']}?dept=web")
     assert item.status_code == 200 and item.json()["template"]["name"] == t["name"]
-    assert api.client.get("/api/run-templates?dept=web").json() == {"decisions": []}
+    assert api.client.get("/api/run-templates?dept=web").json() == {"decisions": [], "library_on": False}
     assert os.environ.get("J2_LIBRARY_DIR") is None, "the variable is set for one call and put back"
 
 
@@ -327,28 +328,18 @@ def test_the_catalog_of_a_team_is_read_over_that_teams_runs_folder_and_no_other(
 RT_PATH = "/api/run-template?id=thread-boutique-website"
 
 
-def test_run_template_says_enabled_from_the_teams_settings_whatever_the_servers_environment_holds(api, monkeypatch):
+def test_run_template_is_read_only_and_never_enabled_whatever_a_stored_file_or_the_environment_holds(api, monkeypatch):
+    """D841: no run starts from a run template, so `enabled` is always False; a stored file that still holds the retired switch is read
+    without it."""
     from sutra_app.engine.paths import DataPaths
     shutil.copytree(SEED_LIBRARY, api.data / "library")
-    for name in ("J2_RUN_TEMPLATES", "J2_AUTO_REUSE"):
-        monkeypatch.delenv(name, raising=False)
     enabled = lambda dept: (lambda r: (r.status_code, r.json().get("enabled")))(api.client.get(f"{RT_PATH}&dept={dept}"))
-    assert enabled("web") == (200, False) == enabled("sales"), "off by default"
+    assert enabled("web") == (200, False) == enabled("sales")
     for name in ("J2_RUN_TEMPLATES", "J2_AUTO_REUSE"):
         monkeypatch.setenv(name, "1")
-    assert enabled("web") == (200, False), "the server's own environment is not a layer"
-    for name in ("J2_RUN_TEMPLATES", "J2_AUTO_REUSE"):
-        monkeypatch.delenv(name)
-    write_engine(DataPaths.for_dept(api.data, "web").dept_engine_json, run_templates=True)
-    assert enabled("web") == (200, True) and enabled("sales") == (200, False), "one team's switch is that team's"
-    write_engine(DataPaths.for_dept(api.data, "web").dept_engine_json)
-    write_engine(DataPaths.for_dept(api.data, "sales").dept_engine_json, auto_reuse=True)
-    assert enabled("sales") == (200, True) and enabled("web") == (200, False), "implied by Reuse earlier work (D178), stored as it was"
-    write_engine(DataPaths.for_dept(api.data, "sales").dept_engine_json)
+    write_engine(DataPaths.for_dept(api.data, "web").dept_engine_json, run_templates=True, auto_reuse=True)
     write_engine(DataPaths.for_dept(api.data, "web").engine_json, run_templates=True)
-    assert enabled("web") == (200, True) and enabled("sales") == (200, True), "the all-teams file"
-    write_engine(DataPaths.for_dept(api.data, "sales").dept_engine_json, run_templates=False)
-    assert enabled("sales") == (200, False), "a team can switch it off again"
+    assert enabled("web") == (200, False) == enabled("sales")
 
 
 def test_run_template_of_an_unknown_or_malformed_id_is_404_and_needs_a_team(api):
@@ -360,18 +351,7 @@ def test_run_template_of_an_unknown_or_malformed_id_is_404_and_needs_a_team(api)
     assert api.client.get(RT_PATH + "&dept=nope").status_code == 404
 
 
-def test_say_takes_a_run_template_and_refuses_a_malformed_one_with_400_before_anything_is_delivered(api):
-    delivered = []
-    api.svc.deliver_to_department = lambda dept, text, settings=None: delivered.append((dept, text, settings)) or SimpleNamespace(delivered="task")
-    ok = api.client.post("/api/say?dept=web", json={"text": "a site", "template": "thread-boutique-website", "workflows": "w-1, W-2"}, headers=TOKEN)
-    assert (ok.status_code, ok.json()) == (200, {"ok": True})
-    assert delivered == [("web", "a site", {"J2_RUN_TEMPLATE": "thread-boutique-website", "J2_RUN_TEMPLATE_WORKFLOWS": "w-1,W-2"})]
-    delivered.clear()
-    for body in ({"template": "Bad id"}, {"template": 5}, {"template": "a", "workflows": "W 1"}, {"template": "a", "workflows": {"a": 1}},
-                 {"template": "a", "workflows": [f"W-{n}" for n in range(41)]}):
-        got = api.client.post("/api/say?dept=web", json={"text": "x", **body}, headers=TOKEN)
-        assert got.status_code == 400 and list(got.json()) == ["error"], body
-    assert delivered == [], "nothing refused reaches the orchestrator"
+# D841: test_say_takes_a_run_template_and_refuses_a_malformed_one_with_400_before_anything_is_delivered retired: `/api/say` reads no run template since D841 (its keys are ignored, as test_engine_api_commands shows)
 
 
 def test_two_teams_asking_at_once_read_the_one_library_without_mixing_the_environment(api, monkeypatch):

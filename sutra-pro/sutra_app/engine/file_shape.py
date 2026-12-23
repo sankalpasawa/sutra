@@ -58,6 +58,7 @@ def scope(text: str, within: Optional[str]) -> Optional[str]:
 
 # ---- urls
 _URL = re.compile(r"https?://[^\s>|\]\"']+")      # a table cell's `|`, a link's `]` and a quote end a URL
+_CODE = re.compile(r"^ {0,3}(```|~~~)[^\n]*\n.*?^ {0,3}\1[^\n]*$|(`+)(?!`)[^\n]+?(?<!`)\2(?!`)", re.M | re.S)   # D780: fenced blocks, inline spans
 
 
 def norm_url(u: str) -> str:
@@ -212,7 +213,7 @@ def _r_contains_all(rule: dict, text: str) -> Res:
 def _r_contains_none(rule: dict, text: str) -> Res:
     present = [v for v in _need(rule, "values") if v in str(text)]
     return len(present), not present, ("none of the values is present" if not present
-                                       else "present: " + ", ".join(present))
+                                       else "found, but must be absent: " + ", ".join(present))      # D800
 
 
 def _r_min_words(rule: dict, text: str) -> Res:
@@ -237,10 +238,12 @@ def _r_urls(rule: dict, text: str, fetched: Optional[Set[str]]) -> Res:
             return len(urls), False, "URL outside the allowed domains: " + ", ".join(off[:3])
     if rule.get("opened_this_run"):
         if fetched is None:
-            return len(urls), None, "cannot tell which pages were fetched this run"
-        unopened = [u for u in urls if norm_url(u) not in fetched]
+            return len(urls), None, "cannot tell which URLs were fetched this run"
+        cited = urls_in(_CODE.sub(" ", str(text)))      # D780: a URL in code is a name (an OAuth scope, an endpoint), no page read
+        unopened = [u for u in cited if norm_url(u) not in fetched]
         if unopened:
-            return len(urls) - len(unopened), False, "not fetched this run: " + ", ".join(unopened[:3])
+            return len(urls) - len(unopened), False, ("not fetched this run: " + ", ".join(unopened[:3]) +
+                                                      " (a URL that names something rather than cites a source goes in `code`)")
     return len(urls), True, f"{len(urls)} URLs, all allowed" + (" and fetched" if rule.get("opened_this_run") else "")
 
 
@@ -285,8 +288,30 @@ def _r_fields(rule: dict, text: str) -> Res:
     return 0, True, f"{len(fields)} fields checked"
 
 
+def _top_assigned(tree: ast.AST) -> Set[str]:
+    """D780: the names a module binds by assignment at its top level (`TAGS = [...]`, `CAP: int = 10`, `A, B = 1, 2`):
+    a constant is defined as surely as a function. Only plain names count; `x.y = 1` and `x[0] = 1` bind nothing new."""
+    out: Set[str] = set()
+
+    def names(t):
+        if isinstance(t, ast.Name):
+            out.add(t.id)
+        elif isinstance(t, (ast.Tuple, ast.List)):
+            for e in t.elts:
+                names(e.value if isinstance(e, ast.Starred) else e)
+
+    for node in getattr(tree, "body", []):
+        if isinstance(node, ast.Assign):
+            for t in node.targets:
+                names(t)
+        elif isinstance(node, ast.AnnAssign):
+            names(node.target)
+    return out
+
+
 def _r_defines(rule: dict, tree: ast.AST) -> Res:
     have = {n.name for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))}
+    have |= _top_assigned(tree)
     names = _need(rule, "names")
     missing = [n for n in names if n not in have]
     return len(names) - len(missing), not missing, ("every name is defined" if not missing
@@ -350,6 +375,24 @@ def check(rule: dict, fmt: str, text: Optional[str], fetched: Optional[Set[str]]
     return {"actual": actual, "pass": ok, "evidence": ev}
 
 
+def check_binary(rule: Any, path: str) -> dict:
+    """D771: one rule of the format `binary` against a file that is no text: how it starts, or how big it is. Its content is never read as characters, and no size is too big."""
+    from .wf_template import signature_bytes
+    kind = rule.get("rule") if isinstance(rule, dict) else None
+    try:
+        size = os.path.getsize(path)
+        if kind == "min_bytes" and isinstance(rule.get("min"), int):
+            return {"actual": size, "pass": size >= rule["min"], "evidence": f"{size} bytes (at least {rule['min']})"}
+        want = signature_bytes(rule) if kind == "signature" else None
+        if want is None:
+            return _fail(f"rule {kind} does not apply to format binary")
+        with open(path, "rb") as f:
+            got = f.read(len(want))
+    except OSError as e:
+        return _fail(f"file could not be read: {e.__class__.__name__}")
+    return {"actual": got.hex(), "pass": got == want, "evidence": f"starts with {got!r}" + ("" if got == want else f", not {want!r}")}
+
+
 def run(c: dict, root: str, fetched: Optional[Set[str]] = None) -> dict:
     """The file-shape check c: read root/c["target"] and check it. Never raises, never reads outside root."""
     target = str(c.get("target", ""))
@@ -363,6 +406,8 @@ def run(c: dict, root: str, fetched: Optional[Set[str]] = None) -> dict:
         return _fail("path is outside the run folder")
     if not os.path.isfile(path):
         return _fail(f"file not found: {target}")
+    if c.get("format") == "binary":
+        return check_binary(c.get("rule"), path)
     try:
         if os.path.getsize(path) > MAX_BYTES:
             return _fail(f"file is over {MAX_BYTES} bytes")
@@ -374,5 +419,5 @@ def run(c: dict, root: str, fetched: Optional[Set[str]] = None) -> dict:
         return _fail(f"file is over {MAX_BYTES} bytes")
     text = raw.decode("utf-8", errors="replace")
     if "\ufffd" in text:
-        return _fail(f"{target} is not UTF-8")
+        return _fail(f"{target} is not UTF-8: a file that is no text (a font, an image) is checked with the format binary")
     return check(c.get("rule"), c.get("format", "text"), text, fetched)

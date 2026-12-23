@@ -3,7 +3,6 @@ inherited by every output and every agent call. A capability adds; it never repl
 tests learn what the engine can do."""
 import json
 import sys
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -303,15 +302,7 @@ def test_a_capability_with_an_output_that_has_a_report_file_gets_its_document_ro
                             "human": {"format": "markdown", "file": "thing.md"}}, "the three tabs are J2's own views() of the row"
 
 
-def test_the_row_is_in_the_shape_of_j2s_own_document_rows(tmp_path):
-    from sutra_app.engine import j2_artifacts
-    old = Path(__file__).parent / "fixtures" / "pre_d472" / "chain_docs_only"      # D591: J2's own document rows are a run made before D472's
-    theirs = j2_artifacts.groups(str(old))["groups"][3]
-    assert theirs["id"] == "documents" and [r["id"] for r in theirs["rows"]] == ["prd", "hld", "lld"]
-    mine = Adds("a", {"thing": spec()}).documents("thing", report_run(tmp_path))[0]
-    assert set(mine) == set(theirs["rows"][0]), "the same keys as a row of J2's own Documents group"
-    for key in ("kind", "maker", "made_in", "sections", "nodes", "docs"):
-        assert type(mine[key]) is type(theirs["rows"][0][key]), key
+# D841: test_the_row_is_in_the_shape_of_j2s_own_document_rows retired: J2's own document rows were a run's saved before D472, which now opens as its files
 
 
 def test_an_output_that_is_not_this_capabilitys_gets_no_row_even_when_the_file_is_there(tmp_path):
@@ -426,21 +417,12 @@ def test_the_module_imports_no_j2_module_so_importing_it_reads_no_environment():
 
 
 # ---- the forms (engine/forms.py, D188) ---------------------------------------------------------------------------------------------------
-def test_register_stops_by_name_when_j2_has_another_list_of_forms():
-    j2 = FakeJ2()
-    j2.j2_types.FORMS = {"page": {}, "document": {}, "script": {"output": "file"}}       # a third file form (a folder form is allowed)
-    with pytest.raises(RuntimeError, match="forms"):
-        register(j2, [Adds("a", {"thing": spec()})])
-    assert not j2.j2_types.HOST and "thing" not in SPECS, "nothing was registered"
+# D840: test_register_stops_by_name_when_j2_has_another_list_of_forms retired: there are no forms to check: check_forms is a no-op and registration never stops on a forms list
 
 
 def test_the_two_form_words_and_what_is_a_document():
     from sutra_app.engine import forms
-    assert (forms.PAGE, forms.DOCUMENT) == ("page", "document")
+    assert forms.DOCUMENT == "document" and not hasattr(forms, "PAGE") and not hasattr(forms, "is_page")      # D841: no page form word is left
     assert forms.is_document({"form": "document"}) and not forms.is_document({"form": "page"}) and not forms.is_document(None) and not forms.is_document("document")
-    assert forms.is_page({"form": "page"}) and not forms.is_page({})
-    forms.check_forms(FakeTypes())
-    with pytest.raises(RuntimeError):
-        forms.check_forms(type("T", (), {"forms": staticmethod(lambda: {"page": {}})}))
-    with pytest.raises(RuntimeError, match="new file form"):
-        forms.check_forms(type("T", (), {"forms": staticmethod(lambda: {"page": {}, "document": {}, "sheet": {"output": "file"}})}))
+    assert forms.check_forms(FakeTypes()) is None      # D840: no forms to check, whatever a types module holds
+    assert forms.check_forms(type("T", (), {"forms": staticmethod(lambda: {"page": {}})})) is None

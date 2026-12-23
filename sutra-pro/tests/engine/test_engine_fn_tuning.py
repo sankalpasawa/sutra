@@ -99,7 +99,7 @@ ENVELOPE = {"money_limit": 15, "model_call_limit": 2, "time_limit_minutes": 10, 
 
 def j2_workflow(**over):
     """A workflow as J2's WF_FMT words it: `atoms`, no `id`."""
-    return {"name": "Viewport fix", "goal_gap": "Layout works on a phone", "parts": ["fix"], "fixes": ["F-7"], "outputs": ["index.html"],
+    return {"name": "Viewport fix", "goal_gap": "Layout works on a phone", "estimated_resources": {"money": 8}, "fixes": ["F-7"], "outputs": ["index.html"],
             "completion_check": "viewport meta tag present", "atoms": [copy.deepcopy(J2_ATOM)], **over}
 
 
@@ -284,7 +284,7 @@ def run(tmp_path_factory):
 
 def test_the_mock_run_has_no_unexplained_verify_failed_atom(run):
     assert unexplained_failures(run["events"]) == []
-    assert len(final_atoms(run["events"])) == 31
+    assert len(final_atoms(run["events"])) == 18      # D841 review F2: the recorded run is shorter: its charter comes from its vague brief only (the owner's answer fills facts), 3 items
     assert {e["outcome"] for e in final_atoms(run["events"]).values()} == {"closed"}
 
 
@@ -303,7 +303,7 @@ def test_the_recorded_golden_has_neither(run):
 def test_every_check_of_the_run_judged_some_atoms_and_none_failed(run):
     rows = {r["check"]: r for r in check_report(run["events"])}
     assert {"reply-valid", "turn-posted", "charter-stamp"} <= set(rows)
-    assert rows["reply-valid"]["judged"] == 21 and sum(r["failed"] for r in rows.values()) == 0
+    assert rows["reply-valid"]["judged"] == 13 and sum(r["failed"] for r in rows.values()) == 0      # D841 review F2: the recorded run is shorter: its charter comes from its vague brief only (the owner's answer fills facts), 3 items
     assert all(r["judged"] >= 1 for r in rows.values())
 
 

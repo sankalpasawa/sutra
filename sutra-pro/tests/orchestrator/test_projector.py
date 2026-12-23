@@ -617,3 +617,33 @@ def test_a_cap_stop_says_which_limit_in_the_department_chat_and_any_other_crash_
     go(tenv, task, ev("run.ended", status="crashed", outcome="stopped: this step ran out of time (limit: 5 hours of working time)", code="node_cap"))
     last = dept_messages(tenv)[-1]
     assert last.kind == "error" and "5 hours of working time" in last.text and "Something went wrong" not in last.text
+
+
+# mutation: let an error in one look end the loop again -> red: the run never reaches the app
+def test_a_look_that_fails_is_made_again_and_the_run_still_reaches_the_app(db, settings, clock, events, caplog):
+    """D780: the Pulse run of 2026-12-21: one MemoryError while reading events.jsonl ended the watcher; the app never saw the run again."""
+    t = tenv_with(db, settings, clock, events, max_runs=1, launcher=FakeLauncher({"*": [
+        {"emit": ev("run.started", schema="events/1", mock=True, seed="none")}, {"emit": ev("say", id=1, who="audit", text="after the error", next="identity")},
+        {"emit": ev("run.ended", status="done", outcome="fine")}]}))
+    t.watcher.interval = 0.01
+    real, failed = t.projector.drain, []
+
+    def drain(task_id):
+        if len(failed) < 2:
+            failed.append(task_id)
+            raise MemoryError
+        return real(task_id)
+    t.projector.drain = drain
+    a = t.new(dept="web", text="one")
+
+    async def go_():
+        await t.service.start_ready()
+        for _ in range(400):
+            if t.status(a.id) == "done":
+                break
+            await asyncio.sleep(0.02)
+    import asyncio
+    t.run(go_())
+    assert len(failed) == 2 and t.status(a.id) == "done"
+    assert ("audit", "text", "after the error") in session_texts(t, "web.audit")
+    assert "could not look (1 time(s) in a row)" in caplog.text and "stopped on an error" not in caplog.text

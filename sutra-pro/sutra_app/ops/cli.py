@@ -1,4 +1,4 @@
-"""The operator commands (gaps G08/G09): `sutra-pro doctor | status | stop | config show|set|init|sync-library | open`.
+"""The operator commands (gaps G08/G09): `sutra-pro doctor | status | stop | config show|set|init | open`.
 
     sutra-pro [serve] [flags]     the server, unchanged: no subcommand means serve (`sutra_app.main.run`)
     sutra-pro <command> ...       one of the commands below; each takes --data-dir and --json
@@ -314,45 +314,11 @@ def _config_init(args: argparse.Namespace, settings: Settings) -> int:
     return 0
 
 
-def _config_sync(args: argparse.Namespace, settings: Settings) -> int:
-    from sutra_app.ops import doctor
-    report: dict[str, Any] = {}
-    try:
-        added = doctor.sync_seed_library(settings.data_dir, report=report)
-    except doctor.SeedSyncError as exc:                  # the lock was held, or the index is not an index: the library is as it was
-        print(f"sutra-pro: the library was not synced and nothing was changed: {exc}", file=sys.stderr)
-        return 1
-    except OSError as exc:
-        print(f"sutra-pro: the library could not be synced: {exc}", file=sys.stderr)
-        return 1
-    templates, versions, filled, runs, skipped = (report[k] for k in ("templates", "versions", "filled", "runs", "skipped"))
-    run_templates, renamed = report.get("run_templates") or [], report.get("renamed") or {}
-    lines: list[str] = []
-    if templates:
-        lines.append(f"Added {len(templates)} template(s): " + ", ".join(templates))
-    if versions:
-        lines.append(f"Added {len(versions)} version(s): " + ", ".join(versions))
-    if run_templates:
-        lines.append(f"Added {len(run_templates)} run template(s): " + ", ".join(run_templates))
-    if renamed:
-        lines.append(f"{len(renamed)} added version(s) were renamed upstream; the old family is kept beside the new one: "
-                     + ", ".join(f"{label} (was {old})" for label, old in sorted(renamed.items())[:5]) + (" ..." if len(renamed) > 5 else ""))
-    if filled:
-        lines.append(f"Filled the provenance (business, date, live or mock) of {len(filled)} version(s).")
-    if runs:
-        lines.append(f"Added {len(runs)} run(s) of the seed to the catalog.")
-    if not lines:
-        lines.append("Nothing to add." if skipped else "The library already has every seed template and version.")
-    lines += [f"Left alone {s['template']}" + (f"@v{s['version']}" if s["version"] is not None else "") + f": {s['why']}" for s in skipped]
-    emit(args, {"added": added, **report}, lines)
-    return 0
-
-
 def cmd_config(args: argparse.Namespace) -> int:
     settings = load_settings(args)
     if settings is None:
         return 2
-    return {"show": _config_show, "set": _config_set, "init": _config_init, "sync-library": _config_sync}[args.config_cmd](args, settings)
+    return {"show": _config_show, "set": _config_set, "init": _config_init}[args.config_cmd](args, settings)
 
 
 # ---- the parser ---------------------------------------------------------------------------------------------------------------
@@ -361,7 +327,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="sutra-pro", description="Sutra Pro operator commands. `sutra-pro [serve] [flags]` starts the server.")
     sub = parser.add_subparsers(dest="command", metavar="command")
     common = [common_parser()]
-    p = sub.add_parser("doctor", parents=common, help="check the machine, the data folder and the setup (14 checks, fix hints)")
+    p = sub.add_parser("doctor", parents=common, help="check the machine, the data folder and the setup (13 checks, fix hints)")
     p.add_argument("--offline", action="store_true", help="skip the CLI and browser checks")
     p.set_defaults(func=cmd_doctor)
     sub.add_parser("status", parents=common, help="is it running, where, and is it healthy").set_defaults(func=cmd_status)
@@ -371,8 +337,8 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("open", parents=common, help="open the running app in the browser")
     p.add_argument("--browser", choices=("auto", "chrome", "default"), default="auto", help="auto/chrome: Chrome when installed; default: the system default")
     p.set_defaults(func=cmd_open)
-    p = sub.add_parser("config", help="show or change settings, write the .env template, sync the template library")
-    cfg = p.add_subparsers(dest="config_cmd", metavar="show|set|init|sync-library", required=True)
+    p = sub.add_parser("config", help="show or change settings, write the .env template")
+    cfg = p.add_subparsers(dest="config_cmd", metavar="show|set|init", required=True)
     q = cfg.add_parser("show", parents=common, help="the effective settings and where each value comes from")
     q.add_argument("--dept", metavar="D", help="show the engine settings as department D sees them")
     q = cfg.add_parser("set", parents=common, help="set one engine setting (the only way to set a locked one)")
@@ -381,7 +347,6 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("--dept", metavar="D", help="write it into this department's engine.json instead of the global one")
     q = cfg.add_parser("init", parents=common, help="write a commented .env template (mode 600); never overwrites")
     q.add_argument("--generate-override-key", action="store_true", help="also put a fresh J2_OVERRIDE_KEY in it")
-    cfg.add_parser("sync-library", parents=common, help="add what the seed has and the data library lacks: templates, versions, provenance, runs (never overwrites)")
     p.set_defaults(func=cmd_config)
     COMMANDS.clear()
     COMMANDS.update({name: sub.choices[name].get_default("func") for name in BUILTIN})

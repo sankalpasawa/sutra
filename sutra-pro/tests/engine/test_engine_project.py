@@ -1,6 +1,7 @@
 """The `project` output (work package WP4, engine design 2.3, 2.4, D128, D129): project work is a document-flow output built on the one
 engine, chosen by the host from a rule table, registered through the registry, with the one vendored change P14. The runs here are mock
 runs: offline mode reads no folder and changes nothing, so what is proved is the flow, the files, the selection and the policy."""
+import dataclasses
 import json
 import re
 from types import SimpleNamespace
@@ -16,7 +17,7 @@ from sutra_app.connectors.workdir import WorkFolder
 from sutra_app.engine.capabilities import project as project_module
 from sutra_app.engine.capabilities.project import (CHECK_TYPES, CONDITIONS_FILE, DATA, PROJECT_BUILDER, PROJECT_INTAKE, PROJECT_RUBRIC, PROJECT_SECTIONS,
                                                    ProjectCapability, mock_project_charter, mock_project_section, project_spec)
-from sutra_app.engine.spec import EffectiveFlags, EngineSettings
+from sutra_app.engine.spec import EngineSettings
 
 from test_engine_host import BREW_LAB, QUIET, Running, chat, events, j2, jsonl, make_port_of, of, trace   # noqa: F401  (fixtures and helpers)
 
@@ -87,7 +88,7 @@ def test_the_registry_adds_the_project_type_and_leaves_the_others_alone(j2):
     assert {n: j2.output_def(n) for n in before} == before
     out = j2.output_def("project")
     assert (out["label"], out["noun"], out["file"], out["export"]) == ("Project work", "report", "project.md", None)
-    assert list(out["sections"]) == SECTIONS and out["rates"] == "rates_prd" and out["check_types"] == tuple(CHECK_TYPES)
+    assert list(out["sections"]) == SECTIONS and "rates" not in out and out["check_types"] == tuple(CHECK_TYPES)
     assert out["single"] is True and out["workspace"] == "edit" and out["deliver"] is True
     assert out["charter_fmt"] == (DATA / "project.charter.txt").read_text(encoding="utf-8")[:-1]
     assert out["intake"] == PROJECT_INTAKE and out["builder"] == PROJECT_BUILDER
@@ -144,8 +145,7 @@ def test_p14_a_single_output_is_never_swapped_for_the_documents_the_brief_names(
         run = j2.J2Run()
         run.set_output(output)
         run.request = "update the PRD in the repo and the HLD"
-        run.intake = []
-        run._plan_stages()
+        run.intake = []      # D841: no _plan_stages (it planned a run template's stages only)
         run._charter_wants({"documents": [{"file": f, "why": "the brief asks"} for f in files]})      # P148 (D625): Identity's
         run.goal = {"statement": run.request, "done_when": ["one", "two", "three"]}
         run._choose_output()
@@ -216,45 +216,36 @@ def test_the_third_section_avoids_the_words_j2s_validator_refused_in_a_done_when
     assert "Verification" not in PROJECT_SECTIONS
 
 
-def test_with_artifact_schema_and_the_template_library_on_a_project_run_still_works_and_both_are_forced_off(j2, make_run_dir, data_dir):
-    (data_dir / "engine.json").write_text(json.dumps({"artifact_schema": True, "template_library": True}))
-    run_dir = make_run_dir(user_text=BRIEF, settings=PROJECT)
-    go(run_dir)
-    settings = json.loads((run_dir / "settings.json").read_text())
-    assert settings["artifact_schema"] is False and settings["template_library"] is False
-    assert trace(run_dir, "output.selected")[0]
-    assert events(run_dir)[-1]["status"] in ("done", "done_with_open_items")
-    assert not list(run_dir.glob("site/*.json")), "no artifact-schema section files: that machinery is off for a project run"
-    assert not (run_dir / "project.json").exists(), "J2 sync 5 treats every document type alike: no artifact-schema data, so no project.json guide"
+# D841: test_with_artifact_schema_and_the_template_library_on_a_project_run_still_works_and_both_are_forced_off retired: artifact_schema and template_library went (D841); test_project_work_runs_with_an_engine_json_that_still_holds_the_retired_reuse_switches covers a stored file that holds them
 
 
-def test_the_whole_reuse_chain_is_forced_off_for_project_work_whatever_the_owner_switched_on(j2, make_run_dir, data_dir):
-    """D178: forcing `template_library` alone would let J2's chain turn it on again through `auto_reuse`."""
+def test_the_library_is_forced_off_for_project_work_whatever_the_owner_switched_on_and_the_retired_reuse_switches_are_read_without(j2, make_run_dir, data_dir):
+    """D178: the project capability forces the template library and the artifact schema off (D841: restored with the library at the
+    merge with main); the reuse switches went (D841), so an engine.json that still holds them is read without them."""
     chain = {"run_templates": True, "auto_reuse": True, "artifact_schema": True, "template_library": True}
     (data_dir / "engine.json").write_text(json.dumps(chain))
     run_dir = make_run_dir(user_text=BRIEF, settings=PROJECT)
     go(run_dir)
     settings = json.loads((run_dir / "settings.json").read_text())
-    assert {name: settings[name] for name in chain} == {name: False for name in chain}
-    assert EngineSettings(**settings).effective() == EffectiveFlags(False, False, False, False)
+    assert not {"run_templates", "auto_reuse"} & set(settings) and set(settings) == set(EngineSettings.model_fields)
+    assert (settings["artifact_schema"], settings["template_library"]) == (False, False)
+    assert dataclasses.asdict(EngineSettings(**settings).effective()) == {"template_library": False, "artifact_schema": False}
     selected = trace(run_dir, "output.selected")[0]["data"]
-    assert selected["forced"] == {name: False for name in chain}, "the host says so in its trace line"
+    assert selected["forced"] == {"artifact_schema": False, "template_library": False}, "the host says so in its trace line"
     assert events(run_dir)[-1]["status"] in ("done", "done_with_open_items")
     assert not (run_dir / "reuse.json").exists() and not (run_dir / "templates.json").exists()
 
 
-def test_the_project_capability_forces_four_flags_off_for_project_and_none_for_another_output():
+def test_the_project_capability_forces_the_library_off_for_project_and_nothing_for_another_output():
     from sutra_app.engine.capabilities.project import ProjectCapability
-    assert ProjectCapability().force("project") == {"artifact_schema": False, "template_library": False, "run_templates": False,
-                                                    "auto_reuse": False}
-    assert ProjectCapability().force("website") == {}
+    assert ProjectCapability().force("project") == {"artifact_schema": False, "template_library": False}      # D841: run templates and auto reuse went
+    assert ProjectCapability().force("website") == {} and ProjectCapability().force("folder") == {}
     assert set(ProjectCapability().force("project")) <= set(EngineSettings.model_fields)
 
 
 def test_other_outputs_keep_the_flags_the_owner_turned_on(j2, make_run_dir, data_dir):
     (data_dir / "engine.json").write_text(json.dumps({"artifact_schema": True, "template_library": True}))
-    run_dir = make_run_dir(user_text="a one page site for a cafe called Brew Lab, with a menu, hours and a map, that works on phones and "
-                                     "feels warm, plus a loyalty card explainer and a short story about our beans", settings=QUIET)
+    run_dir = make_run_dir(user_text="a short guide for new staff: their first week, day by day, and who they meet", settings=QUIET)
     running = Running(run_dir, "--mock")
     from test_engine_host import Answerer, VAGUE
     answerer = Answerer(run_dir, VAGUE[1:])
@@ -287,7 +278,8 @@ def test_a_team_with_no_folder_and_no_project_words_gets_a_page_the_planner_chos
     assert running.wait(60) == 0
     answerer.stop()
     assert json.loads((run_dir / "output.json").read_text())["rule"] == "planner"
-    assert (run_dir / "site" / "index.html").exists(), "J2's planner chose the page type"
+    named = json.loads((run_dir / "deliverables.json").read_text())["deliverables"]      # D840: the planner names the deliverable
+    assert len(named) == 1 and named != ["project"] and (run_dir / named[0]).is_dir(), "J2's planner named what it builds, a folder"
     assert not [m for m in chat(run_dir) if m["text"].startswith(("Working on this as", "Treating this as"))]
 
 
@@ -308,23 +300,10 @@ def test_a_folder_that_is_set_leaves_an_unclear_request_to_the_planner(j2, make_
     assert not [m for m in chat(run_dir) if "project work" in m["text"]]
 
 
-def test_the_owners_choice_in_the_team_settings_beats_the_words(j2, make_run_dir, data_dir):
-    (data_dir / "departments" / "web").mkdir(parents=True, exist_ok=True)
-    (data_dir / "departments" / "web" / "engine.json").write_text(json.dumps({"output": "website"}))      # D472: a document type is no choice
-    brief = "build a florist site, and keep it in the repo"      # D473: no word routes; the team's own choice is what decides
-    run_dir = make_run_dir(user_text=brief, settings=QUIET)
-    answered(run_dir)
-    record = json.loads((run_dir / "output.json").read_text())
-    assert (record["choice"], record["output"], record["rule"]) == ("website", "website", "owner")
-    assert not (run_dir / "project.md").exists()
-    assert not [m for m in chat(run_dir) if "project work" in m["text"]]
+# D840: test_the_owners_choice_in_the_team_settings_beats_the_words retired: only a host's own output can be pinned (D840): a team's choice of a page type is gone, and the choice of project work has its own tests
 
 
-def test_the_task_settings_choice_beats_the_words_too(j2, make_run_dir):
-    run_dir = make_run_dir(user_text="build a florist site, and keep it in the repo", settings={**QUIET, "J2_OUTPUT": "website"})
-    answered(run_dir)
-    assert json.loads((run_dir / "output.json").read_text())["rule"] == "owner"
-    assert not (run_dir / "project.md").exists()
+# D840: test_the_task_settings_choice_beats_the_words_too retired: only a host's own output can be pinned (D840): a team's choice of a page type is gone, and the choice of project work has its own tests
 
 
 def seed_run(data_dir, run_id, output, dept="web"):
@@ -554,7 +533,7 @@ def test_the_vendored_role_files_are_not_touched_by_the_addendum():
     from pathlib import Path
     root = Path(capabilities.__file__).resolve().parents[1] / "agents" / "j2"
     manifest = (root.parent.parent / "VENDORED.md").read_text()
-    for name in ("identity.md", "adaptation.md", "audit.md", "builder.md"):
+    for name in ("identity.md", "adaptation.md", "audit.md"):      # D841: builder.md (the page builder's role) went
         assert hashlib.sha256((root / name).read_bytes()).hexdigest() in manifest
 
 
@@ -597,7 +576,7 @@ def test_refs_names_the_project_conditions_and_rubric(api):
 
 
 def test_the_start_pages_output_command_accepts_auto_and_a_type_of_the_data_and_pins_nothing_else(api, fake_services):
-    for kind, expect in (("auto", "auto"), ("project", "project"), ("website", "website"), ("prd", None), ("pdf", None), ("", None)):
+    for kind, expect in (("auto", "auto"), ("project", "project"), ("website", None), ("prd", None), ("pdf", None), ("", None)):
         got = api.post("/api/output?dept=web", json={"type": kind}, headers={"X-Sutra-Token": "fake-token-fake-token-0123"})
         assert got.status_code == 200 and got.json() == {"ok": True, "output": expect}, (kind, got.text)
 
@@ -668,7 +647,7 @@ def test_a_capability_that_registers_a_second_output_with_a_report_file_is_liste
     finally:
         capabilities.SPECS.pop("thing", None)
         j2.j2_types.HOST.pop("thing", None)
-        j2.j2_types._CACHE.clear()
+        j2.j2_types.forget()
 
 
 # ---- J2 sync 5: the project run keeps its prompts and makes no planner call (D164, D165) ----------------------------------------------------
@@ -689,6 +668,5 @@ def test_a_project_run_makes_no_planner_call_and_its_prompts_carry_the_capabilit
     assert "## Project work" in systems["audit"]
 
 
-def test_the_template_file_equals_what_j2_writes_for_a_new_type_of_the_five_sections(j2):
-    assert json.loads((DATA / "project.generic.json").read_text(encoding="utf-8")) == \
-        j2.j2_types.template_for("project", "Project work", list(PROJECT_SECTIONS))
+# D840: test_the_template_file_equals_what_j2_writes_for_a_new_type_of_the_five_sections retired: j2_types makes no type templates any more (D840): the capability's template file is its own
+

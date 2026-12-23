@@ -8,7 +8,7 @@ ever written) and compares them with what Sutra Pro ships:
 
   function templates   Pro's five function specs (`sutra_app/library/specs/function_specs.json`): a function Pro has is "covered"; the old use-case
                        variants (`identity/money-movement`, ...) have no Pro equivalent: Pro has one spec per function
-  artifact templates   Pro's artifact types (`sutra_app/engine/artifacts/types.json`), by name
+  artifact templates   Pro's template presets and host outputs (`j2_types`; D840: no types.json), by name
   engine templates     Pro's J2 template folders (`sutra_app/engine/templates/<artifact>/`), by name
 
 It prints which old seeds Pro already has and which it lacks. Dry run by default. `--apply` copies each LACKING seed that passes the shape check
@@ -25,7 +25,6 @@ from typing import Any
 
 HERE = Path(__file__).resolve().parent.parent
 PRO_SPECS = HERE / "sutra_app" / "library" / "specs" / "function_specs.json"
-PRO_TYPES = HERE / "sutra_app" / "engine" / "artifacts" / "types.json"
 PRO_TEMPLATES = HERE / "sutra_app" / "engine" / "templates"
 KINDS = ("function-templates", "artifact-templates", "engine-templates")
 
@@ -57,13 +56,18 @@ def read_old(old: Path) -> dict[str, list[dict]]:
     return found
 
 
+def _presets(root: Path) -> list[str]:
+    """The engine's template presets (a folder of `templates/` with a template file) and the host's outputs, read from `j2_types` in `root`."""
+    if str(root) not in sys.path:
+        sys.path.insert(0, str(root))
+    from sutra_app.engine import j2_types
+    return [*j2_types.templated(), *j2_types.pinnable()]
+
+
 def pro_seeds(root: Path = HERE) -> dict[str, set[str]]:
     specs = _json(root / "sutra_app" / "library" / "specs" / "function_specs.json") or {}
-    types = _json(root / "sutra_app" / "engine" / "artifacts" / "types.json") or {}
     templates = root / "sutra_app" / "engine" / "templates"
-    listed = types.get("types", []) if isinstance(types, dict) else []
-    names = {norm(k) for k in listed if isinstance(k, str)} | {norm(v.get("name", "")) for v in (listed.values() if isinstance(listed, dict) else listed)
-                                                                 if isinstance(v, dict)}
+    names = {norm(n) for n in _presets(root)}      # D840: what Pro builds from a template is a preset or a host output, not a registry row
     engine = {norm(p.stem) for p in templates.rglob("*.json")} | {norm(p.name) for p in templates.iterdir() if p.is_dir()} if templates.is_dir() else set()
     return {"function-templates": {norm(k) for k in (specs.get("specs", {}) if isinstance(specs, dict) else {})}, "artifact-templates": names,
             "engine-templates": engine}

@@ -4,7 +4,8 @@ Sutra's own module, not a vendored file: J2's `j2_runenv.py` from the branch `fi
 pinned commit, so the file can't come from the extraction; when a sync moves the pin past it, this copy goes and P42's import
 becomes P1's). Everything below the imports is J2's code unchanged but for two marked places (D469: install() starts pip
 in the environment's folder; in the sandbox pip may not read the engine's own current folder, the run folder, and stopped at
-os.getcwd(). D474: plan() gives None for a requirements.txt that names no package, so nothing is made or installed for it);
+os.getcwd(). D474: plan() gives None for a requirements.txt that names no package, so nothing is made or installed for it;
+D767: on Windows the interpreter is the one this engine runs on, see own_first());
 `tests/engine/test_engine_patches.py` compares the two and allows those two differences.
 
 A built folder that holds a requirements.txt gets a virtual environment of its own, and the test rerun and the real run
@@ -86,7 +87,7 @@ def program_file(program):
 def interpreters(also=()):
     """D620: the files (real paths) of the interpreters the engine itself resolved: the one J2_RUN_PYTHON declares, each of VERSIONS found on PATH (what `interpreter()` looks for), the
     interpreter this engine runs on, and the programs in `also` (a form's own runner). Found by looking, nothing is run."""
-    words = [os.path.expanduser(os.getenv("J2_RUN_PYTHON") or ""), *("python" + v for v in VERSIONS), sys.executable or "", *also]
+    words = [os.path.expanduser(os.getenv("J2_RUN_PYTHON") or ""), *(() if own_first() else ("python" + v for v in VERSIONS)), sys.executable or "", *also]      # D767
     return {real for word in words if (real := program_file(word))}
 
 
@@ -129,12 +130,38 @@ def describe(python):
     return _seen[path]
 
 
+def own_first():
+    """D767: on Windows the engine's own interpreter (in the app, the one inside it) is used before any other on the PATH. The sandbox there is another Windows
+    user, and srt-win must change the access rights of the interpreter's folder to let it in, which only the folder's owner can: the Microsoft Store's Python
+    (C:\\Program Files\\WindowsApps) and every Python installed for all users belong to the system, and each launch was refused ("1 of 6 path(s) could not be
+    granted"). The engine's own already runs the wrapper of every launch, so it asks for no folder that is not granted anyway."""
+    return sys.platform.startswith("win") and bool(sys.executable) and "%d.%d" % sys.version_info[:2] in VERSIONS
+
+
+def base_python(d):
+    """D767: the python an environment is made with. On Windows the real file in the interpreter's base folder: uv's base is a junction, pip resolves the
+    environment's home through it, and the sandbox account may read the folder but not the junction. Elsewhere, and when there is no such file, as described."""
+    real = os.path.join(os.path.realpath(d["base"]), "python.exe") if sys.platform.startswith("win") else ""
+    return real if real and os.path.isfile(real) else d["python"]
+
+
+def made_here(rec):
+    """D767: whether a recorded environment was made from the interpreter in use now. Asked on Windows only: one made earlier from a Python of the system can
+    never start in the sandbox, so it is made again. True elsewhere, and when there is no interpreter to compare with."""
+    if not sys.platform.startswith("win"):
+        return True
+    d, _ = interpreter()
+    return not d or os.path.normcase(os.path.realpath(str(rec.get("base") or ""))) == os.path.normcase(os.path.realpath(d["base"]))
+
+
 def interpreter():
     """(what describe() gives, "") for the interpreter environments are made with, or (None, the plain reason)."""
     named = str(os.getenv("J2_RUN_PYTHON") or "").strip()
     if named:
         d = describe(os.path.expanduser(named))
         return (d, "") if d else (None, f"J2_RUN_PYTHON names {named}, which is not a Python that runs")
+    if own_first() and (d := describe(sys.executable)):      # D767
+        return d, ""
     for v in VERSIONS:
         if d := describe("python" + v):
             return d, ""
@@ -209,7 +236,7 @@ def plan(folder):
             rec = json.load(f)
     except (OSError, ValueError):
         rec = None
-    if rec and rec.get("requirements_sha256") == digest and os.path.isfile(env_python(env_dir)):
+    if rec and rec.get("requirements_sha256") == digest and os.path.isfile(env_python(env_dir)) and made_here(rec):      # D767
         return {**out, "ready": True, "python": env_python(env_dir), "python_version": rec.get("python_version"),
                 "installed": rec.get("installed") or {},
                 "reads": [env_dir] + [x for x in [rec.get("base")] if x] + link_chain(env_python(env_dir))}      # D636
@@ -232,6 +259,19 @@ def facts(p):
     the installed packages with their versions."""
     return {"python": p["python"], "python_version": p.get("python_version"), "requirements_sha256": p["hash"],
             "installed": p.get("installed") or {}}
+
+
+# D767: pip started so that it writes where each of its threads stands when it has not ended after STALL_SECONDS. One install stood still in the Windows sandbox for its
+# whole time limit with no connection and no output, so nothing said why; now the receipt does.
+STALL_SECONDS = 240
+PIP = ("import faulthandler, runpy, sys; faulthandler.dump_traceback_later(int(sys.argv.pop(1)), file=sys.stderr); "
+       "runpy.run_module('pip', run_name='__main__', alter_sys=True)")
+
+
+def stood_at(text):
+    """D767: the line pip's main thread stood at, out of the dump PIP asks for (the main thread is its last); "" when there is none."""
+    _, found, last = tail(text).rpartition("(most recent call first):")
+    return next((x.strip() for x in last.splitlines() if x.strip()), "") if found else ""
 
 
 def install(p, timeout, sandbox=None, env=None):
@@ -261,7 +301,7 @@ def install(p, timeout, sandbox=None, env=None):
         return {**out, "seconds": round(time.time() - t0, 2),
                 "evidence": f"{step} {why or 'exited ' + str(out['exit'])} ({last[:200]})"}
     try:
-        made = subprocess.run([base["python"], "-m", "venv", env_dir], capture_output=True, text=True, timeout=timeout)
+        made = subprocess.run([base_python(base), "-m", "venv", env_dir], capture_output=True, text=True, timeout=timeout)
         if made.returncode != 0 or not os.path.isfile(py):
             return failed("making the environment", made)
         argv = cmd
@@ -274,7 +314,8 @@ def install(p, timeout, sandbox=None, env=None):
             with os.fdopen(fd, "w", encoding="utf-8") as f:
                 json.dump(settings, f)
             from . import llm      # D571: the launch is llm's: a sidecar and a quoted command line on Windows, the same string as ever elsewhere
-            launch = llm.sandbox_launch(sandbox, conf, cmd, {"TMPDIR": tmp, "TEMP": tmp, "TMP": tmp} if sys.platform.startswith("win") else None,
+            run = [py, "-c", PIP, str(STALL_SECONDS), *cmd[3:]] if sys.platform.startswith("win") else cmd      # D767
+            launch = llm.sandbox_launch(sandbox, conf, run, {"TMPDIR": tmp, "TEMP": tmp, "TMP": tmp} if sys.platform.startswith("win") else None,
                                         cwd=env_dir, scratch=os.path.dirname(env_dir))      # D571
             sidecars += launch.cleanup      # D571
             if launch.refused:      # D571
@@ -308,7 +349,11 @@ def install(p, timeout, sandbox=None, env=None):
                             f"(Python {base['python_version']}, {len(installed)} with what they need)"}
     except subprocess.TimeoutExpired as e:
         out.update(stdout=tail(e.stdout), stderr=tail(e.stderr))
-        return failed("the install", why=f"ran past {timeout:g}s and was stopped")
+        if sandbox:      # D767: stopped, it handed nothing back, and the folder could not be removed
+            from . import llm
+            llm.take_back([env_dir], os.path.dirname(env_dir))
+        at = stood_at(e.stderr)      # D767
+        return failed("the install", why=f"ran past {timeout:g}s and was stopped" + (f"; it stood at {at}" if at else ""))
     except OSError as e:
         return failed("the install", why=f"could not start: {e}")
     finally:
@@ -336,6 +381,60 @@ def top_imports(path):
     return list(dict.fromkeys(names))
 
 
+_OPTIONAL_ERRORS = {"ImportError", "ModuleNotFoundError", "Exception", "BaseException"}
+_NOT_RUN_DIRS = {"tests", "test", "__pycache__", "node_modules", ".venv", "venv", "site-packages", ".git"}
+
+
+def _optional(handlers):
+    """Whether a try's handlers catch a failed import (a bare except, ImportError, ModuleNotFoundError or wider): what it imports is optional."""
+    for h in handlers:
+        kinds = h.type.elts if isinstance(h.type, ast.Tuple) else [h.type]
+        if h.type is None or any(isinstance(k, ast.Name) and k.id in _OPTIONAL_ERRORS for k in kinds):
+            return True
+    return False
+
+
+def needed_imports(folder):
+    """D780: the modules the code of a built folder imports wherever the import stands (inside a function too), by their first name, when a
+    missing one would stop it: not one in a test, an installed folder (one with a pyvenv.cfg), an `if TYPE_CHECKING:` block or a `try` that
+    catches the failed import, and never a module of Python's own library (one only some platforms have, `fcntl`, `winreg`, included).
+    The Pulse run of 2026-12-21 imported google.auth and requests inside its functions, wrote no requirements.txt, and its first real run
+    failed on a ModuleNotFoundError that the look at the script's top-level imports had not seen."""
+    stdlib = set(getattr(sys, "stdlib_module_names", ())) | set(sys.builtin_module_names)
+    names = []
+
+    def walk(node, skip):
+        if isinstance(node, ast.Try):
+            inner = skip or _optional(node.handlers)
+            for n in node.body:
+                walk(n, inner)
+            for n in node.handlers + node.orelse + node.finalbody:
+                walk(n, skip)
+            return
+        if isinstance(node, ast.If) and "TYPE_CHECKING" in ast.dump(node.test):
+            for n in node.orelse:
+                walk(n, skip)
+            return
+        if not skip and isinstance(node, ast.Import):
+            names.extend(a.name.split(".")[0] for a in node.names)
+        elif not skip and isinstance(node, ast.ImportFrom) and not node.level and node.module and node.module != "__future__":
+            names.append(node.module.split(".")[0])
+        for n in ast.iter_child_nodes(node):
+            walk(n, skip)
+
+    for here, dirs, files in os.walk(folder):
+        dirs[:] = sorted(d for d in dirs if d not in _NOT_RUN_DIRS and not os.path.isfile(os.path.join(here, d, "pyvenv.cfg")))
+        for name in sorted(files):
+            if not name.endswith(".py") or name.startswith("test_") or name.endswith("_test.py") or name == "conftest.py":
+                continue
+            try:
+                with open(os.path.join(here, name), encoding="utf-8") as f:
+                    walk(ast.parse(f.read()), False)
+            except (OSError, SyntaxError, ValueError):
+                continue
+    return [n for n in dict.fromkeys(names) if n not in stdlib]
+
+
 def script_of(command, folder):
     """The built script a command runs: its first argument that is a .py file in the built folder, or None."""
     for x in list(command or [])[1:]:
@@ -346,9 +445,10 @@ def script_of(command, folder):
 
 
 def missing_imports(python, script, timeout=60):
-    """The top-level imports of a script that do not resolve with this python (the script's own folder counts, so a
-    module built beside it resolves). Nothing is imported or run: only looked up. None when the lookup could not run."""
-    names = top_imports(script)
+    """The top-level imports of a script, and (D780) the imports the code of its folder needs wherever they stand (`needed_imports`), that do not
+    resolve with this python (the script's own folder counts, so a module built beside it resolves). Nothing is imported or run: only looked
+    up. None when the lookup could not run."""
+    names = list(dict.fromkeys(top_imports(script) + needed_imports(os.path.dirname(os.path.abspath(script)))))
     if not names:
         return []
     exe = python if os.path.sep in str(python) else shutil.which(str(python))

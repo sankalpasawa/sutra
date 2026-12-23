@@ -249,8 +249,8 @@ CASES = {
     # says so in plain words with the name of the switch; the brief box's line named a developer's setting (J2_RUN_TEMPLATES=1) and now names the same switch.
     'E39a': ([('`<div class="rtuse">${t.enabled === false ? `<a class="ghost rtmain" data-rtuse="all" role="link" aria-disabled="true">Use this template</a>` : ', 1)], []),
     'E39b': ([('(t.enabled !== false && want.length ? `<a class="ghost" data-rtuse="sel" href=', 1)], ['+ (want.length ? `<a class="ghost" data-rtuse="sel" href=']),
-    'E39c': ([('<small>Run templates are off for this team, so this brief would run without the template. Turn on “Start from a run template” in Settings.</small>', 1)], ['J2_RUN_TEMPLATES=1 turns them on']),
-    'E39d': ([('const note = t.enabled === false ? "Run templates are off for this team. Turn on “Start from a run template” in Settings to use one." : !want.length ? ', 1)], []),
+    'E39c': ([('<small>A run no longer starts from a run template, so this brief runs without it.</small>', 1)], ['J2_RUN_TEMPLATES=1 turns them on']),
+    'E39d': ([('const note = t.enabled === false ? "A run no longer starts from a run template: it is shown here to read only." : !want.length ? ', 1)], []),
     # E40 (D475, library bug 6): an Artifacts shelf with nothing on it says why and what to do next (no finished work yet; start a project on the team's page);
     # it said only "Nothing to show." A search or a filter that matches nothing says that instead.
     'E40a': ([('data-shelfempty="1">No finished work yet. When a project finishes, what it made is kept on this shelf. <a href="${SutraCtx.pagePath}">Start one on the team’s page</a>.</p>', 1), ('(CAT.arts || []).length ? \'<p class="empty">Nothing matches your search or filter.</p>\' : `<p class="empty" data-shelfempty="1">', 1)], ['const pane = !cur ? \'<p class="empty">Nothing to show.</p>\' : `<h2 data-shelftitle']),

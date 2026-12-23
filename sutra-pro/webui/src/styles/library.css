@@ -464,3 +464,228 @@
   color: var(--ink);
   font-weight: 600;
 }
+
+/* ---------- D805: one template's page (opened from a card, a run's "Template:" link, a step's Library row or `?entry=`) ----------
+   Built from the Library's own pieces (.crow, .pill, .origin-badge, .lib-state) and the app's table look (the Logs table's sizes), tokens only. */
+.tpl-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding-bottom: var(--space-6);
+}
+.tpl-head {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.tpl-name {
+  margin: 0;
+  font-size: 22px;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.tpl-headrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+.tpl-ver {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.tpl-ver select {
+  font: inherit;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  padding: 4px 8px;
+}
+.tpl-summary {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+.tpl-desc {
+  margin: 0;
+  font-size: 14px;
+  color: var(--ink-soft);
+  max-width: 72ch;
+}
+.tpl-sub {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+p.tpl-sub {
+  margin: 0;
+}
+.tpl-kicker {
+  margin: 0 0 10px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted-2);
+}
+.tpl-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.tpl-mono {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+}
+.tpl-table-wrap {
+  overflow-x: auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+}
+.tpl-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.tpl-table th {
+  text-align: left;
+  font-weight: 600;
+  color: var(--muted-2);
+  font-size: 11.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line-2);
+  background: var(--surface-2);
+  white-space: nowrap;
+}
+.tpl-table td {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-soft);
+  vertical-align: top;
+}
+.tpl-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.tpl-table .nowrap {
+  white-space: nowrap;
+}
+.tpl-reason {
+  min-width: 260px;
+  max-width: 520px;
+  overflow-wrap: anywhere;
+}
+.tpl-files {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tpl-versions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tpl-vrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink-soft);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 9px 12px;
+  cursor: pointer;
+}
+.tpl-vrow:hover {
+  border-color: var(--line-2);
+  box-shadow: var(--shadow);
+}
+.tpl-vrow[aria-current='true'] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.tpl-skel-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tpl-skel {
+  height: 38px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: linear-gradient(100deg, var(--surface) 30%, var(--hover) 50%, var(--surface) 70%);
+  background-size: 200% 100%;
+  animation: tpl-shimmer 1.3s ease-in-out infinite;
+}
+.tpl-skel-head {
+  height: 84px;
+}
+@keyframes tpl-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tpl-skel {
+    animation: none;
+  }
+}
+
+/* D805: a template's card is one link to its page: the whole card answers the pointer and the keyboard */
+a.card {
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+.grid > a.card:focus-visible {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent), var(--shadow);
+}
+/* D805: a template card's footer says more ("not used yet · new today", "used 4× · last 2026-12-01"): it is two lines in every card (the badge and maker,
+   then the use), so it neither runs past the card's edge nor starts higher in one card than in the next (audit rule card-rows) */
+.grid-tpl .foot-row {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.grid-tpl .foot-row .by {
+  flex: 1 1 0;                                  /* takes what the badge leaves and truncates: a long run id never adds a line */
+  text-align: right;
+}
+.grid-tpl .foot-row .reuse {
+  flex: 0 0 100%;                               /* the use words are always the second line, so every card's footer is the same height */
+  margin-left: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* a run id is one token: it never breaks in the middle (the table scrolls sideways instead) */
+.tpl-run {
+  white-space: nowrap;
+}
+/* an output file's path may be long: it wraps, so the Checks column stays in view */
+.tpl-files li {
+  overflow-wrap: anywhere;
+  min-width: 140px;
+}

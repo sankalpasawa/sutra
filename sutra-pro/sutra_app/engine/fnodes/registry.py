@@ -19,26 +19,23 @@ corrected the reply (the evidence narrates the correction). The phases: `reply` 
 failure is a live try), `turn` (judged once at turn end on the whole turn) and `event` (judged when its event arrives). A
 check that serves two phases tells them apart by `ev.outcome` (None before the turn has ended).
 
-J2's own functions are the oracle. `stamp_check` and `workable_problems` are ports of the vendored `j2.py` code (the parity tests tie
-them to it); `design_problems` and `problems` are `j2_check`'s own functions. What J2 holds as a value is READ from J2, at first use and never when
+J2's own functions are the oracle and are called, never copied (D841): `workable` asks `j2.workable(audit)`, `stamp_check` asks
+`J2Run._stamp_check` of a stand-in that holds what the turn knows. What J2 holds as a value is READ from J2, at first use and never when
 this module is imported (J2 reads some of its own constants from the environment when it is imported, and the host sets the environment first;
 D188, rule R-1): the judge gate is `gate()` (`j2_realization.THRESHOLD`), the two regexes are `agent_content()` and `user_content()`, the
-dispute routes are `j2_routes()`. J2 deleted `NOT_CHECKABLE` in sync 7 (its group C, D189): `not_checkable()` went with it, and the charter
-stamp counts the form's minimum only. Four checks read strings J2 posts (`Validator rejected`, the two Priority price
+dispute routes are `j2_routes()`. Four checks read strings J2 posts (`Validator rejected`, the two Priority price
 notes, the charter acceptance note, the `Budget n/m used` line): the constants below hold them and the parity tests pin
 each against the vendored source.
 """
-import json
 import re
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
-from types import MappingProxyType
+from types import MappingProxyType, SimpleNamespace
 from typing import Any, Final, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, model_validator
 
 import sutra_app.library.functions  # noqa: F401  (registers the reply families that reply-valid parses against)
-from sutra_app.engine import j2_check
 from sutra_app.library.atom import REGISTRY_CHECKS, check_arity
 from sutra_app.library.node import may_hand_off
 from sutra_app.library.registry import RegistryError
@@ -48,8 +45,8 @@ from sutra_app.library.types import clip
 from .evidence import Evidence
 
 __all__ = [
-    "Outcome", "CheckSpec", "CheckRegistry", "REGISTRY", "CheckFn", "CheckArgsError", "UnknownCheck", "gate", "least_done_when",
-    "agent_content", "user_content", "j2_routes", "stamp_check", "workable_problems", "J2_STRINGS",
+    "Outcome", "CheckSpec", "CheckRegistry", "REGISTRY", "CheckFn", "CheckArgsError", "UnknownCheck", "gate",
+    "agent_content", "user_content", "j2_routes", "stamp_check", "J2_STRINGS",
 ]
 
 EVIDENCE_MAX: Final = 2000
@@ -81,8 +78,6 @@ def j2_routes() -> Mapping[str, tuple]:
     return j2.ROUTES
 
 
-_FINDING_ID: Final = re.compile(r"F-\d+")
-
 # What J2 posts or writes that the checks read; the parity test finds each fragment in the vendored j2.py
 CHARTER_ACCEPTED: Final = "Charter accepted after two attempts"
 REJECTED_PREFIX: Final = "Validator rejected '"
@@ -91,10 +86,9 @@ KEPT_PRICE_TAIL: Final = "code keeps the price it had already computed: "
 OVER_BUDGET_NOTE: Final = "Over budget: the granted work needs "      # D509 (P85); runs before it: "GRANT of N exceeds the remaining budget (M)"
 NO_FINDING_NOTE: Final = "Audit filed no finding for this item."
 NO_EVIDENCE_NOTE: Final = "Marked PASS with no evidence"
-MEASURED_NOTE: Final = "Measured by code: "
 CODE_HANDOFF: Final = "Hand-off by code"
 J2_STRINGS: Final = (CHARTER_ACCEPTED, REJECTED_PREFIX, KEPT_PRICE, KEPT_PRICE_TAIL, OVER_BUDGET_NOTE, "Budget {self.spent}/{self.budget} used",
-                     NO_FINDING_NOTE, NO_EVIDENCE_NOTE, MEASURED_NOTE, CODE_HANDOFF)
+                     NO_FINDING_NOTE, NO_EVIDENCE_NOTE, CODE_HANDOFF)
 
 _BUDGET_USED_RE: Final = re.compile(r"Budget (\d+)/(\d+) used")
 _LEFT_RE: Final = re.compile(r"(\d+) left")
@@ -166,73 +160,18 @@ def _missing(what: str) -> Outcome:
 CheckFn = Callable[[Evidence, tuple[str, ...]], Outcome]
 
 
-# ---- ports of J2's own code -------------------------------------------------------------------------------------------
-
-def least_done_when() -> int:
-    """The smallest `min_done_when` of the forms a run can be built in now: a folder form only while builder tools are on (D240, D245)."""
-    from sutra_app.engine import j2_types, llm
-    return min(int(f.get("min_done_when") or 1) for f in j2_types.forms().values() if f.get("output") != "folder" or llm.tools_on())
-
+# ---- J2's own verdicts ---------------------------------------------------------------------------------------------------
 
 def stamp_check(goal: Optional[Mapping], output: Optional[str] = None) -> tuple[bool, str]:
-    """`J2Run._stamp_check`: (passes, why). The charter has a statement and at least the form's minimum of done-when items
-    (`min_done_when` of the chosen type, from the data). Since J2 sync 7 (group C) whether an item can be checked is Identity's call,
-    judged by Audit, never read from its words. `output` is the run's chosen type (J2's `self.output`); with none chosen yet the
-    charter is open (P148, D625): its minimum is `OPEN_MIN` and the refusal names "the charter"."""
+    """`J2Run._stamp_check`, J2's own code, asked of a stand-in run: (passes, why). `output` is the turn's stage (J2's `self.output`).
+    D841: a deliverable that is not the host's own was named by Adaptation (D840), so its charter is open (`type_by_adaptation`),
+    as in the run; a host output keeps its own minimum and item checks."""
     from sutra_app.engine import j2, j2_types
-    g = goal or {}
-    if not g.get("statement"):
-        return False, "goal has no statement"
-    if output and output in j2_types.names():
-        need, label = j2.output_def(output)["min_done_when"], j2_types.info(output)["label"].lower()
-    else:      # P148 (D625): no type yet: Identity's open charter, with its own minimum
-        need, label = j2.OPEN_MIN, "charter"
-    if len(g.get("done_when") or []) < need:
-        return False, f"fewer than {need} 'done when' criteria (the {label} needs at least {need})"
-    return True, "passes code checks"
-
-
-def _blocks(c: Mapping) -> bool:
-    """j2.py `blocks`: an unmet condition that stops workable() (a warning never does)."""
-    return not c["met"] and c.get("severity") != "warn"
-
-
-def _is_page(kind) -> bool:
-    """j2.py `is_page`: the kind is an output type of the page form, read from the data (artifacts/types.json and the local types). J2 is
-    imported when a verdict is asked for, not when this module loads, so the J2 environment is the one the process set."""
-    from sutra_app.engine import j2
-    return j2.is_page(kind)
-
-
-def _legacy_output() -> str:
-    """j2.py `LEGACY_OUTPUT`: what an audit saved before output types means by its missing `output` (J2's own word, not ours)."""
-    from sutra_app.engine import j2
-    return j2.LEGACY_OUTPUT
-
-
-def workable_problems(audit: Optional[Mapping]) -> list[str]:
-    """j2.py `workable(audit)`: code's verdict on an audit, no model; [] means workable."""
-    if not audit:
-        return ["no site has been audited yet"]
-    num = lambda r: r["id"][2:] if _FINDING_ID.fullmatch(str(r["id"])) else r["item"]
-    ok = set(audit.get("accepted") or [])
-    from sutra_app.engine import j2      # D477: a check that did not run carries its status in the line, as j2's `workable` writes it
-    status = lambda x: (j2.not_run(audit, x) or {}).get("status")
-    cond = lambda c: f"necessary condition {c['id']} not met: {c['text']} ({status(c) or c['evidence']})"
-    out = [f"done-when item {num(r)}: {r['criterion']} ({status(r)})" if status(r) else
-           f"done-when item {num(r)} ({r['id']} {r['verdict']}): {r['criterion']}" for r in audit["results"]
-           if not r["pass"] and r["criterion"] not in ok]
-    if not _is_page(audit.get("output", _legacy_output())):
-        return (out + [f"rubric {r['id']} ({r['verdict']}): {r['criterion']}" for r in audit.get("rubric", [])      # D734: j2's words
-                       if not r["pass"]]
-                + [cond(c) for c in audit.get("conditions") or [] if _blocks(c)])
-    out += [f"design rubric {r['id']} ({r['verdict']}): {r['criterion']}" for r in audit.get("rubric", [])
-            if not r["pass"] and r["id"] not in ok]
-    out += [cond(c) for c in audit.get("conditions") or [] if _blocks(c) and c["id"] not in ok]
-    mech = audit.get("mechanical") or {}
-    if not mech.get("available"):
-        return out + [f"render check didn't run, so JS errors, overflow and forms are unverified: {mech.get('note')}"]
-    return out + j2_check.problems(mech)
+    named = bool(output) and output in j2_types.names()
+    run = SimpleNamespace(goal=goal, output=output, out=j2.output_def(output) if named else None,
+                          type_by_adaptation=named and output not in j2_types.HOST)
+    run._item_check_types = lambda: j2.J2Run._item_check_types(run)
+    return j2.J2Run._stamp_check(run)
 
 
 def _as_int(x: Any, default: int = 0) -> int:
@@ -244,7 +183,7 @@ def _as_int(x: Any, default: int = 0) -> int:
 
 def _granted(w: Mapping) -> int:
     """The money a granted workflow carries as the reply states it: `envelope.money_limit`, else its cost or estimate
-    (j2.py `granted` without the rate card, which is run state a pure check cannot see)."""
+    (j2.py `granted`; D841: there is no rate card)."""
     limit = _as_int((w.get("envelope") or {}).get("money_limit")) if isinstance(w.get("envelope"), Mapping) else 0
     if limit > 0:
         return limit
@@ -343,7 +282,8 @@ def workable(ev: Evidence, args: tuple[str, ...]) -> Outcome:
     if audit is None:
         return _missing("no audit in audits.json")
     try:
-        problems = workable_problems(audit)
+        from sutra_app.engine import j2      # D841: j2's own verdict, never a copy
+        problems = j2.workable(audit)
     except (KeyError, TypeError, AttributeError) as exc:
         return _fail(f"the audit record is malformed: {type(exc).__name__}: {exc}")
     out = ev.outcome
@@ -572,11 +512,12 @@ def order_registered(ev: Evidence, args: tuple[str, ...]) -> Outcome:
         return _missing("workflows.json at turn start")
     registered = [str(w["id"]) for w in workflows if isinstance(w, dict) and w.get("status") in ("registered", "held") and "id" in w]
     reply = ev.reply if isinstance(ev.reply, dict) else None
+    posts = [m for m in ev.posted if m.get("who") == "coordination" and "schedule" in m]
     if reply is None:
-        return _na("no workflow is registered, nothing to schedule") if not registered else _missing("no Coordination reply")
+        return _na("no workflow is registered, nothing to schedule") if not registered else \
+            _na("code scheduled: no new workflow to ask Coordination about") if posts else _missing("no Coordination reply")      # D867
     ordered = [str(i) for i in reply.get("order") or []]
     held = [str(h.get("id")) for h in reply.get("holds") or [] if isinstance(h, dict) and str(h.get("id")) in registered]
-    posts = [m for m in ev.posted if m.get("who") == "coordination" and "schedule" in m]
     scheduled = [str(i) for i in posts[-1]["schedule"] or []] if posts else [i for i in ordered if i not in held]
     problems = [f"{i} is not registered" for i in dict.fromkeys(scheduled) if i not in registered]
     problems += [f"{i} is scheduled twice" for i in dict.fromkeys(scheduled) if scheduled.count(i) > 1]
@@ -641,39 +582,14 @@ def pass_needs_proof(ev: Evidence, args: tuple[str, ...]) -> Outcome:
     return _ok("; ".join([f"{passes} PASS rows, each with evidence", *downgraded]), changed=tuple(downgraded))
 
 
-def _measures(audit: Mapping) -> dict:
-    """D729: {measurement: rubric id} of the audited type, from its data (j2.py `_audit_site` reads the same); {} for a type the
-    store no longer has or whose rubric names no measurement."""
-    from sutra_app.engine import j2, j2_types
-    output = audit.get("output", _legacy_output())
-    return dict(j2.output_def(output).get("measures") or {}) if output in j2_types.names() else {}
-
-
 def code_measure_wins(ev: Evidence, args: tuple[str, ...]) -> Outcome:
-    """Every rubric item that code measured as failing (`j2_check.design_problems`) is NEEDS_REVISION with `Measured by
-    code:`, whatever Audit said. Na for a document (no render measurements)."""
+    """D841: code measures no rubric item (the design measurements belonged to the page audit, gone since D840), so once an audit
+    is saved there is nothing measured to win: n/a. The check keeps its name for the function atoms saved with it."""
     if "audits.json" not in ev.saved_names:
         return _missing("audits.json not saved this turn")
-    audit = ev.last_audit()
-    if audit is None:
+    if ev.last_audit() is None:
         return _missing("no audit in audits.json")
-    mech = audit.get("mechanical")
-    if not mech:
-        return _na("no render measurements")
-    measured = {tie[k]: v for k, v in j2_check.design_problems(mech).items() if k in (tie := _measures(audit))}      # D729
-    by_id = {str(r.get("id")).upper(): r for r in _rows(audit, "rubric")}
-    wrong = []
-    for rid in measured:
-        row = by_id.get(rid)
-        if row is None:
-            wrong.append(f"{rid} measured but has no rubric row")
-        elif row.get("verdict") != "NEEDS_REVISION" or not str(row.get("note") or "").startswith(MEASURED_NOTE):
-            wrong.append(f"{rid} measured but recorded {row.get('verdict')}")
-    if wrong:
-        return _fail("; ".join(wrong))
-    if not measured:
-        return _ok("no design problems measured")
-    return _ok(f"{', '.join(measured)} measured, recorded NEEDS_REVISION")
+    return _na("no render measurements")
 
 
 def answer_recorded(ev: Evidence, args: tuple[str, ...]) -> Outcome:
@@ -717,7 +633,7 @@ _SPECS: Final = (
               ("turn",), "gate", (), (), "", 1, "none"),
     CheckSpec("charter-stamp", charter_stamp, "The charter has a statement, at least 3 done-when items, and none that depends on someone's later action.",
               ("turn",), "gate", ("identity",), ("intake",), "a", 1, "none"),
-    CheckSpec("workable", workable, "The goal is declared reached only when code finds the site workable.",
+    CheckSpec("workable", workable, "The goal is declared reached only when code finds the deliverable workable.",
               ("turn",), "override", ("identity",), ("audit",), "h", 1, "none"),
     CheckSpec("audience-split", audience_split, "The text for the owner has no team content and the text for the team has nothing meant for the owner.",
               ("reply", "turn"), "gate", ("identity",), ("intake", "audit", "requester_answered", "approval", "ruling_budget"), "a h", 2, "none"),

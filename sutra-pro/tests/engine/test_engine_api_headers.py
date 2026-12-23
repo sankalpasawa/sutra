@@ -23,7 +23,7 @@ def api(fake_services):
     svc = fake_services
     ref = svc.add_run("web", status="waiting_user", files={
         "chat.jsonl": json.dumps({"meta": True, "run": "x", "output": "prd"}) + "\n", "summary.json": {"output_type": "prd"},
-        "documents.json": {"prd": {"workflows": []}},      # D591: a run made before D472 still opens, and its documents are still served
+        "documents.json": {"prd": {"workflows": []}},      # D591, D841: a run made before D472 opens as its files (served by /api/artifact)
         "site/v1.html": PAGE, "site/shots/v1.png": b"\x89PNG-bytes", "prd.md": "# Title", "prd.docx": b"PK\x03\x04docx",
         "site/prd-v1.md": "# Title"})
     folder = svc.data_dir / ref.dir
@@ -47,7 +47,7 @@ def test_sites_and_html_artifacts_carry_the_sandbox_csp(api):
     for url in (live("/site/latest"), live("/site/v1"), saved(api, "/site/latest"), saved(api, "/site/v1"),
                 saved(api, "/api/artifact?name=site/v1.html")):
         got = api.client.get(url)
-        assert got.status_code == 200 and got.text == PAGE, url
+        assert got.status_code == 200 and (got.text == PAGE if "artifact" in url else "The files of this run" in got.text), url      # D841: an old run's site is its files
         assert got.headers["content-security-policy"] == CSP, url
         assert got.headers["content-type"] == "text/html; charset=utf-8"
 
@@ -55,13 +55,13 @@ def test_sites_and_html_artifacts_carry_the_sandbox_csp(api):
 def test_the_stub_pages_and_a_rendered_document_are_sandboxed_too(api):
     api.svc.add_run("sales", files={"chat.jsonl": "{}\n"})
     assert api.client.get(live("/site/latest").replace("web", "sales")).headers["content-security-policy"] == CSP      # "will appear" stub
-    assert "No site" in api.client.get(saved(api, "/site/v9")).text
+    assert "The files of this run" in api.client.get(saved(api, "/site/v9")).text      # D841: a run saved before D840 opens as its files
     assert api.client.get(saved(api, "/site/v9")).headers["content-security-policy"] == CSP
 
 
 def test_other_replies_have_nosniff_and_no_referrer_and_no_csp(api):
-    for url in (live("/api/state"), saved(api, "/shot/1"), saved(api, "/file/prd.md"), saved(api, "/api/artifact?name=prd.md"),
-                saved(api, "/file/prd.docx"), live("/api/refs"), live("/api/runs")):
+    for url in (live("/api/state"), saved(api, "/api/artifact?name=site/shots/v1.png"), saved(api, "/api/artifact?name=prd.md"),
+                saved(api, "/api/artifact?name=prd.docx"), live("/api/refs"), live("/api/runs")):      # D841: no /shot/; an old run's files come through /api/artifact
         got = api.client.get(url)
         assert got.status_code == 200, url
         for name, value in SECURITY_HEADERS.items():
@@ -70,7 +70,7 @@ def test_other_replies_have_nosniff_and_no_referrer_and_no_csp(api):
 
 
 def test_errors_and_refusals_carry_the_headers_too(api):
-    for got in (api.client.get("/api/state"), api.client.get("/api/state?dept=nope"), api.client.get(saved(api, "/shot/9")),
+    for got in (api.client.get("/api/state"), api.client.get("/api/state?dept=nope"), api.client.get(saved(api, "/api/artifact?name=site/shots/v9.png")),
                 api.client.post("/api/say?dept=web", json={}, headers=TOKEN),
                 api.client.get("/api/engine/settings?dept=nope"), api.client.get("/api/state?dept=web&run=zzz")):
         assert got.status_code >= 400
@@ -79,7 +79,7 @@ def test_errors_and_refusals_carry_the_headers_too(api):
 
 def test_no_response_sets_a_cookie(api):
     urls = [live(p) for p in ("/api/state", "/api/map", "/site/latest", "/api/engine/settings", "/api/refs")]
-    urls += [saved(api, p) for p in ("/shot/1", "/file/prd.docx", "/api/artifact?name=site/v1.html")] + ["/api/state", "/api/state?dept=zz"]
+    urls += [saved(api, p) for p in ("/api/artifact?name=site/shots/v1.png", "/api/artifact?name=prd.docx", "/api/artifact?name=site/v1.html")] + ["/api/state", "/api/state?dept=zz"]
     for url in urls:
         got = api.client.get(url, cookies={"sutra_dept": "web"})
         assert "set-cookie" not in got.headers, url
@@ -91,9 +91,9 @@ def test_no_response_sets_a_cookie(api):
 def test_text_replies_are_utf8_and_not_cached_png_and_docx_are_raw(api):
     got = api.client.get(live("/api/state"))
     assert got.headers["content-type"] == "application/json; charset=utf-8" and got.headers["cache-control"] == "no-store"
-    png = api.client.get(saved(api, "/shot/1"))
+    png = api.client.get(saved(api, "/api/artifact?name=site/shots/v1.png"))      # D841: a file of an old run, no screenshot route
     assert (png.headers["content-type"], png.content, png.headers["cache-control"]) == ("image/png", b"\x89PNG-bytes", "no-store")
-    docx = api.client.get(saved(api, "/file/prd.docx"))
+    docx = api.client.get(saved(api, "/api/artifact?name=prd.docx"))
     assert docx.content == b"PK\x03\x04docx" and docx.headers["content-type"] == views.DOCX
     assert docx.headers["content-disposition"] == 'attachment; filename="prd.docx"'
 

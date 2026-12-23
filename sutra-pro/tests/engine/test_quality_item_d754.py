@@ -18,7 +18,7 @@ def test_a_failed_quality_item_fails_the_audit_and_a_missing_one_is_blocked(j2ft
     rubric = (("D-1", "Every section does its job"), (j2_types.QUALITY_ID, j2_types.QUALITY_ITEM))
     rows = [{"id": "D-1", "verdict": "PASS", "evidence": "read it"},
             {"id": "U-1", "verdict": "NEEDS_REVISION", "evidence": "5 of the 14 listed threads are automated tender alerts"}]
-    out = run._audit_rubric(rows, {}, rubric)
+    out = run._audit_rubric(rows, rubric)
     assert [r["pass"] for r in out] == [True, False]
-    missing = run._audit_rubric(rows[:1], {}, rubric)
+    missing = run._audit_rubric(rows[:1], rubric)
     assert missing[1]["verdict"] == "BLOCKED_BY_EVIDENCE" and missing[1]["pass"] is False

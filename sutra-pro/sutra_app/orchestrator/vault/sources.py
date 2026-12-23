@@ -49,10 +49,9 @@ LINKABLE_KINDS = ("artifact", "file", "template", "skill", "note")      # what a
 OWNER_GROUPS = {"about-you": "About you", "work": "Your work", "preferences": "How you like things done"}
 
 PACKAGE = Path(__file__).resolve().parents[2]                 # .../sutra_app
-TYPES_PATH = PACKAGE / "engine" / "artifacts" / "types.json"
 GENERIC_DIR = PACKAGE / "engine" / "templates"
-SEED_INDEX = PACKAGE / "engine" / "seed" / "library" / "index.json"      # the shipped seed library's index: what a data-dir version is compared with to tell a built-in example from agent work
-RESERVED_LIBRARY = frozenset({"artifacts", "run-templates", "skills", "index.json"})   # folders of the library that are not `<artifact>/<section>/<slug>/v<N>`
+SEED_INDEX = PACKAGE / "orchestrator" / "vault" / "former_seed.json"      # D841: the versions of the seed library the app shipped until D841 (the seed went): what a data-dir version is compared with to tell a built-in example from agent work
+RESERVED_LIBRARY = frozenset({"artifacts", "run-templates", "skills", "workflow-templates", "index.json"})   # folders of the library that are not `<artifact>/<section>/<slug>/v<N>`
 _AGENT_NAME = re.compile(r"^[A-Za-z0-9._-]{1,40}$")
 _VERSION_DIR = re.compile(r"^v(\d{1,6})$")
 _ARTIFACT_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,60}$")
@@ -100,16 +99,10 @@ def _int(value: Any, default: int | None = None) -> int | None:
 
 
 def _types(data_root: str) -> dict[str, dict]:
-    """`{type name: {file, depends_on, label, kind}}` from the packaged `types.json` and the owner's own types (`<data>/types/types.local.json`)."""
-    out: dict[str, dict] = {}
-    for path in (str(TYPES_PATH), os.path.join(data_root, "types", "types.local.json")):
-        doc = read_json(path, str(PACKAGE) if path == str(TYPES_PATH) else data_root)
-        for t in (doc.get("types") if isinstance(doc, dict) and isinstance(doc.get("types"), list) else []):
-            if isinstance(t, dict) and isinstance(t.get("name"), str):
-                out[t["name"]] = {"file": t["file"] if isinstance(t.get("file"), str) else "", "label": t.get("label") if isinstance(t.get("label"), str) else t["name"],
-                                  "kind": t.get("kind") if isinstance(t.get("kind"), str) else "",
-                                  "depends_on": [x for x in (t.get("depends_on") or []) if isinstance(x, str)] if isinstance(t.get("depends_on"), list) else []}
-    return out
+    """`{name: {file, depends_on, label, kind}}` of the records every run keeps (D840: there is no types.json and no store of the owner's own
+    types; a run's deliverable is in its own artifacts.json). `data_root` is kept for the callers."""
+    from sutra_app.engine import j2_types      # reads no file and imports nothing of J2's flow
+    return {t["name"]: {"file": t["file"], "label": t["label"], "kind": t["kind"], "depends_on": []} for t in j2_types.records()}
 
 
 def _rel_ok(rel: str) -> bool:
@@ -160,10 +153,10 @@ class _Builder:
         self._apply_cap()
         for note in self._all_notes():
             c.notes[note.key] = note
-        for nid, used in LIB.reuse_counts(c, self.recorded).items():       # once per build, from the relations the corpus holds: a request never counts
+        for nid, used in LIB.reuse_runs(c, self.recorded).items():       # once per build, from the relations the corpus holds: a request never counts
             found = c.notes.get(nid.lower())
             if found is not None:
-                found.reused = used
+                found.reused, found.used_runs = len(used), used
         return c
 
     def _all_notes(self) -> list[Note]:
@@ -283,11 +276,12 @@ class _Builder:
                             note = Note(id=note_id, kind="template", title=name,
                                         mtime=int(os.stat(spec_path).st_mtime), size=os.stat(spec_path).st_size, version=number, artifact=artifact,
                                         section=str(spec.get("section") or section), template_kind=str(spec.get("kind") or "specialised"), source="template",
-                                        root=os.path.realpath(vdir), handle=(spec_path, meta_path), type_label=(self.types.get(artifact, {}).get("label") or None),
+                                        root=os.path.realpath(vdir), handle=(spec_path, meta_path), type_label=self._template_label(artifact),
                                         origin=origin, made_by=made_by, business=LIB.business_of(meta), mock=mock, fields=LIB.field_count(spec), extends=LIB.extends_of(spec))
                             c.templates.append(note)
                             self.recorded[note_id] = LIB.recorded_runs(meta, origin)
                             self.lib_index.setdefault((artifact.lower(), note.section.lower(), name.lower()), {})[number] = note.id
+        self._workflow_templates(lib)
         self._generics()
         for note in list(c.templates):                       # a specialised template extends its generic
             spec = read_json(note.handle[0], note.root) if isinstance(note.handle, tuple) else None
@@ -295,6 +289,31 @@ class _Builder:
             if target and isinstance(spec, dict) and isinstance(spec.get("extends"), str):
                 c.relations.append(Relation(note.id, target, "note", "extends", {"section": note.section, "extends": spec["extends"][:200]}))
         c.templates.sort(key=lambda n: (-(n.mtime or 0), n.id))
+
+    def _workflow_templates(self, lib: str | None) -> None:
+        """D861: the templates the engine kept because the files built to them passed (`engine/wf_template_lib.py`), newest version each."""
+        base = os.path.join(lib, "workflow-templates") if lib else ""
+        for name in self._subdirs(base) if os.path.isdir(base) else []:
+            rec = read_json(os.path.join(base, name, "template.json"), lib)
+            versions = [v for v in (rec.get("versions") if isinstance(rec, dict) else None) or [] if isinstance(v, dict)]
+            number = _int(versions[-1].get("version"), 0) if versions else 0
+            path, note_id = os.path.join(base, name, f"v{number}.md"), f"library/workflow-templates/{name}.md"
+            if not number or not valid_note_id(note_id) or os.path.islink(path) or not os.path.isfile(path):
+                continue
+            made = versions[0].get("made_by") if isinstance(versions[0].get("made_by"), dict) else {}
+            made_by = {k: str(made[k]) for k in ("run", "workflow") if made.get(k)} or None
+            st = os.stat(path)
+            self.corpus.templates.append(Note(id=note_id, kind="template", title=name, mtime=int(st.st_mtime), size=st.st_size, version=number, template_kind="workflow",
+                                              root=os.path.realpath(os.path.dirname(path)), handle=path, type_label="Workflow", origin=LIB.AGENT if made_by else LIB.UNVERIFIED,
+                                              made_by=made_by))
+            self.recorded[note_id] = {str(u["run"]) for u in rec.get("uses") or [] if isinstance(u, dict) and u.get("run")}
+
+    def _template_label(self, artifact: str) -> str | None:
+        """A library template's type label: the label of the registry TYPE it is named after, never of a record. D782's goal generic
+        shares its name with the charter record `goal` ("Charter"), so a record's label would mislabel every goal template; with no
+        type the page shows the artifact's own name, as for design, prd, hld and lld."""
+        t = self.types.get(artifact) or {}
+        return (t.get("label") or None) if t.get("kind") == "type" else None
 
     def _generics(self) -> None:
         try:
@@ -311,7 +330,7 @@ class _Builder:
                 continue
             note = Note(id=f"library/{artifact}{GENERIC_SUFFIX}", kind="template", title=f"{artifact.upper()} generic template", mtime=int(os.stat(path).st_mtime),
                         version=_int(doc.get("version"), 1), artifact=artifact, template_kind="generic", source="generic", root=gen_root, handle=path,
-                        type_label=(self.types.get(artifact, {}).get("label") or None), origin=LIB.BASE, fields=LIB.field_count(doc))
+                        type_label=self._template_label(artifact), origin=LIB.BASE, fields=LIB.field_count(doc))
             self.corpus.templates.append(note)
             self.generic_ids[artifact] = note.id
 
@@ -447,7 +466,10 @@ class _Builder:
             if latest and latest not in writers:
                 writers = (*writers, latest)
             note = Note(id=f"{run_rel}/{rel}", kind="artifact", title=note_title_text(full, rel.rsplit("/", 1)[-1][:-3], run.dir), mtime=mtime, size=size, dept=dept.ref, run=run.id,
-                        rel=rel, type=artifact_type, type_label=(self.types.get(artifact_type or "", {}).get("label") or None), agent=latest, agents=writers,
+                        rel=rel, type=artifact_type, agent=latest, agents=writers,
+                        # D840: the label the run recorded for its own deliverable (its artifacts.json row's name); there is no list of types to ask
+                        type_label=((row.get("name") if typed and isinstance(row.get("name"), str) and row.get("name").strip() else None)
+                                    or self.types.get(artifact_type or "", {}).get("label") or None),
                         version=_int(row.get("version")), source="file", root=run.dir, handle=full)
             run.docs.append(note)
             listed.add(rel)

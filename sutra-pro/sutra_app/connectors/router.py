@@ -171,11 +171,18 @@ class ProviderStatus(M):
 
 
 
+SHELL = "Bash"      # the Claude program's own shell, as J2's builder tools name it
+
+
 def _web_on_windows(narrowed: Any, grant: Any) -> Any:
     """D684 (the owner, 15 Dec 2026): on native Windows a builder keeps the web tools J2 asked for. The Claude program has no sandbox there (D571),
-    so the shell stays out (D604); WebSearch and WebFetch run no command. Anywhere else a sandbox that is not ready still gives the file tools only."""
+    so its shell stays out (D604); WebSearch and WebFetch run no command. Anywhere else a sandbox that is not ready still gives the file tools only.
+    D768: a grant that asked for the shell gets the app's own command line there while the app's own sandbox is ready: the same commands, fenced by srt."""
     from sutra_app.engine import winsandbox      # lazily: the engine's platform test, the same one `llm.grant_sandbox_flags` reads
-    return keep_web(narrowed, grant) if winsandbox.is_windows() else narrowed
+    if not winsandbox.is_windows():
+        return narrowed
+    kept = keep_web(narrowed, grant)
+    return kept.model_copy(update={"commands": True, "confined": False}) if grant.own_sandbox and SHELL in grant.tools else kept
 
 class RouterStatus(M):
     """The router's part of `GET /api/connectors/status` (CN-9 adds `tools` and `mediated`)."""

@@ -83,12 +83,13 @@ def test_the_flag_is_read_from_the_settings_on_every_request_and_off_says_how_to
 def test_every_route_is_a_read_and_nothing_can_write_through_the_vault(vault):
     client, services, tmp = vault
     routes = routes_under(client.app, "/api/vault")
-    assert sorted(r.path for r in routes) == sorted(f"/api/vault/{x}" for x in ("tree", "doc", "search", "library", "resolve", "filing", "links", "graph"))
-    assert all(r.methods <= {"GET", "HEAD"} for r in routes), "eight reads, and no other method"
+    assert sorted(r.path for r in routes) == sorted(f"/api/vault/{x}" for x in ("tree", "doc", "search", "library", "template", "resolve", "filing", "links", "graph"))
+    assert all(r.methods <= {"GET", "HEAD"} for r in routes), "nine reads (D805 added template), and no other method"
     before = sorted(str(p) for p in tmp.rglob("*") if p.is_file() and "claude" not in p.parts)
     counts = {t: services.db.conn().execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in ("tasks", "meta", "chat_messages", "atoms")}
     for url in ("tree", f"doc?path={BASE_PATH}/prd.md", "search?q=checkout", f"links?path={BASE_PATH}/prd.md", f"graph?path={BASE_PATH}/prd.md", "graph?scope=global"):
         body(get(client, url))
+    assert get(client, "/api/vault/template?entry=No such template").status_code == 404, "D805: the detail is read like the rest (an unknown name is a 404)"
     for method in ("post", "put", "patch", "delete"):
         for url in ("tree", f"doc?path={BASE_PATH}/prd.md", "graph"):
             assert client.request(method.upper(), "/api/vault/" + url, json={}).status_code in (404, 405)
@@ -265,10 +266,10 @@ def test_templates_skills_and_the_owners_notes_are_notes_too(vault):
     tree = body(get(client, "tree"))
     mine = [r for r in tree["library"]["templates"] if r["path"] == "library/website/pages/checkout-pages/v1.md"]
     assert len(mine) == 1 and mine[0]["template_kind"] == "specialised" and mine[0]["artifact"] == "website" and mine[0]["section"] == "Pages", "(the app's own seed library is listed beside it)"
-    assert mine[0]["type_label"] == "Website", "the label of a type the engine still has comes from the engine's own types.json"
+    assert mine[0].get("type_label") is None, "D840: no list of types labels a template's artifact; a run's own row labels its documents"
     assert not any(r["template_kind"] == "generic" for r in tree["library"]["templates"]) and {r["origin"] for r in tree["library"]["templates"]} == {"agent"}, "the built-ins are not listed"
     generic = body(get(client, "doc?path=library/website/generic.md"))      # the engine ships a generic template for `website` and `design` only (D591 deleted the PRD, HLD and LLD ones)
-    assert generic["frontmatter"]["template_kind"] == "generic" and generic["frontmatter"]["type_label"] == "Website", "and still open by path"
+    assert generic["frontmatter"]["template_kind"] == "generic" and "type_label" not in generic["frontmatter"], "and still open by path (D840: no label)"
     assert [r["path"] for r in tree["notes"]] == ["notes/about-you.md"]
     assert "I run a small shop." in body(get(client, "doc?path=notes/about-you.md"))["content"]
     assert "# Checkout pages" in body(get(client, "doc?path=library/website/pages/checkout-pages/v1.md"))["content"]

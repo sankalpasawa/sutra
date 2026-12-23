@@ -30,7 +30,8 @@ W1 = {"name": "research-service-interfaces", "goal": "R-1 states how the service
       "done_test": "R-1 has the question, the sources and one line on what changes in the plan",
       "approach": "Read the official docs of Google, Slack and Microsoft", "delivers": [],
       "research": {"question": "q", "feeds": "f", "min_sources": 3, "output": "research.md#R-1"}}
-RULE = "Write every file so that it meets its template: code checks each rule after every attempt."
+RULE = "Write every file so that it meets its template: code checks each rule after every attempt. " \
+       "Where unchecked gives an example (given, expect), write a test that proves it."
 URL = re.compile(r"https?://[^\s|)>\]`\"'<]+")
 
 
@@ -51,7 +52,7 @@ def plain_atom(aid):
 FETCH_TOOLS = {"tools": ["Read", "Write", "WebFetch"], "allow": ["Read", "Write", "WebFetch(domain:*)"]}
 
 
-def general_run_with_w1(j2, dir, *, atoms=1, file_atom=0, path="research.md", template=T1, dropped=(), general=True, file_wf=False,
+def general_run_with_w1(j2, dir, *, atoms=1, file_atom=0, path="research.md", template=T1, dropped=(), general=True,
                         tools=FETCH_TOOLS):
     """A run on the general path (output folder `pulse_agent`) whose realization plan holds W-1's row, and W-1 as registered. Its
     builders have `tools` (a fetch tool by default; None: builder tools off)."""
@@ -59,7 +60,6 @@ def general_run_with_w1(j2, dir, *, atoms=1, file_atom=0, path="research.md", te
     run._builder_tools = lambda: tools
     run._out_rel = lambda: "pulse_agent"
     run._general = lambda: general
-    run._file_wf = lambda w: file_wf
     t = None
     if template is not None:
         t = copy.deepcopy(template)
@@ -204,7 +204,7 @@ def test_the_records_keep_the_highest_version_of_each_path(j2, tmp_path, on):
 
 
 def test_the_page_path_never_gets_a_template(j2, tmp_path, on):
-    run, wf, row = general_run_with_w1(j2, tmp_path, general=False, file_wf=False)
+    run, wf, row = general_run_with_w1(j2, tmp_path, general=False)
     run._attach_template(wf, row)
     assert not (Path(run.dir) / "workflow_templates").exists()
 
@@ -281,16 +281,7 @@ def test_a_workflow_with_no_atoms_gets_a_warning_and_no_template(j2, tmp_path, o
     assert not (Path(run.dir) / "workflow_templates").exists() and wf["how"]["template"] == "none"
 
 
-def test_a_file_workflow_is_checked_under_artifacts(j2, tmp_path, on):
-    run, wf, row = general_run_with_w1(j2, tmp_path, general=False, file_wf=True)
-    wf["outputs"] = ["research.md"]                               # artifact_path: artifacts/research.md
-    run._attach_template(wf, row)
-    shape = shape_checks(wf)
-    assert len(shape) == 10 and {c["target"] for c in shape} == {"artifacts/research.md"}
-    rec = json.loads((Path(run.dir) / "workflow_templates" / "W-1.json").read_text(encoding="utf-8"))
-    assert rec["template"]["files"][0]["path"] == "artifacts/research.md"
-    assert set(run._tpl_records()) == {"artifacts/research.md"}
-    assert run._brief_template(wf)["files"][0]["path"] == "artifacts/research.md"
+# D841: test_a_file_workflow_is_checked_under_artifacts retired: a file workflow (artifacts/) needed the page run's reply path; _file_wf went
 
 
 def test_register_calls_attach_template_for_each_registered_workflow(j2, tmp_path):
@@ -306,7 +297,7 @@ def test_register_calls_attach_template_for_each_registered_workflow(j2, tmp_pat
             "expected_output": [{"text": "notes.md exists", "kind": "file", "target": "notes.md"}],
             "verification": [{"text": "notes.md exists", "type": "file-exists", "target": "notes.md", "expect": True}]}
     p = {"name": "Write notes.md", "kind": "build", "goal_gap": "x", "outputs": ["notes.md"], "completion_check": "z", "covers": [1],
-         "dependencies": [], "parts": ["agent_file"], "atoms": [atom]}
+         "dependencies": [], "estimated_resources": {"money": 10}, "atoms": [atom]}      # D841: no rate card, the estimate is the price
     run.real = None                                               # realization off: never called
     run._register([copy.deepcopy(p)])
     assert seen == []
@@ -444,16 +435,7 @@ def test_a_failed_check_stores_no_hash(j2, tmp_path, on):
     assert json.loads((Path(run.dir) / "workflow_templates" / "W-1.json").read_text(encoding="utf-8"))["sha"] == {}
 
 
-def test_a_file_workflow_reads_its_file_under_the_run_folder(j2, tmp_path, on):
-    run, wf, row = general_run_with_w1(j2, tmp_path, general=False, file_wf=True)
-    wf["outputs"] = ["research.md"]
-    run._attach_template(wf, row)
-    (Path(run.dir) / "artifacts").mkdir(parents=True, exist_ok=True)
-    (Path(run.dir) / "artifacts" / "research.md").write_text(W1_TEXT, encoding="utf-8")
-    run.call_log.append(fetch_rows(W1_TEXT))
-    one = [c for c in shape_checks(wf) if c["rule"]["rule"] == "table"][:1]
-    run._run_checks(wf, 1, W1_TEXT, atoms=[{**wf["atoms"][0], "verification": one}], doc=True)
-    assert [r["pass"] for r in run.receipts if r["type"] == "file-shape"] == [True]
+# D841: test_a_file_workflow_reads_its_file_under_the_run_folder retired: a file workflow (artifacts/) needed the page run's reply path; _file_wf went
 
 
 def test_a_v2_whose_lint_fails_posts_the_warning(j2, tmp_path, on):
@@ -761,3 +743,85 @@ def test_p196_builders_offered_no_webfetch_make_opened_this_run_could_not_run(j2
     run.call_log.append({"fn": "W-2", "tools": {"offered": ["Read", "WebFetch"], "calls": [
         {"name": "WebFetch", "input": {"url": "https://docs.slack.dev/a"}, "ok": True}]}})
     assert run._fetched_urls() == {"https://docs.slack.dev/a"}, "a builder that was given WebFetch: the run's own fetches, as before"
+
+
+# ---- D770 (P261): a row that corrects its template's checks -----------------------------------------------------------------------------
+
+def corrected(run, wf, row, change):
+    """The file-shape checks W-1's template gives, as Adaptation sees them on the registered workflow, each passed through `change` (None: left out), on a fresh W-1."""
+    from sutra_app.engine import wf_template
+    seen = [c2 for c in wf_template.compile_checks(row["template"], "W-9 template v1") if (c2 := change(copy.deepcopy(c))) is not None]
+    wf["atoms"][0]["verification"] += seen
+    return seen
+
+
+def test_a_row_that_corrects_its_templates_checks_is_checked_against_the_correction(j2, tmp_path, on):
+    """Run j2-20261220-132436-30c4: the page's replacement, with the file names Identity had ruled on, got the first plan's names back as checks, twice, and a right page failed."""
+    run, wf, row = general_run_with_w1(j2, tmp_path)
+
+    def change(c):
+        if c["rule"]["rule"] == "heading":
+            c["rule"]["text"] = "Another heading"
+        if "within" in c["rule"]:
+            c["rule"]["within"] = "Another heading"
+        return c
+    seen = corrected(run, wf, row, change)
+    assert any(c["rule"].get("text") == "Another heading" for c in seen)
+    run._attach_template(wf, row)
+    shape = shape_checks(wf)
+    assert [c["rule"] for c in shape] == [c["rule"] for c in seen], "the row's rules, once, and none of the plan's"
+    assert {c["tpl"] for c in shape} == {"W-1 template v1"} and not any(m.get("warning") for m in run.chat)
+    rec = json.loads((Path(run.dir) / "workflow_templates" / "W-1.json").read_text(encoding="utf-8"))
+    assert rec["template"]["files"][0]["rules"] == [c["rule"] for c in seen], "what a later fix and the builder's brief read"
+    assert [c["type"] for c in wf["atoms"][0]["verification"][:1]] == ["file-exists"], "its other checks stay"
+
+
+def test_a_correction_that_drops_a_field_changes_nothing_and_says_why(j2, tmp_path, on):
+    run, wf, row = general_run_with_w1(j2, tmp_path)
+    corrected(run, wf, row, lambda c: None if c["rule"]["from"] == "done_test" else c)
+    run._attach_template(wf, row)
+    plan = row["template"]["files"][0]["rules"]
+    assert [c["rule"] for c in shape_checks(wf) if c["tpl"] == "W-1 template v1"] == plan
+    assert any("own file-shape checks don't replace" in m["text"] and "done_test" in m["text"] for m in run.chat if m.get("warning"))
+
+
+def test_a_correction_wins_over_the_newest_record_when_the_workflow_is_a_fix_of_a_planned_one(j2, tmp_path, on):
+    run, wf, row = general_run_with_w1(j2, tmp_path)
+    run._attach_template(wf, row)
+    fix = {**copy.deepcopy(wf), "id": "W-5", "name": row["name"] + "-v2", "atoms": [plain_atom("W-5.a1")]}
+    run._plan_name = lambda name: row["name"]
+
+    def change(c):
+        return {**c, "rule": {**c["rule"], **({"text": "Newer"} if c["rule"]["rule"] == "heading" else {}), **({"within": "Newer"} if "within" in c["rule"] else {})}}
+    seen = corrected(run, fix, row, change)
+    run._attach_template(fix, {})
+    assert [c["rule"] for c in shape_checks(fix)] == [c["rule"] for c in seen] and {c["tpl"] for c in shape_checks(fix)} == {"W-5 template v1"}
+
+
+@pytest.mark.parametrize("how", ["another kind", "no text", "not an output"])
+def test_a_correction_never_swaps_a_rule_for_a_weaker_kind_and_never_loses_a_check(j2, tmp_path, on, how):
+    run, wf, row = general_run_with_w1(j2, tmp_path)
+
+    def change(c):
+        if how == "another kind":
+            return {**c, "rule": {"rule": "min_words", "min": 0, "from": c["rule"]["from"]}}
+        if how == "no text":
+            return {**c, "format": "binary", "rule": {"rule": "min_bytes", "min": 0, "from": c["rule"]["from"]}}
+        return c
+    seen = corrected(run, wf, row, change)
+    if how == "not an output":
+        wf["outputs"] = ["pulse_agent/other.md"]
+    run._attach_template(wf, row)
+    have = [c["rule"] for c in shape_checks(wf)]
+    assert all(c["rule"] in have for c in seen), "the row's own checks stay on the atom"
+    if how != "not an output":
+        assert all(r in have for r in row["template"]["files"][0]["rules"]), "and so do the plan's"
+        assert any("any more" in m["text"] for m in run.chat if m.get("warning"))
+
+
+def test_a_file_that_turned_out_to_be_no_text_can_be_corrected(j2, tmp_path, on):
+    """D771: the plan checked a font as text, which no font passes."""
+    run, wf, row = general_run_with_w1(j2, tmp_path)
+    seen = corrected(run, wf, row, lambda c: {**c, "format": "binary", "rule": {"rule": "signature", "text": "wOF2", "from": c["rule"]["from"]}})
+    run._attach_template(wf, row)
+    assert [c["rule"] for c in shape_checks(wf)] == [c["rule"] for c in seen] and {c["format"] for c in shape_checks(wf)} == {"binary"}

@@ -31,7 +31,7 @@ class CallTag(BaseModel):
     # identity|adaptation|priority|coordination|audit|validator|"W-<n>"|reviewer|summariser|template|chat_agent
     function: str = ""
     role: Optional[str] = None            # planner | judge | builder (inside a function)
-    stage: Optional[str] = None           # website|prd|hld|lld|send_email|... (J2Run.stage_kind or the output)
+    stage: Optional[str] = None           # the declared output or a send deed (J2Run.stage_kind or the output)
     step: int = Field(0, ge=0)            # the J2 step number 1..8 = J2.a..J2.h, 0 when unknown (never ORCH's string step)
     cycle: int = Field(0, ge=0)
     call_no: int = Field(0, ge=0)         # the "id" of the call in calls.jsonl, 0 for a call J2 does not log
@@ -108,6 +108,9 @@ class ToolGrant(BaseModel):
     usd: float = Field(gt=0, allow_inf_nan=False)
     log_chars: int = Field(gt=0)
     extra: tuple[str, ...] = ()
+    # D806: paths the call's sandboxed commands may READ, never write (Audit's shell: the build's own Python environment, kept in the app's data
+    # folder, which every tools call is otherwise denied). Only the sandbox reads it; the file tools stay in `cwd` and `extra`.
+    reads: tuple[str, ...] = ()
     sandbox: bool = False
     # D604: `sandbox` is the engine's decision (on, and not native Windows); `sandbox_ready` is stricter, the sandbox is READY (`llm.grant_sandbox_flags`), because a sandbox that is on but broken or not set up
     # fails J2's own launches closed and says nothing about the program's own shell. Only a grant with both is trusted with a shell by the router.
@@ -115,9 +118,16 @@ class ToolGrant(BaseModel):
     # D619: a fact the router sets, never a reading of the tools' names: every tool of this grant is one the Claude program runs in its own process under its permission rules (the router took the
     # grant down to the rights table, `connectors/node_tools.narrow`). A grant that says nothing about it is not confined: whatever else it holds is fenced by the sandbox or by nothing.
     confined: bool = False
+    # D768: native Windows only. `own_sandbox`: the app's own sandbox (srt) is ready there, so a command can be fenced although the Claude program has none. `commands`: the router's answer to
+    # it: a grant that asked for a shell and lost it gets `run_command` (connectors/tools/shell_tools.py) instead, with the internet when the grant opens it to its shell elsewhere.
+    own_sandbox: bool = False
+    commands: bool = False
     # D753: the Claude session of this workflow's earlier call to continue (`--resume`), so a retry or a fix remembers what it built and
     # read instead of starting from nothing; None starts a new session, as every call did before
     resume: Optional[str] = None
+    # D797: the hosts of this workflow's real run, when it has one: the call is also offered `try_real_run` (connectors/tools/trial_tools.py), a trial
+    # of its program in the real run's sandbox with none of the owner's data. () offers nothing
+    trial_hosts: Optional[tuple[str, ...]] = None
 
 
 class SessionKeep(BaseModel):

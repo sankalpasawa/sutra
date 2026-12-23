@@ -44,6 +44,7 @@
       "title": "CollectedFrom",
       "type": "object"
     },
+    "JsonValue": {},
     "MetaMadeBy": {
       "additionalProperties": false,
       "description": "`made_by` of a library meta.json: the four keys of a spec's `made_by` and, since J2 sync 4, the time it was made.",
@@ -121,6 +122,31 @@
           "default": null,
           "title": "Atom"
         },
+        "passed": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Passed"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
         "run": {
           "anyOf": [
             {
@@ -153,7 +179,7 @@
     }
   },
   "additionalProperties": false,
-  "description": "meta.json of one template version (a library version or a run's copy). A generic copy says `kind: \"generic\"` and\nhas `used_by: []`; a specialised one has no `kind` key in J2, and carries the class name, the creation time and the\nfingerprints of the needs it answered. The keys after `used_by` are provenance: `made_by`, `business`, `mock` and\n`collected_from` (a library version, J2 sync 4; a run's copy of one carries them too) and, from J2 1adb8ecd,\n`renamed_from` (\"name@N\", the family and number a moved version had) and `adapted_from` (\"name@N\", the template an\nauto-reuse adaptation started from).",
+  "description": "meta.json of one template version (a library version or a run's copy). A generic copy says `kind: \"generic\"` and\nhas `used_by: []`; a specialised one has no `kind` key in J2, and carries the class name, the creation time and the\nfingerprints of the needs it answered. The keys after `used_by` are provenance: `made_by`, `business`, `mock` and\n`collected_from` (a library version, J2 sync 4; a run's copy of one carries them too) and, from J2 1adb8ecd,\n`renamed_from` (\"name@N\", the family and number a moved version had) and `adapted_from` (\"name@N\", the template an\nauto-reuse adaptation started from). D805: `updated` lists in-place updates of a version its own run made.",
   "properties": {
     "adapted_from": {
       "anyOf": [
@@ -296,6 +322,19 @@
       "default": null,
       "title": "Renamed From"
     },
+    "role": {
+      "anyOf": [
+        {
+          "maxLength": 1000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Role"
+    },
     "schema_sha": {
       "pattern": "^[0-9a-f]{64}$",
       "title": "Schema Sha",
@@ -305,6 +344,38 @@
       "pattern": "^[0-9a-f]{64}$",
       "title": "Sha",
       "type": "string"
+    },
+    "updated": {
+      "anyOf": [
+        {
+          "items": {
+            "additionalProperties": {
+              "$ref": "#/$defs/JsonValue"
+            },
+            "type": "object"
+          },
+          "maxItems": 500,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Updated"
+    },
+    "use_when": {
+      "anyOf": [
+        {
+          "maxLength": 1000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Use When"
     },
     "used_by": {
       "items": {

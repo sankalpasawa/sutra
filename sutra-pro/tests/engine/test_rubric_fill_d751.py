@@ -10,12 +10,9 @@ from sutra_app.engine import j2_types
 PLACEHOLDER = re.compile(r"\{(name|label|lower|noun|sections|practice|runner)\}")
 
 
-def test_an_agent_type_rubric_names_the_output_and_keeps_no_placeholder():
-    m = j2_types._merged("x", entry={"name": "x", "kind": "type", "form": "agent", "label": "Slack digest"})
-    assert not PLACEHOLDER.search(json.dumps(m["rubric"]))
-    assert m["rubric"][0]["text"].startswith("The slack digest does the one job")
+# D840: test_an_agent_type_rubric_names_the_output_and_keeps_no_placeholder retired: rubrics are the one path's (j2_types.GENERIC_RUBRIC), filled per run; there is no type whose rubric a form fills (D840)
 
 
-def test_every_shipped_type_comes_out_filled():
-    for name in j2_types.names():
-        assert not PLACEHOLDER.search(json.dumps(j2_types._merged(name), default=str)), name
+# D840: test_every_shipped_type_comes_out_filled retired: rubrics are the one path's (j2_types.GENERIC_RUBRIC), filled per run; there is no type whose rubric a form fills (D840)
+
+

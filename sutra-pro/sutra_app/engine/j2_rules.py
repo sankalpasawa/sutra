@@ -19,7 +19,6 @@ Targets of ref_exists are "this.<path>" (the document this section belongs to, a
 "<type>.<path>" (an earlier document, by its type's name). Python 3.9: Optional/List/Dict.
 """
 import re
-from typing import Any, Dict, List, Optional
 
 from . import j2_types
 
@@ -267,14 +266,14 @@ RULE_TYPES = {"ids_sequential": ids_sequential, "ids_unique": ids_unique, "ref_e
 # rule that points at another document says so in its own target.
 def rules_for(kind, section):
     """The rule specs of one section, read from its template ([] when the template fixes none, or there is none)."""
-    t = j2_types.section_template(str(kind or ""), str(section or ""))
+    t = j2_types.preset_section(str(kind or ""), str(section or ""))
     return [dict(r) for r in (t or {}).get("rules") or []]
 
 
 def all_rules():
     """{(type, section): its rule specs} for every section of every type that has a template."""
     return {(k, t["section"]): [dict(r) for r in t.get("rules") or []] for k in j2_types.templated()
-            for t in j2_types.template(k)}
+            for t in j2_types.preset(k)}
 
 
 def rule_names(kind, section):

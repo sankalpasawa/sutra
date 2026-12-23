@@ -49,6 +49,7 @@ log = logging.getLogger(__name__)
 STOP_GRACE_S = 8.0               # after the stop line: wait this long for run.ended
 TERM_GRACE_S = 4.0               # after SIGTERM to the process group: wait this long, then SIGKILL (12 s in all)
 SILENT_AFTER_S = silent_after_s()      # no event for this long: "no signal" (and, at app start, a crash); the declared setting (`config.silent_after_s`), the engine reads the same one for "nobody is working" (D611)
+RETRY_MAX_S = 30.0      # D780: the longest pause of a watcher between two looks that failed (a short memory or file error must not end its watch)
 STDERR_TAIL_BYTES = 2048
 EXTRA_PASS_NAMES = ("SHELL", "TERM", "PYTHONPATH")
 ENGINE_MODULE = "sutra_app.engine"
@@ -465,19 +466,33 @@ class RunWatcher:
         self._retired.clear()
 
     async def _loop(self, task_id: str) -> None:
+        """D780: an error in one look (the Pulse run of 2026-12-21: a `MemoryError` while the PC was short of memory) is logged and the look is
+        made again after a pause that grows to `RETRY_MAX_S`; the watcher used to end there, and nothing more of the run reached the app until it
+        restarted (not its status, not the question the team asked). Only the task's end, `unwatch` or the app's shutdown end it."""
         wake = self._wakes[task_id]
+        failures = 0
         try:
             while not self._closing and task_id not in self._retired:
-                if await self.tick(task_id):
-                    return
                 try:
-                    await asyncio.wait_for(wake.wait(), self.interval)
+                    if await self.tick(task_id):
+                        return
+                except asyncio.CancelledError:
+                    raise
+                except Exception:                              # noqa: BLE001  (a watcher must not die on one bad look)
+                    failures += 1
+                    if failures == 1 or failures % 20 == 0:
+                        log.exception("the watcher of %s could not look (%d time(s) in a row); it looks again", task_id, failures)
+                else:
+                    if failures:
+                        log.info("the watcher of %s looks again after %d failed look(s)", task_id, failures)
+                    failures = 0
+                pause = min(self.interval * 2 ** failures, RETRY_MAX_S) if failures else self.interval
+                try:
+                    await asyncio.wait_for(wake.wait(), pause)
                 except asyncio.TimeoutError:
                     pass
         except asyncio.CancelledError:
             raise
-        except Exception:                                      # noqa: BLE001  (a watcher must not die silently)
-            log.exception("the watcher of %s stopped on an error", task_id)
         finally:
             if self._jobs.get(task_id) is asyncio.current_task():
                 self._jobs.pop(task_id, None)

@@ -66,6 +66,21 @@
       "default": null,
       "title": "Adapted From"
     },
+    "added": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Added"
+    },
     "artifact": {
       "pattern": "^[a-z][a-z0-9_]{1,40}$",
       "title": "Artifact",
@@ -105,6 +120,22 @@
       "maxItems": 10,
       "title": "Candidates",
       "type": "array"
+    },
+    "chosen_by": {
+      "anyOf": [
+        {
+          "enum": [
+            "adaptation",
+            "code"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Chosen By"
     },
     "covers": {
       "anyOf": [
@@ -331,6 +362,55 @@
       "default": null,
       "title": "Not Similar"
     },
+    "not_updated": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Not Updated"
+    },
+    "pick": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Pick"
+    },
+    "pick_rejected": {
+      "anyOf": [
+        {
+          "items": {
+            "additionalProperties": {
+              "$ref": "#/$defs/JsonValue"
+            },
+            "type": "object"
+          },
+          "maxItems": 10,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Pick Rejected"
+    },
     "reason": {
       "maxLength": 2000,
       "title": "Reason",
@@ -399,6 +479,21 @@
       "default": null,
       "title": "Run Template"
     },
+    "run_versions": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Run Versions"
+    },
     "same_job": {
       "anyOf": [
         {
@@ -413,6 +508,21 @@
       ],
       "default": null,
       "title": "Same Job"
+    },
+    "same_template": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Same Template"
     },
     "saved": {
       "anyOf": [
@@ -458,6 +568,25 @@
       "title": "Section",
       "type": "string"
     },
+    "shape_fit": {
+      "anyOf": [
+        {
+          "items": {
+            "additionalProperties": {
+              "$ref": "#/$defs/JsonValue"
+            },
+            "type": "object"
+          },
+          "maxItems": 25,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Shape Fit"
+    },
     "source": {
       "enum": [
         "from this run",
@@ -498,6 +627,62 @@
       ],
       "default": null,
       "title": "Template Workflow"
+    },
+    "too_few_facts": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Too Few Facts"
+    },
+    "unchanged_extend": {
+      "anyOf": [
+        {
+          "maxLength": 200,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Unchanged Extend"
+    },
+    "updated_version": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Updated Version"
+    },
+    "use_when": {
+      "anyOf": [
+        {
+          "maxLength": 1000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Use When"
     },
     "version": {
       "anyOf": [
