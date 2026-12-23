@@ -1,6 +1,6 @@
 """Workflow and Step (library design section 9.1, WP L5): the two levels, the steps, J2's dicts and the gate.
 
-`EXAMPLE_WORKFLOW` is the example J2 once showed Adaptation (D810: J2 no longer has it; the copy here is the test's own); `ROW` is one row of a saved J2
+`EXAMPLE_WORKFLOW` is the example J2 once showed Adaptation (D841: J2 no longer has it; the copy here is the test's own); `ROW` is one row of a saved J2
 run's workflows.json (runs/j2-20261012-155549, `last_check` and `covers_text` shortened)."""
 import copy
 

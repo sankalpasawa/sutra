@@ -1,4 +1,4 @@
-"""D591: a follow-up of a run made before 1 December 2026 (the document chain, D472 step 2). D810: every run saved before D809 (a page run, a
+"""D591: a follow-up of a run made before 1 December 2026 (the document chain, D472 step 2). D841: every run saved before D840 (a page run, a
 chain of documents) opens read-only as its files and its report, and is not continued.
 
 A chain of documents (PRD, HLD, LLD, then perhaps the website) cannot be continued any more: its follow-up ends in plain words, never a crash or a
@@ -17,7 +17,7 @@ from test_engine_rehydrate import BREW_LAB, HOST_SENTINELS, j2, mock_mode, new_r
 
 FIXTURE = Path(__file__).resolve().parent / "fixtures" / "pre_d472" / "chain_with_site"
 OLD = "j2-20261104-100001-7f3a"
-REASON = "this run was saved before D809, so it opens read-only as its files and report: this message starts a new run"      # D810
+REASON = "this run was saved before D840, so it opens read-only as its files and report: this message starts a new run"      # D841
 
 
 @pytest.fixture
@@ -63,7 +63,7 @@ def test_a_chain_is_refused_whichever_of_its_marks_is_left(j2, source, new_run, 
         summary = json.loads((source / "summary.json").read_text())
         del summary["design_documents"]
         (source / "summary.json").write_text(json.dumps(summary))
-    assert refused(new_run(), source) == REASON      # D810: what is left (its saved page, site/v7.html) still marks it as saved before D809
+    assert refused(new_run(), source) == REASON      # D841: what is left (its saved page, site/v7.html) still marks it as saved before D840
 
 
 def test_only_the_summary_of_a_chain_is_enough_to_refuse_it(j2, source, new_run):
@@ -76,9 +76,9 @@ SEND_RUN = Path(__file__).resolve().parent / "fixtures" / "run_0_17_0" / "websit
 SENT = "a run that sent something after its product is not continued: this message starts a new run"
 
 
-def test_a_run_that_sent_something_after_its_page_is_refused_as_saved_before_d809(j2, tmp_path, new_run):
+def test_a_run_that_sent_something_after_its_page_is_refused_as_saved_before_d840(j2, tmp_path, new_run):
     """`stage-<product>.json` is what a product followed by a send leaves (path 1 of D581). The folder is a run of the 0.17.0 engine (a website, then its
-    email); that engine refused its follow-up too. D810: its saved page (site/v1.html) marks it as saved before D809, which is said first; a run of
+    email); that engine refused its follow-up too. D841: its saved page (site/v1.html) marks it as saved before D840, which is said first; a run of
     the one path that sent something says SENT (test_engine_rehydrate)."""
     copy = tmp_path / "source" / "j2-20261204-100001-7f3a"
     shutil.copytree(SEND_RUN, copy)
@@ -117,17 +117,17 @@ def test_the_host_starts_the_follow_up_of_a_run_that_sent_something_as_a_new_run
     assert events(new)[0]["seed"] == "fresh" and events(new)[-1]["status"] in ("done", "done_with_open_items")
     assert systems(new)[0] == f"Starting a new run. Your earlier files from run {old.name} are in upstream/{old.name}/ for reference. Reason: {REASON}."
     assert (new / "upstream" / old.name / "goal.json").is_file() and not [m for m in chat(new) if "Continuing from run" in m["text"]]
-    assert not (new / "upstream" / old.name / "site").exists(), "D810: the page of a run saved before D809 is no upstream seed (it stays in its run)"
+    assert not (new / "upstream" / old.name / "site").exists(), "D841: the page of a run saved before D840 is no upstream seed (it stays in its run)"
 
 
-# ---- the old run still opens, read-only, as its files and its report (D810) ----------------------------------------------------------
+# ---- the old run still opens, read-only, as its files and its report (D841) ----------------------------------------------------------
 def saved(views, folder):
     return views.RunCtx("saved", folder.name, str(folder), str(folder.parent), None, views.MemoryPaths(str(folder.parent / "l"), str(folder.parent / "p")))
 
 
 @pytest.mark.parametrize("fixture", [FIXTURE, FIXTURE.parent / "chain_docs_only", SEND_RUN], ids=["chain_with_site", "chain_docs_only", "website_then_email"])
-def test_a_run_saved_before_d809_opens_as_its_files_and_its_report(j2, tmp_path, fixture):
-    """D810 (ask 4 of the run): the owner's decision for a run saved before D809. It is listed, it opens, its chat shows, its files are listed
+def test_a_run_saved_before_d840_opens_as_its_files_and_its_report(j2, tmp_path, fixture):
+    """D841 (ask 4 of the run): the owner's decision for a run saved before D840. It is listed, it opens, its chat shows, its files are listed
     and served through the Files pane (`/api/artifacts`, `/api/artifact`, `/view`), and its summary and its report are there to read. Its page,
     documents, sections and screenshots are not read as such any more. Each recorded fixture is copied and read; nothing is written to it."""
     from sutra_app.engine import views
@@ -135,7 +135,7 @@ def test_a_run_saved_before_d809_opens_as_its_files_and_its_report(j2, tmp_path,
     shutil.copytree(fixture, source)
     before = tree_sha(source)
     ctx = saved(views, source)
-    assert j2.j2_types.pre_d809(str(source))
+    assert j2.j2_types.pre_d840(str(source))
     assert [r["id"] for r in j2.list_runs(runs_dir=str(source.parent))] == [source.name], "listed"
     state = json.loads(views.VIEWS["state"](ctx, {}).body)
     assert state["status"] == "saved" and [m for m in state["chat"] if m.get("who") == "user"], "it opens and shows its chat"
@@ -162,6 +162,6 @@ def test_a_run_saved_before_d809_opens_as_its_files_and_its_report(j2, tmp_path,
     assert report["label"] == "Run report" and views.VIEWS["artifact"](ctx, {"name": "report.md"}).body.startswith(b"# Run report")
 
 
-# D810: test_the_old_chain_still_opens_in_every_reader_of_a_finished_run rewritten as test_a_run_saved_before_d809_opens_as_its_files_and_its_report
-# D810: test_a_document_of_the_old_chain_keeps_the_label_and_the_types_it_depended_on_that_its_own_run_recorded retired: a run saved before D809 lists its files, not its document types
-# D810: test_a_recorded_type_takes_its_dependencies_from_the_row_by_name_only_and_never_from_a_value_that_is_not_a_name retired: the documents record of runs saved before D472 is no longer read as types
+# D841: test_the_old_chain_still_opens_in_every_reader_of_a_finished_run rewritten as test_a_run_saved_before_d840_opens_as_its_files_and_its_report
+# D841: test_a_document_of_the_old_chain_keeps_the_label_and_the_types_it_depended_on_that_its_own_run_recorded retired: a run saved before D840 lists its files, not its document types
+# D841: test_a_recorded_type_takes_its_dependencies_from_the_row_by_name_only_and_never_from_a_value_that_is_not_a_name retired: the documents record of runs saved before D472 is no longer read as types

@@ -4,7 +4,7 @@ against `create_app` + the real engine process on a temp data folder (the GAP-E2
 Runs only with SUTRA_BROWSER=1. One owner, one Chrome, one document for the first half: Home start page, a brief, the progress, `chart_change`
 and `task` cards, the graph that draws the new team, a read-only function node, Identity's question card, the answer typed in that card, the steps that turn
 green in the same document from `atom.updated` + `graph.updated`, the `Done` card; then the team's J2 page (`/d/web/`: Detailed view, Map, the
-Workflow graph, Org chart; D810: no Library tab of template copies) and Home's Settings (Engine edit, Connectors Test of the stub). Zero console errors
+Workflow graph, Org chart; D841: no Library tab of template copies) and Home's Settings (Engine edit, Connectors Test of the stub). Zero console errors
 and zero failed requests are checked after EVERY step, which fails on any CSP violation or a 4xx/5xx the real routes answer.
 What the real app changes against the fake: the page's token is the real per-launch one (every write goes through `require_token`), the SSE
 stream is the real one, and the cards, statuses and atoms come from the projector, not from fixtures.
@@ -68,7 +68,7 @@ def browser():
 @pytest.fixture()
 def app(tmp_path):
     """The real app, offline with the `stub` connector; the chat agent's model is scripted (the new-team replies); the engine plays J2's mock."""
-    live = LiveApp(tmp_path, connector=ScriptedConnector(new_team_script())).start()      # D810: no J2_TEMPLATE_LIBRARY (it went)
+    live = LiveApp(tmp_path, connector=ScriptedConnector(new_team_script())).start()      # D841: no J2_TEMPLATE_LIBRARY (it went)
     try:
         yield live
     finally:
@@ -233,7 +233,7 @@ def test_the_whole_first_day_walk_on_the_real_app(app, browser):
     present(browser, "#pane-map .mapsvg")                                                    # the Map is where the Detailed view starts (its own tab button is a hidden one now)
     assert shown(browser, "#pane-map") and not shown(browser, "#pane-library")
     clean(browser, "detailed view and map")
-    # D810: no Library tab of the run's template copies: no run routes a template since the template library's router went
+    # D841: no Library tab of the run's template copies: no run routes a template since the template library's router went
 
     # 8. the Workflow graph tab draws, the Org chart tab shows the team
     browser.click('.tabs [data-tab="graph"]')

@@ -37,4 +37,4 @@ def test_a_warning_is_not_a_gate_when_it_reads_words():
 
 def test_the_folder_checks_are_the_engines_own():
     assert "no-placeholder-files" not in j2.FOLDER_CHECKS
-    assert set(j2.FOLDER_CHECKS) == {"charter-files-present", "test-passed", "inside-folder", "charter-fields-present", "html-renders"}      # html-renders: D809
+    assert set(j2.FOLDER_CHECKS) == {"charter-files-present", "test-passed", "inside-folder", "charter-fields-present", "html-renders"}      # html-renders: D840

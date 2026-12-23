@@ -262,7 +262,7 @@ def test_config_show_gives_every_value_with_its_source_and_no_secret(tmp_path, c
     (data / "engine.json").write_text('{"budget": 40, "rates": false}')
     (data / "departments" / "web" / "engine.json").write_text('{"budget": 7}')
     (tmp_path / "x.env").write_text("J2_OVERRIDE_KEY=owner-secret-key-123\n")
-    monkeypatch.setenv("J2_DECIDE_FOR_ME", "1")      # D810: was J2_BOARD, a setting that went
+    monkeypatch.setenv("J2_DECIDE_FOR_ME", "1")      # D841: was J2_BOARD, a setting that went
     monkeypatch.setenv("SUTRA_PORT", "8790")
     monkeypatch.setenv("SUTRA_TOKEN", "launch-token-0123456789")
     code, out, _ = call(capsys, "config", "show", "--json", *data_args(tmp_path))
@@ -353,16 +353,16 @@ def test_config_init_without_the_flag_and_with_json(tmp_path, capsys):
     assert "J2_OVERRIDE_KEY=" not in [l.split("#")[0].strip() for l in (tmp_path / "x.env").read_text().splitlines() if l.startswith("J2")]
 
 
-# D810: test_config_sync_library_adds_what_is_missing_and_is_idempotent retired: `sutra-pro config sync-library` went with the seed template library (D810)
+# D841: test_config_sync_library_adds_what_is_missing_and_is_idempotent retired: `sutra-pro config sync-library` went with the seed template library (D841)
 
 
-# D810: test_config_sync_library_reports_templates_versions_provenance_and_runs retired: `sutra-pro config sync-library` went with the seed template library (D810)
+# D841: test_config_sync_library_reports_templates_versions_provenance_and_runs retired: `sutra-pro config sync-library` went with the seed template library (D841)
 
 
-# D810: test_config_sync_library_names_what_it_left_alone retired: `sutra-pro config sync-library` went with the seed template library (D810)
+# D841: test_config_sync_library_names_what_it_left_alone retired: `sutra-pro config sync-library` went with the seed template library (D841)
 
 
-# D810: test_config_sync_library_gives_up_when_the_library_is_locked_or_its_index_is_not_an_index retired: `sutra-pro config sync-library` went with the seed template library (D810)
+# D841: test_config_sync_library_gives_up_when_the_library_is_locked_or_its_index_is_not_an_index retired: `sutra-pro config sync-library` went with the seed template library (D841)
 
 
 # ---- the dispatcher and the optional commands ---------------------------------------------------------------------------------------

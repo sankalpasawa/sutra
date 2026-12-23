@@ -31,7 +31,7 @@ HARNESS = textwrap.dedent(r'''
     rec = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(rec)
     base = out / "work"
-    shutil.copytree(repo / "tests" / "engine" / "fixtures" / "library_d810", base / "library")      # D810: a cut of the seed library, which went
+    shutil.copytree(repo / "tests" / "engine" / "fixtures" / "library_d841", base / "library")      # D841: a cut of the seed library, which went
     for name in list(os.environ):
         if name.startswith(("J2_", "STUDIO_")):
             del os.environ[name]
@@ -111,7 +111,7 @@ def run_scenario(scenario: str, folder: Path) -> Path:
 @pytest.fixture(scope="module")
 def runs(tmp_path_factory) -> dict[str, Path]:
     base = tmp_path_factory.mktemp("wire")
-    return {name: run_scenario(name, base / name) for name in ("site", "doc", "plan", "late", "plan_docs", "plan_types")}      # D810: no "board" scenario (the J2_BOARD switch went)
+    return {name: run_scenario(name, base / name) for name in ("site", "doc", "plan", "late", "plan_docs", "plan_types")}      # D841: no "board" scenario (the J2_BOARD switch went)
 
 
 def load(folder: Path, name: str):
@@ -173,7 +173,7 @@ def test_the_artifacts_the_run_listed_and_the_tree_it_served_are_accepted(runs, 
 
 
 def test_the_tree_keeps_nested_children_to_any_depth(runs):
-    tree = passes("artifacts_tree", load(runs["doc"], "artifacts_tree.saved.json"))      # D809: a host document has sections; a folder has none
+    tree = passes("artifacts_tree", load(runs["doc"], "artifacts_tree.saved.json"))      # D840: a host document has sections; a folder has none
     deliverable = next(g for g in tree.groups if g.id == "deliverables").items[0]
     sections = next(c for c in deliverable.children if c.name == "Sections")
     assert sections.count == len(sections.children) > 0 and sections.children[0].code.section
@@ -205,7 +205,7 @@ def test_every_agent_card_j2_served_is_accepted_even_for_an_agent_it_never_heard
     assert not stranger.found and stranger.thinking == [] and stranger.summary.calls == 0
 
 
-# D810: test_the_board_a_run_with_questions_wrote_and_its_story_are_accepted retired: no run writes board.json since the J2_BOARD switch went (D810); the board/1 model is checked on hand-built documents below
+# D841: test_the_board_a_run_with_questions_wrote_and_its_story_are_accepted retired: no run writes board.json since the J2_BOARD switch went (D841); the board/1 model is checked on hand-built documents below
 
 
 def test_a_run_without_a_board_has_an_empty_one_and_a_story_that_says_so(runs):

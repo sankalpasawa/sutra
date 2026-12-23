@@ -51,7 +51,7 @@ DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 PROCESS_GONE = "The department process stopped (exit unknown). Try again."      # engine design 4.6
 SNAPSHOT_FILE, LIVE_FILE = "snapshot.json", "live.json"
 PNG = "image/png"
-HANDLER_COUNT = 42        # J2's rows of engine design 7.1, `timing` (J2 sync 5, D168) and `run_template` (J2 sync 6, D183): 35 GET rows ("site" has two, saved and live, and one entry in VIEWS; D810: `shot` went) and 7 POST rows. A literal because tests/test_traceability.py reads it as text; test_engine_views pins it to the table
+HANDLER_COUNT = 42        # J2's rows of engine design 7.1, `timing` (J2 sync 5, D168) and `run_template` (J2 sync 6, D183): 35 GET rows ("site" has two, saved and live, and one entry in VIEWS; D841: `shot` went) and 7 POST rows. A literal because tests/test_traceability.py reads it as text; test_engine_views pins it to the table
 ASK_CHARS = 2000          # the longest question `ask` takes: as long as a note to an agent (D147)
 
 
@@ -169,7 +169,7 @@ def _rows(path: str) -> List[dict]:
 def idle_snapshot(settings: EngineSettings, memory: MemoryPaths, run_id: str) -> dict:
     """What `/api/state` answers while the department has no run (the 55 keys of `J2Run.snapshot`; `state` adds `saved`): the
     snapshot of a throw-away `J2Run` (its folder does not exist and is never made), with the department's settings laid over it. The
-    throw-away is built under a lock (D810: it no longer sets the rate card's module globals, `RATES` and `OUTPUT`, which went)."""
+    throw-away is built under a lock (D841: it no longer sets the rate card's module globals, `RATES` and `OUTPUT`, which went)."""
     missing = os.path.join(tempfile.gettempdir(), f"sutra-idle-{os.getpid()}", str(run_id))
     with _IDLE_LOCK:
         snap = j2.J2Run(run_dir=missing, run_id=str(run_id)).snapshot(0)
@@ -382,8 +382,8 @@ def call(ctx: RunCtx, q: dict) -> Reply:
 
 
 def preview(ctx: RunCtx, q: dict) -> Reply:
-    """A document atom's section, as the page renders markdown, for the atom card's frame; any other atom has none (D810: the page
-    section by its anchor, from a page run saved before D809, went)."""
+    """A document atom's section, as the page renders markdown, for the atom card's frame; any other atom has none (D841: the page
+    section by its anchor, from a page run saved before D840, went)."""
     d = _dir(ctx)
     wfs = (ctx.snap or {}).get("workflows") or [] if not _saved(ctx) else (j2._read(d, "workflows.json", []) if d else [])
     at = next((a for w in wfs for a in w.get("atoms") or [] if a["id"] == q.get("atom")), None)
@@ -395,7 +395,7 @@ def preview(ctx: RunCtx, q: dict) -> Reply:
 
 def docs(ctx: RunCtx, q: dict) -> Reply:
     """The Documents tab: every document a run has written, of any document-form type (the host's), read-only (J2's `docs_view`, D168):
-    `{type: {asked, text, workflows, label, tag, color}}`; else the files its brief named (`_named_documents`). D810: the documents
+    `{type: {asked, text, workflows, label, tag, color}}`; else the files its brief named (`_named_documents`). D841: the documents
     record and the asked-for list of runs saved before D472 went (such a run opens as its files)."""
     d = _dir(ctx)
     d = d if d and os.path.isdir(d) else None                               # a missing run folder: the empty shape
@@ -507,7 +507,7 @@ RUN_NAME = re.compile(r"j2-[A-Za-z0-9_-]{1,120}")      # a run's folder name (on
 def is_program_form(form):
     """D475: a form whose output is a program, told from the form's own data (types.json `forms`): its builder writes a folder and code runs a
     test of what it wrote (`test_runner`). No form is named here: a folder of written notes has no test runner and is not a program."""
-    # D809: the one path (j2_types.FORM) has a test runner; "agent" is how runs saved before it named theirs, "notes" had none
+    # D840: the one path (j2_types.FORM) has a test runner; "agent" is how runs saved before it named theirs, "notes" had none
     return isinstance(form, str) and form in (j2.j2_types.FORM, "agent") and bool(j2.j2_types.GENERIC.get("test_runner"))
 
 
@@ -639,7 +639,7 @@ RUN_TEMPLATE_ID = re.compile(r"[a-z0-9-]+")
 
 
 def run_template(ctx: RunCtx, q: dict) -> Reply:
-    """One run template (run-template/1) a library holds, read only (J2 sync 6, D183). `enabled` is always False since D810: no run starts
+    """One run template (run-template/1) a library holds, read only (J2 sync 6, D183). `enabled` is always False since D841: no run starts
     from a run template, so the page shows no Use buttons. An id that is not `[a-z0-9-]+`, or no such template: 404 `{"error": "no such run template"}`."""
     tid = str(q.get("id") or "")
     with _library(ctx):
@@ -659,7 +659,8 @@ def run_templates(ctx: RunCtx, q: dict) -> Reply:
         use = j2_template_lib.run_template_use(d) if decs else None       # only a run started from a run template has it
         if use:
             decs = j2_template_lib.reuse_rows(decs)
-    return _json({"decisions": decs, **({"run_template": use} if use else {})})
+    on = bool(d) and os.path.isfile(os.path.join(d, "templates.json"))      # D805: the library was on for the run when it wrote its decisions file
+    return _json({"decisions": decs, "library_on": on, **({"run_template": use} if use else {})})
 
 
 # --------------------------------------------------------------------------------------------------------- rows 13 to 17
@@ -772,18 +773,83 @@ def record(ctx: RunCtx, q: dict) -> Reply:
     else:
         rec = j2_studio.record(snap, q.get("sec")) if snap else None
         if rec:
-            rec = {**rec, "how": _part_how(snap, q.get("sec"))}
+            rec = {**rec, "how": _part_how(snap, q.get("sec"), d)}
     return _json(rec) if rec else _json({"error": "no such part"}, 404)
 
 
-def _part_how(snap: dict, sec: Optional[str]) -> list:
+def _part_how(snap: dict, sec: Optional[str], d: Optional[str] = None) -> list:
     """What each workflow of one part runs on (D558): `{workflow, model, effort, template, skills, reason}` for every workflow of the
     part that states its `how`, in workflow order. Empty for a run saved before D558 and for workflows with no certainty zone. Added
-    here, beside the record, so `j2_studio.py` stays a byte copy of J2's."""
+    here, beside the record, so `j2_studio.py` stays a byte copy of J2's.
+    D805: with the run folder `d`, a workflow the template library routed also has `library` (its decision in templates.json: the
+    library template's name, version, action, reason and too_few_facts), and a workflow whose `template` names its D628 workflow
+    template ("W-6 template v1", not a library template) has `workflow_template`: that template's files and checks in plain words."""
     part = next((p for p in j2_studio.parts(snap) if p["sec"] == sec), None)
     ids = set(part["workflows"]) if part else set()
-    return [{"workflow": w.get("id"), **{k: w["how"].get(k) for k in ("model", "effort", "template", "skills", "reason")}}
-            for w in snap.get("workflows") or [] if w.get("id") in ids and isinstance(w.get("how"), dict)]
+    decisions = _run_decisions(d)
+    out = []
+    for w in snap.get("workflows") or []:
+        if w.get("id") not in ids or not isinstance(w.get("how"), dict):
+            continue
+        row = {"workflow": w.get("id"), **{k: w["how"].get(k) for k in ("model", "effort", "template", "skills", "reason")}}
+        dec = next((x for x in reversed(decisions) if x.get("workflow") == w.get("id")), None)
+        if dec:
+            row["library"] = _library_ref(dec)
+        wt = _workflow_template(d, w["how"].get("template"))
+        if wt:
+            row["workflow_template"] = wt
+        out.append(row)
+    return out
+
+
+def _run_decisions(d: Optional[str]) -> list:
+    """The template library's decisions of one run (templates.json), [] when the run has none or the file cannot be read."""
+    if not d:
+        return []
+    try:
+        with open(os.path.join(d, "templates.json"), encoding="utf-8") as f:
+            got = json.load(f)
+    except (OSError, ValueError):
+        return []
+    return [x for x in got.get("decisions") or [] if isinstance(x, dict)] if isinstance(got, dict) else []
+
+
+def _library_ref(dec: dict) -> dict:
+    """D805: one decision as the run's pages show it: which library template, its version, the action, the reason and too_few_facts."""
+    few = dec.get("too_few_facts")
+    return {"template": str(dec.get("template") or "")[:200] or None, "version": dec.get("version") if isinstance(dec.get("version"), int) else None,
+            "kind": dec.get("kind") if dec.get("kind") in ("generic", "specialised") else None,
+            "action": dec.get("action") if dec.get("action") in ("reused", "extended", "created", "generic", "none") else None,
+            "reason": str(dec.get("reason") or "")[:2000] or None, "too_few_facts": few if isinstance(few, dict) else None}
+
+
+WORKFLOW_TEMPLATE_LABEL = re.compile(r"(W-[0-9][0-9A-Za-z.-]{0,20}) template v([0-9]{1,4})")
+
+
+def _workflow_template(d: Optional[str], label: object) -> Optional[dict]:
+    """D805: a D628 workflow template ("W-6 template v1": the file-shape template Adaptation writes for one workflow, kept in the run's
+    workflow_templates/<W-n>.json) as the part's panel shows it inline: each file with its format and its checks in plain words. None for
+    any other label, or when the run does not hold it."""
+    m = WORKFLOW_TEMPLATE_LABEL.fullmatch(str(label or ""))
+    if not d or not m:
+        return None
+    try:
+        with open(os.path.join(d, "workflow_templates", f"{m[1]}.json"), encoding="utf-8") as f:
+            rec = json.load(f)
+    except (OSError, ValueError):
+        return None
+    t = rec.get("template") if isinstance(rec, dict) and isinstance(rec.get("template"), dict) else {}
+    from . import wf_template
+    files = []
+    for x in t.get("files") or []:
+        if not isinstance(x, dict):
+            continue
+        rules = [r for r in x.get("rules") or [] if isinstance(r, dict)]
+        names = [str(n)[:80] for r in rules for k in ("fields", "names", "columns") for n in (r.get(k) or []) if isinstance(r.get(k), list)]
+        files.append({"path": str(x.get("path") or "")[:300], "format": str(x.get("format") or "")[:20] or None,
+                      "fields": list(dict.fromkeys(names))[:60], "checks": [str(wf_template.describe(r))[:300] for r in rules][:40]})
+    return {"label": f"{m[1]} template v{m[2]}", "workflow": m[1], "version": rec.get("version") if isinstance(rec.get("version"), int) else int(m[2]),
+            "files": files[:20]}
 
 
 def doc_meta(d: Optional[str], name: str) -> dict:
@@ -866,7 +932,7 @@ def refs(ctx: RunCtx, q: dict) -> Reply:
 
 # --------------------------------------------------------------------------------------------------------- rows 23 to 25
 def file(ctx: RunCtx, q: dict) -> Reply:
-    """A document run's file (`<name>.md`) or its Word copy, to download; only the names the output allows (D810: the screenshot row
+    """A document run's file (`<name>.md`) or its Word copy, to download; only the names the output allows (D841: the screenshot row
     and the design documents of runs saved before D472 went)."""
     d, name = _dir(ctx), str(q.get("name") or "")
     out = j2.saved_output(d) if _saved(ctx) else _live_dict(ctx)["output"]
@@ -880,7 +946,7 @@ def file(ctx: RunCtx, q: dict) -> Reply:
     return Reply(200, data, DOCX, name) if name.endswith(".docx") else Reply(200, data, "text/markdown")
 
 
-VERSION_MD = re.compile(r"v([0-9]+)\.md")      # the host document's versions in site/ (D810: a page's v<n>.html of a run saved before D809 is no version)
+VERSION_MD = re.compile(r"v([0-9]+)\.md")      # the host document's versions in site/ (D841: a page's v<n>.html of a run saved before D840 is no version)
 
 
 def _stub(text: str) -> Reply:
@@ -888,9 +954,9 @@ def _stub(text: str) -> Reply:
 
 
 def _folder_page(ctx: RunCtx, q: dict, noun: str) -> Reply:
-    """D810 (item 11): a folder run's result as a page. The run writes no site/ versions, so the page is its folder's own `index.html`
+    """D841 (item 11): a folder run's result as a page. The run writes no site/ versions, so the page is its folder's own `index.html`
     (its deliverable rows, the shallowest one) shown as `view` shows it; with none, a list of the files it delivered, each opening through
-    `/view`. A run saved before D809 (j2_types.pre_d809) gets the list too: it opens as its files."""
+    `/view`. A run saved before D840 (j2_types.pre_d840) gets the list too: it opens as its files."""
     d = _dir(ctx)
     try:
         rows = j2_artifacts.listing(d)["deliverables"] if d else []
@@ -899,7 +965,7 @@ def _folder_page(ctx: RunCtx, q: dict, noun: str) -> Reply:
     files = sorted(dict.fromkeys(str(r["file"]) for r in rows if r.get("file")))
     if not files:
         return _stub(f"Your {noun} will appear here once it's built.")
-    page = None if j2.j2_types.pre_d809(d) else min((f for f in files if f.rsplit("/", 1)[-1].lower() == "index.html"),
+    page = None if j2.j2_types.pre_d840(d) else min((f for f in files if f.rsplit("/", 1)[-1].lower() == "index.html"),
                                                      key=lambda f: (f.count("/"), f), default=None)
     if page and served_inside(d, page):
         return Reply(200, view_page(served_inside(d, page), page), "text/html")
@@ -912,11 +978,11 @@ def _folder_page(ctx: RunCtx, q: dict, noun: str) -> Reply:
 
 def site_saved(ctx: RunCtx, q: dict) -> Reply:
     """Row 24: a saved run's result (`latest` or `vN`): the host document's version (`site/v<n>.md`) in the reader; any other run's
-    folder (`_folder_page`). D810: the page versions and screenshots of runs saved before D809 are no longer shown as a site."""
+    folder (`_folder_page`). D841: the page versions and screenshots of runs saved before D840 are no longer shown as a site."""
     d, key = _dir(ctx), str(q.get("key") or "")
     site = os.path.join(d or "", "site")
     vs = sorted((f for f in os.listdir(site) if VERSION_MD.fullmatch(f)), key=lambda f: int(VERSION_MD.fullmatch(f).group(1))) \
-        if d and os.path.isdir(site) and not j2.j2_types.pre_d809(d) else []
+        if d and os.path.isdir(site) and not j2.j2_types.pre_d840(d) else []
     if not vs:
         return _folder_page(ctx, q, "result")
     name = vs[-1] if key == "latest" else next((f for f in vs if f.split(".")[0] == key), None)
@@ -934,7 +1000,7 @@ def _stub_noun(live: dict) -> str:
 
 def site_live(ctx: RunCtx, q: dict) -> Reply:
     """Row 25: the live result: the host document's version (markdown rendered) or the "will appear" stub, 404 out of range; any other
-    run's folder (`_folder_page`, D810: a folder run writes no site/ versions, so its preview was blank)."""
+    run's folder (`_folder_page`, D841: a folder run writes no site/ versions, so its preview was blank)."""
     live = _live_dict(ctx)
     n = live["sites"]
     if not n:

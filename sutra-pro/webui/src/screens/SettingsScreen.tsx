@@ -1,5 +1,6 @@
 import '../styles/settings-groups.css'
 import '../styles/settings-extras.css'
+import '../styles/diagnostics.css'
 import type { ReactElement } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -16,6 +17,7 @@ import { NotesGroup } from './settings/NotesGroup'
 import { EngineGroup } from './settings/EngineGroup'
 import { AppearanceGroup } from './settings/AppearanceGroup'
 import { AboutGroup } from './settings/AboutGroup'
+import { DIAGNOSTICS_PATH } from './settings/diagnostics/DiagnosticsScreen'
 
 const isGroup = (v: string | null): v is GroupId => GROUPS.some((g) => g.id === v)
 /** How long after a jump the scroll position does not move the index (the jump's own scroll would). */
@@ -109,6 +111,9 @@ export function SettingsScreen(): ReactElement {
               {g.label}
             </button>
           ))}
+          <Link className="sg-index-diag" to={DIAGNOSTICS_PATH}>
+            System overview · Agent diagnostics <span aria-hidden="true">→</span>
+          </Link>
         </nav>
 
         <div className="set-scroll sg-scroll" ref={scrollRef} onScroll={onScroll}>

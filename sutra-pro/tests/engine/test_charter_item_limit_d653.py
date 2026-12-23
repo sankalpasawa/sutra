@@ -5,5 +5,5 @@ from sutra_app.library.goal import MAX_ITEM_CHARS
 
 
 def test_the_open_charter_format_states_the_libraries_item_limit():
-    for fmt in (j2.J2Run.OPEN_CHARTER_FMT,):      # D810: the website charter format (CHARTER_FMT) went; no output read it
+    for fmt in (j2.J2Run.OPEN_CHARTER_FMT,):      # D841: the website charter format (CHARTER_FMT) went; no output read it
         assert f"at most {MAX_ITEM_CHARS} characters: a longer one is split into several items" in fmt

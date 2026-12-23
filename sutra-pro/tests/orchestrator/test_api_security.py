@@ -256,7 +256,7 @@ def test_a_plain_text_response_of_the_engine_is_redacted_too(secretive):
     task = new_team(c)
     page = c.run_dir(task) / "site"
     page.mkdir(exist_ok=True)
-    # D810: /api/code no longer serves an old run's whole page (S5); a run saved before D809 (its site/index.html) opens as its files,
+    # D841: /api/code no longer serves an old run's whole page (S5); a run saved before D840 (its site/index.html) opens as its files,
     # and /api/artifact serves a text file of it as text/plain, so that response is the one the redaction must reach
     (page / "index.html").write_text("<p>old page</p>")
     (page / "notes.txt").write_text(f"{SECRET} {KEY} {ENV_VALUE}")

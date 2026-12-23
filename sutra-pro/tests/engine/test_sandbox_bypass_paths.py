@@ -100,7 +100,7 @@ def test_no_task_key_names_a_locked_setting_or_the_switch():
     locked = {ENV_NAMES[name] for name in LOCKED_FIELDS}
     assert not set(TASK_SETTING_KEYS) & locked and "J2_SANDBOX" in locked
     assert not [key for key in TASK_SETTING_KEYS if any(word in key for word in ("SANDBOX", "UNFENCED", "BYPASS"))]
-    assert len(TASK_SETTING_KEYS) == 8      # D810: J2_FIXES and the two run template keys went
+    assert len(TASK_SETTING_KEYS) == 8      # D841: J2_FIXES and the two run template keys went
 
 
 def test_the_engines_task_reader_keeps_the_key_so_the_host_must_drop_it():

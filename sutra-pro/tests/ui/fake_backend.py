@@ -109,7 +109,7 @@ HOSTS = ("127.0.0.1", "localhost")
 TASK_STATUS = {"running": "running", "waiting_on_you": "waiting_user", "filed": "done", "left_open": "done_with_open_items",
                "fault": "crashed", "idle": "queued", "not_made": "queued", "waiting": "running", "done_unchecked": "done"}
 SANDBOX = "sandbox allow-scripts allow-forms allow-popups; frame-ancestors 'self'"  # generated HTML (S3-web-14)
-ENGINE_ENUMS = {"workspace": ("auto", "off"), "send_mode": ("dry-run", "mock", "live")}      # D810: `fixes` went    # `output` is not here: its names are the fixture's `output_types` (D166)
+ENGINE_ENUMS = {"workspace": ("auto", "off"), "send_mode": ("dry-run", "mock", "live")}      # D841: `fixes` went    # `output` is not here: its names are the fixture's `output_types` (D166)
 OUTPUT_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{1,40}$")      # J2's own shape of a type name (spec.py): what a pinned output must look like
 
 
@@ -1150,7 +1150,7 @@ J2_GET_PATHS = (    # the GET names of J2_EXACT (sutra_ctx.js); sync 4 added pla
     "/api/record",               # the studio redesign (pin 025e265): the record of a part or of a deliverable
 )
 RUN_TEMPLATE_ID = re.compile(r"[a-z0-9-]+")
-RUN_TEMPLATES_DIR = Path(__file__).resolve().parent / "fixtures" / "run-templates"      # D810: copies of the four run templates of the seed library, which went
+RUN_TEMPLATES_DIR = Path(__file__).resolve().parent / "fixtures" / "run-templates"      # D841: copies of the four run templates of the seed library, which went
 J2_POST_PATHS = ("/api/say", "/api/playbooks/clear", "/api/lessons/clear", "/api/output", "/api/reset", "/api/ask", "/api/settings")
 J2_PATH_SET = frozenset(J2_GET_PATHS + J2_POST_PATHS)      # the names whose forced failures have J2's body shape (the fetches the client wrapper adds ?dept= to)
 J2_PAGE_PATHS = ("/view",)   # pages the Simple view puts in its frame (with /doc/<name>): the page's own URL builders add ?dept=, so they are no fetch of the wrapper
@@ -1759,7 +1759,7 @@ def register_j2(app: FastAPI, state: FakeState) -> None:
     @app.get("/api/run-template")
     def j2_run_template(dept: str | None = None, id: str = ""):
         """One run template (J2 `run_template_view`) from a copy of the seed's `template.json`, with `enabled` False, as the real route answers since
-        D810 (no run starts from a run template). An id that is not [a-z0-9-]+ or not one of the copies: 404."""
+        D841 (no run starts from a run template). An id that is not [a-z0-9-]+ or not one of the copies: 404."""
         scope(dept, None)
         found = RUN_TEMPLATE_ID.fullmatch(id) and RUN_TEMPLATES_DIR / id / "template.json"
         if not found or not found.is_file():
@@ -1889,7 +1889,7 @@ def register_j2(app: FastAPI, state: FakeState) -> None:
         text = text.strip() if isinstance(text, str) else ""  # anything but text is nothing to say
         if not text:
             raise J2Reject(400, {"error": "empty"})
-        # D810: `template` and `workflows` are not read any more (no run starts from a run template), as on the real route
+        # D841: `template` and `workflows` are not read any more (no run starts from a run template), as on the real route
         dept_node = state.node(dept or "")
         try:
             delivered = state.deliver(state.chat(dept_node["chat_session_id"]), text)

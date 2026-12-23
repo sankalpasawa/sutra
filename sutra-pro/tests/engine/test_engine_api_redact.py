@@ -36,7 +36,7 @@ def api(fake_services):
         "chat.jsonl": json.dumps({"meta": True, "run": "x", "output": "prd"}) + "\n" + json.dumps(chat[0]) + "\n",
         "calls.jsonl": json.dumps({"id": 1, "fn": "identity", "reply": f"saw {SECRET}", "prompt": SECRET, "system": "s", "raw": SECRET}) + "\n",
         "summary.json": {"output_type": "prd", "brief": f"brief {SECRET}"}, "goal.json": {"goal": f"goal {SECRET}"},
-        "documents.json": {"prd": {"workflows": []}},      # D591, D810: a run made before D472 opens as its files (served by /api/artifact)
+        "documents.json": {"prd": {"workflows": []}},      # D591, D841: a run made before D472 opens as its files (served by /api/artifact)
         "site/v1.html": f"<p>{SECRET}</p>", "prd.md": f"# {SECRET}", "prd.docx": b"PK\x03" + SECRET.encode(),
         "site/shots/v1.png": b"\x89PNG" + SECRET.encode()})
     folder = svc.data_dir / ref.dir
@@ -65,14 +65,14 @@ def test_no_text_reply_of_any_route_contains_the_planted_secret(api):
 def test_the_routes_that_show_the_chat_the_call_and_the_page_redact_them(api):
     assert "[redacted]" in api.client.get("/api/state?dept=web").json()["chat"][0]["text"]
     assert "[redacted]" in api.client.get(f"/api/call?dept=web&id=1&run={api.ref.run_id}").json()["reply"]
-    assert api.client.get("/view?dept=web&name=site/v1.html").text == "<p>[redacted]</p>"      # D810: the old page is a file of the run
+    assert api.client.get("/view?dept=web&name=site/v1.html").text == "<p>[redacted]</p>"      # D841: the old page is a file of the run
     assert api.client.get(f"/api/artifact?dept=web&name=prd.md&run={api.ref.run_id}").text == "# [redacted]"
     assert api.client.get("/api/engine/settings?dept=web").json()["department"]["test_email"] == "[redacted]"
 
 
 def test_png_and_docx_are_sent_raw_and_unchanged(api):
     run = f"dept=web&run={api.ref.run_id}"
-    assert api.client.get(f"/api/artifact?name=site/shots/v1.png&{run}").content == b"\x89PNG" + SECRET.encode()      # D810: no /shot/
+    assert api.client.get(f"/api/artifact?name=site/shots/v1.png&{run}").content == b"\x89PNG" + SECRET.encode()      # D841: no /shot/
     assert api.client.get(f"/api/artifact?name=prd.docx&{run}").content == b"PK\x03" + SECRET.encode()
 
 
@@ -87,7 +87,7 @@ def test_the_orchestrators_redactor_hides_environment_secrets_in_every_reply(api
     api.svc.redact = Redactor(environ={"MY_API_KEY": "sk-live-abcdef123456", "HOME": "/Users/x"})
     run = api.ref
     (api.svc.data_dir / run.dir / "site" / "v1.html").write_text("<p>sk-live-abcdef123456 at /Users/x</p>")
-    got = api.client.get("/view?dept=web&name=site/v1.html")      # D810: the old page is a file of the run
+    got = api.client.get("/view?dept=web&name=site/v1.html")      # D841: the old page is a file of the run
     assert got.text == "<p>[redacted] at /Users/x</p>"
     (api.svc.data_dir / "departments" / "web" / "engine.json").write_text(json.dumps({"test_slack_target": "sk-live-abcdef123456"}))
     assert "sk-live" not in api.client.get("/api/engine/settings?dept=web").text

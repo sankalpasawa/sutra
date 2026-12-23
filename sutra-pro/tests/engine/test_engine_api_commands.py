@@ -125,7 +125,7 @@ def test_say_ignores_run_and_does_not_touch_another_teams_page(api):
 # ---- output (F9) ----------------------------------------------------------------------------------------------------
 def test_output_is_accepted_while_the_page_has_no_run(api):
     got = api.client.post("/api/output?dept=web", json={"type": "project"}, headers=TOKEN)
-    assert (got.status_code, got.json()) == (200, {"ok": True, "output": "project"})      # D809: a host's own output is the only pin
+    assert (got.status_code, got.json()) == (200, {"ok": True, "output": "project"})      # D840: a host's own output is the only pin
     assert api.page().next_settings == {"J2_OUTPUT": "project"}
     assert api.client.post("/api/output?dept=web", json={"type": "Project "}, headers=TOKEN).json()["output"] == "project"
     got = api.client.post("/api/output?dept=web", json={"type": "nonsense"}, headers=TOKEN)
@@ -546,14 +546,14 @@ def test_the_settings_route_needs_the_token_and_an_open_team(api):
     assert switch(api, {"decide_for_me": True}, dept="nope").status_code == 404
 
 
-# ---- J2 sync 6 (D182): `say` carried a run template as two task-only settings keys; D810: no longer ----------------------------------------
-# D810: test_say_with_a_template_hands_both_keys_to_this_delivery_only retired: `say` carries no run template since D810 (run templates went)
+# ---- J2 sync 6 (D182): `say` carried a run template as two task-only settings keys; D841: no longer ----------------------------------------
+# D841: test_say_with_a_template_hands_both_keys_to_this_delivery_only retired: `say` carries no run template since D841 (run templates went)
 
 
-# D810: test_say_takes_the_workflows_as_a_list_or_a_comma_text_and_the_page_choices_ride_along retired: `say` carries no run template since D810 (run templates went)
+# D841: test_say_takes_the_workflows_as_a_list_or_a_comma_text_and_the_page_choices_ride_along retired: `say` carries no run template since D841 (run templates went)
 
 
-# D810: test_say_without_a_template_adds_nothing_and_workflows_alone_are_dropped retired: `say` carries no run template since D810 (run templates went)
+# D841: test_say_without_a_template_adds_nothing_and_workflows_alone_are_dropped retired: `say` carries no run template since D841 (run templates went)
 
 
 def test_say_of_a_busy_team_is_false_and_leaves_the_page_alone(api):
@@ -583,7 +583,7 @@ def test_say_without_a_budget_or_with_an_empty_one_adds_nothing_and_a_template_i
         assert api.client.post("/api/say?dept=web", json=body, headers=TOKEN).json() == {"ok": True}
         assert api.svc.deliveries[-1]["settings"] is None
     api.client.post("/api/say?dept=web", json={"text": "go", "template": "t-1", "workflows": "all", "budget": 40}, headers=TOKEN)
-    assert api.svc.deliveries[-1]["settings"] == {"J2_BUDGET": "40"}, "D810: a run template in the body is not read"
+    assert api.svc.deliveries[-1]["settings"] == {"J2_BUDGET": "40"}, "D841: a run template in the body is not read"
 
 
 def test_the_route_limits_are_the_budget_settings_and_the_task_setting_takes_what_the_route_takes():

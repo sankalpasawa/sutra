@@ -412,7 +412,7 @@ function renderSteps(s){
   $("steps").innerHTML = Object.entries(s.steps).map(([n,l]) =>
     `<div class="st ${+n===s.step?"on":(+n<s.step?"past":"")}"><small class="code">${esc(l.split(" ")[0])}</small>${esc(dv(l.split(" ").slice(1).join(" ")))}</div>`).join("");
 }
-// D810: a charter's title is "title"; an older charter held it in site_name or product_name (j2_types.title_of)
+// D841: a charter's title is "title"; an older charter held it in site_name or product_name (j2_types.title_of)
 const gTitle = g => (g && (g.title || g.site_name || g.product_name)) || "";
 function renderGoal(s){
   const g = s.goal;
@@ -871,7 +871,7 @@ function renderAudit(s){
     <td class="${r.pass?"pass":"fail"}">${esc(r.verdict || (r.pass?"PASS":"FAIL"))}</td><td>${esc(r.note)}</td></tr>`).join("")}</table>
     ${(a.rubric || []).length ? `<h3>${s.doc ? "Document rubric" : "Design and usability rubric"}</h3><table><tr><th>Item</th><th>Result</th><th>Evidence</th></tr>${a.rubric.map(r =>
       `<tr><td><b>${esc(r.id)}</b> ${esc(r.criterion)}</td><td class="${r.pass?"pass":"fail"}">${esc(r.verdict)}</td><td>${esc(r.note)}</td></tr>`).join("")}</table>` : ""}
-    `).join("");      /* D810: the screenshot of a page run saved before D809 went with its /shot/ route */
+    `).join("");      /* D841: the screenshot of a page run saved before D840 went with its /shot/ route */
 }
 const ROLE = {identity:"J2.a charter, J2.d rulings, J2.h workable?", adaptation:"J2.b proposes, disputes, saves lessons",
   priority:"J2.c prices, checks run limits", coordination:"J2.f schedules, holds the write lock", audit:"J2.g checks the site",

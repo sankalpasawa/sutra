@@ -5,7 +5,7 @@ Artifacts pane's Agent-readable tab shows its model, its schema and the real "va
   guides       artifacts/<name>.md        -> artifacts/<name>.json            (j2_agent_models.Guide and its kinds)
   documents    <type>.md                  -> <type>.json                      (artifact-schema/1 data, "model" and "valid" added)
   sections     site/index.html            -> site/sections/<id>.json          (artifact-schema/1 page section)
-The document types and their files are the ones the host outputs and their templates name (D810: no run writes a style guide).
+The document types and their files are the ones the host outputs and their templates name (D841: no run writes a style guide).
   records      goal.json, workflows.json, receipts.jsonl, conditions.json -> agent/<name>.json
   audits       audits.json                -> agent/audits/A-1.json, A-2.json, ...
 Data a run did not save is written as "not recorded"; nothing is guessed, and "valid" is always the result of the
@@ -327,7 +327,7 @@ def build_records(d, goal, workflows):
     (Conditions): the run's own records in the agent's shape, the originals untouched."""
     results = []
     if goal:
-        data = {"statement": _s(goal.get("statement")), "site_name": j2_types.title_of(goal) or None,      # D810: the charter's title, any key
+        data = {"statement": _s(goal.get("statement")), "site_name": j2_types.title_of(goal) or None,      # D841: the charter's title, any key
                 "audience": _s(goal.get("audience")), "business_type": _s(goal.get("business_type")),
                 **{k: [str(x) for x in goal.get(k) or []] for k in ("standards", "rules", "done_when", "core_items", "facts")},
                 **{k: list(goal.get(k) or []) for k in ("to_be_confirmed", "dropped_from_brief", "visitor_needs")}}

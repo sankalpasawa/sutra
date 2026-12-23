@@ -219,14 +219,15 @@ describe('Templates tab: what a card says', () => {
     })
     await screen.findByText('Used six')
     const foot = (title: string): string => (screen.getByText(title).closest('.card') as HTMLElement).querySelector('.reuse')?.textContent ?? ''
-    expect(foot('Used six')).toBe('reused 6×')
-    expect(foot('Used none')).toBe('not reused yet')
-    expect(foot('Brand new')).toBe('new today')
-    expect(foot('New and used')).toBe('reused 1× · new today')
-    expect(foot('Day old')).toBe('not reused yet')
-    expect(foot('Built in today')).toBe('reused 11×')
-    expect(foot('Built in unused')).toBe('not reused yet')
-    expect((screen.getByText('Used six').closest('.card') as HTMLElement).querySelector('.reuse')).toHaveAttribute('title', '6 runs used this; the run that made it is not counted')
+    // D805: "used N×" counts runs that used any version (an older server's `reused` stands in), never a blank for an unused one
+    expect(foot('Used six')).toBe('used 6×')
+    expect(foot('Used none')).toBe('not used yet')
+    expect(foot('Brand new')).toBe('not used yet · new today')
+    expect(foot('New and used')).toBe('used 1× · new today')
+    expect(foot('Day old')).toBe('not used yet')
+    expect(foot('Built in today')).toBe('used 11×')
+    expect(foot('Built in unused')).toBe('not used yet')
+    expect((screen.getByText('Used six').closest('.card') as HTMLElement).querySelector('.reuse')).toHaveAttribute('title', '6 runs used it; the run that made a version is not counted')
   })
 
   it('says how many templates are not shown, from the counts', async () => {
@@ -305,10 +306,58 @@ describe('Templates tab: the card is the shared primitive', () => {
     const drawn = [...cards()]
     expect(drawn).toHaveLength(3)
     for (const card of drawn) {
-      expect(card.tagName).toBe('ARTICLE')
+      expect(card.tagName).toBe('A') // D805: the whole card is the link to the template's page
       expect(card.className).toBe('card')
       expect(card.lastElementChild).toHaveClass('foot-row', 'card-foot')
     }
     expect(document.querySelector('.lib-card')).toBeNull()
+  })
+})
+
+describe('D805: one card per template, and the card opens its page', () => {
+  const grouped = (n: number, over: Record<string, unknown> = {}) =>
+    wireTemplate(n, { origin: 'agent', made_by: { run: 'j2-20261213-090000-made', workflow: 'W-6' }, family: `library/goal/work/t-${n}`, ...over })
+
+  it('says how many versions, how often it was used and when, and who made it', async () => {
+    await mountLibrary('/library?tab=templates&origin=agent', {
+      [T('&origin=agent&offset=0&limit=24')]: libraryPage(
+        'template',
+        [grouped(1, { title: 'Test Pulse', version: 3, version_count: 3, used_runs: 4, last_used: '2026-12-01', mtime: 1 }), grouped(2, { title: 'Fresh one', version_count: 1, used_runs: 0, mtime: 1 })],
+        2,
+        0,
+        24,
+        { agent: 2, all: 2 },
+      ),
+    })
+    const card = (await screen.findByText('Test Pulse')).closest('.card') as HTMLElement
+    expect(card.querySelector('.ver')).toHaveTextContent('3 versions')
+    expect(card.querySelector('.ver')).toHaveAttribute('title', 'Latest is v3')
+    expect(card.querySelector('.reuse')).toHaveTextContent('used 4× · last 2026-12-01')
+    expect(within(card).getByText('Run j2-20261213-090000-made')).toBeInTheDocument()
+    expect((screen.getByText('Fresh one').closest('.card') as HTMLElement).querySelector('.ver')).toHaveTextContent('1 version')
+    expect(card).toHaveAccessibleName('Test Pulse, PRD, Made by an agent, 3 versions, used 4× · last 2026-12-01')
+  })
+
+  it('the whole card is a link to the template’s page that keeps the list’s filter; Back returns to the same list', async () => {
+    const pulse = grouped(1, { title: 'Test Pulse', version: 3, version_count: 3 })
+    await mountLibrary('/library?tab=templates&q=pulse&origin=agent', {
+      [T('&origin=agent&q=pulse&offset=0&limit=24')]: libraryPage('template', [pulse], 1, 0, 24),
+      'GET /api/vault/template?entry=Test%20Pulse%403&family=library%2Fgoal%2Fwork%2Ft-1': { name: 'Test Pulse', version: 3, latest: 3, versions: [{ version: 3, origin: 'agent' }] },
+    })
+    const card = (await screen.findByText('Test Pulse')).closest('a.card') as HTMLAnchorElement
+    expect(card.getAttribute('href')).toBe('/library?tab=templates&q=pulse&origin=agent&entry=Test+Pulse%403&family=library%2Fgoal%2Fwork%2Ft-1')
+    fireEvent.click(card)
+    expect(await screen.findByRole('heading', { level: 2, name: 'Test Pulse' })).toBeInTheDocument()
+    expect(trail().at(-1)).toBe('PUSH /library?tab=templates&q=pulse&origin=agent&entry=Test+Pulse%403&family=library%2Fgoal%2Fwork%2Ft-1')
+    act(() => back())
+    await screen.findByText('Test Pulse')
+    await waitFor(() => expect(where()).toBe('/library?tab=templates&q=pulse&origin=agent'))
+    expect(document.querySelector('.grid-tpl > a.card')).not.toBeNull()
+  })
+
+  it('"All" counts templates as the server counts them, not versions summed by origin', async () => {
+    await mountLibrary('/library', { [T('&offset=0&limit=24')]: libraryPage('template', templateRows(1, 2), 2, 0, 24, { base: 3, starter: 59, agent: 2, all: 63 }) })
+    await screen.findByText('Template 1')
+    expect(screen.getByRole('radio', { name: 'All (63)' })).toBeInTheDocument()
   })
 })

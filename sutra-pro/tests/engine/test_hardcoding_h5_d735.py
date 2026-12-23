@@ -11,12 +11,12 @@ def test_the_studio_reads_the_planners_role_never_the_name(tmp_path):      # D73
         assert k({"name": "Write HANDOFF guide", "role": "developer"}) == "developer"      # the planner's role, whatever the name says
         assert k({"name": "Build hero section", "role": "designer"}) == "designer"
         assert k({"name": "Build game core logic"}) == "writer"      # no role: no guess from the name
-        assert k({"name": "x"}) == "writer" and k({"name": "x", "role": "nonsense"}) == "writer"      # D810: no HLD part is a designer's by its document
+        assert k({"name": "x"}) == "writer" and k({"name": "x", "role": "nonsense"}) == "writer"      # D841: no HLD part is a designer's by its document
         assert not any(hasattr(st, n) for n in ("DEVELOPER", "DESIGNER", "VERB_KIND", "DOC_KIND"))
         assert '"role": "writer"|"designer"|"developer"' in j2.J2Run.WF_FMT
 
 
-# D809: test_a_building_teams_persona_is_its_types retired: a model-written type with its own persona and rubric is gone (D809)
+# D840: test_a_building_teams_persona_is_its_types retired: a model-written type with its own persona and rubric is gone (D840)
 
 
-# D810: test_the_reference_rules_read_document_types_only retired: the reference rules (_artifact_docs) went with the artifact schema (S2)
+# D841: test_the_reference_rules_read_document_types_only retired: the reference rules (_artifact_docs) went with the artifact schema (S2)

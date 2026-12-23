@@ -26,7 +26,7 @@ if (anyHost > 1) {
         return initialize(config, ask ?? open, ...rest);
     };
 }
-// D823: `--sutra-read-sign-in <file>` lets this one launch READ one file srt's grant on the Windows profile always leaves out: the sign-in a real run
+// D854: `--sutra-read-sign-in <file>` lets this one launch READ one file srt's grant on the Windows profile always leaves out: the sign-in a real run
 // declared. It is srt's own option for the embedding program, never a setting: srt admits that exact file, and never a write or a folder above it.
 const signIn = process.argv.indexOf('--sutra-read-sign-in');
 if (signIn > 1) {

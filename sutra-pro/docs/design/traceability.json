@@ -930,31 +930,31 @@
     "D791",
     "D792",
     "D793",
-    "D809",
-    "D810",
-    "D811",
-    "D812",
-    "D813",
-    "D814",
-    "D821",
-    "D822",
-    "D823",
-    "D824",
-    "D825",
-    "D826",
-    "D827",
-    "D828",
-    "D829",
-    "D830",
-    "D831",
-    "D832",
-    "D833",
-    "D834",
-    "D835",
-    "D836",
-    "D837",
-    "D838",
-    "D839"
+    "D840",
+    "D841",
+    "D842",
+    "D843",
+    "D844",
+    "D845",
+    "D852",
+    "D853",
+    "D854",
+    "D855",
+    "D856",
+    "D857",
+    "D858",
+    "D859",
+    "D860",
+    "D861",
+    "D862",
+    "D863",
+    "D864",
+    "D865",
+    "D866",
+    "D867",
+    "D868",
+    "D869",
+    "D870"
    ],
    "modules": [
     "docs/DECISIONS.md",
@@ -10441,8 +10441,8 @@
    "diagram": ""
   },
   {
-   "id": "D809",
-   "title": "No type registry: every brief builds on one path (P291)",
+   "id": "D840",
+   "title": "No type registry: every brief builds on one path (P310)",
    "packages": [
     "CT-1",
     "E0",
@@ -10469,8 +10469,8 @@
    "diagram": ""
   },
   {
-   "id": "D810",
-   "title": "One flow for every brief: no page, form or rate card in the engine (P292)",
+   "id": "D841",
+   "title": "One flow for every brief: no page, form or rate card in the engine (P311)",
    "packages": [
     "CT-1",
     "E0",
@@ -10506,8 +10506,8 @@
    "diagram": ""
   },
   {
-   "id": "D811",
-   "title": "An unreadable plan is kept, repaired or asked for again, and never built on (P292)",
+   "id": "D842",
+   "title": "An unreadable plan is kept, repaired or asked for again, and never built on (P311)",
    "packages": [
     "E1",
     "GAP-E1B",
@@ -10518,8 +10518,8 @@
    "diagram": ""
   },
   {
-   "id": "D812",
-   "title": "After a revision the judge scores only what the revision touched (P292)",
+   "id": "D843",
+   "title": "After a revision the judge scores only what the revision touched (P311)",
    "packages": [
     "E1",
     "L9"
@@ -10529,8 +10529,8 @@
    "diagram": ""
   },
   {
-   "id": "D813",
-   "title": "The realization plan names files from inside the output folder (P292)",
+   "id": "D844",
+   "title": "The realization plan names files from inside the output folder (P311)",
    "packages": [
     "E1",
     "GAP-E1B"
@@ -10540,8 +10540,8 @@
    "diagram": ""
   },
   {
-   "id": "D814",
-   "title": "A template's failure is the template's, repaired once, never the workflow's score (P292)",
+   "id": "D845",
+   "title": "A template's failure is the template's, repaired once, never the workflow's score (P311)",
    "packages": [
     "E1",
     "L9"
@@ -10551,8 +10551,8 @@
    "diagram": ""
   },
   {
-   "id": "D821",
-   "title": "A workflow is done only when it published a build of its own (P292)",
+   "id": "D852",
+   "title": "A workflow is done only when it published a build of its own (P311)",
    "packages": [
     "GAP-E1B"
    ],
@@ -10561,8 +10561,8 @@
    "diagram": ""
   },
   {
-   "id": "D822",
-   "title": "The checks written after the plan name their files from inside the output folder (P292)",
+   "id": "D853",
+   "title": "The checks written after the plan name their files from inside the output folder (P311)",
    "packages": [
     "GAP-E1B"
    ],
@@ -10571,8 +10571,8 @@
    "diagram": ""
   },
   {
-   "id": "D823",
-   "title": "On Windows a real run that declared the Claude sign-in can read that one file (P292)",
+   "id": "D854",
+   "title": "On Windows a real run that declared the Claude sign-in can read that one file (P311)",
    "packages": [
     "E0",
     "GAP-E1B"
@@ -10582,8 +10582,8 @@
    "diagram": ""
   },
   {
-   "id": "D824",
-   "title": "A checklist check reads the file where the plan put it (P292)",
+   "id": "D855",
+   "title": "A checklist check reads the file where the plan put it (P311)",
    "packages": [
     "GAP-E1B"
    ],
@@ -10592,8 +10592,8 @@
    "diagram": ""
   },
   {
-   "id": "D825",
-   "title": "A blocked answer over passing checks counts as built (P292)",
+   "id": "D856",
+   "title": "A blocked answer over passing checks counts as built (P311)",
    "packages": [
     "GAP-E1B"
    ],
@@ -10602,8 +10602,8 @@
    "diagram": ""
   },
   {
-   "id": "D826",
-   "title": "Parts that use each other are tested together (P292)",
+   "id": "D857",
+   "title": "Parts that use each other are tested together (P311)",
    "packages": [
     "GAP-E1B"
    ],
@@ -10612,8 +10612,8 @@
    "diagram": ""
   },
   {
-   "id": "D827",
-   "title": "Fixes that meet are one workflow (P292)",
+   "id": "D858",
+   "title": "Fixes that meet are one workflow (P311)",
    "packages": [
     "GAP-E1B"
    ],
@@ -10622,8 +10622,8 @@
    "diagram": ""
   },
   {
-   "id": "D828",
-   "title": "A sandbox that did not start is not the program's failure (P292)",
+   "id": "D859",
+   "title": "A sandbox that did not start is not the program's failure (P311)",
    "packages": [
     "GAP-E1B"
    ],
@@ -10632,8 +10632,8 @@
    "diagram": ""
   },
   {
-   "id": "D829",
-   "title": "Work that only waited its turn is not called unsettled (P292)",
+   "id": "D860",
+   "title": "Work that only waited its turn is not called unsettled (P311)",
    "packages": [
     "GAP-E1B"
    ],
@@ -10642,8 +10642,8 @@
    "diagram": ""
   },
   {
-   "id": "D830",
-   "title": "A workflow template whose files passed is kept in the library, and later plans may start from it (P292)",
+   "id": "D861",
+   "title": "A workflow template whose files passed is kept in the library, and later plans may start from it (P311)",
    "packages": [
     "GAP-E1B"
    ],
@@ -10652,8 +10652,8 @@
    "diagram": ""
   },
   {
-   "id": "D831",
-   "title": "What the parts of a result share is given one meaning before the plan (P292)",
+   "id": "D862",
+   "title": "What the parts of a result share is given one meaning before the plan (P311)",
    "packages": [
     "E1"
    ],
@@ -10662,8 +10662,8 @@
    "diagram": ""
   },
   {
-   "id": "D832",
-   "title": "A pass that names something missing is no pass (P292)",
+   "id": "D863",
+   "title": "A pass that names something missing is no pass (P311)",
    "packages": [
     "GAP-E1B"
    ],
@@ -10672,8 +10672,8 @@
    "diagram": ""
   },
   {
-   "id": "D833",
-   "title": "A template says which example the workflow's test must prove (P292)",
+   "id": "D864",
+   "title": "A template says which example the workflow's test must prove (P311)",
    "packages": [
     "GAP-E1B"
    ],
@@ -10682,8 +10682,8 @@
    "diagram": ""
   },
   {
-   "id": "D834",
-   "title": "A part that joins the work of five others or more is built by the stronger model (P292)",
+   "id": "D865",
+   "title": "A part that joins the work of five others or more is built by the stronger model (P311)",
    "packages": [
     "GAP-E1B"
    ],
@@ -10692,8 +10692,8 @@
    "diagram": ""
   },
   {
-   "id": "D835",
-   "title": "A repair says what is wrong and where before it is planned (P292)",
+   "id": "D866",
+   "title": "A repair says what is wrong and where before it is planned (P311)",
    "packages": [
     "GAP-E1B"
    ],
@@ -10702,8 +10702,8 @@
    "diagram": ""
   },
   {
-   "id": "D836",
-   "title": "Coordination is asked again only when there is work it has not scheduled (P292)",
+   "id": "D867",
+   "title": "Coordination is asked again only when there is work it has not scheduled (P311)",
    "packages": [
     "E1",
     "GAP-E1B",
@@ -10714,16 +10714,16 @@
    "diagram": ""
   },
   {
-   "id": "D837",
-   "title": "A repair counts against the skills the repaired work was built with (P292)",
+   "id": "D868",
+   "title": "A repair counts against the skills the repaired work was built with (P311)",
    "packages": [],
    "status": "documented only",
    "superseded_by": [],
    "diagram": ""
   },
   {
-   "id": "D838",
-   "title": "A checklist check that guessed a test's name runs the test the item's builder wrote (P292)",
+   "id": "D869",
+   "title": "A checklist check that guessed a test's name runs the test the item's builder wrote (P311)",
    "packages": [
     "GAP-E1B"
    ],
@@ -10732,8 +10732,8 @@
    "diagram": ""
   },
   {
-   "id": "D839",
-   "title": "What would send the real run back is told to its builder while it has attempts (P292)",
+   "id": "D870",
+   "title": "What would send the real run back is told to its builder while it has attempts (P311)",
    "packages": [
     "GAP-E1B"
    ],

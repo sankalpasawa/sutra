@@ -213,7 +213,7 @@ def _r_contains_all(rule: dict, text: str) -> Res:
 def _r_contains_none(rule: dict, text: str) -> Res:
     present = [v for v in _need(rule, "values") if v in str(text)]
     return len(present), not present, ("none of the values is present" if not present
-                                       else "present: " + ", ".join(present))
+                                       else "found, but must be absent: " + ", ".join(present))      # D800
 
 
 def _r_min_words(rule: dict, text: str) -> Res:

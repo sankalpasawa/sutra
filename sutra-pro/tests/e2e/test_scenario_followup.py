@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 from harness import ANSWER, TERMINAL, LiveApp, decide, draft, new_team_script, run_new_team
 
-from sutra_app.engine.rehydrate import PRE_D809_REFUSED, continuing_line, fresh_line
+from sutra_app.engine.rehydrate import PRE_D840_REFUSED, continuing_line, fresh_line
 from sutra_app.orchestrator.testing.scripted import ScriptedConnector
 
 FOLLOW_UP = "Make the header darker please"
@@ -63,7 +63,7 @@ def chain_of_tasks(tmp_path_factory):
         third = response.json()["task_id"]
         live.until("the follow-up to ask or end", lambda: live.task_status(third) in ("waiting_user", *TERMINAL), 60)
         question = None
-        if live.task_status(third) == "waiting_user":      # D809: the change is priced now, so the run may finish without asking
+        if live.task_status(third) == "waiting_user":      # D840: the change is priced now, so the run may finish without asking
             question = [m["text"] for m in live.messages(live.session_of("web")) if m["kind"] == "question"][-1]
             assert live.write(live.session_of("web"), "Option 2").status_code == 200       # the team asks 'keep going or finish as it is'
         live.ended(third)
@@ -115,7 +115,7 @@ def test_the_follow_up_run_holds_the_old_runs_files_and_the_old_folder_is_untouc
     old_ids, new_ids = ([w["id"] for w in json.loads((folder / "workflows.json").read_text())] for folder in (old, new))
     assert new_ids[:len(old_ids)] == old_ids and old_ids
     assert not (old / "style.json").exists() and not (new / "style.json").exists()      # D627: no run writes a style guide
-    named = json.loads((old / "deliverables.json").read_text())["deliverables"][0]      # D809: the folder the run built (no site/ versions)
+    named = json.loads((old / "deliverables.json").read_text())["deliverables"][0]      # D840: the folder the run built (no site/ versions)
     old_files = sorted(p.relative_to(old / named).as_posix() for p in (old / named).rglob("*") if p.is_file())
     assert old_files and all((new / named / f).is_file() for f in old_files), old_files      # the follow-up starts from the same files
     old_chat = (old / "chat.jsonl").read_text().splitlines()
@@ -164,7 +164,7 @@ def test_step6_a_follow_up_to_an_old_document_chain_run_starts_a_new_run_with_it
         second = delivered.json()["task_id"]
         live.until("the new run to speak", lambda: any(e["t"] == "say" for e in live.events_of(second)))
         say = [e["text"] for e in live.events_of(second) if e["t"] == "say"]
-        assert say[0] == fresh_line(old_run, PRE_D809_REFUSED)      # D810: a chain of documents is a run saved before D809
+        assert say[0] == fresh_line(old_run, PRE_D840_REFUSED)      # D841: a chain of documents is a run saved before D840
         assert say[0].startswith(f"Starting a new run. Your earlier files from run {old_run} are in upstream/{old_run}/ for reference. Reason: ")
         assert not any(t.startswith("Continuing") for t in say)
         upstream = live.run_dir(second) / "upstream" / old_run

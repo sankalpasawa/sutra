@@ -73,7 +73,7 @@ two `engine.json` files. `J2_PUSH_RUNS` (always `0`: Sutra never pushes a run fo
 | `J2_MAX_TURNS` | `max_turns` | `30` | no | no | agent turns per cycle |
 | `J2_CHAT_FULL_CHARS` | `chat_full_chars` | `60000` | no | no | above this many characters a chat is given to the model as a summary plus the recent messages |
 | `J2_DELAY` | `delay` | `0` | no | no | seconds between model calls (J2 used 2 for free API tiers) |
-| `J2_RATES` | `rates` | `1` | no | yes | `0` makes send deeds free (rates.json `rates_deed`); a workflow costs Adaptation's own estimate either way (D810: no rate card) |
+| `J2_RATES` | `rates` | `1` | no | yes | `0` makes send deeds free (rates.json `rates_deed`); a workflow costs Adaptation's own estimate either way (D841: no rate card) |
 | `J2_SLIM` | `slim` | `1` | no | yes | builders get their own section plus a short list of the others, not the whole page; `0` turns it off |
 | `J2_MEMORY` | `memory` | `1` | no | yes | `0`: lessons and playbooks are neither read nor written |
 | `J2_DECIDE_FOR_ME` | `decide_for_me` | `0` | no | yes | the team answers its own questions with the suggested option and keeps going (the Simple view's Decide for me); `1` turns it on |
@@ -170,6 +170,7 @@ These are optional, mostly for the Mac launcher, for development and for tests.
 | `SUTRA_SHARED_LIBRARY` | `unset` | the address of the central library's shared git repository (https, ssh, or a folder on this computer; never with a password in it). It wins over `repo` in `<data>/shared-library.json`. Unset and no file: no shared library, nothing is pulled and the library page shows nothing of it (D501) |
 | `SUTRA_DRY_RUN_WRITES` | `unset` | set by the engine only, in the environment of a program it runs as a real-data dry run (D502): the list of write calls (`engine/dry_run_writes.json`) the guard (`engine/dry_run_guard/sitecustomize.py`) refuses. Unset, the guard does nothing; never set it yourself |
 | `SUTRA_DRY_RUN_BLOCKED` | `unset` | set by the engine only, beside `SUTRA_DRY_RUN_WRITES`: the file the guard writes one line to for each call it refused (host, method, path; never a body) |
+| `SUTRA_EGRESS` | `unset` | set by the engine only, for a real-data dry run's own proxy (D798, engine/egress.py): JSON of the plan's hosts, the write list's path, the guard's path and its log; never a secret |
 | `SUTRA_PRO_EXPECT_VERSION` | `unset` | desktop app: the version the self-test requires the server to report |
 | `SUTRA_SLOW` | `unset` | `1`: the test suite also runs the tests marked `slow` |
 | `SUTRA_BROWSER` | `unset` | `1`: the test suite also runs the tests marked `browser` (they need Chrome) |

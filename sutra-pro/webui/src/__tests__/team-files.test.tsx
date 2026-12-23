@@ -105,3 +105,20 @@ describe('Files tab', () => {
     expect(await screen.findByText('This run produced no files.')).toBeInTheDocument()
   })
 })
+
+describe('D805: a link that names a file opens it', () => {
+  it('?file= opens that run file once the list is read (by its bare name), and "All files" goes back to the list', async () => {
+    boot({ 'GET /api/artifact?name=report.md&dept=web-design': () => text('# Quarterly report\n\nAll good.') }, res.listing, '/team/web-design?file=report.md&tab=files')
+    expect(await screen.findByRole('heading', { name: 'Quarterly report' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'All files' }))
+    expect(await screen.findByRole('button', { name: /Site/ })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Quarterly report' })).toBeNull()
+  })
+
+  it('a file the run no longer has leaves the list as it is', async () => {
+    boot({}, res.listing, '/team/web-design?file=gone.md&tab=files')
+    expect(await screen.findByRole('button', { name: /Report/ })).toBeInTheDocument()
+    expect(urls().some((u) => u.includes('gone.md'))).toBe(false)
+    expect(screen.queryByRole('button', { name: 'All files' })).toBeNull()
+  })
+})

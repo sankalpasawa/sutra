@@ -95,7 +95,7 @@ def test_a_continued_folder_run_has_the_versions_the_earlier_one_made(workflows,
 
 def test_a_document_an_empty_folder_and_the_owners_edits():
     document = FolderRun(workflows=[{"status": "done", "version": 2}])
-    document.out = {"output": "file", "sections": ["Goal"]}      # D810: the host's project document is the one output with sections
+    document.out = {"output": "file", "sections": ["Goal"]}      # D841: the host's project document is the one output with sections
     rh.folder_version(document, {"site_versions": 2})
     assert document.sites == [], "a project document's versions are its files in site/"
     empty = FolderRun(text="", workflows=[{"status": "done", "version": 1}])

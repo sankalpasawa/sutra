@@ -37,7 +37,7 @@ MIN_PYTHON = (3, 11)
 PORT_RANGE = range(8780, 8800)
 GH_TIMEOUT_S = 10
 CHECK_IDS = ("python", "data_dir", "disk", "database", "env_file", "claude", "codex", "gh", "chrome", "port", "instance",
-             "browser", "settings")      # D810: no "library" check: the seed template library went
+             "browser", "settings")      # D841: no "library" check: the seed template library went
 _LOGIN = {"claude": "claude auth login", "codex": "codex login"}
 
 

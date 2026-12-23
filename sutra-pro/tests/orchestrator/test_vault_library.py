@@ -23,12 +23,12 @@ from sutra_app.orchestrator.vault.service import VaultService
 RUN = "j2-20261201-100000-1"
 SHA_A, SHA_B = "a" * 64, "b" * 64
 GENERICS = sorted(p.parent.name for p in sources.GENERIC_DIR.glob("*/generic.json"))
-REAL_SEED = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "library_d810"      # D810: a cut of the seed library the app shipped (it went); every version of it is in sources.SEED_INDEX
+REAL_SEED = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "library_d841"      # D841: a cut of the seed library the app shipped (it went); every version of it is in sources.SEED_INDEX
 # D591 deleted the document chain (PRD, HLD, LLD, business report, agent PRD, HLD and LLD) from the engine: it ships a generic template for two types now, `design` and `website`
 # (it shipped nine). The tests below that counted nine, or "at least five", count these; `website` is the example family of the made-up template versions.
 # D782 (P270) adds `goal`, the generic of last resort for an output with no template of its own.
 SHIPPED_GENERICS = ["design", "goal", "website"]
-STARTERS = sum(1 for t in json.loads((REAL_SEED / "index.json").read_text())["templates"] for v in t["versions"] if not v.get("mock"))      # the built-in examples of the cut
+STARTERS = sum(any(not v.get("mock") for v in t["versions"]) for t in json.loads((REAL_SEED / "index.json").read_text())["templates"])      # the shipped templates with a version that is not a demo, one card each (D805)
 
 
 def seed_index(path, rows):
@@ -74,7 +74,7 @@ def origins(client, **query):
 
 
 def install_seed(data):
-    """The library folder of an install that copied the seed before D810 (a cut of it: its website templates and their run template)."""
+    """The library folder of an install that copied the seed before D841 (a cut of it: its website templates and their run template)."""
     shutil.rmtree(data / "library", ignore_errors=True)
     shutil.copytree(REAL_SEED, data / "library")
 
@@ -129,7 +129,7 @@ def test_each_version_is_classified_by_the_seed_by_its_stamp_by_mock_and_by_who_
     got, answer = origins(client)
     generics = {f"{a.upper()} generic template": "base" for a in GENERICS}
     assert got == {**generics, "Same as the seed": "starter", "Same key, other content": "agent", "Made here": "agent"}, "a seed key with no stamp and no maker is NOT a built-in example (D538)"
-    assert answer["counts"] == {"base": len(GENERICS), "starter": 1, "agent": 2, "hidden_mock": 1, "unverified": 3}, "the demo, the unclaimed, the unstamped and the edited-without-a-run are counted, not listed"
+    assert answer["counts"] == {"base": len(GENERICS), "starter": 1, "agent": 2, "hidden_mock": 1, "unverified": 3, "all": len(GENERICS) + 3}, "the demo, the unclaimed, the unstamped and the edited-without-a-run are counted, not listed"
     assert answer["total"] == len(GENERICS) + 3 and GENERICS == SHIPPED_GENERICS, "not vacuous: the engine's generics are the three it ships now (D782 added goal) (this was `len(GENERICS) >= 5` when it shipped nine)"
 
 
@@ -138,11 +138,13 @@ def test_the_shipped_seed_library_is_built_in_examples_and_mock_demos_and_nothin
     client, data, _ = lib
     install_seed(data)
     seed = json.loads((REAL_SEED / "index.json").read_text())["templates"]
-    versions = sum(len(t["versions"]) for t in seed)
-    demos = sum(1 for t in seed for v in t["versions"] if v.get("mock"))
+    # D805: counted per template, not per version; a template with a demo version and a shipped one counts in both
+    starters = sum(1 for t in seed if any(not v.get("mock") for v in t["versions"]))
+    demos = sum(1 for t in seed if any(v.get("mock") for v in t["versions"]))
     _got, answer = origins(client)
-    assert answer["counts"] == {"base": len(GENERICS), "starter": versions - demos, "agent": 0, "hidden_mock": demos, "unverified": 0} and demos > 0 and versions - demos > 0
-    assert answer["total"] == len(GENERICS) + versions - demos
+    assert answer["counts"] == {"base": len(GENERICS), "starter": starters, "agent": 0, "hidden_mock": demos, "unverified": 0, "all": len(GENERICS) + starters}
+    assert demos > 0 and starters > 0 and sum(len(t["versions"]) for t in seed) > len(seed), "not vacuous: some templates have more than one version"
+    assert answer["total"] == len(GENERICS) + starters
     tree = body(get(client, "/api/vault/tree"))
     assert tree["library"] == {"templates": [], "skills": []}, "a built-in is not something an agent made"
 
@@ -151,7 +153,7 @@ def test_the_shipped_seed_library_is_built_in_examples_and_mock_demos_and_nothin
 def test_pages_are_slices_of_the_one_ordered_list_with_no_repeat_and_no_gap(lib, monkeypatch):
     client, data, tmp = lib
     install_seed(data)
-    base = "/api/vault/library?kind=template&origin=base%2Cstarter&q=website"      # D810: the cut of the seed holds website templates only
+    base = "/api/vault/library?kind=template&origin=base%2Cstarter&q=website"      # D841: the cut of the seed holds website templates only
     full = body(get(client, base + "&offset=0&limit=100"))
     paths = [i["path"] for i in full["items"]]
     assert full["total"] == len(paths) >= 5 and len(set(paths)) == len(paths)
@@ -251,20 +253,23 @@ def test_a_template_item_says_what_it_is_who_made_it_and_for_whom(lib):
     item = body(get(client, "/api/vault/library?kind=template&origin=agent"))["items"][0]
     assert item == {"path": "library/website/pages/checkout/v2.md", "title": "Checkout pages", "name": "v2", "kind": "template", "origin": "agent",
                     "made_by": {"run": "j2-made", "workflow": "W-3", "date": "2026-11-03 16:11:11"}, "mtime": item["mtime"], "reused": 0, "artifact": "website", "type_label": None,
-                    "section": "Pages", "version": 2, "template_kind": "specialised", "business": "Corner Shop", "fields": 1, "extends": None}
-    assert isinstance(item["mtime"], int) and item["type_label"] is None, "D809: no list of types labels a template's artifact"
+                    "section": "Pages", "version": 2, "template_kind": "specialised", "business": "Corner Shop", "fields": 1, "extends": None,
+                    "family": "library/website/pages/checkout", "version_count": 1, "used_runs": 0, "last_used": None,
+                    "versions": [{"version": 2, "path": "library/website/pages/checkout/v2.md", "origin": "agent",
+                                  "made_by": {"run": "j2-made", "workflow": "W-3", "date": "2026-11-03 16:11:11"}, "mtime": item["mtime"], "reused": 0}]}
+    assert isinstance(item["mtime"], int) and item["type_label"] is None, "D840: no list of types labels a template's artifact"
 
 
 def test_a_goal_template_is_not_labelled_with_the_charter_records_name(lib):
     """D782's goal generic is named `goal`, as the charter RECORD is (label "Charter"). A template takes the label of a type only, so a goal
-    template has none (the page shows `goal`, as it shows `design`). D809: there is no type registry, so no template takes a label from its
+    template has none (the page shows `goal`, as it shows `design`). D840: there is no type registry, so no template takes a label from its
     name: the website preset has none either."""
     client, data, _ = lib
     make_library_version(data, "goal", "work", "made-up-report-script", 1, name="Made-up report script", section="Work")
     items = body(get(client, "/api/vault/library?kind=template&limit=100"))["items"]
     labels = {(i["artifact"], i["template_kind"]): i["type_label"] for i in items}
     assert labels[("goal", "generic")] is None and labels[("goal", "specialised")] is None, labels
-    assert labels[("website", "generic")] is None, "D809: no registry gives a name a label"
+    assert labels[("website", "generic")] is None, "D840: no registry gives a name a label"
     from sutra_app.engine import j2_types
     assert any(r["name"] == "goal" and r["label"] == "Charter" for r in j2_types.records()), "not vacuous: a record named goal has the label Charter"
     assert "Charter" not in {i["type_label"] for i in items}
@@ -288,7 +293,7 @@ def test_the_global_graph_draws_only_the_notes_the_tree_the_search_and_the_libra
     page, made = hidden_world(client, data)
     corpus = client.app.state.vault.corpus()
     hidden = {n.id for n in corpus.notes.values() if n.origin in ("mock", "pack", "base", "starter")}
-    assert len(hidden) > 15 and "library/skills/product-build.md" in hidden and any(n.mock for n in corpus.templates), "not vacuous: the cut of the seed holds 9 mock demos (D810), built-ins and two packs"
+    assert len(hidden) > 15 and "library/skills/product-build.md" in hidden and any(n.mock for n in corpus.templates), "not vacuous: the cut of the seed holds 9 mock demos (D841), built-ins and two packs"
     graph = body(get(client, "/api/vault/graph?scope=global"))
     drawn = {n["id"] for n in graph["nodes"]}
     assert not drawn & hidden, "no mock demo, no built-in template, no practice pack"

@@ -90,7 +90,7 @@ test("a boolean setting is a toggle that shows the effective value", () => {
   assert.equal(/\bchecked\b/.test(inputOf(found.rates)[0]), true);          // the default is on
 });
 
-// D810: "fixes is a toggle too, although it travels as 0 or 1" retired: the fixes switch went with its feature
+// D841: "fixes is a toggle too, although it travels as 0 or 1" retired: the fixes switch went with its feature
 
 test("a numeric setting is a number field holding the effective value; whole numbers step by 1 and the others by any", () => {
   const found = rows(engineHtml(FOR_TEAM, {scope: "web"}));
@@ -146,9 +146,9 @@ test("the builder time limit is a number field with its label and hint (D169), a
   assert.deepEqual(SettingsView.formProblems(FOR_ALL, {builder_timeout: "slow"}), {builder_timeout: "Write a number."});
 });
 
-// D810: "the template library flag says what the catalog's By run list shows while it is off (D142)" retired: the template_library setting went
+// D841: "the template library flag says what the catalog's By run list shows while it is off (D142)" retired: the template_library setting went
 
-// J2 sync 6 (D179): the reviewer pair under its own heading (D810: the reuse switches, their heading and the implied row went with run templates)
+// J2 sync 6 (D179): the reviewer pair under its own heading (D841: the reuse switches, their heading and the implied row went with run templates)
 test("the reviewer pair is two more rows, a toggle and a number, under its own heading, and no reuse heading is left", () => {
   const html = engineHtml(FOR_ALL, {scope: "", departments: DEPARTMENTS});
   const found = rows(html);

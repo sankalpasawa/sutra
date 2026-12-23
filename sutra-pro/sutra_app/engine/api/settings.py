@@ -16,13 +16,13 @@ With a team the body also has `next_run` (J2 sync 4, D139): what the team's next
 (`ctx.effective_settings`: `engine.json`, the team's file and `page.json` layered). Today it holds `output`, which the start page's
 "What should we make?" select shows, so a reload shows what was picked. Additive: nothing else of the body changes.
 
-J2 sync 5 (D166): the body also has `output_types`, `[{name, label, form, pin}]` (D809: a host's own outputs only): every type the owner may pin (`pin`
+J2 sync 5 (D166): the body also has `output_types`, `[{name, label, form, pin}]` (D840: a host's own outputs only): every type the owner may pin (`pin`
 is true for a type the planner lists and for a type a capability registered), with the data's own labels, so the pages build their choices
 from it and name no type. `output` is `auto` or a name of the right shape (`spec.py`); that the name is a type that exists is checked here,
 where J2 is loaded: `set.output` of an unknown name is a violation row.
 
 J2 sync 6 (D178): the body also has `effective_flags`, `{template_library, artifact_schema}` as J2 will see them after its own implication
-(`EngineSettings.effective()`; D810: run templates and auto reuse went). `effective` still holds the values as stored (what the owner chose), so
+(`EngineSettings.effective()`; D841: run templates and auto reuse went). `effective` still holds the values as stored (what the owner chose), so
 a row that is on only by implication is `effective_flags[x] and not effective[x]` ("on (implied by Template library)").
 """
 import json
@@ -100,7 +100,7 @@ def _types():
 
 
 def output_types() -> list[dict]:
-    """`[{name, label, form, pin}]`: the outputs a team may pin before a run, for the pages' choices (D166). D809: only a host's own output
+    """`[{name, label, form, pin}]`: the outputs a team may pin before a run, for the pages' choices (D166). D840: only a host's own output
     (a capability's, such as project work): every other run names its own deliverable after the charter, so there is nothing else to pin."""
     return [{"name": e["name"], "label": str(e.get("label") or e["name"]), "form": str(e.get("form") or ""), "pin": True}
             for e in _types().entries() if e.get("kind") == "type" and e.get("host")]
@@ -146,7 +146,7 @@ def apply_change(data_dir, dept_id: Optional[str], body: Any) -> None:
         checked = EngineSettings.model_validate(to_set, strict=True)
     except ValidationError as exc:
         raise validation(_errors("set", exc)) from None
-    if "output" in to_set and checked.output != "auto" and checked.output not in _types().pinnable():      # D809: a host's own output
+    if "output" in to_set and checked.output != "auto" and checked.output not in _types().pinnable():      # D840: a host's own output
         raise validation([_violation("set.output", "unknown_output",
                                      f"{checked.output} is not an output a team can pin (known: {', '.join(_types().pinnable())})")])
     path = settings_file(data_dir, dept_id)

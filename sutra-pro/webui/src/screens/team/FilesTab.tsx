@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { fetchFileList } from '../../api/teamResult'
 import type { DocRow, FileList, RunFile } from '../../api/teamResult'
 import { testsLine, testsOf } from '../../api/teamDocs'
@@ -48,6 +49,10 @@ export function FilesTab({ dept, run, live, docs = [] }: { dept: string; run: st
   const [read, setRead] = useState<Read>({ status: 'loading' })
   const [open, setOpen] = useState<Open | null>(null)
   const receipts = useReceipts(dept, run)
+  // D805: a link may name one file to open (`?file=digest.py`, from a template's "How it's used"): opened once, when the list holds it
+  const [params] = useSearchParams()
+  const asked = (params.get('file') ?? '').trim().slice(0, 300)
+  const followed = useRef('')
   const tests = receipts ? testsOf(receipts) : null
 
   // read again when the run stops being live: the files it made are listed by then
@@ -61,6 +66,16 @@ export function FilesTab({ dept, run, live, docs = [] }: { dept: string; run: st
       alive = false
     }
   }, [dept, run, live])
+
+  useEffect(() => {
+    if (read.status !== 'ready' || !asked || followed.current === asked) return
+    followed.current = asked
+    const { deliverables, records } = read.files
+    const match = (f: RunFile): boolean => f.file === asked || baseName(f.file) === asked
+    const made = deliverables.find(match)
+    const record = made ? undefined : records.find(match)
+    if (made || record) setOpen({ kind: 'file', row: (made ?? record) as RunFile, deliverable: Boolean(made) })
+  }, [read, asked])
 
   if (read.status === 'loading') {
     return (

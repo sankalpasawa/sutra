@@ -76,7 +76,7 @@ def test_the_route_table_is_the_40_j2_rows_the_two_settings_routes_the_capabilit
             "/api/artifacts/tree", "/api/artifact", "/api/story", "/api/board", "/api/audits", "/api/refs",
             "/file/{name}", "/site/{key}", "/api/runlist", "/api/changes",
             "/api/plan-map", "/api/activity", "/api/catalog", "/api/artifacts/groups",
-            "/api/record", "/doc/{name}", "/view", "/api/timing"}              # 32 GET paths: /site/{key} answers rows 24 and 25 (D810: no /shot/{n})
+            "/api/record", "/doc/{name}", "/view", "/api/timing"}              # 32 GET paths: /site/{key} answers rows 24 and 25 (D841: no /shot/{n})
     assert len(gets) == 32 and len(POSTS) == 7                  # 32 GET rows and 7 POST rows: J2's 41 handlers less the page and d3
     assert table == {("GET", p) for p in gets} | {("POST", p) for p in POSTS} | {("GET", "/api/engine/settings"),
                                                                                   ("PUT", "/api/engine/settings"),
@@ -270,8 +270,8 @@ def test_a_resolver_that_answers_with_another_teams_run_is_not_believed(api):
 
 
 # ---- the library is the data folder's: the server process never sets J2_LIBRARY_DIR (J2 sync 4, D141) ------------------------------
-# D810: the seed library went; this is a cut of it (its 12 website section templates, the run template that uses them, the 11 runs rows)
-SEED_LIBRARY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "library_d810")
+# D841: the seed library went; this is a cut of it (its 12 website section templates, the run template that uses them, the 11 runs rows)
+SEED_LIBRARY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "library_d841")
 
 
 def specialised(groups):
@@ -291,7 +291,7 @@ def test_a_data_folder_that_holds_a_library_shows_its_templates_through_api_libr
     t = found[0]
     item = api.client.get(f"/api/library/{t['artifact']}/{t['section_slug']}/{t['slug']}/v{t['versions'][0]['version']}?dept=web")
     assert item.status_code == 200 and item.json()["template"]["name"] == t["name"]
-    assert api.client.get("/api/run-templates?dept=web").json() == {"decisions": []}
+    assert api.client.get("/api/run-templates?dept=web").json() == {"decisions": [], "library_on": False}
     assert os.environ.get("J2_LIBRARY_DIR") is None, "the variable is set for one call and put back"
 
 
@@ -329,7 +329,7 @@ RT_PATH = "/api/run-template?id=thread-boutique-website"
 
 
 def test_run_template_is_read_only_and_never_enabled_whatever_a_stored_file_or_the_environment_holds(api, monkeypatch):
-    """D810: no run starts from a run template, so `enabled` is always False; a stored file that still holds the retired switch is read
+    """D841: no run starts from a run template, so `enabled` is always False; a stored file that still holds the retired switch is read
     without it."""
     from sutra_app.engine.paths import DataPaths
     shutil.copytree(SEED_LIBRARY, api.data / "library")
@@ -351,7 +351,7 @@ def test_run_template_of_an_unknown_or_malformed_id_is_404_and_needs_a_team(api)
     assert api.client.get(RT_PATH + "&dept=nope").status_code == 404
 
 
-# D810: test_say_takes_a_run_template_and_refuses_a_malformed_one_with_400_before_anything_is_delivered retired: `/api/say` reads no run template since D810 (its keys are ignored, as test_engine_api_commands shows)
+# D841: test_say_takes_a_run_template_and_refuses_a_malformed_one_with_400_before_anything_is_delivered retired: `/api/say` reads no run template since D841 (its keys are ignored, as test_engine_api_commands shows)
 
 
 def test_two_teams_asking_at_once_read_the_one_library_without_mixing_the_environment(api, monkeypatch):

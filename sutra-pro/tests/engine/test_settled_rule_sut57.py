@@ -32,7 +32,7 @@ def counts(run, snap):
     run.workflows = list(snap["workflows"])
     studio = studio_of(run)
     return (run._metrics()["workflows"]["done"], studio.build(snap)["done"],
-            studio.deliverable_record(snap, {"form": "folder"})["check"]["parts_done"])      # D810: no documents record; the snapshot names no output
+            studio.deliverable_record(snap, {"form": "folder"})["check"]["parts_done"])      # D841: no documents record; the snapshot names no output
 
 
 def test_the_two_flags_are_the_engines_own_and_the_agents_state_strips_the_same_tuple():
@@ -190,4 +190,4 @@ def test_a_flag_that_is_not_about_the_atoms_is_read_from_the_row_alone():
     assert j2_studio.flagged(wfs[0], wfs) and not j2_studio.flagged(wfs[1], wfs)
 
 
-# D810: test_the_run_template_record_counts_done_by_the_same_rule retired: run templates were deleted (S2)
+# D841: test_the_run_template_record_counts_done_by_the_same_rule retired: run templates were deleted (S2)

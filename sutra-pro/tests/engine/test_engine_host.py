@@ -588,7 +588,7 @@ def test_a_factory_value_error_is_could_not_start_exit_3(j2, run_dir, monkeypatc
 # ---- settings, environment, library ------------------------------------------------------------------------------------------
 def test_settings_are_layered_written_and_exported_before_j2_is_imported(j2, make_run_dir, data_dir):
     (data_dir / "engine.json").write_text(json.dumps({"budget": 80, "max_cycles": 4}))
-    run_dir = make_run_dir(user_text=BREW_LAB, settings={**QUIET, "J2_BUDGET": "90", "J2_SLIM": "0", "J2_FIXES": "1"})      # D810: J2_FIXES went: a task that still holds it is read without it
+    run_dir = make_run_dir(user_text=BREW_LAB, settings={**QUIET, "J2_BUDGET": "90", "J2_SLIM": "0", "J2_FIXES": "1"})      # D841: J2_FIXES went: a task that still holds it is read without it
     (data_dir / "departments" / "web" / "engine.json").write_text(json.dumps({"budget": 85}))
     Running(run_dir, "--mock").wait()
     written = json.loads((run_dir / "settings.json").read_text())
@@ -628,7 +628,7 @@ def test_a_setting_key_that_is_not_a_j2_name_is_dropped_with_a_trace_line(j2, ma
     assert trace(run_dir, "task.settings_dropped")[0]["data"] == {"keys": ["evil"]}
 
 
-# D810: test_the_template_library_is_seeded_once_and_never_overwritten retired: the host no longer seeds <data>/library: the seed template library went (D810)
+# D841: test_the_template_library_is_seeded_once_and_never_overwritten retired: the host no longer seeds <data>/library: the seed template library went (D841)
 
 
 # ---- the first lines of a run: framing, upstream, the seed ---------------------------------------------------------------------
@@ -687,7 +687,7 @@ def test_seed_from_a_finished_run_of_the_department_is_rehydrated_and_the_messag
     line = f"Continuing from run {old.name}: the team keeps its charter, workflows, findings and files and treats your message as a change request."
     assert chat(new)[len(chat(old))]["text"] == line, "the old chat is copied first, then the host's line, then the owner's message"
     assert [m for m in chat(new) if m["who"] == "user" and m.get("change")], "J2 marked the message as a change request"
-    named = json.loads((new / "deliverables.json").read_text(encoding="utf-8"))["deliverables"][0]      # D809: a folder, no site/v1.html
+    named = json.loads((new / "deliverables.json").read_text(encoding="utf-8"))["deliverables"][0]      # D840: a folder, no site/v1.html
     assert any((new / named).iterdir()) and len(chat(new)) > len(chat(old))
     assert rows[-1]["status"] in ("done", "done_with_open_items")
     assert not (old / "upstream").exists() and (old / "events.jsonl").read_text().count('"run.started"') == 1, "the old folder is never written again"
@@ -712,7 +712,7 @@ def test_a_follow_up_on_a_stopped_run_continues_it_and_steps_back_past_runs_with
     assert events(new)[0]["seed"] == "rehydrated"
     assert chat(new)[len(chat(old))]["text"].startswith(f"Continuing from run {old.name}: the team keeps its charter")
     assert [t["data"] for t in trace(new, "seed.walked")] == [{"seed_from": seed, "continues": old.name}]
-    made = json.loads((new / "deliverables.json").read_text(encoding="utf-8"))["deliverables"]      # D810: the one path builds a folder, never site/v1.html
+    made = json.loads((new / "deliverables.json").read_text(encoding="utf-8"))["deliverables"]      # D841: the one path builds a folder, never site/v1.html
     assert made and all((new / d).is_dir() and any((new / d).iterdir()) for d in made) and not (old / "upstream").exists()
 
 
@@ -728,7 +728,7 @@ def test_a_refused_seed_starts_fresh_with_the_old_files_as_upstream(j2, make_run
     assert events(new)[0]["seed"] == "fresh"
     assert systems(new)[0].startswith(f"Starting a new run. Your earlier files from run {old.name} are in upstream/{old.name}/ for reference. Reason:")
     copied = new / "upstream" / old.name
-    assert (copied / "prd.md").is_file() and not (copied / "site").exists(), "D810: site/ (a page of a run saved before D809) is no upstream seed"
+    assert (copied / "prd.md").is_file() and not (copied / "site").exists(), "D841: site/ (a page of a run saved before D840) is no upstream seed"
     assert not (copied / "events.jsonl").exists(), "the old run's event log is not history the team needs"
     assert trace(new, "seed.refused")
 
@@ -882,7 +882,7 @@ def test_a_forced_audit_failure_run_with_the_late_judge_ends_in_strict_records_m
     real = json.loads((Path(run_dir) / "realization.json").read_text(encoding="utf-8"))
     assert real["late"] and real["late"][0]["revises"] and real["late"][0]["calls"] >= 1
     assert [m["judge"] for m in chat(run_dir) if "judge" in m] == [e["workflow"] for e in real["late"]]
-    assert [w["version"] for w in json.loads((Path(run_dir) / "workflows.json").read_text(encoding="utf-8")) if w["name"] == "Plan"] == [1]      # D809: the Plan's file is the output folder's first version
+    assert [w["version"] for w in json.loads((Path(run_dir) / "workflows.json").read_text(encoding="utf-8")) if w["name"] == "Plan"] == [1]      # D840: the Plan's file is the output folder's first version
 
 
 def test_a_decide_for_me_run_ends_in_strict_records_mode_with_its_settings_file_and_flagged_answers(j2, make_run_dir, clean_env):

@@ -1,6 +1,6 @@
 """D658 (P177, R-25): a playbook is reused when it shares words with the brief (17 playbooks in the beta's teams were saved as
-"business" and never read again). D810: playbooks and lessons are keyed on the brief alone, never on a business type or the
-deliverable's name (each run declares its own); one saved with a type before D810 still loads and matches by its words."""
+"business" and never read again). D841: playbooks and lessons are keyed on the brief alone, never on a business type or the
+deliverable's name (each run declares its own); one saved with a type before D841 still loads and matches by its words."""
 from sutra_app.engine import j2
 from sutra_app.engine.j2 import relevant_lessons, relevant_playbooks
 

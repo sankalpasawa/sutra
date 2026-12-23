@@ -19,7 +19,7 @@ corrected the reply (the evidence narrates the correction). The phases: `reply` 
 failure is a live try), `turn` (judged once at turn end on the whole turn) and `event` (judged when its event arrives). A
 check that serves two phases tells them apart by `ev.outcome` (None before the turn has ended).
 
-J2's own functions are the oracle and are called, never copied (D810): `workable` asks `j2.workable(audit)`, `stamp_check` asks
+J2's own functions are the oracle and are called, never copied (D841): `workable` asks `j2.workable(audit)`, `stamp_check` asks
 `J2Run._stamp_check` of a stand-in that holds what the turn knows. What J2 holds as a value is READ from J2, at first use and never when
 this module is imported (J2 reads some of its own constants from the environment when it is imported, and the host sets the environment first;
 D188, rule R-1): the judge gate is `gate()` (`j2_realization.THRESHOLD`), the two regexes are `agent_content()` and `user_content()`, the
@@ -164,7 +164,7 @@ CheckFn = Callable[[Evidence, tuple[str, ...]], Outcome]
 
 def stamp_check(goal: Optional[Mapping], output: Optional[str] = None) -> tuple[bool, str]:
     """`J2Run._stamp_check`, J2's own code, asked of a stand-in run: (passes, why). `output` is the turn's stage (J2's `self.output`).
-    D810: a deliverable that is not the host's own was named by Adaptation (D809), so its charter is open (`type_by_adaptation`),
+    D841: a deliverable that is not the host's own was named by Adaptation (D840), so its charter is open (`type_by_adaptation`),
     as in the run; a host output keeps its own minimum and item checks."""
     from sutra_app.engine import j2, j2_types
     named = bool(output) and output in j2_types.names()
@@ -183,7 +183,7 @@ def _as_int(x: Any, default: int = 0) -> int:
 
 def _granted(w: Mapping) -> int:
     """The money a granted workflow carries as the reply states it: `envelope.money_limit`, else its cost or estimate
-    (j2.py `granted`; D810: there is no rate card)."""
+    (j2.py `granted`; D841: there is no rate card)."""
     limit = _as_int((w.get("envelope") or {}).get("money_limit")) if isinstance(w.get("envelope"), Mapping) else 0
     if limit > 0:
         return limit
@@ -282,7 +282,7 @@ def workable(ev: Evidence, args: tuple[str, ...]) -> Outcome:
     if audit is None:
         return _missing("no audit in audits.json")
     try:
-        from sutra_app.engine import j2      # D810: j2's own verdict, never a copy
+        from sutra_app.engine import j2      # D841: j2's own verdict, never a copy
         problems = j2.workable(audit)
     except (KeyError, TypeError, AttributeError) as exc:
         return _fail(f"the audit record is malformed: {type(exc).__name__}: {exc}")
@@ -515,7 +515,7 @@ def order_registered(ev: Evidence, args: tuple[str, ...]) -> Outcome:
     posts = [m for m in ev.posted if m.get("who") == "coordination" and "schedule" in m]
     if reply is None:
         return _na("no workflow is registered, nothing to schedule") if not registered else \
-            _na("code scheduled: no new workflow to ask Coordination about") if posts else _missing("no Coordination reply")      # D836
+            _na("code scheduled: no new workflow to ask Coordination about") if posts else _missing("no Coordination reply")      # D867
     ordered = [str(i) for i in reply.get("order") or []]
     held = [str(h.get("id")) for h in reply.get("holds") or [] if isinstance(h, dict) and str(h.get("id")) in registered]
     scheduled = [str(i) for i in posts[-1]["schedule"] or []] if posts else [i for i in ordered if i not in held]
@@ -583,7 +583,7 @@ def pass_needs_proof(ev: Evidence, args: tuple[str, ...]) -> Outcome:
 
 
 def code_measure_wins(ev: Evidence, args: tuple[str, ...]) -> Outcome:
-    """D810: code measures no rubric item (the design measurements belonged to the page audit, gone since D809), so once an audit
+    """D841: code measures no rubric item (the design measurements belonged to the page audit, gone since D840), so once an audit
     is saved there is nothing measured to win: n/a. The check keeps its name for the function atoms saved with it."""
     if "audits.json" not in ev.saved_names:
         return _missing("audits.json not saved this turn")

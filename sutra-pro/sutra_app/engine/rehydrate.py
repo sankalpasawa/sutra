@@ -10,8 +10,8 @@ Allowed (all of them, or the run is refused): the source `summary.json` says it 
 header says an output that never builds stages (project work, a folder); the run ran as one product (below);
 `goal.json` and `workflows.json` exist and can be read. Realization on or off is NOT a condition: the pause once seen with realization on was
 J2's mock reply without `estimated_resources` (the validator found every workflow free and refused it), not a defect here. A run saved
-before D809 (j2_types.pre_d809: a page run, or a chain of documents) is refused (PRE_D809_REFUSED): it opens read-only as its files and
-its report, and the page, document and section readers that continuing it would need went (D810).
+before D840 (j2_types.pre_d840: a page run, or a chain of documents) is refused (PRE_D840_REFUSED): it opens read-only as its files and
+its report, and the page, document and section readers that continuing it would need went (D841).
 
 What happens, in this order:
   1. `check_source(src_dir)` reads and checks the source (writes nothing);
@@ -20,12 +20,12 @@ What happens, in this order:
      continue where the old run stopped;
   3. these `J2Run` attributes are set, and no others: chat (the copied `chat.jsonl` without its header), goal, stamped,
      workflows, conflicts, audits, sections, sites, request, calls, cycle, spent, budget, receipts, decisions, done,
-     status, outcome and, when `realization.json` exists, real, real_summary and real_asked (D810: auto-reuse and the change planner went, so
+     status, outcome and, when `realization.json` exists, real, real_summary and real_asked (D841: auto-reuse and the change planner went, so
      neither `auto_pick` nor `real_base` is set any more).
 
 A run that ran in stages is not continued (D591): a run of one product followed by a send (a `stage-<product>.json` beside the send's
 receipt). It is refused in plain words, which the host says in the new run's chat, and the new run starts fresh with the old files as
-upstream, as a run saved before D809 is.
+upstream, as a run saved before D840 is.
 
 The first message then gets J2's change-request handling (`user_says` marks it `change` because `done` is true). The host
 calls `rehydrate` BEFORE it posts any line of its own (framing, the upstream list): the copied `chat.jsonl` must be the
@@ -42,7 +42,7 @@ from . import forms
 from .events import END_STATUSES
 
 __all__ = ["RehydrateRefused", "check_source", "rehydrate", "continuing_line", "resuming_line", "fresh_line", "HOST_FILES", "RUN_TREES",
-           "RESTORED", "RESTORED_REALIZATION", "RESTORED_TYPE", "PRE_D809_REFUSED",
+           "RESTORED", "RESTORED_REALIZATION", "RESTORED_TYPE", "PRE_D840_REFUSED",
            "STAGES_REFUSED"]
 
 HOST_FILES = ("task.json", "settings.json", "snapshot.json", "live.json", "events.jsonl", "trace.jsonl", "inbox.jsonl",
@@ -57,17 +57,17 @@ RESTORED_REALIZATION = ("real", "real_summary", "real_asked")
 RESTORED_TYPE = ("output", "out", "doc")              # a single stage when nothing was chosen for the new run: the earlier run's type (no default exists)
 # D731 (P228): restoring the type also sets its atom rules
 RESTORED_TYPE += ("ATOM_RULES",)
-RESTORED_TYPE += ("folder", "WF_FMT", "GRANT_FMT")      # D809: set_output sets them for the one path too
-SITE_VERSION = re.compile(r"v(\d+)\.md")      # the host document's versions (D810: a page's v<n>.html of a run saved before D809 is none)
+RESTORED_TYPE += ("folder", "WF_FMT", "GRANT_FMT")      # D840: set_output sets them for the one path too
+SITE_VERSION = re.compile(r"v(\d+)\.md")      # the host document's versions (D841: a page's v<n>.html of a run saved before D840 is none)
 
 CONTINUING = ("Continuing from run {run_id}: the team keeps its charter, workflows, findings and files and treats your "
               "message as a change request.")
 RESUMING = ("Continuing run {run_id}, which stopped before it finished: the team keeps its charter, workflows, findings and "
             "files, and finishes what is left.")      # D694: the owner's Continue on a stopped step
 FRESH = "Starting a new run. Your earlier files from run {run_id} are in upstream/{run_id}/ for reference. Reason: {reason}."
-# D810: a run saved before D809 (a page run, or a chain of documents made before D472) opens read-only as its files and report;
+# D841: a run saved before D840 (a page run, or a chain of documents made before D472) opens read-only as its files and report;
 # D591: a run that ran in stages is not continued. Each says why in words a team can read (no final full stop: FRESH adds it)
-PRE_D809_REFUSED = "this run was saved before D809, so it opens read-only as its files and report: this message starts a new run"
+PRE_D840_REFUSED = "this run was saved before D840, so it opens read-only as its files and report: this message starts a new run"
 STAGES_REFUSED = "a run that sent something after its product is not continued: this message starts a new run"
 
 
@@ -176,7 +176,7 @@ def _output_info(kind, src: Path | None = None) -> dict | None:
         return None
     _, j2_types = _types()
     if kind not in j2_types.names() and not (src is not None and kind in j2_types.recorded(str(src))):
-        return None      # D809: a deliverable this process did not declare is known by the run that recorded it
+        return None      # D840: a deliverable this process did not declare is known by the run that recorded it
     info = j2_types.info(kind)
     from .capabilities import SPECS
     spec = SPECS.get(kind)
@@ -230,8 +230,8 @@ def check_source(src_dir) -> dict:
     if not chat or not chat[0].get("meta"):
         raise RehydrateRefused("the earlier run's chat.jsonl has no header")
     j2, j2_types = _types()
-    if j2_types.pre_d809(str(src)):      # D810: a page run or a chain of documents (D591: made before D472) opens as its files only
-        raise RehydrateRefused(PRE_D809_REFUSED)
+    if j2_types.pre_d840(str(src)):      # D841: a page run or a chain of documents (D591: made before D472) opens as its files only
+        raise RehydrateRefused(PRE_D840_REFUSED)
     if any(src.glob("stage-*.json")):      # D591: a product and then a send
         raise RehydrateRefused(STAGES_REFUSED)
     kind = j2.saved_output(str(src))
@@ -296,7 +296,7 @@ def folder_version(run, summary=None) -> None:
     """D776: the versions of a folder output (an app, a tool). Only a page's and a document's versions are files in `site/`; a folder's are the folder itself, so a continued
     run had every file and version 0: code's checks read an empty page, nothing could pass, and the finished work was built again. The last version is the folder as it is now;
     of the earlier ones only their number is known, so they read the same. `summary` None: the folder changed since (the owner's own edits), the number stays."""
-    if not run.out or run.out.get("sections"):      # D810: a host document has sections; every other output is a folder
+    if not run.out or run.out.get("sections"):      # D841: a host document has sections; every other output is a folder
         return
     count = len(run.sites)
     if summary is not None and not count:

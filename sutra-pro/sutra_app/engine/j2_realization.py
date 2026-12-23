@@ -350,7 +350,7 @@ def plan_faults(p, goal, items=None, types=None, documents=None, picked=False, t
 # output types the run builds and in what order; code only checks the choice against artifacts/types.json.
 
 def type_list(path=None):
-    """D809: there is no type list. A run names its own deliverable (`choose_text`); [] keeps the callers' shape."""
+    """D840: there is no type list. A run names its own deliverable (`choose_text`); [] keeps the callers' shape."""
     return []
 
 
@@ -410,7 +410,7 @@ def document_faults(p, documents):
 
 
 def deliverable_faults(p, types=(), picked=False, workflows=True):
-    """D809: what the declared deliverable breaks: none named, more than one, a name that is no lower-case name, or no label. Every run is
+    """D840: what the declared deliverable breaks: none named, more than one, a name that is no lower-case name, or no label. Every run is
     built on the one path, so no form or type list is read. workflows=False (P148, D625): the declaration alone, with no plan; with a plan,
     a workflow serving another deliverable, or a deliverable no workflow serves (R4)."""
     names = deliverables(p)
@@ -473,7 +473,7 @@ DELIVERABLE_QUESTIONS = (  # asked only when the plan chooses the deliverables (
 # P152 (D628): asked only while J2_WORKFLOW_TEMPLATES is on, of each workflow whose row holds a template. The judge can cost
 # a template, never a workflow: one still failing either after the last round is dropped (drop_templates).
 TEMPLATE_QUESTIONS = (
-    ("TP1", "template", 0.25, "Every part of its done_test that the text of a file can show has a rule in its template. What only "      # D814
+    ("TP1", "template", 0.25, "Every part of its done_test that the text of a file can show has a rule in its template. What only "      # D845
                               "running the file can show (what a function returns, what a click does, a real run) is proved by the "
                               "workflow's own checks and tests, never by the template: it is no reason to answer no."),
     ("TP2", "template", 0.15, "No rule of its template asks for more than the workflow asks: no exact heading, value, count "
@@ -613,7 +613,7 @@ def settle(a, spec):
     for i, (check, weight, text) in spec.items():
         if _answer(ans, i) in ("yes", "n/a"):
             continue
-        if check == "template":      # D814: a "no" about the template is the template's (repair_templates), never the workflow's score
+        if check == "template":      # D845: a "no" about the template is the template's (repair_templates), never the workflow's score
             tno[i] = _note(ans, i) or f"{i}: {text}"
             continue
         lost[check] += weight
@@ -703,7 +703,7 @@ def template_faults(p, goal):
 
 
 def template_reasons(plan, scores, goal=None):
-    """D814: {workflow name: why its template cannot stay}: none where one is needed, the lint's faults, and the judge's "no" to TP1 or TP2."""
+    """D845: {workflow name: why its template cannot stay}: none where one is needed, the lint's faults, and the judge's "no" to TP1 or TP2."""
     out = {}
     for w in lst(plan.get("workflows")):
         if not isinstance(w, dict):
@@ -721,7 +721,7 @@ def template_reasons(plan, scores, goal=None):
 
 
 def repair_templates(s, plan, scores, goal, mocks, rnd):
-    """D814, after the last round: the templates that cannot stay are sent back once, on their own, with why; each new one that passes
+    """D845, after the last round: the templates that cannot stay are sent back once, on their own, with why; each new one that passes
     the lint is judged by TP1 and TP2 alone. The workflows and their scores are left as they are. plan and scores are changed in place."""
     why = template_reasons(plan, scores, goal)
     if not why:
@@ -750,7 +750,7 @@ def repair_templates(s, plan, scores, goal, mocks, rnd):
 
 
 def drop_templates(plan, scores, goal=None):
-    """P152 (D628), D814: each workflow whose template still cannot stay after its repair loses it (template null), never the workflow
+    """P152 (D628), D845: each workflow whose template still cannot stay after its repair loses it (template null), never the workflow
     or any of its score. plan and scores are changed in place. Rows {"workflow", "reasons"}."""
     why = template_reasons(plan, scores, goal)
     for w in lst(plan.get("workflows")):
@@ -789,11 +789,11 @@ DELIVERABLES_FMT = (',\n "deliverables": [{"type": str (the deliverable\'s name:
 # P148 (D625): Adaptation's choice of the deliverable after the charter: the deliverables part of the plan's format,
 # without the documents and sends (Identity's) and without workflows; it keeps P147's needs_real_data (D616)
 _D = DELIVERABLES_FMT
-QUALITY_MAX, QUALITY_LEN = 9, 300      # D810 (Stage A): the count and length limits of D729's model-written rubric (P226), for any deliverable
+QUALITY_MAX, QUALITY_LEN = 9, 300      # D841 (Stage A): the count and length limits of D729's model-written rubric (P226), for any deliverable
 QUALITY_FMT = (f',\n "quality": [str] (1 to {QUALITY_MAX} quality points for THIS deliverable: each one quality a reviewer can check in '
                f'the result, one sentence of at most {QUALITY_LEN} characters; none repeats a done-when item or another point)')
 TYPE_FMT = ('{"say": str (one sentence to the team: what this run delivers and why)' + QUALITY_FMT + _D[:_D.index(',\n "documents"')]
-            + _D[_D.index(',\n "needs_real_data"'):])      # needs_real_data: P147 (D616), kept; quality: D810 (Stage A)
+            + _D[_D.index(',\n "needs_real_data"'):])      # needs_real_data: P147 (D616), kept; quality: D841 (Stage A)
 
 
 def plan_fmt(types=None, revise=False, writes=False):
@@ -889,7 +889,7 @@ ONE_PATH = ("Everything is built the same way: a builder with tools writes the f
 
 
 def choose_text(types=()):
-    """P148 (D625), D809: what Adaptation is told when it names the deliverable, after the charter (no plan, no judge)."""
+    """P148 (D625), D840: what Adaptation is told when it names the deliverable, after the charter (no plan, no judge)."""
     return (ONE_PATH + "Name what this run delivers: ONE deliverable, named for what it makes (lower case, _ between words, such as "
             "rosa_bakery_site or photo_renamer), with a one-clause why and \"new\": its label (a few words a person reads) and "
             "recommended_practice: true when it is guidance people follow (it may give labelled good practice), else false. A written "
@@ -900,9 +900,9 @@ def choose_text(types=()):
 QUALITY_TEXT = (f"Also write quality: 1 to {QUALITY_MAX} points on which THIS deliverable is judged, beyond the done-when items. Each "
                 "is one quality a reviewer can check in the result, in one sentence (for example: every number carries its unit). Write "
                 "these first: for each word or number that could be read in two ways, and each record one part of the result writes and "
-                "another reads, a point that fixes it for every part (its one meaning and how it is worked out, or its field names). A "      # P292 (D831)
+                "another reads, a point that fixes it for every part (its one meaning and how it is worked out, or its field names). A "      # P311 (D862)
                 "done-when item is checked already: do not repeat one. Code adds the points to the rubric Audit judges, as Q-1, Q-2 "
-                "and so on.")      # D810 (Stage A)
+                "and so on.")      # D841 (Stage A)
 
 
 def _flat(s):
@@ -910,7 +910,7 @@ def _flat(s):
 
 
 def quality_points(p, done_when=()):
-    """D810 (Stage A): the quality points Adaptation wrote for THIS deliverable (its reply's "quality") and what is wrong with them:
+    """D841 (Stage A): the quality points Adaptation wrote for THIS deliverable (its reply's "quality") and what is wrong with them:
     (points, faults). The shape of D729's check of a model-written rubric (a list of 1 to QUALITY_MAX sentences), with a length limit,
     no point twice and no point that repeats a done-when item (compared without case and punctuation). Any fault: no points ([])."""
     raw = (p or {}).get("quality") if isinstance(p, dict) else None
@@ -1042,11 +1042,11 @@ def judge_task(goal, plan, spec, revised, change=None):
             f"Reply format:\n{JUDGE_FMT}")
 
 
-PLAN_TRIES = 3      # D811: how often a plan that is not readable JSON is asked for
+PLAN_TRIES = 3      # D842: how often a plan that is not readable JSON is asked for
 
 
 def from_inside(x, folder):
-    """D813: the plan x with every path written from inside the output folder: `folder/` in front of a path is taken off, in the
+    """D844: the plan x with every path written from inside the output folder: `folder/` in front of a path is taken off, in the
     files a workflow writes, its template and its texts alike, so they name one file. Builders work inside the folder: run
     j2-20261222-093706-773f's plan named pulse_app/docs/safety.md, code looked for it below the folder and the builder made a second
     copy in pulse_app/pulse_app."""
@@ -1060,7 +1060,7 @@ def from_inside(x, folder):
 
 
 def to_score(old, new, scores):
-    """D812: the workflows of a revised plan the judge scores: each one that is new, was changed, reads from one of those, or has no
+    """D843: the workflows of a revised plan the judge scores: each one that is new, was changed, reads from one of those, or has no
     score yet. The others keep the score they have: judged again with the same words, 12 workflows of run j2-20261222-093706-773f
     that had passed and were not touched fell below the gate in one round, and one of them held 16 more back."""
     was = {w.get("name"): w for w in lst(old.get("workflows")) if isinstance(w, dict)}
@@ -1072,7 +1072,7 @@ def to_score(old, new, scores):
 
 
 class NoPlan(Exception):
-    """D811: the planner gave no plan to build from, so the run stops instead of going on with an empty one. calls: the calls made."""
+    """D842: the planner gave no plan to build from, so the run stops instead of going on with an empty one. calls: the calls made."""
 
     def __init__(self, why, calls=0):
         super().__init__(why)
@@ -1080,7 +1080,7 @@ class NoPlan(Exception):
 
 
 def unreadable(raw):
-    """D811: why a reply is not readable JSON, in one line that names the place."""
+    """D842: why a reply is not readable JSON, in one line that names the place."""
     try:
         llm.extract_json(raw)
     except json.JSONDecodeError as e:
@@ -1091,20 +1091,20 @@ def unreadable(raw):
 
 
 class Session:
-    """One planning run: counts calls and time, and keeps every call for the trace. keep (D811): called with (who, raw, why) for
+    """One planning run: counts calls and time, and keeps every call for the trace. keep (D842): called with (who, raw, why) for
     every reply that is not readable JSON, so it can be looked at afterwards."""
 
-    def __init__(self, log=print, keep=None, folder=None):      # folder: D813, the output folder's name
+    def __init__(self, log=print, keep=None, folder=None):      # folder: D844, the output folder's name
         self.calls, self.seconds, self.log, self.trail, self.keep, self.folder = 0, 0.0, log, [], keep, folder
 
     def ask_plan(self, system, user, mock):
-        """D811: Adaptation's plan as a dict, or None when none of PLAN_TRIES replies could be read. An unreadable reply is sent
+        """D842: Adaptation's plan as a dict, or None when none of PLAN_TRIES replies could be read. An unreadable reply is sent
         back with the error and its place, never as if the plan itself were at fault."""
         again = ""
         for _ in range(PLAN_TRIES):
             reply = self.ask("adaptation", system, user + again, mock)
             if isinstance(reply, dict):
-                return from_inside(reply, self.folder)      # D813
+                return from_inside(reply, self.folder)      # D844
             raw = self.trail[-1]["raw"]
             again = (f"\n\nYOUR LAST REPLY COULD NOT BE READ AS JSON: {unreadable(raw) or 'it was not one JSON object'}\n"
                      "Send the same plan again as one valid JSON object and nothing else. Inside a string write a quote as \\\", a "
@@ -1126,14 +1126,14 @@ class Session:
         self.trail.append({"who": who, "seconds": round(dt, 1), "meta": dict(llm.LAST_META),
                            "user": user, "raw": raw, "parsed": reply is not None})
         if reply is None and self.keep:
-            self.keep(who, raw, unreadable(raw))      # D811
+            self.keep(who, raw, unreadable(raw))      # D842
         self.log(f"  {who}: {dt:.0f}s" + ("" if reply is not None else " (reply was not JSON)"))
         return reply
 
     def plan(self, goal, task, mock, types=None, documents=None, picked=False, templates=False):      # picked: P147 (D616); templates: P152 (D628)
         """A plan, sent back once with its faults named. Returns (plan, faults still open)."""
         p = self.ask_plan(planner_system(), task, mock)
-        if p is None:      # D811
+        if p is None:      # D842
             return {}, [f"no reply of {PLAN_TRIES} was readable JSON"]
         faults = plan_faults(p, goal, types=types, documents=documents, picked=picked, templates=templates)
         if faults:
@@ -1203,20 +1203,20 @@ class Session:
 
 
 def plan_goal(goal, web=True, out_dir=None, log=print, mocks=None, extra="", types=None, trail=False,      # P46 (D452): trail
-              documents=None, picked=False, keep=None, folder=None):      # keep: D811; folder: D813, the output folder's name; P56 (D472): the documents the brief asks for, each written by one workflow; picked: P147 (D616), the Requester chose the type on the start page
+              documents=None, picked=False, keep=None, folder=None):      # keep: D842; folder: D844, the output folder's name; P56 (D472): the documents the brief asks for, each written by one workflow; picked: P147 (D616), the Requester chose the type on the start page
     """The planning half of realization for one charter. mocks: {"checklist", "plan", "revise", "judge"} callables for
     offline runs (plan and revise take the round; judge takes the round, the plan and the question spec), used only
     when llm.MOCK. extra: rules of the system the plan runs in (J2 passes its own), added to Adaptation's task.
     types : the plan also chooses the deliverables from this type list, checked by code and judged (T1);
     goal is then the brief ({"statement", "brief": True}), with no done-when items and so no item questions.
-    keep: see Session. Raises NoPlan when the first plan names no workflow (D811)."""
+    keep: see Session. Raises NoPlan when the first plan names no workflow (D842)."""
     mocks = mocks or default_mocks(goal, documents)      # documents: P56 (D472)
     s = Session(log, keep, folder)
     checklist = [] if goal.get("brief") else s.checklist(goal, lambda: mocks["checklist"]())
     writes = bool(documents)
     plan, faults = s.plan(goal, plan_task(goal, web, extra, types, writes), lambda: mocks["plan"](0), types, documents, picked,
                           templates=True)      # P152 (D628): the first plan's templates are linted
-    if not [w for w in lst(plan.get("workflows")) if isinstance(w, dict)]:      # D811: judging and building an empty plan costs money and builds nothing asked for
+    if not [w for w in lst(plan.get("workflows")) if isinstance(w, dict)]:      # D842: judging and building an empty plan costs money and builds nothing asked for
         raise NoPlan("; ".join(faults[:3]) or "the plan names no workflow", s.calls)
     rounds = [{"round": 0, "plan": plan, "plan_faults": faults, "changes": []}]
     scores, jf = s.judge(goal, plan, checklist, lambda spec: mocks["judge"](0, plan, spec), types=types, templates=True)      # P152 (D628)
@@ -1240,7 +1240,7 @@ def plan_goal(goal, web=True, out_dir=None, log=print, mocks=None, extra="", typ
             log("  the revision came back empty; keeping the last plan")
             break
         previous = {"plan": plan, "scores": scores}
-        again = to_score(plan, new, scores)      # D812: the workflows the revision left alone keep their score
+        again = to_score(plan, new, scores)      # D843: the workflows the revision left alone keep their score
         plan = new
         names = [w.get("name") for w in lst(plan.get("workflows")) if isinstance(w, dict)]
         judged, jf = s.judge(goal, plan, checklist, lambda spec: mocks["judge"](rnd, plan, spec), previous, names=again, types=types,
@@ -1255,7 +1255,7 @@ def plan_goal(goal, web=True, out_dir=None, log=print, mocks=None, extra="", typ
                        "scores": scores, "judge_faults": jf, "scored": again})
 
     dropped = None
-    if wf_template.on():      # P152 (D628): a template still failing its lint, TP1 or TP2 is repaired once (D814), then dropped, never the workflow
+    if wf_template.on():      # P152 (D628): a template still failing its lint, TP1 or TP2 is repaired once (D845), then dropped, never the workflow
         plan = {**plan, "workflows": [dict(w) if isinstance(w, dict) else w for w in plan["workflows"]]} \
             if isinstance(plan.get("workflows"), list) else plan      # a copy: the rounds keep what the judge saw
         scores = dict(scores)
@@ -1499,7 +1499,7 @@ def deliverable_mocks(goal, names, sends=list, documents=list):      # P54 (D470
 
 
 def mock_item_file(goal, n):
-    """Mock only (D810): the file the scripted builder writes for done-when item n. A charter that lists files gives its test to the
+    """Mock only (D841): the file the scripted builder writes for done-when item n. A charter that lists files gives its test to the
     item that names the test and its first other file to the first item that does not; any other item writes item-<n>.md."""
     items, test = (goal or {}).get("done_when") or [], str((goal or {}).get("test") or "")
     listed = (goal or {}).get("files")
@@ -1513,7 +1513,7 @@ def mock_item_file(goal, n):
 
 
 def file_mocks(goal, documents=None):
-    """Mock only (D810): default_mocks for the one path's offline run: while J2_WORKFLOW_TEMPLATES is on, each build row writes the files
+    """Mock only (D841): default_mocks for the one path's offline run: while J2_WORKFLOW_TEMPLATES is on, each build row writes the files
     of the items it delivers (mock_item_file), so each gets a template (mock_template); off, it is default_mocks unchanged."""
     m = default_mocks(goal, documents)
     plain = m["plan"]

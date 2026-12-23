@@ -178,8 +178,8 @@ _CHAIN = ("the files of J2's document chain: the module of its content door (`j2
           "does not take them from J2 (`REMOVED_TYPE_FILES` and `CODE` in scripts/vendor_j2.py, patch P138).")
 _CHAIN_AT = "docs/DECISIONS.md D591; sutra_app/engine/VENDORED.md P138"
 _SEED = ("J2's seed template library (`library/`: section templates and run templates of website, PRD, HLD and LLD runs). The template library's "
-         "router and generator, run templates and auto reuse went in D810, so no run reads it and the engine does not take it from J2 (P15 retired).")
-_SEED_AT = "docs/DECISIONS.md D810; sutra_app/engine/VENDORED.md P15"
+         "router and generator, run templates and auto reuse went in D841, so no run reads it and the engine does not take it from J2 (P15 retired).")
+_SEED_AT = "docs/DECISIONS.md D841; sutra_app/engine/VENDORED.md P15"
 
 EXCLUDED: tuple[Exclusion, ...] = (
     Exclusion("studio.py", "older studio", _STUDIO, _STUDIO_AT),

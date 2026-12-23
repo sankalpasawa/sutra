@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "sutra-pro"
-version = "0.17.7"
+version = "0.17.8"
 description = "The new Sutra app: a chat on top of one global org chart, five agentic function nodes per department, and a Claude / Codex connector layer."
 requires-python = ">=3.11"
 dependencies = [
@@ -61,8 +61,9 @@ sutra_app = [
     "engine/wf_skills.json",      # D679 (P195): the workflow skills' limits, sources and thresholds
     "engine/retired_settings.json",      # D591: the settings that went away, as data (spec.retired_settings)
     "engine/dry_run_guard/*",
+    "engine/egress/*",
     "orchestrator/agent/templates/*.md",
-    "orchestrator/vault/former_seed.json",      # D810: the former seed library's versions, so the vault still tells a built-in example from agent work
+    "orchestrator/vault/former_seed.json",      # D841: the former seed library's versions, so the vault still tells a built-in example from agent work
     "nodes/templates/*.md",
     "library/specs/*.json",
     "assets/*",

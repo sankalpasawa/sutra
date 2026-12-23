@@ -292,7 +292,7 @@ def latest_site_file(run_dir: Path) -> Path | None:
     found = sorted(folder.glob("*.html"), key=lambda p: (p.stat().st_mtime, p.name)) if folder.is_dir() else []
     if not found:
         found = [p for p in (Path(run_dir) / "index.html", Path(run_dir) / "site.html") if p.is_file()]
-    if not found:      # D809: a run builds the folder its deliverable names (deliverables.json); a page there is its index.html
+    if not found:      # D840: a run builds the folder its deliverable names (deliverables.json); a page there is its index.html
         try:
             named = json.loads((Path(run_dir) / "deliverables.json").read_text(encoding="utf-8")).get("deliverables") or []
         except (OSError, ValueError, AttributeError):

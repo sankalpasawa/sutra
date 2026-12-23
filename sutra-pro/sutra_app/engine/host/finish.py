@@ -15,7 +15,7 @@ crashed run none.
                   the run folder with their checksums and the run's own outcome sentence, for the server to check and scrub (handoff.py).
     export        the run's deliverables into its project's own folder, guarded by `<folder>/.sutra/manifest.json` (export.py, D428).
     catalog       `j2_template_lib.collect(<team runs folder>, runs=[<this run>])` under the library lock (P10): the templates this run
-                  stored reach the catalog. Only when the template library is on for the run (`EngineSettings.effective()`, D178; D810: auto reuse went), the run is not a mock run (a scripted
+                  stored reach the catalog. Only when the template library is on for the run (`EngineSettings.effective()`, D178; D841: auto reuse went), the run is not a mock run (a scripted
                   run teaches the library nothing) and it stored templates. A lock that stays taken for the whole wait skips the step.
 
 The steps run in the engine process (D14: files only, the server never writes the library) and every one of them is guarded. An exception,

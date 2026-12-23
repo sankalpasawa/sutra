@@ -256,7 +256,7 @@ def read_by_builder(run: Any, w: dict, rec: dict) -> bool:
 
 
 def _repaired(run: Any, w: dict) -> None:
-    """D837: the work this one repaired passed its own checks and Audit still sent it back: that counts as a failed use of the skills
+    """D868: the work this one repaired passed its own checks and Audit still sent it back: that counts as a failed use of the skills
     it was built with, once."""
     rec = record(run, w["fix_of"]) or {}
     for u in rec.get("uses") or []:

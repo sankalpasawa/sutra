@@ -25,7 +25,7 @@ CODE = ("j2", "j2_agent", "j2_agent_models", "j2_agent_views", "j2_artifact_mode
         "j2_types")
 SIBLINGS = set(CODE) | {"llm", "rehydrate"}
 ROLE_FILES = {"team.md", "identity.md", "adaptation.md", "priority.md", "coordination.md", "audit.md",
-              "confidence-judge.md", "rates.json", "stages.json"}      # D810: builder.md, the page builder's role, went
+              "confidence-judge.md", "rates.json", "stages.json"}      # D841: builder.md, the page builder's role, went
 ROW = re.compile(r"^\| `([^`]+)` \| `([^`]+)` \| ([^|]+?) \| `([0-9a-f]{64})` \| `([0-9a-f]{64})` \|$")
 
 
@@ -94,21 +94,21 @@ def test_every_vendored_module_imports_in_a_clean_process(tmp_path):
 # ---- the data files -----------------------------------------------------------------------------------------------------
 def test_the_data_files_are_all_there():
     assert {p.name for p in (ENGINE / "agents" / "j2").iterdir()} == ROLE_FILES
-    assert {p.name for p in (ENGINE / "conditions").iterdir()} == {"generic.json"}      # generic.json: D809, Sutra's own (P87), the one path's; D810: agent, document, website and notes are gone (no run read them since D809)
+    assert {p.name for p in (ENGINE / "conditions").iterdir()} == {"generic.json"}      # generic.json: D840, Sutra's own (P87), the one path's; D841: agent, document, website and notes are gone (no run read them since D840)
     for generic in (ENGINE / "templates").glob("*/generic.json"):
         json.loads(generic.read_text(encoding="utf-8"))
     assert sorted(p.parent.name for p in (ENGINE / "templates").glob("*/generic.json")) == ["design", "goal", "website"]      # D591: the document types are gone; D782 (P270): the goal generic, Sutra's own; the template library's website and design presets
     # D161: the whole tree is vendored (18 type text files in sync 5, plus library-settings.json in sync 6, plus the agent form's four
     # files and the two shared builder texts in sync 7), but for templates/README.md and the 16 files of prd, hld, lld and business_report (D591);
-    # D810: without the website's charter and intake (2 files) and the document form (4 files), the agent form's four files becoming Sutra's own
+    # D841: without the website's charter and intake (2 files) and the document form (4 files), the agent form's four files becoming Sutra's own
     # templates/generic/ (S4a); plus Sutra's own goal generic (D782, 1 file)
     assert sum(1 for p in (ENGINE / "templates").rglob("*") if p.is_file()) == 31 - 16 - 2 - 4 + 1 and not (ENGINE / "templates" / "README.md").exists()
     assert (ENGINE / "templates" / "library-settings.json").is_file() and (ENGINE / "templates" / "website" / "generic.json").is_file()      # the template library's data (restored with it)
-    assert sorted(p.name for p in (ENGINE / "artifacts").iterdir()) == ["real_run.md"]      # sync 7: the artifacts tree; D809: no types.json
+    assert sorted(p.name for p in (ENGINE / "artifacts").iterdir()) == ["real_run.md"]      # sync 7: the artifacts tree; D840: no types.json
     assert sorted(p.name for p in (ENGINE / "templates" / "generic").iterdir()) == \
-        ["atom_rules.md", "builder.md", "charter.txt", "intake.md"]      # D810: the one path's prompt files, Sutra's own (templates/agent went, S4a)
+        ["atom_rules.md", "builder.md", "charter.txt", "intake.md"]      # D841: the one path's prompt files, Sutra's own (templates/agent went, S4a)
     assert not (ENGINE / "templates" / "agent").exists()
-    assert not (ENGINE / "seed").exists(), "D810: the seed template library is not vendored any more"
+    assert not (ENGINE / "seed").exists(), "D841: the seed template library is not vendored any more"
 
 
 def test_the_reference_docs_are_copied():
@@ -122,7 +122,7 @@ def test_the_reference_docs_are_copied():
 
 def test_the_manifest_carries_the_engine_data():
     text = (REPO / "MANIFEST.in").read_text(encoding="utf-8")
-    for tree in ("agents", "conditions", "artifacts", "templates"):      # D810: no seed
+    for tree in ("agents", "conditions", "artifacts", "templates"):      # D841: no seed
         assert f"recursive-include sutra_app/engine/{tree} *" in text
     assert "include sutra_app/engine/VENDORED.md" in text
 
@@ -164,7 +164,7 @@ def test_sutras_own_data_files_are_a_patch_and_never_a_row_of_the_j2_table():
     """P87: a file J2 does not have is in the second table, so `j2_diff_of_record.py` and test_j2_scope.py, which read the first one as
     J2's files, never look for it in J2."""
     own = own_rows()
-    assert len(own) == 6 and {patch for _, patch, _ in own} == {"P87"}      # D782: templates/goal/generic.json      # D810 (S4a): templates/generic/'s four files      # D810: the notes and page forms' six files went      # D809: conditions/generic.json      # D591: the 18 files of the agent documents are gone
+    assert len(own) == 6 and {patch for _, patch, _ in own} == {"P87"}      # D782: templates/goal/generic.json      # D841 (S4a): templates/generic/'s four files      # D841: the notes and page forms' six files went      # D840: conditions/generic.json      # D591: the 18 files of the agent documents are gone
     assert not {v for v, *_ in rows()} & {o for o, *_ in own}
 
 
@@ -233,7 +233,7 @@ def test_the_patch_table_has_p1_to_p70_without_p6_p13_p20_p32_sut19s_p36_to_p40_
     accounts land on a deliverable whose form runs, or asks the Requester about a start-page choice that runs nothing (D616); P148 plans nothing before the charter: Identity writes WHAT, Adaptation chooses the type and the item checks after it (D625)."""
     table = MD.read_text(encoding="utf-8").split("## Files")[0]
     ids = re.findall(r"^\| (P\d+) \|", table, re.M)
-    assert ids == [f"P{n}" for n in range(1, 71) if n not in (6, 13, 15, 20, 32, 36, 37, 38, 39, 40, 44, 45, 53)] + ["P80", "P81", "P82", "P83", "P84", "P85", "P86", "P87", "P89", "P91", "P92", "P93", "P94", "P95", "P96", "P97", "P98", "P104", "P105", "P106", "P107", "P108", "P113", "P114", "P115", "P117", "P118", "P119", "P123", "P124", "P125", "P126", "P127", "P130", "P135", "P136", "P137", "P138", "P144", "P146", "P147", "P148", "P149", "P150", "P151", "P152", "P153", "P154", "P155", "P156", "P157", "P158", "P159", "P160", "P161", "P162", "P163", "P164", "P165", "P166", "P167", "P168", "P169", "P170", "P171", "P172", "P173", "P174", "P175", "P176", "P177", "P178", "P179", "P180", "P181", "P182", "P183", "P184", "P185", "P186", "P187", "P188", "P189", "P190", "P191", "P192", "P193", "P194", "P195", "P196", "P197", "P198", "P199", "P200", "P201", "P202", "P203", "P204", "P205", "P206", "P207", "P208", "P209", "P210", "P211", "P212", "P213", "P214", "P215", "P216", "P217", "P218", "P219", "P220", "P221", "P222", "P223", "P224", "P225", "P226", "P227", "P228", "P229", "P230", "P231", "P232", "P233", "P234", "P235", "P236", "P237", "P238", "P239", "P240", "P241", "P242", "P243", "P244", "P245", "P246", "P247", "P248", "P249", "P250", "P251", "P252", "P253", "P254", "P255", "P256", "P257", "P258", "P259", "P260", "P261", "P262", "P263", "P264", "P265", "P266", "P267", "P268", "P269", "P270", "P271", "P272", "P273", "P274", "P275", "P276", "P291", "P292"]      # P292: D810 (P274 before the merge with main); P291: D809 (P269 before it); P15 went with the seed library (D810); P145 (D624) went with types.json, its only file (D809); P276: D793; P275: D789; P274: D786; P273: D785; P272: D784; P271: D783; P270: D782; P244: D749; P243: D748; P242: D747; P241: D746; P240: D743; P239: D742; P238: D741; P237: D740; P236: D739; P235: D738; P234: D737; P233: D736; P232: D735; P231: D734; P230: D733; P229: D732; P228: D731; P227: D730; P226: D729; P225: D728; P224: D727; P223: D726; P222: D723; P221: D722; P220: D721; P219: D720; P218: D719; P217: D716; P216: D715; P215: D725; P214: D709; P213: D706; P212: D705; P211: D704; P210: D703; P209: D702; P208: D701; P207: D700; P206: D698; P205: D697; P204: D696; P203: D691; P196: D683; P197: D707; P198: D686; P199: D687; P200: D688; P201: D689; P202: D690; P188: D672; P189: D673; P190: D674; P191: D675; P192: D676; P193: D677; P194: D678; P182: D665; P183: D667; P184: D668; P185: D669; P186: D670; P187: D671;P168: D647; P169: D648; P170: D650; P171: D651; P172: D652; P173: D653; P174: D654; P175: D655; P176: D656; P177: D658; P178: D659; P179: D660; P180: D661; P181: D662; P56: D472; P80: D502; P81: D503; P82: D504; P83-P86: D507-D510; P87: D457, D458, D472; P89: D558; P91: D560; P92: D561; P93: D562; P94: D563; P95: D565; P96, P97: D571; P98: D572; P104, P105: D583; P106: D593; P107: D594; P108: D595; P113, P114: D596; P115: D597; P117, P118: D598; P119: D599; P123, P124: D601; P125: D602; P126: D603; P127: D604; P130: D611; P135: D613; P136: D614; P137, P138: D591; P144, P145: D624; P146: D617; P147: D616; P148: D625; P149, P150: D626; P151: D627; P152: D628; P153: D630; P154: D631, on P153; P155: D632; P156: D633; P157: D634; P158: D635; P161: D640; P162: D641; P163: D642; P164: D643; P165: D644; P166: D645; P167: D646
+    assert ids == [f"P{n}" for n in range(1, 71) if n not in (6, 13, 15, 20, 32, 36, 37, 38, 39, 40, 44, 45, 53)] + ["P80", "P81", "P82", "P83", "P84", "P85", "P86", "P87", "P89", "P91", "P92", "P93", "P94", "P95", "P96", "P97", "P98", "P104", "P105", "P106", "P107", "P108", "P113", "P114", "P115", "P117", "P118", "P119", "P123", "P124", "P125", "P126", "P127", "P130", "P135", "P136", "P137", "P138", "P144", "P146", "P147", "P148", "P149", "P150", "P151", "P152", "P153", "P154", "P155", "P156", "P157", "P158", "P159", "P160", "P161", "P162", "P163", "P164", "P165", "P166", "P167", "P168", "P169", "P170", "P171", "P172", "P173", "P174", "P175", "P176", "P177", "P178", "P179", "P180", "P181", "P182", "P183", "P184", "P185", "P186", "P187", "P188", "P189", "P190", "P191", "P192", "P193", "P194", "P195", "P196", "P197", "P198", "P199", "P200", "P201", "P202", "P203", "P204", "P205", "P206", "P207", "P208", "P209", "P210", "P211", "P212", "P213", "P214", "P215", "P216", "P217", "P218", "P219", "P220", "P221", "P222", "P223", "P224", "P225", "P226", "P227", "P228", "P229", "P230", "P231", "P232", "P233", "P234", "P235", "P236", "P237", "P238", "P239", "P240", "P241", "P242", "P243", "P244", "P245", "P246", "P247", "P248", "P249", "P250", "P251", "P252", "P253", "P254", "P255", "P256", "P257", "P258", "P259", "P260", "P261", "P262", "P263", "P264", "P265", "P266", "P267", "P268", "P269", "P270", "P271", "P272", "P273", "P274", "P275", "P276", "P277", "P278", "P279", "P280", "P281", "P282", "P283", "P284", "P285", "P286", "P287", "P288", "P289", "P290", "P310", "P311"]      # P311: D841; P310: D840; P290: D808; P289: D806; P288: D805; P281-P287: D798-D804; P278-P280: D795-D797; P277: D807; P15 went with the seed library (D841); P145 (D624) went with types.json, its only file (D840); P276: D793; P275: D789; P274: D786; P273: D785; P272: D784; P271: D783; P270: D782; P244: D749; P243: D748; P242: D747; P241: D746; P240: D743; P239: D742; P238: D741; P237: D740; P236: D739; P235: D738; P234: D737; P233: D736; P232: D735; P231: D734; P230: D733; P229: D732; P228: D731; P227: D730; P226: D729; P225: D728; P224: D727; P223: D726; P222: D723; P221: D722; P220: D721; P219: D720; P218: D719; P217: D716; P216: D715; P215: D725; P214: D709; P213: D706; P212: D705; P211: D704; P210: D703; P209: D702; P208: D701; P207: D700; P206: D698; P205: D697; P204: D696; P203: D691; P196: D683; P197: D707; P198: D686; P199: D687; P200: D688; P201: D689; P202: D690; P188: D672; P189: D673; P190: D674; P191: D675; P192: D676; P193: D677; P194: D678; P182: D665; P183: D667; P184: D668; P185: D669; P186: D670; P187: D671;P168: D647; P169: D648; P170: D650; P171: D651; P172: D652; P173: D653; P174: D654; P175: D655; P176: D656; P177: D658; P178: D659; P179: D660; P180: D661; P181: D662; P56: D472; P80: D502; P81: D503; P82: D504; P83-P86: D507-D510; P87: D457, D458, D472; P89: D558; P91: D560; P92: D561; P93: D562; P94: D563; P95: D565; P96, P97: D571; P98: D572; P104, P105: D583; P106: D593; P107: D594; P108: D595; P113, P114: D596; P115: D597; P117, P118: D598; P119: D599; P123, P124: D601; P125: D602; P126: D603; P127: D604; P130: D611; P135: D613; P136: D614; P137, P138: D591; P144, P145: D624; P146: D617; P147: D616; P148: D625; P149, P150: D626; P151: D627; P152: D628; P153: D630; P154: D631, on P153; P155: D632; P156: D633; P157: D634; P158: D635; P161: D640; P162: D641; P163: D642; P164: D643; P165: D644; P166: D645; P167: D646
     assert "P20" not in ids
     used = {p for _, _, patches, _, _ in rows() for p in patches.split(",") if p != "-"}
     assert used == set(ids)
@@ -245,8 +245,8 @@ def test_a_patch_listed_for_a_file_leaves_its_mark_in_it():
              "P10": ("j2_template_lib.py", "def _library_lock"), "P11": ("j2.py", "def rehydrate"),
              "P14": ("j2.py", '(self.out or {}).get("single")'),
              "P17": ("j2_types.py", "_STORE = os.getenv(\"J2_TYPES_DIR\")"), "P18": ("j2_types.py", "def register"),
-             "P98": ("j2_types.py", "def take_repairs"),      # D572; D809: its notes in j2.py went with the type store
-             "P105": ("j2.py", "def charter_test"),      # D583; D809: P104's page gate is gone
+             "P98": ("j2_types.py", "def take_repairs"),      # D572; D840: its notes in j2.py went with the type store
+             "P105": ("j2.py", "def charter_test"),      # D583; D840: P104's page gate is gone
              "P113": ("j2_realization.py", "def real_run_items"), "P113 ": ("j2.py", "def _real_run_positions"),      # D596
              "P115": ("j2.py", "def _stamp_real_run_waiting"), "P115 ": ("j2_studio.py", "awaiting_real_run"),      # D597
              "P117": ("j2.py", "def _built_line"), "P117 ": ("j2_studio.py", "checks_failed"), "P118": ("j2_map.py", "failed=()"),      # D598
@@ -280,15 +280,15 @@ def test_p1_j2_imports_the_studio_module_relative_and_the_studio_module_imports_
     """j2_studio.py (studio/1, the Simple view's records) is a code module: j2.py's import block names it, and it needs no edit."""
     tree = ast.parse((ENGINE / "j2.py").read_text(encoding="utf-8"))
     relative = {n.names[0].name for n in tree.body if isinstance(n, ast.ImportFrom) and n.level == 1 and n.module is None}
-    assert {"j2_studio", "j2_send", "llm", "j2_template_lib", "j2_artifact_models"} <= relative and "j2_rules" not in relative      # D810: the tools path's template (P144, P270); j2_rules served the section reply path, which went
+    assert {"j2_studio", "j2_send", "llm", "j2_template_lib", "j2_artifact_models"} <= relative and "j2_rules" not in relative      # D841: the tools path's template (P144, P270); j2_rules served the section reply path, which went
     studio = ast.parse((ENGINE / "j2_studio.py").read_text(encoding="utf-8"))
     assert sorted({a.name for n in ast.walk(studio) if isinstance(n, ast.Import) for a in n.names}) == ["re"]
     assert not [n for n in ast.walk(studio) if isinstance(n, ast.ImportFrom)]
     row = next(r for r in rows() if r[0] == "sutra_app/engine/j2_studio.py")
     # a byte copy until D597/D598/D614: P115 and P117 each add one key to a part (awaiting_real_run, checks_failed), P136 one rule for them,
     # P232 (D735) and P235 (D738) a part's kind from the planner's role, and nothing else
-    # D810 (P292): the documents record and the PRD/HLD/LLD names of runs saved before D472 went, and a folder's parts are its output's
-    assert set(row[2].split(",")) <= {"-", "P115", "P117", "P136", "P232", "P235", "P292"} and (row[2] == "-") == (row[3] == row[4]), row
+    # D841 (P311): the documents record and the PRD/HLD/LLD names of runs saved before D472 went, and a folder's parts are its output's
+    assert set(row[2].split(",")) <= {"-", "P115", "P117", "P136", "P232", "P235", "P311"} and (row[2] == "-") == (row[3] == row[4]), row
 
 
 def test_p1_j2_agent_views_has_no_sys_path_insert_and_imports_its_three_siblings_relative():
@@ -312,7 +312,7 @@ def test_p1_is_a_counted_rule_over_forty_three_import_lines():
     assert sum(module.P1_COUNTS.values()) == 43 and set(module.P1_COUNTS) <= {f"{n}.py" for n in CODE}
     for name in CODE:
         text = (ENGINE / f"{name}.py").read_text(encoding="utf-8")
-        deleted = {"j2": 2, "j2_types": 2, "j2_artifacts": -1, "j2_change": 1, "j2_map": -1, "j2_realization": 1}.get(name, 0)      # D810 (S6): j2_realization no longer imports j2_types; D810: j2_map reads j2_types (one more); j2.py no longer imports j2_rules (nor, before the merge with main restored the template library, j2_artifact_models or j2_template_lib), j2_change no longer llm      # D591: P137 deletes the import of j2_artifact_lib that P1 had made package-relative; D809: P291 rewrites j2_types, which imports no sibling, and adds one to j2_artifacts (code_text reads LEGACY_PAGE)
+        deleted = {"j2": 2, "j2_types": 2, "j2_artifacts": -1, "j2_change": 1, "j2_map": -1, "j2_realization": 1}.get(name, 0)      # D841 (S6): j2_realization no longer imports j2_types; D841: j2_map reads j2_types (one more); j2.py no longer imports j2_rules (nor, before the merge with main restored the template library, j2_artifact_models or j2_template_lib), j2_change no longer llm      # D591: P137 deletes the import of j2_artifact_lib that P1 had made package-relative; D840: P310 rewrites j2_types, which imports no sibling, and adds one to j2_artifacts (code_text reads LEGACY_PAGE)
         assert len(module.p1_lines(text)) == module.P1_COUNTS.get(f"{name}.py", 0) - deleted, name
 
 
@@ -339,16 +339,16 @@ def test_p1_the_rule_rewrites_every_form_and_leaves_comments_alone():
 HOME_PATH = re.compile(r"/(?:Users|home)/[A-Za-z0-9_.-]+")        # a pattern, never a path (R5)
 
 
-# D810: test_p15_no_file_of_the_seed_holds_an_absolute_home_folder_path retired: the seed template library is not vendored any more (D810), so P15, its data patch, has nothing to patch
+# D841: test_p15_no_file_of_the_seed_holds_an_absolute_home_folder_path retired: the seed template library is not vendored any more (D841), so P15, its data patch, has nothing to patch
 
 
-# D810: test_p15_the_six_home_paths_of_the_seed_index_read_not_recorded_and_the_five_tmp_values_stay retired: the seed template library is not vendored any more (D810), so P15, its data patch, has nothing to patch
+# D841: test_p15_the_six_home_paths_of_the_seed_index_read_not_recorded_and_the_five_tmp_values_stay retired: the seed template library is not vendored any more (D841), so P15, its data patch, has nothing to patch
 
 
-# D810: test_p15_is_the_only_patch_of_a_seed_file_and_the_table_names_its_lines retired: the seed template library is not vendored any more (D810), so P15, its data patch, has nothing to patch
+# D841: test_p15_is_the_only_patch_of_a_seed_file_and_the_table_names_its_lines retired: the seed template library is not vendored any more (D841), so P15, its data patch, has nothing to patch
 
 
-# D810: test_the_seed_holds_what_sync_6_counts retired: the seed template library went (D810)
+# D841: test_the_seed_holds_what_sync_6_counts retired: the seed template library went (D841)
 
 
 def test_the_patch_line_ranges_point_at_real_lines():
@@ -433,5 +433,5 @@ def test_d452_the_real_run_texts_promise_no_question_and_no_dry_run():
     for vendored in ("sutra_app/engine/agents/j2/identity.md", "sutra_app/engine/artifacts/real_run.md",
                      "sutra_app/engine/templates/builder.md", "sutra_app/engine/templates/atom_rules.md"):
         row = next(r for r in rows() if r[0] == vendored)
-        assert row[2] == ("P46,P48,P92" if vendored.endswith("real_run.md") else "P46,P292" if vendored.endswith("templates/atom_rules.md")
-                          else "P46") and row[3] != row[4], row      # P48 (D463): its folder sentence; P92 (D561): read-only when it runs; P292 (D810 S4a): no "form" in the shared atom rules
+        assert row[2] == ("P46,P48,P92" if vendored.endswith("real_run.md") else "P46,P311" if vendored.endswith("templates/atom_rules.md")
+                          else "P46") and row[3] != row[4], row      # P48 (D463): its folder sentence; P92 (D561): read-only when it runs; P311 (D841 S4a): no "form" in the shared atom rules

@@ -156,7 +156,7 @@ def test_check_wrong_that_makes_the_atom_pass_clears_the_list_and_build_wrong_ke
 # ---- the page tail (_build_workflow) and the file tail (_run_artifact)
 
 def doc_run(j2, make_run):
-    """D809: the section tail runs for a host document only (the project output); a website is a folder now."""
+    """D840: the section tail runs for a host document only (the project output); a website is a folder now."""
     from sutra_app.engine import capabilities
     capabilities.register(j2)
     run = make_run()
@@ -186,7 +186,7 @@ def test_the_page_tail_sets_it_too(j2, make_run):
     assert says(run, "W-1")[-1]["text"].endswith(" [checks_failed: W-1.a1]")
 
 
-# D809: test_the_file_tail_sets_it_too retired: the file tail (_run_artifact) runs on a page run only; every output is a folder or a host document now
+# D840: test_the_file_tail_sets_it_too retired: the file tail (_run_artifact) runs on a page run only; every output is a folder or a host document now
 
 
 # ---- the map, the studio, the publisher
@@ -253,7 +253,7 @@ def test_the_requesters_line_comes_after_the_builders_own_line_in_the_page_tail(
     requesters_line_follows(run, "W-1")
 
 
-# D809: test_the_requesters_line_comes_after_the_builders_own_line_in_the_file_tail retired: the file tail (_run_artifact) runs on a page run only; every output is a folder or a host document now
+# D840: test_the_requesters_line_comes_after_the_builders_own_line_in_the_file_tail retired: the file tail (_run_artifact) runs on a page run only; every output is a folder or a host document now
 
 
 def test_a_clean_build_posts_no_requesters_line(replay_17e1):

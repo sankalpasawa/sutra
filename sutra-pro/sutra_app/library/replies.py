@@ -44,7 +44,7 @@ _PAIR_REPAIRS = 50                                                 # how many `"
 
 
 def _read_object(s):
-    """`json.loads`, and once more with the slips a model makes in long text put right (D811): a line break or tab written as
+    """`json.loads`, and once more with the slips a model makes in long text put right (D842): a line break or tab written as
     itself inside a string, a backslash that starts no JSON escape (a pattern's `\\d`), which is read as a plain backslash, and a pair
     inside a list (`_join_pair`).
     When that does not help, the error of the text as it was sent."""
@@ -65,7 +65,7 @@ def _read_object(s):
 
 def _join_pair(s, at):
     """s with the `"a":"b"` at the colon `at` read as the one string "a:b", or None when that is not the fault there. Only inside a list,
-    where a pair can mean nothing else (D811: run j2-20261222-093706-773f wrote ["facts_given":"yes", "open_choices:yes"])."""
+    where a pair can mean nothing else (D842: run j2-20261222-093706-773f wrote ["facts_given":"yes", "open_choices:yes"])."""
     left, right = s[:at].rstrip(), s[at + 1:].lstrip()
     if s[at:at + 1] != ":" or not left.endswith('"') or not right.startswith('"') or not close_json(left)[len(left):].startswith("]"):
         return None
@@ -85,7 +85,7 @@ def extract_json(text):
         try:
             return _read_object(m.group(1))
         except ValueError:
-            pass      # D811: the fence matched inside the object (a string that holds "}```"): read the whole reply
+            pass      # D842: the fence matched inside the object (a string that holds "}```"): read the whole reply
     start, end = text.find("{"), text.rfind("}")
     if start == -1:
         raise ValueError("no JSON object in reply")
@@ -97,7 +97,7 @@ def extract_json(text):
         try:
             return _read_object(close_json(text[start:]))
         except ValueError:
-            raise e from None      # D811: the first error names the place in the reply; the closed copy's may not
+            raise e from None      # D842: the first error names the place in the reply; the closed copy's may not
 
 
 def close_json(s):

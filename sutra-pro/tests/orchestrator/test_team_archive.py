@@ -72,7 +72,7 @@ def test_the_zip_holds_the_files_the_files_tab_lists_with_relative_names_and_nee
 
 
 def test_an_old_runs_file_list_leaves_out_the_same_plumbing_the_host_keeps_to_itself():
-    """D810: a run saved before D809 (its site/index.html) lists its files; what the host writes into every run folder is not one of them."""
+    """D841: a run saved before D840 (its site/index.html) lists its files; what the host writes into every run folder is not one of them."""
     from sutra_app.engine import j2_artifacts
     from sutra_app.orchestrator import tasks
     assert j2_artifacts.RUN_PLUMBING == tasks.RUN_FOLDER_INTERNALS
