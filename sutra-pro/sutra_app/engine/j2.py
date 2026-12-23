@@ -6096,7 +6096,10 @@ class J2Run:
                 "send_confirm": self._identity_send_confirm}.get(h.get("kind"), self._identity_question)(h)
 
     OPEN_CHARTER_FMT = ('{"statement": str, "title": str (the name of what is delivered, as the brief names it, else a '
-                        'short name for it), "audience": str, "standards": [str], "rules": [str], '
+                        'short name for it), '
+                        '"business": str (who the work is for: the business, person or organisation, as the brief names it, '
+                        'without what is delivered; "" when the brief names none), '      # P312 (D871): the library keys on it, never on the title
+                        '"audience": str, "standards": [str], "rules": [str], '
                         '"done_when": [str] (one outcome per item: one thing what is delivered shows or does, that passes '
                         'or fails on its own; never a step of the process; two features, or a feature and a separate rule, '
                         'are two items; each item names its subject, never "it" or "this"; '
@@ -14593,7 +14596,7 @@ class J2Run:
                                                                  if 1 <= as_int(i) <= len(crit)]
         charter = [str(f.get("fact") if isinstance(f, dict) else f) for f in g.get("facts") or []
                    if str((f.get("fact") if isinstance(f, dict) else f) or "").strip()]      # P66 (D485)
-        site = j2_types.title_of(g) or "not recorded"      # D841: the charter's name, through the one accessor
+        site = j2_types.business_of(g) or "not recorded"      # P312 (D871): who the work is for, never the title
         if self.doc:
             facts = items + charter
         else:
