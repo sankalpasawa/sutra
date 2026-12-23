@@ -238,7 +238,9 @@
   background: var(--red-bg);
   color: var(--red);
 }
-.as-state-stopped {
+.as-state-stopped,
+.as-state-unchecked,
+.as-state-unfinished {
   background: var(--amber-bg);
   color: var(--amber);
 }

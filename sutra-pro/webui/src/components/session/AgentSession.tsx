@@ -40,11 +40,19 @@ export interface AgentSessionProps {
   onClose?: () => void
 }
 
-/** The header state of a session that is not live, from its agent's row state: a failed agent failed, a cancelled or expired one was
- *  stopped, anything else is done. */
+/** An engine step's node states (schema.py `nodes.state`) that are not finished work: when its session is no longer live, it stopped
+ *  before it was done. `running` is left out: the agent rows of a Claude team (`agent_nodes.state`) use it too, between live turns. */
+const UNFINISHED = new Set(['waiting', 'waiting_on_you', 'left_open', 'idle', 'not_made'])
+
+/** The header state of a session that is not live, from its agent's row state. Two vocabularies reach it: an engine step's node state, in
+ *  the engine's own words (j2_map.py WORDS: `filed` "filed and checked", `done_unchecked` "done · checks did not pass", `fault` failed),
+ *  and a Claude team agent's row state (`failed`, `cancelled`, `expired`, `done`, ...). A failed or faulted agent failed, a cancelled or
+ *  expired one was stopped, a step whose checks did not pass says so, an unfinished step says so; anything else is done, as before. */
 export function endedState(rowState: string | undefined): SessionState {
-  if (rowState === 'failed') return 'failed'
+  if (rowState === 'failed' || rowState === 'fault') return 'failed'
   if (rowState === 'cancelled' || rowState === 'expired') return 'stopped'
+  if (rowState === 'done_unchecked') return 'unchecked'
+  if (rowState !== undefined && UNFINISHED.has(rowState)) return 'unfinished'
   return 'done'
 }
 
