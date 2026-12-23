@@ -28,7 +28,7 @@ def _need(facts=FACTS, wid="W-6"):
 
 
 def _ctx(run="test-run-1", wid="W-6"):
-    """W-9 with "part": "W-6" is a fix of W-6: its own id, the part it revises (P290, D807)."""
+    """W-9 with "part": "W-6" is a fix of W-6: its own id, the part it revises (P298, D819)."""
     return {"run": run, "workflow": wid, "atom": f"{wid}.a1", "agent": "template generator (test)"}
 
 

@@ -1,4 +1,4 @@
-"""wf_templates: Adaptation chooses the template each workflow reuses (D807, P290), the way wf_skills chooses skills (D679). Sutra's own
+"""wf_templates: Adaptation chooses the template each workflow reuses (D819, P298), the way wf_skills chooses skills (D679). Sutra's own
 module, not a vendored file; wf_templates_run.py holds what a run does with it.
 
     cards(artifact, section, site)      the library's templates this workflow may take, as Adaptation reads them: name, role, use_when

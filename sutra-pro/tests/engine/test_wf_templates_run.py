@@ -1,4 +1,4 @@
-"""P290 (D807): wf_templates_run, Adaptation's one template call per batch, the pick the router takes, and the passed record at the
+"""P298 (D819): wf_templates_run, Adaptation's one template call per batch, the pick the router takes, and the passed record at the
 run's end. A small fake run stands in for J2Run; every business, fact and field is made up."""
 import json
 
@@ -7,7 +7,7 @@ import pytest
 from sutra_app.engine import j2_template_lib as L
 from sutra_app.engine import wf_templates_run as R
 
-from test_template_choice_d807 import MENU, MENU_REWORDED, _made, _maker, _sec_ctx, _sec_need
+from test_template_choice_d819 import MENU, MENU_REWORDED, _made, _maker, _sec_ctx, _sec_need
 
 
 @pytest.fixture(autouse=True)

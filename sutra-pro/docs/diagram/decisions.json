@@ -3712,8 +3712,8 @@
   "anchor": "band:DEPARTMENT RUNTIME"
  },
  {
-  "id": "D807",
-  "label": "Adaptation chooses each workflow's template; code only guards (D807)",
+  "id": "D819",
+  "label": "Adaptation chooses each workflow's template; code only guards (D819)",
   "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

@@ -143,7 +143,7 @@ export interface LibraryUse {
   reason: string
   /** The need had fewer facts than a sure match needs (D784); null when it had enough. */
   tooFewFacts: { facts: number; least: number } | null
-  /** D807: who chose the template (null before the choice), the picks code refused, and how its required fields fit. */
+  /** D819: who chose the template (null before the choice), the picks code refused, and how its required fields fit. */
   chosenBy: 'adaptation' | 'code' | null
   pickRejected: string[]
   shapeFit: ShapeFit[]

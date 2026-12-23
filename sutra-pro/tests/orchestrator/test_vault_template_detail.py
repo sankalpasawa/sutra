@@ -127,8 +127,8 @@ def test_the_run_that_made_a_version_is_listed_but_not_counted_as_a_use_as_on_th
     assert (card["used_runs"], card["last_used"]) == (0, None), "the card and the page say the same"
 
 
-def test_a_use_adaptation_chose_says_so_with_the_picks_code_refused_and_the_words_that_let_its_fields_through_d807(lib):  # noqa: F811
-    """D807 (P290): the detail page reads the choice from the run's decision; the version's card notes come from its meta."""
+def test_a_use_adaptation_chose_says_so_with_the_picks_code_refused_and_the_words_that_let_its_fields_through_d819(lib):  # noqa: F811
+    """D819 (P298): the detail page reads the choice from the run's decision; the version's card notes come from its meta."""
     client, data, _ = lib
     vdir = _version(data, 1, used_by=[{"run": RUN, "workflow": "W-6", "atom": "W-6.a1", "action": "reused",
                                       "reason": "Adaptation chose it", "passed": True}])

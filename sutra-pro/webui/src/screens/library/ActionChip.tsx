@@ -16,12 +16,12 @@ export function ActionChip({ action }: { action: string }): ReactElement {
   return <span className={`pill ${c.tone}`}>{c.word}</span>
 }
 
-/** D807: who chose the template for a workflow. */
+/** D819: who chose the template for a workflow. */
 export function chosenWords(by: 'adaptation' | 'code'): string {
   return by === 'adaptation' ? 'Chosen by Adaptation' : 'Made new by code: the Library had no template of this business for this part'
 }
 
-/** D807: how each field a picked template requires fit: "Fits: items (asked for), whatsapp_url (the facts say whatsapp)". */
+/** D819: how each field a picked template requires fit: "Fits: items (asked for), whatsapp_url (the facts say whatsapp)". */
 export function fitWords(fits: ShapeFit[]): string {
   const one = (f: ShapeFit): string =>
     f.by === 'need field' ? `${f.field} (asked for)` : f.by === 'cited fact' ? `${f.field} (Adaptation cited: “${f.fact}”)` : `${f.field} (the facts say ${f.words.join(', ')})`

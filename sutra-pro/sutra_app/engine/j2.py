@@ -73,7 +73,7 @@ from . import j2_template_lib
 from . import j2_types
 from . import wf_template, file_shape      # P152 (D628): Sutra's own modules, the workflow template and the check of one file against it
 from . import wf_skills_run      # P195 (D679): Sutra's own module, what a run does with workflow skills (while J2_WORKFLOW_SKILLS is on)
-from . import wf_templates_run      # P290 (D807): Sutra's own module, Adaptation's template choice (while J2_TEMPLATE_CHOICE is on)
+from . import wf_templates_run      # P298 (D819): Sutra's own module, Adaptation's template choice (while J2_TEMPLATE_CHOICE is on)
 from . import llm
 from . import model_choice      # P89 (D558): Sutra's own module, the table that picks a workflow's model and effort
 from . import hooks as _hooks                    # P3, P8: NullHooks, TurnInfo, CallInfo, TurnOutcome
@@ -13270,7 +13270,7 @@ class J2Run:
             sig = json.loads(self.prop_sig.get(name) or "{}")      # P52 (D468): as proposed, without what it replaces
             self.wf_sig[wf["id"]] = work_sig({**sig, "replaces": None}) if sig else None
         wf_skills_run.assign(self, registered)      # P195 (D679): Adaptation states each new workflow's needs and names its skills
-        wf_templates_run.choose(self, registered)      # P290 (D807): Adaptation names the template each new workflow reuses, extends or creates
+        wf_templates_run.choose(self, registered)      # P298 (D819): Adaptation names the template each new workflow reuses, extends or creates
         self._recalc_spent()
         self.save("workflows.json", self.workflows)
         if batch:      # P123 (D601): the last row's refusal too
@@ -16519,7 +16519,7 @@ class J2Run:
                                      "decisions": self.tpl_decisions, **self._run_tpl_record()})
 
     def _template_target(self, w):
-        """P290 (D807): (artifact, section) the router will be asked for this workflow, worked out as _pick_template does and with no
+        """P298 (D819): (artifact, section) the router will be asked for this workflow, worked out as _pick_template does and with no
         side effect (the tools path when builders work with tools). (None, None) without the template library, for a single-file
         workflow, or for an output type with no section template."""
         if not (self.schemas and self.tpl_lib) or self._file_wf(w):
@@ -16548,10 +16548,10 @@ class J2Run:
         if self.run_tpl and auto_reuse_on():      # J2_AUTO_REUSE=1: on a tie the router prefers this run template's own section templates
             ctx["run_template"] = self.run_tpl["id"]
         ctx["similar"] = self.tpl_similar      # one finding per other business for the whole run (sections with few facts take it)
-        ctx["part"] = w.get("fix_of") or w.get("revises") or wid      # P290 (D807): a fix updates the version of the workflow it fixes
+        ctx["part"] = w.get("fix_of") or w.get("revises") or wid      # P298 (D819): a fix updates the version of the workflow it fixes
         if w.get("role"):
-            ctx["role"] = w["role"]      # P290 (D807): the card's role, the planner's own
-        choice = wf_templates_run.pick(self, w)      # P290 (D807): Adaptation's pick (None: the router decides as before)
+            ctx["role"] = w["role"]      # P298 (D819): the card's role, the planner's own
+        choice = wf_templates_run.pick(self, w)      # P298 (D819): Adaptation's pick (None: the router decides as before)
         self.tpl_cur = {"wid": wid}
         first = self._run_tpl_first(w, kind, section)      # J2_RUN_TEMPLATES=1: the run template's section template first
         try:
@@ -16602,7 +16602,7 @@ class J2Run:
             about_text = " ".join(items + [str(w.get("name") or ""), str(w.get("purpose") or "")])
             about = j2_template_lib.words(about_text)
             toks = lambda t: set(re.findall(r"[a-z0-9]+", str(t).lower()))      # noqa: E731
-            # P290 (D807): a fact with no word long enough to compare ("Tea") is compared by its own tokens, so it is not dropped
+            # P298 (D819): a fact with no word long enough to compare ("Tea") is compared by its own tokens, so it is not dropped
             facts = items + [f for f in charter if ((j2_template_lib.words(f) - name) & about
                                                     or (not j2_template_lib.words(f) and toks(f) & toks(about_text)))]
         atom = (w.get("atoms") or [{}])[0]

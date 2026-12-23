@@ -1322,7 +1322,7 @@ def meta_schema(use_when=False):
                            "action": {"type": "string", "enum": ["reuse", "extend", "create"]},
                            "template": {"type": ["string", "null"], "description": "name@version for reuse/extend"},
                            "spec": spec,
-                           # P290 (D807): asked only when Adaptation chose (template_choice): when a later workflow should use it
+                           # P298 (D819): asked only when Adaptation chose (template_choice): when a later workflow should use it
                            **({"use_when": {"type": "string", "description": "one line: when to use this template"}} if use_when else {})},
             "required": ["reason", "action", "template", "spec"] + (["use_when"] if use_when else [])}
 
@@ -1631,7 +1631,7 @@ def same_job(need, t0):
     return match if match >= float(routing("same_job_min")) else None
 
 
-# ---------------------------------------------------------------- P290 (D807): Adaptation chooses, code guards
+# ---------------------------------------------------------------- P298 (D819): Adaptation chooses, code guards
 def _tokens(text):
     return set(re.findall(r"[a-z0-9]+", str(text or "").lower()))
 
@@ -1655,7 +1655,7 @@ SHAPE_PLAIN_WORDS = {"url", "id", "name", "list"}      # a word of a field's nam
 
 def cited_fact(text, facts):
     """The fact of this section that a quote is taken from (whole, or a run of at least 3 of its words), else None: code checks
-    that the fact Adaptation names for a field is really this section's (P290, Beta 23 Dec 2026: "categories" held by "four groups")."""
+    that the fact Adaptation names for a field is really this section's (P298, Beta 23 Dec 2026: "categories" held by "four groups")."""
     q = " ".join(_tokens_seq(text))
     if len(q.split()) < 3 and q not in {" ".join(_tokens_seq(f)) for f in facts}:
         return None
@@ -1791,7 +1791,7 @@ def settle_use(t, run, workflow, passed):
 
 
 def _settle_use(t, run, workflow, passed):
-    """P290 (D807): whether the workflow that used a version passed its checks, on that use (meta.json and the index row), so a card
+    """P298 (D819): whether the workflow that used a version passed its checks, on that use (meta.json and the index row), so a card
     says how often the template was used and passed. Returns the number of uses marked."""
     d = vdir(t.artifact, t.section, slug(t.name), t.version)
     meta = _read(os.path.join(d, "meta.json")) or {}
@@ -1843,7 +1843,7 @@ def route(need, ctx, ask=None, first=None, closest=None, choice=None):
     run; every later need of the run counts it, and a need with too few facts to compare (similarity_min_facts) has
     nothing else. With too few facts and nothing found yet there is no finding: the nearest is adapted, as before.
     A template of another business with too few facts to meet this need's is not shown to be similar: it is passed.
-    choice (P290, D807; J2_TEMPLATE_CHOICE=1, Sutra's wf_templates): Adaptation's pick for this workflow, already guarded there
+    choice (P298, D819; J2_TEMPLATE_CHOICE=1, Sutra's wf_templates): Adaptation's pick for this workflow, already guarded there
     ({"action": reuse|extend|create, "template": "name@version"|None, "add", "reason", "rejected"}). The same need is still reused
     first (rule a); then the pick decides (rule p): a reuse takes that version, an extend has the generator extend only that template
     (no coverage gate: Adaptation chose it), a create shows the generator no candidate. A refused pick is a create, recorded. No coverage
@@ -1871,7 +1871,7 @@ def route(need, ctx, ask=None, first=None, closest=None, choice=None):
             rec["covers"] = f"covers {hf} of {len(need['facts'])} facts" + (
                 f" and {hd} of {len(need['fields'])} fields" if need["fields"] else "")
             mark_used(t, {**use, "action": action, **({"reason": str(reason)[:300]} if base.get("chosen_by") else {})}, need["fingerprint"])
-            note_card(t, extra.get("use_when"), ctx.get("role"))      # P290 (D807): the card's "use when" and role
+            note_card(t, extra.get("use_when"), ctx.get("role"))      # P298 (D819): the card's "use when" and role
             rec["schema_sha"] = sha_of(transport(t))
         elif gen is not None:
             rec["schema_sha"] = sha_of(AM.transport_schema(generic_model(need["artifact"], need["section"])))
@@ -1951,7 +1951,7 @@ def route(need, ctx, ask=None, first=None, closest=None, choice=None):
         t = get(f"{hit['name']}@{hit['version']}", need["artifact"], need["section"])
         if t:
             return done(t, "reused", hit["score"], f"same fingerprint: {cov(hit)}", rule="a")
-    pick = _chosen(choice, cands, need, base) if choice is not None else None      # P290 (D807): Adaptation chose; code guarded it
+    pick = _chosen(choice, cands, need, base) if choice is not None else None      # P298 (D819): Adaptation chose; code guarded it
     if pick is not None and pick["action"] == "reuse":
         return done(get(pick["template"], need["artifact"], need["section"]), "reused", pick["score"],
                     f"{pick['by'].capitalize()} chose {pick['template']}: {pick['reason']}", rule="p")
@@ -1960,13 +1960,13 @@ def route(need, ctx, ask=None, first=None, closest=None, choice=None):
     few = too_few_facts(need)
     if few:
         base["too_few_facts"] = {"facts": len(need["facts"]), "least": int(routing("coverage_min_facts"))}
-    if top and top["score"] >= full and not few and pick is None:      # P290 (D807): with a pick, no coverage decides
+    if top and top["score"] >= full and not few and pick is None:      # P298 (D819): with a pick, no coverage decides
         t = get(f"{top['name']}@{top['version']}", need["artifact"], need["section"])
         if t:
             return done(t, "reused", top["score"], f"coverage {full}: {cov(top)}", rule="b")
     hint = "extend" if top and top["score"] >= routing("extend_min") and not few else "create"
     rule = "c" if hint == "extend" else "d"
-    if pick is not None:      # P290 (D807): the pick, not a coverage, says extend or create; the generator sees only the pick
+    if pick is not None:      # P298 (D819): the pick, not a coverage, says extend or create; the generator sees only the pick
         base.pop("too_few_facts", None)
         hint, rule = pick["action"], "p"
         cands = [c for c in cands if hint == "extend" and f"{c['name']}@{c['version']}" == pick["template"]]
@@ -2054,7 +2054,7 @@ def route(need, ctx, ask=None, first=None, closest=None, choice=None):
                     r = pick["refused"]
                     note = f"{pick['by'].capitalize()} chose to {r['action'] or 'do nothing'}" + (f" {r['template']}" if r["template"] else "") \
                         + f", and code refused it: {r['why']}; so a new one was made; " + note
-                elif pick is not None:      # P290 (D807): Adaptation's words first, then what the generator did
+                elif pick is not None:      # P298 (D819): Adaptation's words first, then what the generator did
                     note = f"{pick['by'].capitalize()} chose to {pick['action']}" + (f" {pick['template']}" if pick["template"] else "") \
                         + f": {pick['reason']}; " + note
                 if str(reply.get("use_when") or "").strip():
@@ -2160,7 +2160,7 @@ def hold_version(data, ctx, ref, need):
         maker = str((next((v for v in rows if int(v["version"]) == mine[-1]), {}).get("made_by") or {}).get("workflow") or "")
         wid = str(ctx.get("workflow") or "")
         part = str(ctx.get("part") or wid)      # a fix of a workflow has an id of its own and keeps the part (section) it revises
-        other_wf = bool(held) and bool(maker) and maker not in (wid, part)      # P290 (D807): only the workflow that made it (or its fix) updates it
+        other_wf = bool(held) and bool(maker) and maker not in (wid, part)      # P298 (D819): only the workflow that made it (or its fix) updates it
         if held and mine[-1] == newest and not others and not other_wf:      # this run's own version, used by no other run: it takes what it lacks
             own = update_own_version(t, data, run)
             if own is not None:
@@ -2254,7 +2254,7 @@ def _accept(reply, need, gen, cands, ctx):
     action = reply.get("action") if isinstance(reply, dict) else None
     if action not in ("reuse", "extend", "create"):
         return None, f"action {action!r} is not reuse, extend or create", 0.0, action
-    picked = str(ctx.get("picked") or "")      # P290 (D807): Adaptation chose this one; no coverage decides it
+    picked = str(ctx.get("picked") or "")      # P298 (D819): Adaptation chose this one; no coverage decides it
     if action in ("reuse", "extend") and too_few_facts(need) and not ctx.get("one_template"):      # P272 (D784): too few facts for a coverage to count
         return None, (f"the {action} breaks a rule: the need has {len(need['facts'])} fact(s) and a coverage counts as a match only "
                       f"from {routing('coverage_min_facts')}; create a new template"), 0.0, action
@@ -2304,7 +2304,7 @@ def _accept(reply, need, gen, cands, ctx):
     if bad:
         return None, "; ".join(bad)[:400], 0.0, action
     same = one_template(data, need, gen) if action == "create" and ctx.get("one_template") else None
-    if same:      # P290 (D807): one template, not two: the same template's next version, when it adds something (D805)
+    if same:      # P298 (D819): one template, not two: the same template's next version, when it adds something (D805)
         ref, action, data["name"] = same[0], "extend", same[0].rsplit("@", 1)[0]
     held = hold_version(data, ctx, ref, need) if action == "extend" else {}      # P288 (D805)
     if held.get("template"):

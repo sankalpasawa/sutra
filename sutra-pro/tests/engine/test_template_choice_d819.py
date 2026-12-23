@@ -1,4 +1,4 @@
-"""P290 (D807): Adaptation chooses each workflow's template; code only guards. Step 1: what code still decides on its own.
+"""P298 (D819): Adaptation chooses each workflow's template; code only guards. Step 1: what code still decides on its own.
 
 Every business, fact and field below is made up for the test.
 """
@@ -68,7 +68,7 @@ def test_a_short_charter_fact_is_kept_for_the_section_that_names_it():
     assert "Coffee" not in J2Run._template_need(run, menu, "website", "Section")["facts"], "a longer fact is compared as before"
 
 
-# ---------------------------------------------------------------- P290 step 2: Adaptation chooses, code guards (website sections)
+# ---------------------------------------------------------------- P298 step 2: Adaptation chooses, code guards (website sections)
 MENU = ["The menu lists a Test Coffee category with 3 items, each with a price",
         "The menu lists a Test Bakes category with 3 items, each with a price",
         "Each menu item shows its name and its price in rupees"]
@@ -293,7 +293,7 @@ def test_a_plain_word_of_a_field_name_never_lets_it_through():
 
 
 def test_a_refused_pick_never_falls_back_to_a_coverage_reuse_of_a_whole_page_template():
-    """Found by the D807 replay: the visit section's pick of the whole-page site was refused (shape), and rule b (a coverage of 1.0)
+    """Found by the D819 replay: the visit section's pick of the whole-page site was refused (shape), and rule b (a coverage of 1.0)
     then reused that very template. With a pick, no coverage decides: the refused pick is a create."""
     whole = ["The page has an order-on-WhatsApp button with the test number", "The page shows the test contact details",
              "The page shows the test opening hours"]
@@ -307,7 +307,7 @@ def test_a_refused_pick_never_falls_back_to_a_coverage_reuse_of_a_whole_page_tem
     assert rec["pick_rejected"][0]["why"].startswith("Test Leaf one-page site@1 requires city and items")
 
 
-# ---- P290 step 5: Adaptation cites the fact that holds a required field (Beta Run 2, 23 Dec 2026: "categories" vs "four groups")
+# ---- P298 step 5: Adaptation cites the fact that holds a required field (Beta Run 2, 23 Dec 2026: "categories" vs "four groups")
 
 MENU_GROUPS = ["Show the test menu in four groups, each with three dishes and their rupee prices",
                "The groups are Test Coffee, Test Tea, Test Snacks and Test Desserts",

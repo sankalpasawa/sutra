@@ -74,7 +74,7 @@ describe('the page says what the template is', () => {
     expect(cell(5)).toHaveTextContent('Passed its checks')
   })
 
-  it('D807: says when to use it, who chose it for a run, the pick code refused and why, and the fact words that let its fields through', async () => {
+  it('D819: says when to use it, who chose it for a run, the pick code refused and why, and the fact words that let its fields through', async () => {
     const base = (wireTemplateDetail().uses as Record<string, unknown>[])[0]
     const use = {
       ...base,
@@ -95,7 +95,7 @@ describe('the page says what the template is', () => {
     expect(why).toHaveTextContent('Fits: rows (asked for), thread_count (the facts say thread), mailbox_rows (Adaptation cited: “Show one line per test mail”)')
   })
 
-  it('D807: a use code made new says so, and a use from before the choice shows none of it', async () => {
+  it('D819: a use code made new says so, and a use from before the choice shows none of it', async () => {
     const base = (wireTemplateDetail().uses as Record<string, unknown>[])[0]
     await mountLibrary(open(), { [AT(3)]: wireTemplateDetail({ uses: [{ ...base, chosen_by: 'code' }, { ...base, workflow: 'W-7' }] }) })
     await screen.findByRole('heading', { level: 2, name: NAME })

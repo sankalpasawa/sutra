@@ -183,9 +183,9 @@ def _checks(w: dict | None) -> str:
 
 
 def _choice(dec: dict | None) -> dict:
-    """D807 (P290): who chose the template for this use (Adaptation, or code when the library had no card), the picks code refused and
+    """D819 (P298): who chose the template for this use (Adaptation, or code when the library had no card), the picks code refused and
     why, and how each required field of the picked template fit (a need field, or the fact words that let it through). {} for a use
-    from before D807, so its row is as it was."""
+    from before D819, so its row is as it was."""
     by = (dec or {}).get("chosen_by")
     if by not in ("adaptation", "code"):
         return {}
@@ -265,7 +265,7 @@ def template_detail(corpus: Corpus, entry: str, family: str | None = None) -> di
     return {"schema": SCHEMA, "name": note.title, "path": note.id, "family": key, "artifact": note.artifact, "type_label": note.type_label,
             "section": note.section, "kind": note.template_kind, "origin": note.origin, "version": note.version, "latest": group[-1].version,
             "business": note.business, "description": _clip(spec.get("description"), 1000),
-            "use_when": _clip(meta.get("use_when"), 300), "role": _clip(meta.get("role"), 300),      # D807 (P290): the card Adaptation reads
+            "use_when": _clip(meta.get("use_when"), 300), "role": _clip(meta.get("role"), 300),      # D819 (P298): the card Adaptation reads
             "built_on": ({"id": note.extends, "name": gname, "entry": generic_note.title if generic_note else None} if note.extends else None),
             "maker": ({"run": maker.get("run"), "workflow": maker.get("workflow"), "date": maker.get("date") or _clip(meta.get("created"), 40),
                        "team": runs.by_id.get(maker.get("run") or "", (None, None))[0]} if maker else None),

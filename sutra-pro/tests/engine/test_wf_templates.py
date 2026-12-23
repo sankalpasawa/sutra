@@ -1,10 +1,10 @@
-"""P290 (D807): wf_templates, the cards Adaptation reads and the reply it gives. Every business, fact and field is made up."""
+"""P298 (D819): wf_templates, the cards Adaptation reads and the reply it gives. Every business, fact and field is made up."""
 import pytest
 
 from sutra_app.engine import j2_template_lib as L
 from sutra_app.engine import wf_templates as T
 
-from test_template_choice_d807 import MENU, _made, _sec_ctx, _sec_need, _maker
+from test_template_choice_d819 import MENU, _made, _sec_ctx, _sec_need, _maker
 
 
 @pytest.fixture(autouse=True)
@@ -23,7 +23,7 @@ def test_a_card_says_what_the_template_is_for_and_how_it_did():
 
 
 def test_a_card_with_no_use_when_falls_back_to_the_description():
-    L.route(_sec_need(), _sec_ctx(run="test-run-1", wid="W-2"), ask=_maker("Test Leaf menu", ["items"], use_when=""))      # made before D807
+    L.route(_sec_need(), _sec_ctx(run="test-run-1", wid="W-2"), ask=_maker("Test Leaf menu", ["items"], use_when=""))      # made before D819
     assert T.cards("website", "Section", "Test Leaf Cafe")[0]["use_when"] == "Test Leaf menu (test)"
 
 

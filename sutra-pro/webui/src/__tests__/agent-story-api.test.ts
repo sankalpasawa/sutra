@@ -139,7 +139,7 @@ describe('the library entries a run used: GET /api/run-templates', () => {
     expect([v.reason, v.tooFewFacts]).toEqual(['', null])
   })
 
-  it('D807: keeps who chose the template, the picks code refused and how its fields fit; a decision from before the choice has none', () => {
+  it('D819: keeps who chose the template, the picks code refused and how its fields fit; a decision from before the choice has none', () => {
     const [u, v] = mapLibraryUses({
       decisions: [
         { workflow: 'W-12', template: 'Test Leaf menu', version: 1, action: 'reused', rule: 'p', chosen_by: 'adaptation',

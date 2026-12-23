@@ -248,7 +248,7 @@ def test_note_version_and_mark_run_template_used_give_up_with_library_busy(tpl, 
 def test_the_originals_are_kept_under_their_underscore_names_and_the_wrappers_take_the_lock():
     from sutra_app.engine import j2_template_lib as L
     for name in ("store", "mark_used", "note_version", "mark_run_template_used", "update_own_version",      # D805 (P288): the fifth
-                 "settle_use"):      # D807 (P290): the sixth
+                 "settle_use"):      # D819 (P298): the sixth
         assert callable(getattr(L, name)) and callable(getattr(L, "_" + name)), name
 
 
@@ -286,7 +286,7 @@ def test_the_library_lock_is_taken_by_exactly_the_six_wrappers_and_never_nested(
     step, must reach none."""
     funcs = module_functions(REPO / "sutra_app" / "engine" / "j2_template_lib.py")
     takers = lock_takers(funcs)
-    # D805 (P288): update_own_version, the one in-place change of a version (this run's own, used by no other run); D807 (P290):
+    # D805 (P288): update_own_version, the one in-place change of a version (this run's own, used by no other run); D819 (P298):
     # settle_use, whether the workflow that used a version passed
     assert takers == {"store", "mark_used", "note_version", "mark_run_template_used", "update_own_version", "settle_use"}
     for name in sorted(takers):

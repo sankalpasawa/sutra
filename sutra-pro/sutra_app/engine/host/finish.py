@@ -83,7 +83,7 @@ def catalog(host) -> dict:
         with library._library_lock():                              # P10: waits up to 30 s for another writer, then raises LibraryBusy
             report = library.collect(str(paths.runs_dir), runs=[paths.run_id])
             settled = None
-            if host.settings.template_choice:      # D807 (P290): each template use, passed or failed, inside the same lock
+            if host.settings.template_choice:      # D819 (P298): each template use, passed or failed, inside the same lock
                 from .. import wf_templates_run
                 settled = wf_templates_run.settle_run(str(paths.run_dir), paths.run_id)
     except library.LibraryBusy as busy:

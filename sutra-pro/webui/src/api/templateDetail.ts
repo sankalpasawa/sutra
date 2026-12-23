@@ -48,10 +48,10 @@ export interface TemplateVersionRow {
   changes: TemplateChanges | null
 }
 
-/** D807: one required field of a picked template, and how it fit the workflow. */
+/** D819: one required field of a picked template, and how it fit the workflow. */
 export interface ShapeFit {
   field: string
-  /** need field: the section asked for it; fact word: a word of its name is in the facts; cited fact: Adaptation named the fact that holds it, and code found it (D807) */
+  /** need field: the section asked for it; fact word: a word of its name is in the facts; cited fact: Adaptation named the fact that holds it, and code found it (D819) */
   by: 'need field' | 'fact word' | 'cited fact'
   words: string[]
   fact: string
@@ -83,11 +83,11 @@ export interface TemplateUse {
   checks: ChecksWord
   /** The run that made the version it used: listed, never counted as a use (as the Library's card counts). */
   madeHere: boolean
-  /** D807: who chose this template for the workflow; null for a use from before the choice. */
+  /** D819: who chose this template for the workflow; null for a use from before the choice. */
   chosenBy: 'adaptation' | 'code' | null
-  /** D807: the picks code refused for this workflow, and why. */
+  /** D819: the picks code refused for this workflow, and why. */
   pickRejected: { template: string | null; why: string }[]
-  /** D807: how each field the template requires fit the workflow: one it asked for, or the words of its facts that named it. */
+  /** D819: how each field the template requires fit the workflow: one it asked for, or the words of its facts that named it. */
   shapeFit: ShapeFit[]
 }
 
@@ -101,7 +101,7 @@ export interface TemplateDetail {
   latest: number
   business: string | null
   description: string | null
-  /** D807: when a workflow should use it (the generator's line), and the part of the goal it builds. */
+  /** D819: when a workflow should use it (the generator's line), and the part of the goal it builds. */
   useWhen: string | null
   role: string | null
   builtOn: { id: string; name: string | null; entry: string | null } | null

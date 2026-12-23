@@ -1,7 +1,7 @@
-"""wf_templates_run: what a run does with Adaptation's template choice (D807, P290). Sutra's own module, not a vendored file.
+"""wf_templates_run: what a run does with Adaptation's template choice (D819, P298). Sutra's own module, not a vendored file.
 
-j2.py calls two functions here (the call sites are P290's overlays); the host's finish step calls a third. Each returns at once while
-J2_TEMPLATE_CHOICE is off, and none may fail a run: an error is a warning, and the router decides as it did before D807.
+j2.py calls two functions here (the call sites are P298's overlays); the host's finish step calls a third. Each returns at once while
+J2_TEMPLATE_CHOICE is off, and none may fail a run: an error is a warning, and the router decides as it did before D819.
 
     choose(run, registered)        after a batch of workflows is registered (after the skills call): one Adaptation call names, for
                                    each workflow that has template cards, reuse, extend or create, with a reason; a workflow with no
