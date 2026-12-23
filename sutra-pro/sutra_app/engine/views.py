@@ -773,8 +773,18 @@ def record(ctx: RunCtx, q: dict) -> Reply:
     else:
         rec = j2_studio.record(snap, q.get("sec")) if snap else None
         if rec:
-            rec = {**rec, "how": _part_how(snap, q.get("sec"), d)}
+            rec = {**rec, "how": _part_how(snap, q.get("sec"), d), "questions": _part_questions(ctx, snap, q.get("sec"))}
     return _json(rec) if rec else _json({"error": "no such part"}, 404)
+
+
+def _part_questions(ctx: RunCtx, snap: dict, sec: Optional[str]) -> list:
+    """D872: the board entries (board/1, as `board` serves them) that a workflow of this part asked or was asked, in the order they
+    were asked: `{id, asked_by, to, question, answer, answered_by, status}`. Empty when the run has no board."""
+    part = next((p for p in j2_studio.parts(snap) if p["sec"] == sec), None)
+    ids = set(part["workflows"]) if part else set()
+    keep = ("id", "asked_by", "to", "question", "answer", "answered_by", "status")
+    return [{k: e.get(k) for k in keep} for e in _board_doc(ctx).get("entries") or []
+            if e.get("asked_by") in ids or str(e.get("to") or "").split(".")[0] in ids]
 
 
 def _part_how(snap: dict, sec: Optional[str], d: Optional[str] = None) -> list:
@@ -898,13 +908,18 @@ def story(ctx: RunCtx, q: dict) -> Reply:
 
 def board(ctx: RunCtx, q: dict) -> Reply:
     """The Board tab (board/1): the live board while the run runs or waits, else board.json."""
+    return _json(_board_doc(ctx))
+
+
+def _board_doc(ctx: RunCtx) -> dict:
+    """board/1: the live board while the run runs or waits, else board.json (D872: a run writes it again), else an empty board."""
     if not _saved(ctx):
         snap = effective_snapshot(ctx)
         if snap.get("status") in ("running", "waiting") or snap.get("paused"):
-            return _json(_live_dict(ctx)["board"])
+            return _live_dict(ctx)["board"]
     d = _dir(ctx)
     out = j2._read(d, "board.json", {}) if d else {}
-    return _json(out or {"schema": "board/1", "entries": []})
+    return out or {"schema": "board/1", "entries": []}
 
 
 def audits(ctx: RunCtx, q: dict) -> Reply:
