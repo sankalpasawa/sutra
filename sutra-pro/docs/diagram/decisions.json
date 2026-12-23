@@ -3830,5 +3830,15 @@
   "id": "D819",
   "label": "Builders install packages (D819)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D820",
+  "label": "Audit as first real user (D820)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D821",
+  "label": "Serious extra issues stop done (D821)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

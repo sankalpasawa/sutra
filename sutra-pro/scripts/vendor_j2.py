@@ -18915,6 +18915,68 @@ PRODUCT_FILES_SKIP = ("node_modules", "__pycache__")'''),
 )
 # END P298_EDITS
 
+# BEGIN P299_EDITS
+P299_EDITS = (      # D820, D821: Audit uses the result as its first real users would; a high or critical extra issue stops done until fixed or accepted
+    Over('P299', 'j2.py', r'''    num = lambda r: r["id"][2:] if FINDING_ID.fullmatch(str(r["id"])) else r["item"]    # F-n is charter item n
+''',
+         r'''    num = lambda r: r["id"][2:] if FINDING_ID.fullmatch(str(r["id"])) else r["item"]    # F-n is charter item n
+    serious = lambda x: audit.get("serious_extras") and x.get("severity") in SERIOUS and x.get("verdict") not in ("PASS", "PASS_WITH_WARNING")      # P299 (D821)
+'''),
+    Over('P299', 'j2.py', r'''           if not r["pass"] and r["criterion"] not in ok and keep(r)]
+    if not is_page(audit.get("output", LEGACY_OUTPUT)):
+''',
+         r'''           if not r["pass"] and r["criterion"] not in ok and keep(r)]
+    out += [f"extra issue {x['id']} ({x['verdict']}, {x['severity']}): {x['criterion']}" for x in audit.get("extra_issues") or []
+            if serious(x) and x["id"] not in ok and x.get("criterion") not in ok]      # P299 (D821): what a first user would stop at stops done too
+    if not is_page(audit.get("output", LEGACY_OUTPUT)):
+'''),
+    Over('P299', 'j2.py', r'''def workable(audit, machine=True):''',
+         r'''SERIOUS = ("high", "critical")      # P299 (D821): the severities of an extra issue that stop done, in an audit that says so (serious_extras)
+
+
+def workable(audit, machine=True):'''),
+    Over('P299', 'j2.py', r'''                [c["id"] for c in (last or {}).get("conditions") or [] if blocks(c)]:
+''',
+         r'''                [c["id"] for c in (last or {}).get("conditions") or [] if blocks(c)] + \
+                [x["criterion"] for x in (last or {}).get("extra_issues") or [] if (last or {}).get("serious_extras")
+                 and x.get("severity") in SERIOUS and x.get("verdict") not in ("PASS", "PASS_WITH_WARNING")]:      # P299 (D821)
+'''),
+    Over('P299', 'j2.py', r'''                 "rubric": rubric, "mechanical": mech, "screenshot": os.path.relpath(shot, self.dir) if shot else None,
+''',
+         r'''                 "rubric": rubric, "mechanical": mech, "screenshot": os.path.relpath(shot, self.dir) if shot else None,
+                 "serious_extras": True,      # P299 (D821): its high and critical extra issues stop done (audits written before do not)
+'''),
+    Over('P299', 'j2.py', r'''        rest = len(prefix) + (rests["audit"]''',
+         r'''        prefix = self._accepted_note() + prefix      # P299 (D821): what the Requester finished with is not filed again as an issue that stops done
+        rest = len(prefix) + (rests["audit"]'''),
+    Edit('P299', 'agents/j2/audit.md', r'''7. Use `BLOCKED_BY_EVIDENCE` when evidence is absent; do not guess.
+''',
+         r'''7. Use `BLOCKED_BY_EVIDENCE` when evidence is absent; do not guess.
+
+## Be its first real user
+
+The checklist is the least the result must do, not all it must do. After the items:
+
+1. Judge who will use the result and what they need from it (from the charter and the brief), and use it as each of them would, with what you can run: open it, follow its main path, click its links and buttons, read what it tells them.
+2. Try to make it fail the way real use will: a service it needs is down or slow; data is empty, old, very large or odd; an action is repeated or interrupted. Say what happened, not what the code seems to intend.
+3. Look at what people look at (a page, a screen, a message) as they will see it, at a phone and a desktop width where that applies.
+4. File each thing a demanding first user would stop at as an extra issue (item null), with the evidence of what you ran or saw. Severity is what it costs them: critical (it harms them or others: a wrong send, private data shown, data lost), high (it misleads them or fails its purpose), medium (it works but costs them time), low (polish). A high or critical extra issue stops done until it is fixed or the Requester accepts it, so file one only with evidence.
+5. Say in read what you could not try (no way to run it, a service you cannot reach); never guess.
+'''),
+    Edit('P299', 'agents/j2/audit.md', r'''- Treating stylistic preference as failure.
+''',
+         r'''- Treating stylistic preference as failure.
+- Passing a result because every listed item passes.
+'''),
+    Over('P299', 'j2.py', r'''        for a in reversed(self.audits):
+            for r in a["results"]:
+                if r.get("id") in fixes and r["id"] not in found:''',
+         r'''        for a in reversed(self.audits):
+            for r in a["results"] + (a.get("extra_issues") or []):      # P299 (D821): an extra issue a fix covers is described to it too
+                if r.get("id") in fixes and r["id"] not in found:'''),
+)
+# END P299_EDITS
+
 TEMPLATE_EDITS = (      # D628: Adaptation writes a template for every workflow; code lints it and the judge asks TP1 and TP2 (P152)
     Over("P152", "j2_realization.py", r'''from . import j2_types
 from . import llm
@@ -19640,7 +19702,7 @@ P196_EDITS = (      # D683: "opened this run" cannot run when the builders were 
 # END P196_EDITS
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS + P238_EDITS + P239_EDITS + P240_EDITS + P241_EDITS + P242_EDITS + P243_EDITS + P244_EDITS + P245_EDITS + P246_EDITS + P247_EDITS + P248_EDITS + P249_EDITS + P250_EDITS + P251_EDITS + P252_EDITS + P253_EDITS + P254_EDITS + P255_EDITS + P256_EDITS + P257_EDITS + P258_EDITS + P259_EDITS + P260_EDITS + P261_EDITS + P262_EDITS + P263_EDITS + P264_EDITS + P265_EDITS + P266_EDITS + P267_EDITS + P268_EDITS + P269_EDITS + P270_EDITS + P271_EDITS + P272_EDITS + P273_EDITS + P274_EDITS + P275_EDITS + P276_EDITS + P277_EDITS + P278_EDITS + P279_EDITS + P280_EDITS + P281_EDITS + P282_EDITS + P283_EDITS + P284_EDITS + P285_EDITS + P286_EDITS + P287_EDITS + P290_EDITS + P289_EDITS + P288_EDITS + P291_EDITS + P292_EDITS + P293_EDITS + P294_EDITS + P295_EDITS + P296_EDITS + P297_EDITS + P298_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS + P238_EDITS + P239_EDITS + P240_EDITS + P241_EDITS + P242_EDITS + P243_EDITS + P244_EDITS + P245_EDITS + P246_EDITS + P247_EDITS + P248_EDITS + P249_EDITS + P250_EDITS + P251_EDITS + P252_EDITS + P253_EDITS + P254_EDITS + P255_EDITS + P256_EDITS + P257_EDITS + P258_EDITS + P259_EDITS + P260_EDITS + P261_EDITS + P262_EDITS + P263_EDITS + P264_EDITS + P265_EDITS + P266_EDITS + P267_EDITS + P268_EDITS + P269_EDITS + P270_EDITS + P271_EDITS + P272_EDITS + P273_EDITS + P274_EDITS + P275_EDITS + P276_EDITS + P277_EDITS + P278_EDITS + P279_EDITS + P280_EDITS + P281_EDITS + P282_EDITS + P283_EDITS + P284_EDITS + P285_EDITS + P286_EDITS + P287_EDITS + P290_EDITS + P289_EDITS + P288_EDITS + P291_EDITS + P292_EDITS + P293_EDITS + P294_EDITS + P295_EDITS + P296_EDITS + P297_EDITS + P298_EDITS + P299_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
     "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",
@@ -19694,6 +19756,7 @@ PATCH_NOTES = {
     "P296": "(D817) Planner and builders are told to optimize for human understanding: the person has limited time, energy and attention",
     "P297": "(D818) A builder call has no time limit by default (a day); 0 means no limit, not the router's 15 minutes",
     "P298": "(D819) Installed packages count toward no builder limit; download caches live in the folder (.sutra-cache) and go after each call; builders are told to install and pin",
+    "P299": "(D820, D821) Audit uses the result as its first real users would and tries to break it; its high and critical extra issues stop done until fixed or accepted",
     "P293": "(D812, R-146; the owner chose this, 22 Dec: Identity is the one who reads the Requester and tells the team) pulse-slack-32: the owner's dashboard follow-up went straight to Adaptation (only J2_FIXES=1, J2_CHANGE or a fact to confirm sent a change after the goal to Identity), the charter never named the dashboard, and the plan judge refused its workflow twice as unasked. Every change after the goal now goes to Identity's J2.a first (intake with change). Supersedes P30's skip of intake for a follow-up without a fact to confirm (D433).",
     "P292": "(D811, R-145) pulse-slack-32: the real run sent all three DMs and also created state/pending.json, its own send guard, and P35 failed every item without Audit. `expect_undeclared` takes the created files no glob of expect.created names out of the mismatch and gives them to Audit's real-run judgment (NOT IN ITS PLAN line); a changed or deleted file the plan did not name is still a mismatch.",
     "P291": "(D810, R-144) the owner, 22 Dec: a real run and its dry run have no time limit by default; the plan's real_run.timeout or J2_REAL_RUN_TIMEOUT still sets one. `real_run_timeout` returns None, never 0 (subprocess reads 0 as stop at once), and the planner's TIME rule says so.",

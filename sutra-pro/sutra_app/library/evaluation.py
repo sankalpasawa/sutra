@@ -178,6 +178,7 @@ class ResultEvaluation(Evaluation):
     version: Annotated[int, Field(ge=0)]          # the site version audited: 0 when the output has no site (a folder, D430)
     results: Annotated[list[Finding], Field(max_length=200)]
     extra_issues: Annotated[list[Finding], Field(max_length=100)] = []
+    serious_extras: bool = False      # D821 (P299): its high and critical extra issues stop done; an audit written before says nothing
     rubric: Annotated[list[RubricResult], Field(max_length=20)] = []
     conditions: Annotated[list[ConditionResult], Field(max_length=40)] = []
     mechanical: JsonObject = Field(default_factory=dict)                       # j2_check's render check: its own shape

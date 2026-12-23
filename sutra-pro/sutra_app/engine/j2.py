@@ -4281,6 +4281,9 @@ def unchecked(audit, x):
     return (not_run(audit, x) or {}).get("class") == "machine"
 
 
+SERIOUS = ("high", "critical")      # P299 (D821): the severities of an extra issue that stop done, in an audit that says so (serious_extras)
+
+
 def workable(audit, machine=True):      # P59 (D477): machine=False leaves out what only the machine stopped (unchecked, and no render check)
     """Code's verdict on the latest audit, no model: what stops the site being workable ([] = workable).
     Every done-when item passes Audit (a "to be confirmed" item never does), every necessary condition is met
@@ -4291,6 +4294,7 @@ def workable(audit, machine=True):      # P59 (D477): machine=False leaves out w
     if audit.get("version") == 0:      # P29 (D431): taken before anything was built, so nothing can be workable or done
         return ["nothing has been built yet"]
     num = lambda r: r["id"][2:] if FINDING_ID.fullmatch(str(r["id"])) else r["item"]    # F-n is charter item n
+    serious = lambda x: audit.get("serious_extras") and x.get("severity") in SERIOUS and x.get("verdict") not in ("PASS", "PASS_WITH_WARNING")      # P299 (D821)
     ok = set(audit.get("accepted") or [])     # what the Requester finished with (_accept_open): ids, and item texts
     ok |= set(audit.get("after_real_run") or [])    # step 7: items only the real run meets; its receipt decides them (D452)
     keep = lambda x: machine or not unchecked(audit, x)      # P59 (D477)
@@ -4299,6 +4303,8 @@ def workable(audit, machine=True):      # P59 (D477): machine=False leaves out w
     out = [f"done-when item {num(r)}: {r['criterion']} ({n['status']})" if (n := not_run(audit, r)) else      # P59 (D477): the status, no verdict
            f"done-when item {num(r)} ({r['id']} {r['verdict']}): {r['criterion']}" for r in audit["results"]
            if not r["pass"] and r["criterion"] not in ok and keep(r)]
+    out += [f"extra issue {x['id']} ({x['verdict']}, {x['severity']}): {x['criterion']}" for x in audit.get("extra_issues") or []
+            if serious(x) and x["id"] not in ok and x.get("criterion") not in ok]      # P299 (D821): what a first user would stop at stops done too
     if not is_page(audit.get("output", LEGACY_OUTPUT)):
         # A document: Audit accepts (every item and document rubric item passes) and every necessary condition is met.
         return (out + [f"rubric {r['id']} ({r['verdict']}): {r['criterion']}" for r in audit.get("rubric", [])      # P231 (D734)
@@ -5242,7 +5248,9 @@ class J2Run:
         last = self.audits[-1] if self.audits else None
         for key in [r["criterion"] for r in (last or {}).get("results") or [] if not r["pass"]] + \
                 [r["id"] for r in (last or {}).get("rubric") or [] if not r["pass"]] + \
-                [c["id"] for c in (last or {}).get("conditions") or [] if blocks(c)]:
+                [c["id"] for c in (last or {}).get("conditions") or [] if blocks(c)] + \
+                [x["criterion"] for x in (last or {}).get("extra_issues") or [] if (last or {}).get("serious_extras")
+                 and x.get("severity") in SERIOUS and x.get("verdict") not in ("PASS", "PASS_WITH_WARNING")]:      # P299 (D821)
             if key not in self.accepted:
                 self.accepted.append(key)
         if self.accepted:
@@ -5661,7 +5669,7 @@ class J2Run:
         plan judge reads of it, so the judge never scores a fix low for missing findings the builder will have."""
         fixes, found = {str(f) for f in (w or {}).get("fixes") or []}, {}
         for a in reversed(self.audits):
-            for r in a["results"]:
+            for r in a["results"] + (a.get("extra_issues") or []):      # P299 (D821): an extra issue a fix covers is described to it too
                 if r.get("id") in fixes and r["id"] not in found:
                     found[r["id"]] = {k: r.get(k) for k in ("id", "criterion", "verdict", "severity", "note")}
         return list(found.values())
@@ -15425,6 +15433,7 @@ class J2Run:
         Audit's own last call measured it (`rest_chars["audit"]`, set in `call`), else as the last call of another function that was not a builder's
         did. No call is made to measure it."""
         rests = self.__dict__.get("rest_chars") or {}
+        prefix = self._accepted_note() + prefix      # P299 (D821): what the Requester finished with is not filed again as an issue that stops done
         rest = len(prefix) + (rests["audit"] if "audit" in rests else next(reversed(rests.values()), 0))
         text = self._audit_text(doc, crit, rest)
         tools = self._audit_tools() if self.__dict__.pop("audit_reads", False) else None      # P175 (D655)
@@ -17435,6 +17444,7 @@ class J2Run:
             self._event("audit", "item_capped", f"text cut to the library's limit: {', '.join(cut_text)}")
         audit = {"cycle": self.cycle, "version": len(self.sites), "results": results, "extra_issues": extras,
                  "rubric": rubric, "mechanical": mech, "screenshot": os.path.relpath(shot, self.dir) if shot else None,
+                 "serious_extras": True,      # P299 (D821): its high and critical extra issues stop done (audits written before do not)
                  "all_pass": bool(results) and all(x.get("pass") for x in results + rubric)
                  and not any(blocks(c) for c in extra.get("conditions") or []), **extra}
         if self.accepted:

@@ -222,6 +222,9 @@ def workable_problems(audit: Optional[Mapping]) -> list[str]:
     out = [f"done-when item {num(r)}: {r['criterion']} ({status(r)})" if status(r) else
            f"done-when item {num(r)} ({r['id']} {r['verdict']}): {r['criterion']}" for r in audit["results"]
            if not r["pass"] and r["criterion"] not in ok]
+    out += [f"extra issue {x['id']} ({x['verdict']}, {x['severity']}): {x['criterion']}" for x in audit.get("extra_issues") or []      # D821: j2's P299
+            if audit.get("serious_extras") and x.get("severity") in j2.SERIOUS and x.get("verdict") not in ("PASS", "PASS_WITH_WARNING")
+            and x["id"] not in ok and x.get("criterion") not in ok]
     if not _is_page(audit.get("output", _legacy_output())):
         return (out + [f"rubric {r['id']} ({r['verdict']}): {r['criterion']}" for r in audit.get("rubric", [])      # D734: j2's words
                        if not r["pass"]]

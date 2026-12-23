@@ -769,6 +769,11 @@
           "default": null,
           "title": "Screenshot"
         },
+        "serious_extras": {
+          "default": false,
+          "title": "Serious Extras",
+          "type": "boolean"
+        },
         "version": {
           "minimum": 0,
           "title": "Version",

@@ -92,7 +92,7 @@ _ARTIFACT_EXTRA = {"artifacts[].form", "artifacts[].is_program"}
 _HOW = {"workflows[].check_fails", "workflows[].how"} | {f"workflows[].how.{k}" for k in (
     "check", "check_from", "model", "effort", "backup", "template", "skills", "reason")}
 # D597, D598 (P115, P117): what code stamps on a workflow row that is built but waits for its real run or whose last checks failed, and on its part
-_CODE_FLAGS = {"workflows[].awaiting_real_run", "workflows[].checks_failed", "studio.parts[].awaiting_real_run", "studio.parts[].checks_failed"}
+_CODE_FLAGS = {"workflows[].awaiting_real_run", "workflows[].checks_failed", "studio.parts[].awaiting_real_run", "studio.parts[].checks_failed", "audits[].serious_extras"}      # D821 (P299): an audit whose high and critical extra issues stop done
 # D614 (P136, review of 0.17.4): the one boolean the page reads for "finished": per part, per activity line (only on a line that is not a clean finish), per history row of a part's record and per method row of a deliverable's
 _SETTLED = {"studio.parts[].settled", "studio.stream[].settled"}
 # D598 (review fix): a build whose last checks failed posts one more chat line for the Requester, marked humans_only (no agent reads it); a run with no such build has no such key
