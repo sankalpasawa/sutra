@@ -95,6 +95,37 @@ def test_d867_a_hold_for_its_own_reason_stays_coordinations_call(scheduler):
     assert len(asked) == 2 and [h["wid"] for _, h in sent] == ["W-1"]
 
 
+@pytest.mark.parametrize("why, dep, ask", [
+    (None, {}, None),
+    ("its dependency failed", {"status": "failed"}, None),
+    ("its dependency is done but its checks failed", {"checks_failed": ["W-1.a1"]}, None),
+    ("an open request names it", {}, {"id": "A-1", "to": "adaptation", "do": "Correct W-2's check first.", "status": "open"}),
+    (None, {}, {"id": "A-1", "to": "adaptation", "do": "Correct W-2's check first.", "status": "done"}),
+    (None, {}, {"id": "A-1", "to": "adaptation", "do": "Correct W-20's check first.", "status": "open"}),
+    ("it needs what no workflow of the run is", {"extra": "runner"}, None)])
+def test_d872_when_a_wait_ends_coordination_is_asked_again_only_for_a_reason(scheduler, why, dep, ask):
+    run, asked, sent, reply = scheduler
+    queue(run, ("W-1", ()), ("W-2", ("W-1", *filter(None, [dep.get("extra")]))))
+    run.also_asks = [ask] if ask else []
+    run._turn_coordination({})
+    run.workflows[0].update({"status": "done", **{k: v for k, v in dep.items() if k != "extra"}})
+    reply["holds"] = [{"id": "W-2", "missing": "what W-1 made is not good enough"}]
+    run._turn_coordination({})
+    assert len(asked) == (2 if why else 1), why
+    assert [h.get("wid") for _, h in sent] == (["W-1"] if why else ["W-1", "W-2"]), "a hold it gives is kept"
+
+
+def test_d872_the_reason_is_asked_about_once(scheduler):
+    run, asked, sent, _ = scheduler
+    queue(run, ("W-1", ()), ("W-2", ("W-1",)), ("W-3", ("W-1",)))
+    run._turn_coordination({})
+    run.workflows[0].update(status="done", checks_failed=["W-1.a1"])
+    run._turn_coordination({})
+    run.workflows[1]["status"] = "done"
+    run._turn_coordination({})
+    assert len(asked) == 2 and sent[-1][1]["wid"] == "W-3", "cleared to run, and only waited for the slot"
+
+
 # ---- D868: a skill whose work had to be repaired later loses its place
 def test_d868_a_later_repair_counts_against_the_skill_once(j2ft, tmp_path, monkeypatch, on):  # noqa: F811
     wf_skills.save("paged-services", DESC, BODY)

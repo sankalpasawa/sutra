@@ -6454,3 +6454,15 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Prompt change (D249): Identity's charter format only, one field. Goldens re-recorded (`scripts/record_engine_golden.py --engine --out-dir tests/engine/golden`, `scripts/record_fn_golden.py`): the first Identity call's system digest in prompts_brewlab_fixes0.json, prompts_realization.json and prompts_agent_answer.json (83c37a941876 to 11509fd5dade), the two matching digests in fn_atoms_brewlab.json, and two mock `tokens_in` counts in run_events.jsonl (+40, +39: the line's length). Proof that nothing else changed: no other call's digest changed, and the new system text with the business line removed hashes to the old digest (83c37a941876). A charter without the field falls back to the title.
 - Tests: tests/engine/test_charter_business_d871.py (the format line; `business_of` and its fallbacks; the need and the run record name the business; two runs with differently worded titles see each other's templates; a different business never does, even with the same title; an old row under a title is still found). Each fails when its code is undone.
 - Diagram: Template library; label "The charter names who the work is for; the template library keys on it, not the title (D871)".
+
+## D872 — A wait that ends with a reason to look again goes back to Coordination (P313)
+
+- Date: 2026-12-23
+- Source: a teammate's review of D867 in chat on 23 December, checked on recorded runs; the owner, same day: "yes, build this fix and push to main".
+- Found: D867 counts a workflow that only waits as scheduled. When its wait ends, code starts it and Coordination is not asked, even when there is now a reason to hold it. Replayed over 498 recorded schedules of 47 runs, D867 skips 335, and in 7 of them, in 4 runs, Coordination had held a workflow whose wait was over.
+- Decided: Amends D867. When a workflow's wait has ended, Coordination is asked again if work it needs failed or is done with failed checks, if it needs what no workflow of the run is, or if an open request between the functions names its id. One wait is asked about once. All three are read from fields; no word of a hold is read.
+- Why: On the same recordings this asks again 31 times (5.14 dollars of the 51 that D867 saves) and catches 5 of the 7.
+- Rejected: asking each time a wait ends (283 calls, 43 dollars, catches all 7); asking when Coordination had already given a reason of its own while the workflow waited (needs its words read, and on these recordings it caught none, since each such hold also named the work it waited for).
+- Not checked: a live run. The 2 holds still missed are of one run, whose build was marked done while its files were not in the folder.
+- Tests: tests/engine/test_improvements_d862.py.
+- Diagram label: A wait that ends with a reason to look again goes back to Coordination (D872)
