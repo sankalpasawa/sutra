@@ -51,5 +51,5 @@ def test_the_words_of_the_recorded_run_say_what_each_function_made(replayed):
     assert any(n.startswith("a proposal of") for n in said["adaptation"]) and any(n.startswith(("GRANT", "COUNTER")) for n in said["priority"])
     assert any(n.startswith("scheduled 3 workflows in this order: W-1, W-2, W-3") for n in said["coordination"])      # D840: one per charter item (D841 review F2: the recorded run's charter comes from its vague brief only (the owner's answer fills facts), 3 items, not 7)
     assert any(n.startswith("code posted 1 message: Queue empty") for n in said["coordination"])      # a turn that was only a hand-off by code
-    assert any("findings and rubric rows: 10 pass" in n for n in said["audit"])      # D841 review F2: nothing fails in the recorded run now (its F-5 was the item the website script's refused stories row held); a failing finding's words: test_agent_counters_real_run's forced audit failure
+    assert any("findings and rubric rows: 12 pass" in n for n in said["audit"])      # D841 review F2: nothing fails in the recorded run now (its F-5 was the item the website script's refused stories row held); a failing finding's words: test_agent_counters_real_run's forced audit failure
     assert all(any(n.startswith("posted ") for n in names) for names in said.values())                  # every function posted a message in the run

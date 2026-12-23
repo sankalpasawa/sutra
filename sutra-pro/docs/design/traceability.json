@@ -1,14 +1,14 @@
 {
  "schema": "traceability/1",
  "counts": {
-  "decisions": 765,
+  "decisions": 780,
   "packages": 78,
   "endpoints": 42,
   "chips": 13,
   "steps": 7,
   "owner_rules": 7
  },
- "max_decision": 824,
+ "max_decision": 870,
  "owner_rules": [
   {
    "rule": "This is a new app, no relation to the old sutra-ui. Its design is the J2 prototype's design.",
@@ -930,6 +930,21 @@
     "D791",
     "D792",
     "D793",
+    "D794",
+    "D795",
+    "D796",
+    "D797",
+    "D798",
+    "D799",
+    "D800",
+    "D801",
+    "D802",
+    "D803",
+    "D804",
+    "D805",
+    "D806",
+    "D807",
+    "D808",
     "D840",
     "D841",
     "D842",
@@ -8676,6 +8691,7 @@
     "E2",
     "E5",
     "GAP-E1B",
+    "GAP-W1",
     "L3",
     "L4",
     "ORCH-6",
@@ -10439,6 +10455,177 @@
    "status": "documented only",
    "superseded_by": [],
    "diagram": ""
+  },
+  {
+   "id": "D807",
+   "title": "Identity judges whether a note the Requester wrote answers the question the run is paused on (P277, R-130)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"a note that answers Identity's open question closes it (D807)\"."
+  },
+  {
+   "id": "D795",
+   "title": "The Requester may raise the budget in a note while the team works; Identity reads the amount and says the new limit (P278, R-131)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"the Requester raises the budget in a note mid-run (D795)\"."
+  },
+  {
+   "id": "D796",
+   "title": "The builder and the planner are told the real run's sandbox as code makes it (P279, R-132)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"the team is told the real run's sandbox (D796)\"."
+  },
+  {
+   "id": "D797",
+   "title": "A builder whose workflow has a real run may try its program in the real run's sandbox, with none of the owner's data (P280, R-133)",
+   "packages": [
+    "E0",
+    "GAP-E1B",
+    "GAP-W1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"a builder tries its program in the real run's sandbox (D797)\"."
+  },
+  {
+   "id": "D798",
+   "title": "A real-data dry run sends through its own proxy, which refuses the write list's calls in any language (P281, R-134)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"a dry run sends through its own proxy (D798)\"."
+  },
+  {
+   "id": "D799",
+   "title": "A real run's secrets stay outside its sandbox; its own proxy puts them in on the way out (P282, R-135)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"a real run's secrets stay outside its sandbox (D799)\"."
+  },
+  {
+   "id": "D800",
+   "title": "Ten harness faults from pulse-slack-30 (P283, R-136)",
+   "packages": [
+    "E1",
+    "GAP-E1B",
+    "GAP-W1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"Ten harness faults from pulse-slack-30 (D800)\"."
+  },
+  {
+   "id": "D801",
+   "title": "A send the team held while it fixed the program is offered on the final build (P284, R-137)",
+   "packages": [
+    "E1",
+    "E5",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"A held send is offered on the final build (D801)\"."
+  },
+  {
+   "id": "D802",
+   "title": "A disputed done is re-checked, one dispute may name several findings, a same-version pass ends \"not built\" (P285, R-138)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"Disputed done re-checked; multi-id disputes (D802)\"."
+  },
+  {
+   "id": "D803",
+   "title": "Audit reads a real run's result as its reader, and what it left out (P286, R-139)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"Audit reads the result as its reader (D803)\"."
+  },
+  {
+   "id": "D804",
+   "title": "A program's plan and builder keep meaning for the model and mechanics for code (P287, R-140)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"Meaning to the model, mechanics to code (D804)\"."
+  },
+  {
+   "id": "D808",
+   "title": "Code's own check decides an item Audit could not check; the real-run message says whether any ran (P290, R-141)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"Code checks what Audit could not (D808)\"."
+  },
+  {
+   "id": "D806",
+   "title": "Audit's shell reads the build's own Python environment (P289, R-142)",
+   "packages": [
+    "E0",
+    "E1",
+    "GAP-E1B",
+    "GAP-W1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"Audit's shell reads the build's environment (D806)\"."
+  },
+  {
+   "id": "D794",
+   "title": "Settings gets \"System overview · Agent diagnostics\": a read-only dashboard of the recorded runs",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "band EXPERIENCE; label \"Settings: System overview · Agent diagnostics, read-only (D794)\"."
+  },
+  {
+   "id": "D805",
+   "title": "A template gets a new version only when it adds a field, an allowed value or a rule, and a run makes at most one new version of a template (P288)",
+   "packages": [
+    "CN-7",
+    "E0",
+    "E1",
+    "E2",
+    "E5",
+    "E8",
+    "GAP-TUNE",
+    "L3",
+    "L5",
+    "L7",
+    "L9"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"a template version only when it adds something; one a run (D805)\"."
   },
   {
    "id": "D840",

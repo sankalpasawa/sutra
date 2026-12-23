@@ -292,7 +292,7 @@ def test_the_golden_run_replays_into_consistent_rows(tenv):
 def test_golden_usage_invariants(tenv):
     task = replay_golden(tenv)
     usage_lines = [e for e in golden_events() if e["t"] == "usage"]
-    assert tenv.one("SELECT count(*) FROM usage_ledger") == len(usage_lines) == 20      # P148 (D625); D840: the one path's run; D841 review F2: the recorded run's charter comes from its vague brief only (the owner's answer fills facts), 3 items, not 7
+    assert tenv.one("SELECT count(*) FROM usage_ledger") == len(usage_lines) == 18      # P148 (D625); D840: the one path's run; D841 review F2: the recorded run's charter comes from its vague brief only (the owner's answer fills facts), 3 items, not 7
     assert tenv.one("SELECT count(*) FROM usage_ledger WHERE provider != 'stub' AND atom_id IS NULL") == 0
     assert tenv.one("SELECT count(*) FROM usage_ledger WHERE atom_id IS NULL") == 0                  # stub rows carry one too
     run = tenv.row(task).run_id
@@ -322,6 +322,6 @@ def test_replaying_the_golden_run_a_second_time_changes_nothing(tenv):
 def test_the_golden_events_all_parse_strictly():
     from sutra_app.orchestrator.models import parse_event
     events = golden_events()
-    assert len(events) == 95      # P148 (D625); D841 review F2: the recorded run's charter comes from its vague brief only (the owner's answer fills facts), 3 items, not 7
+    assert len(events) == 93      # P148 (D625); D841 review F2: the recorded run's charter comes from its vague brief only (the owner's answer fills facts), 3 items, not 7
     for line in GOLDEN.read_text().splitlines():
         parse_event(line, strict=True)

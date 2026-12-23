@@ -438,7 +438,7 @@ def test_an_answer_that_is_no_pick_no_amount_and_no_plain_no_is_asked_again(stop
     assert "couldn't tell which option" in next(m["text"] for m in run.chat if m["id"] == run.paused["msg"])
 
 
-@pytest.mark.parametrize("text, raised", [("$1", 1.0), ("1.25 dollars", 1.25), ("Add $1", 1.0), ("Add $1.25 and keep going", 1.25)])      # D841 review F2: the Brew Lab run is cheaper (no fix round), so its half-way limit is lower and $1.50 is over five times it (a question, not a raise)
+@pytest.mark.parametrize("text, raised", [("$1", 1.0), ("1.04 dollars", 1.04), ("Add $1", 1.0), ("Add $1.04 and keep going", 1.04)])      # D841, D867: the Brew Lab run is cheaper (no fix round, Coordination asked once), so its half-way limit is lower and more than $1.05 is over five times it (a question, not a raise)
 def test_an_amount_and_nothing_else_is_the_raise(stopped_run, text, raised):
     _, run, limit = stopped_run
     say(run, text)
@@ -516,7 +516,7 @@ def test_the_limit_question_asks_again_for_anything_but_the_card_an_amount_or_a_
     assert run.usd_limit == limit and run.usd_raises == [] and run.goal["done_when"] == items and run.paused["handoff"].get("reasked")
 
 
-@pytest.mark.parametrize("text, raised", [("$1.25", 1.25), ("Add $1 and keep going", 1.0), ("Option 1", 1.0)])
+@pytest.mark.parametrize("text, raised", [("$1.04", 1.04), ("Add $1 and keep going", 1.0), ("Option 1", 1.0)])
 def test_an_answer_to_the_limit_question_is_applied_once_with_nothing_left_to_pay_a_reading(stopped_run, text, raised):
     """R2-1: the reading call was refused, the answer was held, the raise was asked again, and then both raises were applied."""
     _, run, limit = stopped_run
