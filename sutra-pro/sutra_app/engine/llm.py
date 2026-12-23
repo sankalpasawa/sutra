@@ -1045,8 +1045,8 @@ def ask(system, user, mock, max_tokens=1500, effort="high", on_progress=None, js
     except ModelError as exc:
         if hold is not None:
             gate.finish(hold, usd=getattr(exc, "usd", None), code=exc.code, provider=getattr(exc, "provider", None))
-        if gate is not None and exc.code == "envelope_exceeded" and (gate.stopped or budget.used >= budget.limit):      # the provider stopped it at a cap that was what the run had left;
-            raise BudgetReached(budget.used, budget.limit, 0.0, stopped=True) from exc      # D815 (R-149): or at its own cap, and its price used up the run's (pulse-slack-32: Audit's $3.21 past $30 crashed the run)
+        if gate is not None and gate.stopped and exc.code == "envelope_exceeded":      # the provider stopped it at a cap that was what the run had left
+            raise BudgetReached(budget.used, budget.limit, 0.0, stopped=True) from exc
         if meter is not None and (getattr(exc, "detail", None) or {}).get("slots") is True:
             meter.refund()                                                    # it never started a program: not a call (PB-14)
         if exc.code == "timeout":

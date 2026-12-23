@@ -44,7 +44,7 @@
   // app writes today: the engine's own (agent_turn, plan and judge of the late judge, change, summary, template, review), the chat agent's (chat_plan), a direct chat's
   // (chat), the answer in an agent's chat (agent_chat) and the Settings test (connector_test). Any other word shows as itself, never hidden.
   const PURPOSE_WORDS = freeze({agent_turn: "Agents at work", plan: "Planning workflows", judge: "Judging workflows", change: "Charter changes", summary: "Chat summaries",
-    template: "Template writing", review: "Run reviews", chat: "Direct chat", chat_plan: "Chat with Sutra", agent_chat: "Questions to agents", aside: "Notes while the team works", connector_test: "Connector tests"});
+    template: "Template writing", review: "Run reviews", chat: "Direct chat", chat_plan: "Chat with Sutra", agent_chat: "Questions to agents", connector_test: "Connector tests"});
   const CHECK_WORDS = freeze({ok: "ok", warn: "warning", fail: "failed", skip: "skipped"});
   const WINDOW = 1000;          // log rows (seqs) loaded at first and per "older" request
   const LOG_PAGE_SIZE = 25;     // rows on one page of the table

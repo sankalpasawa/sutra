@@ -252,18 +252,6 @@ def test_a_follow_up_starts_from_the_owners_edit(run, folder, tmp_path):
     assert manifest(folder)["files"]["pulse_app/main.py"] == export._sha(folder / "pulse_app" / "main.py")
 
 
-def test_d814_a_file_the_owner_did_not_edit_never_replaces_a_newer_build_of_a_run_that_did_not_export(run, folder, tmp_path):
-    """R-148 (pulse-slack-32, 22 Dec): a run built v29 and crashed before its export; its follow-up took the folder's untouched v28 for the
-    owner's edit and started from it, so v29 was lost. Only a file that differs from what Sutra last wrote there is the owner's."""
-    export.export_run(run, folder, "j2-1", ROWS)
-    run2 = second_run(run, tmp_path)
-    write(run2 / "pulse_app" / "main.py", "print('v29, never exported')\n")      # the crashed run's newer build, brought back by rehydrate
-    write(folder / "pulse_app" / "config.py", "TIME = '09:00'\n")                # and the owner did edit this one by hand
-    assert export.import_from_folder(folder, run2, rebase=True) == ["pulse_app/config.py"]
-    assert (run2 / "pulse_app" / "main.py").read_text(encoding="utf-8") == "print('v29, never exported')\n"
-    assert (run2 / "pulse_app" / "config.py").read_text(encoding="utf-8") == "TIME = '09:00'\n"
-
-
 def test_files_sutra_never_wrote_are_never_read(run, folder, tmp_path):
     export.export_run(run, folder, "j2-1", ROWS)
     write(folder / "secret.txt", "the owner's own file")

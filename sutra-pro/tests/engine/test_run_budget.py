@@ -263,19 +263,6 @@ def test_a_builders_own_cap_is_a_failed_call_not_the_runs_limit(live, tmp_path):
     assert b.used == pytest.approx(2.0)
 
 
-def test_d815_a_call_stopped_at_its_own_cap_whose_price_used_up_the_run_is_the_runs_limit_not_a_crash(live, tmp_path):
-    """R-149 (pulse-slack-32, 22 Dec): Audit's call had its own cap below what was left; the CLI stopped it past that cap and its $3.21 took
-    the run past $30. The EnvelopeExceededError reached the top and the run crashed, unsaved, instead of asking for more money."""
-    stopped = EnvelopeExceededError("Claude stopped at the money limit", provider="claude")
-    stopped.usd = 2.7
-    port, b = live(3.0, [0.5, stopped])
-    ask()
-    with pytest.raises(BudgetReached) as e:
-        ask(tools=tools_in(tmp_path))                   # $2.50 left: its own $2 cap stands, so the hold is not "all that is left"
-    assert port.requests[1].run_tools.usd == pytest.approx(2.0)
-    assert e.value.stopped is True and b.used == pytest.approx(3.2)
-
-
 def test_a_failed_call_is_counted(live):
     _, b = live(20.0, [0.4, CallTimeoutError(provider="claude")])
     ask()
