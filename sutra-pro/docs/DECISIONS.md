@@ -6466,3 +6466,17 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Not checked: a live run. The 2 holds still missed are of one run, whose build was marked done while its files were not in the folder.
 - Tests: tests/engine/test_improvements_d862.py.
 - Diagram label: A wait that ends with a reason to look again goes back to Coordination (D872)
+
+## D873 — Adaptation picks which kept templates a plan starts from, as it picks skills
+
+- Date: 2026-12-23
+- Source: the owner in chat on 23 December: "the templates are not getting reused ... look into how skills are getting reused ... can we apply like a similar concept here", and on the plan: "now go ahead and build the template reuse plan".
+- Found: In the two beta runs that had kept templates to reuse, 14 of 39 workflows started from one, while nearly every skill picked came from the library. Code chose what the planner saw by the words a template's name and purpose share with the goal: 8 of 17 and 8 of 28 were shown, and the planner used 13 of those 16. A purpose says what one run lacked ("No Gmail reader."), not when to use the template. New names or paths made a new version, so 11 of the 16 later versions in the library differ from an earlier one only in those. Failures were not recorded.
+- Decided: Amends D861. (1) Before the plan, one Adaptation call reads a line on each kept template (when to use it, its files, used and passed) and names those that fit; the planner is shown these in full, at most 20. The word filter is gone. An empty library makes no call. (2) A template carries `use_when`, one line its planner writes; one without it is listed by its purpose. (3) A use is passed or failed. It is failed when the workflow failed and a file of the template did not pass its rules. A workflow built again has one use, its last. A template whose last 3 uses failed is not listed; a pass brings it back. (4) A version is told by its file formats and kinds of rules, so other names, paths and values are one more use.
+- Why: These are the parts that make skills reused (D679): the model chooses, from a line that says when, with a record.
+- Differs from skills: skills drop after 3 failures with no pass at all. A template is only kept after a pass, so that rule would never apply here.
+- Prompt change (D249): Adaptation's plan format gains `use_when`, only while workflow templates are on, and there is one new call.
+- Rejected: choosing after the plan, as skills do (the plan has then written every template, and each would be written twice).
+- Checked: the pick was asked for the goals of those two runs, with the library as it stood then. It named the mail reader and the judge that the word filter had hidden. Both replies stopped at the limit of that test, 12, and left out some that had been reused; the limit was then raised to 20. Not checked: a pick with the new limit, and a live run.
+- Tests: tests/engine/test_wf_template_library_d861.py.
+- Diagram label: Adaptation picks which kept templates a plan starts from, as it picks skills (D873)

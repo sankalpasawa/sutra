@@ -3915,5 +3915,10 @@
   "id": "D872",
   "label": "A wait that ends with a reason to look again goes back to Coordination (D872)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D873",
+  "label": "Adaptation picks which kept templates a plan starts from, as it picks skills (D873)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]
