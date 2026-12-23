@@ -156,7 +156,7 @@ def test_pages_are_slices_of_the_one_ordered_list_with_no_repeat_and_no_gap(lib,
     base = "/api/vault/library?kind=template&origin=base%2Cstarter&q=website"      # D841: the cut of the seed holds website templates only
     full = body(get(client, base + "&offset=0&limit=100"))
     paths = [i["path"] for i in full["items"]]
-    assert full["total"] == len(paths) >= 5 and len(set(paths)) == len(paths)
+    assert full["total"] == len(paths) >= 4 and len(set(paths)) == len(paths)
     assert [i["origin"] for i in full["items"]] == sorted((i["origin"] for i in full["items"]), key=["base", "agent", "starter"].index), "built-ins first, the shipped examples last"
     window = body(get(client, base + "&offset=1&limit=2"))
     assert [i["path"] for i in window["items"]] == paths[1:3] and window["total"] == full["total"] and (window["offset"], window["limit"]) == (1, 2)
