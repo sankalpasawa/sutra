@@ -12401,7 +12401,9 @@ class J2Run:
                                "holds": [{"id": i, "missing": f"waits for {', '.join(d)} to finish"}
                                          for i, d in waits.items() if d]})
         # P311 (D867): asked again only for work it has not scheduled before; what it scheduled only waits for its dependencies, which code reads
-        sched = json.loads(mock()) if set(ids) <= self.__dict__.get("scheduled", set()) else self.call("coordination", '{"say": str, "rule": str (your scheduling rule), "order": [workflow id], '
+        # P313 (D872): and when a wait ended with a reason to look again
+        again = any(r["id"] in self.__dict__.get("waited", ()) and not r["waits_for"] and self._look_again(r) for r in rows)
+        sched = json.loads(mock()) if set(ids) <= self.__dict__.get("scheduled", set()) and not again else self.call("coordination", '{"say": str, "rule": str (your scheduling rule), "order": [workflow id], '
                           '"ready_now": [workflow id] (every workflow that can start now: its waits_for is empty and '
                           'what it writes doesn\'t collide with another ready workflow; several may be ready at once), '
                           '"holds": [{"id": str, "missing": str}]}',
@@ -12427,6 +12429,7 @@ class J2Run:
         named = [i for i in named if not waits[i]]
         held = {x.get("id"): x.get("missing") for x in sched.get("holds") or [] if x.get("id") in ids}
         self.scheduled = {i for i in ids if i not in held or waits[i]}      # P311 (D867): one it holds for a reason of its own stays its call
+        self.waited = {i for i in ids if waits[i]}      # P313 (D872)
         for r in rows:      # P124 (D601): a workflow that needs work this run will not build is held whatever Coordination says (a lifted hold, below, stays lifted)
             if r.get("dead_dependencies"):
                 held.setdefault(r["id"], self._dead_plain(self._wf(r["id"])))
@@ -12560,6 +12563,14 @@ class J2Run:
         """The dependencies of w that match none of _dep_names exactly (no word of a name is read)."""
         known = set(self._dep_names(batch)) | set(self.__dict__.get("atom_refused", ()))      # P126 (D603): a row the atom check dropped is _refused_in's, not unknown
         return [str(d) for d in w.get("dependencies") or [] if str(d) not in known]
+
+    def _look_again(self, r):
+        """P313 (D872): whether Coordination may have a reason to hold a workflow whose wait has ended (r: its _schedule_rows row): work it
+        needs failed or did not pass its checks, it needs what no workflow of this run is, or an open request of the team names its id."""
+        return bool(r.get("failed_dependencies") or r["unknown_dependencies"]
+                    or any(j2_studio.has_flag("checks_failed", w, self._all_wfs()) for w in self._all_wfs()
+                           if {str(w.get(k)) for k in ("id", "name", "proposal_id")} & set(r["dependencies"]))
+                    or any(a["status"] == "open" and re.search(rf"\b{re.escape(r['id'])}\b", a["do"]) for a in self.__dict__.get("also_asks", [])))
 
     def _schedule_rows(self, todo):
         """What Coordination schedules from: per waiting workflow its dependencies, waits_for (the ones naming a workflow
