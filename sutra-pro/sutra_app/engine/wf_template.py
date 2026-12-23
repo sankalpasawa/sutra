@@ -40,7 +40,8 @@ _DRIVE = re.compile(r"^[A-Za-z]:")
 
 TEMPLATE_FMT = ('"template": {"schema": "workflow-template/1", "files": [{"path": str, "format": '
                 '"markdown"|"json"|"python"|"text"|"binary", "rules": [{"rule": str, ..., "from": str}]}], '
-                '"unchecked": [{"from": str, "why": str}]}|null (null only when it writes no file)')
+                '"unchecked": [{"from": str, "why": str}], "use_when": str (one line for later plans: the kind of work this template fits, '
+                'with no name of this project)}|null (null only when it writes no file)')
 
 
 def on() -> bool:
