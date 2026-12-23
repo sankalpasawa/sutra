@@ -23,6 +23,7 @@ class FakeRun:
         self.dir, self.calls, self.lines, self.site = str(path), [], [], site
         self.reply, self.fail, self.targets = reply, fail, targets or {}
         self.template_mocks = {}
+        self.tpl_lib = True      # the Template library switch of the run
 
     def call(self, role, fmt, task, mock, max_tokens=0):
         self.calls.append({"role": role, "task": task, "max_tokens": max_tokens})
@@ -118,3 +119,23 @@ def test_settle_run_marks_each_use_by_its_workflows_final_status(tmp_path):
     menu = L.load("website", "section", L.slug(t.name), 1)[1]["used_by"]
     visit = L.load("website", "section", L.slug(v.name), 1)[1]["used_by"]
     assert [u.get("passed") for u in menu] == [True] and [u.get("passed") for u in visit] == [False]
+
+
+def test_with_the_template_library_off_nothing_is_asked_written_or_read(tmp_path):
+    """The choice depends on the Template library switch: J2_TEMPLATE_CHOICE=1 alone does nothing."""
+    _made("Test Leaf menu", ["items"])
+    run = FakeRun(tmp_path, reply={"workflows": [{"id": "W-12", "action": "reuse", "template": "Test Leaf menu@1", "reason": "x"}]})
+    run.tpl_lib = False
+    R.choose(run, [_wf("W-12")])
+    assert run.calls == [] and run.lines == [] and not (tmp_path / "template_choice").exists()
+    (tmp_path / "template_choice").mkdir()      # even a record left from before is not read
+    (tmp_path / "template_choice" / "W-12.json").write_text(json.dumps({"pick": {"action": "reuse"}}))
+    assert R.pick(run, _wf("W-12")) is None
+
+
+def test_the_engine_gives_no_template_target_while_the_library_is_off():
+    """J2Run._template_target, the engine's side: no target, so no card and no call, even with the artifact schema on."""
+    from types import SimpleNamespace
+    from sutra_app.engine.j2 import J2Run
+    run = SimpleNamespace(schemas=True, tpl_lib=False, _file_wf=lambda w: False)
+    assert J2Run._template_target(run, _wf("W-12")) == (None, None)

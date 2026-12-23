@@ -59,8 +59,14 @@ def _guarded(run: Any, what: str, fn: Callable[[], Any], default: Any = None) ->
 
 # ---- choose
 
+def library_on(run: Any) -> bool:
+    """The choice depends on the Template library switch (J2_TEMPLATE_LIBRARY, the run's `tpl_lib`): with the library off there are no
+    templates to choose, so nothing is asked, written or read."""
+    return bool(getattr(run, "tpl_lib", False))
+
+
 def choose(run: Any, registered: List[dict]) -> None:
-    if T.on() and registered:
+    if T.on() and registered and library_on(run):
         _guarded(run, "choosing templates", lambda: _choose(run, registered))
 
 
@@ -118,7 +124,7 @@ def _choose(run: Any, registered: List[dict]) -> None:
 # ---- pick
 
 def pick(run: Any, w: dict) -> Optional[dict]:
-    if not T.on():
+    if not (T.on() and library_on(run)):
         return None
     return _guarded(run, "reading the template choice", lambda: (record(run, w["id"]) or {}).get("pick"))
 
