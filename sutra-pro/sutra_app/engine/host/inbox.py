@@ -23,14 +23,12 @@ import os
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any, Optional
 
 __all__ = ["InboxLine", "InboxTailer", "Inbox", "KINDS"]
 
 KINDS = ("user", "override", "stop", "setting", "aside")      # D698: "aside", the owner writes while the run works
 MAX_LINE_BYTES = 1_000_000
-INBOX_CLOSED = "inbox.closed"      # D809: written when the run reads its inbox no more
 Trace = Callable[[str, dict], Any]
 
 
@@ -116,7 +114,6 @@ class Inbox:
     def __init__(self, path, trace: Optional[Trace] = None):
         self.trace = trace or (lambda type, data: None)
         self.tailer = InboxTailer(path, self.trace)
-        self.path = path
         self.fifo: deque[InboxLine] = deque()
         self.closed = False
         self._deferred_n: Optional[int] = None
@@ -125,13 +122,8 @@ class Inbox:
         return len(self.fifo)
 
     def close(self) -> None:
-        """Nothing is read after this (the run is over). D809: `inbox.closed` beside the inbox tells the server, so a message sent while the run
-        finishes is refused with a reason (`TaskService._deliver`) instead of written here, where nothing reads it."""
+        """Nothing is read after this (the run is over)."""
         self.closed = True
-        try:
-            Path(self.path).with_name(INBOX_CLOSED).touch()
-        except OSError as err:
-            self.trace("inbox.close_mark", {"error": str(err)[:200]})
 
     def poll(self) -> Optional[InboxLine]:
         """Read new lines into the FIFO. Returns the `stop` line when one was read (the FIFO is then empty); else None."""

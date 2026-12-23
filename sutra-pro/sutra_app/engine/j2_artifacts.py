@@ -180,7 +180,7 @@ def write(d):
 # D841: what the app itself writes into a run folder (the host's task, inbox, events, trace and logs: orchestrator.tasks.RUN_FOLDER_INTERNALS,
 # a test keeps them equal), never a file the run delivered, so an old run's file list leaves it out as the scanned list always did
 RUN_PLUMBING = frozenset({"handoff.json", "task.json", "inbox.jsonl", "events.jsonl", "trace.jsonl", "snapshot.json", "live.json",
-                          "settings.json", "run.stdout.log", "run.stderr.log", "choices.json", "node_context.json", "deliverable.json", "inbox.closed"})      # inbox.closed: D809 (merge with #470)
+                          "settings.json", "run.stdout.log", "run.stderr.log", "choices.json", "node_context.json", "deliverable.json"})
 
 
 def files_only(d, types):

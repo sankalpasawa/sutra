@@ -138,11 +138,11 @@ test("the builder time limit is a number field with its label and hint (D169), a
   const row = rows(engineHtml(FOR_ALL, {})).builder_timeout;
   assert.match(row, /<label class="setlabel" for="setf-builder_timeout">Builder time limit \(seconds\)<\/label>/);
   assert.match(inputOf(row)[0], /type="number" step="any"/);
-  assert.match(inputOf(row)[0], /value="0"/);      // D818: no limit by default
+  assert.match(inputOf(row)[0], /value="600"/);
   assert.match(row, /A builder&#39;s AI call that runs longer is stopped and tried once more; 0 means no limit/);
-  assert.deepEqual(engineBody(FOR_ALL, {builder_timeout: "600"}).set, {builder_timeout: 600});
+  assert.deepEqual(engineBody(FOR_ALL, {builder_timeout: "0"}).set, {builder_timeout: 0});
   assert.deepEqual(engineBody(FOR_ALL, {builder_timeout: "90.5"}).set, {builder_timeout: 90.5});
-  assert.deepEqual(engineBody(FOR_ALL, {builder_timeout: "0"}), {set: {}, unset: []});
+  assert.deepEqual(engineBody(FOR_ALL, {builder_timeout: "600"}), {set: {}, unset: []});
   assert.deepEqual(SettingsView.formProblems(FOR_ALL, {builder_timeout: "slow"}), {builder_timeout: "Write a number."});
 });
 

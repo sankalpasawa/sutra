@@ -82,11 +82,10 @@ OPEN_STATUSES = ("blocked", "queued", "starting", "running", "waiting_user")
 GOOD_END = ("done", "done_with_open_items")
 BAD_END = ("stopped", "crashed", "cancelled")
 OVERRIDE_BUSY_NOTE = "Owner override needs a team that is waiting for you."
-FINISHING_NOTE = "The team is finishing its run. Send this again in a minute: it then starts a follow-up."      # D809
 RUN_FOLDER_INTERNALS = frozenset({
     "handoff.json",                         # a node's own hand-off is never offered to a dependant: only what the server checked and scrubbed (`handoff.accepted.json`, MAN-6)
     "task.json", "inbox.jsonl", "events.jsonl", "trace.jsonl", "snapshot.json", "live.json", "settings.json", "run.stdout.log",
-    "run.stderr.log", "choices.json", "node_context.json", "deliverable.json", "inbox.closed",
+    "run.stderr.log", "choices.json", "node_context.json", "deliverable.json",
 })
 NODE_STATE_OF_TASK = {
     "blocked": "not_made", "queued": "not_made", "cancelled": "not_made", "starting": "running", "running": "running",
@@ -933,8 +932,6 @@ class TaskService:
             sid = self._dept_session(tx.conn, dept_id)
             live = self.store.live_in(tx.conn, dept_id)
             override = self._override_command(body)
-            if live is not None and live.run_id is not None and (Path(self.store.run_dir_of(live)) / "inbox.closed").exists():
-                raise Busy(FINISHING_NOTE)      # D809: the run is over and reads its inbox no more; an aside, an answer or an override written now was lost
             if override is not None:
                 if live is None or live.status != "waiting_user":
                     self._post(tx, sid, role="system", who="sutra", kind="note", text=OVERRIDE_BUSY_NOTE, task_id=live.id if live else None)

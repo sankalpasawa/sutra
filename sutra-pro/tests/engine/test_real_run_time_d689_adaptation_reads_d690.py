@@ -9,7 +9,7 @@ from sutra_app.engine import j2
 
 def test_the_planner_is_told_the_real_run_time_limit_and_how_to_set_it():
     rule = j2.REAL_RUN_TIME_RULE
-    assert "no time limit by default" in rule and '"timeout"' in rule      # P291 (D810): was "up to an hour" and "in parallel or in batches" in rule
+    assert "up to an hour" in rule and '"timeout"' in rule and "in parallel or in batches" in rule
     assert j2.real_run_timeout({"timeout": 7200}) == 7200.0      # the number it tells the planner to set is the one code reads
 
 

@@ -40,7 +40,7 @@ MAX_CHANGES = 100                                # the most paths of the owner's
 MAX_BYTES = 64 * 1024                            # the largest hand-off file the server reads
 # the run folder's own plumbing and the hand-off files themselves are never part of what is handed on; `orchestrator.tasks.RUN_FOLDER_INTERNALS` is a subset (a test keeps them in step)
 NOT_HANDED_ON = frozenset({
-    "task.json", "inbox.jsonl", "events.jsonl", "trace.jsonl", "snapshot.json", "live.json", "settings.json", "run.stdout.log", "run.stderr.log", "choices.json", "agent_live.json", "inbox.closed",
+    "task.json", "inbox.jsonl", "events.jsonl", "trace.jsonl", "snapshot.json", "live.json", "settings.json", "run.stdout.log", "run.stderr.log", "choices.json", "agent_live.json",
     "deliverable.json", HANDOFF_FILE, ACCEPTED_FILE, CHANGES_FILE, "verdict.json", "needs.json", "chat.jsonl", "calls.jsonl", "summary.json", "status.json", "node_context.json", "tools.jsonl",   # G23: the tool log is the host's own
 
 })

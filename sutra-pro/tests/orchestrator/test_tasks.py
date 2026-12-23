@@ -391,19 +391,6 @@ def test_a_line_to_a_working_team_is_an_aside_identity_answers_and_every_agent_r
     assert tenv.row(task).status == "running"
 
 
-def test_a_line_to_a_team_whose_run_closed_its_inbox_is_refused_with_a_reason_not_lost(tenv):
-    """D809 (pulse-slack-32, 19:09): the run had declared done and was exporting; the owner's line went to its inbox, which it no longer read,
-    and no follow-up was made. Now the server sees `inbox.closed` and refuses it with a reason, writing nothing."""
-    from sutra_app.engine.host.inbox import Inbox
-    from sutra_app.orchestrator.errors import Busy
-    task = tenv.started()
-    Inbox(tenv.run_dir(task) / "inbox.jsonl").close()
-    with pytest.raises(Busy, match="finishing its run"):
-        tenv.service.deliver_to_department("web", "add a dashboard")
-    assert (tenv.run_dir(task) / "inbox.jsonl").read_text() == "" and tenv.row(task).inbox_seq == 0
-    assert all(m.text != "add a dashboard" for m in dept_messages(tenv))
-
-
 def pick(tenv, answer=None):
     """The chat agent's `follows` decision for team-chat lines (D454), scripted: returns `answer` (a task id or None), or raises it
     when it is an exception. Each call's (dept, words, runs) is recorded in the list returned."""
