@@ -1,6 +1,8 @@
 """Continuing a finished run (work package E1, patch P11, engine design 4.8, S1-contracts-12): a follow-up after Done is a new
 run whose `J2Run` is brought back from the old folder by `rehydrate`, or a fresh run when the old one cannot be continued.
-J2 runs in mock mode with its Chrome checks faked (as J2's own `--fast` flow does)."""
+J2 runs in mock mode with its Chrome checks faked (as J2's own `--fast` flow does).
+D840: the Brew Lab run builds on the one path (the offline team names its deliverable "product" and writes the folder product/; no site/vN
+versions); a run saved as a website still continues as a page."""
 import contextlib
 import hashlib
 import importlib
@@ -119,12 +121,22 @@ def tree_sha(folder: Path) -> dict:
 
 
 def lines(folder: Path, name: str) -> list:
-    return [json.loads(x) for x in (Path(folder) / name).read_text().splitlines() if x.strip()]
+    return [json.loads(x) for x in (Path(folder) / name).read_text(encoding="utf-8").splitlines() if x.strip()]      # D840: the one path's records hold non-ASCII text
+
+
+def deliverable(folder) -> str:
+    """D840: the name of the run's deliverable (deliverables.json); the one path writes its files into the folder of that name."""
+    return json.loads((Path(folder) / "deliverables.json").read_text(encoding="utf-8"))["deliverables"][0]
+
+
+def saved_versions(folder) -> int:
+    """The page or document versions a run saved in site/ (what rehydrate brings back as `sites`); the one path's folder saves none (D840)."""
+    return len([f for f in (Path(folder) / "site").glob("v*.*")]) if (Path(folder) / "site").is_dir() else 0
 
 
 @pytest.fixture
 def finished(new_run):
-    """A finished classic Brew Lab run (realization off)."""
+    """A finished classic Brew Lab run (realization off). D840: on the one path."""
     run = new_run()
     say(run, BREW_LAB)
     assert run.outcome.startswith("Done")
@@ -145,11 +157,11 @@ def test_a_classic_follow_up_reaches_done_with_one_more_workflow(j2, finished, n
     follow = new_run()
     info = follow.rehydrate(finished.dir)
     assert info == {"source": os.path.basename(finished.dir), "files": info["files"], "messages": len(finished.chat),
-                    "workflows": len(finished.workflows), "sites": len(finished.sites), "realization": False}
+                    "workflows": len(finished.workflows), "sites": len(finished.sites), "realization": False}      # D776: a folder run keeps the version it had
     assert follow.done and follow.status == "waiting" and follow.outcome == finished.outcome
     say(follow, CHANGE)
     assert follow.outcome.startswith("Done"), follow.outcome
-    assert len(follow.workflows) == len(finished.workflows) + 1 and len(follow.sites) == len(finished.sites) + 1
+    assert len(follow.workflows) == len(finished.workflows) + 1 and len(follow.sites) > info["sites"]
     assert follow.chat[:len(finished.chat)] == finished.chat, "the old chat is the start of the new one"
     change = follow.chat[len(finished.chat)]
     assert change["who"] == "user" and change["text"] == CHANGE and change["change"] is True
@@ -173,10 +185,12 @@ def test_the_files_are_copied_and_the_hosts_own_are_not(j2, finished, new_run):
         assert (Path(follow.dir) / name).read_text() == text, f"{name} belongs to the new run"
     for gone in ("snapshot.json", "live.json", ".hidden.json", "upstream/x.json", "report.md"):
         assert gone not in new, gone
-    for name in ("chat.jsonl", "calls.jsonl", "receipts.jsonl", "goal.json", "workflows.json", "summary.json", "sections.json",
-                 "audits.json", "site/v1.html", "site/index.html"):      # D627: no run writes style.json now
+    for name in ("chat.jsonl", "calls.jsonl", "receipts.jsonl", "goal.json", "workflows.json", "summary.json", "audits.json",
+                 "deliverables.json"):      # D627: no run writes style.json now; D840: nor sections.json or site/ on the one path
         assert new[name] == old[name], f"{name} is copied byte for byte"
-    assert any(n.startswith("site/") for n in new) and not any(n.startswith("upstream/") for n in new)
+    made = [n for n in old if n.startswith(deliverable(finished.dir) + "/")]      # D840: the deliverable's folder, where site/ was
+    assert made and all(new.get(n) == old[n] for n in made), made
+    assert not any(n.startswith("upstream/") for n in new)
 
 
 def test_calls_and_chat_continue_where_the_old_run_stopped(j2, finished, new_run):
@@ -202,22 +216,24 @@ def test_rehydrate_sets_exactly_the_listed_attributes(j2, finished, new_run):
     follow.rehydrate(finished.dir)
     after = vars(follow)
     changed = {k for k in after if after[k] is not before.get(k) and after[k] != before.get(k)}
-    assert changed <= set(R.RESTORED) | set(R.RESTORED_TYPE) | set(R.RESTORED_REUSE) \
-        and {"chat", "goal", "workflows", "sites", "done", "status", "outcome", "request", "auto_pick"} <= changed
+    assert changed <= set(R.RESTORED) | set(R.RESTORED_TYPE) \
+        and {"chat", "goal", "workflows", "done", "status", "outcome", "request"} <= changed      # D841: no auto_pick (auto reuse went)      # D840: no `sites`, the one path saves no site/vN
     assert not (set(R.RESTORED_REALIZATION) & changed), "no realization.json: no real*"
     assert set(after) == set(before), "no attribute was added"
 
 
-def test_decisions_and_the_answered_questions_come_back(j2, new_run):
-    run = new_run()
-    for text in VAGUE:
-        say(run, text)
-    assert run.outcome.startswith("Done") and len(run.decisions) == 2
+def test_decisions_and_the_answered_questions_come_back(j2, finished, source, new_run):
+    """D840: the one path's offline team asks the vague brief no questions, so the two answers are written into the saved run's summary
+    (questions_to_user, where a run records every Requester answer to Identity) as the run would have."""
+    asked = [{"kind": "question", "asked": ["What is the cafe called?"], "answer": "Little Fig"},
+             {"kind": "limit", "asked": ["Keep going or finish as it is?"], "answer": "1", "picked": "Keep going"}]
+    edit_json(source / "summary.json", questions_to_user=asked)
     follow = new_run()
-    follow.rehydrate(run.dir)
-    assert follow.decisions == run.decisions and follow.conflicts == run.conflicts
+    follow.rehydrate(source)
+    conflicts = json.loads((source / "conflicts.json").read_text(encoding="utf-8")) if (source / "conflicts.json").exists() else []
+    assert follow.decisions == asked and follow.conflicts == conflicts
     say(follow, CHANGE)
-    assert follow.outcome.startswith("Done") and len(follow.workflows) >= len(run.workflows)
+    assert follow.outcome.startswith("Done") and len(follow.workflows) >= len(finished.workflows)
 
 
 def test_a_board_recheck_in_audits_json_is_not_an_audit(j2, source, new_run):
@@ -233,7 +249,7 @@ def test_files_that_a_run_may_lack_are_optional(j2, source, new_run):
         (source / name).unlink(missing_ok=True)      # D627: a run made since writes no style.json; one made before may
     follow = new_run()
     follow.rehydrate(source)
-    assert follow.sections == {} and follow.style is None and follow.conflicts == [] and follow.audits == [] and follow.receipts == []
+    assert follow.sections == {} and follow.conflicts == [] and follow.audits == [] and follow.receipts == []
     assert follow.calls == json.loads((source / "summary.json").read_text())["ai_calls"]
 
 
@@ -249,11 +265,12 @@ def test_the_call_counter_never_falls_behind_calls_jsonl(j2, source, new_run):
 def test_links_in_the_old_folder_are_not_followed(j2, source, new_run, tmp_path):
     outside = tmp_path / "secret.txt"
     outside.write_text("secret")
-    os.symlink(outside, source / "site" / "evil.html")
+    folder = deliverable(source)      # D840: the deliverable's folder, where site/ was
+    os.symlink(outside, source / folder / "evil.html")
     os.symlink(outside, source / "evil.json")
     follow = new_run()
     follow.rehydrate(source)
-    assert not (Path(follow.dir) / "site" / "evil.html").exists() and not (Path(follow.dir) / "evil.json").exists()
+    assert not (Path(follow.dir) / folder / "evil.html").exists() and not (Path(follow.dir) / "evil.json").exists()
 
 
 def test_a_source_that_is_a_link_is_refused(j2, source, new_run, tmp_path):
@@ -303,24 +320,24 @@ def test_a_follow_up_with_realization_on_reaches_done_when_adaptation_estimates_
     info = follow.rehydrate(realized.dir)
     assert info["realization"] is True and (Path(follow.dir) / "realization.json").is_file()
     assert follow.real == json.loads((Path(realized.dir) / "realization.json").read_text())
-    assert follow.real_base == follow.goal and follow.real_base is not follow.goal, "a copy of the charter"
+    assert "real_base" not in vars(follow), "D841: the change planner that diffed against it went"
     assert follow.real_asked is True and "applied" not in follow.real_summary and follow.real_summary["proposal_brief"]
     say(follow, CHANGE)
     assert follow.outcome.startswith("Done") and follow.paused is None, follow.outcome
     assert len(follow.workflows) == len(realized.workflows) + 1
 
 
-def test_without_estimates_the_realization_follow_up_pauses_as_it_does_without_rehydrate(j2, realized, new_run):
-    """The control: J2's mock Adaptation reply for a change after Done has no estimated_resources, and with realization on
-    there is no rate card, so every workflow costs 0 and the validator refuses it. Not a defect of rehydrate (design section 2)."""
+def test_the_realization_follow_up_ends_as_it_does_without_rehydrate(j2, realized, new_run):
+    """The control: a change after Done, with realization on (no rate card), ends the same rehydrated and in the same process. D840: the
+    mock's change row carries its estimate now, so neither is refused for "its cost is 0" (that was the mock's fault, not rehydrate's)."""
     follow = new_run()
     follow.rehydrate(realized.dir)
     say(follow, CHANGE)
-    assert follow.paused and follow.paused["kind"] == "limit"
-    assert any("its cost is 0" in m["text"] for m in follow.chat if m["who"] == "system")
     same_process = realized
     say(same_process, CHANGE)
-    assert same_process.paused and any("its cost is 0" in m["text"] for m in same_process.chat if m["who"] == "system")
+    for run in (follow, same_process):
+        assert not any("its cost is 0" in m["text"] for m in run.chat if m["who"] == "system"), run.outcome
+    assert follow.outcome.split(":")[0] == same_process.outcome.split(":")[0], (follow.outcome, same_process.outcome)
 
 
 # ---- (4) refusals -------------------------------------------------------------------------------------------------------
@@ -378,7 +395,7 @@ def test_a_source_whose_output_is_not_a_page_and_that_has_no_document_chain_is_r
     rows = (source / "chat.jsonl").read_text().splitlines()
     rows[0] = json.dumps({**json.loads(rows[0]), "output": "prd"})
     (source / "chat.jsonl").write_text("\n".join(rows) + "\n")
-    assert refused(new_run(), source) == "the earlier run has no page and no document chain"
+    assert refused(new_run(), source) == "the earlier run's output is neither a folder nor a host output, so it can't be continued"
 
 
 def test_a_run_that_chose_no_type_is_refused_as_having_no_page_and_no_chain(j2, source, new_run):
@@ -389,26 +406,43 @@ def test_a_run_that_chose_no_type_is_refused_as_having_no_page_and_no_chain(j2, 
     summary = json.loads((source / "summary.json").read_text())
     summary.pop("output_type", None)
     (source / "summary.json").write_text(json.dumps(summary))
-    assert refused(new_run(), source) == "the earlier run has no page and no document chain"
+    assert refused(new_run(), source) == "the earlier run's output is neither a folder nor a host output, so it can't be continued"
 
 
-def test_a_page_type_is_read_from_the_data_not_from_a_name(j2, source, new_run):
-    """The earlier run's header names a type that J2's data lists as a page: it continues, whatever the name is."""
-    names = [n for n in j2.j2_types.names() if j2.is_page(n)]
-    assert names
-    rows = (source / "chat.jsonl").read_text().splitlines()
-    rows[0] = json.dumps({**json.loads(rows[0]), "output": names[0]})
-    (source / "chat.jsonl").write_text("\n".join(rows) + "\n")
+def test_a_run_named_website_continues_as_a_folder_and_a_page_run_saved_before_d840_is_refused(j2, source, new_run):
+    """D841: the name "website" is a folder run like any other and continues as one; a run that saved a page before D840 (site/index.html
+    or a page version) opens read-only as its files and report, so its follow-up is refused in plain words and starts a new run."""
+    rows = (source / "chat.jsonl").read_text(encoding="utf-8").splitlines()
+    rows[0] = json.dumps({**json.loads(rows[0]), "output": "website"})
+    (source / "chat.jsonl").write_text("\n".join(rows) + "\n", encoding="utf-8")
+    summary = json.loads((source / "summary.json").read_text(encoding="utf-8"))      # as a run that declared the name records it
+    (source / "summary.json").write_text(json.dumps({**summary, "output_type": "website"}), encoding="utf-8")
+    assert not j2.j2_types.pre_d840(str(source)), "the name alone is no page"
     follow = new_run()
     follow.rehydrate(source)
-    assert follow.output == names[0] and follow.doc is False
+    assert follow.output == "website" and follow.doc is False and follow.folder
+    (source / "site").mkdir(exist_ok=True)
+    for page in ("index.html", "v3.html"):      # D841 (F7): a run of the one path is never old, whatever html its site/ holds
+        (source / "site" / page).write_text("<!doctype html><html><body><h1>Brew Lab</h1></body></html>", encoding="utf-8")
+        assert not j2.j2_types.pre_d840(str(source)), page
+        (source / "site" / page).unlink()
+    dv = json.loads((source / "deliverables.json").read_text(encoding="utf-8"))
+    assert dv.pop(j2.j2_types.ONE_PATH) is True, "every run of the one path marks its deliverables.json"
+    (source / "deliverables.json").write_text(json.dumps(dv), encoding="utf-8")      # as a page run saved before D840 wrote it
+    for page in ("index.html", "v3.html"):
+        (source / "site" / page).write_text("<!doctype html><html><body><h1>Brew Lab</h1></body></html>", encoding="utf-8")
+        assert j2.j2_types.pre_d840(str(source))
+        from sutra_app.engine import rehydrate as R
+        got = refused(new_run(), source)
+        assert got == R.PRE_D840_REFUSED and "new run" in got and "D840" in got
+        (source / "site" / page).unlink()
 
 
 def test_a_classic_follow_up_takes_the_earlier_runs_type_when_nothing_was_chosen_for_it(j2, source, new_run):
     follow = new_run()
     assert follow.out is None                                     # no default type: nothing is chosen until the planner or the host does
     follow.rehydrate(source)
-    assert follow.output == j2.saved_output(str(source)) and follow.out is not None and j2.is_page(follow.output)
+    assert follow.output == j2.saved_output(str(source)) == deliverable(source) and follow.out is not None      # D840: the deliverable it named
     pinned = new_run()
     pinned.set_output(follow.output)
     out = pinned.out
@@ -422,10 +456,10 @@ def test_a_source_without_a_chat_header_is_refused(j2, source, new_run):
     assert refused(new_run(), source) == "the earlier run's chat.jsonl has no header"
 
 
-@pytest.mark.parametrize("name,why", [("documents.json", "CHAIN_REFUSED"), ("stage-prd.json", "STAGES_REFUSED")])
+@pytest.mark.parametrize("name,why", [("documents.json", "PRE_D840_REFUSED"), ("stage-prd.json", "STAGES_REFUSED")])
 def test_a_run_with_chain_files_is_refused_in_plain_words(j2, source, new_run, name, why):
-    """D591: E1-b carried a document chain on; the chain is deleted, so a run that has the documents record, or any stage file
-    (a send after its product), is refused with a reason a person can read, and the host starts a new run."""
+    """D591: E1-b carried a document chain on; the chain is deleted, so a run that has the documents record (D841: a run saved before
+    D840), or any stage file (a send after its product), is refused with a reason a person can read, and the host starts a new run."""
     from sutra_app.engine import rehydrate as R
     (source / name).write_text("{}")
     got = refused(new_run(), source)
@@ -488,7 +522,7 @@ def test_a_copy_that_fails_half_way_is_undone(j2, source, new_run, monkeypatch):
 def test_the_two_system_lines_are_fixed(j2):
     from sutra_app.engine.rehydrate import continuing_line, fresh_line
     assert continuing_line("j2-20261104-100004-7f3a") == (
-        "Continuing from run j2-20261104-100004-7f3a: the team keeps its charter, workflows, findings and site and treats "
+        "Continuing from run j2-20261104-100004-7f3a: the team keeps its charter, workflows, findings and files and treats "
         "your message as a change request.")
     assert fresh_line("j2-20261104-100004-7f3a", "the earlier run crashed") == (
         "Starting a new run. Your earlier files from run j2-20261104-100004-7f3a are in upstream/j2-20261104-100004-7f3a/ "
@@ -497,31 +531,10 @@ def test_the_two_system_lines_are_fixed(j2):
 
 
 # ---- J2 sync 6 (D187): a follow-up never re-fires auto-reuse and does not take the earlier run's run template -------------------------------
-def test_the_reuse_attributes_are_named_and_a_continued_run_counts_as_having_decided(j2, finished, new_run):
-    from sutra_app.engine import rehydrate as R
-    assert R.RESTORED_REUSE == ("auto_pick",) and R.NOT_RESTORED_REUSE == ("run_tpl",)
-    assert "run_tpl" not in R.RESTORED_REUSE
-    follow = new_run()
-    assert follow.auto_pick is None and follow.run_tpl is None
-    follow.rehydrate(finished.dir)
-    assert follow.auto_pick == {}, "J2's own marker: `_auto_reuse_pick` returns at once"
-    assert follow.run_tpl is None, "the earlier run's template shaped its first plan; a follow-up is a change request"
+# D841: test_the_reuse_attributes_are_named_and_a_continued_run_counts_as_having_decided retired: auto reuse and run templates went (D841): nothing of them is restored
 
 
-def test_a_follow_up_with_auto_reuse_on_never_scores_the_run_templates_again(j2, finished, new_run, monkeypatch):
-    scored = []
-    monkeypatch.setenv("J2_AUTO_REUSE", "1")
-    monkeypatch.setattr(j2.j2_template_lib, "match_run_templates", lambda *a, **k: scored.append(a) or [])
-    follow = new_run()
-    follow.rehydrate(finished.dir)
-    say(follow, CHANGE, timeout=120)
-    assert follow.outcome.startswith("Done") and scored == [], "no match_run_templates call (D187)"
-    assert follow.auto_pick == {} and follow.run_tpl is None
-    fresh = new_run()
-    monkeypatch.setattr(j2.j2_template_lib, "match_run_templates", lambda *a, **k: scored.append(a) or [])
-    say(fresh, BREW_LAB, timeout=120)
-    assert len(scored) == 1, "the control: a first run does score them once, so the spy works"
-    assert fresh.auto_pick and fresh.auto_pick.get("picked") is None
+# D841: test_a_follow_up_with_auto_reuse_on_never_scores_the_run_templates_again retired: auto reuse went (D841)
 
 
 def test_a_follow_up_keeps_the_workflow_templates(j2, source, new_run):

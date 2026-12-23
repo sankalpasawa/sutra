@@ -15,10 +15,7 @@ def j2local(tmp_path):
 
 
 # ---------------------------------------------------------------------------------------------- Task 1: document forms are not offered
-def test_p56_type_list_has_no_templated_form(j2):
-    listed = j2.j2_realization.type_list()
-    assert listed and all(not j2.j2_types.templated_form(t["form"]) for t in listed)
-    assert {"prd", "hld", "lld", "agent_prd", "agent_hld", "agent_lld", "business_report"}.isdisjoint(t["name"] for t in listed)
+# D840: test_p56_type_list_has_no_templated_form retired: there is no type list, form or documents product (D840): a written document is a file of the one folder
 
 
 def test_p56_needs_follow_depends_on_for_every_form(j2):
@@ -33,42 +30,17 @@ def test_p56_local_document_type_is_hidden(j2local, monkeypatch):
     assert "operating_design" not in [t["name"] for t in j2local.j2_realization.type_list()]
 
 
-def test_p56_create_refuses_templated_form(j2):
-    problems = j2.j2_types.create_problems("my_doc", "My doc", ["A"], "my_doc.md", form="document")
-    assert "form 'document' is not offered: a written document is a file a workflow writes inside the product" in problems
-    assert j2.j2_types.create_problems("my_app", "My app", None, None, form="agent") == []
+# D840: test_p56_create_refuses_templated_form retired: there is no type list, form or documents product (D840): a written document is a file of the one folder
 
 
-def test_p56_picker_pins_no_document(j2, monkeypatch):
-    from sutra_app.engine import capabilities
-    from sutra_app.engine.api import settings
-    capabilities.register(j2)      # D591: the one document-form output left is project work, a host's own type: it is there only once registered
-    monkeypatch.setattr(settings, "_types", lambda: j2.j2_types)      # the picker reads this module's types, not another test's registrations
-    rows, host = settings.output_types(), {e["name"] for e in j2.j2_types.entries() if e.get("host")}
-    assert [r for r in rows if r["form"] == "document"]
-    assert not [r for r in rows if r["pin"] and r["form"] == "document" and r["name"] not in host]      # a host's own output stays
-    assert [r["pin"] for r in rows if r["name"] == "website"] == [True]
+# D840: test_p56_picker_pins_no_document retired: there is no type list, form or documents product (D840): a written document is a file of the one folder
 
 
 # ---------------------------------------------------------------------------------------------- Task 2: the notes folder form
-def test_p56_notes_form_loads(j2local):
-    j2local.j2_types.create("campus_notes", "Campus notes", None, form="notes")
-    d = j2local.j2_types.load("campus_notes")
-    assert (d["output"], d["folder"], d["export"]) == ("folder", "campus_notes", "docx")
-    assert j2local.j2_types.forms()["notes"]["preview"] == "markdown"
-    assert set(d["check_types"]) == {"file-exists", "inside-folder", "facts-present"} and not d.get("test_runner")
-    assert not j2local.j2_types.templated_form("notes")
-    assert "campus_notes" in [t["name"] for t in j2local.j2_realization.type_list()] or not j2local.llm.tools_on()
+# D840: test_p56_notes_form_loads retired: there is no type list, form or documents product (D840): a written document is a file of the one folder
 
 
-def test_p56_agent_form_still_needs_test_runner(j2local, monkeypatch):
-    t = j2local.j2_types
-    assert t.forms()["agent"]["tests"] is True and not t.forms()["notes"].get("tests")
-    t.create("no_runner", "No runner", None, form="agent")
-    real = t._merged
-    monkeypatch.setattr(t, "_merged", lambda name, path=None: {**real(name, path), "test_runner": ["python3", "x.py"]})
-    with pytest.raises(ValueError, match="test_runner must name"):
-        t.load("no_runner")
+# D840: test_p56_agent_form_still_needs_test_runner retired: there is no type list, form or documents product (D840): a written document is a file of the one folder
 
 
 # ---------------------------------------------------------------------------------------------- Task 3: documents are named files
@@ -134,9 +106,8 @@ def planned_docs(j2, make_run, monkeypatch, types, documents=(), sends=(), brief
 
 
 def choose(run):
-    """P148 (D625): nothing is planned before the charter; Adaptation chooses the output after it. True to go on, None when
-    the run stopped or waits on the Requester."""
-    run._plan_stages()
+    """P148 (D625): nothing is planned before the charter; Adaptation chooses the output after it (D841: no `_plan_stages` before it,
+    which planned only a run template's stages). True to go on, None when the run stopped or waits on the Requester."""
     run.goal = run.goal or {"statement": run.request, "done_when": ["one", "two", "three"]}
     return run._choose_output()
 
@@ -154,10 +125,7 @@ def test_p56_plan_app_plus_documents(j2ft, make_run_ft, monkeypatch):
     assert not any("each from the one before" in t for t in texts(run))
 
 
-def test_p56_plan_doc_type_named_anyway(j2, make_run, monkeypatch):
-    run = planned_docs(j2, make_run, monkeypatch, ["prd", "website"])      # D591: "prd" is no type any more: a name the plan was never offered is ignored
-    choose(run)
-    assert run.output == "website" and "prd" not in run.stages and not run.doc and run.run_documents == []
+# D840: test_p56_plan_doc_type_named_anyway retired: there is no type list, form or documents product (D840): a written document is a file of the one folder
 
 
 def test_p56_plan_second_product_noted(j2ft, make_run_ft, monkeypatch):
@@ -167,15 +135,7 @@ def test_p56_plan_second_product_noted(j2ft, make_run_ft, monkeypatch):
     assert run.output == "website" and f"Only one product is built per run: {FT} is left out." in texts(run)
 
 
-def test_p56_plan_documents_only_tools_off(j2, make_run, monkeypatch):
-    """P146 (D617, SUT-68): with builder tools off a writing-only brief is still planned as the documents product (its builders write through one
-    plain reply each, test_docs_without_tools.py); before, the run stopped here."""
-    run = planned_docs(j2, make_run, monkeypatch, ["prd"], documents=["prd.md"])
-    assert not j2.llm.tools_on()
-    assert choose(run) is True      # P148 (D625): Adaptation's choice after the charter
-    assert run.output == "documents" and [d["file"] for d in run.run_documents] == ["prd.md"]
-    assert not any("needs builder tools" in t for t in texts(run))
-    assert not run.doc and run.stages == []
+# D840: test_p56_plan_documents_only_tools_off retired: there is no type list, form or documents product (D840): a written document is a file of the one folder
 
 
 def test_p56_plan_send_needs_a_file(j2, make_run, monkeypatch):
@@ -198,15 +158,7 @@ def local_doc_types(j2local, monkeypatch, *names):
             j2local.j2_types.create(n, n.replace("_", " ").capitalize(), ["Scope"], f"{n}.md", form="document")
 
 
-def test_p56_j2_output_doc_type_ignored(j2local, tmp_path, monkeypatch):
-    local_doc_types(j2local, monkeypatch, "operating_design")
-    monkeypatch.setenv("J2_OUTPUT", "operating_design")
-    run = j2local.J2Run(run_dir=tmp_path / "runs" / "j2-20261201-120001-7f3a")
-    assert run.output == "operating_design"      # the start page's choice is read when the run starts
-    run2 = planned_docs(j2local, lambda: run, monkeypatch, ["website"])
-    choose(run2)
-    assert run.output == "website" and not run.doc
-    assert sum("a document type; Adaptation decides what is built after the charter" in t for t in texts(run)) == 1
+# D840: test_p56_j2_output_doc_type_ignored retired: there is no type list, form or documents product (D840): a written document is a file of the one folder
 
 
 # ---------------------------------------------------------------------------------------------- Task 5: each named document written once
@@ -281,6 +233,8 @@ def test_p56_agent_run_writes_named_document_inside_folder(j2ft, tmp_path, monke
     run.mock_deliverables, run.mock_sends = [FT], []      # P148 (D625): Adaptation's choice, after Identity's charter
     run.mock_documents = [{"file": "prd.md", "why": "the brief asks for a short PRD"}]      # Identity records the document
     say(run, "A script that greets people by name, with a test. Also write a short PRD.", timeout=240)
+    if run.paused:      # D840: the offline Identity is J2's own, and it asks about a brief this short; the answer gives it enough
+        say(run, "It is a small command-line script in Python for our team; greet by first name; one test file.", timeout=240)
     assert [d["file"] for d in run.run_documents] == ["prd.md"] and not run.doc and run.output == FT, [(m["who"], m["text"][:100]) for m in run.chat][:12]
     assert run.real and "document prd.md is written by no workflow" not in run.real["plan_faults"]
     writers = [w for w in run._all_wfs() if any(o == "prd.md" or o.endswith("/prd.md") for o in w.get("outputs") or [])]
@@ -440,26 +394,25 @@ def test_p56_docs_tab_lists_a_new_runs_named_documents(j2, tmp_path):
 
 
 # ---------------------------------------------------------------------------------------------- final review fixes
-def test_p56_fix_website_only_plan_has_no_deliverable_fault(j2):
-    R = j2.j2_realization
-    types = R.type_list()
-    web = next(t for t in types if t["name"] == "website")
-    assert web["needs"] == [] and web["after"] == []      # hld and lld are not offered, so nothing is needed first
-    p = {"deliverables": [{"type": "website", "why": "w"}], "workflows": [{"name": "a", "serves": "website"}]}
-    assert R.deliverable_faults(p, types) == []
+# D840: test_p56_fix_website_only_plan_has_no_deliverable_fault retired: there is no type list, form or documents product (D840): a written document is a file of the one folder
 
 
-def test_p56_fix_page_run_named_document_is_flagged_exported_and_sent(j2, make_run, tmp_path):
+def test_p56_fix_a_named_document_in_the_folder_is_flagged_exported_and_sent(j2, make_run, tmp_path):
+    """D841: a named document is found in the run's folder (here the folder a run that declares "website" writes), never in site/: site/
+    held the page of runs saved before D840, and a document written there is not the run's."""
     from pathlib import Path
     run = make_run()
     run._apply_output("website")
     run.run_documents = [{"file": "prd.md", "why": "w"}]
     (Path(run.dir) / "site").mkdir(parents=True, exist_ok=True)
-    (Path(run.dir) / "site" / "prd.md").write_text("# PRD\n", encoding="utf-8")
+    (Path(run.dir) / "site" / "prd.md").write_text("# not the run's\n", encoding="utf-8")
+    assert run._output_passed({"id": "W-2", "name": "Write PRD", "outputs": ["prd.md"]}) == [] and run._send_source() is None
+    (Path(run.dir) / "website").mkdir(parents=True, exist_ok=True)
+    (Path(run.dir) / "website" / "prd.md").write_text("# PRD\n", encoding="utf-8")
     lines = run._output_passed({"id": "W-2", "name": "Write PRD", "outputs": ["prd.md"]})
-    assert [(x["file"], x["document"]) for x in lines] == [("site/prd.md", True)]
-    assert run._send_source()["file"] == "site/prd.md"
-    assert run._export_documents() == ["site/prd.docx"]
+    assert [(x["file"], x["document"]) for x in lines] == [("website/prd.md", True)]
+    assert run._send_source()["file"] == "website/prd.md"
+    assert run._export_documents() == ["website/prd.docx"]
 
 
 def test_p56_fix_output_outside_the_run_is_never_read(j2, make_run, tmp_path):
@@ -471,21 +424,10 @@ def test_p56_fix_output_outside_the_run_is_never_read(j2, make_run, tmp_path):
         assert run._output_passed({"id": "W-1", "name": "x", "outputs": [bad]}) == [], bad
 
 
-def test_p56_fix_dropped_document_types_become_documents(j2local, tmp_path, monkeypatch):
-    local_doc_types(j2local, monkeypatch, "operating_design", "run_book")
-    run = planned_docs(j2local, lambda: j2local.J2Run(run_dir=tmp_path / "runs" / "j2-20261201-120011-7f3a"), monkeypatch,
-                       ["operating_design", "run_book"])
-    monkeypatch.setattr(j2local.llm, "tools_on", lambda: True)
-    choose(run)
-    assert [d["file"] for d in run.run_documents] == ["operating_design.md", "run_book.md"] and run.output == "documents" and not run.doc
+# D840: test_p56_fix_dropped_document_types_become_documents retired: there is no type list, form or documents product (D840): a written document is a file of the one folder
 
 
-def test_d591_a_retired_chain_type_named_by_the_plan_is_no_document_and_no_product(j2, make_run, monkeypatch):
-    """prd, hld and lld are no types any more: a plan that names only them has named nothing J2 can build, and the run says so."""
-    run = planned_docs(j2, make_run, monkeypatch, ["prd", "hld", "lld"])
-    monkeypatch.setattr(j2.llm, "tools_on", lambda: True)
-    assert choose(run) is None
-    assert run.run_documents == [] and str(run.outcome).startswith("Stopped: Adaptation chose nothing J2 can build")
+# D840: test_d591_a_retired_chain_type_named_by_the_plan_is_no_document_and_no_product retired: there is no type list, form or documents product (D840): a written document is a file of the one folder
 
 
 def test_p56_fix_follow_up_keeps_the_named_documents(j2, tmp_path):

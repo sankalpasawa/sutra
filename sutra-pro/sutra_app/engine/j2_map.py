@@ -13,11 +13,12 @@ import re
 
 from . import j2_artifacts as A
 from . import j2_realization as R
+from . import j2_types
 
 SCHEMA = "map/1"
 NODE_KINDS = ("person", "function", "engine", "work", "know")      # v2 draws person, function, engine and work
 EDGE_KINDS = ("handoff", "step", "speaks_to", "draws_on", "asks", "uses")   # asks/uses: the message board (board/1),
-                                                                            # between deliverables only (J2_BOARD=1)
+                                                                            # between deliverables only
 STATUSES = ("filed", "done_unchecked", "running", "waiting", "waiting_on_you", "fault", "left_open", "not_made", "idle")
 WORDS = {"filed": "filed and checked", "done_unchecked": "done · checks did not pass", "running": "running now", "waiting_on_you": "waiting on you", "waiting": "waiting", "fault": "fault",
          "left_open": "left open", "not_made": "not made", "idle": "idle"}
@@ -27,8 +28,8 @@ NAMES = {"identity": "Identity", "adaptation": "Adaptation", "priority": "Priori
 FN_TAB = {"identity": "charter", "adaptation": "workflows", "priority": "conflicts", "coordination": "timeline", "audit": "audit"}
 # a team's persona when the stage records no role (the realization stages do): from what its step does, else what it makes
 PERSONA_VERB = {"Write": "drafting", "Build": "building", "Send": "sending"}
-PERSONA_TAG = {"PRD": "drafting", "HLD": "drafting", "LLD": "drafting", "Site": "building", "Send": "sending"}
-PERSONA = {"drafting": {"PRD": "Product Analyst", "HLD": "Solution Architect", "LLD": "Technical Designer"}, "building": None,      # P232 (D735): the type's
+PERSONA_TAG = {"Send": "sending"}      # D841: the PRD/HLD/LLD and Site tags of runs saved before D840 went
+PERSONA = {"drafting": None, "building": None,      # P232 (D735): the type's
            "sending": "Messenger"}
 
 
@@ -40,7 +41,7 @@ def send_word(detail):
         else f"{m.group(1).lower()} ({m.group(2)})" if m else "skipped (cap)" if d.startswith("Not sent: the cap of") else "failed" if d.startswith("Not sent:") else ""
 
 
-STEP_VERB = {"doc-sections": "Write", "site-parts": "Build", "send": "Send", "decide": "Write", "style": "Make"}      # what the workflows of that kind do
+STEP_VERB = {"doc-sections": "Write", "send": "Send", "decide": "Write"}      # what the workflows of that kind do (D841: the page and style-guide kinds of runs saved before D840 went)
 LEGEND = [
     {"key": "function", "label": "function", "drawn": True},
     {"key": "engine", "label": "engine", "drawn": True},
@@ -176,18 +177,15 @@ def _functions(chat, calls, snap, requester_waiting, nr):
     return out
 
 
-def _work_lines(d, work, calls, docs, nr):
+def _work_lines(d, work, nr):
     """speaks_to edges from a function to a work box it acted on, from recorded data only: Identity to the Charter
-    (goal.json); each function to a document by its AI calls in the range documents.json recorded; Audit to every box that
-    has an audit in stage-*.json. Nothing else is drawn: the rest is listed as not recorded, never guessed."""
+    (goal.json); Audit to every box that has an audit in stage-*.json. Nothing else is drawn: the rest is listed as not recorded,
+    never guessed (D841: the call ranges documents.json recorded before D472 went)."""
     audits = {}
     for f in sorted(os.listdir(d)):
         m = re.fullmatch(r"stage-(\w+)\.json", f)
         if m:
             audits[m.group(1)] = len((_read(d, f, {}) or {}).get("audits") or [])
-    site = next((n for n in work if A.is_page_node(n["id"]) and n.get("file")), None)
-    if site and site["id"][5:] not in audits and isinstance(_read(d, "audits.json"), list):      # a plain page run has no stage file: its audits are audits.json
-        audits[site["id"][5:]] = len([a for a in _read(d, "audits.json") if (a or {}).get("kind") != "recheck"])
     out = []
     for n in work:
         if n["kind"] != "work" or n["status"] == "not_made":
@@ -198,18 +196,11 @@ def _work_lines(d, work, calls, docs, nr):
             out.append({"from": "fn:identity", "to": n["id"], "kind": "speaks_to", "label": "wrote the charter", "n": None, "basis": "recorded",
                         "source": {"file": "goal.json"}})
             continue
-        rng = (docs.get(k) or {}).get("calls")
-        if rng and calls:
-            got = {fn: sum(1 for c in calls if c.get("fn") == fn and rng["from"] <= c.get("id", 0) <= rng["to"]) for fn in FUNCS}
-            got = {fn: c for fn, c in got.items() if c}
-            out += [{"from": f"fn:{fn}", "to": n["id"], "kind": "speaks_to", "label": "calls", "n": c, "basis": "recorded",
-                     "source": {"file": "calls.jsonl", "field": "documents.json calls", "value": k}} for fn, c in got.items()]
-        if audits.get(k) and "audit" not in got:
+        if audits.get(k):
             out.append({"from": "fn:audit", "to": n["id"], "kind": "speaks_to", "label": "audits", "n": audits[k], "basis": "recorded",
                         "source": {"file": f"stage-{k}.json" if os.path.isfile(os.path.join(d, f"stage-{k}.json")) else "audits.json", "field": "audits"}})
             got["audit"] = audits[k]
-        if not rng:      # no call range: only an audit count is recorded, or nothing
-            nr.append(f"which other function worked on {n['label']} (only Audit is recorded)" if got else f"which function worked on {n['label']}: not recorded")
+        nr.append(f"which other function worked on {n['label']} (only Audit is recorded)" if got else f"which function worked on {n['label']}: not recorded")
     return out
 
 
@@ -239,6 +230,23 @@ def _board_note(row):
             + (f"; re-checked after {', '.join(r['rechecked_after'])}" if r.get("rechecked_after") else ""))
 
 
+def _one_per_type(rows):
+    """D840: one row per deliverable. A folder deliverable writes many files, one artifacts row each; the Map shows the deliverable
+    once, on the folder its files share, with every workflow that wrote one of them and the latest version."""
+    out, at = [], {}
+    for r in rows:
+        if r["type"] not in at:
+            at[r["type"]] = len(out)
+            out.append({**r, "workflows": list(r.get("workflows") or [])})
+            continue
+        m = out[at[r["type"]]]
+        m["workflows"] = list(dict.fromkeys([*m["workflows"], *(r.get("workflows") or [])]))
+        m["file"] = os.path.commonpath([m["file"], r["file"]]).replace(os.sep, "/") or m["file"]
+        vs = [v for v in (m.get("version"), r.get("version")) if v is not None]
+        m["version"] = max(vs) if vs else None
+    return out
+
+
 def build(d, live=None):
     if not d or not os.path.isdir(d):
         return empty("run not found")
@@ -248,7 +256,7 @@ def build(d, live=None):
     snap = (live or {}).get("snapshot") or {}
     # deliverable rows: the run's artifacts.json when it has one (a finished run), else a fresh scan of the folder
     saved = None if live else _read(d, "artifacts.json")
-    rows = [r for r in (saved["rows"] if saved else A.rows(d, types)) if r["kind"] == "type"]
+    rows = _one_per_type([r for r in (saved["rows"] if saved else A.rows(d, types)) if r["kind"] == "type"])
     built_from.append("artifacts.json" if saved else "folder scan (types.json)")
     if not saved and not live:
         nr.append("artifacts.json (rows rebuilt from the folder)")
@@ -363,16 +371,8 @@ def build(d, live=None):
         st = {w.get("stage") for w in wfs if w["id"] in n["workflows"]}
         if len(st) == 1 and next(iter(st)) in roles:
             n["_team"] = roles[next(iter(st))]["role"]
-    # the style guide (style.json): a small deliverable made by the workflow with style_guide true, beside the one it belongs to
-    sg = next((w for w in wfs if w.get("style_guide") and holder.get(w["id"])), None)
-    if sg and os.path.isfile(os.path.join(d, "style.json")):
-        par = next(n for n in nodes if n["id"] == holder[sg["id"]])
-        nodes.append({"id": "work:style", "kind": "work", "row": "work", "label": file_label("style_guide"), "tag": "Style",      # named by the field that records it "color": "--other",
-                      "status": "filed", "version": None, "detail": f"made by {sg['id']}", "file": "style.json", "workflows": [sg["id"]],
-                      "template": "style", "_atoms": [], "_order": par["_order"] + 0.5, "_team": par.get("_team"),
-                      "_made": {"file": "workflows.json", "workflow": sg["id"], "field": "style_guide", "value": True}})
     # planned but not built yet: a live run's stage list (or a saved run's) names what is still to come
-    stages = list((live or {}).get("stages") or ((_read(d, "summary.json") or {}).get("design_documents") or {}).get("stages") or [])
+    stages = list((live or {}).get("stages") or [])
     have = {n["id"] for n in nodes}
     words = (live or {}).get("stage_words") or {}
     late = 0
@@ -451,8 +451,6 @@ def build(d, live=None):
         bad = _unchecked(ats, done, failed)
         detail = (f"{wf} workflow{'s' if wf != 1 else ''} · {ch['passed']} of {ch['run']} checks passed" if wf else "not recorded") \
             + (f" · {len(bad)} done, checks did not pass ({', '.join(bad)})" if bad else "")
-        if b.get("template") == "style":
-            detail = b["detail"]
         sid = f"step:{(a or 'work:charter').split(':')[1]}>{b['id'].split(':')[1]}"
         steps.append({"id": sid, "kind": "engine", "row": "work", "label": STEP_VERB.get(b.get("template"), "Make"), "status": b["status"],
                       "version": None, "detail": detail, "file": None, "workflows": b["workflows"], "tag": None, "color": None, "lane": b["lane"],
@@ -503,15 +501,9 @@ def build(d, live=None):
         nr.append("AI calls per function (calls.jsonl)")
     funcs = _functions(chat, calls, snap if live else None, waiting, nr)
     speaks = _speaks(chat, bool(chat))
-    docs = _read(d, "documents.json", {}) or {}
-    for st in steps:      # which functions made a step: only where documents.json recorded the call range
-        rng = (docs.get(st["id"].split(">")[1]) or {}).get("calls")
-        if rng and calls:
-            per = {fn: sum(1 for c in calls if c.get("fn") == fn and rng["from"] <= c.get("id", 0) <= rng["to"]) for fn in FUNCS}
-            st["made_by"] = {"calls": rng, "functions": {fn: n for fn, n in per.items() if n}, "basis": "recorded"}
-        else:
-            st["made_by"] = None
-    lines = _work_lines(d, work, calls, docs, nr)
+    for st in steps:      # which functions made a step: not recorded (D841: only documents.json of runs saved before D472 held call ranges)
+        st["made_by"] = None
+    lines = _work_lines(d, work, nr)
     if state == "not recorded":
         nr.append("how the run ended (summary.json)")
     def _after(st, b):      # where a side job is listed: after the box it reads; with no recorded source, after the box before it in the plan (order only, no line)
@@ -852,7 +844,7 @@ def plan_map(d):
                        "zone": (conf.get(sid) or {}).get("zone"), "confidence": (conf.get(sid) or {}).get("confidence"),
                        "workflows": [n["id"] for n in nodes if n["stage"] == sid]})
     goal = _read(d, "goal.json", {}) or {}
-    return {"found": True, "goal": goal.get("site_name") or goal.get("statement") or "", "statement": goal.get("statement") or "",
+    return {"found": True, "goal": j2_types.title_of(goal),      # D841: the one title reader "statement": goal.get("statement") or "",
             "zone": (p.get("certainty_assessment") or {}).get("zone"), "confidence": rz.get("plan_confidence"), "threshold": R.THRESHOLD,
             "stages": stages, "workflows": nodes, "unplaced": [n["id"] for n in nodes if n["stage"] not in known],
             "changes": [{"id": c.get("id") or f"C-{i}", "request": c.get("request") or "", "phase": c.get("phase"), "closed": c.get("closed")}

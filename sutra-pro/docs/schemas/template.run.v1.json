@@ -121,6 +121,22 @@
       "title": "Candidates",
       "type": "array"
     },
+    "chosen_by": {
+      "anyOf": [
+        {
+          "enum": [
+            "adaptation",
+            "code"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Chosen By"
+    },
     "covers": {
       "anyOf": [
         {
@@ -361,6 +377,40 @@
       "default": null,
       "title": "Not Updated"
     },
+    "pick": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Pick"
+    },
+    "pick_rejected": {
+      "anyOf": [
+        {
+          "items": {
+            "additionalProperties": {
+              "$ref": "#/$defs/JsonValue"
+            },
+            "type": "object"
+          },
+          "maxItems": 10,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Pick Rejected"
+    },
     "reason": {
       "maxLength": 2000,
       "title": "Reason",
@@ -459,6 +509,21 @@
       "default": null,
       "title": "Same Job"
     },
+    "same_template": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Same Template"
+    },
     "saved": {
       "anyOf": [
         {
@@ -502,6 +567,25 @@
       "minLength": 1,
       "title": "Section",
       "type": "string"
+    },
+    "shape_fit": {
+      "anyOf": [
+        {
+          "items": {
+            "additionalProperties": {
+              "$ref": "#/$defs/JsonValue"
+            },
+            "type": "object"
+          },
+          "maxItems": 25,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Shape Fit"
     },
     "source": {
       "enum": [
@@ -586,6 +670,19 @@
       ],
       "default": null,
       "title": "Updated Version"
+    },
+    "use_when": {
+      "anyOf": [
+        {
+          "maxLength": 1000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Use When"
     },
     "version": {
       "anyOf": [

@@ -451,7 +451,7 @@ def test_an_answer_that_is_no_pick_no_amount_and_no_plain_no_is_asked_again(stop
     assert "couldn't tell which option" in next(m["text"] for m in run.chat if m["id"] == run.paused["msg"])
 
 
-@pytest.mark.parametrize("text, raised", [("$1", 1.0), ("1.25 dollars", 1.25), ("Add $1", 1.0), ("Add $1.50 and keep going", 1.5)])
+@pytest.mark.parametrize("text, raised", [("$1", 1.0), ("1.04 dollars", 1.04), ("Add $1", 1.0), ("Add $1.04 and keep going", 1.04)])      # D841, D867: the Brew Lab run is cheaper (no fix round, Coordination asked once), so its half-way limit is lower and more than $1.05 is over five times it (a question, not a raise)
 def test_an_amount_and_nothing_else_is_the_raise(stopped_run, text, raised):
     _, run, limit = stopped_run
     say(run, text)
@@ -529,7 +529,7 @@ def test_the_limit_question_asks_again_for_anything_but_the_card_an_amount_or_a_
     assert run.usd_limit == limit and run.usd_raises == [] and run.goal["done_when"] == items and run.paused["handoff"].get("reasked")
 
 
-@pytest.mark.parametrize("text, raised", [("$1.25", 1.25), ("Add $1 and keep going", 1.0), ("Option 1", 1.0)])
+@pytest.mark.parametrize("text, raised", [("$1.04", 1.04), ("Add $1 and keep going", 1.0), ("Option 1", 1.0)])
 def test_an_answer_to_the_limit_question_is_applied_once_with_nothing_left_to_pay_a_reading(stopped_run, text, raised):
     """R2-1: the reading call was refused, the answer was held, the raise was asked again, and then both raises were applied."""
     _, run, limit = stopped_run
@@ -613,42 +613,10 @@ def test_a_cap_leaves_only_stop(tmp_path, monkeypatch, mock_mode):
         assert run.usd_limit == limit and run.paused["handoff"].get("budget_stop")
 
 
-def test_a_run_stopped_while_its_stages_are_planned_plans_again_after_a_raise(tmp_path, monkeypatch, mock_mode):
-    with fresh_j2(tmp_path / "env", J2_USD_BUDGET="10000") as j2:
-        plan, tries = j2.J2Run._plan_stages, []
-
-        def refused_once(self):
-            tries.append(1)
-            if len(tries) == 1:
-                raise BudgetReached(1.0, 1.0, 0.1)
-            return plan(self)
-        monkeypatch.setattr(j2.J2Run, "_plan_stages", refused_once)
-        run = start(j2, tmp_path)
-        assert run.paused["handoff"].get("budget_stop") and run.goal is None
-        say(run, "Option 1")
-        assert run.outcome.startswith("Done") and run.request == BREW_LAB, run.outcome
+# D841: test_a_run_stopped_while_its_stages_are_planned_plans_again_after_a_raise retired: no stages are planned before the charter since D841 (_plan_stages planned only a run template's stages), so no budget stop can come from there
 
 
-def test_a_stop_while_an_answer_plans_the_stages_plans_them_again_after_a_raise(tmp_path, monkeypatch, mock_mode):
-    """The answer to a J2.a question plans the stages first: refused there, the run stops like anywhere else, and the answer is kept."""
-    with fresh_j2(tmp_path / "env", J2_USD_BUDGET="10000") as j2:
-        plan, tries = j2.J2Run._plan_stages, []
-
-        def refused_once(self):
-            tries.append(1)
-            if len(tries) == 1:
-                raise BudgetReached(1.0, 1.0, 0.1)
-            return plan(self)
-        monkeypatch.setattr(j2.J2Run, "_plan_stages", refused_once)
-        run = j2.J2Run(run_dir=tmp_path / "runs" / "j2-20261130-100002-7f3a")
-        run.request, run.cycle_limit = BREW_LAB, 6         # what its first message set
-        run.post("user", BREW_LAB)
-        run.paused = {"kind": "info", "questions": [{"question": "What is it called?", "options": []}], "to": "identity", "handoff": {"kind": "intake"}, "msg": 1}
-        say(run, "Brew Lab")
-        assert run.paused and run.paused["handoff"].get("budget_stop"), run.outcome
-        assert run.paused["handoff"]["handoff"]["answer"] == "Brew Lab" and len(rows_of(run, "budget_stop")) == 1
-        say(run, "Option 1")
-        assert run.outcome.startswith("Done") and len(tries) > 1, run.outcome
+# D841: test_a_stop_while_an_answer_plans_the_stages_plans_them_again_after_a_raise retired: no stages are planned before the charter since D841 (_plan_stages planned only a run template's stages), so no budget stop can come from there
 
 
 def test_a_raise_does_not_begin_the_stopped_cycle_twice(tmp_path, monkeypatch, mock_mode):

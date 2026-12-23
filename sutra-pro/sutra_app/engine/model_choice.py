@@ -45,11 +45,15 @@ def check_problem(stated: object, signals: Iterable[str], table: Optional[dict] 
     return None
 
 
-def how(zone: object, stated: object, reason: object, signals: Iterable[str], tools: bool, table: Optional[dict] = None) -> Optional[dict]:
-    """The `how` of a workflow: check, model, effort, backup; None when the zone is neither decided nor open."""
+def how(zone: object, stated: object, reason: object, signals: Iterable[str], tools: bool, table: Optional[dict] = None,
+        reads: int = 0) -> Optional[dict]:
+    """The `how` of a workflow: check, model, effort, backup; None when the zone is neither decided nor open.
+    P311 (D865): a decided workflow that reads the work of `joins_at` others joins them, which is harder: it gets the open row."""
     t = table or load()
     if zone in (t.get("decided_zones") or []):
         row, name = "decided", "everything is already decided"
+        if reads >= t.get("joins_at", reads + 1):
+            row, name = "open", f"it joins the work of {reads} others"
     elif zone in (t.get("open_zones") or []):
         row, name = "open", "a decision is still open"
     else:

@@ -21,7 +21,7 @@ def run_row(name, runs_dir=None, live_running=False):
 
     status: summary.json "status" (done and done_with_open_items -> done; stopped, crashed, stuck, out_of_budget -> stopped);
     no summary.json -> stopped (it never finished), except the live run while it runs -> running. title: goal.json
-    "site_name", else the first sentence of goal.json "statement", else the run id. output: summary.json "output_type" (the
+    title (j2_types.title_of: "title", "site_name" or "product_name"), else the first sentence of goal.json "statement", else the run id. output: summary.json "output_type" (the
     type the run ended with), else the chat's meta row "output" (the type it started with), else "" (no type was chosen: its `label` and
     `form` are "" too; both are the type's own, read from the data: J2 sync 5). brief: summary.json "brief", else
     the first user message of chat.jsonl. when: from the id."""
@@ -34,8 +34,8 @@ def run_row(name, runs_dir=None, live_running=False):
     first = next((m for m in rows if m.get("who") == "user"), {})
     st = str(s.get("status") or "")
     status = "running" if live_running else "done" if st.startswith("done") else "stopped"
-    stmt = re.split(r"(?<=[.!?])\s", str(g.get("statement") or "").strip())[0]
-    title = str(g.get("site_name") or "").strip() or (stmt[:70] + ("…" if len(stmt) > 70 else "")) or name
+    t = j2.j2_types.title_of(g)      # D841: "title", else an older charter's site_name or product_name, else the statement's first sentence
+    title = (t[:70] + ("…" if len(t) > 70 else "")) or name
     m = re.search(r"(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})", name)
     out = s.get("output_type") or meta.get("output") or ""        # None for a run that stopped before a type was chosen (D167)
     # the label and form of its type, a local type's too; a type the store no longer has: what the run recorded (`j2_types.recorded`)

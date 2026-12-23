@@ -13,12 +13,12 @@ def test_a_page_check_before_the_page_exists_could_not_run(tmp_path):
         out.mkdir(parents=True)
         (out / "game.js").write_text("el.innerHTML = '<h1>Gate Keeper</h1><button>Start';\n")
         w = {"id": "W-4", "atoms": [{"id": "W-4.a1", "verification": [
-            {"text": "The page parses", "type": "named-test", "target": "page-parses", "expect": True},
+            {"text": "The page parses", "type": "named-test", "target": "page-parses", "file": "index.html", "expect": True},      # D840: a check of one file names it
             {"text": "game.js exists", "type": "file-exists", "target": "game.js", "expect": True}]}]}
         failed = run._run_checks(w, 1, run._out_text(), folder=str(out))
         assert failed == []
         res = {r["check"]: r for r in w["atoms"][0]["results"]}
-        assert res["The page parses"]["pass"] is None and "index.html is not in the folder yet" in res["The page parses"]["evidence"]
+        assert res["The page parses"]["pass"] is None and "'index.html' is not in the folder yet" in res["The page parses"]["evidence"]
         assert res["game.js exists"]["pass"] is True
         (out / "index.html").write_text("<!doctype html><html><body><h1>x</h1></body></html>")
         w["atoms"][0].pop("results")

@@ -25,7 +25,6 @@ from pathlib import Path
 from typing import Any
 
 from sutra_app import oslayer
-from sutra_app.library.types import clip
 
 __all__ = ["build", "write", "HANDOFF_FILE", "ACCEPTED_FILE", "SCHEMA_V", "MAX_FILES", "MAX_SUMMARY", "MAX_CLAIMS", "MAX_CLAIM", "MAX_CHANGES", "MAX_BYTES", "NOT_HANDED_ON", "ENGINE_FILES"]
 
@@ -129,6 +128,3 @@ def write(run_dir: str | os.PathLike[str], document: dict[str, Any]) -> Path:
         raise
     return target
 
-
-def _clip_for_trace(text: str) -> str:
-    return clip(text, 200)

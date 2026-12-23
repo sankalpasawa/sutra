@@ -99,7 +99,7 @@ def test_a_file_nobody_listed_would_be_found(tmp_path, monkeypatch):
 def test_the_project_declares_the_command_and_both_package_data_and_the_manifest_agree():
     assert PYPROJECT["project"]["scripts"] == {"sutra-pro": "sutra_app.__main__:main"} and PYPROJECT["tool"]["setuptools"]["include-package-data"]
     manifest = (REPO / "MANIFEST.in").read_text()
-    for folder in ("ui/pages", "ui/static", "engine/agents", "engine/conditions", "engine/artifacts", "engine/templates", "engine/seed",
+    for folder in ("ui/pages", "ui/static", "engine/agents", "engine/conditions", "engine/artifacts", "engine/templates",
                    "orchestrator/agent/templates"):
         assert f"sutra_app/{folder}" in manifest, f"MANIFEST.in does not carry {folder} (the sdist would drop it)"
     assert "sutra_app/connectors/policy.default.json" in manifest

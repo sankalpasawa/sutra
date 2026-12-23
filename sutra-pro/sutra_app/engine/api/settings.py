@@ -16,14 +16,14 @@ With a team the body also has `next_run` (J2 sync 4, D139): what the team's next
 (`ctx.effective_settings`: `engine.json`, the team's file and `page.json` layered). Today it holds `output`, which the start page's
 "What should we make?" select shows, so a reload shows what was picked. Additive: nothing else of the body changes.
 
-J2 sync 5 (D166): the body also has `output_types`, `[{name, label, form, pin}]` in `types.json` order: every type the owner may pin (`pin`
+J2 sync 5 (D166): the body also has `output_types`, `[{name, label, form, pin}]` (D840: a host's own outputs only): every type the owner may pin (`pin`
 is true for a type the planner lists and for a type a capability registered), with the data's own labels, so the pages build their choices
 from it and name no type. `output` is `auto` or a name of the right shape (`spec.py`); that the name is a type that exists is checked here,
 where J2 is loaded: `set.output` of an unknown name is a violation row.
 
-J2 sync 6 (D178): the body also has `effective_flags`, `{auto_reuse, run_templates, template_library, artifact_schema}` as J2 will see them after
-its own implications (`EngineSettings.effective()`). `effective` still holds the values as stored (what the owner chose), so a row that is on
-only by implication is `effective_flags[x] and not effective[x]` ("on (implied by Reuse earlier work)").
+J2 sync 6 (D178): the body also has `effective_flags`, `{template_library, artifact_schema}` as J2 will see them after its own implication
+(`EngineSettings.effective()`; D841: run templates and auto reuse went). `effective` still holds the values as stored (what the owner chose), so
+a row that is on only by implication is `effective_flags[x] and not effective[x]` ("on (implied by Template library)").
 """
 import json
 import os
@@ -80,7 +80,7 @@ def settings_view(data_dir, dept_id: Optional[str]) -> dict:
     if dept_id:
         body["department"] = dept_file
     body.update(effective=effective.model_dump(), editable=list(EDITABLE_FIELDS), locked=list(LOCKED_FIELDS))
-    body["effective_flags"] = asdict(effective.effective())          # J2 sync 6 (D178): the reuse flags after J2's implications; `effective` keeps what is stored
+    body["effective_flags"] = asdict(effective.effective())          # J2 sync 6 (D178): the library flags after J2's implication; `effective` keeps what is stored
     body["output_types"] = output_types()
     if dept_id:
         body["next_run"] = {"output": _next_output(effective_settings(data_dir, dept_id).output)}
@@ -90,7 +90,7 @@ def settings_view(data_dir, dept_id: Optional[str]) -> dict:
 def _next_output(chosen: str) -> str:
     """What the next run would really make: a pin the engine's own registry does not know is dropped at the start and the planner chooses (D591), so a stored pin of a
     type this version no longer has is shown as `auto`, not as a choice that is not in force (D623). `effective` keeps what the files say."""
-    return chosen if chosen == "auto" or chosen in _types().names() else "auto"
+    return chosen if chosen == "auto" or chosen in _types().pinnable() else "auto"
 
 
 def _types():
@@ -100,11 +100,10 @@ def _types():
 
 
 def output_types() -> list[dict]:
-    """`[{name, label, form, pin}]`: every output type in the data, in order, for the pages' choices (D166)."""
-    return [{"name": e["name"], "label": str(e.get("label") or e["name"]), "form": str(e.get("form") or ""),
-             "pin": (bool(e.get("deliverable")) or bool(e.get("host")))      # D472: a document type is never offered,
-                    and (bool(e.get("host")) or not _types().templated_form(str(e.get("form") or "")))}      # a host's own output is
-            for e in _types().entries() if e.get("kind") == "type"]
+    """`[{name, label, form, pin}]`: the outputs a team may pin before a run, for the pages' choices (D166). D840: only a host's own output
+    (a capability's, such as project work): every other run names its own deliverable after the charter, so there is nothing else to pin."""
+    return [{"name": e["name"], "label": str(e.get("label") or e["name"]), "form": str(e.get("form") or ""), "pin": True}
+            for e in _types().entries() if e.get("kind") == "type" and e.get("host")]
 
 
 CAPABILITIES_SCHEMA = "engine-capabilities/1"
@@ -147,9 +146,9 @@ def apply_change(data_dir, dept_id: Optional[str], body: Any) -> None:
         checked = EngineSettings.model_validate(to_set, strict=True)
     except ValidationError as exc:
         raise validation(_errors("set", exc)) from None
-    if "output" in to_set and checked.output != "auto" and checked.output not in _types().names():
+    if "output" in to_set and checked.output != "auto" and checked.output not in _types().pinnable():      # D840: a host's own output
         raise validation([_violation("set.output", "unknown_output",
-                                     f"{checked.output} is not an output type (known: {', '.join(_types().names())})")])
+                                     f"{checked.output} is not an output a team can pin (known: {', '.join(_types().pinnable())})")])
     path = settings_file(data_dir, dept_id)
     with _WRITE_LOCK:
         current = _read(path)

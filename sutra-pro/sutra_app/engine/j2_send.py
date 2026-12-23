@@ -1,4 +1,4 @@
-"""Send deeds: a test email and a test Slack message built by code from a finished document, and milestone emails.
+"""Send deeds: a test email and a test Slack message built by code from a finished file, and milestone emails.
 
 A send is dry-run (the default: nothing leaves, the deed stays open), mock (an in-process recorder, for tests) or live
 (J2_SEND_MODE=live: email only, by SMTP with STARTTLS, after the Requester said yes once in the run). The recipient comes
@@ -177,10 +177,10 @@ def names_other(kind, *texts):
 
 
 def build(kind, name, text):
-    """{subject, body} for a finished document, by code: its file name, hash and section headings. No model writes it."""
+    """{subject, body} for a finished file, by code: its name, hash and level-2 headings (markdown). No model writes it."""
     heads = [m.group(1).strip() for m in re.finditer(r"^#{2}\s+(.+?)\s*#*\s*$", text, re.M)]
     lines = [f"J2 test send: {name} is ready.", f"File: {name} (sha256 {digest(text)[:12]})",
-             "Sections: " + (", ".join(heads) if heads else "none")]
+             "Headings: " + (", ".join(heads) if heads else "none")]
     if kind == "send_email":
         return {"subject": f"J2 test: {name}", "body": "\n".join(lines)}
     return {"subject": None, "body": " | ".join(lines)}

@@ -140,16 +140,16 @@ def test_create_title_defaults_to_the_first_words_of_the_text(tenv):
 
 def test_create_refuses_bad_settings_with_422_and_stores_nothing(tenv):
     before = tenv.one("SELECT count(*) FROM tasks")
-    for bad in ({"J2_SEND_MODE": "live"}, {"J2_OUTPUT": "Not A Type"}, {"J2_BUDGET": "0"}, {"J2_FIXES": "2"}):
+    for bad in ({"J2_SEND_MODE": "live"}, {"J2_OUTPUT": "Not A Type"}, {"J2_BUDGET": "0"}, {"J2_MEMORY": "2"}):
         with pytest.raises(AppError) as caught:
             tenv.new(settings=bad)
         assert caught.value.code == "validation"
     assert tenv.one("SELECT count(*) FROM tasks") == before
 
 
-def test_create_stores_the_seven_allowed_settings(tenv):
-    task = tenv.new(settings={"J2_OUTPUT": "prd", "J2_BUDGET": "50", "J2_FIXES": "1"})
-    assert json.loads(tenv.one("SELECT settings_json FROM tasks WHERE id = ?", task.id)) == {"J2_BUDGET": "50", "J2_FIXES": "1", "J2_OUTPUT": "prd"}
+def test_create_stores_the_allowed_settings_and_leaves_out_a_key_that_went(tenv):
+    task = tenv.new(settings={"J2_OUTPUT": "prd", "J2_BUDGET": "50", "J2_MEMORY": "0", "J2_FIXES": "1"})      # D841: J2_FIXES went
+    assert json.loads(tenv.one("SELECT settings_json FROM tasks WHERE id = ?", task.id)) == {"J2_BUDGET": "50", "J2_MEMORY": "0", "J2_OUTPUT": "prd"}
 
 
 def test_create_unknown_department_is_404_and_empty_text_is_422(tenv):
@@ -553,11 +553,11 @@ def test_continue_from_where_it_stopped_is_seeded_from_the_stopped_run(tenv):
 
 
 def test_retry_has_no_seed(tenv):
-    first = tenv.started(settings={"J2_FIXES": "1"})
+    first = tenv.started(settings={"J2_MEMORY": "0"})
     tenv.projector.mark_ended(first, "crashed", "boom")
     new = tenv.run(tenv.service.retry(first))
     row = tenv.row(new.id)
-    assert (new.status, row.parent_task_id, row.seed_from, row.user_text, row.settings) == ("starting", first, None, tenv.row(first).user_text, {"J2_FIXES": "1"})
+    assert (new.status, row.parent_task_id, row.seed_from, row.user_text, row.settings) == ("starting", first, None, tenv.row(first).user_text, {"J2_MEMORY": "0"})
     spec = RunSpec.model_validate_json((tenv.run_dir(new.id) / "task.json").read_text())
     assert (spec.seed_from, spec.parent_run_id) == (None, tenv.row(first).run_id)
     assert spec.framing.startswith("This is attempt 2 of this request.") and "Attempt 1 crashed: boom" in spec.framing      # told, not seeded

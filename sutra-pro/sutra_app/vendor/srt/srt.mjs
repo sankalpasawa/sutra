@@ -26,4 +26,14 @@ if (anyHost > 1) {
         return initialize(config, ask ?? open, ...rest);
     };
 }
+// D854: `--sutra-read-sign-in <file>` lets this one launch READ one file srt's grant on the Windows profile always leaves out: the sign-in a real run
+// declared. It is srt's own option for the embedding program, never a setting: srt admits that exact file, and never a write or a folder above it.
+const signIn = process.argv.indexOf('--sutra-read-sign-in');
+if (signIn > 1) {
+    const [, file] = process.argv.splice(signIn, 2);
+    const { SandboxManager } = await import('./node_modules/@anthropic-ai/sandbox-runtime/dist/index.js');
+    const initialize = SandboxManager.initialize;
+    SandboxManager.initialize = (config, ask, monitor = false, options = {}) =>
+        initialize(config, ask, monitor, { ...options, dangerouslyAllowReadOfProfileExclusions: [file] });
+}
 await import('./node_modules/@anthropic-ai/sandbox-runtime/dist/cli.js');

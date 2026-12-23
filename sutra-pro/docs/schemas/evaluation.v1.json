@@ -665,6 +665,19 @@
           "title": "Extra Issues",
           "type": "array"
         },
+        "form": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9_]{1,40}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Form"
+        },
         "kind": {
           "const": "result",
           "default": "result",
@@ -773,6 +786,21 @@
           "minimum": 0,
           "title": "Version",
           "type": "integer"
+        },
+        "visual": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/JsonValue"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Visual"
         }
       },
       "required": [

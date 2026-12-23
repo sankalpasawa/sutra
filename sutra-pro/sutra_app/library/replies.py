@@ -38,6 +38,38 @@ log = logging.getLogger("sutra.library")
 
 _FENCE = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", re.S)      # J2's pattern, character for character
 _FENCE_CLOSE = re.compile(r"\}\s*```")                             # what has to follow the object for _FENCE to match
+_ESCAPE = re.compile(r'\\(?:(["\\/bfnrt]|u[0-9a-fA-F]{4}))?')         # a backslash with the escape it starts, or alone when JSON has no such escape
+
+_PAIR_REPAIRS = 50                                                 # how many `"a":"b"` pairs in lists one reply may have joined
+
+
+def _read_object(s):
+    """`json.loads`, and once more with the slips a model makes in long text put right (D842): a line break or tab written as
+    itself inside a string, a backslash that starts no JSON escape (a pattern's `\\d`), which is read as a plain backslash, and a pair
+    inside a list (`_join_pair`).
+    When that does not help, the error of the text as it was sent."""
+    try:
+        return json.loads(s)
+    except ValueError as e:
+        fixed = _ESCAPE.sub(lambda m: m.group(0) if m.group(1) else "\\\\", s)
+        for _ in range(_PAIR_REPAIRS + 1):
+            try:
+                return json.loads(fixed, strict=False)
+            except json.JSONDecodeError as again:
+                joined = _join_pair(fixed, again.pos)
+                if joined is None:
+                    break
+                fixed = joined
+        raise e from None
+
+
+def _join_pair(s, at):
+    """s with the `"a":"b"` at the colon `at` read as the one string "a:b", or None when that is not the fault there. Only inside a list,
+    where a pair can mean nothing else (D842: run j2-20261222-093706-773f wrote ["facts_given":"yes", "open_choices:yes"])."""
+    left, right = s[:at].rstrip(), s[at + 1:].lstrip()
+    if s[at:at + 1] != ":" or not left.endswith('"') or not right.startswith('"') or not close_json(left)[len(left):].startswith("]"):
+        return None
+    return left[:-1] + ":" + right[1:]
 
 
 def extract_json(text):
@@ -50,16 +82,22 @@ def extract_json(text):
         pass
     m = _FENCE.search(text, 0, last.end()) if last else None
     if m:
-        return json.loads(m.group(1))
+        try:
+            return _read_object(m.group(1))
+        except ValueError:
+            pass      # D842: the fence matched inside the object (a string that holds "}```"): read the whole reply
     start, end = text.find("{"), text.rfind("}")
     if start == -1:
         raise ValueError("no JSON object in reply")
     try:
-        return json.loads(text[start:end + 1])
-    except ValueError:
+        return _read_object(text[start:end + 1])
+    except ValueError as e:
         # A reply cut short or missing its last brace (runs/j2-20261013-185235: the whole proposal became a 400-char
         # "say"): close the open string and brackets and try once more; still bad -> the caller's fallback.
-        return json.loads(close_json(text[start:]))
+        try:
+            return _read_object(close_json(text[start:]))
+        except ValueError:
+            raise e from None      # D842: the first error names the place in the reply; the closed copy's may not
 
 
 def close_json(s):

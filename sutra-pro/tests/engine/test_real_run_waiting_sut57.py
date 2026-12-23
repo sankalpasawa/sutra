@@ -87,7 +87,6 @@ def test_the_run_end_net_re_saves_a_cleared_flag(folder_run, monkeypatch):
     run.post("user", "go on")
     monkeypatch.setattr(run, "_reopen", lambda: None)
     monkeypatch.setattr(run, "_handoff", lambda *a, **k: None)      # no turn: the run goes straight to its end
-    monkeypatch.setattr(run, "_plan_or_stop", lambda: True)
     run.turn, run.paused = None, None
     for w in run.workflows:      # the summary the run writes at its end reads these
         w.setdefault("calls_used", 0), w.setdefault("retries_used", 0)

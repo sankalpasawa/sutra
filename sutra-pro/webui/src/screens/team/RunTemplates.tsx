@@ -5,7 +5,7 @@ import { fetchRunTemplates } from '../../api/agentStory'
 import type { RunTemplates as Read } from '../../api/agentStory'
 import { Disclosure } from '../../components/ui/Disclosure'
 import { libraryRoute } from '../../lib/routes'
-import { ActionChip, tooFewWords } from '../library/ActionChip'
+import { ActionChip, chosenWords, fitWords, tooFewWords } from '../library/ActionChip'
 import { libraryEntry } from '../library/libraryParams'
 
 type Load = { status: 'loading' } | { status: 'ready'; read: Read } | { status: 'failed' }
@@ -69,6 +69,11 @@ function RunTemplatesBody({ dept, run, live }: { dept: string; run: string | und
                 {u.section && <span className="team-why">{` · ${u.section}`}</span>}
                 {u.reason && <span className="team-why team-why-line">{u.reason}</span>}
                 {u.tooFewFacts && <span className="team-why team-why-line">{tooFewWords(u.tooFewFacts)}</span>}
+                {u.chosenBy && <span className="team-why team-why-line">{chosenWords(u.chosenBy)}</span>}
+                {u.pickRejected.map((why, k) => (
+                  <span key={`r${k}`} className="team-why team-why-line">{`Refused: ${why}`}</span>
+                ))}
+                {u.shapeFit.length > 0 && <span className="team-why team-why-line">{fitWords(u.shapeFit)}</span>}
               </span>
             </li>
           ))}

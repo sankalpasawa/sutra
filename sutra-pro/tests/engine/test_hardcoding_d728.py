@@ -5,8 +5,10 @@ from test_engine_patches import inbox_run, j2ft  # noqa: F401
 
 def test_code_no_longer_rewrites_the_models_words(inbox_run, monkeypatch):
     monkeypatch.setattr(type(inbox_run), "doc", True, raising=False)
+    assert not hasattr(inbox_run, "_requester_noun")      # D841: the stub that returned the model's words unchanged went
     text = "Your website is ready: the site has a contact page."
-    assert inbox_run._requester_noun(text) == text
+    inbox_run.post("identity", text, to_user=True)
+    assert inbox_run.chat[-1]["text"].endswith(text)
 
 
 def test_the_fact_question_is_audits_as_it_wrote_it(inbox_run, monkeypatch):

@@ -176,7 +176,7 @@ def test_the_hold_reads_the_atoms_not_d598s_list(folder_run, started):
 def register_revision(folder_run, run, over="W-2"):
     p = folder_run.check(run, name=f"Revise {over}", fixes=(), checks=(2,))
     p.pop("real_run")
-    p.update(revises=over, parts=["fix"], covers=[])
+    p.update(revises=over, estimated_resources={"money": 8}, covers=[])
     reg, refused, _ = run._register([p])
     assert not refused and len(reg) == 1, refused
     return reg[0]
@@ -185,7 +185,7 @@ def register_revision(folder_run, run, over="W-2"):
 def test_the_engine_records_which_workflow_a_revision_replaces_also_without_a_section(folder_run):
     run = checked_run(folder_run)
     w3 = register_revision(folder_run, run)
-    assert w3["revises"] is None and w3["fix_of"] == "W-2"      # a folder run has no section for it to take over; the planner's statement is kept
+    assert w3["revises"] == "W-2" and w3["fix_of"] == "W-2"      # D841: on a folder a revision takes over the files of the workflow it fixes
     assert "fix_of" not in run._wf("W-2") and "fix_of" not in run._wf("W-1")
 
 

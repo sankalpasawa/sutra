@@ -35,6 +35,7 @@
     "adapt_min_similarity": 0.6,
     "similarity_min_facts": 3,
     "same_job_min": 0.6,
+    "same_template_min": 0.6,
     "generator_attempts": 2,
     "candidates_shown": 3,
     "rules": [

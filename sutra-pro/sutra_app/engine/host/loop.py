@@ -46,7 +46,7 @@ from ..paths import DataPaths, RunDirError, load_env_file
 from ..port import CallTag, ModelError, PortSpec
 from ..rehydrate import HOST_FILES
 from ..spec import (
-    EngineSettings, is_output_name, is_run_template_id, run_template_keys, SettingsError, TaskSpec, read_settings_file,
+    EngineSettings, is_output_name, SettingsError, TaskSpec, read_settings_file,
 )
 from ..winsandbox import SANDBOX_ENV, UNFENCED_ENV, UNFENCED_LINE
 from .export import deliverable_files
@@ -69,7 +69,7 @@ STOP_OUTCOME = "Stopped: stopped on request"
 TERM_OUTCOME = "Stopped: the process was asked to stop (SIGTERM)"
 UPSTREAM_MAX_BYTES = 20_000_000
 SEED_FILES = ("goal.json", "summary.json", "workflows.json", "documents.json", "workflow_artifacts.jsonl")      # P56 (D472); documents.json: an old chain's record, read as upstream (D591)
-SEED_TREES = ("site", "artifacts")
+SEED_TREES = ("artifacts",)      # D841: no site/ (the page of a run saved before D840; the host document's versions stay in its run)
 SEED_SUFFIXES = (".md", ".docx")
 _HOOK_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_.]*:[A-Za-z_][A-Za-z0-9_]*")
 
@@ -265,8 +265,7 @@ class Host:
         if not path.exists():
             chosen = self.settings.output if self.settings and self.settings.output != "auto" else None       # no type chosen yet (D165)
             lines.append({"meta": True, "run": self.paths.run_id[3:], "output": chosen,
-                          "j2_fixes": int(self.settings.fixes) if self.settings else 0, "force_audit_fail": None,
-                          "force_question": None, "test_lessons": None,
+                          "force_audit_fail": None, "test_lessons": None,
                           "realization": int(self.settings.realization) if self.settings else 1, "provider": None,
                           "model": None, "mock": False})
         lines.append({"id": 1, "t": time.strftime("%H:%M:%S"), "who": "system", "text": f"Could not start: {text}", "step": 0})
@@ -350,10 +349,6 @@ class Host:
         os.environ.update(paths.j2_env())
         if self.mock:
             os.environ["STUDIO_MOCK"] = "1"
-        try:
-            self._seed_library()
-        except OSError as exc:
-            raise StartFailed(f"the template library cannot be set up: {exc}") from None
 
     # ---- the output: `auto` is decided here, once, before J2 is imported (D129) ------------------------------------------------
     def _has_folder(self) -> bool:
@@ -411,26 +406,6 @@ class Host:
         except OSError as exc:
             self.trace("publish.error", {"where": "output.json", "error": clip(str(exc), 300)})
         self.trace("output.selected", {**record, "forced": forced})
-
-    def _seed_library(self) -> None:
-        """Copy the seed template library to `<data>/library` once. Two processes may start together: each copies to its own
-        temp folder and the rename decides (the loser deletes its copy)."""
-        target = self.paths.library_dir
-        if target.exists():
-            return
-        seed = Path(__file__).resolve().parent.parent / "seed" / "library"
-        if not seed.is_dir():
-            return
-        target.parent.mkdir(parents=True, exist_ok=True)
-        tmp = target.with_name(f".library.seed-{os.getpid()}")
-        shutil.rmtree(tmp, ignore_errors=True)
-        shutil.copytree(seed, tmp)
-        try:
-            oslayer.replace(tmp, target)
-        except OSError:
-            shutil.rmtree(tmp, ignore_errors=True)
-            if not target.exists():
-                raise
 
     def _make_port(self) -> None:
         paths, task = self.paths, self.task
@@ -531,12 +506,12 @@ class Host:
 
     def _check_output_known(self, j2) -> None:
         """A pinned type that the engine does not have is dropped, and the planner chooses (D591, which amends D166). The test is the engine's own registry
-        (`j2_types.names()`: J2's `types.json`, the local types, a registered capability type), never a list of names: a team's settings may pin a type a
+        (`j2_types.names()`: D840: a registered capability type; a run declares its own after the charter), never a list of names: a team's settings may pin a type a
         version ago had (the start page offered the document types until D472, a local type can be deleted), and a name that was never a type reads the same
         way, so the host cannot tell the two apart and does not try. It says so in one trace line and one line of the run's chat (`dropped_pin`), so a
         mistyped pin is seen, not silent. A follow-up of a run whose type is gone is left to the planner the same way."""
         chosen = self.selection.output if self.selection is not None else None
-        known = j2.j2_types.names()
+        known = j2.j2_types.pinnable()      # D840: a host's own output; a run names its own deliverable after the charter
         if chosen is None or chosen in known:
             return
         followup = self.selection.rule == "followup"
@@ -650,7 +625,7 @@ class Host:
         return [f"Starting from your edits in {grant}: {shown}"]
 
     def _copy_seed_files(self, source: Path, dest: Path) -> None:
-        """The old run's site, documents, deliverables and key records go to `upstream/<old run id>/` (symbolic links are never followed)."""
+        """The old run's documents, deliverables and key records go to `upstream/<old run id>/` (symbolic links are never followed)."""
         def copy(src: Path, rel: str) -> None:
             if src.is_symlink() or not src.is_file() or src.stat().st_size > UPSTREAM_MAX_BYTES:
                 return
@@ -668,7 +643,7 @@ class Host:
                     for sub in sorted(entry.rglob("*")):
                         if not any(part.is_symlink() for part in [sub, *sub.parents][: len(sub.relative_to(entry).parts) + 1]):
                             copy(sub, str(sub.relative_to(source)))
-            try:      # D732: and its deliverables, whatever their type: a page's out/, an agent's folder (what the export ships)
+            try:      # D732: and its deliverables, whatever their type: a folder output (what the export ships)
                 rows = json.loads((source / "artifacts.json").read_text(encoding="utf-8")).get("rows") or []
             except (OSError, ValueError, AttributeError):
                 rows = []
@@ -734,7 +709,6 @@ class Host:
         self.writer.emit(run_started_event(pid=os.getpid(), mock=self.mock, seed=seed))
         self.heartbeat = Heartbeat(self.writer, heartbeat_interval())
         self.heartbeat.start()                     # the first beat follows run.started at once
-        said_of_template = self._take_run_template(seed)          # before any line is posted: J2 refuses once the chat has a line
         if self.selection is not None:
             from ..capabilities.select import chat_line
             said = chat_line(self.selection, self.has_folder)
@@ -742,8 +716,6 @@ class Host:
                 lines.append(said)
         if self.dropped_pin:
             lines.append(f"The kind of result {self.dropped_pin} in your settings is not one this version has, so the team chose the kind itself.")
-        if said_of_template:
-            lines.append(said_of_template)
         if self._function_nodes_off:
             lines.append(f"function nodes are off: {self._function_nodes_off}")
         if self.unfenced:
@@ -766,47 +738,6 @@ class Host:
             if code is not None:
                 return code
             self._terminate.wait(TICK_S)
-
-    # ---- a run template named by the request (D182) ------------------------------------------------------------------------------------
-    def _take_run_template(self, seed: str) -> Optional[str]:
-        """The task may name a run template (`J2_RUN_TEMPLATE`, with `J2_RUN_TEMPLATE_WORKFLOWS`: `all` or a comma list), which the page's "Use whole
-        template" and "Use selected workflows" links send. Called after `run.started` and before the first line is posted, because
-        `J2Run.set_run_template` is False once the chat has a line. A follow-up (any seed) ignores both keys: the earlier run's plan is the plan.
-
-        Returns None when the task names none, else the one `system` line for the chat ONLY when the template was not used ("The run template <id>
-        was not used: <reason>; the team starts from scratch."); a used template speaks through J2's own chat line. A refusal is never a refused
-        start: the run goes on from scratch, and one `run_template.requested` trace line keeps the choice and the answer."""
-        named = self.task.settings.get("J2_RUN_TEMPLATE")
-        if not named or self.task.seed_from or seed != "none":
-            return None
-        wanted = named if is_run_template_id(named) else None
-        keys = run_template_keys(self.task.settings.get("J2_RUN_TEMPLATE_WORKFLOWS", "all"))
-        label = named if wanted else "that name"
-        if wanted is None:
-            why = "it is not a run template id"
-        elif keys is None:
-            why = "the list of workflows is not valid"
-        elif not self.settings.effective().run_templates:
-            why = "run templates are switched off in this team's settings"
-        else:
-            why = None
-            try:
-                from .. import j2_template_lib
-                if j2_template_lib.get_run_template(wanted) is None:
-                    why = "the library has no run template with that id"
-            except Exception as exc:  # noqa: BLE001 - the library never blocks a start
-                why = f"the library could not be read ({type(exc).__name__})"
-        taken = False
-        if why is None:
-            try:
-                taken = bool(self.run.set_run_template(wanted, keys or None))
-            except Exception as exc:  # noqa: BLE001
-                why = f"the engine could not take it ({type(exc).__name__})"
-            else:
-                why = None if taken else "the engine did not take it"
-        self.trace("run_template.requested", {"id": clip(str(named), 80), "workflows": clip(str(self.task.settings.get("J2_RUN_TEMPLATE_WORKFLOWS", "all")), 200),
-                                              "taken": taken, "why": why})
-        return None if taken else f"The run template {label} was not used: {why}; the team starts from scratch."
 
     # ---- what the run leaves for the owner (D135) -------------------------------------------------------------------------------
     def _delivers(self) -> bool:

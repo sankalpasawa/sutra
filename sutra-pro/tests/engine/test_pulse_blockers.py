@@ -504,20 +504,4 @@ def test_p108_a_gap_goes_first_when_the_same_rejection_repeats(sort_run):
     assert run.turn == "adaptation" and run.handoff["kind"] == "propose" and asked == [], (run.turn, run.handoff, asked)
 
 
-def test_p108_the_change_plan_phase_is_not_sent_back(sort_run):
-    """A change's plan has its own resend and judge: no plan gap is sent from its registration."""
-    make, real = sort_run
-    run = make()
-    script, test, _ = sort_proposals(real)
-    bad = {**script, "real_run": {**script["real_run"], "command": ["perl", "sort_files.py", real]}}
-    good = {**test, "dependencies": []}
-    registered, refused, _ = run._register([bad, good])
-    assert [w["name"] for w in registered] == [good["name"]] and run.rejections
-    run.change = {"id": "C-1", "phase": "plan", "allowed": [bad["name"], good["name"]]}
-    run._register = lambda wfs, counter=False: (registered, refused, [])
-    run._agree([bad, good])
-    assert not (run.handoff or {}).get("why", "").startswith("Plan gap: no registered workflow covers charter"), run.handoff
-    run.change = None
-    run.refused_gap_asked = set()
-    run._agree([bad, good])
-    assert (run.handoff or {}).get("why", "").startswith("Plan gap: no registered workflow covers charter"), run.handoff
+# D841: test_p108_the_change_plan_phase_is_not_sent_back retired: the change plan's phase went with the change protocol (S2); its other half is test_p108_a_rejected_core_proposal_goes_back_to_adaptation_at_registration

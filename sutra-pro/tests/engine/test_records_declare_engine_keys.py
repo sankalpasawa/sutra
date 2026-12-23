@@ -158,7 +158,7 @@ def test_a_dollar_mode_run_that_asks_the_limit_question_and_one_that_ends_write_
     assert asked.paused and asked.paused["kind"] == "limit"
     for run in (whole, asked):
         checked, refused = refused_by_the_library(Path(run.dir), run_folder_gated_files)
-        assert checked > 50 and not refused, refused
+        assert checked > 30 and not refused, refused      # D840: the folder run that stops at its limit writes about 40 records
 
 
 def test_a_question_declares_the_credits_each_option_adds_which_the_engine_writes_in_dollar_mode():

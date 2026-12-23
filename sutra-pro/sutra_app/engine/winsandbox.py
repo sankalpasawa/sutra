@@ -534,6 +534,7 @@ LAUNCH_FAILURES: dict[str, tuple[tuple[int, ...], str]] = {
 # with: "verifyWindowsWfpEgress: could not bind a loopback listener", seen once on a windows-11-arm runner, 2026-12-10). A program's own exit 1 stays its own.
 REFUSAL_PREFIXES: tuple[tuple[str, str], ...] = (
     ("srt-win: error: ", "Windows would not let the sandbox change who may read folders this run needs"),
+    ("Error: The session would grant a path that reaches one excluded", "the run asked to read a place in your profile the sandbox keeps locked"),      # D859: srt's profile_exclusion_read_grant, in its CLI's words
     ("Error: WFP egress fence could not be verified", "the sandbox could not check its network fence on this PC"),
     ("Error: verifyWindowsWfpEgress: ", "the sandbox could not prepare the check of its network fence on this PC"),      # srt's own check found no free port outside the proxy's range (D462 S3)
     ("Error: WFP filters under sublayer", "the sandbox was set up before a test rerun could open a server on this PC; run its setup once more in Settings"),      # D680: loopback closed, P160 asks it open

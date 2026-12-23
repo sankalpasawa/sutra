@@ -1,4 +1,4 @@
-"""The doctor (GAP-OPS-1, gaps G08): fourteen checks, each with a status and a fix hint; offline skips the CLI and browser checks."""
+"""The doctor (GAP-OPS-1, gaps G08): thirteen checks (D841: the library check went with the seed), each with a status and a fix hint; offline skips the CLI and browser checks."""
 import json
 import os
 import shutil
@@ -9,7 +9,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-import seedlib
 
 from sutra_app.config import Settings
 from sutra_app.connectors.models import ConnectorConfig
@@ -57,12 +56,12 @@ def migrated_db(settings):
     db.close()
 
 
-def test_there_are_fourteen_checks_in_a_fixed_order_and_a_clean_offline_machine_passes(tmp_path):
+def test_there_are_thirteen_checks_in_a_fixed_order_and_a_clean_offline_machine_passes(tmp_path):
     report = run(make_settings(tmp_path))
-    assert [c.id for c in report.checks] == list(doctor.CHECK_IDS) and len(doctor.CHECK_IDS) == 14
+    assert [c.id for c in report.checks] == list(doctor.CHECK_IDS) and len(doctor.CHECK_IDS) == 13
     assert report.ok and report.counts()["fail"] == 0
     assert [c.id for c in report.checks if c.status == "skip"] == ["claude", "codex", "gh", "chrome", "browser"]
-    assert report.lines()[-1] == "9 ok, 0 warning(s), 0 failed, 5 skipped"
+    assert report.lines()[-1] == "8 ok, 0 warning(s), 0 failed, 5 skipped"
 
 
 def test_a_problem_line_carries_its_fix_and_the_report_serialises(tmp_path):
@@ -73,7 +72,7 @@ def test_a_problem_line_carries_its_fix_and_the_report_serialises(tmp_path):
     line = check(report, "env_file").line()
     assert line.startswith("[WARN] .env file:") and "-> fix: chmod 600" in line
     doc = report.to_dict()
-    assert doc["ok"] is True and doc["summary"]["warn"] == 1 and len(doc["checks"]) == 14
+    assert doc["ok"] is True and doc["summary"]["warn"] == 1 and len(doc["checks"]) == 13
     assert set(doc["checks"][0]) == {"id", "title", "status", "detail", "fix"}
     json.dumps(doc)
 
@@ -299,71 +298,16 @@ def test_a_second_instance_is_a_warning_and_this_process_holding_the_folder_is_n
         held.release()
 
 
-def test_the_seed_library_is_checked_and_synced_without_overwriting(tmp_path):
-    settings = make_settings(tmp_path)
-    seed_keys = sorted("/".join(seedlib.key_of(e)) for e in seedlib.seed_index()["templates"])
-    assert "first run seeds" in check(run(settings), "library").detail
-    assert doctor.sync_seed_library(settings.data_dir) == seed_keys             # no library yet: the whole seed
-    library = settings.data_dir / "library"
-    assert check(run(settings), "library").status == "ok" and doctor.missing_seed_templates(settings.data_dir) == []
-    gone = library / "hld" / "risks"
-    shutil.rmtree(gone)
-    edited = library / "prd" / "goals" / "still-point-yoga-goals" / "v1" / "meta.json"
-    edited.write_text('{"mine": true}')
-    index = json.loads((library / "index.json").read_text())
-    index["templates"] = [t for t in index["templates"] if t["section_slug"] != "problem"]
-    (library / "index.json").write_text(json.dumps(index))
-    lost = [k for k in seed_keys if k.startswith(("hld/risks/", "prd/problem/"))]
-    assert len(lost) >= 2
-    missing = check(run(settings), "library")
-    assert missing.status == "warn" and f"{len(lost)} seed template(s)" in missing.detail and "config sync-library" in missing.fix
-    report: dict = {}
-    added = doctor.sync_seed_library(settings.data_dir, report=report)
-    assert sorted(added) == lost
-    assert edited.read_text() == '{"mine": true}'                            # nothing that existed was touched
-    assert [(s["template"], s["version"]) for s in report["skipped"]] == [("prd/goals/still-point-yoga-goals", 1)] and "meta.json" in report["skipped"][0]["why"]
-    assert doctor.sync_seed_library(settings.data_dir) == [] and check(run(settings), "library").status == "ok"
-    assert len(json.loads((library / "index.json").read_text())["templates"]) == len(seed_keys)
+# D841: test_the_seed_library_is_checked_and_synced_without_overwriting retired: the seed template library and its sync went (D841)
 
 
-def test_the_library_check_names_missing_templates_and_versions_and_writes_nothing(tmp_path):
-    settings = make_settings(tmp_path)
-    library = seedlib.previous_library(settings.data_dir)                       # an install from before the seed grew
-    before = seedlib.snapshot(library)
-    found = check(run(settings), "library")
-    assert found.status == "warn" and f"6 seed template(s) and 5 seed version(s) are missing from {library}: " in found.detail
-    assert found.detail.endswith(", ".join(seedlib.NEW_TEMPLATE_NAMES[:3]) + " ...")
-    assert "sutra-pro config sync-library" in found.fix and "never overwrites" in found.fix
-    assert seedlib.snapshot(library) == before and not (library / ".lock").exists() and run(settings).ok        # the doctor only reads; a warning does not fail it
-    doctor.sync_seed_library(settings.data_dir)
-    done = check(run(settings), "library")
-    assert done.status == "ok" and done.detail == "all seed templates, versions and run templates are present"
+# D841: test_the_library_check_names_missing_templates_and_versions_and_writes_nothing retired: the seed template library and its sync went (D841)
 
 
-def test_a_library_that_lacks_only_versions_is_a_warning_too(tmp_path):
-    settings = make_settings(tmp_path)
-    seedlib.previous_library(settings.data_dir)
-    doctor.sync_seed_library(settings.data_dir)
-    library = settings.data_dir / "library"
-    doc = json.loads((library / "index.json").read_text())
-    for key, n in seedlib.NEW_VERSIONS:                                          # the templates stay, five of their versions are gone
-        shutil.rmtree(library.joinpath(*key, f"v{n}"))
-        entry = seedlib.entry_of(doc, key)
-        entry["versions"] = [v for v in entry["versions"] if v["version"] != n]
-    seedlib.write(library / "index.json", doc)
-    found = check(run(settings), "library")
-    assert found.status == "warn" and found.detail.startswith(f"5 seed version(s) are missing from {library}: ") and "template(s)" not in found.detail
-    assert doctor.missing_seed_templates(settings.data_dir) == [] and doctor.missing_seed_versions(settings.data_dir) == seedlib.NEW_VERSION_NAMES
+# D841: test_a_library_that_lacks_only_versions_is_a_warning_too retired: the seed template library and its sync went (D841)
 
 
-def test_an_index_that_is_not_json_is_a_warning_and_the_fix_does_not_promise_the_sync_repairs_it(tmp_path):
-    settings = make_settings(tmp_path)
-    library = seedlib.previous_library(settings.data_dir)
-    (library / "index.json").write_text("{not json")
-    found = check(run(settings), "library")
-    assert found.status == "warn" and "index.json is not valid JSON" in found.detail and "restore library/index.json from a backup" in found.fix
-    assert "leaves an index it cannot read alone" in found.fix and run(settings).ok
-    assert (library / "index.json").read_text() == "{not json"
+# D841: test_an_index_that_is_not_json_is_a_warning_and_the_fix_does_not_promise_the_sync_repairs_it retired: the seed template library and its sync went (D841)
 
 
 def test_the_default_browser_check(tmp_path):
@@ -424,4 +368,4 @@ def test_a_check_that_raises_becomes_a_failed_check(monkeypatch, tmp_path):
     monkeypatch.setattr(doctor, "_check_database", boom)
     report = run(make_settings(tmp_path))
     found = check(report, "database")
-    assert found.status == "fail" and "ValueError: kaput" in found.detail and len(report.checks) == 14
+    assert found.status == "fail" and "ValueError: kaput" in found.detail and len(report.checks) == 13
