@@ -234,6 +234,8 @@ const REASON_WORDS: Record<string, string> = {
   file_missing: 'The session file could not be found on this computer.',
   no_run: 'This team has not started a run yet.',
   no_calls: 'This run has not made a call yet.',
+  // the view's own code (not the server's): an engine agent whose calls file holds no row of it
+  no_agent_calls: 'This agent has not run yet.',
 }
 
 /** A `reason` as a sentence: the server's codes get their copy; a sentence passes through. */
