@@ -12,6 +12,7 @@
  *        the workflows that wrote it and its version.
  *
  *  Nothing here is invented: a row the server did not send is not drawn, and a missing field is its empty value. Reads only. */
+import { toShapeFit, type ShapeFit } from './templateDetail'
 import { api, ApiError } from './client'
 
 const enc = encodeURIComponent
@@ -142,6 +143,10 @@ export interface LibraryUse {
   reason: string
   /** The need had fewer facts than a sure match needs (D784); null when it had enough. */
   tooFewFacts: { facts: number; least: number } | null
+  /** D819: who chose the template (null before the choice), the picks code refused, and how its required fields fit. */
+  chosenBy: 'adaptation' | 'code' | null
+  pickRejected: string[]
+  shapeFit: ShapeFit[]
 }
 
 const few = (v: unknown): { facts: number; least: number } | null =>
@@ -160,6 +165,9 @@ export function mapLibraryUses(raw: unknown): LibraryUse[] {
         section: str(d.section),
         reason: str(d.reason),
         tooFewFacts: few(d.too_few_facts),
+        chosenBy: d.chosen_by === 'adaptation' || d.chosen_by === 'code' ? d.chosen_by : null,
+        pickRejected: list(d.pick_rejected).flatMap((x) => (isObj(x) && str(x.why) ? [str(x.why)] : [])),
+        shapeFit: list(d.shape_fit).flatMap((x) => toShapeFit(x) ?? []),
       },
     ]
   })

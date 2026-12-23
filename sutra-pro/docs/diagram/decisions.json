@@ -3775,5 +3775,10 @@
   "id": "D805",
   "label": "A template version only when it adds something; one a run (D805)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D819",
+  "label": "Adaptation chooses each workflow's template; code only guards (D819)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

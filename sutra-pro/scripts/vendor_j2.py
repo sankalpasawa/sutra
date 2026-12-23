@@ -18655,6 +18655,485 @@ GEN_SYSTEM = ("You are J2's template generator. You write closed JSON templates 
 )
 # END P288_EDITS
 
+# BEGIN P298_EDITS
+P298_EDITS = (      # D819: Adaptation chooses each workflow's template, as it chooses skills; code only guards
+    Over('P298', 'j2_template_lib.py', r'''        held = said_added(added)
+        others = sorted({str(u.get("run") or "") for u in t.used_by or [] if isinstance(u, dict)} - {run, ""})
+        newest = int(rows[-1]["version"])
+        if held and mine[-1] == newest and not others:      # this run's own version, used by no other run: it takes what it lacks''', r'''        held = said_added(added)
+        others = sorted({str(u.get("run") or "") for u in t.used_by or [] if isinstance(u, dict)} - {run, ""})
+        newest = int(rows[-1]["version"])
+        maker = str((next((v for v in rows if int(v["version"]) == mine[-1]), {}).get("made_by") or {}).get("workflow") or "")
+        wid = str(ctx.get("workflow") or "")
+        part = str(ctx.get("part") or wid)      # a fix of a workflow has an id of its own and keeps the part (section) it revises
+        other_wf = bool(held) and bool(maker) and maker not in (wid, part)      # P298 (D819): only the workflow that made it (or its fix) updates it
+        if held and mine[-1] == newest and not others and not other_wf:      # this run's own version, used by no other run: it takes what it lacks''', supersedes=('P288',)),
+    Over('P298', 'j2_template_lib.py', r'''        why = ("" if not held else f"; v{mine[-1]} is not changed: run{'s' if len(others) > 1 else ''} {and_words(others)} "
+               "already used it" if others else f"; v{mine[-1]} is not changed: v{newest} is newer" if mine[-1] != newest else "")''', r'''        why = ("" if not held else f"; v{mine[-1]} is not changed: run{'s' if len(others) > 1 else ''} {and_words(others)} "
+               "already used it" if others else f"; v{mine[-1]} is not changed: v{newest} is newer" if mine[-1] != newest
+               else f"; v{mine[-1]} is not changed: it was made for {maker}, not {wid}" if other_wf else "")''', supersedes=('P288',)),
+    Over('P298', 'j2_studio.py', r'''    """One part per section, in plan order: {sec, id, name, doc, kind, person, st, fixing, fixes, workflows}."""
+    wfs = [w for w in snap.get("workflows") or [] if w.get("section") != "style"]''', r'''    """One part per section, in plan order: {sec, id, name, doc, kind, person, st, fixing, fixes, workflows}. P298 (D819): a workflow
+    another one replaced (status "superseded") is no part: its items are the replacing workflow's, so it is never "not made"."""
+    wfs = [w for w in snap.get("workflows") or [] if w.get("section") != "style" and w.get("status") != "superseded"]'''),
+    Over('P298', 'j2.py', r'''            name = j2_template_lib.words(site)
+            about = j2_template_lib.words(" ".join(items + [str(w.get("name") or ""), str(w.get("purpose") or "")]))
+            facts = items + [f for f in charter if (j2_template_lib.words(f) - name) & about]''', r'''            name = j2_template_lib.words(site)
+            about_text = " ".join(items + [str(w.get("name") or ""), str(w.get("purpose") or "")])
+            about = j2_template_lib.words(about_text)
+            toks = lambda t: set(re.findall(r"[a-z0-9]+", str(t).lower()))      # noqa: E731
+            # P298 (D819): a fact with no word long enough to compare ("Tea") is compared by its own tokens, so it is not dropped
+            facts = items + [f for f in charter if ((j2_template_lib.words(f) - name) & about
+                                                    or (not j2_template_lib.words(f) and toks(f) & toks(about_text)))]'''),
+    Over('P298', 'j2_template_lib.py', r'''def route(need, ctx, ask=None, first=None, closest=None):''', r'''def route(need, ctx, ask=None, first=None, closest=None, choice=None):'''),
+    Over('P298', 'j2_template_lib.py', r'''    A template of another business with too few facts to meet this need's is not shown to be similar: it is passed."""''', r'''    A template of another business with too few facts to meet this need's is not shown to be similar: it is passed.
+    choice (P298, D819; J2_TEMPLATE_CHOICE=1, Sutra's wf_templates): Adaptation's pick for this workflow, already guarded there
+    ({"action": reuse|extend|create, "template": "name@version"|None, "add", "reason", "rejected"}). The same need is still reused
+    first (rule a); then the pick decides (rule p): a reuse takes that version, an extend has the generator extend only that template
+    (no coverage gate: Adaptation chose it), a create shows the generator no candidate. A refused pick is a create, recorded. No coverage
+    of the facts' sentences decides here, and a created spec that is the same template as one of this business's is its next version
+    (one_template, rule o)."""'''),
+    Over('P298', 'j2_template_lib.py', r'''    # b) a candidate that covers everything; P272 (D784): only a need with at least coverage_min_facts facts has a coverage that counts
+    full = routing("reuse_without_asking")["coverage"]''', r'''    pick = _chosen(choice, cands, need, base) if choice is not None else None      # P298 (D819): Adaptation chose; code guarded it
+    if pick is not None and pick["action"] == "reuse":
+        return done(get(pick["template"], need["artifact"], need["section"]), "reused", pick["score"],
+                    f"Adaptation chose {pick['template']}: {pick['reason']}", rule="p")
+    # b) a candidate that covers everything; P272 (D784): only a need with at least coverage_min_facts facts has a coverage that counts
+    full = routing("reuse_without_asking")["coverage"]''', supersedes=('P272',)),
+    Over('P298', 'j2_template_lib.py', r'''    hint = "extend" if top and top["score"] >= routing("extend_min") and not few else "create"
+    rule = "c" if hint == "extend" else "d"
+    why_new = ""
+    if hint == "create" and closest:''', r'''    hint = "extend" if top and top["score"] >= routing("extend_min") and not few else "create"
+    rule = "c" if hint == "extend" else "d"
+    if pick is not None:      # P298 (D819): the pick, not a coverage, says extend or create; the generator sees only the pick
+        base.pop("too_few_facts", None)
+        hint, rule = pick["action"], "p"
+        cands = [c for c in cands if hint == "extend" and f"{c['name']}@{c['version']}" == pick["template"]]
+        ctx = {**ctx, "picked": pick["template"] if hint == "extend" else None, "one_template": True}
+    why_new = ""
+    if hint == "create" and closest and pick is None:'''),
+    Over('P298', 'j2_template_lib.py', r'''            raw = ask(GEN_SYSTEM, _prompt(need, gen, cands, hint, refused), mock, meta_schema()) if ask else mock()''', r'''            raw = ask(GEN_SYSTEM, _prompt(need, gen, cands, hint, refused, pick), mock, meta_schema()) if ask else mock()'''),
+    Over('P298', 'j2_template_lib.py', r'''                note = why or str(reply.get("reason") or "")
+                if action == "create":
+                    note = why_new + note
+                if act == "reused":
+                    return done(t, act, score, note, rule=extra.pop("rule", "b"), attempts=attempt, refused=tries, **extra)
+                # the action is the generator's own: a reply that broke a routing rule was refused above, never changed
+                return done(t, act, score if act == "extended" else (top["score"] if top else 0.0), note,
+                            rule=extra.pop("rule", "c" if act == "extended" else "d"), attempts=attempt, refused=tries, **extra)''', r'''                note = why or str(reply.get("reason") or "")
+                if action == "create":
+                    note = why_new + note
+                if pick is not None:      # P298 (D819): Adaptation's words first, then what the generator did
+                    note = f"Adaptation chose to {pick['action']}" + (f" {pick['template']}" if pick["template"] else "") \
+                        + f": {pick['reason']}; " + note
+                if str(reply.get("use_when") or "").strip():
+                    extra["use_when"] = " ".join(str(reply["use_when"]).split())[:300]
+                if act == "reused":
+                    return done(t, act, score, note, rule=extra.pop("rule", "p" if pick else "b"), attempts=attempt, refused=tries, **extra)
+                # the action is the generator's own: a reply that broke a routing rule was refused above, never changed
+                return done(t, act, score if act == "extended" else (top["score"] if top else 0.0), note,
+                            rule=extra.pop("rule", "p" if pick else "c" if act == "extended" else "d"), attempts=attempt, refused=tries, **extra)''', supersedes=('P288',)),
+    Over('P298', 'j2_template_lib.py', r'''    return match if match >= float(routing("same_job_min")) else None
+
+
+def route(need, ctx, ask=None, first=None, closest=None, choice=None):''', r'''    return match if match >= float(routing("same_job_min")) else None
+
+
+# ---------------------------------------------------------------- P298 (D819): Adaptation chooses, code guards
+def _tokens(text):
+    return set(re.findall(r"[a-z0-9]+", str(text or "").lower()))
+
+
+def same_site(a, b):
+    """True when two business names are the same business: every word of the shorter one is a word of the longer one ("Bean
+    Street" and "Bean Street Kothrud"). Either one not recorded: False."""
+    x, y = _tokens("" if a == NOT_RECORDED else a), _tokens("" if b == NOT_RECORDED else b)
+    return bool(x and y) and (x <= y or y <= x)
+
+
+def own_parts(t, gen):
+    """What a template adds to its generic: its own fields (required or not) and the names of its own rules."""
+    gf = {f.name for f in (gen.fields if gen else [])}
+    gr = {r.get("name") for r in (gen.rules if gen else [])}
+    return {f"field:{f.name}" for f in t.fields if f.name not in gf} | {f"rule:{r.get('name')}" for r in t.rules if r.get("name") not in gr}
+
+
+def shape_misfits(t, gen, need):
+    """The fields a template requires that this need gives no ground for: a field required beyond the generic's, that is not a
+    field of the need and whose name has no word in the need's facts, name or purpose. A whole-page template offered for one
+    section requires the other sections' fields, so it does not fit."""
+    gf = {f.name for f in (gen.fields if gen else [])}
+    said = _tokens(" ".join(list(need.get("facts") or []) + [str(need.get("_about") or "")]))
+    return sorted(f.name for f in t.fields if f.required and f.name not in gf and f.name not in set(need.get("fields") or [])
+                  and not (_tokens(f.name.replace("_", " ")) - {"url", "id", "name", "list"}) & said)
+
+
+def template_business(e, v=None):
+    """The business a template version was made for (the index row's business name), else None."""
+    rows = [v] if v else list(e.get("versions") or [])
+    return next((str((r.get("business") or {}).get("name")) for r in rows if (r.get("business") or {}).get("name")), None)
+
+
+def _chosen(choice, cands, need, base):
+    """Adaptation's pick for this workflow, guarded: {"action", "template", "reason", "add", "score"}, a create when it is refused.
+    Refused: an action that is not reuse, extend or create; a pick with no reason; a template not in the library for this artifact
+    and section; one made for another business; one whose required fields do not fit this section (shape_misfits). Each refusal
+    is recorded in the decision (pick_rejected), with those wf_templates refused before (choice["rejected"])."""
+    choice = choice if isinstance(choice, dict) else {}
+    act = str(choice.get("action") or "").strip().lower()
+    ref = str(choice.get("template") or "").strip()
+    reason = " ".join(str(choice.get("reason") or "").split())[:400]
+    add = " ".join(str(choice.get("add") or "").split())[:400]
+    rejected = [r for r in choice.get("rejected") or [] if isinstance(r, dict)]
+    base["chosen_by"] = "adaptation"
+    base["pick"] = {"action": act or None, "template": ref or None, "reason": reason, "add": add or None}
+
+    def create(why=None):
+        if why:
+            rejected.append({"action": act or None, "template": ref or None, "why": why})
+        if rejected:
+            base["pick_rejected"] = rejected
+        return {"action": "create", "template": None, "reason": reason or "no template of the library fits", "add": None, "score": 0.0}
+
+    if act not in ("reuse", "extend", "create"):
+        return create(f"the action {act or 'none'!s} is not reuse, extend or create")
+    if not reason:
+        return create("the pick gives no reason")
+    if act == "create":
+        return create()
+    c = next((c for c in cands if f"{c['name']}@{c['version']}" == ref), None)
+    t = get(ref, need["artifact"], need["section"]) if c else None
+    if t is None:
+        return create(f"{ref or 'no template'} is not a {need['artifact']} {need['section']} template in the library")
+    e = next((e for e in index()["templates"] if e["artifact"] == need["artifact"] and e["section"] == need["section"]
+              and e["slug"] == c["slug"]), {})
+    theirs = template_business(e, next((v for v in e.get("versions") or [] if v["version"] == c["version"]), None))
+    site = str(need.get("site") or "")
+    if theirs and site and site != NOT_RECORDED and not same_site(theirs, site):
+        return create(f"{ref} was made for {theirs}, not {site}")
+    misfit = shape_misfits(t, generic(need["artifact"], need["section"]), need)
+    if misfit:
+        return create(f"{ref} requires {and_words(misfit)}, which this section does not hold")
+    if rejected:
+        base["pick_rejected"] = rejected
+    return {"action": act, "template": ref, "reason": reason, "add": add or None, "score": c["score"]}
+
+
+def one_template(data, need, gen):
+    """A created spec that is the same template as one already in the library for this business: the same name, or at least
+    same_template_min (Jaccard) of the fields and rules it adds to the generic. Then it is that template's next version (D805
+    still decides whether one is made): "name@latest", the match, else None."""
+    mine = own_parts(SpecialisedTemplate.model_validate({**data, "used_by": []}), gen)
+    least, best = float(routing("same_template_min")), None
+    for e in index()["templates"]:
+        if e["artifact"] != need["artifact"] or e["section"] != need["section"] or not e.get("versions"):
+            continue
+        latest = max(int(v["version"]) for v in e["versions"])
+        ref = f"{e['name']}@{latest}"
+        if e["slug"] == slug(data.get("name")):
+            return ref, 1.0
+        theirs = template_business(e)
+        if not (theirs and same_site(theirs, need.get("site"))):
+            continue
+        t = get(ref, need["artifact"], need["section"])
+        other = own_parts(t, gen) if t else set()
+        match = len(mine & other) / len(mine | other) if mine and other else 0.0
+        if match >= least and (best is None or match > best[1]):
+            best = (ref, round(match, 2))
+    return best
+
+
+def note_card(t, use_when=None, role=None):
+    """The card notes of a version, in its meta.json and index row: use_when (one line, when to use it, the generator's words)
+    and role (the part of the goal it builds, from the workflow). A note already there is kept."""
+    if not t or not (use_when or role):
+        return
+    d = vdir(t.artifact, t.section, slug(t.name), t.version)
+    meta = _read(os.path.join(d, "meta.json")) or {}
+    new = {k: " ".join(str(v).split())[:300] for k, v in (("use_when", use_when), ("role", role)) if v and not meta.get(k)}
+    if not new:
+        return
+    _write(os.path.join(d, "meta.json"), {**meta, **new})
+    idx = index()
+    for e in idx["templates"]:
+        if e["artifact"] == t.artifact and e["section"] == t.section and e["slug"] == slug(t.name):
+            for v in e["versions"]:
+                if v["version"] == t.version:
+                    v.update(new)
+    _save_index(idx)
+
+
+def route(need, ctx, ask=None, first=None, closest=None, choice=None):'''),
+    Over('P298', 'templates/library-settings.json', r'''    "same_job_min": 0.6,''', r'''    "same_job_min": 0.6,
+    "same_template_min": 0.6,'''),
+    Over('P298', 'j2_template_lib.py', r'''    if action in ("reuse", "extend") and too_few_facts(need):      # P272 (D784): too few facts for a coverage to count''', r'''    picked = str(ctx.get("picked") or "")      # P298 (D819): Adaptation chose this one; no coverage decides it
+    if action in ("reuse", "extend") and too_few_facts(need) and not ctx.get("one_template"):      # P272 (D784): too few facts for a coverage to count''', supersedes=('P272',)),
+    Over('P298', 'j2_template_lib.py', r'''        least = routing("reuse_min")
+        if c["score"] < least:''', r'''        least = routing("reuse_min")
+        if c["score"] < least and ref != picked:'''),
+    Over('P298', 'j2_template_lib.py', r'''        score, least = c["score"], routing("extend_min")
+        if score < least:      # under the least''', r'''        score, least = c["score"], routing("extend_min")
+        if score < least and ref != picked:      # under the least'''),
+    Over('P298', 'j2_template_lib.py', r'''    bad = refusal(data)
+    if bad:
+        return None, "; ".join(bad)[:400], 0.0, action
+    held = hold_version(data, ctx, ref, need) if action == "extend" else {}      # P288 (D805)''', r'''    bad = refusal(data)
+    if bad:
+        return None, "; ".join(bad)[:400], 0.0, action
+    same = one_template(data, need, gen) if action == "create" and ctx.get("one_template") else None
+    if same:      # P298 (D819): one template, not two: the same template's next version, when it adds something (D805)
+        ref, action, data["name"] = same[0], "extend", same[0].rsplit("@", 1)[0]
+    held = hold_version(data, ctx, ref, need) if action == "extend" else {}      # P288 (D805)''', supersedes=('P288',)),
+    Over('P298', 'j2_template_lib.py', r'''        return held["template"], held["reason"], score, held.get("action", "reuse"), {"rule": held["rule"], **held["extra"]}
+    added = held.get("added")''', r'''        return held["template"], held["reason"], score, held.get("action", "reuse"), \
+            {"rule": held["rule"], **held["extra"], **({"same_template": {"template": same[0], "match": same[1]}} if same else {})}
+    added = held.get("added")''', supersedes=('P288',)),
+    Over('P298', 'j2_template_lib.py', r'''        + (f"; adds {said_added(added)} to {ref}" if added and (added["fields"] or added["rules"]) else ""), score, action, \
+        ({"added": added} if added else {})''', r'''        + (f"; adds {said_added(added)} to {ref}" if added and (added["fields"] or added["rules"]) else ""), score, action, \
+        ({"added": added} if added else {}) | ({"rule": "o", "same_template": {"template": same[0], "match": same[1]}} if same else {})''', supersedes=('P288',)),
+    Over('P298', 'j2_template_lib.py', r'''def _prompt(need, gen, cands, hint, refused):''', r'''def _prompt(need, gen, cands, hint, refused, pick=None):'''),
+    Over('P298', 'j2_template_lib.py', r'''            + f"\nCODE SUGGESTS: {hint} (a suggestion from the scores; the choice is yours). reuse = an existing "''', r'''            + (f"\nADAPTATION CHOSE: {pick['action']}" + (f" {pick['template']}" if pick["template"] else "")
+               + (f", adding: {pick['add']}" if pick.get("add") else "") + f" ({pick['reason']}). Do that: "
+               + ("extend = the whole new spec of that template, with what it lacks for this need. " if pick["action"] == "extend" else
+                  "create = a new template for this need, named for what it is (never for this run). ")
+               + "Also write use_when: one line, when a later workflow should use this template (the kind of section or part it "
+                 "builds, not this business's facts)."
+               if pick else "")
+            + f"\nCODE SUGGESTS: {hint} (a suggestion from the scores; the choice is yours). reuse = an existing "'''),
+    Over('P298', 'j2_template_lib.py', r'''def meta_schema():''', r'''def meta_schema(use_when=False):'''),
+    Over('P298', 'j2_template_lib.py', r'''                           "spec": spec},
+            "required": ["reason", "action", "template", "spec"]}''', r'''                           "spec": spec,
+                           # P298 (D819): asked only when Adaptation chose (template_choice): when a later workflow should use it
+                           **({"use_when": {"type": "string", "description": "one line: when to use this template"}} if use_when else {})},
+            "required": ["reason", "action", "template", "spec"] + (["use_when"] if use_when else [])}'''),
+    Over('P298', 'j2_template_lib.py', r'''        mock = lambda: json.dumps(mock_generator(need, gen, cands, hint), ensure_ascii=False)
+        try:
+            raw = ask(GEN_SYSTEM, _prompt(need, gen, cands, hint, refused, pick), mock, meta_schema()) if ask else mock()''', r'''        mock = lambda: json.dumps({**mock_generator(need, gen, cands, hint), **({"use_when": (
+            f"a {need['section']} of a {need['business_type']} {need['artifact']} like this one" if pick else "")} if pick else {})},
+            ensure_ascii=False)
+        try:
+            raw = ask(GEN_SYSTEM, _prompt(need, gen, cands, hint, refused, pick), mock, meta_schema(pick is not None)) if ask else mock()''', supersedes=('P298',)),
+    Over('P298', 'j2_template_lib.py', r'''            mark_used(t, {**use, "action": action}, need["fingerprint"])''', r'''            mark_used(t, {**use, "action": action, **({"reason": str(reason)[:300]} if base.get("chosen_by") else {})}, need["fingerprint"])
+            note_card(t, extra.get("use_when"), ctx.get("role"))      # P298 (D819): the card's "use when" and role'''),
+    Over('P298', 'j2_template_lib.py', r'''    new = {k: " ".join(str(v).split())[:300] for k, v in (("use_when", use_when), ("role", role)) if v and not meta.get(k)}
+    if not new:
+        return
+    _write(os.path.join(d, "meta.json"), {**meta, **new})
+    idx = index()
+    for e in idx["templates"]:
+        if e["artifact"] == t.artifact and e["section"] == t.section and e["slug"] == slug(t.name):
+            for v in e["versions"]:
+                if v["version"] == t.version:
+                    v.update(new)
+    _save_index(idx)''', r'''    new = {k: " ".join(str(v).split())[:300] for k, v in (("use_when", use_when), ("role", role)) if v and not meta.get(k)}
+    if new:
+        note_version(t, **new)
+
+
+def settle_use(t, run, workflow, passed):
+    with _library_lock():       # P10
+        return _settle_use(t, run, workflow, passed)
+
+
+def _settle_use(t, run, workflow, passed):
+    """P298 (D819): whether the workflow that used a version passed its checks, on that use (meta.json and the index row), so a card
+    says how often the template was used and passed. Returns the number of uses marked."""
+    d = vdir(t.artifact, t.section, slug(t.name), t.version)
+    meta = _read(os.path.join(d, "meta.json")) or {}
+    hit = 0
+    for u in meta.get("used_by") or []:
+        if isinstance(u, dict) and u.get("run") == run and u.get("workflow") == workflow:
+            u["passed"], hit = bool(passed), hit + 1
+    if not hit:
+        return 0
+    _write(os.path.join(d, "meta.json"), meta)
+    idx = index()
+    for e in idx["templates"]:
+        if e["artifact"] == t.artifact and e["section"] == t.section and e["slug"] == slug(t.name):
+            for v in e["versions"]:
+                if v["version"] == t.version:
+                    v["used_by"] = meta["used_by"]
+    _save_index(idx)
+    return hit''', supersedes=('P298',)),
+    Over('P298', 'j2.py', r'''from . import wf_skills_run      # P195 (D679): Sutra's own module, what a run does with workflow skills (while J2_WORKFLOW_SKILLS is on)''', r'''from . import wf_skills_run      # P195 (D679): Sutra's own module, what a run does with workflow skills (while J2_WORKFLOW_SKILLS is on)
+from . import wf_templates_run      # P298 (D819): Sutra's own module, Adaptation's template choice (while J2_TEMPLATE_CHOICE is on)'''),
+    Over('P298', 'j2.py', r'''        wf_skills_run.assign(self, registered)      # P195 (D679): Adaptation states each new workflow's needs and names its skills''', r'''        wf_skills_run.assign(self, registered)      # P195 (D679): Adaptation states each new workflow's needs and names its skills
+        wf_templates_run.choose(self, registered)      # P298 (D819): Adaptation names the template each new workflow reuses, extends or creates''', supersedes=('P195',)),
+    Over('P298', 'j2.py', r'''    def _route_template(self, w, kind, section, tools=False):''', r'''    def _template_target(self, w):
+        """P298 (D819): (artifact, section) the router will be asked for this workflow, worked out as _pick_template does and with no
+        side effect (the tools path when builders work with tools). (None, None) without the template library, for a single-file
+        workflow, or for an output type with no section template."""
+        if not (self.schemas and self.tpl_lib) or self._file_wf(w):
+            return None, None
+        kind, _ = j2_types.template_artifact(self.output, goal=self._general())
+        sec = next((x.get("target") for a in w.get("atoms") or [] for x in a.get("expected_output") or []
+                    if isinstance(x, dict) and x.get("kind") == "heading"), None) if self.doc else None
+        sec = sec or w.get("name")
+        model = j2_artifact_models.model_for(kind, sec) if kind else None
+        return (kind, model.SECTION or sec) if model is not None else (None, None)
+
+    def _route_template(self, w, kind, section, tools=False):'''),
+    Over('P298', 'j2.py', r'''        ctx["similar"] = self.tpl_similar      # one finding per other business for the whole run (sections with few facts take it)
+        self.tpl_cur = {"wid": wid}
+        first = self._run_tpl_first(w, kind, section)      # J2_RUN_TEMPLATES=1: the run template's section template first
+        try:
+            t, rec = j2_template_lib.route(need, ctx, ask=self._template_ask, **({"first": first} if first else {}))''', r'''        ctx["similar"] = self.tpl_similar      # one finding per other business for the whole run (sections with few facts take it)
+        ctx["part"] = w.get("fix_of") or w.get("revises") or wid      # P298 (D819): a fix updates the version of the workflow it fixes
+        if w.get("role"):
+            ctx["role"] = w["role"]      # P298 (D819): the card's role, the planner's own
+        choice = wf_templates_run.pick(self, w)      # P298 (D819): Adaptation's pick (None: the router decides as before)
+        self.tpl_cur = {"wid": wid}
+        first = self._run_tpl_first(w, kind, section)      # J2_RUN_TEMPLATES=1: the run template's section template first
+        try:
+            t, rec = j2_template_lib.route(need, ctx, ask=self._template_ask, **({"first": first} if first else {}),
+                                           **({"choice": choice} if choice is not None else {}))'''),
+    Over('P298', 'j2_template_lib.py', r'''    base["chosen_by"] = "adaptation"
+    base["pick"] = {"action": act or None, "template": ref or None, "reason": reason, "add": add or None}''', r'''    by = "code" if choice.get("by") == "code" else "adaptation"      # code: the library had no card for it, so nothing was asked
+    base["chosen_by"] = by
+    base["pick"] = {"action": act or None, "template": ref or None, "reason": reason, "add": add or None}''', supersedes=('P298',)),
+    Over('P298', 'j2_template_lib.py', r'''        return {"action": "create", "template": None, "reason": reason or "no template of the library fits", "add": None, "score": 0.0}''', r'''        return {"action": "create", "template": None, "reason": reason or "no template of the library fits", "add": None, "score": 0.0,
+                "by": by}''', supersedes=('P298',)),
+    Over('P298', 'j2_template_lib.py', r'''    return {"action": act, "template": ref, "reason": reason, "add": add or None, "score": c["score"]}''', r'''    return {"action": act, "template": ref, "reason": reason, "add": add or None, "score": c["score"], "by": by}''', supersedes=('P298',)),
+    Over('P298', 'j2_template_lib.py', r'''                    f"Adaptation chose {pick['template']}: {pick['reason']}", rule="p")''', r'''                    f"{pick['by'].capitalize()} chose {pick['template']}: {pick['reason']}", rule="p")''', supersedes=('P298',)),
+    Over('P298', 'j2_template_lib.py', r'''                    note = f"Adaptation chose to {pick['action']}" + (f" {pick['template']}" if pick["template"] else "") \
+                        + f": {pick['reason']}; " + note''', r'''                    note = f"{pick['by'].capitalize()} chose to {pick['action']}" + (f" {pick['template']}" if pick["template"] else "") \
+                        + f": {pick['reason']}; " + note''', supersedes=('P298',)),
+    Over('P298', 'j2_template_lib.py', r'''    if not hit:
+        return 0
+    _write(os.path.join(d, "meta.json"), meta)''', r'''    if not hit:
+        return 0
+    seen, kept = [], []      # collect adds the run's copy of a use again (no "passed" on it): marked now, it is the same use
+    for u in meta["used_by"]:
+        if u not in seen:
+            seen.append(u)
+            kept.append(u)
+    meta["used_by"] = kept
+    _write(os.path.join(d, "meta.json"), meta)''', supersedes=('P298',)),
+    Over('P298', 'j2_template_lib.py', r'''def shape_misfits(t, gen, need):
+    """The fields a template requires that this need gives no ground for: a field required beyond the generic's, that is not a
+    field of the need and whose name has no word in the need's facts, name or purpose. A whole-page template offered for one
+    section requires the other sections' fields, so it does not fit."""
+    gf = {f.name for f in (gen.fields if gen else [])}
+    said = _tokens(" ".join(list(need.get("facts") or []) + [str(need.get("_about") or "")]))
+    return sorted(f.name for f in t.fields if f.required and f.name not in gf and f.name not in set(need.get("fields") or [])
+                  and not (_tokens(f.name.replace("_", " ")) - {"url", "id", "name", "list"}) & said)''', r'''SHAPE_PLAIN_WORDS = {"url", "id", "name", "list"}      # a word of a field's name that says nothing about what the section is
+
+
+def shape_fit(t, gen, need):
+    """(fits, misfits) for each field a template requires beyond the generic's. A field fits when it is a field of the need
+    ({"field", "by": "need field"}) or a word of its name is a word of the need's facts ({"field", "by": "fact word", "words"}); else it
+    is a misfit: this need gives no ground for it. A whole-page template offered for one section requires the other sections' fields,
+    so it does not fit. The plain words of a name (SHAPE_PLAIN_WORDS) never make a field fit."""
+    gf = {f.name for f in (gen.fields if gen else [])}
+    said = _tokens(" ".join(list(need.get("facts") or []) + [str(need.get("_about") or "")]))
+    asked = set(need.get("fields") or [])
+    fits, misfits = [], []
+    for f in sorted((f for f in t.fields if f.required and f.name not in gf), key=lambda f: f.name):
+        words = sorted((_tokens(f.name.replace("_", " ")) - SHAPE_PLAIN_WORDS) & said)
+        if f.name in asked:
+            fits.append({"field": f.name, "by": "need field"})
+        elif words:
+            fits.append({"field": f.name, "by": "fact word", "words": words})
+        else:
+            misfits.append(f.name)
+    return fits, misfits'''),
+    Over('P298', 'j2_template_lib.py', r'''    misfit = shape_misfits(t, generic(need["artifact"], need["section"]), need)
+    if misfit:
+        return create(f"{ref} requires {and_words(misfit)}, which this section does not hold")
+    if rejected:
+        base["pick_rejected"] = rejected''', r'''    fits, misfit = shape_fit(t, generic(need["artifact"], need["section"]), need)
+    if misfit:
+        return create(f"{ref} requires {and_words(misfit)}, which this section does not hold")
+    if fits:
+        base["shape_fit"] = fits      # which of its required fields fit, and how (a need field, or the fact words that let it through)
+    if rejected:
+        base["pick_rejected"] = rejected'''),
+    Over('P298', 'j2_template_lib.py', r'''    if top and top["score"] >= full and not few:
+        t = get(f"{top['name']}@{top['version']}", need["artifact"], need["section"])''', r'''    if top and top["score"] >= full and not few and pick is None:      # P298 (D819): with a pick, no coverage decides
+        t = get(f"{top['name']}@{top['version']}", need["artifact"], need["section"])''', supersedes=('P272',)),
+    Over('P298', 'j2_template_lib.py', r'''    seen, kept = [], []      # collect adds the run's copy of a use again (no "passed" on it): marked now, it is the same use
+    for u in meta["used_by"]:
+        if u not in seen:
+            seen.append(u)
+            kept.append(u)
+    meta["used_by"] = kept''', r'''    kept, by_key = [], {}      # collect adds the run's copy of a use again (no reason, no "passed" on it): the same use, merged into one
+    for u in meta["used_by"]:
+        key = (u.get("run"), u.get("workflow"), u.get("action"), u.get("atom")) if isinstance(u, dict) else None
+        if key is not None and key in by_key:
+            for k, v in u.items():
+                by_key[key].setdefault(k, v)
+            continue
+        if key is not None:
+            by_key[key] = u
+        kept.append(u)
+    meta["used_by"] = kept''', supersedes=('P298',)),
+    Over('P298', 'j2_template_lib.py', r'''def shape_fit(t, gen, need):
+    """(fits, misfits) for each field a template requires beyond the generic's. A field fits when it is a field of the need
+    ({"field", "by": "need field"}) or a word of its name is a word of the need's facts ({"field", "by": "fact word", "words"}); else it
+    is a misfit: this need gives no ground for it. A whole-page template offered for one section requires the other sections' fields,
+    so it does not fit. The plain words of a name (SHAPE_PLAIN_WORDS) never make a field fit."""
+    gf = {f.name for f in (gen.fields if gen else [])}''', r'''def cited_fact(text, facts):
+    """The fact of this section that a quote is taken from (whole, or a run of at least 3 of its words), else None: code checks
+    that the fact Adaptation names for a field is really this section's (P298, Beta 23 Dec 2026: "categories" held by "four groups")."""
+    q = " ".join(_tokens_seq(text))
+    if len(q.split()) < 3 and q not in {" ".join(_tokens_seq(f)) for f in facts}:
+        return None
+    return next((f for f in facts if q and f" {q} " in f" {' '.join(_tokens_seq(f))} "), None)
+
+
+def _tokens_seq(text):
+    return re.findall(r"[a-z0-9]+", str(text or "").lower())
+
+
+def shape_fit(t, gen, need, cited=None):
+    """(fits, misfits) for each field a template requires beyond the generic's. A field fits when it is a field of the need
+    ({"field", "by": "need field"}), a word of its name is a word of the need's facts ({"field", "by": "fact word", "words"}), or
+    Adaptation named the fact of this need that holds it and code found that fact (cited: {field: quote}; {"field", "by": "cited
+    fact", "fact"}); else it is a misfit: this need gives no ground for it. A whole-page template offered for one section requires
+    the other sections' fields, which no fact of the section holds, so it does not fit. The plain words of a name (SHAPE_PLAIN_WORDS)
+    never make a field fit."""
+    cited = cited if isinstance(cited, dict) else {}
+    gf = {f.name for f in (gen.fields if gen else [])}''', supersedes=('P298',)),
+    Over('P298', 'j2_template_lib.py', r'''        elif words:
+            fits.append({"field": f.name, "by": "fact word", "words": words})
+        else:
+            misfits.append(f.name)
+    return fits, misfits''', r'''        elif words:
+            fits.append({"field": f.name, "by": "fact word", "words": words})
+        elif cited_fact(cited.get(f.name), list(need.get("facts") or [])):
+            fits.append({"field": f.name, "by": "cited fact", "fact": cited_fact(cited.get(f.name), list(need.get("facts") or []))[:300]})
+        else:
+            misfits.append(f.name)
+    return fits, misfits''', supersedes=('P298',)),
+    Over('P298', 'j2_template_lib.py', r'''    def create(why=None):
+        if why:
+            rejected.append({"action": act or None, "template": ref or None, "why": why})
+        if rejected:
+            base["pick_rejected"] = rejected
+        return {"action": "create", "template": None, "reason": reason or "no template of the library fits", "add": None, "score": 0.0,
+                "by": by}''', r'''    def create(why=None):
+        if why:
+            rejected.append({"action": act or None, "template": ref or None, "why": why})
+        if rejected:
+            base["pick_rejected"] = rejected
+        out = {"action": "create", "template": None, "reason": reason or "no template of the library fits", "add": None, "score": 0.0,
+               "by": by}
+        if why:      # the note says what was picked and why code refused it, not the picked template's reason as a create's
+            out["refused"] = {"action": act or None, "template": ref or None, "why": why}
+        return out''', supersedes=('P298',)),
+    Over('P298', 'j2_template_lib.py', r'''    fits, misfit = shape_fit(t, generic(need["artifact"], need["section"]), need)''', r'''    fits, misfit = shape_fit(t, generic(need["artifact"], need["section"]), need, choice.get("fits"))''', supersedes=('P298',)),
+    Over('P298', 'j2_template_lib.py', r'''                if pick is not None:      # P298 (D819): Adaptation's words first, then what the generator did
+                    note = f"{pick['by'].capitalize()} chose to {pick['action']}" + (f" {pick['template']}" if pick["template"] else "") \
+                        + f": {pick['reason']}; " + note''', r'''                if pick is not None and pick.get("refused"):      # a refused pick: what was picked, and why code refused it
+                    r = pick["refused"]
+                    note = f"{pick['by'].capitalize()} chose to {r['action'] or 'do nothing'}" + (f" {r['template']}" if r["template"] else "") \
+                        + f", and code refused it: {r['why']}; so a new one was made; " + note
+                elif pick is not None:      # P298 (D819): Adaptation's words first, then what the generator did
+                    note = f"{pick['by'].capitalize()} chose to {pick['action']}" + (f" {pick['template']}" if pick["template"] else "") \
+                        + f": {pick['reason']}; " + note''', supersedes=('P298',)),
+)
+# END P298_EDITS
+
 TEMPLATE_EDITS = (      # D628: Adaptation writes a template for every workflow; code lints it and the judge asks TP1 and TP2 (P152)
     Over("P152", "j2_realization.py", r'''from . import j2_types
 from . import llm
@@ -19380,7 +19859,7 @@ P196_EDITS = (      # D683: "opened this run" cannot run when the builders were 
 # END P196_EDITS
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS + P238_EDITS + P239_EDITS + P240_EDITS + P241_EDITS + P242_EDITS + P243_EDITS + P244_EDITS + P245_EDITS + P246_EDITS + P247_EDITS + P248_EDITS + P249_EDITS + P250_EDITS + P251_EDITS + P252_EDITS + P253_EDITS + P254_EDITS + P255_EDITS + P256_EDITS + P257_EDITS + P258_EDITS + P259_EDITS + P260_EDITS + P261_EDITS + P262_EDITS + P263_EDITS + P264_EDITS + P265_EDITS + P266_EDITS + P267_EDITS + P268_EDITS + P269_EDITS + P270_EDITS + P271_EDITS + P272_EDITS + P273_EDITS + P274_EDITS + P275_EDITS + P276_EDITS + P277_EDITS + P278_EDITS + P279_EDITS + P280_EDITS + P281_EDITS + P282_EDITS + P283_EDITS + P284_EDITS + P285_EDITS + P286_EDITS + P287_EDITS + P290_EDITS + P289_EDITS + P288_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + TEMPLATE_EDITS + P153_EDITS + P154_EDITS + P155_EDITS + P156_EDITS + P157_EDITS + P158_EDITS + P159_EDITS + P160_EDITS + P161_EDITS + P162_EDITS + P163_EDITS + P164_EDITS + P165_EDITS + P166_EDITS + P167_EDITS + P168_EDITS + P169_EDITS + P170_EDITS + P171_EDITS + P172_EDITS + P173_EDITS + P174_EDITS + P175_EDITS + P176_EDITS + P177_EDITS + P178_EDITS + P179_EDITS + P180_EDITS + P181_EDITS + P182_EDITS + P183_EDITS + P184_EDITS + P185_EDITS + P186_EDITS + P187_EDITS + P188_EDITS + P189_EDITS + P190_EDITS + P191_EDITS + P192_EDITS + P193_EDITS + P194_EDITS + P195_EDITS + P196_EDITS + P197_EDITS + P198_EDITS + P199_EDITS + P200_EDITS + P201_EDITS + P202_EDITS + P203_EDITS + P204_EDITS + P205_EDITS + P206_EDITS + P207_EDITS + P208_EDITS + P209_EDITS + P210_EDITS + P211_EDITS + P212_EDITS + P213_EDITS + P214_EDITS + P215_EDITS + P216_EDITS + P217_EDITS + P218_EDITS + P219_EDITS + P220_EDITS + P221_EDITS + P222_EDITS + P223_EDITS + P224_EDITS + P225_EDITS + P226_EDITS + P227_EDITS + P228_EDITS + P229_EDITS + P230_EDITS + P231_EDITS + P232_EDITS + P233_EDITS + P234_EDITS + P235_EDITS + P236_EDITS + P237_EDITS + P238_EDITS + P239_EDITS + P240_EDITS + P241_EDITS + P242_EDITS + P243_EDITS + P244_EDITS + P245_EDITS + P246_EDITS + P247_EDITS + P248_EDITS + P249_EDITS + P250_EDITS + P251_EDITS + P252_EDITS + P253_EDITS + P254_EDITS + P255_EDITS + P256_EDITS + P257_EDITS + P258_EDITS + P259_EDITS + P260_EDITS + P261_EDITS + P262_EDITS + P263_EDITS + P264_EDITS + P265_EDITS + P266_EDITS + P267_EDITS + P268_EDITS + P269_EDITS + P270_EDITS + P271_EDITS + P272_EDITS + P273_EDITS + P274_EDITS + P275_EDITS + P276_EDITS + P277_EDITS + P278_EDITS + P279_EDITS + P280_EDITS + P281_EDITS + P282_EDITS + P283_EDITS + P284_EDITS + P285_EDITS + P286_EDITS + P287_EDITS + P290_EDITS + P289_EDITS + P288_EDITS + P298_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627), then P152 (D628): over all of them
 
 PATCH_NOTES = {
     "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",
@@ -19425,6 +19904,7 @@ PATCH_NOTES = {
     "P162": "(D641) a real run and its dry run get their own time limit, `real_run_timeout(rr)`: the plan's `real_run.timeout` (seconds), else J2_REAL_RUN_TIMEOUT, else 3600; no longer the AI call's `builder_timeout()` (600). The planner is told (REAL_RUN_TIME_RULE)",
     "P161": "(D640) a real run's `folder` may be the team's working folder (J2_WORK_FOLDER) or a new folder inside it: `real_run_problems` no longer refuses it as not an existing folder, `make_work_folder` makes it, empty, before the real run and the dry run, the planner's rules name the folder (`work_folder_rule`), and a refusal names it too (`work_folder_hint`)",
     "P160": "(D637) `sandbox_settings`, the sandbox of a test rerun, sets `network.allowLocalBinding: true`: a test may open a server on this computer (a stand-in for the service the built client calls, on 127.0.0.1). `allowedDomains` stays empty, so the network beyond this computer stays closed",
+    "P298": "(D819; prompt-changing per D249 only while J2_TEMPLATE_CHOICE=1, which no golden scenario sets) Adaptation chooses the template each workflow reuses, extends or creates, as it chooses skills (D679): one call after a batch is registered, over cards of the library's templates; code only guards. A run updates its own version only for the workflow that made it; a part replaced by another is not counted; a short charter fact is kept.",
     "P284": "(D801, R-137) A run whose real run sent, then whose later real runs only dry-ran while the team fixed the program (pulse-slack-30: W-21 sent, W-23 to W-25 ran --dry-run), ended with nothing offered. At the end, on the final build, that real run is offered again once, through its real-data dry run and the send question with its preview; a yes runs it, a no leaves it. Code reads only receipts.jsonl and the command's dry-run flag.",
     "P285": "(D802, R-138) Three faults from pulse-slack-30. (1) Identity declared done while code's latest audit failed on evidence older than a receipt; code sent the work back to a fix round. Now Audit re-checks once first. (2) A dispute naming several findings (\"F-4, F-18, F-19, F-20\") was refused; now each id or number in it counts, and the ruling applies to all. (3) A builder's \"not built\" outlived an Audit pass on the same version; now a pass on the same or a later version ends it.",
     "P286": "(D803, R-139) Audit judged a real run only against the checklist: pulse-slack-30's digest listed 1 of 65 threads and left out a locked-out customer, and Audit said nothing was missed. Now Audit also reads the result as its reader would, looking at what the run left out or ranked low; each miss quotes the output, code checks the quote is in what Audit was shown, and the item fails.",

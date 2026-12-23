@@ -52,7 +52,7 @@ HOST_FILES = ("task.json", "settings.json", "snapshot.json", "live.json", "event
               "deliverable.json",                             # what the host recorded at the end of a run for the team's chat (D135)
               "agent_live.json",                              # the live view of an agent's call (D133); also kept out of a builder's writes (P21, D245)
               "run.stdout.log", "run.stderr.log")             # D780: the engine process's own output, written whenever the engine prints (a warning mid-build too)
-RUN_TREES = ("site", "artifacts", "workflow_templates", "workflow_skills")      # P152 (D628): a workflow template is kept on disk only; P195 (D679): so is what a builder was given of its skills
+RUN_TREES = ("site", "artifacts", "workflow_templates", "workflow_skills", "template_choice")      # P152 (D628): a workflow template is kept on disk only; P195 (D679): so is what a builder was given of its skills; P298 (D819): so is a workflow's template pick
 RESTORED = ("chat", "goal", "stamped", "workflows", "conflicts", "audits", "sections", "style", "sites", "request", "calls",
             "cycle", "spent", "budget", "receipts", "decisions", "done", "status", "outcome")
 RESTORED_REALIZATION = ("real", "real_base", "real_summary", "real_asked")

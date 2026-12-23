@@ -334,6 +334,30 @@ describe('D805: the template a workflow used, in How it was made', () => {
     expect(urls().filter((u) => u.startsWith('GET /api/run-templates'))).toEqual(['GET /api/run-templates?dept=web-design'])
   })
 
+  it('D819: each decision says who chose the template, the pick code refused and the fact words that let its fields through', async () => {
+    h = routeFetch({
+      'GET /api/departments/web-design': DEPT,
+      [STATE]: withParts(THREE),
+      [ARTS]: EMPTY_ARTS,
+      'GET /api/run-templates?dept=web-design': {
+        library_on: true,
+        decisions: [
+          { workflow: 'W-1', template: 'Test Leaf menu', version: 1, action: 'reused', section: 'Section', reason: 'Adaptation chose Test Leaf menu@1: the same menu', chosen_by: 'adaptation',
+            pick_rejected: [{ template: 'Other@1', why: 'Other@1 was made for Test Other, not Test Leaf' }], shape_fit: [{ field: 'items', by: 'fact word', words: ['items'] }] },
+          { workflow: 'W-2', template: 'Test Leaf visit', version: 1, action: 'created', section: 'Section', reason: '', chosen_by: 'code' },
+        ],
+      },
+    })
+    mount()
+    fireEvent.click(await within(await screen.findByRole('tabpanel')).findByRole('button', { name: /^Templates/ }))
+    const first = (await screen.findByRole('link', { name: 'Test Leaf menu v1' })).closest('li') as HTMLElement
+    expect(first).toHaveTextContent('Chosen by Adaptation')
+    expect(first).toHaveTextContent('Refused: Other@1 was made for Test Other, not Test Leaf')
+    expect(first).toHaveTextContent('Fits: items (the facts say items)')
+    const second = screen.getByRole('link', { name: 'Test Leaf visit v1' }).closest('li') as HTMLElement
+    expect(second).toHaveTextContent('Made new by code: the Library had no template of this business for this part')
+  })
+
   it('a run without the template library says so', async () => {
     h = routeFetch({ 'GET /api/departments/web-design': DEPT, [STATE]: withParts(THREE), [ARTS]: EMPTY_ARTS, 'GET /api/run-templates?dept=web-design': { library_on: false, decisions: [] } })
     mount()
