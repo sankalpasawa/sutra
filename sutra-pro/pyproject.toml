@@ -59,6 +59,7 @@ sutra_app = [
     "engine/dry_run_writes.json",      # D502 (P80): the write calls a real-data dry run may never make
     "engine/model_choice.json",
     "engine/wf_skills.json",      # D679 (P195): the workflow skills' limits, sources and thresholds
+    "engine/wf_templates.json",      # D819 (P298): the template choice's limits (cards per workflow, reason length, tokens)
     "engine/retired_settings.json",      # D591: the settings that went away, as data (spec.retired_settings)
     "engine/dry_run_guard/*",
     "engine/egress/*",

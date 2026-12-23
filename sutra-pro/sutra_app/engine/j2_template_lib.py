@@ -1286,7 +1286,7 @@ def candidates(need):
 
 
 # ---------------------------------------------------------------- the generator (one LLM call) and its mock
-def meta_schema():
+def meta_schema(use_when=False):
     """The reply the generator sends: an action, a template ref, a spec (the parts of a SpecialisedTemplate it may
     write; code fills in artifact, section, extends, provenance), and a reason. Draft-07, closed objects."""
     field = {"type": "object", "additionalProperties": False,
@@ -1323,8 +1323,10 @@ def meta_schema():
             "properties": {"reason": {"type": "string"},
                            "action": {"type": "string", "enum": ["reuse", "extend", "create"]},
                            "template": {"type": ["string", "null"], "description": "name@version for reuse/extend"},
-                           "spec": spec},
-            "required": ["reason", "action", "template", "spec"]}
+                           "spec": spec,
+                           # P298 (D819): asked only when Adaptation chose (template_choice): when a later workflow should use it
+                           **({"use_when": {"type": "string", "description": "one line: when to use this template"}} if use_when else {})},
+            "required": ["reason", "action", "template", "spec"] + (["use_when"] if use_when else [])}
 
 
 def _norm_rule(r, gen=None):
@@ -1426,7 +1428,7 @@ def mock_generator(need, gen, cands, hint):
             "reason": f"no template in the library covers {routing('extend_min')} of this need"}
 
 
-def _prompt(need, gen, cands, hint, refused):
+def _prompt(need, gen, cands, hint, refused, pick=None):
     show = [{k: c[k] for k in ("name", "version", "score", "description", "fields", "enums")}
             for c in cands[:int(routing("candidates_shown"))]]
     return ("You write the specialised template one J2 workflow's builder will fill. Reply with one JSON object "
@@ -1440,6 +1442,13 @@ def _prompt(need, gen, cands, hint, refused):
             + json.dumps(show, ensure_ascii=False)
             + "\nTHE ROUTING RULES code holds every reply to (you decide; code only checks, and refuses with the reason):\n- "
             + "\n- ".join(routing_rules())
+            + (f"\nADAPTATION CHOSE: {pick['action']}" + (f" {pick['template']}" if pick["template"] else "")
+               + (f", adding: {pick['add']}" if pick.get("add") else "") + f" ({pick['reason']}). Do that: "
+               + ("extend = the whole new spec of that template, with what it lacks for this need. " if pick["action"] == "extend" else
+                  "create = a new template for this need, named for what it is (never for this run). ")
+               + "Also write use_when: one line, when a later workflow should use this template (the kind of section or part it "
+                 "builds, not this business's facts)."
+               if pick else "")
             + f"\nCODE SUGGESTS: {hint} (a suggestion from the scores; the choice is yours). reuse = an existing "
               "name@version as it is; "
               "extend = a new version of that template (template = its name@version, spec = the whole new spec); "
@@ -1624,7 +1633,199 @@ def same_job(need, t0):
     return match if match >= float(routing("same_job_min")) else None
 
 
-def route(need, ctx, ask=None, first=None, closest=None):
+# ---------------------------------------------------------------- P298 (D819): Adaptation chooses, code guards
+def _tokens(text):
+    return set(re.findall(r"[a-z0-9]+", str(text or "").lower()))
+
+
+def same_site(a, b):
+    """True when two business names are the same business: every word of the shorter one is a word of the longer one ("Bean
+    Street" and "Bean Street Kothrud"). Either one not recorded: False."""
+    x, y = _tokens("" if a == NOT_RECORDED else a), _tokens("" if b == NOT_RECORDED else b)
+    return bool(x and y) and (x <= y or y <= x)
+
+
+def own_parts(t, gen):
+    """What a template adds to its generic: its own fields (required or not) and the names of its own rules."""
+    gf = {f.name for f in (gen.fields if gen else [])}
+    gr = {r.get("name") for r in (gen.rules if gen else [])}
+    return {f"field:{f.name}" for f in t.fields if f.name not in gf} | {f"rule:{r.get('name')}" for r in t.rules if r.get("name") not in gr}
+
+
+SHAPE_PLAIN_WORDS = {"url", "id", "name", "list"}      # a word of a field's name that says nothing about what the section is
+
+
+def cited_fact(text, facts):
+    """The fact of this section that a quote is taken from (whole, or a run of at least 3 of its words), else None: code checks
+    that the fact Adaptation names for a field is really this section's (P298, Beta 23 Dec 2026: "categories" held by "four groups")."""
+    q = " ".join(_tokens_seq(text))
+    if len(q.split()) < 3 and q not in {" ".join(_tokens_seq(f)) for f in facts}:
+        return None
+    return next((f for f in facts if q and f" {q} " in f" {' '.join(_tokens_seq(f))} "), None)
+
+
+def _tokens_seq(text):
+    return re.findall(r"[a-z0-9]+", str(text or "").lower())
+
+
+def shape_fit(t, gen, need, cited=None):
+    """(fits, misfits) for each field a template requires beyond the generic's. A field fits when it is a field of the need
+    ({"field", "by": "need field"}), a word of its name is a word of the need's facts ({"field", "by": "fact word", "words"}), or
+    Adaptation named the fact of this need that holds it and code found that fact (cited: {field: quote}; {"field", "by": "cited
+    fact", "fact"}); else it is a misfit: this need gives no ground for it. A whole-page template offered for one section requires
+    the other sections' fields, which no fact of the section holds, so it does not fit. The plain words of a name (SHAPE_PLAIN_WORDS)
+    never make a field fit."""
+    cited = cited if isinstance(cited, dict) else {}
+    gf = {f.name for f in (gen.fields if gen else [])}
+    said = _tokens(" ".join(list(need.get("facts") or []) + [str(need.get("_about") or "")]))
+    asked = set(need.get("fields") or [])
+    fits, misfits = [], []
+    for f in sorted((f for f in t.fields if f.required and f.name not in gf), key=lambda f: f.name):
+        words = sorted((_tokens(f.name.replace("_", " ")) - SHAPE_PLAIN_WORDS) & said)
+        if f.name in asked:
+            fits.append({"field": f.name, "by": "need field"})
+        elif words:
+            fits.append({"field": f.name, "by": "fact word", "words": words})
+        elif cited_fact(cited.get(f.name), list(need.get("facts") or [])):
+            fits.append({"field": f.name, "by": "cited fact", "fact": cited_fact(cited.get(f.name), list(need.get("facts") or []))[:300]})
+        else:
+            misfits.append(f.name)
+    return fits, misfits
+
+
+def template_business(e, v=None):
+    """The business a template version was made for (the index row's business name), else None."""
+    rows = [v] if v else list(e.get("versions") or [])
+    return next((str((r.get("business") or {}).get("name")) for r in rows if (r.get("business") or {}).get("name")), None)
+
+
+def _chosen(choice, cands, need, base):
+    """Adaptation's pick for this workflow, guarded: {"action", "template", "reason", "add", "score"}, a create when it is refused.
+    Refused: an action that is not reuse, extend or create; a pick with no reason; a template not in the library for this artifact
+    and section; one made for another business; one whose required fields do not fit this section (shape_misfits). Each refusal
+    is recorded in the decision (pick_rejected), with those wf_templates refused before (choice["rejected"])."""
+    choice = choice if isinstance(choice, dict) else {}
+    act = str(choice.get("action") or "").strip().lower()
+    ref = str(choice.get("template") or "").strip()
+    reason = " ".join(str(choice.get("reason") or "").split())[:400]
+    add = " ".join(str(choice.get("add") or "").split())[:400]
+    rejected = [r for r in choice.get("rejected") or [] if isinstance(r, dict)]
+    by = "code" if choice.get("by") == "code" else "adaptation"      # code: the library had no card for it, so nothing was asked
+    base["chosen_by"] = by
+    base["pick"] = {"action": act or None, "template": ref or None, "reason": reason, "add": add or None}
+
+    def create(why=None):
+        if why:
+            rejected.append({"action": act or None, "template": ref or None, "why": why})
+        if rejected:
+            base["pick_rejected"] = rejected
+        out = {"action": "create", "template": None, "reason": reason or "no template of the library fits", "add": None, "score": 0.0,
+               "by": by}
+        if why:      # the note says what was picked and why code refused it, not the picked template's reason as a create's
+            out["refused"] = {"action": act or None, "template": ref or None, "why": why}
+        return out
+
+    if act not in ("reuse", "extend", "create"):
+        return create(f"the action {act or 'none'!s} is not reuse, extend or create")
+    if not reason:
+        return create("the pick gives no reason")
+    if act == "create":
+        return create()
+    c = next((c for c in cands if f"{c['name']}@{c['version']}" == ref), None)
+    t = get(ref, need["artifact"], need["section"]) if c else None
+    if t is None:
+        return create(f"{ref or 'no template'} is not a {need['artifact']} {need['section']} template in the library")
+    e = next((e for e in index()["templates"] if e["artifact"] == need["artifact"] and e["section"] == need["section"]
+              and e["slug"] == c["slug"]), {})
+    theirs = template_business(e, next((v for v in e.get("versions") or [] if v["version"] == c["version"]), None))
+    site = str(need.get("site") or "")
+    if theirs and site and site != NOT_RECORDED and not same_site(theirs, site):
+        return create(f"{ref} was made for {theirs}, not {site}")
+    fits, misfit = shape_fit(t, generic(need["artifact"], need["section"]), need, choice.get("fits"))
+    if misfit:
+        return create(f"{ref} requires {and_words(misfit)}, which this section does not hold")
+    if fits:
+        base["shape_fit"] = fits      # which of its required fields fit, and how (a need field, or the fact words that let it through)
+    if rejected:
+        base["pick_rejected"] = rejected
+    return {"action": act, "template": ref, "reason": reason, "add": add or None, "score": c["score"], "by": by}
+
+
+def one_template(data, need, gen):
+    """A created spec that is the same template as one already in the library for this business: the same name, or at least
+    same_template_min (Jaccard) of the fields and rules it adds to the generic. Then it is that template's next version (D805
+    still decides whether one is made): "name@latest", the match, else None."""
+    mine = own_parts(SpecialisedTemplate.model_validate({**data, "used_by": []}), gen)
+    least, best = float(routing("same_template_min")), None
+    for e in index()["templates"]:
+        if e["artifact"] != need["artifact"] or e["section"] != need["section"] or not e.get("versions"):
+            continue
+        latest = max(int(v["version"]) for v in e["versions"])
+        ref = f"{e['name']}@{latest}"
+        if e["slug"] == slug(data.get("name")):
+            return ref, 1.0
+        theirs = template_business(e)
+        if not (theirs and same_site(theirs, need.get("site"))):
+            continue
+        t = get(ref, need["artifact"], need["section"])
+        other = own_parts(t, gen) if t else set()
+        match = len(mine & other) / len(mine | other) if mine and other else 0.0
+        if match >= least and (best is None or match > best[1]):
+            best = (ref, round(match, 2))
+    return best
+
+
+def note_card(t, use_when=None, role=None):
+    """The card notes of a version, in its meta.json and index row: use_when (one line, when to use it, the generator's words)
+    and role (the part of the goal it builds, from the workflow). A note already there is kept."""
+    if not t or not (use_when or role):
+        return
+    d = vdir(t.artifact, t.section, slug(t.name), t.version)
+    meta = _read(os.path.join(d, "meta.json")) or {}
+    new = {k: " ".join(str(v).split())[:300] for k, v in (("use_when", use_when), ("role", role)) if v and not meta.get(k)}
+    if new:
+        note_version(t, **new)
+
+
+def settle_use(t, run, workflow, passed):
+    with _library_lock():       # P10
+        return _settle_use(t, run, workflow, passed)
+
+
+def _settle_use(t, run, workflow, passed):
+    """P298 (D819): whether the workflow that used a version passed its checks, on that use (meta.json and the index row), so a card
+    says how often the template was used and passed. Returns the number of uses marked."""
+    d = vdir(t.artifact, t.section, slug(t.name), t.version)
+    meta = _read(os.path.join(d, "meta.json")) or {}
+    hit = 0
+    for u in meta.get("used_by") or []:
+        if isinstance(u, dict) and u.get("run") == run and u.get("workflow") == workflow:
+            u["passed"], hit = bool(passed), hit + 1
+    if not hit:
+        return 0
+    kept, by_key = [], {}      # collect adds the run's copy of a use again (no reason, no "passed" on it): the same use, merged into one
+    for u in meta["used_by"]:
+        key = (u.get("run"), u.get("workflow"), u.get("action"), u.get("atom")) if isinstance(u, dict) else None
+        if key is not None and key in by_key:
+            for k, v in u.items():
+                by_key[key].setdefault(k, v)
+            continue
+        if key is not None:
+            by_key[key] = u
+        kept.append(u)
+    meta["used_by"] = kept
+    _write(os.path.join(d, "meta.json"), meta)
+    idx = index()
+    for e in idx["templates"]:
+        if e["artifact"] == t.artifact and e["section"] == t.section and e["slug"] == slug(t.name):
+            for v in e["versions"]:
+                if v["version"] == t.version:
+                    v["used_by"] = meta["used_by"]
+    _save_index(idx)
+    return hit
+
+
+def route(need, ctx, ask=None, first=None, closest=None, choice=None):
     """Pick the template one workflow's builder fills. ctx: {run, workflow, atom, agent}. ask(system, user, mock,
     schema) is the generator's one LLM call (None: the mock). Returns (template or None for generic, decision).
     first ({"template": "name@version"}, a run template's section template for this workflow) is the FIRST candidate:
@@ -1643,7 +1844,13 @@ def route(need, ctx, ask=None, first=None, closest=None):
     ctx["similar"] (a dict the run keeps, optional): the best similarity found so far for each other business in this
     run; every later need of the run counts it, and a need with too few facts to compare (similarity_min_facts) has
     nothing else. With too few facts and nothing found yet there is no finding: the nearest is adapted, as before.
-    A template of another business with too few facts to meet this need's is not shown to be similar: it is passed."""
+    A template of another business with too few facts to meet this need's is not shown to be similar: it is passed.
+    choice (P298, D819; J2_TEMPLATE_CHOICE=1, Sutra's wf_templates): Adaptation's pick for this workflow, already guarded there
+    ({"action": reuse|extend|create, "template": "name@version"|None, "add", "reason", "rejected"}). The same need is still reused
+    first (rule a); then the pick decides (rule p): a reuse takes that version, an extend has the generator extend only that template
+    (no coverage gate: Adaptation chose it), a create shows the generator no candidate. A refused pick is a create, recorded. No coverage
+    of the facts' sentences decides here, and a created spec that is the same template as one of this business's is its next version
+    (one_template, rule o)."""
     gen = generic(need["artifact"], need["section"])
     closest = auto_reuse() if closest is None else closest
     cands = candidates(need)
@@ -1670,7 +1877,8 @@ def route(need, ctx, ask=None, first=None, closest=None):
                 _, sf, sd = coverage(need, {"facts": src.context.facts_used, "fields": [f.name for f in src.fields], "enums": _enums(src)})
                 rec["covers"] = f"made from {extra['adapted_from']}, which covered {sf} of {len(need['facts'])} facts" + (
                     f" and {sd} of {len(need['fields'])} fields" if need["fields"] else "")
-            mark_used(t, {**use, "action": action}, need["fingerprint"])
+            mark_used(t, {**use, "action": action, **({"reason": str(reason)[:300]} if base.get("chosen_by") else {})}, need["fingerprint"])
+            note_card(t, extra.get("use_when"), ctx.get("role"))      # P298 (D819): the card's "use when" and role
             rec["schema_sha"] = sha_of(transport(t))
         elif gen is not None:
             rec["schema_sha"] = sha_of(AM.transport_schema(generic_model(need["artifact"], need["section"])))
@@ -1750,19 +1958,28 @@ def route(need, ctx, ask=None, first=None, closest=None):
         t = get(f"{hit['name']}@{hit['version']}", need["artifact"], need["section"])
         if t:
             return done(t, "reused", hit["score"], f"same fingerprint: {cov(hit)}", rule="a")
+    pick = _chosen(choice, cands, need, base) if choice is not None else None      # P298 (D819): Adaptation chose; code guarded it
+    if pick is not None and pick["action"] == "reuse":
+        return done(get(pick["template"], need["artifact"], need["section"]), "reused", pick["score"],
+                    f"{pick['by'].capitalize()} chose {pick['template']}: {pick['reason']}", rule="p")
     # b) a candidate that covers everything; P272 (D784): only a need with at least coverage_min_facts facts has a coverage that counts
     full = routing("reuse_without_asking")["coverage"]
     few = too_few_facts(need)
     if few:
         base["too_few_facts"] = {"facts": len(need["facts"]), "least": int(routing("coverage_min_facts"))}
-    if top and top["score"] >= full and not few:
+    if top and top["score"] >= full and not few and pick is None:      # P298 (D819): with a pick, no coverage decides
         t = get(f"{top['name']}@{top['version']}", need["artifact"], need["section"])
         if t:
             return done(t, "reused", top["score"], f"coverage {full}: {cov(top)}", rule="b")
     hint = "extend" if top and top["score"] >= routing("extend_min") and not few else "create"
     rule = "c" if hint == "extend" else "d"
+    if pick is not None:      # P298 (D819): the pick, not a coverage, says extend or create; the generator sees only the pick
+        base.pop("too_few_facts", None)
+        hint, rule = pick["action"], "p"
+        cands = [c for c in cands if hint == "extend" and f"{c['name']}@{c['version']}" == pick["template"]]
+        ctx = {**ctx, "picked": pick["template"] if hint == "extend" else None, "one_template": True}
     why_new = ""
-    if hint == "create" and closest:
+    if hint == "create" and closest and pick is None:
         # J2_AUTO_REUSE=1: before a new template is made, the nearest one of this section, from any business, is adapted
         rt = get_run_template(ctx["run_template"]) if ctx.get("run_template") else None      # the run template this run follows
         own = {w.section_template.rpartition("@")[0] for w in (rt.workflows if rt else [])
@@ -1823,9 +2040,11 @@ def route(need, ctx, ask=None, first=None, closest=None):
     refused, tries = None, []
     attempts = int(routing("generator_attempts"))
     for attempt in range(1, attempts + 1):
-        mock = lambda: json.dumps(mock_generator(need, gen, cands, hint), ensure_ascii=False)
+        mock = lambda: json.dumps({**mock_generator(need, gen, cands, hint), **({"use_when": (
+            f"a {need['section']} of a {need['business_type']} {need['artifact']} like this one" if pick else "")} if pick else {})},
+            ensure_ascii=False)
         try:
-            raw = ask(GEN_SYSTEM, _prompt(need, gen, cands, hint, refused), mock, meta_schema()) if ask else mock()
+            raw = ask(GEN_SYSTEM, _prompt(need, gen, cands, hint, refused, pick), mock, meta_schema(pick is not None)) if ask else mock()
             reply = json.loads(raw) if isinstance(raw, str) else raw
         except Exception as e:      # the generator never blocks the run
             reply, refused = None, f"the generator's reply could not be read ({type(e).__name__}: {e})"
@@ -1838,11 +2057,20 @@ def route(need, ctx, ask=None, first=None, closest=None):
                 note = why or str(reply.get("reason") or "")
                 if action == "create":
                     note = why_new + note
+                if pick is not None and pick.get("refused"):      # a refused pick: what was picked, and why code refused it
+                    r = pick["refused"]
+                    note = f"{pick['by'].capitalize()} chose to {r['action'] or 'do nothing'}" + (f" {r['template']}" if r["template"] else "") \
+                        + f", and code refused it: {r['why']}; so a new one was made; " + note
+                elif pick is not None:      # P298 (D819): Adaptation's words first, then what the generator did
+                    note = f"{pick['by'].capitalize()} chose to {pick['action']}" + (f" {pick['template']}" if pick["template"] else "") \
+                        + f": {pick['reason']}; " + note
+                if str(reply.get("use_when") or "").strip():
+                    extra["use_when"] = " ".join(str(reply["use_when"]).split())[:300]
                 if act == "reused":
-                    return done(t, act, score, note, rule=extra.pop("rule", "b"), attempts=attempt, refused=tries, **extra)
+                    return done(t, act, score, note, rule=extra.pop("rule", "p" if pick else "b"), attempts=attempt, refused=tries, **extra)
                 # the action is the generator's own: a reply that broke a routing rule was refused above, never changed
                 return done(t, act, score if act == "extended" else (top["score"] if top else 0.0), note,
-                            rule=extra.pop("rule", "c" if act == "extended" else "d"), attempts=attempt, refused=tries, **extra)
+                            rule=extra.pop("rule", "p" if pick else "c" if act == "extended" else "d"), attempts=attempt, refused=tries, **extra)
             refused = why
         tries.append(refused)
     return done(None, "generic", top["score"] if top else 0.0,
@@ -1936,7 +2164,11 @@ def hold_version(data, ctx, ref, need):
         held = said_added(added)
         others = sorted({str(u.get("run") or "") for u in t.used_by or [] if isinstance(u, dict)} - {run, ""})
         newest = int(rows[-1]["version"])
-        if held and mine[-1] == newest and not others:      # this run's own version, used by no other run: it takes what it lacks
+        maker = str((next((v for v in rows if int(v["version"]) == mine[-1]), {}).get("made_by") or {}).get("workflow") or "")
+        wid = str(ctx.get("workflow") or "")
+        part = str(ctx.get("part") or wid)      # a fix of a workflow has an id of its own and keeps the part (section) it revises
+        other_wf = bool(held) and bool(maker) and maker not in (wid, part)      # P298 (D819): only the workflow that made it (or its fix) updates it
+        if held and mine[-1] == newest and not others and not other_wf:      # this run's own version, used by no other run: it takes what it lacks
             own = update_own_version(t, data, run)
             if own is not None:
                 return {"template": own, "rule": "g", "action": "extend",
@@ -1944,7 +2176,8 @@ def hold_version(data, ctx, ref, need):
                         "reason": f"updated this run's version: {plus_words(added)} ({name}@{mine[-1]} was made by this run and "
                                   "no other run has used it, so it takes them instead of a new version)"}
         why = ("" if not held else f"; v{mine[-1]} is not changed: run{'s' if len(others) > 1 else ''} {and_words(others)} "
-               "already used it" if others else f"; v{mine[-1]} is not changed: v{newest} is newer" if mine[-1] != newest else "")
+               "already used it" if others else f"; v{mine[-1]} is not changed: v{newest} is newer" if mine[-1] != newest
+               else f"; v{mine[-1]} is not changed: it was made for {maker}, not {wid}" if other_wf else "")
         return {"template": t, "rule": "g",
                 "extra": {"run_versions": {"made": mine, "most": limit},
                           **({"not_updated": {"why": why[2:], "runs": others}} if why else {})},
@@ -2028,7 +2261,8 @@ def _accept(reply, need, gen, cands, ctx):
     action = reply.get("action") if isinstance(reply, dict) else None
     if action not in ("reuse", "extend", "create"):
         return None, f"action {action!r} is not reuse, extend or create", 0.0, action
-    if action in ("reuse", "extend") and too_few_facts(need):      # P272 (D784): too few facts for a coverage to count
+    picked = str(ctx.get("picked") or "")      # P298 (D819): Adaptation chose this one; no coverage decides it
+    if action in ("reuse", "extend") and too_few_facts(need) and not ctx.get("one_template"):      # P272 (D784): too few facts for a coverage to count
         return None, (f"the {action} breaks a rule: the need has {len(need['facts'])} fact(s) and a coverage counts as a match only "
                       f"from {routing('coverage_min_facts')}; create a new template"), 0.0, action
     if action == "reuse":
@@ -2038,7 +2272,7 @@ def _accept(reply, need, gen, cands, ctx):
         if t is None:
             return None, f"reuse names {ref!r}, which is not in the library at that version", 0.0, action
         least = routing("reuse_min")
-        if c["score"] < least:
+        if c["score"] < least and ref != picked:
             return None, (f"the reuse of {ref} breaks a rule: it covers {c['score']:.2f} of the need and a reuse needs "
                           f"at least {least}; extend a candidate that covers enough, or create a new template"), 0.0, action
         return t, f"the generator reused {ref} (coverage {c['score']:.2f})", c["score"], action
@@ -2052,7 +2286,7 @@ def _accept(reply, need, gen, cands, ctx):
         if c is None:
             return None, f"extend names {ref!r}, which is not a candidate", 0.0, action
         score, least = c["score"], routing("extend_min")
-        if score < least:      # under the least: said to the generator, who chooses again (never made a create by code)
+        if score < least and ref != picked:      # under the least: said to the generator, who chooses again (never made a create by code)
             return None, (f"the extend of {ref} breaks a rule: it covers {score} of the need and an extend needs at "
                           f"least {least}; create a new template under a name no candidate has"), 0.0, action
         spec = {**spec, "name": c["name"]}
@@ -2076,15 +2310,19 @@ def _accept(reply, need, gen, cands, ctx):
     bad = refusal(data)
     if bad:
         return None, "; ".join(bad)[:400], 0.0, action
+    same = one_template(data, need, gen) if action == "create" and ctx.get("one_template") else None
+    if same:      # P298 (D819): one template, not two: the same template's next version, when it adds something (D805)
+        ref, action, data["name"] = same[0], "extend", same[0].rsplit("@", 1)[0]
     held = hold_version(data, ctx, ref, need) if action == "extend" else {}      # P288 (D805)
     if held.get("template"):
-        return held["template"], held["reason"], score, held.get("action", "reuse"), {"rule": held["rule"], **held["extra"]}
+        return held["template"], held["reason"], score, held.get("action", "reuse"), \
+            {"rule": held["rule"], **held["extra"], **({"same_template": {"template": same[0], "match": same[1]}} if same else {})}
     added = held.get("added")
     t, _, _ = store(SpecialisedTemplate.model_validate(data))
     return t, str(reply.get("reason") or "") + (f" (rules skipped, they cannot apply to this output: {'; '.join(skipped)})"
                                                  if skipped else "") \
         + (f"; adds {said_added(added)} to {ref}" if added and (added["fields"] or added["rules"]) else ""), score, action, \
-        ({"added": added} if added else {})
+        ({"added": added} if added else {}) | ({"rule": "o", "same_template": {"template": same[0], "match": same[1]}} if same else {})
 
 
 def applicable_rules(rules, gen):

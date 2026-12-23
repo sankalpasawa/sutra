@@ -113,8 +113,9 @@ def _q_section(snap, wfs):
 
 
 def parts(snap):
-    """One part per section, in plan order: {sec, id, name, doc, kind, person, st, fixing, fixes, workflows}."""
-    wfs = snap.get("workflows") or []
+    """One part per section, in plan order: {sec, id, name, doc, kind, person, st, fixing, fixes, workflows}. P298 (D819): a workflow
+    another one replaced (status "superseded") is no part: its items are the replacing workflow's, so it is never "not made"."""
+    wfs = [w for w in snap.get("workflows") or [] if w.get("status") != "superseded"]
     by, qsec = {}, _q_section(snap, wfs)
     for w in wfs:
         by.setdefault(w.get("section") or w.get("id"), []).append(w)

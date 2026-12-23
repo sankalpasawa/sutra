@@ -1,7 +1,7 @@
 {
  "schema": "traceability/1",
  "counts": {
-  "decisions": 780,
+  "decisions": 781,
   "packages": 78,
   "endpoints": 42,
   "chips": 13,
@@ -945,6 +945,7 @@
     "D806",
     "D807",
     "D808",
+    "D819",
     "D840",
     "D841",
     "D842",
@@ -10628,6 +10629,20 @@
    "diagram": "band DEPARTMENT RUNTIME; label \"a template version only when it adds something; one a run (D805)\"."
   },
   {
+   "id": "D819",
+   "title": "Adaptation chooses the template each workflow reuses, extends or creates, as it chooses skills; code only guards (P298)",
+   "packages": [
+    "E0",
+    "E1",
+    "GAP-E1B",
+    "L7",
+    "L8"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"Adaptation chooses each workflow's template; code only guards (D819)\"."
+  },
+  {
    "id": "D840",
    "title": "No type registry: every brief builds on one path (P310)",
    "packages": [
@@ -10892,6 +10907,7 @@
    "id": "D867",
    "title": "Coordination is asked again only when there is work it has not scheduled (P311)",
    "packages": [
+    "CT-1",
     "E1",
     "GAP-E1B",
     "GAP-TUNE"

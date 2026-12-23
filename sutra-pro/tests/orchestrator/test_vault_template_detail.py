@@ -125,3 +125,27 @@ def test_the_run_that_made_a_version_is_listed_but_not_counted_as_a_use_as_on_th
     assert (got["summary"]["uses"], got["summary"]["runs"], got["summary"]["last_used"]) == (0, 0, None)
     card = body(client.get("/api/vault/library?kind=template&origin=agent"))["items"][0]
     assert (card["used_runs"], card["last_used"]) == (0, None), "the card and the page say the same"
+
+
+def test_a_use_adaptation_chose_says_so_with_the_picks_code_refused_and_the_words_that_let_its_fields_through_d819(lib):  # noqa: F811
+    """D819 (P298): the detail page reads the choice from the run's decision; the version's card notes come from its meta."""
+    client, data, _ = lib
+    vdir = _version(data, 1, used_by=[{"run": RUN, "workflow": "W-6", "atom": "W-6.a1", "action": "reused",
+                                      "reason": "Adaptation chose it", "passed": True}])
+    meta = json.loads((vdir / "meta.json").read_text())
+    (vdir / "meta.json").write_text(json.dumps({**meta, "use_when": "a digest of one test mailbox", "role": "developer"}))
+    make_run(data, "web", RUN, files={"workflows.json": json.dumps([{"id": "W-6", "name": "Read the test mail", "status": "done"}])},
+             templates=[{"workflow": "W-6", "template": NAME, "version": 1, "action": "reused", "t": "2026-12-01T10:05:00", "rule": "p",
+                         "reason": "Adaptation chose it", "chosen_by": "adaptation",
+                         "pick_rejected": [{"action": "reuse", "template": "Other@1", "why": "Other@1 was made for Test Other, not Test Pulse"}],
+                         "shape_fit": [{"field": "rows", "by": "fact word", "words": ["rows"]},
+                                       {"field": "lines", "by": "cited fact", "fact": "Show one line per test mail"},
+                                       {"field": "x", "by": "a guess", "fact": "dropped"}]}])
+    got = body(client.get(f"/api/vault/template?entry={NAME}@1"))
+    assert (got["use_when"], got["role"]) == ("a digest of one test mailbox", "developer")
+    use = got["uses"][0]
+    assert use["chosen_by"] == "adaptation"
+    assert use["pick_rejected"] == [{"template": "Other@1", "why": "Other@1 was made for Test Other, not Test Pulse"}]
+    assert use["shape_fit"] == [{"field": "rows", "by": "fact word", "words": ["rows"]},
+                                {"field": "lines", "by": "cited fact", "words": [], "fact": "Show one line per test mail"},
+                                {"field": "x", "by": "fact word", "words": []}], "a cited fact keeps its words; an unknown way is a fact word"

@@ -512,3 +512,29 @@ def test_the_statuses_that_get_the_steps_are_the_two_finished_ones_of_the_event_
     from sutra_app.engine import events
     assert finish.ENDED_WELL == ("done", "done_with_open_items") == events.END_STATUSES[:2]
     assert set(events.END_STATUSES) - set(finish.ENDED_WELL) == {"stopped", "crashed"}
+
+
+def test_the_catalog_step_marks_each_template_use_passed_or_failed_from_the_workflows_status_d819(j2, make_run_dir):
+    """D819 (P298): with the template choice on, a use of a template says whether its workflow passed, inside the catalog's lock."""
+    from sutra_app.engine import j2_template_lib as library
+    host = finished(library_run(make_run_dir), mock=False)
+    assert host.settings.template_choice is True, "on by default"
+    status = {w["id"]: w["status"] for w in json.loads((host.paths.run_dir / "workflows.json").read_text(encoding="utf-8"))}
+    decisions = [d for d in json.loads((host.paths.run_dir / "templates.json").read_text(encoding="utf-8"))["decisions"]
+                 if d.get("kind") == "specialised" and status.get(d["workflow"]) in ("done", "failed")]
+    assert decisions, "the library run used specialised templates in workflows that ended"
+    row = catalog_row(host)
+    assert row["result"] == "ok" and row["uses_settled"] >= len(decisions)
+    for d in decisions:
+        meta = json.loads((host.paths.library_dir / d["artifact"] / library.slug(d["section"]) / library.slug(d["template"])
+                           / f"v{d['version']}" / "meta.json").read_text(encoding="utf-8"))
+        mine = [u for u in meta["used_by"] if u["run"] == host.paths.run_id and u["workflow"] == d["workflow"]]
+        assert mine and all(u["passed"] is (status[d["workflow"]] == "done") for u in mine), d
+    assert_the_library_lock_is_free(host)
+
+
+def test_the_catalog_step_settles_nothing_while_the_template_choice_is_off_d819(j2, make_run_dir):
+    host = finished(library_run(make_run_dir), mock=False)
+    host.settings = host.settings.model_copy(update={"template_choice": False})
+    row = catalog_row(host)
+    assert row["result"] == "ok" and "uses_settled" not in row

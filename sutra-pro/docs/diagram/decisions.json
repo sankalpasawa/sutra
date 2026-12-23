@@ -3777,6 +3777,11 @@
   "anchor": "band:DEPARTMENT RUNTIME"
  },
  {
+  "id": "D819",
+  "label": "Adaptation chooses each workflow's template; code only guards (D819)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
   "id": "D840",
   "label": "No type registry: every brief builds on one path (D840)",
   "anchor": "band:DEPARTMENT RUNTIME"

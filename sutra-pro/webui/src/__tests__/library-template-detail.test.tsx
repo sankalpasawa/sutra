@@ -74,6 +74,37 @@ describe('the page says what the template is', () => {
     expect(cell(5)).toHaveTextContent('Passed its checks')
   })
 
+  it('D819: says when to use it, who chose it for a run, the pick code refused and why, and the fact words that let its fields through', async () => {
+    const base = (wireTemplateDetail().uses as Record<string, unknown>[])[0]
+    const use = {
+      ...base,
+      chosen_by: 'adaptation',
+      pick_rejected: [{ template: 'Other@1', why: 'Other@1 was made for Test Other, not Test Pulse' }],
+      shape_fit: [
+        { field: 'rows', by: 'need field', words: [] },
+        { field: 'thread_count', by: 'fact word', words: ['thread'] },
+        { field: 'mailbox_rows', by: 'cited fact', words: [], fact: 'Show one line per test mail' },
+      ],
+    }
+    await mountLibrary(open(), { [AT(3)]: wireTemplateDetail({ use_when: 'a digest of one test mailbox', role: 'developer', uses: [use] }) })
+    await screen.findByRole('heading', { level: 2, name: NAME })
+    expect(document.querySelector('.tpl-head')).toHaveTextContent('Use when: a digest of one test mailbox · Role: developer')
+    const why = table('How it’s used').querySelectorAll('tbody tr td')[3] as HTMLElement
+    expect(why).toHaveTextContent('Chosen by Adaptation')
+    expect(why).toHaveTextContent('Refused: Other@1 was made for Test Other, not Test Pulse')
+    expect(why).toHaveTextContent('Fits: rows (asked for), thread_count (the facts say thread), mailbox_rows (Adaptation cited: “Show one line per test mail”)')
+  })
+
+  it('D819: a use code made new says so, and a use from before the choice shows none of it', async () => {
+    const base = (wireTemplateDetail().uses as Record<string, unknown>[])[0]
+    await mountLibrary(open(), { [AT(3)]: wireTemplateDetail({ uses: [{ ...base, chosen_by: 'code' }, { ...base, workflow: 'W-7' }] }) })
+    await screen.findByRole('heading', { level: 2, name: NAME })
+    const [first, second] = Array.from(table('How it’s used').querySelectorAll('tbody tr')).map((tr) => tr.querySelectorAll('td')[3] as HTMLElement)
+    expect(first).toHaveTextContent('Made new by code: the Library had no template of this business for this part')
+    expect(second).not.toHaveTextContent(/Chosen by|Made new by code|Refused|Fits:/)
+    expect(document.querySelector('.tpl-head')).not.toHaveTextContent('Use when:')
+  })
+
   it('each action has its own word, never a colour alone', async () => {
     const use = (wireTemplateDetail().uses as Record<string, unknown>[])[0]
     const uses = ['created', 'reused', 'extended', 'generic', 'later-word'].map((action, i) => ({ ...use, action, run: `j2-2026120${i}-1`, checks: ['passed', 'failed', 'not finished', 'not recorded', 'x'][i] }))
