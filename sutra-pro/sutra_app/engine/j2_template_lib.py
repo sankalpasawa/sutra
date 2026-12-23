@@ -1780,11 +1780,16 @@ def _settle_use(t, run, workflow, passed):
             u["passed"], hit = bool(passed), hit + 1
     if not hit:
         return 0
-    seen, kept = [], []      # collect adds the run's copy of a use again (no "passed" on it): marked now, it is the same use
+    kept, by_key = [], {}      # collect adds the run's copy of a use again (no reason, no "passed" on it): the same use, merged into one
     for u in meta["used_by"]:
-        if u not in seen:
-            seen.append(u)
-            kept.append(u)
+        key = (u.get("run"), u.get("workflow"), u.get("action"), u.get("atom")) if isinstance(u, dict) else None
+        if key is not None and key in by_key:
+            for k, v in u.items():
+                by_key[key].setdefault(k, v)
+            continue
+        if key is not None:
+            by_key[key] = u
+        kept.append(u)
     meta["used_by"] = kept
     _write(os.path.join(d, "meta.json"), meta)
     idx = index()

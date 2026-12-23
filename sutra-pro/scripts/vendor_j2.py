@@ -18391,6 +18391,22 @@ def shape_fit(t, gen, need):
     Over('P290', 'j2_template_lib.py', r'''    if top and top["score"] >= full and not few:
         t = get(f"{top['name']}@{top['version']}", need["artifact"], need["section"])''', r'''    if top and top["score"] >= full and not few and pick is None:      # P290 (D807): with a pick, no coverage decides
         t = get(f"{top['name']}@{top['version']}", need["artifact"], need["section"])''', supersedes=('P272',)),
+    Over('P290', 'j2_template_lib.py', r'''    seen, kept = [], []      # collect adds the run's copy of a use again (no "passed" on it): marked now, it is the same use
+    for u in meta["used_by"]:
+        if u not in seen:
+            seen.append(u)
+            kept.append(u)
+    meta["used_by"] = kept''', r'''    kept, by_key = [], {}      # collect adds the run's copy of a use again (no reason, no "passed" on it): the same use, merged into one
+    for u in meta["used_by"]:
+        key = (u.get("run"), u.get("workflow"), u.get("action"), u.get("atom")) if isinstance(u, dict) else None
+        if key is not None and key in by_key:
+            for k, v in u.items():
+                by_key[key].setdefault(k, v)
+            continue
+        if key is not None:
+            by_key[key] = u
+        kept.append(u)
+    meta["used_by"] = kept''', supersedes=('P290',)),
 )
 # END P290_EDITS
 

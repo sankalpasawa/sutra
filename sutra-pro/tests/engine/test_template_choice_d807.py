@@ -239,6 +239,25 @@ def test_settle_use_marks_only_that_runs_workflows_use_as_passed_or_failed():
     assert row["used_by"] == uses, "the index row says the same"
 
 
+def test_settle_use_merges_the_runs_copy_of_a_use_into_the_one_that_has_the_reason():
+    """Beta, 23 Dec 2026: the finish step's collect adds the run's copy of a use (no reason); settled, the version keeps ONE use,
+    with the reason and the pass."""
+    import json, os
+    t = _made("Test Leaf menu", ["items"])
+    L.route(_sec_need(MENU_REWORDED), _sec_ctx(run="test-run-3", wid="W-5"), ask=_maker("never", []),
+            choice={"action": "reuse", "template": "Test Leaf menu@1", "reason": "the same menu"})
+    path = os.path.join(L.vdir("website", "section", L.slug("Test Leaf menu"), 1), "meta.json")
+    meta = json.load(open(path))
+    ours = next(u for u in meta["used_by"] if u["run"] == "test-run-3")
+    meta["used_by"].append({k: v for k, v in ours.items() if k != "reason"})      # what collect adds again
+    json.dump(meta, open(path, "w"))
+    assert L.settle_use(t, "test-run-3", "W-5", True) == 2
+    uses = [u for u in L.load("website", "section", L.slug("Test Leaf menu"), 1)[1]["used_by"] if u["run"] == "test-run-3"]
+    assert len(uses) == 1 and uses[0]["passed"] is True and "the same menu" in uses[0]["reason"]
+    L.settle_use(t, "test-run-3", "W-5", True)      # a second finish pass changes nothing
+    assert len([u for u in L.load("website", "section", L.slug("Test Leaf menu"), 1)[1]["used_by"] if u["run"] == "test-run-3"]) == 1
+
+
 VISIT = ["The visit part has a WhatsApp order button with the test number",
          "The visit part shows the test opening hours 0800 to 2200",
          "The visit part names the test street"]
