@@ -318,7 +318,7 @@ Files of the engine's data folders that J2 does not have (P87): Sutra added them
 
 | Sutra's file | Patch | sha256 |
 |---|---|---|
-| `sutra_app/engine/conditions/generic.json` | P87 | `0d3ff59d61f9fb50a01c626901c84871d6c9372b1f39928531f892b45b2cddd5` |
+| `sutra_app/engine/conditions/generic.json` | P87 | `e56c43a99e999987460ae3b9aa3809bc27fff89ea531b6ad0cd1140ebc903cd6` |
 | `sutra_app/engine/templates/generic/atom_rules.md` | P87 | `dfcbf19f8ca41285189103b9ee020d81f963f2dad123625806085706dbed05c2` |
 | `sutra_app/engine/templates/generic/builder.md` | P87 | `15accb4cd7e061cb6e256815fee18d35ca66d15a99960d415fb506f50fca2382` |
 | `sutra_app/engine/templates/generic/charter.txt` | P87 | `885fde59c2dfa969be78c661fd80a18d22483c28e8759a74a38cce57b83f7ee4` |
