@@ -26,6 +26,13 @@ export const CREW: readonly PersonKey[] = ['asha', 'mira', 'kabir', 'dev', 'nora
 /** The function that is a person: Identity is Asha, Audit is Nora (raw_chat.js PEOPLE). The other functions stay backstage. */
 export const FUNCTION_PERSON: Record<string, PersonKey> = { identity: 'asha', audit: 'nora' }
 
+/** The three agents that work backstage: no face, a plain name and what they do (the Agent Org card's words). */
+export const BACKSTAGE: Record<string, { name: string; does: string }> = {
+  adaptation: { name: 'Planner', does: 'Plans the work' },
+  priority: { name: 'Budget lead', does: 'Picks what comes first' },
+  coordination: { name: 'Scheduler', does: 'Hands out the work' },
+}
+
 /* ---- plain(): internals become plain words; nothing is invented. Order matters: specific phrases first, then names and words. ---- */
 const AGENT = '(?:Identity|Adaptation|Priority|Coordination|Validator|W-\\d+(?: Builder)?|Builder)'
 const END = String.raw`[^\n]*?(?=\s\([a-z ,]+\)$|$)`
