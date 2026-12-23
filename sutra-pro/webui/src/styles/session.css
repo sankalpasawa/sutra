@@ -486,6 +486,82 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+/* a readable engine call (readableCall.ts), as a conversation: what woke the agent on the left, what it wrote on the right (like the
+   owner's own bubble), then details, what it was looking at, and the original one click away. Own `as-rc-` prefix: `.as-msg` is the
+   session's centred status line. */
+.as-rc {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  text-align: start;
+}
+.as-rc-msg {
+  min-width: 0;
+  max-width: 92%;
+  padding: 8px 12px;
+  overflow-wrap: anywhere;
+}
+.as-rc-in {
+  align-self: flex-start;
+  border-left: 3px solid var(--line);
+  border-radius: 4px var(--radius) var(--radius) 4px;
+  background: var(--surface-2);
+  color: var(--ink-soft);
+}
+.as-rc-out {
+  align-self: flex-end;
+  border-radius: var(--radius) var(--radius) 4px var(--radius);
+  background: var(--blue-bg);
+  color: var(--ink);
+}
+.as-rc-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  margin-bottom: 4px;
+  font-size: 12px;
+}
+.as-rc-who {
+  color: var(--ink);
+  font-weight: 600;
+}
+.as-rc-why,
+.as-rc-label {
+  color: var(--muted-2);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.as-rc-details {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+  margin: 0;
+  font-size: 12.5px;
+}
+.as-rc-detail {
+  display: contents;
+}
+.as-rc-detail dt {
+  color: var(--muted);
+}
+.as-rc-detail dd {
+  margin: 0;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+.as-rc-given {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.as-rc-label {
+  margin-right: 6px;
+}
 .as-system,
 .as-other,
 .as-foot {

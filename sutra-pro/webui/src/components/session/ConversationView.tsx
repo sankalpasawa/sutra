@@ -11,6 +11,8 @@ import { ThinkingRow } from './ThinkingRow'
 import { clockLabel, fmtCost, fmtCount, fmtDuration } from './format'
 import { ENGINE_CALL_NOT_KEPT, buildConversation } from './sessionModel'
 import type { AssistantEntry, Block, Entry, Turn } from './sessionModel'
+import { who } from './readableCall'
+import type { ReadableTrigger } from './readableCall'
 
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
 
@@ -214,14 +216,109 @@ function DrillCard({ sid, call }: { sid: string; call: number }): ReactElement {
   )
 }
 
+/** The original system prompt, prompt and reply of a readable engine call, collapsed: nothing is hidden, it is one click away. */
+function OriginalCall({ system, prompt, reply }: { system: string | null; prompt: string; reply: string }): ReactElement {
+  const d = useDisclosure()
+  return (
+    <div className="as-sysprompt as-rc-original" data-open={d.open ? 'true' : 'false'}>
+      <button type="button" className="as-row as-head" {...d.buttonProps}>
+        <span className="as-main trunc">Show the original prompt and reply</span>
+        <span className="as-end">
+          <span className="as-chev" aria-hidden="true">
+            <Icon name="chevron" size={14} />
+          </span>
+        </span>
+      </button>
+      {d.open && (
+        <div {...d.panelProps} className="as-panel-body">
+          {system !== null && (
+            <>
+              <div className="as-section-head">System prompt</div>
+              <pre className="as-pre">{system}</pre>
+            </>
+          )}
+          <div className="as-section-head">Prompt</div>
+          <pre className="as-pre">{prompt}</pre>
+          <div className="as-section-head">Reply</div>
+          <pre className="as-pre">{reply}</pre>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** "Asha (Identity) → Nora (Audit)": who wrote it and, when it says, who it is for. */
+const fromTo = (from: string, to: string | null): string => (to === null ? who(from) : `${who(from)} → ${who(to)}`)
+
+/** What woke the agent: the latest chat message, its task, or the checks its last try failed. Drawn on the other side, like a message to it. */
+function TriggerView({ trigger }: { trigger: ReadableTrigger }): ReactElement {
+  const head =
+    trigger.kind === 'chat' ? fromTo(trigger.from ?? '', trigger.to) : trigger.kind === 'task' ? `Task: ${trigger.title}` : trigger.title
+  return (
+    <div className="as-rc-msg as-rc-in" data-kind={trigger.kind}>
+      <div className="as-rc-head">
+        <span className="as-rc-why">{trigger.kind === 'chat' ? 'Latest message' : trigger.kind === 'task' ? 'Its task' : 'Trying again'}</span>
+        <span className="as-rc-who">{head}</span>
+      </div>
+      {trigger.text !== '' && (
+        <ClampText text={trigger.text} lines={5} className="as-user-text">
+          {trigger.text}
+        </ClampText>
+      )}
+    </div>
+  )
+}
+
+/** An engine call read as a conversation: what woke the agent, each message it wrote (from whom, to whom), the labelled details, what it
+ *  was looking at, and the original one click away. */
+function ReadableCallView({ turn, time }: { turn: Turn; time: string }): ReactElement | null {
+  const r = turn.readable
+  if (!r) return null
+  const { from, trigger, given, messages, details } = r.call
+  return (
+    <div className="as-rc">
+      {trigger && <TriggerView trigger={trigger} />}
+      {messages.map((m, i) => (
+        <div key={i} className="as-rc-msg as-rc-out">
+          <div className="as-rc-head">
+            <span className="as-rc-who">{fromTo(from, m.to)}</span>
+            {i === 0 && time !== '' && <span className="as-time as-num">{time}</span>}
+          </div>
+          <div className="as-text">
+            <Markdown text={m.text} />
+          </div>
+        </div>
+      ))}
+      {details.length > 0 && (
+        <dl className="as-rc-details">
+          {details.map((d) => (
+            <div key={d.label} className="as-rc-detail">
+              <dt>{d.label}</dt>
+              <dd>{d.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {given.length > 0 && (
+        <p className="as-rc-given">
+          <span className="as-rc-label">Looking at</span>
+          {given.map((g) => `${g.label}: ${g.value}`).join(' · ')}
+        </p>
+      )}
+      <OriginalCall system={turn.systemPrompt} prompt={turn.user?.text ?? ''} reply={r.rawReply} />
+    </div>
+  )
+}
+
 function TurnView({ turn, sid, othersKept }: { turn: Turn; sid: string | null; othersKept: boolean }): ReactElement {
   const footer = footerText(turn)
   const other = otherCount(turn)
   const time = turn.user ? clockLabel(turn.user.ts) : ''
   return (
     <section className="as-turn" data-turn={turn.id}>
-      {turn.systemPrompt && <SystemPrompt text={turn.systemPrompt} />}
-      {turn.user && (
+      {turn.systemPrompt && !turn.readable && <SystemPrompt text={turn.systemPrompt} />}
+      {turn.readable && <ReadableCallView turn={turn} time={time} />}
+      {!turn.readable && turn.user && (
         <div className="as-user">
           <div className="as-bubble">
             <ClampText text={turn.user.text} lines={8} className="as-user-text">
