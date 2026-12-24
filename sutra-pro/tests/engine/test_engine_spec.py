@@ -223,6 +223,8 @@ J2_DEFAULTS = {
     "memory_test_lessons": False,     # :2848 == "1"
     "workspace": "auto",              # D127: Sutra's own, not J2's: the workspace capability
     "builder_timeout": 0,             # J2 sync 5; D818 (P297): seconds one builder AI call may take, 0 = no limit (the default)
+    "agent_max_files": 10_000,        # D875: a stop for a runaway builder, not J2's 200 (the engine alone, unset, keeps J2's)
+    "agent_max_bytes": 1_000_000_000, # D875: 1 GB, not J2's 5 MB
     "parallel_builders": 3,           # D626 (P150), D629: three builders at a time by default (the engine alone, unset, is one); j2.py reads it through waves.cap()
     "artifact_schema": False,         # J2: os.environ.get("J2_ARTIFACT_SCHEMA") == "1" (the template library implies it, effective())
     "template_library": False,        # J2: os.environ.get("J2_TEMPLATE_LIBRARY") == "1"; restored at main's version at the merge with main (D841)
@@ -241,7 +243,7 @@ J2_DEFAULTS = {
 def test_engine_settings_default_to_j2s_values():
     assert EngineSettings().model_dump() == J2_DEFAULTS
     assert list(EngineSettings.model_fields) == list(J2_DEFAULTS)
-    assert len(J2_DEFAULTS) == 40      # D819 (P298): template_choice; D841: six went (fixes, change, board, run_templates, auto_reuse, force_question); workflow_templates, template_library and artifact_schema stay
+    assert len(J2_DEFAULTS) == 42      # D875: agent_max_files, agent_max_bytes; D819 (P298): template_choice; D841: six went (fixes, change, board, run_templates, auto_reuse, force_question); workflow_templates, template_library and artifact_schema stay
 
 
 def test_the_flags_that_are_on_in_j2_are_on_and_the_others_off():
@@ -269,6 +271,8 @@ def test_no_setting_is_a_secret():
     ("output", ["auto", "website", "prd", "hld", "lld", "project", "business_report"],
      ["Website", "", None, 3, "a", "has space", "x" * 42, "1abc", "../x"]),         # `auto` or a name by shape, never a closed list (D166)
     ("builder_timeout", [0, 0.5, 600, 3600.0], [-1, "slow", None, float("nan"), float("inf")]),
+    ("agent_max_files", [1, 200, 10_000], [0, -1, "many", None, 2.5]),
+    ("agent_max_bytes", [1, 5_000_000, 1_000_000_000], [0, -1, "big", None, 2.5]),
     ("parallel_builders", [1, 2, 4], [0, 5, "two", None, 2.5]),
     ("reviewer_wait", [0, 0.5, 120, 3600.0], [-1, "slow", None, float("nan"), float("inf")]),         # J2 sync 6 (D179): 0 = do not wait
     ("reviewer", [True, False], ["maybe", 5]),
@@ -314,7 +318,7 @@ def test_the_eleven_locked_fields():
 
 def test_editable_is_everything_else_in_field_order():
     assert EDITABLE_FIELDS == tuple(f for f in EngineSettings.model_fields if f not in LOCKED_FIELDS)
-    assert len(EDITABLE_FIELDS) == 29 and not set(EDITABLE_FIELDS) & set(LOCKED_FIELDS)
+    assert len(EDITABLE_FIELDS) == 31 and not set(EDITABLE_FIELDS) & set(LOCKED_FIELDS)
     assert SETTINGS_SCHEMA == "engine-settings/1"
 
 
@@ -329,6 +333,7 @@ J2_VARIABLES = {     # engine.md 4.4: the J2 variables that become fields
     "test_slack_target": "J2_TEST_SLACK_TARGET", "tap_min": "J2_TAP_MIN", "chrome": "J2_CHROME",
     "force_audit_fail": "J2_FORCE_AUDIT_FAIL", "force_audit_note": "J2_FORCE_AUDIT_NOTE",
     "memory_test_lessons": "J2_MEMORY_TEST_LESSONS", "workspace": "J2_WORKSPACE", "builder_timeout": "J2_BUILDER_TIMEOUT",
+    "agent_max_files": "J2_AGENT_MAX_FILES", "agent_max_bytes": "J2_AGENT_MAX_BYTES",
     "parallel_builders": "J2_PARALLEL_BUILDERS", "artifact_schema": "J2_ARTIFACT_SCHEMA", "template_library": "J2_TEMPLATE_LIBRARY", "workflow_templates": "J2_WORKFLOW_TEMPLATES", "template_choice": "J2_TEMPLATE_CHOICE", "workflow_skills": "J2_WORKFLOW_SKILLS",
     "decide_for_me": "J2_DECIDE_FOR_ME",
     "reviewer": "J2_REVIEWER", "reviewer_wait": "J2_REVIEWER_WAIT",
@@ -343,7 +348,7 @@ NON_DEFAULT = dict(output="prd", budget=250, budget_cap=400, usd_budget=12.5, us
                    max_turns=9, chat_full_chars=1000, delay=0.5, rates=False, slim=False, memory=False, realization=False,
                    send_mode="mock", send_cap=0, milestone_emails=True,
                    test_email="me@example.com", test_slack_target="#tests", tap_min=48, chrome="/opt/chrome", force_audit_fail=2,
-                   force_audit_note="forced", memory_test_lessons=True, workspace="off", builder_timeout=30.0, parallel_builders=2, artifact_schema=True, template_library=True, workflow_templates=True, template_choice=False, workflow_skills=False,
+                   force_audit_note="forced", memory_test_lessons=True, workspace="off", builder_timeout=30.0, agent_max_files=50, agent_max_bytes=2_000_000, parallel_builders=2, artifact_schema=True, template_library=True, workflow_templates=True, template_choice=False, workflow_skills=False,
                    decide_for_me=True, reviewer=False, reviewer_wait=7.5,
                    agent_tools=False, sandbox=True, keep_sessions=True)
 
@@ -356,7 +361,7 @@ def test_to_env_of_the_defaults_leaves_out_the_empty_values():
                    "J2_BARGAIN_MINUTES": "15.0", "J2_BARGAIN_CALLS": "8", "J2_MAX_TURNS": "30", "J2_CHAT_FULL_CHARS": "60000",
                    "J2_DELAY": "0.0", "J2_RATES": "1", "J2_SLIM": "1", "J2_MEMORY": "1", "J2_REALIZATION": "1", "J2_SEND_MODE": "dry-run",
                    "J2_SEND_CAP": "10", "J2_MILESTONE_EMAILS": "0", "J2_TAP_MIN": "44", "J2_FORCE_AUDIT_FAIL": "0",
-                   "J2_MEMORY_TEST_LESSONS": "0", "J2_WORKSPACE": "auto", "J2_BUILDER_TIMEOUT": "0", "J2_PARALLEL_BUILDERS": "3", "J2_ARTIFACT_SCHEMA": "0", "J2_TEMPLATE_LIBRARY": "0", "J2_WORKFLOW_TEMPLATES": "0", "J2_TEMPLATE_CHOICE": "1", "J2_WORKFLOW_SKILLS": "1", "J2_DECIDE_FOR_ME": "0",
+                   "J2_MEMORY_TEST_LESSONS": "0", "J2_WORKSPACE": "auto", "J2_BUILDER_TIMEOUT": "0", "J2_AGENT_MAX_FILES": "10000", "J2_AGENT_MAX_BYTES": "1000000000", "J2_PARALLEL_BUILDERS": "3", "J2_ARTIFACT_SCHEMA": "0", "J2_TEMPLATE_LIBRARY": "0", "J2_WORKFLOW_TEMPLATES": "0", "J2_TEMPLATE_CHOICE": "1", "J2_WORKFLOW_SKILLS": "1", "J2_DECIDE_FOR_ME": "0",
                    "J2_REVIEWER": "1", "J2_REVIEWER_WAIT": "120.0",
                    "SUTRA_KEEP_SESSIONS": "0"}
 
@@ -371,7 +376,7 @@ def test_to_env_for_every_field():
                    "J2_SEND_MODE": "mock", "J2_SEND_CAP": "0", "J2_MILESTONE_EMAILS": "1", "J2_TEST_EMAIL": "me@example.com",
                    "J2_TEST_SLACK_TARGET": "#tests", "J2_TAP_MIN": "48", "J2_CHROME": "/opt/chrome", "J2_FORCE_AUDIT_FAIL": "2",
                    "J2_FORCE_AUDIT_NOTE": "forced", "J2_MEMORY_TEST_LESSONS": "1",
-                   "J2_WORKSPACE": "off", "J2_BUILDER_TIMEOUT": "30.0", "J2_PARALLEL_BUILDERS": "2", "J2_ARTIFACT_SCHEMA": "1", "J2_TEMPLATE_LIBRARY": "1", "J2_WORKFLOW_TEMPLATES": "1", "J2_TEMPLATE_CHOICE": "0", "J2_WORKFLOW_SKILLS": "0", "J2_DECIDE_FOR_ME": "1",
+                   "J2_WORKSPACE": "off", "J2_BUILDER_TIMEOUT": "30.0", "J2_AGENT_MAX_FILES": "50", "J2_AGENT_MAX_BYTES": "2000000", "J2_PARALLEL_BUILDERS": "2", "J2_ARTIFACT_SCHEMA": "1", "J2_TEMPLATE_LIBRARY": "1", "J2_WORKFLOW_TEMPLATES": "1", "J2_TEMPLATE_CHOICE": "0", "J2_WORKFLOW_SKILLS": "0", "J2_DECIDE_FOR_ME": "1",
                    "J2_REVIEWER": "0", "J2_REVIEWER_WAIT": "7.5",
                    "J2_AGENT_TOOLS": "0", "J2_SANDBOX": "1", "SUTRA_KEEP_SESSIONS": "1"}
 

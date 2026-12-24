@@ -1,14 +1,14 @@
 {
  "schema": "traceability/1",
  "counts": {
-  "decisions": 796,
+  "decisions": 797,
   "packages": 78,
   "endpoints": 42,
   "chips": 13,
   "steps": 7,
   "owner_rules": 7
  },
- "max_decision": 874,
+ "max_decision": 875,
  "owner_rules": [
   {
    "rule": "This is a new app, no relation to the old sutra-ui. Its design is the J2 prototype's design.",
@@ -985,7 +985,8 @@
     "D871",
     "D872",
     "D873",
-    "D874"
+    "D874",
+    "D875"
    ],
    "modules": [
     "docs/DECISIONS.md",
@@ -10596,6 +10597,7 @@
    "title": "A builder installs what the work needs: package caches in its folder, installed packages count toward no limit (P300)",
    "packages": [
     "CN-1",
+    "E0",
     "E1",
     "GAP-E1B",
     "GAP-W1"
@@ -11121,6 +11123,16 @@
    "status": "implemented",
    "superseded_by": [],
    "diagram": "box Claude connector; label \"Engine calls cache for five minutes (D874)\"."
+  },
+  {
+   "id": "D875",
+   "title": "The limits on a builder's folder are settings, and high enough to stop only a runaway",
+   "packages": [
+    "E0"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"Builder folder limits are settings (D875)\"."
   }
  ],
  "packages": [

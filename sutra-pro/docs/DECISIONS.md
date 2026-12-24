@@ -6568,3 +6568,12 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Rejected: setting it for every call of the connector (a chat would lose its hour); reading `plan.oneshot` alone (the org chat agent's stages are one-shot too).
 - Tests: tests/connectors/test_claude_cache_ttl_d874.py.
 - Diagram: box Claude connector; label "Engine calls cache for five minutes (D874)".
+
+## D875 — The limits on a builder's folder are settings, and high enough to stop only a runaway
+- Sources: the owner, 24 Dec: "why are we adding limit? what would be ideal limit?", then "go with the ideal one and plz no hard coding". A 3D game run kept a 14.4 MB horse model, went over J2's 5 MB, failed the attempt and cut the model down.
+- Decided: `agent_max_files` (10,000) and `agent_max_bytes` (1,000,000,000) are fields of `EngineSettings`, so they follow the same layers as every engine setting (`engine.json` for every team or one team, `J2_AGENT_MAX_FILES`, `J2_AGENT_MAX_BYTES`) and show in Settings. No engine code changes: `j2.agent_setting` already reads both variables.
+- Why: 5 MB and 200 files are J2's numbers for small websites. One good model, a few textures or some sound is more than that, and a refused attempt costs money and lowers the result. A stuck script must still not fill the disk.
+- Rejected: no limit at all (a runaway fills the disk); a higher number written in the engine (the owner could not change it); a number per kind of output (code would name types).
+- Known limits: the same two settings bound the copies of files a brief names (`_input_copies`), so a large named folder is now copied more fully. A continued run reads the new values; a run in progress keeps its own.
+- Tests: tests/engine/test_engine_spec.py; tests/engine/test_workspace_installs_d822.py.
+- Diagram: band DEPARTMENT RUNTIME; label "Builder folder limits are settings (D875)".

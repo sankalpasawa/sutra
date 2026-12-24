@@ -61,6 +61,18 @@ def test_a_folder_named_env_that_is_no_virtual_environment_is_the_teams_work(j2)
     assert not j2.installed_path(root, os.path.join("out", "env", "settings.py"))
 
 
+def test_the_folder_limits_a_builder_gets_are_the_owners_settings(j2, monkeypatch):
+    """D875: the engine reads both limits from the settings the app passes; one team's file wins over the file for every team."""
+    from sutra_app.engine.spec import EngineSettings
+
+    def limits(*layers):
+        for name, value in EngineSettings.layered({}, *layers, {}).to_env().items():
+            monkeypatch.setenv(name, value)
+        return int(j2.agent_setting("J2_AGENT_MAX_FILES")), int(j2.agent_setting("J2_AGENT_MAX_BYTES"))
+    assert limits(None, None) == (10_000, 1_000_000_000)
+    assert limits({"agent_max_files": 300, "agent_max_bytes": 7_000_000}, {"agent_max_bytes": 9_000_000}) == (300, 9_000_000)
+
+
 def test_each_shell_points_package_caches_into_the_folder(tmp_path):
     from sutra_app.connectors import env
     from sutra_app.engine import j2 as engine
