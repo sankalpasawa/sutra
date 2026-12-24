@@ -277,7 +277,7 @@ def plan_faults(p, goal, items=None, types=None, documents=None, picked=False, t
             if xs:
                 out.append(f"factor {n}: budget factors constrain every stage and own none (stages must be [])")
             continue
-        if src in ("brief", "general") and not owned.get(n):      # P314 (D874): general too
+        if src in ("brief", "general") and not owned.get(n):      # P314 (D875): general too
             out.append(f"R1: {src} factor '{n}' is owned by no stage")
         if xs != owned.get(n, set()):
             out.append(f"factor {n}: its stages {sorted(xs)} and the stages that list it in owns_factors "
@@ -902,7 +902,7 @@ QUALITY_TEXT = (f"Also write quality: 1 to {QUALITY_MAX} points on which THIS de
                 "these first: for each word or number that could be read in two ways, and each record one part of the result writes and "
                 "another reads, a point that fixes it for every part (its one meaning and how it is worked out, or its field names). Keep "      # P311 (D862)
                 "at least two points for what sets good work of this kind apart for the person who receives it, as someone who does it for a "
-                "living would judge it, each exact enough to see in the result. A "      # P314 (D874)
+                "living would judge it, each exact enough to see in the result. A "      # P314 (D875)
                 "done-when item is checked already: do not repeat one. Code adds the points to the rubric Audit judges, as Q-1, Q-2 "
                 "and so on.")      # D841 (Stage A)
 

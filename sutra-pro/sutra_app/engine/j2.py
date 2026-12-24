@@ -286,8 +286,8 @@ ITEM_STATUS_SCHEMA = {"type": "array", "items": {"type": "object", "additionalPr
 # P148 (D625): Identity's charter when no type is chosen yet (Adaptation chooses it after the charter): WHAT is delivered,
 # never how. One intake for every kind of output; the documents and the sends the Requester asks for are Identity's.
 OPEN_MIN = 3      # done-when items an open charter needs at least (the forms' own minimum is 3 too)
-ASK_MAX = 5      # P314 (D874): questions Identity may ask in all before it writes the charter, counted by code
-REST_FOR_ME = "Decide the rest for me"      # P314 (D874): the option code adds while more questions wait
+ASK_MAX = 5      # P314 (D875): questions Identity may ask in all before it writes the charter, counted by code
+REST_FOR_ME = "Decide the rest for me"      # P314 (D875): the option code adds while more questions wait
 OPEN_INTAKE = ("J2.a: is there enough information to work? You need enough to write the charter: what is delivered, who it is "
                "for, the standards and rules it must meet, and a checkable done-when list. Never invent a missing fact. You "
                "decide WHAT is delivered, never how: Adaptation chooses what kind of output it is and how it is built and "
@@ -296,12 +296,12 @@ OPEN_INTAKE = ("J2.a: is there enough information to work? You need enough to wr
                "them gets it, uses it and keeps control of it, what such a person would settle and include before calling it good, and what sets good work of this kind "
                "apart from poor work. The Requester may know none of this and need not: settle it for them. Each thing the result "
                "would be poor without is a done-when item, though the brief does not say it. Write it as an outcome, and add no "
-               "more than that: a small goal may need nothing added.\n"      # P314 (D874)
+               "more than that: a small goal may need nothing added.\n"      # P314 (D875)
                "- Ask only what the Requester alone can decide and what would change the result, the one that matters most first: "
                f"at most {ASK_MAX} questions in all, fewer when fewer matter. Each is one plain sentence of at most 25 words with 2 to 4 "
                "options of at most 8 words, the one you would pick first. Only facts they alone know have no options: ask for those "
                "together, in one question. Never ask them to judge the craft, and don't ask about cost, tools or how it is built. "
-               "Set enough=false while you ask.\n"      # P314 (D874)
+               "Set enough=false while you ask.\n"      # P314 (D875)
                "- Enough: set enough=true and record the charter from the brief, the Requester's answers and what you settled for "
                "them; in to_requester, name in one sentence the choices you made that they are most likely to want changed. List in "
                "facts every concrete fact from the brief and the answers: dates, times, prices, ages, addresses, names, "
@@ -843,27 +843,36 @@ def slim():
 
 def real_run_timeout(rr):
     """P162 (D641): seconds a real run (and its dry run) may take: the plan's real_run.timeout when it is a positive number, else
-    J2_REAL_RUN_TIMEOUT, else 3600 (0 = no limit). Not the AI call's limit (builder_timeout): a first read of a month of
-    mail is a different job from one model call."""
+    J2_REAL_RUN_TIMEOUT when positive, else None: no limit (P291, D810: the owner, 22 Dec; a first read of a month of mail is not cut
+    at an hour, and the owner can stop a run). Not the AI call's limit (builder_timeout). None, never 0: subprocess reads 0 as
+    "stop at once"."""
     t = rr.get("timeout") if isinstance(rr, dict) else None
     if isinstance(t, (int, float)) and not isinstance(t, bool) and t > 0:
         return float(t)
-    return float(os.environ.get("J2_REAL_RUN_TIMEOUT") or 3600)
+    try:
+        env = float(os.environ.get("J2_REAL_RUN_TIMEOUT") or 0)
+    except ValueError:
+        env = 0
+    return env if env > 0 else None
 
 
-REAL_RUN_TIME_RULE = ("\nTIME: a real run may take up to an hour by default. When it needs longer (a first read of much data), give "
-                      "real_run a \"timeout\" in seconds, and have its builder read in parallel or in batches where the source "
-                      "allows, so the run ends well inside it."
+REAL_RUN_TIME_RULE = ("\nTIME: a real run has no time limit by default (P291, D810); give real_run a \"timeout\" in seconds only when "
+                      "it must end by then. Have its builder read in parallel or in batches where the source allows, so the run "
+                      "is no slower than it must be."
                       "\nSIZE: when a real run reads the Requester's accounts or services, its program first counts what it will read "
                       "(how many messages, threads, channels, files or rows each source holds in the window, and how long one read takes), "
                       "writes those counts in its run record, and sizes its reading from them (in parallel, in batches, keeping what it "
                       "read when a source is too large to finish, a smaller window) so the dry run shows the sizes before the real run.")      # P162 (D641); P201 (D689); P211 (D704): run e3d7's akash@ held 2,259 threads
 
 
+BUILDER_NO_LIMIT_S = 86400.0      # P297 (D818): "no limit" for one builder call: a day (the connectors need a number; the Stop button and the budget guard a run)
+
+
 def builder_timeout():
-    """J2_BUILDER_TIMEOUT: seconds one builder AI call may take (default 600; 0 = no limit). Read per call so tests
-    can switch it. Past it the call is stopped and retried once (J2Run.call)."""
-    return float(os.environ.get("J2_BUILDER_TIMEOUT") or 600)
+    """J2_BUILDER_TIMEOUT: seconds one builder AI call may take; 0 or unset = no limit (P297, D818: was 600 by default, and 0 fell to
+    the router's 15-minute default). Read per call so tests can switch it. Past it the call is stopped and retried once (J2Run.call)."""
+    limit = float(os.environ.get("J2_BUILDER_TIMEOUT") or 0)
+    return limit if limit > 0 else BUILDER_NO_LIMIT_S
 
 
 # Builder tools (on unless J2_AGENT_TOOLS=0; llm.tools_on): the limits a tools call runs with, each a setting with this
@@ -1022,6 +1031,17 @@ def expect_mismatch(expect, diff):
         out += [f"{k}: expected {g}, got none" for g in globs if not any(fnmatchcase(p, g) for p in got)]
         out += [f"{k}: unexpected {p}" for p in got if not any(fnmatchcase(p, g) for g in globs)]
     return "; ".join(out)
+
+
+def expect_undeclared(expect, diff):
+    """P292 (D811): (diff without the created paths no glob of expect.created matches, those paths sorted). pulse-slack-32's real
+    run sent all three DMs and also created state/pending.json, its own send guard; P35 failed every item for it without anyone
+    reading it. A created file the plan did not name now goes to Audit, who judges it with the run's output; a changed or
+    deleted one the plan did not name is still a mismatch (P35): it touched what was there before."""
+    from fnmatch import fnmatchcase
+    globs = expect.get("created") or []
+    extra = sorted(p for p in diff.get("created") or [] if not any(fnmatchcase(p, g) for g in globs))
+    return {**diff, "created": [p for p in diff.get("created") or [] if p not in extra]}, extra
 
 
 def program_problem(word, run_dir, runner=None):
@@ -3161,7 +3181,7 @@ REMIND_MINUTES = float(os.getenv("J2_REMIND_MINUTES") or (0 if llm.MOCK else 60)
 WAIT_FMT = ('"wait": bool (true only when the Requester says something they are doing themselves is still going, such as a run '
             'still running, and there is nothing new to check until they report: code then waits for their next message and '
             'nobody checks meanwhile; false otherwise), ')      # P83 (D507)
-PICK_MARK = " (recommended)"      # P314 (D874): what the page reads as the suggested option (P52)
+PICK_MARK = " (recommended)"      # P314 (D875): what the page reads as the suggested option (P52)
 ONLY_PICK = re.compile(r"\s*(option\s*)?[1-9]\s*[.:)]?\s*", re.I)
 
 
@@ -3801,7 +3821,10 @@ def copy_for_dry_run(src, dst, cap=DRY_RUN_COPY_MAX):
 REAL_DATA_RULE = ("REAL DATA: in each finding, also give \"needs_real_data\": true when the item depends on data read from a service the "
                   "brief names (messages, mail, files, an API) and the only evidence for it is a test that ran on made-up data; else false. "
                   "Code then keeps the item open until the program has read the real data in a dry run that sends nothing. Never set it "
-                  "for an item that the output, the folder or a check already shows done with real data.\n")
+                  "for an item that the output, the folder or a check already shows done with real data.\n"
+                  "Also give \"fails_on_real_data\": when the code you read shows that this item's next run on the real data will fail "      # P294 (D813)
+                  "(the change does not touch the cause an earlier real or dry run showed, or the code cannot work on the real data as "
+                  "it stands), one line why; else null. Code then sends the fix back before another run on the real data starts.\n")
 DRY_RUN_JUDGE_LINE = ("THIS WAS A REAL-DATA DRY RUN: the program read the real data and sent nothing (its sending was switched off and "
                       "blocked). Judge whether it read and processed the real data as the brief asks. Do not count anything as missing "
                       "because it was not sent. An item that only the real send can show (what was sent, who got it, the record "
@@ -5638,7 +5661,7 @@ class J2Run:
             say += gap_list(gaps, gaps_title)     # the full list, one gap per line; the header's counts add up to it
         rest = []
         if len(questions) > 1 and any(q.get("options") for q in questions):
-            # P314 (D874): one question per message keeps its options, so the others wait and code asks them one by one (_ask_rest)
+            # P314 (D875): one question per message keeps its options, so the others wait and code asks them one by one (_ask_rest)
             rest = [{**q, "about": a} for q, a in zip(questions, about)][1:]
             questions = [{**questions[0], "options": questions[0]["options"] + [REST_FOR_ME]}]
         elif len(questions) > 1:
@@ -5655,7 +5678,7 @@ class J2Run:
         m = self.post("identity", "@Requester " + say + ("\n" + numbered(questions, options_only) if questions else ""),
                       act="ASK_REQUESTER", to_user=True, next="user", pause=kind, **meta)
         self.paused = {"kind": kind, "questions": questions, "to": to, "handoff": handoff or {}, "msg": m["id"], "about": about,
-                       **({"rest": rest} if rest else {})}      # P314 (D874)
+                       **({"rest": rest} if rest else {})}      # P314 (D875)
         self._hook("message_posted", m, questions=self.paused["questions"])      # P8: post() left this message to us
         if REMIND_MINUTES:      # P84 (D508): still open after REMIND_MINUTES, it is reminded (wake)
             self.paused["until"] = time.time() + REMIND_MINUTES * 60
@@ -5665,7 +5688,7 @@ class J2Run:
         self.turn = None
 
     def _ask_rest(self, p, said):
-        """P314 (D874): keep the answer to one of several questions and ask the next, with no model call: (None, "") while one is left. After the
+        """P314 (D875): keep the answer to one of several questions and ask the next, with no model call: (None, "") while one is left. After the
         last, or once the rest is left to the team (REST_FOR_ME, or Decide for me), the pause with every question, and the answers numbered
         like them. A question left to the team takes its first option."""
         q, rest, got = p["questions"][0], p.get("rest") or [], list(p.get("answered") or [])
@@ -5940,7 +5963,7 @@ class J2Run:
         if p["kind"] == "approval":
             return "Yes, approve it.", "Yes, go ahead", None
         qs, ho = p.get("questions") or [], p.get("handoff") or {}
-        opts = (qs[0].get("options") or []) if len(qs) == 1 and not p.get("rest") else []      # P314 (D874): one answer for all that wait
+        opts = (qs[0].get("options") or []) if len(qs) == 1 and not p.get("rest") else []      # P314 (D875): one answer for all that wait
         if opts:
             k = 1
             if p["kind"] == "conflict" and 1 <= as_int(ho.get("plan_option")) <= len(opts):
@@ -5994,7 +6017,7 @@ class J2Run:
         if p and self.wait_from:      # timing.json: how long the Requester took to answer
             self.waits.append({"step": self.step, "seconds": round(time.time() - self.wait_from, 2)})
         self.wait_from = None
-        if p and (p.get("rest") or p.get("answered")):      # P314 (D874)
+        if p and (p.get("rest") or p.get("answered")):      # P314 (D875)
             p, last_user = self._ask_rest(p, last_user)
             if p is None:
                 self.wait_from = time.time()
@@ -6395,7 +6418,7 @@ class J2Run:
         return "a written document in markdown, by sections"
 
     def _quality_note(self):
-        """P314 (D874): the quality points of this deliverable, for the planner: what builders and Audit already get."""
+        """P314 (D875): the quality points of this deliverable, for the planner: what builders and Audit already get."""
         q = j2_types.quality_of(self.output)
         return "\nTHE RESULT IS ALSO JUDGED ON THESE; plan the work each needs:\n" + "\n".join(f"- {x}" for x in q) if q else ""
 
@@ -7315,9 +7338,10 @@ class J2Run:
                     self._run_output_unjudged(extra, "Audit has not read the result")
             if ran_ok:
                 # P49 (D464): a file expect.created names that was there and was written again counts as created (a repeated run)
-                mm = expect_mismatch(rr["expect"], j2_runout.as_planned(rr["expect"], diff)) if rr.get("expect") else ""      # a real run registered before P35 has none
+                planned, undeclared = expect_undeclared(rr["expect"], j2_runout.as_planned(rr["expect"], diff)) if rr.get("expect") else ({}, [])      # P292 (D811)
+                mm = expect_mismatch(rr["expect"], planned) if rr.get("expect") else ""      # a real run registered before P35 has none
                 judged = ({t: (False, "not what it said it would do: " + mm) for t in mine} if mm
-                          else self._judge_real_run(w, res, diff, mine, extra) if mine else {})
+                          else self._judge_real_run(w, res, diff, mine, extra, **({"undeclared": undeclared} if undeclared else {})) if mine else {})
             self._run_output_summary(extra, mm, judged)      # P49 (D464)
         except BaseException as e:      # the items stay open: not judged
             if isinstance(e, llm.BudgetReached):
@@ -7476,6 +7500,12 @@ class J2Run:
         row = self._dry_run_row(wid, build)
         if row is not None and row.get("passed"):
             return False
+        known = self.__dict__.get("fails_on_real_data") or {}      # P294 (D813): Audit read this build and said its run on the real data fails
+        nums = {as_int(c) for c in rr.get("checks") or []}
+        if known.get("build") == build and (why := [f"item {n}: {t}" for n, t in sorted(known.get("items", {}).items()) if n in nums]):
+            self._event("code", "dry_run", f"{wid}: not started, Audit says it would fail: {'; '.join(why)}")
+            return self._real_run_back(w, f"Audit read this build and says its run on the real data would fail ({'; '.join(why)}). "
+                                          "Fix that first; the dry run on the real data starts once Audit no longer says so")
         skipped = self.__dict__.setdefault("dry_run_skipped", {})
         sends = rr.get("sends") is True or (not dry_flag(rr["command"]) and bool(send_marks(rr, [out])))
         if not sandbox_on():
@@ -7668,7 +7698,7 @@ class J2Run:
         return (f"\n\nTHE LATEST REAL RUN ({row.get('workflow')}, exit {row.get('exit')}) MADE (by code, redacted; not in the "
                 f"product folder):\n{text}") if text and text.strip() else ""
 
-    def _judge_real_run(self, w, res, diff, items, extra=None, dry=False):
+    def _judge_real_run(self, w, res, diff, items, extra=None, dry=False, undeclared=()):      # P292 (D811): undeclared, created files its plan did not name
         """P33 (D436): one Audit call reads a real run's output (exit 0) and what it did to its folder (diff, D452) against
         the Requester's brief, for the items the run decides. {item text: (passed, evidence)}: PASS with evidence passes;
         anything else, or no finding, does not. Code reads only the verdict field, never the words. A plain call: budget
@@ -7682,6 +7712,11 @@ class J2Run:
                       f"ITEMS THIS REAL RUN DECIDES: {json.dumps([{'item': self._no(t), 'criterion': t} for t in items], ensure_ascii=False)}\n"
                       f"COMMAND: {shlex.join(rr['command'])}\n"
                       f"WHAT THE RUN DID TO THE FOLDER: {json.dumps({k: diff.get(k) or [] for k in ('created', 'changed', 'deleted')}, ensure_ascii=False)}\n"
+                      + (f"NOT IN ITS PLAN (by code): it also created {', '.join(undeclared[:20])}"
+                         + (f" and {len(undeclared) - 20} more" if len(undeclared) > 20 else "") + ", which its plan's expect does not name. "
+                         "Judge whether each is part of doing its job (its own state, log or record) or a fault (a stray or wrong "
+                         "file, something the brief rules out); a fault is NEEDS_REVISION for the items it touches.\n"
+                         if undeclared else "") +      # P292 (D811)
                       f"ITS RESULT FILE (by code): {j2_runout.audit_result_line(self.dir, extra)}\n"      # P49 (D464)
                       + (f"THE TEXT FILES IT CREATED (by code, redacted, smallest first; the plan names no single result):\n{t}\n"
                          if (t := self._created_texts(extra, rr)) else "") +      # P179 (D660)
@@ -7846,7 +7881,7 @@ class J2Run:
         elif h.get("answer"):
             self.intake.append({"asked": [q["question"] for q in h.get("asked") or []], "answer": h["answer"]})
         change, mark = h.get("change"), h.get("mark", 0)      # a change request after Done (while the charter waits on a fact: D433)
-        left = h.get("left", ASK_MAX)      # P314 (D874): how many questions it may still ask
+        left = h.get("left", ASK_MAX)      # P314 (D875): how many questions it may still ask
         last = bool(h.get("force")) or left <= 0      # force: only after a reply with neither questions nor a charter
         if change:
             feedback += (f"\nTHE REQUESTER ASKED FOR A CHANGE AFTER THE GOAL WAS REACHED: {change}\nJ2.a for the change: "
@@ -7927,7 +7962,7 @@ class J2Run:
                                 "Charter is ready. Propose the first workflows."))
         self._hear_stages(r, h)      # P54 (D470): before its questions, its charter or a refusal
         qs = [{**q, "options": [q["options"][0] + PICK_MARK * (not q["options"][0].endswith(PICK_MARK))] + q["options"][1:]} if q["options"] else q
-              for q in sorted(clean_questions(r.get("questions"))[:left], key=lambda q: not q["options"])]      # P314 (D874): facts to send come last
+              for q in sorted(clean_questions(r.get("questions"))[:left], key=lambda q: not q["options"])]      # P314 (D875): facts to send come last
         if not r.get("enough") and not last and qs:
             return self._ask_user(r.get("say", ""), qs, "info", handoff={"kind": "intake", "change": change, "mark": mark, "left": left - len(qs)})
         goal = r.get("goal") if isinstance(r.get("goal"), dict) else None
@@ -15242,7 +15277,7 @@ class J2Run:
                       'Requester knows that this item needs, e.g. "the business phone number"; also when the item rests on a '
                       'builder\'s "Assumption:" line that the brief and the Requester\'s answers do not settle: say the guess '
                       'and ask; null otherwise)'
-                      + (', "needs_real_data": bool' if real_data else "") + '}] (exactly one '      # P80 (D502)
+                      + (', "needs_real_data": bool, "fails_on_real_data": str|null' if real_data else "") + '}] (exactly one '      # P80 (D502); P294 (D813)
                       'finding per done-when item, plus one per extra issue; a PASS needs evidence), "rubric": [{"id": '
                       f'"{rubric[0][0]}".."{rubric[-1][0]}", "verdict": "PASS"|"PASS_WITH_WARNING"|'
                       '"NEEDS_REVISION", "evidence": str (one line: what you read or ran that shows it; for the item about invented facts, quote '
@@ -15292,6 +15327,9 @@ class J2Run:
         decided = self._real_run_nums()
         flipped = set()      # P126 (D603)
         self.__dict__["real_data_said"] = said      # P290 (D808): what only real data shows, code's own check never decides (_item_check_gate)
+        fails = {as_int(f.get("item")): str(f["fails_on_real_data"]).strip()[:300] for f in findings if isinstance(f, dict)
+                 and isinstance(f.get("fails_on_real_data"), str) and f["fails_on_real_data"].strip()}
+        self.__dict__["fails_on_real_data"] = {"build": self._build(), "items": fails} if fails else {}      # P294 (D813): Audit's word, for this build only
         for row in results:
             if row.get("pass") and row.get("item") in said and row["item"] not in decided:
                 row.update(verdict="NEEDS_REVISION", **{"pass": False},

@@ -1,4 +1,4 @@
-"""D874 (P314): a short brief. Identity asks at most five questions, one card at a time with its options and with no model call between them,
+"""D875 (P314): a short brief. Identity asks at most five questions, one card at a time with its options and with no model call between them,
 and settles the rest as someone who does such work for a living. No live model: scripted replies."""
 import json
 import re

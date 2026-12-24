@@ -1,14 +1,14 @@
 {
  "schema": "traceability/1",
  "counts": {
-  "decisions": 781,
+  "decisions": 794,
   "packages": 78,
   "endpoints": 42,
   "chips": 13,
   "steps": 7,
   "owner_rules": 7
  },
- "max_decision": 870,
+ "max_decision": 873,
  "owner_rules": [
   {
    "rule": "This is a new app, no relation to the old sutra-ui. Its design is the J2 prototype's design.",
@@ -945,6 +945,16 @@
     "D806",
     "D807",
     "D808",
+    "D809",
+    "D810",
+    "D811",
+    "D812",
+    "D813",
+    "D814",
+    "D815",
+    "D816",
+    "D817",
+    "D818",
     "D819",
     "D840",
     "D841",
@@ -970,7 +980,10 @@
     "D867",
     "D868",
     "D869",
-    "D870"
+    "D870",
+    "D871",
+    "D872",
+    "D873"
    ],
    "modules": [
     "docs/DECISIONS.md",
@@ -10577,6 +10590,115 @@
    "diagram": "band DEPARTMENT RUNTIME; label \"Meaning to the model, mechanics to code (D804)\"."
   },
   {
+   "id": "D818",
+   "title": "No time limit on a builder's call by default; 0 means no limit (P297)",
+   "packages": [
+    "CT-1",
+    "E0",
+    "E1",
+    "E4",
+    "GAP-E1B",
+    "UI-0",
+    "UI-7"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"No time limit on a builder's call (D818)\"."
+  },
+  {
+   "id": "D817",
+   "title": "Optimize for human understanding: the person has limited time, energy and attention (P296)",
+   "packages": [
+    "E1"
+   ],
+   "status": "rejected",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"Optimize for human understanding (D817)\"."
+  },
+  {
+   "id": "D816",
+   "title": "Identity answers at most 2 of Adaptation's questions in one proposal round (P295, R-150)",
+   "packages": [
+    "E1"
+   ],
+   "status": "rejected",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"At most 2 policy answers a round (D816)\"."
+  },
+  {
+   "id": "D815",
+   "title": "A provider's money stop that used up the run's budget is the run's budget stop, not a crash (R-149)",
+   "packages": [
+    "E0"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"A money stop past the run's budget asks, never crashes (D815)\"."
+  },
+  {
+   "id": "D814",
+   "title": "A follow-up takes a project-folder file as the owner's edit only when it differs from what Sutra wrote (R-148)",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"Only real hand edits replace a follow-up's files (D814)\"."
+  },
+  {
+   "id": "D813",
+   "title": "Audit can say a run on the real data will fail; code sends the fix back before the dry run (P294, R-147)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"Audit's known fail stops a dry run (D813)\"."
+  },
+  {
+   "id": "D812",
+   "title": "A change after the goal always goes to Identity's J2.a first (P293, R-146)",
+   "packages": [
+    "E1"
+   ],
+   "status": "rejected",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"A follow-up's change joins the checklist (D812)\"."
+  },
+  {
+   "id": "D811",
+   "title": "A created file the real run's plan did not name goes to Audit, not an automatic fail (P292, R-145)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"Audit judges a file the plan did not name (D811)\"."
+  },
+  {
+   "id": "D810",
+   "title": "Real runs have no time limit by default (P291, R-144)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"No time limit on real runs by default (D810)\"."
+  },
+  {
+   "id": "D809",
+   "title": "A message sent while a run finishes is refused with a reason, not lost (R-143)",
+   "packages": [
+    "E1",
+    "E3",
+    "ORCH-6"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"A late message is refused, not lost (D809)\"."
+  },
+  {
    "id": "D808",
    "title": "Code's own check decides an item Audit could not check; the real-run message says whether any ran (P290, R-141)",
    "packages": [
@@ -10941,6 +11063,36 @@
     "GAP-E1B"
    ],
    "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D871",
+   "title": "The charter names who the work is for (`business`), and the template library keys on it, never on the title (P312)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "Template library; label \"The charter names who the work is for; the template library keys on it, not the title (D871)\"."
+  },
+  {
+   "id": "D872",
+   "title": "A wait that ends with a reason to look again goes back to Coordination (P313)",
+   "packages": [
+    "E1",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D873",
+   "title": "Adaptation picks which kept templates a plan starts from, as it picks skills",
+   "packages": [],
+   "status": "documented only",
    "superseded_by": [],
    "diagram": ""
   }

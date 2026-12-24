@@ -3777,6 +3777,56 @@
   "anchor": "band:DEPARTMENT RUNTIME"
  },
  {
+  "id": "D809",
+  "label": "A late message is refused, not lost (D809)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D810",
+  "label": "No time limit on real runs by default (D810)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D811",
+  "label": "Audit judges a file the plan did not name (D811)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D812",
+  "label": "A follow-up's change joins the checklist (D812)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D813",
+  "label": "Audit's known fail stops a dry run (D813)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D814",
+  "label": "Only real hand edits replace a follow-up's files (D814)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D815",
+  "label": "A money stop past the run's budget asks, never crashes (D815)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D816",
+  "label": "At most 2 policy answers a round (D816)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D817",
+  "label": "Optimize for human understanding (D817)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D818",
+  "label": "No time limit on a builder's call (D818)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
   "id": "D819",
   "label": "Adaptation chooses each workflow's template; code only guards (D819)",
   "anchor": "band:DEPARTMENT RUNTIME"
@@ -3923,7 +3973,12 @@
  },
  {
   "id": "D874",
-  "label": "A short brief is thought through as a professional would; five questions at most, one at a time (D874)",
+  "label": "Engine calls cache for five minutes (D874)",
+  "anchor": "Claude connector (extends base)"
+ },
+ {
+  "id": "D875",
+  "label": "A short brief is thought through as a professional would; five questions at most, one at a time (D875)",
   "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]
