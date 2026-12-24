@@ -434,4 +434,5 @@ def test_d452_the_real_run_texts_promise_no_question_and_no_dry_run():
                      "sutra_app/engine/templates/builder.md", "sutra_app/engine/templates/atom_rules.md"):
         row = next(r for r in rows() if r[0] == vendored)
         assert row[2] == ("P46,P48,P92" if vendored.endswith("real_run.md") else "P46,P311" if vendored.endswith("templates/atom_rules.md")
-                          else "P46") and row[3] != row[4], row      # P48 (D463): its folder sentence; P92 (D561): read-only when it runs; P311 (D841 S4a): no "form" in the shared atom rules
+                          else "P46,P300" if vendored.endswith("templates/builder.md")
+                          else "P46") and row[3] != row[4], row      # P300 (D822): a builder installs packages; P48 (D463): its folder sentence; P92 (D561): read-only when it runs; P311 (D841 S4a): no "form" in the shared atom rules
