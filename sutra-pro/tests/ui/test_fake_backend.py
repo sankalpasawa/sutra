@@ -670,7 +670,7 @@ def test_engine_settings_follow_the_engine_sections_field_list():
               "force_audit_note", "memory_test_lessons"]  # engine.md LOCKED_FIELDS (D841: force_question went)
     assert settings["locked"] == locked
     assert settings["editable"] == [f for f in settings["defaults"] if f not in locked]
-    assert len(settings["defaults"]) == 30 and settings["defaults"]["usd_budget"] == 20.0 and settings["defaults"]["usd_cap"] is None and settings["defaults"]["builder_timeout"] == 600.0       # J2 sync 5 (D169); sync 6 (D179): reviewer, reviewer_wait; D841: nine settings went
+    assert len(settings["defaults"]) == 30 and settings["defaults"]["usd_budget"] == 20.0 and settings["defaults"]["usd_cap"] is None and settings["defaults"]["builder_timeout"] == 0.0       # J2 sync 5 (D169); D818: no limit by default; sync 6 (D179): reviewer, reviewer_wait; D841: nine settings went
     flags = {f: settings["defaults"][f] for f in ("reviewer", "reviewer_wait")}
     assert flags == {"reviewer": True, "reviewer_wait": 120.0}
     types = settings["output_types"]                                                  # D166: the pages' choices; the names are data
