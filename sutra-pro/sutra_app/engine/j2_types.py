@@ -238,6 +238,15 @@ def title_of(goal, default=""):
     return name or re.split(r"(?<=[.!?])\s", str(g.get("statement") or "").strip())[0] or default
 
 
+def business_of(goal, default=""):
+    """P312 (D871): who a charter's work is for ("business", Identity's own field), which the template library keys on: a
+    title is worded anew each run ("X one-page site", "X (Pune) one-page website") and names what is delivered. A charter
+    without one (an older run, or none named) falls back to title_of, the match it had before."""
+    g = goal if isinstance(goal, dict) else {}
+    name = g.get("business").strip() if isinstance(g.get("business"), str) else ""
+    return name or title_of(g, default)
+
+
 def pinnable():
     """What a team may pin before a run (D840): a host's own outputs, by name. Every other deliverable is named by its run."""
     return list(HOST)
