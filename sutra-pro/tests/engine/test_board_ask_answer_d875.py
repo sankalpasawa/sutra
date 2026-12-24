@@ -1,4 +1,4 @@
-"""D874 (P314): a builder's question on the board gets an answer and the builder goes on. A workflow not built yet answers from its
+"""D875 (P314): a builder's question on the board gets an answer and the builder goes on. A workflow not built yet answers from its
 recorded plan; an answer nobody could give ("not mine", "not recorded") takes Identity's path, and Identity's answer (or the Requester's,
 when Identity asks them) is stored on the Q-n entry; the same question to the same target is answered from the board with no new call;
 a blocked builder whose question was answered on its last attempt gets one more attempt, once; and board.json is written on every change.
@@ -18,7 +18,7 @@ RATES = {"to": "W-2", "about": "the rates file", "text": "Which file will hold t
 def _run(j2ft, tmp_path, answers):
     """W-1 (running, its atom asking), W-2 (registered: not built yet), W-3 (running). Every answer-only call is recorded and
     answered from `answers` in turn (the last one repeats). Returns (run, the answer calls)."""
-    run = j2ft.J2Run(run_dir=tmp_path / "runs" / "j2-20261223-120000-d874")
+    run = j2ft.J2Run(run_dir=tmp_path / "runs" / "j2-20261223-120000-d875")
     run._apply_output(FT)
     run.workflows = [wf("W-1", "Report script", "running"), wf("W-2", "Rates module", "registered"), wf("W-3", "Summary", "running")]
     run.workflows[1]["purpose"] = "Write rates.json with the day's EUR rates for the report"

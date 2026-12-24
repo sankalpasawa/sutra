@@ -6481,7 +6481,7 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Tests: tests/engine/test_wf_template_library_d861.py.
 - Diagram label: Adaptation picks which kept templates a plan starts from, as it picks skills (D873)
 
-## D874 — A builder's question on the board gets an answer, and the run keeps it (P314)
+## D875 — A builder's question on the board gets an answer, and the run keeps it (P314)
 
 - Date: 2026-12-24
 - Source: the owner in chat on 23 December: when a workflow or function is blocked or needs something another one knows, they ask each other, get an answer and continue, and the UI shows it. The owner approved phase 1 of the plan (the seven points below) and its one prompt line; the numbers were D872 and P313 until the merge with main, which had taken both.
@@ -6493,5 +6493,5 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Deferred to phase 2, not built: the five functions asking on the board; a BOARD block in the prompts that lists the answered questions; the line that calls a function once more with its answer; a question per attempt instead of one per atom.
 - Rejected: matching questions by meaning (another model call, and a wrong match gives a wrong answer); a switch (the owner; D841: a switch nobody turns on still has to be kept working).
 - Not checked: a live run. In 66 Beta runs a builder asked once, so how often live builders use the field is not known.
-- Tests: tests/engine/test_board_ask_answer_d874.py, webui/src/__tests__/team-questions.test.tsx. Each new behaviour's test fails when its code is undone.
-- Diagram label: A builder's question on the board gets an answer, and the run keeps it (D874)
+- Tests: tests/engine/test_board_ask_answer_d875.py, webui/src/__tests__/team-questions.test.tsx. Each new behaviour's test fails when its code is undone.
+- Diagram label: A builder's question on the board gets an answer, and the run keeps it (D875)

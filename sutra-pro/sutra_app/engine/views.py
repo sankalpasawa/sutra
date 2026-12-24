@@ -778,7 +778,7 @@ def record(ctx: RunCtx, q: dict) -> Reply:
 
 
 def _part_questions(ctx: RunCtx, snap: dict, sec: Optional[str]) -> list:
-    """D874: the board entries (board/1, as `board` serves them) that a workflow of this part asked or was asked, in the order they
+    """D875: the board entries (board/1, as `board` serves them) that a workflow of this part asked or was asked, in the order they
     were asked: `{id, asked_by, to, question, answer, answered_by, status}`. Empty when the run has no board."""
     part = next((p for p in j2_studio.parts(snap) if p["sec"] == sec), None)
     ids = set(part["workflows"]) if part else set()
@@ -912,7 +912,7 @@ def board(ctx: RunCtx, q: dict) -> Reply:
 
 
 def _board_doc(ctx: RunCtx) -> dict:
-    """board/1: the live board while the run runs or waits, else board.json (D874: a run writes it again), else an empty board."""
+    """board/1: the live board while the run runs or waits, else board.json (D875: a run writes it again), else an empty board."""
     if not _saved(ctx):
         snap = effective_snapshot(ctx)
         if snap.get("status") in ("running", "waiting") or snap.get("paused"):

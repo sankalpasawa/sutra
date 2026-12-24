@@ -325,7 +325,7 @@ function workflowTemplate(v: unknown): WorkflowTemplate | null {
 }
 
 /** One part's record (j2_studio.record): goal, method, output and check, what it runs on, and its history. */
-/** One question of the run's board (board/1): who asked whom, and what came back (D874). */
+/** One question of the run's board (board/1): who asked whom, and what came back (D875). */
 export interface BoardQuestion {
   id: string
   askedBy: string
@@ -354,7 +354,7 @@ export interface PartRecord {
   /** Empty for a run saved before D558, and for a part whose workflows have no certainty zone. */
   how: PartHow[]
   history: Array<{ name: string; fix: boolean; done: boolean }>
-  /** What this part's workflows asked, or were asked (D874); empty when none, and from an older server. */
+  /** What this part's workflows asked, or were asked (D875); empty when none, and from an older server. */
   questions: BoardQuestion[]
 }
 
