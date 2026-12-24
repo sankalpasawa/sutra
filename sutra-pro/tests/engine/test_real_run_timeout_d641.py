@@ -7,13 +7,18 @@ import pytest
 from sutra_app.engine import j2
 
 
-def test_p162_the_default_is_an_hour_not_the_ai_calls_limit(monkeypatch):
+def test_p291_the_default_is_no_limit_not_the_ai_calls_limit(monkeypatch):
+    """P291 (D810, the owner 22 Dec): no limit by default, was an hour. None, never 0: subprocess.run(timeout=0) stops at once."""
     monkeypatch.delenv("J2_REAL_RUN_TIMEOUT", raising=False)
     monkeypatch.setenv("J2_BUILDER_TIMEOUT", "600")
-    assert j2.real_run_timeout({"command": ["python3", "run.py"]}) == 3600
+    assert j2.real_run_timeout({"command": ["python3", "run.py"]}) is None
+    monkeypatch.setenv("J2_REAL_RUN_TIMEOUT", "0")
+    assert j2.real_run_timeout({}) is None
+    p = j2.run_progress(["/bin/sh", "-c", "sleep 0.2; echo ok"], ".", j2.real_run_timeout({}), None)
+    assert p.returncode == 0 and p.stdout.strip() == "ok"      # no limit really means none
 
 
-@pytest.mark.parametrize("given,expected", [(7200, 7200), (90.5, 90.5), (0, 3600), (-5, 3600), ("7200", 3600), (True, 3600)])
+@pytest.mark.parametrize("given,expected", [(7200, 7200), (90.5, 90.5), (0, None), (-5, None), ("7200", None), (True, None)])
 def test_p162_the_plan_may_ask_for_its_own_limit(monkeypatch, given, expected):
     monkeypatch.delenv("J2_REAL_RUN_TIMEOUT", raising=False)
     assert j2.real_run_timeout({"timeout": given}) == expected
