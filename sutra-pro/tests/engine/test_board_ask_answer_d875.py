@@ -1,16 +1,22 @@
 """D875 (P314): a builder's question on the board gets an answer and the builder goes on. A workflow not built yet answers from its
 recorded plan; an answer nobody could give ("not mine", "not recorded") takes Identity's path, and Identity's answer (or the Requester's,
 when Identity asks them) is stored on the Q-n entry; the same question to the same target is answered from the board with no new call;
-a blocked builder whose question was answered on its last attempt gets one more attempt, once; and board.json is written on every change.
+a blocked builder whose question was answered on its last attempt gets one more attempt, once; a blocked builder whose work already passes
+gets one turn to use an answer that just came (Beta run j2-20261224-082801-846e); a finished workflow answers with its own files before it,
+within a size limit and with secrets hidden; and board.json is written on every change.
 Made-up runs and replies: no network, no model."""
 import json
+import re
 from pathlib import Path
+
+import pytest
 
 from sutra_app.engine import j2_board, views
 from sutra_app.library import wire
 from test_builder_retry_sut77 import _build
 from test_engine_patches import FT, j2ft  # noqa: F401
 from test_pulse_blockers import BLOCKED, wf
+from test_run_repairs_d855 import _tested
 
 RATES = {"to": "W-2", "about": "the rates file", "text": "Which file will hold the exchange rates, and in what currency?"}
 
@@ -175,6 +181,158 @@ def test_a_blocked_builder_whose_question_was_not_answered_is_parked_as_before(j
     blocked = {"blocked": True, "blocked_reason": BLOCKED, "question": RATES}
     run, w, prompts = _build(j2ft, tmp_path, monkeypatch, [blocked])
     assert len(prompts) == 3 and w["status"] == "failed" and w["failure"][0] == "parked"
+
+
+# ---- the answer comes while the work already passes (Beta run j2-20261224-082801-846e, W-3): one turn to use it
+WAITING = {"blocked": True, "blocked_reason": "Waiting for W-2's answer", "write": True, "question": RATES,
+           "item_status": [{"item": 1, "status": "blocked", "reason": "Needs W-2's answer giving the currency."}]}
+DONE = {"blocked": False, "blocked_reason": None, "write": True, "board_used": ["Q-1"],
+        "item_status": [{"item": 1, "status": "built", "reason": "it uses Q-1"}]}
+
+
+def _passing(j2ft, monkeypatch):
+    """Every check of W-1's work passes, a test among them, as W-3's did: the guide was there from the cycle before."""
+    _tested(j2ft, monkeypatch, True)
+    checks = j2ft.J2Run._run_checks
+
+    def run(self, w, *a, **kw):
+        self.goal["item_checks"] = {}      # a charter with item checks, so the builder's status of each item is kept
+        return checks(self, w, *a, **kw)
+    monkeypatch.setattr(j2ft.J2Run, "_run_checks", run)
+
+
+# mutation: drop the board_answer_turn branch -> red
+def test_an_answer_that_comes_while_the_work_passes_gets_a_turn_and_clears_the_blocked_notes(j2ft, tmp_path, monkeypatch):
+    asked = []
+    _answered(j2ft, monkeypatch, asked)
+    _passing(j2ft, monkeypatch)
+    run, w, prompts = _build(j2ft, tmp_path, monkeypatch, [WAITING, DONE])
+    assert asked == [1] and len(prompts) == 2, (asked, len(prompts))
+    assert "THE ANSWER TO YOUR QUESTION Q-1 (W-2): rates.json, in EUR." in prompts[1]
+    assert "THESE CHECKS FAILED" not in prompts[1], "nothing failed"
+    assert w["status"] == "done" and [s["status"] for s in w["item_status"].values()] == ["built"], w["item_status"]
+    assert not run._blocked_items(), "nothing is left to call the run Done with open items"
+    assert any(e["type"] == "board_answer_turn" for e in run.events)
+
+
+# mutation: drop `not used` -> red
+def test_the_turn_to_use_an_answer_comes_once(j2ft, tmp_path, monkeypatch):
+    _answered(j2ft, monkeypatch, [])
+    _passing(j2ft, monkeypatch)
+    _, w, prompts = _build(j2ft, tmp_path, monkeypatch, [WAITING])      # every reply says it is blocked and asks, and is answered
+    assert len(prompts) == 2 and w["status"] == "done"
+
+
+def test_with_no_answer_work_that_passes_is_built_at_once_as_before(j2ft, tmp_path, monkeypatch):
+    monkeypatch.setattr(j2ft.J2Run, "_ask_board", lambda self, *a, **kw: {"id": "Q-1", "status": j2_board.ROUTED})
+    _passing(j2ft, monkeypatch)
+    _, w, prompts = _build(j2ft, tmp_path, monkeypatch, [WAITING])
+    assert len(prompts) == 1 and w["status"] == "done"
+
+
+def test_on_its_last_attempt_too(j2ft, tmp_path, monkeypatch):
+    asked = []
+    _answered(j2ft, monkeypatch, asked)
+    _passing(j2ft, monkeypatch)
+    first = {"blocked": True, "blocked_reason": BLOCKED}      # its file is not there yet
+    _, w, prompts = _build(j2ft, tmp_path, monkeypatch, [first, first, WAITING, DONE])
+    assert asked == [3] and len(prompts) == 4 and w["status"] == "done"
+    assert [s["status"] for s in w["item_status"].values()] == ["built"]
+
+
+# mutation: drop the `r = {**r, "blocked": False, ...}` line -> red
+def test_a_turn_that_is_cut_off_does_not_park_work_that_passed(j2ft, tmp_path, monkeypatch):
+    _answered(j2ft, monkeypatch, [])
+    _passing(j2ft, monkeypatch)
+    call = j2ft.J2Run._builder_call
+    calls = []
+
+    def cut(self, *a, **kw):
+        calls.append(1)
+        if len(calls) > 1:
+            raise RuntimeError("stopped at the time limit")
+        return (yield from call(self, *a, **kw))
+    monkeypatch.setattr(j2ft.J2Run, "_builder_call", cut)
+    run, w, _ = _build(j2ft, tmp_path, monkeypatch, [WAITING])
+    assert len(calls) > 1 and w["status"] == "done", (len(calls), w["status"], w.get("failure"))
+    assert not run._blocked_items()
+
+
+# ---- a finished workflow answers with its own files before it
+SETTINGS = 'import decimal\nCURRENCY = "USD"\nROUNDING_RULE = "half up to 2 decimal places"\nDECIMAL_ROUNDING = decimal.ROUND_HALF_UP\n'
+RULE = {"to": "W-2", "about": "the settings", "text": "What is the exact rounding rule?"}
+
+
+def _finished(j2ft, tmp_path, files):
+    """W-2 is done and its output folder holds `files` ({name: text or bytes}); the answering model reads ROUNDING_RULE out of its prompt."""
+    run, asked = _run(j2ft, tmp_path, ["unused"])
+    out = Path(run._out_dir())
+    for name, text in files.items():
+        (out / name).parent.mkdir(parents=True, exist_ok=True)
+        (out / name).write_bytes(text if isinstance(text, bytes) else text.encode())
+    run.workflows[1].update(status="done", outputs=[f"{run._out_rel()}/{n}" for n in files])
+
+    def call(fn, fmt, prompt, mock, **kw):
+        asked.append((fn, prompt))
+        m = re.search(r'ROUNDING_RULE = "([^"]+)"', prompt)
+        return {"answer": m[1] if m else "ROUND_HALF_UP"}
+    run.call = call
+    return run, asked
+
+
+# mutation: drop self._board_files(target) from the answer prompt -> red
+def test_a_finished_workflows_answer_quotes_the_value_in_its_file(j2ft, tmp_path):
+    run, asked = _finished(j2ft, tmp_path, {"settings.py": SETTINGS})
+    e = run._ask_board(run.workflows[0], RULE, 1)
+    assert e["status"] == "answered" and e["answer"] == "half up to 2 decimal places", e
+    assert "YOUR OUTPUT FILES AS THEY ARE NOW" in asked[0][1] and f"--- settings.py ---\n{SETTINGS}" in asked[0][1]
+
+
+def test_only_its_own_files_and_only_when_it_is_done(j2ft, tmp_path):
+    run, _ = _finished(j2ft, tmp_path, {"settings.py": SETTINGS})
+    (Path(run._out_dir()) / "other.py").write_text("OTHER = 1\n")
+    assert "OTHER" not in run._board_files(run.workflows[1])
+    for status in ("registered", "running", "failed"):
+        run.workflows[1]["status"] = status
+        assert run._board_files(run.workflows[1]) == "", status
+
+
+# mutation: ignore the setting (a fixed number) -> red
+def test_the_size_limit_is_a_setting_and_what_is_left_out_is_named(j2ft, tmp_path, monkeypatch):
+    run, _ = _finished(j2ft, tmp_path, {"a.txt": "a" * 10, "b.txt": "b" * 40, "c.txt": "c" * 50, "d.png": b"\x89PNG\0"})
+    whole = run._board_files(run.workflows[1])
+    assert "c" * 50 in whole and "NOT SHOWN: d.png\n" in whole and "its start only" not in whole
+    monkeypatch.setenv("J2_BOARD_FILES_BYTES", "30")
+    cut = run._board_files(run.workflows[1])
+    assert "--- a.txt ---\n" + "a" * 10 in cut and "--- b.txt (its start only) ---\n" + "b" * 20 + "\n" in cut and "b" * 21 not in cut
+    assert "NOT SHOWN: d.png, c.txt\n" in cut
+    monkeypatch.setenv("J2_BOARD_FILES_BYTES", "0")
+    assert run._board_files(run.workflows[1]) == ""
+
+
+# mutation: cut the text before it is redacted, or drop redact() -> red
+def test_secrets_are_hidden_also_at_the_cut_and_from_a_plans_secret_file(j2ft, tmp_path, monkeypatch):
+    made_up, planned = "made-up-value-0123456789", "another-made-up-value-98765"
+    monkeypatch.setenv("MADE_UP_TOKEN", made_up)
+    (tmp_path / "secret.txt").write_text(planned)
+    run, _ = _finished(j2ft, tmp_path, {"settings.py": f'A = "{planned}"\nT = "{made_up}"\n'})
+    run.workflows[2]["real_run"] = {"secret_files": {"KEY": str(tmp_path / "secret.txt")}}
+    text = run._board_files(run.workflows[1])
+    assert text.count("[redacted]") == 2 and made_up not in text and planned not in text
+    monkeypatch.setenv("J2_BOARD_FILES_BYTES", "12")
+    assert planned[:4] not in run._board_files(run.workflows[1]), "no part of a secret is left at the cut"
+
+
+def test_a_link_out_of_the_folder_is_not_read(j2ft, tmp_path):
+    run, _ = _finished(j2ft, tmp_path, {"settings.py": SETTINGS})
+    (tmp_path / "private.txt").write_text("PRIVATE")
+    link = Path(run._out_dir()) / "link.txt"
+    try:
+        link.symlink_to(tmp_path / "private.txt")
+    except OSError:
+        pytest.skip("this computer makes no links")
+    run.workflows[1]["outputs"].append(f"{run._out_rel()}/link.txt")
+    assert "PRIVATE" not in run._board_files(run.workflows[1])
 
 
 # ---- the part panel's questions (views.record)

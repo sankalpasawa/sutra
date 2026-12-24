@@ -871,7 +871,8 @@ def builder_timeout():
 # Builder tools (on unless J2_AGENT_TOOLS=0; llm.tools_on): the limits a tools call runs with, each a setting with this
 # default (.env.example)
 AGENT_DEFAULTS = {"J2_AGENT_USD": "2.00", "J2_AGENT_MAX_FILES": "200", "J2_AGENT_MAX_BYTES": "5000000",
-                  "J2_TOOL_LOG_CHARS": "2000", "J2_SANDBOX_CMD": "srt"}
+                  "J2_TOOL_LOG_CHARS": "2000", "J2_SANDBOX_CMD": "srt",
+                  "J2_BOARD_FILES_BYTES": "16384"}      # P314 (D875): the most of a finished workflow's own files it is shown when it answers a question; 0: none
 AGENT_SETTINGS = tuple(AGENT_DEFAULTS)
 
 
@@ -13714,6 +13715,7 @@ class J2Run:
             last_sig = None      # P210 (D703): the last attempt's failed checks and their evidence
             sent0 = len(task0)      # P247 (D753)
             extra = 0      # P314 (D875): one more attempt, once, for a builder that was blocked and got its question answered
+            used = False      # P314 (D875): it had its one turn to use an answer that came while it was blocked
             while attempt < MAX_CHECK_ATTEMPTS + extra and w["calls_used"] < max_calls + attempt + extra:
                 attempt += 1
                 w["calls_used"] += 1
@@ -13766,6 +13768,13 @@ class J2Run:
                     self._publish_out(text)
                     built = True
                     failed = self._run_checks(w, attempt, text, folder=cwd)
+                    if answered and not used and self._proven(w, failed):      # P314 (D875): the work passes but its answer came just now: one turn to use it
+                        used, evidence = True, ""
+                        # that turn's reply brings its own notes; if the turn is cut off, the ones it wrote while it waited do not stand
+                        r = {**r, "blocked": False, "item_status": [x for x in r.get("item_status") or []
+                                                                    if not (isinstance(x, dict) and x.get("status") == "blocked")]}
+                        self._event(fn, "board_answer_turn", f"{fn}: blocked, and its question {entry['id']} was answered; one turn to use the answer")
+                        continue
                     if self._proven(w, failed):      # P311 (D856): what it could not do is not part of what it owes
                         self.post("system", f"{fn}'s builder said something stopped it ({str(r.get('blocked_reason') or 'no reason').strip()[:300]}), "
                                             "and every check of its work passed, its tests included. It counts as built; Audit judges the rest.")
@@ -14430,7 +14439,7 @@ class J2Run:
                        if target.get("status") != "done" else {})}
         if not self.doc:      # D841: a folder workflow answers about the files it wrote; it has no section to correct here
             return self.call(target["id"], '{"answer": str (plain words; say "not mine" if this isn\'t your area)}',
-                             ask + f"YOUR RECORDED WORK: {json.dumps(recorded, ensure_ascii=False)}\n" + rules,
+                             ask + f"YOUR RECORDED WORK: {json.dumps(recorded, ensure_ascii=False)}\n" + self._board_files(target) + rules,
                              lambda: json.dumps({"answer": "not recorded"}), answer_only=True) or {}
         return self.call(target["id"],
                          '{"answer": str (plain words; say "not mine" if this isn\'t your area), "artifact_update": '
@@ -14441,6 +14450,41 @@ class J2Run:
                             "YOUR SECTION AS RECORDED: not recorded.\n") + rules,
                          lambda: json.dumps({"answer": "not recorded", "artifact_update": None}),      # D841: the mock read a page section
                          answer_only=True) or {}
+
+    def _board_files(self, target):
+        """P314 (D875): the text of a finished workflow's own output files, as the folder holds them now, for the question it answers ("" for
+        a workflow not done, and when there is no text). Smallest first, J2_BOARD_FILES_BYTES in all. Secrets are hidden as in what Audit
+        reads (j2_runout.redactor, with every secret file the plan names), over the whole file and before it is cut, so no part of one is
+        left at the cut. A file it cannot show whole, or at all, is named."""
+        room, root = int(agent_setting("J2_BOARD_FILES_BYTES")), self._out_dir()
+        if target.get("status") != "done" or room <= 0:
+            return ""
+        plans = [w["real_run"] for w in self._all_wfs() if isinstance(w.get("real_run"), dict)]
+        redact = j2_runout.redactor({"secret_files": {f"{i}.{k}": p for i, rr in enumerate(plans) for k, p in (rr.get("secret_files") or {}).items()}})
+        found, shown, left = [], [], []
+        for rel in dict.fromkeys(str(o) for o in target.get("outputs") or []):
+            path = os.path.join(self.dir, rel)
+            if not os.path.isfile(path) or not j2_runout._inside(path, root):      # a link out of the folder is not its file
+                continue
+            try:
+                with open(path, "rb") as f:
+                    text = j2_runout._text_of(f.read())
+            except OSError:
+                continue
+            if text and text.strip():
+                found.append((os.path.relpath(path, root).replace(os.sep, "/"), redact(text).encode("utf-8")))
+            elif text is None:
+                left.append(os.path.relpath(path, root).replace(os.sep, "/"))
+        for name, data in sorted(found, key=lambda x: (len(x[1]), x[0])):
+            if room <= 0:
+                left.append(name)
+                continue
+            shown.append(f"--- {name}{'' if len(data) <= room else ' (its start only)'} ---\n{data[:room].decode('utf-8', 'ignore')}")
+            room -= len(data)
+        if not shown:
+            return ""
+        return ("YOUR OUTPUT FILES AS THEY ARE NOW (by code, secrets hidden; part of your record):\n" + "\n".join(shown) + "\n"
+                + (f"NOT SHOWN: {', '.join(left)}\n" if left else ""))
 
     def _save_audits(self):
         """audits.json: the audits."""
