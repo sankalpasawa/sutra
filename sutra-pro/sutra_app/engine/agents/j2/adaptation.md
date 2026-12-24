@@ -53,7 +53,7 @@ Say `judge` when in doubt: a false `code` sends hard work to a weaker model.
 
 1. Observe the goal gap and cite record evidence.
 2. Reuse an existing workflow when it fits.
-3. Otherwise propose the smallest new workflow that can be tested.
+3. Otherwise propose the smallest new workflow that can be tested. Smallest is about the size of one workflow, never about how good the result is.
 4. Send it to Priority for an envelope decision.
 5. On a counter, accept or revise explicitly.
 6. On validator errors, correct only the named errors and resubmit.
@@ -115,7 +115,10 @@ examples, is `docs/realization-axis.md`.
 List what is consequential to the output, the things that, if not thought through, make it unsatisfactory.
 
 - `brief`: the Requester's constraints from the charter and their answers. These are non-negotiable. Quote them.
-- `general`: what generally makes this kind of output succeed, from your own knowledge.
+- `general`: what generally makes this kind of output succeed, from your own knowledge. Think as the people who make it for a
+  living: what they settle, and in what order, before they make it. Each of those that the charter leaves open, and that the
+  Requester would notice if it went wrong, is a `general` factor. The stage that owns it decides it, weighing the way such
+  people usually do it today against the simplest way.
 - `research`: a world fact a research workflow found (section "Research workflows"). Give its `citation`, the
   `research.md` entry it came from. When a `general` factor matters to a decision and you aren't sure of it, plan a
   research workflow for it. Once the answer is in, the factor becomes `research`.
@@ -125,7 +128,8 @@ List what is consequential to the output, the things that, if not thought throug
 
 A stage is a group of workflows that share one kind of thinking. Place each factor in the stage whose kind of
 thinking owns it. Use only these stage ids (the list is in `stages.json`; code rejects any other id). Use only the
-stages this brief needs: most briefs need three to six. "Use it when" says when a brief needs a stage; "How to
+stages this brief needs, counted by the decisions still open and not by the length of the brief: most need three to six, a
+small goal may need `build` alone. "Use it when" says when a brief needs a stage; "How to
 approach" is a standard method for its workflows; "Output" is what its workflows usually produce.
 
 <!-- STAGE TABLE -->
@@ -150,7 +154,7 @@ after them reads them all.
 
 | Id | Rule |
 |---|---|
-| R1 complete | Every done-when item has exactly one delivering workflow, and every `brief` factor is in some stage's `owns_factors` |
+| R1 complete | Every done-when item has exactly one delivering workflow, and every `brief` and `general` factor is in some stage's `owns_factors` |
 | R2 single delivery | No item is in two workflows' `delivers`. Any number of workflows may list it in `informs` |
 | R3 one kind | One kind of thinking per stage; no two stages share one |
 | R4 earns its place | A stage owns a factor, or delivers or informs an item, and it still changes what gets built or who reads it |

@@ -6480,3 +6480,18 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Checked: the pick was asked for the goals of those two runs, with the library as it stood then. It named the mail reader and the judge that the word filter had hidden. Both replies stopped at the limit of that test, 12, and left out some that had been reused; the limit was then raised to 20. Not checked: a pick with the new limit, and a live run.
 - Tests: tests/engine/test_wf_template_library_d861.py.
 - Diagram label: Adaptation picks which kept templates a plan starts from, as it picks skills (D873)
+
+## D874 — A short brief is thought through as a professional would, and at most five questions come one at a time (P314)
+
+- Date: 2026-12-24
+- Source: the owner in chat on 24 December: a one-sentence brief should get what a team that does such work for a living would do; "we shouldn't spam them"; "four to five questions", as Sutra VSM asks; "it should be goal agnostic"; "the minimum change that needs to be done to make the most impact".
+- Found: Identity was told to work out what the users need and then to ask the Requester to confirm it, and to record a charter from the brief and the answers only. Someone who does not know the craft cannot answer that. Several questions were joined into one list and lost their options, so the Requester had to write an essay.
+- Decided: Amends D510 (the joined list) and D625 (what the brief asks for and no more). (1) Identity first thinks as someone who does this kind of work for a living, and settles what the Requester need not know. Each thing the result would be poor without is a done-when item. With the charter it names the choices the Requester is most likely to change. (2) It asks only what the Requester alone can decide: at most five questions in a run, counted by code. (3) Each question is its own card with its options, the suggested one marked. Code asks the next one; no model is called in between. While more wait, one more option reads "Decide the rest for me". Facts to send come last. (4) The quality points hold at least two for what sets good work of this kind apart, and the planner sees them. (5) A `general` factor is what people who make this for a living settle first, and each has a stage that owns it, as a `brief` factor has.
+- Generic: the new words name no kind of work and no tool; a test holds them to that.
+- Why: The one who asks for work often does not know what good looks like. The one who does the work must bring that, and ask only about taste, facts, rules and risk.
+- Rejected: all five cards at once, as VSM shows them (needs a new card on the page; one at a time works with today's page); craft guides per kind of work (the workflow skills hold that, and a list of kinds is not generic); a table of decisions, or a new charter field for what was assumed (the message with the charter says it).
+- Prompt change (D249): Identity's intake, the quality points and Adaptation's guide. Goldens re-recorded.
+- Checked: planning only, once each, on four one-sentence briefs (a program, a web page, a small tool, an event), with a model answering the prompts by hand. Questions asked: 5, 4, 3 and 4. Workflows planned: 13, 3, 2 and 5. The words "how each of them gets it, uses it and keeps control of it" came after those; with them only charters were tried, twice for the program and once for the small tool. Not checked: a live run, and whether the finished work is better.
+- Left out: the plan does not yet fit itself to a budget the Requester sets.
+- Tests: tests/engine/test_short_brief_d874.py.
+- Diagram label: A short brief is thought through as a professional would; five questions at most, one at a time (D874)

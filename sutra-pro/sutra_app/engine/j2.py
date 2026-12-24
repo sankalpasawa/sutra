@@ -286,17 +286,24 @@ ITEM_STATUS_SCHEMA = {"type": "array", "items": {"type": "object", "additionalPr
 # P148 (D625): Identity's charter when no type is chosen yet (Adaptation chooses it after the charter): WHAT is delivered,
 # never how. One intake for every kind of output; the documents and the sends the Requester asks for are Identity's.
 OPEN_MIN = 3      # done-when items an open charter needs at least (the forms' own minimum is 3 too)
+ASK_MAX = 5      # P314 (D874): questions Identity may ask in all before it writes the charter, counted by code
+REST_FOR_ME = "Decide the rest for me"      # P314 (D874): the option code adds while more questions wait
 OPEN_INTAKE = ("J2.a: is there enough information to work? You need enough to write the charter: what is delivered, who it is "
                "for, the standards and rules it must meet, and a checkable done-when list. Never invent a missing fact. You "
                "decide WHAT is delivered, never how: Adaptation chooses what kind of output it is and how it is built and "
                "checked, after the charter.\n"
-               "- Work out who will use what is delivered and what they need from it. Don't assume: unless the brief already "
-               "says what its users must be able to see or do, list what you think they need in one question and ask the "
-               "Requester to confirm or change it.\n"
-               "- Not enough: set enough=false and ask the Requester specific questions about what the brief leaves open (what "
-               "it is for, who it serves, what they must be able to see or do, hard rules). Offer options only for a choice "
-               "between known alternatives. Don't ask about cost, tools or how it is built.\n"
-               "- Enough: set enough=true and record the charter from the brief and the Requester's answers only. List in "
+               "- First think as someone who does this kind of work for a living: who will use what is delivered, how each of "
+               "them gets it, uses it and keeps control of it, what such a person would settle and include before calling it good, and what sets good work of this kind "
+               "apart from poor work. The Requester may know none of this and need not: settle it for them. Each thing the result "
+               "would be poor without is a done-when item, though the brief does not say it. Write it as an outcome, and add no "
+               "more than that: a small goal may need nothing added.\n"      # P314 (D874)
+               "- Ask only what the Requester alone can decide and what would change the result, the one that matters most first: "
+               f"at most {ASK_MAX} questions in all, fewer when fewer matter. Each is one plain sentence of at most 25 words with 2 to 4 "
+               "options of at most 8 words, the one you would pick first. Only facts they alone know have no options: ask for those "
+               "together, in one question. Never ask them to judge the craft, and don't ask about cost, tools or how it is built. "
+               "Set enough=false while you ask.\n"      # P314 (D874)
+               "- Enough: set enough=true and record the charter from the brief, the Requester's answers and what you settled for "
+               "them; in to_requester, name in one sentence the choices you made that they are most likely to want changed. List in "
                "facts every concrete fact from the brief and the answers: dates, times, prices, ages, addresses, names, "
                "emails, phone numbers, counts, each copied exactly (code checks each one is in the brief or the answers, and "
                "that what is delivered shows it exactly). Every done-when item is one outcome that can be checked in what is "
@@ -3154,6 +3161,7 @@ REMIND_MINUTES = float(os.getenv("J2_REMIND_MINUTES") or (0 if llm.MOCK else 60)
 WAIT_FMT = ('"wait": bool (true only when the Requester says something they are doing themselves is still going, such as a run '
             'still running, and there is nothing new to check until they report: code then waits for their next message and '
             'nobody checks meanwhile; false otherwise), ')      # P83 (D507)
+PICK_MARK = " (recommended)"      # P314 (D874): what the page reads as the suggested option (P52)
 ONLY_PICK = re.compile(r"\s*(option\s*)?[1-9]\s*[.:)]?\s*", re.I)
 
 
@@ -5628,8 +5636,13 @@ class J2Run:
                      for q in questions]
         if gaps is not None:
             say += gap_list(gaps, gaps_title)     # the full list, one gap per line; the header's counts add up to it
-        if len(questions) > 1:
-            # One question per message: several become one list of what to send (options can't be kept).
+        rest = []
+        if len(questions) > 1 and any(q.get("options") for q in questions):
+            # P314 (D874): one question per message keeps its options, so the others wait and code asks them one by one (_ask_rest)
+            rest = [{**q, "about": a} for q, a in zip(questions, about)][1:]
+            questions = [{**questions[0], "options": questions[0]["options"] + [REST_FOR_ME]}]
+        elif len(questions) > 1:
+            # One question per message: several with no options become one list of what to send.
             # P86 (D510): each question whole, on its own numbered line, keeping its question mark (each was cut and joined with ";")
             questions = [{"question": "Please send these:\n" + "\n".join(f"{i}. {q['question'].strip()}" for i, q in enumerate(questions, 1))}]
         questions = [{**q, "options": q.get("options") or []} for q in questions]
@@ -5641,7 +5654,8 @@ class J2Run:
             questions = [{k: v for k, v in q.items() if k != "budget"} for q in questions]
         m = self.post("identity", "@Requester " + say + ("\n" + numbered(questions, options_only) if questions else ""),
                       act="ASK_REQUESTER", to_user=True, next="user", pause=kind, **meta)
-        self.paused = {"kind": kind, "questions": questions, "to": to, "handoff": handoff or {}, "msg": m["id"], "about": about}
+        self.paused = {"kind": kind, "questions": questions, "to": to, "handoff": handoff or {}, "msg": m["id"], "about": about,
+                       **({"rest": rest} if rest else {})}      # P314 (D874)
         self._hook("message_posted", m, questions=self.paused["questions"])      # P8: post() left this message to us
         if REMIND_MINUTES:      # P84 (D508): still open after REMIND_MINUTES, it is reminded (wake)
             self.paused["until"] = time.time() + REMIND_MINUTES * 60
@@ -5649,6 +5663,25 @@ class J2Run:
         self.outcome = (f"Paused: Identity is waiting on the Requester "
                         f"({questions[0]['question'] if kind == 'limit' else PAUSES[kind]}).")
         self.turn = None
+
+    def _ask_rest(self, p, said):
+        """P314 (D874): keep the answer to one of several questions and ask the next, with no model call: (None, "") while one is left. After the
+        last, or once the rest is left to the team (REST_FOR_ME, or Decide for me), the pause with every question, and the answers numbered
+        like them. A question left to the team takes its first option."""
+        q, rest, got = p["questions"][0], p.get("rest") or [], list(p.get("answered") or [])
+        i = option_picked(q, said) if q["options"] and ONLY_PICK.fullmatch(said) else None
+        pick = q["options"][i] if i is not None else said
+        if pick == REST_FOR_ME or next(m for m in reversed(self.chat) if m["who"] == "user").get("auto"):
+            got += [(x["question"], next((o for o in x.get("options") or [] if o != REST_FOR_ME), "You decide.")) for x in [q] + rest]
+        else:
+            got.append((q["question"], pick))
+            if rest:
+                n = len(got) + 1
+                self._ask_user(f"Question {n} of {len(got) + len(rest)}.", rest, p["kind"], p["to"], p["handoff"])
+                self.paused["answered"] = got
+                return None, ""
+        return ({**p, "questions": [{"question": x, "options": []} for x, _ in got]},
+                "\n".join(f"{n}. {a.removesuffix(PICK_MARK)}" for n, (_, a) in enumerate(got, 1)))
 
     # ------------------------------------------------------------------ entry
     def user_says(self, text):
@@ -5907,7 +5940,7 @@ class J2Run:
         if p["kind"] == "approval":
             return "Yes, approve it.", "Yes, go ahead", None
         qs, ho = p.get("questions") or [], p.get("handoff") or {}
-        opts = (qs[0].get("options") or []) if len(qs) == 1 else []
+        opts = (qs[0].get("options") or []) if len(qs) == 1 and not p.get("rest") else []      # P314 (D874): one answer for all that wait
         if opts:
             k = 1
             if p["kind"] == "conflict" and 1 <= as_int(ho.get("plan_option")) <= len(opts):
@@ -5961,6 +5994,11 @@ class J2Run:
         if p and self.wait_from:      # timing.json: how long the Requester took to answer
             self.waits.append({"step": self.step, "seconds": round(time.time() - self.wait_from, 2)})
         self.wait_from = None
+        if p and (p.get("rest") or p.get("answered")):      # P314 (D874)
+            p, last_user = self._ask_rest(p, last_user)
+            if p is None:
+                self.wait_from = time.time()
+                return
         if p:
             # The Requester answered Identity: resume where the run stopped. Answers don't renew the cycle allowance.
             self.paused = None
@@ -6355,6 +6393,11 @@ class J2Run:
     def _form_about(self):
         """P230 (D733), D840: what a host output with its own sections makes."""
         return "a written document in markdown, by sections"
+
+    def _quality_note(self):
+        """P314 (D874): the quality points of this deliverable, for the planner: what builders and Audit already get."""
+        q = j2_types.quality_of(self.output)
+        return "\nTHE RESULT IS ALSO JUDGED ON THESE; plan the work each needs:\n" + "\n".join(f"- {x}" for x in q) if q else ""
 
     def _open_check_types(self):
         """P148 (D625): the check types Adaptation may give an item: the form's (P30), and "real-run" only for a form whose
@@ -7803,7 +7846,8 @@ class J2Run:
         elif h.get("answer"):
             self.intake.append({"asked": [q["question"] for q in h.get("asked") or []], "answer": h["answer"]})
         change, mark = h.get("change"), h.get("mark", 0)      # a change request after Done (while the charter waits on a fact: D433)
-        last = bool(h.get("force"))      # only after a reply with neither questions nor a charter
+        left = h.get("left", ASK_MAX)      # P314 (D874): how many questions it may still ask
+        last = bool(h.get("force")) or left <= 0      # force: only after a reply with neither questions nor a charter
         if change:
             feedback += (f"\nTHE REQUESTER ASKED FOR A CHANGE AFTER THE GOAL WAS REACHED: {change}\nJ2.a for the change: "
                          "is there enough information to make it? If not, ask. If yes, return the updated charter: keep "
@@ -7882,9 +7926,10 @@ class J2Run:
                       defaults=("Thanks, I have everything I need. I'm starting the build now.",
                                 "Charter is ready. Propose the first workflows."))
         self._hear_stages(r, h)      # P54 (D470): before its questions, its charter or a refusal
-        qs = clean_questions(r.get("questions"))
+        qs = [{**q, "options": [q["options"][0] + PICK_MARK * (not q["options"][0].endswith(PICK_MARK))] + q["options"][1:]} if q["options"] else q
+              for q in sorted(clean_questions(r.get("questions"))[:left], key=lambda q: not q["options"])]      # P314 (D874): facts to send come last
         if not r.get("enough") and not last and qs:
-            return self._ask_user(r.get("say", ""), qs, "info", handoff={"kind": "intake", "change": change, "mark": mark})
+            return self._ask_user(r.get("say", ""), qs, "info", handoff={"kind": "intake", "change": change, "mark": mark, "left": left - len(qs)})
         goal = r.get("goal") if isinstance(r.get("goal"), dict) else None
         if goal and (r.get("email_updates") is True or (self.goal or {}).get("email_updates")):
             goal["email_updates"] = True      # recorded only when asked for, so other charters stay as they were
@@ -9690,7 +9735,7 @@ class J2Run:
                                 "every workflow before anything is built.")
             self.plan_t0 = time.time()      # P209 (D702): planning says how it goes, in plain words
             try:
-                r = j2_realization.plan_goal({**self.goal, "requester_brief": self.request}, web=llm.tools_on(), log=self._plan_progress, extra=self._real_note() + wf_template_lib.offer(self),      # P311 (D861); P183 (D667)
+                r = j2_realization.plan_goal({**self.goal, "requester_brief": self.request}, web=llm.tools_on(), log=self._plan_progress, extra=self._real_note() + wf_template_lib.offer(self) + self._quality_note(),      # P311 (D861); P183 (D667)
                                              documents=self.run_documents or None, keep=self._keep_reply,      # P56 (D472); D842
                                              folder=os.path.basename(self._out_rel()) if self.folder else None,      # D844
                                              mocks=j2_realization.file_mocks({**self.goal, "requester_brief": self.request}, self.run_documents or None))      # D841: offline only

@@ -3920,5 +3920,10 @@
   "id": "D873",
   "label": "Adaptation picks which kept templates a plan starts from, as it picks skills (D873)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D874",
+  "label": "A short brief is thought through as a professional would; five questions at most, one at a time (D874)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

@@ -359,13 +359,13 @@ _Goal = Annotated[Union[SiteGoalDraft, DocGoalDraft], Field(discriminator="kind"
 @record
 class Intake(IdentityReply):
     """J2.a (J2:4027-4032; ROLE:identity): is there enough to write the charter? Enough: the charter and no questions,
-    handed to Adaptation. Not enough: 1 to 4 questions and no charter, handed to the Requester."""
+    handed to Adaptation. Not enough: 1 to 5 questions and no charter, handed to the Requester."""
 
     TRANSPORT_OPTIONAL = frozenset({"schema_version", "reason", "goal", "email_updates", "item_kinds", "exact_facts", "date_rule_items"})
 
     kind: Literal["intake"] = "intake"
     enough: bool
-    questions: Annotated[list[Question], Field(max_length=4)] = []
+    questions: Annotated[list[Question], Field(max_length=5)] = []
     goal: _Goal | None = None
     # J2 dee83d5c (group C): fields Identity sets instead of words code read: email updates asked for, one kind of work per done-when item,
     # the facts that must appear exactly (with their item numbers) and the items whose rule depends on a date
@@ -401,8 +401,8 @@ class Intake(IdentityReply):
             if self.next != "Adaptation":
                 problems.append((("next",), "enough is true: the charter goes to Adaptation, next must be Adaptation"))
         else:
-            if not 1 <= len(self.questions) <= 4:
-                problems.append((("questions",), f"enough is false: ask 1 to 4 questions, this reply has {len(self.questions)}"))
+            if not 1 <= len(self.questions) <= 5:
+                problems.append((("questions",), f"enough is false: ask 1 to 5 questions, this reply has {len(self.questions)}"))
             if self.goal is not None:
                 problems.append((("goal",), "enough is false: record no charter yet (goal must be left out)"))
             if self.next != "Requester":
