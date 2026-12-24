@@ -54,6 +54,7 @@ describe('Library tabs', () => {
     expect(screen.getByRole('searchbox', { name: 'Search artifacts' })).toHaveValue('report')
     expect(trail()).toEqual(['POP /library?tab=catalog&team=web&q=report', 'REPLACE /library?tab=artifacts&team=web&q=report'])
     expect(net.calls().map((c) => c.url)).toContain('/api/catalog?dept=web')
+    expect(net.calls().map((c) => c.url).filter((u) => u.includes('kind=template'))).toEqual([]) // Artifacts from the first draw: Templates is never shown on the way
   })
 
   it('the Rules tab is gone: ?tab=rules is an unknown tab, so it opens Templates and asks for no rules (D876)', async () => {
