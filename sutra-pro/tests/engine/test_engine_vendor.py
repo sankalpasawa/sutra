@@ -288,7 +288,8 @@ def test_p1_j2_imports_the_studio_module_relative_and_the_studio_module_imports_
     # a byte copy until D597/D598/D614: P115 and P117 each add one key to a part (awaiting_real_run, checks_failed), P136 one rule for them,
     # P232 (D735) and P235 (D738) a part's kind from the planner's role, P298 (D819) leaves a superseded workflow out, and nothing else
     # D841 (P311): the documents record and the PRD/HLD/LLD names of runs saved before D472 went, and a folder's parts are its output's
-    assert set(row[2].split(",")) <= {"-", "P115", "P117", "P136", "P232", "P235", "P298", "P311"} and (row[2] == "-") == (row[3] == row[4]), row
+    # D874 (P314): the stream says a board question was sent or answered
+    assert set(row[2].split(",")) <= {"-", "P115", "P117", "P136", "P232", "P235", "P298", "P311", "P314"} and (row[2] == "-") == (row[3] == row[4]), row
 
 
 def test_p1_j2_agent_views_has_no_sys_path_insert_and_imports_its_three_siblings_relative():

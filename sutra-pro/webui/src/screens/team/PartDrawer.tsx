@@ -8,6 +8,7 @@ import { fetchDeliverableRecord, fetchPartRecord } from '../../api/teamRun'
 import type { DeliverableRecord, PartHow, PartRecord, RecordLine, StudioPart, TeamState } from '../../api/teamRun'
 import { ActionChip, tooFewWords } from '../library/ActionChip'
 import { Icon } from '../../components/ui/Icon'
+import { QuestionList } from './RunBoard'
 import { TeamAvatar } from './TeamAvatar'
 import { PERSONAS, plain } from './persona'
 import { noun, partStateWords } from './phase'
@@ -153,6 +154,11 @@ function PartBody({ part, state, record }: { part: StudioPart; state: TeamState;
       <Row n={runsOn ? 5 : 4} title="Check">
         {record.check.length ? <Lines rows={record.check} /> : <p>{record.checked ? `Checked with the whole ${noun(state)}.` : 'Nora checks it once it lands.'}</p>}
       </Row>
+      {record.questions.length > 0 && (
+        <Row n="?" title="Questions">
+          <QuestionList rows={record.questions} />
+        </Row>
+      )}
       {record.history.length > 1 && (
         <Row n="↻" title="History">
           <Lines rows={record.history.map((h) => ({ text: h.fix ? `Fix: ${h.name}` : 'First made', met: h.done ? true : null }))} />

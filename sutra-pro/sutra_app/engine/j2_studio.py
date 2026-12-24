@@ -151,7 +151,10 @@ def stream(snap, ps=None):
         who, t = m.get("who"), str(m.get("text") or "")
         ids = re.findall(r"\bW-\d+\b", t)
         line = None
-        if who == "identity" and not m.get("to_user") and not m.get("test"):
+        if m.get("board") in ("ask", "answer"):      # P314 (D874): a question between two of them, or its answer: neither a build nor an audit
+            line = {**({"role": ROLES[who]} if who in ROLES else {"who": {"identity": "asha", "audit": "nora"}.get(who) or person.get(who, "mira")}),
+                    "text": f"{'sent a question to' if m['board'] == 'ask' else 'answered a question from'} {name.get((re.findall(r'W-[0-9]+', t.split(': ')[0]) or [None])[0], 'the team')}."}
+        elif who == "identity" and not m.get("to_user") and not m.get("test"):
             line = {"who": "asha", "text": "wrote down what you asked for and handed it to the team." if m.get("artifact") == "charter"
                     or re.search(r"charter (?:is )?(?:recorded|ready)", t, re.I) else "passed on what you chose to leave out." if re.search(r"\bdrop|leave out", t, re.I)
                     else "passed the next step to the team."}

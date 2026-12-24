@@ -3920,5 +3920,10 @@
   "id": "D873",
   "label": "Adaptation picks which kept templates a plan starts from, as it picks skills (D873)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D874",
+  "label": "A builder's question on the board gets an answer, and the run keeps it (D874)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

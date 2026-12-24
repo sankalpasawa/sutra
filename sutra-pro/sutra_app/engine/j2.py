@@ -14319,7 +14319,7 @@ class J2Run:
             self._save_board()      # P314 (D874)
             return entry
         answerer = target if kind == "function" else target["id"]
-        self.post(asked_by, f"@{NAMES.get(answerer, answerer)} {entry['id']}: {text}")
+        self.post(asked_by, f"@{NAMES.get(answerer, answerer)} {entry['id']}: {text}", board="ask")      # P314 (D874): the team's log says it was asked
         reply = self._board_answer(entry, label, kind, target)
         answer = str((reply or {}).get("answer") or "").strip()
         if not answer or answer.lower() in ("n/a", "none") or answer.lower().startswith(("not mine", "not recorded")):
@@ -14347,7 +14347,7 @@ class J2Run:
                 return entry
             if updated:      # D841: recorded on the board entry; no output is reassembled from sections (that was the page build)
                 entry["artifact_update"] = update
-            self.post(answerer, f"@{label} {entry['id']}: {answer}" + (" (updated my section)" if updated else ""))
+            self.post(answerer, f"@{label} {entry['id']}: {answer}" + (" (updated my section)" if updated else ""), board="answer")
         self._save_board()      # P314 (D874)
         return entry
 

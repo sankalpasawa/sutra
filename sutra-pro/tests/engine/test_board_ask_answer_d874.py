@@ -18,7 +18,7 @@ RATES = {"to": "W-2", "about": "the rates file", "text": "Which file will hold t
 def _run(j2ft, tmp_path, answers):
     """W-1 (running, its atom asking), W-2 (registered: not built yet), W-3 (running). Every answer-only call is recorded and
     answered from `answers` in turn (the last one repeats). Returns (run, the answer calls)."""
-    run = j2ft.J2Run(run_dir=tmp_path / "runs" / "j2-20261223-120000-d872")
+    run = j2ft.J2Run(run_dir=tmp_path / "runs" / "j2-20261223-120000-d874")
     run._apply_output(FT)
     run.workflows = [wf("W-1", "Report script", "running"), wf("W-2", "Rates module", "registered"), wf("W-3", "Summary", "running")]
     run.workflows[1]["purpose"] = "Write rates.json with the day's EUR rates for the report"
@@ -191,3 +191,42 @@ def test_a_parts_record_lists_the_questions_its_workflows_asked_or_were_asked(mo
                       "status": "answered"}
     assert [q["id"] for q in views._part_questions(None, {}, "report")] == ["Q-1"]
     assert views._part_questions(None, {}, "nothing") == []
+
+
+# ---- the team's log ("Worked for 12m"): a question is a question, not a finished part
+# mutation: drop the `board` branch of j2_studio.stream -> red; drop board="ask" or board="answer" from _ask_board -> red
+def test_the_teams_log_says_asked_and_answered(j2ft, tmp_path, monkeypatch):
+    run, _ = _run(j2ft, tmp_path, ["rates.json, in EUR."])
+    run._ask_board(run.workflows[0], RATES, 1)
+    monkeypatch.setattr(views.j2_studio, "parts", lambda snap: [{"sec": "report", "name": "Report script", "person": "dev", "workflows": ["W-1"]},
+                                                                {"sec": "rates", "name": "Rates module", "person": "kabir", "workflows": ["W-2"]}])
+    lines = views.j2_studio.stream({"workflows": run.workflows, "chat": run.chat})
+    assert [(x.get("who"), x["text"]) for x in lines] == [("dev", "sent a question to rates module."),
+                                                          ("kabir", "answered a question from report script.")], lines
+
+
+def test_audits_answer_on_the_board_is_not_an_audit(monkeypatch):
+    monkeypatch.setattr(views.j2_studio, "parts", lambda snap: [])
+    chat = [{"id": 1, "who": "audit", "text": "@W-1 Builder Q-1: the list has two items.", "board": "answer"},
+            {"id": 2, "who": "adaptation", "text": "@W-1 Builder Q-2: one file.", "board": "answer"},
+            {"id": 3, "who": "audit", "text": "Audit 1 is done."}]
+    lines = views.j2_studio.stream({"chat": chat, "audits": [{"results": [{"verdict": "PASS"}]}]})
+    assert lines[0]["who"] == "nora" and lines[0]["text"] == "answered a question from the team."
+    assert "who" not in lines[1] and lines[1]["text"] == "answered a question from the team.", "Adaptation stays backstage, by its role"
+    assert lines[2]["text"] == "checked everything on your list: all 1 good.", "the audit still reads its own result"
+
+
+# mutation: drop "questions" from views.record -> red; drop _save_board -> red
+def test_a_finished_run_still_shows_its_questions(j2ft, tmp_path, monkeypatch):
+    """The board as the run saved it, read back through the two routes the page uses: `GET /api/board` and `GET /api/record`."""
+    run, _ = _run(j2ft, tmp_path, ["rates.json, in EUR."])
+    run._ask_board(run.workflows[0], RATES, 1)
+    ctx = views.RunCtx("saved", run.run_id, str(run.dir), str(tmp_path / "runs"), None, None)
+    monkeypatch.setattr(views.j2, "saved_snapshot_dir", lambda *a: {"workflows": run.workflows})
+    monkeypatch.setattr(views.j2_studio, "parts", lambda snap: [{"sec": "report", "workflows": ["W-1"]}])
+    monkeypatch.setattr(views.j2_studio, "record", lambda snap, sec: {"sec": sec})
+    monkeypatch.setattr(views, "_part_how", lambda *a: [])
+    board = json.loads(views.board(ctx, {}).body)
+    assert [(e["id"], e["answer"]) for e in board["entries"]] == [("Q-1", "rates.json, in EUR.")]
+    rec = json.loads(views.record(ctx, {"sec": "report"}).body)
+    assert [(q["id"], q["status"]) for q in rec["questions"]] == [("Q-1", "answered")]
