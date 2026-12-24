@@ -6109,7 +6109,7 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Sources: the owner, 23 Dec: "can we add basic things inside sandbox, a workflow would need? a normal person might need to develop things", then "make sandbox scalable", "compatible for windows too". Builders already reach the internet (types.json `WebFetch(domain:*)` opens their sandbox's network; on Windows `run_command --any-host`, D768). Measured 23 Dec with the bundled srt: `npm install three@0.170.0` in a folder-only sandbox failed (npm's cache, ~/.npm, is outside the folder; its message points at `sudo chown`); with the cache in the folder it installed 1,075 files, 29 MB, over the builder limits (J2_AGENT_MAX_FILES 200, J2_AGENT_MAX_BYTES 5 MB), so the call would have faulted.
 - Decided: one rule for every ecosystem, not a feature per language. (1) `connectors.env.work_caches` points the download caches of the common package managers (npm, yarn, pnpm, pip, uv, go, cargo) into the builder folder's `.sutra-cache`, for the Claude CLI's sandboxed builder (macOS, Linux) and Windows' `run_command`; P300 removes that folder after each call. (2) P300: a file in an installed folder (`installed_folder`, D772: node_modules, __pycache__, a folder with pyvenv.cfg) counts toward no folder limit and is no file the builder wrote. (3) The builder is told to install with the usual package manager into its folder, pin exact versions in the manifest, and point any other tool's cache into `.sutra-cache`. The test rerun copies the folder, packages included, and runs offline as before; the export copies them as before.
 - Not decided: a shared cache across runs (speed), and a separate machine (container) per workflow; both need the owner and the engine rewrite (100x/engine-one-flow) first.
-- Tests: tests/engine/test_workspace_installs_d819.py; tests/engine/test_engine_vendor.py (P300).
+- Tests: tests/engine/test_workspace_installs_d822.py; tests/engine/test_engine_vendor.py (P300).
 - Diagram: band DEPARTMENT RUNTIME; label "Builders install packages (D822)".
 
 ## D818 — No time limit on a builder's call by default; 0 means no limit (P297)
@@ -6121,6 +6121,7 @@ Why: the project's promise is that its limit is about time spent working; counti
 
 ## D817 — Optimize for human understanding: the person has limited time, energy and attention (P296)
 - Date: 2026-12-23
+- Status: withdrawn 2026-12-24 when #470 came back after its revert (#474): the owner kept only the fixes for faults seen on the one-flow engine; P296 is gone
 - Sources: the owner (Sankalp), 23 Dec, on the UI of pulse-slack-32's dashboard: "optimize for human understanding, but we have limited energy, time, and attention from the human". A list of UI asks named symptoms; the principle names the goal.
 - Decided (P296): HUMAN_ATTENTION_RULE is given to the planner of every form (ATOM_RULES) and to every builder. What the Requester asks for comes first, its look and feel included (plain, modern, playful or bold is theirs). Where they left something unsaid, the team optimizes for the understanding of the people the output is for: it judges who they are and what they need (a specialist and a newcomer understand differently), and remembers they have limited time, energy and attention. Sutra serves every kind of Requester, as Claude does: a default for what is unsaid, never one taste over what is asked (the owner, 23 Dec). A principle for the model to apply; code checks nothing of it.
 - Tests: tests/engine/test_human_attention_d817.py; tests/engine/test_engine_vendor.py (P296).
@@ -6128,6 +6129,7 @@ Why: the project's promise is that its limit is about time spent working; counti
 
 ## D816 — Identity answers at most 2 of Adaptation's questions in one proposal round (P295, R-150)
 - Date: 2026-12-22
+- Status: withdrawn 2026-12-24 when #470 came back after its revert (#474): the owner kept only the fixes for faults seen on the one-flow engine; P295 is gone
 - Sources: beta run j2-20261222-180046-5f3b (pulse-slack-32), 18:01-18:03 UTC: Adaptation sent 8 POLICY_QUESTIONs, each saying it proposed no work; Identity ruled each time and handed back; about $1 a turn until the budget stopped the run.
 - Decided (P295): Identity's answer to a question in a proposal round counts in the round's handoff ("answered"), carried when Adaptation hands a question over. When Identity has answered POLICY_ANSWERS_MAX (2), Adaptation's next POLICY_QUESTION is taken as its proposal (an invalid_move event says so) and goes to Priority. A new round starts its own count. Code counts turns only; what the questions say is never read.
 - Tests: tests/engine/test_policy_question_cap_d816.py; tests/engine/test_engine_vendor.py (P295).
@@ -6517,3 +6519,52 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Not checked: a live run. The condition looks for the file's name in the code, not for its right shape; the dry run still checks that.
 - Tests: tests/engine/test_improvements_d862.py.
 - Diagram label: A builder hears at once what its real run still needs (D870)
+
+## D871 — The charter names who the work is for (`business`), and the template library keys on it, never on the title (P312)
+- Date: 2026-12-23
+- Sources: the Beta test of 23 Dec 2026 on main `36f16d7` (two runs of one made-up cafe, the same brief): the second run was offered none of the first run's templates and made a second one; the owner chose to record the business in the charter (one prompt line, approved before commit).
+- Found: since D841 the library's business is `title_of(goal)`, the charter's `title`: the name of what is delivered, worded anew each run ("<cafe> one-page site", "<cafe> (Pune) one-page website"). `same_site` (every word of the shorter name in the longer) says those are two businesses, so the card filter (D819), the pick guard and `one_template` treated every run of one business as a new business: each run created a template, the pile-up D805 and D819 stop.
+- Decided: P312. (1) Identity's charter (`OPEN_CHARTER_FMT`) gains one field after `title`: `"business": str (who the work is for: the business, person or organisation, as the brief names it, without what is delivered; "" when the brief names none)`. (2) `j2_types.business_of(goal)`: that field, stripped, else `title_of` (an older charter, or none named). (3) The library reads it in its two places: a workflow's need `site` (`_template_need`) and a run's recorded business (`run_facts`, which a new row stores as `business.name`). `title_of` is unchanged and stays for display (the run list, the map, page titles).
+- Old templates: a row made before P312 keeps its title as its business and is compared by `same_site` as before. A business is all words of its own run's title, so an old row of the same business still matches; a different business does not.
+- Why: who the work is for does not change between runs of one business; what is delivered is worded each time. Keying on the business is what lets D819's choice see the business's own templates.
+- Rejected: dropping deliverable words ("site", "website", "page") in `same_site` (a hard-coded word list, which D841 removed from the engine); matching on shared facts such as an address or a phone (fuzzier, and a fact may change between runs of one business); keying on the team (one business may run in several teams).
+- Prompt change (D249): Identity's charter format only, one field. Goldens re-recorded (`scripts/record_engine_golden.py --engine --out-dir tests/engine/golden`, `scripts/record_fn_golden.py`): the first Identity call's system digest in prompts_brewlab_fixes0.json, prompts_realization.json and prompts_agent_answer.json (83c37a941876 to 11509fd5dade), the two matching digests in fn_atoms_brewlab.json, and two mock `tokens_in` counts in run_events.jsonl (+40, +39: the line's length). Proof that nothing else changed: no other call's digest changed, and the new system text with the business line removed hashes to the old digest (83c37a941876). A charter without the field falls back to the title.
+- Tests: tests/engine/test_charter_business_d871.py (the format line; `business_of` and its fallbacks; the need and the run record name the business; two runs with differently worded titles see each other's templates; a different business never does, even with the same title; an old row under a title is still found). Each fails when its code is undone.
+- Diagram: Template library; label "The charter names who the work is for; the template library keys on it, not the title (D871)".
+
+## D872 — A wait that ends with a reason to look again goes back to Coordination (P313)
+
+- Date: 2026-12-23
+- Source: a teammate's review of D867 in chat on 23 December, checked on recorded runs; the owner, same day: "yes, build this fix and push to main".
+- Found: D867 counts a workflow that only waits as scheduled. When its wait ends, code starts it and Coordination is not asked, even when there is now a reason to hold it. Replayed over 498 recorded schedules of 47 runs, D867 skips 335, and in 7 of them, in 4 runs, Coordination had held a workflow whose wait was over.
+- Decided: Amends D867. When a workflow's wait has ended, Coordination is asked again if work it needs failed or is done with failed checks, if it needs what no workflow of the run is, or if an open request between the functions names its id. One wait is asked about once. All three are read from fields; no word of a hold is read.
+- Why: On the same recordings this asks again 31 times (5.14 dollars of the 51 that D867 saves) and catches 5 of the 7.
+- Rejected: asking each time a wait ends (283 calls, 43 dollars, catches all 7); asking when Coordination had already given a reason of its own while the workflow waited (needs its words read, and on these recordings it caught none, since each such hold also named the work it waited for).
+- Not checked: a live run. The 2 holds still missed are of one run, whose build was marked done while its files were not in the folder.
+- Tests: tests/engine/test_improvements_d862.py.
+- Diagram label: A wait that ends with a reason to look again goes back to Coordination (D872)
+
+## D873 — Adaptation picks which kept templates a plan starts from, as it picks skills
+
+- Date: 2026-12-23
+- Source: the owner in chat on 23 December: "the templates are not getting reused ... look into how skills are getting reused ... can we apply like a similar concept here", and on the plan: "now go ahead and build the template reuse plan".
+- Found: In the two beta runs that had kept templates to reuse, 14 of 39 workflows started from one, while nearly every skill picked came from the library. Code chose what the planner saw by the words a template's name and purpose share with the goal: 8 of 17 and 8 of 28 were shown, and the planner used 13 of those 16. A purpose says what one run lacked ("No Gmail reader."), not when to use the template. New names or paths made a new version, so 11 of the 16 later versions in the library differ from an earlier one only in those. Failures were not recorded.
+- Decided: Amends D861. (1) Before the plan, one Adaptation call reads a line on each kept template (when to use it, its files, used and passed) and names those that fit; the planner is shown these in full, at most 20. The word filter is gone. An empty library makes no call. (2) A template carries `use_when`, one line its planner writes; one without it is listed by its purpose. (3) A use is passed or failed. It is failed when the workflow failed and a file of the template did not pass its rules. A workflow built again has one use, its last. A template whose last 3 uses failed is not listed; a pass brings it back. (4) A version is told by its file formats and kinds of rules, so other names, paths and values are one more use.
+- Why: These are the parts that make skills reused (D679): the model chooses, from a line that says when, with a record.
+- Differs from skills: skills drop after 3 failures with no pass at all. A template is only kept after a pass, so that rule would never apply here.
+- Prompt change (D249): Adaptation's plan format gains `use_when`, only while workflow templates are on, and there is one new call.
+- Rejected: choosing after the plan, as skills do (the plan has then written every template, and each would be written twice).
+- Checked: the pick was asked for the goals of those two runs, with the library as it stood then. It named the mail reader and the judge that the word filter had hidden. Both replies stopped at the limit of that test, 12, and left out some that had been reused; the limit was then raised to 20. Not checked: a pick with the new limit, and a live run.
+- Tests: tests/engine/test_wf_template_library_d861.py.
+- Diagram label: Adaptation picks which kept templates a plan starts from, as it picks skills (D873)
+
+## D874 — An engine call keeps its prompt in Anthropic's cache for five minutes, not one hour
+- Date: 2026-12-23
+- Sources: the context retrieval plan of 23 Dec 2026 (Phase 0); 333 recorded Claude calls of 22 and 23 December. On a Claude subscription the CLI asks for a one-hour cache, which costs 2x the input price to write; five minutes costs 1.25x. An engine call is a new process with a prompt made for it, so the copy is rarely read again: at list prices the same calls would have cost about $104 and not $141, an estimate from their recorded tokens.
+- Decided: `ClaudeConnector._env(plan)` adds `ONESHOT_CACHE_ENV` (`CLAUDE_CODE_PROMPT_CACHE_TTL=5m`, read by Claude Code 2.1.242 or later) when the call is one-shot and its context names no chat session. That is every engine call: the function agents, the planner, the judge, the summary, the reviewer and the builders, also a builder that keeps or resumes its session. `cfg.extra_env` is laid over it, so one value there undoes it; `ISOLATION_ENV` is laid over both, as before.
+- Not changed: a chat turn, and the one-shot calls made for a chat (the org chat agent's stages, a question to one agent), which carry their chat's session id: people pause for longer than five minutes. A status, version or help command, and Codex, get nothing.
+- Also affected: the one-line connection test in Settings, a one-shot call with no chat; it has nothing to read back.
+- Known limit: `connector_config` builds `extra_env` itself and reads this name from nowhere, so today the undo is a value in code, not a switch in Settings.
+- Rejected: setting it for every call of the connector (a chat would lose its hour); reading `plan.oneshot` alone (the org chat agent's stages are one-shot too).
+- Tests: tests/connectors/test_claude_cache_ttl_d874.py.
+- Diagram: box Claude connector; label "Engine calls cache for five minutes (D874)".

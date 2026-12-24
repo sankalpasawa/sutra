@@ -3960,5 +3960,25 @@
   "id": "D822",
   "label": "Builders install packages (D822)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D871",
+  "label": "The charter names who the work is for; the template library keys on it, not the title (D871)",
+  "anchor": "Template library"
+ },
+ {
+  "id": "D872",
+  "label": "A wait that ends with a reason to look again goes back to Coordination (D872)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D873",
+  "label": "Adaptation picks which kept templates a plan starts from, as it picks skills (D873)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D874",
+  "label": "Engine calls cache for five minutes (D874)",
+  "anchor": "Claude connector (extends base)"
  }
 ]

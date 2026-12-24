@@ -2,7 +2,7 @@
  "tools0": {"outcome": "Done: the project work report is workable. Every done-when item, rubric item and necessary condition passes.", "calls": [
   ["identity", "990534192325", "2212d54d6832"],
   ["identity", "990534192325", "6074e9d21600"],
-  ["adaptation", "808e5e4c81ae", "aa1706902644"],
+  ["adaptation", "808e5e4c81ae", "44260e2fc2f4"],
   ["priority", "4ff1afab63d1", "e1e97a6deb89"],
   ["coordination", "b2d3686b42f7", "98cadf63f069"],
   ["W-1", "aed526556714", "0effff17d1f8"],
@@ -16,14 +16,14 @@
  "tools1": {"outcome": "Done: the project work report is workable. Every done-when item, rubric item and necessary condition passes.", "calls": [
   ["identity", "990534192325", "2212d54d6832"],
   ["identity", "990534192325", "6074e9d21600"],
-  ["adaptation", "808e5e4c81ae", "e7faa66c7081"],
+  ["adaptation", "808e5e4c81ae", "ba9909a551c0"],
   ["priority", "4ff1afab63d1", "e1e97a6deb89"],
   ["coordination", "b2d3686b42f7", "98cadf63f069"],
-  ["W-1", "ca5fec39dc07", "d3be888ee263"],
-  ["W-2", "a8c9a48e8a95", "53e466d61a2b"],
-  ["W-3", "f2621e5d895a", "010a6968c230"],
-  ["W-4", "f93557943990", "e39228687e3e"],
-  ["W-5", "9e6cf65e5872", "a3be769895c3"],
+  ["W-1", "ca5fec39dc07", "dc414ec9be02"],
+  ["W-2", "a8c9a48e8a95", "92a8cb22a6e1"],
+  ["W-3", "f2621e5d895a", "9cba8b1e983f"],
+  ["W-4", "f93557943990", "bd6bc876e885"],
+  ["W-5", "9e6cf65e5872", "f5e949298f78"],
   ["audit", "56f896f9962b", "ba8196177467"],
   ["identity", "c4465400e251", "0d9fbbd4a771"]
  ]}

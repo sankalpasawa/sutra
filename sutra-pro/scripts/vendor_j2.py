@@ -18542,66 +18542,6 @@ DRY_RUN_JUDGE_LINE'''),
 )
 # END P294_EDITS
 
-# BEGIN P295_EDITS
-P295_EDITS = (      # D816 (R-150): Identity answers at most 2 questions per proposal round; the next is a proposal
-    Over('P295', 'j2.py', r'''        h2 = dict(resume["handoff"])
-        if h2.get("kind") == "propose":
-            h2["why"] = f"{h2.get('why') or ''} Identity answered {NAMES[frm]}: {r.get('answer') or r.get('say')}"
-''',
-         r'''        h2 = dict(resume["handoff"])
-        if h2.get("kind") == "propose":
-            h2["why"] = f"{h2.get('why') or ''} Identity answered {NAMES[frm]}: {r.get('answer') or r.get('say')}"
-            h2["answered"] = as_int(h2.get("answered"), 0) + 1      # P295 (D816): Identity's rulings in this proposal round
-'''),
-    Over('P295', 'j2.py', r'''        act = str(r.get("act", "")).upper()
-        note = None
-        if act == "DISPUTE":
-            d = r.get("dispute") if isinstance(r.get("dispute"), dict) else {}
-            other = key(d.get("with") or r.get("next"))
-''',
-         r'''        act = str(r.get("act", "")).upper()
-        note = None
-        if act == "POLICY_QUESTION" and as_int(h.get("answered"), 0) >= POLICY_ANSWERS_MAX:      # P295 (D816, R-150)
-            act, note = "PROPOSE", (f"Identity already answered {POLICY_ANSWERS_MAX} questions this round, so this reply is taken "
-                                    "as Adaptation's proposal.")
-            self._event("adaptation", "invalid_move", note)
-        if act == "DISPUTE":
-            d = r.get("dispute") if isinstance(r.get("dispute"), dict) else {}
-            other = key(d.get("with") or r.get("next"))
-'''),
-    Over('P295', 'j2.py', r'''REAL_DATA_OPEN = ''',
-         r'''POLICY_ANSWERS_MAX = 2      # P295 (D816): pulse-slack-32 asked Identity 8 times in one round, each "I propose no work"; the next is a proposal
-REAL_DATA_OPEN = '''),
-    Over('P295', 'j2.py', r'''                                 resume={"to": "adaptation", "handoff": {"kind": "propose", "why": h.get("why")}})
-        nxt, note2 = self._pick("adaptation",''',
-         r'''                                 resume={"to": "adaptation", "handoff": {"kind": "propose", "why": h.get("why"),
-                                                                         "answered": as_int(h.get("answered"), 0)}})      # P295 (D816)
-        nxt, note2 = self._pick("adaptation",'''),
-)
-# END P295_EDITS
-
-# BEGIN P296_EDITS
-P296_EDITS = (      # D817: optimize for human understanding; the person has limited time, energy and attention (the owner's principle)
-    Over('P296', 'j2.py', r'''SCRIPT_JUDGMENT_RULE = (" When the program chooses for a person what to keep, drop or put first, a fixed rule in code decides only what "      # P287 (D804)''',
-         r'''HUMAN_ATTENTION_RULE = ("\nFOR THE PEOPLE WHO READ OR USE IT: what the Requester asks for comes first, its look and feel included "      # P296 (D817): the owner's (Sankalp's) principle
-                        "(plain, modern, playful or bold is theirs to choose). Where they left something unsaid, optimize for the "
-                        "understanding of the people it is for: judge who they are and what they need from it (a specialist and a "
-                        "newcomer understand differently), and remember they have limited time, energy and attention, so what matters "
-                        "most to them comes first and nothing costs them more than they get back.")
-SCRIPT_JUDGMENT_RULE = (" When the program chooses for a person what to keep, drop or put first, a fixed rule in code decides only what "      # P287 (D804)''', supersedes=('P287',)),
-    Over('P296', 'j2.py', r'''        self.ATOM_RULES += JUDGMENT_PLAN_RULE if self.out.get("test_runner") else ""      # P287 (D804): a program's form
-''',
-         r'''        self.ATOM_RULES += HUMAN_ATTENTION_RULE      # P296 (D817): every form
-        self.ATOM_RULES += JUDGMENT_PLAN_RULE if self.out.get("test_runner") else ""      # P287 (D804): a program's form
-''', supersedes=('P287',)),
-    Over('P296', 'j2.py', r'''                 + (SCRIPT_JUDGMENT_RULE if runner else "")      # P287 (D804)
-''',
-         r'''                 + (SCRIPT_JUDGMENT_RULE if runner else "")      # P287 (D804)
-                 + HUMAN_ATTENTION_RULE.lstrip("\n").join("  ")      # P296 (D817)
-''', supersedes=('P287',)),
-)
-# END P296_EDITS
-
 # BEGIN P297_EDITS
 P297_EDITS = (      # D818: no time limit on a builder's call by default; 0 means no limit, never the router's 15 minutes
     Over('P297', 'j2.py', r'''def builder_timeout():
@@ -21050,9 +20990,33 @@ P311_EDITS = (
          "BUILDERS WORK WITH TOOLS: every builder reads, writes and edits files in the run's output folder, runs commands there, and can search and fetch the web. Plan what the brief needs, not what a fixed format allows.\nMISSING CAPABILITIES: when the work needs something no builder tool gives (a file converter, a parser, a chart or image generator, a client for an outside service), plan a workflow before the ones that need it whose atom builds it as a small script in the output folder, with its own test: its expected_output names the script and the test as files, and its verification checks that both exist and, when the run can run tests, that the test passes. Name the script in the how of every later workflow that uses it. It stays in the run's output as an artifact, so a later run can reuse it.\nWORK ON THE REQUESTER'S OWN FILES: a done-when item that needs acting on the Requester's real files (not only building and testing) is never assigned to a builder: no workflow covers it, because a builder cannot write there. It is checked from the real run's receipt, so list it in that run's checks; the deliverable counts as workable only after that.\n"),
 )
 EDITS = EDITS + P311_EDITS      # D841: last, over the text of everything above
-EDITS = EDITS + P291_EDITS + P292_EDITS + P294_EDITS + P295_EDITS + P296_EDITS + P297_EDITS + P300_EDITS      # merge of #470 with #473: D809-D818 over the one-flow engine (D812, P293, withdrawn: #473 keeps a change at J2.a only while the charter waits on a fact)
+EDITS = EDITS + P291_EDITS + P292_EDITS + P294_EDITS + P297_EDITS + P300_EDITS      # merge of #470 with #473: D809-D818 over the one-flow engine (D816/P295 and D817/P296 dropped 24 Dec; D812, P293, withdrawn: #473 keeps a change at J2.a only while the charter waits on a fact)
+
+P312_EDITS = (      # D871: the charter names who the work is for (business), and the template library keys on it, never on the title
+    Over('P312', 'j2.py', '\'short name for it), "audience": str, "standards": [str], "rules": [str], \'',
+         '\'short name for it), \'\n                        \'"business": str (who the work is for: the business, person or organisation, as the brief names it, \'\n                        \'without what is delivered; "" when the brief names none), \'      # P312 (D871): the library keys on it, never on the title\n                        \'"audience": str, "standards": [str], "rules": [str], \'', supersedes=('P311',)),
+    Over('P312', 'j2.py', '        site = j2_types.title_of(g) or "not recorded"      # D841: the charter\'s name, through the one accessor',
+         '        site = j2_types.business_of(g) or "not recorded"      # P312 (D871): who the work is for, never the title', supersedes=('P311',)),
+    Over('P312', 'j2_template_lib.py', '"business": j2_types.title_of(g) or NOT_RECORDED,      # D841: the one title reader',
+         '"business": j2_types.business_of(g) or NOT_RECORDED,      # P312 (D871): who the work is for', supersedes=('P311',)),
+    Over('P312', 'j2_types.py', '    return name or re.split(r"(?<=[.!?])\\s", str(g.get("statement") or "").strip())[0] or default\n',
+         '    return name or re.split(r"(?<=[.!?])\\s", str(g.get("statement") or "").strip())[0] or default\n\n\ndef business_of(goal, default=""):\n    """P312 (D871): who a charter\'s work is for ("business", Identity\'s own field), which the template library keys on: a\n    title is worded anew each run ("X one-page site", "X (Pune) one-page website") and names what is delivered. A charter\n    without one (an older run, or none named) falls back to title_of, the match it had before."""\n    g = goal if isinstance(goal, dict) else {}\n    name = g.get("business").strip() if isinstance(g.get("business"), str) else ""\n    return name or title_of(g, default)\n', supersedes=('P311',)),
+)
+EDITS = EDITS + P312_EDITS      # D871: over D841's readers
+
+P313_EDITS = (      # D872: a wait that ended with a reason to look again goes back to Coordination
+    Over('P313', 'j2.py', '        # P311 (D867): asked again only for work it has not scheduled before; what it scheduled only waits for its dependencies, which code reads\n        sched = json.loads(mock()) if set(ids) <= self.__dict__.get("scheduled", set()) else self.call(',
+         '        # P311 (D867): asked again only for work it has not scheduled before; what it scheduled only waits for its dependencies, which code reads\n        # P313 (D872): and when a wait ended with a reason to look again\n        again = any(r["id"] in self.__dict__.get("waited", ()) and not r["waits_for"] and self._look_again(r) for r in rows)\n        sched = json.loads(mock()) if set(ids) <= self.__dict__.get("scheduled", set()) and not again else self.call(', supersedes=('P311',)),
+    Over('P313', 'j2.py', '      # P311 (D867): one it holds for a reason of its own stays its call\n',
+         '      # P311 (D867): one it holds for a reason of its own stays its call\n        self.waited = {i for i in ids if waits[i]}      # P313 (D872)\n', supersedes=('P311',)),
+    Over('P313', 'j2.py', '    def _schedule_rows(self, todo):\n',
+         '    def _look_again(self, r):\n        """P313 (D872): whether Coordination may have a reason to hold a workflow whose wait has ended (r: its _schedule_rows row): work it\n        needs failed or did not pass its checks, it needs what no workflow of this run is, or an open request of the team names its id."""\n        return bool(r.get("failed_dependencies") or r["unknown_dependencies"]\n                    or any(j2_studio.has_flag("checks_failed", w, self._all_wfs()) for w in self._all_wfs()\n                           if {str(w.get(k)) for k in ("id", "name", "proposal_id")} & set(r["dependencies"]))\n                    or any(a["status"] == "open" and re.search(rf"\\b{re.escape(r[\'id\'])}\\b", a["do"]) for a in self.__dict__.get("also_asks", [])))\n\n    def _schedule_rows(self, todo):\n'),
+)
+EDITS = EDITS + P313_EDITS      # D872: over D867's lines
 
 PATCH_NOTES = {
+    "P313": "(D872; amends D867) `_turn_coordination` asks Coordination again when a workflow it scheduled while waiting is ready and `_look_again` finds a reason: a dependency that failed or is done with `checks_failed`, one that names no workflow of the run, or an open request (`also_asks`) that names the workflow's id. `waited`: the ids that waited at the last schedule, so one wait is asked about once",
+    "P312": "(D871; prompt-changing per D249: Identity's charter gains one field, `business`) `j2_types.business_of(goal)`: the charter's `business`, else `title_of` (an older charter); the template library's need `site` (`_template_need`) and a run's recorded business (`run_meta`, a new row's `business.name`) read it, so two runs of one business with differently worded titles see each other's templates; an old row keeps its title and is compared by `same_site` as before",
     "P310": "(D840; prompt-changing per D249: Adaptation names its deliverable with a name and a label instead of choosing from TYPES and FORMS, its atom rules list every check type with the file it reads, and no charter gets the page's no-errors gate) there is no type registry. `artifacts/types.json` is not vendored (`TREES` excludes it) and the edits that changed it (P56, P138, P145, P151, P193, P226, P227, P228, P232) are gone with it. `j2_types.py` reads no file: one generic folder path (`GENERIC`, its rubric, its conditions `conditions/generic.json`, a file of Sutra's own, `OWN_FILES`), the records the Artifacts tab lists (`RECORDS`), and the deliverable a run declares (`declare`, kept in the process and in the run's deliverables.json, never in a store); a host's own output with sections (project work) is loaded from its spec. `j2_realization.py`: no type list; `choose_text` and `deliverable_faults` ask for and check one name and a label. `j2.py`: `_choose_output` declares what Adaptation names; the page gate, the P81 deliverable question, `_doc_type` and the form constants are gone; `self.doc` is a host output with sections; tools off, every folder is written through the plain path (P146). The validator: `CHECK_READS` says what each check type reads (the folder, or one file named in `file`); `file_check` runs a check of one file; a check of one file with no file gets the one such file its workflow writes, else on the general path it is kept as a constraint; the date rule is met by steps that set the date control or a test whose case `date_case` names, and is a guess; a test the build runs proves exact facts; element names and compound selectors need no creating and are counted in the browser; a drive-letter path in a brief is a named path. `j2_artifacts.py` and `j2_template_lib.py` read the declared deliverables and the records. Overlays made hunk by hunk from the diff, each naming the earlier overlays whose text it removes (`supersedes`). Numbered P269 (and its decision D780) until the merge with main, where both numbers were already taken (D841); one of its j2_types.py overlays no longer applied after main's P270 and is carried by P311",
     "P311": "(D841; prompt-changing per D249: no prompt names a page, site or visitors) one flow for every brief: the page audit and build stack, the file workflows, the rate card and the website/PRD-shaped features (run templates and auto reuse, Relay, board, fixes) are gone (workflow templates, P152, stay, and the template library with its artifact schema came back at main's version at the merge with main, reachable on the tools path through the goal generic: the owner, 22 Dec 2026); runs saved before D840 open as files and report; S4a: the role prompts, the posts and the one path's prompt files name no page, site or visitors (the prompt files are Sutra's own `templates/generic/`, in `OWN_FILES`; J2's `templates/agent/` is not vendored), and the audit every run uses asks about a builder's unsettled \"Assumption:\" again (P186, D670); Stage A, the deliverable's quality points Q-1..Q-n; Stage B, the neutral visual check V-1; at the merge with main, the tools path's template router (`_pick_template`, `_tools_template`, `_route_template`), main's D786 audit wording on the one path and the edits that main's P259 to P276 made to code this patch deletes. Overlays made hunk by hunk from the diff, each naming the earlier overlays whose text it removes (`supersedes`). Numbered P274 (and its decision D785) until the merge with main, where both numbers were already taken",
     "P153": "D630 (SUT-76): a workflow may say `after_real_run: true` (no real_run of its own; a real run planned in the run or the proposal, else the validator refuses it, key `after_real_run`; needs_real_data is then no refusal). Coordination leaves it out while a planned real run is to come, Audit puts the items it covers in `after_real_run`, so the real run starts; then `_goal_done` hands it to Coordination once (`after_real_run_sent`) and its builder gets the real runs' receipts (`real_runs`: folder, exit, created, changed). `_real_data_waits` takes needs_real_data under any verdict, not only BLOCKED_BY_EVIDENCE. Prompt: Adaptation's atom rules gain AFTER_REAL_RUN_RULE on a form with a runner (D249)",
@@ -21103,8 +21067,6 @@ PATCH_NOTES = {
     "P286": "(D803, R-139) Audit judged a real run only against the checklist: pulse-slack-30's digest listed 1 of 65 threads and left out a locked-out customer, and Audit said nothing was missed. Now Audit also reads the result as its reader would, looking at what the run left out or ranked low; each miss quotes the output, code checks the quote is in what Audit was shown, and the item fails.",
     "P287": "(D804, R-140) pulse-slack-30's plan turned which threads reach the CEO into fixed code rules (a colleague tagged means leave it out), so a locked-out customer was dropped. For a program, Adaptation is now told to give the meaning part of picking, dropping or ordering things for a person to a model call in the program and keep mechanics in code, and the builder is told the same.",
     "P294": "(D813, R-147; prompt-changing per D249: Audit's real-data rule and finding format; the owner chose this, 22 Dec) pulse-slack-32: Audit said a fix would not solve the real case (A-27, 16:50), code started the 36-minute dry run on the real data anyway, and it failed the same way. A finding may now say fails_on_real_data (one line why); code keeps it for the audited build (_real_data_gate) and, before a real run's dry run, sends the fix back (_real_run_back) when Audit said so for an item that run checks. Code reads only the field.",
-    "P295": "(D816, R-150) Identity answers at most 2 of Adaptation's questions in one proposal round; the next reply is a proposal",
-    "P296": "(D817) Planner and builders are told to optimize for human understanding: the person has limited time, energy and attention",
     "P297": "(D818) A builder call has no time limit by default (a day); 0 means no limit, not the router's 15 minutes",
     "P292": "(D811, R-145) pulse-slack-32: the real run sent all three DMs and also created state/pending.json, its own send guard, and P35 failed every item without Audit. `expect_undeclared` takes the created files no glob of expect.created names out of the mismatch and gives them to Audit's real-run judgment (NOT IN ITS PLAN line); a changed or deleted file the plan did not name is still a mismatch.",
     "P300": "(D822) Installed packages count toward no builder limit; download caches live in the folder (.sutra-cache) and go after each call; builders are told to install and pin",

@@ -3641,11 +3641,6 @@ JUDGMENT_PLAN_RULE = ("\nCHOOSING FOR A PERSON: when the program picks, drops, g
                       "meaning (who is waiting, what matters to that person, whether it is done) and give that part to a model call in "
                       "the program; code keeps the mechanics (fetching, dates, counts, limits, duplicates, the output's shape). A fixed "
                       "rule decides a meaning only when no model can be reached from the program, and the goal then says so.")
-HUMAN_ATTENTION_RULE = ("\nFOR THE PEOPLE WHO READ OR USE IT: what the Requester asks for comes first, its look and feel included "      # P296 (D817): the owner's (Sankalp's) principle
-                        "(plain, modern, playful or bold is theirs to choose). Where they left something unsaid, optimize for the "
-                        "understanding of the people it is for: judge who they are and what they need from it (a specialist and a "
-                        "newcomer understand differently), and remember they have limited time, energy and attention, so what matters "
-                        "most to them comes first and nothing costs them more than they get back.")
 SCRIPT_JUDGMENT_RULE = (" When the program chooses for a person what to keep, drop or put first, a fixed rule in code decides only what "      # P287 (D804)
                         "needs no reading of meaning (dates, counts, limits, duplicates); what needs understanding goes to the model call "
                         "the plan gives, which returns its choice with a reason; code checks only its shape and falls back, saying so, "
@@ -3658,7 +3653,6 @@ REAL_DATA_BUILD_NO_RUNNER = ("needs_real_data is true, and this output's form na
                              "Requester's accounts or services: leave it out; what only the real data can show stays open for the "
                              "Requester")
 REAL_DATA_RETRY = " A workflow that depends on a refused one is refused with it: change or take out those dependencies too."
-POLICY_ANSWERS_MAX = 2      # P295 (D816): pulse-slack-32 asked Identity 8 times in one round, each "I propose no work"; the next is a proposal
 REAL_DATA_OPEN = "the Requester's real data: only the real run reads it, and no step after the real run can use what it read yet"
 REAL_RUN_SEND_RULE = ('\nREAL RUN THAT SENDS: the real_run also carries "sends": true when the script can post anything outward '
                       '(a Slack message, an email through Gmail or SMTP, a webhook), else "sends": false. Code first runs it with '
@@ -4526,7 +4520,6 @@ class J2Run:
                 self.ATOM_RULES += REAL_RUN_TIME_RULE      # P162 (D641)
                 self.ATOM_RULES += REAL_RUN_SEND_RULE      # P69 (D488)
         self.ATOM_RULES += REAL_DATA_PLAN_RULE + (REAL_DATA_RUN_LINE if self.out.get("test_runner") else "")      # P126 (D603): every form
-        self.ATOM_RULES += HUMAN_ATTENTION_RULE      # P296 (D817): every form
         self.ATOM_RULES += JUDGMENT_PLAN_RULE if self.out.get("test_runner") else ""      # P287 (D804): a program's form
         if llm.tools_on() and self.out.get("tools") and self.out.get("test_runner"):      # P153 (D630), P156 (D633): where a real run can be planned
             self.ATOM_RULES += AFTER_REAL_RUN_RULE + REAL_RUN_FORM_RULE
@@ -6134,7 +6127,10 @@ class J2Run:
                 "send_confirm": self._identity_send_confirm}.get(h.get("kind"), self._identity_question)(h)
 
     OPEN_CHARTER_FMT = ('{"statement": str, "title": str (the name of what is delivered, as the brief names it, else a '
-                        'short name for it), "audience": str, "standards": [str], "rules": [str], '
+                        'short name for it), '
+                        '"business": str (who the work is for: the business, person or organisation, as the brief names it, '
+                        'without what is delivered; "" when the brief names none), '      # P312 (D871): the library keys on it, never on the title
+                        '"audience": str, "standards": [str], "rules": [str], '
                         '"done_when": [str] (one outcome per item: one thing what is delivered shows or does, that passes '
                         'or fails on its own; never a step of the process; two features, or a feature and a separate rule, '
                         'are two items; each item names its subject, never "it" or "this"; '
@@ -8225,7 +8221,6 @@ class J2Run:
         h2 = dict(resume["handoff"])
         if h2.get("kind") == "propose":
             h2["why"] = f"{h2.get('why') or ''} Identity answered {NAMES[frm]}: {r.get('answer') or r.get('say')}"
-            h2["answered"] = as_int(h2.get("answered"), 0) + 1      # P295 (D816): Identity's rulings in this proposal round
         self._handoff(resume["to"], **h2)
 
     def _identity_approval(self, h):
@@ -9568,10 +9563,6 @@ class J2Run:
         r = self._plan_checked(r, fmt, task, mock)
         act = str(r.get("act", "")).upper()
         note = None
-        if act == "POLICY_QUESTION" and as_int(h.get("answered"), 0) >= POLICY_ANSWERS_MAX:      # P295 (D816, R-150)
-            act, note = "PROPOSE", (f"Identity already answered {POLICY_ANSWERS_MAX} questions this round, so this reply is taken "
-                                    "as Adaptation's proposal.")
-            self._event("adaptation", "invalid_move", note)
         if act == "DISPUTE":
             d = r.get("dispute") if isinstance(r.get("dispute"), dict) else {}
             other = key(d.get("with") or r.get("next"))
@@ -9618,8 +9609,7 @@ class J2Run:
         if act == "POLICY_QUESTION":
             self._say("adaptation", r.get("say", ""), "identity", note, act="POLICY_QUESTION")
             return self._handoff("identity", kind="question", frm="adaptation", question=r.get("question") or r.get("say"),
-                                 resume={"to": "adaptation", "handoff": {"kind": "propose", "why": h.get("why"),
-                                                                         "answered": as_int(h.get("answered"), 0)}})      # P295 (D816)
+                                 resume={"to": "adaptation", "handoff": {"kind": "propose", "why": h.get("why")}})
         nxt, note2 = self._pick("adaptation", r.get("next") if act != "DISPUTE" else "priority", ("priority",),
                                 "priority")
         used = str(r.get("lesson_used") or "")
@@ -12455,7 +12445,9 @@ class J2Run:
                                "holds": [{"id": i, "missing": f"waits for {', '.join(d)} to finish"}
                                          for i, d in waits.items() if d]})
         # P311 (D867): asked again only for work it has not scheduled before; what it scheduled only waits for its dependencies, which code reads
-        sched = json.loads(mock()) if set(ids) <= self.__dict__.get("scheduled", set()) else self.call("coordination", '{"say": str, "rule": str (your scheduling rule), "order": [workflow id], '
+        # P313 (D872): and when a wait ended with a reason to look again
+        again = any(r["id"] in self.__dict__.get("waited", ()) and not r["waits_for"] and self._look_again(r) for r in rows)
+        sched = json.loads(mock()) if set(ids) <= self.__dict__.get("scheduled", set()) and not again else self.call("coordination", '{"say": str, "rule": str (your scheduling rule), "order": [workflow id], '
                           '"ready_now": [workflow id] (every workflow that can start now: its waits_for is empty and '
                           'what it writes doesn\'t collide with another ready workflow; several may be ready at once), '
                           '"holds": [{"id": str, "missing": str}]}',
@@ -12481,6 +12473,7 @@ class J2Run:
         named = [i for i in named if not waits[i]]
         held = {x.get("id"): x.get("missing") for x in sched.get("holds") or [] if x.get("id") in ids}
         self.scheduled = {i for i in ids if i not in held or waits[i]}      # P311 (D867): one it holds for a reason of its own stays its call
+        self.waited = {i for i in ids if waits[i]}      # P313 (D872)
         for r in rows:      # P124 (D601): a workflow that needs work this run will not build is held whatever Coordination says (a lifted hold, below, stays lifted)
             if r.get("dead_dependencies"):
                 held.setdefault(r["id"], self._dead_plain(self._wf(r["id"])))
@@ -12614,6 +12607,14 @@ class J2Run:
         """The dependencies of w that match none of _dep_names exactly (no word of a name is read)."""
         known = set(self._dep_names(batch)) | set(self.__dict__.get("atom_refused", ()))      # P126 (D603): a row the atom check dropped is _refused_in's, not unknown
         return [str(d) for d in w.get("dependencies") or [] if str(d) not in known]
+
+    def _look_again(self, r):
+        """P313 (D872): whether Coordination may have a reason to hold a workflow whose wait has ended (r: its _schedule_rows row): work it
+        needs failed or did not pass its checks, it needs what no workflow of this run is, or an open request of the team names its id."""
+        return bool(r.get("failed_dependencies") or r["unknown_dependencies"]
+                    or any(j2_studio.has_flag("checks_failed", w, self._all_wfs()) for w in self._all_wfs()
+                           if {str(w.get(k)) for k in ("id", "name", "proposal_id")} & set(r["dependencies"]))
+                    or any(a["status"] == "open" and re.search(rf"\b{re.escape(r['id'])}\b", a["do"]) for a in self.__dict__.get("also_asks", [])))
 
     def _schedule_rows(self, todo):
         """What Coordination schedules from: per waiting workflow its dependencies, waits_for (the ones naming a workflow
@@ -13695,7 +13696,6 @@ class J2Run:
                  + (SCRIPT_SAMPLE_DATA_RULE if runner else "")      # P126 (D603)
                  + (REAL_PARTS_RULE if runner else "")      # P311 (D857)
                  + (SCRIPT_JUDGMENT_RULE if runner else "")      # P287 (D804)
-                 + HUMAN_ATTENTION_RULE.lstrip("\n").join("  ")      # P296 (D817)
                  + (f" COPIES of the input files the brief names are in {os.path.relpath(tools['extra'][0], cwd)}/ (a file that holds a key or "
                     "token is left out): read them to see the real data's shape. Your program still reads the real paths, and your tests "
                     "use made-up data shaped like them." if tools.get("extra") else "")      # P170 (D650)
@@ -14596,7 +14596,7 @@ class J2Run:
                                                                  if 1 <= as_int(i) <= len(crit)]
         charter = [str(f.get("fact") if isinstance(f, dict) else f) for f in g.get("facts") or []
                    if str((f.get("fact") if isinstance(f, dict) else f) or "").strip()]      # P66 (D485)
-        site = j2_types.title_of(g) or "not recorded"      # D841: the charter's name, through the one accessor
+        site = j2_types.business_of(g) or "not recorded"      # P312 (D871): who the work is for, never the title
         if self.doc:
             facts = items + charter
         else:
