@@ -36,7 +36,7 @@ def test_with_no_shared_library_set_the_status_says_not_connected_and_sync_pulls
     got = client.get("/api/shared-library?dept=web")
     assert got.status_code == 200 and got.headers["cache-control"] == "no-store"
     assert got.json() == {"schema": "shared-library-status/1", "connected": False, "repo": "", "last_synced": None, "last_ok": None, "commit": None,
-                          "error": "", "items": [], "counts": {"taken": 0, "shared": 0, "refused": 0}}
+                          "error": "", "items": [], "counts": {"taken": 0, "shared": 0, "refused": 0}, "after_run": False, "sent": []}
     done = client.post("/api/shared-library/sync?dept=web", headers={"X-Sutra-Token": svc.token})
     assert done.status_code == 200 and done.json()["connected"] is False and not (svc.data_dir / "library-shared").exists()
 
@@ -143,3 +143,16 @@ def test_a_share_the_cleaning_check_refuses_is_an_answer_with_findings_and_the_a
     assert sent["ok"] is False and sent["branch"] is None and opened == []
     missing = client.post("/api/shared-library/share/check?dept=web", json={"kind": "run-template", "id": "no-such"}, headers={"X-Sutra-Token": svc.token}).json()
     assert missing == {"ok": False, "refusal": "This item is not in this library.", "findings": []}
+
+
+def test_the_status_says_whether_a_runs_templates_are_sent_and_holds_the_last_records_d877(api):
+    svc, client, shared = api
+    from sutra_app.engine import shared_auto
+    (svc.data_dir / shared_library.SETTINGS_FILE).write_text(json.dumps({"repo": shared.address, shared_auto.SETTING: True}), encoding="utf-8")
+    rows = [{"run": f"j2-made-up-{n}", "at": "2026-12-24T10:00:00", "ok": False, "pr": None, "branch": None, "note": "", "refusal": "made-up words",
+             "sent": [], "skipped": []} for n in range(7)]
+    shared_library._write(str(svc.data_dir / "library-shared" / "sent.json"), {"schema": "shared-sent/1", "runs": rows})
+    got = client.get("/api/shared-library?dept=web").json()
+    assert got["after_run"] is True and got["sent"] == rows[-5:], "the last five, oldest first"
+    done = client.post("/api/shared-library/sync?dept=web", headers={"X-Sutra-Token": svc.token}).json()
+    assert done["after_run"] is True and [r["run"] for r in done["sent"]] == [r["run"] for r in rows[-5:]]

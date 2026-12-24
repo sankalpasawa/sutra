@@ -1,8 +1,8 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
-import { DEPARTMENTS, libraryPage, templateRows } from '../test/fixtures/library'
+import { DEPARTMENTS, SHARED_STATUS, libraryPage, templateRows } from '../test/fixtures/library'
 import { back, mountLibrary, teardownLibrary, trail, where } from '../test/libraryKit'
 
-/** The Library has four tabs that live in the address: Templates, Skills, Catalog, Rules. Every URL is an exact match in the harness table. */
+/** The Library has three tabs that live in the address: Templates, Skills, Artifacts (D876: no Rules tab; Catalog is the old name of Artifacts). Every URL is an exact match in the harness table. */
 
 afterEach(teardownLibrary)
 
@@ -16,12 +16,12 @@ const table = () => ({
 })
 
 describe('Library tabs', () => {
-  it('lists exactly four tabs in order, Templates selected, one panel', async () => {
+  it('lists exactly three tabs in order, Templates selected, one panel', async () => {
     await mountLibrary('/library', table())
     await screen.findByText('Template 1')
     const tabs = screen.getAllByRole('tab')
-    expect(tabs.map((t) => t.textContent)).toEqual(['Templates', 'Skills', 'Catalog', 'Rules'])
-    expect(tabs.map((t) => t.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false', 'false'])
+    expect(tabs.map((t) => t.textContent)).toEqual(['Templates', 'Skills', 'Artifacts'])
+    expect(tabs.map((t) => t.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false'])
     expect(screen.getAllByRole('tabpanel')).toHaveLength(1)
     expect(screen.getByRole('searchbox', { name: 'Search templates' })).toBeInTheDocument()
     expect(screen.queryByRole('searchbox', { name: 'Search skills' })).toBeNull()
@@ -41,6 +41,27 @@ describe('Library tabs', () => {
     await waitFor(() => expect(where()).toBe('/library?tab=templates'))
     // replaced, not pushed: Back must not land on the bad address again (a push would leave 'POP' then 'PUSH' here)
     expect(trail()).toEqual(['POP /library?tab=bogus', 'REPLACE /library?tab=templates'])
+  })
+
+  it('the old name ?tab=catalog opens Artifacts and the address is rewritten in place, with its team, search and page kept (D876)', async () => {
+    const { net } = await mountLibrary('/library?tab=catalog&team=web&q=report', {
+      ...table(),
+      'GET /api/catalog?dept=web': { schema: 'library/1', artifacts: [] },
+      'GET /api/shared-library?dept=web': SHARED_STATUS,
+    })
+    await waitFor(() => expect(where()).toBe('/library?tab=artifacts&team=web&q=report'))
+    expect(screen.getByRole('tab', { name: 'Artifacts' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('searchbox', { name: 'Search artifacts' })).toHaveValue('report')
+    expect(trail()).toEqual(['POP /library?tab=catalog&team=web&q=report', 'REPLACE /library?tab=artifacts&team=web&q=report'])
+    expect(net.calls().map((c) => c.url)).toContain('/api/catalog?dept=web')
+  })
+
+  it('the Rules tab is gone: ?tab=rules is an unknown tab, so it opens Templates and asks for no rules (D876)', async () => {
+    const { net } = await mountLibrary('/library?tab=rules&team=web', table())
+    await screen.findByText('Template 1')
+    expect(screen.queryByRole('tab', { name: 'Rules' })).toBeNull()
+    await waitFor(() => expect(where()).toBe('/library?tab=templates&team=web'))
+    expect(net.calls().map((c) => c.url).filter((u) => u.includes('/rules') || u.includes('/packs'))).toEqual([])
   })
 
   it('switching tabs is a push: Back returns to the tab it left', async () => {
@@ -77,11 +98,11 @@ describe('Library tabs', () => {
     await screen.findByText('No skills yet.')
     expect(screen.getByRole('tab', { name: 'Skills' })).toHaveFocus()
     fireEvent.keyDown(list, { key: 'End' })
-    expect(screen.getByRole('tab', { name: 'Rules' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tab', { name: 'Artifacts' })).toHaveAttribute('aria-selected', 'true')
     fireEvent.keyDown(list, { key: 'ArrowRight' })
     expect(screen.getByRole('tab', { name: 'Templates' })).toHaveAttribute('aria-selected', 'true')
     fireEvent.keyDown(list, { key: 'ArrowLeft' })
-    expect(screen.getByRole('tab', { name: 'Rules' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tab', { name: 'Artifacts' })).toHaveAttribute('aria-selected', 'true')
     fireEvent.keyDown(list, { key: 'Home' })
     expect(screen.getByRole('tab', { name: 'Templates' })).toHaveAttribute('aria-selected', 'true')
   })

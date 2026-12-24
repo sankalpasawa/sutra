@@ -32,7 +32,23 @@ export interface SharedItem {
   why: string
 }
 
+/** D877: what one run sent to the shared library when it ended (shared_auto.py `sent`). */
+export interface SentRun {
+  run: string
+  at: string | null
+  ok: boolean
+  pr: string | null
+  branch: string | null
+  note: string
+  refusal: string
+  sent: number
+  skipped: number
+}
+
 export interface SharedStatus {
+  /** D877: is sending a run's templates when it ends on, and the last runs' records (oldest first). */
+  afterRun: boolean
+  sent: SentRun[]
   connected: boolean
   repo: string
   lastSynced: string | null
@@ -101,7 +117,20 @@ export function mapStatus(raw: unknown): SharedStatus {
       state: str(r.state) as SharedItem['state'],
       why: str(r.why),
     }))
+  const sent = (Array.isArray(s.sent) ? s.sent : []).filter(isObj).map((r) => ({
+    run: str(r.run),
+    at: typeof r.at === 'string' && r.at ? r.at : null,
+    ok: r.ok === true,
+    pr: typeof r.pr === 'string' && r.pr ? r.pr : null,
+    branch: typeof r.branch === 'string' && r.branch ? r.branch : null,
+    note: str(r.note),
+    refusal: str(r.refusal),
+    sent: Array.isArray(r.sent) ? r.sent.length : 0,
+    skipped: Array.isArray(r.skipped) ? r.skipped.length : 0,
+  }))
   return {
+    afterRun: s.after_run === true,
+    sent,
     connected: s.connected === true,
     repo: str(s.repo),
     lastSynced: typeof s.last_synced === 'string' && s.last_synced ? s.last_synced : null,
@@ -178,6 +207,20 @@ export function statusLine(s: SharedStatus): string {
     .filter(([n]) => (n as number) > 0)
     .map(([n, w]) => `${n} ${w}`)
   return `synced ${at}.${parts.length ? ` ${parts.join(', ')}.` : ''}`
+}
+
+/** D877: one line about the last run whose templates were sent when it ended; '' when sending is off or no run has ended since. */
+export function sentLine(s: SharedStatus): string {
+  if (!s.afterRun) return ''
+  const last = s.sent[s.sent.length - 1]
+  if (!last) return 'Templates a run makes are sent for review when the run ends. No run has ended since this was turned on.'
+  const at = when(last.at)
+  const left = last.skipped > 0 ? ` ${last.skipped} left out.` : ''
+  if (last.ok) {
+    const where = last.pr ? 'as one pull request' : last.branch ? `as branch ${last.branch}` : ''
+    return `Last run${at ? ` (${at})` : ''}: ${last.sent} template${last.sent === 1 ? '' : 's'} sent for review${where ? ` ${where}` : ''}.${left}${last.note ? ` ${last.note}` : ''}`
+  }
+  return `Last run${at ? ` (${at})` : ''}: nothing sent. ${last.refusal}${left}`
 }
 
 const deptQ = (dept: string): string => (dept ? `?dept=${encodeURIComponent(dept)}` : '')

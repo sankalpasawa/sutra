@@ -10,6 +10,13 @@ the person's own GitHub login (`gh`). A person reviews and merges it on GitHub; 
                              "findings": [...], "refusal": "<plain words>", "already": <version> | None, "branch"}
     send(kind, ref, digest, ...)   the same check again, then the branch and the pull request:
                             {"ok", "branch", "pr": "<url>" | None, "note": "<plain words>", ...the fields above}
+    send_many(refs, label, ...)    D877: the items a run made, as ONE branch (`share/run-<label>`) and ONE pull request. Each item gets
+                            the same packing and the same cleaning check as a single share; an item with a finding, one that is
+                            already shared and one that cannot be packed is LEFT OUT and named, and the rest are sent:
+                            {"ok", "branch", "pr", "note", "refusal", "sent": [{"kind", "name", "version", "path"}],
+                             "skipped": [{"kind", "name", "why"}]}
+                            `refs` is [(kind, ref)] in order: a run template after the section templates it names, which it finds
+                            among the items of the same send.
 
 `kind` and `ref` name the item:
     "template"       {"artifact", "section", "slug", "version"}    a section template of the app's library (section and slug as the library spells them)
@@ -40,7 +47,7 @@ import tempfile
 from . import j2_template_lib as L
 from . import shared_clean, shared_library, shared_repo
 
-__all__ = ["KINDS", "what", "send", "login", "open_pr", "known_names", "github_repo", "Refused"]
+__all__ = ["KINDS", "what", "send", "send_many", "login", "open_pr", "known_names", "github_repo", "Refused"]
 
 KINDS = shared_library.ORDER
 RUN_NAME = re.compile(r"j2-[A-Za-z0-9_-]{1,120}")
@@ -119,18 +126,21 @@ def _write(path, data):
         f.write(data if isinstance(data, bytes) else (json.dumps(data, indent=2, ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8"))
 
 
-def _shared_versions(copy, kind, parts):
-    """{version: folder} of one item in the copy of the shared repository."""
-    base = os.path.join(copy, shared_library.LAYOUT[kind][0], *parts)
+def _shared_versions(copy, kind, parts, also=None):
+    """{version: folder} of one item in the copy of the shared repository, and in `also`: the items the same send already packed (D877)."""
     out = {}
-    try:
-        names = os.listdir(base)
-    except OSError:
-        return out
-    for n in names:
-        m = shared_library.VERSION.fullmatch(n)
-        if m and os.path.isdir(os.path.join(base, n)) and not os.path.islink(os.path.join(base, n)):
-            out[int(m.group(1))] = os.path.join(base, n)
+    for root in (copy, also):
+        if not root:
+            continue
+        base = os.path.join(root, shared_library.LAYOUT[kind][0], *parts)
+        try:
+            names = os.listdir(base)
+        except OSError:
+            continue
+        for n in names:
+            m = shared_library.VERSION.fullmatch(n)
+            if m and os.path.isdir(os.path.join(base, n)) and not os.path.islink(os.path.join(base, n)):
+                out[int(m.group(1))] = os.path.join(base, n)
     return out
 
 
@@ -151,7 +161,7 @@ def _template_sha(folder):
         return None
 
 
-def _pack_template(ref, copy, **_):
+def _pack_template(ref, copy, also=None, **_):
     parts = [ref.get("artifact"), ref.get("section"), ref.get("slug")]
     version = ref.get("version")
     if not all(isinstance(p, str) and shared_library.NAME.fullmatch(p) for p in parts) or not isinstance(version, int) or isinstance(version, bool):
@@ -164,7 +174,7 @@ def _pack_template(ref, copy, **_):
     except Exception:  # noqa: BLE001
         raise Refused("The template library's own check refuses this template, so it is not shared.") from None
     parts = [t.artifact, L.slug(t.section), L.slug(t.name)]
-    there = _shared_versions(copy, "template", parts)
+    there = _shared_versions(copy, "template", parts, also)
     sha = t.compute_sha()
     already = next((n for n, folder in sorted(there.items()) if _template_sha(folder) == sha), None)
     n = max(there, default=0) + 1
@@ -178,7 +188,7 @@ def _same_run_template(a, b):
     return a.model_dump(by_alias=True, exclude=drop) == b.model_dump(by_alias=True, exclude=drop)
 
 
-def _pack_run_template(ref, copy, **_):
+def _pack_run_template(ref, copy, also=None, **_):
     rt = L.get_run_template(ref.get("id")) if isinstance(ref.get("id"), str) and shared_library.NAME.fullmatch(ref["id"]) else None
     if rt is None:
         raise Refused(NOT_THERE)
@@ -196,7 +206,7 @@ def _pack_run_template(ref, copy, **_):
                 sha = L.SpecialisedTemplate.model_validate({**got[0], "used_by": []}).compute_sha()
             except Exception:  # noqa: BLE001
                 sha = None
-        there = _shared_versions(copy, "template", [w["artifact"], L.slug(w["section"]), L.slug(name)])
+        there = _shared_versions(copy, "template", [w["artifact"], L.slug(w["section"]), L.slug(name)], also)
         shared_n = next((n for n, folder in sorted(there.items()) if sha and _template_sha(folder) == sha), None)
         if shared_n is None:
             missing.append(name or str(w.get("section_template")))
@@ -208,7 +218,7 @@ def _pack_run_template(ref, copy, **_):
         out = L.RunTemplate.model_validate(data)
     except Exception:  # noqa: BLE001
         raise Refused("The template library's own check refuses this run template, so it is not shared.") from None
-    there = _shared_versions(copy, "run-template", [out.id])
+    there = _shared_versions(copy, "run-template", [out.id], also)
     already = None
     for n, folder in sorted(there.items()):
         old = _json(os.path.join(folder, "template.json"))
@@ -264,14 +274,15 @@ def _pack_program(ref, copy, runs_dir=None, **_):
 PACKERS = {"template": _pack_template, "run-template": _pack_run_template, "program": _pack_program}
 
 
-def _pack(kind, ref, data_dir, library, runs_dir, author, made_with, out):
-    """Write the item into `out` as the shared repository would hold it; -> the fields of `what`."""
+def _pack(kind, ref, data_dir, library, runs_dir, author, made_with, out, also=None):
+    """Write the item into `out` as the shared repository would hold it; -> the fields of `what`. `also` (D877): the folder the items
+    of the same send were packed into, read beside the shared repository's copy."""
     import hashlib
     if kind not in PACKERS or not isinstance(ref, dict):
         raise Refused(NOT_THERE)
     copy = shared_library.repo_dir(data_dir)
     with shared_library._library(library):
-        parts, name, version, already, files, left = PACKERS[kind](ref, copy, runs_dir=runs_dir)
+        parts, name, version, already, files, left = PACKERS[kind](ref, copy, runs_dir=runs_dir, also=also)
     rel = "/".join([shared_library.LAYOUT[kind][0], *parts, f"v{version}"])
     folder = os.path.join(out, *rel.split("/"))
     table = {}
@@ -378,5 +389,94 @@ def send(kind, ref, digest, data_dir, library, runs_dir=None, redact=None, made_
         return {"ok": False, "refusal": str(e), "findings": [], "branch": None, "pr": None, "note": ""}
     except Exception:  # noqa: BLE001
         return {"ok": False, "refusal": "This item could not be shared.", "findings": [], "branch": None, "pr": None, "note": ""}
+    finally:
+        shutil.rmtree(out, ignore_errors=True)
+
+
+# ---------------------------------------------------------------------------------------------------------------- a run's items, one pull request (D877)
+NOTHING = "Nothing of this run is new to the shared library."
+LABEL = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+
+
+def _name_of(ref):
+    got = ref.get("slug") or ref.get("id") or ref.get("type") if isinstance(ref, dict) else None
+    return got if isinstance(got, str) else ""
+
+
+def send_many(refs, label, data_dir, library, runs_dir=None, redact=None, made_with="", names=None, pull=None, who=None, pr=None):
+    """The items of `refs` as one branch and one pull request. See the module's words. Never raises; nothing is pushed unless at least
+    one item passed every check, and no item with a finding is ever in what is pushed."""
+    blank = {"ok": False, "branch": None, "pr": None, "note": "", "refusal": "", "sent": [], "skipped": []}
+    out = _outbox(data_dir)
+    try:
+        if not isinstance(label, str) or not LABEL.fullmatch(label) or len(label) > 80:
+            raise Refused("This run has no name a branch can carry.")
+        where = shared_library.address(data_dir)
+        if not where:
+            raise Refused(NOT_SET)
+        got = (pull or shared_repo.sync)(where, shared_library.repo_dir(data_dir))
+        if not got["ok"]:
+            raise Refused(got["error"] or "The shared library could not be pulled.")
+        author = (who or login)()
+        if not author:
+            raise Refused(NO_GH)
+        known = known_names() if names is None else names
+        staged = os.path.join(out, "items")
+        items, skipped, seen = [], [], set()
+        for kind, ref in refs:
+            try:
+                item = _pack(kind, ref, data_dir, library, runs_dir, author, made_with, staged, also=staged)
+            except Refused as e:
+                skipped.append({"kind": str(kind), "name": _name_of(ref), "why": str(e)})
+                continue
+            if item["path"] in seen:
+                continue
+            found = shared_clean.check(item["folder"], kind, names=known, redact=redact)
+            why = shared_clean.refusal(found) or (ALREADY.format(n=item["already"]) if item["already"] is not None else "")
+            if why:                                                  # left out, and out of the way of a later item of this send
+                shutil.rmtree(item["folder"], ignore_errors=True)
+                skipped.append({"kind": kind, "name": item["name"], "why": why})
+                continue
+            seen.add(item["path"])
+            items.append(item)
+        if not items:
+            return {**blank, "refusal": NOTHING, "skipped": skipped}
+        sent = [{"kind": i["kind"], "name": i["name"], "version": i["version"], "path": i["path"]} for i in items]
+        branch, work = f"share/run-{label}", os.path.join(out, "work")
+        fail = {**blank, "skipped": skipped}
+        ok, _ = _git(["clone", "--quiet", "--no-tags", "--single-branch", "--no-recurse-submodules", "--", where, work], None)
+        if not ok:
+            return {**fail, "refusal": "The shared library could not be reached to send the items."}
+        for item in items:
+            target = os.path.join(work, *item["path"].split("/"))
+            if os.path.exists(target):
+                return {**fail, "refusal": CHANGED}
+            shutil.copytree(item["folder"], target)
+        title = f"Share from a run: {len(items)} item{'' if len(items) == 1 else 's'}"
+        steps = (["checkout", "--quiet", "-b", branch], ["add", "--", *[i["path"] for i in items]],
+                 ["-c", f"user.name={author}", "-c", f"user.email={author}@users.noreply.github.com", "-c", "commit.gpgsign=false",
+                  "commit", "--quiet", "-m", title + "\n\nShared from Sutra when a run ended. The cleaning check found nothing in these items."])
+        for step in steps:
+            ok, _ = _git(step, work)
+            if not ok:
+                return {**fail, "refusal": "The items could not be prepared as a branch."}
+        code, names_only, _ = shared_repo.git(["show", "--name-only", "--format=", "HEAD"], cwd=work)
+        files = sorted(n for n in names_only.splitlines() if n.strip())
+        if code != 0 or not files or any(not any(n.startswith(i["path"] + "/") for i in items) for n in files):      # the items' own folders and nothing else
+            return {**fail, "refusal": "The items could not be prepared as a branch."}
+        ok, _ = _git(["push", "--quiet", "origin", f"HEAD:refs/heads/{branch}"], work)
+        if not ok:
+            return {**fail, "refusal": NO_PUSH}
+        lines = "\n".join(f"- {i['kind']}: {i['name']} v{i['version']}" for i in items)
+        body = (f"Shared from Sutra by {author} when a run ended.\n\n{lines}\n\n"
+                "The cleaning check found no secret, home path, email address, run data or link in them. Please review before merging: "
+                "a personal name or a business fact written in prose cannot be found by code.")
+        url = (pr or open_pr)(where, branch, title, body)
+        note = "" if url else (NO_PR if github_repo(where) else NOT_GITHUB).format(branch=branch)
+        return {"ok": True, "branch": branch, "pr": url, "note": note, "refusal": "", "sent": sent, "skipped": skipped}
+    except Refused as e:
+        return {**blank, "refusal": str(e)}
+    except Exception:  # noqa: BLE001
+        return {**blank, "refusal": "The items of this run could not be shared."}
     finally:
         shutil.rmtree(out, ignore_errors=True)

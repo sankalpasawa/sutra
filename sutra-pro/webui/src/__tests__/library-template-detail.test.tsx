@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { libraryRoute } from '../lib/routes'
 import { libraryEntry } from '../screens/library/libraryParams'
 import { changeWords, mapTemplateDetail } from '../api/templateDetail'
+import { shareRefOf } from '../screens/library/TemplateDetail'
 import { wireTemplateDetail } from '../test/fixtures/library'
 import { errorEnvelope } from '../test/liveHarness'
 import { back, mountLibrary, teardownLibrary, trail, where } from '../test/libraryKit'
@@ -17,6 +18,33 @@ const open = (v = 3, extra = '') => `${libraryRoute({ tab: 'templates', entry: l
 const table = (name: string): HTMLElement => screen.getByRole('heading', { level: 3, name }).parentElement?.querySelector('table') as HTMLElement
 const rows = (name: string): string[][] =>
   Array.from(table(name).querySelectorAll('tbody tr')).map((tr) => Array.from(tr.querySelectorAll('td')).map((td) => (td.textContent ?? '').replace(/\s+/g, ' ').trim()))
+
+describe('D877: a template a run made can be shared from its own page', () => {
+  const CHECK = 'POST /api/shared-library/share/check?dept=web'
+  const seen = { ok: true, kind: 'template', name: NAME, version: 1, digest: 'd1', files: [{ path: 'spec.json', bytes: 10 }], left_out: [], findings: [], refusal: '', already: null }
+
+  it('the button asks nothing until it is pressed, then checks exactly this template and version for the team whose run made it', async () => {
+    const { net } = await mountLibrary(open(), { [AT(3)]: wireTemplateDetail(), [CHECK]: seen })
+    const button = await screen.findByRole('button', { name: 'Share to shared library' })
+    expect(net.calls().map((c) => c.method)).toEqual(['GET'])
+    fireEvent.click(button)
+    await waitFor(() => expect(net.calls().some((c) => c.method === 'POST')).toBe(true))
+    const post = net.calls().find((c) => c.method === 'POST')
+    expect(post?.url).toBe('/api/shared-library/share/check?dept=web')
+    expect(post?.body).toEqual({ kind: 'template', artifact: 'goal', section: 'work', slug: 'test-pulse-r1', version: 3 })
+    expect(screen.getByRole('group', { name: 'Share' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Hide share' })).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('a template that ships with Sutra, or whose family is not a library folder, has no Share button', async () => {
+    expect(shareRefOf({ ...mapTemplateDetail(wireTemplateDetail()), origin: 'base' })).toBeNull()
+    expect(shareRefOf({ ...mapTemplateDetail(wireTemplateDetail()), family: 'generic/goal' })).toBeNull()
+    expect(shareRefOf(mapTemplateDetail(wireTemplateDetail()))).toEqual({ kind: 'template', artifact: 'goal', section: 'work', slug: 'test-pulse-r1', version: 3 })
+    await mountLibrary(open(), { [AT(3)]: wireTemplateDetail({ origin: 'base', maker: null }) })
+    await screen.findByRole('heading', { level: 2, name: NAME })
+    expect(screen.queryByRole('button', { name: 'Share to shared library' })).toBeNull()
+  })
+})
 
 describe('the page says what the template is', () => {
   it('asks for exactly that template, and draws the header, the summary line and who made it', async () => {

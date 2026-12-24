@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react'
 import { useEffect, useState } from 'react'
-import { checkShare, sendShare, SHARE_KIND_WORDS, statusLine } from '../../api/sharedLibrary'
+import { checkShare, sendShare, sentLine, SHARE_KIND_WORDS, statusLine } from '../../api/sharedLibrary'
 import type { ShareRef, ShareResult, ShareSeen } from '../../api/sharedLibrary'
 import { useSharedLibrary } from '../../hooks/useSharedLibrary'
 
@@ -20,16 +20,34 @@ export function SharedLibraryBar({ dept }: { dept: string }): ReactElement | nul
   const s = shared.data
   if (!s.connected && !s.error) return null // no shared library set: nothing shows
 
+  const sent = sentLine(s)
+  const last = s.sent[s.sent.length - 1]
+  const pr = s.afterRun && last?.ok && last.pr ? safeGithub(last.pr) : ''
   return (
-    <div className="sl-bar" role={s.error ? 'status' : undefined}>
-      <span className="sl-name">Shared library</span>
-      <span className="sl-words">{statusLine(s)}</span>
-      {s.connected && (
-        <button type="button" className="btn ghost sl-sync" onClick={() => void shared.sync()} disabled={shared.syncing}>
-          {shared.syncing ? 'Syncing…' : 'Sync'}
-        </button>
+    <>
+      <div className="sl-bar" role={s.error ? 'status' : undefined}>
+        <span className="sl-name">Shared library</span>
+        <span className="sl-words">{statusLine(s)}</span>
+        {s.connected && (
+          <button type="button" className="btn ghost sl-sync" onClick={() => void shared.sync()} disabled={shared.syncing}>
+            {shared.syncing ? 'Syncing…' : 'Sync'}
+          </button>
+        )}
+      </div>
+      {sent && (
+        <p className="sl-note sl-sent">
+          {sent}
+          {pr && (
+            <>
+              {' '}
+              <a href={pr} target="_blank" rel="noreferrer">
+                Open the pull request
+              </a>
+            </>
+          )}
+        </p>
       )}
-    </div>
+    </>
   )
 }
 

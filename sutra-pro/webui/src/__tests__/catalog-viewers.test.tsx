@@ -41,7 +41,7 @@ const MD = '# Product spec\n\n1. Hero section\n2. Pricing table\n\n| Plan | Pric
 const csv = (rows: number): string => ['name,total', ...Array.from({ length: rows }, (_, i) => `row-${i + 1},${i + 1}`)].join('\n')
 
 async function open(extra: RouteTable, file: string) {
-  const { net } = await mountLibrary('/library?tab=catalog&team=web', {
+  const { net } = await mountLibrary('/library?tab=artifacts&team=web', {
     'GET /api/departments': DEPARTMENTS,
     'GET /api/needs-you': [],
     'GET /api/shared-library?dept=web': SHARED_STATUS,

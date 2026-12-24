@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { DEPARTMENTS, PACKS, libraryPage, teamRules, wireSkill } from '../test/fixtures/library'
+import { DEPARTMENTS, libraryPage, wireSkill } from '../test/fixtures/library'
 import { mountLibrary, teardownLibrary, where } from '../test/libraryKit'
 
 /** The Skills tab lists a skill only when the server proved an agent wrote it. Today the server lists none. */
@@ -20,18 +20,11 @@ describe('Skills tab', () => {
     expect(screen.queryByText('Product build')).toBeNull()
   })
 
-  it('the Rules shortcut switches to the Rules tab', async () => {
-    await mountLibrary('/library?tab=skills&team=web', {
-      [S]: libraryPage('skill', [], 0, 0, 12),
-      'GET /api/departments': DEPARTMENTS,
-      'GET /api/needs-you': [],
-      'GET /api/packs': PACKS,
-      'GET /api/departments/web/rules': teamRules([]),
-    })
-    fireEvent.click(await screen.findByRole('button', { name: 'Practice packs you can pick for a team are under Rules' }))
-    expect(screen.getByRole('tab', { name: 'Rules' })).toHaveAttribute('aria-selected', 'true')
-    expect(where()).toBe('/library?tab=rules&team=web')
-    await screen.findByText('Standing rules')
+  it('the empty Skills tab has no shortcut to a Rules tab: there is none (D876)', async () => {
+    await mountLibrary('/library?tab=skills&team=web', { [S]: libraryPage('skill', [], 0, 0, 12), 'GET /api/departments': DEPARTMENTS, 'GET /api/needs-you': [] })
+    await screen.findByText('No skills yet.')
+    expect(screen.queryByRole('button', { name: /Rules/ })).toBeNull()
+    expect(where()).toBe('/library?tab=skills&team=web')
   })
 
   it('a skill card says how often the server counted it reused and when it is new today, and never "not reused yet": no run records which skill it used (LIB-10)', async () => {

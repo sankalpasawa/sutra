@@ -57,8 +57,7 @@ export default {
     '/recipes',
     '/library',
     '/library?tab=skills',
-    '/library?tab=catalog',
-    '/library?tab=rules',
+    '/library?tab=artifacts',
     // a step's story links a library entry: a template's own page opens (D805), or it says the library does not list it
     '/library?entry=Template%203%401&tab=templates',
     '/library?entry=Missing%20template%404&tab=templates',

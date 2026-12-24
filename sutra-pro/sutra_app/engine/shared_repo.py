@@ -16,9 +16,15 @@ Every failure is an answer, never an exception: git is not installed, the comput
 is refused, it took too long. The copy a failed sync leaves is the last good one. git is run with prompts off (a missing
 login fails at once instead of waiting for a person), without hooks, without submodules, and with links checked out as plain
 text files, so nothing in a pulled repository runs or points anywhere.
+
+The login (D877): git runs without the computer's system settings, and on a Mac the only saved GitHub login is often there (Apple's
+git names the keychain helper in its own system file). So for github.com git is also given `gh`'s login, when `gh` is installed:
+`gh auth git-credential` answers with the account `gh` is signed in as, which is the account a share is made with. Nothing is
+stored or printed by this module, and an address on another host is asked nothing new.
 """
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -62,13 +68,21 @@ def _env():
     return env
 
 
+def gh_login():
+    """The git settings that let `gh` answer for github.com, or () when `gh` is not installed (D877). A test replaces this."""
+    gh = shutil.which("gh")
+    if gh is None:
+        return ()
+    return ("-c", f"credential.https://github.com.helper=!{shlex.quote(gh)} auth git-credential")
+
+
 def git(args, cwd=None, timeout=TIMEOUT_S):
     """(exit code, stdout, stderr) of one git command; (None, "", why) when git is missing or the command took too long."""
     exe = shutil.which("git")
     if exe is None:
         return None, "", "missing"
     try:
-        done = subprocess.run([exe, *CONFIG, *args], cwd=cwd, env=_env(), capture_output=True, timeout=timeout, stdin=subprocess.DEVNULL)
+        done = subprocess.run([exe, *CONFIG, *gh_login(), *args], cwd=cwd, env=_env(), capture_output=True, timeout=timeout, stdin=subprocess.DEVNULL)
     except subprocess.TimeoutExpired:
         return None, "", "timeout"
     except OSError:

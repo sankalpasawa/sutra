@@ -7,26 +7,30 @@ import { TeamPicker } from './library/TeamPicker'
 import { TemplatesTab } from './library/TemplatesTab'
 import { SkillsTab } from './library/SkillsTab'
 import { CatalogView } from './library/CatalogView'
-import { RulesEditor } from './library/RulesEditor'
 import { LibrarySearch, useCommitSearch } from './library/LibraryBits'
-import { LIBRARY_TABS, addressOf, isLibraryTab, libraryParams, queryOf } from './library/libraryParams'
+import { LIBRARY_TABS, OLD_ARTIFACTS_TAB, addressOf, isLibraryTab, libraryParams, queryOf } from './library/libraryParams'
 import type { LibraryTab } from './library/libraryParams'
 
-/** Library (deck screen 10): four tabs that live in the address (`?tab=templates|skills|catalog|rules`), each with its own search and,
+/** Library (deck screen 10): three tabs that live in the address (`?tab=templates|skills|artifacts`), each with its own search and,
  *  where it lists many things, its own pager. Templates and Skills are separate: a template is listed when it is built in or an agent
- *  made it, a skill only when an agent made it (the server proves both). Catalog and Rules are about one team (`?team=`; the first
- *  team when none is given). User-facing name is "Library", never "Obsidian". */
+ *  made it, a skill only when an agent made it (the server proves both). Artifacts is about one team (`?team=`; the first
+ *  team when none is given). A team's standing rules are edited on the org chart, in the team's panel (D876). User-facing name is "Library", never "Obsidian". */
 export function LibraryScreen(): ReactElement {
   const [params, setParams] = useSearchParams()
   const tab = addressOf(params).tab
   const team = params.get('team') ?? ''
   const tabRefs = useRef<Partial<Record<LibraryTab, HTMLButtonElement | null>>>({})
 
-  // An address that names a tab that does not exist is the Templates tab, and the address says so.
+  // An address that names a tab that does not exist is the Templates tab, and the address says so. The old name of Artifacts
+  // (`?tab=catalog`) is Artifacts: only the tab's name changes, so the team, the search and the page of an old link are kept.
   const named = params.get('tab')
   useEffect(() => {
-    if (named !== null && !isLibraryTab(named)) setParams(libraryParams({ tab: 'templates', team: team || undefined }), { replace: true })
-  }, [named, team, setParams])
+    if (named === OLD_ARTIFACTS_TAB) {
+      const next = new URLSearchParams(params)
+      next.set('tab', 'artifacts')
+      setParams(next, { replace: true })
+    } else if (named !== null && !isLibraryTab(named)) setParams(libraryParams({ tab: 'templates', team: team || undefined }), { replace: true })
+  }, [named, team, params, setParams])
 
   // Switching tab keeps only the team: the search, the origin choice and the page belong to the tab they were made in.
   const pick = (next: LibraryTab, focus = false): void => {
@@ -54,8 +58,8 @@ export function LibraryScreen(): ReactElement {
         <div>
           <h1 className="bric">Library</h1>
           <div className="sub">
-            The work your agents keep: the <strong>templates</strong> they fill, the <strong>skills</strong> they wrote, the
-            <strong> finished artifacts</strong> they produce, and the <strong>standing rules</strong> you give each team.
+            The work your agents keep: the <strong>templates</strong> they fill, the <strong>skills</strong> they wrote, and the
+            <strong> finished artifacts</strong> they produce.
           </div>
         </div>
       </div>
@@ -84,15 +88,15 @@ export function LibraryScreen(): ReactElement {
       <div className="lib-panel" role="tabpanel" id={`lib-panel-${tab}`} aria-labelledby={`lib-tab-${tab}`}>
         {tab === 'templates' && <TemplatesTab />}
         {tab === 'skills' && <SkillsTab />}
-        {(tab === 'catalog' || tab === 'rules') && <TeamPanel tab={tab} />}
+        {tab === 'artifacts' && <TeamPanel />}
       </div>
     </div>
   )
 }
 
-/** The two tabs that are about one team: a search and the team choice side by side, then the catalog or the rules. The teams are read
+/** The tab that is about one team: a search and the team choice side by side, then the team's artifacts. The teams are read
  *  (the shared team list, GET /api/departments) only here, so the Templates and Skills tabs ask nothing but their own page. */
-function TeamPanel({ tab }: { tab: 'catalog' | 'rules' }): ReactElement {
+function TeamPanel(): ReactElement {
   const [params, setParams] = useSearchParams()
   const teams = useTeamList()
   const onSearch = useCommitSearch()
@@ -102,19 +106,11 @@ function TeamPanel({ tab }: { tab: 'catalog' | 'rules' }): ReactElement {
   return (
     <>
       <div className="lib-toolbar">
-        <LibrarySearch label={tab} value={q} onCommit={onSearch} />
+        <LibrarySearch label="artifacts" value={q} onCommit={onSearch} />
         {teams.teams.length > 0 && <TeamPicker teams={teams.teams} value={activeDept} onChange={pickTeam} />}
       </div>
       <div className="lib-section-scroll">
-        {tab === 'catalog' ? (
-          <CatalogView dept={activeDept} query={q} />
-        ) : teams.status === 'error' ? (
-          <div className="rl-state" role="alert">
-            Teams could not load right now.
-          </div>
-        ) : (
-          <RulesEditor deptId={activeDept || null} query={q} />
-        )}
+        <CatalogView dept={activeDept} query={q} />
       </div>
     </>
   )
