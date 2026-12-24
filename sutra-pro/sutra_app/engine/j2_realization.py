@@ -24,6 +24,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 AGENTS = os.getenv("J2_AGENTS_DIR") or os.path.join(HERE, "agents", "j2")     # P2: J2_AGENTS_DIR replaces the folder
 THRESHOLD = 0.80
 MAX_ROUNDS = 3          # revision rounds after the first judgement
+PARTS_MAX = 3          # P316 (D877): a workflow that delivers more checkable parts than this is opened once (R8)
 TIERS = ("strategy", "capability", "architecture", "feature", "contract", "implementation")
 
 
@@ -459,7 +460,7 @@ QUESTIONS = (            # id, check, weight, question
                              "fix-only for stabilize."),
     ("S1", "size", 0.15, "It needs only one kind of thinking (it does not mix, for example, deciding what to say with "
                          "deciding how it looks)."),
-    ("S2", "size", 0.08, "It fits one builder's run: one coherent output, not a bundle of unrelated ones."),
+    ("S2", "size", 0.15, "It makes one result (R8), or the whole goal is small: a person who does such work makes and checks all of it within a day. Its own test file is its check, not a second result. What the finished product can only hold in one file is one result. Joining parts that others made is one result; making a new part as well is two."),
 )
 CHANGE_QUESTIONS = (     # asked only when the charter changed (j2_change): the owner of a changed item must fit it
     ("G0", "fits", 0.25, "The changed done-when items listed for it under CHANGE are this workflow's own job: the same "
@@ -632,6 +633,14 @@ def settle(a, spec):
             "compare": (a or {}).get("compare"), **({"template_no": tno} if tno else {})}
 
 
+def only_size(sc):
+    """P316 (D877): nothing but its size keeps this workflow below the gate: size asks for a cut, it never stops a build (as D674 for later rows)."""
+    w = {i: (c, x) for i, c, x, _ in QUESTIONS + CHANGE_QUESTIONS + DELIVERABLE_QUESTIONS}
+    rest = sum(w.get(i, ("", ITEM_WEIGHT if i.startswith("K") else FACTOR_WEIGHT))[1] for i in sc.get("failed") or [] if w.get(i, ("",))[0] != "size")
+    checks = sc.get("checks") or {}
+    return checks.get("size") in ("no", "partly") and all(v != "no" for k, v in checks.items() if k != "size") and BASE - rest >= THRESHOLD - 1e-9
+
+
 def rollup(p, scores):
     """Stage confidence = its weakest workflow; plan confidence = its weakest stage; stage zone = its least certain
     workflow (derived for the Map, never read)."""
@@ -767,7 +776,7 @@ PLAN_FMT = """{
  "certainty_assessment": {"zone": "operate"|"analyze"|"experiment"|"stabilize", "signals": {"broken"|"reaction"|"facts_given"|"known_pattern"|"open_choices": {"answer": "yes"|"no"|"unknown", "evidence": str}}, "rationale": str},
  "analysis": {"options": [str], "chosen": str, "why": str, "assumptions": [str]}|null,
  "deferred": [{"item": int, "until": str}],
- "factors": [{"name": str, "source": "brief"|"general"|"research"|"budget", "quote": str|null, "citation": str|null, "why": str, "stages": [stage id]}],
+ "factors": [{"name": str, "source": "brief"|"general"|"research"|"budget", "quote": str|null, "citation": str|null, "why": str, "stages": [stage id] (exactly the stages that list it in owns_factors; [] for a budget factor)}],
  "unplaced": [{"name": str, "why": str}],
  "stages": [{"id": str (a stage id from the stage table in the Realization section), "thinking": str, "tiers": ["strategy"|"capability"|"architecture"|"feature"|"contract"|"implementation"], "goal": str, "done_test": str, "method": str|null, "owns_factors": [factor name], "inputs_from": [stage id]}],
  "workflows": [{"name": str (unique), "stage": stage id, "certainty": zone, "certainty_signals": [str], "approach": str (one sentence), "goal": str, "done_test": str (observable, pass/fail), "delivers": [item number], "informs": [item number], "inputs_from": [workflow name], "experiment": {"hypothesis": str, "signal": str, "fails_if": str, "limit": str}|null, "research": {"question": str, "feeds": str, "min_sources": int (3 or more), "output": "research.md#R-n"}|null}],
@@ -813,6 +822,7 @@ def plan_fmt(types=None, revise=False, writes=False):
 
 JUDGE_FMT = """{"answers": [{"workflow": str, "a": {"<question id>": {"answer": "yes"|"no"|"n/a", "note": str (required for no: what is missing; start with ask:, research: or probe: when it is missing information)}}, "compare": "better"|"same"|"worse"|null (only for workflows listed under REVISED)}]}"""
 CHECKLIST_FMT = """{"items": [{"item": int (done-when number), "question": str}]}"""
+SPLIT_FMT = """{"splits": [{"workflow": str (its name in the plan), "whole": str|null (why it stays one workflow; null when it is cut), "workflows": [the pieces, each with the same keys as the plan's workflows; [] when it stays whole], "readers": [{"workflow": str (a workflow that read the old one), "reads": [piece names]}]}]}"""
 IMPROVE_FMT = """{"workflows": [each workflow named above, improved, with the same keys as the plan's workflows], "changes": [{"workflow": str, "remedy": str}]}"""
 
 
@@ -1001,6 +1011,75 @@ def wire_inputs(plan, scores):
     return wired
 
 
+def parts_over(plan, checklist, goal):
+    """P316 (D877), R8: workflow name -> the checkable parts it delivers, for each workflow that delivers more than PARTS_MAX. The parts are the
+    judge's item questions, written once for this charter, so the measure follows the goal and names no kind of output."""
+    skip, out = set(real_run_items(goal)), {}
+    for w in lst(plan.get("workflows")):
+        if isinstance(w, dict) and w.get("name"):
+            mine = [k["question"] for k in checklist if k["item"] in lst(w.get("delivers")) and k["item"] not in skip]
+            if len(mine) > PARTS_MAX:
+                out[w["name"]] = mine
+    return out
+
+
+def split_task(goal, web, plan, parts, extra="", faults=()):
+    return (f"{charter_block(goal)}\n\n{_web_note(web)}{extra}\n\nTHE PLAN:\n{json.dumps(plan, ensure_ascii=False)}\n\n"
+            "OPEN THESE WORKFLOWS. Each delivers several checkable parts:\n"
+            + "\n".join(f"- {n}:\n" + "\n".join(f"  - {q}" for q in qs) for n, qs in parts.items())
+            + "\n\nCode opened these by counting; the count is no verdict. For each one, apply rule R8. When it makes one result, or "
+            "the whole goal is a small one, keep it whole and say why in one clause. Otherwise cut it:\n"
+            "- One workflow per result. The parts listed show where to look; parts that can only be checked together stay together.\n"
+            "- One piece keeps the workflow's name and reads the others. It makes the last result and, where the pieces meet, joins them; its "
+            "done_test runs them together.\n"
+            "- Every other piece has a new name, makes a result (never only tests), writes files that no other workflow writes, and has a "
+            "done_test that passes before the joining piece exists.\n"
+            "- Together the pieces deliver exactly the items the old one delivered, each item by one piece: the first after which the whole item "
+            "can be checked. A piece that makes a part of an item lists it in informs.\n"
+            "- What two pieces share (a name, a format, a function) is settled by a workflow both read.\n"
+            "- Workflows that read the old one go on reading it by that name. When one needs only some of the pieces, name it in readers with "
+            "those pieces, so it need not wait for the rest. A piece may read a piece of another workflow you cut here.\n"
+            "Change no other workflow."
+            + ("\n\nTHESE CUTS BROKE THE PLAN:\n- " + "\n- ".join(faults) + "\nSend only these again, corrected, or keep them whole."
+               if faults else "") + f"\n\nReply format:\n{SPLIT_FMT}")
+
+
+def apply_splits(plan, reply, parts, goal, check):
+    """The plan with every cut that keeps it sound, and what is wrong with the others ({workflow: fault}). A cut is taken alone, so one
+    bad cut never costs a good one; a workflow whose cut is refused stays whole. check(plan) gives a plan's faults."""
+    done, bad, todo = set(), {}, [x for x in lst((reply or {}).get("splits")) if isinstance(x, dict)]
+    for x in todo + todo:      # twice: a piece may read a piece of a cut that comes later
+        n = str(x.get("workflow"))
+        new = [w for w in lst(x.get("workflows")) if isinstance(w, dict)] if n in parts else []
+        if len(new) < 2 or n in done:
+            continue
+        old = next(w for w in plan["workflows"] if isinstance(w, dict) and w.get("name") == n)
+        reads = {str(y.get("workflow")): lst(y.get("reads")) for y in lst(x.get("readers")) if isinstance(y, dict) and lst(y.get("reads"))}
+        wfs = [y for w in plan["workflows"] for y in (new if w is old else [w if w.get("name") not in reads or n not in lst(w.get("inputs_from")) else
+               {**w, "inputs_from": [d for d in w["inputs_from"] if d != n] + [d for d in reads[w["name"]] if d not in w["inputs_from"] or d == n]}])]
+        had, files, why = set(check(plan)), {}, []
+        if [w.get("name") for w in new].count(n) != 1:
+            why.append("one piece must keep its name")
+        if sorted(i for w in new for i in lst(w.get("delivers"))) != sorted(lst(old.get("delivers"))):
+            why.append(f"its pieces must deliver exactly items {lst(old.get('delivers'))}, each once")
+        join = next((w for w in new if w.get("name") == n), {})
+        if miss := [w.get("name") for w in new if w is not join and w.get("name") not in lst(join.get("inputs_from"))
+                    and not any(w.get("name") in lst(o.get("inputs_from")) for o in new if o is not join)]:
+            why.append(f"the piece that keeps its name does not read {', '.join(map(str, miss))}")
+        for w in new:
+            for f in program_files(w):
+                files.setdefault(str(f), set()).add(w.get("name"))
+        why += [f"{f} is written by {' and '.join(sorted(map(str, who)))}" for f, who in files.items() if len(who) > 1]
+        why += [f for f in check({**plan, "workflows": wfs}) if f not in had]
+        if why:
+            bad[n] = "; ".join(why[:4])
+        else:
+            plan = {**plan, "workflows": wfs}
+            done.add(n)
+            bad.pop(n, None)
+    return plan, bad
+
+
 def improve_task(goal, plan, low):
     """A change's improvement round: only the workflows in low ({name: the judge's settled result}) are rewritten."""
     lines = [f"- {n}: score {s['score']:.2f}, weakest {s['weakest']}; missing: " + ("; ".join(s["missing"]) or "-")
@@ -1147,6 +1226,25 @@ class Session:
                 p, faults = p2, f2
         return p, faults
 
+    def split(self, goal, web, plan, checklist, mock, extra="", documents=None, templates=False):
+        """P316 (D877), R8, once per plan: every workflow over PARTS_MAX is opened and cut into one workflow per result, or kept whole with a reason.
+        A cut that breaks the plan is sent back once, then dropped. Returns (plan, its changes)."""
+        parts = parts_over(plan, checklist, goal)
+        if not parts:
+            return plan, []
+        check = lambda p: plan_faults(p, goal, documents=documents, templates=templates)
+        whole, todo, bad = {}, parts, {}
+        for _ in range(2):
+            reply = self.ask("adaptation", planner_system(), split_task(goal, web, plan, todo, extra, [f"{n}: {f}" for n, f in bad.items()]), mock)
+            reply = from_inside(reply, self.folder) if isinstance(reply, dict) else {}
+            whole.update({str(x.get("workflow")): x["whole"] for x in lst(reply.get("splits")) if isinstance(x, dict) and str(x.get("workflow")) in todo and x.get("whole")})
+            plan, bad = apply_splits(plan, reply, todo, goal, check)
+            if not bad:
+                break
+            todo = {n: parts[n] for n in bad}
+        return plan, [{"workflow": n, "weakest": "size", "axis": "realization:split", "remedy": f"opened, {len(q)} checkable parts: "
+                       + (f"kept whole, the cut broke the plan ({bad[n]})" if n in bad else f"kept whole: {whole[n]}" if n in whole else "cut (R8)")} for n, q in parts.items()]
+
     def checklist(self, goal, mock):
         """The per-plan item questions (TICK), written once and frozen for every round."""
         return checklist_items(self.ask("judge", judge_system(), checklist_task(goal), mock), goal)
@@ -1220,7 +1318,13 @@ def plan_goal(goal, web=True, out_dir=None, log=print, mocks=None, extra="", typ
                           templates=True)      # P152 (D628): the first plan's templates are linted
     if not [w for w in lst(plan.get("workflows")) if isinstance(w, dict)]:      # D842: judging and building an empty plan costs money and builds nothing asked for
         raise NoPlan("; ".join(faults[:3]) or "the plan names no workflow", s.calls)
-    rounds = [{"round": 0, "plan": plan, "plan_faults": faults, "changes": []}]
+    cuts, n = [], len(plan["workflows"])
+    if types is None:      # P316 (D877), R8: the second cut, before the judge looks
+        plan, cuts = s.split(goal, web, plan, checklist, lambda: mocks.get("split", lambda: '{"splits": []}')(), extra, documents, templates=True)
+        if cuts:
+            log(f"  opened {len(cuts)}: {n} workflows became {len(plan['workflows'])}")
+            faults = plan_faults(plan, goal, documents=documents, picked=picked, templates=True)
+    rounds = [{"round": 0, "plan": plan, "plan_faults": faults, "changes": cuts}]
     scores, jf = s.judge(goal, plan, checklist, lambda spec: mocks["judge"](0, plan, spec), types=types, templates=True)      # P152 (D628)
     if wired := wire_inputs(plan, scores):      # P171 (D651): code wires what the judge named, then it looks again at those
         log(f"  inputs wired by code: {', '.join(wired)}")
@@ -1232,7 +1336,7 @@ def plan_goal(goal, web=True, out_dir=None, log=print, mocks=None, extra="", typ
         # can't raise its score.
         waiting = blocked(plan)
         low = {n: sc for n, sc in scores.items()
-               if sc["score"] < THRESHOLD and n not in waiting and not only_asks(sc)}
+               if sc["score"] < THRESHOLD and n not in waiting and not only_asks(sc) and not (rnd > 1 and only_size(sc))}      # size alone: one round, no more
         if not low:
             break
         log(f"  round {rnd}: {len(low)} below {THRESHOLD:.2f}: {', '.join(low)}")
@@ -1266,7 +1370,7 @@ def plan_goal(goal, web=True, out_dir=None, log=print, mocks=None, extra="", typ
     waiting = blocked(plan)
     not_ready = [{"workflow": n, "score": sc["score"], "weakest": sc["weakest"],
                   "stop_reason": (sc["missing"] or [f"weakest check: {sc['weakest']}"])[0], "route": route(sc)}
-                 for n, sc in scores.items() if sc["score"] < THRESHOLD and n not in waiting]
+                 for n, sc in scores.items() if sc["score"] < THRESHOLD and n not in waiting and not only_size(sc)]      # size asks for a cut, it never stops a build
     held = holds(plan, [x["workflow"] for x in not_ready])
     questions = [{"workflow": n, "score": scores[n]["score"] if n in scores else None,
                   "ask": [m for m in scores.get(n, {}).get("missing", []) if m.lower().startswith("ask:")]
@@ -1340,6 +1444,21 @@ def proposal_brief(result, decisions=None, answered=False):
                 if files:
                     row["writes"] = list(dict.fromkeys(files))
     return rows, left
+
+
+def without(plan, items):
+    """P317 (D878): the plan without these done-when items: a workflow that delivers only them goes, and so does one that only such workflows read.
+    A workflow that stays and loses an item or an input loses its template too: that was written for the whole plan. It still writes its files."""
+    kept = lambda w, key, out: [x for x in lst(w.get(key)) if x not in out]      # noqa: E731
+    wfs = [w for w in lst(plan.get("workflows")) if isinstance(w, dict)]
+    gone = {w.get("name") for w in wfs if lst(w.get("delivers")) and set(lst(w["delivers"])) <= set(items)}
+    while more := {w.get("name") for w in wfs if w.get("name") not in gone and not lst(w.get("delivers"))
+                   and (r := {x.get("name") for x in wfs if w.get("name") in lst(x.get("inputs_from"))}) and r <= gone}:
+        gone |= more
+    files = lambda w: [f["path"] for f in lst((w.get("template") or {}).get("files") if isinstance(w.get("template"), dict) else []) if isinstance(f, dict) and f.get("path")]      # noqa: E731
+    return {**plan, "workflows": [{**w, "delivers": kept(w, "delivers", items), "informs": kept(w, "informs", items), "inputs_from": kept(w, "inputs_from", gone),
+                                   **({"template": None, "writes": list(dict.fromkeys(lst(w.get("writes")) + files(w)))} if set(items) & set(lst(w.get("delivers"))) or gone & set(lst(w.get("inputs_from"))) else {})}
+                                  for w in wfs if w.get("name") not in gone]}
 
 
 # ---- the report a person reads

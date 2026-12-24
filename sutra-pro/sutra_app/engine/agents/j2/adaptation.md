@@ -161,6 +161,7 @@ after them reads them all.
 | R5 merge or split | Merge two stages only when the goal is small and nearly everything would pass between them. A merged stage names both kinds and splits again when the judge marks `size: no` because the two kinds pull apart |
 | R6 stated | Each stage gives `goal`, `done_test` and `method` (or `null` when no standard method exists) |
 | R7 joined | When several workflows each build a part of one program, one workflow joins them: it wires every part into the program's entry point, its `inputs_from` names them, and its `done_test` runs the whole program from its entry point on sample data. A workflow that uses another part (a client and the server it calls) reads it in `inputs_from`, and its `done_test` runs the two real parts together, never a stand-in for one. Parts that pass their own tests are not the program passing |
+| R8 one result | A workflow makes one result: something one check can pass or fail alone. When its goal holds several, each is a workflow of its own. Two results planned in one file are still two when the finished product, as the charter and the other workflows describe it, can load each from a file of its own; when it can't, they stay one. A small goal, one that a person who does such work makes and checks within a day, stays one or two workflows. A part that delivers no done-when item is a workflow only when several others build on it; when one other needs it, it is a step of that one. Stop cutting when a piece can't be checked without another, or when it would only repeat a decision made elsewhere. A workflow's own test file is its check, not a result. The goal sets the number of workflows; no number is a target |
 
 Keep `build` whenever something must be made. A factor that fits no stage goes in `unplaced`. Never hide it.
 Stages are not a straight line: each names `inputs_from`.
@@ -208,7 +209,7 @@ to the judge. Code records each round. There are at most **three rounds** per wo
 | `done_test`: vague | Rewrite it | `rewrite` |
 | `factors`: an owned factor isn't addressed | Add steps or a workflow for it in the same stage | `realization:deepen` |
 | `zone_fit`: wrong shape | Re-read the certainty signals and reshape | `certainty:reread` |
-| `size`: too big or mixed thinking | Split down one tier, or split the stage along the line between the two kinds. Never split a real-run item off from the builder: code runs it, no workflow does. | `realization:split` |
+| `size`: too big or mixed thinking | Cut it as R8 says; one piece keeps the name, reads the others and joins them. Mixed thinking: split the stage along the line between the two kinds. Never split a real-run item off from the builder: code runs it, no workflow does. | `realization:split` |
 
 When the weakest check could point two ways, try certainty first, then realization, then research.
 
@@ -277,7 +278,8 @@ charter only. There is no model plan to copy: the factors, stages and workflows 
 what the Certainty section tells you about it.
 
 - `factors`: each fact that shapes the work, with its `source` (`brief`, `general`, `research` or `budget`), the `quote` it came
-  from (null for general knowledge), `why` it matters, and the `stages` it affects.
+  from (null for general knowledge), `why` it matters, and the `stages` that own it: exactly those that list it in
+  `owns_factors`, and none for a `budget` factor.
 - `unplaced`: factors no stage owns yet.
 - `stages`: the stages this charter needs, from the stage table, each with its `goal`, `done_test`, `method`, the
   factors it owns and the stages it takes input from.
