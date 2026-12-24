@@ -6549,3 +6549,14 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Checked: the pick was asked for the goals of those two runs, with the library as it stood then. It named the mail reader and the judge that the word filter had hidden. Both replies stopped at the limit of that test, 12, and left out some that had been reused; the limit was then raised to 20. Not checked: a pick with the new limit, and a live run.
 - Tests: tests/engine/test_wf_template_library_d861.py.
 - Diagram label: Adaptation picks which kept templates a plan starts from, as it picks skills (D873)
+
+## D874 — An engine call keeps its prompt in Anthropic's cache for five minutes, not one hour
+- Date: 2026-12-23
+- Sources: the context retrieval plan of 23 Dec 2026 (Phase 0); 333 recorded Claude calls of 22 and 23 December. On a Claude subscription the CLI asks for a one-hour cache, which costs 2x the input price to write; five minutes costs 1.25x. An engine call is a new process with a prompt made for it, so the copy is rarely read again: at list prices the same calls would have cost about $104 and not $141, an estimate from their recorded tokens.
+- Decided: `ClaudeConnector._env(plan)` adds `ONESHOT_CACHE_ENV` (`CLAUDE_CODE_PROMPT_CACHE_TTL=5m`, read by Claude Code 2.1.242 or later) when the call is one-shot and its context names no chat session. That is every engine call: the function agents, the planner, the judge, the summary, the reviewer and the builders, also a builder that keeps or resumes its session. `cfg.extra_env` is laid over it, so one value there undoes it; `ISOLATION_ENV` is laid over both, as before.
+- Not changed: a chat turn, and the one-shot calls made for a chat (the org chat agent's stages, a question to one agent), which carry their chat's session id: people pause for longer than five minutes. A status, version or help command, and Codex, get nothing.
+- Also affected: the one-line connection test in Settings, a one-shot call with no chat; it has nothing to read back.
+- Known limit: `connector_config` builds `extra_env` itself and reads this name from nowhere, so today the undo is a value in code, not a switch in Settings.
+- Rejected: setting it for every call of the connector (a chat would lose its hour); reading `plan.oneshot` alone (the org chat agent's stages are one-shot too).
+- Tests: tests/connectors/test_claude_cache_ttl_d874.py.
+- Diagram: box Claude connector; label "Engine calls cache for five minutes (D874)".
