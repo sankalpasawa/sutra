@@ -1,14 +1,14 @@
 {
  "schema": "traceability/1",
  "counts": {
-  "decisions": 797,
+  "decisions": 798,
   "packages": 78,
   "endpoints": 42,
   "chips": 13,
   "steps": 7,
   "owner_rules": 7
  },
- "max_decision": 875,
+ "max_decision": 876,
  "owner_rules": [
   {
    "rule": "This is a new app, no relation to the old sutra-ui. Its design is the J2 prototype's design.",
@@ -986,7 +986,8 @@
     "D872",
     "D873",
     "D874",
-    "D875"
+    "D875",
+    "D876"
    ],
    "modules": [
     "docs/DECISIONS.md",
@@ -11133,6 +11134,44 @@
    "status": "implemented",
    "superseded_by": [],
    "diagram": "band DEPARTMENT RUNTIME; label \"Builder folder limits are settings (D875)\"."
+  },
+  {
+   "id": "D876",
+   "title": "A continued run names the agents of the workflows it brings back",
+   "packages": [
+    "CN-5",
+    "CN-6",
+    "CT-1",
+    "E0",
+    "E1",
+    "E2",
+    "E3",
+    "E4",
+    "E5",
+    "E6",
+    "E7",
+    "GAP-CONSOLE",
+    "GAP-E1B",
+    "GAP-LIVE",
+    "L3",
+    "L4",
+    "L5",
+    "L6",
+    "L7",
+    "L8",
+    "L9",
+    "ORCH-1",
+    "ORCH-3",
+    "ORCH-6",
+    "UI-0",
+    "UI-2",
+    "UI-4",
+    "UI-6",
+    "UI-8"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"A continued run names its restored agents (D876)\"."
   }
  ],
  "packages": [

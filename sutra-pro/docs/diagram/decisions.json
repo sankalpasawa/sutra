@@ -3985,5 +3985,10 @@
   "id": "D875",
   "label": "Builder folder limits are settings (D875)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D876",
+  "label": "A continued run names its restored agents (D876)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

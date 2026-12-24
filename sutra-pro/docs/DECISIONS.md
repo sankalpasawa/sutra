@@ -6577,3 +6577,11 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Known limits: the same two settings bound the copies of files a brief names (`_input_copies`), so a large named folder is now copied more fully. A continued run reads the new values; a run in progress keeps its own.
 - Tests: tests/engine/test_engine_spec.py; tests/engine/test_workspace_installs_d822.py.
 - Diagram: band DEPARTMENT RUNTIME; label "Builder folder limits are settings (D875)".
+
+## D876 — A continued run names the agents of the workflows it brings back
+- Sources: a game run continued on 24 Dec crashed at 17:54 with `KeyError: 'W-3'`, the first time a workflow of the stopped run was started.
+- Decided: `rehydrate` calls `j2.add_workflow_agent` for every workflow it restores, as registration does.
+- Why: J2 keeps its agents' names and routes in the module, filled when a workflow is registered. A continued run is a new process that registered none of the restored ones, so the first line to such a builder failed. Earlier tests continued a run in the process that had made it, where the names were still there.
+- Rejected: a default name where a name is read (every reader would need it, and the routes too).
+- Tests: tests/engine/test_engine_rehydrate.py (test_a_restored_workflow_can_be_built_in_a_new_process).
+- Diagram: band DEPARTMENT RUNTIME; label "A continued run names its restored agents (D876)".

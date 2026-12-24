@@ -320,6 +320,10 @@ def rehydrate(run, src_dir) -> dict:
     run.chat = rec["chat"]
     run.goal, run.stamped = rec["goal"], True
     run.workflows, run.conflicts, run.audits = rec["workflows"], rec["conflicts"], rec["audits"]
+    j2, _ = _types()
+    for w in run.workflows:      # D876: J2 names a workflow's agent when it registers the workflow; this process never registered these
+        if j2.is_wf_agent(w.get("id")):
+            j2.add_workflow_agent(w["id"])
     run.sections, run.sites = rec["sections"], rec["sites"]
     run.request = summary.get("brief") or first_user or ""
     run.calls = max(int(summary.get("ai_calls") or 0), max((int(c.get("id") or 0) for c in rec["calls_logged"]), default=0))
@@ -336,7 +340,6 @@ def rehydrate(run, src_dir) -> dict:
         run.real_asked = True           # the plan's blocking facts were asked in the earlier run
     restore_documents(run, src)      # D472
     if run.out is None:                     # a single stage: the run is the earlier run's type (nothing is chosen for it: there is no default type)
-        j2, _ = _types()
         run._apply_output(j2.saved_output(str(src)))
     folder_version(run, summary)      # D776
     return {"source": Path(src_dir).name, "files": len(rec["files"]), "messages": len(run.chat),
