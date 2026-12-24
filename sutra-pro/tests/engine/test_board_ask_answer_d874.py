@@ -1,4 +1,4 @@
-"""D872 (P313): a builder's question on the board gets an answer and the builder goes on. A workflow not built yet answers from its
+"""D874 (P314): a builder's question on the board gets an answer and the builder goes on. A workflow not built yet answers from its
 recorded plan; an answer nobody could give ("not mine", "not recorded") takes Identity's path, and Identity's answer (or the Requester's,
 when Identity asks them) is stored on the Q-n entry; the same question to the same target is answered from the board with no new call;
 a blocked builder whose question was answered on its last attempt gets one more attempt, once; and board.json is written on every change.

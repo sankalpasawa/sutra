@@ -5971,7 +5971,7 @@ class J2Run:
                     and not next(m for m in reversed(self.chat) if m["who"] == "user").get("auto"):
                 d["picked"] = str(q1["options"][i])      # P43 (D448): the Requester's own pick, in full; never Decide for me's
             self.decisions.append(d)
-            self._board_requester_answered(p, d.get("picked") or last_user)      # P313 (D872)
+            self._board_requester_answered(p, d.get("picked") or last_user)      # P314 (D874)
         if p and p["handoff"].get("budget_stop"):      # P51 (D467)
             self._budget_answer(p["handoff"], p["questions"][0], last_user)
         elif p and (p["handoff"].get("send_approval") or p["handoff"].get(READ_APPROVAL) is not None):      # P69 (D488), P80 (D502)
@@ -8174,10 +8174,10 @@ class J2Run:
         q = clean_questions([r.get("user_question")]) if isinstance(r.get("user_question"), dict) else []
         if q:
             self._ask_user(r.get("say", ""), q, "question", to=resume["to"], handoff=resume["handoff"])
-            if self._board_settle(h.get("question"), None, "identity") and self.paused:      # P313 (D872): the Requester's answer goes on the entry
+            if self._board_settle(h.get("question"), None, "identity") and self.paused:      # P314 (D874): the Requester's answer goes on the entry
                 self.board_waiting = (re.match(r"(Q-\d+) \(", str(h.get("question"))).group(1), self.paused["msg"])
             return
-        self._board_settle(h.get("question"), r.get("answer") or r.get("say"), "identity")      # P313 (D872)
+        self._board_settle(h.get("question"), r.get("answer") or r.get("say"), "identity")      # P314 (D874)
         self._say("identity", r.get("say") or r.get("answer") or "", frm if frm in ROUTES["identity"] else None)
         h2 = dict(resume["handoff"])
         if h2.get("kind") == "propose":
@@ -12406,7 +12406,9 @@ class J2Run:
                                "holds": [{"id": i, "missing": f"waits for {', '.join(d)} to finish"}
                                          for i, d in waits.items() if d]})
         # P311 (D867): asked again only for work it has not scheduled before; what it scheduled only waits for its dependencies, which code reads
-        sched = json.loads(mock()) if set(ids) <= self.__dict__.get("scheduled", set()) else self.call("coordination", '{"say": str, "rule": str (your scheduling rule), "order": [workflow id], '
+        # P313 (D872): and when a wait ended with a reason to look again
+        again = any(r["id"] in self.__dict__.get("waited", ()) and not r["waits_for"] and self._look_again(r) for r in rows)
+        sched = json.loads(mock()) if set(ids) <= self.__dict__.get("scheduled", set()) and not again else self.call("coordination", '{"say": str, "rule": str (your scheduling rule), "order": [workflow id], '
                           '"ready_now": [workflow id] (every workflow that can start now: its waits_for is empty and '
                           'what it writes doesn\'t collide with another ready workflow; several may be ready at once), '
                           '"holds": [{"id": str, "missing": str}]}',
@@ -12432,6 +12434,7 @@ class J2Run:
         named = [i for i in named if not waits[i]]
         held = {x.get("id"): x.get("missing") for x in sched.get("holds") or [] if x.get("id") in ids}
         self.scheduled = {i for i in ids if i not in held or waits[i]}      # P311 (D867): one it holds for a reason of its own stays its call
+        self.waited = {i for i in ids if waits[i]}      # P313 (D872)
         for r in rows:      # P124 (D601): a workflow that needs work this run will not build is held whatever Coordination says (a lifted hold, below, stays lifted)
             if r.get("dead_dependencies"):
                 held.setdefault(r["id"], self._dead_plain(self._wf(r["id"])))
@@ -12565,6 +12568,14 @@ class J2Run:
         """The dependencies of w that match none of _dep_names exactly (no word of a name is read)."""
         known = set(self._dep_names(batch)) | set(self.__dict__.get("atom_refused", ()))      # P126 (D603): a row the atom check dropped is _refused_in's, not unknown
         return [str(d) for d in w.get("dependencies") or [] if str(d) not in known]
+
+    def _look_again(self, r):
+        """P313 (D872): whether Coordination may have a reason to hold a workflow whose wait has ended (r: its _schedule_rows row): work it
+        needs failed or did not pass its checks, it needs what no workflow of this run is, or an open request of the team names its id."""
+        return bool(r.get("failed_dependencies") or r["unknown_dependencies"]
+                    or any(j2_studio.has_flag("checks_failed", w, self._all_wfs()) for w in self._all_wfs()
+                           if {str(w.get(k)) for k in ("id", "name", "proposal_id")} & set(r["dependencies"]))
+                    or any(a["status"] == "open" and re.search(rf"\b{re.escape(r['id'])}\b", a["do"]) for a in self.__dict__.get("also_asks", [])))
 
     def _schedule_rows(self, todo):
         """What Coordination schedules from: per waiting workflow its dependencies, waits_for (the ones naming a workflow
@@ -13667,7 +13678,7 @@ class J2Run:
         try:
             last_sig = None      # P210 (D703): the last attempt's failed checks and their evidence
             sent0 = len(task0)      # P247 (D753)
-            extra = 0      # P313 (D872): one more attempt, once, for a builder that was blocked and got its question answered
+            extra = 0      # P314 (D874): one more attempt, once, for a builder that was blocked and got its question answered
             while attempt < MAX_CHECK_ATTEMPTS + extra and w["calls_used"] < max_calls + attempt + extra:
                 attempt += 1
                 w["calls_used"] += 1
@@ -13699,7 +13710,7 @@ class J2Run:
                     if resume:      # P247 (D753): a session that could not be continued is not tried again: the next attempt starts afresh
                         self.__dict__.setdefault("builder_sessions", {}).pop(fn, None)
                     continue
-                answered = False      # P313 (D872)
+                answered = False      # P314 (D874)
                 if isinstance(r, dict) and isinstance(r.get("question"), dict) and r["question"].get("to"):      # P243 (D748)
                     entry = self._ask_board(w, r["question"], attempt)
                     if entry and entry["status"] == "answered":      # its next attempts carry the answer
@@ -13707,7 +13718,7 @@ class J2Run:
                         answered = True
                 if isinstance(r, dict) and r.get("blocked") is True:      # P107 (D594): the builder says a retry can't help; only the boolean counts
                     last = attempt >= MAX_CHECK_ATTEMPTS + extra or w["calls_used"] >= max_calls + attempt + extra      # P155 (D632)
-                    if last and answered and not extra:      # P313 (D872): its answer came on its last attempt: it gets one more, once, before _park
+                    if last and answered and not extra:      # P314 (D874): its answer came on its last attempt: it gets one more, once, before _park
                         extra, last = 1, False
                         self._event(fn, "board_extra_attempt", f"{fn}: blocked, and its question {entry['id']} was answered; one more attempt")
                     if last and (j2_runenv.bad_lines(j2_runenv.plan(cwd)) or self._env_install(w, cwd)
@@ -14183,7 +14194,7 @@ class J2Run:
                                     "agent_output": a["agent_output"]}, ensure_ascii=False) + "\n")
         self.save("workflows.json", self.workflows)
 
-    BOARD_FMT = ('"question": null|{"to": str (a workflow or atom id, one of identity|adaptation|priority|coordination|audit, or requester), '      # P313 (D872)
+    BOARD_FMT = ('"question": null|{"to": str (a workflow or atom id, one of identity|adaptation|priority|coordination|audit, or requester), '      # P314 (D874)
                  '"about": str, "text": str, '
                  '"same_as": str|null (the BOARD id that already answers it, if one does: then read that answer instead)} '
                  '(optional: the one atom that knows; at most one question per atom), "board_used": null|[str] (optional: the board ids, e.g. ["Q-1"], whose answer you used), ')
@@ -14251,7 +14262,7 @@ class J2Run:
         when same_as names no answered entry, or when the target isn't
         a workflow of this run or another function. A valid question gets one short answer-only call, which costs no
         credits: to the target's builder, given its recorded section and agent_output, or to the target function.
-        A builder's correction of its own output is kept on the entry (artifact_update). P313 (D872): a workflow that is not
+        A builder's correction of its own output is kept on the entry (artifact_update). P314 (D874): a workflow that is not
         built yet answers from its recorded plan; the same question to the same target, answered before, gets that answer
         with no call; an answer that is "not mine" or "not recorded" takes Identity's path, as a question for the Requester
         does; and board.json is saved on every change."""
@@ -14277,13 +14288,13 @@ class J2Run:
                   f"same_as names {same}, which is no answered board entry" if same else
                   "the target isn't a workflow of this run or one of the five functions" if not target else
                   "a function can't ask itself" if kind == "function" and target == asked_by else
-                  "the target atom isn't in the manifest" if kind == "workflow" and "." in str(to) and to not in atoms_v1 else None)      # P313 (D872): not built yet answers from its plan
+                  "the target atom isn't in the manifest" if kind == "workflow" and "." in str(to) and to not in atoms_v1 else None)      # P314 (D874): not built yet answers from its plan
         prev = None if builder and any(e["atom"] == asking for e in self.board["entries"]) else \
-            j2_board.same_answered(self.board, to, text)      # P313 (D872): asked and answered before; the one-per-atom rule still holds
+            j2_board.same_answered(self.board, to, text)      # P314 (D874): asked and answered before; the one-per-atom rule still holds
         entry = j2_board.new_entry(f"Q-{len(self.board['entries']) + 1}", asked_by, asking, to, about, text,
                                    self.cycle, attempt, asked_by_role=role)
         self.board["entries"].append(entry)
-        if prev:      # P313 (D872): the stored answer, with no new call; the earlier entry records who used it
+        if prev:      # P314 (D874): the stored answer, with no new call; the earlier entry records who used it
             entry.update(status="answered", answer=prev["answer"], answered_by=prev["answered_by"],
                          answered_from=prev.get("answered_from"))
             prev["used_by"] = [*(prev.get("used_by") or []), asking]
@@ -14300,19 +14311,19 @@ class J2Run:
                                                                  f"{text}"})
             self.post("system", f"Board {entry['id']}: a question for the Requester goes to Identity, the only agent "
                                 "who talks to them; the board itself is agent to agent.")
-            self._save_board()      # P313 (D872)
+            self._save_board()      # P314 (D874)
             return entry
         if reason:
             entry["status"] = "refused"
             self.post("system", f"Board {entry['id']}: {asked_by}'s question to {to} refused — {reason}.")
-            self._save_board()      # P313 (D872)
+            self._save_board()      # P314 (D874)
             return entry
         answerer = target if kind == "function" else target["id"]
         self.post(asked_by, f"@{NAMES.get(answerer, answerer)} {entry['id']}: {text}")
         reply = self._board_answer(entry, label, kind, target)
         answer = str((reply or {}).get("answer") or "").strip()
         if not answer or answer.lower() in ("n/a", "none") or answer.lower().startswith(("not mine", "not recorded")):
-            # P313 (D872): nobody it asked could answer, so it takes Identity's path, as a question for the Requester does: Identity
+            # P314 (D874): nobody it asked could answer, so it takes Identity's path, as a question for the Requester does: Identity
             # answers it from the charter or asks the Requester, and the answer is stored on this entry (_board_settle)
             entry["status"] = j2_board.ROUTED
             self.board_asks.append({"frm": asked_by, "question": f"{entry['id']} ({about or 'no subject recorded'}): "
@@ -14332,27 +14343,27 @@ class J2Run:
                 entry["status"] = "refused"
                 self.post("system", f"Board {entry['id']}: {answerer}'s change to the "
                                     f"{str(update.get('doc')).upper()} refused — {why}.")
-                self._save_board()      # P313 (D872)
+                self._save_board()      # P314 (D874)
                 return entry
             if updated:      # D841: recorded on the board entry; no output is reassembled from sections (that was the page build)
                 entry["artifact_update"] = update
             self.post(answerer, f"@{label} {entry['id']}: {answer}" + (" (updated my section)" if updated else ""))
-        self._save_board()      # P313 (D872)
+        self._save_board()      # P314 (D874)
         return entry
 
     def _save_board(self):
-        """P313 (D872): board.json, the run's board/1, written on every change, so a finished run still shows its questions
+        """P314 (D874): board.json, the run's board/1, written on every change, so a finished run still shows its questions
         (views.board, j2_story and j2_map read it). D841 kept it in memory only."""
         self.save("board.json", self.board)
 
     def _board_requester_answered(self, p, answer):
-        """P313 (D872): the Requester answered the pause `p`; when Identity asked it for a routed board question, the answer goes on that
+        """P314 (D874): the Requester answered the pause `p`; when Identity asked it for a routed board question, the answer goes on that
         entry. The question is known by the pause's message id (board_waiting), not by its words."""
         bw = self.__dict__.pop("board_waiting", None)
         return self._board_settle(f"{bw[0]} (", answer, "requester") if bw and bw[1] == p.get("msg") else None
 
     def _board_settle(self, question, answer, by):
-        """P313 (D872): Identity's answer to a board question it was routed (its text starts "Q-n ("), or the Requester's after
+        """P314 (D874): Identity's answer to a board question it was routed (its text starts "Q-n ("), or the Requester's after
         Identity asked them, goes on that entry, so a later attempt, a fix or the same question again reads it. Returns the entry."""
         m = re.match(r"(Q-\d+) \(", str(question or ""))
         e = next((x for x in self.board["entries"] if m and x["id"] == m.group(1) and x["status"] == j2_board.ROUTED), None)
@@ -14379,7 +14390,7 @@ class J2Run:
                     "status": target.get("status"), "version": target.get("version"), "cycle": target.get("cycle"),
                     "atoms": [{"atom": a["id"], "agent_output": a.get("agent_output"),
                                "human_output": a.get("human_output")} for a in target.get("atoms") or []],
-                    # P313 (D872): a workflow not built yet answers from its plan
+                    # P314 (D874): a workflow not built yet answers from its plan
                     **({"plan": {k: target.get(k) for k in ("purpose", "completion_check", "covers_text") if target.get(k)}}
                        if target.get("status") != "done" else {})}
         if not self.doc:      # D841: a folder workflow answers about the files it wrote; it has no section to correct here

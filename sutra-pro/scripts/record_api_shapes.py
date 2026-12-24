@@ -138,7 +138,7 @@ ADDITIVE = {"state": _CALL_LOG | _LIVE_STATE | _DONE_BUILT | _HOW | _CODE_FLAGS 
             "record_art": {"method[].settled"},
             "run_templates": _TOO_FEW_FACTS | _D805_RUN,
             "record_part": {"how", "history[].settled"} | {f"how[].{k}" for k in ("workflow", "model", "effort", "template", "skills", "reason")} | _D805_HOW
-            | {"questions"} | {f"questions[].{k}" for k in ("id", "asked_by", "to", "question", "answer", "answered_by", "status")}}      # D872
+            | {"questions"} | {f"questions[].{k}" for k in ("id", "asked_by", "to", "question", "answer", "answered_by", "status")}}      # D874
 
 
 def key_paths(value, maps=MAPS, opaque=OPAQUE):
