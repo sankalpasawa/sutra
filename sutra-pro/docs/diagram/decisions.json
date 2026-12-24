@@ -3970,5 +3970,10 @@
   "id": "D873",
   "label": "Adaptation picks which kept templates a plan starts from, as it picks skills (D873)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D874",
+  "label": "Engine calls cache for five minutes (D874)",
+  "anchor": "Claude connector (extends base)"
  }
 ]

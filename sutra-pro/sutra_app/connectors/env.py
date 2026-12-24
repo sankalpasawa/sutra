@@ -4,7 +4,8 @@
 `SHELL`, `TERM`, `PYTHONPATH`, every `SUTRA_*` except `SUTRA_TOKEN` and the task-settings keys, so an engine host hands
 its CLI children the same login directories, proxy and certificate settings; `child_env` then drops every `SUTRA_*`
 again. Never passed: any name with KEY, TOKEN, SECRET or PASSWORD in it, `ANTHROPIC_*`, `OPENAI_*`, `CODEX_API_KEY`,
-`GITHUB_TOKEN`, `CLAUDE_CODE_*`, `CLAUDECODE`, `SUTRA_*` (inherited: the Claude connector itself sets the two names of `claude.ISOLATION_ENV`, D564, which close the CLI's own memory). The allowlist alone
+`GITHUB_TOKEN`, `CLAUDE_CODE_*`, `CLAUDECODE`, `SUTRA_*` (inherited: the Claude connector itself sets the two names of `claude.ISOLATION_ENV`, D564, which close the CLI's own memory, and on the
+engine's one-shot calls the name of `claude.ONESHOT_CACHE_ENV`, D874, which keeps their prompt in the cache for 5 minutes; `extra_env` may give that one another value). The allowlist alone
 runs both CLIs (probed 2026-11-04).
 Gateway and proxy setups pass extra names through `ConnectorConfig.extra_env`, which has the same secret-name guard.
 This module imports nothing from the app, so every package can use it.
