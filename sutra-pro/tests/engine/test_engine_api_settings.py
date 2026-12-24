@@ -278,7 +278,7 @@ def test_an_output_of_the_right_shape_that_is_not_a_type_is_a_violation_row_and_
 
 def test_the_builder_time_limit_is_editable_and_zero_is_allowed(api):
     assert "builder_timeout" in EDITABLE_FIELDS and "builder_timeout" not in LOCKED_FIELDS
-    assert api.client.get(URL).json()["defaults"]["builder_timeout"] == 600
+    assert api.client.get(URL).json()["defaults"]["builder_timeout"] == 0      # D818: no limit by default
     assert put(api, {"set": {"builder_timeout": 90.5}}, "web").status_code == 200
     assert put(api, {"set": {"builder_timeout": 0}}, "web").status_code == 200
     assert api.client.get(URL + "?dept=web").json()["effective"]["builder_timeout"] == 0
