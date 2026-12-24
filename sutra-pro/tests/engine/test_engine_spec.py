@@ -222,7 +222,7 @@ J2_DEFAULTS = {
     "force_audit_note": "",           # :2460
     "memory_test_lessons": False,     # :2848 == "1"
     "workspace": "auto",              # D127: Sutra's own, not J2's: the workspace capability
-    "builder_timeout": 600,           # J2 sync 5: j2.py `float(os.environ.get("J2_BUILDER_TIMEOUT") or 600)`: seconds one builder AI call may take, 0 = no limit
+    "builder_timeout": 0,             # J2 sync 5; D818 (P297): seconds one builder AI call may take, 0 = no limit (the default)
     "parallel_builders": 3,           # D626 (P150), D629: three builders at a time by default (the engine alone, unset, is one); j2.py reads it through waves.cap()
     "artifact_schema": False,         # J2: os.environ.get("J2_ARTIFACT_SCHEMA") == "1" (the template library implies it, effective())
     "template_library": False,        # J2: os.environ.get("J2_TEMPLATE_LIBRARY") == "1"; restored at main's version at the merge with main (D841)
@@ -356,7 +356,7 @@ def test_to_env_of_the_defaults_leaves_out_the_empty_values():
                    "J2_BARGAIN_MINUTES": "15.0", "J2_BARGAIN_CALLS": "8", "J2_MAX_TURNS": "30", "J2_CHAT_FULL_CHARS": "60000",
                    "J2_DELAY": "0.0", "J2_RATES": "1", "J2_SLIM": "1", "J2_MEMORY": "1", "J2_REALIZATION": "1", "J2_SEND_MODE": "dry-run",
                    "J2_SEND_CAP": "10", "J2_MILESTONE_EMAILS": "0", "J2_TAP_MIN": "44", "J2_FORCE_AUDIT_FAIL": "0",
-                   "J2_MEMORY_TEST_LESSONS": "0", "J2_WORKSPACE": "auto", "J2_BUILDER_TIMEOUT": "600", "J2_PARALLEL_BUILDERS": "3", "J2_ARTIFACT_SCHEMA": "0", "J2_TEMPLATE_LIBRARY": "0", "J2_WORKFLOW_TEMPLATES": "0", "J2_TEMPLATE_CHOICE": "1", "J2_WORKFLOW_SKILLS": "1", "J2_DECIDE_FOR_ME": "0",
+                   "J2_MEMORY_TEST_LESSONS": "0", "J2_WORKSPACE": "auto", "J2_BUILDER_TIMEOUT": "0", "J2_PARALLEL_BUILDERS": "3", "J2_ARTIFACT_SCHEMA": "0", "J2_TEMPLATE_LIBRARY": "0", "J2_WORKFLOW_TEMPLATES": "0", "J2_TEMPLATE_CHOICE": "1", "J2_WORKFLOW_SKILLS": "1", "J2_DECIDE_FOR_ME": "0",
                    "J2_REVIEWER": "1", "J2_REVIEWER_WAIT": "120.0",
                    "SUTRA_KEEP_SESSIONS": "0"}
 

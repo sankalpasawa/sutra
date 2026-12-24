@@ -44,7 +44,7 @@ from .quota_windows import windows_from_claude
 from .tools import page_tools
 from .workdir import DOT_GIT_DENY, EDIT_TOOLS, GIT_DENY, GIT_READ, READ_TOOLS
 
-__all__ = ["ClaudeConnector", "ClaudeParser", "CLAUDE_ERROR_MAP", "SYSTEM_FILE_THRESHOLD", "WINDOWS_INLINE_SYSTEM_MAX", "PROBED_FLAGS", "MODEL_ENV_NAMES", "ISOLATION_ENV"]
+__all__ = ["ClaudeConnector", "ClaudeParser", "CLAUDE_ERROR_MAP", "SYSTEM_FILE_THRESHOLD", "WINDOWS_INLINE_SYSTEM_MAX", "PROBED_FLAGS", "MODEL_ENV_NAMES", "ISOLATION_ENV", "ONESHOT_CACHE_ENV"]
 
 log = logging.getLogger("sutra_app.connectors.claude")
 
@@ -66,6 +66,9 @@ PROBED_FLAGS = (
 # what the owner's own Claude Code sessions wrote down) is on by default and is NOT tied to a setting source: only this variable closes it. Both are set for every child of this connector, so no call of any
 # team can be told what the owner once wrote to Claude Code about another project: not by a CLAUDE.md in the project's folder or in a folder above it, not by a memory file.
 ISOLATION_ENV = {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1"}
+# D874: how long Anthropic keeps the prompt of an engine call in its cache. On a Claude subscription the CLI asks for one hour, which costs 2x the input price to write; five minutes costs 1.25x, and an
+# engine call's prompt is rarely read again (Claude Code 2.1.242 or later reads the variable). A value in `ConnectorConfig.extra_env` wins, so there is one setting to undo it.
+ONESHOT_CACHE_ENV = {"CLAUDE_CODE_PROMPT_CACHE_TTL": "5m"}
 _MCP_SERVER = "sutra"
 _ALLOWED_TOOLS = f"mcp__{_MCP_SERVER}__*"
 # D780: said to every call that gets the app's own command line (D768, Windows) in place of the Claude program's Bash. Audit's note said "you have Bash", the
@@ -594,9 +597,12 @@ class ClaudeConnector(ModelConnector):
     default_model = "sonnet"
     capabilities = Capabilities(native_schema=True, resume=True, images=True, partials=True, mcp=True, run_tools=True, keeps_session=True)
 
-    def _env(self) -> dict[str, str]:
-        """The child's environment: the allowlist (`env.child_env`) plus `ISOLATION_ENV`, which nothing the owner sets can switch off."""
-        return child_env(self.name, {**self.cfg.extra_env, **ISOLATION_ENV})
+    def _env(self, plan: Optional[TurnPlan] = None) -> dict[str, str]:
+        """The child's environment: the allowlist (`env.child_env`) plus `ISOLATION_ENV`, which nothing the owner sets can switch off. `plan` is the call it is
+        for (None: a probe). A one-shot call that belongs to no chat session (the engine's: a function agent, the planner, the judge, a builder, also one that keeps
+        or resumes its session) also gets `ONESHOT_CACHE_ENV` (D874); a chat keeps the CLI's own hour, because people pause for longer than five minutes."""
+        cache = ONESHOT_CACHE_ENV if plan is not None and plan.oneshot and not plan.ctx.session_id else {}
+        return child_env(self.name, {**cache, **self.cfg.extra_env, **ISOLATION_ENV})
 
     # ---- model and tools -----------------------------------------------------------------------------------------------------
     def resolve_model(self, requested: Optional[str], *, environ: Optional[Mapping[str, str]] = None) -> str:
@@ -760,7 +766,7 @@ class ClaudeConnector(ModelConnector):
                     argv += ["--settings", str(settings_file)]
             if plan.max_budget_usd is not None and grant is None:
                 argv += ["--max-budget-usd", format(plan.max_budget_usd, ".6f").rstrip("0").rstrip(".") or "0"]
-            return Command(argv=tuple(argv), cwd=(grant.cwd if grant is not None else "") or plan.folder or plan.workdir, env=self._env(), stdin_text=stdin, cleanup=tuple(cleanup),
+            return Command(argv=tuple(argv), cwd=(grant.cwd if grant is not None else "") or plan.folder or plan.workdir, env=self._env(plan), stdin_text=stdin, cleanup=tuple(cleanup),
                            provider="claude")
         except BaseException:
             for path in cleanup:
